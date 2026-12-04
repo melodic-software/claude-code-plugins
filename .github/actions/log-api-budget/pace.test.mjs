@@ -319,25 +319,6 @@ test("work-unblock marks a paced run, and the sweep after it reaches back past a
   assert.ok(reach <= PACED_LOOKBACK_HOURS * 60, `${reach} minutes inside ${PACED_LOOKBACK_HOURS} h`);
 });
 
-test("pr-merge reads the pacer in dispatch-post-merge-runs and skips only the sweep jobs on it", () => {
-  const file = "pr-merge.yml";
-  const steps = stepsOf(file, "dispatch-post-merge-runs");
-  const { work } = assertPaceSteps(file, steps);
-  assertMarker(file, stepsOf(file, "merge"), work, "steps.candidates.outputs.listed == 'true' && steps.gate.outcome == 'success'", []);
-  const merge = stepsOf(file, "merge");
-  const index = (name) => merge.findIndex((step) => step.name === name);
-  assert.ok(index(work) > index("Run the merge gate on each candidate"), "the marker follows the gate");
-  assert.match(jobOf(file, "dispatch-post-merge-runs"), /\n {4}outputs:\n(?: {6}.*\n)*? {6}paced: \$\{\{ steps\.pace\.outputs\.paced \}\}\n/);
-  const waiting = steps.filter((step) => /steps\.pace\.outputs/.test(step.text)).map((step) => step.name);
-  assert.deepEqual(waiting, [], "no dispatch-post-merge-runs step waits on the pacer");
-  const gateOf = (job) => /\n {4}if: >-\n((?: {6}.*\n)+)/.exec(jobOf(file, job))?.[1] ?? "";
-  assert.match(gateOf("merge"), /\n {6}&& needs\.dispatch-post-merge-runs\.outputs\.paced != 'true'\n/, "merge");
-  assert.doesNotMatch(gateOf("enable-auto-merge"), /outputs\.paced/, "enable-auto-merge arms on a paced tick");
-  for (const job of ["merge", "enable-auto-merge"]) {
-    assert.doesNotMatch(jobOf(file, job), /steps\.pace\./, `${job} reads no pacer of its own`);
-  }
-});
-
 test("an override of pace-pr-merge never reaches the pacer: that share is read from rate-limits.json alone", async () => {
   const resolved = join(tempDir("pace-override-"), "resolved.json");
   writeFileSync(resolved, JSON.stringify({ limits: { api: { "github-token": { "pace-pr-merge": 0.9 } } } }));

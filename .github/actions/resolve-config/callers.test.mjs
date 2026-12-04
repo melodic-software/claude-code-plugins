@@ -143,71 +143,6 @@ const stepSecrets = (node) => [...new Set([...JSON.stringify(node).matchAll(/sec
 
 const SUBAGENT = '{"env":{"CLAUDE_CODE_SUBAGENT_MODEL":"haiku"}}';
 
-for (const [file, job, lane, laneSwitch] of [
-  ["pr-review-hosted.yml", "pr-review", "code", "CLAUDE_REVIEW_DISABLED"],
-  ["pr-review-security-hosted.yml", "pr-review-security", "security", "CLAUDE_SECURITY_REVIEW_DISABLED"],
-]) {
-  const { jobs } = workflow(file);
-
-  test(`${file}: the review passes the reusable no model, effort, turns or level, so it runs the default level`, () => {
-    const review = jobs[job];
-    assert.equal(review.uses, "melodic-software/ci-workflows/.github/workflows/pr-review-cli.yml@main");
-    assert.equal(review.with.lane, lane);
-    assert.equal(jobs["resolve-model"], undefined, "no job resolves a model for the review");
-    for (const input of ["model-args", "model", "effort", "max-turns", "review-level", "kill-switch"]) {
-      assert.equal(Object.hasOwn(review.with, input), false, `the caller passes ${input}`);
-    }
-  });
-
-  test(`${file}: the review waits only on the kill switch, never for Refine, and skips a draft`, () => {
-    const review = jobs[job];
-    assert.deepEqual(review.needs, ["check-kill-switch"]);
-    assert.deepEqual(Object.keys(jobs).sort(), ["check-kill-switch", job].sort(), "no job runs before the review but the kill switch");
-    const context = {
-      "github.event.pull_request.draft": false,
-      "needs.check-kill-switch.outputs.proceed": "true",
-    };
-    assert.equal(evaluate(review.if, context), true, "a ready PR is reviewed");
-    assert.equal(evaluate(review.if, { ...context, "github.event.pull_request.draft": true }), false, "a draft is not reviewed");
-  });
-
-  test(`${file}: the review grants the reusable's read scopes and one write`, () => {
-    assert.deepEqual(jobs[job].permissions, {
-      actions: "read",
-      checks: "read",
-      contents: "read",
-      issues: "read",
-      "pull-requests": "write",
-    });
-  });
-
-  test(`${file}: the review runs only when the check-kill-switch job says proceed`, () => {
-    const review = jobs[job];
-    const gate = jobs["check-kill-switch"];
-    assertKillSwitchJob(gate, { defers: true, lane: file.replace(/\.yml$/, "") });
-    for (const proceed of ["true", "false", ""]) {
-      const context = {
-        "github.event.pull_request.draft": false,
-        "needs.check-kill-switch.outputs.proceed": proceed,
-      };
-      assert.equal(evaluate(review.if, context), proceed === "true", `proceed=${JSON.stringify(proceed)}`);
-    }
-    const proceeds = (lanes, lane, degraded = "false") =>
-      evaluate(gate.outputs.proceed, {
-        "steps.kill.outputs.proceed": lanes,
-        "steps.upstream.outputs.degraded": degraded,
-        [`vars.${laneSwitch}`]: lane,
-      });
-    assert.equal(proceeds("true", "false"), "true");
-    assert.equal(proceeds("true", "false", "true"), "false");
-    assert.equal(proceeds("true", "false", ""), "true", "an upstream check that wrote nothing leaves the review running");
-    assert.equal(proceeds("true", ""), "true", "an unset lane switch leaves the review running");
-    assert.equal(proceeds("true", "true"), "false");
-    assert.equal(proceeds("false", "false"), "false");
-    assert.equal(proceeds("", "false"), "false", "an unreadable lanes switch stops the review");
-  });
-}
-
 function importClosure(entry) {
   const root = new URL("../../../", import.meta.url);
   const files = new Set([entry]);
@@ -220,35 +155,6 @@ function importClosure(entry) {
   }
   return [...files];
 }
-
-test("pr-dispatch-feedback.yml: each job's sparse checkout holds what its steps read", () => {
-  const doc = workflow("pr-dispatch-feedback.yml");
-  const root = new URL("../../../", import.meta.url);
-  for (const [job, entry, read] of [
-    ["post-verify-notes", ".github/scripts/pr-unblock/verify-notes.mjs", ["docs/conventions/work-items.yaml"]],
-    [
-      "dispatch",
-      ".github/scripts/pr-unblock/feedback-dispatch.mjs",
-      ["docs/conventions/work-items.yaml", ".github/actions/resolve-config/resolve-config.mjs", "plugins/multi-agent/reference/defaults.yaml", "docs/conventions/pr-pipeline/pr-pipeline.schema.json", "plugins/source-control/lib/yaml-subset.awk"],
-    ],
-  ]) {
-    const steps = doc.jobs[job].steps;
-    const checkout = steps.find((s) => s.uses?.startsWith("actions/checkout@"));
-    assert.equal(checkout.with.path, ".base");
-    assert.equal(checkout.with["persist-credentials"], false);
-    assert.equal(checkout.with["sparse-checkout-cone-mode"], false);
-    const sparse = checkout.with["sparse-checkout"].trim().split("\n");
-    for (const entry of sparse) assert.ok(existsSync(new URL(entry.slice(1), root)), `${job}: the sparse entry ${entry} is not in the tree`);
-    const named = [...JSON.stringify([doc.env, doc.jobs[job].env, steps]).matchAll(/\.base\/([\w./-]*\w)/g)].map((m) => m[1]);
-    const closure = [entry, ".github/actions/check-kill-switch/check-kill-switch.mjs", "lib/publish-gate.mjs"].flatMap(importClosure);
-    for (const path of new Set([...named, ...closure, ...read])) {
-      assert.ok(
-        sparse.some((e) => (e.endsWith("/") ? `/${path}/`.startsWith(e) : `/${path}` === e)),
-        `${job}: the sparse checkout lacks ${path}`,
-      );
-    }
-  }
-});
 
 function assertKillSwitchJob(gate, { starts = false, defers = false, notice, lane = "" } = {}) {
   assert.deepEqual(gate.permissions, { contents: "read" });
@@ -2407,7 +2313,7 @@ const evalLegReadsFallback = (job) => {
   const readers = (job.steps ?? []).filter((step) => claudeReads(withoutPresenceChecks(step)).includes(FALLBACK_SECRET));
   return readers.length > 0 && readers.every((step) => isEvalLegStep(step, job) && step.env?.CLAUDE_CODE_OAUTH_TOKEN === FALLBACK_VALUE);
 };
-const SINGLE_SECRET_LEG_REUSABLES = new Set(["./.github/workflows/pr-review-main-leg.yml", "./.github/workflows/pr-rate-merge-risk-leg.yml", "./.github/workflows/post-merge-test-mutation-leg.yml", "./.github/workflows/intake-triage-elaborate-leg.yml", "./.github/workflows/maintenance-scan-architecture-find-leg.yml"]);
+const SINGLE_SECRET_LEG_REUSABLES = new Set(["./.github/workflows/pr-rate-merge-risk-leg.yml", "./.github/workflows/post-merge-test-mutation-leg.yml", "./.github/workflows/intake-triage-elaborate-leg.yml", "./.github/workflows/maintenance-scan-architecture-find-leg.yml"]);
 const readsFallback = (job) =>
   ((FALLBACK_REUSABLE.test(String(job.uses ?? "")) || FACTORY_REUSABLE.test(String(job.uses ?? ""))) && job.secrets?.[FALLBACK_SECRET] === FALLBACK_VALUE) ||
   (LEG_REUSABLES.has(job.uses) && job.secrets?.[FALLBACK_SECRET] === FALLBACK_VALUE) ||
@@ -2710,7 +2616,7 @@ test("every run-claude-cli step pin in this repo's workflows passes --permission
       }
     }
   }
-  for (const file of ["pr-run-activity-read.yml", "pr-verify.yml", "pr-unblock-address-feedback.yml"]) assert.ok(files.has(file), [...files].join(", "));
+  for (const file of ["pr-run-activity-read.yml", "pr-unblock-address-feedback.yml"]) assert.ok(files.has(file), [...files].join(", "));
   assert.ok(modes.size > 0, "a launcher step names its permission-mode");
   for (const pin of pins) {
     const { cliArgs } = await contractAtPin(pin);
@@ -3384,15 +3290,11 @@ test("API_BUDGET_HOLD is set step by step, only where the script holds, and neve
   assert.deepEqual(held.sort(), [
     "actions/select-pr-unblock-activity/action.yml: Check the human-gated hold",
     "intake-triage.yml apply-verdict: Write the verdict",
-    "pr-merge.yml merge: List the candidate PRs",
     "pr-rate-merge-risk-leg.yml rate: Resolve the pull request",
     "pr-refine.yml select-passes: Check the human-gated hold",
     "pr-refine.yml select-passes: List the PR's changed files",
     "pr-refine.yml select-passes: Read the PR's head SHA",
     "pr-unblock-dispatch.yml dispatch: Dispatch pr-unblock for conflicting, review-tier Dependabot and failing lanes App PRs",
-    "pr-verify.yml check-intent-fallback: Resolve the pull request",
-    "pr-verify.yml check-intent-subscription: Resolve the pull request",
-    "pr-verify.yml check-intent: Resolve the pull request",
     "work-unblock.yml label-unblocked: Label the unblocked issues",
   ]);
 });
@@ -8662,7 +8564,7 @@ test("every caller of a reusable holding model legs passes the transcript key", 
   let callers = 0;
   for (const file of workflowFiles()) {
     for (const [jobId, job] of Object.entries(workflow(file).jobs ?? {})) {
-      if (!/\/ci-workflows\/\.github\/workflows\/(pr-review-cli|intake-triage)\.yml@/.test(String(job.uses ?? ""))) continue;
+      if (!/\/ci-workflows\/\.github\/workflows\/(pr-review-cli|intake-triage|factory-(?:intake|pr-pipeline|sweep|work))\.yml@/.test(String(job.uses ?? ""))) continue;
       callers++;
       assert.equal(job.with?.["lane-transcript-public-key"], "${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}", `${file}#${jobId}`);
     }
@@ -8733,8 +8635,6 @@ test("every kill-switch-ok caller runs no token step and no dependent job on a k
     "intake-triage.yml:intake-triage -> pr-run-activity-read.yml",
     "intake-triage.yml:intake-triage-subscription -> pr-run-activity-read.yml",
     "intake-triage.yml:intake-triage-fallback -> pr-run-activity-read.yml",
-    "pr-merge.yml:enable-auto-merge",
-    "pr-merge.yml:merge",
     "pr-refine.yml:apply-docs-patch -> pr-run-activity-write.yml",
     "pr-run-activity-write.yml:run",
     "pr-run-activity-read.yml:check-broker",
@@ -9254,9 +9154,6 @@ test("every job that runs or reads untrusted head content has a read-only Action
     "maintenance-measure-skill-edit-pass.yml": ["run-eval", "run-eval-subscription"],
     "intake-triage.yml": ["elaborate-issue", "elaborate-issue-subscription", "elaborate-issue-fallback"],
     "intake-triage-elaborate-leg.yml": ["leg"],
-    "pr-review-main.yml": ["review", "review-subscription", "review-fallback"],
-    "pr-review-main-leg.yml": ["review"],
-    "pr-verify.yml": ["check-intent", "check-intent-subscription", "check-intent-fallback"],
     "pr-rate-merge-risk-leg.yml": ["rate"],
     "upstream-apply-changelog.yml": ["apply-changelog", "scan", "push-branches", "publish"],
     "maintenance-tidy-code-upkeep.yml": ["sweep-areas", "sweep-areas-subscription", "sweep-areas-fallback", "scan", "push-branches", "publish"],
@@ -9543,7 +9440,7 @@ test("every checkout of this repository takes a SHA, and main's tip comes only f
       assert.equal(tip.name, "Resolve main's tip", `${file}#${jobId}`);
     }
   }
-  assert.ok(tips >= 70, `only ${tips} tip steps found`);
+  assert.ok(tips >= 65, `only ${tips} tip steps found`);
 });
 
 // Release-key jobs run no ci-workflows action: https://github.com/melodic-software/claude-code-plugins/issues/18056#issuecomment-7082231555
@@ -9676,7 +9573,7 @@ test("every tip step is the pinned resolve-branch-tip action reading this reposi
   assert.deepEqual(inline.sort(), INLINE_TIP_HOLDERS, "only the release-key jobs keep an inline tip read");
   assert.equal(pins.size, 1, `one ci-workflows pin, got ${[...pins]}`);
   const [pin] = pins;
-  assert.ok(tips.length >= 70, `only ${tips.length} tip steps found`);
+  assert.ok(tips.length >= 60, `only ${tips.length} tip steps found`);
   for (const { file, where, step, inheritedFromCaller, contents } of tips) {
     assert.equal(step.uses, `melodic-software/ci-workflows/.github/actions/resolve-branch-tip@${pin}`, where);
     assert.deepEqual(Object.keys(step.with ?? {}), ["branch"], `${where}: no repository or token override`);
@@ -10391,7 +10288,7 @@ test("every credit read and gated reusable call reads the one credit window, and
   const gates = files.flatMap((file) => Object.values(workflow(file).jobs ?? {}).flatMap((job) => (job?.steps ?? []).filter(isCreditGate)));
   assert.ok(gates.length >= 15, `found ${gates.length} credit reads`);
   const calls = files.flatMap((file) => Object.values(workflow(file).jobs ?? {}).filter((job) => GATED_REUSABLE.test(String(job?.uses ?? ""))));
-  assert.equal(calls.length, 2, "the code review and security review calls; intake runs on the read runner");
+  assert.equal(calls.length, 0, "the hosted code review and security review callers moved to factory-pr-pipeline.yml");
 });
 
 test("the credit window check names a drifted default, a missing input, a check-key-credit read and a stray read", () => {

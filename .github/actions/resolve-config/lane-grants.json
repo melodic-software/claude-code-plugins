@@ -10,7 +10,6 @@
       "pr-unblock-fix-ci": { "fix-ci": "read", "apply-patch": "mutate-branch", "report-escalation": "publish-artifact" },
       "pr-unblock-sync-shared-copies": { "sync-shared-copies": "read", "apply-shared-copies": "mutate-branch", "report-escalation": "publish-artifact" },
       "pr-unblock-fix-test-scope": { "fix-test-scope": "read", "apply-test-scope": "mutate-branch", "report-escalation": "publish-artifact" },
-      "pr-merge": { "merge-pr": "merge", "enable-auto-merge": "merge" },
       "work-unblock": { "label-unblocked": "mutate-tracker", "publish-lane-level": "mutate-variable" },
       "intake-triage": { "triage-issue": "read", "post-triage": "mutate-tracker", "apply-verdict": "mutate-tracker", "apply-elaboration": "mutate-tracker" },
       "upstream-apply-changelog": { "apply-changelog": "read", "apply-changelog-branches": "mutate-branch", "publish-changelog-intake": "publish-artifact", "push-native-baseline-branch": "mutate-branch", "publish-native-baseline-pr": "publish-artifact" },

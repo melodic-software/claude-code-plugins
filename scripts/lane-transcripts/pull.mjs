@@ -57,9 +57,6 @@ export const GH_CALL_BUDGET = 1000;
 const LEGS = ["", "-subscription", "-fallback"];
 const legs = (job, suffixes = [""]) => LEGS.flatMap((leg) => suffixes.map((suffix) => `${job}${leg}${suffix}`));
 const AUDIT_UNITS = ["a", "c", "d"].flatMap((group) => [1, 2, 3, 4, 5, 6, 7, 8].map((n) => `-${group}${n}`));
-const VERIFY_LEGS = ["", ...Array.from({ length: 11 }, (_, i) => `-${i + 2}`), "-chunks", "-spec"];
-const CHUNKS = ["", "-2", "-3", "-4", "-chunks"];
-const REVIEW_CHUNKS = ["claude-review", "claude-security-review"].flatMap((lane) => CHUNKS.map((chunk) => `-${lane}${chunk}`));
 export const TRANSCRIPT_JOB_IDS = {
   "intake-triage-elaborate-leg.yml": [...legs("elaborate-issue"), ...legs("refine-issue")],
   "maintenance-audit-lane-runs.yml": legs("assess-units", AUDIT_UNITS),
@@ -68,17 +65,14 @@ export const TRANSCRIPT_JOB_IDS = {
   "maintenance-tidy-code-upkeep.yml": legs("sweep-areas"),
   "work-prototype-issue-build.yml": legs("build-prototype"),
   "post-merge-test-mutation-leg.yml": [...legs("generate"), ...legs("triage")],
-  "pr-review-main-leg.yml": legs("review", REVIEW_CHUNKS),
   "pr-run-activity-read.yml": [
     ...legs("reuse-summary"),
     ...["fix-docs", "resolve-issue", "resolve-conflicts", "review-dependency", "triage-issue"].flatMap((activity) => legs(activity)),
     ...["address-feedback", "fix-ci"].flatMap((activity) => legs(activity, ["", "-rung-up"])),
   ],
   "pr-unblock-address-feedback.yml": ["0", "1", "2"].flatMap((n) => legs(`adjudicate-feedback-${n}`)),
-  "pr-verify.yml": legs("check-intent", VERIFY_LEGS),
   "pr-rate-merge-risk-leg.yml": legs("rate-merge-risk"),
   "upstream-apply-changelog.yml": [...legs("apply-changelog"), ...legs("verify-env-scrub")],
-  "ci-workflows/pr-review-cli.yml": ["code", "security"].flatMap((lane) => ["review-key", "review-subscription", "review-fallback"].flatMap((job) => CHUNKS.map((chunk) => `${lane}-${job}${chunk}`))),
   "ci-workflows/factory-intake.yml": ["api-key", "subscription", "fallback"].map((leg) => `intake-triage-${leg}`),
   "ci-workflows/factory-pr-pipeline.yml": ["code-review-code-review", "security-review-security-review", "spec-verify-spec-verify"],
   "ci-workflows/factory-sweep.yml": ["sweep-simplify-sweep-simplify"],
@@ -98,7 +92,6 @@ export const TRANSCRIPT_CALLERS = {
   "post-merge-test-mutation-leg.yml": ["post-merge-test-mutation.yml"],
   "work-prototype-issue-build.yml": ["work-prototype-issue.yml"],
   "pr-rate-merge-risk-leg.yml": ["pr-rate-merge-risk.yml"],
-  "pr-review-main-leg.yml": ["pr-review-main.yml"],
   "pr-run-activity-read.yml": [
     "intake-triage.yml",
     "pr-refine.yml",
@@ -108,7 +101,6 @@ export const TRANSCRIPT_CALLERS = {
     "pr-unblock-review-dependency.yml",
     "work-resolve-issue.yml",
   ],
-  "ci-workflows/pr-review-cli.yml": ["pr-review-hosted.yml", "pr-review-security-hosted.yml"],
   "ci-workflows/factory-intake.yml": ["factory-intake.yml"],
   "ci-workflows/factory-pr-pipeline.yml": ["factory-pr-pipeline.yml"],
   "ci-workflows/factory-sweep.yml": ["factory-sweep.yml"],
@@ -149,15 +141,11 @@ export const LANE_WORKFLOWS = [
   "work-prototype-issue.yml",
   "pr-rate-merge-risk.yml",
   "pr-refine.yml",
-  "pr-review-hosted.yml",
-  "pr-review-main.yml",
-  "pr-review-security-hosted.yml",
   "pr-run-plugin-evals.yml",
   "pr-unblock-address-feedback.yml",
   "pr-unblock-fix-ci.yml",
   "pr-unblock-resolve-conflicts.yml",
   "pr-unblock-review-dependency.yml",
-  "pr-verify.yml",
   "upstream-apply-changelog.yml",
   "work-resolve-issue.yml",
 ];

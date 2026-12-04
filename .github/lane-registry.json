@@ -6,17 +6,6 @@
         "apply-verdict": { "name": "Apply Verdict" }
       }
     },
-    "pr-dispatch-feedback.yml": {
-      "jobs": {
-        "post-verify-notes": { "name": "Post Verify Notes", "earlier": ["post-verify-notes"] }
-      }
-    },
-    "pr-merge.yml": {
-      "jobs": {
-        "merge": { "name": "Merge" },
-        "enable-auto-merge": { "name": "Enable Auto Merge" }
-      }
-    },
     "pr-rate-merge-risk.yml": {
       "jobs": {
         "rate-merge-risk": { "name": "Rate Merge Risk", "calls": "./.github/workflows/pr-rate-merge-risk-leg.yml" },
@@ -35,43 +24,6 @@
         "fix-docs-handoff": { "name": "Fix Docs Handoff" },
         "fix-docs-subscription-handoff": { "name": "Fix Docs Subscription Handoff" },
         "record-passes": { "name": "Record Passes" }
-      }
-    },
-    "pr-review-hosted.yml": {
-      "footer": "claude-review",
-      "jobs": {
-        "check-kill-switch": { "name": "Check Kill Switch", "earlier": ["Kill Switch", "kill-switch"] },
-        "pr-review": {
-          "name": "PR Review",
-          "earlier": ["pr-review"],
-          "calls": "melodic-software/ci-workflows/.github/workflows/pr-review-cli.yml",
-          "status": ["review-status", "Status", "Publish Review"]
-        }
-      }
-    },
-    "pr-review-main.yml": {
-      "jobs": {
-        "check-trigger": { "name": "Check Trigger", "earlier": ["Trigger", "trigger"] },
-        "review": { "name": "Review", "calls": "./.github/workflows/pr-review-main-leg.yml" },
-        "review-subscription": { "name": "Review Subscription", "calls": "./.github/workflows/pr-review-main-leg.yml" },
-        "review-fallback": { "name": "Review Fallback", "calls": "./.github/workflows/pr-review-main-leg.yml" }
-      }
-    },
-    "pr-review-main-leg.yml": {
-      "jobs": {
-        "review": { "name": "Review" }
-      }
-    },
-    "pr-review-security-hosted.yml": {
-      "footer": "claude-security-review",
-      "jobs": {
-        "check-kill-switch": { "name": "Check Kill Switch", "earlier": ["Kill Switch", "kill-switch"] },
-        "pr-review-security": {
-          "name": "PR Review Security",
-          "earlier": ["pr-review-security"],
-          "calls": "melodic-software/ci-workflows/.github/workflows/pr-review-cli.yml",
-          "status": ["review-status", "Status", "Publish Review"]
-        }
       }
     },
     "pr-run-activity-write.yml": {
@@ -121,13 +73,6 @@
       "jobs": {
         "apply-shared-copies": { "name": "Apply Shared Copies", "calls": "./.github/workflows/pr-run-activity-write.yml" },
         "report-escalation": { "name": "Report Escalation", "calls": "./.github/workflows/pr-run-activity-write.yml" }
-      }
-    },
-    "pr-verify.yml": {
-      "jobs": {
-        "check-intent": { "name": "Check Intent" },
-        "check-intent-subscription": { "name": "Check Intent Subscription" },
-        "check-intent-fallback": { "name": "Check Intent Fallback" }
       }
     },
     "work-resolve-issue.yml": {

@@ -39,10 +39,6 @@ const ALLOWED = new Map([
     `${NO_LOG}; step "File the revert demotion issue" calls gh without api_budget_wrap_gh`,
   ],
   [
-    "pr-review-main.yml:report-review-counts",
-    `${NO_LOG}; step "Record the stops" calls gh without api_budget_wrap_gh; step "Record the counts" calls gh without api_budget_wrap_gh`,
-  ],
-  [
     "release-generate-dependabot-changelog-fragments.yml:generate-changelog-fragments",
     'step "Write the fragments and open the pull request" calls gh without api_budget_wrap_gh',
   ],
