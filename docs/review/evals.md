@@ -183,31 +183,38 @@ statistics and grading are `/evals:methodology`'s.
 - The session that merged the PR dispatches that run, states its cost first and watches it, then
   comments each case's with and without scores and the run link on the PR. That comment is the
   case's before-score for the next PR only when the PR stays merged; a reverted PR's comment says
-  it was reverted, and the before-score stays the one from before it. A FAIL is a loss, and reverts the PR, when it scores below the case's before-score by at least
-  the loss floor under [Reading a result](#reading-a-result) (0.40 when both sides ran 5 times, 0.67
-  against a compare record's 3-run before arm); reaching or falling below its no-plugin baseline
-  arm by a smaller move is not a loss. A FAIL whose skill never loaded in the with-plugin arm is no
-  loss when the PR leaves that skill's description unchanged. The before-score is the newest score for that case at or before
+  it was reverted, and the before-score stays the one from before it. The before-score is the newest score for that case at or before
   the merge's parent: a compare record's before arm, or a suite run whose score the issue or PR it
-  governs quotes with its run link, taken with the same graders. A case the PR adds or whose
-  graders it changes has no comparable before-score and is judged against the no-plugin arm alone;
-  any other case with no before-score counts a FAIL as a loss. A PR that changes only a case's
+  governs quotes with its run link, taken with the same graders. A PR that changes only a case's
   graders, samples, fixtures or scaffold, and no other plugin file, cannot make the skill worse.
-  When the failing replies and grader explanations show the skill's own behavior is the cause, a
-  FAIL at or below the no-plugin arm in such a case is a defect already on main that the case now
-  shows: it keeps the PR and is fixed forward with an issue filed (owner decision; Basis:
-  [#20228](https://github.com/melodic-software/claude-code-plugins/pull/20228)). When the PR's own
-  case change is the cause, such as a grader that rejects correct behavior, the PR is reverted or
-  its case fixed, and its score is never a before-score.
-  A FAIL at or below the no-plugin arm that is not below its before-score by the loss floor is a
-  defect already on main too, unless the PR's own case change is the cause (above): it keeps the PR
-  and is fixed forward with an issue filed (owner decisions after
-  [#20797](https://github.com/melodic-software/claude-code-plugins/pull/20797) and
-  [#21003](https://github.com/melodic-software/claude-code-plugins/pull/21003), where seven of nine
-  losses were moves of 0.20 or less). Any other FAIL is
-  a gain that misses the threshold: it keeps the PR and is fixed forward, with an issue filed,
-  since a revert would throw the gain away (owner standing direction; Basis:
-  [#19984](https://github.com/melodic-software/claude-code-plugins/pull/19984) kept at +0.67).
+  When the PR's own case change causes a FAIL, such as a grader that rejects correct behavior, the
+  PR is reverted or its case fixed, and its score is never a before-score. Every other FAIL takes
+  the first of these outcomes that fits, the loss floor being the one under
+  [Reading a result](#reading-a-result):
+  1. **Invalid run.** A run the plugin-eval validity gate marks invalid, its `skill loaded` check
+     included ([reading-results.md](../../plugins/evals/skills/plugin-eval/reference/reading-results.md)),
+     is run again, never scored.
+  2. **Skill never invoked: keep, issue filed.** The with-plugin arm made no Skill call for the
+     case's skill, and the PR changes no file of that skill's plugin, or the before-score run also
+     made none.
+  3. **Defect already on main: keep, issue filed.** It scores at or below its no-plugin arm, and
+     either the PR changes only that case's graders, samples, fixtures or scaffold and the failing
+     replies and grader explanations show the skill's own behavior is the cause, or its
+     before-score was also at or below its own no-plugin arm and it fell from it by less than the
+     loss floor (owner decisions; Basis:
+     [#20228](https://github.com/melodic-software/claude-code-plugins/pull/20228),
+     [#20797](https://github.com/melodic-software/claude-code-plugins/pull/20797)).
+  4. **Loss: revert.** It fell below its before-score by at least the loss floor; or, against a
+     3-run before arm, it fell by at least 0.40 to at or below its no-plugin arm; or it has no
+     comparable before-score (the PR adds the case or changes its graders, or none was recorded)
+     and scores at or below its no-plugin arm.
+  5. **Regression under the floor: keep, fixed forward with an issue naming this PR.** It fell
+     below its before-score by less than the loss floor (owner decision; Basis: the
+     [#20922 after-run](https://github.com/melodic-software/claude-code-plugins/pull/20922#issuecomment-7401053513)).
+  6. **Any other FAIL: keep, fixed forward with an issue filed**,
+     since a revert would throw away any gain (owner standing direction; Basis:
+     [#19984](https://github.com/melodic-software/claude-code-plugins/pull/19984) kept at +0.67).
+
   With no live session, the next session that takes up the PR's
   follow-up does (Q57). The merged PRs that owe their run are those whose comments contain the
   text `cannot-start=compare-`; read comment bodies for it, since GitHub search splits the
