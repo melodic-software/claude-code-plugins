@@ -69,7 +69,9 @@ standing policy files. `--user-policy` takes the `policy_file` option's value,
 an environment-variable reference. What each flag does, including the large-target and volume-root rules, is in
 [scan-flags.md](../clean/reference/scan-flags.md). For a home directory or another large target,
 start with `--max-depth 1`, then scan the subtrees the evidence justifies. Never pass
-`--confirmed-large-scan` on your own: an unbounded walk needs a person's answer.
+`--confirmed-large-scan` on your own: an unbounded walk needs a person's answer. Size a tree with
+this scan, not a hand-written `du`, `ls -R`, `find` or `robocopy` walk; for a tree the engine
+refuses, bound any walk per [bounded-walks.md](../clean/reference/bounded-walks.md).
 
 For a subtree worker, the brief to paste into the spawn prompt is
 [fan-out-worker-brief.md](../clean/reference/fan-out-worker-brief.md). Before spawning, replace every
