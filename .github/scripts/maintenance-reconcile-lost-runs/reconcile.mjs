@@ -1116,6 +1116,7 @@ async function plan({ repo, call, say, since, now, readStatus, judgeSpec, laneAp
     }
     return undefined;
   };
+  const isRetired404 = (lanePath, error) => error?.status === 404 && !REGISTRY.workflows[workflowFile(lanePath)];
   for (const status of LANE_LIST_STATUSES) {
     const open = [...laneRuns.keys()].filter((lanePath) => !laneFailures.has(lanePath));
     if (open.length === 0) {
@@ -1132,7 +1133,9 @@ async function plan({ repo, call, say, since, now, readStatus, judgeSpec, laneAp
         }
       } catch (error) {
         passRateLimit(error);
-        laneFailures.set(lanePath, error);
+        if (!isRetired404(lanePath, error)) {
+          laneFailures.set(lanePath, error);
+        }
       }
     }
   }
@@ -1148,7 +1151,9 @@ async function plan({ repo, call, say, since, now, readStatus, judgeSpec, laneAp
       }
     } catch (error) {
       passRateLimit(error);
-      say(`${VERIFY}: its failed runs created ${span} were not listed (${escapeCommand(error?.message ?? error)}); only kill switch stops from the last ${LOOKBACK_HOURS} hours are re-run`);
+      if (!isRetired404(VERIFY, error)) {
+        say(`${VERIFY}: its failed runs created ${span} were not listed (${escapeCommand(error?.message ?? error)}); only kill switch stops from the last ${LOOKBACK_HOURS} hours are re-run`);
+      }
     }
   }
   const laneLost = (r) => isLostLane(r, since) || oldStops.has(r.id);
@@ -1228,8 +1233,10 @@ async function plan({ repo, call, say, since, now, readStatus, judgeSpec, laneAp
         }
       }
     } catch (error) {
-      noteFailure(`${lanePath} held runs`, error);
-      heldSince = heldStart;
+      if (!isRetired404(lanePath, error)) {
+        noteFailure(`${lanePath} held runs`, error);
+        heldSince = heldStart;
+      }
     }
   }
   try {
@@ -1300,7 +1307,7 @@ async function plan({ repo, call, say, since, now, readStatus, judgeSpec, laneAp
     const listed = await paginate(runsPage, `/repos/${repo}/actions/workflows/${workflowFile(VERDICT_DISPATCH)}/runs?created=${created}&status=failure`, LANE_RUN_PAGES);
     stopped = listed.filter((r) => isStoppedVerdict(r, since)).sort(byAge);
   } catch (error) {
-    if (error.status !== 404 || REGISTRY.workflows[workflowFile(VERDICT_DISPATCH)]) {
+    if (!isRetired404(VERDICT_DISPATCH, error)) {
       noteFailure(VERDICT_DISPATCH, error);
     }
   }
