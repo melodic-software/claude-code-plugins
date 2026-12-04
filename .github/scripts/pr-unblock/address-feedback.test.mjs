@@ -2487,7 +2487,9 @@ const HOOK_UTILS = new URL("../../../lib/hook-utils.sh", import.meta.url);
 test("copyPathsFor lists the registered copies of the canonicals a PR changes", { skip: !existsSync(HOOK_UTILS) && "no lib/hook-utils.sh canonical in this repository" }, () => {
   const copies = copyPathsFor([{ filename: "lib/hook-utils.sh" }, { filename: "README.md" }]);
   assert.ok(copies.includes("plugins/source-control/hooks/hook-utils.sh"), copies.join(" "));
-  assert.ok(copies.length >= 20 && copies.every((path) => /^plugins\/[^/]+\/.+\/hook-utils\.sh$/.test(path)), copies.join(" "));
+  assert.ok(copies.length >= 12 && copies.every((path) => /^plugins\/[^/]+\/.+\/hook-utils\.sh$/.test(path)), copies.join(" "));
+  const jsonCopies = copyPathsFor([{ filename: "lib/hook-json.sh" }]);
+  assert.ok(jsonCopies.length >= 7 && jsonCopies.every((path) => /^plugins\/[^/]+\/.+\/hook-json\.sh$/.test(path)), jsonCopies.join(" "));
   assert.deepEqual(copyPathsFor([{ filename: "README.md" }]), []);
 });
 
