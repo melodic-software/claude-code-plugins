@@ -218,10 +218,14 @@ refused_with() {
   fi
 }
 stub_dir() {
-  local d="$_T_TMP/$1" t
+  local d="$_T_TMP/$1" t target
   shift
   mkdir -p "$d"
-  for t in "$@"; do ln -s "$(type -P "$t")" "$d/$t"; done
+  for t in "$@"; do
+    target=$(type -P "$t")
+    printf '#!/bin/sh\nexec '\''%s'\'' "$@"\n' "${target//\'/\'\\\'\'}" >"$d/$t"
+    chmod +x "$d/$t"
+  done
   printf '%s' "$d"
 }
 stub_shfmt() {

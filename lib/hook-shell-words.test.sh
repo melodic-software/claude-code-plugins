@@ -30,6 +30,39 @@ if [[ "$subj" == "Bash:git" ]]; then ok "extract_bash_subject handles /usr/bin/s
 subj=$(hook::extract_bash_subject Bash "sudo -u bob")
 if [[ "$subj" == "Bash" ]]; then ok "extract_bash_subject bails to Bash when sudo flags have no trailing command"; else fail "extract_bash_subject bare sudo flags: $subj"; fi
 
+subj=$(hook::extract_bash_subject Bash "sudo -u")
+if [[ "$subj" == "Bash" ]]; then ok "extract_bash_subject bails to Bash on trailing sudo -u"; else fail "extract_bash_subject trailing -u: $subj"; fi
+
+for es_case in \
+  'Bash|sudo -u root -- rm|Bash:rm' \
+  'Bash|/usr/bin/sudo -n rm|Bash:rm' \
+  'Bash|sudo -nE rm|Bash:rm' \
+  'Bash|sudo -iu root rm -rf /|Bash:rm' \
+  'Bash|sudo -Nu root rm|Bash:rm' \
+  'Bash|git status|Bash:git' \
+  'Bash|sudo git push|Bash:git' \
+  'Bash|FOO=1 make all|Bash:make' \
+  'Bash|TOKEN="a b" curl x|Bash' \
+  'Bash|TOKEN=secret|Bash' \
+  'Bash|/usr/bin/env|Bash:env' \
+  'Bash||Bash' \
+  'PowerShell|git status|PowerShell' \
+  'Write||Write'; do
+  IFS='|' read -r es_tool es_cmd es_want <<<"$es_case"
+  es_to=""
+  hook::extract_bash_subject_to es_to "$es_tool" "$es_cmd"
+  es_print=$(hook::extract_bash_subject "$es_tool" "$es_cmd")
+  if [[ "$es_to" == "$es_want" && "$es_to" == "$es_print" ]]; then
+    ok "extract_bash_subject_to matches print form: $es_tool|$es_cmd -> $es_to"
+  else
+    fail "extract_bash_subject_to [$es_to] vs print [$es_print] want [$es_want] for $es_tool|$es_cmd"
+  fi
+done
+es_to=""
+hook::extract_bash_subject_to es_to Bash 'TOKEN="a b" curl x'
+if [[ "$es_to" == Bash ]]; then ok "subject: a quoted assignment value never reaches the subject"; else fail "subject leaked: $es_to"; fi
+unset es_case es_tool es_cmd es_want es_to es_print
+
 hook::env_s_split "FOO='a b' \"c\\ d\" --flag"
 if [[ "${#HOOK_ENV_S_WORDS[@]}" -eq 3 && "${HOOK_ENV_S_WORDS[0]}" == "FOO=a b" && "${HOOK_ENV_S_WORDS[2]}" == "--flag" ]]; then
   ok "env_s_split parses quoted env -S tokens"

@@ -4,6 +4,7 @@
 
 [[ -n "${_HOOK_UTILS_LOADED:-}" || -n "${_HOOK_SHELL_WORDS_LOADED:-}" ]] && return 0
 readonly _HOOK_SHELL_WORDS_LOADED=1
+_HOOK_SUDO_BOOL_FLAGS='ABbeEHiKklnNPsSvV'
 
 hook::extract_bash_subject() {
   local __hu_subject
@@ -45,7 +46,8 @@ hook::extract_bash_subject_to() {
           break
         fi
         __hu_stok="$first_token"
-        while [[ "$__hu_stok" =~ ^-[ABbeEHKklnPsSvV](.+)$ ]]; do __hu_stok="-${BASH_REMATCH[1]}"; done
+        local __hu_sudo_re="^-[${_HOOK_SUDO_BOOL_FLAGS}](.+)$"
+        while [[ "$__hu_stok" =~ $__hu_sudo_re ]]; do __hu_stok="-${BASH_REMATCH[1]}"; done
         if [[ "$cmd" != *[[:space:]]* ]]; then
           cmd=""
           first_token=""

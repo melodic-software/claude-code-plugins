@@ -4,7 +4,7 @@ set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SELF_DIR/check-killswitch-hoist.sh"
-HOOK_UTILS="$SELF_DIR/../lib/hook-output.sh"
+HOOK_OUTPUT="$SELF_DIR/../lib/hook-output.sh"
 
 # shellcheck source=lib/test-harness.sh
 . "$SELF_DIR/lib/test-harness.sh"
@@ -16,7 +16,7 @@ f=""
 new_fixture() {
   fixture_tree::build "$1" --sut "$SCRIPT" --plugins || return 1
   mkdir -p "${!1}/lib"
-  cp "$HOOK_UTILS" "${!1}/lib/hook-output.sh"
+  cp "$HOOK_OUTPUT" "${!1}/lib/hook-output.sh"
 }
 
 guard() {

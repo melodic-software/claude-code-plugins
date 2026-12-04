@@ -50,11 +50,15 @@ if bash -c '
   source "$1/hook-stdin.sh"
   source "$1/hook-bash-parse.sh"
   source "$1/hook-output.sh"
+  source "$1/hook-shell-words.sh"
+  source "$1/hook-lifecycle.sh"
   HOOK_BPS_FAIL_OPEN=1
   hook::ctx_append "kept"
   source "$1/hook-stdin.sh"
   source "$1/hook-bash-parse.sh"
   source "$1/hook-output.sh"
+  source "$1/hook-shell-words.sh"
+  source "$1/hook-lifecycle.sh"
   out=""
   hook::ctx_take_to out
   [[ "$HOOK_BPS_FAIL_OPEN" == "1" && "$out" == "kept" ]]

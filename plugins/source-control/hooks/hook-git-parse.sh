@@ -126,7 +126,8 @@ hook::git_resolve_index() {
         local sudo_ci=-1 stok
         while ((i < n)) && [[ "${w[i]}" == -* ]]; do
           stok="${w[i]}"
-          while [[ "$stok" =~ ^-[ABbeEHKklnPsSvV](.+)$ ]]; do stok="-${BASH_REMATCH[1]}"; done
+          local sudo_re="^-[${_HOOK_SUDO_BOOL_FLAGS:-ABbeEHiKklnNPsSvV}](.+)$"
+          while [[ "$stok" =~ $sudo_re ]]; do stok="-${BASH_REMATCH[1]}"; done
           case "$stok" in
             --)
               ((i++))

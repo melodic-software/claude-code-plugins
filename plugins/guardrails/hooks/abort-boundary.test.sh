@@ -176,8 +176,9 @@ for name in "${REGISTERED[@]}"; do
   else
     bad "$name has no 'guard::abort_boundary $stem <event> <open|closed> <status>...' line"
   fi
-  if grep -qE '^source "[$](_HOOK_SELF|_RG_DIR)/hook-[a-z-]+\.sh" \|\| exit 70' "$HOOK_DIR/$name" &&
-    ! grep -E '^source "[$](_HOOK_SELF|_RG_DIR)/hook-[a-z-]+\.sh"' "$HOOK_DIR/$name" | grep -qvE '\|\| exit 70'; then
+  src_lines="$(grep -E '^source "[$](_HOOK_SELF|_RG_DIR)/hook-[a-z-]+\.sh"' "$HOOK_DIR/$name" || true)"
+  if [[ -n "$src_lines" ]] &&
+    ! grep -qvE '\|\| exit 70' <<<"$src_lines"; then
     ok "$name treats every failed hook-*.sh load as an abort"
   else
     bad "$name still falls through a failed hook-*.sh load"
