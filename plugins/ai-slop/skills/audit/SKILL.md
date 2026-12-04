@@ -19,7 +19,9 @@ Effective config: !`"${CLAUDE_SKILL_DIR}/scripts/detect.sh" --show-config 2>&1`
 The output is unbounded on purpose: `--show-config` prints `disabled_rules` and every
 `rule_allowed_paths` entry after the fixed lines, and those are the values that decide which
 rules ran at all. A shell error in place of the config means the detector did not run. The line
-is one command, the detector alone, which an `allowed-tools` grant names.
+is one command, the detector alone, which an `allowed-tools` grant names. A command in the line
+that no grant names ends a `--permission-mode dontAsk` run with zero turns: the 0.13.7 entry of
+the [plugin changelog](../../CHANGELOG.md) records the run that showed it.
 
 - **Pointer**: when changing this line or its grants, fetch
   <https://code.claude.com/docs/en/skills#permission-checks-on-injected-commands> live.
