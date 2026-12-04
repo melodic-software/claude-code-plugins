@@ -99,7 +99,7 @@ config reload included; only a valid `--no-approval` changes the `_meta` of `wri
 | --- | --- | --- |
 | `describe_environments` | none | Each allowed environment's database names and patterns, default database, read mode, `local`, whether reads go through the reject list, write and script modes, and the limits in force; and the `fingerprint` of the config in force |
 | `query` | `sql` (one `SELECT`, optionally led by `WITH`), `environment`, `database` | The rows |
-| `list_databases` | `environment` | `databases`: the names on the environment's server its allow-list admits, sorted; `complete`, false with a `reason` when the server may hold more: the row cap stopped the list; off Azure SQL Database, the login holds none of `ALTER ANY DATABASE`, `VIEW ANY DATABASE` or `CREATE DATABASE` in `master`; on Azure SQL Database, where it reads `master`, the login cannot sign in to `master` or does not hold `CREATE DATABASE` there. It runs in the default database, so an environment without one refuses it |
+| `list_databases` | `environment` | `databases`: the names on the environment's server its allow-list admits, sorted; `complete`, false with a `reason` when the server may hold more: the row cap stopped the list; off Azure SQL Database, the login holds none of `ALTER ANY DATABASE`, `VIEW ANY DATABASE` or `CREATE DATABASE` in `master`; on Azure SQL Database, where it reads `master`, the login cannot sign in to `master`, or there it is not `dbo` (as the server admin and the Microsoft Entra admin are), holds no `CREATE DATABASE`, and is not a direct member of `##MS_DatabaseManager##` or `##MS_DefinitionReader##`. It runs in the default database, so an environment without one refuses it |
 | `list_objects` | `environment`, `database`, `schema` | Schemas, tables and views |
 | `describe_object` | `name`, `schema`, `environment`, `database` | Columns, keys and indexes |
 | `preview_write` | `name`, `schema`, `environment`, `database`, and `sql` with `expectedRows` | The triggers on a table, the foreign keys that cascade from it, and the triggers on each table a cascade reaches; given `sql` and `expectedRows`, a `previewToken` when `write.confirmAbove` asks for one |
@@ -466,7 +466,10 @@ rule covers the script's own text only.
 `scripts-not-opted-in`, a token code, or `refused` for the module check and the linked-server
 guard). Once any batch is sent, every failure is `unknown`, a dry run's included: read the database
 before running the script again. A dry run that finishes returns `rolled-back` and a token; a commit
-returns `committed`, or `rolled-back-signature-mismatch` with both signatures.
+returns `committed`, or `rolled-back-signature-mismatch` with both signatures. On Azure SQL
+Database, the first dry run of a schema change has logged more records than the commit after it, so
+the commit rolled back with `rolled-back-signature-mismatch`; run a fresh `script_dry_run` right
+before `script_commit`.
 
 **The token.** It binds SHA-256 of the exact script, the environment, the database, the server
 `expect` names, the write login and the environment's config in force. It is good once, consumed

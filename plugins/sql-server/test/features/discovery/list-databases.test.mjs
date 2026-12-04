@@ -9,16 +9,18 @@ import { bind, harness } from '../../kernel/session/harness.mjs';
 const BOX_EDITION = 3;
 const AZURE_SQL_DATABASE = 5;
 
+const NO_GRANT = { createDatabase: 0, dbo: 0, databaseManager: 0, definitionReader: 0 };
+
 /**
  * A server reporting edition. Off Azure SQL Database the scope statement reports seesEvery; on it,
- * master's scope statement reports createDatabase. sys.databases shows each database the names listed
- * for it, or fails with the error listed.
+ * master's scope statement reports the grants in master (CREATE DATABASE by default). sys.databases
+ * shows each database the names listed for it, or fails with the error listed.
  */
-function server({ edition, seesEvery = 1, createDatabase = 1, shows, connectError, onLoginFailure }) {
+function server({ edition, seesEvery = 1, master = { ...NO_GRANT, createDatabase: 1 }, shows, connectError, onLoginFailure }) {
   const answer = (sql, { batch, connection }) => {
     if (batch) return undefined;
     if (/SERVERPROPERTY\('EngineEdition'\)/.test(sql)) return [{ engineEdition: edition, seesEvery: edition === AZURE_SQL_DATABASE ? null : seesEvery }];
-    if (/'CREATE DATABASE'/.test(sql)) return [{ seesEvery: createDatabase }];
+    if (/\[definitionReader\]/.test(sql)) return [master];
     if (/FROM sys\.databases/.test(sql)) {
       const seen = shows[connection.target.database];
       return seen instanceof Error ? seen : seen.map((name) => ({ name }));
@@ -68,11 +70,22 @@ describe('listDatabases', () => {
     assert.deepEqual(databases(), ['app', 'master']);
   });
 
-  it('on Azure SQL Database, a list from master is incomplete when the login lacks CREATE DATABASE there', async () => {
-    const { list } = server({ edition: AZURE_SQL_DATABASE, createDatabase: 0, shows: { app: ['app', 'master'], master: ['app', 'master'] } });
+  for (const [label, grant] of [
+    ['is dbo in master, as the server admin and the Microsoft Entra admin are', 'dbo'],
+    ['is a member of ##MS_DatabaseManager##, which holds ALTER ANY DATABASE', 'databaseManager'],
+    ['is a member of ##MS_DefinitionReader##, which holds VIEW ANY DATABASE', 'definitionReader'],
+  ]) {
+    it(`on Azure SQL Database, a list from master is complete when the login ${label}, without CREATE DATABASE`, async () => {
+      const { list } = server({ edition: AZURE_SQL_DATABASE, master: { ...NO_GRANT, [grant]: 1 }, shows: { app: ['app', 'master'], master: ['app', 'master', 'sales'] } });
+      assert.deepEqual(await list({ database: 'app' }), { names: ['app', 'master', 'sales'], complete: true });
+    });
+  }
+
+  it('on Azure SQL Database, a list from master is incomplete when the login holds none of those grants', async () => {
+    const { list } = server({ edition: AZURE_SQL_DATABASE, master: NO_GRANT, shows: { app: ['app', 'master'], master: ['app', 'master'] } });
     const result = await list({ database: 'app' });
     assert.deepEqual([result.names, result.complete], [['app', 'master'], false]);
-    assert.match(result.reason, /CREATE DATABASE in master/);
+    assert.match(result.reason, /not dbo in master/);
   });
 
   for (const [label, number] of [['a failed login (18456)', 18456], ['a refused database (4060), transient on a user database', 4060]]) {
