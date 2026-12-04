@@ -22,6 +22,77 @@ guard::refuse_unparsable() {
   guard::say_once unparsable "BLOCKED: the hook payload could not be parsed."
 }
 
+_GUARD_PS_TEXT=""
+_GUARD_PS_CB=""
+_GUARD_PS_IN_CB=0
+_GUARD_BPS_REFUSE_DEF=""
+
+guard::ps_parse_segments() {
+  local rc=0
+  if [[ -z "$_GUARD_BPS_REFUSE_DEF" ]]; then
+    _GUARD_BPS_REFUSE_DEF=$(declare -f hook::_bps_refuse)
+    eval "${_GUARD_BPS_REFUSE_DEF/hook::_bps_refuse/guard::_bps_refuse_base}"
+  fi
+  _GUARD_PS_TEXT=$2
+  _GUARD_PS_CB=$3
+  _GUARD_PS_IN_CB=0
+  # shellcheck disable=SC2329  # runs from hook-utils.sh
+  hook::_bps_refuse() { guard::_ps_refuse; }
+  hook::bash_parse_segments "$1" guard::_ps_segment || rc=$?
+  eval "$_GUARD_BPS_REFUSE_DEF"
+  return "$rc"
+}
+
+# shellcheck disable=SC2329  # the parse callback guard::ps_parse_segments passes
+guard::_ps_segment() {
+  local rc=0
+  _GUARD_PS_IN_CB=1
+  "$_GUARD_PS_CB" "$@" || rc=$?
+  _GUARD_PS_IN_CB=0
+  return "$rc"
+}
+
+# shellcheck disable=SC2016,SC2154,SC2329  # literal backticks; __hu_bcmd and __hu_bspan are hook::bash_parse_segments_shfmt's
+guard::_ps_refuse() {
+  ((_GUARD_PS_IN_CB || ${HOOK_BPS_FAIL_OPEN:-0})) && guard::_bps_refuse_base
+  local why="${HOOK_BPS_FAIL-}" what="" advice="" arr=0 text="" rest pre q
+  local splat_re='(^|[[:space:]])@[A-Za-z_]' gh_re='(^|[^[:alnum:]_.-])gh(\.exe)?([^[:alnum:]_.-]|$)'
+  local pos_re='^(shfmt rejects it as bash: )(<standard input>:)?[0-9]+:[0-9]+: (.*)$'
+  case "$why" in
+    'shfmt rejects it as bash'* | 'an extglob pattern'*) ;;
+    *) guard::_bps_refuse_base ;;
+  esac
+  if [[ -n "${__hu_bspan:-}${HOOK_BPS_SPAN:-}" || "${__hu_bcmd-}" != "$_GUARD_PS_TEXT" ]] && [[ "$why" =~ $pos_re ]]; then
+    why="${BASH_REMATCH[1]}${BASH_REMATCH[3]}; its line:col counts in a copy the guard rewrote, so it is left out"
+  fi
+  rest=$_GUARD_PS_TEXT
+  while [[ "$rest" == *[\'\"]* ]]; do
+    pre=${rest%%[\'\"]*}
+    q=${rest:${#pre}:1}
+    rest=${rest:${#pre}+1}
+    text+="$pre "
+    if [[ "$rest" == *"$q"* ]]; then rest=${rest#*"$q"}; else rest=""; fi
+  done
+  text+=$rest
+  if [[ "$text" == *'@('* ]]; then
+    what+=', an `@(...)` array'
+    arr=1
+  fi
+  if [[ "$text" =~ $splat_re ]]; then
+    what+=', a splatted argument list (`& gh @var`)'
+    arr=1
+  fi
+  [[ -z "$what" && "$text" == *'('* ]] && what=', `(...)` grouping or a method call'
+  [[ -n "$what" ]] || what=', syntax bash does not share'
+  if ((arr)); then
+    advice=' Run gh posts and merges from the Bash tool with literal arguments, not a splatted or loop-built array.'
+  elif [[ "$text" =~ $gh_re ]]; then
+    advice=' Run gh posts and merges from the Bash tool with literal arguments.'
+  fi
+  guard::say_once ps-unparsable "BLOCKED: the guard reads PowerShell through a bash parser and got no parse ($why), so it cannot check this call. PowerShell construct: ${what#, }.$advice"
+  exit 2
+}
+
 # shellcheck disable=SC2154  # HOOK_JQ_FIELDS_NUL is hook::jq_fields', loaded by every caller
 guard::payload_verdict() {
   if (($1 == 2)); then

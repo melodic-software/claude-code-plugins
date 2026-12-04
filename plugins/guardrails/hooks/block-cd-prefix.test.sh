@@ -14,7 +14,7 @@ source "$HOOK_DIR/guardrails-test-helpers.sh"
 jq_crlf_free
 unset CLAUDE_PLUGIN_OPTION_BLOCK_CD_PREFIX_ENABLED
 
-REASON='Run `git -C <abs path> ...` with absolute paths instead of `cd`; for a multi-line commit message, Write the message to a file and use `git commit -F <file>`'
+REASON='BLOCKED: drop the leading `cd <dir>`; give each git call `-C <abs path of its repo>` (a git call that already has -C needs no cd) and use absolute paths for everything else; for a multi-line commit message, pass it on stdin with `git -C <abs path> commit -F - --cleanup=verbatim` and a quoted heredoc, not a message file.'
 REASON_WRITE='Write to an absolute path, and run the command with its own directory option (for example `make -C <abs path>`) or an absolute path instead of `cd`'
 NL=$'\n'
 
@@ -40,6 +40,7 @@ allow() {
 
 deny "cd X && git status" 'cd X && git status'
 deny "cd X; git commit -F f" 'cd X; git commit -F f'
+deny "cd X && git commit -F msg.txt" 'cd X && git commit -F msg.txt'
 deny "cd then a newline then git" "cd /repo${NL}git status"
 deny "a tab after cd" $'cd\tX && git status'
 deny "absolute cd operand" 'cd /srv/work/repo && git log --oneline'
@@ -61,6 +62,7 @@ allow "cd . && git status" 'cd . && git status'
 allow "cd ./ && git status" 'cd ./ && git status'
 allow "git -C X status" 'git -C X status'
 allow "git -C with an absolute path" 'git -C /srv/work/repo commit -F /tmp/msg.txt'
+allow "the stdin commit form the reason names" "git -C /srv/work/repo commit -F - --cleanup=verbatim <<'EOF'${NL}subject${NL}EOF"
 allow "cd to the payload cwd" 'cd /srv/work/repo && git status' --cwd /srv/work/repo
 allow "cd to the payload cwd, trailing slash" 'cd /srv/work/repo/ && git status' --cwd /srv/work/repo
 allow "cd then no git and no write" 'cd X && npm test'

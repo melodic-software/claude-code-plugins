@@ -380,7 +380,11 @@ ghpost::collect() {
   GHPOST_COMMAND="$1"
   GHPOST_CWD="${2:-$PWD}"
   GHPOST_TOOL="${3:-Bash}"
-  hook::bash_parse_segments "$1" ghpost::segment
+  if [[ "$GHPOST_TOOL" == PowerShell ]]; then
+    guard::ps_parse_segments "$1" "$1" ghpost::segment
+  else
+    hook::bash_parse_segments "$1" ghpost::segment
+  fi
 }
 
 ghpost::_add() {
