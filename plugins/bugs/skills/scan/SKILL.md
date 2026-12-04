@@ -398,7 +398,7 @@ tracker item and an unattended run never strands work in a transcript:
 |---|---|---|
 | interactive | **local**: its fix stays inside one plugin or module, changes no documented contract, and has an existing test file to extend | fix it now, in this session and branch, through `/implementation:implement` (if enabled) (or the project's own fix lane) |
 | interactive | non-local, or needs a design decision | file it with `--track`, or ask the operator |
-| any | security-relevant | file it; for the resting code it sits in, recommend `/claude-security:claude-security` (if enabled) to scan that path in depth ("Boundary" below); a finding inside an open pull request's changes goes to that pull request's `/review:security-review` (if enabled) lane |
+| any | security-relevant | file it when `--track` was passed and Step 6's posture gate allows, otherwise report it; for the resting code it sits in, recommend `/claude-security:claude-security` (if enabled) to scan that path in depth ("Boundary" below); a finding inside an open pull request's changes goes to that pull request's `/review:security-review` (if enabled) lane |
 | unattended (`--unattended`, or the environment says so: "Unattended runs") | any | file it when `--track` was passed and Step 6's posture gate allows, since nobody is present to fix it and the tracker is the only durable output; otherwise report only |
 
 Recommend the route;
