@@ -812,6 +812,7 @@ describe('what the runner reads from accepted batches', () => {
   it('counts dynamic SQL in a module definition as transaction control it cannot read', () => {
     assert.equal(moduleTransactionControl('CREATE PROCEDURE dbo.p @s nvarchar(100) AS EXEC (@s)'), 'dynamic SQL');
     assert.equal(moduleTransactionControl('CREATE PROCEDURE dbo.p @n sysname AS EXECUTE @n'), 'dynamic SQL');
+    assert.equal(moduleTransactionControl('CREATE PROCEDURE dbo.p @n sysname AS DECLARE @rc int; EXEC @rc = @n'), 'dynamic SQL');
     assert.equal(moduleTransactionControl('CREATE PROCEDURE dbo.p AS DECLARE @rc int; EXEC @rc = dbo.q'), undefined);
     assert.equal(moduleTransactionControl('CREATE PROCEDURE dbo.p WITH EXECUTE AS OWNER AS SELECT 1'), undefined);
   });

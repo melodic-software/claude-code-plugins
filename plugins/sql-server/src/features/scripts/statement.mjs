@@ -660,7 +660,10 @@ export function moduleTransactionControl(definition) {
     if (isWord(tokens[i], ...TRANSACTION_END)) return tokens[i].value;
     if (isWord(tokens[i], 'BEGIN') && isWord(tokens[i + 1], ...TRAN, 'DISTRIBUTED')) return `BEGIN ${tokens[i + 1].value}`;
     if (isWord(tokens[i], 'SAVE') && isWord(tokens[i + 1], ...TRAN)) return `SAVE ${tokens[i + 1].value}`;
-    if (isWord(tokens[i], 'EXEC', 'EXECUTE') && (isPunct(tokens[i + 1], '(') || (isVariable(tokens[i + 1]) && !isPunct(tokens[i + 2], '=')))) return 'dynamic SQL';
+    if (isWord(tokens[i], 'EXEC', 'EXECUTE')) {
+      const target = isVariable(tokens[i + 1]) && isPunct(tokens[i + 2], '=') ? i + 3 : i + 1;
+      if (isPunct(tokens[target], '(') || isVariable(tokens[target])) return 'dynamic SQL';
+    }
   }
   if (callNames(tokens).some((parts) => parts.length >= 3)) return 'a cross-database call';
   return undefined;
