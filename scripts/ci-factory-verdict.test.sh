@@ -32,7 +32,7 @@ gh_read() {
       ;;
     repos/*/pulls/*)
       [[ "${STUB_FAIL:-}" != pull ]] || return 1
-      printf '{"sha":"%s","repo":"%s","author":"%s"}\n' "${STUB_PULL_SHA:-}" "${STUB_PULL_REPO:-}" "${STUB_PULL_AUTHOR:-}"
+      printf '{"sha":"%s","repo":"%s","author":"%s","changed_files":%s}\n' "${STUB_PULL_SHA:-}" "${STUB_PULL_REPO:-}" "${STUB_PULL_AUTHOR:-}" "${STUB_PULL_CHANGED:-1}"
       ;;
     repos/*/actions/workflows/factory-pr-pipeline.yml/runs*)
       [[ "${STUB_FAIL:-}" != runs ]] || return 1
@@ -74,9 +74,9 @@ run_case() {
   out="$(PATH="$TMP_ROOT/bin:$PATH" RUNNER_TEMP="$TMP_ROOT" STUB_LOG="$TMP_ROOT/log" \
     GITHUB_REPOSITORY="o/r" EVENT_NAME="$event" PR_NUMBER="${CASE_PR-42}" \
     PR_HEAD_SHA="${CASE_HEAD-$HEAD}" PR_HEAD_REPO="${CASE_HEAD_REPO-o/r}" \
-    PR_AUTHOR="${CASE_AUTHOR-kyle-sexton}" GITHUB_REF="${CASE_REF-$REF}" \
+    PR_AUTHOR="${CASE_AUTHOR-kyle-sexton}" PR_CHANGED_FILES="${CASE_CHANGED-1}" GITHUB_REF="${CASE_REF-$REF}" \
     STUB_PULL_SHA="${CASE_PULL_SHA-$HEAD}" STUB_PULL_REPO="${CASE_PULL_REPO-o/r}" \
-    STUB_PULL_AUTHOR="${CASE_PULL_AUTHOR-kyle-sexton}" STUB_FILES="${CASE_FILES-[]}" \
+    STUB_PULL_AUTHOR="${CASE_PULL_AUTHOR-kyle-sexton}" STUB_PULL_CHANGED="${CASE_CHANGED-1}" STUB_FILES="${CASE_FILES-[]}" \
     STUB_FAIL="${CASE_FAIL:-}" STUB_RUNS="$runs_json" STUB_CHECKS="${CASE_CHECKS-$GOOD_CHECKS}" \
     bash -e "$TMP_ROOT/body.sh" 2>&1)" && rc=0 || rc=$?
   if [[ "$rc" -ne "$want_rc" ]]; then
@@ -121,10 +121,14 @@ run_case "spoofed referenced_workflows fails closed" 1 pull_request "$SPOOFED_RE
   "no .github/workflows/factory-pr-pipeline.yml run started"
 run_case "other PR number in pull_requests fails closed" 1 pull_request "$OTHER_PR_RUN" \
   "no .github/workflows/factory-pr-pipeline.yml run started"
-CASE_AUTHOR="dependabot[bot]" CASE_FILES='[{"filename":"package-lock.json"}]' run_case "dependabot non-workflow PR passes" 0 pull_request "$EMPTY_RUNS" \
+CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"package-lock.json"}]' run_case "dependabot non-workflow PR passes" 0 pull_request "$EMPTY_RUNS" \
   "changes no workflow or trust-root paths"
-CASE_AUTHOR="dependabot[bot]" CASE_FILES='[{"filename":".github/workflows/ci.yml"}]' run_case "dependabot workflow PR fails closed" 1 pull_request "$EMPTY_RUNS" \
+CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":".github/workflows/ci.yml"}]' run_case "dependabot workflow PR fails closed" 1 pull_request "$EMPTY_RUNS" \
   "modifies protected workflow or trust-root paths"
+CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=2 CASE_FILES=$'[{"filename":".github/workflows/ci.yml"}]\n[{"filename":"package-lock.json"}]' run_case "dependabot multi-page workflow file on page 1 fails closed" 1 pull_request "$EMPTY_RUNS" \
+  "modifies protected workflow or trust-root paths"
+CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=2 CASE_FILES='[{"filename":"package-lock.json"}]' run_case "dependabot truncated file listing fails closed" 1 pull_request "$EMPTY_RUNS" \
+  "returned 1 file(s) vs changed_files=2 (truncated)"
 CASE_HEAD_REPO="fork/r" run_case "fork pull_request fails closed before querying runs" 1 pull_request "$GOOD_RUN" \
   "does not match 'o/r'"
 CASE_PULL_REPO="fork/r" run_case "fork merge_group fails closed" 1 merge_group "$GOOD_RUN" \

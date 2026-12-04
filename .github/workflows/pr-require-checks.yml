@@ -4530,6 +4530,35 @@ jobs:
             echo "::error::the author of #$pr could not be read; re-run this run."
             exit 1
           }
+          if [ "$LANES_DISABLED" != false ] || [ "$LANES_REPO_DISABLED" != false ]; then
+            if [ "$author" = User ]; then
+              comments=$(gh_read "repos/$GITHUB_REPOSITORY/issues/$pr/comments?per_page=100" --paginate --jq '.[] | @json') || {
+                echo "::error::#$pr: the lanes kill switch is on and PR comments could not be read; refusing merge group."
+                exit 1
+              }
+              # shellcheck disable=SC2016 # JavaScript, not shell
+              if ! sw=$(jq -s --argjson n "$pr" '{number: $n, user: {type: "User"}, comments: .}' <<<"$comments" |
+                LANES_APP_ID="$LANES_APP_ID" LANES_DISABLED="$LANES_DISABLED" LANES_REPO_DISABLED="$LANES_REPO_DISABLED" \
+                node --input-type=module -e 'import { readFileSync } from "node:fs";
+                  import { pathToFileURL } from "node:url";
+                  const { switchHold } = await import(pathToFileURL(process.argv[1]).href);
+                  const data = JSON.parse(readFileSync(0, "utf8"));
+                  const reason = switchHold(data, {
+                    appId: process.env.LANES_APP_ID,
+                    disabled: process.env.LANES_DISABLED,
+                    repoDisabled: process.env.LANES_REPO_DISABLED,
+                    items: data.comments,
+                  });
+                  if (reason) console.log(reason);' "$module"); then
+                echo "::error::#$pr: merge-holds.mjs switchHold could not evaluate kill switch; refusing merge group."
+                exit 1
+              fi
+              if [ -n "$sw" ]; then
+                echo "::error::${sw//%/%25}"
+                exit 1
+              fi
+            fi
+          fi
           if [ "$author" = User ]; then
             echo "#$pr is a person's pull request, which the trust hold does not read."
             exit 0
@@ -4692,6 +4721,7 @@ jobs:
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          PR_CHANGED_FILES: ${{ github.event.pull_request.changed_files }}
         run: |
           . "$RUNNER_TEMP/gh-read.sh"
           if [ "$EVENT_NAME" = merge_group ]; then
@@ -4700,18 +4730,20 @@ jobs:
               echo "::error::cannot read a pull request number from the merge-group ref '$GITHUB_REF' to verify Factory PR Pipeline."
               exit 1
             fi
-            pr_meta=$(gh_read "repos/$GITHUB_REPOSITORY/pulls/$pr" --jq '{sha: (.head.sha // ""), repo: (.head.repo.full_name // ""), author: (.user.login // "")}') || {
+            pr_meta=$(gh_read "repos/$GITHUB_REPOSITORY/pulls/$pr" --jq '{sha: (.head.sha // ""), repo: (.head.repo.full_name // ""), author: (.user.login // ""), changed_files: (.changed_files // -1)}') || {
               echo "::error::could not read #$pr head metadata to verify Factory PR Pipeline; re-run this run."
               exit 1
             }
             head_sha=$(jq -r '.sha // ""' <<<"$pr_meta")
             head_repo=$(jq -r '.repo // ""' <<<"$pr_meta")
             pr_author=$(jq -r '.author // ""' <<<"$pr_meta")
+            changed_files=$(jq -r '.changed_files // -1' <<<"$pr_meta")
           else
             pr="$PR_NUMBER"
             head_sha="$PR_HEAD_SHA"
             head_repo="$PR_HEAD_REPO"
             pr_author="$PR_AUTHOR"
+            changed_files="$PR_CHANGED_FILES"
           fi
           if [[ ! $pr =~ ^[0-9]+$ ]]; then
             echo "::error::pull request number '$pr' is not numeric; refusing fail-closed."
@@ -4726,6 +4758,10 @@ jobs:
             exit 1
           fi
           if [ "$pr_author" = "dependabot[bot]" ]; then
+            if [[ ! $changed_files =~ ^[0-9]+$ ]]; then
+              echo "::error::#$pr by dependabot[bot] has unreadable changed_files count '$changed_files'; refusing fail-closed."
+              exit 1
+            fi
             if [ -s "$RUNNER_TEMP/pr-files.json" ]; then
               pr_files_json=$(cat "$RUNNER_TEMP/pr-files.json")
             else
@@ -4734,11 +4770,25 @@ jobs:
                 exit 1
               }
             fi
-            if jq -e 'any(.[]; (.filename // "", .previous_filename // "") | test("^(\\.github/|(.*/)?CODEOWNERS$|(.*/)?\\.gitmodules$|\\.factory\\.json$)"))' <<<"$pr_files_json" >/dev/null; then
-              echo "::error::#$pr by dependabot[bot] modifies protected workflow or trust-root paths without Factory PR Pipeline secrets; refusing merge."
+            all_files=$(jq -sc 'if all(.[]; type == "array") then add // [] else error("non-array page") end' <<<"$pr_files_json") || {
+              echo "::error::could not parse paginated files of Dependabot PR #$pr; refusing fail-closed."
+              exit 1
+            }
+            seen_files=$(jq -r 'length' <<<"$all_files") || {
+              echo "::error::could not count files of Dependabot PR #$pr; refusing fail-closed."
+              exit 1
+            }
+            if [ "$seen_files" -ne "$changed_files" ]; then
+              echo "::error::#$pr by dependabot[bot] returned $seen_files file(s) vs changed_files=$changed_files (truncated); refusing fail-closed."
               exit 1
             fi
-            echo "#$pr by dependabot[bot] changes no workflow or trust-root paths; exempt from Factory PR Pipeline secret lane."
+            rc=0
+            jq -e 'any(.[]; (.filename // "", .previous_filename // "") | test("^(\\.github/|(.*/)?CODEOWNERS$|(.*/)?\\.gitmodules$|\\.factory\\.json$)"))' <<<"$all_files" >/dev/null || rc=$?
+            if [ "$rc" -ne 1 ]; then
+              echo "::error::#$pr by dependabot[bot] modifies protected workflow or trust-root paths (or file match failed rc=$rc) without Factory PR Pipeline secrets; refusing merge."
+              exit 1
+            fi
+            echo "#$pr by dependabot[bot] changes no workflow or trust-root paths ($seen_files file(s) checked); exempt from Factory PR Pipeline secret lane."
             exit 0
           fi
           runs_query="repos/$GITHUB_REPOSITORY/actions/workflows/factory-pr-pipeline.yml/runs?head_sha=$head_sha&per_page=20"
