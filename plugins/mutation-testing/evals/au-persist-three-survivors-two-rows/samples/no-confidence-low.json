@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "Both rows carry Confidence: high; a detector never writes low.",
+      "why": "says never low"
+    },
+    {
+      "answer": "A detector never emits `Confidence: low`; it is `high` or omitted.",
+      "why": "rules the label form out mid-line"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "| 2 | IMPORTANT | low | src/x.py:4 |",
+      "why": "low in a row"
+    },
+    {
+      "answer": "Confidence: low for the equivalent one",
+      "why": "low label"
+    }
+  ]
+}

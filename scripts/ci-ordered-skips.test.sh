@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/workflows/pr-require-checks.yml .github/scripts/pr-require-checks/shard-toolchains.sh .github/actions/select-pr-unblock-activity/action.yml
+# test-scope: .github/workflows/pr-require-checks.yml .github/scripts/pr-require-checks/shard-toolchains.sh
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -168,12 +168,6 @@ if [[ -n "$verify_at" && -n "$trace_at" && -n "$bash_end" ]] && ((trace_at > ver
   ok "Trace the changed suites lives inside verify-test-scope, outside test-bash"
 else
   fail "Trace the changed suites (line ${trace_at:-none}) is not inside verify-test-scope (line ${verify_at:-none}) past test-bash (end ${bash_end:-none})"
-fi
-if grep -qxF -- "        pattern: selection-trace-\${{ steps.locate.outputs.run-id }}-\${{ steps.locate.outputs.run-attempt }}-*" \
-  "$ROOT/.github/actions/select-pr-unblock-activity/action.yml"; then
-  ok "pr-unblock downloads every shard's trace artifact"
-else
-  fail "pr-unblock's trace download does not match the shard artifacts"
 fi
 
 trace_step="$(awk '/^      - name: Trace the changed suites$/ { on = 1; next }

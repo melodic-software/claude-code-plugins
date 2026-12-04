@@ -20,7 +20,7 @@ activity runs, with what model, turn budget and token grant, comes from the base
 [`pr-pipeline.yaml`](README.md), read by
 [`resolve-config`](../../../.github/actions/resolve-config/README.md). Both files share the steps
 before the head checkout through local composite actions
-([`check-trusted-base`](../../../.github/actions/check-trusted-base/action.yml),
+(`check-trusted-base`,
 [`collect-base-activity`](../../../.github/actions/collect-base-activity/action.yml),
 [`setup-runner-isolation`](../../../.github/actions/setup-runner-isolation/action.yml)) run from `.base`. Steps
 after the head checkout stay in each file: the checkout replaces `.base`, so a `./.base/...` action
@@ -1838,7 +1838,7 @@ tip, with full history, to `.base`, then checks out the run job's `base-sha` out
 SHA is an ancestor of the tip; otherwise it stays on the tip. It never checks out the event's base
 SHA, so a PR into another branch cannot choose the actions that write its check. It then downloads
 the verdict (`continue-on-error`: a missing verdict is already decided below), runs
-[`check-signed-commits`](../../../.github/actions/check-signed-commits/README.md) with its
+`check-signed-commits` with its
 `GITHUB_TOKEN` unless `can-commit` is `false`, reads the PR's current head SHA with its
 `GITHUB_TOKEN` (empty when there is no PR or the read fails; in the write file, when the branch's
 `git/ref` is readable, `GET /pulls/{n}` is re-read until its head matches it, at most 5 reads 2 s
@@ -1848,7 +1848,7 @@ apart, since it can lag the promote step's push), and posts the check with
 [ADR 0148](../../adr/0148-adopt-composable-ci-workflows-factory-architecture.md) Decision 6 (formerly ADR 0053).
 
 Last, when there is a PR, it writes the lane run report,
-[`lane-run-report/post.mjs`](../../../.github/scripts/lane-run-report/post.mjs). A clean report
+`lane-run-report/post.mjs`. A clean report
 (the run job's result and `act-outcome` each `success` or `skipped`, and no failed GitHub API call) goes to the
 job summary only. Any other report posts or edits one comment per workflow run through the
 [PR-message module](../../../.github/scripts/lib/pr-messages/pr-messages.mjs) (its

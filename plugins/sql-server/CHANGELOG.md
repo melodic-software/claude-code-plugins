@@ -3,6 +3,22 @@
 All notable changes to the `sql-server` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.9.0] - 2026-12-04
+
+### Added
+
+- `defaults` takes `write.maxRows`, `write.confirmAbove`, `acceptedClients` and `audit.keepText`, which reach each environment with its own `write` block, and `scripts.maxBytes`, `scripts.limits` and `audit.scripts.keepText`, which reach each one with its own `scripts` block, so a config with many write environments sets them once. An environment's own value wins, and no default turns writes or scripts on. `describe_environments` reports the merged values, and a config reload judges a default change on every environment that takes it: a raised ceiling, an added client or `keepText` turned on waits for the next start, and the opposite applies on the next call.
+
+- `list_databases` lists the databases on an environment's server that its allow-list admits, sorted, so an agent can find which database to switch to. On Azure SQL Database it reads `master`, since a user database shows only itself and `master`; `complete` is false, with a reason, when the list reached the row cap or the login may not see every database: off Azure SQL Database it holds none of `ALTER ANY DATABASE`, `VIEW ANY DATABASE` or `CREATE DATABASE` in `master`; on Azure SQL Database it cannot sign in to `master` or lacks `CREATE DATABASE` there.
+
+- `/sql-server:setup check --effective` prints one `EFFECTIVE  <env>: <json>` line per environment with its settings after `defaults` are merged, so a config can be checked or diffed without merging by hand.
+
+### Changed
+
+- Turning an environment's `audit.keepText` or `audit.scripts.keepText` off now applies on the next call instead of waiting for the next start, and writes one `text-dropped` audit line naming the environment, the flag and the config fingerprint in force; turning it on still waits.
+
+- `describe_object` without a schema looks in the login's default schema, then in the one schema holding the name; a name held by several schemas is an error naming them, so an agent can describe a table by its name alone as before.
+
 ## [0.8.1] - 2026-12-04
 
 ### Fixed
