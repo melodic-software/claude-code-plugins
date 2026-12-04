@@ -220,11 +220,9 @@ test("the names the arm side reads match merge-risk-line.mjs", () => {
   assert.match(upload, /steps\.scan-upload\.outputs\.clean == 'true'/);
 });
 
-test("the trigger is pr-verify's: a same-repository pull_request run on main that passed, or failed for resolve-pr.mjs to read as held only", () => {
+test("the trigger is a same-repository pull_request run on main that passed, or failed for resolve-pr.mjs to read as held only", () => {
   assert.match(text, /\non:\n {2}# [^\n]+\n {2}workflow_run: # zizmor: ignore\[dangerous-triggers\]\n {4}workflows: \[PR Require Checks\]\n {4}types: \[completed\]\n/);
-  const verifyGate = (id) => /^ {4}if: >-\n((?: {6}.*\n)+)/m.exec(workflowText(readFileSync(new URL("../../workflows/pr-verify.yml", import.meta.url), "utf8")).job(id))[1];
   const trigger = /github\.ref == 'refs\/heads\/main'\n {6}&& github\.event\.workflow_run\.event == 'pull_request'\n {6}&& \(github\.event\.workflow_run\.conclusion == 'success' \|\| github\.event\.workflow_run\.conclusion == 'failure'\)\n {6}&& github\.event\.workflow_run\.head_repository\.full_name == github\.repository\n/;
-  assert.match(verifyGate("check-intent"), trigger, "pr-verify's own trigger");
   for (const id of wf.ids) {
     assert.match(job(id), trigger, id);
   }

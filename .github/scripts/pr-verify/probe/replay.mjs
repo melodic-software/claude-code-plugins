@@ -39,7 +39,7 @@ export const UPSTREAM_JOBS = Object.freeze([
 
 export const jobUrl = (runId, jobId) => `https://github.com/${REPOSITORY}/actions/runs/${runId}/job/${jobId}`;
 
-export const RUN_CLAUDE_CLI_PIN = /\/run-claude-cli@(main)\b/.exec(readFileSync(path.join(REPO_ROOT, ".github/workflows/pr-verify.yml"), "utf8"))?.[1];
+export const RUN_CLAUDE_CLI_PIN = /\/run-claude-cli@(main)\b/.exec(readFileSync(path.join(REPO_ROOT, ".github/workflows/pr-rate-merge-risk-leg.yml"), "utf8"))?.[1];
 export const CLI_VERSION = "latest";
 export const MANAGED_SETTINGS = Object.freeze({
   apiKeyHelper: "",

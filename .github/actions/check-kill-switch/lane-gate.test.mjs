@@ -62,13 +62,13 @@ test("the gate run as its action runs it, with a lane, reads the block and exits
   const dir = tempDir("lane-gate-cli-");
   try {
     const doc = structuredClone(CONFIG);
-    doc.lanes["pr-review-hosted"].enabled = false;
+    doc.lanes["pr-refine"].enabled = false;
     mkdirSync(path.join(dir, "docs/conventions/pr-pipeline"), { recursive: true });
     writeFileSync(path.join(dir, "docs/conventions/pr-pipeline.yaml"), stringify(doc));
     writeFileSync(path.join(dir, "docs/conventions/pr-pipeline/pr-pipeline.schema.json"), SCHEMA);
     const output = path.join(dir, "output");
     writeFileSync(output, "");
-    const env = { PATH: process.env.PATH, GITHUB_OUTPUT: output, ...OFF, LANE: "pr-review-hosted", BASE_PATH: dir, STANDARDS_DIR: STANDARDS_FIXTURE };
+    const env = { PATH: process.env.PATH, GITHUB_OUTPUT: output, ...OFF, LANE: "pr-refine", BASE_PATH: dir, STANDARDS_DIR: STANDARDS_FIXTURE };
     const result = spawnSync(process.execPath, [fileURLToPath(new URL("./check-kill-switch.mjs", import.meta.url))], { env, encoding: "utf8", timeout: 30_000 });
     assert.equal(result.status, 0, result.stderr);
     assert.deepEqual([readOutputs(readFileSync(output, "utf8")).cause, result.stdout.includes("cause=lane-off")], ["lane-off", true]);
@@ -177,16 +177,6 @@ test("the scheduled scan's gate reads its own lane block", () => {
   assert.equal(kill.with.lane, KINDS.scheduled);
 });
 
-const LANE_VARIABLES = { "pr-review-hosted.yml": "CLAUDE_REVIEW_DISABLED", "pr-review-security-hosted.yml": "CLAUDE_SECURITY_REVIEW_DISABLED" };
-
-test("a hosted review lane stops when either its repository variable or its lanes block turns it off", () => {
-  for (const [file, variable] of Object.entries(LANE_VARIABLES)) {
-    const job = workflow(file).jobs["check-kill-switch"];
-    assert.equal(killStep(job).with.lane, file.replace(/\.yml$/, ""), file);
-    assert.match(job.outputs.proceed, new RegExp(`^\\$\\{\\{ steps\\.kill\\.outputs\\.proceed == 'true' && .*vars\\.${variable} != 'true' && 'true' \\|\\| 'false' \\}\\}$`), `${file}: both must let the lane through`);
-  }
-});
-
 const LANE_PATHS = [".github/actions/resolve-config/", ".github/scripts/lib/github-client.mjs", "docs/conventions/pr-pipeline.yaml", "docs/conventions/pr-pipeline/pr-pipeline.schema.json"];
 const REST_CLIENT_PATHS = [".github/scripts/lib/github-rest.mjs", ".github/actions/log-api-budget/rate-guard.mjs"];
 
@@ -218,20 +208,11 @@ const LANE_GATES = {
   "maintenance-scan-architecture.yml gate": "maintenance-scan-architecture",
   "maintenance-tidy-code-upkeep.yml select-areas": "maintenance-tidy-code-upkeep",
   "post-merge-test-mutation.yml check-range": "post-merge-test-mutation",
-  "pr-merge.yml dispatch-post-merge-runs": "pr-merge",
-  "pr-merge.yml enable-auto-merge": "pr-merge",
-  "pr-merge.yml merge": "pr-merge",
   "pr-rate-merge-risk-leg.yml rate": "pr-rate-merge-risk",
-  "pr-review-hosted.yml check-kill-switch": "pr-review-hosted",
-  "pr-review-main.yml check-trigger": "pr-review-main",
-  "pr-review-security-hosted.yml check-kill-switch": "pr-review-security-hosted",
   "pr-run-activity-read.yml check-broker": "${{ inputs.lane }}",
   "pr-run-plugin-evals-leg.yml run-eval": "${{ inputs.lane-block }}",
   "pr-run-plugin-evals.yml check-trigger": "pr-run-plugin-evals",
   "pr-run-plugin-evals.yml compare-prepare": "pr-run-plugin-evals",
-  "pr-verify.yml check-intent": "pr-verify",
-  "pr-verify.yml check-intent-fallback": "pr-verify",
-  "pr-verify.yml check-intent-subscription": "pr-verify",
   "upstream-apply-changelog.yml select-release": "upstream-apply-changelog",
   "work-prototype-issue.yml gate": "work-prototype-issue",
   "work-unblock.yml label-unblocked": "work-unblock",

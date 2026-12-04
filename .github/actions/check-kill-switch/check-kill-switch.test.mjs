@@ -8,7 +8,6 @@ import { fileURLToPath } from "node:url";
 
 import { budgetStops, checkBudget, checkKillSwitch, deferGate, main, projectionGate, startGateShare, stopNotice, writeOutputs } from "./check-kill-switch.mjs";
 import { readOutputs } from "./fixtures/read-outputs.mjs";
-import { deferResets } from "./stop-record.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
 import { WAIT_BUDGET_SECONDS } from "../log-api-budget/rate-guard.mjs";
 
@@ -421,15 +420,6 @@ test("every workflow stop-notice is one quoted line using only the {why}, {reaso
   assert.ok(count > 0, "the workflows pass stop-notice");
 });
 
-test("a deferred hosted review's record and its stop notice name the same reset to the reconciler's reader", async () => {
-  const { lines, outputs } = await runMain(DEFER, reading(2000, 1800));
-  const hosted = readFileSync(new URL("../../workflows/pr-review-hosted.yml", import.meta.url), "utf8");
-  const notice = /echo "::notice::(a kill switch stops this review \(.*\))"$/m.exec(hosted)[1].replace("${REASON:-unreadable}", outputs.reason).replace("${CAUSE:-unreadable}", outputs.cause).replace("${RESET:-none}", outputs.reset).replace("${LANE_SWITCH:-unset}", "unset");
-  const [record] = recordsOf(lines);
-  assert.deepEqual(deferResets([{ title: "stop-record", message: record }]), [NOW_S + 1800], "the record");
-  assert.deepEqual(deferResets([{ title: null, message: notice }]), [NOW_S + 1800], "the human notice beside it");
-});
-
 test("a quiet window lets a deferrable job go", async () => {
   const { outputs } = await runMain(DEFER, reading(4700, 1800));
   assert.deepEqual(outputs, { proceed: "true", reason: "ok", cause: "ok", reset: "" });
@@ -593,19 +583,12 @@ const GATES = {
   "maintenance-tidy-code-upkeep.yml": { "select-areas": "start", "sweep-areas": "switch", "sweep-areas-subscription": "switch", "sweep-areas-fallback": "switch", "push-branches": "switch", publish: "switch" },
   "post-merge-file-demotion-issues.yml": { "report-red-main": "switch" },
   "post-merge-test-mutation.yml": { "check-range": "start" },
-  "pr-dispatch-feedback.yml": { "post-verify-notes": "switch", dispatch: "switch", "rerun-ci-status": "switch" },
-  "pr-merge.yml": { "dispatch-post-merge-runs": "switch", merge: "switch", "enable-auto-merge": "defer" },
   "pr-rate-merge-risk-leg.yml": { rate: "switch" },
-  "pr-review-hosted.yml": { "check-kill-switch": "defer" },
-  "pr-review-main.yml": { "check-trigger": "switch", "collect-trusted-text": "switch" },
-  "pr-review-main-leg.yml": { review: "switch" },
-  "pr-review-security-hosted.yml": { "check-kill-switch": "defer" },
   "pr-run-activity-read.yml": { "check-broker": "first-call", run: "switch" },
   "pr-run-activity-write.yml": { run: "switch" },
   "pr-unblock-address-feedback.yml": { "adjudicate-feedback": "switch" },
   "pr-unblock-dispatch.yml": { dispatch: "switch", refine: "switch" },
   "pr-unblock-select.yml": { select: "switch" },
-  "pr-verify.yml": { "check-intent": ["switch", "defer"], "check-intent-subscription": "switch", "check-intent-fallback": "switch" },
   "upstream-apply-changelog.yml": {
     "select-release": "start",
     "apply-changelog": "switch",
@@ -625,12 +608,7 @@ const GATES = {
   "work-unblock.yml": { "label-unblocked": "start", "publish-lane-level": "switch" },
 };
 
-const DEFER_INPUTS = {
-  "pr-merge.yml": /^ {10}defer: \$\{\{ inputs\.pr && inputs\.verdict != 'fail' && 'true' \|\| 'false' \}\}$/m,
-  "pr-review-hosted.yml": /^ {10}defer: "true"$/m,
-  "pr-review-security-hosted.yml": /^ {10}defer: "true"$/m,
-  "pr-verify.yml": /^ {10}defer: "true"$/m,
-};
+const DEFER_INPUTS = {};
 const FIRST_CALL = /^ {10}budget: \$\{\{ \(inputs\.leg-gate \|\| inputs\.start-gate && \(inputs\.fallback == '' \|\| inputs\.fallback == 'credit-stop' \|\| inputs\.fallback == 'no-key'\)\) && 'true' \|\| 'false' \}\}$/m;
 const FIRST_CALL_PROJECT = /^ {10}project: \$\{\{ \(inputs\.leg-gate \|\| inputs\.start-gate && \(inputs\.fallback == '' \|\| inputs\.fallback == 'credit-stop' \|\| inputs\.fallback == 'no-key'\)\) && 'true' \|\| 'false' \}\}$/m;
 
@@ -738,7 +716,7 @@ test("every gate in the workflows is classified, and only start gates read the b
   }
 });
 
-test("only defer gates defer, and no CI Status or pr-dispatch-feedback gate does", () => {
+test("only defer gates defer, and no CI Status gate does", () => {
   const deferring = [];
   for (const file of readdirSync(WORKFLOWS).filter((name) => name.endsWith(".yml"))) {
     for (const { job, step } of gatesIn(file)) {
@@ -747,9 +725,7 @@ test("only defer gates defer, and no CI Status or pr-dispatch-feedback gate does
   }
   const expected = Object.entries(GATES).flatMap(([file, jobs]) => Object.entries(jobs).filter(([, kind]) => kindsOf(kind).includes("defer")).map(([job]) => `${file} ${job}`));
   assert.deepEqual(deferring.sort(), expected.sort());
-  for (const file of ["pr-require-checks.yml", "pr-dispatch-feedback.yml"]) {
-    assert.doesNotMatch(readFileSync(path.join(WORKFLOWS, file), "utf8"), /^\s+defer(?:-minutes)?:/m, `${file} is never paced`);
-  }
+  assert.doesNotMatch(readFileSync(path.join(WORKFLOWS, "pr-require-checks.yml"), "utf8"), /^\s+defer(?:-minutes)?:/m, "pr-require-checks.yml is never paced");
 });
 
 function stepsByJob(file) {

@@ -479,11 +479,6 @@ jobs:
           triggering-actor: ${{ github.triggering_actor }}
           dispatcher-run-id: ${{ inputs.dispatcher-run-id }}
           dispatcher-workflow: .github/workflows/pr-unblock-dispatch.yml
-          run-dispatcher-workflow: .github/workflows/pr-dispatch-feedback.yml
-          run-dispatcher-upstreams: >-
-            .github/workflows/pr-review-hosted.yml
-            .github/workflows/pr-review-security-hosted.yml
-          run-dispatcher-relay: .github/workflows/pr-review-comment-relay.yml
           reconciler-workflow: >-
             ${{ github.event_name == 'workflow_dispatch'
             && github.event.sender.login == 'github-actions[bot]'

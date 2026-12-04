@@ -165,7 +165,6 @@ jobs:
           standards-path: ${{ steps.standards.outputs.path }}
           triggering-actor: ${{ github.triggering_actor }}
           reconciler-workflow: .github/workflows/maintenance-reconcile-lost-runs.yml
-          ci-status-rerun-workflow: .github/workflows/pr-dispatch-feedback.yml
 
       - name: Assert the gate and the resolver agree
         id: agree

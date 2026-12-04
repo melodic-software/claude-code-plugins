@@ -1680,7 +1680,7 @@ function resolveEveryExampleSlot(vocabulary) {
 test("the README example validates and resolves for each of its lanes", () => {
   const results = resolveEveryExampleSlot(VOCABULARY);
   assert.equal(Object.keys(results).length, 15);
-  assert.deepEqual(results["pr-review-hosted / claude"].models, {
+  assert.deepEqual(results["pr-review / claude"].models, {
     profile: "review",
     model: "opus",
     effort: null,

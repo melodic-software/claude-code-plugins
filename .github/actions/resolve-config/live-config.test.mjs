@@ -787,10 +787,6 @@ test("live config: no live slot resolves an actions permission", () => {
       assert.equal(slot.grant.actions, undefined, `${lane}/${slot.name}`);
     }
   }
-  assert.equal(
-    resolveGrant(FILES, { lane: "pr-merge", activity: "merge-pr", configPath: CONFIG_PATH }).grant.actions,
-    undefined,
-  );
 });
 
 test("live config: only work-unblock's publish-lane-level resolves Variables write, with every other scope read", () => {
@@ -809,8 +805,8 @@ test("live config: only work-unblock's publish-lane-level resolves Variables wri
   });
 });
 
-test("live config: pr-merge's re-fire step skips the release branch release-publish-plugins.yml rebuilds", () => {
-  const { merge } = resolve(FILES, { lane: "pr-merge", activity: "merge-pr", configPath: CONFIG_PATH, basePath: ".base", facts: FACTS });
+test("live config: merge config's re-fire step skips the release branch release-publish-plugins.yml rebuilds", () => {
+  const { merge } = resolve(FILES, { lane: "pr-unblock-fix-ci", activity: "fix-ci", configPath: CONFIG_PATH, basePath: ".base", facts: FACTS });
   assert.ok(merge["refire-skip-branches"].includes("release/plugins"), JSON.stringify(merge["refire-skip-branches"]));
 });
 

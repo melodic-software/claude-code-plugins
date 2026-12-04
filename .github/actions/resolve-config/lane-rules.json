@@ -30,26 +30,6 @@
     "forbidden-effects": ["mutate-branch", "merge"],
     "never": "Pushes fixes"
   },
-  "pr-review-hosted": {
-    "stage": "review",
-    "forbidden-effects": ["mutate-branch", "merge"],
-    "never": "Pushes fixes"
-  },
-  "pr-review-security-hosted": {
-    "stage": "review",
-    "forbidden-effects": ["mutate-branch", "merge"],
-    "never": "Pushes fixes"
-  },
-  "pr-review-main": {
-    "stage": "review",
-    "forbidden-effects": ["mutate-branch", "merge"],
-    "never": "Pushes fixes"
-  },
-  "pr-verify": {
-    "stage": "verify",
-    "forbidden-effects": ["mutate-branch", "merge"],
-    "never": "Pushes fixes"
-  },
   "pr-rate-merge-risk": {
     "stage": "verify",
     "forbidden-effects": ["mutate-branch", "mutate-tracker", "publish-artifact", "merge"],

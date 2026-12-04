@@ -2880,7 +2880,7 @@ jobs:
         if: contains(fromJSON(env.LEG_PLAN)[env.LEG], 'lefthook')
         uses: melodic-software/ci-workflows/.github/actions/actionlint@main
         with:
-          paths: .github/workflows/pr-review-approved.yml
+          paths: .github/workflows/factory-pr-pipeline.yml
           color: 'false'
       - name: Install pinned Go and goimports for the go-format remote suite
         if: contains(fromJSON(env.LEG_PLAN)[env.LEG], 'lefthook')

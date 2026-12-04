@@ -251,10 +251,6 @@ BLOCKS = {
         "merge-hold-labels MERGE_HOLD_LABELS": py_hold_labels,
         "carry-refuses CARRY_REFUSES": py_carry_refuses,
     },
-    ".github/workflows/pr-review-hosted.yml": {"hold-floor hold-paths": hold_paths},
-    ".github/workflows/pr-review-security-hosted.yml": {
-        "hold-floor hold-paths": hold_paths
-    },
     ".github/workflows/pr-require-checks.yml": {
         "api-budget mark-lanes": api_budget_sh,
         "api-budget ci-status": api_budget_sh,

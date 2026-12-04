@@ -1457,7 +1457,7 @@ test("lane hold markers: a marked listed run the scan found no hold in counts on
   assert.ok(!data.heldCarry.scanned.some((s) => s.runId === 86), "a marked run is not carried as read with no hold");
   assert.ok(data.heldCarry.runs.some((h) => h.runId === 86), "a marker-only hold is carried, so it stays in the 24-hour count after the run listing's ~7 h reach");
   assert.ok(data.heldCarry.runs.some((h) => h.runId === 81), "a scan-found hold is carried");
-  assert.equal(api.calls.filter((c) => c.includes("artifacts?name=lane-hold-")).length, 7, "one marker list per hold lane");
+  assert.equal(api.calls.filter((c) => c.includes("artifacts?name=lane-hold-")).length, 4, "one marker list per hold lane");
 });
 
 test("lane hold markers: a marker reaches a run past the scan's cap", async () => {
@@ -1472,7 +1472,7 @@ test("lane hold markers: a marker reaches a run past the scan's cap", async () =
 });
 
 test("lane hold markers: a failed marker list is a gap that reads only signal 13 partly, and the markers read before it still count", async () => {
-  const api = fakeApi([[/artifacts\?name=lane-hold-pr-verify&/, new Error("GET artifacts: HTTP 502")], ...markerRoutes()]);
+  const api = fakeApi([[/artifacts\?name=lane-hold-pr-refine&/, new Error("GET artifacts: HTTP 502")], ...markerRoutes()]);
   const data = await collect(input(api, { holds: { rule: RULE, carried: CARRIED } }));
   assert.deepEqual(data.gaps, ["lane hold markers: GET artifacts: HTTP 502"]);
   assert.deepEqual([[...unreadSignals(data.gaps)], [...partlyReadSignals(data.gaps)]], [[], ["13 lane holds"]]);
@@ -1686,188 +1686,6 @@ test("lane holds: a run list past one page reads the next, and past three pages 
   assert.equal(many.calls.filter((c) => c.includes("intake-triage.yml/runs")).length, 3);
 });
 
-const verifyJob = (id, name, held) => ({ id, name, conclusion: "success", steps: [{ name: "Resolve the pull request", conclusion: "success" }, { name: "Note the hold", conclusion: held ? "success" : "skipped" }] });
-const verifyRoutes = (listing) => [
-  [/workflows\/pr-verify\.yml\/runs/, listing],
-  [/runs\/4000\/jobs/, { jobs: [verifyJob(40000, "Check Intent", true)] }],
-  [/runs\/4001\/jobs/, { jobs: [verifyJob(40010, "Check Intent", false), verifyJob(40011, "Check Intent Subscription", true)] }],
-  [/runs\/4002\/jobs/, { jobs: [verifyJob(40020, "Check Intent", false), verifyJob(40021, "Wake PR Merge", true)] }],
-  [/runs\/4003\/jobs/, { jobs: [{ id: 40030, name: "Check Intent", conclusion: "success", steps: [] }] }],
-  [/check-runs\/40000\/annotations/, [notice("pr-verify", "held: pr-verify could not resolve the pull request: GET /repos/o/r/pulls/7 failed with status 502")]],
-  [/check-runs\/40011\/annotations/, [notice("pr-verify", "held: pr-verify's trigger gate met a GitHub fault (read-fault); nothing is judged")]],
-  [/check-runs\/40030\/annotations/, [notice("api-budget", "end github-token core remaining=1 used=1 limit=2 reset=x")]],
-  [/check-runs\/400[12]0\/annotations/, []],
-  ...holdRoutes(),
-];
-const verifyRuns = (count, from = 4000) =>
-  Array.from({ length: count }, (_, i) => run(from + i, { event: "workflow_run", updated_at: new Date(Date.parse("2026-10-19T15:40:00Z") + i * 30_000).toISOString().replace(".000Z", "Z") })).reverse();
-const restAnnotationReads = (api, ids) =>
-  api.calls.map((c) => Number(/check-runs\/(\d+)\/annotations/.exec(c)?.[1])).filter((id) => ids.includes(id)).sort((a, b) => a - b);
-const VERIFY_JOBS = [40000, 40010, 40011, 40020, 40021, 40030];
-
-test("lane holds: pr-verify counts resolver and trigger-gate holds, reading REST-listed annotations only where Note the hold ran", async () => {
-  const api = fakeApi(verifyRoutes({ workflow_runs: verifyRuns(4) }));
-  const data = await collect(input(api, { holds: { rule: RULE, carried: CARRIED } }));
-  assert.deepEqual(data.gaps, []);
-  assert.deepEqual(data.laneHolds.filter((h) => h.lane === "pr-verify").map((h) => [h.runId, h.item, h.reason]), [
-    [4001, null, "trigger gate fault"],
-    [4000, null, "resolver fault"],
-  ]);
-  assert.deepEqual(restAnnotationReads(api, VERIFY_JOBS), [40000, 40011, 40030]);
-});
-
-async function holdsBothWays(routes, lane) {
-  const holds = { rule: RULE, carried: CARRIED };
-  const before = await collect(input(fakeApi(routes), { holds }));
-  const gql = fakeApi(withNodeIds(routes));
-  const after = await collect(input(gql, { holds }));
-  return { before, after, restLeft: gql.calls.filter((c) => c !== GRAPHQL && lane.test(c)), listed: gql.queries.flatMap((q) => q.variables?.ids ?? []) };
-}
-
-test("lane holds: pr-verify's runs are listed through GraphQL, with no REST jobs or annotations read, and find the same holds", async () => {
-  const { before, after, restLeft, listed } = await holdsBothWays(verifyRoutes({ workflow_runs: verifyRuns(4) }), /runs\/400\d\/jobs|check-runs\/400\d\d\//);
-  assert.deepEqual(after.laneHolds, before.laneHolds);
-  assert.deepEqual(after.heldCarry, before.heldCarry);
-  assert.equal(after.laneHolds.filter((h) => h.lane === "pr-verify").length, 2);
-  assert.deepEqual(restLeft, []);
-  for (const id of ["WFR_4000", "WFR_4003", "CR_40000", "CR_40010", "CR_40011", "CR_40020", "CR_40030"]) assert.ok(listed.includes(id), id);
-});
-
-test("lane holds: pr-verify reads up to its own cap of 80 runs and 5 list pages", async () => {
-  const ok = fakeApi([[/workflows\/pr-verify\.yml\/runs/, { workflow_runs: verifyRuns(80, 5000) }], [/runs\/5\d{3}\/jobs/, { jobs: [] }], ...holdRoutes()]);
-  const read = await collect(input(ok, { holds: { rule: RULE, carried: CARRIED } }));
-  assert.deepEqual(read.gaps, []);
-  const over = fakeApi([[/workflows\/pr-verify\.yml\/runs/, { workflow_runs: verifyRuns(81, 5000) }], [/runs\/5\d{3}\/jobs/, { jobs: [] }], ...holdRoutes()]);
-  const cut = await collect(input(over, { holds: { rule: RULE, carried: CARRIED } }));
-  assert.match(cut.gaps[0], /^lane holds partly read: over the cap of unread green runs of pr-verify \(cap 80\)/);
-  const old = (page) => Array.from({ length: 100 }, (_, i) => run(6000 + 100 * page + i, { event: "workflow_run", updated_at: "2026-10-19T12:00:00Z" }));
-  const paging = (pages) => fakeApi([[/workflows\/pr-verify\.yml\/runs/, (path) => ({ total_count: pages * 100 + 1, workflow_runs: old(Number(/&page=(\d)$/.exec(path)?.[1] ?? 1)) })], ...holdRoutes()]);
-  const four = paging(4);
-  assert.deepEqual((await collect(input(four, { holds: { rule: RULE, carried: CARRIED } }))).gaps, []);
-  assert.equal(four.calls.filter((c) => c.includes("pr-verify.yml/runs")).length, 5);
-  const six = paging(5);
-  assert.deepEqual((await collect(input(six, { holds: { rule: RULE, carried: CARRIED } }))).gaps, ["lane holds: over 500 green runs of pr-verify listed; the oldest were not read"]);
-  assert.equal(six.calls.filter((c) => c.includes("pr-verify.yml/runs")).length, 5);
-});
-
-const reviewJob = (id, name, held) => ({ id, name, conclusion: "success", steps: [{ name: "Select a lane-source pull request", conclusion: "success" }, { name: "Note the hold", conclusion: held ? "success" : "skipped" }] });
-const unreadList = "held: the file list did not read (HTTP 502); no review, and the lost-run reconciler re-runs this run once";
-const reviewRoutes = () => [
-  [/workflows\/pr-review-main\.yml\/runs/, { workflow_runs: [7000, 7001, 7002].map((id, i) => run(id, { event: "workflow_run", updated_at: `2026-10-19T16:0${i}:00Z` })).reverse() }],
-  [/runs\/7000\/jobs/, { jobs: [reviewJob(70000, "Check Trigger", false), reviewJob(70001, "Review / Review (claude-review, claude-review)", true), reviewJob(70002, "Review / Review (claude-security-review, claude-security-review)", false)] }],
-  [/runs\/7001\/jobs/, { jobs: [reviewJob(70010, "Check Trigger", true)] }],
-  [/runs\/7002\/jobs/, { jobs: [reviewJob(70020, "Check Trigger", false), reviewJob(70021, "Record", true)] }],
-  [/check-runs\/70001\/annotations/, [notice("pr-review-main", unreadList)]],
-  [/check-runs\/70010\/annotations/, [notice("pr-review-main", unreadList)]],
-  [/check-runs\/700[02][02]\/annotations/, []],
-  ...holdRoutes(),
-];
-
-const REVIEW_JOBS = [70000, 70001, 70002, 70010, 70020, 70021];
-
-test("lane holds: pr-review-main counts a held check-trigger job or matrix leg, reading REST-listed annotations only where Note the hold ran", async () => {
-  const api = fakeApi(reviewRoutes());
-  const data = await collect(input(api, { holds: { rule: RULE, carried: CARRIED } }));
-  assert.deepEqual(data.gaps, []);
-  assert.deepEqual(data.laneHolds.filter((h) => h.lane === "pr-review-main").map((h) => [h.runId, h.reason]), [
-    [7001, "file list unread"],
-    [7000, "file list unread"],
-  ]);
-  assert.deepEqual(restAnnotationReads(api, REVIEW_JOBS), [70001, 70010]);
-});
-
-test("lane holds: pr-review-main counts a held check-trigger job under its name or id from before the rename", async () => {
-  const withTrigger = (name) =>
-    reviewRoutes().map(([pattern, body]) => (String(pattern) === String(/runs\/7001\/jobs/) ? [pattern, { jobs: [reviewJob(70010, name, true)] }] : [pattern, body]));
-  const held = async (name) =>
-    (await collect(input(fakeApi(withTrigger(name)), { holds: { rule: RULE, carried: CARRIED } }))).laneHolds.filter((h) => h.lane === "pr-review-main").map((h) => h.runId);
-  for (const name of ["Trigger", "trigger", "check-trigger"]) assert.deepEqual(await held(name), [7001, 7000], name);
-  for (const name of ["Check Triggers", "Triggers"]) assert.deepEqual(await held(name), [7000], `${name}: a job of another name is no hold job`);
-});
-
-test("lane holds: pr-review-main's runs are listed through GraphQL, with no REST jobs or annotations read, and find the same holds", async () => {
-  const { before, after, restLeft, listed } = await holdsBothWays(reviewRoutes(), /runs\/700\d\/jobs|check-runs\/700\d\d\//);
-  assert.deepEqual(after.laneHolds, before.laneHolds);
-  assert.deepEqual(after.heldCarry, before.heldCarry);
-  assert.equal(after.laneHolds.filter((h) => h.lane === "pr-review-main").length, 2);
-  assert.deepEqual(restLeft, []);
-  for (const id of ["WFR_7000", "WFR_7002", "CR_70001", "CR_70010"]) assert.ok(listed.includes(id), id);
-});
-
-test("lane holds: a re-run of pr-verify is listed through REST and its hold still counts", async () => {
-  const rerun = verifyRuns(4).map((r) => ({ ...r, run_attempt: 2 }));
-  const api = fakeApi(withNodeIds(verifyRoutes({ workflow_runs: rerun })));
-  const data = await collect(input(api, { holds: { rule: RULE, carried: CARRIED } }));
-  assert.deepEqual(data.laneHolds.filter((h) => h.lane === "pr-verify").map((h) => h.runId), [4001, 4000]);
-  assert.ok(api.calls.some((c) => c.includes("runs/4000/jobs?filter=latest")));
-  assert.ok(!api.queries.some((q) => q.variables?.ids?.includes("WFR_4000")));
-});
-
-test("lane holds: with GraphQL refused, pr-verify and pr-review-main list through REST and read annotations only where Note the hold ran", async () => {
-  const own = (routes) => routes.slice(0, routes.length - holdRoutes().length);
-  const routes = [...own(verifyRoutes({ workflow_runs: verifyRuns(4) })), ...own(reviewRoutes()), ...holdRoutes()];
-  const api = fakeApi([[GRAPHQL, new Error("POST /graphql: HTTP 502")], ...withNodeIds(routes)]);
-  const data = await collect(input(api, { holds: { rule: RULE, carried: CARRIED } }));
-  assert.ok(api.queries.some((q) => q.variables?.ids?.includes("WFR_4000")), "the GraphQL list was tried");
-  assert.ok(api.queries.some((q) => q.variables?.ids?.includes("CR_70001")), "the GraphQL annotations read was tried");
-  for (const r of [4000, 4001, 4002, 4003, 7000, 7001, 7002]) assert.ok(api.calls.some((c) => c.includes(`runs/${r}/jobs?filter=latest`)), r);
-  assert.deepEqual(data.laneHolds.filter((h) => h.lane === "pr-verify").map((h) => h.runId), [4001, 4000]);
-  assert.deepEqual(data.laneHolds.filter((h) => h.lane === "pr-review-main").map((h) => h.runId), [7001, 7000]);
-  assert.deepEqual(restAnnotationReads(api, VERIFY_JOBS), [40000, 40011, 40030]);
-  assert.deepEqual(restAnnotationReads(api, REVIEW_JOBS), [70001, 70010]);
-});
-
-test("lane holds: with the GraphQL list answering and the annotation batch failing, pr-verify and pr-review-main list each run through REST and read annotations only where Note the hold ran", async () => {
-  const own = (routes) => routes.slice(0, routes.length - holdRoutes().length);
-  const routes = [...own(verifyRoutes({ workflow_runs: verifyRuns(4) })), ...own(reviewRoutes()), ...holdRoutes()];
-  const api = fakeApi(withNodeIds(routes));
-  const graphql = async (query, variables) => {
-    if (query.includes("... on CheckRun")) {
-      api.queries.push({ query, variables });
-      throw new Error("POST /graphql: HTTP 502");
-    }
-    return api.graphql(query, variables);
-  };
-  const data = await collect({ ...input(api, { holds: { rule: RULE, carried: CARRIED } }), graphql });
-  assert.ok(api.queries.some((q) => q.query.includes("... on WorkflowRun") && q.variables?.ids?.includes("WFR_7000")), "the GraphQL list was read");
-  assert.ok(api.queries.some((q) => q.query.includes("... on CheckRun") && q.variables?.ids?.includes("CR_70001")), "the GraphQL annotations read was tried");
-  assert.deepEqual(data.laneHolds.filter((h) => h.lane === "pr-verify").map((h) => h.runId), [4001, 4000]);
-  assert.deepEqual(data.laneHolds.filter((h) => h.lane === "pr-review-main").map((h) => h.runId), [7001, 7000]);
-  assert.deepEqual(restAnnotationReads(api, VERIFY_JOBS), [40000, 40011, 40030]);
-  assert.deepEqual(restAnnotationReads(api, REVIEW_JOBS), [70001, 70010]);
-  for (const r of [4000, 4001, 4002, 4003, 7000, 7001, 7002]) assert.equal(api.calls.filter((c) => c.includes(`runs/${r}/jobs?filter=latest`)).length, 1, `run ${r} listed through REST once`);
-});
-
-const tokenHold = /^ +msg="(lane-token-held: [^"]*)"$/m
-  .exec(readFileSync(new URL("../../actions/request-lane-token/action.yml", import.meta.url), "utf8"))[1]
-  .replace("${rate_limit}", "");
-
-test("lane holds: pr-merge counts a lane token hold in its merge or enable-auto-merge job", async () => {
-  const runs = [
-    run(7100, { event: "schedule", updated_at: "2026-10-19T16:00:00Z" }),
-    run(7101, { event: "workflow_dispatch", updated_at: "2026-10-19T16:01:00Z" }),
-    run(7102, { event: "schedule", updated_at: "2026-10-19T16:02:00Z" }),
-  ];
-  const job = (id, name) => ({ id, name, conclusion: "success" });
-  const api = fakeApi([
-    [/workflows\/pr-merge\.yml\/runs\?status=/, { workflow_runs: runs }],
-    [/runs\/7100\/jobs/, { jobs: [job(71000, "Post Merge Dispatch"), job(71001, "Merge")] }],
-    [/runs\/7101\/jobs/, { jobs: [job(71010, "Enable Auto Merge")] }],
-    [/runs\/7102\/jobs/, { jobs: [job(71020, "Merge"), job(71021, "Enable Auto Merge")] }],
-    [/check-runs\/71001\/annotations/, [notice("Lane token hold", tokenHold)]],
-    [/check-runs\/71010\/annotations/, [notice("Lane token hold", tokenHold)]],
-    [/check-runs\/7102[01]\/annotations/, [notice("api-budget", "end github-token core remaining=1 used=1 limit=2 reset=x")]],
-    ...holdRoutes(),
-  ]);
-  const data = await collect(input(api, { holds: { rule: RULE, carried: CARRIED } }));
-  assert.deepEqual(data.gaps, []);
-  assert.deepEqual(data.laneHolds.filter((h) => h.lane === "pr-merge").map((h) => [h.runId, h.reason]), [
-    [7101, "lane token rate-limited"],
-    [7100, "lane token rate-limited"],
-  ]);
-  assert.ok(!api.calls.some((c) => c.includes("check-runs/71000/")));
-});
-
 test("a carried held run of another repository or an unknown lane, or a bad span, is refused", () => {
   assert.deepEqual(parseHeldCarry(JSON.stringify({ version: JOBS_VERSION, repository: repo, runs: [] }), repo), { runs: [], from: null, through: null, scanned: [] });
   const [first] = CARRIED.runs;
@@ -1967,10 +1785,6 @@ test("lane variable runs: a failed listing or one over the cap is a gap, so sign
 });
 
 const graphqlScenario = () => [
-  [/workflows\/pr-review-main\.yml\/runs/, { workflow_runs: [run(7000, { event: "workflow_run" })] }],
-  [/runs\/7000\/jobs/, { jobs: [reviewJob(70000, "trigger", false), reviewJob(70001, "review / review (claude-review, claude-review)", true)] }],
-  [/check-runs\/70000\/annotations/, []],
-  [/check-runs\/70001\/annotations/, [notice("pr-review-main", unreadList)]],
   ...queueRoutes().slice(0, 3),
   ...holdRoutes(),
 ];
@@ -1985,15 +1799,13 @@ test("with node ids listed, job lists and annotations are read through GraphQL a
   const after = await collect(holdInput(gql));
   assert.deepEqual(after, before);
   assert.deepEqual(detect(after), detect(before));
-  const replaced = ["runs/10/jobs", "runs/20/jobs", "runs/30/jobs", "runs/81/jobs", "runs/85/jobs", "runs/86/jobs", "runs/87/jobs", "runs/7000/jobs"]
-    .concat(["check-runs/100/", "check-runs/300/", "check-runs/810/", "check-runs/850/", "check-runs/870/", "check-runs/70001/"]);
+  const replaced = ["runs/10/jobs", "runs/20/jobs", "runs/30/jobs", "runs/81/jobs", "runs/85/jobs", "runs/86/jobs", "runs/87/jobs"]
+    .concat(["check-runs/100/", "check-runs/300/", "check-runs/810/", "check-runs/850/", "check-runs/870/"]);
   assert.deepEqual(restGets(gql), restGets(rest).filter((c) => !replaced.some((p) => c.includes(p))));
   for (const path of replaced) assert.ok(restGets(rest).some((c) => c.includes(path)), `the REST read makes ${path}`);
-  assert.ok(!restGets(rest).some((c) => c.includes("check-runs/70000/")));
-  assert.ok(nodeQueries(gql).some((q) => q.variables.ids.includes("CR_70000")));
   assert.ok(restGets(gql).some((c) => c.includes("runs/50/jobs")));
   assert.deepEqual(after.jobsCarry.map((e) => e.id), [50]);
-  assert.equal(nodeQueries(gql).length, 13);
+  assert.equal(nodeQueries(gql).length, 11);
 });
 
 test("a null GraphQL node is read through REST, so a gap stays a gap and never reads as no hold", async () => {

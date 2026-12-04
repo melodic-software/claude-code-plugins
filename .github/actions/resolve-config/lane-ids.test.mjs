@@ -28,9 +28,7 @@ const NOT_LANES = {
   "maintenance-scan-architecture-find": "a workflow_call reusable holding maintenance-scan-architecture's credential legs",
   "work-prototype-issue-build": "a workflow_call reusable holding work-prototype-issue's credential legs",
   "pr-rate-merge-risk-leg": "a workflow_call reusable holding pr-rate-merge-risk's credential legs",
-  "pr-review-main-leg": "a workflow_call reusable holding pr-review-main's credential legs",
   "pr-run-activity-write": "the workflow_call runner every write activity of a lane runs on",
-  "pr-dispatch-feedback": "a scripted dispatcher with no model that starts pr-unblock",
 };
 
 const otherRepositoryLanes = new Set(
@@ -103,8 +101,8 @@ test("every lane id has a lanes block in pr-pipeline.yaml, which the lane gate s
   const { parse } = (await import("node:module")).createRequire(import.meta.url)("yaml");
   const config = parse(read("../../../docs/conventions/pr-pipeline.yaml"));
   assert.deepEqual(lanesWithoutBlock([...LANES], config), []);
-  const { "pr-verify": _dropped, ...lanes } = config.lanes;
-  assert.deepEqual(lanesWithoutBlock([...LANES], { ...config, lanes }), ["pr-verify"], "a lane id with no block is named");
+  const { "pr-refine": _dropped, ...lanes } = config.lanes;
+  assert.deepEqual(lanesWithoutBlock([...LANES], { ...config, lanes }), ["pr-refine"], "a lane id with no block is named");
 });
 
 test("each lane's stage is one the schema allows, and the glossary lists every one", () => {

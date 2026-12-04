@@ -533,13 +533,6 @@ class TheCopiesAreGenerated(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
 
 
-def _hold_paths(workflow: str) -> list[str]:
-    text = (ROOT / ".github/workflows" / workflow).read_text(encoding="utf-8")
-    block = re.search(r"^      hold-paths: \|\n((?:        \S.*\n)+)", text, re.M)
-    assert block, workflow
-    return block[1].split()
-
-
 def _sync_hold_floor() -> Any:
     spec = importlib.util.spec_from_file_location(
         "sync_hold_floor", ROOT / "scripts/sync-hold-floor.py"
@@ -593,13 +586,11 @@ class TheScrutinyListsNameTheFloor(unittest.TestCase):
 
     def test_each_list_covers_every_floor_entry(self) -> None:
         lists = {
-            workflow: (_hold_paths(workflow), risk.glob_match)
-            for workflow in ("pr-review-hosted.yml", "pr-review-security-hosted.yml")
+            "hold_patterns": (
+                _hold_patterns(),
+                lambda pattern, entry: fnmatch.fnmatchcase(entry, pattern),
+            ),
         }
-        lists["hold_patterns"] = (
-            _hold_patterns(),
-            lambda pattern, entry: fnmatch.fnmatchcase(entry, pattern),
-        )
         for name, (patterns, match) in lists.items():
             self.assertTrue(patterns, name)
             for entry in FLOOR.all:

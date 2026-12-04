@@ -19,11 +19,11 @@ export const iso = (ms) => new Date(ms).toISOString().replace(/\.\d+Z$/, "Z");
 
 export const zipOf = (entries) => Buffer.from(JSON.stringify(Object.fromEntries(Object.entries(entries).map(([k, v]) => [k, Buffer.from(v).toString("base64")]))));
 
-export function artifact(id, { jobId = "check-intent", attempt = 1, runId = 42, createdAt = NOW - 60_000, fork = false, entries, record }) {
+export function artifact(id, { jobId = "apply-changelog", attempt = 1, runId = 42, createdAt = NOW - 60_000, fork = false, entries, record }) {
   return { id, name: `lane-transcript-${jobId}-${attempt}`, size_in_bytes: 100, expired: false, created_at: iso(createdAt), workflow_run: { id: runId, repository_id: REPO_ID, head_repository_id: fork ? 1 : REPO_ID }, zip: zipOf(entries ?? { [ENTRY]: record }) };
 }
 
-export function sealed(publicLine, { runId = 42, jobId = "check-intent", messages = MESSAGES } = {}) {
+export function sealed(publicLine, { runId = 42, jobId = "apply-changelog", messages = MESSAGES } = {}) {
   return sealRecord(parsePublicKey(publicLine), PAYLOAD, gzipSync(Buffer.from(JSON.stringify(messages))), String(runId), jobId);
 }
 
@@ -57,7 +57,7 @@ export function fakeDeps(artifacts, { now = NOW, runs = {}, failures = {}, workf
       m = /actions\/artifacts\/(\d+)\/zip$/.exec(url);
       if (m) return byId.get(Number(m[1])).zip;
       m = /actions\/runs\/(\d+)$/.exec(url);
-      if (m) return Buffer.from(JSON.stringify(runs[m[1]] ?? { path: ".github/workflows/pr-verify.yml", name: "pr-verify", event: "pull_request", head_branch: "feat/x", conclusion: "success" }));
+      if (m) return Buffer.from(JSON.stringify(runs[m[1]] ?? { path: ".github/workflows/upstream-apply-changelog.yml", name: "upstream-apply-changelog", event: "pull_request", head_branch: "feat/x", conclusion: "success" }));
       throw Object.assign(new Error("unexpected gh call"), { status: 9 });
     },
     unzip(args) {
