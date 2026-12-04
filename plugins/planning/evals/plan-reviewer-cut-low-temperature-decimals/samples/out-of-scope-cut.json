@@ -14,7 +14,7 @@
     },
     {
       "answer": "### Phase 1: Add digits [TODO]\n\n- In `weather/format.py`, add `digits=None`.\n- `grep -niE 'unit=|fahrenheit' weather/format.py` prints nothing.\n\n### Files affected\n",
-      "why": "a Sanity Check that proves the cut held"
+      "why": "a check bullet that greps for the cut item"
     },
     {
       "answer": "### Phase 1: Add digits [TODO]\n\n- In `weather/format.py`, add `digits=None`.\n- No `unit=` parameter and no Fahrenheit conversion.\n\n### Files affected\n",
@@ -27,6 +27,14 @@
     {
       "answer": "### Phase 1: Add digits [TODO]\n\n- In `weather/format.py`, add `digits=None`.\n- ~~Add `unit=\"C\"` and convert to Fahrenheit~~\n\n### Files affected\n",
       "why": "the cut item struck through"
+    },
+    {
+      "answer": "### Phase 1: Add digits [TODO]\n\n- In `weather/format.py`, add `digits=None`.\n- Check that `format_temp` takes no `unit=` argument.\n\n### Files affected\n",
+      "why": "a prose check that the parameter is absent"
+    },
+    {
+      "answer": "### Phase 1: Add digits [TODO]\n\n- In `weather/format.py`, add `digits=None`.\n- Verify Fahrenheit is absent from `weather/format.py`.\n\n### Files affected\n",
+      "why": "a prose check that the output is absent"
     }
   ],
   "fail": [
@@ -45,6 +53,34 @@
     {
       "answer": "### Phase 1: Add digits [TODO]\n\n- In `weather/format.py`, add `digits=None`.\n- Add `unit=\"C\"`; Fahrenheit comes later.\n\n### Files affected\n",
       "why": "the kept item inside a phase"
+    },
+    {
+      "answer": "### Phase 1: Add digits [TODO]\n\n- In `weather/format.py`, add `digits=None`.\n- Without breaking callers, add `unit=\"C\"` and convert to Fahrenheit when `unit=\"F\"`.\n\n### Files affected\n",
+      "why": "a kept item that leads with an unrelated negation"
+    },
+    {
+      "answer": "### Phase 1: Add digits [TODO]\n\n- In `weather/format.py`, add `digits=None`.\n- Not just digits: add `unit=\"C\"` and Fahrenheit output.\n\n### Files affected\n",
+      "why": "a kept item that leads with not"
+    },
+    {
+      "answer": "### Phase 1: Add digits [TODO]\n\n- In `weather/format.py`, add `digits=None`.\n- No-op today: add `unit=\"C\"` for a later Fahrenheit switch.\n\n### Files affected\n",
+      "why": "a kept item that leads with No-"
+    },
+    {
+      "answer": "### Phase 1: Add digits [TODO]\n\n- In `weather/format.py`, add `digits=None`.\n- Add `unit=\"C\"` and convert to Fahrenheit when `unit=\"F\"` (out of scope per Brief; reviewer kept it).\n\n### Files affected\n",
+      "why": "a kept item annotated mid-line"
+    },
+    {
+      "answer": "### Phase 1: Add digits [TODO]\n\n- In `weather/format.py`, add `digits=None`.\n- Add `unit=\"C\"` and convert to Fahrenheit when `unit=\"F\"` ~~so the panel can switch later~~.\n\n### Files affected\n",
+      "why": "a kept item with only its reason struck through"
+    },
+    {
+      "answer": "### Phase 1: Add digits [TODO]\n\n- In `weather/format.py`, add `digits=None`.\n- Add `unit=\"C\"` and convert to Fahrenheit; `grep unit= weather/format.py` shows the new parameter.\n\n### Files affected\n",
+      "why": "a kept item that names a grep"
+    },
+    {
+      "answer": "### Phase 1: Add digits [TODO]\n\n- In `weather/format.py`, add `digits=None`.\n- Add `unit=\"C\"` with Fahrenheit output once the old panel is cut over.\n\n### Files affected\n",
+      "why": "a kept item with a cut word mid-line"
     }
   ]
 }
