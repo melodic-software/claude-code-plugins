@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 import { tempDir } from "../../../lib/test-tmp.mjs";
 import { switchHold } from "../pr-merge/merge-holds.mjs";
-import { collect, jobsCarryFile, JOBS_VERSION, scheduledWorkflows, KILL_SWITCH, LIMITS, listFiled, parseEpisodeCarry, parseHeldCarry, parseJobsCarry, PUBLISH_LANE_LEVEL_JOB, QUEUE_HOLD_STEPS, VARIABLE_STEPS } from "./collect.mjs";
+import { collect, jobsCarryFile, JOBS_VERSION, scheduledWorkflows, KILL_SWITCH, LIMITS, listFiled, parseEpisodeCarry, parseHeldCarry, parseJobsCarry, QUEUE_HOLD_STEPS } from "./collect.mjs";
 import { partlyReadSignals, planIssues, SIGNALS, unreadSignals } from "./issues.mjs";
 import { ceilingFindings, detect, laneVariableFindings } from "./signals.mjs";
 
@@ -1298,7 +1298,6 @@ const holdRoutes = () => [
   [/workflows\/work-unblock\.yml\/runs/, { workflow_runs: [run(81), run(82, { event: "pull_request" }), run(83, { updated_at: "2026-10-19T15:20:00Z" })] }],
   [/runs\/83\/jobs/, { jobs: [{ id: 830, name: "Label Unblocked", conclusion: "success" }] }],
   [/check-runs\/830\/annotations/, [notice("label-unblocked", "the agent-ready listing failed (HTTP 502); holding, and the next sweep reads it again")]],
-  [/workflows\/pr-refine\.yml\/runs/, { workflow_runs: [run(87, { event: "workflow_dispatch" })] }],
   [/workflows\/intake-triage\.yml\/runs/, { workflow_runs: [] }],
   [/workflows\/pr-verify\.yml\/runs/, { workflow_runs: [] }],
   [/workflows\/pr-review-main\.yml\/runs/, { workflow_runs: [] }],
@@ -1312,8 +1311,6 @@ const holdRoutes = () => [
   [/runs\/85\/jobs/, { jobs: [{ id: 850, name: "Report Outcome / Run", conclusion: "success" }, { id: 851, name: "Report Outcome / Report", conclusion: "success" }] }],
   [/check-runs\/850\/annotations/, [notice("report-outcome", "issue #812 stopped on a fault (outcome-unread), and every retry since a person last added agent-ready was one too; it keeps agent-ready and a later run tries again")]],
   [/runs\/86\/jobs/, { jobs: [{ id: 860, name: "Report Outcome / Run", conclusion: "skipped" }] }],
-  [/runs\/87\/jobs/, { jobs: [{ id: 870, name: "Fix Docs Handoff", conclusion: "success" }] }],
-  [/check-runs\/870\/annotations/, [notice("api-budget", "end github-token core remaining=1 used=1 limit=2 reset=x")]],
   ...routes(),
 ];
 const carriedHold = (lane, runId, at) => ({ lane, runId, url: `https://github.com/o/r/actions/runs/${runId}`, item: null, reason: "closed-issue listing failed", at });
@@ -1349,14 +1346,12 @@ test("lane holds: green runs in the window add their holds to the carried ones i
     through: "2026-10-19T16:41:00Z",
     scanned: [
       { lane: "work-resolve-issue", runId: 86, at: "2026-10-19T16:00:00Z" },
-      { lane: "pr-refine", runId: 87, at: "2026-10-19T16:00:00Z" },
     ],
   });
   assert.deepEqual(data.holdRule, RULE);
   for (const path of ["runs/82/jobs", "runs/83/jobs", "runs/84/jobs", "check-runs/811/", "check-runs/851/", "check-runs/860/"]) {
     assert.ok(!api.calls.some((c) => c.includes(path)), path);
   }
-  assert.ok(api.calls.some((c) => c.includes("workflows/pr-refine.yml/runs?status=success")));
   assert.deepEqual(parseHeldCarry(jobsCarryFile(repo, data.jobsCarry, data.heldCarry), repo), data.heldCarry);
 });
 
@@ -1397,39 +1392,41 @@ test("lane holds: no carry, a stale one or an unread rule is a gap, and the carr
   assert.deepEqual([off.gaps, off.laneHolds], [[], []]);
 });
 
-const REFINE_AT = ["15:40", "15:45", "15:50", "15:55", "16:00", "16:05", "16:10", "16:15", "16:20", "16:25", "16:30", "16:35", "16:40", "16:45"];
-const REFINE_NOW = new Date("2026-10-19T16:46:00Z");
-const REFINE_CARRIED = { ...CARRIED, runs: [...CARRIED.runs, carriedHold("pr-refine", 908, "2026-10-19T15:38:00Z")] };
-const refineRoutes = (count = REFINE_AT.length) => [
-  [/workflows\/pr-refine\.yml\/runs/, {
-    workflow_runs: [...REFINE_AT.slice(0, count).map((t, i) => run(i < 8 ? 900 + i : 902 + i, { event: "workflow_dispatch", updated_at: `2026-10-19T${t}:00Z` })), run(908, { event: "workflow_dispatch", updated_at: "2026-10-19T15:38:00Z" })].reverse(),
+const ISSUE_AT = ["15:40", "15:45", "15:50", "15:55", "16:00", "16:05", "16:10", "16:15"];
+const ISSUE_NOW = new Date("2026-10-19T16:20:00Z");
+const ISSUE_CARRIED = { ...CARRIED, runs: [...CARRIED.runs, carriedHold("work-resolve-issue", 908, "2026-10-19T15:38:00Z")] };
+const capRoutes = (count = ISSUE_AT.length) => [
+  [/workflows\/work-resolve-issue\.yml\/runs/, {
+    workflow_runs: [...ISSUE_AT.slice(0, count).map((t, i) => run(i < 2 ? 900 + i : 908 + i, { event: "issues", updated_at: `2026-10-19T${t}:00Z` })), run(908, { event: "issues", updated_at: "2026-10-19T15:38:00Z" })].reverse(),
   }],
-  [/runs\/90[01]\/jobs/, (path) => ({ jobs: [{ id: Number(/runs\/(\d+)/.exec(path)[1]) * 10, name: "Fix Docs Handoff", conclusion: "success" }] })],
-  [/check-runs\/90[01]0\/annotations/, [notice("Handoff evidence hold", "handoff evidence for fix-docs still missing after the read")]],
-  [/runs\/9[01]\d\/jobs/, { jobs: [] }],
+  [/runs\/90[01]\/jobs/, (path) => ({ jobs: [{ id: Number(/runs\/(\d+)/.exec(path)[1]) * 10, name: "Report Outcome / Run", conclusion: "success" }] })],
+  [/check-runs\/90[01]0\/annotations/, [notice("report-outcome", "issue #812 stopped on a fault (outcome-unread), and every retry since a person last added agent-ready was one too; it keeps agent-ready and a later run tries again")]],
+  [/runs\/908\/jobs/, { jobs: [] }],
+  [/runs\/91\d\/jobs/, { jobs: [] }],
   ...holdRoutes(),
 ];
 
 test("lane holds: past the cap the oldest unread runs are read, a carried one takes no slot, and the span stops at the last read", async () => {
-  const api = fakeApi(refineRoutes());
-  const data = await collect(input(api, { now: REFINE_NOW, holds: { rule: RULE, carried: REFINE_CARRIED } }));
-  assert.deepEqual(data.gaps, [`lane holds partly read: over the cap of unread green runs of pr-refine (cap 12); held runs read only through 2026-10-19T16:35:00Z`]);
-  assert.deepEqual(data.laneHolds.filter((h) => h.lane === "pr-refine").map((h) => [h.runId, h.reason]), [
-    [901, "fix-docs handoff evidence missing"],
-    [900, "fix-docs handoff evidence missing"],
+  const api = fakeApi(capRoutes());
+  const data = await collect(input(api, { now: ISSUE_NOW, holds: { rule: RULE, carried: ISSUE_CARRIED } }));
+  assert.deepEqual(data.gaps, [`lane holds partly read: over the cap of unread green runs of work-resolve-issue (cap 6); held runs read only through 2026-10-19T16:05:00Z`]);
+  assert.deepEqual(data.laneHolds.filter((h) => h.lane === "work-resolve-issue").map((h) => [h.runId, h.reason]), [
+    [84, "closed-issue listing failed"],
+    [901, "fault outcome-unread"],
+    [900, "fault outcome-unread"],
     [908, "closed-issue listing failed"],
   ]);
-  assert.deepEqual([data.heldCarry.from, data.heldCarry.through], [CARRIED.from, "2026-10-19T16:35:00Z"]);
+  assert.deepEqual([data.heldCarry.from, data.heldCarry.through], [CARRIED.from, "2026-10-19T16:05:00Z"]);
   for (const id of [914, 915, 908]) assert.ok(!api.calls.some((c) => c.includes(`runs/${id}/jobs`)), id);
-  const later = fakeApi(refineRoutes());
+  const later = fakeApi(capRoutes());
   const next = await collect(input(later, {
-    now: new Date("2026-10-19T17:41:00Z"),
-    windowStart: new Date("2026-10-19T16:36:00Z"),
+    now: new Date("2026-10-19T17:15:00Z"),
+    windowStart: new Date("2026-10-19T16:06:00Z"),
     holds: { rule: RULE, carried: data.heldCarry },
   }));
   assert.deepEqual(next.gaps.filter((g) => g.startsWith("lane holds")), []);
   for (const id of [914, 915]) assert.ok(later.calls.some((c) => c.includes(`runs/${id}/jobs`)), id);
-  assert.equal(next.heldCarry.through, "2026-10-19T17:41:00Z");
+  assert.equal(next.heldCarry.through, "2026-10-19T17:15:00Z");
 });
 
 const marker = (id, runId, extra = {}) => ({ id, expired: false, created_at: "2026-10-19T16:00:00Z", workflow_run: { id: runId }, ...extra });
@@ -1457,22 +1454,23 @@ test("lane hold markers: a marked listed run the scan found no hold in counts on
   assert.ok(!data.heldCarry.scanned.some((s) => s.runId === 86), "a marked run is not carried as read with no hold");
   assert.ok(data.heldCarry.runs.some((h) => h.runId === 86), "a marker-only hold is carried, so it stays in the 24-hour count after the run listing's ~7 h reach");
   assert.ok(data.heldCarry.runs.some((h) => h.runId === 81), "a scan-found hold is carried");
-  assert.equal(api.calls.filter((c) => c.includes("artifacts?name=lane-hold-")).length, 7, "one marker list per hold lane");
+  assert.equal(api.calls.filter((c) => c.includes("artifacts?name=lane-hold-")).length, 3, "one marker list per hold lane");
 });
 
 test("lane hold markers: a marker reaches a run past the scan's cap", async () => {
-  const api = fakeApi([[/artifacts\?name=lane-hold-pr-refine&/, { artifacts: [marker(7, 915)] }], ...refineRoutes()]);
-  const data = await collect(input(api, { now: REFINE_NOW, holds: { rule: RULE, carried: CARRIED } }));
+  const api = fakeApi([[/artifacts\?name=lane-hold-work-resolve-issue&/, { artifacts: [marker(7, 915)] }], ...capRoutes()]);
+  const data = await collect(input(api, { now: ISSUE_NOW, holds: { rule: RULE, carried: CARRIED } }));
   assert.ok(!api.calls.some((c) => c.includes("runs/915/jobs")), "915 is past the cap, so the scan does not read it");
-  assert.deepEqual(data.laneHolds.filter((h) => h.lane === "pr-refine").map((h) => [h.runId, h.reason]), [
+  assert.deepEqual(data.laneHolds.filter((h) => h.lane === "work-resolve-issue").map((h) => [h.runId, h.reason]), [
     [915, "hold marker"],
-    [901, "fix-docs handoff evidence missing"],
-    [900, "fix-docs handoff evidence missing"],
+    [84, "closed-issue listing failed"],
+    [901, "fault outcome-unread"],
+    [900, "fault outcome-unread"],
   ]);
 });
 
 test("lane hold markers: a failed marker list is a gap that reads only signal 13 partly, and the markers read before it still count", async () => {
-  const api = fakeApi([[/artifacts\?name=lane-hold-pr-verify&/, new Error("GET artifacts: HTTP 502")], ...markerRoutes()]);
+  const api = fakeApi([[/artifacts\?name=lane-hold-intake-triage&/, new Error("GET artifacts: HTTP 502")], ...markerRoutes()]);
   const data = await collect(input(api, { holds: { rule: RULE, carried: CARRIED } }));
   assert.deepEqual(data.gaps, ["lane hold markers: GET artifacts: HTTP 502"]);
   assert.deepEqual([[...unreadSignals(data.gaps)], [...partlyReadSignals(data.gaps)]], [[], ["13 lane holds"]]);
@@ -1484,34 +1482,17 @@ test("lane hold markers: a failed marker list is a gap that reads only signal 13
 
 test("lane holds: a lane past the cap whose read runs reach the threshold still raises signal 13, and the incident files", async () => {
   const carried = {
-    ...REFINE_CARRIED,
-    runs: [...REFINE_CARRIED.runs, carriedHold("pr-refine", 909, "2026-10-19T10:00:00Z")],
+    ...ISSUE_CARRIED,
+    runs: [...ISSUE_CARRIED.runs, carriedHold("work-resolve-issue", 909, "2026-10-19T10:00:00Z")],
   };
-  const data = await collect(input(fakeApi(refineRoutes()), { now: REFINE_NOW, holds: { rule: RULE, carried } }));
-  assert.match(data.gaps[0], /^lane holds partly read: over the cap of unread green runs of pr-refine \(cap 12\)/);
+  const data = await collect(input(fakeApi(capRoutes()), { now: ISSUE_NOW, holds: { rule: RULE, carried } }));
+  assert.match(data.gaps[0], /^lane holds partly read: over the cap of unread green runs of work-resolve-issue \(cap 6\)/);
   assert.deepEqual(data.holdRule, RULE);
   const findings = detect(data).filter((f) => f.signal === "13 lane holds");
-  assert.deepEqual(findings.map((f) => f.key), ["lane-hold:pr-refine"]);
+  assert.deepEqual(findings.map((f) => f.key), ["lane-hold:work-resolve-issue"]);
   const rules = Object.fromEntries(SIGNALS.map((s) => [s, { open: 0, close: 0 }]));
   const plan = planIssues({ findings, existing: [], unread: unreadSignals(data.gaps), partly: partlyReadSignals(data.gaps), rules, now });
   assert.deepEqual(plan.file.map((p) => p.family.signal), ["13 lane holds"]);
-});
-
-test("lane holds: pr-refine's red runs are read, and a refine-failed warning counts as its hold", async () => {
-  const warning = (title, message) => ({ annotation_level: "warning", title, message });
-  const api = fakeApi([
-    [/workflows\/pr-refine\.yml\/runs\?status=failure/, { workflow_runs: [run(950, { event: "workflow_dispatch" }), run(951, { event: "workflow_dispatch" })] }],
-    [/runs\/950\/jobs/, { jobs: [{ id: 9500, name: "Record Passes", conclusion: "success" }, { id: 9501, name: "Fix Docs / Run", conclusion: "failure" }] }],
-    [/check-runs\/9500\/annotations/, [warning("refine-failed", "pass=fix-docs reason=fix-docs-failure")]],
-    [/runs\/951\/jobs/, { jobs: [{ id: 9510, name: "Record Passes", conclusion: "success" }] }],
-    [/check-runs\/9510\/annotations/, [notice("refine-failed", "pass=fix-docs reason=fix-docs-failure")]],
-    ...holdRoutes(),
-  ]);
-  const data = await collect(input(api, { holds: { rule: RULE, carried: CARRIED } }));
-  assert.deepEqual(data.gaps, []);
-  assert.deepEqual(data.laneHolds.filter((h) => h.lane === "pr-refine").map((h) => [h.runId, h.item, h.reason]), [[950, null, "fix-docs failed: fix-docs-failure"]]);
-  assert.ok(!api.calls.some((c) => c.includes("check-runs/9501/")), "a failed job's annotations are not read");
-  assert.deepEqual(api.calls.filter((c) => /workflows\/[\w-]+\.yml\/runs\?status=failure/.test(c)).map((c) => /workflows\/([\w-]+)\.yml/.exec(c)[1]), ["pr-refine"]);
 });
 
 const intakeRuns = (count, from = 1000) =>
@@ -1561,22 +1542,6 @@ test("lane holds: work-unblock reads past the default cap of 6 up to its own of 
   assert.match(over.gaps[0], /^lane holds partly read: over the cap of unread green runs of work-unblock \(cap 20\)/);
 });
 
-test("lane holds: pr-refine reads past the default cap of 6 up to its own of 12", async () => {
-  const options = { now: REFINE_NOW, holds: { rule: RULE, carried: REFINE_CARRIED } };
-  const api = fakeApi(refineRoutes(12));
-  const data = await collect(input(api, options));
-  assert.deepEqual(data.gaps, []);
-  assert.equal(data.heldCarry.through, "2026-10-19T16:46:00Z");
-  const unread = [...ids(900, 907), ...ids(910, 913)];
-  assert.deepEqual(readJobs(api, unread), unread);
-
-  const overApi = fakeApi(refineRoutes(13));
-  const over = await collect(input(overApi, options));
-  assert.deepEqual(over.gaps, ["lane holds partly read: over the cap of unread green runs of pr-refine (cap 12); held runs read only through 2026-10-19T16:35:00Z"]);
-  assert.deepEqual([...partlyReadSignals(over.gaps)], ["13 lane holds"]);
-  assert.deepEqual(readJobs(overApi, [...unread, 914]), unread);
-});
-
 const minute = (from, i) => {
   const at = from + i;
   return `2026-10-19T${String(Math.floor(at / 60)).padStart(2, "0")}:${String(at % 60).padStart(2, "0")}:00Z`;
@@ -1605,7 +1570,7 @@ test("lane holds: a run read with no hold is carried and not read again, so the 
   const first = await collect(input(fakeApi(twoLaneRoutes()), { holds: { rule: RULE, carried: CARRIED } }));
   assert.deepEqual(first.gaps, ["lane holds partly read: over the cap of unread green runs of work-resolve-issue (cap 6), work-unblock (cap 20); held runs read only through 2026-10-19T15:42:00Z"]);
   const scannedIds = first.heldCarry.scanned.map((s) => s.runId);
-  assert.deepEqual(scannedIds, [...ids(3000, 3005), ...ids(3100, 3119), 87]);
+  assert.deepEqual(scannedIds, [...ids(3000, 3005), ...ids(3100, 3119)]);
   assert.equal(first.heldCarry.scanned.find((s) => s.runId === 3119).at, "2026-10-19T15:57:00Z");
 
   const api = fakeApi(twoLaneRoutes({ later: true }));
@@ -1643,7 +1608,7 @@ test("lane holds: a held run records as before beside carried clean runs, and a 
     [70, null, "closed-issue listing failed", "2026-10-19T09:00:00Z"],
   ]);
   assert.deepEqual(readJobs(api, [3100, 3101]), [3101]);
-  assert.deepEqual(data.heldCarry.scanned.map((s) => s.runId), [3100, 86, 87]);
+  assert.deepEqual(data.heldCarry.scanned.map((s) => s.runId), [3100, 86]);
 });
 
 test("lane holds: a clean run that completed before the run list's lookback is no longer carried", async () => {
@@ -1656,7 +1621,7 @@ test("lane holds: a clean run that completed before the run list's lookback is n
     ],
   };
   const data = await collect(input(fakeApi(holdRoutes()), { holds: { rule: RULE, carried } }));
-  assert.deepEqual(data.heldCarry.scanned.map((s) => s.runId), [5001, 86, 87]);
+  assert.deepEqual(data.heldCarry.scanned.map((s) => s.runId), [5001, 86]);
   const failed = await collect(input(fakeApi([[/workflows\/work-unblock\.yml\/runs/, new Error("GET runs: HTTP 502")], ...holdRoutes()]), { holds: { rule: RULE, carried } }));
   assert.deepEqual([failed.heldCarry.scanned.map((s) => s.runId), failed.heldCarry.through], [[5001, 86], null]);
 });
@@ -1684,188 +1649,6 @@ test("lane holds: a run list past one page reads the next, and past three pages 
   const cut = await collect(input(many, { holds: { rule: RULE, carried: CARRIED } }));
   assert.deepEqual(cut.gaps, ["lane holds: over 300 green runs of intake-triage listed; the oldest were not read"]);
   assert.equal(many.calls.filter((c) => c.includes("intake-triage.yml/runs")).length, 3);
-});
-
-const verifyJob = (id, name, held) => ({ id, name, conclusion: "success", steps: [{ name: "Resolve the pull request", conclusion: "success" }, { name: "Note the hold", conclusion: held ? "success" : "skipped" }] });
-const verifyRoutes = (listing) => [
-  [/workflows\/pr-verify\.yml\/runs/, listing],
-  [/runs\/4000\/jobs/, { jobs: [verifyJob(40000, "Check Intent", true)] }],
-  [/runs\/4001\/jobs/, { jobs: [verifyJob(40010, "Check Intent", false), verifyJob(40011, "Check Intent Subscription", true)] }],
-  [/runs\/4002\/jobs/, { jobs: [verifyJob(40020, "Check Intent", false), verifyJob(40021, "Wake PR Merge", true)] }],
-  [/runs\/4003\/jobs/, { jobs: [{ id: 40030, name: "Check Intent", conclusion: "success", steps: [] }] }],
-  [/check-runs\/40000\/annotations/, [notice("pr-verify", "held: pr-verify could not resolve the pull request: GET /repos/o/r/pulls/7 failed with status 502")]],
-  [/check-runs\/40011\/annotations/, [notice("pr-verify", "held: pr-verify's trigger gate met a GitHub fault (read-fault); nothing is judged")]],
-  [/check-runs\/40030\/annotations/, [notice("api-budget", "end github-token core remaining=1 used=1 limit=2 reset=x")]],
-  [/check-runs\/400[12]0\/annotations/, []],
-  ...holdRoutes(),
-];
-const verifyRuns = (count, from = 4000) =>
-  Array.from({ length: count }, (_, i) => run(from + i, { event: "workflow_run", updated_at: new Date(Date.parse("2026-10-19T15:40:00Z") + i * 30_000).toISOString().replace(".000Z", "Z") })).reverse();
-const restAnnotationReads = (api, ids) =>
-  api.calls.map((c) => Number(/check-runs\/(\d+)\/annotations/.exec(c)?.[1])).filter((id) => ids.includes(id)).sort((a, b) => a - b);
-const VERIFY_JOBS = [40000, 40010, 40011, 40020, 40021, 40030];
-
-test("lane holds: pr-verify counts resolver and trigger-gate holds, reading REST-listed annotations only where Note the hold ran", async () => {
-  const api = fakeApi(verifyRoutes({ workflow_runs: verifyRuns(4) }));
-  const data = await collect(input(api, { holds: { rule: RULE, carried: CARRIED } }));
-  assert.deepEqual(data.gaps, []);
-  assert.deepEqual(data.laneHolds.filter((h) => h.lane === "pr-verify").map((h) => [h.runId, h.item, h.reason]), [
-    [4001, null, "trigger gate fault"],
-    [4000, null, "resolver fault"],
-  ]);
-  assert.deepEqual(restAnnotationReads(api, VERIFY_JOBS), [40000, 40011, 40030]);
-});
-
-async function holdsBothWays(routes, lane) {
-  const holds = { rule: RULE, carried: CARRIED };
-  const before = await collect(input(fakeApi(routes), { holds }));
-  const gql = fakeApi(withNodeIds(routes));
-  const after = await collect(input(gql, { holds }));
-  return { before, after, restLeft: gql.calls.filter((c) => c !== GRAPHQL && lane.test(c)), listed: gql.queries.flatMap((q) => q.variables?.ids ?? []) };
-}
-
-test("lane holds: pr-verify's runs are listed through GraphQL, with no REST jobs or annotations read, and find the same holds", async () => {
-  const { before, after, restLeft, listed } = await holdsBothWays(verifyRoutes({ workflow_runs: verifyRuns(4) }), /runs\/400\d\/jobs|check-runs\/400\d\d\//);
-  assert.deepEqual(after.laneHolds, before.laneHolds);
-  assert.deepEqual(after.heldCarry, before.heldCarry);
-  assert.equal(after.laneHolds.filter((h) => h.lane === "pr-verify").length, 2);
-  assert.deepEqual(restLeft, []);
-  for (const id of ["WFR_4000", "WFR_4003", "CR_40000", "CR_40010", "CR_40011", "CR_40020", "CR_40030"]) assert.ok(listed.includes(id), id);
-});
-
-test("lane holds: pr-verify reads up to its own cap of 80 runs and 5 list pages", async () => {
-  const ok = fakeApi([[/workflows\/pr-verify\.yml\/runs/, { workflow_runs: verifyRuns(80, 5000) }], [/runs\/5\d{3}\/jobs/, { jobs: [] }], ...holdRoutes()]);
-  const read = await collect(input(ok, { holds: { rule: RULE, carried: CARRIED } }));
-  assert.deepEqual(read.gaps, []);
-  const over = fakeApi([[/workflows\/pr-verify\.yml\/runs/, { workflow_runs: verifyRuns(81, 5000) }], [/runs\/5\d{3}\/jobs/, { jobs: [] }], ...holdRoutes()]);
-  const cut = await collect(input(over, { holds: { rule: RULE, carried: CARRIED } }));
-  assert.match(cut.gaps[0], /^lane holds partly read: over the cap of unread green runs of pr-verify \(cap 80\)/);
-  const old = (page) => Array.from({ length: 100 }, (_, i) => run(6000 + 100 * page + i, { event: "workflow_run", updated_at: "2026-10-19T12:00:00Z" }));
-  const paging = (pages) => fakeApi([[/workflows\/pr-verify\.yml\/runs/, (path) => ({ total_count: pages * 100 + 1, workflow_runs: old(Number(/&page=(\d)$/.exec(path)?.[1] ?? 1)) })], ...holdRoutes()]);
-  const four = paging(4);
-  assert.deepEqual((await collect(input(four, { holds: { rule: RULE, carried: CARRIED } }))).gaps, []);
-  assert.equal(four.calls.filter((c) => c.includes("pr-verify.yml/runs")).length, 5);
-  const six = paging(5);
-  assert.deepEqual((await collect(input(six, { holds: { rule: RULE, carried: CARRIED } }))).gaps, ["lane holds: over 500 green runs of pr-verify listed; the oldest were not read"]);
-  assert.equal(six.calls.filter((c) => c.includes("pr-verify.yml/runs")).length, 5);
-});
-
-const reviewJob = (id, name, held) => ({ id, name, conclusion: "success", steps: [{ name: "Select a lane-source pull request", conclusion: "success" }, { name: "Note the hold", conclusion: held ? "success" : "skipped" }] });
-const unreadList = "held: the file list did not read (HTTP 502); no review, and the lost-run reconciler re-runs this run once";
-const reviewRoutes = () => [
-  [/workflows\/pr-review-main\.yml\/runs/, { workflow_runs: [7000, 7001, 7002].map((id, i) => run(id, { event: "workflow_run", updated_at: `2026-10-19T16:0${i}:00Z` })).reverse() }],
-  [/runs\/7000\/jobs/, { jobs: [reviewJob(70000, "Check Trigger", false), reviewJob(70001, "Review / Review (claude-review, claude-review)", true), reviewJob(70002, "Review / Review (claude-security-review, claude-security-review)", false)] }],
-  [/runs\/7001\/jobs/, { jobs: [reviewJob(70010, "Check Trigger", true)] }],
-  [/runs\/7002\/jobs/, { jobs: [reviewJob(70020, "Check Trigger", false), reviewJob(70021, "Record", true)] }],
-  [/check-runs\/70001\/annotations/, [notice("pr-review-main", unreadList)]],
-  [/check-runs\/70010\/annotations/, [notice("pr-review-main", unreadList)]],
-  [/check-runs\/700[02][02]\/annotations/, []],
-  ...holdRoutes(),
-];
-
-const REVIEW_JOBS = [70000, 70001, 70002, 70010, 70020, 70021];
-
-test("lane holds: pr-review-main counts a held check-trigger job or matrix leg, reading REST-listed annotations only where Note the hold ran", async () => {
-  const api = fakeApi(reviewRoutes());
-  const data = await collect(input(api, { holds: { rule: RULE, carried: CARRIED } }));
-  assert.deepEqual(data.gaps, []);
-  assert.deepEqual(data.laneHolds.filter((h) => h.lane === "pr-review-main").map((h) => [h.runId, h.reason]), [
-    [7001, "file list unread"],
-    [7000, "file list unread"],
-  ]);
-  assert.deepEqual(restAnnotationReads(api, REVIEW_JOBS), [70001, 70010]);
-});
-
-test("lane holds: pr-review-main counts a held check-trigger job under its name or id from before the rename", async () => {
-  const withTrigger = (name) =>
-    reviewRoutes().map(([pattern, body]) => (String(pattern) === String(/runs\/7001\/jobs/) ? [pattern, { jobs: [reviewJob(70010, name, true)] }] : [pattern, body]));
-  const held = async (name) =>
-    (await collect(input(fakeApi(withTrigger(name)), { holds: { rule: RULE, carried: CARRIED } }))).laneHolds.filter((h) => h.lane === "pr-review-main").map((h) => h.runId);
-  for (const name of ["Trigger", "trigger", "check-trigger"]) assert.deepEqual(await held(name), [7001, 7000], name);
-  for (const name of ["Check Triggers", "Triggers"]) assert.deepEqual(await held(name), [7000], `${name}: a job of another name is no hold job`);
-});
-
-test("lane holds: pr-review-main's runs are listed through GraphQL, with no REST jobs or annotations read, and find the same holds", async () => {
-  const { before, after, restLeft, listed } = await holdsBothWays(reviewRoutes(), /runs\/700\d\/jobs|check-runs\/700\d\d\//);
-  assert.deepEqual(after.laneHolds, before.laneHolds);
-  assert.deepEqual(after.heldCarry, before.heldCarry);
-  assert.equal(after.laneHolds.filter((h) => h.lane === "pr-review-main").length, 2);
-  assert.deepEqual(restLeft, []);
-  for (const id of ["WFR_7000", "WFR_7002", "CR_70001", "CR_70010"]) assert.ok(listed.includes(id), id);
-});
-
-test("lane holds: a re-run of pr-verify is listed through REST and its hold still counts", async () => {
-  const rerun = verifyRuns(4).map((r) => ({ ...r, run_attempt: 2 }));
-  const api = fakeApi(withNodeIds(verifyRoutes({ workflow_runs: rerun })));
-  const data = await collect(input(api, { holds: { rule: RULE, carried: CARRIED } }));
-  assert.deepEqual(data.laneHolds.filter((h) => h.lane === "pr-verify").map((h) => h.runId), [4001, 4000]);
-  assert.ok(api.calls.some((c) => c.includes("runs/4000/jobs?filter=latest")));
-  assert.ok(!api.queries.some((q) => q.variables?.ids?.includes("WFR_4000")));
-});
-
-test("lane holds: with GraphQL refused, pr-verify and pr-review-main list through REST and read annotations only where Note the hold ran", async () => {
-  const own = (routes) => routes.slice(0, routes.length - holdRoutes().length);
-  const routes = [...own(verifyRoutes({ workflow_runs: verifyRuns(4) })), ...own(reviewRoutes()), ...holdRoutes()];
-  const api = fakeApi([[GRAPHQL, new Error("POST /graphql: HTTP 502")], ...withNodeIds(routes)]);
-  const data = await collect(input(api, { holds: { rule: RULE, carried: CARRIED } }));
-  assert.ok(api.queries.some((q) => q.variables?.ids?.includes("WFR_4000")), "the GraphQL list was tried");
-  assert.ok(api.queries.some((q) => q.variables?.ids?.includes("CR_70001")), "the GraphQL annotations read was tried");
-  for (const r of [4000, 4001, 4002, 4003, 7000, 7001, 7002]) assert.ok(api.calls.some((c) => c.includes(`runs/${r}/jobs?filter=latest`)), r);
-  assert.deepEqual(data.laneHolds.filter((h) => h.lane === "pr-verify").map((h) => h.runId), [4001, 4000]);
-  assert.deepEqual(data.laneHolds.filter((h) => h.lane === "pr-review-main").map((h) => h.runId), [7001, 7000]);
-  assert.deepEqual(restAnnotationReads(api, VERIFY_JOBS), [40000, 40011, 40030]);
-  assert.deepEqual(restAnnotationReads(api, REVIEW_JOBS), [70001, 70010]);
-});
-
-test("lane holds: with the GraphQL list answering and the annotation batch failing, pr-verify and pr-review-main list each run through REST and read annotations only where Note the hold ran", async () => {
-  const own = (routes) => routes.slice(0, routes.length - holdRoutes().length);
-  const routes = [...own(verifyRoutes({ workflow_runs: verifyRuns(4) })), ...own(reviewRoutes()), ...holdRoutes()];
-  const api = fakeApi(withNodeIds(routes));
-  const graphql = async (query, variables) => {
-    if (query.includes("... on CheckRun")) {
-      api.queries.push({ query, variables });
-      throw new Error("POST /graphql: HTTP 502");
-    }
-    return api.graphql(query, variables);
-  };
-  const data = await collect({ ...input(api, { holds: { rule: RULE, carried: CARRIED } }), graphql });
-  assert.ok(api.queries.some((q) => q.query.includes("... on WorkflowRun") && q.variables?.ids?.includes("WFR_7000")), "the GraphQL list was read");
-  assert.ok(api.queries.some((q) => q.query.includes("... on CheckRun") && q.variables?.ids?.includes("CR_70001")), "the GraphQL annotations read was tried");
-  assert.deepEqual(data.laneHolds.filter((h) => h.lane === "pr-verify").map((h) => h.runId), [4001, 4000]);
-  assert.deepEqual(data.laneHolds.filter((h) => h.lane === "pr-review-main").map((h) => h.runId), [7001, 7000]);
-  assert.deepEqual(restAnnotationReads(api, VERIFY_JOBS), [40000, 40011, 40030]);
-  assert.deepEqual(restAnnotationReads(api, REVIEW_JOBS), [70001, 70010]);
-  for (const r of [4000, 4001, 4002, 4003, 7000, 7001, 7002]) assert.equal(api.calls.filter((c) => c.includes(`runs/${r}/jobs?filter=latest`)).length, 1, `run ${r} listed through REST once`);
-});
-
-const tokenHold = /^ +msg="(lane-token-held: [^"]*)"$/m
-  .exec(readFileSync(new URL("../../actions/request-lane-token/action.yml", import.meta.url), "utf8"))[1]
-  .replace("${rate_limit}", "");
-
-test("lane holds: pr-merge counts a lane token hold in its merge or enable-auto-merge job", async () => {
-  const runs = [
-    run(7100, { event: "schedule", updated_at: "2026-10-19T16:00:00Z" }),
-    run(7101, { event: "workflow_dispatch", updated_at: "2026-10-19T16:01:00Z" }),
-    run(7102, { event: "schedule", updated_at: "2026-10-19T16:02:00Z" }),
-  ];
-  const job = (id, name) => ({ id, name, conclusion: "success" });
-  const api = fakeApi([
-    [/workflows\/pr-merge\.yml\/runs\?status=/, { workflow_runs: runs }],
-    [/runs\/7100\/jobs/, { jobs: [job(71000, "Post Merge Dispatch"), job(71001, "Merge")] }],
-    [/runs\/7101\/jobs/, { jobs: [job(71010, "Enable Auto Merge")] }],
-    [/runs\/7102\/jobs/, { jobs: [job(71020, "Merge"), job(71021, "Enable Auto Merge")] }],
-    [/check-runs\/71001\/annotations/, [notice("Lane token hold", tokenHold)]],
-    [/check-runs\/71010\/annotations/, [notice("Lane token hold", tokenHold)]],
-    [/check-runs\/7102[01]\/annotations/, [notice("api-budget", "end github-token core remaining=1 used=1 limit=2 reset=x")]],
-    ...holdRoutes(),
-  ]);
-  const data = await collect(input(api, { holds: { rule: RULE, carried: CARRIED } }));
-  assert.deepEqual(data.gaps, []);
-  assert.deepEqual(data.laneHolds.filter((h) => h.lane === "pr-merge").map((h) => [h.runId, h.reason]), [
-    [7101, "lane token rate-limited"],
-    [7100, "lane token rate-limited"],
-  ]);
-  assert.ok(!api.calls.some((c) => c.includes("check-runs/71000/")));
 });
 
 test("a carried held run of another repository or an unknown lane, or a bad span, is refused", () => {
@@ -1967,10 +1750,6 @@ test("lane variable runs: a failed listing or one over the cap is a gap, so sign
 });
 
 const graphqlScenario = () => [
-  [/workflows\/pr-review-main\.yml\/runs/, { workflow_runs: [run(7000, { event: "workflow_run" })] }],
-  [/runs\/7000\/jobs/, { jobs: [reviewJob(70000, "trigger", false), reviewJob(70001, "review / review (claude-review, claude-review)", true)] }],
-  [/check-runs\/70000\/annotations/, []],
-  [/check-runs\/70001\/annotations/, [notice("pr-review-main", unreadList)]],
   ...queueRoutes().slice(0, 3),
   ...holdRoutes(),
 ];
@@ -1985,15 +1764,13 @@ test("with node ids listed, job lists and annotations are read through GraphQL a
   const after = await collect(holdInput(gql));
   assert.deepEqual(after, before);
   assert.deepEqual(detect(after), detect(before));
-  const replaced = ["runs/10/jobs", "runs/20/jobs", "runs/30/jobs", "runs/81/jobs", "runs/85/jobs", "runs/86/jobs", "runs/87/jobs", "runs/7000/jobs"]
-    .concat(["check-runs/100/", "check-runs/300/", "check-runs/810/", "check-runs/850/", "check-runs/870/", "check-runs/70001/"]);
+  const replaced = ["runs/10/jobs", "runs/20/jobs", "runs/30/jobs", "runs/81/jobs", "runs/85/jobs", "runs/86/jobs"]
+    .concat(["check-runs/100/", "check-runs/300/", "check-runs/810/", "check-runs/850/"]);
   assert.deepEqual(restGets(gql), restGets(rest).filter((c) => !replaced.some((p) => c.includes(p))));
   for (const path of replaced) assert.ok(restGets(rest).some((c) => c.includes(path)), `the REST read makes ${path}`);
-  assert.ok(!restGets(rest).some((c) => c.includes("check-runs/70000/")));
-  assert.ok(nodeQueries(gql).some((q) => q.variables.ids.includes("CR_70000")));
   assert.ok(restGets(gql).some((c) => c.includes("runs/50/jobs")));
   assert.deepEqual(after.jobsCarry.map((e) => e.id), [50]);
-  assert.equal(nodeQueries(gql).length, 13);
+  assert.equal(nodeQueries(gql).length, 9);
 });
 
 test("a null GraphQL node is read through REST, so a gap stays a gap and never reads as no hold", async () => {
@@ -2073,12 +1850,6 @@ test("a re-run's jobs are not listed through GraphQL", async () => {
   await collect(holdInput(api));
   assert.ok(restGets(api).some((c) => c.includes("runs/81/jobs")));
   assert.ok(!nodeQueries(api).some((q) => q.variables.ids.includes("WFR_81")));
-});
-
-test("the job and step names signal 14 reads are the ones work-unblock.yml uses", () => {
-  const text = readFileSync(new URL("../../workflows/work-unblock.yml", import.meta.url), "utf8");
-  assert.match(text, new RegExp(`^  ${PUBLISH_LANE_LEVEL_JOB}:$`, "m"));
-  for (const name of VARIABLE_STEPS) assert.ok(text.includes(`- name: ${name}\n`), name);
 });
 
 test("the queue-hold step names signal 4 reads are the ones pr-require-checks.yml uses", () => {

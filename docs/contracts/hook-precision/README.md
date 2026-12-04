@@ -45,7 +45,7 @@ them turns every next over-fire into a committed regression test. A hook is prec
    Fail toward acting: git absent, no repository, or a `check-ignore` error runs the hook as before,
    because a skip that fired on an error would disable the hook invisibly. The counter-case, a developer
    who wants an ignored local script formatted, is what the opt-in is for. The shared implementation for
-   the eight hooks is `hook::gitignored_out_of_scope` in `lib/hook-utils.sh`. They skip a
+   the eight hooks is `hook::gitignored_out_of_scope` in `lib/hook-git.sh`. They skip a
    gitignored file by default and run on it only with the `<plugin>_lint_gitignored` opt-in; that is the
    maintainer's decision on #4671.
 
@@ -71,7 +71,7 @@ them turns every next over-fire into a committed regression test. A hook is prec
    `CLAUDE_PROJECT_DIR` is unset.
 
    Verification record. Claim: as stated. Basis: the `CLAUDE_PROJECT_DIR` prefix check and temp-tree
-   exclusion in `hook::read_file_path_uncached_to` (`lib/hook-utils.sh`), which `hook::read_file_path` calls,
+   exclusion in `hook::read_file_path_uncached_to` (`lib/hook-file-path.sh`), which `hook::read_file_path` calls,
    where the git-work-tree test sits only in the branch for an unset project dir, and rule 6's
    fail-toward-acting clause.
    Recheck: a format hook starts rewriting non-project files under a home root.
@@ -181,12 +181,12 @@ per-batch ceiling.
 | `python-format` | rewriting and reporting (Ruff) | shared, `python_format_lint_gitignored` | conforms (#4671); reporting moves to pre-commit |
 | `actionlint` (`lint`) | reporting only | shared, `actionlint_lint_gitignored`; `hook::begin --no-membership`, `if`-bounded to `**/.github/workflows/*.y*ml` | conforms (#4671); lowest exposure, since it never rewrites and an ignored workflow file is rare; reporting moves to pre-commit |
 
-The helpers live in `lib/hook-utils.sh`. The six hooks that use the snapshot and disclosure guard
+The helpers live in `lib/hook-git.sh`, `lib/hook-file-path.sh`, and `lib/hook-path.sh`. The six hooks that use the snapshot and disclosure guard
 (`bash-format`, `eol-normalizer`, `go-format`, `javascript-format`, `powershell-format`, `python-format`) also
 carry `rewrite-guard.sh`. `actionlint` and `markdown-format` do not, because they never
 call `hook::rewrite_guard_begin`.
 
-The gitignore signal is kept separate from hook-utils' temp-root helpers, which mark the host temp tree
+The gitignore signal is kept separate from `hook-path.sh`'s temp-root helpers, which mark the host temp tree
 for project membership, and from any operator allowlist on a security guard. `.gitignore` is the
 repository's own statement of what is out of scope. Merging them would let a formatter-scope setting
 widen a security exemption, so each stays its own list.

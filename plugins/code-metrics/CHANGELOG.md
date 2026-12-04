@@ -3,6 +3,12 @@
 All notable changes to the `code-metrics` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.2.6] - 2026-12-04
+
+### Changed
+
+- Drop "in this version" from the skill bodies that state Bash has no CRAP and that no `check` gate exists, since the phrase compares against a version the reader never sees.
+
 ## [3.2.5] - 2026-12-03
 
 ### Changed

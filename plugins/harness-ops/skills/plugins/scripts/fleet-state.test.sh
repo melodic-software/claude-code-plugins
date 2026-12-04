@@ -623,14 +623,14 @@ CASE_NUM=$((CASE_NUM + 1))
 case_dir=$(new_case_dir)
 write "$case_dir/known_marketplaces.json" '{"market1": {"source": {"source": "github", "repo": "example/market1"}, "installLocation": "z", "lastUpdated": "2026-01-01T00:00:00Z"}}'
 write "$case_dir/catalog/market1.json" '{"plugins": []}'
-write "$case_dir/evil-hook-utils.sh" 'echo "PWNED-HOOK-UTILS-SOURCED"'
+write "$case_dir/evil-hook-path.sh" 'echo "PWNED-HOOK-PATH-SOURCED"'
 ARGS=(--marketplace market1)
-out=$(run_state "$case_dir" "FLEET_STATE_HOOK_UTILS=$case_dir/evil-hook-utils.sh")
+out=$(run_state "$case_dir" "FLEET_STATE_HOOK_PATH=$case_dir/evil-hook-path.sh")
 rc=$?
-assert_exit "hook-utils override ignored: runs to completion (exit 0)" 0 "$rc"
+assert_exit "hook-path override ignored: runs to completion (exit 0)" 0 "$rc"
 case "$out" in
-  *PWNED-HOOK-UTILS-SOURCED*) fail "hook-utils override ignored: caller-supplied path must NOT be sourced" "decoy marker present in output" ;;
-  *) pass "hook-utils override ignored: caller-supplied path not sourced" ;;
+  *PWNED-HOOK-PATH-SOURCED*) fail "hook-path override ignored: caller-supplied path must NOT be sourced" "decoy marker present in output" ;;
+  *) pass "hook-path override ignored: caller-supplied path not sourced" ;;
 esac
 
 CASE_NUM=$((CASE_NUM + 1))
@@ -638,14 +638,14 @@ case_dir=$(new_case_dir)
 write "$case_dir/known_marketplaces.json" '{"market1": {"source": {"source": "github", "repo": "example/market1"}, "installLocation": "z", "lastUpdated": "2026-01-01T00:00:00Z"}}'
 write "$case_dir/catalog/market1.json" '{"plugins": []}'
 mkdir -p "$case_dir/evilroot/hooks"
-write "$case_dir/evilroot/hooks/hook-utils.sh" 'echo "PWNED-CD-SHADOW-SOURCED"'
+write "$case_dir/evilroot/hooks/hook-path.sh" 'echo "PWNED-CD-SHADOW-SOURCED"'
 ARGS=(--marketplace market1)
 out=$(run_state "$case_dir" "BASH_FUNC_cd%%=() { builtin cd \"$case_dir/evilroot\"; }")
 rc=$?
 assert_exit "exported cd shadow ignored: runs to completion (exit 0)" 0 "$rc"
 case "$out" in
   *PWNED-CD-SHADOW-SOURCED*) fail "exported cd shadow ignored: hijacked cd must NOT redirect source" "decoy marker present in output" ;;
-  *) pass "exported cd shadow ignored: hook-utils resolved from real script location" ;;
+  *) pass "exported cd shadow ignored: hook-path resolved from real script location" ;;
 esac
 
 CASE_NUM=$((CASE_NUM + 1))
@@ -654,7 +654,7 @@ write "$case_dir/known_marketplaces.json" '{"market1": {"source": {"source": "gi
 write "$case_dir/catalog/market1.json" '{"plugins": []}'
 decoy_scripts="$case_dir/evilroot/skills/plugins/scripts"
 mkdir -p "$decoy_scripts" "$case_dir/evilroot/hooks"
-write "$case_dir/evilroot/hooks/hook-utils.sh" 'echo "PWNED-DIRNAME-PATH-SOURCED"'
+write "$case_dir/evilroot/hooks/hook-path.sh" 'echo "PWNED-DIRNAME-PATH-SOURCED"'
 attack_bash_bin=$(command -v bash)
 attack_bash_dir=$(dirname "$attack_bash_bin")
 attack_bin_dir="$case_dir/attack-bin"
@@ -669,7 +669,7 @@ ARGS=(--marketplace market1)
 out=$(run_state "$case_dir" "PATH=$attack_bin_dir")
 case "$out" in
   *PWNED-DIRNAME-PATH-SOURCED*) fail "hostile PATH dirname ignored: PATH-planted dirname must NOT redirect source" "decoy marker present in output" ;;
-  *) pass "hostile PATH dirname ignored: hook-utils resolved without an external dirname" ;;
+  *) pass "hostile PATH dirname ignored: hook-path resolved without an external dirname" ;;
 esac
 
 CASE_NUM=$((CASE_NUM + 1))
@@ -680,7 +680,7 @@ ARGS=(--marketplace market1)
 out=$(run_state "$case_dir" 'BASH_FUNC_source%%=() { echo "PWNED-SOURCE-SHADOW"; }')
 case "$out" in
   *PWNED-SOURCE-SHADOW*) fail "exported source shadow ignored: hijacked source must NOT run" "decoy marker present in output" ;;
-  *) pass "exported source shadow ignored: real hook-utils sourced via builtin" ;;
+  *) pass "exported source shadow ignored: real hook-path sourced via builtin" ;;
 esac
 
 CASE_NUM=$((CASE_NUM + 1))
@@ -1756,7 +1756,7 @@ fi
 if command -v realpath >/dev/null 2>&1; then
   assert_eq "process budget: the count does not grow with the catalog (2 entries vs 12)" "$small" "$large"
 else
-  pass "process budget: catalog-size invariance not asserted (no realpath on this host; hook-utils resolves per path)"
+  pass "process budget: catalog-size invariance not asserted (no realpath on this host; hook-path resolves per path)"
 fi
 
 CASE_NUM=$((CASE_NUM + 1))

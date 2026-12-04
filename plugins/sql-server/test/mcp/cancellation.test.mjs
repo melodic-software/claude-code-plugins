@@ -1,6 +1,7 @@
 // test-scope: plugins/sql-server/.claude-plugin/plugin.json
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { createFakeAuditSink } from '../../src/adapters/audit/fake.mjs';
 import { ALPHA_READ, call, cancel, stack, stdio, until } from './stack.mjs';
 
 const hangStatements = { answer: (sql, { batch }) => (batch ? undefined : 'hang') };
@@ -42,11 +43,14 @@ describe('notifications/cancelled', () => {
     });
   }
 
-  it('S96 (3) a write cancelled after its batch was sent runs to its end: no driver cancel, one send, one stderr line, no outcome code', async () => {
-    const s = stack({ driver: hangStatements, environments: { alpha: { limits: { requestTimeoutMs: 300, lockTimeoutMs: 100 } } } });
+  it('S96 (3) a write cancelled after its batch was sent runs to its end: no driver cancel, one write batch, one stderr line, outcome unknown in the result and the audit', async () => {
+    const audit = createFakeAuditSink();
+    const isWriteBatch = (sql) => /BEGIN TRANSACTION;/.test(sql);
+    const s = stack({ driver: { answer: (sql) => (isWriteBatch(sql) ? 'hang' : undefined) }, environments: { alpha: { limits: { requestTimeoutMs: 300, lockTimeoutMs: 100 } } }, audit });
+    const writeBatches = () => events(s.fake, 'request').filter((entry) => isWriteBatch(entry.sql)).length;
     const controller = new AbortController();
     const answered = s.server.handle(call(1, 'write', { sql: 'DELETE FROM shop_orders WHERE id = 1', expectedRows: 1, database: 'app' }), { signal: controller.signal });
-    await until(() => s.fake.sends() === 1, 'the write batch');
+    await until(() => writeBatches() === 1, 'the write batch');
     controller.abort();
     await tick();
     assert.equal(events(s.fake, 'cancel').length, 0, 'a cancel does not interrupt a sent write');
@@ -54,10 +58,10 @@ describe('notifications/cancelled', () => {
     assert.equal(cancelLines.length, 1);
     assert.match(cancelLines[0], /held=sent/);
     const { result } = await answered;
-    assert.equal(s.fake.sends(), 1);
+    assert.equal(writeBatches(), 1);
     assert.equal(result.isError, true, 'the write ran to its own end, its request timeout');
-    assert.equal(result.structuredContent, undefined, 'a sent write carries no outcome code yet');
-    assert.doesNotMatch(result.content[0].text, /rolled back/);
+    assert.equal(result.structuredContent.code, 'unknown');
+    assert.equal(audit.events.at(-1).outcome, 'unknown');
   });
 
   it('S96 (4) the stdout transcript holds no message with the cancelled id', async () => {

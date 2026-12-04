@@ -22,15 +22,15 @@ collapsed. This is not a wayfind signal: it hands off to execution.
 ## Bigger than you thought?
 
 Wayfind has two triggers, the round-1 question ([`question-shape.md`](question-shape.md) "Wayfind in round 1") and the confirmation check below; a worsened
-context zone recommends `/session-flow:workflow` instead:
+context zone recommends `/session-flow:workflow` (if enabled) instead:
 
-- **Size alone: the context zone has worsened → `/session-flow:workflow`.** The session's
+- **Size alone: the context zone has worsened → `/session-flow:workflow` (if enabled).** The session's
   context-usage report (the zone line the module injects, or its `mcp__context-usage__status`
   tool) puts the session in a worse zone than the one it reported at entry. Use only a report the
   harness already surfaced or that tool; do not poll your own context statistics, and write no
   token or percentage figure here, because the zone thresholds belong to context-usage. No report,
   or `unknown`, is not a trigger. This recommends routing the continuation through
-  `/session-flow:workflow` (Step 5), not wayfind.
+  `/session-flow:workflow` (if enabled; otherwise [`handoff.md`](handoff.md)), not wayfind.
 - **At the confirmation: topics are left → suggest `/planning:wayfind chart`.** When the
   confirmation is written and the last round's `Later:` line was not empty, or a register row is
   `deferred` to an arbiter outside the pipeline skills (a person or team, not `/planning:design`,

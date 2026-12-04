@@ -1,0 +1,40 @@
+name: Factory PR Pipeline
+
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: factory-pr-pipeline-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  pr-pipeline:
+    name: PR Pipeline
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.actor != 'dependabot[bot]' &&
+      !github.event.pull_request.draft &&
+      vars.CLAUDE_LANES_DISABLED == 'false' &&
+      vars.CLAUDE_LANES_REPO_DISABLED == 'false' &&
+      vars.CLAUDE_REVIEW_DISABLED != 'true' &&
+      vars.CLAUDE_SECURITY_REVIEW_DISABLED != 'true'
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    uses: melodic-software/ci-workflows/.github/workflows/factory-pr-pipeline.yml@main
+    with:
+      runner: ubuntu-24.04
+      pr-number: ${{ format('{0}', github.event.pull_request.number) }}
+      head-sha: ${{ github.event.pull_request.head.sha }}
+      base-ref: ${{ github.event.pull_request.base.ref }}
+      role: reviews
+      lane-transcript-public-key: ${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}
+    secrets:
+      CLAUDE_API_KEY: ${{ secrets.REVIEWS_CLAUDE_API_KEY }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.REVIEWS_CLAUDE_CODE_OAUTH_TOKEN }}
+      FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}

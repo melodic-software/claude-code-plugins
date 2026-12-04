@@ -2483,11 +2483,11 @@ test("select records the ci snapshot for run.json; with no snapshot function it 
   assert.equal(Object.hasOwn(JSON.parse(runRecord(plain.file, plain.reviewedHeads, plain.ci)), "ci"), false);
 });
 
-const HOOK_UTILS = new URL("../../../lib/hook-utils.sh", import.meta.url);
-test("copyPathsFor lists the registered copies of the canonicals a PR changes", { skip: !existsSync(HOOK_UTILS) && "no lib/hook-utils.sh canonical in this repository" }, () => {
-  const copies = copyPathsFor([{ filename: "lib/hook-utils.sh" }, { filename: "README.md" }]);
-  assert.ok(copies.includes("plugins/source-control/hooks/hook-utils.sh"), copies.join(" "));
-  assert.ok(copies.length >= 20 && copies.every((path) => /^plugins\/[^/]+\/.+\/hook-utils\.sh$/.test(path)), copies.join(" "));
+const HOOK_JSON = new URL("../../../lib/hook-json.sh", import.meta.url);
+test("copyPathsFor lists the registered copies of the canonicals a PR changes", { skip: !existsSync(HOOK_JSON) && "no lib/hook-json.sh canonical in this repository" }, () => {
+  const copies = copyPathsFor([{ filename: "lib/hook-json.sh" }, { filename: "README.md" }]);
+  assert.ok(copies.includes("plugins/source-control/hooks/hook-json.sh"), copies.join(" "));
+  assert.ok(copies.length >= 15 && copies.every((path) => /^plugins\/[^/]+\/.+\/hook-json\.sh$/.test(path)), copies.join(" "));
   assert.deepEqual(copyPathsFor([{ filename: "README.md" }]), []);
 });
 

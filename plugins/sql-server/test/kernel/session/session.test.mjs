@@ -11,10 +11,34 @@ describe('the guard batch', () => {
   it('sets DEADLOCK_PRIORITY and, with expect, checks the server name and edition in the same batch', () => {
     const batch = guardBatch(5_000, { deadlockPriority: 'LOW', expect: { serverName: "o'brien", engineEdition: 5 } });
     assert.match(batch, /^SET DEADLOCK_PRIORITY LOW;$/m);
-    assert.match(batch, /^IF ISNULL\(@@SERVERNAME, N''\) <> N'o''brien' OR ISNULL\(CAST\(SERVERPROPERTY\('EngineEdition'\) AS int\), -1\) <> 5 THROW 51001,/m, 'a NULL server name or edition fails the check instead of skipping it');
+    assert.match(batch, /^IF ISNULL\(@@SERVERNAME, N''\) <> N'o''brien' OR ISNULL\(CAST\(SERVERPROPERTY\('EngineEdition'\) AS int\), 0\) <> 5 THROW 51001,/m, 'a NULL server name or edition fails the check instead of skipping it');
     assert.match(batch, /^IF ORIGINAL_LOGIN\(\) <> SUSER_SNAME\(\) THROW 51000,/m);
     assert.doesNotMatch(guardBatch(5_000), /@@SERVERNAME/, 'no expect, no identity check');
     assert.throws(() => guardBatch(5_000, { deadlockPriority: 'LOW; DROP TABLE t' }), /deadlockPriority/);
+  });
+
+  it('checks only the fields expect names: an edition alone, or a name alone, and refuses to build a check from neither', () => {
+    const edition = guardBatch(5_000, { expect: { engineEdition: 3 } });
+    assert.match(edition, /^IF ISNULL\(CAST\(SERVERPROPERTY\('EngineEdition'\) AS int\), 0\) <> 3 THROW 51001,/m);
+    assert.doesNotMatch(edition, /@@SERVERNAME/);
+    const name = guardBatch(5_000, { expect: { serverName: 'ALPHA' } });
+    assert.match(name, /^IF ISNULL\(@@SERVERNAME, N''\) <> N'ALPHA' THROW 51001,/m);
+    assert.doesNotMatch(name, /AS int\), 0\) <>/);
+    assert.throws(() => guardBatch(5_000, { expect: {} }), /neither serverName nor engineEdition/);
+  });
+
+  it('an expect naming only an edition refuses a server reporting another edition as refused-identity, with nothing sent', async () => {
+    const reportedEdition = 3;
+    const answer = (sql, { batch }) => {
+      const asserted = /EngineEdition'\) AS int\), 0\) <> (\d+) THROW 51001/.exec(sql);
+      return batch && asserted && Number(asserted[1]) !== reportedEdition ? new DriverError('the server is not the one expect names', { kind: 'server', number: 51001 }) : undefined;
+    };
+    const h = harness({ driver: { answer } });
+    await assert.rejects(h.session(bind('alpha', { expect: { engineEdition: 5 } })).run('app', [{ sql: 'SELECT 1 AS n' }]), { code: 'refused-identity', environment: 'alpha' });
+    assert.equal(h.driver.sends(), 0);
+    const matching = harness({ driver: { answer } });
+    await matching.session(bind('alpha', { expect: { engineEdition: reportedEdition } })).run('app', [{ sql: 'SELECT 1 AS n' }]);
+    assert.equal(matching.driver.sends(), 1);
   });
 
   it('a server that is not the expected one is refused-identity, its connection discarded, and nothing else sent', async () => {
@@ -44,55 +68,49 @@ describe('the guard batch', () => {
 });
 
 describe('the session lease', () => {
-  it('LEASE runs batches on one connection with a @@TRANCOUNT probe and a done event after each, and sends COMMIT as its own round trip', async () => {
-    let trancount = 0;
-    const h = harness({
-      driver: {
-        answer: (sql) => {
-          if (/BEGIN TRANSACTION/.test(sql)) trancount = 1;
-          if (/^COMMIT TRANSACTION;$/.test(sql)) trancount = 0;
-          return undefined;
-        },
-      },
-    });
-    h.driver.state.trancount = 0;
+  it('LEASE sends each request as its own round trip on one connection after the guard batch, and never returns the connection to the pool', async () => {
+    const h = harness();
     const lease = await h.session(bind('alpha')).lease('app');
     assert.equal(lease.sent(), false);
-    const done = [];
-    const first = await lease.runBatch('BEGIN TRANSACTION; UPDATE shop_orders SET n = 1;', {
-      onDone: (event) => {
-        h.driver.state.trancount = trancount;
-        done.push(event);
-      },
-    });
+    await lease.request('BEGIN TRANSACTION;');
     assert.equal(lease.sent(), true);
-    h.driver.state.trancount = trancount;
-    await lease.runBatch('UPDATE shop_orders SET n = 2;', { onDone: (event) => done.push(event) });
-    const committed = await lease.commit();
-    assert.equal(done.length, 2);
-    assert.equal(typeof first.trancount, 'number');
+    await lease.request('UPDATE shop_orders SET n = 2;');
+    await lease.request('COMMIT TRANSACTION;');
     assert.deepEqual(
       requests(h.driver).map((entry) => entry.sql.split('\n')[0]),
-      ['IF @@TRANCOUNT > 0 ROLLBACK;', 'BEGIN TRANSACTION; UPDATE shop_orders SET n = 1;', TRANCOUNT_CHECK, 'UPDATE shop_orders SET n = 2;', TRANCOUNT_CHECK, 'COMMIT TRANSACTION;', TRANCOUNT_CHECK],
+      ['IF @@TRANCOUNT > 0 ROLLBACK;', 'BEGIN TRANSACTION;', 'UPDATE shop_orders SET n = 2;', 'COMMIT TRANSACTION;'],
     );
-    assert.equal(committed.trancount, 1, 'the probe reports what the fake server says');
     assert.equal(h.driver.connects(), 1);
     await lease.release();
     await flush();
     assert.deepEqual(closed(h.driver), [1], 'a lease never returns its connection to the pool');
   });
 
+  it('LEASE a request past its timeoutMs is cancelled and rejects with timedOut', async () => {
+    const h = harness({ driver: { answer: (sql, { batch }) => (batch && /WAITFOR/.test(sql) ? 'hang' : undefined) } });
+    const lease = await h.session(bind('alpha')).lease('app');
+    const running = track(lease.request("WAITFOR DELAY '00:10';", { timeoutMs: 50 }));
+    await flush();
+    assert.equal(running.settled, false);
+    h.clock.advance(50);
+    await flush();
+    assert.ok(h.driver.log.some((entry) => entry.event === 'cancel'));
+    assert.equal(running.settled, true);
+    assert.equal(running.error?.timedOut, true);
+    await lease.release();
+  });
+
   it('LEASE an abort cancels the running batch and discards the connection', async () => {
     const h = harness({ driver: { answer: (sql, { batch }) => (batch && /WAITFOR/.test(sql) ? 'hang' : undefined) } });
     const controller = new AbortController();
     const lease = await h.session(bind('alpha')).lease('app', { signal: controller.signal });
-    const running = track(lease.runBatch('WAITFOR DELAY \'00:10\';'));
+    const running = assert.rejects(lease.request('WAITFOR DELAY \'00:10\';'), { kind: 'cancel', code: 'ECANCEL' });
     await flush();
     controller.abort();
     await flush();
     assert.ok(h.driver.log.some((entry) => entry.event === 'cancel'));
     assert.deepEqual(closed(h.driver), [1]);
-    void running;
+    await running;
   });
 
   for (const how of ['the signal', 'abort()']) {

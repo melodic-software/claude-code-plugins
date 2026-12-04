@@ -14,7 +14,7 @@ repository's own checkout is required, not preferred, whenever that repository's
 one that must hear.** Launch a background lane from inside an isolated linked worktree to keep
 the record; the convention's
 [Background-job launch mode](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/loop-lane/README.md)
-paragraph owns why. Telemetry is the report surface, never the escalation channel.
+(`escalation-record-write-launch-mode.md`) owns why. Telemetry is the report surface, never the escalation channel.
 
 A `claude --bg` probe from such a worktree wrote the record there; the work-loop skill's
 "Background-job launch mode" verification record carries the probe.

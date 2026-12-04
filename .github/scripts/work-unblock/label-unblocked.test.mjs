@@ -4133,79 +4133,7 @@ test("a green run whose stale stop did not run, or a stop step outside resolve-i
   }
 });
 
-test("the job ids and step names the sweep matches exist in the lane workflows", () => {
-  const workflow = (name) => readFileSync(join(HERE, "../../workflows", name), "utf8");
-  const jobs = (text) => {
-    const body = text.split("\njobs:\n")[1];
-    const ids = [...body.matchAll(/^ {2}([a-z][a-z-]*):$/gm)].map((m) => m[1]);
-    return Object.fromEntries(ids.map((id, i) => [id, body.split(/^ {2}[a-z][a-z-]*:$/m)[i + 1]]));
-  };
-  const steps = (block) => [...block.matchAll(/^ {6}- name: (.+)$/gm)].map((m) => m[1]);
-  const shown = (block) => /^ {4}name: (.+)$/m.exec(block)?.[1];
-  const unblock = jobs(workflow("work-unblock.yml"));
-  assert.equal(shown(unblock["label-unblocked"]), "Label Unblocked");
-  assert.ok(steps(unblock["label-unblocked"]).includes("Label the unblocked issues"));
-  const caller = jobs(workflow("work-resolve-issue.yml"));
-  for (const [id, name] of [
-    ["check-admission", "Check Admission"],
-    ["pick-slot", "Pick Slot"],
-    ["report-outcome", "Report Outcome"],
-    ["resolve-issue", "Resolve Issue"],
-    ["resolve-issue-subscription", "Resolve Issue Subscription"],
-    ["resolve-issue-fallback", "Resolve Issue Fallback"],
-  ]) {
-    assert.equal(shown(caller[id]), name, id);
-  }
-  assert.ok(steps(caller["pick-slot"]).includes("Check the WIP cap"));
-  assert.ok(steps(caller["check-admission"]).includes("Wait for open blockers"));
-  assert.ok(steps(caller["check-admission"]).includes("Stop on untrusted provenance"));
-  for (const [id, step] of [
-    ["check-admission", "Check the trigger"],
-    ["pick-slot", "Check the WIP cap"],
-  ]) {
-    const names = steps(caller[id]);
-    assert.ok(names.indexOf("Check the kill switch") >= 0 && names.indexOf("Check the kill switch") < names.indexOf(step), id);
-    assert.match(caller[id], new RegExp(String.raw`^ {6}- name: ${step}\n(?: {8}.*\n)*? {8}if: steps\.kill\.outputs\.proceed (?:== 'true'|!= 'false')\n`, "m"), id);
-  }
-  const calls = Object.keys(caller).filter((id) => /^ {4}uses: \.\/\.github\/workflows\/pr-run-activity-read\.yml\b/m.test(caller[id]));
-  assert.deepEqual(calls, ["resolve-issue", "resolve-issue-subscription", "resolve-issue-fallback"]);
-  const read = jobs(workflow("pr-run-activity-read.yml"));
-  assert.ok(steps(read["check-broker"]).includes("Ask the broker whether the lane may run"));
-  assert.ok(steps(read["check-broker"]).includes("Check the kill switch"));
-  const checkSteps = steps(read["check-broker"]);
-  assert.ok(checkSteps.indexOf("Claim the issue with a lane lease") > checkSteps.indexOf("Ask the broker whether the lane may run"));
-  assert.match(read["check-broker"], /^ {6}- name: Claim the issue with a lane lease\n {8}id: lease\n {8}if: inputs\.issue-number != '' && !inputs\.issue-verdict && steps\.broker\.outcome == 'success' && steps\.broker\.outputs\.allowed == 'true'\n/m);
-  assert.ok(checkSteps.indexOf("Stop on an open blocker") > checkSteps.indexOf("Claim the issue with a lane lease"));
-  assert.ok(read.run !== undefined);
-  assert.ok(steps(read.run).includes("Stop on stale workflow files"));
-  const budgetName = "Stop on a low GITHUB_TOKEN budget until ${{ steps.kill.outputs.reset }}";
-  const checkNamed = steps(read["check-broker"]);
-  assert.equal(checkNamed.indexOf(budgetName), checkNamed.indexOf("Check the kill switch") + 1);
-  assert.match(read["check-broker"], /^ {6}- name: Stop on a low GITHUB_TOKEN budget until \$\{\{ steps\.kill\.outputs\.reset \}\}\n {8}if: steps\.kill\.outputs\.cause == 'budget'\n/m);
-  assert.match(read["check-broker"], /^ {10}budget: \$\{\{ \(inputs\.leg-gate \|\| inputs\.start-gate && \(inputs\.fallback == '' \|\| inputs\.fallback == 'credit-stop' \|\| inputs\.fallback == 'no-key'\)\) && 'true' \|\| 'false' \}\}$/m);
-  assert.match(read["check-broker"], /^ {6}skip-reason: \$\{\{ steps\.kill\.outputs\.cause == 'budget' && 'budget' \|\| \(steps\.kill\.outputs\.cause == 'lane-off' \|\| steps\.kill\.outputs\.cause == 'at-cap' \|\| steps\.kill\.outputs\.cause == 'not-due'\) && 'kill-switch' \|\| steps\.broker\.outputs\.skip-reason \}\}$/m);
-  assert.match(read.run, /^ {6}&& needs\.check-broker\.outputs\.skip-reason == ''$/m);
-  assert.match(caller["resolve-issue"], /^ {6}start-gate: true$/m);
-  assert.ok(!steps(read.run).some((name) => name.startsWith("Stop on a low GITHUB_TOKEN budget")));
-  assert.doesNotMatch(read.run, /^ {10}budget:/m);
-  const admitNamed = steps(caller["check-admission"]);
-  assert.equal(admitNamed.indexOf(budgetName), admitNamed.indexOf("Check the kill switch") + 1, "admission names its budget stop as the sweep reads it, right after the gate");
-  assert.match(caller["check-admission"], /^ {6}- name: Stop on a low GITHUB_TOKEN budget until \$\{\{ steps\.kill\.outputs\.reset \}\}\n {8}if: steps\.kill\.outputs\.cause == 'budget'\n/m);
-  assert.match(caller["check-admission"], /^ {10}budget: "true"\n {10}project: "true"$/m);
-  for (const step of ["Install resolve-config's packages", "Check the trigger"]) {
-    assert.ok(admitNamed.indexOf(step) > admitNamed.indexOf(budgetName), `${step} runs after the admission budget stop`);
-  }
-  assert.equal(shown(read["check-broker"]), "Check Broker");
-  assert.equal(shown(read.run), "Run");
-  assert.ok(Object.values(jobs(workflow("pr-run-activity-write.yml"))).some((block) => steps(block).includes("Request the lane token")));
-  assert.ok(!Object.values(read).some((block) => steps(block).includes("Request the lane token")));
-  const write = jobs(workflow("pr-run-activity-write.yml")).run;
-  const named = steps(write);
-  assert.ok(named.indexOf("Stage the activity from the base") > named.indexOf("Request the lane token"));
-  assert.match(write, /^ {6}- name: Stage the activity from the base\n {8}id: stage\n {8}if: steps\.lane-token\.outputs\.token != ''\n/m);
-});
-
-test("the workflows match a re-runner by id: the dispatch lane refuses a re-run, and the who step reads this run's record", () => {
+test("the workflows match a re-runner by id: the dispatch lane refuses a re-run", () => {
   const step = (file, name) => {
     const text = readFileSync(join(HERE, "../../workflows", file), "utf8");
     const start = text.indexOf(`      - name: ${name}\n`);
@@ -4217,10 +4145,6 @@ test("the workflows match a re-runner by id: the dispatch lane refuses a re-run,
   assert.match(dispatch, /^ {10}if \[ "\$GITHUB_RUN_ATTEMPT" != 1 \]; then\n {12}echo "::error::rerun-refused: [^\n]*"\n {12}exit 1\n {10}fi$/m);
   assert.ok(dispatch.indexOf("GITHUB_RUN_ATTEMPT") < dispatch.indexOf("jq -e"), "the re-run refusal comes before the list check");
   assert.doesNotMatch(dispatch, /triggering_actor|TRIGGERING_ACTOR/);
-  const who = step("work-unblock.yml", "Check who closed the issue");
-  assert.match(who, /^ {10}ACTIONS_TOKEN: \$\{\{ github\.token \}\}$/m);
-  assert.match(who, /label-unblocked\.mjs --check-closer$/m);
-  assert.doesNotMatch(who, /triggering_actor|TRIGGERING_ACTOR/);
 });
 
 test("re-fires of runs that did no work share the restarts-per-run cap", async () => {
@@ -8069,6 +7993,149 @@ test("a re-fire whose span closes between deciding and writing is left for the n
   const gateOpen = stalledRun({ jobs: startGate, conclusion: "success", ended: "2026-10-16T11:40:00Z" });
   assert.equal(await sweep(passing(gateOpen, () => false)), 0);
   budgeted(gateOpen.calls);
+});
+
+test("budget stops whose span closed before the slots are counted take none of the kill-switch room, so switch trips behind them still fire", async (t) => {
+  const fake = inWindow({ switches: SWITCH_ISSUES });
+  let lastDecided = false;
+  const github = Object.assign(async (method, path, ...rest) => {
+    lastDecided ||= method === "GET" && path.startsWith(`/repos/${REPO}/issues/49/comments`);
+    return fake.github(method, path, ...rest);
+  }, fake.github);
+  const clock = () => Date.parse(lastDecided ? "2026-10-16T12:10:00Z" : "2026-10-16T12:09:00Z");
+  const { code, lines } = await printedBy(t, () => sweep({ github, actions: github, clock }, clearLimits({ "refire-queue-per-slot": 1 })));
+  assert.equal(code, 0);
+  assert.deepEqual(restarts(fake.calls), ["RESTART 46", "RESTART 47", "RESTART 48"], "room 1 x 3 slots goes to the three oldest switch trips, not the five closed budget stops");
+  for (const [number] of BUDGET_ISSUES) {
+    assert.ok(lines.includes(`label-unblocked: #${number} re-fire left for the next window: its span closed at 2026-10-16T12:10:00Z`), lines.join("\n"));
+    assert.ok(!writes(fake.calls).some((call) => call.includes(`/issues/${number}/`)), `#${number} was written after its span closed`);
+  }
+  assert.ok(lines.some((line) => line.startsWith("label-unblocked: #49 re-fire deferred: the issue lane's queue is at its kill-switch re-fire target")), lines.join("\n"));
+});
+
+const OPENS_1230 = budgetStopped(budgetStep(`Stop on a low GITHUB_TOKEN budget until ${epoch("2026-10-16T12:30:00Z")}`));
+const SWEEP_START_1229 = Date.parse("2026-10-16T12:29:00Z");
+
+test("a budget-stop span that opens after the sweep starts but before its decision re-fires; one still shut at the decision does not", async () => {
+  const opened = stalledRun({ jobs: OPENS_1230, conclusion: "success", ended: "2026-10-16T11:58:00Z" });
+  assert.equal(await sweep({ github: opened.github, actions: opened.actions, now: SWEEP_START_1229, clock: () => Date.parse("2026-10-16T12:30:00Z") }), 0);
+  budgeted(opened.calls);
+  const shut = stalledRun({ jobs: OPENS_1230, conclusion: "success", ended: "2026-10-16T11:58:00Z" });
+  assert.equal(await sweep({ github: shut.github, actions: shut.actions, now: SWEEP_START_1229, clock: () => Date.parse("2026-10-16T12:29:59Z") }), 0);
+  assert.deepEqual(writes(shut.calls), [], "the span opens at 12:30:00, a second after the decision");
+});
+
+const carriedStop = ({ jobs = OPENS_1230, logs = {}, conclusion = "success" } = {}) => {
+  const fake = world({
+    openReady: [{ ...ready(30), updated_at: UPDATED }],
+    comments: { 30: [note()] },
+    events: { 30: [added(LABELED_AT, OWNER)] },
+    runs: [{ ...laneRun({ number: 30, conclusion }), updated_at: "2026-10-16T11:58:00Z" }],
+    jobs: { 5030: jobs },
+    logs,
+    openLanePrs: 10,
+    blobs: BLOBS,
+  });
+  return { ...fake, actions: fake.github };
+};
+
+test("a carried budget-stop wait whose span opens before the next sweep's decision is decided again and re-fires", async () => {
+  const dir = tempDir("verdict-carry-span-");
+  const carried = () => carriedStop();
+  const first = carried();
+  assert.equal(await sweep({ github: first.github, actions: first.actions }, { VERDICTS_OUT: join(dir, "1.json") }), 0);
+  assert.deepEqual(writes(first.calls), [], "at 12:00 the span has not opened");
+  const shut = carried();
+  assert.equal(await sweep({ github: shut.github, actions: shut.actions, now: SWEEP_START_1229, clock: () => Date.parse("2026-10-16T12:29:59Z") }, { VERDICTS_IN: join(dir, "1.json"), VERDICTS_OUT: join(dir, "2.json") }), 0);
+  assert.deepEqual(writes(shut.calls), [], "the carried wait still stands a second before 12:30");
+  assert.deepEqual(issueReads(shut.calls), [], "a standing carried wait is not decided again");
+  const waitIn = (name) => JSON.parse(readFileSync(join(dir, name), "utf8")).decided["30"]?.wait;
+  assert.equal(waitIn("2.json")?.due, Date.parse("2026-10-16T12:30:00Z"), "the second sweep carries the wait forward with its 12:30 due");
+  assert.deepEqual(waitIn("2.json"), waitIn("1.json"));
+  const opened = carried();
+  assert.equal(await sweep({ github: opened.github, actions: opened.actions, now: SWEEP_START_1229, clock: () => Date.parse("2026-10-16T12:30:00Z") }, { VERDICTS_IN: join(dir, "2.json"), VERDICTS_OUT: join(dir, "3.json") }), 0);
+  budgeted(opened.calls);
+});
+
+test("a budget-stop decision made after its span closed waits for the next span instead of being dropped from this one", async (t) => {
+  const dir = tempDir("verdict-carry-closed-span-");
+  const fake = carriedStop({ jobs: budgetStopped(budgetStep(`Stop on a low GITHUB_TOKEN budget until ${epoch("2026-10-16T11:30:00Z")}`)) });
+  const { code, lines } = await printedBy(t, () =>
+    sweep({ github: fake.github, actions: fake.actions, now: Date.parse("2026-10-16T12:49:00Z"), clock: () => Date.parse("2026-10-16T12:51:00Z") }, { VERDICTS_OUT: join(dir, "1.json") }),
+  );
+  assert.equal(code, 0);
+  assert.deepEqual(writes(fake.calls), []);
+  assert.ok(!lines.some((line) => line.includes("left for the next window")), lines.join("\n"));
+  const wait = JSON.parse(readFileSync(join(dir, "1.json"), "utf8")).decided["30"]?.wait;
+  assert.equal(wait?.due, Date.parse("2026-10-16T13:30:00Z"), "the 12:30-12:50 span closed a minute before the decision, so the 13:30 span is next");
+});
+
+test("a floor-stop decision made after its span closed waits for the next span instead of being dropped from this one", async (t) => {
+  const dir = tempDir("verdict-carry-closed-floor-");
+  const fake = carriedStop({ jobs: floorStopped(), logs: floorLogs(), conclusion: "failure" });
+  const { code, lines } = await printedBy(t, () =>
+    sweep({ github: fake.github, actions: fake.actions, now: Date.parse("2026-10-16T12:09:00Z"), clock: () => Date.parse("2026-10-16T12:11:00Z") }, { VERDICTS_OUT: join(dir, "1.json") }),
+  );
+  assert.equal(code, 0);
+  assert.deepEqual(writes(fake.calls), []);
+  assert.ok(!lines.some((line) => line.includes("left for the next window")), lines.join("\n"));
+  const wait = JSON.parse(readFileSync(join(dir, "1.json"), "utf8")).decided["30"]?.wait;
+  assert.equal(wait?.due, Date.parse("2026-10-16T12:50:00Z"), "the 11:50-12:10 span closed a minute before the decision, so the 12:50 span is next");
+});
+
+test("a floor stop whose failed log was not read waits an hour from its run's end, judged at the decision", async () => {
+  const unread = () => floorRun({ logs: {} });
+  const started = Date.parse("2026-10-16T11:04:00Z");
+  const waiting = unread();
+  assert.equal(await sweep({ github: waiting.github, actions: waiting.actions, now: started, clock: () => Date.parse("2026-10-16T11:04:59Z") }), 0);
+  assert.deepEqual(writes(waiting.calls), [], "the run ended at 10:05, so the hour runs to 11:05:00");
+  const past = unread();
+  assert.equal(await sweep({ github: past.github, actions: past.actions, now: started, clock: () => Date.parse("2026-10-16T11:05:00Z") }), 0);
+  assert.deepEqual(writes(past.calls), refired(30), "past the hour the stop is decided as an ordinary failed run");
+});
+
+test("a limit stop whose reset passes after the sweep starts but before its decision restarts; one still waiting at the decision does not", async () => {
+  const due = stopped({ resets: "2026-10-16T12:30:00Z" });
+  assert.equal(await sweep({ github: due.github, now: Date.parse("2026-10-16T12:29:00Z"), clock: () => Date.parse("2026-10-16T12:30:00Z") }), 0);
+  assert.deepEqual(writes(due.calls), restarted(30));
+  const early = stopped({ resets: "2026-10-16T12:30:00Z" });
+  assert.equal(await sweep({ github: early.github, now: Date.parse("2026-10-16T12:29:00Z"), clock: () => Date.parse("2026-10-16T12:29:59Z") }), 0);
+  assert.deepEqual(writes(early.calls), [], "the reset is 12:30:00, a second after the decision");
+});
+
+test("a floor stop whose span opens after the sweep starts but before its decision re-fires; one still shut at the decision does not", async () => {
+  const started = Date.parse("2026-10-16T11:49:00Z");
+  const opened = floorRun();
+  assert.equal(await sweep({ github: opened.github, actions: opened.actions, now: started, clock: () => Date.parse(FLOOR_RESET) }), 0);
+  floorFired(opened.calls);
+  const shut = floorRun();
+  assert.equal(await sweep({ github: shut.github, actions: shut.actions, now: started, clock: () => Date.parse(FLOOR_RESET) - 1000 }), 0);
+  assert.deepEqual(writes(shut.calls), [], "the floor span opens at 11:50:00, a second after the decision");
+});
+
+test("a stranded wait or a backoff that ends after the sweep starts but before its decision re-fires; one still running at the decision does not", async () => {
+  const stranded = (clock) => {
+    const run = floorRun(THREE_FLOOR_RECORDS);
+    return { run, args: { github: run.github, actions: run.actions, now: Date.parse("2026-10-16T13:04:00Z"), clock: () => Date.parse(clock) } };
+  };
+  const strandedDue = stranded("2026-10-16T13:05:00Z");
+  assert.equal(await sweep(strandedDue.args), 0);
+  assert.deepEqual(writes(strandedDue.run.calls), [`POST /repos/${REPO}/issues/30/comments ${JSON.stringify({ body: refireComment(KEY, FAILED_AGAIN_CAUSE) })}`, ...restarted(30)], "3 hours from the run's 10:05 end");
+  const strandedEarly = stranded("2026-10-16T13:04:59Z");
+  assert.equal(await sweep(strandedEarly.args), 0);
+  assert.deepEqual(writes(strandedEarly.run.calls), []);
+  const jobs = PRE_MODEL_LIMITED.admit;
+  const logs = { [LIMIT_ID]: limitLog(STOP_LINES["hit the limit"].replace(RESET, "2026-10-16T10:51:58Z")) };
+  const backoff = (clock) => {
+    const run = stalledRun({ jobs, logs, ...earlierPumps(3) });
+    return { run, args: { github: run.github, actions: run.actions, now: Date.parse("2026-10-17T10:04:00Z"), clock: () => Date.parse(clock) } };
+  };
+  const backoffDue = backoff("2026-10-17T10:05:00Z");
+  assert.equal(await sweep(backoffDue.args), 0);
+  assert.deepEqual(writes(backoffDue.run.calls), [`POST /repos/${REPO}/issues/30/comments ${JSON.stringify({ body: infraComment(KEY, limitCause("2026-10-16T10:51:58Z"), 4) })}`, ...restarted(30)]);
+  const backoffEarly = backoff("2026-10-17T10:04:59Z");
+  assert.equal(await sweep(backoffEarly.args), 0);
+  assert.deepEqual(writes(backoffEarly.run.calls), []);
 });
 
 test("a failed read of the window's floor records re-fires no floor stop this pass and leaves other restarts alone", async (t) => {

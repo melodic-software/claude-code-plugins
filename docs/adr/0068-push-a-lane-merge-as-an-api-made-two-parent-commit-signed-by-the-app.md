@@ -31,7 +31,7 @@ The runner, not the model, makes the merge commit through the Git Data API
    skill's name. Basis:
    [`pr-pipeline.schema.json:171-186`](../conventions/pr-pipeline/pr-pipeline.schema.json);
    [`resolve.mjs:203-215`](../../.github/actions/resolve-config/resolve.mjs);
-   [`pr-run-activity-write.yml`](../../.github/workflows/pr-run-activity-write.yml), the steps that
+   `pr-run-activity-write.yml`, the steps that
    test the `Resolve the config` step's `prepare` output.
 2. Before any model turn, the base's `prepare.sh` runs `git merge --no-commit --no-ff` of the
    trusted base ([ADR 0069](0069-trust-the-default-branch-tip-for-a-conflicting-pr.md)) into the

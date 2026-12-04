@@ -20,8 +20,8 @@ trap 'rm -rf "$WORK"' EXIT
 
 # shellcheck source=hook-test-sink.sh
 source "$LIB_DIR/hook-test-sink.sh"
-# shellcheck source=hook-utils.sh
-source "$LIB_DIR/hook-utils.sh"
+# shellcheck source=hook-telemetry.sh
+source "$LIB_DIR/hook-telemetry.sh"
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 now_ms() {

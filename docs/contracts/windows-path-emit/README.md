@@ -131,7 +131,7 @@ creates nothing. The fix is a per-command `MSYS_NO_PATHCONV=1` prefix, or `git s
 
 ## Do not reuse the hook-utils path helpers for this
 
-[`lib/hook-utils.sh`](../../../lib/hook-utils.sh) is the precedent for `OSTYPE`-gated path handling
+[`lib/hook-path.sh`](../../../lib/hook-path.sh) is the precedent for `OSTYPE`-gated path handling
 and is where this repo's `cygpath` dependency was first established, but neither of its path helpers
 is an emit helper:
 
@@ -149,7 +149,7 @@ The helper therefore lives at [`scripts/emit-windows-path.sh`](../../../scripts/
 rather than in `lib/`. `lib/` in this repo means "canonical source of a byte-identical copy synced
 into carrying plugins" (see
 [`scripts/cross-plugin-source-registry.txt`](../../../scripts/cross-plugin-source-registry.txt)); a
-helper with no plugin consumers does not belong there, and adding one to `hook-utils.sh` would put
+helper with no plugin consumers does not belong there, and adding one to `hook-path.sh` would put
 every carrying plugin through a version bump for a function none of them calls.
 
 ## The detection net

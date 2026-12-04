@@ -27,10 +27,7 @@ TMP_OVERRIDE=""
 windows_host=0
 uncommitted_left="the working tree has uncommitted changes, so the whole-branch checks are left to CI"
 case "$(uname -s 2>/dev/null)" in
-  MINGW* | MSYS* | CYGWIN*)
-    windows_host=1
-    uncommitted_left="on Windows only the fragment checks run"
-    ;;
+  MINGW* | MSYS* | CYGWIN*) windows_host=1 ;;
   *) ;;
 esac
 
@@ -100,13 +97,11 @@ windows_cases() {
   printf '#!/bin/sh\necho MINGW64_NT-10.0-26100\n' >"$stub/uname"
   chmod +x "$stub/uname"
   PATH_OVERRIDE="$stub:$PATH"
-  run_hook
-  expect "on Windows the whole-branch checks are left to CI" 0 "on Windows only the fragment checks run"
-  git_test_config "$f" checkout -q -f -B topic main
+  topic
   printf '\nTopic.\n' >>"$f/$README"
   commit "$f" windows-no-fragment
   run_hook
-  expect "on Windows a missing fragment still stops the push" 1 "fix the fragment finding" "on Windows only the fragment checks run"
+  expect "on Windows a shipped change with no fragment is left to CI" 0 "on Windows the pre-push checks are left to CI"
   PATH_OVERRIDE=""
 }
 
@@ -137,6 +132,13 @@ for v in PLAIN OPTIONS_PLUGIN HINT_PLUGIN PARITY_PLUGIN; do
   [[ -n "${!v}" ]] || fail "no fragment-mode plugin in HEAD has the shape $v needs"
 done
 
+windows_cases
+if ((windows_host)); then
+  printf 'SKIP: on Windows the hook leaves every pre-push check to CI, so the fragment and whole-branch cases have nothing to run here; Linux CI covers them (no coverage here, not a pass)\n'
+  test_harness::report
+  exit
+fi
+
 h="$(git -C "$f" rev-parse HEAD)"
 run_hook "(delete) $ZERO refs/heads/topic $h"
 expect "a deleted ref is not checked" 0
@@ -155,9 +157,7 @@ fragment "$PLAIN" 0000000a
 commit "$f" clean
 run_hook
 expect "a clean branch with its fragment passes all seven checks" 0
-if ((windows_host)); then
-  expect "on Windows the clean branch runs only the fragment checks" 0 "on Windows only the fragment checks run"
-elif [[ "$out" != *"left to CI"* && "$out" != *failed* ]]; then
+if [[ "$out" != *"left to CI"* && "$out" != *failed* ]]; then
   ok "the clean branch ran every check and none failed"
 else
   fail "the clean branch skipped or failed a check: $out"
@@ -196,14 +196,6 @@ git -C "$f" config --unset status.showUntrackedFiles
 rm -f "$f/.changes/$PLAIN/topic-89abcdef.md"
 run_hook
 expect "the valid branch passes once the untracked fragment is gone" 0
-
-if ((windows_host)); then
-  printf 'SKIP: on Windows the hook runs only the fragment checks, so the whole-branch cases (CHANGELOG headings, options docs, plugin contracts, marketplace, catalog, cheat sheet, missing node or python3, the deadline) have nothing to run here; Linux CI covers them (no coverage here, not a pass)\n'
-  windows_cases
-  unfetched_base_case
-  test_harness::report
-  exit
-fi
 
 topic
 fragment "$PARITY_PLUGIN" 0000000b

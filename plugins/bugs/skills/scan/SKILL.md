@@ -48,9 +48,11 @@ are separate stages: hunters are told to be generous, the gate is told to refute
 
 ## Verb contract. Read-only toward the repository
 
-A bare invocation never edits code, branches, pushes, or files a tracker item. Filing sits behind
-`--track`, which model auto-invocation never supplies on its own: a user or a standing lane rule
-must ask for it. Out of scope, with their owners: coverage gaps (`/testing:audit` (if enabled),
+A bare invocation never edits code, branches, pushes, or files a tracker item. Filing needs both
+`--track`, which model auto-invocation never supplies on its own (the user passes it, or a caller
+acting on the user's request), and `filing_posture: allowed` per
+[`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](../../reference/config.md) "Filing posture". A lane
+rule alone never enables filing. Out of scope, with their owners: coverage gaps (`/testing:audit` (if enabled),
 `/mutation-testing:audit` (if enabled)), structural drift (`/code-tidying:tidy` (if enabled)), and comment markers
 (`/work-items:scan-todos` (if enabled)).
 
@@ -358,9 +360,8 @@ Under `--dry-run`, skip persistence.
 ### Step 6. `--track` filing (explicit only)
 
 **Posture gate first.** Resolve `filing_posture` per the Filing posture section of
-[`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](../../reference/config.md): `docs/conventions/work-items.yaml`
-first, then for one release the deprecated bugs layers with their notice, else the default
-`manual-only`. On `manual-only`, file nothing: print "filing skipped: filing_posture is manual-only
+[`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](../../reference/config.md): `docs/conventions/work-items.yaml`,
+else the default `manual-only`. No bugs layer is read for it. On `manual-only`, file nothing: print "filing skipped: filing_posture is manual-only
 (<layer, or bundled default>); report-only" and stop at the report. Only `allowed` continues.
 
 Apply the Step 7 ladder: on an interactive run file only the findings it routes to the tracker; on
@@ -397,8 +398,8 @@ tracker item and an unattended run never strands work in a transcript:
 |---|---|---|
 | interactive | **local**: its fix stays inside one plugin or module, changes no documented contract, and has an existing test file to extend | fix it now, in this session and branch, through `/implementation:implement` (if enabled) (or the project's own fix lane) |
 | interactive | non-local, or needs a design decision | file it with `--track`, or ask the operator |
-| any | security-relevant | file it; for the resting code it sits in, recommend `/claude-security:claude-security` (if enabled) to scan that path in depth ("Boundary" below); a finding inside an open pull request's changes goes to that pull request's `/review:security-review` (if enabled) lane |
-| unattended (`--unattended`, or the environment says so: "Unattended runs") | any | file it; nobody is present to fix it, and the tracker is the only durable output |
+| any | security-relevant | file it when `--track` was passed and Step 6's posture gate allows, otherwise report it; for the resting code it sits in, recommend `/claude-security:claude-security` (if enabled) to scan that path in depth ("Boundary" below); a finding inside an open pull request's changes goes to that pull request's `/review:security-review` (if enabled) lane |
+| unattended (`--unattended`, or the environment says so: "Unattended runs") | any | file it when `--track` was passed and Step 6's posture gate allows, since nobody is present to fix it and the tracker is the only durable output; otherwise report only |
 
 Recommend the route;
 do not auto-invoke it. A finding worth root-causing first goes to `/debugging:debug` (if enabled). With nothing
@@ -414,8 +415,8 @@ security-relevant finding is where they meet.
   `/claude-security:claude-security`, never its `scan` workflow directly.
 - **This skill (marketplace plugin)**: a read-only hunt for general defects, filed as intake.
 
-**Routing:** this skill keeps general defects. A verified security-relevant finding is filed, and
-the run recommends `/claude-security:claude-security` (if enabled) for the path it sits in;
+**Routing:** this skill keeps general defects. A verified security-relevant finding is filed when
+`--track` was passed and Step 6's posture gate allows, otherwise reported, and the run recommends `/claude-security:claude-security` (if enabled) for the path it sits in;
 `/review:security-review` (if enabled) is a pull request lane and takes only a finding inside an
 open pull request's changes.
 

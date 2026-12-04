@@ -151,8 +151,8 @@ test("pr-require-checks.yml reads hold switches only through merge-holds.mjs swi
   }
   assert.deepEqual(
     [...new Set(lookups.map(({ key }) => key))].sort(),
-    ["merge.diff-check.path-holds", "merge.pin-hold", "merge.untrusted-removal-bot-hold", "merge.verify-approval-lift"],
-    "the queue rules, the bot-hold step and the lanes hold step each take their switches from switches",
+    ["merge.pin-hold", "merge.untrusted-removal-bot-hold"],
+    "the queue rules and the merge-group untrusted-provenance step take their switches from switches",
   );
-  assert.equal(lookups.filter(({ key }) => key === "merge.pin-hold").length, 2, "merge.pin-hold is looked up in the queue rules and the lanes hold step");
+  assert.equal(lookups.filter(({ key }) => key === "merge.pin-hold").length, 1, "merge.pin-hold is looked up in the queue rules step");
 });

@@ -816,9 +816,9 @@ class ReadOnlyWorkflowTests(Base):
 
     def test_a_deleted_workflow_stays_a_lane_source(self) -> None:
         for path in (
-            ".github/workflows/pr-merge.yml",
+            ".github/workflows/factory-pr-pipeline.yml",
             ".github/workflows/pr-require-checks.yml",
-            ".github/workflows/pr-verify.yml",
+            ".github/workflows/pr-refine.yml",
             WORKFLOW,
         ):
             with self.subTest(path):
@@ -833,7 +833,7 @@ class ReadOnlyWorkflowTests(Base):
             for path, _ in FLOOR.classes
             if ev.WORKFLOW_PATH_RE.match(path) and path not in ev.REVIEW_CALLERS
         ]
-        self.assertIn(".github/workflows/pr-merge.yml", floored)
+        self.assertIn(".github/workflows/factory-pr-pipeline.yml", floored)
         self.assertIn(".github/workflows/pr-require-checks.yml", floored)
         for path in floored:
             stem = ev.WORKFLOW_PATH_RE.match(path)[1]
@@ -1358,19 +1358,6 @@ class MainRunReviewTests(Base):
         result = self.main_bind(None, context=context)
         for lane in LANES:
             self.assertUnbound(result[lane], "lane-source-changed")
-
-    def test_the_workflow_run_name_renders_as_main_review_title(self) -> None:
-        text = (
-            pathlib.Path(__file__).resolve().parents[6] / ev.MAIN_REVIEW_WORKFLOW
-        ).read_text(encoding="utf-8")
-        line = re.search(r"^run-name: (.+)$", text, re.MULTILINE)[1]  # type: ignore[index]
-        rendered = json.loads(
-            line.replace(
-                "${{ github.event.workflow_run.pull_requests[0].number || 'none' }}",
-                str(PR),
-            ).replace("${{ github.event.workflow_run.head_sha }}", S)
-        )
-        self.assertEqual(rendered, ev.main_review_title(PR, S))
 
     def test_a_verdict_on_the_head_binds_over_a_stop_beside_it(self) -> None:
         reviews = [main_review(lane, findings=1, critical=0) for lane in LANES]

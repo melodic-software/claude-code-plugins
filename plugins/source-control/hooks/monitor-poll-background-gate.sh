@@ -5,8 +5,12 @@ set -uo pipefail
 HOOK_DIR="${BASH_SOURCE[0]%/*}"
 [[ "$HOOK_DIR" == "${BASH_SOURCE[0]}" ]] && HOOK_DIR=.
 
-# shellcheck source=hook-utils.sh
-source "$HOOK_DIR/hook-utils.sh"
+# shellcheck source=hook-json.sh
+source "$HOOK_DIR/hook-json.sh"
+# shellcheck source=hook-stdin.sh
+source "$HOOK_DIR/hook-stdin.sh"
+# shellcheck source=hook-output.sh
+source "$HOOK_DIR/hook-output.sh"
 hook::buffer_stdin_to INPUT || exit 0
 
 [[ "$INPUT" == *monitor-poll.sh* && "$INPUT" == *run_in_background* ]] || exit 0

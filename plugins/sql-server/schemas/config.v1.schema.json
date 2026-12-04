@@ -13,10 +13,33 @@
       "const": 1
     },
     "defaults": {
-      "description": "Values every environment takes unless it sets its own: limits (at this level or under limits), readMode, read, connection, retry and breaker. An environment's own value wins.",
+      "description": "Values every environment takes unless it sets its own: limits (at this level or under limits), readMode, read, connection, retry and breaker. write, acceptedClients and audit.keepText reach only an environment with its own write block, and scripts and audit.scripts.keepText only one with its own scripts block; no default turns writes or scripts on. An environment's own value wins.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "write": {
+          "description": "The write ceilings of each environment that has a write block. The write principal and write.mode stay per environment.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "maxRows": { "$ref": "#/$defs/environment/properties/write/properties/maxRows" },
+            "confirmAbove": { "$ref": "#/$defs/environment/properties/write/properties/confirmAbove" }
+          }
+        },
+        "scripts": {
+          "description": "The script bounds of each environment that has a scripts block. scripts.mode stays per environment.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "maxBytes": { "$ref": "#/$defs/environment/properties/scripts/properties/maxBytes" },
+            "limits": { "$ref": "#/$defs/environment/properties/scripts/properties/limits" }
+          }
+        },
+        "acceptedClients": { "$ref": "#/$defs/environment/properties/acceptedClients" },
+        "audit": {
+          "description": "How writes (keepText) and script runs (scripts.keepText) are recorded, for each environment that has a write or scripts block.",
+          "$ref": "#/$defs/environment/properties/audit"
+        },
         "requestTimeoutMs": { "$ref": "#/$defs/limits/properties/requestTimeoutMs" },
         "wallClockMs": { "$ref": "#/$defs/limits/properties/wallClockMs" },
         "lockTimeoutMs": { "$ref": "#/$defs/limits/properties/lockTimeoutMs" },
@@ -51,6 +74,35 @@
         }
       }
     },
+    "audit": {
+      "description": "Where writes are recorded: a pending line, synced before the write is sent, and an outcome line after, in owner-only JSON-lines files. A line holds the statement's digest, never its text unless the environment's audit.keepText is true. A write to an environment without local true is refused while no audit directory is set.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["dir"],
+      "properties": {
+        "dir": {
+          "description": "An absolute path to an existing directory outside the project; the server keeps its files in an owner-only sql-server folder it makes there and never changes the directory itself. A write is refused while it is missing or cannot be written.",
+          "type": "string",
+          "minLength": 2,
+          "pattern": "^(/|[A-Za-z]:[\\\\/]|\\\\\\\\)"
+        }
+      }
+    },
+    "stats": {
+      "description": "Where one line per tool call is appended, best effort, in owner-only JSON-lines files: tool, environment, outcome, duration and row counts, never SQL text.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["dir"],
+      "properties": {
+        "dir": {
+          "description": "An absolute path to an existing directory outside the project; the server keeps its files in an owner-only sql-server folder it makes there and never changes the directory itself.",
+          "type": "string",
+          "minLength": 2,
+          "pattern": "^(/|[A-Za-z]:[\\\\/]|\\\\\\\\)"
+        }
+      }
+    },
+    "allowedProjectRoots": { "$ref": "#/$defs/allowedProjectRoots" },
     "environments": {
       "description": "A consumer-chosen name for each environment. The --environment launch arguments pick the ones a registration serves.",
       "type": "object",
@@ -60,6 +112,13 @@
     }
   },
   "$defs": {
+    "allowedProjectRoots": {
+      "description": "Absolute directories a session's project directory (CLAUDE_PROJECT_DIR, else the working directory) must lie inside, both resolved through links (a root that does not resolve is compared by its text), for any call to reach an environment; an environment's own list replaces the top-level one. Left out, no project is fenced.",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "type": "string", "minLength": 2, "pattern": "^(/|[A-Za-z]:[\\\\/]|\\\\\\\\)" }
+    },
     "limits": {
       "description": "Per-call limits. Values left out take the server's defaults (reference/read-safety-measurement.md).",
       "type": "object",
@@ -113,7 +172,7 @@
           "enum": ["strict", "mandatory", "optional"]
         },
         "trustServerCertificate": {
-          "description": "true accepts the server's certificate without checking it. Allowed only on an environment with local true, and not with encrypt strict.",
+          "description": "true accepts the server's certificate without checking it. Allowed only when the environment's server is a loopback host (localhost, 127.0.0.0/8 or ::1, such as a tunnel's local end), with or without local true, and not with encrypt strict.",
           "type": "boolean"
         },
         "hostNameInCertificate": {
@@ -207,16 +266,17 @@
           "$ref": "#/$defs/databaseItem"
         },
         "readMode": { "$ref": "#/$defs/readMode" },
+        "allowedProjectRoots": { "$ref": "#/$defs/allowedProjectRoots" },
         "local": {
-          "description": "true declares the database is on this machine. Allowed only on a loopback host with expect set. It is what allows read.validate false, connection.trustServerCertificate and connection.encrypt optional.",
+          "description": "true declares the database is on this machine. Allowed only on a loopback host with expect set. It is what allows read.validate false, connection.encrypt optional and writes from a --no-approval registration.",
           "type": "boolean"
         },
         "read": { "$ref": "#/$defs/read" },
         "expect": {
-          "description": "The identity the server must report, checked in each call's first batch.",
+          "description": "The identity the server must report, checked in each call's first batch: serverName, engineEdition, or both, each one given checked.",
           "type": "object",
           "additionalProperties": false,
-          "required": ["serverName"],
+          "minProperties": 1,
           "properties": {
             "serverName": { "description": "What @@SERVERNAME returns.", "type": "string", "minLength": 1, "maxLength": 256 },
             "engineEdition": { "description": "What SERVERPROPERTY('EngineEdition') returns.", "type": "integer", "minimum": 1 }
@@ -227,6 +287,61 @@
         "limits": { "$ref": "#/$defs/limits" },
         "retry": { "$ref": "#/$defs/retry" },
         "breaker": { "$ref": "#/$defs/breaker" },
+        "acceptedClients": {
+          "description": "The client names a write is taken from, as each client reports its own name. A heuristic, never a control: any client can report any name.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "maxLength": 128 }
+        },
+        "audit": {
+          "description": "How this environment's writes are recorded in the top-level audit directory.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "keepText": {
+              "description": "true keeps each write's statement text in its audit line beside the digest; the text can hold row values. Off by default.",
+              "type": "boolean"
+            },
+            "scripts": {
+              "description": "How this environment's script runs are recorded.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "keepText": {
+                  "description": "true keeps each script's text in its audit line beside the digest; the text can hold row values and credential literals such as a CREATE LOGIN password. Off by default.",
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        },
+        "scripts": {
+          "description": "The script tier: script_dry_run and script_commit run here only when mode is approve, on a registration started with --write, as the write block's login.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "mode": {
+              "description": "off refuses every script; approve requires expect and a write block. Left out, scripts are off.",
+              "enum": ["off", "approve"]
+            },
+            "maxBytes": {
+              "description": "The largest script, in UTF-8 bytes; left out, the server's default.",
+              "type": "integer",
+              "minimum": 1
+            },
+            "limits": {
+              "description": "Bounds on one script run; each left out takes the server's default.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "batchTimeoutMs": { "description": "How long one batch may run before it is cancelled.", "type": "integer", "minimum": 1 },
+                "totalMs": { "description": "How long the whole run may take.", "type": "integer", "minimum": 1 },
+                "lockTimeoutMs": { "description": "How long a statement waits for a lock before error 1222; set before every batch.", "type": "integer", "minimum": 0 }
+              }
+            }
+          }
+        },
         "write": {
           "description": "The write principal, a login separate from auth's read principal under read-only-principal. The write tool connects as it only on a registration started with --write.",
           "type": "object",
@@ -242,6 +357,16 @@
               "description": "The most rows one write may expect to affect.",
               "type": "integer",
               "minimum": 0
+            },
+            "confirmAbove": {
+              "description": "A write expecting more rows than this needs the previewToken preview_write returns for it.",
+              "type": "integer",
+              "minimum": 0
+            },
+            "previewTokenLifetimeMs": {
+              "description": "How long a preview token stays good; left out, the server's default.",
+              "type": "integer",
+              "minimum": 1
             }
           }
         }

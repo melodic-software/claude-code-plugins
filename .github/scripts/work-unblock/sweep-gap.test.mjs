@@ -141,22 +141,3 @@ test("a failed read runs the sweep, with a warning", async () => {
   assert.equal(result.output, "skip=false\n");
   assert.deepEqual(result.lines, ["::warning::the sweep-gap check could not read the last sweep (502 Bad Gateway); the sweep runs"]);
 });
-
-test("work-unblock.yml gates the lane token on the check, after the config", () => {
-  const text = readFileSync(new URL("../../workflows/work-unblock.yml", import.meta.url), "utf8");
-  const job = text.split("\n  publish-lane-level:\n")[0];
-  const steps = job.split(/\n(?= {6}- name: )/).slice(1).map((s) => ({ name: /^ {6}- name: (.*)$/m.exec(s)[1], s: s.replace(/(\n *(#[^\n]*)?)+$/, "") }));
-  const at = (name) => steps.findIndex((step) => step.name === name);
-  const check = steps[at("Skip a sweep right after a full sweep")]?.s ?? "";
-  assert.match(check, /\n {8}id: gap\n/);
-  assert.match(check, /\n {8}continue-on-error: true\n/);
-  assert.match(check, /\n {8}if: steps\.config\.outcome == 'success' && steps\.config\.outputs\.applies == 'true'\n/);
-  assert.match(check, /\n {10}EVENT_NAME: \$\{\{ github\.event_name \}\}\n/);
-  assert.match(check, /\n {10}RESOLVED_CONFIG: \$\{\{ runner\.temp \}\}\/resolved-config\.json\n/);
-  assert.match(check, /\n {10}ACTIONS_TOKEN: \$\{\{ github\.token \}\}\n/);
-  assert.match(check, /\n {8}run: node \.base\/\.github\/scripts\/work-unblock\/sweep-gap\.mjs$/);
-  assert.ok(at("Resolve the config") < at("Skip a sweep right after a full sweep"), "the check reads the resolved config");
-  assert.ok(at("Skip a sweep right after a full sweep") < at("Request the lane token"));
-  assert.match(steps[at("Request the lane token")].s, /\n {8}if: steps\.config\.outcome == 'success' && steps\.config\.outputs\.applies == 'true' && steps\.gap\.outputs\.skip != 'true'\n/);
-  assert.match(steps[at("Label the unblocked issues")].s, /\n {8}if: steps\.lane-token\.outputs\.token != ''\n/, "no token, no sweep");
-});
