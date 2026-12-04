@@ -265,6 +265,47 @@ describe('the breaker', () => {
       assert.equal(h.driver.attempts(), 4, `${kind} failures never opened the breaker`);
     }
   });
+
+  describe('an expected refusal (a read of master on Azure SQL Database)', () => {
+    /** app fails to connect while appFails; master always refuses the login with 4060, which counts as unreachable elsewhere. */
+    function refusing(breaker) {
+      const state = { appFails: true };
+      const h = harness({
+        driver: {
+          connectError: (attempt, target) => {
+            if (target.database === 'master') return { kind: 'login', number: 4060, message: 'Cannot open database "master".' };
+            return state.appFails ? failing : undefined;
+          },
+        },
+      });
+      const alpha = bind('alpha', { retry: { maxRetries: 0 }, breaker });
+      const app = () => h.session(alpha).run('app', [{ sql: 'SELECT 1 AS n' }]);
+      const master = () => h.session(alpha).run('master', [{ sql: 'SELECT 1 AS n' }], { refusalExpected: true });
+      return { h, app, master, state };
+    }
+
+    it('leaves the failure count where it was', async () => {
+      const { h, app, master } = refusing({ failureThreshold: 2 });
+      await assert.rejects(app(), { phase: 'connect' });
+      await assert.rejects(master(), { phase: 'connect' });
+      await assert.rejects(app(), { phase: 'connect' });
+      const attempts = h.driver.attempts();
+      await assert.rejects(app(), { phase: 'breaker' }, 'the two app failures opened the breaker; the refusal between them neither reset nor added to the count');
+      assert.equal(h.driver.attempts(), attempts);
+    });
+
+    it('neither closes a half-open breaker nor keeps its trial', async () => {
+      const { h, app, master } = refusing({ failureThreshold: 1, breakMs: 100, maxBreakMs: 1_000 });
+      await assert.rejects(app(), { phase: 'connect' });
+      h.clock.advance(100);
+      await assert.rejects(master(), { phase: 'connect' }, 'the refused read was the half-open trial');
+      assert.equal(h.lines.some((line) => line.includes('event=breaker-closed')), false, 'the refusal did not close the breaker');
+      const attempts = h.driver.attempts();
+      await assert.rejects(app(), { phase: 'connect' }, 'the trial was released, so the next call is the trial');
+      assert.equal(h.driver.attempts(), attempts + 1);
+      await assert.rejects(app(), { phase: 'breaker' });
+    });
+  });
 });
 
 describe('connect retry', () => {
@@ -377,6 +418,16 @@ describe('S87 (2) an authentication error on a reused connection', () => {
     assert.deepEqual(heard, [{ environment: 'alpha', role: 'read', windowMs: 60_000 }]);
     assert.ok(h.driver.log.some((entry) => entry.event === 'close' && entry.id === 1), 'the rotated connection was discarded');
     assert.equal(requests(h.driver).filter((entry) => entry.sql === 'SELECT 2 AS n').length, 1, 'the statement was sent once, on the fresh connection');
+  });
+
+  it('S87 (2) a reused connection that refuses its sign-in re-fetches the credential even on a read that expects a refusal', async () => {
+    const { h, heard } = rotating();
+    const alpha = bind('alpha');
+    await h.session(alpha).run('master', [{ sql: 'SELECT 1 AS n' }], { refusalExpected: true });
+    const results = await h.session(alpha).run('master', [{ sql: 'SELECT 2 AS n' }], { refusalExpected: true });
+    assert.equal(results.length, 1);
+    assert.deepEqual(heard, [{ environment: 'alpha', role: 'read', windowMs: 60_000 }], 'an earlier sign-in succeeded, so the refusal means a rotated credential');
+    assert.deepEqual(passwords(h), ['before-rotation', 'after-rotation']);
   });
 
   it('S87 (2) a write re-fetches the credential but never retries', async () => {

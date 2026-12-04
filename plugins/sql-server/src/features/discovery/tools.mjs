@@ -1,7 +1,6 @@
 import { describeEnvironment } from '../../kernel/config/describe.mjs';
 import { MAX_RESULT_SIZE_CHARS, RESULT_SIZE_CHARS_LIMIT, databaseProperty, environmentProperty, nonEmptyString, schemaProperty } from '../../kernel/policy/tool-registry.mjs';
-import { CallCancelled } from '../../kernel/session/pool-registry.mjs';
-import { DATABASE_SCOPE, DESCRIBE_CANDIDATES, DESCRIBE_COLUMNS, DESCRIBE_INDEXES, DESCRIBE_KEYS, LIST_DATABASES, LIST_OBJECTS, LIST_SCHEMAS } from './sql.mjs';
+import { DATABASE_SCOPE, DESCRIBE_CANDIDATES, DESCRIBE_COLUMNS, DESCRIBE_INDEXES, DESCRIBE_KEYS, LIST_DATABASES, LIST_OBJECTS, LIST_SCHEMAS, MASTER_SCOPE } from './sql.mjs';
 
 const withSchema = (request, schema) => (schema === undefined ? request : { ...request, schema });
 
@@ -117,6 +116,22 @@ const AZURE_SQL_DATABASE = 5;
  */
 const SERVER_CATALOG = 'master';
 const ROW_CAP_REASON = 'sys.databases holds more rows than limits.rowCap, so the list stops there';
+const LACKS_VIEW_REASON =
+  'the read login holds none of ALTER ANY DATABASE, VIEW ANY DATABASE or CREATE DATABASE in master, so sys.databases shows only databases it owns or is connected to';
+const LACKS_CREATE_REASON =
+  'the read login does not hold CREATE DATABASE in master, the one permission that shows every database Azure SQL Database lets the plugin check, so the list may leave some out';
+
+/**
+ * Who may see a database's row in sys.databases:
+ * https://learn.microsoft.com/en-us/sql/relational-databases/system-catalog-views/sys-databases-transact-sql#permissions
+ */
+const judged = ({ names, truncated }, seesEvery, lacking) => {
+  if (truncated) return { names, complete: false, reason: ROW_CAP_REASON };
+  return seesEvery === 1 ? { names, complete: true } : { names, complete: false, reason: lacking };
+};
+
+/** The server refused the login to the database: a sign-in failure while connecting, as against any other failure. */
+const refusedSignIn = (error) => error?.phase === 'connect' && error?.cause?.kind === 'login';
 
 /** @param {import('../../kernel/session/session.mjs').Session} session */
 export const discoveryOperations = (session) => ({
@@ -126,24 +141,19 @@ export const discoveryOperations = (session) => ({
    */
   async listDatabases({ database }, { signal, startedAt } = {}) {
     const [scope, local] = padSets(await session.run(database, [{ sql: DATABASE_SCOPE }, { sql: LIST_DATABASES }], { signal, startedAt }), 2);
-    const [engineEdition, viewAnyDatabase] = scope.rows[0] ?? [];
+    const [engineEdition, seesEvery] = scope.rows[0] ?? [];
     const shown = { names: toObjects(local).map((row) => row.name), truncated: anyTruncated([scope, local]) };
-    const partial = (reason) => ({ names: shown.names, complete: false, reason });
-    if (engineEdition !== AZURE_SQL_DATABASE) {
-      if (shown.truncated) return partial(ROW_CAP_REASON);
-      if (viewAnyDatabase !== 1) return partial('the read login lacks VIEW ANY DATABASE, so sys.databases shows only databases it owns or is in');
-      return { names: shown.names, complete: true };
-    }
-    let server;
+    if (engineEdition !== AZURE_SQL_DATABASE) return judged(shown, seesEvery, LACKS_VIEW_REASON);
+    let sets;
     try {
-      [server] = padSets(await session.run(SERVER_CATALOG, [{ sql: LIST_DATABASES }], { signal, startedAt, refusalExpected: true }), 1);
+      sets = await session.run(SERVER_CATALOG, [{ sql: MASTER_SCOPE }, { sql: LIST_DATABASES }], { signal, startedAt, refusalExpected: true });
     } catch (error) {
-      if (error instanceof CallCancelled) throw error;
-      const code = error?.outcome ?? error?.code ?? 'internal';
-      return partial(`the read login cannot read master (${code}), so only what the default database shows is listed`);
+      if (!refusedSignIn(error)) throw error;
+      return { names: shown.names, complete: false, reason: 'the read login cannot sign in to master, so only what the default database shows is listed' };
     }
-    const names = toObjects(server).map((row) => row.name);
-    return server.truncated ? { names, complete: false, reason: ROW_CAP_REASON } : { names, complete: true };
+    const [masterScope, server] = padSets(sets, 2);
+    const names = { names: toObjects(server).map((row) => row.name), truncated: anyTruncated([masterScope, server]) };
+    return judged(names, masterScope.rows[0]?.[0], LACKS_CREATE_REASON);
   },
 
   async listObjects({ database, schema }, { signal, startedAt } = {}) {

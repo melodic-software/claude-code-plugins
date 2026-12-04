@@ -99,7 +99,7 @@ config reload included; only a valid `--no-approval` changes the `_meta` of `wri
 | --- | --- | --- |
 | `describe_environments` | none | Each allowed environment's database names and patterns, default database, read mode, `local`, whether reads go through the reject list, write and script modes, and the limits in force; and the `fingerprint` of the config in force |
 | `query` | `sql` (one `SELECT`, optionally led by `WITH`), `environment`, `database` | The rows |
-| `list_databases` | `environment` | `databases`: the names on the environment's server its allow-list admits, sorted; `complete`, false with a `reason` when the server may hold more (the login lacks `VIEW ANY DATABASE`, the row cap stopped the list, or, on Azure SQL Database, where it reads `master`, the login cannot read `master`). It runs in the default database, so an environment without one refuses it |
+| `list_databases` | `environment` | `databases`: the names on the environment's server its allow-list admits, sorted; `complete`, false with a `reason` when the server may hold more: the row cap stopped the list; off Azure SQL Database, the login holds none of `ALTER ANY DATABASE`, `VIEW ANY DATABASE` or `CREATE DATABASE` in `master`; on Azure SQL Database, where it reads `master`, the login cannot sign in to `master` or does not hold `CREATE DATABASE` there. It runs in the default database, so an environment without one refuses it |
 | `list_objects` | `environment`, `database`, `schema` | Schemas, tables and views |
 | `describe_object` | `name`, `schema`, `environment`, `database` | Columns, keys and indexes |
 | `preview_write` | `name`, `schema`, `environment`, `database`, and `sql` with `expectedRows` | The triggers on a table, the foreign keys that cascade from it, and the triggers on each table a cascade reaches; given `sql` and `expectedRows`, a `previewToken` when `write.confirmAbove` asks for one |
@@ -111,7 +111,9 @@ every tool refuses a call that leaves it out, naming the allowed set, so what a 
 names where it runs. `database` is optional for reads, which run in the environment's default
 database; `write` must name it when the environment allows more than one database (a pattern
 counts as more than one). An environment or database outside the allow-list is refused before
-any connection opens, and a call cannot name a server. A refusal or a failed call comes back as a
+any connection opens, and a call cannot name a server. The one connection to a database the
+allow-list need not name is `list_databases` on Azure SQL Database, which reads `sys.databases` in
+`master` with fixed SQL that takes no caller input. A refusal or a failed call comes back as a
 tool error (`isError: true`) whose text is the reason, then one JSON line holding a stable `code`
 from the table below, the `environment` when one was resolved, the `phase` for `busy`, `timeout`
 and `unreachable`, and a `next` step. `structuredContent` holds the same fields and the reason as

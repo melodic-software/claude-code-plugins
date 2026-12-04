@@ -351,11 +351,12 @@ describe('the request timeout and the row cap', () => {
 });
 
 describe('list_databases', () => {
-  /** A server reporting edition, whose sys.databases shows each database the names listed for it. */
+  /** A server reporting edition, where the login may see every database, whose sys.databases shows each database the names listed for it. */
   const server = (edition, shows) =>
     fakeTedious({
       answer: (request, connection) => {
-        if (/SERVERPROPERTY\('EngineEdition'\)/.test(request.sql)) connection.respond([{ engineEdition: edition, viewAnyDatabase: 1 }]);
+        if (/SERVERPROPERTY\('EngineEdition'\)/.test(request.sql)) connection.respond([{ engineEdition: edition, seesEvery: edition === 5 ? null : 1 }]);
+        else if (/'CREATE DATABASE'/.test(request.sql)) connection.respond([{ seesEvery: 1 }]);
         else connection.respond(shows[connection.config.options.database].map((name) => ({ name })));
       },
     });

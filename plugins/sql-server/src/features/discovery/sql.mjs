@@ -1,6 +1,19 @@
-/** The engine edition (5 is Azure SQL Database) and whether sys.databases shows this login every database. */
-export const DATABASE_SCOPE = `SELECT CAST(SERVERPROPERTY('EngineEdition') AS int) AS [engineEdition],
-  HAS_PERMS_BY_NAME(NULL, NULL, 'VIEW ANY DATABASE') AS [viewAnyDatabase];`;
+/**
+ * The engine edition (5 is Azure SQL Database) and, off Azure SQL Database, whether the login holds a
+ * permission that lets sys.databases show it every database: ALTER ANY DATABASE, VIEW ANY DATABASE, or
+ * CREATE DATABASE in master. Azure SQL Database accepts no server-level class in HAS_PERMS_BY_NAME, so
+ * there it reports no answer and the check runs in master (MASTER_SCOPE).
+ */
+export const DATABASE_SCOPE = `IF CAST(SERVERPROPERTY('EngineEdition') AS int) = 5
+  SELECT 5 AS [engineEdition], CAST(NULL AS int) AS [seesEvery];
+ELSE
+  SELECT CAST(SERVERPROPERTY('EngineEdition') AS int) AS [engineEdition],
+    CASE WHEN HAS_PERMS_BY_NAME(NULL, NULL, 'ALTER ANY DATABASE') = 1
+      OR HAS_PERMS_BY_NAME(NULL, NULL, 'VIEW ANY DATABASE') = 1
+      OR HAS_PERMS_BY_NAME(N'master', N'DATABASE', N'CREATE DATABASE') = 1 THEN 1 ELSE 0 END AS [seesEvery];`;
+
+/** Run in master on Azure SQL Database: whether the login holds CREATE DATABASE there. */
+export const MASTER_SCOPE = `SELECT CASE WHEN HAS_PERMS_BY_NAME(NULL, N'DATABASE', N'CREATE DATABASE') = 1 THEN 1 ELSE 0 END AS [seesEvery];`;
 
 export const LIST_DATABASES = `SELECT name AS [name]
 FROM sys.databases
