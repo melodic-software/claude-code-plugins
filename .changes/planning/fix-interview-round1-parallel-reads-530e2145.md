@@ -9,7 +9,6 @@ bump: minor
 ### Changed
 
 - `/planning:interview` is split again into a hub and spokes that load at fixed steps; "wrap up" sends the full confirmation and the Brief's rethink-or-accept line is kept.
-- "spec this" now reads as a fuzzy request that starts the interview, not as a request to write the Brief directly.
 
 ### Removed
 

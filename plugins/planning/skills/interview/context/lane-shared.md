@@ -28,7 +28,7 @@ questions and ask for research. Only the owner sends a round back to this sessio
 owner runs a guest's request. This session reads what the group settled, one round at a time.
 
 The interview loop is unchanged: survey, rounds of ready questions, the register, the gates and the
-Brief all run as [`confirm.md`](confirm.md) states, with the round cap below. The terminal layout rules
+Brief all run as [`SKILL.md`](../SKILL.md), [`loop.md`](loop.md) and [`confirm.md`](confirm.md) state, with the round cap below. The terminal layout rules
 ([`question-shape.md`](question-shape.md) "Keep the layout whole" and [`lane-terminal.md`](lane-terminal.md) "Detail levels") and
 `citation_links` do not apply: the
 session's pages draw each question themselves. Only the input surface differs, and the owner still confirms the shared
