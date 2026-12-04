@@ -1,4 +1,4 @@
-// test-scope: .github/workflows/pr-run-activity-read.yml
+// test-scope: .github/workflows/maintenance-tidy-code-upkeep.yml
 import assert from "node:assert/strict";
 import path from "node:path";
 import process from "node:process";
