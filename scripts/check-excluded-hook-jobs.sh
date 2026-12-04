@@ -21,7 +21,7 @@ EOF
   exit 2
 }
 
-(($# == 2)) && [[ "$1" != -* && "$2" != -* ]] || usage
+[[ $# -eq 2 && "$1" != -* && "$2" != -* ]] || usage
 ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || usage
 # shellcheck source=lib/gate-entry.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib/gate-entry.sh" || exit 2

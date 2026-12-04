@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -uo pipefail
-unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+. "$SELF_DIR/test-git-helpers.sh"
 SCRIPT="$SELF_DIR/check-excluded-hook-jobs.sh"
 # shellcheck source=lib/test-harness.sh
 . "$SELF_DIR/lib/test-harness.sh"
@@ -29,7 +29,7 @@ make_repo() {
   shim demo-remote-lint lint.sh
   shim demo-remote-kept kept.sh
   # shellcheck disable=SC2016 # the fixture scripts' own text
-  printf '%s\n' 'for f in $(git diff --cached --name-only); do' '  grep -q UNFORMATTED "$f" && sed -i s/UNFORMATTED/formatted/ "$f" && git add "$f"' 'done' 'exit 0' >"$r/plugins/demo/git-hooks/format.sh"
+  printf '%s\n' 'for f in $(git diff --cached --name-only); do' '  grep -q UNFORMATTED "$f" && printf formatted >"$f" && git add "$f"' 'done' 'exit 0' >"$r/plugins/demo/git-hooks/format.sh"
   # shellcheck disable=SC2016
   printf '%s\n' '! git diff --cached | grep -q LINTFAIL' >"$r/plugins/demo/git-hooks/lint.sh"
   printf '%s\n' 'touch kept-ran' >"$r/plugins/demo/git-hooks/kept.sh"

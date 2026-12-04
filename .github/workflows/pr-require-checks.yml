@@ -1881,6 +1881,8 @@ jobs:
       pull-requests: read
     outputs:
       queued-pr-waited: ${{ steps.queued_pr.outputs.waited }}
+    env:
+      STANDARDS_COMMIT: ${{ needs.select-tests.outputs.standards_sha }}
     steps:
       - name: Check out
         uses: actions/checkout@v7
@@ -2213,21 +2215,6 @@ jobs:
         uses: $/.github/actions/setup-pinned-shfmt
         with:
           cache-dir: ~/.cache/ci-tools
-      - name: Decide whether the git-hook time budget applies
-        id: hook_budget_scope
-        env:
-          BASE_REF: ${{ github.base_ref }}
-        run: |
-          case "$GITHUB_EVENT_NAME" in
-            merge_group) base='HEAD^1' ;;
-            pull_request) base="origin/$BASE_REF" ;;
-            *) base='' ;;
-          esac
-          if [ -z "$base" ]; then
-            echo applies=true >>"$GITHUB_OUTPUT"
-          elif ! scripts/check-git-hook-time-budget.sh --base "$base" --scope-only >>"$GITHUB_OUTPUT"; then
-            echo applies=true >>"$GITHUB_OUTPUT"
-          fi
       - name: Install pinned typos for the git hooks and their CI replay
         if: needs.select-tests.outputs.run_tests == 'true'
         uses: melodic-software/ci-workflows/.github/actions/typos@main
@@ -2264,17 +2251,17 @@ jobs:
           else
             scripts/check-git-hook-time-budget.sh --force
           fi
+      - name: Check out the standards commit the hooks' tool configs come from
+        if: needs.select-tests.outputs.run_tests == 'true'
+        id: standards
+        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
+        with:
+          ref: ${{ env.STANDARDS_COMMIT || 'main' }}
       - name: Run the pre-commit jobs lefthook.yml leaves to CI
         if: needs.select-tests.outputs.run_tests == 'true'
         env:
-          BASE_REF: ${{ github.base_ref }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
-            echo "::notice::Declined on a $GITHUB_EVENT_NAME event; there is no base ref to diff against."
-            exit 0
-          fi
-          scripts/check-excluded-hook-jobs.sh "$HEAD_SHA" "origin/$BASE_REF"
+          STANDARDS_DIR: ${{ steps.standards.outputs.path }}
+        run: scripts/check-excluded-hook-jobs.sh HEAD 'HEAD^1'
       - name: Check performance counter ceilings
         if: needs.select-tests.outputs.run_tests == 'true'
         run: |

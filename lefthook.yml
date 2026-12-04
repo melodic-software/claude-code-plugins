@@ -25,6 +25,9 @@ pre-commit:
     - spelling-remote-lint
 
 pre-push:
+  # With the content scan, over the 3 s pre-push ceiling here (#20945); CI's Check Plugins and Check Catalog run every check it holds.
+  exclude_tags:
+    - branch-checks
   jobs:
     - name: branch-checks
       run: scripts/pre-push-branch-checks.sh {1}

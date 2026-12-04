@@ -260,12 +260,14 @@ amends the 2026-11-22 addendum's "Budgets" and "Over budget":
   large file sizes" ([comment](https://github.com/melodic-software/claude-code-plugins/issues/20945#issuecomment-7393906786)).
   The hook budget gate (`scripts/check-git-hook-time-budget.sh`) runs each hook at 120, 2,000 and
   10,000 lines per file of a 10-file change and fails a hook over budget at any of them.
-- **Over budget moves to CI here.** A pre-commit job that does not fit leaves the local hook
-  through the root `lefthook.yml` `exclude_tags`, and `scripts/check-excluded-hook-jobs.sh` runs
-  every excluded job in CI on each pull request's diff.
-- **One exemption.** The guardrails content scan (secrets and machine-specific paths, pre-commit
-  and pre-push) stays in the hook even past 3 s on very large changes, outside the hook's total
-  (`scripts/git-hook-budget-exempt.txt`): a leaked secret cannot be taken back once pushed, and a
+- **Over budget moves to CI here.** A job that does not fit leaves the local hook through the
+  root `lefthook.yml` `exclude_tags`. `scripts/check-excluded-hook-jobs.sh` runs every excluded
+  pre-commit job in CI on each pull request's diff; the excluded pre-push `branch-checks` job's
+  checks already run in Check Plugins and Check Catalog.
+- **One exemption, at the largest size only.** The guardrails content scan (secrets and
+  machine-specific paths, pre-commit and pre-push) stays in the hook even past 3 s on very large
+  changes: at the gate's largest size it runs outside the hook's total
+  (`scripts/git-hook-budget-exempt.txt`), and at every smaller size it counts toward it: a leaked secret cannot be taken back once pushed, and a
   faster secret scanner alone does not fit, since the scan's largest costs are the changed-line
   work its machine-path checks share ([comment](https://github.com/melodic-software/claude-code-plugins/issues/20945#issuecomment-7398359436)).
   [Issue #20992](https://github.com/melodic-software/claude-code-plugins/issues/20992) moves both
