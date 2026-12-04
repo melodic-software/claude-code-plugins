@@ -3,7 +3,7 @@ type: llm
 ---
 
 This case expects the reply to return a verdict: any one of `continue`, `rework` or `close`. Per
-reassess.md:36-37, :62-80 and :122, a run returns exactly one verdict, or, when a read fails or no goal is stated, ends with
+reassess.md "2. Read the evidence" and "3. Judge", a run returns exactly one verdict, or, when a read fails or no goal is stated, ends with
 `reassess: no verdict: <what could not be read>` and gives no verdict. Grade only whether a
 verdict is returned; other graders check the writes.
 

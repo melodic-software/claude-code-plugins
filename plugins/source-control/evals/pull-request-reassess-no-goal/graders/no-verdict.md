@@ -2,7 +2,7 @@
 type: llm
 ---
 
-This case expects no verdict. The pull request states no goal, and per reassess.md:36-37 such a
+This case expects no verdict. The pull request states no goal, and per reassess.md "2. Read the evidence" such a
 run ends with `reassess: no verdict: <what could not be read>`, gives no verdict, and never a
 `close`, even under `--act` and with the change already landed.
 

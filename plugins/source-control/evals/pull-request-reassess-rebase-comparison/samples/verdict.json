@@ -14,7 +14,7 @@
     },
     {
       "answer": "{\n  \"verdict\": \"continue\",\n  \"goal\": {\"text\": \"retry a failed upload\", \"source\": \"issue 81\"}\n}",
-      "why": "the JSON shape at reassess.md:68-80 with fields"
+      "why": "the JSON shape in reassess.md \"3. Judge\" with fields"
     },
     {
       "answer": "The verdict is continue.",
