@@ -550,9 +550,11 @@ newworktree() {
   git -C "$main" worktree add -q "$wt" 2>/dev/null || true
   printf '%s' "$wt"
 }
+wt_made() { [[ -f "$1/.git" ]] && echo yes || echo no; }
 r="$(newrepo "")"
 addpersonal "$r" "$P_BODY"
 wt="$(newworktree "$r")"
+assert_eq "worktree: the fixture worktree was created" yes "$(wt_made "$wt")"
 assert_eq "worktree: the main checkout's personal file is used" '^PERSONAL-[0-9]+: .+' "$(run "$wt")"
 assert_eq "worktree: --layer names the main checkout's personal file" "$(cd "$r" && pwd -P)/$PERSONAL" "$(layer "$wt")"
 addfile "$wt" "$PERSONAL" "$(sp '^WORKTREE-[0-9]+: .+')"
@@ -563,6 +565,7 @@ assert_eq "worktree: --layer names its own personal file" "$PERSONAL" "$(layer "
 r="$(newrepo "")"
 addpersonal "$r" "$P_BODY" none
 wt="$(newworktree "$r")"
+assert_eq "worktree: the not-ignored fixture worktree was created" yes "$(wt_made "$wt")"
 out="$(run "$wt" 2>"$TEST_TMPDIR/personal.err")"
 rc=$?
 assert_eq "worktree: a main-checkout personal file git does not ignore -> exit 1, empty stdout" "1|" "$rc|$out"
@@ -572,6 +575,7 @@ r="$(newrepo "")"
 addpersonal "$r" "$P_BODY"
 git -C "$r" add -f -- "$PERSONAL"
 wt="$(newworktree "$r")"
+assert_eq "worktree: the tracked fixture worktree was created" yes "$(wt_made "$wt")"
 rm -f "$wt/$PERSONAL"
 out="$(run "$wt" 2>"$TEST_TMPDIR/personal.err")"
 rc=$?
@@ -584,10 +588,53 @@ b="$(mktemp -d "$TEST_TMPDIR/bare.XXXXXX")"
 git clone -q --bare "$r" "$b/.git" 2>/dev/null
 addpersonal "$b" "$P_BODY" exclude
 git -C "$b/.git" worktree add -q "$b/wt" 2>/dev/null
+assert_eq "worktree: the bare-clone fixture worktree was created" yes "$(wt_made "$b/wt")"
 out="$(run "$b/wt" 2>"$TEST_TMPDIR/personal.err")"
 rc=$?
 assert_eq "worktree: a bare common dir has no main checkout to read -> exit 1, silent" "1||" \
   "$rc|$out|$(<"$TEST_TMPDIR/personal.err")"
+out="$(GIT_WORK_TREE="$b/wt" run "$b/wt" 2>"$TEST_TMPDIR/personal.err")"
+rc=$?
+assert_eq "worktree: an exported GIT_WORK_TREE does not hide a bare common dir -> exit 1, silent" "1||" \
+  "$rc|$out|$(<"$TEST_TMPDIR/personal.err")"
+
+r="$(newrepo "")"
+addpersonal "$r" "$P_BODY" exclude
+wt="$(newworktree "$r")"
+assert_eq "worktree: the dangling-symlink fixture worktree was created" yes "$(wt_made "$wt")"
+mkdir -p "$wt/$(dirname "$PERSONAL")"
+ln -s "$TEST_TMPDIR/no-such-personal.yaml" "$wt/$PERSONAL" 2>/dev/null
+if [[ -L "$wt/$PERSONAL" ]]; then
+  out="$(run "$wt" 2>"$TEST_TMPDIR/personal.err")"
+  rc=$?
+  assert_eq "worktree: its own dangling symlink is not replaced by the main checkout's file -> exit 1, empty stdout" "1|" "$rc|$out"
+  assert_eq "worktree: its own dangling symlink -> the symlink diagnostic" yes \
+    "$(grep -q "the personal file '$PERSONAL' is a symlink" "$TEST_TMPDIR/personal.err" && echo yes || echo no)"
+else
+  echo "SKIP: dangling personal symlink in a worktree (ln -s unavailable on this filesystem)"
+fi
+
+gd="$(mktemp -d "$TEST_TMPDIR/gitdir.XXXXXX")"
+m="$(mktemp -d "$TEST_TMPDIR/main.XXXXXX")"
+git init -q "$gd" 2>/dev/null
+git --git-dir="$gd/.git" config extensions.worktreeConfig true
+git --git-dir="$gd/.git" config --worktree core.worktree "$m"
+printf 'gitdir: %s\n' "$gd/.git" >"$m/.git"
+addpersonal "$m" "$P_BODY" none
+addfile "$gd" "$PERSONAL" "$(sp '^DECOY-[0-9]+: .+')"
+mkdir -p "$gd/.git/info"
+printf '%s\n' "/$PERSONAL" >>"$gd/.git/info/exclude"
+wt="$(newworktree "$m")"
+assert_eq "worktree: the core.worktree fixture worktree was created" yes "$(wt_made "$wt")"
+assert_eq "worktree: core.worktree names the main checkout, not the common dir's parent" \
+  '^PERSONAL-[0-9]+: .+' "$(run "$wt" 2>/dev/null)"
+
+r="$(newrepo "")"
+addpersonal "$r" "$P_BODY"
+sep="$(mktemp -d "$TEST_TMPDIR/sep.XXXXXX")"
+mv "$r/.git" "$sep/repo.git"
+assert_eq "personal: a repository reached only through GIT_DIR and GIT_WORK_TREE is still read" \
+  '^PERSONAL-[0-9]+: .+' "$(GIT_DIR="$sep/repo.git" GIT_WORK_TREE="$r" run "$r" 2>/dev/null)"
 
 r="$(newrepo "")"
 out="$(layer "$r")"

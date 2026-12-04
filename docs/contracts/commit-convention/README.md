@@ -54,11 +54,12 @@ to change: repo-relative, or absolute for a main checkout's personal file read f
       `subject_pattern`. It is read only while git ignores it (`git check-ignore`: a
       `.gitignore` rule, `.git/info/exclude` or `core.excludesFile`), and git never reports a
       tracked file ignored. A file present but not ignored disables enforcement with a diagnostic. It
-      fails closed on the same checks as the team file. In a linked worktree with no such file of
-      its own, the resolver reads the main checkout's file (the parent of `git rev-parse
-      --git-common-dir` when that directory is a non-bare `.git`, so never for a bare repository or
-      a submodule) and runs these checks against the main checkout; `--layer` then prints that
-      file's absolute path. `pr_title_pattern` never reads it, a
+      fails closed on the same checks as the team file. In a linked worktree with nothing at that
+      path (a symlink or other non-regular entry of its own fails closed instead), the resolver
+      reads the main checkout's file and runs these checks against the main checkout; `--layer`
+      then prints that file's absolute path. The main checkout is the common dir's `core.worktree`
+      when that is set, else the parent of `git rev-parse --git-common-dir` when that directory is
+      a `.git`; never for a bare repository. `pr_title_pattern` never reads it, a
       deferral included. `--layer` names it when it supplied the pattern. Drafting does not read
       it: an operator who wants `/source-control:commit` to draft to the same pattern also sets
       `## subject_pattern` in the drafting personal override, `.claude/source-control.local.md`.

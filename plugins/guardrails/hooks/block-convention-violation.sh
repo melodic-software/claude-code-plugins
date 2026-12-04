@@ -59,10 +59,18 @@ ensure_convention_patterns() {
     "$REPO_ROOT/docs/conventions/source-control.local.yaml"
   )
   if [[ -f "$REPO_ROOT/.git" ]]; then
-    local conv_common=""
+    local conv_common="" conv_main=""
     { conv_common=$(hook::git_untrusted -C "$REPO_ROOT" rev-parse --path-format=absolute --git-common-dir); } 2>/dev/null
-    [[ "$conv_common" == ?*/.git ]] &&
-      CONV_DEPS+=("${conv_common%/.git}/docs/conventions/source-control.local.yaml")
+    if [[ -n "$conv_common" ]]; then
+      { conv_main=$(hook::git_untrusted --git-dir="$conv_common" config --get core.worktree); } 2>/dev/null
+      if [[ -n "$conv_main" ]]; then
+        [[ "$conv_main" == /* || "$conv_main" == [A-Za-z]:* ]] || conv_main="$conv_common/$conv_main"
+      elif [[ "$conv_common" == ?*/.git ]]; then
+        conv_main="${conv_common%/.git}"
+      fi
+      [[ -z "$conv_main" ]] ||
+        CONV_DEPS+=("$conv_main/docs/conventions/source-control.local.yaml")
+    fi
   fi
 
   CONV_CACHE=""

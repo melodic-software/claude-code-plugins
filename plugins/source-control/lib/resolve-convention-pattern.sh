@@ -327,18 +327,33 @@ if [ "$key" = "pr_title_pattern" ] && [ "$TV" = "$PR_DEFERRAL" ]; then
   value="$RV"
 fi
 
+rcp_git_clean() {
+  (
+    unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
+    rcp_git "$@"
+  )
+}
+
 main_checkout() {
   MAIN_ROOT=""
   [ -f "$repo_root/.git" ] || return 0
-  mc_dirs="$(rcp_git -C "$repo_root" rev-parse --path-format=absolute --git-dir --git-common-dir 2>/dev/null)" || return 0
+  mc_dirs="$(rcp_git_clean -C "$repo_root" rev-parse --path-format=absolute --git-dir --git-common-dir 2>/dev/null)" || return 0
   mc_common="${mc_dirs#*"$nl"}"
   [ "${mc_dirs%%"$nl"*}" != "$mc_common" ] || return 0
-  case "$mc_common" in
-    ?*/.git) ;;
-    *) return 0 ;;
-  esac
-  [ "$(rcp_git --git-dir="$mc_common" rev-parse --is-bare-repository 2>/dev/null)" = "false" ] || return 0
-  mc_main="$(cd "${mc_common%/.git}" 2>/dev/null && pwd -P)" || return 0
+  [ "$(rcp_git_clean --git-dir="$mc_common" rev-parse --is-bare-repository 2>/dev/null)" = "false" ] || return 0
+  mc_tree="$(rcp_git_clean --git-dir="$mc_common" config --get core.worktree 2>/dev/null)" || mc_tree=""
+  if [ -n "$mc_tree" ]; then
+    case "$mc_tree" in
+      /* | [A-Za-z]:*) ;;
+      *) mc_tree="$mc_common/$mc_tree" ;;
+    esac
+  else
+    case "$mc_common" in
+      ?*/.git) mc_tree="${mc_common%/.git}" ;;
+      *) return 0 ;;
+    esac
+  fi
+  mc_main="$(cd "$mc_tree" 2>/dev/null && pwd -P)" || return 0
   mc_self="$(cd "$repo_root" 2>/dev/null && pwd -P)" || return 0
   [ "$mc_main" != "$mc_self" ] || return 0
   MAIN_ROOT="$mc_main"
@@ -347,7 +362,7 @@ main_checkout() {
 read_personal() {
   personal_layer="$PERSONAL_YAML_REL"
   personal_label="the personal file"
-  if [ ! -f "$repo_root/$PERSONAL_YAML_REL" ]; then
+  if [ ! -e "$repo_root/$PERSONAL_YAML_REL" ] && [ ! -L "$repo_root/$PERSONAL_YAML_REL" ]; then
     main_checkout
     if [ -z "$MAIN_ROOT" ] || [ ! -f "$MAIN_ROOT/$PERSONAL_YAML_REL" ]; then
       return 0
@@ -357,10 +372,11 @@ read_personal() {
     personal_label="the main checkout's personal file"
   fi
   ignore_rc=0
-  (
-    unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
-    rcp_git -C "$file_root" check-ignore -q -- "$PERSONAL_YAML_REL" >/dev/null 2>&1
-  ) || ignore_rc=$?
+  if [ "$file_root" != "$repo_root" ]; then
+    rcp_git_clean -C "$file_root" check-ignore -q -- "$PERSONAL_YAML_REL" >/dev/null 2>&1 || ignore_rc=$?
+  else
+    rcp_git -C "$file_root" check-ignore -q -- "$PERSONAL_YAML_REL" >/dev/null 2>&1 || ignore_rc=$?
+  fi
   if [ "$ignore_rc" -eq 1 ]; then
     printf '%s\n' "resolve-convention-pattern: $personal_layer is not ignored by git (it is tracked, or no .gitignore, .git/info/exclude or core.excludesFile rule matches it); the personal layer is read only while git ignores it — enforcement disabled." >&2
     exit 1
