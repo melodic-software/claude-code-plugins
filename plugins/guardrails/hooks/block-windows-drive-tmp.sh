@@ -611,11 +611,7 @@ split_shell_pieces_to() {
     c="${s:i:1}"
     nex="${s:i+1:1}"
     if [[ "$quote" != "'" && "$c" == "$esc" ]]; then
-      if [[ "$nex" == $'\n' ]]; then
-        out+=' '
-      else
-        out+="$c$nex"
-      fi
+      out+="$c$nex"
       i+=2
       continue
     fi
