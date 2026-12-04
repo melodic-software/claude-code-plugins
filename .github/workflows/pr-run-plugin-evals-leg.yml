@@ -897,29 +897,29 @@ jobs:
         env:
           OUT: ${{ runner.temp }}/eval-results
         run: bash .base/.github/scripts/plugin-eval/print-bash-traces.sh errors
-
       - name: Print Bash commands
         if: always() && inputs.mode == 'suite' && inputs.event-name == 'workflow_dispatch' && inputs.debug-commands && steps.stage.outputs.go == 'true' && steps.judge.outputs.handoff != 'true'
         env:
           OUT: ${{ runner.temp }}/eval-results
         run: bash .base/.github/scripts/plugin-eval/print-bash-traces.sh commands
-
       - name: Scan the upload for credentials
         id: scan-upload
-        if: always() && inputs.mode == 'suite' && steps.stage.outputs.go == 'true' && inputs.event-name == 'workflow_dispatch' && steps.judge.outputs.handoff != 'true'
+        if: >-
+          always() && inputs.mode == 'suite' && steps.stage.outputs.go == 'true' && inputs.event-name == 'workflow_dispatch' && steps.judge.outputs.handoff != 'true'
         uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
         with:
           gate-path: .base/lib/publish-gate.mjs
           path: ${{ runner.temp }}/eval-results/
+
       - name: Upload the eval results
-        if: (always() && inputs.mode == 'suite' && steps.stage.outputs.go == 'true' && inputs.event-name == 'workflow_dispatch' && steps.judge.outputs.handoff != 'true') && steps.scan-upload.outputs.clean == 'true'
+        if: >-
+          (always() && inputs.mode == 'suite' && steps.stage.outputs.go == 'true' && inputs.event-name == 'workflow_dispatch' && steps.judge.outputs.handoff != 'true') && steps.scan-upload.outputs.clean == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: eval-browser-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/eval-results/
           if-no-files-found: warn
           retention-days: 3
-
       - name: Write the key's credit-stop marker
         id: credit-marker
         if: always() && inputs.leg == 'key' && inputs.credit-marker == 'key-credit-stop-EVALS_CLAUDE_API_KEY' && steps.judge.outputs.handoff-reason == 'credit-stop'
@@ -928,7 +928,6 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/key-credit-stop"
           echo "$GITHUB_RUN_ID" >"$RUNNER_TEMP/key-credit-stop/run-id"
-
       - name: Scan the key's credit-stop marker for credentials
         id: credit-marker-scan
         if: always() && steps.credit-marker.outcome == 'success'
@@ -938,7 +937,6 @@ jobs:
         with:
           gate-path: .base/lib/publish-gate.mjs
           path: ${{ runner.temp }}/key-credit-stop/run-id
-
       - name: Upload the key's credit-stop marker
         id: credit-marker-upload
         if: (always() && steps.credit-marker.outcome == 'success') && steps.credit-marker-scan.outputs.clean == 'true'
