@@ -55,18 +55,24 @@ test("a pull request run proves the policy denies the reads before any case runs
 
 test("each summary also reaches the job log and the results folder, with workflow commands off", () => {
   const summarize = step("Summarize the results");
-  assert.match(summarize, /summarize\.mjs "\$results" [^\n]*>"\$summary" \|\| failed=1\n/);
+  assert.match(summarize, /summarize\.mjs "\$results" [^\n]*>"\$summary" \|\| summarize_rc=\$\?\n/);
+  assert.match(summarize, /ADVISORY: \$\{\{ inputs\.advisory == true \}\}\n/);
+  assert.match(summarize, /grep -qx 'Result: FAIL' "\$summary"/);
   assert.match(summarize, /summary="\$OUT\/\$name\/summary\.md"\n/);
   assert.match(summarize, /cat "\$summary" >>"\$GITHUB_STEP_SUMMARY"\n/);
   assert.match(summarize, /echo "::stop-commands::\$token"\n\s+cat "\$summary"\n\s+echo "::\$token::"\n/);
 });
 
-test("a red summary names the failed cases or the suite that did not run in one ::error", () => {
+test("a red summary names the failed cases or the suite that did not run in one ::error or advisory ::warning", () => {
   const summarize = step("Summarize the results");
   assert.match(summarize, /summarize\.mjs "\$results" [^\n]*--annotation "\$annotation" >"\$summary"/);
-  assert.ok(summarize.indexOf('echo "::$token::"') < summarize.indexOf('head -n 1 "$annotation"'));
+  assert.ok(summarize.indexOf('echo "::$token::"') < summarize.indexOf('line="$(head -n 1 "$annotation")"'));
+  assert.match(summarize, /\$\{line\/#::error \/::warning \}/);
   assert.match(summarize, /echo "::error title=Plugin eval did not run%3A \$\{name\/\/\[\$'\\r\\n%:,'\]\/_\}::No result was written/);
   assert.match(summarize, /elif \[ ! -e "\$annotation" \]; then\n\s+echo "::error title=Plugin eval did not run%3A [^\n]*::The result could not be read\."/);
+  const { job } = workflowText(text);
+  assert.match(job("run-eval"), /advisory: \$\{\{ github\.event_name == 'workflow_dispatch' && inputs\.advisory == true \}\}/);
+  assert.match(job("run-eval-subscription"), /advisory: \$\{\{ github\.event_name == 'workflow_dispatch' && inputs\.advisory == true \}\}/);
 });
 
 test("a dispatched run writes the validity bash ran and verdict lines and the noise report into its uploaded results", () => {

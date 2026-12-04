@@ -81,7 +81,7 @@ jobs:
   intake:
     name: Intake
     needs: [gate, label-needs-triage]
-    if: "!cancelled() && needs.gate.outputs.proceed == 'true' && vars.CLAUDE_LANES_DISABLED == 'false' && vars.CLAUDE_LANES_REPO_DISABLED == 'false' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'issues' && ((github.event.action == 'labeled' && github.event.label.name == 'needs-triage') || ((github.event.action == 'opened' || github.event.action == 'reopened') && needs.label-needs-triage.result == 'success' && !contains(github.event.issue.labels.*.name, 'needs-human')))))"
+    if: "!cancelled() && needs.gate.outputs.proceed == 'true' && vars.CLAUDE_LANES_DISABLED == 'false' && vars.CLAUDE_LANES_REPO_DISABLED == 'false' && ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event_name == 'issues' && ((github.event.action == 'labeled' && github.event.label.name == 'needs-triage') || ((github.event.action == 'opened' || github.event.action == 'reopened') && needs.label-needs-triage.result == 'success' && !contains(github.event.issue.labels.*.name, 'needs-human')))))"
     cache-mode: none
     permissions:
       contents: read

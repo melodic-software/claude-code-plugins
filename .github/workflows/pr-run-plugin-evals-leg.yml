@@ -148,6 +148,11 @@ on:
         required: false
         type: string
         default: ""
+      advisory:
+        description: Warn without failing when a workflow_dispatch suite run writes a valid FAIL verdict.
+        required: false
+        type: boolean
+        default: false
       ablation:
         description: Empty runs both arms in pass mode; none runs with-plugin arm only.
         required: false
@@ -834,6 +839,7 @@ jobs:
           OUT: ${{ runner.temp }}/eval-results
           REDACT: ${{ inputs.event-name == 'workflow_run' && '--redact' || '' }}
           DISPATCHED: ${{ inputs.event-name == 'workflow_dispatch' }}
+          ADVISORY: ${{ inputs.advisory == true }}
           RUNS: ${{ inputs.runs }}
         run: |
           failed=0
@@ -853,7 +859,11 @@ jobs:
             fi
             summary="$OUT/$name/summary.md"
             annotation="$OUT/$name/annotation.txt"
-            node .base/.github/scripts/plugin-eval/summarize.mjs "$results" --plugin "$name" "${redact[@]}" --annotation "$annotation" >"$summary" || failed=1
+            summarize_rc=0; advisory_fail=false
+            node .base/.github/scripts/plugin-eval/summarize.mjs "$results" --plugin "$name" "${redact[@]}" --annotation "$annotation" >"$summary" || summarize_rc=$?
+            if [ "$summarize_rc" -ne 0 ]; then
+              if [ "$DISPATCHED" = true ] && [ "$ADVISORY" = true ] && [ "$summarize_rc" -eq 1 ] && grep -qx 'Result: FAIL' "$summary"; then advisory_fail=true; else failed=1; fi
+            fi
             # A dispatched run uploads its results, but not the traces --keep-temp
             # keeps here, so the validity verdict is read here and only its
             # count-only bash ran line (the line just before the verdict, in its exact format) and its last line are kept (its detail
@@ -883,7 +893,8 @@ jobs:
             # the stop-commands block so the runner reads it.
             # No file at all: summarize.mjs could not read the result (exit 2).
             if [ -s "$annotation" ]; then
-              head -n 1 "$annotation"
+              line="$(head -n 1 "$annotation")"
+              if [ "$advisory_fail" = true ]; then printf '%s\n' "${line/#::error /::warning }"; else printf '%s\n' "$line"; fi
             elif [ ! -e "$annotation" ]; then
               echo "::error title=Plugin eval did not run%3A ${name//[$'\r\n%:,']/_}::The result could not be read."
             fi

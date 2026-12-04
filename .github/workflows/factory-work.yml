@@ -14,7 +14,7 @@ on:
 permissions: {}
 
 concurrency:
-  group: factory-work-${{ inputs.issue-number || github.event.issue.number || github.run_id }}
+  group: factory-work-${{ inputs.issue-number || github.event.issue.number || 'allocate' }}
   cancel-in-progress: false
 
 jobs:
@@ -77,7 +77,7 @@ jobs:
       needs.gate.outputs.proceed == 'true' &&
       vars.CLAUDE_LANES_DISABLED == 'false' &&
       vars.CLAUDE_LANES_REPO_DISABLED == 'false' &&
-      (github.event_name == 'workflow_dispatch' ||
+      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
       (github.event.action == 'labeled' && github.event.label.name == 'agent-ready') ||
       (github.event.action == 'field_added' && github.event.issue_field.id == 48484079 && github.event.issue_field_value.option.id == 84879220))
     cache-mode: none
