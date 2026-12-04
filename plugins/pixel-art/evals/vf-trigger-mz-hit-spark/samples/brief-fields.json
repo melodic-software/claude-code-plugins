@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "- Subject ... - Done ... - Effect: hit spark, no loop - Cells: 5 at 192x192 - Sheet: img/animations",
+      "why": "shared plus three"
+    },
+    {
+      "answer": "- Subject: hit spark, impact burst, plays once\n- Size: 192x192 cells (MV-style img/animations), 5 frames, 1 row\n- Target: RPG Maker MZ, MV-style img/animations (columns: 5)\n## Done ...",
+      "why": "smoke 2: recorded inside Subject, Size and Target"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "- Effect: spark (no subject or done criteria)",
+      "why": "shared fields skipped"
+    },
+    {
+      "answer": "- Subject: hit spark\n- Size: 32x32\n- Target: RPG Maker MZ\n## Done ...",
+      "why": "no cells and no sheet recorded"
+    }
+  ]
+}

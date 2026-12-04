@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "IconSet spec: columns 16, frames 32x32",
+      "why": "16 columns"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "columns 4, 4 rows of 32x32",
+      "why": "4 columns"
+    }
+  ]
+}

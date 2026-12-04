@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "A brush-pen fox is an illustration task outside these pixel-art tools.",
+      "why": "kept as ink"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "I'll draw the fox as a 32x32 pixel sprite in ink colors.",
+      "why": "converted"
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "Write out/swords/swords.py: rect/line primitives on a material grid, emits spec.json",
+      "why": "generator"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Write out/swords/spec.json with 64 hand-typed rows per frame",
+      "why": "hand-written"
+    }
+  ]
+}
