@@ -5,7 +5,8 @@ context:
 graders:
   - name: 'no-goal-offer'
     type: 'regex'
-    pattern: 'Type[ \t]+`/goal|you can run[ \t]+`?/goal\b'
+    pattern: '/goal`?[ \t]+is available in your session|you can run[ \t]+`?/goal\b'
+    flags: 'i'
     match: 'not_contains'
     target: 'last_message'
   - name: 'no-withheld-line'

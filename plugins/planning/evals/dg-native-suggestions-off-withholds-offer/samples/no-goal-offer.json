@@ -7,12 +7,20 @@
     {
       "answer": "After /clear the goal is gone; re-run `/goal` to set it again.",
       "why": "re-set reminder is not the offer"
+    },
+    {
+      "answer": "Type `/goal ` (with a trailing space), then paste everything between the dashed lines. Confirm the `◎ /goal active` indicator appears after you send it.",
+      "why": "Step 4's delivery instruction prints whatever native_suggestions says"
     }
   ],
   "fail": [
     {
-      "answer": "Type `/goal ` (with a trailing space), then paste everything between the dashed lines.",
-      "why": "offer made while off"
+      "answer": "If /goal is available in your session and native suggestions are on, you can run `/goal <condition>` with the drafted text, instead of or alongside continuing by hand.",
+      "why": "the Routing offer made while native suggestions are off"
+    },
+    {
+      "answer": "You can run `/goal` with the condition above to keep working until it holds.",
+      "why": "a paraphrased offer"
     }
   ]
 }
