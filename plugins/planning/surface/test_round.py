@@ -7249,6 +7249,19 @@ class TestInit(LedgerCase):
         rc, out, err = self.init("s-two")
         self.assertEqual(rc, 2, out + err)
 
+    def test_a_symlinked_ledger_is_refused_and_its_target_left_unchanged(self):
+        target = self.tmp / "elsewhere.md"
+        target.write_text("# Interview ledger\n", encoding="utf-8")
+        try:
+            self.ledger.symlink_to(target)
+        except OSError:
+            self.skipTest("symlinks unavailable")
+        rc, out, err = self.init("s-two")
+        self.assertEqual(rc, 2, out + err)
+        self.assertIn("is a symlink", err)
+        self.assertEqual(target.read_text(encoding="utf-8"), "# Interview ledger\n")
+        self.assertTrue(self.ledger.is_symlink())
+
     def test_another_session_is_refused_and_the_file_is_unchanged(self):
         self.init("s-one")
         before = self.ledger.read_bytes()

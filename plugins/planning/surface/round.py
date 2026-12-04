@@ -2939,6 +2939,8 @@ def cmd_init(d, a):
 
 
 def claim_existing(path, a, host, owner):
+    if path.is_symlink():
+        sys.exit(f"refused: {path} is a symlink; init claims only a regular file")
     text = read_input(path, "ledger", newline="")
     m = owner_of(text)
     if m and m.group(2) == a.session:
