@@ -15,7 +15,8 @@ node scripts/measure-read-safety.mjs --old-ref <commit> [--image <tag>] [--doc <
 ```
 
 `--old-ref` is required: the commit whose server the per-call overhead row runs as its old arm,
-such as the commit just before the change being measured. The script extracts that commit's
+such as the commit just before the change being measured. That commit must already have the
+`src/main.mjs` and `src/kernel/config/registration.mjs` layout, which the old arm imports. The script extracts that commit's
 `plugins/sql-server` source with `git archive` into a temporary directory and installs its
 dependencies there; `--old-root` names a directory already holding that extraction instead.
 
