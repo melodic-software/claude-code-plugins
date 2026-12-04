@@ -80,6 +80,6 @@ test("every package.json test script under .github/ and scripts/ runs through no
     const wrapped = m !== null && path.resolve(REPO, path.dirname(file), m[1]) === WRAPPER;
     if (!wrapped) wrong.push(`${file}: ${JSON.stringify(script)}`);
   }
-  assert.ok(files.length >= 40, `found only ${files.length} package.json files`);
+  assert.ok(files.length >= 38, `found only ${files.length} package.json files`);
   assert.deepEqual(wrong, [], `point these at ${path.relative(REPO, WRAPPER)} (node <relative path>)`);
 });

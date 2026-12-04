@@ -26,7 +26,8 @@ import {
   throughputFindings,
   laneVariableFindings,
 } from "./signals.mjs";
-import { VARIABLES_CHANGED, VARIABLES_UNREAD } from "../work-unblock/publish-lane-level.mjs";
+const VARIABLES_CHANGED = "lane-variables-changed:";
+const VARIABLES_UNREAD = "lane-variables-unread:";
 
 const now = new Date("2026-10-19T16:41:00Z");
 const windowStart = new Date("2026-10-19T15:36:00Z");
