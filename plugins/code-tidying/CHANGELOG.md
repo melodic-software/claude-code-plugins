@@ -3,6 +3,13 @@
 All notable changes to the `code-tidying` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.8.0] - 2026-12-04
+
+### Changed
+
+- `/code-tidying:tidy` no longer files a work item for each candidate the scope budget defers. It lists every deferred candidate in its report with the scope-budget template's fields, and files work items only when you explicitly ask, the same rule `/code-tidying:batch-simplify` already follows. Filing happens once the PR is open, so each item links to it (under `in-place`, before the report prints, linking the branch), and a request made after the report, or any request without `source-control`, posts one more PR comment listing the new issue numbers. Trivial cut candidates are listed too, never dropped unlisted. A run that stops before opening a PR, including one with no applicable tidying, still prints every deferred candidate (scope-budget overflow, behavioral, SOFT or HARD-path drift) and, when asked, files them and prints the issue numbers, with no PR comment.
+- `/code-tidying:tidy` commits each tidying and titles its PR through the repository's declared commit convention (`subject_pattern` and `pr_title_pattern` via `/source-control:commit` and `/source-control:pull-request create`, else `docs/conventions/source-control.yaml` and its `.local.yaml`, then the project's own rules), using the focus area's type as the suggested type. It falls back to Conventional Commits only when the repository declares no convention. Each commit names only the tidying's own paths.
+
 ## [2.7.10] - 2026-12-04
 
 ### Fixed
