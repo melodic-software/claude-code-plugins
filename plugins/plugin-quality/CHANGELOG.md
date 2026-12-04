@@ -5,6 +5,12 @@ All notable changes to the `plugin-quality` plugin.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.17] - 2026-12-04
+
+### Changed
+
+- The bundled `scripts/context-zone.sh` copy no longer rescales the percentage edges by a snapshot's `bands.auto_compact_window`: context-usage now measures `used_percentage` against the auto-compact window itself. A snapshot written by an earlier context-usage under a lowered auto-compact window now reads as of the full window, so update context-usage with this release.
+
 ## [1.0.16] - 2026-12-03
 
 ### Changed
