@@ -11,7 +11,7 @@ metadata:
 
 # Interview
 
-**Arguments.** `[lock|scope|restate|share|document|product|lightning] [topic]` (`lightning` can also precede another action). e.g., /planning:interview, /planning:interview lightning `<topic>`, /planning:interview lock, /planning:interview scope, /planning:interview restate, /planning:interview share `<topic>`, /planning:interview document `<topic>` (a document another person fills in), /planning:interview product `<idea>`, /planning:interview `<topic>`
+**Arguments.** `[lock|scope|restate|share|document|product|lightning] [topic]` (`lightning` may precede another action). e.g., /planning:interview, /planning:interview lightning `<topic>`, /planning:interview lock, /planning:interview scope, /planning:interview restate, /planning:interview share `<topic>`, /planning:interview document `<topic>` (a document another person fills in), /planning:interview product `<idea>`, /planning:interview `<topic>`
 
 ## Repository context. Gather first
 
@@ -36,7 +36,7 @@ Arguments: `$ARGUMENTS`. `time_units` user layer for [`problem-framing.md`](../.
 
 Shared-session tunnel for [`context/lane-shared.md`](context/lane-shared.md): `tunnel_hostname`: `${user_config.tunnel_hostname}`; `tunnel_token_file`: `${user_config.tunnel_token_file}`; `tunnel_api_token_file`: `${user_config.tunnel_api_token_file}` (an empty hostname means no named tunnel: a quick tunnel).
 
-**Settings.** User layers (a token shown unexpanded, or empty, is unset): `question_pacing` `${user_config.question_pacing}`, `questions_per_round` `${user_config.questions_per_round}`, `citation_links` `${user_config.citation_links}`, `question_detail` `${user_config.question_detail}`, `ask_when` `${user_config.ask_when}` (defaults `round`, `4`, `plain`, `standard`, `decision`, resolved after the survey per [`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](../../reference/config.md) "Convention-home keys"); `use_emoji_question_markers` `${user_config.use_emoji_question_markers}`, `use_ask_user_question` `${user_config.use_ask_user_question}`, `shared_session_open_browser` `${user_config.shared_session_open_browser}` (defaults `true`, `false`, `true`). Print one line per value off its default, with its layer (`Pacing: single (user)`). Pacing `auto` settles to `single` for a broad, open-ended topic with little settled upstream, else `round`, said in one line with how to switch; `single` asks one question per message. A round holds at most `questions_per_round` questions (the shared lane at most `8`). A session request ("one at a time", "show me the full detail") overrides a value. Put these values in place of their tokens in every spoke.
+**Settings.** User layers (a token shown unexpanded, or empty, is unset): `question_pacing` `${user_config.question_pacing}`, `questions_per_round` `${user_config.questions_per_round}`, `citation_links` `${user_config.citation_links}`, `question_detail` `${user_config.question_detail}`, `ask_when` `${user_config.ask_when}` (defaults `round`, `4`, `plain`, `standard`, `decision`, resolved after the survey per [`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](../../reference/config.md) "Convention-home keys"); `use_emoji_question_markers` `${user_config.use_emoji_question_markers}`, `use_ask_user_question` `${user_config.use_ask_user_question}`, `shared_session_open_browser` `${user_config.shared_session_open_browser}` (defaults `true`, `false`, `true`). Print one line per value off its default, with its layer (`Pacing: single (user)`). Pacing `auto` settles to `single` for a broad topic with little settled upstream, else `round`, said in one line with how to switch; `single` asks one question per message. A round holds at most `questions_per_round` questions (the shared lane at most `8`). A session request ("one at a time", "show me the full detail") overrides a value. Put these values in place of their tokens in every spoke.
 
 ## Purpose
 
@@ -52,7 +52,7 @@ Before the first round goes out, or the first register row is written, claim the
 bash "${CLAUDE_PLUGIN_ROOT}/surface/round.sh" init --ledger <memory_dir>/<topic-slug>/interview-checklist.md --session "${CLAUDE_SESSION_ID}"
 ```
 
-Exit 1: another session owns it, stdout `owner=<host>|<session>|<started> same-host=<yes|no> age-min=<n>`; exit 2: name the error in one line. Owner live in ListAgents, or `age-min` under 120 on either host: defer, in one line naming the host and session and saying "take it over" runs `--takeover`. Otherwise `--takeover`. The claim is advisory: no other writer checks it. Add other sections at their first entry, shaped as [`templates/checklist.md`](templates/checklist.md) lists; tick each step as it completes; a re-interview appends `## Resolved (<round>, <date>)`. A run that asks nothing writes no ledger; the acceptance-criteria coverage prompt alone is not asking.
+Exit 1: another session owns it, stdout `owner=<host>|<session>|<started> same-host=<yes|no> age-min=<n>`; exit 2: name the error in one line. Owner live in ListAgents, or `age-min` under 120 on either host: defer in one line naming host and session, saying "take it over" runs `--takeover`. Otherwise `--takeover`. The claim is advisory: no other writer checks it. Add other sections at their first entry, shaped as [`templates/checklist.md`](templates/checklist.md) lists; tick each step as it completes; a re-interview appends `## Resolved (<round>, <date>)`. A run that asks nothing writes no ledger; the acceptance-criteria coverage prompt alone is not asking.
 
 ## Gates
 
@@ -83,11 +83,11 @@ Parse `$ARGUMENTS` to determine the action. Empty argument routes to `auto` (the
 
 Unknown actions route to `auto`, noted in one line.
 
-**The default interview is relentless.** It drives every consequential decision to a decision, each question led by your recommendation, until you and the user share one understanding of the task; only the user ends it, by "wrap up" ("nothing to add" is not), which opens no round, only the full Step 3 confirmation.
+**The default interview is relentless.** It drives every consequential decision to a decision, each question led by your recommendation, until you and the user share one understanding of the task; only the user ends it, by "wrap up" ("nothing to add" is not), which opens no round but a contradiction's, then Step 3's full confirmation.
 
 **Question lanes.** The surface registry picks the lane; this skill names none. After the settings resolve, run `node "${CLAUDE_PLUGIN_ROOT}/surfaces/registry.mjs" resolve --surface '${user_config.surface}' --pacing '<resolved pacing>' --ledger '<memory_dir>/<topic-slug>/interview-checklist.md' --data-dir "${CLAUDE_PLUGIN_DATA}"`, adding `--argument '<word>'` when the user asks for or names a surface (`share` passes `share`) and `--unattended` when the caller declared the run unattended. It prints one JSON line (`surface`, `decidedBy`, `available`, `alternatives`, `read`, `handle`, `line`, `planners`, `offers`, `notices`).
 
-**Print `line` exactly as given.** When `line` is not null, its text, each line on its own line, opens the message asking round 1, once; never wait for a surface choice; print each notice in one line. On a yes to an offer, run its `offers[].install` command, then tell the user to run `/reload-plugins`; nothing it names is required. Read every `read` path under `${CLAUDE_PLUGIN_ROOT}` now, nothing of another lane, and follow `handle.rules`; another surface asked for later reruns the resolver. No node or Bash: say so in one line and read the inline lane's files ("Spoke paths").
+**Print `line` exactly as given.** When `line` is not null, its text, each line on its own line, opens the message asking round 1, once; never wait for a surface choice; print each notice in one line. On a yes to an offer, run its `offers[].install` command, then tell the user to run `/reload-plugins`; nothing it names is required. Read every `read` path under `${CLAUDE_PLUGIN_ROOT}` in round 1's batch, none of other lanes, and follow `handle.rules`; another surface asked for later reruns the resolver. No node or Bash: say so in one line and read the inline lane's files ("Spoke paths").
 
 ## Stance: supportive, depth-first, opinionated
 
@@ -130,7 +130,7 @@ For `lock`: skip Step 1.5 AND Step 2, synthesize directly. If a gap surfaces mid
 
 ### Step 2. Drive the rounds of ready questions
 
-Before the first question, resolve the lane ("Question lanes") once, then read its files, [`context/question-shape.md`](context/question-shape.md) and [`context/routing.md`](context/routing.md) together, as parallel Read calls in one message. Pick the ready questions up to the cap, write and ask the round, capture the answers, recompute what is ready; persist each answer as it locks, to the ledger and, in an engineering session other than `scope`, to its PLAN.md Brief section. Read each file at its point, not before:
+Before the first question, resolve the lane ("Question lanes") once, then read its files, [`context/question-shape.md`](context/question-shape.md) and [`context/routing.md`](context/routing.md) together, as parallel Reads in one message. Pick the ready questions up to the cap, write and ask the round, capture the answers, recompute what is ready; persist each answer as it locks, to the ledger and, in an engineering session other than `scope`, to its PLAN.md Brief section. Read each file at its point, not before:
 
 1. Read [`context/domain.md`](context/domain.md) now, before the first question that relies on a domain term.
 2. Read [`context/lookups.md`](context/lookups.md) now, when the first lookup starts.

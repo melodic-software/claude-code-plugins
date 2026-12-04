@@ -140,12 +140,13 @@ recorded again.
   never replaces the row. With no candidate, ask the question withheld. When the user does not
   own the value, the row is `deferred` to the Brief's `### Deferred questions` with its arbiter
   tag. The confirmed literal is written into the resolution of the row that relied on it.
-- **`ask_when: stop-list`:** an item off the stop list (SKILL.md's first Gate) is decided,
+- **Contradiction between answered rows:** `open` under every `ask_when`, even after "wrap
+  up", asked as one question in the question-shape title form that names both rows; unattended
+  it is `blocked`. A "wrap up" in reply to it defers it like the next bullet.
+- **`ask_when: stop-list`:** any other item off the stop list (SKILL.md's first Gate) is decided,
   never written `open`: its row takes that Gate's decided shape and reaches the user as its own
   line in the confirmation's Decided part.
-- **Contradiction between answered rows:** always `open`, even after "wrap up", asked as one
-  `Q<N>: **...**` question that names both rows.
-- **After "wrap up":** any other item that would be `open`, like each row still `open` or `discussing`, is written `deferred` with **arbiter:
+- **After "wrap up":** any other item that would be `open` (a contradiction already asked once is one), like each row still `open` or `discussing`, is written `deferred` with **arbiter:
   USER-RESERVED**; no round asks it. In an engineering session other than `scope` its question
   goes in the Brief's `### Deferred questions`; under `scope` it is returned as a `Deferred:` line.
 - **Unattended:** an item that is the user's decision is `blocked` with **arbiter:

@@ -313,11 +313,15 @@ pin "question-shape.md: \"at planning\" defers open mechanism rows" "$QSHAPE" \
 pin "question-shape.md: \"now\" is recorded in the Brief's Constraints" "$QSHAPE" \
   "the Brief's Constraints records that this topic overrides \"does not plan implementation\""
 pin "confirm.md: a contradiction between answered rows is always asked, even after wrap up" "$CONFIRM" \
-  "A contradiction between two answered"
-pin "assumption-sweep.md: a contradiction stays open after wrap up, asked naming both rows" "$SWEEP" \
-  "Contradiction between answered rows:** always \`open\`, even after \"wrap up\""
-pin "SKILL.md: \"nothing to add\" is not \"wrap up\"" "$SKILL" \
-  "(\"nothing to add\" is not)"
+  "is asked under every \`ask_when\`, even after \"wrap up\", before any Brief: one question in the"
+pin "confirm.md: \"nothing to add\" or \"carry on\" is not \"wrap up\"" "$CONFIRM" \
+  "\"Nothing to add\" or \"carry on\" is not \"wrap up\""
+pin "confirm.md: the contradiction is asked once; a wrap-up reply defers it" "$CONFIRM" \
+  "It is asked once: a \"wrap up\" in reply defers it like any open row."
+pin "assumption-sweep.md: a contradiction is open under every ask_when, naming both rows" "$SWEEP" \
+  "Contradiction between answered rows:** \`open\` under every \`ask_when\`, even after \"wrap"
+pin "SKILL.md: \"nothing to add\" is not \"wrap up\", and wrap-up still asks a contradiction" "$SKILL" \
+  "(\"nothing to add\" is not), which opens no round but a contradiction's"
 pin "confirm.md sweeps for assumptions before Step 3" "$CONFIRM" \
   "**Sweep for assumptions before Step 3.**"
 pin "confirm.md: a sweep that adds an open row returns the run to Step 2" "$CONFIRM" \
