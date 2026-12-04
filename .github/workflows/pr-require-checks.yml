@@ -4688,8 +4688,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
         run: |
           . "$RUNNER_TEMP/gh-read.sh"
           if [ "$EVENT_NAME" = merge_group ]; then
@@ -4698,15 +4700,22 @@ jobs:
               echo "::error::cannot read a pull request number from the merge-group ref '$GITHUB_REF' to verify Factory PR Pipeline."
               exit 1
             fi
-            pr_meta=$(gh_read "repos/$GITHUB_REPOSITORY/pulls/$pr" --jq '{sha: (.head.sha // ""), repo: (.head.repo.full_name // "")}') || {
+            pr_meta=$(gh_read "repos/$GITHUB_REPOSITORY/pulls/$pr" --jq '{sha: (.head.sha // ""), repo: (.head.repo.full_name // ""), author: (.user.login // "")}') || {
               echo "::error::could not read #$pr head metadata to verify Factory PR Pipeline; re-run this run."
               exit 1
             }
             head_sha=$(jq -r '.sha // ""' <<<"$pr_meta")
             head_repo=$(jq -r '.repo // ""' <<<"$pr_meta")
+            pr_author=$(jq -r '.author // ""' <<<"$pr_meta")
           else
+            pr="$PR_NUMBER"
             head_sha="$PR_HEAD_SHA"
             head_repo="$PR_HEAD_REPO"
+            pr_author="$PR_AUTHOR"
+          fi
+          if [[ ! $pr =~ ^[0-9]+$ ]]; then
+            echo "::error::pull request number '$pr' is not numeric; refusing fail-closed."
+            exit 1
           fi
           if [ "$head_repo" != "$GITHUB_REPOSITORY" ]; then
             echo "::error::head repository '$head_repo' does not match '$GITHUB_REPOSITORY' (fork PR); refusing merge without trusted Factory PR Pipeline verdict."
@@ -4715,6 +4724,22 @@ jobs:
           if [[ ! $head_sha =~ ^[0-9a-f]{40}$ ]]; then
             echo "::error::head SHA '$head_sha' is not a 40-hex commit SHA; refusing fail-closed."
             exit 1
+          fi
+          if [ "$pr_author" = "dependabot[bot]" ]; then
+            if [ -s "$RUNNER_TEMP/pr-files.json" ]; then
+              pr_files_json=$(cat "$RUNNER_TEMP/pr-files.json")
+            else
+              pr_files_json=$(gh_read "repos/$GITHUB_REPOSITORY/pulls/$pr/files?per_page=100" --paginate) || {
+                echo "::error::could not read files of Dependabot PR #$pr; refusing fail-closed."
+                exit 1
+              }
+            fi
+            if jq -e 'any(.[]; (.filename // "", .previous_filename // "") | test("^(\\.github/|(.*/)?CODEOWNERS$|(.*/)?\\.gitmodules$|\\.factory\\.json$)"))' <<<"$pr_files_json" >/dev/null; then
+              echo "::error::#$pr by dependabot[bot] modifies protected workflow or trust-root paths without Factory PR Pipeline secrets; refusing merge."
+              exit 1
+            fi
+            echo "#$pr by dependabot[bot] changes no workflow or trust-root paths; exempt from Factory PR Pipeline secret lane."
+            exit 0
           fi
           runs_query="repos/$GITHUB_REPOSITORY/actions/workflows/factory-pr-pipeline.yml/runs?head_sha=$head_sha&per_page=20"
           max_attempts=1
@@ -4728,7 +4753,15 @@ jobs:
               echo "::error::could not read Factory PR Pipeline workflow runs for $head_sha; re-run this run."
               exit 1
             }
-            latest=$(jq -c --arg sha "$head_sha" --arg repo "$GITHUB_REPOSITORY" '[.workflow_runs // [] | .[] | select(.path == ".github/workflows/factory-pr-pipeline.yml" and .head_sha == $sha and .head_repository.full_name == $repo and (.event == "pull_request" or .event == "pull_request_target"))] | sort_by(.id) | last // empty' <<<"$runs")
+            latest=$(jq -c --arg sha "$head_sha" --arg repo "$GITHUB_REPOSITORY" --argjson pr "$pr" '
+              [.workflow_runs // [] | .[] | select(
+                .path == ".github/workflows/factory-pr-pipeline.yml"
+                and .head_sha == $sha
+                and .head_repository.full_name == $repo
+                and (.event == "pull_request" or .event == "pull_request_target")
+                and any(.pull_requests // [] | .[]; .number == $pr)
+                and any(.referenced_workflows // [] | .[]; .path == "melodic-software/ci-workflows/.github/workflows/factory-pr-pipeline.yml@main" and .ref == "refs/heads/main")
+              )] | sort_by(.id) | last // empty' <<<"$runs")
             if [ -n "$latest" ]; then
               status=$(jq -r '.status // ""' <<<"$latest")
               conclusion=$(jq -r '.conclusion // ""' <<<"$latest")
