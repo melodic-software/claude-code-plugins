@@ -668,7 +668,7 @@ jobs:
 
       - name: Download standards
         id: standards
-        if: steps.tip.outputs.sha != ''
+        if: steps.tip.outputs.sha != '' && (github.event.workflow_run.path == '.github/workflows/pr-review-approved.yml' || github.event.workflow_run.run_attempt != 1)
         continue-on-error: true
         uses: melodic-software/ci-workflows/.github/actions/download-standards@main
 

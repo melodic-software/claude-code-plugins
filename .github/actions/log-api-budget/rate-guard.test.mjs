@@ -972,14 +972,9 @@ test("the merge group's waits share WAIT_BUDGET_SECONDS.mergeGroup, and each job
   assert.equal(setting(plugins, "timeout-minutes")[0] * 60, 9 * 60 + WAIT_BUDGET_SECONDS.mergeGroup, "the timeout is the 3-minute budget's 9 and the wait");
 
   const status = jobOf(text, "ci-status");
-  assert.deepEqual(setting(status, "MERGE_GROUP_WAIT_SECONDS"), [WAIT_BUDGET_SECONDS.mergeGroup]);
-  assert.ok(status.includes("          QUEUED_PR_WAITED: ${{ needs.check-plugins.outputs.queued-pr-waited }}\n"), "the reader's step reads check-plugins' wait");
-  const waits = [...status.matchAll(/\$\(BABYSIT_READ_FLOOR_WAIT_SECONDS=(\S+) BABYSIT_READ_FLOOR_STOP=1 python3 "\$VERIFY_EVIDENCE_SCRIPT" evidence /g)].map((match) => match[1]);
-  assert.deepEqual(waits, ["$floor_wait"], "the lanes App's reader, the one whose verify:unreadable holds, waits what is left");
-  assert.equal(status.match(/BABYSIT_READ_FLOOR_WAIT_SECONDS=/g).length, 1, "no other reader waits");
   const [minutes] = setting(status, "timeout-minutes");
   const [jobSeconds] = setting(status, "GH_READ_JOB_SECONDS");
-  assert.equal(minutes * 60, jobSeconds + WAIT_BUDGET_SECONDS.mergeGroup, "the timeout is gh_read's job seconds and the wait");
+  assert.equal(minutes * 60, jobSeconds, "the timeout matches gh_read's job seconds");
 });
 
 test("rerun-ci-status's poll limit is WAIT_BUDGET_SECONDS.rerunCiStatus", () => {

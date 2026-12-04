@@ -1,0 +1,39 @@
+name: Factory Intake
+
+on:
+  workflow_dispatch:
+    inputs:
+      issue-number:
+        description: Positive integer issue number to triage.
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: factory-intake-${{ inputs.issue-number || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  intake:
+    name: Intake
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      vars.CLAUDE_LANES_DISABLED == 'false' &&
+      vars.CLAUDE_LANES_REPO_DISABLED == 'false'
+    cache-mode: none
+    permissions:
+      contents: read
+      issues: write
+    uses: melodic-software/ci-workflows/.github/workflows/factory-intake.yml@main
+    with:
+      runner: ubuntu-24.04
+      role: issue-lane
+      issue-number: ${{ inputs.issue-number }}
+      allowed-labels: 'needs-human,needs-owner-decision,needs-spec,needs-reporter-info,area: security,duplicate'
+      lane-transcript-public-key: ${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}
+    secrets:
+      CLAUDE_API_KEY: ${{ secrets.ISSUE_LANE_CLAUDE_API_KEY }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN }}
+      FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}

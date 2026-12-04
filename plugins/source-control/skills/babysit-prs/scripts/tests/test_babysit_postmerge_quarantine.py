@@ -826,7 +826,7 @@ class LaneRerunOutsideAWindow(AffectedBase):
         return verdict.report(), len(listings)
 
     def test_the_verdicts_listing_answers_the_lookback_with_one_read_less(self) -> None:
-        later = datetime(2026, 10, 12, 12, 0, tzinfo=UTC)
+        later = datetime(2026, 10, 12, 12, 30, tzinfo=UTC)
         for why, head in [
             ("in the merge's window", LATER_SHA),
             ("outside it", HEAD_SHA),
@@ -914,21 +914,21 @@ class LaneRerunOutsideAWindow(AffectedBase):
         )
 
     def test_a_red_just_inside_the_lookback_is_marked(self) -> None:
-        self.lane_red(bash_log((TOUCHED, False)), created_at=self.created(104))
+        self.lane_red(bash_log((TOUCHED, False)), created_at=self.created(134))
         self.assertEqual(self.lane_reruns(self.lane_check()), [(11, True)])
 
     def test_a_red_just_outside_the_lookback_gets_no_rerun(self) -> None:
-        self.lane_red(bash_log((TOUCHED, False)), created_at=self.created(106))
+        self.lane_red(bash_log((TOUCHED, False)), created_at=self.created(136))
         self.assertEqual(self.lane_reruns(self.lane_check()), [])
 
     def test_the_lookback_follows_a_raised_confirm_wait(self) -> None:
         self.read_config.return_value.confirm_wait_minutes = 60
-        self.lane_red(bash_log((TOUCHED, False)), created_at=self.created(106))
+        self.lane_red(bash_log((TOUCHED, False)), created_at=self.created(136))
         self.assertEqual(self.lane_reruns(self.lane_check()), [(11, True)])
 
     def test_the_lookback_follows_a_lowered_confirm_wait(self) -> None:
         self.read_config.return_value.confirm_wait_minutes = 10
-        self.lane_red(bash_log((TOUCHED, False)), created_at=self.created(61))
+        self.lane_red(bash_log((TOUCHED, False)), created_at=self.created(91))
         self.assertEqual(self.lane_reruns(self.lane_check()), [])
 
     def test_a_red_the_lane_did_not_dispatch_gets_no_rerun(self) -> None:
@@ -1215,7 +1215,7 @@ class ConfirmWaitConfig(unittest.TestCase):
                 self.assertEqual(config.confirm_wait_minutes, 55)
                 self.assertTrue(any("confirm-wait-minutes" in n for n in config.notes))
 
-    def test_the_tracked_config_gives_a_105_minute_lane_rerun_lookback(
+    def test_the_tracked_config_gives_a_135_minute_lane_rerun_lookback(
         self,
     ) -> None:
         root = pathlib.Path(__file__).resolve().parents[6]
@@ -1224,7 +1224,7 @@ class ConfirmWaitConfig(unittest.TestCase):
         with mock.patch.object(
             pm.policy, "read_config_at", return_value=self.config(text)
         ):
-            self.assertEqual(ctx.lane_rerun_lookback(), timedelta(minutes=105))
+            self.assertEqual(ctx.lane_rerun_lookback(), timedelta(minutes=135))
 
 
 if __name__ == "__main__":

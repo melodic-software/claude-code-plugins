@@ -28,8 +28,10 @@ operator-owned questions (the attended queue's).
 Every shared cross-lane concern (topology, the autonomy merge ladder, the escalation contract,
 capability tiers, stop shapes, telemetry and durable loop state, the no-progress detector's counter
 semantics, the headless-config floor, the subagent discipline preamble) is owned by the loop-lane convention,
-[`docs/contracts/loop-lane/README.md`](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/loop-lane/README.md),
-and held here **by citation**; "per the convention" means that file.
+[`docs/contracts/loop-lane/README.md`](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/loop-lane/README.md)
+(the hub and every linked `<5 KB` spoke, such as `topology-autonomy-ladder-policy.md`,
+`capability-tiers.md`, `capability-aliases-windows.md`, `invariants-cycle-budget.md`),
+and held here **by citation**; "per the convention" means that README hub and every spoke it links.
 Three of its rules bite hardest here and are never re-derived locally: the C5 untrusted-provenance
 hold bounds every rung including the explicit-`autopilot` exception, capability tiers resolve by model alias and never
 a hard-coded model ID, and a cycle-budget hit restarts the session rather than ending the loop
@@ -223,8 +225,8 @@ Stripping it happens only behind the explicit `--strip-do-not-merge` invocation 
 ## Escalation
 
 Escalation is the convention's contract
-([`docs/contracts/loop-lane/README.md`](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/loop-lane/README.md)
-§2), held by
+([`docs/contracts/loop-lane/README.md`](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/loop-lane/README.md),
+`escalation.md` and `escalation-record-write-contract.md`), held by
 citation: a tracker item carrying the human-gated role label, resolved from the `config.role_labels`
 map of the consumer's tracker binding (the `tracker` mapping of `docs/conventions/work-items.yaml`),
 never compared as a literal (when no binding is

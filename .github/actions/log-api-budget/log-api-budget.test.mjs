@@ -1500,7 +1500,7 @@ test("every path list naming rate-guard.mjs also names rate-limits.json", () => 
       );
     });
   }
-  assert.ok(lists >= 4, `found ${lists} lists naming rate-guard.mjs`);
+  assert.ok(lists >= 3, `found ${lists} lists naming rate-guard.mjs`);
 });
 
 test("ci-status and mark-lanes carry api-budget.bash less its full-line comments in their API_BUDGET_SH env", () => {

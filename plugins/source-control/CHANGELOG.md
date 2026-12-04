@@ -3,6 +3,12 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [19.1.3] - 2026-12-04
+
+### Fixed
+
+- `babysit-prs`: widen `FULL_RUN_ALLOWANCE` from 50 to 80 minutes (135-minute default lane rerun lookback) so hourly `pr-merge.yml` sweeps do not miss failing full runs on main.
+
 ## [19.1.2] - 2026-12-03
 
 ### Fixed

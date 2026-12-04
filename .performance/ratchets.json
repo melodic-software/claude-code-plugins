@@ -170,8 +170,8 @@
       "name": "github-workflows-loc",
       "command": "python3 scripts/github-workflow-loc.py",
       "field": "workflows",
-      "goal": "Total lines across tracked .github/workflows/*.yml and *.yaml files stay at or below this ceiling as Wave 2.3 migrates monolithic workflows to thin factory-*.yml callers (#20855).",
-      "ceiling": 44377
+      "goal": "Total lines across tracked .github/workflows/*.yml and *.yaml files stay at or below this ceiling (#20855).",
+      "ceiling": 42705
     },
     {
       "name": "github-actions-loc",
