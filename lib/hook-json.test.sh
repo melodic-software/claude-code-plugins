@@ -78,6 +78,7 @@ else
 fi
 
 tr_shim="$(mktemp -d)"
+trap 'rm -rf "$tr_shim"' EXIT
 if real_tr=$(type -P tr 2>/dev/null); then
   printf '#!/usr/bin/env bash\nprintf "tr\\n" >>%q\nexec %q "$@"\n' "$tr_shim/log" "$real_tr" >"$tr_shim/tr"
   chmod +x "$tr_shim/tr"
@@ -140,7 +141,7 @@ compact_refuses "escaped slash" '{"a":"x\/y"}'
 compact_refuses "raw control byte" "$(printf '{"a":"x\001y"}')"
 compact_refuses "array root" '[1,2]'
 compact_refuses "trailing comma" '{"a":1,}'
-compact_refuses "bad literal" '{"a":tru}' # spellchecker:disable-line
+compact_refuses "bad literal" '{"a":tru}'     # spellchecker:disable-line
 compact_refuses "split literal" '{"a":tr ue}' # spellchecker:disable-line
 compact_refuses "unterminated string" '{"a":"x}'
 compact_refuses "invalid escape" '{"a":"x\qy"}'
@@ -336,14 +337,20 @@ fi
 ff_pair_check() {
   local desc="$1" payload="$2" filter="$3" want="$4" rc=0 src=0 slow
   hook::_fast_fields "$payload" "$filter" || rc=$?
-  if ((rc != 0)); then fail "$desc: fast rc=$rc"; return; fi
+  if ((rc != 0)); then
+    fail "$desc: fast rc=$rc"
+    return
+  fi
   slow=$(
     # shellcheck disable=SC2329  # subshell-local stub invoked by hook::jq_fields_uncached
     hook::_fast_fields() { return 2; }
     hook::jq_fields_uncached "$payload" "$filter" || exit $?
     printf '%s' "${HOOK_JQ_FIELDS[0]}"
   ) || src=$?
-  if ((src != 0)); then fail "$desc: jq rc=$src"; return; fi
+  if ((src != 0)); then
+    fail "$desc: jq rc=$src"
+    return
+  fi
   if [[ "${HOOK_JQ_FIELDS[0]}" == "$want" && "$slow" == "$want" ]]; then ok "$desc"; else fail "$desc: fast=[${HOOK_JQ_FIELDS[0]}] jq=[$slow]"; fi
 }
 ff_long="" ff_gone=""
@@ -351,7 +358,10 @@ for ((ff_i = 0; ff_i < 70; ff_i++)); do ff_long+=k ff_gone+=z; done
 ff_pair_check "fast fields: >60-char key present" "{\"$ff_long\":\"present\",\"tool_name\":\"Bash\"}" ".$ff_long" "present"
 ff_pair_check "fast fields: >60-char key absent" "{\"$ff_long\":\"present\",\"tool_name\":\"Bash\"}" ".$ff_gone" ""
 ff_esc="" ff_name=hook_event_name
-for ((ff_i = 0; ff_i < ${#ff_name}; ff_i++)); do printf -v ff_ch '\\u%04x' "'${ff_name:ff_i:1}"; ff_esc+=$ff_ch; done
+for ((ff_i = 0; ff_i < ${#ff_name}; ff_i++)); do
+  printf -v ff_ch '\\u%04x' "'${ff_name:ff_i:1}"
+  ff_esc+=$ff_ch
+done
 ff_pair_check "fast fields: key spelled with \\u escapes" "{\"$ff_esc\":\"PreToolUse\",\"tool_name\":\"Bash\"}" ".$ff_name" "PreToolUse"
 ff_ra='.tool_input.replace_all // false | tostring'
 ff_pair_check "fast fields: // false | tostring on false" '{"tool_input":{"replace_all":false}}' "$ff_ra" "false"
@@ -360,9 +370,11 @@ ff_pair_check "fast fields: // false | tostring on absent key" '{"tool_input":{"
 ff_pair_check "fast fields: // false | tostring on null parent" '{"tool_input":null}' "$ff_ra" "false"
 ff_pair_check "fast fields: // false | tostring on empty string" '{"tool_input":{"replace_all":""}}' "$ff_ra" ""
 ff_pair_check "fast fields: // false | tostring at root" '{"replace_all":true}' '.replace_all // false | tostring' "true"
-ff_rc=0; hook::_fast_fields '{"tool_input":{"replace_all":1}}' "$ff_ra" || ff_rc=$?
+ff_rc=0
+hook::_fast_fields '{"tool_input":{"replace_all":1}}' "$ff_ra" || ff_rc=$?
 if ((ff_rc == 2)); then ok "fast fields: // false | tostring on number falls back"; else fail "fast fields number rc=$ff_rc"; fi
-ff_rc=0; hook::_fast_fields '{"tool_input":{"replace_all":true}}' '.tool_input.replace_all' || ff_rc=$?
+ff_rc=0
+hook::_fast_fields '{"tool_input":{"replace_all":true}}' '.tool_input.replace_all' || ff_rc=$?
 if ((ff_rc == 2)); then ok "fast fields: bare boolean read falls back"; else fail "fast fields bare bool rc=$ff_rc"; fi
 
 ff_floor_payload='{"session_id":"s","cwd":"/x","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"true","file_path":"/a b","content":"c\nd"}}'
@@ -371,7 +383,10 @@ mapfile -d '' ff_floor < <(
   # shellcheck disable=SC2329  # subshell-local stubs invoked by hook::jq_fields
   hook::_fast_fields_supported() { return 1; }
   # shellcheck disable=SC2329
-  hook::_fast_fields() { printf 'FAST-PATH-RAN-BELOW-FLOOR\0'; builtin exit 99; }
+  hook::_fast_fields() {
+    printf 'FAST-PATH-RAN-BELOW-FLOOR\0'
+    builtin exit 99
+  }
   hook::jq_fields "$ff_floor_payload" "${FF_FILTERS[@]}" || exit $?
   printf '%s\0' "$HOOK_JQ_FIELDS_NUL" "${HOOK_JQ_FIELDS[@]}"
 )

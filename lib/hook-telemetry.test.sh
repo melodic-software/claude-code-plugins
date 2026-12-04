@@ -133,7 +133,7 @@ if [[ -s "$SINK_FILE" ]]; then
     fi
   done
   if [[ "$(jq -r '.schema_version' "$SINK_FILE")" == "1.1" && "$(jq -r '.hook' "$SINK_FILE")" == "sample-hook" &&
-    "$(jq -r '.hook_event' "$SINK_FILE")" == "PostToolUse" && "$(jq -r '.status' "$SINK_FILE")" == "ok" ]]; then
+  "$(jq -r '.hook_event' "$SINK_FILE")" == "PostToolUse" && "$(jq -r '.status' "$SINK_FILE")" == "ok" ]]; then
     ok "envelope: schema_version=1.1, hook, hook_event, status match"
   else
     fail "envelope fields: $(cat "$SINK_FILE")"

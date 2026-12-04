@@ -110,7 +110,10 @@ if real_jq=$(type -P jq 2>/dev/null); then
   chmod +x "$cf_shim/jq"
   hook::ctx_reset
   hook::ctx_append "census line"
-  cf_flush=$(PATH="$cf_shim:$PATH" hook::ctx_flush PostToolUse; printf X)
+  cf_flush=$(
+    PATH="$cf_shim:$PATH" hook::ctx_flush PostToolUse
+    printf X
+  )
   if [[ ! -f "$cf_shim/log" && "$cf_flush" == '{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"census line"}}'$'\nX' ]]; then
     ok "ctx_flush: builds document in-shell without spawning jq"
   else

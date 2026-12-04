@@ -40,7 +40,7 @@ fi
 
 root_found="" non_root=""
 hook::repo_root_to root_found "$R/sub"
-expected_root="$(cd -P "$R" && (pwd -W 2>/dev/null || pwd))"
+expected_root="$(cd -P "$R" && (pwd -W 2>/dev/null || pwd) )"
 if [[ "$root_found" == "$expected_root" && "$HOOK_REPO_ROOT_UNRESOLVED" -eq 0 ]]; then
   ok "repo_root_to resolves repository root"
 else

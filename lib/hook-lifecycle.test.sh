@@ -101,10 +101,10 @@ bg_env=(CLAUDE_PROJECT_DIR="$BG_REPO")
 bg_out=$(bg_run "$(bg_payload "$BG_REPO/sub/a.sh")" sample PostToolUse '*.sh')
 bg_rc=$?
 if ((bg_rc == 0)) && [[ "$(bg_field "$bg_out" REACHED)" == "1" &&
-  "$(bg_field "$bg_out" FILE)" == "$BG_REPO/sub/a.sh" &&
-  "$(bg_field "$bg_out" BASE)" == "a.sh" &&
-  "$(bg_field "$bg_out" DIR)" == "$BG_REPO/sub" &&
-  "$(bg_field "$bg_out" START)" == "1" ]]; then
+"$(bg_field "$bg_out" FILE)" == "$BG_REPO/sub/a.sh" &&
+"$(bg_field "$bg_out" BASE)" == "a.sh" &&
+"$(bg_field "$bg_out" DIR)" == "$BG_REPO/sub" &&
+"$(bg_field "$bg_out" START)" == "1" ]]; then
   ok "begin: matching edit yields FILE, FILE_BASE, FILE_DIR and start stamp"
 else
   fail "begin happy path (rc=$bg_rc): $bg_out"
@@ -214,7 +214,8 @@ done
 BG_DATA="$BG_WORK/bg-data"
 mkdir -p "$BG_DATA"
 bg_run_nojq() {
-  local bg_payload_txt="$1"; shift
+  local bg_payload_txt="$1"
+  shift
   printf '%s' "$bg_payload_txt" |
     BG_LIB="$LIB_DIR/hook-lifecycle.sh" PATH="$BG_NOJQ" HOOK_TELEMETRY_SINK="" \
       CLAUDE_PROJECT_DIR="$BG_REPO" CLAUDE_PLUGIN_DATA="$BG_DATA" \

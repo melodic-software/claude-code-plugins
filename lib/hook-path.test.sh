@@ -415,9 +415,19 @@ mkdir -p "$WU_WORK/repo/a/b/c"
 : >"$WU_WORK/repo/a/MARK"
 : >"$WU_WORK/MARK"
 wu_calls=""
-wu_mark_here() { wu_calls+="$1"$'\n'; [[ -f "$1/MARK" ]]; }
-wu_never() { wu_calls+="$1"$'\n'; return 1; }
-wu_stop_at_b() { wu_calls+="$1"$'\n'; [[ "${1##*/}" == "b" ]] && return 2; [[ -f "$1/MARK" ]]; }
+wu_mark_here() {
+  wu_calls+="$1"$'\n'
+  [[ -f "$1/MARK" ]]
+}
+wu_never() {
+  wu_calls+="$1"$'\n'
+  return 1
+}
+wu_stop_at_b() {
+  wu_calls+="$1"$'\n'
+  [[ "${1##*/}" == "b" ]] && return 2
+  [[ -f "$1/MARK" ]]
+}
 wu_case() {
   local label="$1" start="$2" ceiling="$3" pred="$4" mode="$5" want="$6" want_rc="$7"
   wu_calls=""

@@ -113,7 +113,7 @@ not_run "markdown-format committed node_modules check"
 
 g -C "$R" worktree add -q -b wt2 "$T/wt2"
 mkdir -p "$T/bin"
-wt2_native=$(cd -P "$T/wt2" && (pwd -W 2>/dev/null || pwd))
+wt2_native=$(cd -P "$T/wt2" && (pwd -W 2>/dev/null || pwd) )
 record="[{\"id\":\"p@m\",\"projectPath\":\"$wt2_native\",\"scope\":\"project\"}]"
 # shellcheck disable=SC2016 # $2 is the stub's own argument
 printf '#!/bin/sh\n[ "$2" = list ] && echo %s\nexit 0\n' "'$record'" >"$T/bin/claude"
