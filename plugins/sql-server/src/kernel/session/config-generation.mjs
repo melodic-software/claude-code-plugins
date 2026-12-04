@@ -24,6 +24,18 @@ const authOf = (binding, role) => (role === 'write' ? binding.write?.auth : bind
 const pointers = (changes) => changes.map(({ pointer }) => pointer);
 const encoder = new TextEncoder();
 
+/** Each secret reference's command with its allowedEnv, by JSON pointer: the programs the server spawns at its next start. */
+function secretCommands(config) {
+  const found = new Map();
+  const walk = (value, pointer) => {
+    if (typeof value !== 'object' || value === null) return;
+    if (Object.hasOwn(value, 'command')) found.set(pointer, JSON.stringify([value.command, value.allowedEnv ?? []]));
+    for (const [key, child] of Object.entries(value)) walk(child, `${pointer}/${key}`);
+  };
+  walk(config, '');
+  return found;
+}
+
 /**
  * @typedef {object} Generation
  * @property {number} number Counts each config applied, from 1 at start.
@@ -280,6 +292,11 @@ export function createConfigGenerations({ source, parse, launch, serve, retire, 
       }
       const candidate = inForce === undefined ? anyFenceRefusal(resolveFences(config, resolveRoot), inside) : undefined;
       if (candidate !== undefined) throw candidate;
+      const inForceCommands = new Set(secretCommands(inForce?.config).values());
+      const changed = [...secretCommands(config)].filter(([, command]) => !inForceCommands.has(command)).map(([pointer]) => pointer);
+      if (changed.length > 0) {
+        throw new ToolInputError(`configText gives ${changed.join(', ')} a secret command or allowedEnv the config in force does not run, so nothing was written`, { code: 'config-command-changed' });
+      }
       let current;
       try {
         current = fileFingerprint(source.read());

@@ -4,6 +4,8 @@ export const REFUSALS = Object.freeze({
     "fix the config file the message names; the fix's narrowing keys apply on the next call and its widening keys wait for the next server start, and a first valid config after an invalid start waits whole",
   'config-fingerprint-mismatch':
     "the config file changed since its fingerprint was read; take the current fingerprint from a result's configHeld or configInvalid note when it carries one, else from describe_environments, rebuild the change on the current file, and apply it again",
+  'config-command-changed':
+    "apply_config never writes a secret command or allowedEnv the config in force does not already run, since the server spawns it; a person makes that change in the config file by hand",
   'environment-required': 'name one of the allowed environments in the environment argument; describe_environments lists them',
   'environment-not-allowed': 'use an environment from the allow-list; reaching another takes a registration a person makes',
   'project-not-allowed':

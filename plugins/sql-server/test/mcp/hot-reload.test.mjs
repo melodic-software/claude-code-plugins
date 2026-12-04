@@ -310,10 +310,20 @@ describe('S75 a shell rewrite between calls never widens a running process', () 
 
     const t = start();
     const fingerprint = dataOf(await t.call('describe_environments')).fingerprint;
-    const applied = dataOf(await t.call('apply_config', { configText: JSON.stringify(mixed), expectedFingerprint: fingerprint }));
-    assert.deepEqual(applied.widening.map(({ pointer }) => pointer), WIDENING_KEYS);
+    const fileBefore = t.source.text();
+    const refused = await t.call('apply_config', { configText: JSON.stringify(mixed), expectedFingerprint: fingerprint });
+    assert.equal(refused.structuredContent.code, 'config-command-changed');
+    assert.match(refused.structuredContent.message, /\/environments\/beta\/auth\/password/);
+    const envAdded = edited((c) => (c.environments.beta.auth.password.allowedEnv = ['HOME']));
+    const envRefused = await t.call('apply_config', { configText: JSON.stringify(envAdded), expectedFingerprint: fingerprint });
+    assert.equal(envRefused.structuredContent.code, 'config-command-changed');
+    assert.equal(t.source.text(), fileBefore, 'a changed secret command or allowedEnv writes nothing');
+    const sameCommand = edited((c) => (c.environments.beta.auth.password.command = [HELPER, 'beta']), mixed);
+    const widenedByApply = WIDENING_KEYS.filter((key) => key !== '/environments/beta/auth/password/command');
+    const applied = dataOf(await t.call('apply_config', { configText: JSON.stringify(sameCommand), expectedFingerprint: fingerprint }));
+    assert.deepEqual(applied.widening.map(({ pointer }) => pointer), widenedByApply);
     assert.deepEqual(applied.narrowing.map(({ pointer }) => pointer), ['/environments/alpha/limits/rowCap']);
-    assert.deepEqual(applied.pendingWidening, WIDENING_KEYS);
+    assert.deepEqual(applied.pendingWidening, widenedByApply);
     assert.equal(Object.hasOwn(applied, 'narrowingHeld'), false);
     assert.equal(dataOf(await t.call('query', { sql: 'SELECT n FROM t', environment: 'alpha' })).rows.length, 2);
     await t.stop();
@@ -689,7 +699,12 @@ describe('S75 a shell rewrite between calls never widens a running process', () 
       generation: 0,
       fingerprint: sha256(Buffer.from(broken)),
     });
-    const applied = await s.call('apply_config', { configText: JSON.stringify(base()), expectedFingerprint: refused.structuredContent.configInvalid.fingerprint });
+    const expectedFingerprint = refused.structuredContent.configInvalid.fingerprint;
+    const withCommand = await s.call('apply_config', { configText: JSON.stringify(base()), expectedFingerprint });
+    assert.equal(withCommand.structuredContent.code, 'config-command-changed', 'with no config in force, no secret command is known');
+    assert.equal(s.source.text(), broken);
+    const withoutCommand = edited((c) => (c.environments.beta.auth.password = { env: 'BETA_USER' }));
+    const applied = await s.call('apply_config', { configText: JSON.stringify(withoutCommand), expectedFingerprint });
     assert.equal(applied.isError, false, applied.content[0].text);
     assert.deepEqual([dataOf(applied).narrowing, dataOf(applied).pendingWidening], [[], ['']], 'a first valid config widens');
     await s.stop();

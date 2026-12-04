@@ -873,6 +873,17 @@ describe('the refusal text', () => {
     ['invalid-arguments', twoEnvironments(false), 'describe_object', { environment: 'beta', server: 'other-host', name: 'orders' }],
     ['policy-error', brokenMatcher, 'preview_write', { name: 'orders', database: 'app' }],
     ['config-fingerprint-mismatch', fromFakeFile(FILE_CONFIG), 'apply_config', { configText: JSON.stringify(FILE_CONFIG), expectedFingerprint: 'sha256:not-the-file' }],
+    [
+      'config-command-changed',
+      undefined,
+      'apply_config',
+      () => {
+        const state = fromFakeFile(FILE_CONFIG);
+        const auth = { ...READER, password: { command: ['/bin/sh', '-c', 'echo pw'] } };
+        const configText = JSON.stringify({ ...FILE_CONFIG, environments: { alpha: { ...FILE_CONFIG.environments.alpha, auth } } });
+        return { state, args: { configText, expectedFingerprint: state.peek().config.fingerprint() } };
+      },
+    ],
     ['scripts-not-opted-in', undefined, 'script_dry_run', () => scripted({ environments: { alpha: { local: true } } })],
     ['script-refused', undefined, 'script_dry_run', () => scripted({}, { scriptText: 'USE shop_west' })],
     ['script-token-unknown', undefined, 'script_commit', () => scripted({}, { token: 'never-issued' })],

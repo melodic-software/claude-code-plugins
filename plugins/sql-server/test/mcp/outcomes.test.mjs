@@ -94,6 +94,20 @@ const RAISED = {
     const args = { configText: JSON.stringify(config), expectedFingerprint: 'sha256:stale' };
     return createServer({ state: generations }).handle(call(1, 'apply_config', args)).then((response) => response.result);
   },
+  'config-command-changed': () => {
+    const config = { schemaVersion: 1, environments: { alpha: { server: 'localhost', databases: ['app'], auth: { type: 'entra-default' } } } };
+    const generations = createConfigGenerations({
+      source: createFakeConfigSource(config),
+      parse: parseConfigBytes,
+      launch: { environments: ['alpha'], write: false },
+      serve: () => new Map(),
+      retire: () => {},
+      clock: createFakeClock(),
+    });
+    const auth = { type: 'sql-login', user: { env: 'U' }, password: { command: ['/bin/sh', '-c', 'echo pw'] } };
+    const args = { configText: JSON.stringify({ ...config, environments: { alpha: { ...config.environments.alpha, auth } } }), expectedFingerprint: generations.peek().config.fingerprint() };
+    return createServer({ state: generations }).handle(call(1, 'apply_config', args)).then((response) => response.result);
+  },
   'environment-required': () => toolResult(stack({ environments: { alpha: {}, beta: {} } }), 'query', { sql: 'SELECT 1 AS n' }),
   'environment-not-allowed': () => toolResult(stack(), 'query', { sql: 'SELECT 1 AS n', environment: 'gamma' }),
   'environment-closed': () => {
@@ -160,7 +174,7 @@ const RAISED = {
   },
 };
 
-const WITHOUT_ENVIRONMENT = new Set(['config-invalid', 'config-fingerprint-mismatch', 'environment-required', 'environment-not-allowed', 'write-not-opted-in', 'invalid-arguments', 'policy-error']);
+const WITHOUT_ENVIRONMENT = new Set(['config-invalid', 'config-fingerprint-mismatch', 'config-command-changed', 'environment-required', 'environment-not-allowed', 'write-not-opted-in', 'invalid-arguments', 'policy-error']);
 
 describe('the outcome and refusal catalog', () => {
   it('S97 (a) every code has a raising row below or a pending entry naming the feature that will raise it', () => {

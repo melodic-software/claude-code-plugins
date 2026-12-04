@@ -116,6 +116,7 @@ and `auditFailed: true` when the audit sink could not record that outcome.
 | `busy` | every connection the environment allows was in use for the whole time budget; retry, or raise connection.poolMax or limits.wallClockMs |
 | `client-not-accepted` | the environment's acceptedClients does not list this client's name; use a listed client, or change acceptedClients |
 | `committed` | nothing to do: the write committed |
+| `config-command-changed` | apply_config never writes a secret command or allowedEnv the config in force does not already run, since the server spawns it; a person makes that change in the config file by hand |
 | `config-fingerprint-mismatch` | the config file changed since its fingerprint was read; take the current fingerprint from a result's configHeld or configInvalid note when it carries one, else from describe_environments, rebuild the change on the current file, and apply it again |
 | `config-invalid` | fix the config file the message names; the fix's narrowing keys apply on the next call and its widening keys wait for the next server start, and a first valid config after an invalid start waits whole |
 | `database-not-allowed` | use a database the environment allows; describe_environments lists its names and patterns |
