@@ -70,6 +70,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           EVENT_NAME: ${{ github.event_name }}
           INPUT_PR: ${{ inputs['pr-number'] }}
+          WR_RUN_ID: ${{ github.event.workflow_run.id }}
           WR_RUN_PATH: ${{ github.event.workflow_run.path }}
           WR_HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
           WR_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}

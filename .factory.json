@@ -132,9 +132,14 @@
         "code-review": { "enabled": true, "effect": "read" },
         "security-review": { "enabled": true, "effect": "read" },
         "merge-risk": { "enabled": true, "effect": "read" },
-        "spec-verify": { "enabled": false, "effect": "read" },
-        "unblock": { "enabled": false, "effect": "mutate-branch" },
-        "merge": { "enabled": false, "effect": "merge" }
+        "spec-verify": { "enabled": false, "effect": "read" }
+      }
+    },
+    "factory-pr-pipeline-unblock": {
+      "enabled": true,
+      "allowedEffects": ["mutate-branch"],
+      "activities": {
+        "unblock": { "enabled": true, "effect": "mutate-branch" }
       }
     },
     "factory-pr-pipeline-merge": {

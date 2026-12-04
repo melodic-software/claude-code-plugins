@@ -23,16 +23,18 @@ event="${EVENT_NAME:-}"
 }
 
 pr_number=""
+wr_run_id="${WR_RUN_ID:-}"
 wr_head_sha="${WR_HEAD_SHA:-}"
-wr_suite_id="${WR_SUITE_ID:-}"
-wr_conclusion="${WR_CONCLUSION:-}"
+wr_suite_id=""
+wr_conclusion=""
 
 if [[ "$event" == "workflow_run" ]]; then
   [[ "${WR_RUN_PATH:-}" == ".github/workflows/factory-pr-pipeline.yml" ]] || skip "unexpected workflow path ${WR_RUN_PATH:-}"
   [[ "${WR_HEAD_REPO:-}" == "$repo" ]] || skip "fork or mismatched head repository"
   [[ "$wr_head_sha" =~ ^[0-9a-f]{40}$ ]] || skip "missing valid workflow_run head SHA"
-  case "$wr_conclusion" in
-    skipped | cancelled | neutral) skip "workflow_run conclusion is $wr_conclusion" ;;
+  [[ "$wr_run_id" =~ ^[1-9][0-9]*$ ]] || skip "missing valid workflow_run id"
+  case "${WR_CONCLUSION:-}" in
+    skipped | cancelled | neutral) skip "workflow_run conclusion is ${WR_CONCLUSION:-}" ;;
     *) ;;
   esac
   if [[ "${WR_PR_NUMBER:-}" =~ ^[1-9][0-9]*$ ]]; then
@@ -75,10 +77,27 @@ if [[ "$event" == "workflow_run" && "$head_sha" != "$wr_head_sha" ]]; then
   skip "workflow_run head $wr_head_sha is stale (PR head is $head_sha)"
 fi
 
-if [[ "$event" == "workflow_dispatch" ]]; then
+# shellcheck disable=SC2016
+TRUSTED_FILTER='
+  .path == ".github/workflows/factory-pr-pipeline.yml"
+  and .head_sha == $sha
+  and .head_repository.full_name == $repo
+  and (.event == "pull_request" or .event == "pull_request_target")
+  and .status == "completed"
+  and any(.pull_requests // [] | .[]; .number == $pr)
+  and any(.referenced_workflows // [] | .[]; .path == "melodic-software/ci-workflows/.github/workflows/factory-pr-pipeline.yml@main" and .ref == "refs/heads/main")
+'
+
+if [[ "$event" == "workflow_run" ]]; then
+  run_json="$(gh api "repos/$repo/actions/runs/$wr_run_id" |
+    jq -c --arg sha "$head_sha" --arg repo "$repo" --argjson pr "$pr_number" "select($TRUSTED_FILTER) // {}")"
+  [[ "$run_json" != "{}" && -n "$run_json" ]] || skip "workflow_run $wr_run_id failed trusted factory-pr-pipeline verification"
+  wr_suite_id="$(jq -r '.check_suite_id // empty' <<<"$run_json")"
+  wr_conclusion="$(jq -r '.conclusion // empty' <<<"$run_json")"
+else
   run_json="$(gh api "repos/$repo/actions/workflows/factory-pr-pipeline.yml/runs?head_sha=$head_sha&per_page=20" |
-    jq -c --arg sha "$head_sha" --arg repo "$repo" \
-      '[.workflow_runs // [] | .[] | select(.head_sha == $sha and .head_repository.full_name == $repo and .status == "completed")] | sort_by(.id) | last // {}')"
+    jq -c --arg sha "$head_sha" --arg repo "$repo" --argjson pr "$pr_number" \
+      "[.workflow_runs // [] | .[] | select($TRUSTED_FILTER)] | sort_by(.id) | last // {}")"
   wr_suite_id="$(jq -r '.check_suite_id // empty' <<<"$run_json")"
   wr_conclusion="$(jq -r '.conclusion // empty' <<<"$run_json")"
 fi
@@ -90,27 +109,38 @@ if [[ "$wr_suite_id" =~ ^[1-9][0-9]*$ ]]; then
 fi
 
 comments_json="$(gh api --paginate "repos/$repo/issues/$pr_number/comments?per_page=100")"
-comment_body="$(jq -rs --arg marker "<!-- factory-pr-pipeline-verdict head=$head_sha -->" '
-  [ .[] | .[]? | select(.user.login == "github-actions[bot]" and ((.body // "") | contains($marker))) ]
+comment_body="$(jq -rs '
+  [ .[] | .[]? | select(.user.login == "github-actions[bot]" and ((.body // "") | contains("<!-- factory-pr-pipeline-verdict -->"))) ]
   | last | .body // ""' <<<"$comments_json")"
 
+head_short="${head_sha:0:7}"
 comment_outcome=""
-if [[ "$comment_body" =~ Factory[[:space:]]PR[[:space:]]Pipeline[[:space:]]—[[:space:]]\`(pass|hold|fail)\` ]]; then
+comment_sha=""
+if [[ "$comment_body" =~ Factory[[:space:]]PR[[:space:]]Pipeline[[:space:]]—[[:space:]]\`(pass|hold|fail)\`[[:space:]]\(\`([0-9a-f]{7})\`\) ]]; then
   comment_outcome="${BASH_REMATCH[1]}"
+  comment_sha="${BASH_REMATCH[2]}"
 fi
 
 pipeline_outcome="fail"
 verify_hold="true"
 if [[ "$wr_conclusion" == "success" && "$verdict_conclusion" == "success" ]]; then
-  if [[ "$comment_outcome" == "fail" ]]; then
-    pipeline_outcome="fail"
-    verify_hold="true"
-  elif [[ "$comment_outcome" == "hold" || "$comment_body" == *"**Hold reasons:**"* ]]; then
+  if [[ -n "$comment_body" ]]; then
+    if [[ "$comment_sha" != "$head_short" ]]; then
+      pipeline_outcome="hold"
+      verify_hold="true"
+    elif [[ "$comment_outcome" == "fail" ]]; then
+      pipeline_outcome="fail"
+      verify_hold="true"
+    elif [[ "$comment_outcome" == "hold" || "$comment_body" == *"**Hold reasons:**"* ]]; then
+      pipeline_outcome="hold"
+      verify_hold="true"
+    elif [[ "$comment_outcome" == "pass" ]]; then
+      pipeline_outcome="pass"
+      verify_hold="false"
+    fi
+  else
     pipeline_outcome="hold"
     verify_hold="true"
-  elif [[ "$comment_outcome" == "pass" || -z "$comment_body" ]]; then
-    pipeline_outcome="pass"
-    verify_hold="false"
   fi
 fi
 

@@ -22,13 +22,18 @@ event="${EVENT_NAME:-}"
   exit 1
 }
 
-wr_name="${WR_NAME:-}"
+wr_run_id="${WR_RUN_ID:-}"
+wr_run_path="${WR_RUN_PATH:-}"
 wr_event="${WR_EVENT:-}"
 wr_conclusion="${WR_CONCLUSION:-}"
 wr_head_sha="${WR_HEAD_SHA:-}"
 pr_number=""
 
 if [[ "$event" == "workflow_run" ]]; then
+  case "$wr_run_path" in
+    .github/workflows/factory-pr-pipeline.yml | .github/workflows/pr-require-checks.yml) ;;
+    *) skip "unexpected workflow path $wr_run_path" ;;
+  esac
   [[ "${WR_HEAD_REPO:-}" == "$repo" ]] || skip "fork or mismatched head repository"
   [[ "$wr_head_sha" =~ ^[0-9a-f]{40}$ ]] || skip "missing valid workflow_run head SHA"
   case "$wr_event" in
@@ -38,12 +43,23 @@ if [[ "$event" == "workflow_run" ]]; then
   case "$wr_conclusion" in
     skipped | cancelled | neutral) skip "workflow_run conclusion is $wr_conclusion" ;;
     success)
-      if [[ "$wr_name" == "PR Require Checks" ]]; then
+      if [[ "$wr_run_path" == ".github/workflows/pr-require-checks.yml" ]]; then
         skip "PR Require Checks succeeded"
       fi
       ;;
     *) ;;
   esac
+  if [[ "$wr_run_path" == ".github/workflows/factory-pr-pipeline.yml" && "$wr_run_id" =~ ^[1-9][0-9]*$ ]]; then
+    # shellcheck disable=SC2016
+    valid_run="$(gh api "repos/$repo/actions/runs/$wr_run_id" | jq -r --arg sha "$wr_head_sha" --arg repo "$repo" '
+      (.path == ".github/workflows/factory-pr-pipeline.yml"
+        and .head_sha == $sha
+        and .head_repository.full_name == $repo
+        and (.event == "pull_request" or .event == "pull_request_target")
+        and any(.referenced_workflows // [] | .[]; .path == "melodic-software/ci-workflows/.github/workflows/factory-pr-pipeline.yml@main" and .ref == "refs/heads/main"))
+      | tostring')"
+    [[ "$valid_run" == "true" ]] || skip "workflow_run $wr_run_id failed trusted factory-pr-pipeline verification"
+  fi
   if [[ "${WR_PR_NUMBER:-}" =~ ^[1-9][0-9]*$ ]]; then
     pr_number="$WR_PR_NUMBER"
   else
@@ -71,10 +87,13 @@ query='query($owner: String!, $repo: String!, $number: Int!) {
       isDraft
       isCrossRepository
       headRefOid
+      author { __typename login }
+      authorAssociation
       headRepository { nameWithOwner }
       baseRepository { nameWithOwner }
       labels(first: 50) { pageInfo { hasNextPage } nodes { name } }
-      reviewThreads(first: 100) { pageInfo { hasNextPage } nodes { isResolved } }
+      files(first: 100) { pageInfo { hasNextPage } nodes { path } }
+      reviewThreads(first: 100) { pageInfo { hasNextPage endCursor } nodes { isResolved } }
       comments(last: 30) { nodes { author { login } body } }
     }
   }
@@ -89,10 +108,19 @@ readarray -t summary < <(jq -r --arg repo "$repo" '
     ($pr.isDraft | tostring),
     ($pr.isCrossRepository or (($pr.headRepository.nameWithOwner // "") != $repo) or (($pr.baseRepository.nameWithOwner // "") != $repo) | tostring),
     $pr.headRefOid // "",
+    ((($pr.author.__typename // "") == "User" and ($pr.authorAssociation == "OWNER" or $pr.authorAssociation == "MEMBER" or $pr.authorAssociation == "COLLABORATOR"))
+      or (($pr.author.__typename // "") == "Bot" and ($pr.author.login // "") == "melodic-automation-lanes") | tostring),
     ($pr.labels.pageInfo.hasNextPage | tostring),
     ([$pr.labels.nodes[]?.name | ascii_downcase | select(. == "needs-human" or . == "needs-owner-decision" or . == "security: outside-actor" or . == "do-not-merge" or . == "wip")] | length | tostring),
+    ($pr.files.pageInfo.hasNextPage | tostring),
+    ([($pr.files.nodes // [])[]?.path | select(test("^(\\.factory\\.json$|\\.github/(workflows|actions|scripts)/|docs/conventions/pr-pipeline\\.yaml$)"))] | length | tostring),
     ([($pr.reviewThreads.nodes // [])[] | select(.isResolved == false)] | length | tostring),
-    ([($pr.comments.nodes // [])[] | select(.author.login == "github-actions" and ((.body // "") | contains("<!-- factory-pr-pipeline-verdict head=" + ($pr.headRefOid // "") + " -->")) and ((.body // "") | test("Factory PR Pipeline — `(hold|fail)`")))] | length | tostring)
+    ($pr.reviewThreads.pageInfo.hasNextPage // false | tostring),
+    ($pr.reviewThreads.pageInfo.endCursor // ""),
+    (($pr.headRefOid // "")[0:7]) as $short |
+    ([($pr.comments.nodes // [])[] | select((.author.login == "github-actions" or .author.login == "github-actions[bot]")
+      and ((.body // "") | contains("<!-- factory-pr-pipeline-verdict -->"))
+      and ((.body // "") | test("Factory PR Pipeline — `(hold|fail)` \\(`" + $short + "`\\)")))] | length | tostring)
   ) end' <<<"$gql")
 
 [[ "${summary[0]:-MISSING}" != "MISSING" ]] || skip "PR #$pr_number not found"
@@ -100,21 +128,56 @@ pr_state="${summary[0]:-}"
 is_draft="${summary[1]:-true}"
 is_fork="${summary[2]:-true}"
 head_sha="${summary[3]:-}"
-labels_trunc="${summary[4]:-true}"
-hold_count="${summary[5]:-0}"
-unresolved_count="${summary[6]:-0}"
-verdict_hold_count="${summary[7]:-0}"
+trusted_author="${summary[4]:-false}"
+labels_trunc="${summary[5]:-true}"
+hold_count="${summary[6]:-0}"
+files_trunc="${summary[7]:-true}"
+protected_files="${summary[8]:-0}"
+unresolved_count="${summary[9]:-0}"
+threads_has_next="${summary[10]:-false}"
+threads_cursor="${summary[11]:-}"
+verdict_hold_count="${summary[12]:-0}"
 
 [[ "$pr_state" == "OPEN" ]] || skip "PR #$pr_number state is $pr_state"
 [[ "$is_fork" == "false" ]] || skip "PR #$pr_number is a fork"
 [[ "$is_draft" == "false" ]] || skip "PR #$pr_number is draft"
+[[ "$trusted_author" == "true" ]] || skip "PR #$pr_number author is not trusted for auto-unblock"
 [[ "$labels_trunc" == "false" ]] || skip "PR #$pr_number labels truncated"
 [[ "$hold_count" == "0" ]] || skip "PR #$pr_number carries a hold label"
+[[ "$files_trunc" == "false" ]] || skip "PR #$pr_number changed files list truncated"
+[[ "$protected_files" == "0" ]] || skip "PR #$pr_number touches protected workflow or factory files"
 
 if [[ "$event" == "workflow_run" ]]; then
   [[ "$head_sha" == "$wr_head_sha" ]] || skip "workflow_run head $wr_head_sha is stale (PR head is $head_sha)"
-  if [[ "$wr_name" == "Factory PR Pipeline" && "$wr_conclusion" == "success" && "$unresolved_count" == "0" && "$verdict_hold_count" == "0" ]]; then
-    skip "Factory PR Pipeline passed cleanly with zero unresolved threads"
+  if [[ "$wr_run_path" == ".github/workflows/factory-pr-pipeline.yml" && "$wr_conclusion" == "success" ]]; then
+    page=1
+    while [[ "$threads_has_next" == "true" && "$unresolved_count" == "0" && -n "$threads_cursor" && "$page" -lt 10 ]]; do
+      page=$((page + 1))
+      # shellcheck disable=SC2016
+      threads_query='query($owner: String!, $repo: String!, $number: Int!, $cursor: String!) {
+        repository(owner: $owner, name: $repo) {
+          pullRequest(number: $number) {
+            reviewThreads(first: 100, after: $cursor) {
+              pageInfo { hasNextPage endCursor }
+              nodes { isResolved }
+            }
+          }
+        }
+      }'
+      page_gql="$(gh api graphql -F owner="$owner" -F repo="$name" -F "number=$pr_number" -F cursor="$threads_cursor" -f query="$threads_query")"
+      readarray -t page_info < <(jq -r '
+        .data.repository.pullRequest.reviewThreads as $rt |
+        ([($rt.nodes // [])[] | select(.isResolved == false)] | length | tostring),
+        ($rt.pageInfo.hasNextPage // false | tostring),
+        ($rt.pageInfo.endCursor // "")
+      ' <<<"$page_gql")
+      unresolved_count="${page_info[0]:-0}"
+      threads_has_next="${page_info[1]:-false}"
+      threads_cursor="${page_info[2]:-}"
+    done
+    if [[ "$unresolved_count" == "0" && "$threads_has_next" == "false" && "$verdict_hold_count" == "0" ]]; then
+      skip "Factory PR Pipeline passed cleanly with zero unresolved threads"
+    fi
   fi
 fi
 
