@@ -1881,6 +1881,8 @@ jobs:
       pull-requests: read
     outputs:
       queued-pr-waited: ${{ steps.queued_pr.outputs.waited }}
+    env:
+      STANDARDS_COMMIT: ${{ needs.select-tests.outputs.standards_sha }}
     steps:
       - name: Check out
         uses: actions/checkout@v7
@@ -2238,26 +2240,24 @@ jobs:
       - name: Verify every git hook stays within its time budget
         id: git_hook_time_budget
         continue-on-error: true
-        env:
-          BASE_REF: ${{ github.base_ref }}
         shell: bash scripts/run-hygiene-gate.sh git-hook-time-budget {0}
         run: |
-          if [ "$GITHUB_EVENT_NAME" = merge_group ]; then
-            scripts/check-git-hook-time-budget.sh --base 'HEAD^1'
-          elif [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-            scripts/check-git-hook-time-budget.sh --base "origin/$BASE_REF"
-          else
-            scripts/check-git-hook-time-budget.sh --force
-          fi
+          case "$GITHUB_EVENT_NAME" in
+            merge_group | pull_request) scripts/check-git-hook-time-budget.sh --base 'HEAD^1' ;;
+            *) scripts/check-git-hook-time-budget.sh --force ;;
+          esac
       - name: Check out the standards commit the hooks' tool configs come from
         if: needs.select-tests.outputs.run_tests == 'true'
         id: standards
         uses: melodic-software/ci-workflows/.github/actions/download-standards@main
+        with:
+          ref: ${{ env.STANDARDS_COMMIT || 'main' }}
       - name: Install and verify the pinned ShellCheck for the CI replay
         if: needs.select-tests.outputs.run_tests == 'true'
         uses: melodic-software/ci-workflows/.github/actions/shellcheck@main
         with:
           files: scripts/check-excluded-hook-jobs.sh
+          standards-ref: ${{ steps.standards.outputs.sha || env.STANDARDS_COMMIT || 'main' }}
       - name: Run the pre-commit jobs lefthook.yml leaves to CI
         if: needs.select-tests.outputs.run_tests == 'true'
         env:
