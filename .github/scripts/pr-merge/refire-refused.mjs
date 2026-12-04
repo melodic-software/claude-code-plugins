@@ -26,17 +26,23 @@ const startsOf = (activity) =>
         ? FEEDBACK_START
         : DISPATCHED_START(`the ${activity} run`)
   }.`;
-const unblockLane = (file, activity) => ({
-  events: ["workflow_dispatch"],
-  after: "pr-merge pushes an empty commit so the next pr-unblock run uses main's files.",
-  starts: startsOf(activity),
-  files: [`.github/workflows/${file}`, WRITE_RUNNER, ".github/workflows/pr-unblock-dispatch.yml", ".github/workflows/pr-dispatch-feedback.yml"],
-  writeCallers: callers(file, `./${WRITE_RUNNER}`).map((id) => listedJob(file, id, "run")),
-  transientActivities: ["address-feedback"],
-  dispatcherRefires: ["address-feedback"],
-  transientStarts:
-    " The push starts no run itself: both review lanes review the new head, and an address-feedback run starts after them if an unresolved thread is left for it.",
-});
+const RETIRED_WRITE_CALLERS = {
+  "pr-unblock-address-feedback.yml": [{ id: "apply-feedback-patch", name: "Apply Feedback Patch / Run" }],
+};
+const unblockLane = (file, activity) => {
+  const registered = callers(file, `./${WRITE_RUNNER}`).map((id) => listedJob(file, id, "run"));
+  return {
+    events: ["workflow_dispatch"],
+    after: "pr-merge pushes an empty commit so the next pr-unblock run uses main's files.",
+    starts: startsOf(activity),
+    files: [`.github/workflows/${file}`, WRITE_RUNNER, ".github/workflows/pr-unblock-dispatch.yml", ".github/workflows/pr-dispatch-feedback.yml"],
+    writeCallers: registered.length > 0 ? registered : (RETIRED_WRITE_CALLERS[file] ?? []),
+    transientActivities: ["address-feedback"],
+    dispatcherRefires: ["address-feedback"],
+    transientStarts:
+      " The push starts no run itself: both review lanes review the new head, and an address-feedback run starts after them if an unresolved thread is left for it.",
+  };
+};
 const UNBLOCK_ACTIVITIES = ["resolve-conflicts", "address-feedback", "review-dependency", "fix-ci", "sync-shared-copies", "fix-test-scope"];
 export const LANES = Object.freeze(Object.fromEntries(UNBLOCK_ACTIVITIES.map((activity) => [`pr-unblock-${activity}.yml`, unblockLane(`pr-unblock-${activity}.yml`, activity)])));
 const REFUSED =

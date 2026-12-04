@@ -18,13 +18,9 @@ import { gunzipSync } from "node:zlib";
 import Ajv2020 from "ajv/dist/2020.js";
 import { parse } from "yaml";
 
-import { commitMessage, loadRules, rowFor, select as selectPatch } from "../../scripts/apply-patch/apply-patch.mjs";
-import { laneFamily } from "../check-kill-switch/lane-family.mjs";
 import { retryFetch } from "../../scripts/lib/retry-fetch.mjs";
 import { DEFAULTS as CI_FIX_DEFAULTS, skipReason } from "../../scripts/pr-unblock/fix-ci-dispatch.mjs";
 import { VERDICTS } from "../../scripts/pr-unblock/review-dependency.mjs";
-import { TRAILER as TEST_SCOPE_TRAILER } from "../../scripts/pr-unblock/declare-test-scope.mjs";
-import { stopSkip } from "../../scripts/pr-unblock/escalation-routes.mjs";
 import { contractAtPin, fetchAtPin } from "../../scripts/lib/ci-workflows-at-pin.mjs";
 import { levelSettings } from "../../scripts/lib/lane-level-value.mjs";
 import { STANDARDS_FIXTURE, standardsCheckout } from "../../scripts/lib/trusted-actors.fixtures.mjs";

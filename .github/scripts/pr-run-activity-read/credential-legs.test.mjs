@@ -1,12 +1,8 @@
 // test-scope: .github/workflows/pr-run-activity-read.yml
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 
-import { tempDir } from "../../../lib/test-tmp.mjs";
 import { launcherOutcomes, loadSelect, runs, selectPin, value } from "../lib/model-credential.mjs";
 import { workflowText } from "../lib/workflow-text.mjs";
 
@@ -331,24 +327,6 @@ test("with the key leg's run and report skipped, the jobs after them skip as the
   assert.equal(runs(wf.jobIf("generate-reuse-summary"), ctx), false, "generate-reuse-summary");
   assert.equal(runs(wf.jobIf("record-broker-allow"), { "needs.check-broker.outputs.allowed": "true" }), true, "record-broker-allow still records the allow");
 });
-
-const EVIDENCE = fileURLToPath(new URL("../lib/handoff-evidence.sh", import.meta.url));
-function evidence(jobs, calls, facts) {
-  const dir = tempDir("skip-run-evidence-");
-  const bin = join(dir, "bin");
-  mkdirSync(bin);
-  writeFileSync(join(dir, "answer"), ["HTTP/2.0 200", 'etag: "e"', "", JSON.stringify({ total_count: jobs.length, jobs })].join("\r\n"));
-  writeFileSync(join(bin, "gh"), `#!/usr/bin/env bash\ncat "${dir}/answer"\n`);
-  chmodSync(join(bin, "gh"), 0o755);
-  const output = join(dir, "output");
-  writeFileSync(output, "");
-  const result = spawnSync("bash", [EVIDENCE, ...facts], {
-    encoding: "utf8",
-    env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, RUNNER_TEMP: "", GH_TOKEN: "t", GITHUB_REPOSITORY: "o/r", GITHUB_RUN_ID: "7", GITHUB_OUTPUT: output, CALLS: calls, HANDOFF_EVIDENCE_DELAYS: "0" },
-  });
-  assert.equal(result.status, 0, result.stderr + result.stdout);
-  return Object.fromEntries(readFileSync(output, "utf8").trim().split("\n").map((line) => line.split("=")));
-}
 
 test("every leg turns the sandbox off for ci-context alone", () => {
   assert.doesNotMatch(TEXT, /^ +sandbox: "false"$/m);

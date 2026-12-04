@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -108,12 +108,54 @@ test("a composite's predicate narrows its refine leaves' files", () => {
 
 test("write-pass-plan.mjs writes the plan's outputs, and only planned passes get <pass>=true", () => {
   const dir = mkdtempSync(join(tmpdir(), "write-pass-plan-"));
+  const repoRoot = fileURLToPath(new URL("../../..", import.meta.url));
+  const base = join(dir, "base");
   try {
+    for (const rel of ["docs/conventions/pr-pipeline/pr-pipeline.schema.json", ".github/CODEOWNERS", "plugins/multi-agent/reference/defaults.yaml"]) {
+      mkdirSync(dirname(join(base, rel)), { recursive: true });
+      copyFileSync(join(repoRoot, rel), join(base, rel));
+    }
+    writeFileSync(
+      join(base, "docs/conventions/pr-pipeline.yaml"),
+      [
+        "version: 2",
+        "activities:",
+        "  fix-docs:",
+        "    skill: ai-slop:audit",
+        "    args: fix",
+        "    stage: refine",
+        "    order: 10",
+        "    group: docs",
+        "    effect: read",
+        "    applied-by:",
+        "      patch: apply-patch",
+        "    gating: advisory",
+        "    reads-untrusted: true",
+        "    inputs: [changed-paths]",
+        "    applies-when:",
+        "      paths: ['**/*.md']",
+        "      paths-ignore: ['.changes/**']",
+        "  apply-patch:",
+        "    script: .github/scripts/apply-patch/apply-patch.mjs",
+        "    prepare: apply-patch",
+        "    effect: mutate-branch",
+        "    gating: advisory",
+        "    reads-untrusted: true",
+        "lanes:",
+        "  pr-refine:",
+        "    stage: refine",
+        "    slots:",
+        "      - activity: fix-docs",
+        "      - activity: apply-patch",
+        "        needs: [fix-docs]",
+        "",
+      ].join("\n"),
+    );
     const plan = (paths) => {
       writeFileSync(join(dir, "paths.txt"), paths.join("\n"));
       writeFileSync(join(dir, "out"), "");
       const run = spawnSync(process.execPath, [fileURLToPath(new URL("./write-pass-plan.mjs", import.meta.url))], {
-        env: { PATH: process.env.PATH, BASE_PATH: fileURLToPath(new URL("../../..", import.meta.url)), STANDARDS_DIR: standardsCheckout(), PATHS_FILE: join(dir, "paths.txt"), TRUNCATED: "false", GITHUB_OUTPUT: join(dir, "out") },
+        env: { PATH: process.env.PATH, BASE_PATH: base, STANDARDS_DIR: standardsCheckout(), PATHS_FILE: join(dir, "paths.txt"), TRUNCATED: "false", GITHUB_OUTPUT: join(dir, "out") },
         encoding: "utf8",
       });
       assert.equal(run.status, 0, run.stderr);

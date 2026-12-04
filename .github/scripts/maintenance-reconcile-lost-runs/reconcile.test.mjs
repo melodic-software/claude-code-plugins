@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { createGitHub, GitHubError } from "../lib/github-client.mjs";
 import { createRateLimitLatch, RateLimitStop } from "../../actions/log-api-budget/rate-guard.mjs";
 import { stopRecordLine } from "../../actions/check-kill-switch/stop-record.mjs";
-import { CI_WORKFLOWS, DEFER_MAX, DEFER_STEP, RECORD_SLOTS, FLOOR_NOTE, floorNoted, floorReset, RATE_STEP, RATE_WRITE_STEP, RATER, RATER_LEGS, RATER_RESOLVE_STEP, RATER_SWITCH_STEP, RECORDED_LANES, GITHUB_STATUS_URL, JUDGE_PREDECESSOR, JUDGE_STEP, KILL_SWITCH_NOTE, LANE_RUN_PAGES, LANE_TRIGGERS, main, NPM_STATUS_URL, onlyReviewStopsNoted, PENDING_BACKOFF_MINUTES, pendingReviewNoted, prefilterSpec, RATE_HELD_NOTE, REVIEW_JOB_PREFIXES, REVIEW_STEP, REVIEW_STOP_NOTE, REVIEW_STOP_STEP, REVIEW_SWITCHES, reviewStopped, reviewStopsAmidGateNotes, SETTLED_VERSION, TOO_OLD_DAYS, TRUNCATED_STEPS, UPSTREAM_STOP_STEP, VERDICT_STOP_STEP, WRITE_STEP } from "./reconcile.mjs";
+import { CI_WORKFLOWS, DEFER_MAX, DEFER_STEP, RECORD_SLOTS, FLOOR_NOTE, floorNoted, floorReset, RATE_WRITE_STEP, RATER_RESOLVE_STEP, RECORDED_LANES, GITHUB_STATUS_URL, JUDGE_PREDECESSOR, JUDGE_STEP, KILL_SWITCH_NOTE, LANE_RUN_PAGES, LANE_TRIGGERS, main, NPM_STATUS_URL, onlyReviewStopsNoted, PENDING_BACKOFF_MINUTES, pendingReviewNoted, prefilterSpec, RATE_HELD_NOTE, REVIEW_JOB_PREFIXES, REVIEW_STEP, REVIEW_STOP_NOTE, REVIEW_STOP_STEP, REVIEW_SWITCHES, reviewStopped, reviewStopsAmidGateNotes, SETTLED_VERSION, TOO_OLD_DAYS, TRUNCATED_STEPS, UPSTREAM_STOP_STEP, VERDICT_STOP_STEP, WRITE_STEP } from "./reconcile.mjs";
 import { switchHold } from "../pr-merge/merge-holds.mjs";
 import { listCommits } from "../lib/trusted-actors.fixtures.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
@@ -511,13 +511,6 @@ test("at most 3 verify runs are recorded and re-run in one run", async () => {
   assert.deepEqual(reruns, [201, 202, 203]);
   assert.deepEqual(records(outputs), [201, 202, 203].map((id) => `reconcile-rerun-${id}-2-${MAIN_TIP}`));
 });
-
-const verifyLegs = (file = "pr-rate-merge-risk.yml") => {
-  const workflow = readFileSync(new URL(`../../workflows/${file}`, import.meta.url), "utf8");
-  const jobs = workflow.slice(workflow.search(/^jobs:$/m));
-  return [...jobs.matchAll(/^ {2}([a-z][a-z0-9-]*):\n((?: {4,}.*\n|\s*\n)+)/gm)].map(([, name, body]) => ({ name, body })).filter(({ name }) => name !== "wake-pr-merge");
-};
-const legSteps = (body) => body.split(/^(?= {6}- name: )/m).filter((s) => s.startsWith("      - name: "));
 
 test("a verify run lost during its judge step is recorded and re-run once", async () => {
   for (const conclusion of ["failure", "cancelled"]) {
@@ -4092,26 +4085,6 @@ test("every workflow whose trigger check takes this workflow's record is a recor
   assert.deepEqual([...taking].sort(), [...RECORDED_LANES.keys()].filter((p) => existsSync(new URL(p.slice(".github/workflows/".length), dir))).sort());
 });
 
-test("pr-rate-merge-risk still names its rate and write steps as the reconciler reads them, and takes its record, in every leg", () => {
-  assert.deepEqual(RECORDED_LANES.get(RATER), { judge: RATE_STEP, write: RATE_WRITE_STEP });
-  const callers = verifyLegs("pr-rate-merge-risk.yml").filter(({ body }) => /uses: \.\/\.github\/workflows\/pr-rate-merge-risk-leg\.yml/.test(body));
-  assert.equal(callers.length, 3);
-  const legs = verifyLegs("pr-rate-merge-risk-leg.yml");
-  assert.equal(legs.length, 1);
-  for (const { name, body } of legs) {
-    const steps = legSteps(body);
-    const names = steps.map((s) => s.match(/^ {6}- name: (.+)$/m)[1]);
-    const rate = steps.findIndex((s) => /^ {8}id: rate$/m.test(s));
-    assert.equal(names[rate], RATE_STEP, name);
-    assert.equal(names[rate - 1], JUDGE_PREDECESSOR, name);
-    const writes = steps.filter((s) => s.startsWith(`      - name: ${RATE_WRITE_STEP}\n`));
-    assert.equal(writes.length, 1, name);
-    assert.match(writes[0], /\n[ ]+if: \$\{\{ !cancelled\(\) && steps\.rate\.outcome == 'success' /, name);
-    const trigger = steps.find((s) => s.startsWith("      - name: Check the trigger\n"));
-    assert.match(trigger, /\n[ ]+reconciler-workflow: \.github\/workflows\/maintenance-reconcile-lost-runs\.yml\n/, name);
-  }
-});
-
 const SWITCHED_RATINGS = fixture("runs-switch-stopped-rater-2026-11-18.json");
 const PASS_2212 = Date.parse("2026-11-18T22:12:12Z");
 const STOPPED_HEAD = "5de165ae079891c3c51b0580b502310b9d1ba703";
@@ -4178,21 +4151,6 @@ test("a merge-risk run with reusable-workflow job names and a handoff job is sti
   assert.equal(code, 0);
   assert.deepEqual(reruns, [44405002826]);
   assert.deepEqual(settled.runs, []);
-});
-
-test("pr-rate-merge-risk still gates its resolver on the kill-switch step the reconciler reads, in every leg", () => {
-  const callers = verifyLegs("pr-rate-merge-risk.yml").filter(({ body }) => /uses: \.\/\.github\/workflows\/pr-rate-merge-risk-leg\.yml/.test(body));
-  assert.equal(callers.length, 3);
-  assert.deepEqual(callers.map(({ body }) => /^ {4}name: (.*)$/m.exec(body)?.[1]), RATER_LEGS);
-  const legs = verifyLegs("pr-rate-merge-risk-leg.yml");
-  assert.equal(legs.length, 1);
-  for (const { name, body } of legs) {
-    const steps = legSteps(body);
-    const kill = steps.find((s) => s.startsWith(`      - name: ${RATER_SWITCH_STEP}\n`));
-    assert.match(kill, /\n[ ]+id: kill\n/, name);
-    const resolve = steps.find((s) => s.startsWith(`      - name: ${RATER_RESOLVE_STEP}\n`));
-    assert.match(resolve, /\n[ ]+if: steps\.kill\.outputs\.proceed == 'true'\n/, name);
-  }
 });
 
 test("the registry's review job names stop a kill-switched review exactly where the hand-kept /^(PR Review|pr-review)/ did", () => {

@@ -9,7 +9,7 @@ import { deferResets } from "../../actions/check-kill-switch/stop-record.mjs";
 import { createGitHub, paginate } from "../lib/github-client.mjs";
 import { classify as classifyAnswer, SIGNALS } from "../../actions/log-api-budget/rate-guard.mjs";
 import { listChangedAt } from "../lib/trusted-actors.mjs";
-import { callers, jobNames, laneJob, REGISTRY } from "../lib/lane-registry.mjs";
+import { callers, jobNames, REGISTRY } from "../lib/lane-registry.mjs";
 import { annotationsPath, firstAttemptJobsPath, graphqlCall, isObject, jobsKey, serveFirstAttemptJobs, slimJob } from "../lib/run-jobs.mjs";
 import { loadTrustedList, RECONCILER_ATTEMPT_CAP, rerunRecordName } from "../../actions/check-trusted-trigger/check-trusted-trigger.mjs";
 import { escapeCommand, ghDownloadArtifact, newestTrustedArtifact } from "../pr-merge/rotation.mjs";
@@ -69,6 +69,14 @@ const RETIRED_JOB_NAMES = {
   "pr-dispatch-feedback.yml": {
     "post-verify-notes": ["Post Verify Notes", "post-verify-notes"],
   },
+  "pr-rate-merge-risk.yml": {
+    "rate-merge-risk": ["Rate Merge Risk"],
+    "rate-merge-risk-subscription": ["Rate Merge Risk Subscription"],
+    "rate-merge-risk-fallback": ["Rate Merge Risk Fallback"],
+  },
+  "pr-rate-merge-risk-leg.yml": {
+    rate: ["Rate Merge Risk"],
+  },
 };
 const listedOrRetired = (workflow, id) => (REGISTRY.workflows[workflow] ? jobNames(workflow, id) : (RETIRED_JOB_NAMES[workflow]?.[id] ?? []));
 const reviewCallers = (workflow, called) =>
@@ -112,8 +120,8 @@ export const GATED_LANES = lanesWhere("gated");
 export const FAULT_HELD_LANES = lanesWhere("faultHeld");
 export const RATER_SWITCH_STEP = "Check the kill switch";
 export const RATER_RESOLVE_STEP = "Resolve the pull request";
-export const RATER_LEGS = ["rate-merge-risk", "rate-merge-risk-subscription", "rate-merge-risk-fallback"].map((id) => laneJob("pr-rate-merge-risk.yml", id).name);
-export const RATER_LEG_CALLED = laneJob("pr-rate-merge-risk-leg.yml", "rate").name;
+export const RATER_LEGS = ["rate-merge-risk", "rate-merge-risk-subscription", "rate-merge-risk-fallback"].map((id) => listedOrRetired("pr-rate-merge-risk.yml", id)[0]);
+export const RATER_LEG_CALLED = listedOrRetired("pr-rate-merge-risk-leg.yml", "rate")[0];
 export const RATER_HANDOFF_JOB = "Rate Merge Risk Handoff";
 const raterLegIndex = (name) => RATER_LEGS.findIndex((leg) => name === leg || name === `${leg} / ${RATER_LEG_CALLED}`);
 export const FAULT_HELD_HOURS = 6;

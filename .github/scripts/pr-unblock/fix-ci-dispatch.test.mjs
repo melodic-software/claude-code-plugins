@@ -417,18 +417,6 @@ test("a head fix-ci-context skips after every base move is dispatched three time
 });
 
 test("a rung-up retry's check is the counted fix-ci check, so it spends one of the head's runs toward the cap", async () => {
-  const unblock = readFileSync(new URL("../../workflows/pr-unblock-fix-ci.yml", import.meta.url), "utf8").split("\n");
-  for (const job of ["fix-ci-rung-up", "fix-ci-rung-up-subscription", "fix-ci-rung-up-fallback"]) {
-    const start = unblock.indexOf(`  ${job}:`);
-    assert.notEqual(start, -1, job);
-    const end = unblock.findIndex((line, i) => i > start && /^ {2}[a-z][\w-]*:$/.test(line));
-    const block = unblock.slice(start + 1, end === -1 ? undefined : end);
-    assert.ok(block.some((line) => line.startsWith("    uses: ./.github/workflows/pr-run-activity-read.yml")), job);
-    assert.ok(block.includes('      model-rung: "1"'), job);
-    const [lane, activity] = ["lane", "activity"].map((key) => block.find((line) => line.startsWith(`      ${key}: `))?.slice(`      ${key}: `.length));
-    assert.equal(`${lane} / ${activity}`, DEFAULTS.checkName, job);
-  }
-
   const head = "9".padStart(40, "a");
   const failedRun = (completedAt) => ({ name: DEFAULTS.checkName, status: "completed", conclusion: "failure", output: { title: null }, completed_at: completedAt });
   const rungUpRound = [failedRun("2026-10-22T09:30:00Z"), failedRun("2026-10-22T09:50:00Z")];

@@ -1298,7 +1298,6 @@ const holdRoutes = () => [
   [/workflows\/work-unblock\.yml\/runs/, { workflow_runs: [run(81), run(82, { event: "pull_request" }), run(83, { updated_at: "2026-10-19T15:20:00Z" })] }],
   [/runs\/83\/jobs/, { jobs: [{ id: 830, name: "Label Unblocked", conclusion: "success" }] }],
   [/check-runs\/830\/annotations/, [notice("label-unblocked", "the agent-ready listing failed (HTTP 502); holding, and the next sweep reads it again")]],
-  [/workflows\/pr-refine\.yml\/runs/, { workflow_runs: [run(87, { event: "workflow_dispatch" })] }],
   [/workflows\/intake-triage\.yml\/runs/, { workflow_runs: [] }],
   [/workflows\/pr-verify\.yml\/runs/, { workflow_runs: [] }],
   [/workflows\/pr-review-main\.yml\/runs/, { workflow_runs: [] }],
@@ -1312,8 +1311,6 @@ const holdRoutes = () => [
   [/runs\/85\/jobs/, { jobs: [{ id: 850, name: "Report Outcome / Run", conclusion: "success" }, { id: 851, name: "Report Outcome / Report", conclusion: "success" }] }],
   [/check-runs\/850\/annotations/, [notice("report-outcome", "issue #812 stopped on a fault (outcome-unread), and every retry since a person last added agent-ready was one too; it keeps agent-ready and a later run tries again")]],
   [/runs\/86\/jobs/, { jobs: [{ id: 860, name: "Report Outcome / Run", conclusion: "skipped" }] }],
-  [/runs\/87\/jobs/, { jobs: [{ id: 870, name: "Fix Docs Handoff", conclusion: "success" }] }],
-  [/check-runs\/870\/annotations/, [notice("api-budget", "end github-token core remaining=1 used=1 limit=2 reset=x")]],
   ...routes(),
 ];
 const carriedHold = (lane, runId, at) => ({ lane, runId, url: `https://github.com/o/r/actions/runs/${runId}`, item: null, reason: "closed-issue listing failed", at });
@@ -1349,14 +1346,12 @@ test("lane holds: green runs in the window add their holds to the carried ones i
     through: "2026-10-19T16:41:00Z",
     scanned: [
       { lane: "work-resolve-issue", runId: 86, at: "2026-10-19T16:00:00Z" },
-      { lane: "pr-refine", runId: 87, at: "2026-10-19T16:00:00Z" },
     ],
   });
   assert.deepEqual(data.holdRule, RULE);
   for (const path of ["runs/82/jobs", "runs/83/jobs", "runs/84/jobs", "check-runs/811/", "check-runs/851/", "check-runs/860/"]) {
     assert.ok(!api.calls.some((c) => c.includes(path)), path);
   }
-  assert.ok(api.calls.some((c) => c.includes("workflows/pr-refine.yml/runs?status=success")));
   assert.deepEqual(parseHeldCarry(jobsCarryFile(repo, data.jobsCarry, data.heldCarry), repo), data.heldCarry);
 });
 
@@ -1397,39 +1392,41 @@ test("lane holds: no carry, a stale one or an unread rule is a gap, and the carr
   assert.deepEqual([off.gaps, off.laneHolds], [[], []]);
 });
 
-const REFINE_AT = ["15:40", "15:45", "15:50", "15:55", "16:00", "16:05", "16:10", "16:15", "16:20", "16:25", "16:30", "16:35", "16:40", "16:45"];
-const REFINE_NOW = new Date("2026-10-19T16:46:00Z");
-const REFINE_CARRIED = { ...CARRIED, runs: [...CARRIED.runs, carriedHold("pr-refine", 908, "2026-10-19T15:38:00Z")] };
-const refineRoutes = (count = REFINE_AT.length) => [
-  [/workflows\/pr-refine\.yml\/runs/, {
-    workflow_runs: [...REFINE_AT.slice(0, count).map((t, i) => run(i < 8 ? 900 + i : 902 + i, { event: "workflow_dispatch", updated_at: `2026-10-19T${t}:00Z` })), run(908, { event: "workflow_dispatch", updated_at: "2026-10-19T15:38:00Z" })].reverse(),
+const ISSUE_AT = ["15:40", "15:45", "15:50", "15:55", "16:00", "16:05", "16:10", "16:15"];
+const ISSUE_NOW = new Date("2026-10-19T16:20:00Z");
+const ISSUE_CARRIED = { ...CARRIED, runs: [...CARRIED.runs, carriedHold("work-resolve-issue", 908, "2026-10-19T15:38:00Z")] };
+const capRoutes = (count = ISSUE_AT.length) => [
+  [/workflows\/work-resolve-issue\.yml\/runs/, {
+    workflow_runs: [...ISSUE_AT.slice(0, count).map((t, i) => run(i < 2 ? 900 + i : 908 + i, { event: "issues", updated_at: `2026-10-19T${t}:00Z` })), run(908, { event: "issues", updated_at: "2026-10-19T15:38:00Z" })].reverse(),
   }],
-  [/runs\/90[01]\/jobs/, (path) => ({ jobs: [{ id: Number(/runs\/(\d+)/.exec(path)[1]) * 10, name: "Fix Docs Handoff", conclusion: "success" }] })],
-  [/check-runs\/90[01]0\/annotations/, [notice("Handoff evidence hold", "handoff evidence for fix-docs still missing after the read")]],
-  [/runs\/9[01]\d\/jobs/, { jobs: [] }],
+  [/runs\/90[01]\/jobs/, (path) => ({ jobs: [{ id: Number(/runs\/(\d+)/.exec(path)[1]) * 10, name: "Report Outcome / Run", conclusion: "success" }] })],
+  [/check-runs\/90[01]0\/annotations/, [notice("report-outcome", "issue #812 stopped on a fault (outcome-unread), and every retry since a person last added agent-ready was one too; it keeps agent-ready and a later run tries again")]],
+  [/runs\/908\/jobs/, { jobs: [] }],
+  [/runs\/91\d\/jobs/, { jobs: [] }],
   ...holdRoutes(),
 ];
 
 test("lane holds: past the cap the oldest unread runs are read, a carried one takes no slot, and the span stops at the last read", async () => {
-  const api = fakeApi(refineRoutes());
-  const data = await collect(input(api, { now: REFINE_NOW, holds: { rule: RULE, carried: REFINE_CARRIED } }));
-  assert.deepEqual(data.gaps, [`lane holds partly read: over the cap of unread green runs of pr-refine (cap 12); held runs read only through 2026-10-19T16:35:00Z`]);
-  assert.deepEqual(data.laneHolds.filter((h) => h.lane === "pr-refine").map((h) => [h.runId, h.reason]), [
-    [901, "fix-docs handoff evidence missing"],
-    [900, "fix-docs handoff evidence missing"],
+  const api = fakeApi(capRoutes());
+  const data = await collect(input(api, { now: ISSUE_NOW, holds: { rule: RULE, carried: ISSUE_CARRIED } }));
+  assert.deepEqual(data.gaps, [`lane holds partly read: over the cap of unread green runs of work-resolve-issue (cap 6); held runs read only through 2026-10-19T16:05:00Z`]);
+  assert.deepEqual(data.laneHolds.filter((h) => h.lane === "work-resolve-issue").map((h) => [h.runId, h.reason]), [
+    [84, "closed-issue listing failed"],
+    [901, "fault outcome-unread"],
+    [900, "fault outcome-unread"],
     [908, "closed-issue listing failed"],
   ]);
-  assert.deepEqual([data.heldCarry.from, data.heldCarry.through], [CARRIED.from, "2026-10-19T16:35:00Z"]);
+  assert.deepEqual([data.heldCarry.from, data.heldCarry.through], [CARRIED.from, "2026-10-19T16:05:00Z"]);
   for (const id of [914, 915, 908]) assert.ok(!api.calls.some((c) => c.includes(`runs/${id}/jobs`)), id);
-  const later = fakeApi(refineRoutes());
+  const later = fakeApi(capRoutes());
   const next = await collect(input(later, {
-    now: new Date("2026-10-19T17:41:00Z"),
-    windowStart: new Date("2026-10-19T16:36:00Z"),
+    now: new Date("2026-10-19T17:15:00Z"),
+    windowStart: new Date("2026-10-19T16:06:00Z"),
     holds: { rule: RULE, carried: data.heldCarry },
   }));
   assert.deepEqual(next.gaps.filter((g) => g.startsWith("lane holds")), []);
   for (const id of [914, 915]) assert.ok(later.calls.some((c) => c.includes(`runs/${id}/jobs`)), id);
-  assert.equal(next.heldCarry.through, "2026-10-19T17:41:00Z");
+  assert.equal(next.heldCarry.through, "2026-10-19T17:15:00Z");
 });
 
 const marker = (id, runId, extra = {}) => ({ id, expired: false, created_at: "2026-10-19T16:00:00Z", workflow_run: { id: runId }, ...extra });
@@ -1457,22 +1454,23 @@ test("lane hold markers: a marked listed run the scan found no hold in counts on
   assert.ok(!data.heldCarry.scanned.some((s) => s.runId === 86), "a marked run is not carried as read with no hold");
   assert.ok(data.heldCarry.runs.some((h) => h.runId === 86), "a marker-only hold is carried, so it stays in the 24-hour count after the run listing's ~7 h reach");
   assert.ok(data.heldCarry.runs.some((h) => h.runId === 81), "a scan-found hold is carried");
-  assert.equal(api.calls.filter((c) => c.includes("artifacts?name=lane-hold-")).length, 4, "one marker list per hold lane");
+  assert.equal(api.calls.filter((c) => c.includes("artifacts?name=lane-hold-")).length, 3, "one marker list per hold lane");
 });
 
 test("lane hold markers: a marker reaches a run past the scan's cap", async () => {
-  const api = fakeApi([[/artifacts\?name=lane-hold-pr-refine&/, { artifacts: [marker(7, 915)] }], ...refineRoutes()]);
-  const data = await collect(input(api, { now: REFINE_NOW, holds: { rule: RULE, carried: CARRIED } }));
+  const api = fakeApi([[/artifacts\?name=lane-hold-work-resolve-issue&/, { artifacts: [marker(7, 915)] }], ...capRoutes()]);
+  const data = await collect(input(api, { now: ISSUE_NOW, holds: { rule: RULE, carried: CARRIED } }));
   assert.ok(!api.calls.some((c) => c.includes("runs/915/jobs")), "915 is past the cap, so the scan does not read it");
-  assert.deepEqual(data.laneHolds.filter((h) => h.lane === "pr-refine").map((h) => [h.runId, h.reason]), [
+  assert.deepEqual(data.laneHolds.filter((h) => h.lane === "work-resolve-issue").map((h) => [h.runId, h.reason]), [
     [915, "hold marker"],
-    [901, "fix-docs handoff evidence missing"],
-    [900, "fix-docs handoff evidence missing"],
+    [84, "closed-issue listing failed"],
+    [901, "fault outcome-unread"],
+    [900, "fault outcome-unread"],
   ]);
 });
 
 test("lane hold markers: a failed marker list is a gap that reads only signal 13 partly, and the markers read before it still count", async () => {
-  const api = fakeApi([[/artifacts\?name=lane-hold-pr-refine&/, new Error("GET artifacts: HTTP 502")], ...markerRoutes()]);
+  const api = fakeApi([[/artifacts\?name=lane-hold-intake-triage&/, new Error("GET artifacts: HTTP 502")], ...markerRoutes()]);
   const data = await collect(input(api, { holds: { rule: RULE, carried: CARRIED } }));
   assert.deepEqual(data.gaps, ["lane hold markers: GET artifacts: HTTP 502"]);
   assert.deepEqual([[...unreadSignals(data.gaps)], [...partlyReadSignals(data.gaps)]], [[], ["13 lane holds"]]);
@@ -1484,34 +1482,17 @@ test("lane hold markers: a failed marker list is a gap that reads only signal 13
 
 test("lane holds: a lane past the cap whose read runs reach the threshold still raises signal 13, and the incident files", async () => {
   const carried = {
-    ...REFINE_CARRIED,
-    runs: [...REFINE_CARRIED.runs, carriedHold("pr-refine", 909, "2026-10-19T10:00:00Z")],
+    ...ISSUE_CARRIED,
+    runs: [...ISSUE_CARRIED.runs, carriedHold("work-resolve-issue", 909, "2026-10-19T10:00:00Z")],
   };
-  const data = await collect(input(fakeApi(refineRoutes()), { now: REFINE_NOW, holds: { rule: RULE, carried } }));
-  assert.match(data.gaps[0], /^lane holds partly read: over the cap of unread green runs of pr-refine \(cap 12\)/);
+  const data = await collect(input(fakeApi(capRoutes()), { now: ISSUE_NOW, holds: { rule: RULE, carried } }));
+  assert.match(data.gaps[0], /^lane holds partly read: over the cap of unread green runs of work-resolve-issue \(cap 6\)/);
   assert.deepEqual(data.holdRule, RULE);
   const findings = detect(data).filter((f) => f.signal === "13 lane holds");
-  assert.deepEqual(findings.map((f) => f.key), ["lane-hold:pr-refine"]);
+  assert.deepEqual(findings.map((f) => f.key), ["lane-hold:work-resolve-issue"]);
   const rules = Object.fromEntries(SIGNALS.map((s) => [s, { open: 0, close: 0 }]));
   const plan = planIssues({ findings, existing: [], unread: unreadSignals(data.gaps), partly: partlyReadSignals(data.gaps), rules, now });
   assert.deepEqual(plan.file.map((p) => p.family.signal), ["13 lane holds"]);
-});
-
-test("lane holds: pr-refine's red runs are read, and a refine-failed warning counts as its hold", async () => {
-  const warning = (title, message) => ({ annotation_level: "warning", title, message });
-  const api = fakeApi([
-    [/workflows\/pr-refine\.yml\/runs\?status=failure/, { workflow_runs: [run(950, { event: "workflow_dispatch" }), run(951, { event: "workflow_dispatch" })] }],
-    [/runs\/950\/jobs/, { jobs: [{ id: 9500, name: "Record Passes", conclusion: "success" }, { id: 9501, name: "Fix Docs / Run", conclusion: "failure" }] }],
-    [/check-runs\/9500\/annotations/, [warning("refine-failed", "pass=fix-docs reason=fix-docs-failure")]],
-    [/runs\/951\/jobs/, { jobs: [{ id: 9510, name: "Record Passes", conclusion: "success" }] }],
-    [/check-runs\/9510\/annotations/, [notice("refine-failed", "pass=fix-docs reason=fix-docs-failure")]],
-    ...holdRoutes(),
-  ]);
-  const data = await collect(input(api, { holds: { rule: RULE, carried: CARRIED } }));
-  assert.deepEqual(data.gaps, []);
-  assert.deepEqual(data.laneHolds.filter((h) => h.lane === "pr-refine").map((h) => [h.runId, h.item, h.reason]), [[950, null, "fix-docs failed: fix-docs-failure"]]);
-  assert.ok(!api.calls.some((c) => c.includes("check-runs/9501/")), "a failed job's annotations are not read");
-  assert.deepEqual(api.calls.filter((c) => /workflows\/[\w-]+\.yml\/runs\?status=failure/.test(c)).map((c) => /workflows\/([\w-]+)\.yml/.exec(c)[1]), ["pr-refine"]);
 });
 
 const intakeRuns = (count, from = 1000) =>
@@ -1561,22 +1542,6 @@ test("lane holds: work-unblock reads past the default cap of 6 up to its own of 
   assert.match(over.gaps[0], /^lane holds partly read: over the cap of unread green runs of work-unblock \(cap 20\)/);
 });
 
-test("lane holds: pr-refine reads past the default cap of 6 up to its own of 12", async () => {
-  const options = { now: REFINE_NOW, holds: { rule: RULE, carried: REFINE_CARRIED } };
-  const api = fakeApi(refineRoutes(12));
-  const data = await collect(input(api, options));
-  assert.deepEqual(data.gaps, []);
-  assert.equal(data.heldCarry.through, "2026-10-19T16:46:00Z");
-  const unread = [...ids(900, 907), ...ids(910, 913)];
-  assert.deepEqual(readJobs(api, unread), unread);
-
-  const overApi = fakeApi(refineRoutes(13));
-  const over = await collect(input(overApi, options));
-  assert.deepEqual(over.gaps, ["lane holds partly read: over the cap of unread green runs of pr-refine (cap 12); held runs read only through 2026-10-19T16:35:00Z"]);
-  assert.deepEqual([...partlyReadSignals(over.gaps)], ["13 lane holds"]);
-  assert.deepEqual(readJobs(overApi, [...unread, 914]), unread);
-});
-
 const minute = (from, i) => {
   const at = from + i;
   return `2026-10-19T${String(Math.floor(at / 60)).padStart(2, "0")}:${String(at % 60).padStart(2, "0")}:00Z`;
@@ -1605,7 +1570,7 @@ test("lane holds: a run read with no hold is carried and not read again, so the 
   const first = await collect(input(fakeApi(twoLaneRoutes()), { holds: { rule: RULE, carried: CARRIED } }));
   assert.deepEqual(first.gaps, ["lane holds partly read: over the cap of unread green runs of work-resolve-issue (cap 6), work-unblock (cap 20); held runs read only through 2026-10-19T15:42:00Z"]);
   const scannedIds = first.heldCarry.scanned.map((s) => s.runId);
-  assert.deepEqual(scannedIds, [...ids(3000, 3005), ...ids(3100, 3119), 87]);
+  assert.deepEqual(scannedIds, [...ids(3000, 3005), ...ids(3100, 3119)]);
   assert.equal(first.heldCarry.scanned.find((s) => s.runId === 3119).at, "2026-10-19T15:57:00Z");
 
   const api = fakeApi(twoLaneRoutes({ later: true }));
@@ -1643,7 +1608,7 @@ test("lane holds: a held run records as before beside carried clean runs, and a 
     [70, null, "closed-issue listing failed", "2026-10-19T09:00:00Z"],
   ]);
   assert.deepEqual(readJobs(api, [3100, 3101]), [3101]);
-  assert.deepEqual(data.heldCarry.scanned.map((s) => s.runId), [3100, 86, 87]);
+  assert.deepEqual(data.heldCarry.scanned.map((s) => s.runId), [3100, 86]);
 });
 
 test("lane holds: a clean run that completed before the run list's lookback is no longer carried", async () => {
@@ -1656,7 +1621,7 @@ test("lane holds: a clean run that completed before the run list's lookback is n
     ],
   };
   const data = await collect(input(fakeApi(holdRoutes()), { holds: { rule: RULE, carried } }));
-  assert.deepEqual(data.heldCarry.scanned.map((s) => s.runId), [5001, 86, 87]);
+  assert.deepEqual(data.heldCarry.scanned.map((s) => s.runId), [5001, 86]);
   const failed = await collect(input(fakeApi([[/workflows\/work-unblock\.yml\/runs/, new Error("GET runs: HTTP 502")], ...holdRoutes()]), { holds: { rule: RULE, carried } }));
   assert.deepEqual([failed.heldCarry.scanned.map((s) => s.runId), failed.heldCarry.through], [[5001, 86], null]);
 });
@@ -1799,13 +1764,13 @@ test("with node ids listed, job lists and annotations are read through GraphQL a
   const after = await collect(holdInput(gql));
   assert.deepEqual(after, before);
   assert.deepEqual(detect(after), detect(before));
-  const replaced = ["runs/10/jobs", "runs/20/jobs", "runs/30/jobs", "runs/81/jobs", "runs/85/jobs", "runs/86/jobs", "runs/87/jobs"]
-    .concat(["check-runs/100/", "check-runs/300/", "check-runs/810/", "check-runs/850/", "check-runs/870/"]);
+  const replaced = ["runs/10/jobs", "runs/20/jobs", "runs/30/jobs", "runs/81/jobs", "runs/85/jobs", "runs/86/jobs"]
+    .concat(["check-runs/100/", "check-runs/300/", "check-runs/810/", "check-runs/850/"]);
   assert.deepEqual(restGets(gql), restGets(rest).filter((c) => !replaced.some((p) => c.includes(p))));
   for (const path of replaced) assert.ok(restGets(rest).some((c) => c.includes(path)), `the REST read makes ${path}`);
   assert.ok(restGets(gql).some((c) => c.includes("runs/50/jobs")));
   assert.deepEqual(after.jobsCarry.map((e) => e.id), [50]);
-  assert.equal(nodeQueries(gql).length, 11);
+  assert.equal(nodeQueries(gql).length, 9);
 });
 
 test("a null GraphQL node is read through REST, so a gap stays a gap and never reads as no hold", async () => {
