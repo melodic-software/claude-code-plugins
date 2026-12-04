@@ -155,6 +155,16 @@ function taskkillPath(env) {
 }
 
 /**
+ * A command reference by program shape only; runs nothing and needs no provider.
+ *
+ * @param {{ command?: unknown, cacheLastKnownGood?: boolean }} ref
+ */
+export function describeCommandRef(ref) {
+  const command = Array.isArray(ref?.command) ? ref.command : [];
+  return { kind: 'command', argumentCount: Math.max(command.length - 1, 0), cacheLastKnownGood: ref?.cacheLastKnownGood === true };
+}
+
+/**
  * The `command` secret provider: runs a configured helper with no shell, a minimal environment, its
  * own timeout that ends the whole process tree and a stdout cap, under the exit-code contract.
  * One fetch per key is in flight at a time, and a settled value is kept for the process.
@@ -181,16 +191,6 @@ function taskkillPath(env) {
  * }} options
  *   log: hears an entry the provider could not delete, by the SHA-256 of its key only.
  */
-/**
- * A command reference by program shape only; runs nothing and needs no provider.
- *
- * @param {{ command?: unknown, cacheLastKnownGood?: boolean }} ref
- */
-export function describeCommandRef(ref) {
-  const command = Array.isArray(ref?.command) ? ref.command : [];
-  return { kind: 'command', argumentCount: Math.max(command.length - 1, 0), cacheLastKnownGood: ref?.cacheLastKnownGood === true };
-}
-
 export function createCommandSecretProvider({
   spawn = nodeSpawn,
   execFile = nodeExecFile,
