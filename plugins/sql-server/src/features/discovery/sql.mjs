@@ -8,7 +8,19 @@ FROM INFORMATION_SCHEMA.TABLES
 WHERE @schema IS NULL OR TABLE_SCHEMA = @schema
 ORDER BY TABLE_SCHEMA, TABLE_NAME;`;
 
-const OBJECT_SCHEMA = 'COALESCE(@schema, SCHEMA_NAME())';
+/**
+ * The named schema; without one, the login's default schema when it holds the name, else the one
+ * schema that does. Several candidates and no default match resolve to NULL, so nothing is described.
+ */
+const OBJECT_SCHEMA = `COALESCE(@schema,
+  (SELECT TABLE_SCHEMA FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = SCHEMA_NAME() AND TABLE_NAME = @name),
+  (SELECT MIN(TABLE_SCHEMA) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME = @name HAVING COUNT(*) = 1))`;
+
+/** Every schema holding the name, read only when no schema was given. */
+export const DESCRIBE_CANDIDATES = `SELECT TABLE_SCHEMA AS [schema]
+FROM INFORMATION_SCHEMA.TABLES
+WHERE @schema IS NULL AND TABLE_NAME = @name
+ORDER BY TABLE_SCHEMA;`;
 
 export const DESCRIBE_COLUMNS = `SELECT COLUMN_NAME AS [name], DATA_TYPE AS [type], CHARACTER_MAXIMUM_LENGTH AS [maxLength],
   NUMERIC_PRECISION AS [precision], NUMERIC_SCALE AS [scale], IS_NULLABLE AS [nullable], COLUMN_DEFAULT AS [default]

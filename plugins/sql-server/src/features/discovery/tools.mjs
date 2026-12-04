@@ -1,6 +1,6 @@
 import { effectiveSettings, scriptSettings } from '../../kernel/config/defaults.mjs';
 import { MAX_RESULT_SIZE_CHARS, RESULT_SIZE_CHARS_LIMIT, databaseProperty, environmentProperty, nonEmptyString, schemaProperty } from '../../kernel/policy/tool-registry.mjs';
-import { DESCRIBE_COLUMNS, DESCRIBE_INDEXES, DESCRIBE_KEYS, LIST_OBJECTS, LIST_SCHEMAS } from './sql.mjs';
+import { DESCRIBE_CANDIDATES, DESCRIBE_COLUMNS, DESCRIBE_INDEXES, DESCRIBE_KEYS, LIST_OBJECTS, LIST_SCHEMAS } from './sql.mjs';
 
 const withSchema = (request, schema) => (schema === undefined ? request : { ...request, schema });
 
@@ -109,7 +109,8 @@ export const DISCOVERY_TOOLS = [
       name: 'describe_object',
       title: 'Describe a table or view',
       description:
-        "Describes the columns, keys and indexes of one table or view. Without schema it looks in the login's default schema. " +
+        "Describes the columns, keys and indexes of one table or view. Without schema it looks in the login's default schema, " +
+        'then in the one schema holding the name; a name in several schemas is an error naming them. ' +
         'Returns columns (name, type, maxLength, precision, scale, nullable, default), keys, indexes and truncated; ' +
         "a table or view this registration's read login cannot see is an error.",
       inputSchema: {
@@ -163,9 +164,12 @@ export const discoveryOperations = (session) => ({
       { sql: DESCRIBE_COLUMNS, params },
       { sql: DESCRIBE_KEYS, params },
       { sql: DESCRIBE_INDEXES, params },
+      { sql: DESCRIBE_CANDIDATES, params },
     ], { signal, startedAt });
-    const [columns, keys, indexes] = padSets(sets, 3);
+    const [columns, keys, indexes, candidates] = padSets(sets, 4);
     if (columns.rows.length === 0) {
+      const schemas = toObjects(candidates).map((row) => row.schema);
+      if (schemas.length > 1) throw notVisible(`${database} has a table or view named ${name} in schemas ${schemas.join(', ')}; pass schema`);
       throw notVisible(`${database} has no table or view named ${displayName(schema, name)} that this login can see`);
     }
     return {

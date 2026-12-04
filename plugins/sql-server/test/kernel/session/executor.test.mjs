@@ -384,6 +384,14 @@ describe('list_objects and describe_object', () => {
     });
   });
 
+  it('describe_object without a schema names every schema holding an ambiguous name', async () => {
+    const fake = fakeTedious({
+      answer: (request, connection) => connection.respond(/@schema IS NULL AND TABLE_NAME/.test(request.sql) ? [{ schema: 'billing' }, { schema: 'sales' }] : []),
+    });
+    const { executor } = setup({ fake });
+    await assert.rejects(executor.describeObject({ database: 'app', name: 'orders' }), /named orders in schemas billing, sales; pass schema/);
+  });
+
   it('describe_object refuses an object it cannot see', async () => {
     const fake = fakeTedious({ answer: (request, connection) => connection.respond([]) });
     const { executor } = setup({ fake });

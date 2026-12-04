@@ -82,7 +82,7 @@
   {
     "name": "describe_object",
     "title": "Describe a table or view",
-    "description": "Describes the columns, keys and indexes of one table or view. Without schema it looks in the login's default schema. Returns columns (name, type, maxLength, precision, scale, nullable, default), keys, indexes and truncated; a table or view this registration's read login cannot see is an error.",
+    "description": "Describes the columns, keys and indexes of one table or view. Without schema it looks in the login's default schema, then in the one schema holding the name; a name in several schemas is an error naming them. Returns columns (name, type, maxLength, precision, scale, nullable, default), keys, indexes and truncated; a table or view this registration's read login cannot see is an error.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,

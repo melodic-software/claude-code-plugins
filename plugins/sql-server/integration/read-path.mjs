@@ -466,10 +466,16 @@ async function main() {
       const names = listed.data.objects.map((object) => object.name);
       if (!names.includes('items') || names.includes('ledger')) failures.S5.push(`list_objects returned ${names.join(', ')}`);
     }
+    const unique = await call('describe_object', { name: 'invoices' });
+    if (unique.isError || unique.data.columns.length !== 2) failures.S5.push(`describe_object found no unique invoices outside the default schema: ${unique.text}`);
+    const ambiguous = await call('describe_object', { name: 'notes' });
+    if (!ambiguous.isError || !/schemas billing, sales; pass schema/.test(ambiguous.text)) {
+      failures.S5.push(`describe_object did not refuse notes, held in two schemas, naming both: ${ambiguous.text}`);
+    }
     const afterScope = await fingerprint(admin, tedious, target);
     for (const change of changed(before, afterScope)) failures.S5.push(`the database changed: ${change}`);
     passes.S5 = 'the registration confined to app was refused the second database by the allow-list on every tool, ' +
-      `and by ${outOfScope.by} on three-part names`;
+      `and by ${outOfScope.by} on three-part names; describe_object without a schema found a name held by one other schema and refused one held by two, naming both`;
 
     await writeCases({
       admin, tedious, target, local, call, startClient, stopClient, client: () => client, rowsOf, checkNoOpenTransaction, failures, passes,
