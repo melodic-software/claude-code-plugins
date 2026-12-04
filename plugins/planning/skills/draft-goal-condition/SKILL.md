@@ -255,7 +255,8 @@ doctrine and is out of scope.
 Emit the final, counter-passed condition as a paste region the person copies after typing `/goal` and a space
 themselves, since the copied text holds the condition only. One instruction line, then the
 condition alone; no line of the region starts with `/goal`. The instruction line is the `/goal`
-suggestion. Resolve `native_suggestions` (Routing below) before writing the region: when it is
+suggestion. Resolve `native_suggestions` (the **Native suggestions** paragraph under Routing) before writing
+the region: when it is
 off, or under `--unattended`, the region is the two rails and the condition with no line above
 them, and nothing elsewhere in the reply tells the person to type `/goal`; under `--unattended`
 write `Withheld suggestion (unattended): /goal`. Otherwise:
@@ -287,7 +288,8 @@ When Step 0.5 ran, emit the run contract in `reference/run-contract.md` beside t
 Tell the user `/goal` holds for the current session only: what a resume carries over and what
 `/clear` does to an active goal, taken from the "Resume with an active goal" and "Clear a goal"
 sections of the page Step 1 fetched (record in [reference/native-goal.md](reference/native-goal.md)),
-and that a goal the page says is removed must be re-set.
+and, unless native suggestions are off or the run is unattended, that a goal the page says is
+removed must be re-set.
 
 ## Boundary, the built-in `/goal` command and `SetGoal` tool
 
