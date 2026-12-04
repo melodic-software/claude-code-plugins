@@ -3303,14 +3303,13 @@ def cmd_fmt(d, a):
                 for e in round_entries(text, a.round_file)
                 if e[0] not in {f"Q{n}" for n, *_ in exporters.parse_register(ledger)}
             )
-            count = len(exporters.parse_register(ledger)) + new
             heads = [i for i in range(first) if lines[i].strip()]
             restated = len(heads) > 1 and lines[heads[1]].lstrip().startswith(
                 "Problem, as I read it"
             )
             keep = 2 if a.pacing == "single" or restated else 1
             pos = heads[min(keep, len(heads)) - 1] + 1 if heads else 0
-            lines.insert(pos, f"Scope check: {count} questions asked so far")
+            lines.insert(pos, scope_line(ledger, new))
             fixed.append(f"fixed={pos + 1}:scope-check")
     if fixed:
         replace_text(
@@ -3752,8 +3751,12 @@ def scope_lines(text, a, new=0):
     """The round header's `Scope check:` line for round a.round."""
     if a.round < 1:
         sys.exit(f"refused: --round must be 1 or more, not {a.round}")
-    rows = exporters.parse_register(text)
-    return [f"Scope check: {len(rows) + new} questions asked so far"]
+    return [scope_line(text, new)]
+
+
+def scope_line(text, new=0):
+    """`Scope check: <n> questions asked so far`, n counting the register's rows plus `new`."""
+    return f"Scope check: {len(exporters.parse_register(text)) + new} questions asked so far"
 
 
 def cmd_scope_check(d, a):

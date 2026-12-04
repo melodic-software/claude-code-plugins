@@ -523,6 +523,23 @@ if [[ "$skill_size" -lt 25000 ]]; then
 else
   fail "SKILL.md is $skill_size bytes; keep it under 25000 by moving detail to the spoke read when the run needs it"
 fi
+entry_reads="$(node -e '
+  const path = require("node:path"), url = require("node:url"), fs = require("node:fs")
+  const dir = path.join(process.argv[1], "surfaces", "entries")
+  Promise.all(fs.readdirSync(dir).filter(f => f.endsWith(".mjs")).map(f =>
+    import(url.pathToFileURL(path.join(dir, f))).then(m => (m.default.start({ available: { ok: true }, decidedBy: "default" }).read || []).map(r => f + "\t" + r))
+  )).then(all => console.log(all.flat().join("\n")))
+' "$PLUGIN_DIR")"
+if [[ -z "$entry_reads" ]]; then
+  fail "could not read the lane entries' read lists from surfaces/entries/ (node's error is printed above)"
+else
+  while IFS=$'\t' read -r entry rel; do
+    if [[ ! -f "$PLUGIN_DIR/$rel" ]]; then
+      fail "surfaces/entries/$entry names a read path that does not exist: $rel"
+    fi
+  done <<<"$entry_reads"
+  ok "every lane entry's read paths exist"
+fi
 terminal_read="$(node -e '
   const r = require("node:path").join(process.argv[1], "surfaces", "entries", "terminal.mjs")
   import(require("node:url").pathToFileURL(r)).then(m => console.log(m.default.start({}).read.join("\n")))
