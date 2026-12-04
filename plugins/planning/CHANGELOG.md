@@ -3,6 +3,18 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.6.4] - 2026-12-04
+
+### Fixed
+
+- make a question the last line of wayfind's interview offer
+
+  After #21102, 4 of 5 with-plugin runs of
+  `wayfind-new-effort-goes-to-interview-first` still closed the offer
+  message with a paragraph on what chart does after the answers. The
+  offer message's last line is now one of its questions, and it no
+  longer describes what comes after the answers.
+
 ## [8.6.3] - 2026-12-04
 
 ### Fixed
