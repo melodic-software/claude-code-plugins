@@ -27,7 +27,10 @@ const startsOf = (activity) =>
         : DISPATCHED_START(`the ${activity} run`)
   }.`;
 const RETIRED_WRITE_CALLERS = {
-  "pr-unblock-address-feedback.yml": [{ id: "apply-feedback-patch", name: "Apply Feedback Patch / Run" }],
+  "pr-unblock-address-feedback.yml": [
+    { id: "apply-feedback-patch", name: "Apply Feedback Patch / Run" },
+    { id: "publish-feedback / run", name: "Publish Feedback / Run" },
+  ],
 };
 const unblockLane = (file, activity) => {
   const registered = callers(file, `./${WRITE_RUNNER}`).map((id) => listedJob(file, id, "run"));
