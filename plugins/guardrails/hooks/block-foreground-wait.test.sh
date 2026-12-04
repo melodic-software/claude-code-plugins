@@ -61,6 +61,14 @@ deny_watch "pnpm forwards --watch after --" 'pnpm vitest -- --watch'
 deny_watch "a configured runner forwards --watch after --" 'make test -- --watch' \
   -- CLAUDE_PLUGIN_OPTION_BLOCK_FOREGROUND_WAIT_SCRIPT_RUNNERS=make
 
+SKILL_UNTIL=$(jq -cn '{hook_event_name:"PreSkillShellCommand",tool_name:"Bash",tool_input:{command:"until [ -f done ]; do sleep 1; done"}}')
+for via in direct dispatched; do
+  guard_invoke --via "$via" --payload "$SKILL_UNTIL"
+  assert_exit "an injected skill command's until loop ($via)" 2 "$GUARD_RC"
+  assert_contains "an injected skill command's until loop ($via): reason" "$GUARD_ERR" "and read the result when it finishes."
+  assert_absent "an injected skill command's until loop ($via): no Bash timeout advice" "$GUARD_ERR" "longer Bash timeout"
+done
+
 BG_UNTIL=$(payload 'until test -f x; do sleep 1; done' true)
 BG_WATCH=$(payload 'gh pr checks 42 --watch' true)
 expect_both "until in the background" 0 --payload "$BG_UNTIL"

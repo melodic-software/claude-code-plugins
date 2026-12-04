@@ -1716,8 +1716,9 @@ guards behave exactly as before.
   bash do not read those patterns the same way (`reference/shfmt-parse-differences.md`). When
   merge-guard, block-github-post-content or block-fix-request-post cannot read a PowerShell command
   as bash, its reason names the PowerShell construct (an `@(…)` array, a splatted `& gh @var`, or
-  `(…)` grouping or a method call) and says to run gh posts and merges from the Bash tool with
-  literal arguments. In a
+  `(…)` grouping or a method call), outside quoted text. When the command names gh or holds an
+  array or splat, the reason also says to run gh posts and merges from the Bash tool with literal
+  arguments. In a
   cloud session (`CLAUDE_CODE_REMOTE=true`) a SessionStart step installs the pinned, hash-checked
   build into `~/.local/bin`.
 - **bash 5.0+** and **jq**, the guards' runtime. Without **jq**, the guards that
