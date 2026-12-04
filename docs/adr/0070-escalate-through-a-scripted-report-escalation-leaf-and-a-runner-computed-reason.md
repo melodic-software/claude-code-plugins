@@ -15,7 +15,7 @@ contract: the human-gated role label plus a machine-marked comment
 `mutate-branch` grant holds `pull-requests: read` and `issues: read`, so it cannot label or comment
 ([`effect-grants.json`](../../.github/actions/resolve-config/effect-grants.json)). The activity's
 `verdict.json` is written after untrusted processing in the same job and is never trusted
-([ADR 0053](0053-run-each-pipeline-activity-as-a-model-job-and-a-scripted-report-job.md),
+([ADR 0148](0148-adopt-composable-ci-workflows-factory-architecture.md) Decision 6, formerly ADR 0053
 point 4).
 
 ## Decision
@@ -23,7 +23,7 @@ point 4).
 1. **A separate scripted leaf.** `report-escalation` is a script leaf with effect
    `publish-artifact`, no model, `reads-untrusted: false`. Its row in `activity-rules.json`
    forbids `mutate-branch` and `merge`
-   ([ADR 0067](0067-hold-per-activity-never-rules-in-a-trust-root-file.md)). The pr-unblock caller
+   ([ADR 0148](0148-adopt-composable-ci-workflows-factory-architecture.md) Decision 6, formerly ADR 0067). The pr-unblock caller
    runs it as its own job after `resolve-conflicts`, only when that job set a reason and was not
    cancelled. Basis: [`pr-pipeline.yaml:33-39`](../conventions/pr-pipeline.yaml);
    [`activity-rules.json:5-8`](../../.github/actions/resolve-config/activity-rules.json);
@@ -53,7 +53,7 @@ point 4).
   the item, so the loop-lane contract is not met. Basis: loop-lane README, "2. Escalation
   contract".
 - **An `escalation` object in `verdict.json`.** Rejected: the verdict is untrusted, so its reason
-  and resume key would be model-influenced text in a comment. Basis: ADR 0053 point 4.
+  and resume key would be model-influenced text in a comment. Basis: [ADR 0148](0148-adopt-composable-ci-workflows-factory-architecture.md) Decision 6 (formerly ADR 0053 point 4).
 
 ## Consequences
 

@@ -125,7 +125,7 @@ plugin:
 1. Registers a copy in `scripts/shared-copies.txt`, for example
    `lib/hook-enabled.sh plugins/<plugin>/hooks/hook-enabled.sh` (or
    `lib/hook-enabled.mjs plugins/<plugin>/lib/hook-enabled.mjs` for Node.js hooks), and runs
-   `scripts/sync-shared-copies.sh` ([ADR 0019](../../adr/0019-share-code-across-plugins-by-vendoring-with-a-sync-gate.md)).
+   `scripts/sync-shared-copies.sh` ([ADR 0148](../../adr/0148-adopt-composable-ci-workflows-factory-architecture.md) Decision 6, formerly ADR 0019).
    Edits go to the canonical copy in `lib/`.
 2. Resolves enablement before any work, passing the option's manifest `default`:
    - **Shell:** source the copy, call `hook_enabled::resolve <plugin> <key> <default>`, and exit 0

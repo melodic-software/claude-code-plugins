@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-25
-- Related: [ADR 0019](0019-share-code-across-plugins-by-vendoring-with-a-sync-gate.md) (the per-plugin copies this ships through);
+- Related: ADR 0019 (the per-plugin copies this ships through);
   [guardrails Unwatched sessions](../../plugins/guardrails/README.md#unwatched-sessions)
 
 ## Context
