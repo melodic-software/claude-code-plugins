@@ -85,7 +85,6 @@ FLOOR_ENTRIES = (
     ".github/actions/resolve-config/resolve-config.mjs",
     ".github/scripts/pr-merge/merge-holds.mjs",
     ".github/scripts/pr-merge/enable-auto-merge.mjs",
-    ".github/scripts/pr-merge/superseded.mjs",
     ".github/scripts/pr-merge/clear-escalations.mjs",
     ".github/scripts/pr-merge/refire-refused.mjs",
 )
@@ -432,7 +431,7 @@ class TheNativeHoldsCoverTheGate(unittest.TestCase):
             and ".test." not in f.name
             and ".fixture." not in f.name
         )
-        self.assertIn(".github/scripts/pr-merge/who.mjs", scripts)
+        self.assertIn(".github/scripts/pr-merge/rotation.mjs", scripts)
         held = {g for g, kind in FLOOR.classes if kind in risk.PERSON_CLASSES}
         for path in scripts:
             with self.subTest(path):

@@ -408,11 +408,10 @@ const FLOOR_FILES = [
   "vendor/sub/.gitmodules",
   ".github/scripts/pr-merge/merge-holds.mjs",
   ".github/scripts/pr-merge/enable-auto-merge.mjs",
-  ".github/scripts/pr-merge/superseded.mjs",
   ".github/scripts/pr-merge/clear-escalations.mjs",
   ".github/scripts/pr-merge/verifier.mjs",
-  ".github/scripts/pr-merge/gate-check.mjs",
-  ".github/scripts/pr-merge/who.mjs",
+  ".github/scripts/pr-merge/head-ref-map.mjs",
+  ".github/scripts/pr-merge/rotation.mjs",
   ".github/scripts/pr-require-checks/rate-stop.bash",
   ".github/scripts/pr-require-checks/retry-call.bash",
   "plugins/source-control/skills/babysit-prs/scripts/babysit_merge.py",
@@ -463,9 +462,9 @@ test("ci-status leaves an enforcement path to the merge gate's security review",
     const passed = await ci([{ filename: path, status: "modified" }]);
     assert.equal(passed.code, 0, `${path}: ${passed.out}`);
   }
-  const both = await ci([{ filename: ENFORCEMENT_FILES[0], status: "modified" }, { filename: ".github/scripts/pr-merge/who.mjs", status: "modified" }]);
+  const both = await ci([{ filename: ENFORCEMENT_FILES[0], status: "modified" }, { filename: ".github/scripts/pr-merge/rotation.mjs", status: "modified" }]);
   assert.equal(both.code, 1, both.out);
-  assert.ok(both.out.includes("it changes .github/scripts/pr-merge/who.mjs, a hold path"), both.out);
+  assert.ok(both.out.includes("it changes .github/scripts/pr-merge/rotation.mjs, a hold path"), both.out);
 });
 test("a held file name from the PR head cannot start its own workflow command line", async () => {
   const held = await ci([{ filename: ".github/actions/resolve-config/a%\n::error::forged", status: "modified" }]);
@@ -475,7 +474,7 @@ test("a held file name from the PR head cannot start its own workflow command li
 });
 
 test("with merge.diff-check.path-holds absent, unreadable or false, no path holds, an unread list included, and each skip is logged", async () => {
-  const path = ".github/scripts/pr-merge/who.mjs";
+  const path = ".github/scripts/pr-merge/rotation.mjs";
   for (const switches of [{}, { PATH_HOLDS: "false" }, { PATH_HOLDS: "" }, { PATH_HOLDS: "yes" }]) {
     const passed = await ci([{ filename: path, status: "modified" }], { switches });
     assert.equal(passed.code, 0, `${JSON.stringify(switches)}: ${passed.out}`);
