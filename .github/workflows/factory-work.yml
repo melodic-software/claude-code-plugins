@@ -1,0 +1,40 @@
+name: Factory Work
+
+on:
+  workflow_dispatch:
+    inputs:
+      issue-number:
+        description: Optional explicit issue number; blank allocates next eligible WIP slot. Repo-wide concurrency queues at most one waiting dispatch (a newer one cancels it).
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: factory-work
+  cancel-in-progress: false
+
+jobs:
+  work:
+    name: Work
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      vars.CLAUDE_LANES_DISABLED == 'false' &&
+      vars.CLAUDE_LANES_REPO_DISABLED == 'false'
+    cache-mode: none
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    uses: melodic-software/ci-workflows/.github/workflows/factory-work.yml@main
+    with:
+      runner: ubuntu-24.04
+      role: automations
+      issue-number: ${{ inputs.issue-number }}
+      lane-transcript-public-key: ${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}
+    secrets:
+      CLAUDE_API_KEY: ${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
+      FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}

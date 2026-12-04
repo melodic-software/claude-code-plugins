@@ -592,9 +592,9 @@ test("the eval-release wake runs on what the merge job released, whatever its re
   assert.match(job("merge"), /- name: Release eval holds whose record matches the head\n {8}id: release-eval\n/);
 });
 
-test("pr-merge takes a pr input, runs every 30 minutes and names a PR-scoped run", () => {
+test("pr-merge takes a pr input, runs hourly and names a PR-scoped run", () => {
   assert.match(merge, /\n {2}workflow_dispatch:\n {4}inputs:\n {6}pr:\n(?: {8}.*\n)*? {8}type: string\n {8}required: false\n/);
-  assert.match(merge, /\n {4}- cron: "11,41 \* \* \* \*"\n/);
+  assert.match(merge, /\n {4}- cron: "41 \* \* \* \*"\n/);
   assert.match(merge, /\nrun-name: "\$\{\{ inputs\.pr && format\('PR Merge: arm #\{0\}', inputs\.pr\) \|\| '' \}\}"\n/);
   const arm = job("enable-auto-merge");
   assert.match(arm, /\n {10}EVENT_PR: \$\{\{ github\.event\.pull_request\.number \|\| inputs\.pr \}\}\n/);

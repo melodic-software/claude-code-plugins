@@ -953,7 +953,7 @@ test("prune drops lane-outcome records over a year old with the metrics rows", (
  */
 test("every workflow whose runs write lane-outcome records is in LANE_WORKFLOWS, and nothing else", () => {
   const files = new Map(workflowLines());
-  const direct = /^\s+(- )?uses:\s*melodic-software\/ci-workflows\/\.github\/(actions\/(report-lane-outcome|run-claude-cli)|workflows\/(pr-review-cli|intake-triage)\.yml)@/;
+  const direct = /^\s+(- )?uses:\s*melodic-software\/ci-workflows\/\.github\/(actions\/(report-lane-outcome|run-claude-cli)|workflows\/(pr-review-cli|intake-triage|factory-(?:intake|dossier|work|pr-pipeline|sweep))\.yml)@/;
   const local = (lines) => lines.map((l) => /^\s+(- )?uses:\s*\.\/\.github\/workflows\/([^\s@]+\.yml)/.exec(l)?.[2]).filter(Boolean);
   const lane = new Set([...files].filter(([, lines]) => lines.some((l) => direct.test(l))).map(([file]) => file));
   for (let grew = true; grew; ) {

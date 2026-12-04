@@ -3093,6 +3093,25 @@ test("the sweep sends a lanes App head with an unresolved thread that no round w
   assert.deepEqual(still.calls.dispatch, []);
 });
 
+test("sweepUnsent skips held PRs before reading check runs or review threads", async () => {
+  const api = unsentApi({ openPulls: pull({ labels: [{ name: "do-not-merge" }] }) });
+  let checkReads = 0;
+  let threadReads = 0;
+  api.listCheckRuns = async () => {
+    checkReads += 1;
+    return [];
+  };
+  api.listReviewThreads = async () => {
+    threadReads += 1;
+    return [LANE_FINDING];
+  };
+  const { result } = await sweepUnsent(api, () => null);
+  assert.equal(result, null);
+  assert.equal(checkReads, 1, "only releaseState checks runs; sweepUnsent skips its check-run lookup");
+  assert.equal(threadReads, 1, "only sweepFixRequest reads threads; sweepUnsent skips its thread lookup");
+  assert.deepEqual(api.calls.dispatch, []);
+});
+
 test("a thread-less head whose verifier read failed is read again by a later pass inside the window", async () => {
   const notes = [failNote(true)];
   const record = emptyRecord();

@@ -730,6 +730,9 @@ export function newestStatus(statuses, context) {
 async function sweepStale({ api, pull, repository, appSenderId, log, settings, rest }) {
   const head = pull.head.sha;
   const number = pull.number;
+  if (heldLabels(pull, settings).length > 0) {
+    return null;
+  }
   const status = newestStatus(await api.listStatuses(head), `pr-unblock/${settings.activity}`);
   if (status?.state !== "failure" && status?.state !== "error") {
     return null;
@@ -740,11 +743,6 @@ async function sweepStale({ api, pull, repository, appSenderId, log, settings, r
       log(`skip: #${number}: ${why}`);
       return null;
     }
-  }
-  const held = heldLabels(pull, settings);
-  if (held.length > 0) {
-    log(`skip: #${number} is labeled ${held.join(", ")}`);
-    return null;
   }
   if ((await api.listReviewThreads(number)).some((thread) => thread.isResolved === false)) {
     return null;
@@ -792,6 +790,9 @@ export const UNSENT_GRACE_MS = 10 * 60_000;
 
 async function sweepUnsent(context) {
   const { api, pull, repository, appSenderId, log, settings, rest } = context;
+  if (heldLabels(pull, settings).length > 0) {
+    return null;
+  }
   const head = pull.head.sha;
   if ((await roundRuns(api, settings, head)).length > 0) {
     return null;

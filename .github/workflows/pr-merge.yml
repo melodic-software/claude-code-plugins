@@ -23,7 +23,7 @@ on:
         required: false
 
   schedule:
-    - cron: "11,41 * * * *"
+    - cron: "41 * * * *"
 
   push:
     branches: [main]
@@ -2328,6 +2328,7 @@ jobs:
           config=.base/docs/conventions/pr-pipeline.yaml
           REPORT_ONLY=$(yq '.merge."report-only"' "$config")
           LANES_BOT_LOGIN=$(yq '.merge."agent-identity" // ""' "$config")
+          VERIFY_AUTHORS=$(yq '.merge."verify-authors" // "lane-or-owner"' "$config")
           RISK_ESCALATION_MINUTES=$(yq '.merge."risk-escalation-minutes" // ""' "$config")
           SKIP_MAX_MINUTES=$(yq '.merge."skip-unchanged"."max-minutes" // ""' "$config")
           SKIP_MAX_SKIPS=$(yq '.merge."skip-unchanged"."max-skips" // ""' "$config")
@@ -2335,8 +2336,7 @@ jobs:
           # The commit whose code ran the report's check, for lane-room, which
           # reads the report again or refuses it when that code changed.
           POSTMERGE_CODE_SHA=$(cat "$RUNNER_TEMP/post-merge/post-merge-code-sha" 2>/dev/null || true)
-          export SKIP_MAX_MINUTES SKIP_MAX_SKIPS
-          export REPORT_ONLY LANES_BOT_LOGIN RISK_ESCALATION_MINUTES POSTMERGE_CODE_SHA
+          export SKIP_MAX_MINUTES SKIP_MAX_SKIPS REPORT_ONLY LANES_BOT_LOGIN VERIFY_AUTHORS RISK_ESCALATION_MINUTES POSTMERGE_CODE_SHA
           node .base/.github/scripts/pr-merge/enable-auto-merge.mjs
 
       - name: Scan the upload for credentials
