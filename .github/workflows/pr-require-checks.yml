@@ -1500,13 +1500,6 @@ jobs:
         shell: bash scripts/run-hygiene-gate.sh runner-policy {0}
         run: node "$STANDARDS_DIR/components/runner-policy/runner-policy.mjs" --root .
 
-      - name: Check no run reaching the read workflow references the App key
-        id: read_caller_keys
-        if: needs.select-tests.outputs.run_workflows == 'true'
-        continue-on-error: true
-        shell: bash scripts/run-hygiene-gate.sh read-caller-keys {0}
-        run: scripts/check-read-caller-keys.sh --check
-
       - name: Check no workflow or action references the lanes App key
         id: app_key_references
         if: needs.select-tests.outputs.run_workflows == 'true'
@@ -1569,7 +1562,6 @@ jobs:
             reference-verify=${{ steps.reference_verify.outcome }}
             cost-figures=${{ steps.cost_figures.outcome }}
             convention-yaml-schema=${{ steps.convention_yaml_schema.outcome }}
-            read-caller-keys=${{ needs.select-tests.outputs.run_workflows == 'false' && 'success' || steps.read_caller_keys.outcome }}
             app-key-references=${{ needs.select-tests.outputs.run_workflows == 'false' && 'success' || steps.app_key_references.outcome }}
             artifact-retention=${{ needs.select-tests.outputs.run_workflows == 'false' && 'success' || steps.artifact_retention.outcome }}
             workflow-template-size=${{ needs.select-tests.outputs.run_workflows == 'false' && 'success' || steps.workflow_template_size.outcome }}

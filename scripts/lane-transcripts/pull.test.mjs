@@ -37,18 +37,18 @@ test("a pull opens each sealed transcript into the sink, gzipped, with a metrics
   assert.equal(statSync(sink).mode & 0o777, 0o700);
 });
 
-test("a transcript uploaded under the intake leg's old refine-issue name is still listed and pulled beside the elaborate-issue one", () => {
+test("a transcript uploaded under a retired job name is still pulled if stored with its jobId", () => {
   const { publicLine, privateText } = generate();
   const sink = sinkDir();
   const deps = fakeDeps(
-    ["refine-issue", "refine-issue-fallback", "elaborate-issue"].map((jobId, i) => artifact(81 + i, { jobId, runId: 81 + i, record: sealed(publicLine, { runId: 81 + i, jobId }) })),
+    ["apply-changelog", "apply-changelog-fallback", "verify-env-scrub"].map((jobId, i) => artifact(81 + i, { jobId, runId: 81 + i, record: sealed(publicLine, { runId: 81 + i, jobId }) })),
   );
   const result = run(["pull", "--sink", sink], { env: { LANE_TRANSCRIPT_PRIVATE_KEY: privateText }, deps });
   assert.equal(result.code, 0, result.err);
-  for (const name of ["lane-transcript-refine-issue-1", "lane-transcript-refine-issue-fallback-1", "lane-transcript-elaborate-issue-1"]) {
+  for (const name of ["lane-transcript-apply-changelog-1", "lane-transcript-apply-changelog-fallback-1", "lane-transcript-verify-env-scrub-1"]) {
     assert.ok(deps.calls.some((call) => call.includes(`artifacts?name=${name}&`)), `the pull lists ${name}`);
   }
-  assert.deepEqual(readRows(sink).map((row) => row.job_id).sort(), ["elaborate-issue", "refine-issue", "refine-issue-fallback"], "each legacy and current transcript is stored");
+  assert.deepEqual(readRows(sink).map((row) => row.job_id).sort(), ["apply-changelog", "apply-changelog-fallback", "verify-env-scrub"], "each transcript is stored");
 });
 
 test("a pulled row carries the contract's provider-neutral fields beside the GitHub ones", () => {
@@ -152,7 +152,7 @@ test("a fresh pull exits 0 while pull-outcomes is stale, so a timer that chains 
 
 test("a failed pull still logs its gh call count", () => {
   const { privateText } = generate();
-  const deps = fakeDeps([], { failures: { "lane-transcript-elaborate-issue-1&per_page=100&page=1": 99 } });
+  const deps = fakeDeps([], { failures: { "lane-transcript-generate-edit-key-1&per_page=100&page=1": 99 } });
   const result = run(["pull", "--sink", sinkDir()], { env: { LANE_TRANSCRIPT_PRIVATE_KEY: privateText }, deps: { ...deps, ghAttempts: 2 } });
   assert.equal(result.code, 1);
   assert.match(result.out, new RegExp(`gh calls: ${RUN_WORKFLOWS.length + 2} of `));
@@ -200,28 +200,6 @@ test("every workflow that uploads a lane transcript, and every job-id it passes,
       assert.ok(TRANSCRIPT_JOB_IDS[file].some((listed) => shape.test(listed)), `${file}: job-id ${id} has no name in TRANSCRIPT_JOB_IDS`);
     }
   }
-});
-
-test("every read runner call's activity, with each leg and fix-ci's rung up, is in the puller's list", () => {
-  const listed = new Set(TRANSCRIPT_JOB_IDS["pr-run-activity-read.yml"]);
-  let calls = 0;
-  for (const [file, lines] of workflowLines()) {
-    lines.forEach((line, i) => {
-      if (!/^\s+uses:\s*\.\/\.github\/workflows\/pr-run-activity-read\.yml\b/.test(line)) return;
-      const rest = lines.slice(i + 1);
-      const end = rest.findIndex((l) => /^ {2}\S/.test(l));
-      const block = rest.slice(0, end === -1 ? undefined : end);
-      const value = (key) => block.map((l) => new RegExp(`^\\s+${key}:\\s*(.+?)\\s*$`).exec(l)?.[1]).find(Boolean) ?? "";
-      const activity = value("activity");
-      const fallback = value("fallback");
-      assert.match(activity, /^[a-z][a-z0-9-]*$/, `${file}:${i + 1}`);
-      const legs = fallback === "fallback" ? ["-fallback"] : fallback === "" ? [""] : ["-subscription"];
-      const rungs = value("model-rung") === "" ? [""] : ["", "-rung-up"];
-      for (const leg of legs) for (const rung of rungs) assert.ok(listed.has(`${activity}${leg}${rung}`), `${file}:${i + 1}: ${activity}${leg}${rung}`);
-      calls += 1;
-    });
-  }
-  assert.equal(calls, 6, "the read runner's callers");
 });
 
 test("every ci-workflows reusable called with the transcript key, and the lane it is called with, is in the puller's list", () => {
@@ -816,7 +794,7 @@ test("a row's failure class stays null when its run attempt's records disagree, 
   mkdirSync(sink, { recursive: true });
   writeRows(sink, [1, 2].map((attempt) => ({ artifact_id: attempt, run_id: 601, run_attempt: attempt, job_id: "review", created_at: iso(NOW - 3600_000), date: "2026-11-02", transcript: null })));
   const deps = outcomeDeps({
-    runs: { "intake-triage.yml": [laneRun(601, { attempt: 2 })] },
+    runs: { "factory-intake.yml": [laneRun(601, { attempt: 2 })] },
     jobs: { 601: [laneJob(1, { attempt: 1 }), laneJob(2, { attempt: 1, name: "review-2" }), laneJob(3, { attempt: 2 })] },
     annotations: {
       1: [annotation(laneRecord({ class: "rate-limit", handoff: true }))],

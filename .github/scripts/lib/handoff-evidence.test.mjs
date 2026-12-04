@@ -126,21 +126,6 @@ test("the broker jobs are read under their current and earlier names and ids", (
   assert.equal(other.output, "allowed=false\n", "a job of another name is no broker check");
 });
 
-test("every call a workflow names is read under that job's display name", () => {
-  const dir = new URL("../../workflows/", import.meta.url);
-  for (const file of ["work-resolve-issue.yml", "intake-triage.yml"]) {
-    const text = readFileSync(new URL(file, dir), "utf8");
-    const calls = new Set([...text.matchAll(/^ +CALLS: ([\w -]+)$/gm)].flatMap((match) => match[1].split(" ")));
-    assert.ok(calls.size > 0, file);
-    for (const call of calls) {
-      const display = new RegExp(`^ {2}${call}:\\n {4}name: (.+)$`, "m").exec(text)?.[1];
-      assert.ok(display, `${file} has no named ${call} job`);
-      const out = run([[answer("200 OK", {}, listing({ ...POSTED, name: `${display} / Report` })), 0]], "0", { calls: call });
-      assert.equal(out.output, "posted=true\n", `${file} ${call}: ${out.stdout}`);
-    }
-  }
-});
-
 test("each page of the listing is read through its Link and keeps its own ETag", () => {
   const next = `<${SECOND}>; rel="next", <${SECOND}>; rel="last"`;
   const prev = `<https://api.github.com/repositories/9/actions/runs/7/jobs?filter=latest&per_page=100&page=1>; rel="prev"`;
@@ -340,15 +325,12 @@ const lagged = () => [
   [answer("200 OK", {}, listing(UNLISTED)), 0],
   [answer("200 OK", {}, listing(UNLISTED)), 0],
 ];
-test("only the upload-key-credit-markers jobs name HANDOFF_EVIDENCE_LAG", () => {
+
+test("only the remaining keyed workflows name HANDOFF_EVIDENCE_LAG", () => {
   const dir = new URL("../../workflows/", import.meta.url);
   const text = (file) => readFileSync(new URL(file, dir), "utf8");
   const files = readdirSync(dir).filter((file) => /\.ya?ml$/.test(file) && text(file).includes("HANDOFF_EVIDENCE_LAG"));
-  assert.deepEqual(files, ["intake-triage.yml", "work-resolve-issue.yml"]);
-  const jobsNaming = (file) =>
-    text(file).split(/^(?=  [\w-]+:$)/m).filter((block) => block.includes("HANDOFF_EVIDENCE_LAG")).map((block) => /^ {2}([\w-]+):$/m.exec(block)?.[1]);
-  assert.deepEqual(jobsNaming("work-resolve-issue.yml"), ["upload-key-credit-markers"]);
-  assert.deepEqual(jobsNaming("intake-triage.yml"), ["upload-key-credit-markers"]);
+  assert.deepEqual(files, []);
 });
 
 test("a fact still unsettled in a listing that was read fails with no output by default", () => {
@@ -358,16 +340,17 @@ test("a fact still unsettled in a listing that was read fails with no output by 
   assert.equal(out.output, "");
 });
 
-test("with HANDOFF_EVIDENCE_LAG=notice: a listing that lags past the last read ends as a notice with no output", () => {
-  const out = run(lagged(), "0", { env: { HANDOFF_EVIDENCE_LAG: "notice" } });
-  assert.equal(out.status, 0, out.stdout + out.stderr);
-  assert.match(out.stdout, /^::notice::handoff evidence for fix-docs still missing after 2 reads: missing: Fix Docs \/ Report has no steps listed; the outputs stay empty$/m);
-  assert.doesNotMatch(out.stdout, /::error::/);
-  assert.equal(out.output, "", "an empty output starts no later leg");
-});
+for (const name of ["fix-docs-handoff", "fix-docs-subscription-handoff"]) {
+  test(`${name}: a listing that lags past the last read ends as a notice with no output`, () => {
+    const out = run(lagged(), "0", { env: { HANDOFF_EVIDENCE_LAG: "notice" } });
+    assert.equal(out.status, 0, out.stdout + out.stderr);
+    assert.match(out.stdout, /^::notice::handoff evidence for fix-docs still missing after 2 reads: missing: Fix Docs \/ Report has no steps listed; the outputs stay empty$/m);
+    assert.doesNotMatch(out.stdout, /::error::/);
+    assert.equal(out.output, "", "an empty output starts no later leg");
+  });
 
-test("with HANDOFF_EVIDENCE_LAG=notice: a read that failed fails under the opt-in outside the fix-docs calls and holds on them; a fact the script does not know still fails", () => {
-  const env = { HANDOFF_EVIDENCE_LAG: "notice" };
+  test(`${name}: a read that failed fails under the opt-in outside the fix-docs calls and holds on them; a fact the script does not know still fails`, () => {
+    const env = { HANDOFF_EVIDENCE_LAG: "notice" };
     const failed = answer("403 Forbidden", {}, { message: "Resource not accessible by integration" });
     const unread = run([[failed, 1], [failed, 1]], "0", { env, calls: "fix-ci" });
     assert.equal(unread.status, 1);
@@ -386,4 +369,5 @@ test("with HANDOFF_EVIDENCE_LAG=notice: a read that failed fails under the opt-i
     const usage = run([], "0", { env, facts: ["nonsense"] });
     assert.equal(usage.status, 2);
     assert.match(usage.stdout, /^::error::unknown handoff fact: nonsense$/m);
-});
+  });
+}

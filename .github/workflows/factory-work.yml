@@ -1,28 +1,85 @@
 name: Factory Work
 
 on:
+  issues:
+    types: [labeled, field_added]
   workflow_dispatch:
     inputs:
       issue-number:
-        description: Optional explicit issue number; blank allocates next eligible WIP slot. Repo-wide concurrency queues at most one waiting dispatch (a newer one cancels it).
+        description: Optional explicit issue number; blank allocates next eligible WIP slot.
         required: false
         type: string
         default: ''
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
-  group: factory-work
+  group: factory-work-${{ inputs.issue-number || github.event.issue.number || github.run_id }}
   cancel-in-progress: false
 
 jobs:
+  gate:
+    name: Gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+      issues: read
+    env:
+      API_BUDGET_TOKEN: github-token
+    outputs:
+      proceed: ${{ steps.gate.outputs.proceed }}
+    steps:
+      - name: Resolve main's tip
+        id: tip
+        uses: melodic-software/ci-workflows/.github/actions/resolve-branch-tip@main
+        with:
+          branch: main
+      - name: Check out trusted trigger action
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.tip.outputs.sha }}
+          path: .base
+          persist-credentials: false
+          sparse-checkout: |
+            /.github/actions/check-kill-switch/
+            /.github/actions/check-trusted-trigger/
+            /.github/actions/log-api-budget/
+            /.github/scripts/lib/
+          sparse-checkout-cone-mode: false
+      - name: Download standards
+        id: standards
+        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
+      - name: Check the trigger
+        id: gate
+        uses: ./.base/.github/actions/check-trusted-trigger # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        with:
+          standards-path: ${{ steps.standards.outputs.path }}
+          require-pr: "false"
+          require-kind: human
+          lanes-app-id: ${{ vars.AUTOMATION_LANES_APP_SENDER_ID }}
+          app-label: agent-ready
+          app-field-id: "48484079"
+          app-field-option: "84879220"
+      - name: Log the API budget at the end
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        with:
+          tokens: github-token
+
   work:
     name: Work
+    needs: [gate]
     if: >-
-      github.ref == 'refs/heads/main' &&
+      needs.gate.outputs.proceed == 'true' &&
       vars.CLAUDE_LANES_DISABLED == 'false' &&
-      vars.CLAUDE_LANES_REPO_DISABLED == 'false'
+      vars.CLAUDE_LANES_REPO_DISABLED == 'false' &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event.action == 'labeled' && github.event.label.name == 'agent-ready') ||
+      (github.event.action == 'field_added' && github.event.issue_field.id == 48484079 && github.event.issue_field_value.option.id == 84879220))
     cache-mode: none
     permissions:
       contents: write
@@ -32,7 +89,7 @@ jobs:
     with:
       runner: ubuntu-24.04
       role: automations
-      issue-number: ${{ inputs.issue-number }}
+      issue-number: ${{ inputs.issue-number || (github.event_name == 'issues' && format('{0}', github.event.issue.number) || '') }}
       lane-transcript-public-key: ${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}
     secrets:
       CLAUDE_API_KEY: ${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}

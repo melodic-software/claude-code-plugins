@@ -1230,15 +1230,9 @@ test("with two tokens, many counters and a content write, every counting line is
 
 test("each heavy lane job names its API_BUDGET_TOKEN and ends with the log-api-budget step", () => {
   const jobs = {
-    "intake-triage.yml": { "check-born-triaged": "github-token", "apply-verdict": ["lanes-app", "lanes-app github-token"], "elaborate-select": "github-token", "apply-elaboration": "lanes-app" },
-    "work-resolve-issue.yml": { "check-admission": "github-token", "pick-slot": "github-token", "report-statuses": "github-token" },
-    "work-unblock.yml": { "label-unblocked": ["lanes-app", "lanes-app github-token"] },
-    "intake-reenter.yml": { reenter: "github-token" },
     "intake-label-outside-actor-activity.yml": { "label-outside-actor": "github-token" },
     "post-merge-test-mutation.yml": { report: "github-token" },
     "post-merge-file-demotion-issues.yml": { "file-demotion-issue": "github-token", "report-red-main": "github-token" },
-    "pr-run-activity-read.yml": { "check-broker": "github-token", "check-issue-fields": "github-token", "generate-reuse-summary": "github-token", report: "github-token" },
-    "pr-run-activity-write.yml": { report: "github-token" },
     "maintenance-tidy-code-upkeep.yml": {
       "select-areas": "github-token",
       scan: "github-token",
@@ -1299,7 +1293,6 @@ test("the PR-head scripts wrap gh before they source read-pr-head.bash and call 
   const helper = ". .base/.github/scripts/pr-unblock/read-pr-head.bash";
   for (const [caller, script] of [
     ["actions/select-pr-unblock-activity/action.yml", ".github/scripts/pr-unblock/check-pr-head.sh"],
-    ["workflows/pr-run-activity-read.yml", ".github/scripts/pr-run-activity-read/report-pr-head.sh"],
   ]) {
     assert.ok(readFileSync(new URL(`../../${caller}`, import.meta.url), "utf8").includes(`run: bash .base/${script}`), `${caller} runs ${script}`);
     const text = readFileSync(new URL(`../../../${script}`, import.meta.url), "utf8");
@@ -1309,83 +1302,6 @@ test("the PR-head scripts wrap gh before they source read-pr-head.bash and call 
     assert.ok(at > 0, `${script} wraps gh with api_budget_wrap_gh`);
     assert.ok(sourced > at, `${script} sources read-pr-head.bash after the wrap`);
     assert.ok(called > sourced, `${script} calls read_pr_fields after sourcing it`);
-  }
-});
-
-const lastRun = (file, job, env, extra = {}) => {
-  const text = readFileSync(new URL(`../../workflows/${file}`, import.meta.url), "utf8");
-  const block = new RegExp(`\\n  ${job}:\\n([\\s\\S]*?)(?=\\n  [a-z0-9-]+:\\n|$)`).exec(text)?.[1] ?? "";
-  const last = block.split(/\n {6}- name: /).at(-1);
-  assert.match(last, /^Log the API calls at the end\n {8}if: always\(\)\n/, `${file} ${job} ends with its notice step`);
-  const run = /\n {8}run: \|\n((?: {10}[^\n]*\n?)+)/.exec(last)?.[1].replace(/^ {10}/gm, "");
-  assert.ok(run, `${file} ${job}'s notice step has a run block`);
-  return execFileSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", run], { encoding: "utf8", env: { PATH: process.env.PATH, ...env, ...extra } });
-};
-
-test("intake-triage's dispatch jobs end with their own api-calls notice in the emitter's shape", () =>
-  withDir((dir) => {
-    const shape = execFileSync("bash", ["-c", `. "${LIB}"; api_budget_emit_calls github-token`], { encoding: "utf8", env: { PATH: process.env.PATH, RUNNER_TEMP: dir, TMPDIR: dir } });
-    const env = { RUNNER_TEMP: dir, TMPDIR: dir };
-    for (const job of ["dispatch-elaborated-triage", "triage-split-children"]) {
-      rmSync(join(dir, "intake-dispatch-calls"), { force: true });
-      assert.equal(lastRun("intake-triage.yml", job, env), shape, `${job}: no count file is 0`);
-      writeFileSync(join(dir, "intake-dispatch-calls"), "3\n");
-      assert.equal(lastRun("intake-triage.yml", job, env), shape.replace("github-token=0", "github-token=3"), job);
-      writeFileSync(join(dir, "intake-dispatch-calls"), "x\n");
-      assert.equal(lastRun("intake-triage.yml", job, env), shape, `${job}: anything but a count is 0`);
-    }
-    const text = readFileSync(new URL("../../workflows/intake-triage.yml", import.meta.url), "utf8");
-    const bin = join(dir, "bin");
-    mkdirSync(bin);
-    for (const [job, step, extra, sent, gh] of [
-      ["dispatch-elaborated-triage", "Triage the elaborated issue again", { ISSUE_NUMBER: "7" }, "1", "exit 0"],
-      ["triage-split-children", "Triage each sub-issue", { CHILDREN: "4 5 6" }, "3", "exit 0"],
-      ["triage-split-children", "Triage each sub-issue", { CHILDREN: "4 5 6" }, "1", "exit 1"],
-    ]) {
-      writeFileSync(join(bin, "gh"), `#!/bin/sh\n${gh}\n`);
-      chmodSync(join(bin, "gh"), 0o755);
-      rmSync(join(dir, "intake-dispatch-calls"), { force: true });
-      const block = new RegExp(`\\n  ${job}:\\n([\\s\\S]*?)(?=\\n  [a-z0-9-]+:\\n|$)`).exec(text)?.[1] ?? "";
-      const found = block.split(/\n {6}- name: /).find((s) => s.startsWith(`${step}\n`));
-      const run = /\n {8}run: \|\n((?: {10}[^\n]*\n?|\n)+)/.exec(found)?.[1].replace(/^ {10}/gm, "");
-      spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", run], { encoding: "utf8", env: { PATH: `${bin}:${process.env.PATH}`, RUNNER_TEMP: dir, GITHUB_REPOSITORY: "o/r", ...extra } });
-      assert.equal(readFileSync(join(dir, "intake-dispatch-calls"), "utf8"), `${sent}\n`, `${job} with gh ${gh}`);
-    }
-  }));
-
-test("pr-run-activity-read's scan job ends with its own api-calls notice in the emitter's shape", () =>
-  withDir((dir) => {
-    const env = { RUNNER_TEMP: dir, TMPDIR: dir };
-    const shape = execFileSync("bash", ["-c", `. "${LIB}"; api_budget_emit_calls github-token`], { encoding: "utf8", env: { PATH: process.env.PATH, ...env } });
-    const emitted = (stage, leak) => {
-      for (const [file, count] of [["scan-stage-calls", stage], ["scan-leak-calls", leak]]) {
-        rmSync(join(dir, file), { force: true });
-        if (count !== undefined) writeFileSync(join(dir, file), `${count}\n`);
-      }
-      return lastRun("pr-run-activity-read.yml", "scan", env);
-    };
-    assert.equal(emitted(), shape, "no count file is 0, as the emitter writes with no reading");
-    assert.equal(emitted(3), shape.replace("github-token=0", "github-token=3"), "a scan that stopped before its leak scan");
-    assert.equal(emitted(3, 2), shape.replace("github-token=0", "github-token=5"));
-    assert.equal(emitted("02", 2), shape.replace("github-token=0", "github-token=4"), "a count with a leading 0 is decimal");
-    assert.equal(emitted("3; rm", 2), shape.replace("github-token=0", "github-token=2"), "anything but a count is 0");
-  }));
-
-test("each activity run job logs its budget right before the head checkout and never after it", () => {
-  for (const file of ["pr-run-activity-read.yml", "pr-run-activity-write.yml"]) {
-    const text = readFileSync(new URL(`../../workflows/${file}`, import.meta.url), "utf8");
-    const jobs = text.slice(text.indexOf("\njobs:\n"));
-    const block = /\n  run:\n([\s\S]*?)(?=\n  [a-z0-9-]+:\n|$)/.exec(jobs)?.[1] ?? "";
-    const steps = block.split(/\n {6}- name: /);
-    const checkout = steps.findIndex((s) => s.startsWith("Check out the PR head\n"));
-    assert.ok(checkout > 0, `${file} run has a head checkout`);
-    const log = steps[checkout - 1].replace(/(\n *(#[^\n]*)?)+$/, "");
-    assert.match(
-      log,
-      /^Log the API budget before the head checkout\n {8}id: api-budget\n {8}if: always\(\)\n {8}continue-on-error: true\n {8}timeout-minutes: 1\n {8}uses: \.\/\.base\/\.github\/actions\/log-api-budget # zizmor: ignore\[self-repository\] see docs\/conventions\/pr-pipeline\/README\.md#zizmor-self-repository-ignores\n {8}with:\n {10}tokens: github-token\n {10}outside: >-\n/,
-      `${file} run logs right before its head checkout`,
-    );
-    assert.ok(!steps.slice(checkout).some((s) => /log-api-budget/.test(s)), `${file} run loads no log action after its head checkout`);
   }
 });
 

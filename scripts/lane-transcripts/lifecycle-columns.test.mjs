@@ -62,8 +62,8 @@ test("records with distinct spanIds each count their GitHub calls; records with 
 });
 
 const ROUTES = {
-  "actions/workflows": { workflows: [{ path: ".github/workflows/upstream-apply-changelog.yml" }, { path: ".github/workflows/intake-reenter.yml" }, { path: "dynamic/pages/pages-build-deployment" }] },
-  "actions/workflows/intake-reenter.yml/runs": { total_count: 3, workflow_runs: [laneRun(1, 2), laneRun(2, 10), laneRun(3, 4)] },
+  "actions/workflows": { workflows: [{ path: ".github/workflows/upstream-apply-changelog.yml" }, { path: ".github/workflows/maintenance-delete-stale-branches.yml" }, { path: "dynamic/pages/pages-build-deployment" }] },
+  "actions/workflows/maintenance-delete-stale-branches.yml/runs": { total_count: 3, workflow_runs: [laneRun(1, 2), laneRun(2, 10), laneRun(3, 4)] },
   "actions/workflows/upstream-apply-changelog.yml/runs": { total_count: 4, workflow_runs: [laneRun(104, 5), laneRun(101, 10), laneRun(102, 20), laneRun(103, 30, { id: 2 })] },
   "check-suites/1040/check-runs": { check_runs: [{ id: 41, output: { annotations_count: 0 } }] },
   "check-suites/1010/check-runs": { check_runs: [{ id: 11, output: { annotations_count: 4 } }, { id: 12, output: { annotations_count: 0 } }] },
@@ -105,7 +105,7 @@ test("work sums each run's records per activity and reports the median run; a wo
   assert.deepEqual(
     report.tasks.map((t) => [t.key, t.cell]),
     [
-      ["intake-reenter.yml", "3 runs, median 4 min per run; no lane-outcome record (Actions runs API)"],
+      ["maintenance-delete-stale-branches.yml", "3 runs, median 4 min per run; no lane-outcome record (Actions runs API)"],
       ["upstream-apply-changelog.yml", "4 runs, median 15 min per run; per run, median of 2 read: 21 turns, 2 min in the model, 2k tokens, 9 GitHub calls; claude-opus-5-5, claude-sonnet-5-5"],
     ],
   );
@@ -153,7 +153,7 @@ test("work stops at the call budget and keeps the workflows it finished", () => 
   const report = JSON.parse(result.out);
   assert.equal(report.budget_exhausted, true);
   assert.equal(report.gh_calls, 2);
-  assert.deepEqual(report.tasks.map((t) => t.key), ["intake-reenter.yml"]);
+  assert.deepEqual(report.tasks.map((t) => t.key), ["maintenance-delete-stale-branches.yml"]);
   assert.match(result.err, /gh call budget of 2/);
 });
 
@@ -182,7 +182,7 @@ test("a leg's job id names its activity without the leg, attempt or chunk suffix
     ["assess-units-c3", "assess-units"],
     ["code-review-key-chunks", "code-review"],
     ["adjudicate-feedback-1", "adjudicate-feedback"],
-    ["refine-issue", "refine-issue"],
+    ["find-candidates-fallback", "find-candidates"],
   ]) {
     assert.equal(activityOf(jobId), activity, jobId);
   }
@@ -218,7 +218,7 @@ function sinkWithTranscripts() {
     },
     { lane: "pr-unblock", job_id: "address-feedback-fallback", date: "2026-11-26", transcript: null },
     { lane: "pr-verify", job_id: "check-intent-2", date: "2026-11-10", transcript: store("transcripts/2026-11-10/pr-verify/3-1-check-intent-2.json.gz", [said(tool("Skill", { skill: "outside:window" }))]) },
-    { lane: "intake-triage", job_id: "refine-issue", date: "2026-11-27", transcript: store("transcripts/2026-11-27/intake-triage/4-1-refine-issue.json.gz", [said({ type: "text", text: SECRET })]) },
+    { lane: "maintenance-scan-architecture", job_id: "find-candidates", date: "2026-11-27", transcript: store("transcripts/2026-11-27/maintenance-scan-architecture/4-1-find-candidates.json.gz", [said({ type: "text", text: SECRET })]) },
   ]);
   return sink;
 }
@@ -232,7 +232,7 @@ test("skills counts skill and subagent names per activity in the window, and pri
   assert.deepEqual(JSON.parse(result.out), {
     window: { since: "2026-11-22", until: "2026-11-28" },
     tasks: [
-      { key: "intake-triage.yml refine-issue", transcripts: 1, pruned: 0, unreadable: 0, skills: {}, subagents: {}, cell: "1 transcript: no skill or subagent call" },
+      { key: "maintenance-scan-architecture.yml find-candidates", transcripts: 1, pruned: 0, unreadable: 0, skills: {}, subagents: {}, cell: "1 transcript: no skill or subagent call" },
       {
         key: "pr-unblock.yml address-feedback",
         transcripts: 2,

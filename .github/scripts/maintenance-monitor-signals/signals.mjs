@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-import { listedJob } from "../lib/lane-registry.mjs";
+import { listedJob, REGISTRY } from "../lib/lane-registry.mjs";
 import { labelHolds } from "../pr-merge/merge-holds.mjs";
 
 export const CEILING = 0.9;
@@ -424,8 +424,23 @@ export function laneVariableFindings({ laneVariableRuns = [] }) {
 }
 
 export const LANE_HOLDS = { threshold: 4, "window-hours": 24 };
+const RETIRED_HOLD_JOBS = {
+  "work-resolve-issue.yml": {
+    "report-outcome": { id: "report-outcome / run", name: "Report Outcome / Run", earlier: [] },
+    "pick-slot": { id: "pick-slot", name: "Pick Slot", earlier: [] },
+  },
+  "work-unblock.yml": {
+    "label-unblocked": { id: "label-unblocked", name: "Label Unblocked", earlier: [] },
+  },
+  "intake-triage.yml": {
+    "apply-verdict": { id: "apply-verdict", name: "Apply Verdict", earlier: [] },
+  },
+};
 const holdJobs = (workflow, entries) => {
-  const listed = entries.map((entry) => listedJob(workflow, ...[entry].flat()));
+  const listed = entries.map((entry) => {
+    const [job, step] = [entry].flat();
+    return REGISTRY.workflows[workflow] ? listedJob(workflow, job, step) : RETIRED_HOLD_JOBS[workflow][job];
+  });
   const earlier = listed.flatMap((job) => job.earlier);
   return { workflow, jobs: listed.map(({ id }) => id), names: listed.map(({ name }) => name), ...(earlier.length > 0 && { earlier }) };
 };

@@ -57,40 +57,6 @@ test("the issue prefix does not prefix a longer issue number", () => {
 
 const ISSUE = "12";
 const RUN = "345";
-const VECTORS = [
-  "work-resolve-issue/issue-12-345-1",
-  "work-resolve-issue/issue-12-345-3",
-  "work-resolve-issue/issue-12-678-1",
-  "work-resolve-issue/issue-123-345-1",
-  "work-resolve-issue/issue-1-345-1",
-  "work-unblock/issue-12-345-1",
-  ...MALFORMED.filter(Boolean),
-];
-const bashMatches = (shape, name) => {
-  try {
-    execFileSync("bash", ["-c", `shape="${shape}"; [[ $NAME =~ $shape ]]`], { env: { ...process.env, ISSUE_NUMBER: ISSUE, RUN_ID: RUN, NAME: name }, stdio: "ignore" });
-    return true;
-  } catch (error) {
-    if (error.status === 1) return false;
-    throw error;
-  }
-};
-
-test("work-resolve-issue.yml's lane branch shapes accept what the module accepts", () => {
-  const workflow = readFileSync(new URL("../../workflows/work-resolve-issue.yml", import.meta.url), "utf8");
-  const step = workflow.slice(workflow.indexOf("- name: Pick the lane branch"), workflow.indexOf("- name: Check out the lane branch"));
-  const shapes = [...new Set([...step.matchAll(/^\s*shape="([^"]+)"$/gm)].map((match) => match[1]))];
-  assert.equal(shapes.length, 2, "the step has an any-run shape and a this-run shape");
-  const anyRun = laneBranchPattern(WORK_RESOLVE_ISSUE, ISSUE);
-  const expected = {
-    any: (name) => anyRun.test(name),
-    own: (name) => anyRun.exec(name)?.[1] === RUN,
-  };
-  for (const shape of shapes) {
-    const kind = shape.includes("$RUN_ID") ? "own" : "any";
-    for (const name of VECTORS) assert.equal(bashMatches(shape, name), expected[kind](name), `${kind} shape on ${name}`);
-  }
-});
 
 test("collect-base-activity names the changelog fragment's branch as the module formats it", () => {
   const action = readFileSync(new URL("../../actions/collect-base-activity/action.yml", import.meta.url), "utf8");

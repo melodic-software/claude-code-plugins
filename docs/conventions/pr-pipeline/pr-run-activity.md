@@ -3,12 +3,12 @@
 Two reusable workflows run one activity of one lane each and end in one check run named
 `<lane> / <activity>`: `success`, `failure`, or `neutral` with a skip reason.
 
-- [`pr-run-activity-read.yml`](../../../.github/workflows/pr-run-activity-read.yml) runs an
+- `pr-run-activity-read.yml` runs an
   activity whose effect is `read`. It declares no App key secret. Only its `check-broker` job,
   which runs no head code, holds `id-token: write`, to ask the lanes token broker's check endpoint
   whether the lane may run ([below](#the-check-broker-job)). It fails red with `effect-not-read`
   before the head checkout for any other effect.
-- [`pr-run-activity-write.yml`](../../../.github/workflows/pr-run-activity-write.yml) runs every
+- `pr-run-activity-write.yml` runs every
   other effect. It declares no App key either: its run job holds `id-token: write` and gets the
   effect's token from the lanes token broker before any head checkout. It runs scripts only: a
   skill's effect is always `read` (the config reader refuses any other), and the file fails red
@@ -1969,7 +1969,7 @@ job sets its own permissions, without `id-token`, so its head code holds neither
 OIDC token. `id-token: write` in the read file is allowed only in its `check-broker` job, which
 runs no head code, on its own runner. The run job lacks the permission, so its runner gets no OIDC
 request URL.
-[`scripts/check-read-caller-keys.sh`](../../../scripts/check-read-caller-keys.sh) enforces the
+`scripts/check-read-caller-keys.sh` enforces the
 key rule in `lint-repo`: it parses every workflow, walks up from `pr-run-activity-read.yml` to every workflow
 whose run can reach it (a job-level `uses:` in `./` or `melodic-software/claude-code-plugins/...@ref`
 form, any case) and down through every reusable workflow those runs call. It fails when a file of
@@ -2234,7 +2234,7 @@ Step 14 revokes the token as soon as the activity is done. Residuals:
 ## Issue mode
 
 The `issue-number` input of both files runs a lane on an issue instead of a PR. Its one caller is
-[`work-resolve-issue.yml`](../../../.github/workflows/work-resolve-issue.yml): the `agent-ready`
+`work-resolve-issue.yml`: the `agent-ready`
 label on an issue runs `resolve-issue` (`/work-items:work --issue <n> --ci`) in the read file
 in [patch output mode](#patch-output-mode), so the model job holds no write token, then `apply-issue-patch` and
 `report-outcome` (scripts) in the write file. The write file refuses any skill red
@@ -2614,7 +2614,7 @@ that a listed human re-files the work as a new issue. What changes from the PR f
 ### Verdict mode
 
 `issue-verdict: true`, with `issue-number`, runs an intake activity whose `applied-by` names
-`triage-verdict`. Its one caller is [`intake-triage.yml`](../../../.github/workflows/intake-triage.yml),
+`triage-verdict`. Its one caller is `intake-triage.yml`,
 whose `triage-issue` runs `/work-items:triage --issue <n> --ci` in three calls, one credential each
 ([Two calls on one credential each](#two-calls-on-one-credential-each)). It differs from issue mode
 here:

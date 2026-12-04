@@ -88,7 +88,7 @@ no renumbering.
 `maintenance` and `upstream` are scheduled producers, not steps in a PR's path. They file work
 into `intake`. `hold` is a stage no lane has yet.
 
-An answered issue re-enters `intake` through [`intake-reenter.yml`](../../../.github/workflows/intake-reenter.yml), a scripted workflow with no
+An answered issue re-enters `intake` through `intake-reenter.yml`, a scripted workflow with no
 model. On a new comment on an open issue, not a pull request, it acts on an issue whose Work status
 is `needs-owner-decision` and whose comment is a decision (first line `**Decision recorded.**`, by a
 human on the trusted-actors list, not posted through an App, unedited or last edited by a listed
@@ -118,7 +118,7 @@ admitting it, and the hourly triage sweep sends it back to intake. A milestone i
 `agent-ready`, and it holds the job's own `GITHUB_TOKEN` (`actions: write`, `contents: read`, `issues: write`), never a lanes App token.
 
 Anyone outside the organization who writes on an issue or pull request is flagged for a person by
-[`intake-label-outside-actor-activity.yml`](../../../.github/workflows/intake-label-outside-actor-activity.yml), a scripted
+`intake-label-outside-actor-activity.yml`, a scripted
 workflow with no model, secret or kill switch. It runs on an issue or pull request opened, edited
 or reopened, a pull request synchronized (`pull_request_target` for a pull request), on a
 comment, review or diff comment created, submitted or edited, and on `security: outside-actor`
@@ -177,10 +177,10 @@ a `timeout-minutes`, its own or its reusable workflow's input.
 A lane is one workflow with one model job; scripted jobs beside it report its check runs. The lane
 name is its workflow file stem, and the lane never does another lane's job. Each activity runs
 through one of two shared runners:
-[`pr-run-activity-read.yml`](../../../.github/workflows/pr-run-activity-read.yml) for a `read`
+`pr-run-activity-read.yml` for a `read`
 effect, with no App key and no OIDC token in the job that runs head code, after a separate job
 asks the lanes token broker whether the lane may run, and
-[`pr-run-activity-write.yml`](../../../.github/workflows/pr-run-activity-write.yml) for any other
+`pr-run-activity-write.yml` for any other
 effect, which gets its effect-scoped App token from the lanes token broker before any head
 checkout. No workflow holds the App key. Their job contract is
 [`pr-run-activity.md`](pr-run-activity.md).
@@ -197,9 +197,7 @@ not a lane, such as `maintenance-measure-skill-edit-pass` and `maintenance-scan-
 | Lane | Starts on |
 |---|---|
 | `pr-require-checks` | pull_request and merge_group checks |
-| `work-unblock` | an issue closing, by a listed human, and a sweep every 15 minutes ([the work-unblock sweep](#the-work-unblock-sweep)) of the issues a listed human or a merge (a merged PR or a commit) closed in the last three hours (catching PR merges a bot ran; a sweep whose closed-issue listing fails holds green, and the next one reads back past it), which each finished `work-resolve-issue` run that ran a job also starts, so a freed slot admits the next deferred issue at once; sets Work status `agent-ready` on each issue it blocked that is now unblocked, unheld and owner-ratified; that write starts `work-resolve-issue`. The sweep also restarts or re-fires stopped issue runs (one a merged `Refs:` pull request names after its newest decision comment goes to triage instead) and relabels a red-main fix issue a repeat failure reopened |
 | `maintenance-scan-architecture` | its daily schedule, or a dispatch by an account with write access, past its no-model gate job |
-| `work-prototype-issue` | a Work status field change by a listed human or the lanes App (intake's `needs-prototype` verdict), past its no-model gate job, which builds only while the issue's counted Work status is `needs-prototype` ([the prototype lane](#the-prototype-lane)) |
 
 Every lane id in `lane-rules.json` has a `lanes:` section (`lane-ids.test.mjs` fails on one
 without), since check-kill-switch's lane gate stops a lane whose section it cannot read. A gate
@@ -4059,7 +4057,7 @@ sweep on that version:
 
 ## The lane sweep
 
-[`maintenance-audit-lane-runs.yml`](../../../.github/workflows/maintenance-audit-lane-runs.yml) is a
+`maintenance-audit-lane-runs.yml` is a
 `maintenance` producer: once a day (and on a manual run from `main`) it audits the last 24 hours of
 this repository's lane runs and open pull requests and writes what it finds into one rolling digest
 issue. It never labels an issue `agent-ready`, so nothing it writes starts work. Its scripts and tests are in
@@ -4154,7 +4152,7 @@ status. A read that fails fails the step and writes nothing.
 
 ## The monitoring lane
 
-[`maintenance-monitor-signals.yml`](../../../.github/workflows/maintenance-monitor-signals.yml) runs
+`maintenance-monitor-signals.yml` runs
 every hour (and on a manual run from `main`) with no model. It reads the signals below over the last
 65 minutes, counting a run in the window it completed in, writes each signal's state and evidence to
 the job summary, and keeps at most one open incident issue per signal, its findings listed by key.

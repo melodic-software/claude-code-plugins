@@ -56,21 +56,13 @@ export const GH_CALL_BUDGET = 1000;
 
 const LEGS = ["", "-subscription", "-fallback"];
 const legs = (job, suffixes = [""]) => LEGS.flatMap((leg) => suffixes.map((suffix) => `${job}${leg}${suffix}`));
-const AUDIT_UNITS = ["a", "c", "d"].flatMap((group) => [1, 2, 3, 4, 5, 6, 7, 8].map((n) => `-${group}${n}`));
 export const TRANSCRIPT_JOB_IDS = {
-  "intake-triage-elaborate-leg.yml": [...legs("elaborate-issue"), ...legs("refine-issue")],
-  "maintenance-audit-lane-runs.yml": legs("assess-units", AUDIT_UNITS),
   "maintenance-measure-skill-edit.yml": ["generate-edit-key", "generate-edit", "generate-edit-fallback"],
   "maintenance-scan-architecture-find-leg.yml": legs("find-candidates"),
   "maintenance-tidy-code-upkeep.yml": legs("sweep-areas"),
-  "work-prototype-issue-build.yml": legs("build-prototype"),
   "post-merge-test-mutation-leg.yml": [...legs("generate"), ...legs("triage")],
-  "pr-run-activity-read.yml": [
-    ...legs("reuse-summary"),
-    ...["fix-docs", "resolve-issue", "resolve-conflicts", "review-dependency", "triage-issue"].flatMap((activity) => legs(activity)),
-    ...["address-feedback", "fix-ci"].flatMap((activity) => legs(activity, ["", "-rung-up"])),
-  ],
   "upstream-apply-changelog.yml": [...legs("apply-changelog"), ...legs("verify-env-scrub")],
+  "ci-workflows/factory-dossier.yml": ["dossier-explore-explore", "dossier-research-research"],
   "ci-workflows/factory-intake.yml": ["api-key", "subscription", "fallback"].map((leg) => `intake-triage-${leg}`),
   "ci-workflows/factory-pr-pipeline.yml": ["code-review-code-review", "security-review-security-review", "spec-verify-spec-verify"],
   "ci-workflows/factory-sweep.yml": ["sweep-simplify-sweep-simplify"],
@@ -84,15 +76,10 @@ export const TRANSCRIPT_NAMES = [...new Set(Object.values(TRANSCRIPT_JOB_IDS).fl
  * pull-listing.test.mjs reads the workflows and fails when a caller is missing here.
  */
 export const TRANSCRIPT_CALLERS = {
-  "intake-triage-elaborate-leg.yml": ["intake-triage.yml"],
   "maintenance-scan-architecture-find-leg.yml": ["maintenance-scan-architecture-find.yml"],
   "maintenance-scan-architecture-find.yml": ["maintenance-scan-architecture.yml"],
   "post-merge-test-mutation-leg.yml": ["post-merge-test-mutation.yml"],
-  "work-prototype-issue-build.yml": ["work-prototype-issue.yml"],
-  "pr-run-activity-read.yml": [
-    "intake-triage.yml",
-    "work-resolve-issue.yml",
-  ],
+  "ci-workflows/factory-dossier.yml": ["factory-dossier.yml"],
   "ci-workflows/factory-intake.yml": ["factory-intake.yml"],
   "ci-workflows/factory-pr-pipeline.yml": ["factory-pr-pipeline.yml"],
   "ci-workflows/factory-sweep.yml": ["factory-sweep.yml"],
@@ -120,20 +107,17 @@ for (const [key, ids] of Object.entries(TRANSCRIPT_JOB_IDS)) {
  * callers are here.
  */
 export const LANE_WORKFLOWS = [
+  "factory-dossier.yml",
   "factory-intake.yml",
   "factory-pr-pipeline.yml",
   "factory-sweep.yml",
   "factory-work.yml",
-  "intake-triage.yml",
-  "maintenance-audit-lane-runs.yml",
   "maintenance-measure-skill-edit.yml",
   "maintenance-scan-architecture.yml",
   "maintenance-tidy-code-upkeep.yml",
   "post-merge-test-mutation.yml",
-  "work-prototype-issue.yml",
   "pr-run-plugin-evals.yml",
   "upstream-apply-changelog.yml",
-  "work-resolve-issue.yml",
 ];
 /**
  * pull-outcomes' own gh call budget, apart from the transcript pull's, and how

@@ -15,7 +15,7 @@ test("a pull lists every name built from the job-ids by attempts 1 to 3, one cal
   assert.equal(run(["pull", "--sink", sinkDir()], { env: { LANE_TRANSCRIPT_PRIVATE_KEY: privateText }, deps }).code, 0);
   const expected = [...new Set(Object.values(TRANSCRIPT_JOB_IDS).flat().flatMap((id) => [1, 2, 3].map((n) => `api repos/${REPO}/actions/artifacts?name=lane-transcript-${id}-${n}&per_page=100&page=1`)))];
   assert.deepEqual(listings(deps), expected, "each name once, though two workflows share the model job-id");
-  for (const name of ["lane-transcript-apply-changelog-3", "lane-transcript-assess-units-fallback-d8-1", "lane-transcript-security-review-security-review-2", "lane-transcript-work-resolve-fallback-1", "lane-transcript-reuse-summary-1", "lane-transcript-reuse-summary-subscription-2", "lane-transcript-reuse-summary-fallback-3"]) {
+  for (const name of ["lane-transcript-apply-changelog-3", "lane-transcript-find-candidates-1", "lane-transcript-security-review-security-review-2", "lane-transcript-work-resolve-fallback-1", "lane-transcript-dossier-explore-explore-1"]) {
     assert.ok(TRANSCRIPT_NAMES.includes(name), name);
   }
 });
@@ -54,13 +54,13 @@ test("a budget-stopped pull's successor starts listing at the name it stopped on
   const sink = sinkDir();
   seedState(sink, { last_success_at: iso(NOW - 86400_000) });
   const listedNames = (deps) => listings(deps).map((c) => /name=([^&]+)&/.exec(c)[1]);
-  const budget = RUN_WORKFLOWS.length + 250;
+  const budget = RUN_WORKFLOWS.length + 50;
   const first = { ...fakeDeps([]), ghCallBudget: budget };
   run(["pull", "--sink", sink], { env: { LANE_TRANSCRIPT_PRIVATE_KEY: privateText }, deps: first });
   const second = { ...fakeDeps([]), ghCallBudget: budget };
   run(["pull", "--sink", sink], { env: { LANE_TRANSCRIPT_PRIVATE_KEY: privateText }, deps: second });
-  assert.ok(250 < TRANSCRIPT_NAMES.length && 500 > TRANSCRIPT_NAMES.length, "one pull lists only part of the names");
-  assert.equal(listedNames(second)[0], TRANSCRIPT_NAMES[250], "the second pull starts where the first stopped");
+  assert.ok(50 < TRANSCRIPT_NAMES.length && 120 > TRANSCRIPT_NAMES.length, "one pull lists only part of the names");
+  assert.equal(listedNames(second)[0], TRANSCRIPT_NAMES[50], "the second pull starts where the first stopped");
   assert.deepEqual(new Set([...listedNames(first), ...listedNames(second)]), new Set(TRANSCRIPT_NAMES));
 });
 
@@ -69,7 +69,7 @@ test("a pull stops at its gh call budget, records a success that says so, and th
   const sink = sinkDir();
   seedState(sink, { last_success_at: iso(NOW - 3 * 86400_000) });
   const env = () => ({ LANE_TRANSCRIPT_PRIVATE_KEY: privateText });
-  const backlog = [301, 302, 303].map((id) => artifact(id, { jobId: "elaborate-issue", runId: id, createdAt: NOW - 2 * 86400_000, record: sealed(publicLine, { runId: id, jobId: "elaborate-issue" }) }));
+  const backlog = [301, 302, 303].map((id) => artifact(id, { jobId: "generate-edit-key", runId: id, createdAt: NOW - 2 * 86400_000, record: sealed(publicLine, { runId: id, jobId: "generate-edit-key" }) }));
   const budget = RUN_WORKFLOWS.length + 5;
   const first = { ...fakeDeps(backlog), ghCallBudget: budget };
   const stopped = run(["pull", "--sink", sink], { env: env(), deps: first });
@@ -79,7 +79,7 @@ test("a pull stops at its gh call budget, records a success that says so, and th
   assert.equal(readRows(sink).length, 2);
   const state = stateOf(sink);
   assert.deepEqual({ at: state.last_success_at, error: state.last_error, exhausted: state.budget_exhausted, calls: state.gh_calls }, { at: new Date(NOW).toISOString(), error: null, exhausted: true, calls: budget });
-  assert.equal(state.cursors["lane-transcript-elaborate-issue-1"], undefined, "the name the budget stopped inside keeps no cursor");
+  assert.equal(state.cursors["lane-transcript-generate-edit-key-1"], undefined, "the name the budget stopped inside keeps no cursor");
   const shown = JSON.parse(run(["status", "--sink", sink], { deps: fakeDeps([]) }).out);
   assert.deepEqual({ stale: shown.stale, exhausted: shown.budget_exhausted, resume: shown.resume_cutoff_at }, { stale: false, exhausted: true, resume: new Date(NOW - 78 * 3600_000).toISOString() });
 
@@ -140,7 +140,7 @@ test("a re-run found in a workflow's newest runs, though the run is days older t
   const rerun = artifact(77, { attempt: 2, runId: 77, createdAt: NOW - 3600_000, record: sealed(publicLine, { runId: 77 }) });
   const workflowRuns = {
     "upstream-apply-changelog.yml": [runOf(78), runOf(77, { attempt: 2, createdAt: NOW - 3 * 86400_000 })],
-    "work-resolve-issue.yml": [runOf(90, { attempt: 3, path: ".github/workflows/work-resolve-issue.yml" })],
+    "maintenance-scan-architecture.yml": [runOf(90, { attempt: 3, path: ".github/workflows/maintenance-scan-architecture.yml" })],
   };
   const deps = fakeDeps([rerun], { workflowRuns });
   const result = run(["pull", "--sink", sink], { env: { LANE_TRANSCRIPT_PRIVATE_KEY: privateText }, deps });
@@ -148,10 +148,10 @@ test("a re-run found in a workflow's newest runs, though the run is days older t
   const names = new Set(listedNames(deps));
   const later = (key, attempts) => TRANSCRIPT_JOB_IDS[key].flatMap((id) => attempts.map((n) => `lane-transcript-${id}-${n}`));
   for (const name of later("upstream-apply-changelog.yml", [2])) assert.ok(names.has(name), name);
-  for (const name of later("pr-run-activity-read.yml", [2, 3])) assert.ok(names.has(name), name);
+  for (const name of later("maintenance-scan-architecture-find-leg.yml", [2, 3])) assert.ok(names.has(name), name);
   assert.ok(!names.has("lane-transcript-apply-changelog-3"), "an attempt no run reached is not listed");
   assert.ok(!names.has("lane-transcript-sweep-areas-2"), "a workflow with no re-run lists no later attempt");
-  assert.equal(names.size, FIRST_ATTEMPTS.length + later("upstream-apply-changelog.yml", [2]).length + later("pr-run-activity-read.yml", [2, 3]).length);
+  assert.equal(names.size, FIRST_ATTEMPTS.length + later("upstream-apply-changelog.yml", [2]).length + later("maintenance-scan-architecture-find-leg.yml", [2, 3]).length);
   const [row] = readRows(sink);
   assert.deepEqual({ id: row.artifact_id, attempt: row.run_attempt, branch: row.head_branch }, { id: 77, attempt: 2, branch: "feat/listed" });
   assert.ok(!deps.calls.some((c) => c.endsWith("actions/runs/77")), "no run read for a run in the listing");
@@ -176,11 +176,11 @@ test("a later-attempt name comes due a day after it was last listed through, wha
   const cursors = listedAgo(2);
   cursors["lane-transcript-sweep-areas-2"] = iso(NOW - 25 * 3600_000);
   cursors["lane-transcript-sweep-areas-3"] = iso(NOW - 23 * 3600_000);
-  delete cursors["lane-transcript-elaborate-issue-3"];
+  delete cursors["lane-transcript-apply-changelog-3"];
   seedState(sink, { last_success_at: iso(NOW - 2 * 3600_000), cursors });
   const deps = fakeDeps([]);
   assert.equal(run(["pull", "--sink", sink], { env: { LANE_TRANSCRIPT_PRIVATE_KEY: privateText }, deps }).code, 0);
-  assert.deepEqual(listedNames(deps).filter((name) => attemptOf(name) > 1).sort(), ["lane-transcript-elaborate-issue-3", "lane-transcript-sweep-areas-2"]);
+  assert.deepEqual(listedNames(deps).filter((name) => attemptOf(name) > 1).sort(), ["lane-transcript-apply-changelog-3", "lane-transcript-sweep-areas-2"]);
   const after = stateOf(sink).cursors;
   assert.equal(after["lane-transcript-sweep-areas-2"], new Date(NOW).toISOString());
   assert.equal(after["lane-transcript-sweep-areas-3"], cursors["lane-transcript-sweep-areas-3"]);
@@ -192,16 +192,16 @@ test("a budget-stopped pull of the daily ring keeps the rest due, and its succes
   const cursors = Object.fromEntries(TRANSCRIPT_NAMES.map((name) => [name, iso(NOW - (attemptOf(name) === 1 ? 2 : 30) * 3600_000)]));
   seedState(sink, { last_success_at: iso(NOW - 2 * 3600_000), cursors });
   const env = () => ({ LANE_TRANSCRIPT_PRIVATE_KEY: privateText });
-  const budget = RUN_WORKFLOWS.length + 400;
+  const budget = RUN_WORKFLOWS.length + 50;
   const first = { ...fakeDeps([]), ghCallBudget: budget };
   assert.equal(run(["pull", "--sink", sink], { env: env(), deps: first }).code, 0);
   const stopped = stateOf(sink);
-  assert.deepEqual({ exhausted: stopped.budget_exhausted, name: stopped.resume_name }, { exhausted: true, name: TRANSCRIPT_NAMES[400] });
+  assert.deepEqual({ exhausted: stopped.budget_exhausted, name: stopped.resume_name }, { exhausted: true, name: TRANSCRIPT_NAMES[50] });
   assert.equal(stopped.resume_cutoff_at, new Date(NOW - 36 * 3600_000).toISOString(), "the oldest name's cutoff, its cursor less the overlap");
   const later = NOW + 2 * 3600_000;
   const second = fakeDeps([], { now: later });
   assert.equal(run(["pull", "--sink", sink], { env: env(), deps: second }).code, 0);
-  assert.equal(listedNames(second)[0], TRANSCRIPT_NAMES[400]);
+  assert.equal(listedNames(second)[0], TRANSCRIPT_NAMES[50]);
   assert.deepEqual(new Set([...listedNames(first), ...listedNames(second)]), new Set(TRANSCRIPT_NAMES), "the two pulls list every name between them");
   const done = stateOf(sink);
   assert.deepEqual({ exhausted: done.budget_exhausted, resume: done.resume_cutoff_at, name: done.resume_name }, { exhausted: false, resume: null, name: null });

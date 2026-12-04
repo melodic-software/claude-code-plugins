@@ -1,38 +1,6 @@
 {
   "$schema": "./artifact-retention.schema.json",
   "families": {
-    "lane-hold-*": {
-      "retention-days": 1,
-      "readers": [
-        ".github/scripts/maintenance-monitor-signals/collect.mjs lists lane-hold-<lane> by exact name each hourly run"
-      ],
-      "reason": "A hold marker only feeds monitor signal 13's 24-hour hold count, re-read every hour; 1 day is the minimum. It holds the lane name and run id, written by the step itself, no model text.",
-      "scan": "none"
-    },
-    "lane-hold-intake-triage": {
-      "retention-days": 1,
-      "readers": [
-        ".github/scripts/maintenance-monitor-signals/collect.mjs lists it by exact name each hourly run"
-      ],
-      "reason": "Same as lane-hold-*: feeds monitor signal 13's 24-hour hold count; lane name and run id only.",
-      "scan": "none"
-    },
-    "lane-hold-work-resolve-issue": {
-      "retention-days": 1,
-      "readers": [
-        ".github/scripts/maintenance-monitor-signals/collect.mjs lists it by exact name each hourly run"
-      ],
-      "reason": "Same as lane-hold-*: feeds monitor signal 13's 24-hour hold count; lane name and run id only.",
-      "scan": "none"
-    },
-    "lane-hold-work-unblock": {
-      "retention-days": 1,
-      "readers": [
-        ".github/scripts/maintenance-monitor-signals/collect.mjs lists it by exact name each hourly run"
-      ],
-      "reason": "Same as lane-hold-*: feeds monitor signal 13's 24-hour hold count; lane name and run id only.",
-      "scan": "none"
-    },
     "pr-verify-index-*": {
       "retention-days": "max",
       "readers": [
@@ -46,14 +14,6 @@
         ".github/actions/upload-fail-index/action.yml#runs"
       ]
     },
-    "key-credit-stop-INTAKE_CLAUDE_API_KEY": {
-      "retention-days": 1,
-      "readers": [
-        ".github/workflows/intake-triage.yml start call (ci-workflows select-model-credential with role, check-key-credit gate.cjs) reads the newest marker of this exact name inside its window: KEY_CREDIT_WINDOW_HOURS (1 hour unset), doubled after each further credit stop up to 24 hours, which this retention covers"
-      ],
-      "reason": "The marker only says INTAKE_CLAUDE_API_KEY hit a credit stop, in any job of this repository that runs it (written by .github/workflows/intake-triage-elaborate-leg.yml, called from .github/workflows/intake-triage.yml); the gate counts it for its window, an hour by default, so a day covers any window up to 24 hours and an expired marker runs the key.",
-      "scan": "upload"
-    },
     "key-credit-stop-EVALS_CLAUDE_API_KEY": {
       "retention-days": 1,
       "readers": [
@@ -62,188 +22,6 @@
         ".github/workflows/pr-run-plugin-evals.yml start call (ci-workflows select-model-credential with role, check-key-credit gate.cjs) reads the newest marker of this exact name inside its window: KEY_CREDIT_WINDOW_HOURS (1 hour unset), doubled after each further credit stop up to 24 hours, which this retention covers"
       ],
       "reason": "The marker only says EVALS_CLAUDE_API_KEY hit a credit stop, in any job of this repository that runs it (written by .github/workflows/pr-run-plugin-evals-leg.yml and .github/workflows/maintenance-measure-skill-edit.yml); the gate counts it for its window, an hour by default, so a day covers any window up to 24 hours and an expired marker runs the key.",
-      "scan": "upload"
-    },
-    "lane-level-state": {
-      "retention-days": 1,
-      "readers": [
-        ".github/scripts/work-unblock/publish-lane-level.mjs STATE_ARTIFACT, from the newest scheduled sweep"
-      ],
-      "reason": "Read by the next hour's publish-lane-level job; 1 day is the minimum, and with none the published level or the default stands in.",
-      "scan": "upload"
-    },
-    "work-unblock-verdicts": {
-      "retention-days": 1,
-      "readers": [
-        ".github/scripts/work-unblock/verdict-carry.mjs CARRY_ARTIFACT, from the newest successful sweep"
-      ],
-      "reason": "Read by the next sweep; 1 day is the minimum.",
-      "scan": "upload"
-    },
-    "lane-transcript-*": {
-      "retention-days": 7,
-      "readers": [
-        "scripts/lane-transcripts/pull.mjs the transcript puller, a daily task on the laptop that copies each sealed transcript to its sink"
-      ],
-      "reason": "A recorded owner decision on the lane transcript store: CI keeps each encrypted transcript 7 days and a daily puller copies it to the sink, so a week of missed pulls loses nothing. The read runner's upload-transcript job uploads a record its run job scanned and sealed.",
-      "scan": "plaintext",
-      "sealed-upstream": [
-        ".github/workflows/pr-run-activity-read.yml#upload-transcript"
-      ]
-    },
-    "skill-reply-*": {
-      "retention-days": 3,
-      "readers": [
-        ".github/workflows/pr-run-activity-write.yml reply-attempt download, same run",
-        ".github/workflows/intake-triage.yml post-triage's act-turns.json denial count, same run",
-        ".github/workflows/pr-run-activity-read.yml a person reading act-turns.json denials by hand"
-      ],
-      "reason": "A person reads the denials by hand, and 1 day would lose them over a weekend; 3 days in both lanes still covers a weekend and is a recorded owner decision.",
-      "scan": "upload"
-    },
-    "patch-*": {
-      "retention-days": 3,
-      "readers": [
-        ".github/workflows/pr-run-activity-write.yml patch-attempt download, same run, possibly an earlier attempt"
-      ],
-      "reason": "Every reader is in the same run; a manual re-run of the write job may read an earlier attempt, so 3 days covers a weekend.",
-      "scan": "upload"
-    },
-    "patch-pr-unblock-review-dependency-review-dependency-*": {
-      "retention-days": 1,
-      "readers": [
-        ".github/workflows/pr-run-activity-write.yml patch-attempt download by the apply-dependency-pin job, same run",
-        ".github/workflows/pr-run-activity-write.yml patch-attempt download by the apply-dependency-relock job, same run",
-        ".github/workflows/pr-run-activity-write.yml patch-attempt download by the apply-cdn-pins-sync job, same run"
-      ],
-      "reason": "pr-unblock-review-dependency.yml's install-script pin, relock or CDN pins patch is read by its own run's apply job. A later run writes it again from the head, so 1 day is enough.",
-      "scan": "upload"
-    },
-    "patch-pr-unblock-fix-test-scope-fix-test-scope-*": {
-      "retention-days": 30,
-      "readers": [
-        ".github/workflows/pr-run-activity-write.yml patch-attempt download by the apply-test-scope job, same run"
-      ],
-      "reason": "While test-scope.apply is false nothing pushes the patch, and turning it on needs each patch compared by hand with the human fix that landed later, so it is kept 30 days.",
-      "scan": "upload"
-    },
-    "patch-pr-unblock-sync-shared-copies-sync-shared-copies-*": {
-      "retention-days": 1,
-      "readers": [
-        ".github/workflows/pr-run-activity-write.yml patch-attempt download by the apply-shared-copies job, same run"
-      ],
-      "reason": "Read by its own run's apply-shared-copies job; a later run regenerates the patch from the base's sync script, so 1 day, the minimum, is enough.",
-      "scan": "upload"
-    },
-    "feedback-replies-*": {
-      "retention-days": 1,
-      "readers": [
-        ".github/workflows/pr-run-activity-write.yml same run"
-      ],
-      "reason": "Read by its own run; 1 day is the minimum.",
-      "scan": "upload"
-    },
-    "dependency-verdict-*": {
-      "retention-days": 3,
-      "readers": [
-        ".github/workflows/pr-run-activity-write.yml same run"
-      ],
-      "reason": "Every reader is in the same run; the manual re-run of either write job alone (pr-run-activity-write.yml) reads it, so 3 days covers a weekend.",
-      "scan": "upload"
-    },
-    "triage-verdict-*": {
-      "retention-days": 3,
-      "readers": [
-        ".github/workflows/intake-triage.yml same run"
-      ],
-      "reason": "Read by intake-triage.yml's post-triage job in its own run; a manual re-run of that job alone reads it by attempt, so 3 days covers a weekend.",
-      "scan": "upload"
-    },
-    "work-outcome-*": {
-      "retention-days": 1,
-      "readers": [
-        ".github/workflows/pr-run-activity-write.yml same run",
-        ".github/workflows/work-resolve-issue.yml same run"
-      ],
-      "reason": "Read by its own run; 1 day is the minimum.",
-      "scan": "upload"
-    },
-    "verdict-*": {
-      "retention-days": 1,
-      "readers": [
-        ".github/workflows/pr-run-activity-read.yml same run",
-        ".github/workflows/pr-run-activity-write.yml same run"
-      ],
-      "reason": "Read by its own run; 1 day is the minimum.",
-      "scan": "upload"
-    },
-    "scan-refused-*": {
-      "retention-days": 1,
-      "readers": [
-        ".github/workflows/pr-run-activity-write.yml same run",
-        ".github/scripts/pr-unblock/address-feedback.mjs MARKER_FILE",
-        ".github/scripts/work-resolve-issue/report-outcome.mjs the scan-refused marker"
-      ],
-      "reason": "Read by its own run; 1 day is the minimum. It holds one fixed word the workflow writes (patch, fault or output), never lane text, so it is not scanned.",
-      "scan": "none"
-    },
-    "reuse-summary-*": {
-      "retention-days": 1,
-      "readers": [
-        ".github/workflows/pr-run-activity-write.yml same run",
-        ".github/scripts/work-resolve-issue/report-outcome.mjs REUSE_SUMMARY_DIR"
-      ],
-      "reason": "Read by its own run; 1 day is the minimum.",
-      "scan": "upload"
-    },
-    "elaborate-context-*": {
-      "retention-days": 1,
-      "readers": [
-        ".github/workflows/intake-triage.yml same run"
-      ],
-      "reason": "Read by its own run; 1 day is the minimum.",
-      "scan": "upload"
-    },
-    "elaboration-*": {
-      "retention-days": 1,
-      "readers": [
-        ".github/workflows/intake-triage.yml same run"
-      ],
-      "reason": "Read by its own run; 1 day is the minimum.",
-      "scan": "upload"
-    },
-    "lane-sweep-units": {
-      "retention-days": 3,
-      "readers": [
-        ".github/workflows/maintenance-audit-lane-runs.yml later jobs of the same run"
-      ],
-      "reason": "Read only by its own run and that run's re-runs; 3 days covers a manual re-run over a weekend, as for findings-*.",
-      "scan": "upload"
-    },
-    "judge-handoff-*": {
-      "retention-days": 1,
-      "readers": [
-        ".github/workflows/maintenance-audit-lane-runs.yml collect-key-handoffs job, same run",
-        ".github/scripts/maintenance-audit-lane-runs/handoff.mjs PREFIX"
-      ],
-      "reason": "Read by its own run; 1 day is the minimum.",
-      "scan": "upload"
-    },
-    "judge-subscription-handoff-*": {
-      "retention-days": 1,
-      "readers": [
-        ".github/workflows/maintenance-audit-lane-runs.yml collect-subscription-handoffs job, same run",
-        ".github/scripts/maintenance-audit-lane-runs/handoff.mjs PREFIX"
-      ],
-      "reason": "Read by its own run; 1 day is the minimum.",
-      "scan": "upload"
-    },
-    "findings-*": {
-      "retention-days": 3,
-      "readers": [
-        ".github/workflows/maintenance-audit-lane-runs.yml findings-* download by the file job, same run"
-      ],
-      "reason": "Only its own run reads it (the file job downloads findings-*); a manual re-run of the file job may read an earlier attempt, so 3 days covers a weekend, as for patch-*.",
       "scan": "upload"
     },
     "mutation-range": {
@@ -282,11 +60,10 @@
     "key-credit-stop-AUTOMATIONS_CLAUDE_API_KEY": {
       "retention-days": 1,
       "readers": [
-        ".github/workflows/maintenance-audit-lane-runs.yml start call (ci-workflows select-model-credential with role, check-key-credit gate.cjs) reads the newest marker of this exact name inside its window: KEY_CREDIT_WINDOW_HOURS (1 hour unset), doubled after each further credit stop up to 24 hours, which this retention covers",
         ".github/workflows/maintenance-tidy-code-upkeep.yml start call (ci-workflows select-model-credential with role, check-key-credit gate.cjs) reads the newest marker of this exact name inside its window: KEY_CREDIT_WINDOW_HOURS (1 hour unset), doubled after each further credit stop up to 24 hours, which this retention covers",
         ".github/workflows/post-merge-test-mutation.yml start call (ci-workflows select-model-credential with role, check-key-credit gate.cjs) reads the newest marker of this exact name inside its window: KEY_CREDIT_WINDOW_HOURS (1 hour unset), doubled after each further credit stop up to 24 hours, which this retention covers"
       ],
-      "reason": "The marker only says AUTOMATIONS_CLAUDE_API_KEY hit a credit stop, in any job of this repository that runs it (written by .github/workflows/maintenance-audit-lane-runs.yml, .github/workflows/maintenance-scan-architecture-find-leg.yml, .github/workflows/maintenance-tidy-code-upkeep.yml, .github/workflows/post-merge-test-mutation-leg.yml); the gate counts it for its window, an hour by default, so a day covers any window up to 24 hours and an expired marker runs the key.",
+      "reason": "The marker only says AUTOMATIONS_CLAUDE_API_KEY hit a credit stop, in any job of this repository that runs it (written by .github/workflows/maintenance-scan-architecture-find-leg.yml, .github/workflows/maintenance-tidy-code-upkeep.yml, .github/workflows/post-merge-test-mutation-leg.yml); the gate counts it for its window, an hour by default, so a day covers any window up to 24 hours and an expired marker runs the key.",
       "scan": "upload"
     },
     "selection-audit-*": {
@@ -330,65 +107,18 @@
       "reason": "The ledger is the only record of a deleted branch's SHA, so it is kept as long as a person may need to restore the branch.",
       "scan": "none"
     },
-    "reconcile-rerun-*": {
-      "retention-days": 1,
-      "readers": [
-        ".github/actions/check-trusted-trigger/check-trusted-trigger.mjs rerunRecordName, the re-run's trust check",
-        ".github/scripts/maintenance-reconcile-lost-runs/reconcile.mjs RECORD"
-      ],
-      "reason": "Read by the re-run it records; 1 day is the minimum.",
-      "scan": "upload",
-      "uploads": [
-        ".github/workflows/maintenance-reconcile-lost-runs.yml#reconcile"
-      ]
-    },
     "key-credit-stop-ISSUE_LANE_CLAUDE_API_KEY": {
       "retention-days": 1,
       "readers": [
-        ".github/workflows/pr-run-activity-read.yml check-broker's start call (ci-workflows select-model-credential with role, check-key-credit gate.cjs) reads the newest marker of this exact name inside its window: KEY_CREDIT_WINDOW_HOURS (1 hour unset), doubled after each further credit stop up to 24 hours, which this retention covers",
-        ".github/workflows/upstream-apply-changelog.yml start call (ci-workflows select-model-credential with role, check-key-credit gate.cjs) reads the newest marker of this exact name inside its window: KEY_CREDIT_WINDOW_HOURS (1 hour unset), doubled after each further credit stop up to 24 hours, which this retention covers",
-        ".github/workflows/work-resolve-issue.yml start call (ci-workflows select-model-credential with role, check-key-credit gate.cjs) reads the newest marker of this exact name inside its window: KEY_CREDIT_WINDOW_HOURS (1 hour unset), doubled after each further credit stop up to 24 hours, which this retention covers"
+        ".github/workflows/upstream-apply-changelog.yml start call (ci-workflows select-model-credential with role, check-key-credit gate.cjs) reads the newest marker of this exact name inside its window: KEY_CREDIT_WINDOW_HOURS (1 hour unset), doubled after each further credit stop up to 24 hours, which this retention covers"
       ],
-      "reason": "The marker only says ISSUE_LANE_CLAUDE_API_KEY hit a credit stop, in any job of this repository that runs it (written by .github/workflows/upstream-apply-changelog.yml, .github/workflows/work-resolve-issue.yml); the gate counts it for its window, an hour by default, so a day covers any window up to 24 hours and an expired marker runs the key.",
+      "reason": "The marker only says ISSUE_LANE_CLAUDE_API_KEY hit a credit stop, in any job of this repository that runs it (written by .github/workflows/upstream-apply-changelog.yml); the gate counts it for its window, an hour by default, so a day covers any window up to 24 hours and an expired marker runs the key.",
       "scan": "upload"
-    },
-    "reconcile-settled-runs": {
-      "retention-days": 1,
-      "readers": [
-        ".github/scripts/maintenance-reconcile-lost-runs/reconcile.mjs SETTLED_ARTIFACT, from the newest trusted run"
-      ],
-      "reason": "Read by the next pass; 1 day is the minimum.",
-      "scan": "upload"
-    },
-    "monitor-signals-jobs": {
-      "retention-days": 1,
-      "readers": [
-        ".github/scripts/maintenance-monitor-signals/monitor.mjs readJobsCarry, from the newest trusted run"
-      ],
-      "reason": "Read by the next hourly run; 1 day is the minimum.",
-      "scan": "upload"
-    },
-    "monitor-signals-state": {
-      "retention-days": 3,
-      "readers": [
-        "plugins/work-items/skills/morning-brief/SKILL.md Monitors section (#19803) reads the newest run's state lines"
-      ],
-      "reason": "One JSON line per signal that is on ({signal, state}); 3 days lets a brief read after a weekend gap reach the last run.",
-      "scan": "upload"
-    },
-    "pr-feedback-deferral": {
-      "retention-days": 2,
-      "readers": [
-        ".github/scripts/pr-unblock/feedback-dispatch.mjs recoverDeferred lists it by exact name (DEFERRAL_MARKER) before any per-head pr-feedback-deferred read"
-      ],
-      "reason": "Must outlive every pr-feedback-deferred record (1 day) uploaded after it, so 2 days. It holds the reconciler's plan (kinds, run ids and paths, PR numbers, SHAs) and no model text, so no leak scan runs over it.",
-      "scan": "none"
     },
     "feedback-context-*": {
       "retention-days": 1,
       "readers": [
-        ".github/workflows/pr-run-activity-read.yml same run",
-        ".github/workflows/pr-run-activity-write.yml same run, across attempts"
+        ".github/scripts/pr-unblock/address-feedback.mjs same run context"
       ],
       "reason": "Read by its own run; 1 day is the minimum.",
       "scan": "upload"
@@ -396,7 +126,7 @@
     "cdn-pins-request-*": {
       "retention-days": 1,
       "readers": [
-        ".github/workflows/pr-run-activity-read.yml same run"
+        ".github/scripts/pr-unblock/cdn-pins-sync.mjs same run context"
       ],
       "reason": "The CDN pins sync request is rebuilt from the head on a new run, so 1 day is enough.",
       "scan": "upload"
@@ -404,16 +134,15 @@
     "dependency-relock-request-*": {
       "retention-days": 1,
       "readers": [
-        ".github/workflows/pr-run-activity-read.yml same run"
+        ".github/scripts/pr-unblock/dependency-relock.mjs same run context"
       ],
-      "reason": "The relock request review-dependency-select writes from the head; read by its own run's relock and relock patch jobs, and a later run writes it again, so 1 day, the minimum, is enough.",
+      "reason": "The relock request review-dependency-select writes from the head; 1 day, the minimum, is enough.",
       "scan": "upload"
     },
     "dependency-context-*": {
       "retention-days": 1,
       "readers": [
-        ".github/workflows/pr-run-activity-read.yml same run",
-        ".github/workflows/pr-run-activity-write.yml same run"
+        ".github/scripts/pr-unblock/review-dependency.mjs same run context"
       ],
       "reason": "Read by its own run; 1 day is the minimum.",
       "scan": "upload"
@@ -421,9 +150,34 @@
     "ci-context-*": {
       "retention-days": 1,
       "readers": [
-        ".github/workflows/pr-run-activity-read.yml same run"
+        ".github/scripts/pr-unblock/fix-ci-context.mjs same run context"
       ],
       "reason": "Read by its own run; 1 day is the minimum.",
+      "scan": "upload"
+    },
+    "patch-pr-unblock-review-dependency-review-dependency-*": {
+      "retention-days": 1,
+      "readers": [
+        ".github/scripts/pr-unblock/dependency-relock.mjs apply-dependency-pin / relock / cdn-pins patch, same run",
+        ".github/scripts/pr-unblock/cdn-pins-sync.mjs apply-cdn-pins-sync, same run"
+      ],
+      "reason": "select-pr-unblock-activity's install-script pin, relock or CDN pins patch; 1 day is enough.",
+      "scan": "upload"
+    },
+    "patch-pr-unblock-fix-test-scope-fix-test-scope-*": {
+      "retention-days": 30,
+      "readers": [
+        ".github/scripts/pr-unblock/test-scope.mjs apply-test-scope patch, same run"
+      ],
+      "reason": "While test-scope.apply is false nothing pushes the patch, and turning it on needs each patch compared by hand with the human fix that landed later, so it is kept 30 days.",
+      "scan": "upload"
+    },
+    "patch-pr-unblock-sync-shared-copies-sync-shared-copies-*": {
+      "retention-days": 1,
+      "readers": [
+        ".github/scripts/pr-unblock/sync-shared-copies.sh apply-shared-copies patch, same run"
+      ],
+      "reason": "A later run regenerates the patch from the base's sync script, so 1 day, the minimum, is enough.",
       "scan": "upload"
     },
     "eval-browser-*": {
@@ -501,22 +255,6 @@
       ],
       "reason": "Read by its own run; 1 day is the minimum. It holds only workflow names, paths, run counts, timestamps and ratios from the Actions API, never model text, so it is not scanned.",
       "scan": "none"
-    },
-    "work-prototype-issue-context-*": {
-      "retention-days": 1,
-      "readers": [
-        ".github/workflows/work-prototype-issue-build.yml each build leg downloads it by id, same run"
-      ],
-      "reason": "Read by its own run; 1 day is the minimum. The gate job uploads it only after its credential scan is clean.",
-      "scan": "plaintext"
-    },
-    "work-prototype-issue-prototype-*": {
-      "retention-days": 1,
-      "readers": [
-        ".github/workflows/work-prototype-issue.yml push-prototype and post-comment download it by id, same run"
-      ],
-      "reason": "Read by its own run; 1 day is the minimum. The scan job uploads it only after the prototype's shape check and its credential scan are clean.",
-      "scan": "plaintext"
     },
     "maintenance-tidy-code-upkeep-plan-*": {
       "retention-days": 1,

@@ -127,8 +127,6 @@ const GATE = "./.base/.github/actions/check-upstream-status";
 const GATED_WORKFLOWS = [
   "pr-run-plugin-evals.yml",
   "pr-run-plugin-evals-leg.yml",
-  "intake-triage.yml",
-  "work-resolve-issue.yml",
 ];
 
 test("the token-spending admission and dispatch workflows call the gate", () => {
