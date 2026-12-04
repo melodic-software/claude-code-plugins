@@ -276,6 +276,8 @@ describe('config-diff rows for the write keys', () => {
     ['removing audit widens', edit((c) => { c.audit = { dir }; }), base, { narrowing: [], widening: ['audit-removed'] }],
     ['moving audit widens', edit((c) => { c.audit = { dir }; }), edit((c) => { c.audit = { dir: join(dir, 'x') }; }), { narrowing: [], widening: ['audit-moved'] }],
     ['turning keepText on widens', base, edit((c) => { c.environments.alpha.audit = { keepText: true }; }), { narrowing: [], widening: ['audit-text-changed'] }],
+    ['turning keepText off narrows', edit((c) => { c.environments.alpha.audit = { keepText: true }; }), edit((c) => { c.environments.alpha.audit = { keepText: false }; }), { narrowing: ['audit-text-dropped'], widening: [] }],
+    ['turning the script keepText off narrows', edit((c) => { c.environments.alpha.audit = { scripts: { keepText: true } }; }), base, { narrowing: ['audit-text-dropped'], widening: [] }],
     ['lowering confirmAbove narrows', edit((c) => { c.environments.alpha.write.confirmAbove = 5; }), edit((c) => { c.environments.alpha.write.confirmAbove = 2; }), { narrowing: ['confirm-above-lowered'], widening: [] }],
     ['removing confirmAbove widens', edit((c) => { c.environments.alpha.write.confirmAbove = 5; }), base, { narrowing: [], widening: ['confirm-above-raised'] }],
     ['adding acceptedClients narrows', base, edit((c) => { c.environments.alpha.acceptedClients = ['a']; }), { narrowing: ['accepted-clients-narrowed'], widening: [] }],
