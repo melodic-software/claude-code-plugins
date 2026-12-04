@@ -735,7 +735,7 @@ if [[ $rc -eq 0 ]] &&
   ! grep -q 'WARN: workflow' <<<"$out"; then
   pass "a settings file that does not parse is reported as a parse failure and dropped"
 else
-  fail "an unparseable team layer should get a does-not-parse note and the default 350 (rc=$rc): $out"
+  fail "an unparsable team layer should get a does-not-parse note and the default 350 (rc=$rc): $out"
 fi
 
 out="$(run --bogus 2>&1)"
