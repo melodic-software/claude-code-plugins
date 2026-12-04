@@ -666,9 +666,9 @@ merge:
         class: gate
       - glob: ".github/scripts/pr-merge/last-report.mjs"
         class: gate
-      - glob: ".github/scripts/pr-merge/rate-stop.bash"
+      - glob: ".github/scripts/pr-require-checks/rate-stop.bash"
         class: gate
-      - glob: ".github/scripts/pr-merge/retry-call.bash"
+      - glob: ".github/scripts/pr-require-checks/retry-call.bash"
         class: gate
       - glob: ".github/scripts/pr-merge/wake-pr-merge.bash"
         class: gate
