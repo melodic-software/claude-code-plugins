@@ -98,21 +98,21 @@ class TheEffectiveFloorDidNotMove(unittest.TestCase):
     change updates these pins in the pull request that makes it."""
 
     def test_each_glob_keeps_its_class(self):
-        self.assertEqual(len(FLOOR.classes), 210)
+        self.assertEqual(len(FLOOR.classes), 199)
         self.assertEqual(
             digest(f"{g}\t{c}" for g, c in FLOOR.classes),
-            "529b409d28c14ff883e822ee9d9ad877f09e5e161eebedc8c932ae6e13cebc70",
+            "a965cf126a86d57eaaccca34fea06d5d3270b4880074d1ab9fe653fb486a841e",
         )
 
     def test_each_clearing_route_keeps_its_globs(self):
         pins = {
-            FLOOR.high: "53982b04956aa0076edfa909205b445da5c4e76d104e3e90a19e2b8485434418",
+            FLOOR.high: "b7382a9e85ade7dc48d856fe50296b2c8340fdd0f7ee5ea4518ac416a4aba7df",
             FLOOR.review: "76fe542bb48e36ab5899ccd3d7e5429f3dd3c37670a8047b546e320c18061be6",
             FLOOR.author_review: "f8d2af7a3f8996032595e6922b78e91ac8038155126f2d807df32d76c922082e",
         }
         self.assertEqual(
             (len(FLOOR.high), len(FLOOR.review), len(FLOOR.author_review)),
-            (118, 92, 26),
+            (107, 92, 26),
         )
         for globs, pin in pins.items():
             self.assertEqual(digest(globs), pin)
@@ -153,7 +153,7 @@ class TheBuiltInFloorIsShared(unittest.TestCase):
         self.assertEqual(len(risk.FLOOR_CLASSES), 32)
 
     def test_every_other_row_sits_in_the_config(self):
-        self.assertEqual(len(ROWS), 210 - 32)
+        self.assertEqual(len(ROWS), 199 - 32)
         self.assertFalse(table(ROWS) & set(risk.FLOOR_CLASSES))
 
     def test_the_config_every_consumer_reads_is_held_by_a_built_in_row(self):
@@ -350,7 +350,7 @@ class TheEffectiveFloorReachesEveryReader(unittest.TestCase):
         self.assertIsNone(policy._cached_config(saved))
 
     def test_a_gated_workflow_is_never_a_read_only_candidate(self):
-        path = ".github/workflows/pr-refine.yml"
+        path = ".github/workflows/work-resolve-issue.yml"
         self.assertFalse(evidence._readonly_candidate(path, FLOOR))
         self.assertTrue(evidence.needs_main_review([path], None, None, FLOOR))
 

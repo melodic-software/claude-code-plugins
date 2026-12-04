@@ -37,10 +37,6 @@
       "maxLines": 2907,
       "reason": "Legacy >500L workflow pending #20855."
     },
-    ".github/workflows/pr-refine.yml": {
-      "maxLines": 629,
-      "reason": "Legacy >500L workflow pending #20855."
-    },
     ".github/workflows/pr-require-checks.yml": {
       "maxLines": 6698,
       "reason": "Legacy >500L workflow pending #20855."
@@ -71,18 +67,6 @@
     },
     ".github/workflows/pr-test-platforms.yml": {
       "maxLines": 658,
-      "reason": "Legacy >500L workflow pending #20855."
-    },
-    ".github/workflows/pr-unblock-address-feedback.yml": {
-      "maxLines": 1486,
-      "reason": "Legacy >500L workflow pending #20855."
-    },
-    ".github/workflows/pr-unblock-fix-ci.yml": {
-      "maxLines": 711,
-      "reason": "Legacy >500L workflow pending #20855."
-    },
-    ".github/workflows/pr-unblock-review-dependency.yml": {
-      "maxLines": 868,
       "reason": "Legacy >500L workflow pending #20855."
     },
     ".github/workflows/pr-verify.yml": {

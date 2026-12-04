@@ -274,22 +274,28 @@ test("live config: a Knowable issue runs", () => {
   assert.equal(slot["issue-dimensions"], "small/low/knowable");
 });
 
-const fixCiSlot = (rung) =>
-  resolve(LIVE, { lane: "pr-unblock-fix-ci", activity: "fix-ci", configPath: CONFIG_PATH, basePath: ".base", facts: LIVE_FACTS, rung })
-    .selected.models;
+const resolveIssueSlot = (rung) =>
+  resolve(LIVE, {
+    lane: "work-resolve-issue",
+    activity: "resolve-issue",
+    configPath: CONFIG_PATH,
+    basePath: ".base",
+    facts: { ...LIVE_FACTS, ...fieldFacts({ size: "small", complexity: "low", uncertainty: "known" }) },
+    rung,
+  }).selected.models;
 
-test("live config: fix-ci one rung up runs Opus at effort xhigh", () => {
-  const up = fixCiSlot(1);
+test("live config: resolve-issue one rung up runs Opus at effort xhigh", () => {
+  const up = resolveIssueSlot(1);
   assert.equal(up.model, "opus");
   assert.equal(up.effort, "xhigh");
   assert.notEqual(up.profile, "code-fix");
-  assert.equal(fixCiSlot(0).profile, "code-fix");
-  assert.deepEqual(fixCiSlot(undefined), fixCiSlot(0));
+  assert.equal(resolveIssueSlot(0).profile, "code-fix");
+  assert.deepEqual(resolveIssueSlot(undefined), resolveIssueSlot(0));
 });
 
 test("live config: the rung-up profile has no rung above it, so a rung cannot climb twice", () => {
   const doc = parse(LIVE.config);
-  const up = fixCiSlot(1).profile;
+  const up = resolveIssueSlot(1).profile;
   assert.equal(doc.models.profiles[up]["escalate-to"], undefined);
 });
 
@@ -316,7 +322,7 @@ test("live config: the live issue-dimensions maps every org option and runs a kn
 });
 
 test("live config: an activity with no issue input takes no dimensions", () => {
-  const slot = liveSlot("pr-refine", "fix-docs");
+  const slot = liveSlot("intake-triage", "triage-issue");
   assert.equal(slot["issue-dimensions"], undefined);
   assert.equal(slot["timeout-minutes"], undefined);
 });
@@ -475,13 +481,7 @@ for (const rung of [2, -1, "1", 0.5]) {
 }
 
 test("live config: a script activity resolves no models", () => {
-  assert.equal(liveSlot("pr-unblock-fix-ci", "report-escalation").models, null);
-});
-
-test("live config: pr-unblock-review-dependency / review-dependency runs opus high at 60 turns, the review profile", () => {
-  const slot = liveSlot("pr-unblock-review-dependency", "review-dependency");
-  assert.deepEqual(slot.models, { profile: "review", model: "opus", effort: "high", "subagent-model": "inherit", "max-turns": 60 });
-  assert.equal(modelArgs(slot.models), "--model opus --max-turns 60 --effort high");
+  assert.equal(liveSlot("work-unblock", "label-unblocked").models, null);
 });
 
 test("live config: verify-pr keeps --model opus and 60 turns at effort high", () => {
@@ -527,7 +527,7 @@ test("live config: the review lanes' model is never weaker than a code-writing r
     const lane = Object.keys(doc.lanes).find((name) => (doc.lanes[name].slots ?? []).some((slot) => slot.activity === route));
     return liveSlot(lane, route).models.model;
   };
-  const writers = ["resolve-issue", "fix-ci", "address-feedback", "resolve-conflicts"];
+  const writers = ["resolve-issue", "apply-changelog"];
   for (const reviewer of ["review-code", "review-security"]) {
     for (const writer of writers) {
       assert.ok(
@@ -538,40 +538,24 @@ test("live config: the review lanes' model is never weaker than a code-writing r
   }
 });
 
-for (const activity of ["fix-ci", "address-feedback", "resolve-conflicts"]) {
-  test(`live config: ${activity} runs as a worker on code, opus at the verifier's effort, 75 turns`, () => {
-    const slot = liveSlot(`pr-unblock-${activity}`, activity);
-    assert.deepEqual(slot.models, {
-      profile: "code-fix",
-      role: "worker",
-      workload: "code",
-      model: "opus",
-      effort: "high",
-      "subagent-model": "inherit",
-      "max-turns": 75,
-    });
-    assert.equal(modelArgs(slot.models), "--model opus --max-turns 75 --effort high");
-  });
-}
-
-test("live config: fix-docs runs as a mechanical worker, sonnet at the worker's effort, 75 turns", () => {
-  const slot = liveSlot("pr-refine", "fix-docs");
+test("live config: apply-changelog runs as a worker on code, opus at the verifier's effort, 150 turns", () => {
+  const slot = liveSlot("upstream-apply-changelog", "apply-changelog");
   assert.deepEqual(slot.models, {
-    profile: "docs-fix",
+    profile: "apply-changelog",
     role: "worker",
-    workload: "mechanical",
-    model: "sonnet",
-    effort: "medium",
+    workload: "code",
+    model: "opus",
+    effort: "high",
     "subagent-model": "inherit",
-    "max-turns": 75,
+    "max-turns": 150,
   });
-  assert.equal(modelArgs(slot.models), "--model sonnet --max-turns 75 --effort medium");
+  assert.equal(modelArgs(slot.models), "--model opus --max-turns 150 --effort high");
 });
 
 test("live config: every route resolves to a model alias, never empty, default or a model ID", () => {
   const doc = parse(LIVE.config);
   const routes = Object.keys(doc.models.routes);
-  assert.ok(routes.includes("fix-ci"));
+  assert.ok(routes.includes("resolve-issue"));
   for (const route of routes) {
     let models;
     if (Object.hasOwn(doc.activities, route)) {
@@ -626,11 +610,17 @@ for (const [why, roleMap] of [
   });
 }
 
-test("live config: a role map holding a YAML alias resolves fix-ci to opus", () => {
+test("live config: a role map holding a YAML alias resolves resolve-issue to opus", () => {
   const roleMap = "schema: 1\nroles:\n  worker: &w\n    model: sonnet\n    effort: medium\n  verifier: *w\n";
   const { models } = resolve(
     { ...LIVE, roleMap },
-    { lane: "pr-unblock-fix-ci", activity: "fix-ci", configPath: CONFIG_PATH, basePath: ".base", facts: LIVE_FACTS },
+    {
+      lane: "work-resolve-issue",
+      activity: "resolve-issue",
+      configPath: CONFIG_PATH,
+      basePath: ".base",
+      facts: { ...LIVE_FACTS, ...fieldFacts({ size: "small", complexity: "low", uncertainty: "known" }) },
+    },
   ).selected;
   assert.equal(models.model, "opus");
   assert.equal(models.effort, null);
@@ -878,16 +868,16 @@ test("main refuses a profile whose model is default", async () => {
   assert.equal(readFileSync(env.GITHUB_OUTPUT, "utf8"), "");
 });
 
-async function mainOnFixCi({ dropRoleMap = false, config } = {}) {
+async function mainOnResolveIssue({ dropRoleMap = false, config } = {}) {
   const env = routeEnv({
     MODEL_ROUTE: "",
-    LANE: "pr-unblock-fix-ci",
-    ACTIVITY: "fix-ci",
-    EVENT_NAME: "pull_request",
-    PR_NUMBER: "7",
+    LANE: "work-resolve-issue",
+    ACTIVITY: "resolve-issue",
+    EVENT_NAME: "issues",
     REPOSITORY: "o/r",
     PREPARE_SUPPORTED: "true",
-    APPLIED_BY_SUPPORTED: "patch",
+    APPLIED_BY_SUPPORTED: "patch work-outcome",
+    PINNED_DIMENSIONS: "small/low/known",
   });
   if (dropRoleMap) {
     rmSync(join(env.BASE_PATH, ROLE_MAP_PATH));
@@ -896,42 +886,48 @@ async function mainOnFixCi({ dropRoleMap = false, config } = {}) {
     writeFileSync(join(env.BASE_PATH, CONFIG_PATH), config);
   }
   const eventPath = join(env.BASE_PATH, "event.json");
-  writeFileSync(eventPath, JSON.stringify({ action: "labeled", pull_request: { number: 7, draft: false, labels: [] } }));
+  writeFileSync(eventPath, JSON.stringify({ action: "field_added", issue: { number: 7, updated_at: "2026-10-18T00:00:00Z", labels: [] } }));
   const github = async (method, path) => {
-    assert.equal(`${method} ${path}`, "GET /repos/o/r/pulls/7");
-    return { number: 7, draft: false, labels: [] };
+    if (path === "/repos/o/r/issues/7/issue-field-values") {
+      return [];
+    }
+    if (path === "/graphql") {
+      return { data: { repository: { issue: { timelineItems: { nodes: [] } } } } };
+    }
+    assert.equal(`${method} ${path}`, "GET /repos/o/r/issues/7");
+    return { labels: [{ name: "agent-ready" }] };
   };
-  const code = await main({ env: { ...env, EVENT_PATH: eventPath }, github });
+  const code = await main({ env: { ...env, SPLIT_CHILD: "false", EVENT_PATH: eventPath }, github, sleep: async () => {} });
   return { code, outputs: readOutputs(env.GITHUB_OUTPUT) };
 }
 
-test("main resolves fix-ci through the base's role map to opus at effort high", async () => {
-  const { code, outputs } = await mainOnFixCi();
+test("main resolves resolve-issue through the base's role map to opus at effort high", async () => {
+  const { code, outputs } = await mainOnResolveIssue();
   assert.equal(code, 0);
   assert.equal(outputs.profile, "code-fix");
   assert.equal(outputs.model, "opus");
   assert.equal(outputs.effort, "high");
-  assert.equal(outputs["claude-args"], "--model opus --max-turns 75 --effort high");
-  assert.equal(outputs["applied-by-patch"], "apply-patch");
+  assert.equal(outputs["claude-args"], "--model opus --max-turns 113 --effort high");
+  assert.equal(outputs["applied-by-patch"], "apply-issue-patch");
 });
 
-test("main gives fix-ci opus and no effort when the base has no role map", async () => {
-  const { code, outputs } = await mainOnFixCi({ dropRoleMap: true });
+test("main gives resolve-issue opus and no effort when the base has no role map", async () => {
+  const { code, outputs } = await mainOnResolveIssue({ dropRoleMap: true });
   assert.equal(code, 0);
   assert.equal(outputs.model, "opus");
   assert.equal(outputs.effort, "");
-  assert.equal(outputs["claude-args"], "--model opus --max-turns 75");
+  assert.equal(outputs["claude-args"], "--model opus --max-turns 113");
 });
 
 test("main writes applied-by-patch as the activity that applies the selected one's patch", async () => {
   const doc = parse(LIVE.config);
-  const applier = doc.lanes["pr-unblock-fix-ci"].slots
-    .filter((slot) => (slot.needs ?? []).includes("fix-ci"))
+  const applier = doc.lanes["work-resolve-issue"].slots
+    .filter((slot) => (slot.needs ?? []).includes("resolve-issue"))
     .map((slot) => slot.activity)
     .find((name) => doc.activities[name].prepare === "apply-patch");
-  assert.ok(applier, "pr-unblock-fix-ci holds no apply-patch activity");
-  doc.activities["fix-ci"]["applied-by"] = { patch: applier };
-  const { code, outputs } = await mainOnFixCi({ config: stringify(doc) });
+  assert.ok(applier, "work-resolve-issue holds no apply-patch activity");
+  doc.activities["resolve-issue"]["applied-by"] = { patch: applier, "work-outcome": "report-outcome" };
+  const { code, outputs } = await mainOnResolveIssue({ config: stringify(doc) });
   assert.equal(code, 0);
   assert.equal(outputs["applied-by-patch"], applier);
 });

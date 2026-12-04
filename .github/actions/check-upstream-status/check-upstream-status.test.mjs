@@ -128,7 +128,6 @@ const GATED_WORKFLOWS = [
   "pr-run-plugin-evals.yml",
   "pr-run-plugin-evals-leg.yml",
   "intake-triage.yml",
-  "pr-unblock-dispatch.yml",
   "work-resolve-issue.yml",
 ];
 

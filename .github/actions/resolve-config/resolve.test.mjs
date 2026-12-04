@@ -1592,13 +1592,13 @@ activities:
     gating: advisory
     reads-untrusted: false
 lanes:
-  pr-unblock-fix-ci:
+  pr-unblock:
     stage: fix
     slots:
       - activity: report-escalation
 `;
   assertRejected(
-    () => run(config, { lane: "pr-unblock-fix-ci" }),
+    () => run(config, { lane: "pr-unblock" }),
     "forbidden-by-activity",
   );
 });
@@ -1611,7 +1611,7 @@ activities:
     gating: advisory
     reads-untrusted: true
 lanes:
-  pr-unblock-fix-ci:
+  pr-unblock:
     stage: fix
     slots:
       - activity: ${activity}
@@ -1623,14 +1623,14 @@ for (const [activity, allowed, forbidden, code] of [
 ]) {
   test(`the shipped activity rules give ${activity} ${allowed} and nothing that ${allowed === "read" ? "pushes or posts" : "pushes"}`, () => {
     const live = { vocabulary: JSON.parse(readFileSync(LIVE_VOCABULARY, "utf8")) };
-    assert.equal(run(feedbackLeaf(activity, allowed), { lane: "pr-unblock-fix-ci", activity }, live).selected.effect, allowed);
+    assert.equal(run(feedbackLeaf(activity, allowed), { lane: "pr-unblock", activity }, live).selected.effect, allowed);
     for (const effect of forbidden) {
-      assertRejected(() => run(feedbackLeaf(activity, effect), { lane: "pr-unblock-fix-ci", activity }, live), code);
+      assertRejected(() => run(feedbackLeaf(activity, effect), { lane: "pr-unblock", activity }, live), code);
     }
   });
 }
 
-test("the unblock stage is gone; a pr-unblock-<activity> lane has stage fix", () => {
+test("the unblock stage is gone; a pr-unblock lane has stage fix", () => {
   const lane = (stage) => `version: 2
 activities:
   report-escalation:
@@ -1639,17 +1639,17 @@ activities:
     gating: advisory
     reads-untrusted: false
 lanes:
-  pr-unblock-fix-ci:
+  pr-unblock:
     stage: ${stage}
     slots:
       - activity: report-escalation
 `;
   assert.equal(
-    run(lane("fix"), { lane: "pr-unblock-fix-ci" }).lane.stage,
+    run(lane("fix"), { lane: "pr-unblock" }).lane.stage,
     "fix",
   );
   assertRejected(
-    () => run(lane("unblock"), { lane: "pr-unblock-fix-ci" }),
+    () => run(lane("unblock"), { lane: "pr-unblock" }),
     "invalid-config",
   );
 });
@@ -1732,7 +1732,7 @@ const APPLIED_BY = fixture("invalid-applied-by-missing-needs.yaml").replace(
   "      - activity: apply-patch\n        needs: [fix-ci]\n",
 );
 const unblock = (config, activity = "fix-ci", facts = {}) =>
-  run(config, { lane: "pr-unblock-fix-ci", activity, facts: { ...FACTS, ...facts } }, liveVocabulary()).selected;
+  run(config, { lane: "pr-unblock", activity, facts: { ...FACTS, ...facts } }, liveVocabulary()).selected;
 const appliedByEdit = (edit) => {
   const doc = parse(APPLIED_BY);
   edit(doc);
@@ -1819,7 +1819,7 @@ test("applied-by: a non-patch target needs no prepare mode", () => {
       gating: "advisory",
       "reads-untrusted": true,
     };
-    doc.lanes["pr-unblock-fix-ci"].slots.push({ activity: "publish-feedback", needs: ["fix-ci"] });
+    doc.lanes["pr-unblock"].slots.push({ activity: "publish-feedback", needs: ["fix-ci"] });
   });
   assert.deepEqual(unblock(config)["applied-by"], { patch: "apply-patch", "feedback-replies": "publish-feedback" });
 });
@@ -1898,7 +1898,7 @@ test("changed-paths: a read skill that hands on a patch is not asked to fix inst
   const changed = ["docs/guide.md", "CLAUDE.md", "plugins/ai-slop/README.md"];
   const selected = run(
     config,
-    { lane: "pr-unblock-fix-ci", activity: "fix-ci", facts: { ...FACTS, changedPaths: changed, changedTargets: changed } },
+    { lane: "pr-unblock", activity: "fix-ci", facts: { ...FACTS, changedPaths: changed, changedTargets: changed } },
     { ...liveVocabulary(), codeowners: CODEOWNERS },
   ).selected;
   assert.deepEqual(selected["changed-paths"], ["docs/guide.md"]);

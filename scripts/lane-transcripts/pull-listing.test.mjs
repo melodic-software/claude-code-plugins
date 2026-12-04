@@ -15,7 +15,7 @@ test("a pull lists every name built from the job-ids by attempts 1 to 3, one cal
   assert.equal(run(["pull", "--sink", sinkDir()], { env: { LANE_TRANSCRIPT_PRIVATE_KEY: privateText }, deps }).code, 0);
   const expected = [...new Set(Object.values(TRANSCRIPT_JOB_IDS).flat().flatMap((id) => [1, 2, 3].map((n) => `api repos/${REPO}/actions/artifacts?name=lane-transcript-${id}-${n}&per_page=100&page=1`)))];
   assert.deepEqual(listings(deps), expected, "each name once, though two workflows share the model job-id");
-  for (const name of ["lane-transcript-apply-changelog-3", "lane-transcript-assess-units-fallback-d8-1", "lane-transcript-security-review-security-review-2", "lane-transcript-adjudicate-feedback-2-fallback-1", "lane-transcript-reuse-summary-1", "lane-transcript-reuse-summary-subscription-2", "lane-transcript-reuse-summary-fallback-3"]) {
+  for (const name of ["lane-transcript-apply-changelog-3", "lane-transcript-assess-units-fallback-d8-1", "lane-transcript-security-review-security-review-2", "lane-transcript-work-resolve-fallback-1", "lane-transcript-reuse-summary-1", "lane-transcript-reuse-summary-subscription-2", "lane-transcript-reuse-summary-fallback-3"]) {
     assert.ok(TRANSCRIPT_NAMES.includes(name), name);
   }
 });
@@ -28,7 +28,7 @@ test("a name's listing pages until an artifact older than the last successful pu
   held[99].created_at = iso(NOW - 31 * 3600_000);
   writeRows(sink, held.slice(0, 99).map((a) => ({ artifact_id: a.id, created_at: a.created_at, date: a.created_at.slice(0, 10), transcript: null })));
   const older = artifact(900, { createdAt: NOW - 40 * 3600_000, record: sealed(publicLine) });
-  const deps = fakeDeps([...held, older, artifact(5, { jobId: "rate-merge-risk", record: sealed(publicLine, { jobId: "rate-merge-risk" }) })]);
+  const deps = fakeDeps([...held, older, artifact(5, { jobId: "sweep-areas", record: sealed(publicLine, { jobId: "sweep-areas" }) })]);
   const result = run(["pull", "--sink", sink], { env: { LANE_TRANSCRIPT_PRIVATE_KEY: privateText }, deps });
   assert.equal(result.code, 0, result.err);
   assert.ok(!deps.calls.some((c) => c.includes("apply-changelog-1&per_page=100&page=2")), "the page that reached the cutoff ends that name");
@@ -140,7 +140,7 @@ test("a re-run found in a workflow's newest runs, though the run is days older t
   const rerun = artifact(77, { attempt: 2, runId: 77, createdAt: NOW - 3600_000, record: sealed(publicLine, { runId: 77 }) });
   const workflowRuns = {
     "upstream-apply-changelog.yml": [runOf(78), runOf(77, { attempt: 2, createdAt: NOW - 3 * 86400_000 })],
-    "pr-refine.yml": [runOf(90, { attempt: 3, path: ".github/workflows/pr-refine.yml" })],
+    "work-resolve-issue.yml": [runOf(90, { attempt: 3, path: ".github/workflows/work-resolve-issue.yml" })],
   };
   const deps = fakeDeps([rerun], { workflowRuns });
   const result = run(["pull", "--sink", sink], { env: { LANE_TRANSCRIPT_PRIVATE_KEY: privateText }, deps });
@@ -150,7 +150,7 @@ test("a re-run found in a workflow's newest runs, though the run is days older t
   for (const name of later("upstream-apply-changelog.yml", [2])) assert.ok(names.has(name), name);
   for (const name of later("pr-run-activity-read.yml", [2, 3])) assert.ok(names.has(name), name);
   assert.ok(!names.has("lane-transcript-apply-changelog-3"), "an attempt no run reached is not listed");
-  assert.ok(!names.has("lane-transcript-rate-merge-risk-2"), "a workflow with no re-run lists no later attempt");
+  assert.ok(!names.has("lane-transcript-sweep-areas-2"), "a workflow with no re-run lists no later attempt");
   assert.equal(names.size, FIRST_ATTEMPTS.length + later("upstream-apply-changelog.yml", [2]).length + later("pr-run-activity-read.yml", [2, 3]).length);
   const [row] = readRows(sink);
   assert.deepEqual({ id: row.artifact_id, attempt: row.run_attempt, branch: row.head_branch }, { id: 77, attempt: 2, branch: "feat/listed" });
@@ -166,7 +166,7 @@ test("a workflow whose run listing fails lists every attempt of its names, and t
   assert.equal(result.code, 0, result.err);
   const names = new Set(listedNames(deps));
   assert.ok(names.has("lane-transcript-apply-changelog-2") && names.has("lane-transcript-verify-env-scrub-3"));
-  assert.ok(!names.has("lane-transcript-rate-merge-risk-2"));
+  assert.ok(!names.has("lane-transcript-sweep-areas-2"));
   assert.equal(stateOf(sink).last_error, null);
 });
 
@@ -174,16 +174,16 @@ test("a later-attempt name comes due a day after it was last listed through, wha
   const { privateText } = generate();
   const sink = sinkDir();
   const cursors = listedAgo(2);
-  cursors["lane-transcript-rate-merge-risk-2"] = iso(NOW - 25 * 3600_000);
-  cursors["lane-transcript-rate-merge-risk-3"] = iso(NOW - 23 * 3600_000);
+  cursors["lane-transcript-sweep-areas-2"] = iso(NOW - 25 * 3600_000);
+  cursors["lane-transcript-sweep-areas-3"] = iso(NOW - 23 * 3600_000);
   delete cursors["lane-transcript-elaborate-issue-3"];
   seedState(sink, { last_success_at: iso(NOW - 2 * 3600_000), cursors });
   const deps = fakeDeps([]);
   assert.equal(run(["pull", "--sink", sink], { env: { LANE_TRANSCRIPT_PRIVATE_KEY: privateText }, deps }).code, 0);
-  assert.deepEqual(listedNames(deps).filter((name) => attemptOf(name) > 1).sort(), ["lane-transcript-elaborate-issue-3", "lane-transcript-rate-merge-risk-2"]);
+  assert.deepEqual(listedNames(deps).filter((name) => attemptOf(name) > 1).sort(), ["lane-transcript-elaborate-issue-3", "lane-transcript-sweep-areas-2"]);
   const after = stateOf(sink).cursors;
-  assert.equal(after["lane-transcript-rate-merge-risk-2"], new Date(NOW).toISOString());
-  assert.equal(after["lane-transcript-rate-merge-risk-3"], cursors["lane-transcript-rate-merge-risk-3"]);
+  assert.equal(after["lane-transcript-sweep-areas-2"], new Date(NOW).toISOString());
+  assert.equal(after["lane-transcript-sweep-areas-3"], cursors["lane-transcript-sweep-areas-3"]);
 });
 
 test("a budget-stopped pull of the daily ring keeps the rest due, and its successor resumes at the name it stopped on", () => {
