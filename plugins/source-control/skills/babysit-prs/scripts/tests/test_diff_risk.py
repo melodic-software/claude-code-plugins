@@ -302,7 +302,6 @@ class HighReasonTests(unittest.TestCase):
             (".github/actions/log-api-budget/Rate-Limits.JSON", ".github/actions/log-api-budget/rate-limits.json"),
             (".github/scripts/pr-merge/merge-holds.mjs", ".github/scripts/pr-merge/merge-holds.mjs"),
             (".github/scripts/pr-merge/enable-auto-merge.mjs", ".github/scripts/pr-merge/enable-auto-merge.mjs"),
-            (".github/scripts/pr-merge/superseded.mjs", ".github/scripts/pr-merge/superseded.mjs"),
             (".github/scripts/pr-merge/clear-escalations.mjs", ".github/scripts/pr-merge/clear-escalations.mjs"),
             (".github/scripts/pr-merge/verifier.mjs", ".github/scripts/pr-merge/verifier.mjs"),
             ("plugins/source-control/skills/babysit-prs/scripts/diff_risk.py", "plugins/source-control/skills/babysit-prs/scripts/diff_risk.py"),
@@ -1187,10 +1186,9 @@ class LanePathFloorTests(unittest.TestCase):
             ".github/actions/log-api-budget/rate-limits.json",
             ".github/scripts/pr-merge/merge-holds.mjs",
             ".github/scripts/pr-merge/enable-auto-merge.mjs",
-            ".github/scripts/pr-merge/superseded.mjs",
             ".github/scripts/pr-merge/clear-escalations.mjs",
-            ".github/scripts/pr-merge/gate-check.mjs",
-            ".github/scripts/pr-merge/who.mjs",
+            ".github/scripts/pr-merge/head-ref-map.mjs",
+            ".github/scripts/pr-merge/rotation.mjs",
             "plugins/source-control/skills/babysit-prs/scripts/diff_risk.py",
             "plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence.py",
             "plugins/source-control/skills/babysit-prs/scripts/babysit_merge.py",
@@ -2379,7 +2377,7 @@ class AuthorReviewedGatePathTests(unittest.TestCase):
     clears an `enforcement` path; a `trust` path, and a gate path not in
     `author_reviewed`, still hold for a person."""
 
-    GATE = ".github/scripts/pr-merge/who.mjs"
+    GATE = ".github/scripts/pr-merge/rotation.mjs"
     TRUST = ".github/actions/request-lane-token/action.yml"
     TOKEN_SCOPE = (
         ".github/actions/resolve-config/resolve.mjs",
@@ -2440,9 +2438,8 @@ class AuthorReviewedGatePathTests(unittest.TestCase):
     def test_the_hold_applying_scripts_hold_for_a_person_after_a_clean_review(self):
         for name in (
             "enable-auto-merge",
-            "superseded",
             "clear-escalations",
-            "gate-check",
+            "verifier",
             "head-ref-map",
         ):
             path = f".github/scripts/pr-merge/{name}.mjs"

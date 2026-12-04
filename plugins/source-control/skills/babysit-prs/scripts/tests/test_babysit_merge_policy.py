@@ -8265,7 +8265,7 @@ class AuthorReviewedPaths(unittest.TestCase):
     clear on a clean security review (`diff_risk.RiskInput.author_reviewed`);
     the lanes App's, a bot's, a `trust` path and a lane's fix never do."""
 
-    GATE = ".github/scripts/pr-merge/who.mjs"
+    GATE = ".github/scripts/pr-merge/rotation.mjs"
     TRUST = ".github/actions/request-lane-token/action.yml"
     CHANGED = frozenset({GATE, TRUST, "docs/x.md"})
     LANES = {"login": "melodic-automation-lanes[bot]", "id": 337595936, "type": "Bot"}

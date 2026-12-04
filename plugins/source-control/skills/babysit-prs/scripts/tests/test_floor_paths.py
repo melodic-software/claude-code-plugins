@@ -44,7 +44,6 @@ SHARED = {
 }
 REVIEW_SURFACE = (
     ".github/scripts/pr-review-main/**",
-    ".github/scripts/diff-chunking/**",
     "docs/conventions/instruction-exception-register/**",
     "docs/conventions/untrusted-content/**",
     "docs/standards/**",
@@ -98,21 +97,21 @@ class TheEffectiveFloorDidNotMove(unittest.TestCase):
     change updates these pins in the pull request that makes it."""
 
     def test_each_glob_keeps_its_class(self):
-        self.assertEqual(len(FLOOR.classes), 191)
+        self.assertEqual(len(FLOOR.classes), 170)
         self.assertEqual(
             digest(f"{g}\t{c}" for g, c in FLOOR.classes),
-            "269e346e1e6409d042d856de0394c83647e5e6534ac36c2152737b43fcd1ff30",
+            "7a17a8a9ce60ce8b3d78a58bf36cf4cdc5c51f4b93f60cffdab4314862d92a17",
         )
 
     def test_each_clearing_route_keeps_its_globs(self):
         pins = {
-            FLOOR.high: "1a16c5d2f201ebd970b20d8956b4d8800e43c09dcd845d2f4e4618134f2de06c",
-            FLOOR.review: "76fe542bb48e36ab5899ccd3d7e5429f3dd3c37670a8047b546e320c18061be6",
-            FLOOR.author_review: "d8bd51d5e488bdefa33f51cd89014c059469f410299efde323a90145a22e247e",
+            FLOOR.high: "bc6d6cb7e92c813636ac5e027e53bb50944fdac36a50fe6834a83ce13550b3de",
+            FLOOR.review: "4f9c6b39884eb35d63961ad34881434452cc2b6bb7674aa1782124b00785047f",
+            FLOOR.author_review: "535d8143cbd2feccde6602f2529b0eee93d76e047d25762aae93b2363f392754",
         }
         self.assertEqual(
             (len(FLOOR.high), len(FLOOR.review), len(FLOOR.author_review)),
-            (99, 92, 26),
+            (85, 85, 16),
         )
         for globs, pin in pins.items():
             self.assertEqual(digest(globs), pin)
@@ -134,7 +133,7 @@ class TheEffectiveFloorDidNotMove(unittest.TestCase):
 
     def test_row_order_decides_nothing(self):
         reordered = floor_for(tuple(reversed(ROWS)))
-        path = ".github/scripts/pr-merge/who.mjs"
+        path = ".github/scripts/pr-merge/rotation.mjs"
         for floor in (FLOOR, reordered):
             self.assertTrue(any(risk.glob_match(g, path) for g in floor.author_review))
         self.assertEqual(set(reordered.classes), set(FLOOR.classes))
@@ -153,7 +152,7 @@ class TheBuiltInFloorIsShared(unittest.TestCase):
         self.assertEqual(len(risk.FLOOR_CLASSES), 32)
 
     def test_every_other_row_sits_in_the_config(self):
-        self.assertEqual(len(ROWS), 191 - 32)
+        self.assertEqual(len(ROWS), 170 - 32)
         self.assertFalse(table(ROWS) & set(risk.FLOOR_CLASSES))
 
     def test_the_config_every_consumer_reads_is_held_by_a_built_in_row(self):
@@ -191,7 +190,6 @@ class ReviewSurfaceRowsNeverTakeTheLift(unittest.TestCase):
             LIFT_EXEMPT_ROWS,
             (
                 ".github/scripts/pr-review-main/record.mjs",
-                ".github/scripts/diff-chunking/diff_chunking.py",
                 "docs/conventions/instruction-exception-register/README.md",
                 "docs/conventions/untrusted-content/README.md",
                 "docs/standards/REVIEW.md",
@@ -358,7 +356,7 @@ class TheEffectiveFloorReachesEveryReader(unittest.TestCase):
         original = policy.foreign_paths
         policy.foreign_paths = lambda *_: frozenset()
         self.addCleanup(setattr, policy, "foreign_paths", original)
-        path = ".github/scripts/pr-merge/who.mjs"
+        path = ".github/scripts/pr-merge/rotation.mjs"
         self.assertEqual(
             policy.own_paths("o/r", {}, frozenset({path}), floor=FLOOR), frozenset()
         )
@@ -372,7 +370,7 @@ class TheEffectiveFloorReachesEveryReader(unittest.TestCase):
         policy.foreign_paths = lambda *_: frozenset()
         self.addCleanup(setattr, policy, "foreign_paths", original)
         pr = {"user": {"id": 7, "type": "User"}}
-        lifted = ".github/scripts/pr-merge/who.mjs"
+        lifted = ".github/scripts/pr-merge/rotation.mjs"
         held = "docs/standards/REVIEW.md"
         self.assertEqual(
             policy.author_reviewed_paths("o/r", pr, {lifted, held}, {7}, True, FLOOR),
