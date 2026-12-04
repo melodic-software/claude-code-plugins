@@ -1,7 +1,7 @@
 import { effectiveSettings } from '../config/defaults.mjs';
 import { ConfigError } from '../config/model.mjs';
 import { bindAllowList, bindReload, reloadProblems } from '../config/registration.mjs';
-import { planReload } from '../policy/config-diff.mjs';
+import { classifyConfigDiff, planReload } from '../policy/config-diff.mjs';
 import { anyFenceRefusal, resolveFences } from '../policy/project-fence.mjs';
 import { ToolInputError } from '../policy/refusals.mjs';
 import { configFingerprint, fileFingerprint } from './config-fingerprint.mjs';
@@ -23,17 +23,6 @@ const sameMarkers = (a, b) => a !== undefined && b !== undefined && a.mtimeMs ==
 const authOf = (binding, role) => (role === 'write' ? binding.write?.auth : binding.auth);
 const pointers = (changes) => changes.map(({ pointer }) => pointer);
 const encoder = new TextEncoder();
-
-function secretCommands(config) {
-  const found = new Map();
-  const walk = (value, pointer) => {
-    if (typeof value !== 'object' || value === null) return;
-    if (Object.hasOwn(value, 'command')) found.set(pointer, JSON.stringify([value.command, value.allowedEnv ?? []]));
-    for (const [key, child] of Object.entries(value)) walk(child, `${pointer}/${key}`);
-  };
-  walk(config, '');
-  return found;
-}
 
 /**
  * @typedef {object} Generation
@@ -270,7 +259,8 @@ export function createConfigGenerations({ source, parse, launch, serve, retire, 
     /**
      * apply_config: writes configText over the config file when the file's fingerprint is
      * expectedFingerprint and the text is a valid config, then reloads it under the same plan as
-     * any reload. Refused (project-not-allowed) while any environment of the config in force fences
+     * any reload. Refused (config-widening) when any key of the change from the config in force
+     * widens, and with no config in force, since a first valid config widens. Refused (project-not-allowed) while any environment of the config in force fences
      * the session's project, or, with none in force, any environment of configText does. Returns
      * what applied and what is held by pointer and rule, never a value.
      *
@@ -291,10 +281,10 @@ export function createConfigGenerations({ source, parse, launch, serve, retire, 
       }
       const candidate = inForce === undefined ? anyFenceRefusal(resolveFences(config, resolveRoot), inside) : undefined;
       if (candidate !== undefined) throw candidate;
-      const inForceCommands = new Set(secretCommands(inForce?.config).values());
-      const changed = [...secretCommands(config)].filter(([, command]) => !inForceCommands.has(command)).map(([pointer]) => pointer);
-      if (changed.length > 0) {
-        throw new ToolInputError(`configText gives ${changed.join(', ')} a secret command or allowedEnv the config in force does not run, so nothing was written`, { code: 'config-command-changed' });
+      const { widening } = classifyConfigDiff(inForce?.config, config);
+      if (widening.length > 0) {
+        const named = widening.map(({ pointer, rule }) => `${pointer === '' ? '(whole config)' : pointer} (${rule})`).join(', ');
+        throw new ToolInputError(`configText widens ${named}, so nothing was written; a person makes a widening change in the config file by hand and restarts the server`, { code: 'config-widening' });
       }
       let current;
       try {

@@ -279,14 +279,12 @@ describe('apply_config', () => {
     assert.equal(source.counts.replaces, 0);
   });
 
-  it('apply_config runs on a server started on an invalid config, and the first valid config it writes waits for the next start', async () => {
+  it('apply_config on a server started on an invalid config refuses a first valid config as widening, writing nothing', async () => {
     const { source, server } = fakeFile('{ "schemaVersion": 1, ');
     const result = await callApply(server, { configText: JSON.stringify(FILE_CONFIG), expectedFingerprint: sha256(Buffer.from('{ "schemaVersion": 1, ')) });
-    assert.equal(result.isError, false, result.content[0].text);
-    const data = JSON.parse(result.content[0].text);
-    assert.deepEqual(data.narrowing, []);
-    assert.deepEqual(data.pendingWidening, ['']);
-    assert.equal(source.counts.replaces, 1);
+    assert.equal(result.structuredContent.code, 'config-widening', result.content[0].text);
+    assert.match(result.structuredContent.message, /\(whole config\) \(first-valid-config\)/);
+    assert.equal(source.counts.replaces, 0);
     const query = await server.handle({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'query', arguments: { sql: 'SELECT 1 AS one' } } });
     assert.equal(query.result.structuredContent.code, 'config-invalid');
   });
@@ -874,7 +872,7 @@ describe('the refusal text', () => {
     ['policy-error', brokenMatcher, 'preview_write', { name: 'orders', database: 'app' }],
     ['config-fingerprint-mismatch', fromFakeFile(FILE_CONFIG), 'apply_config', { configText: JSON.stringify(FILE_CONFIG), expectedFingerprint: 'sha256:not-the-file' }],
     [
-      'config-command-changed',
+      'config-widening',
       undefined,
       'apply_config',
       () => {

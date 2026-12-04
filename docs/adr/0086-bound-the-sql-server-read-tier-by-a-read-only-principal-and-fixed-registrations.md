@@ -358,7 +358,11 @@ meaning.
   mode. A host whose prompt handler approves every request approves config changes too; amendment
   E's limit on such hosts applies to `apply_config` as well. A permission rule on a shell command is
   not relied on, because it matches command text and is not a security boundary. Edit-deny rules on
-  the config path and the config bound are heuristics.
+  the config path and the config bound are heuristics. `apply_config` writes only a change that
+  narrows the config in force and refuses any widening key (`config-widening`), writing nothing, so
+  a new server, port or secret reference never meets an existing credential at the next start. A
+  widening change, and any change with no config in force, is a hand edit of the file followed by
+  a restart.
 - **Hot reload narrows, never widens.** Narrowing keys apply on the next call; widening keys wait
   for the next start, each named. A widening key includes any key not classified as narrowing. The
   config in force after a reload is never wider than the one before it, and never wider than the

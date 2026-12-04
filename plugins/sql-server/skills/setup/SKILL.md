@@ -40,8 +40,9 @@ Show the person the printed change and rerun with `--yes` only after they confir
 conversation. Two rules hold whatever `--yes` says:
 
 - When any stored registration, under any name, names the config, setup never writes it. It
-  prints the arguments for the `apply_config` tool; call that tool with them, which asks the
-  person to approve. A change that widens access waits for the next server start (`/mcp`
+  prints the arguments for the `apply_config` tool for a narrowing change; call that tool with
+  them, which asks the person to approve. A change that widens access is never applied that way:
+  setup says so, and the person edits the config file by hand and restarts the server (`/mcp`
   reconnect). When that config file is missing, setup refuses the change.
 - Setup never runs a registration that reaches further than the stored one (a first registration,
   an added environment, `--write`, `--no-approval` or a new variable). It prints the command per
@@ -58,7 +59,8 @@ conversation. Two rules hold whatever `--yes` says:
   widening, and audit and stats counts. Summarize them.
 - **`diff --proposed <file>`** (writes nothing): the change classified as widening or narrowing.
   Show it and stop for the person; edit no config file yourself.
-- **`apply`** `--proposed <file>` (writes nothing): prints the `apply_config` arguments.
+- **`apply`** `--proposed <file>` (writes nothing): prints the `apply_config` arguments, or that a
+  widening change is a hand edit.
 - **`init`**: with no config yet, writes the first one from `--proposed <file>` after
   confirmation; installs the server copy with `--yes`; then offers the registration. After an
   install, tell the person to reconnect running registrations (`/mcp`), since a running server

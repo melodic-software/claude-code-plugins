@@ -76,6 +76,15 @@ const unchanged = (result) => {
   return data;
 };
 const dataOf = (result) => (result.isError ? result.structuredContent : JSON.parse(result.content[0].text));
+/** apply_config of a change holding a widening key: refused with config-widening naming each pointer and rule given, and the file unchanged. */
+async function refusedAsWidening(s, next, expectedFingerprint, named) {
+  const before = s.source.text();
+  const refused = await s.call('apply_config', { configText: JSON.stringify(next), expectedFingerprint });
+  assert.equal(refused.structuredContent?.code, 'config-widening', refused.content[0].text);
+  for (const [pointer, rule] of named) assert.ok(refused.structuredContent.message.includes(`${pointer} (${rule})`), `the refusal names ${pointer} (${rule}): ${refused.structuredContent.message}`);
+  assert.equal(s.source.text(), before, 'a widening change writes nothing');
+  return refused;
+}
 
 /**
  * main over stdio with an in-memory config file (or a real one), a fake driver and a fake clock.
@@ -310,22 +319,13 @@ describe('S75 a shell rewrite between calls never widens a running process', () 
 
     const t = start();
     const fingerprint = dataOf(await t.call('describe_environments')).fingerprint;
-    const fileBefore = t.source.text();
-    const refused = await t.call('apply_config', { configText: JSON.stringify(mixed), expectedFingerprint: fingerprint });
-    assert.equal(refused.structuredContent.code, 'config-command-changed');
-    assert.match(refused.structuredContent.message, /\/environments\/beta\/auth\/password/);
-    const envAdded = edited((c) => (c.environments.beta.auth.password.allowedEnv = ['HOME']));
-    const envRefused = await t.call('apply_config', { configText: JSON.stringify(envAdded), expectedFingerprint: fingerprint });
-    assert.equal(envRefused.structuredContent.code, 'config-command-changed');
-    assert.equal(t.source.text(), fileBefore, 'a changed secret command or allowedEnv writes nothing');
+    const refused = await refusedAsWidening(t, mixed, fingerprint, []);
+    for (const key of WIDENING_KEYS) assert.ok(refused.structuredContent.message.includes(key), `the refusal names ${key}`);
+    assert.equal(refused.structuredContent.message.includes('/environments/alpha/limits/rowCap'), false, 'the refusal names only widening keys');
+    await refusedAsWidening(t, edited((c) => (c.environments.beta.auth.password.allowedEnv = ['HOME'])), fingerprint, [['/environments/beta/auth/password/allowedEnv', 'auth-changed']]);
     const sameCommand = edited((c) => (c.environments.beta.auth.password.command = [HELPER, 'beta']), mixed);
-    const widenedByApply = WIDENING_KEYS.filter((key) => key !== '/environments/beta/auth/password/command');
-    const applied = dataOf(await t.call('apply_config', { configText: JSON.stringify(sameCommand), expectedFingerprint: fingerprint }));
-    assert.deepEqual(applied.widening.map(({ pointer }) => pointer), widenedByApply);
-    assert.deepEqual(applied.narrowing.map(({ pointer }) => pointer), ['/environments/alpha/limits/rowCap']);
-    assert.deepEqual(applied.pendingWidening, widenedByApply);
-    assert.equal(Object.hasOwn(applied, 'narrowingHeld'), false);
-    assert.equal(dataOf(await t.call('query', { sql: 'SELECT n FROM t', environment: 'alpha' })).rows.length, 2);
+    await refusedAsWidening(t, sameCommand, fingerprint, []);
+    assert.equal(dataOf(await t.call('query', { sql: 'SELECT n FROM t', environment: 'alpha' })).rows.length, 3, 'the narrowing of a refused change did not apply');
     await t.stop();
   });
 
@@ -400,11 +400,12 @@ describe('S75 a shell rewrite between calls never widens a running process', () 
 
     const t = start({ config: before });
     const fingerprint = dataOf(await t.call('describe_environments')).fingerprint;
-    const applied = dataOf(await t.call('apply_config', { configText: JSON.stringify(next), expectedFingerprint: fingerprint }));
+    await refusedAsWidening(t, next, fingerprint, [['/environments/beta/limits/lockTimeoutMs', 'limit-raised']]);
+    const alphaOnly = edited((c) => (c.environments.beta.limits.lockTimeoutMs = 1_000), next);
+    const applied = dataOf(await t.call('apply_config', { configText: JSON.stringify(alphaOnly), expectedFingerprint: fingerprint }));
     assert.equal(applied.written, true);
     assert.deepEqual(applied.narrowing.map(({ pointer }) => pointer), ALPHA);
-    assert.deepEqual(applied.widening.map(({ pointer }) => pointer), ['/environments/beta/limits/lockTimeoutMs']);
-    assert.equal(Object.hasOwn(applied, 'narrowingHeld'), false);
+    assert.deepEqual(applied.widening, []);
     assert.equal(applied.generation, 2);
     await t.stop();
   });
@@ -431,13 +432,8 @@ describe('S75 a shell rewrite between calls never widens a running process', () 
 
     const t = start({ config: before });
     const fingerprint = dataOf(await t.call('describe_environments')).fingerprint;
-    const applied = dataOf(await t.call('apply_config', { configText: JSON.stringify(next), expectedFingerprint: fingerprint }));
-    assert.equal(applied.written, true);
-    assert.deepEqual(applied.narrowing, []);
-    assert.deepEqual(applied.narrowingHeld.map(({ pointer, rule }) => [pointer, rule]), [['/environments/alpha/limits/requestTimeoutMs', 'limit-lowered']]);
-    assert.deepEqual(applied.widening.map(({ pointer, rule }) => [pointer, rule]), [['/defaults/limits/requestTimeoutMs', 'limit-raised']]);
-    assert.match(applied.reason, PROBLEM);
-    assert.equal(applied.generation, 1);
+    const refused = await refusedAsWidening(t, next, fingerprint, [['/defaults/limits/requestTimeoutMs', 'limit-raised']]);
+    assert.equal(refused.structuredContent.message.includes('/environments/alpha/limits/requestTimeoutMs'), false, 'the refusal names only widening keys');
     await t.stop();
   });
 
@@ -464,16 +460,7 @@ describe('S75 a shell rewrite between calls never widens a running process', () 
 
     const t = start();
     const fingerprint = dataOf(await t.call('describe_environments')).fingerprint;
-    const applied = dataOf(await t.call('apply_config', { configText: JSON.stringify(next), expectedFingerprint: fingerprint }));
-    assert.deepEqual(applied.narrowing.map(({ pointer, rule }) => [pointer, rule]), [
-      ['/defaults/limits/rowCap', 'limit-lowered'],
-      ['/environments/alpha', 'environment-closed'],
-      ['/environments/beta', 'environment-closed'],
-    ]);
-    assert.deepEqual(applied.widening.map(({ pointer }) => pointer), ['/environments/gamma']);
-    assert.equal(Object.hasOwn(applied, 'narrowingHeld'), false);
-    assert.deepEqual(applied.closed.map(({ environment }) => environment), ['alpha', 'beta']);
-    assert.equal(applied.generation, 2);
+    await refusedAsWidening(t, next, fingerprint, [['/environments/gamma', 'environment-added']]);
     await t.stop();
   });
 
@@ -524,15 +511,7 @@ describe('S75 a shell rewrite between calls never widens a running process', () 
 
     const t = start({ config: writable });
     const fingerprint = dataOf(await t.call('describe_environments')).fingerprint;
-    const applied = dataOf(await t.call('apply_config', { configText: JSON.stringify(next), expectedFingerprint: fingerprint }));
-    assert.deepEqual(applied.narrowing.map(({ pointer, rule }) => [pointer, rule]), [
-      ['/environments/alpha/write', 'write-block-removed'],
-      ['/environments/beta/databases', 'environment-closed'],
-    ]);
-    assert.deepEqual(applied.widening.map(({ pointer }) => pointer), BETA);
-    assert.equal(Object.hasOwn(applied, 'narrowingHeld'), false);
-    assert.deepEqual(applied.closed, [{ environment: 'beta', reason: LIST_REPLACED }]);
-    assert.equal(applied.generation, 2);
+    await refusedAsWidening(t, next, fingerprint, [['/environments/beta/databases', 'database-added']]);
     await t.stop();
   });
 
@@ -700,13 +679,42 @@ describe('S75 a shell rewrite between calls never widens a running process', () 
       fingerprint: sha256(Buffer.from(broken)),
     });
     const expectedFingerprint = refused.structuredContent.configInvalid.fingerprint;
-    const withCommand = await s.call('apply_config', { configText: JSON.stringify(base()), expectedFingerprint });
-    assert.equal(withCommand.structuredContent.code, 'config-command-changed', 'with no config in force, no secret command is known');
-    assert.equal(s.source.text(), broken);
+    await refusedAsWidening(s, base(), expectedFingerprint, [['(whole config)', 'first-valid-config']]);
     const withoutCommand = edited((c) => (c.environments.beta.auth.password = { env: 'BETA_USER' }));
-    const applied = await s.call('apply_config', { configText: JSON.stringify(withoutCommand), expectedFingerprint });
+    await refusedAsWidening(s, withoutCommand, expectedFingerprint, [['(whole config)', 'first-valid-config']]);
+    assert.equal(s.source.text(), broken, 'with no config in force, a first valid config is a hand edit');
+    await s.stop();
+  });
+});
+
+describe('apply_config writes only narrowing changes', () => {
+  it('refuses a changed server with config-widening, naming the key and rule and no value, and leaves the file unchanged', async () => {
+    const s = start();
+    const fingerprint = dataOf(await s.call('describe_environments')).fingerprint;
+    const refused = await refusedAsWidening(s, edited((c) => (c.environments.alpha.server = 'moved-db.example.test')), fingerprint, [['/environments/alpha/server', 'endpoint-changed']]);
+    assert.equal(refused.content[0].text.includes('moved-db.example.test'), false, 'the refusal names no value');
+    assert.equal(dataOf(await s.call('describe_environments')).fingerprint, fingerprint, 'the config in force is unchanged');
+    await s.stop();
+  });
+
+  it('refuses a changed password env reference with config-widening and leaves the file unchanged', async () => {
+    const s = start();
+    const fingerprint = dataOf(await s.call('describe_environments')).fingerprint;
+    await refusedAsWidening(s, edited((c) => (c.environments.alpha.auth.password.env = 'ALPHA_WRITE_PASSWORD')), fingerprint, [['/environments/alpha/auth/password/env', 'auth-changed']]);
+    await s.stop();
+  });
+
+  it('applies a narrowing change that removes a database: the file holds it and the database refuses on the next call', async () => {
+    const s = start();
+    const fingerprint = dataOf(await s.call('describe_environments')).fingerprint;
+    const next = edited(dropSales);
+    const applied = await s.call('apply_config', { configText: JSON.stringify(next), expectedFingerprint: fingerprint });
     assert.equal(applied.isError, false, applied.content[0].text);
-    assert.deepEqual([dataOf(applied).narrowing, dataOf(applied).pendingWidening], [[], ['']], 'a first valid config widens');
+    assert.deepEqual(dataOf(applied).narrowing.map(({ pointer }) => pointer), ['/environments/alpha/databases']);
+    assert.deepEqual(dataOf(applied).widening, []);
+    assert.equal(s.source.text(), JSON.stringify(next));
+    const refused = await s.call('query', { sql: 'SELECT n FROM t', environment: 'alpha', database: 'sales' });
+    assert.equal(refused.structuredContent.code, 'database-not-allowed');
     await s.stop();
   });
 });
@@ -927,7 +935,7 @@ describe('S79 reload observability', () => {
       await s.call('preview_write', { environment: 'alpha', name: 't' }),
       await s.call('describe_environments'),
       await s.call('write', { sql: 'DELETE FROM t WHERE id = 1', expectedRows: 1, environment: 'alpha', database: 'app' }),
-      await s.call('apply_config', { configText: JSON.stringify(base()), expectedFingerprint: `sha256:${'0'.repeat(64)}` }),
+      await s.call('apply_config', { configText: JSON.stringify(edited((c) => (c.environments.alpha.limits.rowCap = 1))), expectedFingerprint: `sha256:${'0'.repeat(64)}` }),
     ];
     assert.equal(invalidResults[5].structuredContent.code, 'config-invalid');
     assert.equal(invalidResults[6].structuredContent.code, 'config-fingerprint-mismatch');

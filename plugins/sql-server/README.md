@@ -53,7 +53,9 @@ outside the allow-list.
 
 A change to the config of a registered server goes through the `apply_config` tool: `diff` shows
 it, `apply`, `add-environment`, `edit-environment` and `remove-environment` print the tool's
-arguments, and nothing is written until the approved call. With no registration naming the
+arguments, and nothing is written until the approved call. `apply_config` applies only narrowing
+changes; a widening change (a new environment, server, port, TLS setting or secret reference) is a
+hand edit of the config file and a restart, and setup prints that instead. With no registration naming the
 config, those actions write it directly once rerun with `--yes`, keeping the replaced text as
 `<config>.previous` for `rollback --target config`. A plain `claude plugin uninstall` removes the
 plugin's data directory and with it the server copy every registration names; uninstall with
@@ -94,7 +96,7 @@ config reload included; only a valid `--no-approval` changes the `_meta` of `wri
 | `describe_object` | `name`, `schema`, `environment`, `database` | Columns, keys and indexes |
 | `preview_write` | `name`, `schema`, `environment`, `database`, and `sql` with `expectedRows` | The triggers on a table, the foreign keys that cascade from it, and the triggers on each table a cascade reaches; given `sql` and `expectedRows`, a `previewToken` when `write.confirmAbove` asks for one |
 | `write` | `sql` (one `INSERT`, `UPDATE`, `DELETE` or `MERGE`, optionally led by `WITH`), `expectedRows`, `environment`, `database`, `previewToken` | `outcome` `committed` and the row count; refused without `--write` |
-| `apply_config` | `configText`, `expectedFingerprint` | Writes `configText` over the config file when the file's fingerprint is still `expectedFingerprint`; returns by pointer the narrowing keys that apply on the next call, the widening keys that wait for the next server start, any narrowing key held with them and why, and the new fingerprint |
+| `apply_config` | `configText`, `expectedFingerprint` | Writes `configText` over the config file when the file's fingerprint is still `expectedFingerprint`; refuses a change that widens the config in force (`config-widening`); returns by pointer the narrowing keys that apply on the next call, any widening key a hand edit left waiting for the next server start, any narrowing key held with them and why, and the new fingerprint |
 
 `environment` is optional on a registration that serves one environment. On one that serves more,
 every tool refuses a call that leaves it out, naming the allowed set, so what a person approves
@@ -117,9 +119,9 @@ and `auditFailed: true` when the audit sink could not record that outcome.
 | `busy` | every connection the environment allows was in use for the whole time budget; retry, or raise connection.poolMax or limits.wallClockMs |
 | `client-not-accepted` | the environment's acceptedClients does not list this client's name; use a listed client, or change acceptedClients |
 | `committed` | nothing to do: the write committed |
-| `config-command-changed` | apply_config never writes a secret command or allowedEnv the config in force does not already run, since the server spawns it; a person makes that change in the config file by hand |
 | `config-fingerprint-mismatch` | the config file changed since its fingerprint was read; take the current fingerprint from a result's configHeld or configInvalid note when it carries one, else from describe_environments, rebuild the change on the current file, and apply it again |
 | `config-invalid` | fix the config file the message names; the fix's narrowing keys apply on the next call and its widening keys wait for the next server start, and a first valid config after an invalid start waits whole |
+| `config-widening` | apply_config writes only changes that narrow the config in force; a person makes a widening change in the config file by hand and restarts the server (an /mcp reconnect) |
 | `database-not-allowed` | use a database the environment allows; describe_environments lists its names and patterns |
 | `database-required` | name the database in the database argument; describe_environments lists what the environment allows |
 | `environment-closed` | a config change closed this environment, so it refuses every call until the next server start; an /mcp reconnect serves it from the config file again, and other environments are unaffected |
@@ -269,11 +271,13 @@ the file. Keying it per registration is a follow-up.
 `configInvalid` note's fingerprint while a result carries one (the file on disk then differs from the
 config in force), otherwise the one `describe_environments` reports; `fileFingerprint` in
 `src/kernel/session/config-fingerprint.mjs` computes it from the file's bytes. It writes nothing
-unless the text parses and passes every check and the file's fingerprint still matches; then it
+unless the text parses and passes every check, no key of it widens the config in force
+(`config-widening`; with no config in force every config widens), and the file's fingerprint
+still matches; then it
 writes a temporary file beside the config and renames it over, and the next call reloads it under
 the rules above. The rename keeps the file's POSIX mode; on Windows the new file takes its
 directory's inherited permissions, so a permission set on the file alone is lost. It reaches no database, runs while the
-config is invalid so a bad file can be fixed through it, and carries the approval flag on every
+file on disk is invalid so a bad file can be fixed through it while a config is in force, and carries the approval flag on every
 registration, `--no-approval` included.
 
 ### Protocol revisions, annotations and skills

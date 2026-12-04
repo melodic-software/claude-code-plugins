@@ -49,6 +49,12 @@ export function diffLines(previous, next) {
   ];
 }
 
+/** Whether any key of the change widens, which apply_config refuses. */
+export const widens = (previous, next) => classifyConfigDiff(previous, next).widening.length > 0;
+
+/** What setup prints in place of apply_config arguments for a widening change. */
+export const handEditLine = (configPath) => `This change widens the config, so apply_config refuses it; edit ${configPath} by hand, then restart the server (an /mcp reconnect).`;
+
 /**
  * The apply_config arguments for a running registration: the new text and the fingerprint of the
  * file as it is now, so the server refuses the write if the file changed since (B12).

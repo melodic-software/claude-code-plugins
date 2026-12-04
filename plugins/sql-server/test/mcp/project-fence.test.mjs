@@ -97,15 +97,15 @@ describe('allowedProjectRoots fences each call by the session project directory'
     await s.stop();
   });
 
-  it('with no valid config in force, refuses apply_config of a config that fences the project, and applies one that does not', async () => {
+  it('with no valid config in force, refuses apply_config of a config that fences the project as project-not-allowed, and one that does not as widening', async () => {
     const s = start('{ "schemaVersion": 1, ', outside);
     const { fingerprint } = (await s.call('describe_environments')).structuredContent.configInvalid;
     const fencing = await s.call('apply_config', { configText: JSON.stringify(config({}, {}, { allowedProjectRoots: [allowedRoot] })), expectedFingerprint: fingerprint });
     assert.equal(code(fencing), 'project-not-allowed', fencing.content[0].text);
     assert.equal(s.source.counts.replaces, 0);
     const holding = await s.call('apply_config', { configText: JSON.stringify(config({ allowedProjectRoots: [join(base, 'elsewhere')] })), expectedFingerprint: fingerprint });
-    assert.equal(holding.isError, false, holding.content[0].text);
-    assert.equal(s.source.counts.replaces, 1);
+    assert.equal(code(holding), 'config-widening', holding.content[0].text);
+    assert.equal(s.source.counts.replaces, 0);
     await s.stop();
   });
 

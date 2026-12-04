@@ -16,11 +16,13 @@ import {
   applyRequest,
   configText,
   diffLines,
+  handEditLine,
   namesConfig,
   nextConfig,
   parseText,
   previousConfigPath,
   registrationPlan,
+  widens,
   writeConfig,
 } from './config-actions.mjs';
 import { connectRows } from './connect.mjs';
@@ -304,7 +306,8 @@ const readText = (path, label) => {
 
 /**
  * One config change: show its diff, then go through apply_config when any stored registration, of
- * any name, names the config (B12), else write directly only with --yes (D13). A registration that
+ * any name, names the config (B12) and the change only narrows, or name the hand edit when it
+ * widens; else write directly only with --yes (D13). A registration that
  * names a config file that is missing refuses the change: there is no file for apply_config to check.
  */
 function changeConfig(ctx, text) {
@@ -317,7 +320,12 @@ function changeConfig(ctx, text) {
   if (naming.length > 0) {
     const which = naming.map(({ name, where }) => `${name} (${where})`).join(', ');
     if (!existsSync(configPath)) throw new ConfigError(`${which} names ${configPath}, which does not exist; setup writes nothing. Restore the file or remove that registration first`);
-    out(`A registration names this config (${which}), so setup writes nothing; call the apply_config tool with:`);
+    out(`A registration names this config (${which}), so setup writes nothing.`);
+    if (widens(previous, next)) {
+      out(handEditLine(configPath));
+      return { written: false };
+    }
+    out('Call the apply_config tool with:');
     out(JSON.stringify(applyRequest(configPath, text)));
     return { written: false };
   }
@@ -383,8 +391,9 @@ const ACTION = {
   apply(ctx) {
     if (ctx.proposed === undefined) throw new ConfigError('apply needs --proposed <file>');
     const text = readText(ctx.proposed, 'the proposed config');
-    parseText(text, ctx.proposed);
-    ctx.out(JSON.stringify(applyRequest(ctx.configPath, text)));
+    const next = parseText(text, ctx.proposed);
+    if (widens(parseText(readFileSync(ctx.configPath), `--config ${ctx.configPath}`), next)) ctx.out(handEditLine(ctx.configPath));
+    else ctx.out(JSON.stringify(applyRequest(ctx.configPath, text)));
     return 0;
   },
   async init(ctx) {

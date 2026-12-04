@@ -94,7 +94,7 @@ const RAISED = {
     const args = { configText: JSON.stringify(config), expectedFingerprint: 'sha256:stale' };
     return createServer({ state: generations }).handle(call(1, 'apply_config', args)).then((response) => response.result);
   },
-  'config-command-changed': () => {
+  'config-widening': () => {
     const config = { schemaVersion: 1, environments: { alpha: { server: 'localhost', databases: ['app'], auth: { type: 'entra-default' } } } };
     const generations = createConfigGenerations({
       source: createFakeConfigSource(config),
@@ -174,7 +174,7 @@ const RAISED = {
   },
 };
 
-const WITHOUT_ENVIRONMENT = new Set(['config-invalid', 'config-fingerprint-mismatch', 'config-command-changed', 'environment-required', 'environment-not-allowed', 'write-not-opted-in', 'invalid-arguments', 'policy-error']);
+const WITHOUT_ENVIRONMENT = new Set(['config-invalid', 'config-fingerprint-mismatch', 'config-widening', 'environment-required', 'environment-not-allowed', 'write-not-opted-in', 'invalid-arguments', 'policy-error']);
 
 describe('the outcome and refusal catalog', () => {
   it('S97 (a) every code has a raising row below or a pending entry naming the feature that will raise it', () => {

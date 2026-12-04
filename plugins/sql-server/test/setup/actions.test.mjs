@@ -118,11 +118,15 @@ describe('diff, apply, check and status change nothing (B13, S142)', () => {
     box.register();
     const proposed = join(box.dirs.config, 'proposed.json');
     writeFileSync(proposed, JSON.stringify({ schemaVersion: 1, environments: { alpha: environment(), beta: environment('127.0.0.1') } }));
+    const unchanged = join(box.dirs.config, 'unchanged.json');
+    writeFileSync(unchanged, readFileSync(box.configPath));
     const before = [treeDigest(box.dirs.config), treeDigest(box.dirs.data), treeDigest(box.dirs.claude)];
     const diff = await box.run('diff', '--proposed', proposed);
     assert.equal(diff.status, 0, diff.stderr);
     assert.match(diff.stdout, /^widening \/environments\/beta added/m);
-    const apply = await box.run('apply', '--proposed', proposed);
+    const widening = await box.run('apply', '--proposed', proposed);
+    assert.match(widening.stdout, /^This change widens the config, so apply_config refuses it; edit .+ by hand/);
+    const apply = await box.run('apply', '--proposed', unchanged);
     assert.equal(JSON.parse(apply.stdout).expectedFingerprint, `sha256:${sha(box.configPath)}`);
     const check = await box.run('check');
     assert.match(check.stdout, /^FAIL {2}server copy: .* shows an interrupted swap; init or rollback finishes it/m);
@@ -307,7 +311,7 @@ describe('the deny-set rows (S107) and the Edit-deny INFO row (S142)', () => {
 });
 
 describe('no flag lets a non-interactive run widen what a running registration serves (S149)', () => {
-  it('turns every config action into an apply_config request and prints, never runs, a wider registration', async () => {
+  it('turns every widening config action into a hand-edit message, never an apply_config request, and prints, never runs, a wider registration', async () => {
     const box = sandbox();
     box.register();
     writeFileSync(`${box.configPath}.previous`, JSON.stringify({ schemaVersion: 1, environments: { alpha: environment(), gamma: environment('127.0.0.1') } }));
@@ -325,7 +329,9 @@ describe('no flag lets a non-interactive run widen what a running registration s
       const result = await box.run(...argv);
       assert.equal(result.status, 0, `${argv[0]}: ${result.stderr}`);
       assert.equal(sha(box.configPath), before, `${argv[0]} wrote the config`);
-      if (argv[0] !== 'init') assert.match(result.stdout, /"expectedFingerprint":"sha256:[0-9a-f]{64}"/, argv[0]);
+      if (argv[0] === 'init') continue;
+      assert.match(result.stdout, /^This change widens the config, so apply_config refuses it; edit .+ by hand, then restart the server \(an \/mcp reconnect\)\.$/m, argv[0]);
+      assert.doesNotMatch(result.stdout, /expectedFingerprint/, `${argv[0]} printed an apply_config request apply_config refuses`);
     }
     assert.equal(box.calls.registerServer.length, 0);
     const added = await box.run('add-environment', 'beta', '--entry', JSON.stringify(environment('127.0.0.1')), '--yes');
@@ -391,7 +397,7 @@ describe('no flag lets a non-interactive run widen what a running registration s
       assert.equal(result.status, 0, `${label}: ${result.stderr}`);
       assert.equal(sha(box.configPath), before, `${label}: setup wrote the config`);
       assert.match(result.stdout, /^A registration names this config \(.+\), so setup writes nothing/m, label);
-      assert.match(result.stdout, /"expectedFingerprint":"sha256:[0-9a-f]{64}"/, label);
+      assert.match(result.stdout, /^This change widens the config, so apply_config refuses it; edit .+ by hand/m, label);
     }
   });
 

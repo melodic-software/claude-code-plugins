@@ -13,9 +13,9 @@ export const APPLY_CONFIG = {
     description:
       "Replaces this server's config file with configText, only when the file's fingerprint is still expectedFingerprint " +
       "(a result's configHeld or configInvalid note carries it while one is present; otherwise describe_environments reports it). configText must parse and pass the config schema and its rules first; otherwise " +
-      'nothing is written. A person approves every call. Returns each changed key by pointer, never a value: the narrowing keys, ' +
-      'which apply on the next call, and the widening keys, which wait for the next server start (pendingWidening names them), ' +
-      'with any narrowing key held with them and why; and the new fingerprint.',
+      'nothing is written. A change that widens the config in force is refused (config-widening) and nothing is written: a person makes it in the file by hand and restarts. ' +
+      'A person approves every call. Returns each changed key by pointer, never a value: the narrowing keys, which apply on the next call, ' +
+      'any narrowing key held with a hand edit\'s widening keys and why, pendingWidening; and the new fingerprint.',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
