@@ -22,9 +22,7 @@ rules ran at all. A shell error in place of the config means the detector did no
 is one command, the detector alone, which an `allowed-tools` grant names.
 
 - **Pointer**: when changing this line or its grants, fetch
-  <https://code.claude.com/docs/en/skills#permission-checks-on-injected-commands> live; the probe that found a
-  zero-turn run under dontAsk is in
-  <https://github.com/melodic-software/claude-code-plugins/pull/6732>.
+  <https://code.claude.com/docs/en/skills#permission-checks-on-injected-commands> live.
 
 ## Purpose
 
@@ -379,7 +377,7 @@ carries the reason.
 - **Does not fix on bare invocation.** `audit` and `scan` verbs are read-only in this
   marketplace; mutation rides only the explicit `fix` argument.
 - **Does not put rubric findings in the findings file.** No crosswalk row, no relay: judgment
-  verdicts reach the human report only (V1 boundary, revisit with field history).
+  verdicts reach the human report only.
 - **Does not scan code comments** (`/code-tidying:remove-comments audit` (if enabled) owns them), or text
   outside markdown files other than the three kinds above; structural markdown (heading
   hierarchy, multiple H1, title case) belongs to the markdown linter lane. Reshaping text so it

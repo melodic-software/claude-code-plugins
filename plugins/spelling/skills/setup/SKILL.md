@@ -151,7 +151,7 @@ The `lint` entry only reports typos on the lines the commit adds. A decline of t
 
 Run `check`, then for each FAIL print remediation guidance. Never install anything. There is
 no `apply install-typos` write path. This skill follows the refusal template in
-[docs/plugin-philosophy.md](../../../../docs/plugin-philosophy.md) `### Install subactions and refusal`
+[docs/plugin-philosophy.md](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/plugin-philosophy.md) `### Install subactions and refusal`
 and prints the consumer-run install method instead. Both reasons apply: (1) every install is
 machine-level (cargo, Homebrew, Conda, pacman, or a pre-built binary), not a dependency recorded
 through the repo's package manager; (2) typos publishes several official install methods, so choosing one is the consumer's call.
