@@ -4683,7 +4683,7 @@ jobs:
         run: |
           echo "::error::ci-status: the pull-request contract or the draft policy failed; see the step above."
           exit 1
-      - name: Require Factory PR Pipeline verdict on this head
+      - name: Require factory pipeline verdict on this head
         if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && github.event.pull_request.draft != true }}
         env:
           GH_TOKEN: ${{ github.token }}
@@ -4708,55 +4708,43 @@ jobs:
             echo "::error::head SHA '$head_sha' is not a 40-hex commit SHA; refusing fail-closed."
             exit 1
           fi
-          verdict_query="repos/$GITHUB_REPOSITORY/commits/$head_sha/check-runs?check_name=PR%20Pipeline%20%2F%20Publish%20Pipeline%20Verdict&per_page=100"
-          resolve_query="repos/$GITHUB_REPOSITORY/commits/$head_sha/check-runs?check_name=PR%20Pipeline%20%2F%20Resolve%20PR%20Context&per_page=100"
+          runs_query="repos/$GITHUB_REPOSITORY/actions/workflows/factory-pr-pipeline.yml/runs?head_sha=$head_sha&per_page=20"
           max_attempts=1
           if [ "$EVENT_NAME" = pull_request ]; then
-            max_attempts=12
+            max_attempts=18
           fi
           attempt=0
           while [ "$attempt" -lt "$max_attempts" ]; do
             attempt=$((attempt + 1))
-            runs=$(gh_read "$verdict_query") || {
-              echo "::error::could not read 'PR Pipeline / Publish Pipeline Verdict' check runs for $head_sha; re-run this run."
+            runs=$(gh_read "$runs_query") || {
+              echo "::error::could not read Factory PR Pipeline workflow runs for $head_sha; re-run this run."
               exit 1
             }
-            latest=$(jq -c '[.check_runs // [] | .[] | select(.app.slug == "github-actions")] | sort_by(.id) | last // empty' <<<"$runs")
+            latest=$(jq -c --arg sha "$head_sha" '[.workflow_runs // [] | .[] | select(.path == ".github/workflows/factory-pr-pipeline.yml" and .head_sha == $sha and (.event == "pull_request" or .event == "pull_request_target"))] | sort_by(.id) | last // empty' <<<"$runs")
             if [ -n "$latest" ]; then
               status=$(jq -r '.status // ""' <<<"$latest")
               conclusion=$(jq -r '.conclusion // ""' <<<"$latest")
               url=$(jq -r '.html_url // ""' <<<"$latest")
               if [ "$status" = completed ] && [ "$conclusion" = success ]; then
-                echo "$head_sha: 'PR Pipeline / Publish Pipeline Verdict' passed ($url)."
+                echo "$head_sha: .github/workflows/factory-pr-pipeline.yml passed ($url)."
                 exit 0
               fi
               if [ "$status" = completed ]; then
-                echo "::error::$head_sha: 'PR Pipeline / Publish Pipeline Verdict' completed with conclusion '$conclusion' ($url); refusing merge."
+                echo "::error::$head_sha: .github/workflows/factory-pr-pipeline.yml completed with conclusion '$conclusion' ($url); refusing merge."
                 exit 1
               fi
-              echo "Attempt $attempt/$max_attempts: 'PR Pipeline / Publish Pipeline Verdict' is $status on $head_sha ($url)."
-            elif [ "$EVENT_NAME" = pull_request ] && [ "$attempt" -ge 2 ]; then
-              resolve_runs=$(gh_read "$resolve_query") || resolve_runs='{}'
-              resolve_latest=$(jq -c '[.check_runs // [] | .[] | select(.app.slug == "github-actions")] | sort_by(.id) | last // empty' <<<"$resolve_runs")
-              if [ -z "$resolve_latest" ]; then
-                echo "::error::$head_sha: no Factory PR Pipeline run started on this head (fork PR or review kill switch active); refusing merge."
-                exit 1
-              fi
-              resolve_status=$(jq -r '.status // ""' <<<"$resolve_latest")
-              resolve_conclusion=$(jq -r '.conclusion // ""' <<<"$resolve_latest")
-              if [ "$resolve_status" = completed ] && [ "$resolve_conclusion" != success ]; then
-                echo "::error::$head_sha: 'PR Pipeline / Resolve PR Context' completed with '$resolve_conclusion'; refusing merge."
-                exit 1
-              fi
-              echo "Attempt $attempt/$max_attempts: Factory PR Pipeline is running on $head_sha (waiting for 'PR Pipeline / Publish Pipeline Verdict')."
+              echo "Attempt $attempt/$max_attempts: .github/workflows/factory-pr-pipeline.yml is $status on $head_sha ($url)."
+            elif [ "$EVENT_NAME" = pull_request ] && [ "$attempt" -ge 3 ]; then
+              echo "::error::$head_sha: no .github/workflows/factory-pr-pipeline.yml run started on this head (fork PR or review kill switch active); refusing merge."
+              exit 1
             else
-              echo "Attempt $attempt/$max_attempts: waiting for 'PR Pipeline / Publish Pipeline Verdict' on $head_sha."
+              echo "Attempt $attempt/$max_attempts: waiting for .github/workflows/factory-pr-pipeline.yml run on $head_sha."
             fi
             if [ "$attempt" -lt "$max_attempts" ]; then
               sleep 30
             fi
           done
-          echo "::error::$head_sha: 'PR Pipeline / Publish Pipeline Verdict' did not complete with success; refusing merge."
+          echo "::error::$head_sha: .github/workflows/factory-pr-pipeline.yml did not complete with success; refusing merge."
           exit 1
       - name: Log the API budget at the end
         if: always()
