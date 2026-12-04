@@ -1,0 +1,104 @@
+name: Factory PR Pipeline Unblock
+
+on:
+  # workflow_run runs this file from the default branch; no PR code is checked out.
+  workflow_run: # zizmor: ignore[dangerous-triggers]
+    workflows: [Factory PR Pipeline, PR Require Checks]
+    types: [completed]
+    branches-ignore: ['gh-readonly-queue/**']
+  workflow_dispatch:
+    inputs:
+      pr-number:
+        description: Positive integer pull request number to inspect and unblock.
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: factory-pr-pipeline-unblock-${{ inputs['pr-number'] || github.event.workflow_run.pull_requests[0].number || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  resolve:
+    name: Resolve
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_run' &&
+      github.event.workflow_run.repository.full_name == github.repository &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.conclusion != 'skipped' &&
+      github.event.workflow_run.conclusion != 'cancelled' &&
+      !(github.event.workflow_run.name == 'PR Require Checks' && github.event.workflow_run.conclusion == 'success'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    env:
+      API_BUDGET_TOKEN: github-token
+    outputs:
+      proceed: ${{ steps.resolve.outputs.proceed }}
+      pr-number: ${{ steps.resolve.outputs.pr-number }}
+    steps:
+      - name: Resolve main's tip
+        id: tip
+        uses: melodic-software/ci-workflows/.github/actions/resolve-branch-tip@main
+        with:
+          branch: main
+      - name: Check out unblock resolver
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.tip.outputs.sha }}
+          path: .base
+          persist-credentials: false
+          sparse-checkout: |
+            /.github/actions/log-api-budget/
+            /.github/scripts/factory-pr-pipeline/
+          sparse-checkout-cone-mode: false
+      - name: Resolve PR unblock eligibility
+        id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_PR: ${{ inputs['pr-number'] }}
+          WR_NAME: ${{ github.event.workflow_run.name }}
+          WR_EVENT: ${{ github.event.workflow_run.event }}
+          WR_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          WR_HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
+          WR_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          WR_PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
+        run: bash .base/.github/scripts/factory-pr-pipeline/resolve-unblock.sh
+      - name: Log the API budget at the end
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        with:
+          tokens: github-token
+
+  unblock:
+    name: Unblock
+    needs: [resolve]
+    if: >-
+      needs.resolve.outputs.proceed == 'true' &&
+      vars.CLAUDE_LANES_DISABLED == 'false' &&
+      vars.CLAUDE_LANES_REPO_DISABLED == 'false' &&
+      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.head_repository.full_name == github.repository))
+    cache-mode: none
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    uses: melodic-software/ci-workflows/.github/workflows/factory-pr-pipeline-unblock.yml@main
+    with:
+      runner: ubuntu-24.04
+      pr-number: ${{ needs.resolve.outputs.pr-number }}
+      role: automations
+      lane-transcript-public-key: ${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}
+    secrets:
+      CLAUDE_API_KEY: ${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
+      FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}

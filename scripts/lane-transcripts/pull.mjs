@@ -65,6 +65,7 @@ export const TRANSCRIPT_JOB_IDS = {
   "ci-workflows/factory-dossier.yml": ["dossier-explore-explore", "dossier-research-research"],
   "ci-workflows/factory-intake.yml": ["api-key", "subscription", "fallback"].map((leg) => `intake-triage-${leg}`),
   "ci-workflows/factory-pr-pipeline.yml": ["code-review-code-review", "security-review-security-review", "spec-verify-spec-verify"],
+  "ci-workflows/factory-pr-pipeline-unblock.yml": ["api-key", "subscription", "fallback"].map((leg) => `unblock-fix-${leg}`),
   "ci-workflows/factory-sweep.yml": ["sweep-simplify-sweep-simplify"],
   "ci-workflows/factory-work.yml": ["api-key", "subscription", "fallback"].map((leg) => `work-resolve-${leg}`),
 };
@@ -82,6 +83,7 @@ export const TRANSCRIPT_CALLERS = {
   "ci-workflows/factory-dossier.yml": ["factory-dossier.yml"],
   "ci-workflows/factory-intake.yml": ["factory-intake.yml"],
   "ci-workflows/factory-pr-pipeline.yml": ["factory-pr-pipeline.yml"],
+  "ci-workflows/factory-pr-pipeline-unblock.yml": ["factory-pr-pipeline-unblock.yml"],
   "ci-workflows/factory-sweep.yml": ["factory-sweep.yml"],
   "ci-workflows/factory-work.yml": ["factory-work.yml"],
 };
@@ -110,6 +112,7 @@ export const LANE_WORKFLOWS = [
   "factory-dossier.yml",
   "factory-intake.yml",
   "factory-pr-pipeline.yml",
+  "factory-pr-pipeline-unblock.yml",
   "factory-sweep.yml",
   "factory-work.yml",
   "maintenance-measure-skill-edit.yml",

@@ -490,7 +490,7 @@ test("every job that reads a Claude secret is a catalog lane, and every catalog 
 
 const FALLBACK_SECRET = "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN";
 const FALLBACK_REUSABLE = /^melodic-software\/ci-workflows\/\.github\/workflows\/(?:intake-triage|pr-review-cli)\.yml@main$/;
-const FACTORY_REUSABLE = /^melodic-software\/ci-workflows\/\.github\/workflows\/factory-(?:intake|dossier|work|pr-pipeline|sweep)\.yml@main$/;
+const FACTORY_REUSABLE = /^melodic-software\/ci-workflows\/\.github\/workflows\/factory-(?:intake|dossier|work|pr-pipeline(?:-unblock)?|sweep)\.yml@main$/;
 const EVAL_PASS_REUSABLE = "./.github/workflows/maintenance-measure-skill-edit-pass.yml";
 const EVAL_LEG_REUSABLE = "./.github/workflows/pr-run-plugin-evals-leg.yml";
 const LEG_REUSABLES = new Set([EVAL_PASS_REUSABLE, EVAL_LEG_REUSABLE, "./.github/workflows/maintenance-scan-architecture-find.yml", "./.github/workflows/work-prototype-issue-build.yml"]);
@@ -1265,7 +1265,7 @@ test("every caller of a reusable holding model legs passes the transcript key", 
   let callers = 0;
   for (const file of workflowFiles()) {
     for (const [jobId, job] of Object.entries(workflow(file).jobs ?? {})) {
-      if (!/\/ci-workflows\/\.github\/workflows\/(pr-review-cli|intake-triage|factory-(?:dossier|intake|pr-pipeline|sweep|work))\.yml@/.test(String(job.uses ?? ""))) continue;
+      if (!/\/ci-workflows\/\.github\/workflows\/(pr-review-cli|intake-triage|factory-(?:dossier|intake|pr-pipeline(?:-unblock)?|sweep|work))\.yml@/.test(String(job.uses ?? ""))) continue;
       callers++;
       assert.equal(job.with?.["lane-transcript-public-key"], "${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}", `${file}#${jobId}`);
     }

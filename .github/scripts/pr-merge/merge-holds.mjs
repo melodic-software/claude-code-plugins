@@ -412,6 +412,8 @@ export const HOLD_PATH_CLASSES = Object.freeze([
   ["plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence.py", "gate"],
   [".github/workflows/factory-dossier.yml", "gate"],
   [".github/workflows/factory-intake.yml", "gate"],
+  [".github/workflows/factory-pr-pipeline-merge.yml", "gate"],
+  [".github/workflows/factory-pr-pipeline-unblock.yml", "gate"],
   [".github/workflows/factory-pr-pipeline.yml", "gate"],
   [".github/workflows/factory-sweep.yml", "gate"],
   [".github/workflows/factory-work.yml", "gate"],
