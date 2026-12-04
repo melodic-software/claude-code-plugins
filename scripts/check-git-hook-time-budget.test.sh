@@ -180,6 +180,18 @@ else
   fail "a missing excluded script should fail with exit 127 named (exit $rc): $out"
 fi
 
+r="$TMP/exempt"
+make_root "$r" 'sleep 5' ':'
+mkdir -p "$r/scripts"
+printf '%s\n' '# exempt from the budget' 'commit-entry' >"$r/scripts/git-hook-budget-exempt.txt"
+g "$r" add -A && g "$r" commit -q -m "exempt the slow entry"
+if out="$(gate --root "$r" --force --runs 1 --budget-ms $((400 * x)) 2>&1)" &&
+  [[ "$out" == *"commit-entry"*"outside the total: exempt from the hook budget"* ]]; then
+  ok "an entry named in scripts/git-hook-budget-exempt.txt runs outside its hook's total"
+else
+  fail "the exempt slow entry should stay outside the total: $out"
+fi
+
 r="$TMP/sized"
 # shellcheck disable=SC2016
 make_root "$r" 'if [ "$(git show :src/one.sh | wc -l)" -gt 300 ]; then sleep 5; fi' ':'

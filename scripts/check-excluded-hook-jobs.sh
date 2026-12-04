@@ -48,6 +48,7 @@ jobs=()
 for cfg in "$ROOT"/plugins/*/git-hooks/lefthook-remote.yml; do
   while IFS=$'\037' read -r name group script; do
     [[ -n "${want[$name]:-}" || (-n "$group" && -n "${want[$group]:-}") ]] || continue
+    # shellcheck disable=SC2016 # matches the shim's literal text
     target="$(sed -n 's#^exec sh "${src%/\*}/../remote-entry.sh" pre-commit [^ ]* "${src%/\*}/../../\(plugins/[^"]*\)".*#\1#p' "$ROOT/.lefthook/pre-commit/$script" 2>/dev/null)"
     [[ -n "$target" ]] || {
       echo "EXCLUDED HOOK JOBS: no .lefthook/pre-commit/$script shim names a plugin script for $name." >&2

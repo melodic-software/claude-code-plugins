@@ -33,6 +33,8 @@ lefthook.yml names, by its own or its group's name (tags are not read), under th
 exclude_tags still runs and prints its time, so the plugin's other consumers see it, but
 stays outside the hook's total, since lefthook skips it here: a missing tool or a pre-push
 skip on it only prints, while a script that cannot start (exit 126 or 127) still fails.
+An entry named in the root's scripts/git-hook-budget-exempt.txt (one name a line, # comments)
+still runs and is judged like any other, but stays outside its hook's total.
 
 The budget is calibrated per hook, so a slower runner does not flake: four reference
 parts that run none of the hooks' code and do not grow with the repository are timed in
@@ -181,6 +183,10 @@ while IFS= read -r x; do excluded[$x]=1; done < <(awk '
   on && /^[ \t]+-[ \t]/ { v = $0; sub(/^[ \t]+-[ \t]+/, "", v); emit(v); next }
   on && /^[ \t]+[^ \t#]/ { on = 0 }' "$config")
 excluded_here() { [[ -n "${excluded[$1$'\t'$2]:-}" || (-n "$3" && -n "${excluded[$1$'\t'${3#*:}]:-}") ]]; }
+declare -A exempt=()
+if [[ -f "$ROOT/scripts/git-hook-budget-exempt.txt" ]]; then
+  while read -r x _; do [[ -z "$x" || "$x" == \#* ]] || exempt[$x]=1; done <"$ROOT/scripts/git-hook-budget-exempt.txt"
+fi
 if ((${#jobs[@]} == 0)); then
   not_applicable "no hook config holds a pre-commit or pre-push entry."
 fi
@@ -484,6 +490,8 @@ time_hook() {
       judge_entry "$k" "$name" "$ev" "$ex"
       if ((ex)); then
         echo "    outside the total: lefthook.yml exclude_tags skips it here; only a script that cannot start fails the hook"
+      elif [[ -n "${exempt[$name]:-}" ]]; then
+        ((counted)) && echo "    outside the total: exempt from the hook budget (scripts/git-hook-budget-exempt.txt)"
       elif ((counted)); then
         parts+=("$fx/.git/m$k.us")
       fi
