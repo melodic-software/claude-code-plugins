@@ -80,6 +80,7 @@ PR_DRAFT="$(jq '.draft = true' "$PR_VALID" | write_json pr-draft.json)"
 PR_CLOSED="$(jq '.state = "closed"' "$PR_VALID" | write_json pr-closed.json)"
 
 RUN_PASS="$(jq '.conclusion = "success"' "$FIX_DIR/workflow-run-47405314875.json" | write_json run-pass.json)"
+RUN_PASS_ATTEMPT2="$(jq '.run_attempt = 2' "$RUN_PASS" | write_json run-pass-attempt2.json)"
 RUN_FAIL="$(jq '.conclusion = "failure"' "$FIX_DIR/workflow-run-47405314875.json" | write_json run-fail.json)"
 RUN_SPOOFED="$(jq '.referenced_workflows = [{"path":"melodic-software/ci-workflows/.github/workflows/factory-pr-pipeline.yml@feat","ref":"refs/heads/feat"}]' "$RUN_PASS" | write_json run-spoofed.json)"
 RUNS_DISPATCH="$(jq '.workflow_runs[0].conclusion = "success"' "$FIX_DIR/workflow-runs-21065.json" | write_json runs-dispatch.json)"
@@ -92,6 +93,7 @@ CHECKS_PASS="$FIX_DIR/check-runs-128195815879-verdict.json"
 CHECKS_FAIL="$(jq '.check_runs[0].conclusion = "failure"' "$CHECKS_PASS" | write_json checks-fail.json)"
 
 ARTIFACTS_VALID="$FIX_DIR/artifacts-47405314875.json"
+ARTIFACTS_ATTEMPT2="$(jq '(.artifacts[] | select(.name == "factory-telemetry-pr-pipeline-21065-1") | .name) = "factory-telemetry-pr-pipeline-21065-2"' "$ARTIFACTS_VALID" | write_json artifacts-attempt2.json)"
 ARTIFACTS_NONE="$(jq '.total_count = 0 | .artifacts = []' "$ARTIFACTS_VALID" | write_json artifacts-none.json)"
 ARTIFACTS_EXPIRED="$(jq '(.artifacts[] | select(.name == "factory-telemetry-pr-pipeline-21065-1") | .expired) = true' "$ARTIFACTS_VALID" | write_json artifacts-expired.json)"
 
@@ -102,6 +104,7 @@ TELEMETRY_PASS="$(jq -c '
     (.resourceSpans[0].scopeSpans[0].spans[0].attributes[] | select(.key == "cicd.pipeline.task.run.result") | .value.stringValue) = "success"
     | .resourceSpans[0].scopeSpans[0].spans[0].status.code = 1
   else . end' "$TELEMETRY_HOLD" | write_json telemetry-pass.jsonl)"
+TELEMETRY_ATTEMPT2="$(jq -c 'if .kind == "lane-outcome" then .runAttempt = 2 else . end' "$TELEMETRY_PASS" | write_json telemetry-attempt2.jsonl)"
 TELEMETRY_WRONG_RUN="$(jq -c '
   if .kind == "lane-outcome" then .runId = 99999999999
   elif .resourceSpans then
@@ -115,6 +118,7 @@ TELEMETRY_WRONG_PR="$(jq -c '
 
 ZIP_HOLD="$(make_telemetry_zip "$TELEMETRY_HOLD" telemetry-hold.zip)"
 ZIP_PASS="$(make_telemetry_zip "$TELEMETRY_PASS" telemetry-pass.zip)"
+ZIP_ATTEMPT2="$(make_telemetry_zip "$TELEMETRY_ATTEMPT2" telemetry-attempt2.zip)"
 ZIP_WRONG_RUN="$(make_telemetry_zip "$TELEMETRY_WRONG_RUN" telemetry-wrong-run.zip)"
 ZIP_WRONG_PR="$(make_telemetry_zip "$TELEMETRY_WRONG_PR" telemetry-wrong-pr.zip)"
 ZIP_MISSING_MEMBER="$(make_telemetry_zip "$TELEMETRY_PASS" telemetry-wrong-member.zip other.jsonl)"
@@ -218,6 +222,14 @@ assert_has "$res" "proceed=false" "unblock skips spoofed workflow path"
 res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_CLEAN_PASS" MOCK_RUN_FILE="$RUN_PASS" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_PASS" \
   EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/factory-pr-pipeline.yml WR_EVENT=pull_request WR_CONCLUSION=success WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
 assert_has "$res" "proceed=false" "unblock skips clean Factory PR Pipeline with 0 unresolved threads and pass telemetry"
+
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_CLEAN_PASS" MOCK_RUN_FILE="$RUN_PASS_ATTEMPT2" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_ATTEMPT2" MOCK_ARTIFACT_ZIP_FILE="$ZIP_ATTEMPT2" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/factory-pr-pipeline.yml WR_EVENT=pull_request WR_CONCLUSION=success WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
+assert_has "$res" "proceed=false" "unblock preserves run_attempt=2 from run_json when verifying telemetry artifact"
+
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_CLEAN_PASS" MOCK_RUN_FILE="$RUN_PASS" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_FAIL" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_PASS" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/factory-pr-pipeline.yml WR_EVENT=pull_request WR_CONCLUSION=success WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
+assert_has "$res" "proceed=true" "unblock preserves check_suite_id from run_json and proceeds when verdict check run fails"
 
 res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_CLEAN_PASS" MOCK_RUN_FILE="$RUN_PASS" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_HOLD" \
   EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/factory-pr-pipeline.yml WR_EVENT=pull_request WR_CONCLUSION=success WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"

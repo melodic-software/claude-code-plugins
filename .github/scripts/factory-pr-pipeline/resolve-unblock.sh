@@ -146,8 +146,6 @@ threads_cursor="${summary[11]:-}"
 [[ "$files_trunc" == "false" ]] || skip "PR #$pr_number changed files list truncated"
 [[ "$protected_files" == "0" ]] || skip "PR #$pr_number touches protected workflow or factory files"
 
-wr_run_attempt="1"
-wr_suite_id=""
 if [[ "$event" == "workflow_run" ]]; then
   [[ "$head_sha" == "$wr_head_sha" ]] || skip "workflow_run head $wr_head_sha is stale (PR head is $head_sha)"
   if [[ "$wr_run_path" == ".github/workflows/factory-pr-pipeline.yml" && "$wr_conclusion" == "success" ]]; then
