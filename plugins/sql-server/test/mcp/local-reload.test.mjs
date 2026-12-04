@@ -54,6 +54,20 @@ describe('local true to false on reload (ADR 0086 amendment J)', () => {
     await s.stop();
   });
 
+  it('applies on the next call to the script tools: an unapproved script_dry_run is refused before connecting', async () => {
+    const scripted = (alpha = {}) => config({ scripts: { mode: 'approve' }, ...alpha });
+    const s = start(scripted());
+    s.source.set(scripted({ local: false, read: { validate: true }, connection: { encrypt: 'mandatory' } }));
+    const sentBefore = s.statements().length;
+    const connectsBefore = s.fake.connects();
+    const refused = await s.call('script_dry_run', { scriptText: 'UPDATE dbo.t SET a = 1;', database: 'app' });
+    assert.equal(code(refused), 'write-not-opted-in');
+    assert.match(refused.content[0].text, /does not declare local true, so a registration started with --no-approval takes no writes/);
+    assert.equal(s.fake.connects(), connectsBefore, 'the refused script opened no connection');
+    assert.equal(s.statements().length, sentBefore, 'the refused script sent nothing');
+    await s.stop();
+  });
+
   it('holds local false to true until restart: the environment keeps the rules of a non-local one', async () => {
     const s = start(notLocal());
     assert.equal(code(await s.call('write', WRITE)), 'audit-unavailable');
