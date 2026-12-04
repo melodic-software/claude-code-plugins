@@ -1,0 +1,4 @@
+# Hook entries scripts/check-git-hook-time-budget.sh times but leaves out of a hook's total.
+# The secret and machine-path scan stays local even past the 3 s ceiling (owner, #20945); #20992 removes this.
+guardrails-remote-pre-commit-content
+guardrails-remote-pre-push-content

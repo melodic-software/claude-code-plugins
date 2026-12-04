@@ -11,7 +11,7 @@ const later = (fn) => setImmediate(fn);
  * - connectHang: open never finishes until aborted; closing the half-open connection reports
  *   its end only when closeEnds is true.
  * - connectError(attempt, target): a DriverError (or its { kind, number, transient } fields) to fail open with.
- * - answer(sql, context): rows, an Error to fail with, or 'hang'.
+ * - answer(sql, context): rows, an Error to fail with, or 'hang', for a statement or a batch.
  * - lossAfterSend(sql): true ends the connection once the statement is sent.
  * - openThrows, closeThrows: an error open or close throws synchronously.
  *
@@ -102,6 +102,7 @@ export function createFakeDriver({
                 onRow?.([state.trancount]);
               }
               const reply = answer?.(sql, { batch: true, connection });
+              if (reply === 'hang') return;
               if (reply instanceof Error) finish(reply);
               else {
                 if (Array.isArray(reply)) emitRows(reply, request, onColumns, onRow);

@@ -2487,7 +2487,13 @@ const HOOK_UTILS = new URL("../../../lib/hook-utils.sh", import.meta.url);
 test("copyPathsFor lists the registered copies of the canonicals a PR changes", { skip: !existsSync(HOOK_UTILS) && "no lib/hook-utils.sh canonical in this repository" }, () => {
   const copies = copyPathsFor([{ filename: "lib/hook-utils.sh" }, { filename: "README.md" }]);
   assert.ok(copies.includes("plugins/source-control/hooks/hook-utils.sh"), copies.join(" "));
-  assert.ok(copies.length >= 20 && copies.every((path) => /^plugins\/[^/]+\/.+\/hook-utils\.sh$/.test(path)), copies.join(" "));
+  assert.ok(copies.length >= 3 && copies.every((path) => /^plugins\/[^/]+\/.+\/hook-utils\.sh$/.test(path)), copies.join(" "));
+  const jsonCopies = copyPathsFor([{ filename: "lib/hook-json.sh" }]);
+  assert.ok(jsonCopies.length >= 15 && jsonCopies.every((path) => /^plugins\/[^/]+\/.+\/hook-json\.sh$/.test(path)), jsonCopies.join(" "));
+  const pathCopies = copyPathsFor([{ filename: "lib/hook-path.sh" }]);
+  assert.ok(pathCopies.length >= 7 && pathCopies.every((path) => /^plugins\/[^/]+\/.+\/hook-path\.sh$/.test(path)), pathCopies.join(" "));
+  const filePathCopies = copyPathsFor([{ filename: "lib/hook-file-path.sh" }]);
+  assert.ok(filePathCopies.length >= 6 && filePathCopies.every((path) => /^plugins\/[^/]+\/.+\/hook-file-path\.sh$/.test(path)), filePathCopies.join(" "));
   assert.deepEqual(copyPathsFor([{ filename: "README.md" }]), []);
 });
 

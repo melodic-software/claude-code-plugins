@@ -1,6 +1,22 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
+windows=0
+case "${OSTYPE:-}" in
+  msys* | cygwin*) windows=1 ;;
+  *)
+    case "$(uname -s 2>/dev/null)" in
+      MINGW* | MSYS* | CYGWIN*) windows=1 ;;
+      *) ;;
+    esac
+    ;;
+esac
+if ((windows)); then
+  while IFS= read -r _; do :; done
+  echo "${0##*/}: on Windows the pre-push checks are left to CI (Check Plugins and Check Catalog run them)." >&2
+  exit 0
+fi
+
 SCRIPT_DIR=.
 [[ "${BASH_SOURCE[0]}" != */* ]] || SCRIPT_DIR="${BASH_SOURCE[0]%/*}/"
 SCRIPT_DIR="$(cd "$SCRIPT_DIR" && pwd)" || exit 0
@@ -94,13 +110,6 @@ case "$status" in
   *) echo "$self: the fragment gate could not run (exit $status); left to CI." >&2 ;;
 esac
 
-case "$(uname -s 2>/dev/null)" in
-  MINGW* | MSYS* | CYGWIN*)
-    echo "$self: on Windows only the fragment checks run; the whole-branch checks are left to CI until they are timed there." >&2
-    exit "$blocked"
-    ;;
-  *) ;;
-esac
 if ((dirty)); then
   echo "$self: the working tree has uncommitted changes, so the whole-branch checks are left to CI." >&2
   exit "$blocked"

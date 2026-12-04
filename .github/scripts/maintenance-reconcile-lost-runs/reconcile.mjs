@@ -9,7 +9,7 @@ import { deferResets } from "../../actions/check-kill-switch/stop-record.mjs";
 import { createGitHub, paginate } from "../lib/github-client.mjs";
 import { classify as classifyAnswer, SIGNALS } from "../../actions/log-api-budget/rate-guard.mjs";
 import { listChangedAt } from "../lib/trusted-actors.mjs";
-import { callers, jobNames, laneJob } from "../lib/lane-registry.mjs";
+import { callers, jobNames, REGISTRY } from "../lib/lane-registry.mjs";
 import { annotationsPath, firstAttemptJobsPath, graphqlCall, isObject, jobsKey, serveFirstAttemptJobs, slimJob } from "../lib/run-jobs.mjs";
 import { loadTrustedList, RECONCILER_ATTEMPT_CAP, rerunRecordName } from "../../actions/check-trusted-trigger/check-trusted-trigger.mjs";
 import { escapeCommand, ghDownloadArtifact, newestTrustedArtifact } from "../pr-merge/rotation.mjs";
@@ -57,13 +57,37 @@ export const CI_WORKFLOWS = new Set([
   ".github/workflows/pr-test-platforms.yml",
   ...GATED_REVIEWS,
 ]);
-export const GATE_JOBS = new Set([...GATED_REVIEWS].flatMap((path) => jobNames(path.slice(".github/workflows/".length), "check-kill-switch")));
+const RETIRED_JOB_NAMES = {
+  "pr-review-hosted.yml": {
+    "check-kill-switch": ["Check Kill Switch", "Kill Switch", "kill-switch"],
+    "pr-review": ["PR Review", "pr-review"],
+  },
+  "pr-review-security-hosted.yml": {
+    "check-kill-switch": ["Check Kill Switch", "Kill Switch", "kill-switch"],
+    "pr-review-security": ["PR Review Security", "pr-review-security"],
+  },
+  "pr-dispatch-feedback.yml": {
+    "post-verify-notes": ["Post Verify Notes", "post-verify-notes"],
+  },
+  "pr-rate-merge-risk.yml": {
+    "rate-merge-risk": ["Rate Merge Risk"],
+    "rate-merge-risk-subscription": ["Rate Merge Risk Subscription"],
+    "rate-merge-risk-fallback": ["Rate Merge Risk Fallback"],
+  },
+  "pr-rate-merge-risk-leg.yml": {
+    rate: ["Rate Merge Risk"],
+  },
+};
+const listedOrRetired = (workflow, id) => (REGISTRY.workflows[workflow] ? jobNames(workflow, id) : (RETIRED_JOB_NAMES[workflow]?.[id] ?? []));
+const reviewCallers = (workflow, called) =>
+  REGISTRY.workflows[workflow] ? callers(workflow, called) : Object.keys(RETIRED_JOB_NAMES[workflow] ?? {}).filter((id) => id !== "check-kill-switch");
+export const GATE_JOBS = new Set([...GATED_REVIEWS].flatMap((path) => listedOrRetired(path.slice(".github/workflows/".length), "check-kill-switch")));
 export const UPSTREAM_STOP_STEP = "Stop on upstream status";
 export const REVIEW_STOP_STEP = "Report the kill switch";
 const PR_REVIEW_CLI = "melodic-software/ci-workflows/.github/workflows/pr-review-cli.yml";
-export const REVIEW_JOB_PREFIXES =[...GATED_REVIEWS].flatMap((path) => {
+export const REVIEW_JOB_PREFIXES = [...GATED_REVIEWS].flatMap((path) => {
   const workflow = path.slice(".github/workflows/".length);
-  return callers(workflow, PR_REVIEW_CLI).flatMap((id) => jobNames(workflow, id));
+  return reviewCallers(workflow, PR_REVIEW_CLI).flatMap((id) => listedOrRetired(workflow, id));
 });
 // GitHub re-runs a run up to 30 days after its initial run
 // (https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs).
@@ -72,7 +96,7 @@ export const TOO_OLD_DAYS = 80;
 export const RECORDED_UPSTREAMS = new Set([".github/workflows/pr-require-checks.yml"]);
 export const INTAKE = ".github/workflows/intake-triage.yml";
 export const VERDICT_DISPATCH = ".github/workflows/pr-dispatch-feedback.yml";
-export const VERDICT_JOBS = new Set(jobNames("pr-dispatch-feedback.yml", "post-verify-notes"));
+export const VERDICT_JOBS = new Set(listedOrRetired("pr-dispatch-feedback.yml", "post-verify-notes"));
 export const VERDICT_STOP_STEP = "Stop on the kill switch";
 const NOT_RERUN = new Set(["success", "skipped", "neutral"]);
 export const JUDGE_STEP = "Judge the pull request";
@@ -96,8 +120,8 @@ export const GATED_LANES = lanesWhere("gated");
 export const FAULT_HELD_LANES = lanesWhere("faultHeld");
 export const RATER_SWITCH_STEP = "Check the kill switch";
 export const RATER_RESOLVE_STEP = "Resolve the pull request";
-export const RATER_LEGS = ["rate-merge-risk", "rate-merge-risk-subscription", "rate-merge-risk-fallback"].map((id) => laneJob("pr-rate-merge-risk.yml", id).name);
-export const RATER_LEG_CALLED = laneJob("pr-rate-merge-risk-leg.yml", "rate").name;
+export const RATER_LEGS = ["rate-merge-risk", "rate-merge-risk-subscription", "rate-merge-risk-fallback"].map((id) => listedOrRetired("pr-rate-merge-risk.yml", id)[0]);
+export const RATER_LEG_CALLED = listedOrRetired("pr-rate-merge-risk-leg.yml", "rate")[0];
 export const RATER_HANDOFF_JOB = "Rate Merge Risk Handoff";
 const raterLegIndex = (name) => RATER_LEGS.findIndex((leg) => name === leg || name === `${leg} / ${RATER_LEG_CALLED}`);
 export const FAULT_HELD_HOURS = 6;
@@ -1100,6 +1124,7 @@ async function plan({ repo, call, say, since, now, readStatus, judgeSpec, laneAp
     }
     return undefined;
   };
+  const isRetired404 = (lanePath, error) => error?.status === 404 && !REGISTRY.workflows[workflowFile(lanePath)];
   for (const status of LANE_LIST_STATUSES) {
     const open = [...laneRuns.keys()].filter((lanePath) => !laneFailures.has(lanePath));
     if (open.length === 0) {
@@ -1116,7 +1141,9 @@ async function plan({ repo, call, say, since, now, readStatus, judgeSpec, laneAp
         }
       } catch (error) {
         passRateLimit(error);
-        laneFailures.set(lanePath, error);
+        if (!isRetired404(lanePath, error)) {
+          laneFailures.set(lanePath, error);
+        }
       }
     }
   }
@@ -1132,7 +1159,9 @@ async function plan({ repo, call, say, since, now, readStatus, judgeSpec, laneAp
       }
     } catch (error) {
       passRateLimit(error);
-      say(`${VERIFY}: its failed runs created ${span} were not listed (${escapeCommand(error?.message ?? error)}); only kill switch stops from the last ${LOOKBACK_HOURS} hours are re-run`);
+      if (!isRetired404(VERIFY, error)) {
+        say(`${VERIFY}: its failed runs created ${span} were not listed (${escapeCommand(error?.message ?? error)}); only kill switch stops from the last ${LOOKBACK_HOURS} hours are re-run`);
+      }
     }
   }
   const laneLost = (r) => isLostLane(r, since) || oldStops.has(r.id);
@@ -1212,8 +1241,10 @@ async function plan({ repo, call, say, since, now, readStatus, judgeSpec, laneAp
         }
       }
     } catch (error) {
-      noteFailure(`${lanePath} held runs`, error);
-      heldSince = heldStart;
+      if (!isRetired404(lanePath, error)) {
+        noteFailure(`${lanePath} held runs`, error);
+        heldSince = heldStart;
+      }
     }
   }
   try {
@@ -1284,7 +1315,9 @@ async function plan({ repo, call, say, since, now, readStatus, judgeSpec, laneAp
     const listed = await paginate(runsPage, `/repos/${repo}/actions/workflows/${workflowFile(VERDICT_DISPATCH)}/runs?created=${created}&status=failure`, LANE_RUN_PAGES);
     stopped = listed.filter((r) => isStoppedVerdict(r, since)).sort(byAge);
   } catch (error) {
-    noteFailure(VERDICT_DISPATCH, error);
+    if (!isRetired404(VERDICT_DISPATCH, error)) {
+      noteFailure(VERDICT_DISPATCH, error);
+    }
   }
   await prefetch(stopped.filter((r) => !settled.has(r.id)));
   for (const r of stopped) {

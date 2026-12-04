@@ -127,21 +127,12 @@ const GATE = "./.base/.github/actions/check-upstream-status";
 const GATED_WORKFLOWS = [
   "pr-run-plugin-evals.yml",
   "pr-run-plugin-evals-leg.yml",
-  "intake-triage.yml",
-  "pr-dispatch-feedback.yml",
-  "pr-review-hosted.yml",
-  "pr-review-main.yml",
-  "pr-review-main-leg.yml",
-  "pr-review-security-hosted.yml",
-  "pr-unblock-dispatch.yml",
-  "work-resolve-issue.yml",
 ];
 
-test("the token-spending admission and dispatch workflows call the gate, and pr-merge does not", () => {
+test("the token-spending admission and dispatch workflows call the gate", () => {
   for (const name of GATED_WORKFLOWS) {
     assert.ok(workflow(name).includes(GATE), `${name} calls check-upstream-status`);
   }
-  assert.ok(!workflow("pr-merge.yml").includes("check-upstream-status"), "pr-merge.yml never calls the gate");
 });
 
 test("every gate step fails open: continue-on-error, and no condition requires degraded to read false", () => {
@@ -151,28 +142,5 @@ test("every gate step fails open: continue-on-error, and no condition requires d
     const guarded = [...text.matchAll(/id: upstream\n(?:\s+if: .*\n)?\s+continue-on-error: true\n/g)].length;
     assert.equal(guarded, steps, `${name}: each gate step sets continue-on-error`);
     assert.doesNotMatch(text, /degraded == 'false'|degraded != 'false'/, name);
-  }
-});
-
-const HOSTED = [
-  ["pr-review-hosted.yml", "review", "CLAUDE_REVIEW_DISABLED"],
-  ["pr-review-security-hosted.yml", "security review", "CLAUDE_SECURITY_REVIEW_DISABLED"],
-];
-
-test("a hosted review caller fails its check-kill-switch job when the gate skips the review", () => {
-  for (const [name, what, lane] of HOSTED) {
-    const text = workflow(name);
-    const step = text.slice(text.indexOf("      - name: Stop on upstream status\n"));
-    assert.ok(text.includes("      - name: Stop on upstream status\n"), `${name} has the stop step`);
-    const body = step.slice(0, step.indexOf("\n      - name: ", 1));
-    assert.match(
-      body,
-      new RegExp(`if: steps\\.kill\\.outputs\\.proceed == 'true' && steps\\.upstream\\.outputs\\.degraded == 'true' && vars\\.${lane} != 'true'\\n`),
-      name,
-    );
-    assert.match(body, /REASON: \$\{\{ steps\.upstream\.outputs\.reason \}\}/, name);
-    assert.match(body, new RegExp(`echo "::error::an upstream outage stops this ${what} \\(\\$\\{REASON:-unknown\\}\\); `), name);
-    assert.match(body, /\n\s+exit 1\n/, name);
-    assert.ok(text.indexOf("- name: Report the kill switch") < text.indexOf("- name: Stop on upstream status"), `${name}: the stop follows the kill-switch report`);
   }
 });

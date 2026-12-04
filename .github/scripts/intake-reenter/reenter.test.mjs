@@ -1,6 +1,6 @@
 // test-scope: .github/actions/resolve-config/package.json
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
@@ -603,12 +603,6 @@ test("a failed dispatch leaves the labels as they were and sets the answered sta
   assert.equal(w.field(), "needs-reporter-info");
 });
 
-test("every answer waits in line instead of replacing a waiting run", () => {
-  const workflow = readFileSync(new URL("../../workflows/intake-reenter.yml", import.meta.url), "utf8");
-  const block = /^ {4}concurrency:\n((?: {6}.*\n)+)/m.exec(workflow)?.[1] ?? "";
-  assert.match(block, /^ {6}queue: max$/m);
-});
-
 test("never adds agent-ready, nor any label, on an answer", async () => {
   const w = world({ labels: ["needs-owner-decision"], comments: [{ id: 1, user: OWNER, body: DECISION }] });
   await run(w, 1);
@@ -622,95 +616,6 @@ test("the kill switch stops the run before any API call", async () => {
   const code = await main({ github: async () => (calls += 1), log: () => {}, env: { KILL_SWITCH: "" } });
   assert.equal(code, 0);
   assert.equal(calls, 0);
-});
-
-test("the workflow runs on a Work status field change and reads no label", () => {
-  const workflow = readFileSync(new URL("../../workflows/intake-reenter.yml", import.meta.url), "utf8");
-  assert.match(workflow, /^ {2}issues:.*\n {4}types: \[field_added, field_removed\]$/m);
-  assert.doesNotMatch(workflow, /github\.event\.label\.name|github\.event\.issue\.labels/);
-});
-
-function reenterGate({ event, labels, label = null, comment = null, sender = null, action = event === "issues" ? "unlabeled" : "created", fieldId = null, optionId = null, author = OWNER.id }) {
-  const workflow = readFileSync(new URL("../../workflows/intake-reenter.yml", import.meta.url), "utf8");
-  const block = /\n {2}reenter:\n(?: {4}#.*\n)*(?: {4}name: .*\n)? {4}if: >-\n((?: {6}.*\n)+)/.exec(workflow)?.[1];
-  assert.ok(block, "the reenter job has a folded if:");
-  let body = block
-    .split("\n")
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .join(" ");
-  body = body.replace(/contains\(github\.event\.issue\.labels\.\*\.name, ('[^']*')\)/g, (_, name) => `${JSON.stringify(labels)}.includes(${name})`);
-  body = body.replace(
-    /contains\(fromJSON\('(\[[^']*\])'\), github\.event\.comment\.author_association\)/g,
-    (_, list) => `${list}.includes(${JSON.stringify(comment?.association ?? "NONE")})`,
-  );
-  body = body.replace(
-    /contains\(github\.event\.comment\.body, ('[^']*')\)/g,
-    (_, text) => `${JSON.stringify(String(comment?.body ?? "").toLowerCase())}.includes(${text}.toLowerCase())`,
-  );
-  const context = {
-    "github.event.comment.performed_via_github_app": null,
-    "github.event.comment.user.type": comment?.type ?? null,
-    "github.event.comment.user.id": comment?.id ?? null,
-    "github.event.action": action,
-    "github.event.issue_field.id": fieldId,
-    "github.event.issue_field_value.option.id": optionId,
-    "github.event.issue.pull_request": null,
-    "github.event.issue.state": "open",
-    "github.event.issue.user.id": author,
-    "github.event.label.name": label,
-    "github.event.sender.type": sender,
-    github_event_name: event,
-  };
-  body = body.replaceAll("github.event_name", "github_event_name");
-  for (const name of Object.keys(context).sort((a, b) => b.length - a.length)) {
-    body = body.replaceAll(name, JSON.stringify(context[name]));
-  }
-  assert.doesNotMatch(body.replace(/'[^']*'|"[^"]*"/g, "''"), /github[._]/, `an unresolved reference in ${body}`);
-  return Function(`return (${body});`)();
-}
-
-test("a label removal starts no job, and a decision comment on a parked issue does", () => {
-  assert.equal(reenterGate({ event: "issues", label: "needs-human", labels: ["priority: medium"] }), false);
-  assert.equal(reenterGate({ event: "issue_comment", comment: { type: "User", body: DECISION }, labels: ["status: confirmed"] }), true);
-  assert.equal(reenterGate({ event: "issues", label: "priority: low", labels: [] }), false);
-});
-
-test("a comment starts the job when it says decision recorded in any form, on any labels", () => {
-  const comment = (labels, body) => reenterGate({ event: "issue_comment", comment: { type: "User", body }, labels });
-  for (const labels of [[], ["needs-owner-decision"], ["status: confirmed"], ["needs-human"], ["needs-human", "status: confirmed"], ["priority: medium", "host-run"]]) {
-    assert.equal(comment(labels, DECISION), true, `${labels.join()}: exact`);
-    assert.equal(comment(labels, "  \n**Decision recorded.**\n\nOption 1."), true, `${labels.join()}: leading whitespace`);
-    assert.equal(comment(labels, "Decision recorded (owner, 2026-11-22): option 1."), true, `${labels.join()}: another form`);
-    assert.equal(comment(labels, "DECISION RECORDED: option 1"), true, `${labels.join()}: upper case`);
-    assert.equal(comment(labels, "Thanks, looking."), false, `${labels.join()}: plain comment`);
-    assert.equal(comment(labels, "Hub decision on the lane's intent stop: option 1."), false, `${labels.join()}: no such phrase`);
-  }
-  assert.equal(comment(["needs-reporter-info"], "An answer."), false, "a status label opens no gate; the author's reply or a field release does");
-  for (const association of ["OWNER", "MEMBER", "COLLABORATOR"]) {
-    assert.equal(
-      reenterGate({ event: "issue_comment", comment: { type: "User", body: "An answer.", association }, labels: [] }),
-      true,
-      `${association}: a possible listed human's plain answer reaches the script, which checks the field and the list`,
-    );
-  }
-  for (const association of ["CONTRIBUTOR", "NONE"]) {
-    assert.equal(reenterGate({ event: "issue_comment", comment: { type: "User", body: "An answer.", association }, labels: [] }), false, association);
-  }
-  assert.equal(reenterGate({ event: "issue_comment", comment: { type: "Bot", body: DECISION }, labels: [] }), false, "a bot");
-});
-
-test("a status: confirmed removal starts no job, a bot's or a person's", () => {
-  for (const sender of ["Bot", "User"]) {
-    assert.equal(reenterGate({ event: "issues", label: "status: confirmed", labels: ["priority: medium"], sender }), false, sender);
-  }
-});
-
-test("the issue author's comment starts the job with no status label", () => {
-  const reply = (id) => reenterGate({ event: "issue_comment", comment: { type: "User", body: "Here is the log.", id }, labels: [], author: AUTHOR.id });
-  assert.equal(reply(AUTHOR.id), true);
-  assert.equal(reply(STRANGER.id), false);
-  assert.equal(reenterGate({ event: "issue_comment", comment: { type: "Bot", body: "Log.", id: AUTHOR.id }, labels: [], author: AUTHOR.id }), false, "a bot account");
 });
 
 const runField = (w, action, sender = OWNER) =>
@@ -902,23 +807,6 @@ test("a field change with no action reads as a label removal, whose history hold
   assert.equal(await run(w, "", { EVENT_NAME: "issues", COMMENT_ID: "", SENDER_ID: String(OWNER.id), BASE_PATH: ROOT, STANDARDS_DIR: STANDARDS.dir }), 0);
   expectTriage(w, []);
   expectDispatched(w);
-});
-
-test("the job starts on a person's Work status field removal or move to needs-triage only, on that field only", () => {
-  const field = (action, fieldId, sender, optionId = 84879216) => reenterGate({ event: "issues", action, fieldId, optionId, sender, labels: [] });
-  assert.equal(field("field_added", 48484079, "User", 84879216), true, "needs-triage option");
-  assert.equal(field("field_added", 48484079, "User", 84879220), false, "agent-ready option skips");
-  assert.equal(field("field_added", 48484079, "User", 86380005), false, "needs-human option skips");
-  assert.equal(field("field_removed", 48484079, "User", null), true);
-  assert.equal(field("field_added", 48484079, "Bot", 84879216), false, "a bot's field write");
-  assert.equal(field("field_removed", 48484079, "Bot", null), false, "a bot's field removal");
-  assert.equal(field("field_added", 15462270, "User", 84879216), false, "another field");
-  assert.equal(reenterGate({ event: "issues", action: "field_added", fieldId: 48484079, optionId: 84879216, sender: "User", labels: [], comment: null, label: null }), true);
-});
-
-test("the job hands the script the field change's sender", () => {
-  const workflow = readFileSync(new URL("../../workflows/intake-reenter.yml", import.meta.url), "utf8");
-  assert.match(workflow, /^ {10}SENDER_ID: \$\{\{ github\.event\.sender\.id \}\}$/m);
 });
 
 const deletedLabels = (w) => w.writes.filter(([method]) => method === "DELETE").map(([, path]) => decodeURIComponent(path.slice(path.lastIndexOf("/") + 1)));

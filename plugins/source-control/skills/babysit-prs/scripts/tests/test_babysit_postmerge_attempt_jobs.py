@@ -17,8 +17,6 @@ import io
 import json
 import os
 import pathlib
-import shutil
-import subprocess
 import sys
 import tempfile
 import unittest
@@ -29,7 +27,6 @@ from unittest import mock
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
-import babysit_merge_policy as merge_policy
 import babysit_postmerge as pm
 from test_babysit_postmerge import (
     HEAD_SHA,
@@ -50,11 +47,6 @@ from test_babysit_postmerge import (
     tearDownModule,  # noqa: F401  (run by unittest)
 )
 
-BASH = merge_policy.resolve_bash(os.environ, sys.platform, os.path.isfile) or "bash"
-TESTS = pathlib.Path(__file__).resolve().parent
-WORKFLOW = (
-    pathlib.Path(__file__).resolve().parents[6] / ".github/workflows/pr-merge.yml"
-)
 OWNER, NAME = REPO.split("/")
 KEY = "31:2"
 JOBS_READ = "/jobs?per_page"
@@ -204,84 +196,6 @@ class ACarriedAttemptSendsNoRead(AttemptJobsCase):
             ctx = self.context()
             self.assertEqual(ctx.failing_checks(self.run_record, 2), {"Test Bash"})
         self.assertEqual(ctx.attempt_jobs_new, {})
-
-
-class TheNextRunsCheckSendsNoJobsRead(AttemptJobsCase):
-    def dispatch_job(self) -> str:
-        text = WORKFLOW.read_text(encoding="utf-8")
-        return text.split("\n  dispatch-post-merge-runs:\n")[1].split("\n  merge:\n")[0]
-
-    def shell_line(self, block: str, fragment: str) -> str:
-        return next(ln.strip() for ln in block.splitlines() if fragment in ln)
-
-    def test_the_answer_crosses_the_workflows_hand_over_into_a_new_process(
-        self,
-    ) -> None:
-        block = self.dispatch_job()
-        self.assertIn(
-            "BABYSIT_POSTMERGE_ATTEMPTS: ${{ runner.temp }}/post-merge-attempts.json",
-            block,
-        )
-        list_red_run(self.gh)
-        first = self.check()
-        self.assertEqual(self.reads(), 1)
-        self.assertEqual([f.signal for f in first.failures], ["schedule"])
-
-        kept = self.dir / "post-merge-report"
-        kept.mkdir()
-        subprocess.run(
-            [
-                BASH,
-                "-c",
-                self.shell_line(block, 'cp "$RUNNER_TEMP/post-merge-attempts.json"'),
-            ],
-            env={
-                **os.environ,
-                "RUNNER_TEMP": self.dir.as_posix(),
-                "kept": kept.as_posix(),
-            },
-            check=True,
-        )
-        next_temp = self.dir / "next-run"
-        next_temp.mkdir()
-        last = next_temp / "post-merge-last"
-        shutil.copytree(kept, last)
-        subprocess.run(
-            [
-                BASH,
-                "-c",
-                self.shell_line(block, 'cp "$last/attempts.json"'),
-            ],
-            env={
-                **os.environ,
-                "RUNNER_TEMP": next_temp.as_posix(),
-                "last": last.as_posix(),
-            },
-            check=True,
-        )
-
-        program = (
-            "import json, sys\n"
-            f"sys.path.insert(0, {str(TESTS)!r})\n"
-            "import test_babysit_postmerge_attempt_jobs as t\n"
-            "print(json.dumps(t.next_run_report()))\n"
-        )
-        env = {
-            **os.environ,
-            pm.ATTEMPTS_ENV: str(next_temp / "post-merge-attempts.json"),
-        }
-        proc = subprocess.run(
-            [sys.executable, "-c", program],
-            env=env,
-            check=True,
-            capture_output=True,
-            text=True,
-        )
-        result = json.loads(proc.stdout.splitlines()[-1])
-        self.assertEqual(result["jobReads"], 0)
-        self.assertEqual(
-            result["report"], json.loads(json.dumps(first.report(), default=str))
-        )
 
 
 class AnAttemptStillBeingWrittenIsReadLive(AttemptJobsCase):

@@ -28,7 +28,7 @@ questions and ask for research. Only the owner sends a round back to this sessio
 owner runs a guest's request. This session reads what the group settled, one round at a time.
 
 The interview loop is unchanged: survey, rounds of ready questions, the register, the gates and the
-Brief all run as SKILL.md states, with the round cap below. The terminal layout rules
+Brief all run as [`SKILL.md`](../SKILL.md), [`loop.md`](loop.md) and [`confirm.md`](confirm.md) state, with the round cap below. The terminal layout rules
 ([`question-shape.md`](question-shape.md) "Keep the layout whole" and [`lane-terminal.md`](lane-terminal.md) "Detail levels") and
 `citation_links` do not apply: the
 session's pages draw each question themselves. Only the input surface differs, and the owner still confirms the shared
@@ -370,7 +370,7 @@ and why, from the reasons and what else the session settled; the owner decides o
 decision or Unlock). An unlock arrives in a later digest as a `needsReview` entry without that mark;
 handle it then. `late` answers count with this round. The digest
 carries names only when the owner turned them on; never ask who said what. The register gate, the
-assumption sweep and the confirmation gate run as SKILL.md states, with the owner in the terminal.
+assumption sweep and the confirmation gate run as [`confirm.md`](confirm.md) states, with the owner in the terminal.
 
 ## Proposals
 

@@ -27,14 +27,12 @@ describe('isolation between environments in one process', () => {
     assert.deepEqual(h.identity.calls, [alpha.auth, beta.auth, beta.write.auth]);
   });
 
-  it("S91 (2) with alpha's connect hung, its credentials hung and its pool full, every beta call finishes before alpha's budget", async () => {
+  it("S91 (2) with alpha's connect hung and its pool full, every beta call finishes before alpha's budget", async () => {
     const h = harness({ driver: { connectHang: (attempt, target) => target.server.startsWith('alpha') } });
     const alpha = bind('alpha', { connection: { poolMax: 1 }, limits: { requestTimeoutMs: 1_000, wallClockMs: 1_000, lockTimeoutMs: 100 } });
     const beta = bind('beta', { limits: { requestTimeoutMs: 1_000, wallClockMs: 1_000, lockTimeoutMs: 100 } });
     const hungConnect = track(h.session(alpha).run('app', [{ sql: 'SELECT 1 AS n' }]));
     const queued = track(h.session(alpha).run('app', [{ sql: 'SELECT 2 AS n' }]));
-    const hungIdentity = harness({ identity: { hang: true } });
-    void hungIdentity;
     await flush();
     const betaCalls = [1, 2, 3].map((n) => track(h.session(beta).run('app', [{ sql: `SELECT ${n} AS n` }])));
     await flush();
@@ -101,21 +99,70 @@ describe('isolation between environments in one process', () => {
     const other = bind('alpha', { auth: { type: 'sql-login', user: { env: 'OTHER_USER' }, password: { env: 'OTHER_PASSWORD' } }, databases: ['app'] });
     assert.deepEqual(compareConnectionIdentity(before, other, 'read', effectiveSettings(before), effectiveSettings(other)).changed, ['database', 'role']);
   });
+
+  const checkoutOn = (h, binding) =>
+    h.registry.checkout({ binding, role: 'read', settings: effectiveSettings(binding), identity: h.identity, auth: binding.auth, database: 'app', appName: 'test', deadline: 1e9 });
+
+  it('RETIRE after a TLS-tightening replace, a pool an earlier call re-creates with the old settings lends its idle connection to no call with the new ones', async () => {
+    const h = harness();
+    const trusting = bind('alpha', { server: '127.0.0.1', local: true, connection: { trustServerCertificate: true } });
+    const strict = bind('alpha', { server: '127.0.0.1', local: true });
+    (await checkoutOn(h, trusting)).release({ reusable: true });
+    await h.registry.retire('alpha', 'read', { replace: true });
+    (await checkoutOn(h, trusting)).release({ reusable: true });
+    const lease = await checkoutOn(h, strict);
+    assert.equal(lease.fresh, true, 'the strict call opened its own connection');
+    assert.deepEqual(opens(h.driver).map(({ target }) => target.tls.trustServerCertificate), [true, true, false]);
+    const again = await checkoutOn(h, trusting);
+    assert.equal(again.fresh, false, 'a call with the old settings still reuses the connection opened with them');
+    assert.equal(h.driver.connects(), 3);
+  });
+
+  it('RETIRE removing the write role of a principal the read role shares refuses writes and keeps reads working on a fresh pool', async () => {
+    const h = harness();
+    const alpha = bind('alpha', { write: { auth: READER } });
+    const request = (role) => ({ binding: alpha, role, settings: effectiveSettings(alpha), identity: h.identity, auth: READER, database: 'app', appName: 'test', deadline: 1e9 });
+    (await h.registry.checkout(request('read'))).release({ reusable: true });
+    (await h.registry.checkout(request('write'))).release({ reusable: true });
+    assert.equal(h.driver.connects(), 1, 'both roles share one pool');
+    await h.registry.retire('alpha', 'write');
+    await assert.rejects(h.registry.checkout(request('write')), { code: 'config-invalid', environment: 'alpha' });
+    const read = await h.registry.checkout(request('read'));
+    assert.equal(read.fresh, true, 'the read role opened a new connection, not one from the retired pool');
+    read.release({ reusable: true });
+    assert.equal(h.driver.connects(), 2);
+  });
+
+  it('RETIRE a replaced pool whose connection is still in use counts toward maxPools until that connection closes', async () => {
+    const h = harness({ limits: { maxPools: 1 } });
+    const inUse = await checkoutOn(h, bind('alpha'));
+    await h.registry.retire('alpha', 'read', { replace: true });
+    const next = track(checkoutOn(h, bind('alpha', { databases: ['app'] })));
+    await flush();
+    assert.equal(next.settled, false, 'the new pool waits while the replaced one holds a connection');
+    assert.equal(h.registry.stats().heldPools, 1);
+    assert.equal(h.driver.connects(), 1);
+    inUse.release({ reusable: true });
+    await flush();
+    assert.ok(next.value, 'granted once the replaced pool closed its last connection');
+    assert.equal(h.driver.connects(), 2);
+    assert.equal(h.registry.stats().heldPools, 1);
+  });
 });
 
 describe('connection caps', () => {
   it('S92 opens per pool stay at poolMax, an unused environment opens nothing, idle connections close, and a waiter past the cap is busy', async () => {
     const h = harness({ driver: { answer: (sql, { batch }) => (batch ? undefined : 'hang') } });
     const alpha = bind('alpha', { connection: { poolMax: 2, idleTimeoutMs: 5_000 }, limits: { requestTimeoutMs: 1_000, wallClockMs: 1_000, lockTimeoutMs: 100 } });
-    const unused = bind('gamma');
-    void unused;
+    h.session(bind('gamma'));
     const calls = [1, 2, 3, 4].map((n) => track(h.session(alpha).run('app', [{ sql: `SELECT ${n} AS n` }])));
     await flush();
     assert.equal(h.driver.state.maxOpen, 2);
     h.clock.advance(1_000);
     await flush();
     assert.deepEqual(calls.map((call) => call.error?.code), ['timeout', 'timeout', 'busy', 'busy']);
-    assert.ok(opens(h.driver).every(({ target }) => target.server.startsWith('alpha')), 'gamma opened nothing');
+    assert.ok(opens(h.driver).every(({ target }) => target.server.startsWith('alpha')), 'gamma, a session never called, opened nothing');
+    assert.deepEqual(Object.keys(h.registry.stats().pools), [poolOf('alpha', READER)]);
     const idle = harness();
     await idle.session(alpha).run('app', [{ sql: 'SELECT 1 AS n' }]);
     assert.equal(idle.driver.state.open, 1);

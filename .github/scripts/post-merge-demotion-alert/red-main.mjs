@@ -37,6 +37,7 @@ export const RENAMED_JOBS = Object.freeze({
   "test-python": "Test Python",
   "test-node": "Test Node",
   "check-tests": "Check Tests",
+  "check-hook-budget-windows": "Check Hook Budget Windows",
 });
 const JOB_NAME = /^([a-z-]+)( \(.*\))?$/;
 export const checkName = (name) => {

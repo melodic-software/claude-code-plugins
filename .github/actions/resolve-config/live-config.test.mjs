@@ -5,15 +5,14 @@ import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { parse, stringify } from "yaml";
+import { parse } from "yaml";
 
 import { OUTSIDE_ACTOR_LABEL } from "../../scripts/pr-merge/merge-holds.mjs";
-import { planPasses } from "../../scripts/pr-refine/plan-passes.mjs";
 import { decide } from "../../scripts/lib/lane-level.mjs";
 import { checkPatchRules } from "./patch-rules.mjs";
 import { statusBotSetters } from "./issue-status.mjs";
 import { configFromBase, ownedBranchesFromBase, postMergeFromBase, refineDispatchActivitiesFromBase, testScopeFromBase } from "./resolve-config.mjs";
-import { laneSlots, neededFacts, resolve, resolveGrant, resolveLimits, slotTargets } from "./resolve.mjs";
+import { neededFacts, resolve, resolveGrant, resolveLimits } from "./resolve.mjs";
 import { STANDARDS_FIXTURE } from "../../scripts/lib/trusted-actors.fixtures.mjs";
 
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
@@ -62,97 +61,6 @@ const skipReason = (lane, activity, facts) => {
   assert.equal(slot.applies, false);
   return slot["skip-reason"];
 };
-const unblockLane = (activity) => Object.keys(UNBLOCK_LANES).find((lane) => UNBLOCK_LANES[lane].includes(activity));
-
-test("live config: resolve-conflicts applies to a conflicting ready PR with prepare merge-base, as a read skill that hands on a patch", () => {
-  const slot = selected(unblockLane("resolve-conflicts"), "resolve-conflicts");
-  assert.equal(slot.applies, true);
-  assert.equal(slot.prepare, "merge-base");
-  assert.equal(slot.effect, "read");
-  assert.deepEqual(slot["applied-by"], { patch: "apply-conflict-patch" });
-  assert.equal(slot.skill, "source-control:pull-request");
-  assert.equal(slot.args, "conflicts --ci --unattended");
-});
-
-test("live config: resolve-conflicts holds no write token; its push job may only write its branch", () => {
-  const grant = (activity) => resolveGrant(FILES, { lane: unblockLane(activity), activity, configPath: CONFIG_PATH });
-  assert.deepEqual(grant("resolve-conflicts"), { effect: "read", grant: { contents: "read", "pull-requests": "read", issues: "read" } });
-  assert.deepEqual(grant("apply-conflict-patch"), { effect: "mutate-branch", grant: { contents: "write", "pull-requests": "read", issues: "read" } });
-  const push = selected(unblockLane("apply-conflict-patch"), "apply-conflict-patch");
-  assert.equal(push.script, ".github/scripts/apply-patch/apply-patch.mjs");
-  assert.equal(push.prepare, "apply-patch");
-  assert.deepEqual(push.needs, ["resolve-conflicts"]);
-  assert.equal(selected(unblockLane("apply-conflict-patch"), "apply-conflict-patch", { labels: ["do-not-merge"] }).applies, false);
-  assert.equal(selected(unblockLane("apply-conflict-patch"), "apply-conflict-patch", { labels: ["needs-human"] }).applies, true);
-  assert.equal(selected(unblockLane("apply-conflict-patch"), "apply-conflict-patch", { draft: true }).applies, false);
-});
-
-test("live config: resolve-conflicts waits for a human while do-not-merge is on the PR, and leaves needs-human to the select job", () => {
-  assert.equal(
-    skipReason(unblockLane("resolve-conflicts"), "resolve-conflicts", { labels: ["do-not-merge"] }),
-    "awaiting-human",
-  );
-  assert.equal(selected(unblockLane("resolve-conflicts"), "resolve-conflicts", { labels: ["needs-human"] }).applies, true);
-});
-
-test("live config: resolve-conflicts applies to a clean ready PR, and not to a draft", () => {
-  assert.equal(
-    skipReason(unblockLane("resolve-conflicts"), "resolve-conflicts", { draft: true }),
-    "not-applicable",
-  );
-  assert.equal(
-    skipReason(unblockLane("resolve-conflicts"), "resolve-conflicts", { draft: true, mergeable: "clean" }),
-    "not-applicable",
-  );
-  assert.equal(selected(unblockLane("resolve-conflicts"), "resolve-conflicts", { mergeable: "clean" }).applies, true);
-  assert.equal(
-    skipReason(unblockLane("resolve-conflicts"), "resolve-conflicts", { mergeable: "clean", labels: ["do-not-merge"] }),
-    "awaiting-human",
-  );
-});
-
-test("live config: resolve-conflicts skips prerequisite-missing on unknown mergeability", () => {
-  assert.equal(
-    skipReason(unblockLane("resolve-conflicts"), "resolve-conflicts", { mergeable: null }),
-    "prerequisite-missing",
-  );
-});
-
-test("live config: report-escalation applies and is granted publish-artifact only", () => {
-  assert.equal(selected(unblockLane("report-escalation"), "report-escalation").applies, true);
-  assert.deepEqual(
-    resolveGrant(FILES, {
-      lane: unblockLane("report-escalation"),
-      activity: "report-escalation",
-      configPath: CONFIG_PATH,
-    }),
-    {
-      effect: "publish-artifact",
-      grant: { contents: "read", "pull-requests": "write", issues: "write" },
-    },
-  );
-});
-
-test("live config: pr-refine is the refine stage: fix-docs, then its push job", () => {
-  const { lane } = resolve(FILES, { lane: "pr-refine", activity: "fix-docs", configPath: CONFIG_PATH, basePath: ".base", facts: FACTS });
-  assert.equal(lane.stage, "refine");
-  assert.deepEqual(lane.slots.map((slot) => slot.activity ?? slot.name), ["fix-docs", "apply-patch"]);
-  assert.deepEqual(selected(unblockLane("apply-patch"), "apply-patch").needs, ["fix-ci"]);
-});
-
-test("live config: address-feedback applies to a ready PR with comments --ci and prepare review-threads", () => {
-  const slot = selected(unblockLane("address-feedback"), "address-feedback", { mergeable: "clean" });
-  assert.equal(slot.applies, true);
-  assert.equal(slot["reads-untrusted"], true);
-  assert.equal(slot.skill, "source-control:pull-request");
-  assert.equal(slot.args, "comments --ci --unattended");
-  assert.equal(slot.prepare, "review-threads");
-  assert.deepEqual(
-    resolveGrant(FILES, { lane: unblockLane("address-feedback"), activity: "address-feedback", configPath: CONFIG_PATH }),
-    { effect: "read", grant: { contents: "read", "pull-requests": "read", issues: "read" } },
-  );
-  assert.deepEqual(slot["applied-by"], { patch: "apply-feedback-patch", "feedback-replies": "publish-feedback" });
-});
 
 const takesUnattended = (skill) => {
   const [plugin, name] = skill.split(":");
@@ -177,74 +85,11 @@ test("live config: every lane call of a skill that takes --unattended passes it"
     }
   }
   for (const activity of [
-    `${CONFIG_PATH}#resolve-conflicts`,
     `${EXAMPLE_PATH}#resolve-conflicts`,
-    `${CONFIG_PATH}#address-feedback`,
-    `${CONFIG_PATH}#review-dependency`,
-    `${CONFIG_PATH}#fix-ci`,
     `${EXAMPLE_PATH}#simplify`,
     `${EXAMPLE_PATH}#check-intent`,
   ]) {
     assert.ok(checked.includes(activity), `${activity} was not checked`);
-  }
-});
-
-test("live config: apply-feedback-patch pushes address-feedback's patch, granted mutate-branch only", () => {
-  const slot = selected(unblockLane("apply-feedback-patch"), "apply-feedback-patch");
-  assert.equal(slot.applies, true);
-  assert.equal(slot.script, ".github/scripts/apply-patch/apply-patch.mjs");
-  assert.equal(slot.prepare, "apply-patch");
-  assert.deepEqual(slot.needs, ["address-feedback"]);
-  assert.deepEqual(
-    resolveGrant(FILES, { lane: unblockLane("apply-feedback-patch"), activity: "apply-feedback-patch", configPath: CONFIG_PATH }),
-    { effect: "mutate-branch", grant: { contents: "write", "pull-requests": "read", issues: "read" } },
-  );
-  assert.equal(selected(unblockLane("apply-feedback-patch"), "apply-feedback-patch", { labels: ["needs-human"] }).applies, true);
-  assert.equal(skipReason(unblockLane("apply-feedback-patch"), "apply-feedback-patch", { labels: ["do-not-merge"] }), "awaiting-human");
-  assert.equal(skipReason(unblockLane("apply-feedback-patch"), "apply-feedback-patch", { draft: true }), "not-applicable");
-});
-
-test("live config: address-feedback waits for a human on do-not-merge and skips a draft", () => {
-  for (const labels of [["do-not-merge"], ["do-not-merge", "needs-human"]]) {
-    assert.equal(skipReason(unblockLane("address-feedback"), "address-feedback", { labels }), "awaiting-human");
-  }
-  assert.equal(skipReason(unblockLane("address-feedback"), "address-feedback", { draft: true }), "not-applicable");
-});
-
-test("live config: address-feedback applies to a needs-human PR", () => {
-  assert.equal(
-    selected(unblockLane("address-feedback"), "address-feedback", { mergeable: "clean", labels: ["needs-human"] }).applies,
-    true,
-  );
-});
-
-test("live config: every other PR activity still waits on needs-human", () => {
-  for (const [lane, activity, facts] of [
-    [unblockLane("review-dependency"), "review-dependency", { mergeable: "clean" }],
-    [unblockLane("apply-dependency-patch"), "apply-dependency-patch", {}],
-  ]) {
-    assert.equal(skipReason(lane, activity, { ...facts, labels: ["needs-human"] }), "awaiting-human", activity);
-  }
-  for (const [lane, activity] of [
-    [unblockLane("resolve-conflicts"), "resolve-conflicts"],
-    [unblockLane("apply-conflict-patch"), "apply-conflict-patch"],
-    [unblockLane("fix-ci"), "fix-ci"],
-    [unblockLane("apply-patch"), "apply-patch"],
-    ["pr-refine", "fix-docs"],
-    ["pr-refine", "apply-patch"],
-  ]) {
-    assert.equal(skipReason(lane, activity, { labels: ["do-not-merge"] }), "awaiting-human", activity);
-    assert.equal(selected(lane, activity, { labels: ["needs-human"] }).applies, true, activity);
-  }
-});
-
-test("live config: review-dependency and its push job wait on needs-session", () => {
-  for (const [activity, facts] of [
-    ["review-dependency", { mergeable: "clean" }],
-    ["apply-dependency-patch", {}],
-  ]) {
-    assert.equal(skipReason(unblockLane(activity), activity, { ...facts, labels: ["needs-session"] }), "awaiting-human", activity);
-    assert.equal(selected(unblockLane(activity), activity, { ...facts, labels: [] }).applies, true, activity);
   }
 });
 
@@ -265,139 +110,12 @@ test("live config: every PR activity waits on security: outside-actor", () => {
     const { needs } = slots.get(`${lane}/${activity}`);
     return lists(activity) || (config.activities[activity]["applies-when"] === undefined && needs.length > 0 && needs.every((need) => gated(lane, need)));
   };
-  const checked = [];
   for (const { lane, activity } of slots.values()) {
     if (mergeHoldReaders.has(activity)) continue;
     assert.ok(gated(lane, activity), `${lane}/${activity} neither lists ${OUTSIDE_ACTOR_LABEL} in labels-absent nor runs only after activities that do`);
     if (!lists(activity)) continue;
-    checked.push(`${lane}/${activity}`);
     assert.equal(skipReason(lane, activity, { mergeable: "clean", labels: [OUTSIDE_ACTOR_LABEL] }), "awaiting-human", `${lane}/${activity}`);
   }
-  for (const slot of ["pr-refine/fix-docs", "pr-refine/apply-patch", "pr-unblock-resolve-conflicts/resolve-conflicts", "pr-unblock-resolve-conflicts/apply-conflict-patch", "pr-unblock-address-feedback/address-feedback", "pr-unblock-address-feedback/apply-feedback-patch", "pr-unblock-fix-ci/fix-ci", "pr-unblock-fix-ci/apply-patch"]) {
-    assert.ok(checked.includes(slot), `${slot} was not checked`);
-  }
-});
-
-test("live config: publish-feedback runs the reply script after address-feedback, granted publish-artifact only", () => {
-  const slot = selected(unblockLane("publish-feedback"), "publish-feedback");
-  assert.equal(slot.applies, true);
-  assert.equal(slot["reads-untrusted"], true);
-  assert.equal(slot.script, ".github/scripts/pr-unblock/publish-feedback.mjs");
-  assert.deepEqual(slot.needs, ["address-feedback", "apply-feedback-patch"]);
-  assert.deepEqual(
-    resolveGrant(FILES, { lane: unblockLane("publish-feedback"), activity: "publish-feedback", configPath: CONFIG_PATH }),
-    { effect: "publish-artifact", grant: { contents: "read", "pull-requests": "write", issues: "write" } },
-  );
-});
-
-test("live config: resolve-feedback-threads resolves after publish-feedback with mutate-branch and no head checkout", () => {
-  const slot = selected(unblockLane("resolve-feedback-threads"), "resolve-feedback-threads");
-  assert.equal(slot.applies, true);
-  assert.equal(slot.kind, "script");
-  assert.equal(slot.script, ".github/scripts/pr-unblock/resolve-threads.mjs");
-  assert.equal(slot.checkout, "base");
-  assert.equal(slot["reads-untrusted"], true);
-  assert.deepEqual(slot.needs, ["publish-feedback"]);
-  assert.deepEqual(
-    resolveGrant(FILES, { lane: unblockLane("resolve-feedback-threads"), activity: "resolve-feedback-threads", configPath: CONFIG_PATH }),
-    { effect: "mutate-branch", grant: { contents: "write", "pull-requests": "read", issues: "read" } },
-  );
-});
-
-test("live config: report-escalation follows every activity of its pr-unblock-<activity> lane", () => {
-  for (const [lane, needs] of [
-    ["pr-unblock-resolve-conflicts", ["resolve-conflicts", "apply-conflict-patch"]],
-    ["pr-unblock-address-feedback", ["address-feedback", "publish-feedback"]],
-    ["pr-unblock-review-dependency", ["review-dependency", "apply-dependency-verdict"]],
-    ["pr-unblock-fix-ci", ["fix-ci", "apply-patch"]],
-    ["pr-unblock-sync-shared-copies", ["sync-shared-copies", "apply-shared-copies"]],
-    ["pr-unblock-fix-test-scope", ["fix-test-scope", "apply-test-scope"]],
-  ]) {
-    assert.deepEqual(selected(lane, "report-escalation").needs, needs, lane);
-  }
-});
-
-test("live config: sync-shared-copies holds no write token; apply-shared-copies may only write its branch", () => {
-  const grant = (activity) => resolveGrant(FILES, { lane: unblockLane(activity), activity, configPath: CONFIG_PATH });
-  assert.equal(grant("sync-shared-copies").effect, "read");
-  assert.equal(grant("sync-shared-copies").grant.contents, "read");
-  assert.deepEqual(grant("apply-shared-copies"), { effect: "mutate-branch", grant: { contents: "write", "pull-requests": "read", issues: "read" } });
-  const sync = selected(unblockLane("sync-shared-copies"), "sync-shared-copies", { mergeable: "clean" });
-  assert.equal(sync.script, ".github/scripts/pr-unblock/sync-shared-copies.sh");
-  const push = selected(unblockLane("apply-shared-copies"), "apply-shared-copies");
-  assert.equal(push.script, ".github/scripts/apply-patch/apply-patch.mjs");
-  assert.equal(push.prepare, "apply-patch");
-  assert.deepEqual(push.needs, ["sync-shared-copies"]);
-  for (const activity of ["sync-shared-copies", "apply-shared-copies"]) {
-    assert.equal(selected(unblockLane(activity), activity, { labels: ["needs-human"] }).applies, true, activity);
-    assert.equal(skipReason(unblockLane(activity), activity, { labels: ["do-not-merge"] }), "awaiting-human", activity);
-    assert.equal(skipReason(unblockLane(activity), activity, { draft: true }), "not-applicable", activity);
-  }
-});
-
-test("live config: fix-ci holds no write token and its push job may only write its branch", () => {
-  const grant = (activity) => resolveGrant(FILES, { lane: unblockLane(activity), activity, configPath: CONFIG_PATH });
-  assert.deepEqual(grant("fix-ci"), { effect: "read", grant: { contents: "read", "pull-requests": "read", issues: "read" } });
-  assert.deepEqual(grant("apply-patch"), {
-    effect: "mutate-branch",
-    grant: { contents: "write", "pull-requests": "read", issues: "read" },
-  });
-  const fix = selected(unblockLane("fix-ci"), "fix-ci");
-  assert.equal(fix.prepare, "ci-context");
-  assert.equal(fix.args, "ci --ci --unattended");
-  assert.deepEqual(fix["applied-by"], { patch: "apply-patch" });
-  assert.equal(selected(unblockLane("apply-patch"), "apply-patch").prepare, "apply-patch");
-  assert.equal(selected(unblockLane("apply-patch"), "apply-patch").script, ".github/scripts/apply-patch/apply-patch.mjs");
-  assert.equal(selected(unblockLane("apply-patch"), "apply-patch").applies, true);
-  assert.equal(selected(unblockLane("fix-ci"), "fix-ci", { labels: ["do-not-merge"] }).applies, false);
-  assert.equal(selected(unblockLane("fix-ci"), "fix-ci", { labels: ["needs-human"] }).applies, true);
-});
-
-test("live config: review-dependency holds no write token; its push job may only write its branch, its verdict job only PRs and issues", () => {
-  const grant = (activity) => resolveGrant(FILES, { lane: unblockLane(activity), activity, configPath: CONFIG_PATH });
-  assert.deepEqual(grant("review-dependency"), { effect: "read", grant: { contents: "read", "pull-requests": "read", issues: "read" } });
-  assert.deepEqual(grant("apply-dependency-patch"), {
-    effect: "mutate-branch",
-    grant: { contents: "write", "pull-requests": "read", issues: "read" },
-  });
-  assert.deepEqual(grant("apply-dependency-verdict"), {
-    effect: "publish-artifact",
-    grant: { contents: "read", "pull-requests": "write", issues: "write" },
-  });
-  const review = selected(unblockLane("review-dependency"), "review-dependency");
-  assert.equal(review.prepare, "dependency-review");
-  assert.equal(review.args, "dependency --ci --unattended");
-  assert.deepEqual(review["applied-by"], { patch: "apply-dependency-patch", "dependency-verdict": "apply-dependency-verdict" });
-  const push = selected(unblockLane("apply-dependency-patch"), "apply-dependency-patch");
-  assert.equal(push.script, ".github/scripts/apply-patch/apply-patch.mjs");
-  assert.equal(push.prepare, "apply-patch");
-  assert.deepEqual(push.needs, ["review-dependency"]);
-  assert.equal(selected(unblockLane("apply-dependency-patch"), "apply-dependency-patch", { labels: ["needs-human"] }).applies, false);
-  const verdict = selected(unblockLane("apply-dependency-verdict"), "apply-dependency-verdict");
-  assert.equal(verdict.script, ".github/scripts/pr-unblock/apply-dependency-verdict.mjs");
-  assert.deepEqual(verdict.needs, ["review-dependency", "apply-dependency-patch"]);
-});
-
-const UNBLOCK_LANES = {
-  "pr-unblock-resolve-conflicts": ["resolve-conflicts", "apply-conflict-patch", "report-escalation"],
-  "pr-unblock-address-feedback": ["address-feedback", "apply-feedback-patch", "publish-feedback", "resolve-feedback-threads", "report-escalation"],
-  "pr-unblock-review-dependency": ["review-dependency", "apply-dependency-patch", "apply-dependency-verdict", "report-escalation"],
-  "pr-unblock-fix-ci": ["fix-ci", "apply-patch", "report-escalation"],
-  "pr-unblock-sync-shared-copies": ["sync-shared-copies", "apply-shared-copies", "report-escalation"],
-  "pr-unblock-fix-test-scope": ["fix-test-scope", "apply-test-scope", "report-escalation"],
-};
-
-test("live config: each pr-unblock-<activity> lane resolves only its own activities and grants no other", () => {
-  const grant = (lane, activity) => resolveGrant(FILES, { lane, activity, configPath: CONFIG_PATH });
-  for (const [lane, activities] of Object.entries(UNBLOCK_LANES)) {
-    const resolved = resolve(FILES, { lane, activity: activities[0], configPath: CONFIG_PATH, basePath: ".base", facts: FACTS }).lane;
-    assert.equal(resolved.stage, "fix", lane);
-    assert.deepEqual(resolved.slots.map((slot) => slot.activity ?? slot.name), activities, lane);
-    const other = Object.values(UNBLOCK_LANES).flat().find((activity) => !activities.includes(activity));
-    assert.throws(() => grant(lane, other), { code: "undefined-activity" }, `${lane} grants no ${other}`);
-  }
-  assert.deepEqual(selected("pr-unblock-fix-ci", "report-escalation").needs, ["fix-ci", "apply-patch"]);
-  assert.deepEqual(selected("pr-unblock-address-feedback", "resolve-feedback-threads").needs, ["publish-feedback"]);
 });
 
 const ISSUE = {
@@ -461,13 +179,6 @@ test("live config: resolve-issue self-checks its uncommitted work with check-aff
   assert.ok(!leaf.checks.includes("scripts/check-affected.sh --uncommitted"), leaf.checks.join(" | "));
 });
 
-test("live config: address-feedback and fix-ci self-check their uncommitted work with check-affected", () => {
-  for (const leaf of [selected(unblockLane("address-feedback"), "address-feedback", { mergeable: "clean" }), selected(unblockLane("fix-ci"), "fix-ci")]) {
-    assert.deepEqual(leaf["self-checks"], ["scripts/check-affected.sh --uncommitted"]);
-    assert.ok(!(leaf.checks ?? []).includes("scripts/check-affected.sh --uncommitted"), (leaf.checks ?? []).join(" | "));
-  }
-});
-
 const RUNS_CHECKOUT_CODE = [
   "scripts/run-test-file.sh",
   "plugins/skill-quality/scripts/check-skill.sh",
@@ -487,16 +198,11 @@ test("live config: resolve-issue may run the can't-fail scan, git mv or rm, the 
   assert.deepEqual(others, []);
 });
 
-test("live config: resolve-issue reads any host; review-dependency reads release-note hosts; no other activity, fix-docs included, reads the web", () => {
+test("live config: resolve-issue reads any host; no other activity reads the web", () => {
   assert.deepEqual(selected("work-resolve-issue", "resolve-issue", ISSUE)["web-access"], { enabled: true, domains: "any" });
   const doc = parse(FILES.config);
-  assert.deepEqual(doc.activities["review-dependency"]["web-access"], {
-    enabled: true,
-    domains: ["github.com", "raw.githubusercontent.com", "www.npmjs.com", "registry.npmjs.org", "pypi.org"],
-  });
-  assert.notEqual(selected("pr-refine", "fix-docs")["web-access"]?.enabled, true);
   const others = Object.entries(doc.activities).filter(
-    ([name, a]) => !["resolve-issue", "review-dependency"].includes(name) && a["web-access"]?.enabled,
+    ([name, a]) => name !== "resolve-issue" && a["web-access"]?.enabled,
   );
   assert.deepEqual(others, []);
 });
@@ -653,119 +359,20 @@ test("live config: the code-tidying upkeep lane pushes with contents write only 
   });
 });
 
-test("live config: fix-docs applies to a Markdown change and waits on do-not-merge", () => {
-  assert.equal(selected("pr-refine", "fix-docs").applies, true);
-  assert.equal(
-    skipReason("pr-refine", "fix-docs", { labels: ["do-not-merge"] }),
-    "awaiting-human",
-  );
-});
-
 const PLAN_CONFIG = configFromBase({ BASE_PATH: fileURLToPath(new URL("../../..", import.meta.url)), STANDARDS_DIR: STANDARDS_FIXTURE });
 
-test("live config: fix-docs skips a PR whose only Markdown is a changelog fragment, and the planner agrees", () => {
-  const fragmentOnly = { changedPaths: [".changes/pr-pipeline/x.md", "src/a.js"], changedTargets: [".changes/pr-pipeline/x.md", "src/a.js"] };
-  assert.equal(skipReason("pr-refine", "fix-docs", fragmentOnly), "not-applicable-paths");
-  const withDoc = { changedPaths: [".changes/pr-pipeline/x.md", "docs/guide.md"], changedTargets: [".changes/pr-pipeline/x.md", "docs/guide.md"] };
-  const slot = selected("pr-refine", "fix-docs", withDoc);
-  assert.equal(slot.applies, true);
-  assert.deepEqual(slot["changed-paths"], ["docs/guide.md"]);
-  const slots = laneSlots(PLAN_CONFIG, "pr-refine");
-  assert.deepEqual(planPasses({ slots, changedPaths: fragmentOnly.changedPaths }).batches, []);
-  assert.deepEqual(planPasses({ slots, changedPaths: withDoc.changedPaths }).batches, [["fix-docs"]]);
-});
-
-test("live config: the Refine plan agrees with resolve's applies for every pr-refine pass", () => {
-  const slots = laneSlots(PLAN_CONFIG, "pr-refine");
-  const refine = slots.filter((slot) => slot.activity.stage === "refine").map((slot) => slot.name);
-  assert.ok(refine.includes("fix-docs"));
-  const targetsOf = (slot, paths) => ((slot.activity.inputs ?? []).includes("changed-paths") ? slotTargets(slot, paths, undefined) : null);
-  for (const paths of [["docs/guide.md"], ["src/a.js"], [".changes/x/a.md"], [".changes/x/a.md", "README.md"], ["CLAUDE.md"], ["CLAUDE.md", "docs/a.md"], ["a.md", "b.yaml", "c.js"]]) {
-    const planned = planPasses({ slots, changedPaths: paths, targetsOf }).passes.map((pass) => pass.name);
-    for (const name of refine) {
-      const { applies } = selected("pr-refine", name, { changedPaths: paths, changedTargets: paths });
-      assert.equal(planned.includes(name), applies, `${name} on ${paths.join(",")}`);
-    }
-  }
-});
-
-test("live config: a Refine pass missing its order or group, or one off the refine stage, is refused", () => {
-  const edited = (edit) => {
-    const doc = parse(FILES.config);
-    edit(doc.activities["fix-docs"]);
-    return { ...FILES, config: stringify(doc) };
-  };
-  const run = (files) => resolve(files, { lane: "pr-refine", activity: "fix-docs", configPath: CONFIG_PATH, basePath: ".base", facts: FACTS });
-  assert.equal(run(edited(() => {})).selected.applies, true, "the unedited copy resolves");
-  for (const [why, edit] of [
-    ["no order", (a) => delete a.order],
-    ["no group", (a) => delete a.group],
-    ["no stage", (a) => delete a.stage],
-    ["another stage", (a) => (a.stage = "verify")],
-    ["a fractional order", (a) => (a.order = 1.5)],
-    ["an empty paths-ignore", (a) => (a["applies-when"]["paths-ignore"] = [])],
-  ]) {
-    assert.throws(() => run(edited(edit)), /schema|invalid/i, why);
-  }
-});
-
-test("live config: CI fix-docs is on, fix-docs-per-run 2 (#13717 issuecomment-6692723687)", () => {
-  const { limits } = resolve(FILES, { lane: "pr-refine", activity: "fix-docs", configPath: CONFIG_PATH, basePath: ".base", facts: FACTS });
-  assert.equal(limits["fix-docs-per-run"], 2);
-});
-
-test("live config: fix-docs does not apply to a draft PR", () => {
-  assert.equal(skipReason("pr-refine", "fix-docs", { draft: true }), "not-applicable");
-});
-
-test("live config: fix-docs holds no write token and its push job in pr-refine may only write its branch", () => {
-  const grant = (activity) => resolveGrant(FILES, { lane: "pr-refine", activity, configPath: CONFIG_PATH });
-  assert.deepEqual(grant("fix-docs"), { effect: "read", grant: { contents: "read", "pull-requests": "read", issues: "read" } });
-  assert.deepEqual(grant("apply-patch"), {
-    effect: "mutate-branch",
-    grant: { contents: "write", "pull-requests": "read", issues: "read" },
-  });
-  const fix = selected("pr-refine", "fix-docs");
-  assert.equal(fix.prepare, undefined, "no prepare mode: apply-patch takes the default row");
-  assert.deepEqual(fix["applied-by"], { patch: "apply-patch" });
-  const apply = selected("pr-refine", "apply-patch");
-  assert.deepEqual(apply.needs, ["fix-docs"]);
-  assert.equal(apply.script, ".github/scripts/apply-patch/apply-patch.mjs");
-  assert.equal(apply.prepare, "apply-patch");
-});
-
 test("live config: no activity sets permission-mode", () => {
-  assert.equal(selected("pr-refine", "fix-docs")["permission-mode"], undefined);
   const { activities } = parse(FILES.config);
   assert.deepEqual(Object.keys(activities).filter((name) => Object.hasOwn(activities[name], "permission-mode")), []);
 });
 
-test("live config: fix-docs is not asked to fix an instruction surface", () => {
-  const slot = selected("pr-refine", "fix-docs", { changedTargets: ["docs/guide.md", "CLAUDE.md", "plugins/p/skills/s/SKILL.md"] });
-  assert.deepEqual(slot["changed-paths"], ["docs/guide.md"]);
-});
-
-test("live config: fix-docs with a write effect is refused", () => {
-  const writes = FILES.config.replace("effect: read\n    applied-by:\n      patch: apply-patch\n", "effect: mutate-branch\n");
-  assert.notEqual(writes, FILES.config);
-  assert.throws(
-    () => resolve({ ...FILES, config: writes }, { lane: "pr-refine", activity: "fix-docs", configPath: CONFIG_PATH, basePath: ".base", facts: FACTS }),
-    (error) => error.code === "invalid-config",
-  );
-});
-
-test("live config: only fix-docs, resolve-conflicts, address-feedback, review-dependency, fix-ci, resolve-issue and triage-issue set applied-by, each to its own appliers", () => {
+test("live config: only resolve-issue and triage-issue set applied-by, each to its own appliers", () => {
   const { activities } = parse(FILES.config);
   assert.deepEqual(
     Object.entries(activities)
       .filter(([, activity]) => Object.hasOwn(activity, "applied-by"))
       .map(([name, activity]) => [name, activity["applied-by"]]),
     [
-      ["fix-docs", { patch: "apply-patch" }],
-      ["resolve-conflicts", { patch: "apply-conflict-patch" }],
-      ["address-feedback", { patch: "apply-feedback-patch", "feedback-replies": "publish-feedback" }],
-      ["review-dependency", { patch: "apply-dependency-patch", "dependency-verdict": "apply-dependency-verdict" }],
-      ["fix-ci", { patch: "apply-patch" }],
       ["resolve-issue", { patch: "apply-issue-patch", "work-outcome": "report-outcome" }],
       ["triage-issue", { "triage-verdict": "post-triage" }],
     ],
@@ -787,10 +394,6 @@ test("live config: no live slot resolves an actions permission", () => {
       assert.equal(slot.grant.actions, undefined, `${lane}/${slot.name}`);
     }
   }
-  assert.equal(
-    resolveGrant(FILES, { lane: "pr-merge", activity: "merge-pr", configPath: CONFIG_PATH }).grant.actions,
-    undefined,
-  );
 });
 
 test("live config: only work-unblock's publish-lane-level resolves Variables write, with every other scope read", () => {
@@ -809,8 +412,8 @@ test("live config: only work-unblock's publish-lane-level resolves Variables wri
   });
 });
 
-test("live config: pr-merge's re-fire step skips the release branch release-publish-plugins.yml rebuilds", () => {
-  const { merge } = resolve(FILES, { lane: "pr-merge", activity: "merge-pr", configPath: CONFIG_PATH, basePath: ".base", facts: FACTS });
+test("live config: merge config's re-fire step skips the release branch release-publish-plugins.yml rebuilds", () => {
+  const { merge } = resolve(FILES, { lane: "work-resolve-issue", activity: "resolve-issue", configPath: CONFIG_PATH, basePath: ".base", facts: { ...FACTS, ...ISSUE } });
   assert.ok(merge["refire-skip-branches"].includes("release/plugins"), JSON.stringify(merge["refire-skip-branches"]));
 });
 
@@ -864,17 +467,14 @@ test("the live pr-pipeline.yaml stays inside the merge lane's YAML subset", () =
   assert.deepEqual(errors, []);
 });
 
-test("live config: test-scope.apply is off, so fix-test-scope uploads its patch and apply-test-scope never runs", () => {
+test("live config: test-scope.apply is off", () => {
   assert.deepEqual(testScopeFromBase({ BASE_PATH: fileURLToPath(new URL("../../..", import.meta.url)), STANDARDS_DIR: STANDARDS_FIXTURE }), { apply: false });
-  const grant = (activity) => resolveGrant(FILES, { lane: unblockLane(activity), activity, configPath: CONFIG_PATH });
-  assert.equal(grant("fix-test-scope").effect, "read");
-  assert.deepEqual(grant("apply-test-scope"), { effect: "mutate-branch", grant: { contents: "write", "pull-requests": "read", issues: "read" } });
 });
 
-test("live config: every activity but the four runner-written reporters reads its input as untrusted", () => {
+test("live config: every activity but the two runner-written reporters reads its input as untrusted", () => {
   const doc = parse(FILES.config);
   const trusted = Object.entries(doc.activities).filter(([, a]) => a["reads-untrusted"] !== true).map(([name]) => name);
-  assert.deepEqual(trusted.sort(), ["publish-lane-level", "report-escalation", "report-outcome"]);
+  assert.deepEqual(trusted.sort(), ["publish-lane-level", "report-outcome"]);
 });
 
 test("live config: resolve-issue and apply-issue-patch wait on security: outside-actor", () => {
