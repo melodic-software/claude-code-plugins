@@ -42,8 +42,8 @@ if [[ "$event" == "workflow_run" ]]; then
   if [[ "${WR_PR_NUMBER:-}" =~ ^[1-9][0-9]*$ ]]; then
     pr_number="$WR_PR_NUMBER"
   else
-    pr_number="$(gh api "repos/$repo/commits/$wr_head_sha/pulls?per_page=10" \
-      | jq -r '[.[] | select(.state == "open")] | .[0].number // empty')"
+    pr_number="$(gh api "repos/$repo/commits/$wr_head_sha/pulls?per_page=10" |
+      jq -r '[.[] | select(.state == "open")] | .[0].number // empty')"
     [[ "$pr_number" =~ ^[1-9][0-9]*$ ]] || skip "no open PR for $wr_head_sha"
   fi
 elif [[ "$event" == "workflow_dispatch" ]]; then
@@ -92,15 +92,15 @@ TRUSTED_FILTER='
 
 wr_run_attempt="1"
 if [[ "$event" == "workflow_run" ]]; then
-  run_json="$(gh api "repos/$repo/actions/runs/$wr_run_id" \
-    | jq -c --arg sha "$head_sha" --arg repo "$repo" --argjson pr "$pr_number" "select($TRUSTED_FILTER) // {}")"
+  run_json="$(gh api "repos/$repo/actions/runs/$wr_run_id" |
+    jq -c --arg sha "$head_sha" --arg repo "$repo" --argjson pr "$pr_number" "select($TRUSTED_FILTER) // {}")"
   [[ "$run_json" != "{}" && -n "$run_json" ]] || skip "workflow_run $wr_run_id failed trusted factory-pr-pipeline verification"
   wr_run_attempt="$(jq -r '.run_attempt // 1' <<<"$run_json")"
   wr_suite_id="$(jq -r '.check_suite_id // empty' <<<"$run_json")"
   wr_conclusion="$(jq -r '.conclusion // empty' <<<"$run_json")"
 else
-  run_json="$(gh api "repos/$repo/actions/workflows/factory-pr-pipeline.yml/runs?head_sha=$head_sha&per_page=20" \
-    | jq -c --arg sha "$head_sha" --arg repo "$repo" --argjson pr "$pr_number" \
+  run_json="$(gh api "repos/$repo/actions/workflows/factory-pr-pipeline.yml/runs?head_sha=$head_sha&per_page=20" |
+    jq -c --arg sha "$head_sha" --arg repo "$repo" --argjson pr "$pr_number" \
       "[.workflow_runs // [] | .[] | select($TRUSTED_FILTER)] | sort_by(.id) | last // {}")"
   wr_run_id="$(jq -r '.id // empty' <<<"$run_json")"
   wr_run_attempt="$(jq -r '.run_attempt // 1' <<<"$run_json")"

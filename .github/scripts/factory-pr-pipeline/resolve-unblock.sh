@@ -68,8 +68,8 @@ if [[ "$event" == "workflow_run" ]]; then
   if [[ "${WR_PR_NUMBER:-}" =~ ^[1-9][0-9]*$ ]]; then
     pr_number="$WR_PR_NUMBER"
   else
-    pr_number="$(gh api "repos/$repo/commits/$wr_head_sha/pulls?per_page=10" \
-      | jq -r '[.[] | select(.state == "open")] | .[0].number // empty')"
+    pr_number="$(gh api "repos/$repo/commits/$wr_head_sha/pulls?per_page=10" |
+      jq -r '[.[] | select(.state == "open")] | .[0].number // empty')"
     [[ "$pr_number" =~ ^[1-9][0-9]*$ ]] || skip "no open PR for $wr_head_sha"
   fi
 elif [[ "$event" == "workflow_dispatch" ]]; then
