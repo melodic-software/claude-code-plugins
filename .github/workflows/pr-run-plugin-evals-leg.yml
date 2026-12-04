@@ -864,14 +864,7 @@ jobs:
             if [ "$summarize_rc" -ne 0 ]; then
               if [ "$DISPATCHED" = true ] && [ "$ADVISORY" = true ] && [ "$summarize_rc" -eq 1 ] && grep -qx 'Result: FAIL' "$summary"; then advisory_fail=true; else failed=1; fi
             fi
-            # A dispatched run uploads its results, but not the traces --keep-temp
-            # keeps here, so the validity verdict is read here and only its
-            # count-only bash ran line (the line just before the verdict, in its exact format) and its last line are kept (its detail
-            # lines can quote a trace), as pass mode does.
-            # noise-report reads only results.json, which the upload already
-            # holds. A dispatched run always scaffolds. last-messages.mjs keeps
-            # each run's final reply beside results.json for the upload, only
-            # when the leak scan blocks nothing in it, and prints no reply.
+            # Keep only count-only bash_ran + verdict (no traces); noise-report & last-messages write beside results.json.
             if [ "$DISPATCHED" = true ]; then
               validity=$(python3 .base/plugins/evals/skills/plugin-eval/scripts/run-validity.py "$results" --runs "$RUNS" --scaffolded --own-copy-search-warns) || true
               bash_ran=$(printf '%s\n' "$validity" | tail -n 2 | head -n 1 | grep -xE 'bash ran: (n/a|[a-z-]+ (n/a|[0-9]+ of [0-9]+)(, [a-z-]+ (n/a|[0-9]+ of [0-9]+))*(, unknown [0-9]+)?)(, absent tool [0-9]+)?' || true)
@@ -889,9 +882,7 @@ jobs:
             echo "::stop-commands::$token"
             cat "$summary"
             echo "::$token::"
-            # summarize.mjs escapes the command it writes; it prints outside
-            # the stop-commands block so the runner reads it.
-            # No file at all: summarize.mjs could not read the result (exit 2).
+            # Print escaped annotation outside stop-commands; missing file means summarize.mjs exit 2.
             if [ -s "$annotation" ]; then
               line="$(head -n 1 "$annotation")"
               if [ "$advisory_fail" = true ]; then printf '%s\n' "${line/#::error /::warning }"; else printf '%s\n' "$line"; fi
@@ -915,16 +906,13 @@ jobs:
 
       - name: Scan the upload for credentials
         id: scan-upload
-        if: >-
-          always() && inputs.mode == 'suite' && steps.stage.outputs.go == 'true' && inputs.event-name == 'workflow_dispatch' && steps.judge.outputs.handoff != 'true'
+        if: always() && inputs.mode == 'suite' && steps.stage.outputs.go == 'true' && inputs.event-name == 'workflow_dispatch' && steps.judge.outputs.handoff != 'true'
         uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
         with:
           gate-path: .base/lib/publish-gate.mjs
           path: ${{ runner.temp }}/eval-results/
-
       - name: Upload the eval results
-        if: >-
-          (always() && inputs.mode == 'suite' && steps.stage.outputs.go == 'true' && inputs.event-name == 'workflow_dispatch' && steps.judge.outputs.handoff != 'true') && steps.scan-upload.outputs.clean == 'true'
+        if: (always() && inputs.mode == 'suite' && steps.stage.outputs.go == 'true' && inputs.event-name == 'workflow_dispatch' && steps.judge.outputs.handoff != 'true') && steps.scan-upload.outputs.clean == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: eval-browser-${{ github.run_id }}-${{ github.run_attempt }}
