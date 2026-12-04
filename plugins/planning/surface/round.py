@@ -3389,7 +3389,8 @@ def name_first_bare(line, qid, topic, codes):
     """line with its first bare use of qid named as `qid (topic)`."""
     for m in re.finditer(rf"\b{qid}\b", line):
         if not is_named(line, m.start(), m.end(), codes):
-            return f"{line[: m.start()]}{qid} ({topic}){line[m.end() :]}"
+            new = f"{line[: m.start()]}{qid} ({topic}){line[m.end() :]}"
+            return new if is_named(new, m.start(), m.end(), codes) else line
     return line
 
 

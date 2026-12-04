@@ -7591,6 +7591,15 @@ class TestFmt(LedgerCase):
         rc, out = self.check(path)
         self.assertEqual(rc, 0, out)
 
+    def test_a_topic_that_is_a_shorthand_term_is_never_inserted_twice(self):
+        from round import name_first_bare
+
+        codes = ({"Q1"}, {"store"})
+        line = "Q1 decides and Q1 again"
+        once = name_first_bare(line, "Q1", "store", codes)
+        self.assertEqual(once, line)
+        self.assertEqual(name_first_bare(once, "Q1", "store", codes), line)
+
     def test_a_second_scope_check_line_is_dropped(self):
         path = self.file(
             "round-2.md",
