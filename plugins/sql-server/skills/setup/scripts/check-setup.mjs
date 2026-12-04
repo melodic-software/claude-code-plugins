@@ -485,9 +485,9 @@ async function environmentChange(ctx, action) {
   const current = JSON.parse(readText(ctx.configPath, '--config'));
   const text = configText(nextConfig(current, { action, environment, entry }));
   changeConfig(ctx, text);
-  if (action === 'edit-environment' || ctx.dataDir === undefined) return 0;
+  if (ctx.dataDir === undefined) return 0;
   const next = parseText(text, 'the proposed config');
-  const environments = ctx.environments?.length ? ctx.environments.filter((name) => name !== environment || action === 'add-environment') : undefined;
+  const environments = ctx.environments?.length ? ctx.environments.filter((name) => name !== environment || action !== 'remove-environment') : undefined;
   if (action === 'add-environment' && environments && !environments.includes(environment)) environments.push(environment);
   return offerRegistration({ ...ctx, environments }, next);
 }

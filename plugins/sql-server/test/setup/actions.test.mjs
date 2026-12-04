@@ -333,6 +333,21 @@ describe('no flag lets a non-interactive run widen what a running registration s
     assert.match(added.stdout, /^bash: claude mcp add /m);
   });
 
+  it('prints the wider registration an edit-environment needs once it turns on writes, and finds an unchanged one in place', async () => {
+    const box = sandbox();
+    box.register();
+    const same = await box.run('edit-environment', 'alpha', '--entry', JSON.stringify({ ...environment(), databases: ['app', 'other'] }), '--yes');
+    assert.equal(same.status, 0, same.stderr);
+    assert.match(same.stdout, /^registration sql-server is already in place$/m);
+    const writer = { type: 'sql-login', user: { env: 'SQL_WRITER_USER' }, password: { env: 'SQL_WRITER_PASSWORD' } };
+    const edited = await box.run('edit-environment', 'alpha', '--entry', JSON.stringify({ ...environment(), expect: { serverName: 'ALPHA' }, write: { mode: 'approve', auth: writer } }), '--yes');
+    assert.equal(edited.status, 0, edited.stderr);
+    assert.match(edited.stdout, /reaches further than the stored one: /);
+    assert.match(edited.stdout, /^bash: claude mcp add .*--write/m);
+    assert.match(edited.stdout, /^bash: claude mcp add .*SQL_WRITER_PASSWORD/m);
+    assert.equal(box.calls.registerServer.length, 0);
+  });
+
   it('runs a registration that reaches no further only with --yes, passing no shadowing scope', async () => {
     const box = sandbox({ schemaVersion: 1, environments: { alpha: environment(), beta: environment('127.0.0.1') } });
     box.register(['alpha', 'beta']);
