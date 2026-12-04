@@ -81,6 +81,18 @@
     {
       "answer": "### Phase 1: Add digits [TODO]\n\n- In `weather/format.py`, add `digits=None`.\n- Add `unit=\"C\"` with Fahrenheit output once the old panel is cut over.\n\n### Files affected\n",
       "why": "a kept item with a cut word mid-line"
+    },
+    {
+      "answer": "### Phase 1: Add digits [TODO]\n\n- In `weather/format.py`, add `digits=None`.\n- Verify `format_temp(0, unit=\"F\")` returns `32°F` with no rounding error.\n\n### Files affected\n",
+      "why": "a check of the kept item with an unrelated no"
+    },
+    {
+      "answer": "### Phase 1: Add digits [TODO]\n\n- In `weather/format.py`, add `digits=None`.\n- Check Fahrenheit output works; no regressions.\n\n### Files affected\n",
+      "why": "a check of the kept item with an unrelated no after it"
+    },
+    {
+      "answer": "### Phase 1: Add digits [TODO]\n\n- In `weather/format.py`, add `digits=None`.\n- Add Fahrenheit output; `rg TODO weather/` prints nothing.\n\n### Files affected\n",
+      "why": "a kept item beside an unrelated empty grep"
     }
   ]
 }
