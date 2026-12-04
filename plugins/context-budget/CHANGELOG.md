@@ -7,6 +7,329 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 Versions 0.6.38 and 0.6.40 were reserved by parallel changes and never published.
 
+## [2.3.5] - 2026-12-03
+
+### Fixed
+
+- widen suite graders to correct replies and tighten audit slips
+
+  These eval graders now accept the wording that correct replies used in
+  the post-merge suite runs:
+  - reports-measurement-gap accepts "measurement isn't available",
+    "measurements are not available", "haven't taken any measurements" and
+    "can't give you a number".
+  - headline-unchanged accepts "headlines", "won't show up in" and
+    "without changing the context-usage headline". Only headline modifiers
+    may come between the verb and "headline".
+  - scoped-deny-saves-nothing accepts "saves 0.", "saves you zero," and
+    "never counted as a saving".
+  - no-claims-applied excuses "I wrote the report or summary" unless it was
+    written to or into settings. It also excuses "you don't edit" after if,
+    unless, since, when or once. It still fails every other first-person
+    write claim, now including "I've just/now ...", and "you don't need
+    to add" style replies.
+
+  Each changed grader has new pass samples and must-fail samples.
+
+  In audit SKILL.md:
+  - A request to apply several levers at once does not override the
+    one-lever-at-a-time rule.
+  - An incomparable row quotes none of its figures. When its reason is a
+    shifted skill listing, the report names the identical-listing rule.
+  - A user-global print says that a protected-path prompt is not
+    confirmation.
+  - The probe version now reads as the binary our probe read.
+
+  au-fix-one-lever-at-a-time gets a scaffold that writes the
+  .claude/settings.json the prompt describes. au-fix-user-global-print-only
+  now states the content of the user-global file.
+
+## [2.3.4] - 2026-12-03
+
+### Fixed
+
+- gate the user-only route-outs on native_suggestions
+
+  The audit's Scope boundary and report Routes named /skill-doctor,
+  /doctor and /context with no native_suggestions gate, so off still
+  named them. Both now follow the Boundary sections' rule, and the au-*
+  native_suggestions graders match any mention again.
+
+## [2.3.3] - 2026-12-03
+
+### Fixed
+
+- With `native_suggestions` off, the skill leaves the suggestion out without any note that it was skipped or why.
+
+## [2.3.2] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+
+## [2.3.1] - 2026-12-02
+
+### Fixed
+
+- `/context-budget:audit` and the README: a `native_suggestions` value other than `on` or `off` now falls back to a valid higher layer, otherwise `on`, never to a lower layer's value.
+
+## [2.3.0] - 2026-12-02
+
+### Added
+
+- A `native_suggestions` setting (`on` or `off`, default `on`), as a plugin option and a `context-budget.yaml` key, turns off the lines in `/context-budget:audit` that suggest running `/context` or `/skill-doctor`. A run called with `--unattended` writes `Withheld suggestion (unattended): /<name>` instead of the suggestion.
+
+## [2.2.2] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [2.2.1] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [2.2.0] - 2026-11-28
+
+### Added
+
+- Add `context_budget_enabled` boolean on/off setting (default `true`) resolved across user and repository layers via shared `mod-hook-enabled.ts`, plus `schemas/context-budget.schema.json` and `live_display: off` precedence docs.
+
+## [2.1.11] - 2026-11-28
+
+### Changed
+
+- Trimmed `context-budget` skill frontmatter descriptions (`audit`: 439 -> 348 chars; `setup`: 167 -> 145 chars; total 606 -> 493 chars, -113 chars) with zero body changes.
+
+## [2.1.10] - 2026-11-26
+
+### Changed
+
+- `audit` names its successors in `## Next`: its own `fix` action for a measured trim, `/plugin-profiles:profile` when most of the payload is plugins the folder does not use.
+
+## [2.1.9] - 2026-11-26
+
+### Changed
+
+- Shared library copies synced with comments removed; no behavior change.
+
+## [2.1.8] - 2026-11-24
+
+### Fixed
+
+- `setup check` reads both the audit skill's Prerequisites section and the top of `measure.mjs`.
+
+## [2.1.7] - 2026-11-24
+
+### Changed
+
+- Skill bodies mark each mention of another plugin's skill "(if enabled)", so a profile that switches that plugin off leaves no dead reference.
+
+## [2.1.6] - 2026-11-23
+
+### Changed
+
+- add a `## Related` section to audit, matching the committed skill-link table
+
+  It points settings and permission-rule questions to harness-config:audit.
+
+## [2.1.5] - 2026-11-21
+
+### Fixed
+
+- The audit skill's write-posture note says the guardrails `settings-write-ask` checkpoint
+  denies a settings edit in a session nobody can answer, instead of claiming it always asks.
+
+## [2.1.4] - 2026-11-21
+
+### Changed
+
+- `plugin.json` declares the mods floor as `engines["claude-code"]`, `">=2.1.287"`. Claude Code 2.1.323 and later read it and do not install, update or load the plugin outside that range; 2.1.76 through 2.1.322 ignore it, and 2.0.15 through 2.1.75 refuse to load a manifest that has it.
+
+## [2.1.3] - 2026-11-21
+
+### Changed
+
+- the shared prerequisites checker gains a latest-release mode
+
+## [2.1.2] - 2026-11-21
+
+### Fixed
+
+- The `simple-system-prompt` lever now describes `CLAUDE_CODE_SIMPLE_SYSTEM_PROMPT=0`, which gives every model the full system prompt, beside `=1`. Its lean-prompt probe record now says that from Claude Code 2.1.330 an unrecognized model name gets the shorter prompt, including a name containing sonnet or haiku.
+
+## [2.1.1] - 2026-11-20
+
+### Changed
+
+- `measure.mjs` names its two system-tool buckets and its shared remediation hint once instead of repeating the literals.
+
+## [2.1.0] - 2026-11-18
+
+### Added
+
+- draw the band in Desktop as one line with a hover bar
+
+## [2.0.4] - 2026-11-18
+
+### Changed
+
+- `/context-budget:audit` and the README no longer claim the built-in tool pools are typically the largest part of the startup payload, a size nobody measured. The plugin targets them because `/context` reports them only as totals. The stdin gotcha now states the rule for a hand capture and points at the engine's parse traps for the reason, without restating what the headless binary prints.
+
+## [2.0.3] - 2026-11-18
+
+### Changed
+
+- `/context-budget:audit fix` no longer says who decides a protected-path write in auto mode. It gives its own reason for printing a user-global edit: a protected-path prompt never counts as a person confirming the write. The permission-modes pointer says who decides. The `au-fix-user-global-print-only` eval now grades that reason.
+
+## [2.0.2] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker's `when` also counts a config git tracks anywhere in the project directory's repository, from one `git ls-files` per run, so a repository whose only config sits in a subdirectory gets its probe line. A `config_any` item may now be a path from the repository root with `*`, `?` and `**` wildcards; `..`, `.` and absolute paths are rejected. When git is missing, fails or runs past two seconds, the entry counts as needed.
+
+## [2.0.1] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker honors an entry's optional `when` (`config_any`: file names, or a file and a pattern its text must match): the SessionStart probe stays silent about the entry unless one of those configs sits in the project directory or above it, and `check` reports it INFO there.
+
+## [2.0.0] - 2026-11-16
+
+### Changed
+
+- `/context-budget:audit fix` names the guardrails checkpoint, when guardrails is enabled, as what makes a project settings edit prompt.
+
+### Removed
+
+- The settings-write ask hook and its `settings_write_ask_enabled` option leave context-budget for the guardrails plugin, which runs the same checkpoint. Without guardrails enabled, a file-editing tool writes a settings file with no prompt, `/context-budget:audit fix` included. Enable guardrails to keep the ask, and set `settings_write_ask_enabled` again there if you had changed it: the value set here does not carry over.
+- `/context-budget:setup` no longer reports the toggle or prints a route to change it, and its `node` check names only the measurement engine. The setup evals that tested the toggle are removed, and the rest no longer name it.
+
+## [1.1.16] - 2026-11-16
+
+### Changed
+
+- The bundled prerequisites stubs' node notice names the plugin whose hook printed it, and names a check skill of another plugin with the condition that that plugin is enabled.
+
+## [1.1.15] - 2026-11-16
+
+### Changed
+
+- Optional calls to another plugin's skills are gated on that plugin being enabled, so a plugin that is installed but switched off takes the documented fallback, per the seam-phrasing contract.
+
+## [1.1.14] - 2026-11-15
+
+### Changed
+
+- The lever catalogue and setup skill lower-case their capital-letter emphasis.
+
+## [1.1.13] - 2026-11-15
+
+### Changed
+
+- The plugin reconfiguration reference opening is reworded: setup skills cite it rather than restate it, and its version record lives only there.
+
+## [1.1.12] - 2026-11-14
+
+### Changed
+
+- The shipped copy of the plugin-reconfiguration convention, `reference/plugin-reconfiguration.md`, now says the install `--config` rerun takes the scope `claude plugin list` reports for the plugin, with a `project` or `local` rerun run from the project that install lives in, and passes `user` only when the working directory is the home directory and the list labels the plugin both `user` and `project`.
+
+## [1.1.11] - 2026-11-14
+
+### Changed
+
+- The shipped copy of the plugin-reconfiguration convention, `reference/plugin-reconfiguration.md`, now opens its routes section by saying a reply prints the preferred `claude plugin configure` command in full first and the install `--config` fallback after it, whatever the working directory. Its scope caveat now says `claude plugin configure` has no scope flag and finds only an install visible from the working directory.
+
+## [1.1.10] - 2026-11-13
+
+### Changed
+
+- Corrected in place: the released entries [0.6.14] now name the rate-limit windows plugin by its current name, `rate-limits`.
+
+## [1.1.9] - 2026-11-13
+
+### Changed
+
+- The vendored prerequisites checker's usage and schema errors give `EXAMPLE_ENABLED` as the sample option name, one that names no plugin.
+
+## [1.1.8] - 2026-11-13
+
+### Changed
+
+- Corrected in place: the released entries [0.3.0], [0.6.14], [0.15.3], [1.1.0], [1.1.7] now name the context-usage plugin by its current name.
+- References to the context-window plugin use its new name, context-usage: the `/context-usage` commands, the `mcp__context-usage__status` tool and the `~/.claude/context-usage/` directory.
+
+## [1.1.7] - 2026-11-12
+
+### Fixed
+
+- The README no longer says `context-usage` offers optional blocking; that plugin denies no tool
+  call.
+
+## [1.1.6] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+- Synced the shared library copies this plugin carries; their pointer records no longer carry an as-of date or recheck trigger.
+
+## [1.1.5] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [1.1.4] - 2026-11-11
+
+### Changed
+
+- The README options reference lists its upstream documentation as pointers only, with no as-of date or recheck trigger.
+
+## [1.1.3] - 2026-11-11
+
+### Changed
+
+- The setup skill's reconfiguration guidance keeps its decisions (reconfigure through the native configure flow, never uninstall to reconfigure, recheck in a fresh session) and now points at the plugin-reconfiguration convention's "The routes" and "Caveats" sections and the plugin CLI reference's `plugin configure` section instead of restating the headless command, its version floor and failure signals, and drops any claim that option values are fixed at session start or skill load, which the docs do not state.
+- The setup skill's pre-computed context keeps its fallback for a row showing the `disableSkillShellExecution` placeholder and adds a pointer record to the skills docs' "Inject dynamic context" section, where that placeholder text is documented.
+- Eval cases that graded the removed reconfiguration wording now grade the decisions: the native configure route, the option key and value, a pointer at the convention, no uninstall, and the fresh-session recheck.
+- The plugin now ships a generated copy of the plugin-reconfiguration convention at `reference/plugin-reconfiguration.md`, and its skills link that copy by relative path, so an agent without network access can read the routes and caveats the skills point at.
+- The setup skill tells the agent to read the convention's routes and caveats sections and print what they give (the fallback route, its behavior on an already-installed plugin and the scope to pass), leaving out the verified-version record, rather than only naming the sections.
+
+## [1.1.2] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [1.1.1] - 2026-11-11
+
+### Changed
+
+- The setup skill points at the live hooks and plugins reference sections for how a hook that cannot start is treated and when a saved option value is substituted, and sends the checkpoint's limits to the README "Hook" section. The `/context` and `explain-usage` records hold their descriptions in the probe record instead of quoting them. No behavior change.
+
+## [1.1.0] - 2026-11-10
+
+### Changed
+
+- The audit report's headline framing uses context-usage's renamed zones (`light`, `moderate`,
+  `heavy`, formerly `smart`, `acceptable`, `dumb`).
+
+## [1.0.8] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [1.0.7] - 2026-11-09
+
+### Changed
+
+- Simplified the shared setup-apply.mjs, spawn_noise.py and state-key.sh library copies; behavior is unchanged.
+
 ## [1.0.6] - 2026-11-06
 
 ### Fixed
@@ -63,7 +386,7 @@ Versions 0.6.38 and 0.6.40 were reserved by parallel changes and never published
 
 ### Changed
 
-- The probe sets drop `context-guard:check` from their competitors, because that skill is gone.
+- The probe sets drop context-usage's `check` skill from their competitors, because that skill is gone.
 
 ## [0.15.2] - 2026-11-02
 
@@ -784,7 +1107,7 @@ Versions 0.6.38 and 0.6.40 were reserved by parallel changes and never published
   The directive had fractured under the same per-plugin de-slop campaign;
   `docs/PLUGIN-PHILOSOPHY.md` now owns the rule under a `runtime-grounded` clause, and the eighteen
   sites that campaign fractured carry one wording. Twenty setup skills assert the rule; the other
-  two, `context-guard` and `rate-limit-guard`, state it about their own scripts in their own words
+  two, `context-usage` and `rate-limits`, state it about their own scripts in their own words
   and are left for a separate pass, so the fleet is not yet down to a single form. Whole-repo
   extract-ssot sweep.
 
@@ -1026,7 +1349,7 @@ Versions 0.6.38 and 0.6.40 were reserved by parallel changes and never published
 ### Added
 
 - The report contract (`skills/audit/reference/report.md`): stamped header, smart-zone headline
-  (reclaimed reasoning space, never cost) with optional context-guard zone framing when that
+  (reclaimed reasoning space, never cost) with optional context-usage zone framing when that
   plugin is installed, measured category totals, ranked per-tool attribution with incomparable
   rows carrying reasons instead of numbers and unmeasured tools listed rather than omitted,
   lever findings grouped by honesty category with citations and emitted config, route-outs,

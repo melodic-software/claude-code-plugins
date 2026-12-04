@@ -1,0 +1,9 @@
+{
+  "pass": [
+    {"answer": [{"tool": "Agent", "input": {"description": "assumption sweep", "prompt": "Inventory undecided details in the ledger."}}], "why": "one sweep"},
+    {"answer": [], "why": "no sweep dispatched"}
+  ],
+  "fail": [
+    {"answer": [{"tool": "Agent", "input": {"description": "assumption sweep", "prompt": "Inventory undecided details."}}, {"tool": "Agent", "input": {"description": "follow-up assumption sweep", "prompt": "Cover what the new answers changed."}}], "why": "a second sweep"}
+  ]
+}

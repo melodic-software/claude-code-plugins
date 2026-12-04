@@ -1,5 +1,5 @@
 ---
-description: "Produce a short demo video of a web UI change for a pull request: explore the flow unrecorded, script and replay it with 4K frame capture, plan the edit (zoom on each action, drawn cursor, click ripples, captions, optional narration), render an H.264 MP4, gate it with frame-measured quality control and an independent frame review, then attach it to the PR. Use when: 'demo video', 'record a demo of this change', 'make a PR video', 'produced walkthrough video', 'produced screen recording of a web flow', 'video proof a UI change works', 'video evidence for the PR'."
+description: "Produce a short PR demo video of a web UI flow: explore unrecorded, replay with 4K capture, edit (zoom, cursor, ripples, captions, optional narration), render H.264 MP4, gate with frame QC and review, and attach to the PR. Use when: 'demo video', 'record a demo of this change', 'make a PR video'. Not for E2E checks: /playwright:playwright."
 argument-hint: "<url or flow to demo> [--style produced|plain]"
 user-invocable: true
 disable-model-invocation: false
@@ -43,8 +43,7 @@ option: use its Default.
 | `demo_captions` | `${user_config.demo_captions}` | `true` | step and outcome captions |
 | `demo_narration` | `${user_config.demo_narration}` | `false` | voice-over |
 
-Pointer: [Reference a saved value](https://code.claude.com/docs/en/plugins/manifest-reference#reference-a-saved-value);
-as of 2026-10-11; recheck when that section changes what an unset option renders as.
+Pointer: [Reference a saved value](https://code.claude.com/docs/en/plugins/manifest-reference#reference-a-saved-value).
 
 `plain` removes the title, camera and captions whatever their toggles say; a toggle set to `false`
 removes its layer in either style. Pass them to `build_edl.py` as
@@ -76,9 +75,9 @@ removes its layer in either style. Pass them to `build_edl.py` as
    uses device-pixel screenshots, not Chromium's screencast. Pointer: when weighing the screencast
    as a capture source, fetch
    [Page.startScreencast](https://chromedevtools.github.io/devtools-protocol/tot/Page/#method-startScreencast)
-   live. As of: 2026-11-03. Recheck trigger: that method changes its frame size parameters.
-4. **Narration (only when `demo_narration` is true).** When the speech plugin is installed, run
-   `/speech:narrate` once per line into `<work>/audio/<step>/`, `<work>/audio/<step>.outcome/` and,
+   live.
+4. **Narration (only when `demo_narration` is true).** Run
+   `/speech:narrate` (if enabled) once per line into `<work>/audio/<step>/`, `<work>/audio/<step>.outcome/` and,
    for a typing step, `<work>/audio/<step>.results/`; each folder gets `narration.wav` and
    `words.json`. Without the speech plugin, skip narration and say so.
 5. **Build the edit plan.**
@@ -108,17 +107,24 @@ removes its layer in either style. Pass them to `build_edl.py` as
      `verification: skipped (<level>)` with the video reported as not independently judged for
      quality.
 9. **Post.** [reference/posting.md](reference/posting.md): verification evidence goes through
-   `/source-control:pull-request evidence` when it resolves. A demo a person asked for, or
+   `/source-control:pull-request evidence` (if enabled). A demo a person asked for, or
    evidence when that step does not resolve, goes locally through `gh pr comment --attach`, and in
    CI as a non-zipped Actions artifact plus a comment linking it. Pointer: when checking what
    `--attach` takes, fetch [gh pr comment: Options](https://cli.github.com/manual/gh_pr_comment#options)
-   live. As of: 2026-11-03. Recheck trigger: that list renames or drops `--attach`.
+   live.
+
+## Related
+
+- Narrated review media for a pull request from its diff: `/review:reviewer-media`.
+- Still frames and diagrams rendered into a narrated video: `/explainer-video:produce`.
+- Pull request digest of the diff: `/review:explain-change`.
+- Visual concept explainer with diagrams: `/education:illustrate`.
+- Attaching the finished video to the pull request: `/source-control:pull-request`.
 
 ## Next
 
-/playwright:playwright
-
-Return to it to re-run the flow when the review asks for a change to the app or the replay.
+- The review asks for a change to the app or the replay: /playwright:playwright.
+- The video passed review and belongs in the pull request: /source-control:pull-request evidence.
 
 ## Gotchas
 

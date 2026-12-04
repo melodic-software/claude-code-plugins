@@ -1,5 +1,5 @@
 {
-  "description": "Cases for the size-split sub-issue trust rule (admit.mjs splitChildBody, owner Q93 with the Q9 extension): a body counts as the listed human's text only when the lanes App wrote it, its native parent was filed by a listed human, its header names that parent, and either nobody edited it and every line after the header is one of the parent's trusted task-list lines (lines starting with the admission rules' `task-list`, `- [ ] `), or a listed human last edited it and every line after the header is one of those lines or that line with its box ticked (`- [ ] ` written `- [x] ` or `- [X] `, the rest unchanged). GitHub names only the last editor, so that edit vouches only for ticked boxes. An edit by any other account leaves it untrusted. A header whose third line is `<!-- size-split refinement=<id> updated_at=<time> -->` (its part line then reads \"copied from #N and intake's refinement comment on it as written\") also allows that comment's task-list lines, never its other lines, on both paths and with the same ticked forms after a listed human's edit, and counts at all only while that comment is still the parent's newest refinement (the lanes App's comment opening with `<!-- intake-triage refinement -->`), never edited (last_edited_at null), with updated_at equal to its created_at or to the recorded time, on a parent body a listed human wrote; this holds even when a listed human edited the child. A target-subset split's part line reads \"The done-when lines below are copied from #N[ and intake's refinement comment on it] as written, and the Scope line names the targets this part covers.\", and then, and only then, the last line is one `Scope: ` line: its targets, separated by `, `, each hold 2 to 100 characters with no comma, angle bracket, backtick, at sign, number sign or line break, appear once, and are each a verbatim substring of the text after the task-list marker of one of the allowed task-list lines; any other line stays an allowed line. Actors are {type, id} with type User or Bot; parent is the child's native parent number or null; size is the triage Size. admit.test.mjs and resolve-pr.test.mjs read this file. child.parent is null or {number, repo}, repo as owner/name and absent for this repository; a parent elsewhere never counts. A parent's comments, oldest first, are {id, author, body, created_at, updated_at, last_edited_at, editor}, id the REST and GraphQL databaseId. A case-level app_id overrides the top-level one, and null means the reader has no lanes App id, so nothing counts.",
+  "description": "Cases for the size-split sub-issue trust rule (size-split.mjs splitChildBody, owner Q93 with the Q9 extension): a body counts as the listed human's text only when the lanes App wrote it, its native parent was filed by a listed human, its header names that parent, and either nobody edited it and every line after the header is one of the parent's trusted task-list lines (lines starting with the admission rules' `task-list`, `- [ ] `), or a listed human last edited it and every line after the header is one of those lines or that line with its box ticked (`- [ ] ` written `- [x] ` or `- [X] `, the rest unchanged). GitHub names only the last editor, so that edit vouches only for ticked boxes. An edit by any other account leaves it untrusted. A header whose third line is `<!-- size-split refinement=<id> updated_at=<time> -->` (its part line then reads \"copied from #N and intake's refinement comment on it as written\") also allows that comment's task-list lines, never its other lines, on both paths and with the same ticked forms after a listed human's edit, and counts at all only while that comment is still the parent's newest elaboration (the lanes App's comment opening with `<!-- intake-triage refinement -->`), never edited (last_edited_at null), with updated_at equal to its created_at or to the recorded time, on a parent body a listed human wrote; this holds even when a listed human edited the child. A target-subset split's part line reads \"The done-when lines below are copied from #N[ and intake's refinement comment on it] as written, and the Scope line names the targets this part covers.\", and then, and only then, the last line is one `Scope: ` line: its targets, separated by `, `, each hold 2 to 100 characters with no comma, angle bracket, backtick, at sign, number sign or line break, appear once, and are each a verbatim substring of the text after the task-list marker of one of the allowed task-list lines; any other line stays an allowed line. Actors are {type, id} with type User or Bot; parent is the child's native parent number or null; size is the triage Size. admit.test.mjs and resolve-pr.test.mjs read this file. child.parent is null or {number, repo}, repo as owner/name and absent for this repository; a parent elsewhere never counts. A parent's comments, oldest first, are {id, author, body, created_at, updated_at, last_edited_at, editor}, id the REST and GraphQL databaseId. A case-level app_id overrides the top-level one, and null means the reader has no lanes App id, so nothing counts.",
   "app_id": 337595936,
   "humans": [
     153232337
@@ -32,7 +32,7 @@
       "body": "## Done when\n\nKeep the old flag working for callers.\n\n- [ ] Line 3 says nineteen.\n- [ ] Line 4 says twenty.\n- [ ] Line 5 says twenty-one.",
       "comments": []
     },
-    "refined": {
+    "elaborated": {
       "number": 5,
       "author": {
         "type": "User",
@@ -54,7 +54,7 @@
         }
       ]
     },
-    "refined-outsider": {
+    "elaborated-outsider": {
       "number": 5,
       "author": {
         "type": "User",
@@ -76,7 +76,7 @@
         }
       ]
     },
-    "refined-edited": {
+    "elaborated-edited": {
       "number": 5,
       "author": {
         "type": "User",
@@ -101,7 +101,7 @@
         }
       ]
     },
-    "refined-touched": {
+    "elaborated-touched": {
       "number": 5,
       "author": {
         "type": "User",
@@ -123,7 +123,7 @@
         }
       ]
     },
-    "refined-deleted": {
+    "elaborated-deleted": {
       "number": 5,
       "author": {
         "type": "User",
@@ -132,7 +132,7 @@
       "body": "## Done when\n\n- [ ] Line 3 says nineteen.\n- [ ] Line 4 says twenty.",
       "comments": []
     },
-    "refined-newer": {
+    "elaborated-newer": {
       "number": 5,
       "author": {
         "type": "User",
@@ -166,7 +166,7 @@
         }
       ]
     },
-    "refined-other-bot": {
+    "elaborated-other-bot": {
       "number": 5,
       "author": {
         "type": "User",
@@ -668,7 +668,7 @@
       }
     },
     {
-      "name": "a refinement-only child",
+      "name": "an elaboration-only child",
       "child": {
         "author": {
           "type": "Bot",
@@ -681,15 +681,15 @@
           "number": 5
         }
       },
-      "parent": "refined",
+      "parent": "elaborated",
       "size": "small",
       "expect": {
         "trusted": true,
-        "reason": "every line is the newest unedited refinement's, on a listed human's body, and the header names it"
+        "reason": "every line is the newest unedited elaboration's, on a listed human's body, and the header names it"
       }
     },
     {
-      "name": "mixed human and refinement lines",
+      "name": "mixed human and elaboration lines",
       "child": {
         "author": {
           "type": "Bot",
@@ -702,15 +702,15 @@
           "number": 5
         }
       },
-      "parent": "refined",
+      "parent": "elaborated",
       "size": "small",
       "expect": {
         "trusted": true,
-        "reason": "each line is the listed human's or the named refinement's, and both sources pass"
+        "reason": "each line is the listed human's or the named elaboration's, and both sources pass"
       }
     },
     {
-      "name": "a refinement updated_at equal to the recorded one",
+      "name": "an elaboration updated_at equal to the recorded one",
       "child": {
         "author": {
           "type": "Bot",
@@ -723,7 +723,7 @@
           "number": 5
         }
       },
-      "parent": "refined-touched",
+      "parent": "elaborated-touched",
       "size": "small",
       "expect": {
         "trusted": true,
@@ -731,7 +731,7 @@
       }
     },
     {
-      "name": "a refinement on a non-listed author's body",
+      "name": "an elaboration on a non-listed author's body",
       "child": {
         "author": {
           "type": "Bot",
@@ -744,15 +744,15 @@
           "number": 5
         }
       },
-      "parent": "refined-outsider",
+      "parent": "elaborated-outsider",
       "size": "small",
       "expect": {
         "trusted": false,
-        "reason": "no listed human filed the parent, so its refinement is no one's spec"
+        "reason": "no listed human filed the parent, so its elaboration is no one's spec"
       }
     },
     {
-      "name": "an edited refinement",
+      "name": "an edited elaboration",
       "child": {
         "author": {
           "type": "Bot",
@@ -765,15 +765,15 @@
           "number": 5
         }
       },
-      "parent": "refined-edited",
+      "parent": "elaborated-edited",
       "size": "small",
       "expect": {
         "trusted": false,
-        "reason": "the refinement was edited after the split"
+        "reason": "the elaboration was edited after the split"
       }
     },
     {
-      "name": "a refinement updated since the split",
+      "name": "an elaboration updated since the split",
       "child": {
         "author": {
           "type": "Bot",
@@ -786,15 +786,15 @@
           "number": 5
         }
       },
-      "parent": "refined-touched",
+      "parent": "elaborated-touched",
       "size": "small",
       "expect": {
         "trusted": false,
-        "reason": "the refinement's updated_at matches neither its created_at nor the recorded value"
+        "reason": "the elaboration's updated_at matches neither its created_at nor the recorded value"
       }
     },
     {
-      "name": "a deleted refinement",
+      "name": "a deleted elaboration",
       "child": {
         "author": {
           "type": "Bot",
@@ -807,15 +807,15 @@
           "number": 5
         }
       },
-      "parent": "refined-deleted",
+      "parent": "elaborated-deleted",
       "size": "small",
       "expect": {
         "trusted": false,
-        "reason": "the named refinement comment is gone"
+        "reason": "the named elaboration comment is gone"
       }
     },
     {
-      "name": "a refinement line not found verbatim",
+      "name": "an elaboration line not found verbatim",
       "child": {
         "author": {
           "type": "Bot",
@@ -828,15 +828,15 @@
           "number": 5
         }
       },
-      "parent": "refined",
+      "parent": "elaborated",
       "size": "small",
       "expect": {
         "trusted": false,
-        "reason": "a line is in neither the listed human's text nor the refinement"
+        "reason": "a line is in neither the listed human's text nor the elaboration"
       }
     },
     {
-      "name": "a newer refinement exists",
+      "name": "a newer elaboration exists",
       "child": {
         "author": {
           "type": "Bot",
@@ -849,11 +849,11 @@
           "number": 5
         }
       },
-      "parent": "refined-newer",
+      "parent": "elaborated-newer",
       "size": "small",
       "expect": {
         "trusted": false,
-        "reason": "the named refinement is no longer intake's newest"
+        "reason": "the named elaboration is no longer intake's newest"
       }
     },
     {
@@ -870,15 +870,15 @@
           "number": 5
         }
       },
-      "parent": "refined",
+      "parent": "elaborated",
       "size": "small",
       "expect": {
         "trusted": false,
-        "reason": "the refinement passes, but a line is not the listed human's"
+        "reason": "the elaboration passes, but a line is not the listed human's"
       }
     },
     {
-      "name": "mixed, the refinement side failing",
+      "name": "mixed, the elaboration side failing",
       "child": {
         "author": {
           "type": "Bot",
@@ -891,15 +891,15 @@
           "number": 5
         }
       },
-      "parent": "refined-edited",
+      "parent": "elaborated-edited",
       "size": "small",
       "expect": {
         "trusted": false,
-        "reason": "the human line passes, but the refinement was edited"
+        "reason": "the human line passes, but the elaboration was edited"
       }
     },
     {
-      "name": "refinement lines without the source line",
+      "name": "elaboration lines without the source line",
       "child": {
         "author": {
           "type": "Bot",
@@ -912,11 +912,11 @@
           "number": 5
         }
       },
-      "parent": "refined",
+      "parent": "elaborated",
       "size": "small",
       "expect": {
         "trusted": false,
-        "reason": "a header that names no refinement allows only the listed human's lines"
+        "reason": "a header that names no elaboration allows only the listed human's lines"
       }
     },
     {
@@ -933,15 +933,15 @@
           "number": 5
         }
       },
-      "parent": "refined",
+      "parent": "elaborated",
       "size": "small",
       "expect": {
         "trusted": false,
-        "reason": "the header names a comment id that is not the refinement's"
+        "reason": "the header names a comment id that is not the elaboration's"
       }
     },
     {
-      "name": "a listed human's edit over an edited refinement",
+      "name": "a listed human's edit over an edited elaboration",
       "child": {
         "author": {
           "type": "Bot",
@@ -957,11 +957,11 @@
           "number": 5
         }
       },
-      "parent": "refined-edited",
+      "parent": "elaborated-edited",
       "size": "small",
       "expect": {
         "trusted": false,
-        "reason": "a listed human's edit does not stand in for the named refinement's check"
+        "reason": "a listed human's edit does not stand in for the named elaboration's check"
       }
     },
     {
@@ -989,7 +989,7 @@
       }
     },
     {
-      "name": "a refinement's prose line copied",
+      "name": "an elaboration's prose line copied",
       "child": {
         "author": {
           "type": "Bot",
@@ -1002,15 +1002,15 @@
           "number": 5
         }
       },
-      "parent": "refined",
+      "parent": "elaborated",
       "size": "small",
       "expect": {
         "trusted": false,
-        "reason": "a copied line is the refinement's prose, not one of its task-list lines"
+        "reason": "a copied line is the elaboration's prose, not one of its task-list lines"
       }
     },
     {
-      "name": "a refinement's marker line copied",
+      "name": "an elaboration's marker line copied",
       "child": {
         "author": {
           "type": "Bot",
@@ -1023,15 +1023,15 @@
           "number": 5
         }
       },
-      "parent": "refined",
+      "parent": "elaborated",
       "size": "small",
       "expect": {
         "trusted": false,
-        "reason": "a copied line is the refinement's marker, not one of its task-list lines"
+        "reason": "a copied line is the elaboration's marker, not one of its task-list lines"
       }
     },
     {
-      "name": "a refinement another Bot wrote",
+      "name": "an elaboration another Bot wrote",
       "child": {
         "author": {
           "type": "Bot",
@@ -1044,15 +1044,15 @@
           "number": 5
         }
       },
-      "parent": "refined-other-bot",
+      "parent": "elaborated-other-bot",
       "size": "small",
       "expect": {
         "trusted": false,
-        "reason": "the named comment is not the lanes App's refinement"
+        "reason": "the named comment is not the lanes App's elaboration"
       }
     },
     {
-      "name": "a refinement-only Large child",
+      "name": "an elaboration-only Large child",
       "child": {
         "author": {
           "type": "Bot",
@@ -1065,7 +1065,7 @@
           "number": 5
         }
       },
-      "parent": "refined",
+      "parent": "elaborated",
       "size": "large",
       "expect": {
         "trusted": true,
@@ -1073,7 +1073,7 @@
       }
     },
     {
-      "name": "a listed human's edit over a fresh refinement",
+      "name": "a listed human's edit over a fresh elaboration",
       "child": {
         "author": {
           "type": "Bot",
@@ -1089,15 +1089,15 @@
           "number": 5
         }
       },
-      "parent": "refined",
+      "parent": "elaborated",
       "size": "small",
       "expect": {
         "trusted": true,
-        "reason": "the named refinement is still fresh, and a listed human's edit makes the body that human's text"
+        "reason": "the named elaboration is still fresh, and a listed human's edit makes the body that human's text"
       }
     },
     {
-      "name": "edited by a listed human, a refinement-sourced box ticked",
+      "name": "edited by a listed human, an elaboration-sourced box ticked",
       "child": {
         "author": {
           "type": "Bot",
@@ -1113,15 +1113,15 @@
           "number": 5
         }
       },
-      "parent": "refined",
+      "parent": "elaborated",
       "size": "small",
       "expect": {
         "trusted": true,
-        "reason": "a listed human's edit ticked a box on one of the named refinement's task-list lines"
+        "reason": "a listed human's edit ticked a box on one of the named elaboration's task-list lines"
       }
     },
     {
-      "name": "edited by a listed human, a line added to a refinement child",
+      "name": "edited by a listed human, a line added to an elaboration child",
       "child": {
         "author": {
           "type": "Bot",
@@ -1137,11 +1137,11 @@
           "number": 5
         }
       },
-      "parent": "refined",
+      "parent": "elaborated",
       "size": "small",
       "expect": {
         "trusted": false,
-        "reason": "a listed human's edit vouches only for ticked boxes, and the added line is in neither the parent's nor the refinement's task-list lines"
+        "reason": "a listed human's edit vouches only for ticked boxes, and the added line is in neither the parent's nor the elaboration's task-list lines"
       }
     },
     {

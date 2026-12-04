@@ -1,7 +1,7 @@
 {
   "id": 38155580529,
-  "name": "pr-unblock",
-  "path": ".github/workflows/pr-unblock.yml",
+  "name": "pr-unblock-fix-ci",
+  "path": ".github/workflows/pr-unblock-fix-ci.yml",
   "event": "workflow_dispatch",
   "head_branch": "main",
   "run_attempt": 1,

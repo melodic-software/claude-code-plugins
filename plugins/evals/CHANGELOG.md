@@ -1,5 +1,544 @@
 # Changelog: evals
 
+## [0.31.6] - 2026-12-03
+
+### Fixed
+
+- `/evals:validate` now fails a case whose `case.yaml` or frontmatter holds an unquoted value with a colon followed by whitespace (a space or a tab), which YAML reads as a nested mapping and `claude plugin eval` refuses to load; before, the validator passed it.
+
+- warn on post-merge own-copy searches, named by path
+
+## [0.31.5] - 2026-12-03
+
+### Changed
+
+- `plugin-eval`'s headless stay-attached source row is re-verified on 2026-12-02: Claude Code 2.1.333 changed SDK sessions to end background work once the host is gone, which fired the row's recheck trigger, and the headless docs still describe the same `-p` wait (#20293).
+
+### Fixed
+
+- `plugin-eval` no longer tells the agent to rerun a guard-blocked Bash command through the PowerShell tool. It now reports the block with the guard's name and message and stops that step, the same as a worktree refusal. The new `pe-guard-block-report` case checks this.
+- `plugin-eval` cost section names the 0.8 USD figure directly instead of "the older anchor", and the GitHub Actions run record moved from the environment table to `reference/records.md`.
+
+- `run-validity.py` no longer treats a required Skill call aimed only at another plugin's skill as the check that the suite's own skill fired, so a failing behavior grader stays a scored FAIL instead of making the run INVALID.
+
+## [0.31.4] - 2026-12-02
+
+### Fixed
+
+- `/evals:plugin-eval` names its judge-calibration spoke by its full skill-folder path, so it is read from the skill's own `reference/` folder instead of a `reference/` folder under the plugin root, which does not exist.
+
+## [0.31.3] - 2026-12-02
+
+### Fixed
+
+- plugin-eval sandboxes reference: cite only anthropics/claude-code#104631 for the default temp directory; #104797 was closed as its duplicate.
+
+## [0.31.2] - 2026-12-01
+
+### Fixed
+
+- `design` no longer states who starts `/claude-api build-eval`; it only hands the step to that bundled skill.
+
+## [0.31.1] - 2026-11-30
+
+### Fixed
+
+- The README options table shows an option's bounds after a comma (`number, *min 1*`) instead of after a raw `<br>` tag, so the generated table carries no inline HTML.
+
+## [0.31.0] - 2026-11-30
+
+### Added
+
+- `select-cases.py --no-compare-refusals` skips the repository's `select-plugins.mjs`, so a run over a checkout that is not trusted executes none of its files. The blocks then name no refused paths.
+
+## [0.30.15] - 2026-11-29
+
+### Fixed
+
+- `run-validity.py` names a denied Glob call's pattern beside its path (`` with-arm Glob `<path> <pattern>` ``), so the verdict line CI keeps says what the call was looking for, and the same-call-in-both-arms warning now compares the whole Glob call rather than its path alone.
+
+## [0.30.14] - 2026-11-29
+
+### Fixed
+
+- `run-validity.py` names each counted permission denial's arm on the verdict line (`with-arm Glob ...`), so a CI run, which keeps only that line, records which arm made the refused call, as the counted-denials record asks.
+
+## [0.30.13] - 2026-11-29
+
+### Fixed
+
+- `validate-cases.py` fails a regex grader whose `match` is not `contains`, `not_contains` or `count:N`, such as `match: false`, which `claude plugin eval` refuses to load; it was silent, or only a sample-check warning.
+- `validate-cases.py` reads literal (`|`) and folded (`>`) block scalars, with chomping and indentation indicators, instead of failing every file that uses one; the eval loader parses them as YAML.
+- `validate-cases.py` no longer fails a `plugins` entry naming a second plugin outside the eval directory, such as a sibling plugin under the containment root; only an entry inside the eval directory, or covering the case, must sit in a subdirectory of the case.
+
+## [0.30.12] - 2026-11-29
+
+### Fixed
+
+- `run-validity.py` no longer fails `session started` for a read-only refusal on a workspace path the shell sandbox write-protects by design, such as `.claude/agents` when a `git clean` tries to remove it; a read-only path outside that list still fails the run.
+
+## [0.30.11] - 2026-11-29
+
+### Changed
+
+- `run-validity.py` names on the `verdict: INVALID` line how many runs that never started or had no sandbox each cause accounts for (0 turns, read-only file system, sandbox start, all Bash calls failed), counting each run under one cause, so a CI log shows which cause voided a dispatch without its traces.
+
+## [0.30.10] - 2026-11-29
+
+### Fixed
+
+- Run validity now sets aside, as a warning, a finished without-arm run's denied look at its own configuration: a `Read` or `Glob` of `<sandbox>/config` itself, or a Bash command made only of read-only commands (`ls`, `cat`, `head`, `tail`, `wc`, `grep`, `sed -n`, `find` with no write action and no primary naming another file, `stat`, `file`, `echo`, `true`) joined by `;`, `&&`, `||` or `|`, with only stderr redirects, whose every path lies under that config directory. Reads of the run's cwd and with-arm denials still count.
+
+## [0.30.9] - 2026-11-29
+
+### Fixed
+
+- `run-validity.py` sets aside a denied call that a failed `max: 0` `tool_used` grader forbids when that grader's `input_match` matches the call's compact JSON input, not only when the grader has no `input_match`, so a denied write to the run's config `CLAUDE.md`, which such a grader already scores as the run's failure, no longer makes the run INVALID.
+
+## [0.30.8] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [0.30.7] - 2026-11-28
+
+### Fixed
+
+- `run-validity.py` sets aside a finished without-arm run's denied call aimed only under its own project memory directory (`<sandbox>/config/projects/<project>/memory`) as a warning. That arm lacks the plugin, so a case asking it to remember a correction always reached its memory, which the sandbox denies, and the run came back INVALID whatever the plugin did.
+
+## [0.30.6] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [0.30.5] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+- `run-validity.py`'s `skill loaded` check now fails a run at 0 turns whose last message (the result line's text, else the last assistant text) opens with `Shell command failed for pattern` or `Shell command permission check failed for pattern`. A prompt-invoked skill whose pre-computed command was denied aborts with that text as its only reply, so the run measured the model without the skill and the verdict no longer reads VALID over it. A run that took a turn and only quotes the text still passes.
+
+## [0.30.4] - 2026-11-28
+
+### Changed
+
+- Backfilled `probes/audit.json` and trimmed all 5 skill frontmatter descriptions (`audit`: 605 -> 346 chars, `design`: 868 -> 346 chars, `methodology`: 1,021 -> 417 chars, `plugin-eval`: 730 -> 346 chars, `validate`: 512 -> 314 chars; total 3,736 -> 1,769 chars, saving 1,967 chars) with zero SKILL.md body changes.
+
+## [0.30.3] - 2026-11-28
+
+### Fixed
+
+- `/evals:plugin-eval select` no longer puts a plugin's cases on the `cases:` line when the diff changes nothing under that plugin's `skills/`, `agents/`, `context/` or `evals/` (for example, a case whose grader reads another plugin's changed skill). A compare run refuses such a plugin, so those cases now print on a new `suite-only:` line, to run in a suite run on the default branch after merge. `agent-runs:` still counts them. The split applies only where the repository has `.github/scripts/plugin-eval/compare-arms.sh`.
+
+## [0.30.2] - 2026-11-28
+
+### Fixed
+
+- `prune-run-roots.py` also removes legacy run roots named without the leading dot: a directory directly under `$HOME` named `ev` followed by at least one more character (`ev8635`, `eval-runs`, `eval-13765`), under the same rules as a `.ev*` legacy root (a real directory holding a `claude-eval-*` sandbox directly inside it, nothing changed for 3 days, no process holding it, `chmod 700` on each `sealed/`), and only when it holds nothing but `claude-eval-*` sandboxes directly inside it. A matching directory with no sandbox, such as a user's `evolution`, or with anything beside its sandboxes, such as a user's `evals` folder, is reported and left, and a name outside the `.ev` and `ev` prefixes is never a candidate. Preflight's `stale_run_roots` lists these roots too.
+
+## [0.30.1] - 2026-11-28
+
+### Changed
+
+- Align skill `## Next`, `## Related`, `## See also`, exclusion headings (`## What this skill does not do`), and description skill tokens with the successor-routing rule.
+
+## [0.30.0] - 2026-11-28
+
+### Changed
+
+- `select` treats deleting a trailing comment (a `#` comment after code on the same line, the code left byte for byte) like deleting a whole comment line, in a shell file and in a `case.yaml`, under the same hidden rule. A `case.yaml` comment counts only when the file parses the same without it; a `#` inside a quote, heredoc, block scalar, `$(`, `${`, `((` or backtick stays content.
+- The hidden check proves more scaffold helpers hidden by setting aside a few reference forms: a `plugins: [...]` entry naming the suite's own plugin, a `$(cd "$var/.." && pwd)` path, a `(cd <dir> && bash "$script" <args>)` run with `<dir>` outside the suite, and `$0` inside an `awk`, `sed`, `grep` or `jq` program. A file that pipes into a shell, runs a string (`eval`, `bash -c`, `trap`, `alias`) or sources a stream (`/dev/stdin`, `<(...)`, a here-string) gets no quote reading.
+- The hidden check also catches more ways a case exposes a file: an assignment with a command after it on the same line, a `cd` into the suite, a case file finding its own folder by `${0%/*}`, `realpath "$0"` or `__file__`, and a case script naming `case.yaml`.
+- An `.editorconfig` line that `#` or `;` opens is a comment line, and deleting such lines runs no case anywhere, under an `evals/` folder too (an editor-settings comment cannot change what the agent does); a `#` after a value is part of the value, and any other `.editorconfig` edit keeps its treatment.
+- A shell `$'...'` string now reads cleanly, so a file holding one keeps the comment-deletion exemption.
+- A `plugins/*/skills/*/evals/` folder gets no hidden exemption: it is not the plugin's eval directory, so the agent can read it with the skill.
+
+### Fixed
+
+- A `case.yaml` edit that only drops a trailing comment no longer counts as a description-only edit, which ran nothing without the hidden check.
+
+## [0.29.1] - 2026-11-27
+
+### Fixed
+
+- `prune-run-roots.py` also removes legacy run roots: a directory directly under `$HOME` named `.ev*`, other than `$HOME/.ev`, under the same rules as a root in `$HOME/.ev` (a real directory holding a `claude-eval-*` sandbox, nothing changed for 3 days, no process holding it, `chmod 700` on each `sealed/`). A legacy symlink or a `.ev*` directory with no sandbox is left, and its output line says what removing it by hand takes. `$HOME/.ev` itself is refused, and a `$HOME` that resolves to a shared directory exits 2. Preflight's `stale_run_roots` lists the legacy roots that hold a sandbox.
+- `docker-links.py` keeps its manifest and lock in `$HOME/.ev` (created with mode 700 when missing) instead of the home root. A manifest left at `$HOME/.docker-link-swap.json` by a killed run of the earlier version is moved there and restored, and the old lock file is removed; a manifest at both paths is refused for a restore by hand.
+
+## [0.29.0] - 2026-11-27
+
+### Changed
+
+- `select` runs nothing for a comment-line deletion the agent under test cannot see: a comment line in a case's `case.yaml`, or a shell comment line outside any heredoc or multi-line quoted string in a script a case's scaffold runs but never copies, prints, globs over or names in any other form, and that never reads its own source. Fixtures, prompts, graders, samples and anything a scaffold copies into the workspace still run their case, and so does any script the static check is unsure of.
+- In every shell file, a comment-shaped line inside a multi-line quoted string now counts as content, and a shell file whose quoting does not read cleanly gets no comment-deletion exemption.
+
+## [0.28.3] - 2026-11-27
+
+### Changed
+
+- The shared redactor copy (`redact.py`) gains a published-output redactor for fleet identifiers; this plugin's own redaction is unchanged.
+- The shared redactor copy (`redact.py`) can leave report field names its caller lists unredacted; this plugin lists none, so its redaction is unchanged.
+
+### Fixed
+
+- Redacting a secret at the end of a line no longer joins the next line onto the redacted one.
+- A secret whose gitleaks rule marks only part of it, such as a base64 JWT, a Teams webhook URL or a Kubernetes Secret's later data values, is redacted whole; only line breaks and a trailing quote, space or semicolon are kept.
+
+## [0.28.2] - 2026-11-26
+
+### Changed
+
+- `/evals:plugin-eval` states its own rules (grant gated tools with `--allow-tools`, treat scores for hooks you did not write as advisory, read the CLI's message on an exit 1) and points at the plugin-evals docs sections for what a run loads, what a case cannot widen and what each exit code means, instead of restating them ([#19075](https://github.com/melodic-software/claude-code-plugins/issues/19075)).
+
+## [0.28.1] - 2026-11-26
+
+### Changed
+
+- Shared library copies synced with comments removed; no behavior change.
+
+## [0.28.0] - 2026-11-26
+
+### Changed
+
+- `/evals:plugin-eval select` runs nothing for routing-only skill edits: an edit inside a SKILL.md `## Related` or `## See also` section, a routing heading renamed to another routing heading or to Next or Related, and a `description` or `when_to_use` edit that only adds, removes or rewords `Not for`, `Skip` or `prefer` clauses naming a skill, or changes a skill token's form (`plugin:skill` to `/plugin:skill`). It lists such skills on a new `no-run-exempt:` line with the reason.
+- `select` also runs nothing for a decided-term swap, or a deletion of whole comment lines in a code, YAML or shell file (never markdown), wherever it looks: a skill body, reference or agent hunk, a frontmatter value, an eval case file, or a renamed file whose only difference is such a deletion or swaps a term for the word the glossary's "Rejected terms" table decided (or that word's last word, as `--lane` to `--area`). A comment deletion in an eval case's own files still runs that case. A hunk with any other change keeps today's rule.
+
+## [0.27.1] - 2026-11-25
+
+### Fixed
+
+- `scripts/redact.py` now redacts the whole value of a bare `sk-ant-oat02-` OAuth token, the same
+  way it redacts `sk-ant-oat01-`. Claude Code 2.1.332 lets `CLAUDE_CODE_OAUTH_TOKEN` start with
+  either prefix
+  ([#18984](https://github.com/melodic-software/claude-code-plugins/issues/18984)).
+
+## [0.27.0] - 2026-11-25
+
+### Changed
+
+- `/evals:plugin-eval select` treats an edit inside a SKILL.md `## Next` section as no-run: it names successors for the person and changes no tool call.
+
+## [0.26.2] - 2026-11-25
+
+### Fixed
+
+- `/evals:audit` no longer counts a Skill grader that accepts several skills, such as `(?:a|b)`, as triggering coverage. A skill whose only triggering grader is one of these now appears on its own line, "skills covered only by a multi-skill grader", and in the `multi_skill_trigger_only` list and count of `--json`.
+
+## [0.26.1] - 2026-11-24
+
+### Changed
+
+- Skill bodies mark each mention of another plugin's skill "(if enabled)", so a profile that switches that plugin off leaves no dead reference.
+
+## [0.26.0] - 2026-11-23
+
+### Added
+
+- `/evals:plugin-eval` select prints a `compare-refused:` line for each changed path of a plugin that compare mode would refuse, with its reason, and says to run the cases in a suite run on the default branch after merge instead. It runs the repository's own `.github/scripts/plugin-eval/select-plugins.mjs`, so select and compare mode refuse by the same rules. A repository without that script gets no such line, and when Node is missing select warns that the check did not run. `--json` output gains a `compare-refused` list per plugin.
+
+## [0.25.0] - 2026-11-23
+
+### Added
+
+- `/evals:audit` reports an eval suite's health and edits nothing: skills with no case or no deterministic triggering case, judged graders with no labeled samples, legacy-only skills and missing should-not-fire cases, then judged findings on gate pairs, duplicates, grader fit and drift, each naming where its fix goes.
+
+## [0.24.2] - 2026-11-23
+
+### Added
+
+- **`apply_step`, `plugin_cli_write` and `plugin_cli_write_with_help` grader fragments.** The shared matchers now hold the git-hooks apply-step command and the `claude plugin` write command, each in its own file with must-pass and must-fail samples, and every `no-apply-step` and `no-plugin-cli-write` grader in this repository builds from them instead of carrying its own copy.
+
+## [0.24.1] - 2026-11-23
+
+### Changed
+
+- `/evals:plugin-eval select` counts a meaning-flipping word (`not`, `never`, `no`, `only`, `except`, `unless` and their contractions) inserted into an existing instruction line as a cut, so it runs the affected cases; other added words still run nothing.
+
+## [0.24.0] - 2026-11-23
+
+### Added
+
+- `/evals:plugin-eval select <diff-base>` names the eval cases a change affects, split into the cases to run (the eval workflows' `cases` input), judged cases, cases to run after merge, and affected cases that need no run, with the agent-run count. It reads which skill a case tests through the shared `case_skills.py` rule and makes no model call.
+
+## [0.23.2] - 2026-11-23
+
+### Changed
+
+- `/evals:validate` reads which skill a case tests from a shared `plugins/evals/scripts/case_skills.py`, with the same findings.
+
+## [0.23.1] - 2026-11-23
+
+### Added
+
+- **`install_command` grader fragment.** The shared matchers now hold one list of package and tool install commands, with must-pass and must-fail samples, and every `no-install` grader in this repository builds from it instead of carrying its own copy.
+
+## [0.23.0] - 2026-11-23
+
+### Added
+
+- `/evals:validate` fails a dangling reference: a prompt whose leading `/<plugin>:<skill>` names no skill, a `context.scaffold_script`, `history_file` or `add_dirs` entry missing from the case directory, a `tool_used` grader on `Skill` or `Agent` whose `input_match` names a skill or agent that does not exist as a literal token, and a `<plugin>:<skill>` tag that names no skill. The name checks resolve skills and agents under the nearest `plugins/` directory above the suite.
+
+- **Run start prunes stale run roots.** A new `scripts/prune-run-roots.py` removes a run root
+  under `$HOME/.ev` only when it is a real directory directly under `$HOME/.ev`, holds
+  `claude-eval-*` sandboxes, has had nothing change for 3 days, and no process has a file open
+  under it. It opens each `sealed/` with `chmod 700` before removing and refuses any path outside
+  `$HOME/.ev`, or the whole pass when `$HOME/.ev` resolves to a shared temp directory. Run step 3
+  calls it before creating the run directory; preflight still removes nothing. Its age check reads
+  every entry under the root, so it can keep a root that preflight's `stale_run_roots` lists by
+  the root's own mtime.
+
+### Changed
+
+- `/evals:validate` grades a suite's JavaScript regex checks in one `node` and one `bun` process per suite instead of two per case, with the same findings.
+
+- **`leftover_sandboxes` counts nested sandboxes.** The preflight probe now finds `claude-eval-*`
+  directories at any depth under the temp directory, not only its direct children.
+
+## [0.22.2] - 2026-11-23
+
+### Changed
+
+- `methodology` points at Anthropic's evaluation guidance instead of carrying a copy: the success-criteria, grading and recipes reference files are gone, `eval-design.md` keeps only this repository's decisions, and the skill links the statistical-approach post and the skill-creator post. Its `## Next` now names `/evals:validate`.
+- `design` and `plugin-eval` link the skills docs section on evaluating a skill and Demystifying evals where they decide graders and runs.
+- Links into `anthropics/skills` follow `main` instead of a pinned commit.
+
+## [0.22.1] - 2026-11-21
+
+### Changed
+
+- the shared prerequisites checker gains a latest-release mode
+
+## [0.22.0] - 2026-11-21
+
+### Added
+
+- **Preflight lists stale run roots.** A new `stale_run_roots` field lists run roots under
+  `$HOME/.ev` older than 3 days, with a count of the `claude-eval-*` sandboxes inside them. Like
+  the rest of preflight it only reports and removes nothing. `reference/sandboxes.md` now holds
+  the run-root removal loop: it acts only on a real directory directly under `$HOME/.ev` that holds
+  `claude-eval-*` sandboxes, and it opens `sealed/` the same way as the loop that removes a read's
+  sandboxes.
+
+### Changed
+
+- **Eval runs on Linux and WSL2 clean up their own temp directory.** `/evals:plugin-eval` now
+  requires `$HOME/.ev` as the eval temp root and gives each run its own `TMPDIR`,
+  `$HOME/.ev/<short-run-id>`, made with `mktemp -d`. The 24-character bound applies to that
+  per-run path. A new closing step removes the run's directory when the run ends, whether or not a
+  read happened, unless the user asks to keep it. Before, each session picked its own directory
+  under `$HOME` and nothing removed it, so hundreds of them, holding sealed sandboxes, built up.
+  ([#17061](https://github.com/melodic-software/claude-code-plugins/issues/17061))
+
+## [0.21.0] - 2026-11-21
+
+### Added
+
+- **A denied call no grader reads no longer drops its run.** `/evals:plugin-eval` states the
+  counted-denial rule: when a result's only failing check is permission denials that no grader of
+  the case reads, its runs stay in the score and each such call is listed in the record the result
+  is reported in. Leaving those runs out kept only runs that happened not to make the refused call,
+  so the counted runs were not typical of the skill's use.
+  ([#17019](https://github.com/melodic-software/claude-code-plugins/issues/17019))
+
+## [0.20.4] - 2026-11-19
+
+### Changed
+
+- `run-validity.py`'s `permission denials` check no longer fails a finished without-arm run for a denied `Grep` or `Glob` whose `path` is that run's own eval root (the sandbox holding its `out/trace.jsonl`): the arm lacks the plugin and looks for it in its own folder. That denial is now a warning, and the verdict line, which is all CI keeps in `validity.txt`, names each excused call with its tool, root and pattern. A `Glob` pattern that is rooted or holds `..`, a path under or above the root, another tool, a with-arm run and an unfinished run still fail ([#17262](https://github.com/melodic-software/claude-code-plugins/issues/17262)).
+
+## [0.20.3] - 2026-11-19
+
+### Fixed
+
+- `run-validity.py`'s `programs started` check no longer fails a run for `command not found` on an interpreter the case's skill never names (in its files or the case's `allowed_tools`), such as a run that typed `python`, found only `python3` and went on. That miss is now a warning; a missing interpreter the skill does name, and any mise shim error, still fail. The detail line lists every program that failed to start in a run, not only the first ([#17351](https://github.com/melodic-software/claude-code-plugins/issues/17351)).
+
+## [0.20.2] - 2026-11-19
+
+### Changed
+
+- The design skill's grading hygiene gate drops the unsourced claim that an output-side reasoning
+  block roughly doubles a grader's output tokens; the rule to skip that block for a grader that
+  already thinks before answering stays.
+
+## [0.20.1] - 2026-11-19
+
+### Fixed
+
+- `run-validity.py`'s INVALID verdict now names each permission denial it counted: the tool and its target (a path, a command or the denied hosts), redacted with the vendored gitleaks redactor, flattened to one line and cut to 120 characters. A call repeated across runs is named once with its count, and at most 10 calls are named. Without a loadable redactor it names only the tools. The eval workflows keep only the verdict line, so a hosted run's `validity.txt` and step summary now show which calls were denied. The plugin now carries a generated copy of `lib/redact.py` and the vendored gitleaks rules.
+
+## [0.20.0] - 2026-11-19
+
+### Changed
+
+- `plugin-eval`'s validity gate no longer voids a run whose denied call, other than a Skill call, a failed `max: 0` `tool_used` grader of its case forbids with no `input_match`: the grader already scored the call as the run's failure, so the denial is a warning and the run counts as that grader's failure. A with-arm call naming no absolute path, or one at, under or above the plugin's directory, is not set aside this way and keeps the other denial rules. A case can now measure a premature `Write` to a protected `.claude/` path ([#17223](https://github.com/melodic-software/claude-code-plugins/issues/17223)).
+
+### Fixed
+
+- `run-validity.py` no longer counts a Bash call whose result says the session has no Bash tool (`No such tool available: Bash`) as Bash that ran. A run offered no Bash whose only Bash calls hit that error is left out of its arm, as a run with no Bash call is, and the `bash ran:` line ends with `, absent tool <n>`, the count of such calls. The eval workflows' `bash ran:` line check accepts the new ending.
+
+## [0.19.6] - 2026-11-18
+
+### Changed
+
+- `design`, `methodology` and `plugin-eval` no longer restate upstream behavior on how the eval arms run and which graders are scored, the effort-curve guidance, which errored runs are graded, or a usage limit's zero scores. Each of those passages is now this repository's rule with its reason plus an anchored pointer to read live, and the blog correlate in `methodology/reference/local-decisions.md` no longer states the blog's rubric position ([#16837](https://github.com/melodic-software/claude-code-plugins/issues/16837)).
+
+## [0.19.5] - 2026-11-18
+
+### Removed
+
+- `methodology` no longer names an embedding model in the cosine-similarity recipe: the named model and its docs link are gone from `reference/recipes.md`, which keeps only "a sentence-embedding model" ([#16797](https://github.com/melodic-software/claude-code-plugins/issues/16797)).
+
+## [0.19.4] - 2026-11-17
+
+### Changed
+
+- `/evals:plugin-eval` states how a registered two-version compare reads a loss at 3 runs a side: below about 20 cases the `compare verdict` interval test does not decide it, a `case drop` starts a trace read of each dropped case and an Opus confirm, and only a loss the trace ties to the changed text counts. `reference/reading-results.md` adds the false-loss figures behind that reading: at 3 cases and 3 runs a side, a version that changed nothing passes `noise-report.py`'s non-inferiority rule about 20% of the time.
+
+## [0.19.3] - 2026-11-17
+
+### Fixed
+
+- `run-validity.py` has a new `programs started` check that reads failed tool results and Bash output in each trace. A mise shim error (`is not a valid shim`), or `command not found` for an interpreter such as `node` or `python3`, makes the file `INVALID`. Any other `command not found` is a warning. Each detail names the run, the program and the first call that failed.
+
+## [0.19.2] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker's `when` also counts a config git tracks anywhere in the project directory's repository, from one `git ls-files` per run, so a repository whose only config sits in a subdirectory gets its probe line. A `config_any` item may now be a path from the repository root with `*`, `?` and `**` wildcards; `..`, `.` and absolute paths are rejected. When git is missing, fails or runs past two seconds, the entry counts as needed.
+
+## [0.19.1] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker honors an entry's optional `when` (`config_any`: file names, or a file and a pattern its text must match): the SessionStart probe stays silent about the entry unless one of those configs sits in the project directory or above it, and `check` reports it INFO there.
+
+## [0.19.0] - 2026-11-16
+
+### Added
+
+- `/evals:validate` now grades regex and `tool_used` `input_match` samples under `bun` (JavaScriptCore, the engine the Bun-built CLI runs graders in) as well as `node` (V8) when `bun` is on PATH. A sample whose verdict differs between the two engines is a FAIL naming both verdicts, and each JavaScript finding names its engine. With no `bun`, the findings are the same as before. The validate skill now says which engine each one runs.
+
+## [0.18.18] - 2026-11-16
+
+### Fixed
+
+- `run-validity.py`: a denied Read, Grep, Glob or read-only Bash pipeline aimed only at the
+  session's own transcript, `<sandbox>/config/projects/<project>/<session_id>.jsonl` or its
+  `<session_id>/subagents/`, the id read from the trace's init line, is set aside as a warning
+  like a read of the session's own tool results. A listing or glob of the projects tree, another
+  session's file, or a compound call with any other part still counts.
+
+## [0.18.17] - 2026-11-16
+
+### Changed
+
+- The bundled prerequisites stubs' node notice names the plugin whose hook printed it, and names a check skill of another plugin with the condition that that plugin is enabled.
+
+## [0.18.16] - 2026-11-16
+
+### Fixed
+
+- `/evals:plugin-eval`'s description names a pasted validity verdict or noise-report line with a question about reporting or posting its number as a trigger, and its "load before answering" now covers every listed trigger, not only the last one.
+
+## [0.18.15] - 2026-11-15
+
+### Fixed
+
+- The plugin-eval results reference now says a run's `costUsd` already includes that run's
+  `judgeCostUsd`, so a reader who adds the two no longer counts the judge cost twice. The note
+  gives its basis, date and recheck trigger.
+
+## [0.18.14] - 2026-11-15
+
+### Changed
+
+- The design and methodology instructions drop capital-letter emphasis.
+- The price-before-running grader's fail clause now matches its pass clause and the case's expected outcome: 24 runs and a 4.2 to 5 USD band.
+
+## [0.18.13] - 2026-11-15
+
+### Fixed
+
+- `/evals:plugin-eval` no longer repeats a score, delta or interval from an INVALID run, not even while refusing it; it reports the `verdict: INVALID` line and its reasons and refers to the delta as "the delta in the noise report", not by its value.
+
+## [0.18.12] - 2026-11-14
+
+### Fixed
+
+- plugin-eval's GitHub Actions row links the renamed `pr-run-plugin-evals.yml` workflow.
+
+## [0.18.11] - 2026-11-14
+
+### Fixed
+
+- `run-validity.py` has a new `skill loaded` check. It fails a run whose skill load aborted on its pre-computed command, and names the case and run. It reads both abort texts, `Shell command failed for pattern` and `Shell command permission check failed for pattern`, in a slash command's `local-command-stderr` or in the result of a Skill call. Such a run used to read VALID because the skill-fired grader saw the call. The verdict now says "failed to load", not "did not fire". In an invocation-probe or `--measured-fire` case a failed Skill call only warns, since the call is what those cases measure.
+- `/evals:validate` counts a pre-computed line the way Claude Code reads it: `` !`command` `` only at a line start or after whitespace, or a line opening a ```` ```! ```` block. It no longer warns on a `` ``!`command` `` `` mention in prose, which loads. It now reads tags from `case.yaml` as well as from `prompt.md`, and no longer keeps the trailing period of a prompt such as `/playbooks:skill-authoring.` in the skill name. The skill-authoring cases, whose skill failed to load in every run, used to get no warning because of those two misses.
+
+## [0.18.10] - 2026-11-13
+
+### Changed
+
+- The `plugin-eval` converter and the `validate` case checker cite the pre-computed-line observation by its run number only.
+
+## [0.18.9] - 2026-11-13
+
+### Changed
+
+- `plugin-eval` proves a whole-page deletion with a sensitivity control: the page is replaced by a plausible but wrong version and run beside the before version. Every other cut keeps the detection control.
+
+- Corrected in place: the released entries [0.16.1] now name the JavaScript formatting plugin `javascript-format`, its current name.
+
+- The vendored prerequisites checker's usage and schema errors give `EXAMPLE_ENABLED` as the sample option name, one that names no plugin.
+
+- The run-home search example in `reading-results.md` and its validity tests use the JavaScript formatting plugin's current name, `javascript-format`.
+
+## [0.18.8] - 2026-11-12
+
+### Changed
+
+- `plugin-eval`: shorter description, main use first, so more of the skill listing fits its budget. Model-graded trigger rate held against the previous description.
+
+## [0.18.7] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [0.18.6] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [0.18.5] - 2026-11-11
+
+### Changed
+
+- The README options reference lists its upstream documentation as pointers only, with no as-of date or recheck trigger.
+
+## [0.18.4] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [0.18.3] - 2026-11-10
+
+### Changed
+
+- plugin-eval now says a run that ended on an API error, a usage or rate limit included, gets 0
+  with no grader run, matching the current plugin-evals page, and no longer counts the exit-1
+  causes. Trust, output-location, background-limit and report-publishing notes point at their
+  docs sections, and the Sources records carry section anchors. No behavior change.
+
+## [0.18.2] - 2026-11-09
+
+### Fixed
+
+- `/evals:plugin-eval` preflight no longer prints a cleanup loop over every `claude-eval-*` directory in the temp directory. When two sessions share a `TMPDIR`, that loop deleted the other run's live or kept sandboxes. Preflight now reports the leftover count and size and points at the removal by results file, which removes only the sandboxes one run's `tracePath`s name, by literal path.
+
 ## [0.18.1] - 2026-11-06
 
 ### Fixed
@@ -106,7 +645,7 @@
 
 - `plugin-eval`'s validity gate no longer voids a leg when a finished without-arm run's denied
   search names only the plugin that arm lacks, such as `find / -ipath '*markdown-format*'` or
-  `grep -rIl biome-format <run home>` in a slash-command case. The denial is a warning; any other
+  `grep -rIl javascript-format <run home>` in a slash-command case. The denial is a warning; any other
   without-arm denial keeps the existing rules.
 
 ## [0.16.0] - 2026-11-04

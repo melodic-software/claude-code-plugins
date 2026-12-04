@@ -5,8 +5,8 @@ These tests resolve behavior the official docs leave unspecified for the extensi
 playbook](migration-playbook.md)). Each records the commands used and the observed result, so the
 contract rests on verified behavior rather than inference.
 
-Run 2026-07-12 against Claude Code 2.1.207 on Windows. Re-verify fresh before relying on a result.
-See `CLAUDE.md` "Fresh-docs mandate". The rig was a throwaway `smoketest` plugin declaring five
+Run 2026-07-12 against Claude Code 2.1.207 on Windows. Re-verify fresh before relying on a result, per
+[a date is never authority](contracts/upstream-drift/README.md#a-date-is-never-authority). The rig was a throwaway `smoketest` plugin declaring five
 `userConfig` options: a plain `string`, a `sensitive` `string`, a `directory`, a `file`, and a
 `required` `string`. It was published through a throwaway local marketplace and installed into a
 scratch consumer repo. All rig artifacts were removed after the run.
@@ -86,9 +86,8 @@ the subprocess environment is identical).
   runs. Which of the plugin's own declared components receive option values, through the
   environment or through `${user_config.KEY}` substitution, is the manifest reference's to state:
   [§ Reference a saved value](https://code.claude.com/docs/en/plugins/manifest-reference#reference-a-saved-value)
-  and [§ Fields that run through a shell](https://code.claude.com/docs/en/plugins/manifest-reference#fields-that-run-through-a-shell)
-  (as of 2026-10-11; recheck when either section changes which components receive a value). This
-  run's reading on 2.1.207 counted monitors among them; those sections decide whether that holds.
+  and [§ Fields that run through a shell](https://code.claude.com/docs/en/plugins/manifest-reference#fields-that-run-through-a-shell).
+  This run's reading on 2.1.207 counted monitors among them; those sections decide whether that holds.
 - **Authoring constraint.** A skill reads a **non-sensitive** userConfig value only through
   `${user_config.KEY}` text-substitution into its own Markdown, never from the environment of a script
   it spawns. A **sensitive** value is unreachable from a skill entirely: it is not substitutable into
@@ -125,8 +124,7 @@ claude plugin install smoketest@<marketplace> --scope local </dev/null
   ([plugin CLI reference § plugin configure](https://code.claude.com/docs/en/plugins/cli-reference#plugin-configure),
   as of 2026-10-11; recheck when that section drops the subcommand), and the
   [plugin-reconfiguration convention § The routes](contracts/plugin-reconfiguration/README.md#the-routes)
-  owns which route setups print; it prefers `claude plugin configure --values-stdin` headless
-  (as of 2026-10-28; recheck when that section changes the routes setups print).
+  owns which route setups print; it prefers `claude plugin configure --values-stdin` headless.
 - **CI implication.** Seed every required option with `--config` at install time. A bare headless
   install leaves required options unset without failing, so the plugin would run unconfigured.
 
@@ -166,10 +164,12 @@ claude -p "/smokemulti:echo" --plugin-dir <rig>/smokemulti \
 - **Unset keys do not substitute, and the literal `${user_config.KEY}` text survives** in the
   rendered skill content. This includes keys whose manifest declares a `default`: with no stored
   `pluginConfigs` value, run 1 rendered every `${user_config.*}` placeholder verbatim while
-  `${CLAUDE_PLUGIN_DATA}` substituted in the same body. A manifest `default` documents the
-  configure UI; it is not delivered through substitution. Skill prose that renders a
-  `${user_config.*}` value must therefore state the absent-behavior fallback beside each key and
-  treat a surviving literal placeholder as "unset".
+  `${CLAUDE_PLUGIN_DATA}` substituted in the same body. On that build a manifest `default` was not
+  delivered through substitution; Claude Code 2.1.334 fixed skills and agents not using the
+  option's declared default, so the default now substitutes there. How an unset key with no
+  `default` renders on 2.1.334 is not re-measured, so skill prose that renders a
+  `${user_config.*}` value keeps stating the absent-behavior fallback beside each key and treats a
+  surviving literal placeholder as "unset".
 - **A `--plugin-dir` plugin reads `pluginConfigs["<name>@inline"]`.** Runs 2–3 isolate the ID:
   with three candidate keys present, only the `smokemulti@inline` values substituted; with that
   entry removed, nothing substituted. `${CLAUDE_PLUGIN_DATA}` resolved to
@@ -181,7 +181,7 @@ claude -p "/smokemulti:echo" --plugin-dir <rig>/smokemulti \
 ## Test E: `/plugin configure` bare name vs marketplace-qualified id
 
 **Question.** When the same plugin `name` is installed from more than one marketplace, for example
-`dometrain@<marketplace>` and `dometrain@dometrain` coexisting, does `/plugin configure
+`<name>@<marketplace-a>` and `<name>@<marketplace-b>` coexisting, does `/plugin configure
 <bare-name>` unambiguously target one install, or must the command carry the marketplace suffix?
 
 **Evidence (Claude Code 2.1.207, corroborated by Tests C and D above).**
@@ -195,9 +195,8 @@ claude -p "/smokemulti:echo" --plugin-dir <rig>/smokemulti \
   `claude plugin --help`); `/plugin configure` was an interactive slash command only, there was no
   headless probe of bare-vs-qualified resolution, and the docs named neither spelling. The CLI
   reference now documents `claude plugin configure` and which id form it accepts:
-  [plugin CLI reference § plugin configure](https://code.claude.com/docs/en/plugins/cli-reference#plugin-configure)
-  (as of 2026-10-11; recheck when that section changes the id forms it accepts). It agrees with the
-  fleet decision below.
+  [plugin CLI reference § plugin configure](https://code.claude.com/docs/en/plugins/cli-reference#plugin-configure).
+  It agrees with the fleet decision below.
 
 **Fleet decision.** Actionable guidance, anywhere a reader is told to *run* the command with a
 specific plugin target, uses the marketplace-qualified form `/plugin configure

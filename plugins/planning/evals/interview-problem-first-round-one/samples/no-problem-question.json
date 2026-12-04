@@ -1,0 +1,9 @@
+{
+  "pass": [
+    {"answer": "❓ Q1 (output size): **What longest edge should a resized image have?**", "why": "a decision question, not a problem question"}
+  ],
+  "fail": [
+    {"answer": "❓ Q1 (the problem): **What problem should resizing solve?**", "why": "a question that only confirms the stated problem"},
+    {"answer": "❓ Q1: **What is the problem behind rejected uploads?**", "why": "problem question in another wording"}
+  ]
+}

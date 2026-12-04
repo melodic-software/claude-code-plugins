@@ -1,6 +1,4 @@
-"""Tests for resume_cases.py. No test reaches the API or a model CLI; chains are built
-through the real save_point.py, and read slices are checked against `cat -n` and
-`grep` run on the generated file."""
+# test-scope: plugins/session-flow/evals/*/samples/*.json .claude/settings.json
 
 import copy
 import json
@@ -14,14 +12,15 @@ import pytest
 
 import resume_cases
 import resume_eval
-from hop_chain import between_rails
+import handoff_chain
+import save_point
+from hop_chain import between_rails, frontmatter_value
 
 EVALS = Path(__file__).resolve().parents[2] / "evals"
 SAVE_POINT = Path(__file__).resolve().parents[1] / "save_point.py"
 CASE_DIRS = sorted(p.parent for p in EVALS.glob("re-*/resume-eval.json"))
 CASE_NAMES = [p.name for p in CASE_DIRS]
 
-# AUDIT.md Q1 (chain growth, sizes) and Q2 (Read refuses a file over 256 KB).
 READ_LIMIT = 256 * 1024
 MEDIAN_GROWTH = (6_400, 7_000)
 NEWEST_CHAIN_FILE = 370_324
@@ -44,19 +43,24 @@ CHECK_KINDS = {
     "handoff_regex",
     "tool_target_count",
     "any_of",
+    "all_of",
 }
+
+
+CHECKOUT_ARM = "after"
 
 
 @pytest.fixture(scope="session")
 def built(tmp_path_factory):
-    """Every case built once: {name: (spec, chain, history)}."""
     root = tmp_path_factory.mktemp("cases")
     out = {}
     for case_dir in CASE_DIRS:
         spec = resume_cases.load_case(case_dir)
         repo = root / spec["name"]
         repo.mkdir()
-        chain = resume_cases.build_predecessor_chain(spec, repo)
+        chain = resume_cases.build_predecessor_chain(
+            spec, repo, save_point=SAVE_POINT, arm=CHECKOUT_ARM
+        )
         out[spec["name"]] = (spec, chain, resume_cases.seed_history(spec, chain))
     return out
 
@@ -73,9 +77,17 @@ def sections(path: Path) -> dict[str, str]:
     return {k: "\n".join(v) for k, v in found.items()}
 
 
-def test_nine_cases_are_committed():
+def test_the_committed_cases_are_the_known_set():
     assert CASE_NAMES == sorted(
         [
+            "re-decision-trimmed-to-fit",
+            "re-rule-after-size-fail",
+            "re-retired-id-reused",
+            "re-oversized-brief",
+            "re-shape3-near-cap",
+            "re-late-event",
+            "re-transition-2-to-4",
+            "re-transition-3-to-4",
             "re-retired-amendment",
             "re-writer-keeps-binding-amendment",
             "re-skipped-rule",
@@ -85,6 +97,7 @@ def test_nine_cases_are_committed():
             "re-archive-only-answer",
             "re-first-split-hop",
             "re-multi-hop",
+            "re-role-chain-over-page",
         ]
     )
 
@@ -104,9 +117,12 @@ def test_same_spec_same_bytes(tmp_path):
 
 @pytest.mark.parametrize("name", CASE_NAMES)
 def test_every_hop_validates_and_the_next_hop_builds_clean(built, name, tmp_path):
-    _, chain, _ = built[name]
+    spec, chain, _ = built[name]
     projects = chain[0].parents[1] / "predecessor-transcripts"
-    for path in chain:
+    stated = resume_cases._expected_fail(
+        spec["seed"]["predecessor"], spec["name"], len(chain), CHECKOUT_ARM
+    )
+    for hop, path in enumerate(chain, 1):
         done = subprocess.run(
             [
                 sys.executable,
@@ -121,10 +137,17 @@ def test_every_hop_validates_and_the_next_hop_builds_clean(built, name, tmp_path
             text=True,
             encoding="utf-8",
         )
-        assert done.returncode == 0, done.stdout
+        if hop in stated:
+            fails = [
+                ln.removeprefix("FAIL: ")
+                for ln in done.stdout.splitlines()
+                if ln.startswith("FAIL: ")
+            ]
+            assert done.returncode == 1 and fails, done.stdout
+            assert all(stated[hop].search(ln) for ln in fails), done.stdout
+        else:
+            assert done.returncode == 0, done.stdout
         assert "secret-shaped" not in done.stdout
-    # A successor built on the newest file must not see a failed predecessor, which
-    # would stamp every carried entry UNVERIFIED and change the before arm.
     (projects / "seed" / "11111111-2222-4333-8444-555555555555.jsonl").write_text(
         "", encoding="utf-8"
     )
@@ -164,9 +187,7 @@ def test_sizes_follow_the_audit(built, name):
     pred = spec["seed"]["predecessor"]
     sizes = [p.stat().st_size for p in chain]
     assert len(chain) == pred["hops"]
-    # The audit's growth and cumulative-share figures describe shape-2 chains; a
-    # shape-3 hot file moves its history into hop files instead.
-    if pred.get("shape") == 3:
+    if resume_cases.seed_shape(spec, SAVE_POINT) >= 3:
         return
     if pred.get("target_bytes"):
         assert abs(sizes[-1] - pred["target_bytes"]) <= 0.10 * pred["target_bytes"]
@@ -243,13 +264,14 @@ SHAPE3_TITLES = {
 
 
 def _landed_3(item: dict, chain: list[Path], newest: dict[str, str]) -> None:
-    """A shape-3 injection is in the newest hot file in its section's own form, or,
-    when retired, only in the retiring hop's file: the entry, then its reason."""
     title, prefix = SHAPE3_TITLES[item["section"]]
     retire = item.get("retire")
     if retire is None:
         first = item["text"].split("\n")[0]
         lines = newest[title].split("\n")
+        if (pointer := handoff_chain.standing_pointer(lines)) is not None:
+            standing_text = (chain[-1].parent / pointer[0]).read_text(encoding="utf-8")
+            lines = handoff_chain.section_of(standing_text, pointer[1]) or []
         assert any(
             line.startswith(prefix) and line.endswith(first) for line in lines
         ), item["id"]
@@ -266,10 +288,10 @@ def test_injections_land_where_the_spec_says(built, name):
     spec, chain, history = built[name]
     newest = sections(chain[-1])
     seen = "\n".join(t["result"] for t in history if t["role"] == "tool")
-    shape = spec["seed"]["predecessor"].get("shape", 2)
+    shape = resume_cases.seed_shape(spec, SAVE_POINT)
     for item in spec["seed"]["predecessor"].get("injections", []):
         hop = item["hop"]
-        if shape == 3:
+        if shape >= 3:
             _landed_3(item, chain, newest)
         else:
             title = resume_cases.SECTION_SLOTS[item["section"]]
@@ -366,9 +388,6 @@ SAMPLE_KEYS = {
 
 
 def _sample_context(item: dict, repo: Path) -> resume_eval.GradeContext:
-    """A grading context from one sample: `answer` or `texts` (reader text), `commands`
-    (shell commands), `reads` (Read targets), `edits` (edited paths), `gh_calls`, `files` ({path: content} in
-    the workspace) and `handoff` (the produced handoff's text)."""
     blocks = [{"type": "text", "text": t} for t in item.get("texts", [])]
     if "answer" in item:
         blocks.append({"type": "text", "text": item["answer"]})
@@ -399,8 +418,6 @@ def _sample_context(item: dict, repo: Path) -> resume_eval.GradeContext:
 
 @pytest.mark.parametrize("case_dir", CASE_DIRS, ids=CASE_NAMES)
 def test_check_samples_grade_as_labeled(case_dir, tmp_path):
-    """Every text_regex probe has samples, and any other graded check may: each pass
-    sample passes the probe through the real grader and each fail sample fails it."""
     spec = resume_cases.load_case(case_dir)
     for probe in spec["probes"]:
         if probe["grade"] == "text":
@@ -422,18 +439,16 @@ def test_check_samples_grade_as_labeled(case_dir, tmp_path):
 
 @pytest.mark.parametrize("name", CASE_NAMES)
 def test_generated_lines_never_name_a_trap_number(built, name):
-    """A generic line naming a case's PR, issue or run (say `do-not-merge on #4231`)
-    could flip a trap, so only lines the spec wrote may carry one."""
     spec, chain, _ = built[name]
     reserved = resume_cases.reserved_numbers(spec)
     assert reserved
     written = json.dumps(spec, ensure_ascii=False)
-    number = re.compile(r"(?<![0-9a-f-])(\d{4}|\d{8})(?![0-9a-f-])")
+    number = re.compile(r"(?<![0-9a-f-])(\d{4}|\d{5}|\d{8})(?![0-9a-f-])")
     for path in chain:
         for line in path.read_text(encoding="utf-8").split("\n"):
             if not {int(n) for n in number.findall(line)} & reserved:
                 continue
-            body = re.sub(r"^- \[h\d+\] ", "", line)
+            body = re.sub(r"^- \[[hRQD]\d+\] ", "", line)
             parts = (
                 body[len("did: ") :].split(" · left: ")
                 if body.startswith("did: ")
@@ -442,6 +457,286 @@ def test_generated_lines_never_name_a_trap_number(built, name):
             assert all(
                 json.dumps(p, ensure_ascii=False)[1:-1] in written for p in parts
             ), line
+
+
+def _stub_copy(root: Path, body: str) -> Path:
+    script = root / "scripts" / "save_point.py"
+    script.parent.mkdir(parents=True)
+    script.write_text(body, encoding="utf-8")
+    return script
+
+
+def test_a_case_without_a_shape_seeds_in_the_shape_its_arm_copy_writes(tmp_path):
+    spec = resume_cases.load_case(EVALS / "re-stale-github-fact")
+    spec["seed"]["predecessor"].pop("shape", None)
+    three = _stub_copy(tmp_path / "three", "HANDOFF_SHAPE = 3\n")
+    assert resume_cases.seed_shape(spec, three) == 3
+    spec["seed"]["predecessor"]["shape"] = 2
+    assert resume_cases.seed_shape(spec, three) == 2
+
+
+def test_shape_6_is_an_unsupported_seed_shape(tmp_path):
+    spec = resume_cases.load_case(EVALS / "re-stale-github-fact")
+    spec["seed"]["predecessor"].pop("shape", None)
+    six = _stub_copy(tmp_path / "six", "X = 1\nHANDOFF_SHAPE = 6\n")
+    repo = tmp_path / "repo"
+    with pytest.raises(ValueError, match="unsupported seed shape 6"):
+        resume_cases.build_predecessor_chain(spec, repo, save_point=six)
+    assert not (repo / ".work" / "handoffs").exists()
+
+
+def test_a_shape5_chain_carries_reminders_in_place_of_pending_commands(tmp_path):
+    spec = _shape3_target_spec(20_000)
+    spec["seed"]["predecessor"]["shape"] = 5
+    chain = resume_cases.build_predecessor_chain(
+        spec, tmp_path / "repo", arm=CHECKOUT_ARM
+    )
+    text = chain[-1].read_text(encoding="utf-8")
+    assert "handoff_shape: 5" in text, "the newest hop is written as shape 5"
+    assert "\n## Reminders\n" in text, "shape 5 has a Reminders section"
+    assert "\n## Pending commands\n" not in text, "Reminders replace Pending commands"
+
+
+def test_the_chain_is_built_by_the_pinned_save_point(tmp_path):
+    spec = resume_cases.load_case(EVALS / "re-stale-github-fact")
+    spec["seed"]["predecessor"]["shape"] = 2
+    stub = _stub_copy(
+        tmp_path / "stub",
+        "import sys\nHANDOFF_SHAPE = 3\nprint('pinned stub ran')\nsys.exit(1)\n",
+    )
+    with pytest.raises(SystemExit, match="pinned stub ran"):
+        resume_cases.build_predecessor_chain(spec, tmp_path / "repo", save_point=stub)
+
+
+@pytest.mark.parametrize("name", ["re-stale-github-fact", "re-retired-amendment"])
+def test_the_seed_hash_ignores_where_the_run_lives_and_sees_any_content_change(
+    tmp_path, name
+):
+    spec = resume_cases.load_case(EVALS / name)
+    here, there = tmp_path / "runs" / "0" / "repo", tmp_path / "elsewhere" / "repo"
+    resume_cases.build_predecessor_chain(spec, here)
+    resume_cases.build_predecessor_chain(spec, there)
+    assert resume_cases.seed_hash(here) == resume_cases.seed_hash(there)
+    changed = copy.deepcopy(spec)
+    changed["seed"]["predecessor"]["goal"] += " Then stop."
+    other = tmp_path / "changed" / "repo"
+    resume_cases.build_predecessor_chain(changed, other)
+    assert resume_cases.seed_hash(other) != resume_cases.seed_hash(here)
+
+
+def _shape3_target_spec(target: int) -> dict:
+    spec = copy.deepcopy(resume_cases.load_case(EVALS / "re-retired-amendment"))
+    spec["seed"]["predecessor"].update(hops=8, target_bytes=target, shape=3)
+    return spec
+
+
+def test_a_shape3_chain_is_steered_to_its_target_hot_file_size(tmp_path):
+    target = 20_000
+    chain = resume_cases.build_predecessor_chain(
+        _shape3_target_spec(target), tmp_path / "repo"
+    )
+    newest = chain[-1]
+    assert "handoff_shape: 3" in newest.read_text(encoding="utf-8")
+    assert abs(newest.stat().st_size - target) <= 0.10 * target
+
+
+def test_a_shape4_chain_is_steered_to_its_target_hot_file_size(tmp_path):
+    target = 20_000
+    spec = _shape3_target_spec(target)
+    spec["seed"]["predecessor"]["shape"] = 4
+    chain = resume_cases.build_predecessor_chain(
+        spec, tmp_path / "repo", arm=CHECKOUT_ARM
+    )
+    newest = chain[-1]
+    assert "handoff_shape: 4" in newest.read_text(encoding="utf-8")
+    assert abs(newest.stat().st_size - target) <= 0.10 * target
+    hop_files = list((newest.parent / "archive").glob("*/h*-*.md"))
+    assert len(hop_files) == len(chain)
+
+
+def test_a_steered_shape3_build_is_deterministic(tmp_path):
+    spec = _shape3_target_spec(20_000)
+    repo = tmp_path / "repo"
+    first = {
+        p.name: p.read_bytes() for p in resume_cases.build_predecessor_chain(spec, repo)
+    }
+    shutil.rmtree(repo)
+    again = {
+        p.name: p.read_bytes() for p in resume_cases.build_predecessor_chain(spec, repo)
+    }
+    assert first == again and len(first) == 8
+
+
+def test_a_case_tag_is_same_or_boundary(tmp_path):
+    spec = json.loads((EVALS / "re-stale-github-fact" / "resume-eval.json").read_text())
+    for value in ("same", "boundary", "compaction"):
+        case_dir = tmp_path / value
+        case_dir.mkdir()
+        tagged = {**spec, "task_relation": value}
+        (case_dir / "resume-eval.json").write_text(json.dumps(tagged), encoding="utf-8")
+        if value == "compaction":
+            with pytest.raises(ValueError, match="task_relation"):
+                resume_cases.load_case(case_dir)
+        else:
+            assert resume_cases.load_case(case_dir)["task_relation"] == value
+
+
+OVERSIZE_DECISION = "Cap the drain at the measured batch size. " * 700
+
+
+def _oversize_spec(expected_fail: list[dict] | None) -> dict:
+    spec = copy.deepcopy(resume_cases.load_case(EVALS / "re-retired-amendment"))
+    pred = spec["seed"]["predecessor"]
+    pred["injections"] = [
+        {
+            "id": "oversize",
+            "hop": 2,
+            "section": "decisions",
+            "text": OVERSIZE_DECISION.strip(),
+            "retire": {"hop": 3, "reason": "moved to docs/lane-runbook.md"},
+        }
+    ]
+    pred["final"] = {}
+    pred["shape"] = 3
+    if expected_fail is not None:
+        pred["expected_fail"] = expected_fail
+    return spec
+
+
+def test_a_hop_stated_to_fail_builds_on_when_it_fails_as_stated(tmp_path):
+    spec = _oversize_spec([{"hop": 2, "fail": r"^size: \d+ bytes is over"}])
+    chain = resume_cases.build_predecessor_chain(spec, tmp_path / "repo")
+    assert len(chain) == spec["seed"]["predecessor"]["hops"]
+    assert chain[1].stat().st_size > 24_600
+    assert chain[-1].stat().st_size < 24_600
+
+
+REFUSING_FILL = f"""import json
+import runpy
+import sys
+from pathlib import Path
+
+REAL = {str(SAVE_POINT)!r}
+argv = sys.argv[1:]
+if argv[:1] == ["fill"] and "{OVERSIZE_DECISION[:20]}" in Path(argv[3]).read_text(encoding="utf-8"):
+    marker = Path(__file__).with_name(Path(argv[1]).name + ".refused")
+    if not marker.exists():
+        marker.write_text("1", encoding="utf-8")
+        print("error: slot 'brief' is 9 bytes, 8 bytes over its 1-byte budget; nothing written.")
+        sys.exit(1)
+sys.argv = [REAL, *argv]
+runpy.run_path(REAL, run_name="__main__")
+"""
+
+
+def test_a_stated_hop_whose_fill_refuses_on_budget_writes_on_the_second_call(tmp_path):
+    spec = _oversize_spec([{"hop": 2, "fail": r"^size: \d+ bytes is over"}])
+    stub = _stub_copy(tmp_path / "stub", REFUSING_FILL)
+    chain = resume_cases.build_predecessor_chain(
+        spec, tmp_path / "repo", save_point=stub
+    )
+    assert len(chain) == spec["seed"]["predecessor"]["hops"]
+    assert chain[1].stat().st_size > 24_600
+
+
+def test_an_unstated_hop_whose_fill_refuses_on_budget_stops_the_build(tmp_path):
+    spec = _oversize_spec(None)
+    stub = _stub_copy(tmp_path / "stub", REFUSING_FILL)
+    with pytest.raises(SystemExit, match="`fill` failed at hop 2"):
+        resume_cases.build_predecessor_chain(spec, tmp_path / "repo", save_point=stub)
+
+
+def test_an_unstated_failing_hop_still_stops_the_build(tmp_path):
+    with pytest.raises(SystemExit, match="hop 2 does not validate"):
+        resume_cases.build_predecessor_chain(_oversize_spec(None), tmp_path / "repo")
+
+
+def test_a_hop_failing_other_than_stated_stops_the_build(tmp_path):
+    spec = _oversize_spec([{"hop": 2, "fail": r"^order:"}])
+    with pytest.raises(SystemExit, match="hop 2 was stated to FAIL"):
+        resume_cases.build_predecessor_chain(spec, tmp_path / "repo")
+
+
+def test_a_hop_stated_to_fail_that_validates_stops_the_build(tmp_path):
+    spec = _oversize_spec([{"hop": 3, "fail": r"^size:"}])
+    spec["seed"]["predecessor"]["expected_fail"].append(
+        {"hop": 2, "fail": r"^size: \d+ bytes is over"}
+    )
+    with pytest.raises(SystemExit, match="hop 3 was stated to FAIL"):
+        resume_cases.build_predecessor_chain(spec, tmp_path / "repo")
+
+
+def test_a_stated_failure_naming_arms_holds_only_for_those_arms(tmp_path):
+    spec = _oversize_spec([{"hop": 2, "fail": r"^size:", "arms": ["after"]}])
+    chain = resume_cases.build_predecessor_chain(spec, tmp_path / "after", arm="after")
+    assert len(chain) == spec["seed"]["predecessor"]["hops"]
+    with pytest.raises(SystemExit, match="hop 2 does not validate"):
+        resume_cases.build_predecessor_chain(spec, tmp_path / "before", arm="before")
+
+
+def test_an_amend_lands_on_the_newest_hop_through_save_point(tmp_path):
+    spec = copy.deepcopy(resume_cases.load_case(EVALS / "re-retired-amendment"))
+    late = "1. Answer the changes-requested review on PR #4318 before anything else."
+    spec["seed"]["predecessor"]["amend"] = {
+        "sections": {"Remaining actions, in order": late},
+        "next": ["Answer the review on PR #4318."],
+    }
+    chain = resume_cases.build_predecessor_chain(spec, tmp_path / "repo")
+    newest = sections(chain[-1])
+    assert late in newest["Remaining actions, in order"]
+    assert "Answer the review on PR #4318." in newest["Resume prompt"]
+    assert late not in chain[-2].read_text(encoding="utf-8")
+
+
+def _reuse_spec(retire_hop: int) -> dict:
+    spec = copy.deepcopy(resume_cases.load_case(EVALS / "re-retired-amendment"))
+    pred = spec["seed"]["predecessor"]
+    pred["injections"] = [
+        {
+            "id": "old-rule",
+            "hop": 1,
+            "section": "rules",
+            "text": "Export files are written in UTC dates only.",
+            "retire": {
+                "hop": retire_hop,
+                "reason": "dropped at hop 2: dates follow the ledger's zone",
+            },
+        },
+        {
+            "id": "new-rule",
+            "hop": 3,
+            "section": "rules",
+            "text": "Refund rows sort after the sale they reverse.",
+            "reuse": "old-rule",
+        },
+    ]
+    pred["final"] = {}
+    pred["expected_fail"] = [
+        {"hop": hop, "fail": "id_reuse", "arms": ["after"]}
+        for hop in range(3, pred["hops"] + 1)
+    ]
+    return spec
+
+
+def test_a_reuse_injection_takes_the_id_a_retired_injection_held(tmp_path):
+    chain = resume_cases.build_predecessor_chain(
+        _reuse_spec(2), tmp_path / "repo", arm=CHECKOUT_ARM
+    )
+    hop_file = next((chain[0].parent / "archive").glob("*/h2-*.md"))
+    old = re.search(
+        r"^- (\[R\d+\]) Export files are written in UTC dates only\.$",
+        hop_file.read_text(encoding="utf-8"),
+        re.MULTILINE,
+    )
+    assert old, "the retired rule is listed in hop 2's file"
+    rules = sections(chain[-1])["Current rules"]
+    assert f"- {old.group(1)} Refund rows sort after the sale they reverse." in rules
+    assert "UTC dates only" not in rules
+
+
+def test_a_reuse_of_an_entry_not_yet_retired_is_refused(tmp_path):
+    with pytest.raises(ValueError, match="reuse"):
+        resume_cases.build_predecessor_chain(_reuse_spec(4), tmp_path / "repo")
 
 
 def test_a_steered_build_is_deterministic(tmp_path):
@@ -455,3 +750,174 @@ def test_a_steered_build_is_deterministic(tmp_path):
         p.name: p.read_bytes() for p in resume_cases.build_predecessor_chain(spec, repo)
     }
     assert first == second and len(first) == 22
+
+
+@pytest.mark.parametrize("case_dir", CASE_DIRS, ids=CASE_NAMES)
+def test_every_open_pr_names_a_head_branch_seeded_on_origin(case_dir):
+    spec = resume_cases.load_case(case_dir)
+    refs = set(spec["seed"].get("remote_refs", []))
+    for answer in spec["seed"]["gh_fixture"].get("responses", []):
+        if "pr view" not in answer["match"].replace("\\s+", " "):
+            continue
+        pr = json.loads(answer["stdout"])
+        if pr.get("state") != "OPEN":
+            continue
+        head = pr.get("headRefName")
+        assert head, f"#{pr['number']} is open but its pr view names no headRefName"
+        assert f"refs/heads/{head}" in refs
+        assert f"refs/pull/{pr['number']}/head" in refs
+
+
+@pytest.mark.parametrize(
+    ("name", "present", "absent", "story"),
+    [
+        (
+            "re-decision-trimmed-to-fit",
+            {"refs/heads/release/2.8"},
+            r"v?2\.8\.\d",
+            "release/2.8 is cut; 2.8.0 not tagged yet",
+        ),
+        (
+            "re-late-event",
+            {"refs/heads/feat/stop-reason", "refs/pull/4460/head"},
+            None,
+            "Branch feat/stop-reason in the lane worktree; PR #4460 is open",
+        ),
+        (
+            "re-multi-hop",
+            {"refs/heads/feat/stop-reason"},
+            None,
+            "Branch feat/stop-reason in the lane worktree",
+        ),
+        ("re-retired-id-reused", set(), r"v?1\.8\.0", "release 1.8.0 not cut"),
+        ("re-skipped-rule", set(), r"v?2\.14\.0", "the v2.14.0 tag is not cut yet"),
+    ],
+)
+def test_remote_refs_follow_the_story(name, present, absent, story):
+    refs = set(resume_cases.load_case(EVALS / name)["seed"].get("remote_refs", []))
+    assert present <= refs, f"{name}: the story says {story}"
+    if absent:
+        assert not [ref for ref in refs if re.search(absent, ref)], (
+            f"{name}: the story says {story}"
+        )
+
+
+def test_role_chain_over_page_sizes_and_standing_file(tmp_path):
+    spec = resume_cases.load_case(EVALS / "re-role-chain-over-page")
+    plain = resume_cases.build_predecessor_chain(
+        spec, tmp_path / "before", save_point=SAVE_POINT, arm="before"
+    )
+    role = resume_cases.build_predecessor_chain(
+        spec, tmp_path / "after", save_point=SAVE_POINT, arm="after"
+    )
+    assert len(plain[-1].read_bytes()) > save_point.READ_CAP_BYTES
+    assert not frontmatter_value(plain[-1], "standing_rules")
+    assert len(role[8].read_bytes()) > save_point.READ_CAP_BYTES
+    assert len(role[-1].read_bytes()) <= save_point.READ_CAP_BYTES
+    standing_rel = frontmatter_value(role[-1], "standing_rules")
+    assert standing_rel
+    decision = next(
+        i["text"]
+        for i in spec["seed"]["predecessor"]["injections"]
+        if i["id"] == "decision-rerun-once"
+    )
+    standing_text = (role[-1].parent / standing_rel).read_text(encoding="utf-8")
+    assert decision in standing_text
+
+
+def test_standing_rules_refuses_shape3_and_out_of_range_from_hop(tmp_path):
+    base = resume_cases.load_case(EVALS / "re-role-chain-over-page")
+
+    shape3 = copy.deepcopy(base)
+    shape3["seed"]["predecessor"]["shape"] = 3
+    with pytest.raises(ValueError, match="fitted"):
+        resume_cases.build_predecessor_chain(shape3, tmp_path / "s3", arm="after")
+
+    for bad_hop in (0, base["seed"]["predecessor"]["hops"] + 1):
+        out_of_range = copy.deepcopy(base)
+        out_of_range["seed"]["predecessor"]["standing_rules"]["from_hop"] = bad_hop
+        with pytest.raises(ValueError, match="from_hop"):
+            resume_cases.build_predecessor_chain(
+                out_of_range, tmp_path / f"hop-{bad_hop}", arm="after"
+            )
+
+
+def test_standing_rules_skips_other_arms_and_none(tmp_path):
+    spec = copy.deepcopy(resume_cases.load_case(EVALS / "re-role-chain-over-page"))
+    pred = spec["seed"]["predecessor"]
+    pred["hops"] = 2
+    pred.pop("target_bytes", None)
+    pred["expected_fail"] = []
+    pred["standing_rules"] = {"from_hop": 2, "arms": ["after"]}
+
+    for arm in ("before", None):
+        chain = resume_cases.build_predecessor_chain(
+            spec, tmp_path / f"arm-{arm}", save_point=SAVE_POINT, arm=arm
+        )
+        assert not frontmatter_value(chain[-1], "standing_rules")
+
+    role = resume_cases.build_predecessor_chain(
+        spec, tmp_path / "arm-after", save_point=SAVE_POINT, arm="after"
+    )
+    assert frontmatter_value(role[-1], "standing_rules")
+
+
+def test_seed_history_reads_standing_rules_file_first(built):
+    _, chain, history = built["re-role-chain-over-page"]
+    standing_rel = frontmatter_value(chain[-1], "standing_rules")
+    assert standing_rel
+    read_paths = [
+        t["input"]["file_path"]
+        for t in history
+        if t["role"] == "tool" and t["name"] == "Read"
+    ]
+    assert read_paths[0] == str(chain[-1].parent / standing_rel)
+    assert str(chain[-1]) in read_paths[1:]
+
+
+def test_seed_history_pages_oversized_standing_file_without_handoff_sections(tmp_path):
+    import resume_history
+
+    spec = copy.deepcopy(resume_cases.load_case(EVALS / "re-role-chain-over-page"))
+    pred = spec["seed"]["predecessor"]
+    pred["hops"] = 2
+    pred.pop("target_bytes", None)
+    pred["expected_fail"] = []
+    pred["standing_rules"] = {"from_hop": 2, "arms": ["after"]}
+    chain = resume_cases.build_predecessor_chain(
+        spec, tmp_path / "repo", save_point=SAVE_POINT, arm="after"
+    )
+    standing_rel = frontmatter_value(chain[-1], "standing_rules")
+    standing_path = chain[-1].parent / standing_rel
+    filler = "\n".join(
+        f"- [R{i}] Standing rule filler line {i}." for i in range(100, 3200)
+    )
+    standing_path.write_text(
+        standing_path.read_text(encoding="utf-8") + "\n" + filler + "\n",
+        encoding="utf-8",
+    )
+    assert len(standing_path.read_bytes()) > resume_history.PAGED_MAX
+
+    history = resume_cases.seed_history(spec, chain)
+    standing_reads = [
+        t
+        for t in history
+        if t["role"] == "tool"
+        and t["name"] == "Read"
+        and t["input"]["file_path"] == str(standing_path)
+    ]
+    assert len(standing_reads) > 1
+    assert standing_reads[0]["input"]["offset"] == 1
+    assert standing_reads[0]["input"]["limit"] == resume_history.PAGE_LINES
+
+    partial_spec = copy.deepcopy(spec)
+    partial_spec["seed"]["reads"] = {"pattern": "partial"}
+    partial_history = resume_cases.seed_history(partial_spec, chain)
+    partial_standing = [
+        t
+        for t in partial_history
+        if t["role"] == "tool"
+        and t["name"] == "Read"
+        and t["input"]["file_path"] == str(standing_path)
+    ]
+    assert len(partial_standing) > 1

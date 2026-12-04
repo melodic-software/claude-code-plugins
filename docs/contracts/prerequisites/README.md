@@ -14,7 +14,7 @@ Declare a tool, runtime, system library, package, environment variable or foreig
 that the plugin's files run or read. A plugin with no such dependency ships no file. git, bash,
 sh and the POSIX utilities are assumed and never declared.
 
-Three needs use a native surface instead, so the file never declares them:
+Three needs have a native mechanism instead, so the file never declares them:
 
 | Need | Declare it in | Rule |
 | --- | --- | --- |
@@ -27,9 +27,6 @@ Three needs use a native surface instead, so the file never declares them:
   [plugins manifest reference § dependencies](https://code.claude.com/docs/en/plugins/manifest-reference#dependencies)
   and [§ User configuration](https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration)
   live.
-- **As of**: 2026-11-03
-- **Recheck trigger**: either section changes how a declared dependency or a sensitive option is
-  handled.
 
 The `env` kind is for a variable a command run through the Bash tool reads, such as a CLI's API
 key. `userConfig` values do not reach that environment.
@@ -66,18 +63,19 @@ file and every reader in the same change, and this document changes with it.
 }
 ```
 
-Every entry carries the first seven fields; `check` is optional:
+Every entry carries the first seven fields; `check` and `when` are optional:
 
 | Field | Meaning |
 | --- | --- |
 | `id` | Unique in the file, lowercase. The row key in every report and the name the gate matches. |
 | `kind` | `cli`, `runtime`, `system-lib`, `python-pkg`, `node-pkg`, `env` or `mcp`. It sets the shape of `detect`. |
 | `need` | `required` or `optional`, relative to the scopes in `for`. |
-| `for` | Who needs it: `plugin`, `skill:<name>`, `hook:<script>` or `mcp:<server>`. |
+| `for` | Who needs it: `plugin`, `skill:<name>`, `hook:<script>` or `mcp:<server>`. A `hook:` script is a Claude Code hook script or a git-hook entry script (`hook:lint.sh`); the session-start probe reports a missing entry for either. |
 | `detect` | How the checker finds it. The shape depends on `kind` (next table). |
 | `degrade` | What stops working without it, and what still works. The checker prints it. |
 | `install` | Hints keyed by package manager or `docs`. The checker prints them and never runs them. Key order is not a preference. |
 | `check` | Optional. A skill a person runs to re-check, such as `/harness-ops:prerequisites`. `check` mode and `report` print it; hook notices never do ([Hook notices](#hook-notices)). |
+| `when` | Optional. `{ "config_any": [...] }`: the entry is needed only where one of these configs is found. An item is a config, or `{ "file": <config>, "pattern" }` where the file's text must also match the regular expression. A config is either a file name, found in the project directory (`CLAUDE_PROJECT_DIR`, else the working directory), a directory above it, or anywhere git tracks it in that directory's repository; or a path from the repository root, matched against tracked files, where `*` and `?` match within a segment and a whole `**` segment matches any depth, the root included (`**/.github/workflows/*.yml`). No segment is `.` or `..`, a path never starts with `/`, and a bare name has no wildcard. Where none is found, `probe` stays silent about the entry and `check` reports it `INFO`. Tracked files come from one `git ls-files` per run, only when no name is found by the upward walk and the project directory is inside a repository; when git is missing, fails or runs past two seconds, the entry counts as needed. Untracked files below the project directory do not count. A hook plugin sets `when` on a tool only one of its adapters runs, so a repository that never adopted that tool hears nothing about it. |
 
 `need` and `for` together give the absence class. `required` for `plugin` means the plugin cannot
 work without it; hook plugins use that for `node`. `required` for `skill:x` means skill `x` stops
@@ -85,7 +83,7 @@ at its entry point. `optional` means the scope continues with a reduced result a
 
 | `kind` | `detect` | Resolves when |
 | --- | --- | --- |
-| `cli`, `runtime` | `any` (names, first match wins), optional `local_bin` (paths tried upward from the working directory, up to eight levels), optional `version` (`args`, a `pattern` whose first group is the version, `min`, optional exclusive ceiling `below`), optional `reject_store_alias` (`true` skips Windows `WindowsApps` directories, so a Microsoft Store App Execution Alias never counts) | A name is on `PATH` or a `local_bin` path is executable, and the version is at least `min` and, when `below` is set, under it. A runtime lists its ladder in `any`, such as `["python3", "python", "py"]`. On Windows a Store App Execution Alias counts as found, except the Python install stub, unless the entry sets `reject_store_alias`. |
+| `cli`, `runtime` | `any` (names, first match wins), optional `local_bin` (paths tried upward from the working directory, up to eight levels), optional `version` (`args`, a `pattern` whose first group is the version, `min`, optional exclusive ceiling `below`, optional `latest` release source), optional `reject_store_alias` (`true` skips Windows `WindowsApps` directories, so a Microsoft Store App Execution Alias never counts) | A name is on `PATH` or a `local_bin` path is executable, and the version is at least `min` and, when `below` is set, under it. A runtime lists its ladder in `any`, such as `["python3", "python", "py"]`. On Windows a Store App Execution Alias counts as found, except the Python install stub, unless the entry sets `reject_store_alias`. |
 | `system-lib` | `probe`: `args` (the first item is the binary) and `pattern` | The probe output matches the pattern, for example `ffmpeg -encoders` listing `libx264`. |
 | `python-pkg` | `any` (interpreters) and `import` (a module name) | The first interpreter found imports the module on its own, or, when the plugin commits `requirements.txt`, any listed interpreter on PATH imports it from the set its install hook put in the plugin data directory for that interpreter ([on-demand dependencies, Rule P3](../on-demand-dependencies/README.md#rule-p3-install-into-the-plugin-data-directory-keyed-by-lock-and-interpreter-spec)), imported the way the plugin's launcher runs it. When only that set could hold the module and the data directory is unknown (no `--data-dir`, no `CLAUDE_PLUGIN_DATA`), the entry reports `unverified`. |
 | `node-pkg` | `module` and `paths` (relative to the plugin root, or starting with `${CLAUDE_PLUGIN_ROOT}` or `${CLAUDE_PLUGIN_DATA}`) | `<path>/<module>/package.json` exists under one of the paths. |
@@ -100,19 +98,26 @@ detected version at or above `below` reports `outdated`, with a detail naming th
 (`>= <min>, < <below>`). `below` must be greater than `min`; a manifest that sets it at or under
 `min` fails the schema. An entry without `below` has no ceiling.
 
+A `version` may also carry `latest`, where the CLI's newest release is read: `npm:<package>` or
+`github:<owner>/<repo>`. Only the `latest` mode reads it, through the shared once-a-day version check
+(`lib/cli-version-check.mjs`, a generated copy beside the checker in each plugin that sets it). That
+mode reports only, at most once a day per machine per entry, and never installs. `check` and `report`
+ignore it.
+
 ## The checker
 
 `lib/prerequisites.mjs` is the one reader. It uses the Node standard library only, never installs
 anything, and never prints an environment value. Each plugin with a valid file carries a generated
 copy in its own `lib/`, because an installed plugin cannot see the repository root. The copies are
 listed in `scripts/shared-copies.txt` and regenerated by `scripts/sync-shared-copies.sh`
-([ADR 0019](../../adr/0019-share-code-across-plugins-by-vendoring-with-a-sync-gate.md)).
+([ADR 0148](../../adr/0148-adopt-composable-ci-workflows-factory-architecture.md) Decision 6, formerly ADR 0019).
 
 | Mode | Use | Output |
 | --- | --- | --- |
 | `check <plugin-root> [--for <scope>] [--data-dir <dir>]` | Setup and check skills, and a skill's own entry point | One `PASS`, `FAIL`, `WARN` or `INFO` line per entry, with the `degrade`, `install` and `check` text on a failure, then a summary line. `--for` keeps that scope's entries plus the `plugin` ones. |
+| `latest <plugin-root> [--for <scope>] [--data-dir <dir>]` | A skill's load-time line, for entries whose `version` sets `latest` | One line per in-scope entry that is behind its latest release, missing, or could not be compared, at most once a day per machine; nothing otherwise. Always exits 0 except on a usage error, a file that fails the schema, or an unknown data directory (2). A skill shows its consumer's update hint beside the line from its own configuration; the line carries none. |
 | `report --plugin-root <dir>...` | The fleet table | A TSV table (`plugin id kind need status check install`) and `missing=N present=M`. |
-| `probe <plugin-root> [--run-if-unset-or-true <OPTION>]` | The harness-ops SessionStart runner, for each plugin that declares `session_probe` | A notice on both hook channels for each missing entry a `hook:` scope needs, once per session. `--run-if-unset-or-true` closes the probe when `CLAUDE_PLUGIN_OPTION_<OPTION>` is set to anything but `true`. |
+| `probe <plugin-root> [--run-if-unset-or-true <OPTION>]` | The plugin-diagnostics SessionStart runner, for each plugin that declares `session_probe` | A notice on both hook channels for each missing entry a `hook:` scope needs, once per session. `--run-if-unset-or-true` closes the probe when `CLAUDE_PLUGIN_OPTION_<OPTION>` is set to anything but `true`. |
 
 Exit codes: 0 when every required entry resolves, 1 when a required entry is missing or below its
 floor, 2 on a usage error or a file that fails the schema. `probe` exits 0 after a notice, the
@@ -125,13 +130,13 @@ A hook plugin registers no SessionStart row for its prerequisites. It declares `
 the top of its `prerequisites.json`, naming its kill-switch option, if it has one:
 
 ```json
-"session_probe": { "run_if_unset_or_true": "BIOME_FORMAT_ENABLED" },
+"session_probe": { "run_if_unset_or_true": "EXAMPLE_ENABLED" },
 ```
 
-harness-ops' one SessionStart row, `hooks/prerequisites-fleet.mjs`, runs the `probe` of each enabled
+plugin-diagnostics' one SessionStart row, `hooks/prerequisites-fleet.mjs`, runs the `probe` of each enabled
 plugin that declares it, as a child with that plugin's `CLAUDE_PLUGIN_ROOT` and
 `CLAUDE_PLUGIN_DATA`, and prints their notices as one message. It skips a plugin whose
-`run_if_unset_or_true` option (`BIOME_FORMAT_ENABLED` reads `biome_format_enabled`) is set to
+`run_if_unset_or_true` option (`EXAMPLE_ENABLED` reads `example_enabled`) is set to
 anything but `true` in the operator's settings, else in the option's declared default. A plugin
 that does not declare `session_probe` is never probed at session start.
 
@@ -167,7 +172,9 @@ check "<root>"`, where `<root>` is the absolute plugin root. `check` mode is the
 `report` prints the fleet table. The command passes no `--data-dir`, so a hook's `python-pkg` or
 `node-pkg` entry that only the plugin data directory holds reports `unverified` there.
 
-The node notice names `/harness-ops:prerequisites`, passed by harness-ops' row, because the notice
+The node notice names the plugin that printed it, plugin-diagnostics (the `name` in the
+`.claude-plugin/plugin.json` beside the stub's `lib/`), and `/harness-ops:prerequisites`, passed by its
+row and gated on harness-ops being enabled, because the notice
 speaks for the whole fleet. A plugin has no separate prerequisites skill: its bundled checker is the
 read-only entry point the model runs. A probe the checker
 cannot express stays a script in that plugin's `scripts/`: `check-hook-registration.sh` for hook
@@ -180,19 +187,16 @@ because `setup` is manual-only (the
 
 | Notice | Fires | How |
 | --- | --- | --- |
-| `node` is missing | `SessionStart` except on compaction, once per session | harness-ops carries the fleet's one shell-form `SessionStart` row that runs `lib/prerequisites.sh node-notice`, then `lib/prerequisites.ps1 node-notice`. Under a POSIX shell the first command runs and `${PPID:+exit}` ends the row; under PowerShell the second command runs. Both stubs share a latch keyed by session id in the temp directory, so a session sees one notice. The stubs still take a kill-switch option as the last argument; harness-ops' row passes none. |
-| Another hook dependency is missing | `SessionStart` except on compaction, for an entry whose `for` names a hook, via harness-ops' runner of each `session_probe` plugin's `probe`; and at the point of use | `hook::require <id>` in `lib/hook-utils.sh`. It fails open: when `<id>` is not on `PATH` it prints one skip notice per session and agent and exits 0. The text comes from the plugin's declared entry, `degrade` and the install map, and ends with the checker command. An entry that names only a skill never notifies at session start. |
+| `node` is missing | `SessionStart` except on compaction, once per session | plugin-diagnostics carries the fleet's one shell-form `SessionStart` row that runs `lib/prerequisites.sh node-notice`, then `lib/prerequisites.ps1 node-notice`. Under a POSIX shell the first command runs and `${PPID:+exit}` ends the row; under PowerShell the second command runs. Both stubs share a latch keyed by session id in the temp directory, so a session sees one notice. The stubs still take a kill-switch option as the last argument; plugin-diagnostics' row passes none. |
+| Another hook dependency is missing | `SessionStart` except on compaction, for an entry whose `for` names a hook, via plugin-diagnostics' runner of each `session_probe` plugin's `probe`; and at the point of use | `hook::require <id>` in `lib/hook-utils.sh`. It fails open: when `<id>` is not on `PATH` it prints one skip notice per session and agent and exits 0. The text comes from the plugin's declared entry, `degrade` and the install map, and ends with the checker command. An entry that names only a skill never notifies at session start. |
 
 - **Pointer**: when checking which shell runs the node-notice row on each platform, fetch the
   `shell` field in [hooks § Command hook fields](https://code.claude.com/docs/en/hooks#command-hook-fields)
   live; when checking which shells set `PPID`, fetch
   [POSIX Shell Command Language § 2.5.3 Shell Variables](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html#tag_19_05_03)
   live.
-- **As of**: 2026-11-03
-- **Recheck trigger**: the hooks section changes the default shell on Windows, or a POSIX revision
-  changes what it says about `PPID`.
 
-Both session-start notices need harness-ops enabled. Without it, no notice says `node` is missing,
+Both session-start notices need plugin-diagnostics enabled (it is on by default). Without it, no notice says `node` is missing,
 and a missing hook dependency is reported only at the point of use, by `hook::require`. The
 runner finds enabled plugins from `enabledPlugins` in the user, project and managed settings
 files (a managed value wins, and a managed file it cannot parse makes it probe nothing) plus
@@ -226,14 +230,36 @@ dash and PowerShell.
 
 - **Pointer**: when checking the SessionStart sources, or what a compaction does to the session
   id, fetch [hooks § SessionStart](https://code.claude.com/docs/en/hooks#sessionstart) live.
-- **As of**: 2026-11-03
-- **Recheck trigger**: the matcher table gains or drops a source, or the hooks page states whether
-  a compaction keeps the session id.
 
 `hook::require` reads an entry with bash alone, from its `id` to the next one, so write `id` first in every entry.
 
 `hook::require_jq_blocking` stays separate. It denies the call, so it prints its reason every time
 and does not latch.
+
+### The jq gate: two postures
+
+A hook that cannot parse its payload either lets the call through (fail open) or denies it (fail
+closed), and the calling hook chooses by which function it calls
+([#2146](https://github.com/melodic-software/claude-code-plugins/issues/2146)):
+
+- `hook::require jq` fails open, after the notice. It is the default, for advisory and cosmetic
+  hooks, whose finding is a prompt and is worth less than the call it would stop.
+- `hook::require_jq_blocking` fails closed, for a guard that blocks an irreversible operation. A
+  guard a missing dependency switches off guards only the machines configured for it.
+
+The fail-closed class is the guards that already fail closed on another unparsable input: each
+carries a `MAX_COMMAND_LEN` ceiling above which a command is denied unread.
+`plugins/guardrails/hooks/require-jq-posture.test.sh` derives the class from that ceiling, so a
+guard joins it by adding the ceiling, never by a list. `block-noncanonical-commit` also exits 2 but
+stays fail-open: it guards a reversible message shape and has no ceiling.
+
+The postures are two functions, not one with a flag, because an omitted flag would default to fail
+open and silently reintroduce the defect #2146 reports. Two names make the posture greppable and
+the fail-closed path impossible to reach by accident.
+
+Without jq, a fail-closed guard cannot read any command, so it denies every Bash and PowerShell
+call until jq is installed or the guard's own `*_enabled` option is set to false;
+`hook::check_enabled` honors that switch before the gate runs.
 
 ## When a check fails: offer the fix, run it on a yes
 
@@ -268,10 +294,6 @@ The fix is the declared one: the `install` hints, the repair line, or a `setup` 
 `apply install-*` subaction. This rule adds no `apply` verb and no subaction
 ([install subactions](../../plugin-philosophy.md#install-subactions-and-refusal)), and it never runs
 an undeclared tool.
-
-Observed 2026-10-04: the speech plugin was enabled mid-session, so its install hook never
-ran; the speech check printed commands only, and `espeak-ng` (sudo) and the Kokoro model download
-were left for the user to run by hand.
 
 ## The CI gate
 

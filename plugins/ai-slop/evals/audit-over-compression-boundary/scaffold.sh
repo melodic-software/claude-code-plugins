@@ -3,7 +3,7 @@
 set -euo pipefail
 
 mkdir -p docs
-cat > docs/exporter.md <<'MD'
+cat >docs/exporter.md <<'MD'
 # Report exporter
 
 ## Options

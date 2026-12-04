@@ -79,14 +79,11 @@ absence claim is not carried forward.
 
 ### What this settles in the plugin
 
-- `hooks/worktree-create-gate.sh`'s disabled path exits **non-zero**. The exit-0 shape it used to
-  take produced the identical outcome (creation fails) while suppressing every explanation.
-- `worktree_create_gate_enabled=false` cannot hand placement back to Claude Code. The harness-side
-  stand-down covering every path is disabling the plugin. `worktree.bgIsolation: "none"` is
-  narrower: it stops background sessions isolating at all, and leaves `--worktree` and subagent
-  worktrees on the hook
-  ([settings reference](https://code.claude.com/docs/en/settings-reference#worktree-bgisolation),
-  checked 2026-10-11; recheck when that section stops scoping the key to background sessions).
+- Every refusal in `hooks/worktree-create-gate.sh` exits **non-zero**. An exit-0 refusal would
+  produce the identical outcome (creation fails) while suppressing every explanation.
+- The gate has no off switch: no hook output hands placement back to Claude Code, so an off
+  position could only fail every harness-driven creation. The stand-down covering every path is
+  disabling the plugin.
 - Every refusal message leads with a remedy, because a failing hook's stderr is what the user reads.
 
 ## `nesting-invariant-probe.sh`: the nesting invariant's disputed arm
@@ -168,8 +165,7 @@ hook references a path placeholder, since each element is passed as one argument
 Delivered with `claude -p --settings <file>`. Our reading today, not the run's record: the flag
 keeps the trace hook in the probe's own file rather than in anything the fixture commits, and
 [Workspace trust](https://code.claude.com/docs/en/hooks#workspace-trust) says which settings-file
-hooks a `-p` session runs (as of 2026-11-04; recheck when that section changes what a `-p` session
-runs).
+hooks a `-p` session runs.
 
 **A trap the script guards.** Zero trace events means *the hook did not fire*, a fixture failure,
 not evidence of absence. The script says so rather than printing a null. Mistaking one for the other
@@ -255,8 +251,7 @@ Bash yields the native long form), unify separators, and fold case on Windows. N
 endings and escaping of what `jq` prints before matching it too. For how jq ends lines and escapes a
 `@tsv` field, see jq's
 [Format strings and escaping](https://jqlang.org/manual/#format-strings-and-escaping) and the
-`--binary` option under [Invoking jq](https://jqlang.org/manual/#invoking-jq) (as of 2026-11-03;
-recheck when either changes how `@tsv` escapes or how jq ends lines on Windows).
+`--binary` option under [Invoking jq](https://jqlang.org/manual/#invoking-jq).
 
 ### What this settles in the plugin
 

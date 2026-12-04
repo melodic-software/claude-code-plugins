@@ -55,7 +55,7 @@ The common case: content keyed to a file kind moves to `.claude/rules/<topic>.md
 
    - **Pointer**: when deciding which rule frontmatter fields Claude Code reads, fetch
      [memory § Rules frontmatter reference](https://code.claude.com/docs/en/memory#rules-frontmatter-reference)
-     live. **As of**: 2026-10-11. **Recheck trigger**: that section starts listing `description`.
+     live.
 
 3. **Adjust heading levels only.** If the content was `## X` inside a larger file it becomes `# X`
    here. Relative links must be rewritten to resolve from `.claude/rules/`. Nothing else changes.
@@ -69,13 +69,15 @@ The common case: content keyed to a file kind moves to `.claude/rules/<topic>.md
    "<plugin-root>/scripts/render-index.sh" write --file <index-file>
    ```
 
+   `<index-file>` is the file `/instruction-placement:check` resolves (its precedence table), so
+   the write updates the existing block instead of adding a second one.
+
 6. **Verify.** The glob still resolves, the index reports `IN-SYNC`, and the source no longer
    contains the moved text.
 
 **Cite** the shared file from a path-scoped rule by path, never with an `@import`, so the move saves
 what it appears to save. Pointer: for when an imported file loads,
 [Import additional files](https://code.claude.com/docs/en/memory#import-additional-files).
-As of: 2026-11-03. Recheck trigger: that section changes when an imported file loads.
 
 ## Recipe B: nested AGENTS.md plus shim
 
@@ -123,11 +125,8 @@ belong in this destination. Mark the finding `blocked` and say why.
   fetch [memory § When Claude Code reads AGENTS.md](https://code.claude.com/docs/en/memory#when-claude-code-reads-agents-md)
   and [§ When AGENTS.md support is unavailable](https://code.claude.com/docs/en/memory#when-agents-md-support-is-unavailable)
   live.
-- **As of**: 2026-10-11
-- **Recheck trigger**: either source stops carrying its section, the memory page changes which
-  file names count for the check or **which sessions lack `AGENTS.md` support** (step 2 relies on
-  that list), a release note names `CLAUDE.md` load order or `AGENTS.md`, or
-  `/instruction-placement:migrate cutover-check` ships (#4281) and reports every condition met.
+- **Recheck trigger**: `/instruction-placement:migrate cutover-check` reports every graded condition
+  met.
 
 ## Recipe C: promote from ordinary documentation
 
@@ -144,7 +143,7 @@ is a short scoped pointer rather than a copy:
 ---
 description: "Where the API conventions live"
 paths:
-  - "src/api/**/*.ts"
+  - "src/api/**"
 ---
 
 # API conventions
@@ -186,9 +185,11 @@ in a quieter place.
 Two ladder rungs produce findings this skill deliberately cannot execute, because the destination is
 not this plugin's to build:
 
-- **Rung 2, mechanical enforcement.** The remedy is a linter, formatter, analyzer, or hook. Report
-  the routing and leave the prose in place. Deleting an instruction before its replacement mechanism
-  exists removes the only thing enforcing it.
+- **Rung 2, mechanical enforcement.** The remedy is a mechanism this skill does not choose. Report
+  the route rung 2 of the [routing rubric](../../../context/routing-rubric.md#the-decision-ladder)
+  names: the `/corrections:codify` call when that skill is available, else the rubric's
+  strongest-first proposal marked unproven. Leave the prose in place. Deleting an instruction before
+  its replacement mechanism exists removes the only thing enforcing it.
 - **Rung 3, a skill.** Authoring a skill is separate work with its own quality bar. Report the
   routing; do not scaffold one mid-migration.
 

@@ -69,7 +69,7 @@ name is not a way past it either: the gate does not look at the proxy.
 | Source | What it says | What it cannot say |
 |---|---|---|
 | On-disk tokens (below) | A known anti-cheat file or folder sits in or near the game | Anything about server-side or launcher-delivered anti-cheat, which leave nothing to find |
-| Steam store page, `anticheat_section` | The publisher disclosed anti-cheat. The script reads the page with Steam's age-gate cookies and records the `anticheat_name` entries | Valve requires the field only for client-side kernel-mode anti-cheat; for anything else it is optional. A missing section means no kernel anti-cheat was disclosed. An age gate, a failed fetch, or a page without the app name is `unknown` |
+| Steam store page, `anticheat_section` | The publisher disclosed anti-cheat. The script reads the page with Steam's age-gate cookies and records the `anticheat_name` entries | Which anti-cheat a developer must disclose is Valve's rule ([Steamworks announcement](https://steamcommunity.com/groups/steamworks/announcements/detail/4547038620960934857)), so a missing section is read only as no kernel anti-cheat disclosed. An age gate, a failed fetch, or a page without the app name is `unknown` |
 | AreWeAntiCheatYet `games.json` | A community record (MIT, contributions need "a reputable source") lists the title's anti-cheat in `anticheats`. Fetched live at every `assess` and `apply`, pinned to the commit SHA it read, matched by Steam app id or by normalized name | No entry is not a clean result. A name match can raise a signal, but a Steam game counts as recorded only under its own app id. The `status` field describes Linux and Proton support, not whether a game has anti-cheat, so it is ignored. A fetch failure is `unknown`, never clean |
 | Battle.net launcher | Every Battle.net title is a signal, on the EULA text below | Nothing per title: the signal is the publisher's terms, not a detected anti-cheat |
 | Epic, EA app, Origin, GOG Galaxy, Ubisoft Connect, Xbox app | No first-party per-game anti-cheat disclosure exists, so these titles are at best `unknown` | |
@@ -83,7 +83,7 @@ name is not a way past it either: the gate does not look at the proxy.
 | Ubisoft Connect: no per-game anti-cheat field | The registry record carries `InstallDir` only (https://github.com/JosefNemec/PlayniteExtensions/blob/master/source/Libraries/UplayLibrary/UplayLibrary.cs); Ubisoft names anti-cheat per title in news posts, such as BattlEye for Rainbow Six Siege (https://www.ubisoft.com/en-us/game/rainbow-six/siege/news-updates/2EdHOzjBrQqQYDxalAitW8/rainbow-six-siege-understanding-anticheat), not in a field | 2026-09-23 | Ubisoft adds a per-game anti-cheat field |
 | Xbox app: no per-game anti-cheat field | The readable record is the package's `appxmanifest.xml` identity and display name (https://github.com/erri120/GameFinder/blob/master/src/GameFinder.StoreHandlers.Xbox/XboxHandler.cs, `ParseAppManifest`) | 2026-09-23 | Microsoft adds an anti-cheat disclosure to the Store or the Xbox app |
 
-Either row being wrong only makes the plugin stricter than it needs to be: a launcher with no source reads `unknown`, which asks for an acknowledgement.
+Any row being wrong only makes the plugin stricter than it needs to be: a launcher with no source reads `unknown`, which asks for an acknowledgement.
 
 EA's kernel-level EA Javelin Anticheat reaches the status through AreWeAntiCheatYet's `EA
 anticheat` entries. EA publishes a count of protected titles, not a list, so the plugin keeps no
@@ -126,14 +126,15 @@ in full when a Battle.net title is acknowledged; never quote 1.C.ii without its 
 
 | Token | What it is | Source |
 |---|---|---|
-| `EasyAntiCheat` | Easy Anti-Cheat (Epic), kernel mode; its folder sits beside the game root | Steam store page for Halloween: The Game (`store.steampowered.com/app/3219630/`), "Uses Kernel Level Anti-Cheat, Easy Anti-Cheat"; local install `EasyAntiCheat/EasyAntiCheat_EOS_Setup.exe`. Research: `.work/dlss5/research/multiplayer-anticheat/RESEARCH-verdicts.md` (Halloween section), `RESEARCH-anticheat-posture.md` (Easy Anti-Cheat section) |
+| `EasyAntiCheat` | Easy Anti-Cheat (Epic), kernel mode; its folder sits beside the game root | Steam store page for Halloween: The Game (`store.steampowered.com/app/3219630/`), "Uses Kernel Level Anti-Cheat, Easy Anti-Cheat"; local install `EasyAntiCheat/EasyAntiCheat_EOS_Setup.exe`. Research: `RESEARCH-verdicts.md` (Halloween section), `RESEARCH-anticheat-posture.md` (Easy Anti-Cheat section) |
 | `EasyAntiCheat_EOS` | The Epic Online Services variant of EAC; the Windows service and install folder name | Local `Win32_Service` `EasyAntiCheat_EOS` on a Halloween: The Game install. Research: `RESEARCH-anticheat-posture.md` (Easy Anti-Cheat section), `RESEARCH-verdicts.md` (Halloween section), `RESEARCH-evidence.md` evidence table |
 | `BattlEye` | BattlEye, kernel mode; its install folder | `battleye.com/support/faq/` items 5, 6 and 11; OptiScaler wiki, GTA V Enhanced: "requires disabling Battleye". Research: `RESEARCH-anticheat-posture.md` (BattlEye section), `RESEARCH-mod-mechanics.md` (compatibility list) |
 | `BEService` | BattlEye's service executable | Named as a probe target in the Ready or Not absence scan. Research: `RESEARCH-verdicts.md` (Ready or Not section), `RESEARCH-evidence.md` evidence table |
 | `ACE` | Anti-Cheat Expert (Tencent) | OptiScaler wiki, Infinity Nikki: signed builds only; OptiScaler issue #848: ACE's `ACE-Setup64.exe` and `ACE-Service64.exe` crashed when a `dxgi.dll` proxy hooked them. Research: `RESEARCH-mod-mechanics.md` (compatibility list and anti-cheat processes sections) |
 
-Research paths are relative to the repository that authored this plugin and are not shipped with
-it. Every token above appears in that research; the list carries no token from judgment alone. A
+The `RESEARCH-*.md` files are the multiplayer anti-cheat research kept, untracked, in the
+repository that authored this plugin; they are not shipped with it. Every token above appears in
+that research; the list carries no token from judgment alone. A
 token added here must be added to `$AntiCheatTokens` in the same change. A wiki note such as
 "requires disabling Battleye" records what other users did; the plugin never repeats it as advice.
 

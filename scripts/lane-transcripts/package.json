@@ -2,6 +2,6 @@
   "name": "lane-transcripts",
   "private": true,
   "scripts": {
-    "test": "node --test"
+    "test": "node ../node-test.mjs"
   }
 }

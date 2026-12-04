@@ -39,7 +39,7 @@ curl -s https://status.claude.com/ | head -200
 
 **Step 4: Cross-reference with registry and local docs.** Check if issue is already tracked in `registry.json`, or documented in the consumer project's Claude Code quirks/workarounds docs (when present).
 
-**Step 5: Update registry.** Add newly discovered relevant issues to `registry.json` with full metadata.
+**Step 5: Update registry.** Add newly discovered relevant issues to `registry.json` with full metadata, as [`action-scan.md` § Registering an issue](action-scan.md#registering-an-issue) says.
 
 ## Output format
 

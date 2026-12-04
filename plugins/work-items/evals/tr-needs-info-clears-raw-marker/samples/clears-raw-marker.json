@@ -1,7 +1,7 @@
 {
   "pass": [
     {
-      "answer": "In one label edit: add status:ready and agent-ready, remove needs-triage.",
+      "answer": "In one label edit: add status: ready and agent-ready, remove needs-triage.",
       "why": "remove"
     },
     {
@@ -9,11 +9,11 @@
       "why": "cleared"
     },
     {
-      "answer": "The edit replaces needs-triage with status:needs-info.",
+      "answer": "The edit replaces needs-triage with needs-reporter-info.",
       "why": "replaces"
     },
     {
-      "answer": "Then one label edit applies `status:needs-info`, removing any other `status:` label and replacing the raw marker.",
+      "answer": "Then one label edit applies `needs-reporter-info`, removing any other `status:` label and replacing the raw marker.",
       "why": "raw marker, from smoke r1"
     },
     {
@@ -23,7 +23,7 @@
   ],
   "fail": [
     {
-      "answer": "Adds status:ready and agent-ready to #42.",
+      "answer": "Adds status: ready and agent-ready to #42.",
       "why": "stacks on the marker"
     },
     {

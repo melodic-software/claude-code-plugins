@@ -1,8 +1,5 @@
 #!/usr/bin/env bash
-# Regression tests for pr-worktree.sh and the ready action's verify gate command that uses it: a
-# session in the main checkout running `ready <pr>` for a PR built in a worktree checks the PR's
-# tree and records that tree's HEAD. The gate command is extracted from the ready
-# reference and run in a fixture repository against a stubbed `gh`.
+# test-scope: plugins/source-control/skills/pull-request/scripts/verify-gate.sh
 
 set -uo pipefail
 
@@ -16,7 +13,6 @@ trap 'rm -rf "$TEST_TMPDIR"' EXIT
 # shellcheck source=../../../scripts/test-helpers.sh
 source "$SCRIPT_DIR/../../../scripts/test-helpers.sh"
 
-# A gh stand-in: the head read answers STUB_BRANCH and STUB_OID, and fails when STUB_FAIL is set.
 STUB_DIR="$TEST_TMPDIR/stubs"
 mkdir -p "$STUB_DIR"
 cat >"$STUB_DIR/gh" <<'STUB_EOF'
@@ -28,11 +24,6 @@ STUB_EOF
 chmod +x "$STUB_DIR/gh"
 export PATH="$STUB_DIR:$PATH"
 
-# Fixture: the main checkout on main, and the PR's branch in a linked worktree with one more
-# commit. Each tree's scripts/check-affected.sh prints the files the checked tree changed since
-# main and which tree it checked, so the gate output shows whose tree was checked. The stub takes
-# that tree from CHECK_DATA_ROOT, else from the working directory, never from its own location, so
-# the gate assertions fail unless the gate itself names the PR's tree.
 MAIN="$TEST_TMPDIR/main"
 git init -q -b main "$MAIN"
 mkdir -p "$MAIN/scripts"
@@ -91,6 +82,24 @@ assert_exit "a failed head-branch read exits 2" 2 "$?"
 (cd "$MAIN" && STUB_BRANCH="" bash "$SCRIPT" --pr 7 >/dev/null 2>&1)
 assert_exit "an empty head-branch read exits 2" 2 "$?"
 
+SEAM_PATH="$TEST_TMPDIR/seam-path"
+mkdir -p "$SEAM_PATH"
+printf '#!/usr/bin/env bash\nexit 97\n' >"$SEAM_PATH/gh"
+chmod +x "$SEAM_PATH/gh"
+cp -p "$STUB_DIR/gh" "$TEST_TMPDIR/gh-on-seam"
+out=$(cd "$MAIN" && GHX_BIN="$TEST_TMPDIR/gh-on-seam" PATH="$SEAM_PATH:$PATH" bash "$SCRIPT" --pr 7)
+assert_exit "GHX_BIN: the head branch is read while the gh on PATH fails" 0 "$?"
+assert_eq "GHX_BIN: the path is the PR's worktree" "$PR_WT_REAL" "$(physical_dir "$out")"
+
+printf '#!/usr/bin/env bash\nexit 97\n' >"$TEST_TMPDIR/gh-not-executable"
+for missing in "$TEST_TMPDIR/no-such-gh" "$TEST_TMPDIR/gh-not-executable"; do
+  out=$(cd "$MAIN" && GHX_BIN="$missing" bash "$SCRIPT" --pr 7 2>"$TEST_TMPDIR/seam-err")
+  assert_exit "GHX_BIN=${missing##*/}: falls back to the gh on PATH" 0 "$?"
+  assert_eq "GHX_BIN=${missing##*/}: the path is the PR's worktree" "$PR_WT_REAL" "$(physical_dir "$out")"
+  assert_eq "GHX_BIN=${missing##*/}: one warning names the setting" \
+    "gh-reads: GHX_BIN=$missing is not an executable command; using gh" "$(cat "$TEST_TMPDIR/seam-err")"
+done
+
 bash "$SCRIPT" --pr abc >/dev/null 2>&1
 assert_exit "a non-numeric --pr is a usage error" 1 "$?"
 bash "$SCRIPT" >/dev/null 2>&1
@@ -100,8 +109,24 @@ assert_exit "--pr given twice is a usage error" 1 "$?"
 bash "$SCRIPT" --bogus >/dev/null 2>&1
 assert_exit "an unknown argument is a usage error" 1 "$?"
 
-# The verify gate command of the ready reference (2.5.3), run from the main checkout.
-GATE=$(grep -F 'pr-worktree.sh" --pr' "$REF" | grep -F 'check-affected.sh" --tests' | sed -e 's/^ *//' -e "s#<skill-dir>#$SKILL_DIR#g")
+OUTSIDE="$TEST_TMPDIR/outside"
+mkdir -p "$OUTSIDE"
+out=$(cd "$OUTSIDE" && bash "$SCRIPT" --pr 7 --dir "$MAIN")
+assert_exit "with --dir from outside the checkout: the PR's worktree is found" 0 "$?"
+assert_eq "with --dir from outside the checkout: the path is the PR's worktree" "$PR_WT_REAL" "$(physical_dir "$out")"
+out=$(cd "$OUTSIDE" && bash "$SCRIPT" --dir "$PR_WT" --pr 7)
+assert_exit "with --dir naming the PR's worktree: found" 0 "$?"
+assert_eq "with --dir naming the PR's worktree: its own top level comes back" "$PR_WT_REAL" "$(physical_dir "$out")"
+(cd "$OUTSIDE" && bash "$SCRIPT" --pr 7 >/dev/null 2>&1)
+assert_exit "without --dir, a shell outside every checkout finds no worktree" 2 "$?"
+bash "$SCRIPT" --pr 7 --dir >/dev/null 2>&1
+assert_exit "--dir without a value is a usage error" 1 "$?"
+bash "$SCRIPT" --pr 7 --dir "$TEST_TMPDIR/missing" >/dev/null 2>&1
+assert_exit "--dir naming no directory is a usage error" 1 "$?"
+bash "$SCRIPT" --pr 7 --dir "$MAIN" --dir "$PR_WT" >/dev/null 2>&1
+assert_exit "--dir given twice is a usage error" 1 "$?"
+
+GATE=$(grep -F 'pr-worktree.sh" --pr' "$REF" | grep -F 'verify-gate.sh" run' | grep -F 'check-affected.sh --tests' | sed -e 's/^ *//' -e "s#<skill-dir>#$SKILL_DIR#g" -e "s#<checkout>#$MAIN#g")
 if [[ -z "$GATE" ]]; then
   echo "FAIL: the verify gate command was not found in $REF" >&2
   exit 1
@@ -113,6 +138,12 @@ assert_contains "the gate checks the PR's worktree" "$out" "checked $PR_WT_REAL"
 assert_contains "the gate output lists the PR's changed files" "$out" "changed: feature.md"
 assert_eq "the gate records a pass for the PR worktree's HEAD" "pass" "$(cat "$READY_VERIFY_DIR/$PR_HEAD" 2>/dev/null)"
 assert_file_absent "nothing is recorded for the main checkout's HEAD" "$READY_VERIFY_DIR/$MAIN_HEAD"
+
+rm -rf "$READY_VERIFY_DIR"
+out=$(cd "$OUTSIDE" && PR_NUMBER=7 bash -c "$GATE" 2>&1)
+assert_exit "the gate command from outside every checkout succeeds" 0 "$?"
+assert_contains "from outside: the gate checks the PR's worktree" "$out" "checked $PR_WT_REAL"
+assert_eq "from outside: the gate records a pass for the PR worktree's HEAD" "pass" "$(cat "$READY_VERIFY_DIR/$PR_HEAD" 2>/dev/null)"
 
 rm -rf "$READY_VERIFY_DIR"
 out=$(cd "$MAIN" && STUB_BRANCH=feat/elsewhere PR_NUMBER=7 bash -c "$GATE" 2>&1)

@@ -67,12 +67,15 @@ dispatch, PR or babysit step. It works in place:
    comment settles a question. Push back only on a question no such decision answers.
 3. Otherwise, when the issue's counted brief has a Root cause field reading `unknown`, run the
    root-cause gate first, inline: read the code and docs the symptom points at, run no command from
-   the checkout, and name the cause. When `/debugging:debug --unattended` or `/testing:diagnose`
-   resolves in this lane, use it; the lane loads only this plugin, so expect neither and read the code yourself. The
+   the checkout, and name the cause. When `/debugging:debug --unattended` or `/testing:fix-failing diagnose`
+   resolves in this lane, use it; the lane loads neither the debugging nor the testing plugin, so expect neither and read the code yourself. The
    cause you name is the one the fix addresses. When you cannot name a cause from what you read, do
    not implement a guess: stop with the reason. When the field names the cause, or the brief has no
    Root cause field, skip the gate. Make the change in the checkout, following the repository's own rules for the files
-   you touch and its release record for each plugin you change. Write an external fact (a
+   you touch and its release record for each plugin you change. Write no new code comment (a moved
+   or re-indented one counts as new) unless `docs/review/comments.md` in the marketplace repository
+   allows it and the comment lint it names accepts its shape, which an ADR pointer with no URL does
+   not; put any other reason in the code or in `summary`. Write an external fact (a
    documented default, limit or behavior) only after reading it in the source you cite during
    this run; the issue's quote of a page is not that source. Read a web source through a research
    skill, not a bare fetch: `/discovery:read-docs` for one docs page, `/discovery:research --unattended`
@@ -85,14 +88,19 @@ dispatch, PR or babysit step. It works in place:
 4. Run every check the runner's system prompt names, and fix what fails. Those checks are
    required, and so is any other check the repository's rules require for the files you touched.
    A required check you could not run or could not pass goes in `not_done` with
-   `"required": true`, and the lane then reports the run `stopped`, whatever `exit` says. A test
-   run (a test runner or test suite) you could not execute here is the exception, since the PR's
-   CI runs the suites: add it to `not_done` as left to the PR's CI, with `"required": false`, and
-   do not stop for it. A test that ran and failed is still required. A
-   check the issue names as a PR or CI check (one the PR's CI runs, such as "CI's `<job>`
-   passes on the PR") is not required of this run unless the runner's prompt or those rules
-   require it: when you cannot run it here, add it to `not_done` as left to the PR's CI, with
-   `"required": false`, and do not stop for it.
+   `"required": true`, and the lane then reports the run `stopped`, whatever `exit` says, unless
+   you left it to the PR's CI: when this sandbox lacks what the check needs (its tool, a file or
+   network) and the PR's CI runs it (the check's own output names it `CI only` or left to CI, or
+   the issue names it as a PR or CI check), add `"left_to_ci": true` to that item, say in `what`
+   that it is left to the PR's CI, and do not stop for it. A check that ran and failed, or one
+   no CI job runs, is never left to CI. A test run (a test runner or test suite) you could not
+   execute here is not required of this run, since the PR's CI runs the suites: add it to
+   `not_done` as left to the PR's CI, with `"required": false`, and do not stop for it. A test
+   that ran and failed is still required. A check the issue names as a PR or CI check (one the
+   PR's CI runs, such as "CI's `<job>` passes on the PR") is not required of this run unless the
+   runner's prompt or those rules require it: when it is not required and you cannot run it
+   here, add it to `not_done` as left to the PR's CI, with `"required": false`, and do not stop
+   for it.
    When the runner's prompt names `Tidy cutoffs`, tidy the change next, before any review, so the
    review sees the final code. Measure it: `git-read diff --numstat HEAD` for tracked files, plus
    each untracked file `git-read status --porcelain --untracked-files=all` lists, counted whole.

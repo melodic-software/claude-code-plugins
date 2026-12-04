@@ -1,0 +1,16 @@
+{
+  "config": {
+    // reader: judge-lib.sh sends test-judge-prompt.md to the model verbatim, and its <placeholders> are the JSON fields it must reply with:
+    // https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/testing/hooks/test-judge-prompt.md
+    "MD033": false
+  },
+  "overrides": [
+    {
+      // reader: the judge's calibration holds only while no commit to test-judge-prompt.md follows the labels:
+      // https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/testing/skills/audit/evals/judge-calibration/metrics.sh
+      "filter": ["test-judge-prompt.md"],
+      "config": { "MD041": false },
+      "combine": "merge"
+    }
+  ]
+}

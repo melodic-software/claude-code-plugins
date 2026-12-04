@@ -1,5 +1,5 @@
 ---
-description: "Fresh-context re-derivation of a performance result that does not inherit the implementer's numbers, reporting the target as met or not met without rounding a miss into a win. Use when: 'verify this speedup', 'is this result real', 'independent verification', 'write up the performance result'. Final phase after /performance:snapshot post. Skip when no baseline exists, or when reviewing a diff for general quality rather than a measured claim."
+description: "Final fresh-context re-derivation of a performance result after a post snapshot without implementer numbers: checks behavior parity to write up MET, NOT MET, or UNMEASURABLE without rounding a miss into a win. Use when: 'verify this speedup', 'is this result real', 'independent verification'. Not for diff review: /review:quality-gate."
 user-invocable: true
 argument-hint: "[<claim or target>]"
 disable-model-invocation: false
@@ -7,6 +7,8 @@ metadata:
   workflow-stage: verify
   summary: Re-derive the result in fresh context and report it honestly
 ---
+
+# Verify
 
 **Arguments.** `[<claim or target>]`. e.g. /performance:verify the 4-to-1 spawn reduction
 
@@ -25,6 +27,10 @@ Read [`${CLAUDE_PLUGIN_ROOT}/reference/harness-integrity.md`](${CLAUDE_PLUGIN_RO
 Dispatch a verifier that **does not inherit the implementer's numbers**. Give it the trees and the
 claim; withhold the reasoning that produced the figures. A verifier shown the expected answer
 verifies the answer, not the work.
+
+Dispatch it with the Agent tool. Re-deriving the numbers in this context is not this phase; only
+when the Agent tool is unavailable or denied, say so and report `Reproduced by an independent
+verifier: no`.
 
 The brief should say, in substance: distrust the reported numbers, re-derive them yourself, and
 report what you actually observe including the ways you could not reproduce it.
@@ -51,7 +57,7 @@ produced output. Run it from the Bash tool, whose shell resolves `python3` (`com
 the one it found); a bare name inside another process's `subprocess` call searches a different
 `PATH` (harness-integrity rule 6). The module docstring documents the config.
 
-**Cover every MODE the subject runs in.** A differential that covers one of two modes can miss
+**Cover every mode the subject runs in.** A differential that covers one of two modes can miss
 a deny -> ask downgrade in the other and still report byte-identical output. Enumerate the modes
 first and record which the differential actually exercised; an unexercised mode is an unverified
 mode, and it is reported as such rather than assumed fine.
@@ -70,24 +76,25 @@ proceeds, so a target-agnostic run is not blocked.
 1. Record **what was measured**: plugin or component version (from the tree or worktree path the
    harness used), and whether a worktree override, `--plugin-dir`, or project-scope install path
    was in play.
-2. Record **what is deployed** where the user actually runs: read `installed_plugins.json` under
-   the plugins root (`${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins`, or `CLAUDE_CODE_PLUGIN_CACHE_DIR`
-   when set) and quote the `version` and `installPath` of the record for the plugin under test.
-   Choose the record whose `scope` the subject runs under; for a project-scope record also require
-   its `projectPath` to equal the subject project's root, since one plugin can hold project records
-   for several repositories, and fall back to the user-scope record when none matches. A plugin
-   loaded only through `--plugin-dir` has no record.
+2. Record **what is deployed** where the user actually runs: read the install record for the
+   plugin under test and quote its version and install path. Choose the record for the scope the
+   subject runs under; for a project-scope record also require its project path to equal the
+   subject project's root, both resolved to absolute paths, since one plugin can hold project
+   records for several repositories, and
+   fall back to the user-scope record when none matches. A plugin loaded only through
+   `--plugin-dir` has no record.
 3. **Set the disposition.** Versions agree: `Deployed: same as measured`. Versions differ:
    `Deployed: differs: <installed version/path>, re-measure after install`, plus an `Open
    follow-up:` line (install the measured build, then `/performance:snapshot post` and
    `/performance:verify` again). With an open follow-up the report says the change is measured,
    never that it is done, shipped, or live.
 
-- **Pointer**: for the install record's file, fields and cache-dir root, read
-  <https://code.claude.com/docs/en/plugins/loading> ("Check which stage a plugin reached" and "Find
-  plugins on disk"); the `projectPath` field and one record per scope are observed in a local
-  `installed_plugins.json`, not documented there. **As of**: 2026-09-29. **Recheck trigger**: that
-  page changes what the file records, or a Claude Code release changes its layout.
+- **Pointer**: when locating the install record, its fields and the plugins root, fetch
+  [Check which stage a plugin reached](https://code.claude.com/docs/en/plugins/loading#check-which-stage-a-plugin-reached)
+  and [Find plugins on disk](https://code.claude.com/docs/en/plugins/loading#find-plugins-on-disk)
+  live. The project-path match rests on a probe, not that page: the source-control plugin's
+  `project-scope-reap-probe.sh` probe (shipped with `/source-control:worktree` (if enabled))
+  observed one project-scope record per plugin per directory, keyed by that directory's path.
 
 ## 4. Check the harness before believing the result
 
@@ -165,7 +172,7 @@ Reproduced by an independent verifier: yes/no, and what diverged
 
 Rules that bind the report:
 
-- **IF `Correlation:` is `unproven`, THEN the `Counter:` line shows `unproven` beside the
+- **If `Correlation:` is `unproven`, then the `Counter:` line shows `unproven` beside the
   headline.** An unproven counter win is a counter win, not a user-perceived one.
 - **`Scaling:`, `Event:`, and `Unit:` repeat the goal's lines of the same name, `n/a` where the
   goal says `n/a`.** A `Scaling:` bound not demonstrated at every size the goal recorded is not
@@ -199,14 +206,13 @@ Rules that bind the report:
   instruction counts.
 
 A MET change that shipped behind a flag gets a field read before `/performance:protect`. For
-Claude Code's own hook behavior the source is `/harness-ops:observability latency`; for any other
+Claude Code's own hook behavior the source is `/harness-ops:observability latency` (if enabled); for any other
 subject it is the telemetry the project's own instructions name. Take the read before the release
 and again after it, and compare the two.
 
 - **Pointer**: when you need the latency read's window, grouping, and cold-tier limits, read
   [Field read for Claude Code hook behavior](../../reference/techniques.md#h-ship-roll-out-read-the-field)
-  live. **As of**: 2026-10-02. **Recheck trigger**: `/harness-ops:observability` renames its
-  `latency` action, or that catalog entry changes the read's limits.
+  live.
 
 ## Boundary
 
@@ -218,7 +224,7 @@ and again after it, and compare the two.
 ## Next
 
 - Target met on a drift-immune counter, to lock the win in (after the field read, when it shipped
-  behind a flag): `/performance:protect`, which then hands off to `/source-control:pull-request`.
+  behind a flag): `/performance:protect`.
 - Target met on a duration only: `/source-control:pull-request`.
 - Target met with a large realistic-to-ideal gap (re-scan), not met with another candidate due, or
   a field read showing no gain (flag turned off): `/performance:target`.

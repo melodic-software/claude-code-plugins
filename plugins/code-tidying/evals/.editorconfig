@@ -1,9 +1,6 @@
-# Eval fixtures are frozen corpus, not source: real sections copied byte for byte
-# at a pinned commit, plus invented samples whose whitespace is part of what the
-# graders measure. A Makefile recipe needs its tab, and normalizing any of it
-# would silently change what the suite tests.
-
-[*]
+# reader: frozen corpus the graders measure byte for byte (tab-indented Go and Makefile copies included):
+# https://github.com/melodic-software/claude-code-plugins/blob/6f33951ed48162561a594029cedef19565b9210a/plugins/code-tidying/evals/.editorconfig
+[{fixtures,*/fixtures}/**]
 indent_style = unset
 indent_size = unset
 trim_trailing_whitespace = false

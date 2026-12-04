@@ -8,7 +8,7 @@ fix them, open a PR, or file an issue on its own.
 |---|---|
 | `/bugs:write` | Turns an informal defect description, one you already observed, into the five-field report. |
 | `/bugs:scan` | Hunts for defects **nobody has observed yet** in resting code, verifies each candidate adversarially, and reports what survives. |
-| `/bugs:setup` | `check` inspects both configuration files read-only; `apply` writes the tracked lane config `scan` reads. |
+| `/bugs:setup` | `check` inspects both configuration files read-only; `apply` writes the tracked focus area config `scan` reads. |
 
 Invoke `/bugs:write <description>` (or let Claude reach for it
 when you describe a defect). The five fields are:
@@ -26,7 +26,7 @@ when you describe a defect). The five fields are:
 - **Never fabricates.** Any field it cannot back from the source, a test, or the
   reporter is marked `(unknown — needs reporter confirmation)` and surfaced under
   Notes, a flagged gap, not an invented step.
-- **Knows when there is no bug.** If a quick survey shows the behavior is correct,
+- **Reports when there is no bug.** If a quick survey shows the behavior is correct,
   it emits a short "No bug confirmed" summary instead of a report.
 - **Routes non-defects away.** Feature requests, investigations, and generic chores
   are recognized and pointed elsewhere rather than forced into the bug shape.
@@ -52,17 +52,18 @@ No diff, no failing test, no stack trace, no comment marker. It reads resting co
 looks for what is wrong in it.
 
 ```text
-/bugs:scan [<path|feature|diff>] [--lane <name>] [--track] [--dry-run] [--unattended]
+/bugs:scan [<path|feature|diff>] [--area <name>] [--track] [--dry-run] [--unattended] [--repo <repo> ...]
 ```
 
 | Flag | Effect |
 |------|--------|
-| (none) | Rotate: self-select the next lane from the tracked lane config, hunt it, report |
+| (none) | Rotate: self-select the next focus area from the tracked focus area config, hunt it, report |
 | `<path\|feature\|diff>` | Hunt exactly that scope. No rotation |
-| `--lane <name>` | Hunt the named lane's globs |
+| `--area <name>` | Hunt the named focus area's globs |
 | `--track` | File the verified findings as raw intake through the `work-items` plugin |
 | `--dry-run` | Report to stdout only. Persists nothing, advances no rotation |
-| `--unattended` | Nobody is present: run none of the scanned code, and file rather than fix |
+| `--unattended` | Nobody is present: run none of the scanned code, and file rather than fix. A run is also unattended when `CLAUDE_CODE_REMOTE` is set, under `claude -p`, or in an autonomous loop |
+| `--repo`, `--repos-from`, `--owner`, `--fleet`, `--skip` | Scan several repositories, one pass each, per the shipped `reference/target-scope.md`. Focus areas, cursor, reports and filing stay per repository |
 
 One invocation is **one bounded pass**, which makes it usable interactively, from a loop,
 or as a daily routine. Four properties matter before you rely on it:
@@ -72,15 +73,18 @@ or as a daily routine. Four properties matter before you rely on it:
   survivors reach the report, each labeled `reproduced` or `verified-by-reading`, and refuted
   candidates stay in the report with the argument that killed them.
 - **Your repository's code runs only when you approve it.** Hunters and gates only read. A gate
-  may propose a check, such as a test; an interactive run asks you before each one, and a run
-  passed `--unattended` runs none and labels every finding `verified-by-reading`.
+  may propose a check, such as a test; an interactive run asks you before each one, and an
+  unattended run (passed `--unattended`, or one the environment marks as unattended) runs none
+  and labels every finding `verified-by-reading`. The rule is shared with the review plugin:
+  [`reference/run-reviewed-code.md`](reference/run-reviewed-code.md).
 - **A bare run is read-only toward your repository and stays within a budget**. It stops at
-  three verified findings or a complete lane sample. Filing happens only when you pass
-  `--track`, and a complete lane sample is never reported as the lane being bug-free.
+  the verified-finding count the [skill's Effort table](skills/scan/SKILL.md), "Effort" sets for the
+  session's effort level, or at a complete focus area sample. Filing happens only when you pass
+  `--track`, and a complete focus area sample is never reported as the focus area being bug-free.
 - **Cost follows the scope, never the precision.** Hunters and gates take their models from the
   multi-agent role map (the skill's sizing table names the roles); hunters pass no effort and gates
   always pass one, the map's verifier effort or the session's level when higher, and the
-  [skill's sizing section](skills/scan/SKILL.md#sizing-model-by-stage-breadth-by-scope-effort-as-the-ceiling)
+  [skill's sizing section](skills/scan/SKILL.md), "Sizing. Model by stage, breadth by scope, effort as the ceiling"
   owns what level each then runs at. A gate never runs on a weaker model than the hunters it checks,
   or below the session's effort; the scope's
   size picks how many lenses run and how many candidates reach a gate, and the session's effort
@@ -90,49 +94,51 @@ or as a daily routine. Four properties matter before you rely on it:
 Verified findings leave through one ladder: in an interactive session a local finding (one plugin,
 no documented contract change, a test file to extend) is fixed in that session through the implement
 lane; a non-local or security-relevant one, and every finding from an unattended run, is filed with
-`--track`. Root-causing routes to `/debugging:debug`, and anything security-relevant routes to the
-`review:security-review` lane. On a cloud or scheduled session, pass `--track`: the filed item is
+`--track`. Root-causing routes to `/debugging:debug`. A security-relevant finding in resting code is
+recommended to `/claude-security:claude-security` (if enabled), and one inside an open pull
+request's changes to the `review:security-review` lane. On a cloud or scheduled session, pass `--track`: the filed item is
 the output the plugin relies on to outlive the session, and it is what the next rotation reads
 back. When checking where the plugin data directory lives and how long it is kept, fetch
 [plugins manifest reference: Environment variables](https://code.claude.com/docs/en/plugins/manifest-reference#environment-variables)
-live (as of 2026-11-03; recheck trigger: that section changes where `${CLAUDE_PLUGIN_DATA}` lives
-or when it is deleted).
+live.
 
 ## Configuration
 
 Two surfaces with two different owners.
 
-**Personal.** One optional `userConfig` value, owned by Claude Code:
+**Personal.** Optional `userConfig` values, owned by Claude Code:
 
 | Option | Type | Effect |
 |--------|------|--------|
 | `output_dir` | directory | Where `--file` writes reports. **Leave unset** and reports go to the plugin's own persistent data directory. Set it to a path in your repository if you want bug reports committed alongside your code. |
+| `gotchas_file` | file | A Markdown file of your own whose `## Gotchas` section `scan` and `write` read in every repository. |
+| `native_suggestions` | `on` or `off`, default `on` | Whether `write` suggests a Claude Code command only you can run, `/bug`. A repository's `native_suggestions` in `bugs.yaml` beats it; a personal `bugs.local.md` beats that. A run called with `--unattended` never suggests one and writes `Withheld suggestion (unattended): /bug` instead. |
 
-Changes to it go through Claude Code's own plugin configuration. When checking when Claude Code
+Changes to them go through Claude Code's own plugin configuration. When checking when Claude Code
 prompts for the value and where it stores it, fetch
 [plugins manifest reference: User configuration](https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration)
-live (as of 2026-11-03; recheck trigger: that section changes when an option is prompted for or
-where its value is stored).
+live.
 
-**Team, the tracked `docs/conventions/bugs.yaml`**, which `/bugs:scan` reads for its lanes
-(`lanes`), checked against
+**Team, the tracked `docs/conventions/bugs.yaml`**, which `/bugs:scan` reads for its focus areas
+(`areas`) and `/bugs:write` for `native_suggestions`, checked against
 [`schemas/bugs.schema.json`](schemas/bugs.schema.json). Its filing policy (`filing_posture`) lives in
-the work-items team file, `docs/conventions/work-items.yaml`; for one release `/bugs:scan` still
-reads a `filing_posture` left in `docs/conventions/bugs.yaml`, with a notice to move it. A `## Gotchas` section in the prose file
-beside it, `docs/conventions/bugs.md` (and in the user-global and personal override layers),
+the work-items team file, `docs/conventions/work-items.yaml`; `/bugs:scan` ignores a
+`filing_posture` left in `docs/conventions/bugs.yaml`. A `## Gotchas` section in the prose file
+beside it, `docs/conventions/bugs.md` (and in the `gotchas_file` file and the personal override),
 concatenates after the bundled gotchas when
 `/bugs:scan` or `/bugs:write` loads. Repo-specific lines stay in the layer; a line that is not
 repo-specific is filed as an issue on this marketplace (`melodic-software/claude-code-plugins`) for
 curation into the shipped skill. The config is layered per the marketplace's
-config-cascade convention, a user-global file, this tracked team file, and a gitignored personal
-override. All layers are optional: with no config at all, `scan` rotates over bundled generic
-default lanes. Keys, defaults, layer order, and per-key merge semantics live in
+config-cascade convention: the `gotchas_file` option, this tracked team file, and a gitignored
+personal override, `docs/conventions/bugs.local.md`. All layers are optional: with no config at all, `scan` rotates over bundled generic
+default focus areas. Keys, defaults, layer order, and per-key merge semantics live in
 [`reference/config.md`](reference/config.md), their single home.
 
 Run `/bugs:setup` to work on either surface. `check` (the default) reports both read-only:
-the rendered `output_dir` and which layer supplied each lane config value. `apply` writes the
-tracked file and nothing else. It drafts lane candidates from your repository, confirms them one
-at a time, and never touches settings, `pluginConfigs`, the personal override, or your `.gitignore`.
+the rendered `output_dir`, and which layer supplied each focus area config value.
+`apply` writes the tracked file. It drafts focus area candidates from your repository and confirms them
+one at a time. It never touches
+settings, `pluginConfigs`, or your `.gitignore`.
 
 Project-specific conventions, naming, areas, tracker choice, priority labels, are
 read from the **consuming project's own `CLAUDE.md` / rules**; the plugin imposes
@@ -148,6 +154,8 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
 | `output_dir` | directory | *(none)* | Where --file writes reports. When unset, reports go to the plugin's own persistent data directory. Set this to a path in your repository if you want bug reports committed alongside your code. |
+| `gotchas_file` | file | *(none)* | A Markdown file of your own whose ## Gotchas section /bugs:scan and /bugs:write read in every repository, before the team and personal override layers. |
+| `native_suggestions` | string | `"on"` | Whether skills suggest Claude Code commands only you can run, such as /bug. on (default) shows them in attended runs; off hides them. A repository's native_suggestions in bugs.yaml beats this option. |
 
 ### How to set these
 
@@ -171,9 +179,6 @@ For a Claude Code release without `plugin configure`, see [Plugin install](https
 - [Settings files and who they affect](https://code.claude.com/docs/en/settings#settings-files-and-who-they-affect)
 - [Manage installed plugins](https://code.claude.com/docs/en/plugins/install#manage-installed-plugins)
 
-As of 2026-11-04. Recheck trigger: one of these sections moves, or a Claude Code
-release note changes how plugin options are set or stored.
-
 <!-- END GENERATED: plugin options -->
 
 ## Filing a report
@@ -189,10 +194,9 @@ gh issue create --type Bug --body-file <report-path>
 
 Let `gh` prompt for the title interactively. On a repository without native Issue Types, omit
 `--type Bug` and add a `type: bug` label instead. When checking what `--type` takes, fetch
-[gh issue create: Options](https://cli.github.com/manual/gh_issue_create#options) live (as of
-2026-11-03; recheck trigger: that section renames or drops `--type`). If filing
+[gh issue create: Options](https://cli.github.com/manual/gh_issue_create#options) live. If filing
 non-interactively, never paste the reporter's title text into the command string. Write it to a file and pass
-`--title "$(cat <title-file>)"`: the substitution result is a quoted argument value and
+`--title "$(cat <title-file>)"`. The substitution result is a quoted argument value and
 is not re-parsed, so backticks or `$( )` in reporter text cannot execute.
 
 If a work-item tracker MCP tool is available, the skill can hand off to that instead.

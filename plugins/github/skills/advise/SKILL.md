@@ -1,5 +1,5 @@
 ---
-description: "Forward-looking guidance and hand-holding on the GitHub settings/admin plane: how to design, configure, and set up any area (rulesets, billing budgets, security model, Actions policy, webhooks, PATs, apps), grounded in live gh state and freshly fetched GitHub docs. Use when: 'how should I configure X', 'help me set up Y', 'walk me through Z', 'what's the recommended way to', 'design our org's Actions policy'. Not for current-state review or drift ('what is', 'what drifted', 'are these consistent'): that is the audit skill."
+description: "Forward-looking GitHub guidance: how to design, configure, walk through, and set up recommended rulesets, billing budgets, security model, Actions policy, webhooks, PATs, or apps, grounded in live gh state and docs. Use when: 'how should I configure X', 'help me set up Y', 'what's the recommended way to'. Not for current review: /github:audit."
 argument-hint: "[--unattended] [topic] [--apply]"
 user-invocable: true
 disable-model-invocation: false
@@ -23,9 +23,23 @@ Route the request through the area router at `${CLAUDE_PLUGIN_ROOT}/reference/ar
 - `$ARGUMENTS` (or the user's phrasing when model-invoked) names the topic; map it to one or more
   area keys.
 - A topic spanning several areas is fine. Name the areas involved and advise across them.
-- No topic given: ask what the user wants to design or set up. Do not pick one.
-- `--unattended`, anywhere in the arguments, is not the topic: it is the caller declaring that nobody is present,
-  which governs the `/install-github-app` offer under "Boundary". Take it out before mapping.
+- No topic given: ask what the user wants to design or set up. Do not pick one. Under
+  `--unattended`, report that no topic was given instead.
+- `--unattended`, anywhere in the arguments, is not the topic: it is the caller declaring that nobody is present.
+  Take it out before mapping. The reply then asks nothing: state each open decision as a decision
+  point (the options and the evidence that would settle it), never phrased as a question. That
+  covers every place this skill or its references would ask or confirm:
+  - An ambiguous mapping is reported with its candidate area keys; a request for every area is
+    reported as one, not swept.
+  - `--apply` resolves to `propose`, and a target it would ask for is a decision point.
+  - No browser-automation offer; fall through to the guided manual steps.
+  - A proactive suggestion is a statement, not an offer.
+  - A `gh` that is not installed, that this session cannot run (no shell tool), or whose read is
+    denied or unauthenticated is a gate under step 2's Honest degradation: name it (the method
+    ladder's preflight message for a missing `gh`), leave the step 3 anchor unread, and finish
+    the reply with its decision points and any withheld line below. A blocked doc fetch takes step
+    2's Refusal branch.
+  - The `/install-github-app` offer, under "Boundary".
 
 ## 2. Ground every recommendation
 
@@ -77,28 +91,30 @@ full convention: `docs/contracts/recommendation-basis/README.md` in the marketpl
 built-in command performs it.
 
 - **`/install-github-app` (built-in command)**: the person's own setup command for the Claude
-  GitHub App on one repository; the model does not invoke it. What it sets up is read live from
-  the pointer in the "What `/install-github-app` installs and sets up" row of
-  [reference/native-install-github-app.md](reference/native-install-github-app.md) (the file
-  has no section heading to anchor; as of 2026-10-11; recheck when that row's pointer or as-of
-  date changes).
+  GitHub App on one repository. Who can invoke it and whether it is gated is recorded in the
+  "is a built-in setup command" row of
+  [reference/native-install-github-app.md](reference/native-install-github-app.md); what it sets
+  up is read live from the pointer in that file's "What `/install-github-app` installs and sets
+  up" row (the file has no section heading to anchor).
 - **This skill (marketplace plugin).** Read-only design guidance across the GitHub settings plane,
   grounded in live `gh` state and the fetched GitHub docs; changes only through `--apply`.
 
+**Native suggestions** are on unless the per-user value `${user_config.native_suggestions}` is `off` (a literal unexpanded token means unset; any value but `on` or `off` is named and ignored); with none set they are on. When off, skip the offer below and write nothing in its place, not even a note that it was skipped or why.
+
 **Routing.** When the ask is installing the Claude GitHub App or its Actions workflow on a
-repository, offer it to the person: If /install-github-app is available in your session (gate basis:
-it registers gated; records in
-[reference/native-install-github-app.md](reference/native-install-github-app.md)), you can run it
+repository, offer it to the person: If /install-github-app is available in your session (gate basis: the
+"is a built-in setup command" row of
+[reference/native-install-github-app.md](reference/native-install-github-app.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), you can run it
 instead of or alongside this skill. Keep this skill for the surrounding policy: Actions permissions, secrets scope, rulesets,
-and app access. When the caller passes `--unattended`, the run records the
-offer in its output instead of asking; without that flag it asks.
+and app access. When the caller passes `--unattended`, omit the offer, write
+`Withheld suggestion (unattended): /install-github-app` in the output, and ask nothing (step 1); without that flag it asks.
 
 **Mutation gate.** `/install-github-app` changes the repository outside this skill's gate. This
 skill never runs it on the person's behalf, and `--apply` never stands in for it.
 
-**Availability is never assumed.** The command registers gated; this section states what to do
-when the person can run it, never that it is present. The four-part records live in
-[reference/native-install-github-app.md](reference/native-install-github-app.md).
+**Availability is never assumed.** This section states what to do when the person can run it,
+never that it is present; its gating is recorded in the "is a built-in setup command" row cited
+above.
 
 ## Proactive suggestions
 
@@ -116,7 +132,8 @@ enterprise targets are asked, never silently inferred), then the consumer's effe
 `propose` (emit exact commands/diff, execute nothing), `guided-apply` (per-step user confirms,
 each step naming the exact command/payload and its doc provenance, post-write read-back), or
 `handoff` (emit a change request for the consumer's declared channel). Unconfigured consumers
-resolve to `propose`. Every path keeps the user in the loop.
+resolve to `propose`, and so does every target under `--unattended` (step 1). Every path keeps the
+user in the loop.
 
 ## Read-only contract (hard)
 
@@ -129,9 +146,8 @@ A bare invocation of this skill performs zero mutations, stated in write-capabil
 - No `gh` native subcommand that writes (create/edit/delete/enable/disable verbs).
 - No browser automation fires from this skill on a bare invocation.
 
-Verified 2026-09-05 against `gh api --help` on gh 2.97.0: the write-capable surfaces of `gh api`
-are the field flags (`-f`/`--raw-field`, `-F`/`--field`), `--input`, and a non-GET `--method`/`-X`.
-Recheck when a `gh` release note names a new `gh api` request-body or request-method flag, or when
+Which `gh api` flags send a request body or set the method: [`gh api` options](https://cli.github.com/manual/gh_api#options).
+As of 2026-11-10. Recheck when a `gh` release note names a new `gh api` request-body or request-method flag, or when
 a read from this skill returns a non-GET method the list above does not explain.
 
 Requests to "just set it up for me" do not override this: emit the exact proposed change and point
@@ -141,10 +157,14 @@ When the method ladder lands on a UI-only surface, a browser-automation **offer*
 The gates, preference order, offer template, and read-back verification live in
 `${CLAUDE_PLUGIN_ROOT}/reference/browser-automation.md`. The consumer's standing offer gate
 `offer_browser_automation` is currently `${user_config.offer_browser_automation}`; when `false`,
-extend no offer and fall through to guided manual steps with a deep link. An executable offer
+or under `--unattended`, extend no offer and fall through to guided manual steps with a deep link. An executable offer
 additionally requires the consumer's resolved change routing for the target to be `guided-apply`.
 Under `propose` or `handoff` (including the unconfigured default), report the UI-only status
 and route per that posture instead; never execute.
+
+## Related
+
+- Current-state review or drift audit instead of forward design: /github:audit.
 
 ## Standing security posture
 

@@ -1,12 +1,6 @@
-"""GitHub read helpers: discovery axis matrix and the review-thread paginator.
-
-Ports the discovery, author-scope, and review-thread coverage onto
-`babysit_gh`. Network is stubbed by monkeypatching the module's `gh_json` /
-`run_gh` / `list_repos_for_owner` seams; no real gh process is spawned.
-"""
-
 from __future__ import annotations
 
+import json
 import pathlib
 import subprocess
 import sys
@@ -28,7 +22,6 @@ class GhCaptureTests(unittest.TestCase):
     (`babysit_util.run_command`); with none the child inherits it as is."""
 
     def setUp(self) -> None:
-        # The limits are read before the subprocess seam is faked.
         gh.warm_rate_guard()
 
     def capture(self, **kwargs: Any) -> tuple[Any, Any]:
@@ -37,6 +30,7 @@ class GhCaptureTests(unittest.TestCase):
             mock.patch.object(util.shutil, "which", return_value="/bin/gh"),
             mock.patch.object(util.subprocess, "run", return_value=failed) as run,
             mock.patch.dict("os.environ", {"INHERITED": "1"}, clear=True),
+            mock.patch.object(gh, "_seam_argv", return_value=None),
         ):
             proc = gh.gh_capture(["api", "user"], **kwargs)
         return proc, run.call_args.kwargs
@@ -56,7 +50,6 @@ class GhCaptureTests(unittest.TestCase):
                 self.assertIsNone(call["env"])
 
     def test_binary_keeps_stdout_as_bytes_and_decodes_stderr(self) -> None:
-        # An artifact archive is not UTF-8; gh's message on stderr is.
         archive = b"PK\x03\x04\xff\x00"
         done = subprocess.CompletedProcess(["gh"], 0, archive, "réponse".encode())
         with (
@@ -94,10 +87,6 @@ class ParseRepoTests(unittest.TestCase):
             gh.parse_repo("owner/repo#1")
 
     def test_a_traversal_segment_is_never_a_repository(self) -> None:
-        # `.` and `..` satisfy the repository charset but address a directory,
-        # and both parsers feed path construction (lease files, worktree dirs).
-        # Both entry points must refuse them, not just the one a caller happens
-        # to reach.
         for value in (".", ".."):
             with self.subTest(repo=value):
                 with self.assertRaises(ValueError):
@@ -106,9 +95,6 @@ class ParseRepoTests(unittest.TestCase):
                     gh.parse_repo_number(f"owner/{value}#1")
 
     def test_a_dotted_repository_name_is_still_accepted(self) -> None:
-        # The other side of the traversal rule: `.` is legal *within* a
-        # repository name, so refusing the character outright would reject real
-        # repositories.
         self.assertEqual(gh.parse_repo("Owner/repo.js"), "owner/repo.js")
         self.assertEqual(gh.parse_repo_number("owner/repo.js#4"), ("owner/repo.js", 4))
 
@@ -485,8 +471,6 @@ class FetchPullRequestCommitsTests(unittest.TestCase):
             [
                 {"sha": "c" * 40, "verified": False, "reason": "unreadable"},
                 {"sha": "d" * 40, "verified": False, "reason": "unreadable"},
-                # verified without a reason string: verified wins, reason
-                # falls back rather than fabricating a value.
                 {"sha": "e" * 40, "verified": True, "reason": "unreadable"},
             ],
         )
@@ -558,7 +542,6 @@ class GraphQLAvailabilityClassificationTests(unittest.TestCase):
         self.assertTrue(gh.is_graphql_unavailable(GRAPHQL_403))
 
     def test_the_graphql_refusal_prefix_is_recognized_without_a_status(self) -> None:
-        # Prefix from cloud-environments#github-proxy, "GraphQL restrictions".
         message = (
             "gh api graphql failed: GitHub GraphQL is not available from "
             "Claude Code sessions; use gh api repos/{owner}/{repo}/... instead"
@@ -567,7 +550,6 @@ class GraphQLAvailabilityClassificationTests(unittest.TestCase):
         self.assertTrue(gh.is_graphql_unavailable(RuntimeError(message)))
 
     def test_the_refusal_text_alone_is_recognized(self) -> None:
-        # A body read off `gh api graphql` stdout carries no `(HTTP nnn)`.
         self.assertTrue(gh.is_graphql_unavailable(RuntimeError(GRAPHQL_REFUSAL)))
 
     def test_the_refusal_without_its_github_prefix_is_recognized(self) -> None:
@@ -591,11 +573,6 @@ class GraphQLAvailabilityClassificationTests(unittest.TestCase):
                 self.assertFalse(gh.is_graphql_unavailable(RuntimeError(message)))
 
     def test_a_403_inside_the_argv_is_not_a_refusal(self) -> None:
-        # `run_command` embeds the whole argv in its failure text, and every
-        # GraphQL call here passes the PR number as `-F n=<number>`. On PR
-        # #403 a substring scan reports the session refusal for a timeout --
-        # a call that never reached GitHub -- and sends the caller to REST as
-        # if GitHub had answered.
         for message in (
             "gh api graphql -f query=query($n:Int!){...} -F o=owner -F r=repo "
             "-F n=403 timed out after 60s",
@@ -607,8 +584,6 @@ class GraphQLAvailabilityClassificationTests(unittest.TestCase):
                 self.assertFalse(gh.is_graphql_unavailable(RuntimeError(message)))
 
     def test_the_refusal_is_still_recognized_alongside_that_argv(self) -> None:
-        # The other side of the rule: narrowing to the parsed status must not
-        # lose the real refusal when the same argv is present.
         self.assertTrue(
             gh.is_graphql_unavailable(
                 RuntimeError("gh api graphql -F n=403 failed: gh: Forbidden (HTTP 403)")
@@ -624,6 +599,12 @@ class ViewPrRestFallbackTests(unittest.TestCase):
     """`gh pr view --json` is GraphQL end to end, so the refusal takes out the
     engine's primary hydration call. Every field REST can source is re-sourced
     rather than lost."""
+
+    STATUS_PAGES = json.loads(
+        (pathlib.Path(__file__).parent / "fixtures/statuses/per_page_1.json").read_text(
+            encoding="utf-8"
+        )
+    )
 
     REST_PULL = {
         "number": 7,
@@ -651,12 +632,14 @@ class ViewPrRestFallbackTests(unittest.TestCase):
         if endpoint == "repos/owner/repo/pulls/7":
             return dict(self.REST_PULL)
         if endpoint.startswith("repos/owner/repo/actions/runs"):
-            return {"workflow_runs": [{"check_suite_id": 11, "name": "ci"}]}
+            return [
+                {
+                    "workflow_runs": [
+                        {"check_suite_id": 11, "name": "ci", "event": "pull_request"}
+                    ]
+                }
+            ]
         if endpoint.endswith("/check-runs?per_page=100"):
-            # `--slurp` emits one entry per page and this endpoint's payload is
-            # an OBJECT, so each entry is `{total_count, check_runs}` -- a page
-            # wrapper, never a check run. Two pages, so a fix that reads only
-            # the first is caught too.
             return [
                 {
                     "total_count": 2,
@@ -687,17 +670,8 @@ class ViewPrRestFallbackTests(unittest.TestCase):
                     ],
                 },
             ]
-        if endpoint.endswith("/status"):
-            return {
-                "statuses": [
-                    {
-                        "context": "legacy/status",
-                        "state": "success",
-                        "target_url": "https://example/status",
-                        "created_at": "2026-01-02T00:00:00Z",
-                    }
-                ]
-            }
+        if "/status" in endpoint:
+            return self.STATUS_PAGES if "--paginate" in args else self.STATUS_PAGES[0]
         if endpoint.endswith("/reviews?per_page=100"):
             return [
                 [
@@ -754,17 +728,30 @@ class ViewPrRestFallbackTests(unittest.TestCase):
     def test_the_rollup_carries_both_node_types_and_classifies(self) -> None:
         bundle, _ = self._view(["statusCheckRollup"])
         classified = checks.classify_checks(bundle["statusCheckRollup"])
-        self.assertEqual(classified["failing"], ["build"])
-        # `lint` (page two) plus the legacy StatusContext.
+        self.assertEqual(classified["failing"], ["build", "pr-verify"])
         self.assertEqual(classified["success"], 2)
         rollup = {entry["__typename"] for entry in bundle["statusCheckRollup"]}
         self.assertEqual(rollup, {"CheckRun", "StatusContext"})
         self.assertEqual(bundle["statusCheckRollup"][0]["workflowName"], "ci")
+        self.assertEqual(bundle["statusCheckRollup"][0]["event"], "pull_request")
+
+    def test_every_page_of_commit_statuses_is_read(self) -> None:
+        bundle, _ = self._view(["statusCheckRollup"])
+        contexts = [
+            entry["context"]
+            for entry in bundle["statusCheckRollup"]
+            if entry["__typename"] == "StatusContext"
+        ]
+        recorded = [
+            (status["context"], status["state"])
+            for page in self.STATUS_PAGES
+            for status in page["statuses"]
+        ]
+        self.assertEqual(len(recorded), self.STATUS_PAGES[0]["total_count"])
+        self.assertEqual(contexts, [context for context, _ in recorded])
+        self.assertIn(("pr-verify", "failure"), recorded[1:])
 
     def test_every_page_of_check_runs_is_unwrapped_not_counted_as_one(self) -> None:
-        # The page wrapper carries no `name`/`status`/`conclusion`, so reading
-        # it as a check run invents one nameless pending check per page and
-        # buries every real run behind it.
         bundle, _ = self._view(["statusCheckRollup"])
         runs = [
             entry
@@ -780,9 +767,6 @@ class ViewPrRestFallbackTests(unittest.TestCase):
         self.assertEqual(bundle["reviewDecision"], "CHANGES_REQUESTED")
 
     def test_an_approval_is_never_derived_from_rest(self) -> None:
-        # GraphQL's reviewDecision folds in CODEOWNERS and the required
-        # reviewer count; deriving APPROVED here would clear the merge gate's
-        # approval hold on evidence that cannot prove it.
         self.assertEqual(
             gh.rest_review_decision(
                 [{"state": "APPROVED", "author": {"login": "a"}, "submittedAt": "1"}]
@@ -858,8 +842,6 @@ class ViewPrBaseCompareTests(unittest.TestCase):
         self.assertIs(data["_base_merge_queue"], True)
 
     def test_an_unreadable_rules_answer_leaves_the_queue_unknown(self) -> None:
-        # Unknown, not "no queue": the snapshot then reports the head not
-        # behind, so a transient failure cannot refresh a queue-base head.
         for rules in (RuntimeError("gh: Server Error (HTTP 502)"), {"message": "x"}):
             with self.subTest(rules=rules):
                 data, _ = self._view("CLEAN", self.BEHIND, rules)
@@ -994,9 +976,6 @@ class DiscoveryRestFallbackTests(unittest.TestCase):
         self.assertEqual(found, [("owner/repo", 11), ("owner/repo", 12)])
 
     def test_the_rest_substitute_applies_the_author_filter(self) -> None:
-        # `--author` filters server-side over GraphQL; `GET /pulls` has no
-        # author parameter, so dropping the filter would widen the queue to
-        # every author under the axis.
         def rest(args: list[str]) -> Any:
             if args[0] == "pr":
                 raise GRAPHQL_403
@@ -1052,8 +1031,6 @@ class DiscoveryRestFallbackTests(unittest.TestCase):
         self.assertTrue(any("repository reconcile" in error for error in errors))
 
     def test_owner_mode_survives_on_the_listing_sweep_alone(self) -> None:
-        # `gh search prs` is the REST search API, so it is untouched here; the
-        # owner sweep's two GraphQL calls are the ones that must re-source.
         def rest(args: list[str]) -> Any:
             if args[0] == "search":
                 return []
@@ -1098,8 +1075,6 @@ class RestBundleReviewsAreNotRefetchedTests(unittest.TestCase):
             gh.rest_hydrate_reviews(pr, "owner/repo", 1)
         gh_json.assert_not_called()
         self.assertEqual(pr["reviews"], [{"id": 1, "author": {"login": "reviewer"}}])
-        # The `latestReviews` drop is the other half of the contract and must
-        # still happen on this path.
         self.assertNotIn("latestReviews", pr)
 
     def test_a_graphql_sourced_bundle_is_still_hydrated(self) -> None:
@@ -1110,8 +1085,6 @@ class RestBundleReviewsAreNotRefetchedTests(unittest.TestCase):
         self.assertEqual(pr["reviews"], [])
 
     def test_an_unflagged_bundle_is_still_hydrated(self) -> None:
-        # Callers that pass a bundle without the flag (a stored snapshot
-        # record) must keep the refetch: absence is not proof of REST.
         pr: dict[str, Any] = {"reviews": [{"author": {"login": "x"}}]}
         with mock.patch.object(gh, "gh_json", return_value=[]) as gh_json:
             gh.rest_hydrate_reviews(pr, "owner/repo", 1)
@@ -1280,7 +1253,7 @@ class CollectMainReviewsTests(unittest.TestCase):
 
 
 class CollectMainReviewCriticalTests(unittest.TestCase):
-    """The counts pr-review-main's record job left as check runs on each head:
+    """The counts pr-review-main's report-review-counts job left as check runs on each head:
     the most CRITICAL findings per lane, a title that does not read counting
     one."""
 
@@ -1294,7 +1267,6 @@ class CollectMainReviewCriticalTests(unittest.TestCase):
             sha = args[1].split("/commits/", 1)[1].split("/", 1)[0]
             runs = by_sha.get(sha, [])
             if "filter=all" not in args[1]:
-                # The API's default, `filter=latest`: the newest run per name.
                 runs = list({run["name"]: run for run in runs}.values())
             return [{"check_runs": runs}]
 
@@ -1371,8 +1343,6 @@ class CollectMainReviewCriticalTests(unittest.TestCase):
         )
 
     def test_a_failed_chunk_reads_as_a_stop_that_counts_no_critical(self) -> None:
-        # A chunked main-run review whose chunk left no verdict records
-        # `verdict=none reason=chunk-failed`, a designed stop like the others.
         title = "verdict=none reason=chunk-failed"
         counts = self.counts({"a" * 40: [self.check("claude-review", title)]})
         self.assertEqual(counts["a" * 40]["claude-review"], [("stop", "chunk-failed")])
@@ -1416,7 +1386,6 @@ class CollectMainReviewCriticalTests(unittest.TestCase):
             {"claude-review": [head], "claude-security-review": [head, old, head]},
             calls,
         )
-        # One read per (head, lane) listed: 1 + 2, the repeated head once.
         self.assertEqual(len(calls), 3)
         self.assertEqual(
             counts,
@@ -1448,7 +1417,6 @@ class CollectMainReviewCriticalTests(unittest.TestCase):
         self.assertEqual(found, {"claude-review": 1, "claude-security-review": 2})
 
     def test_a_newer_clean_run_of_the_same_name_hides_no_critical(self) -> None:
-        # A re-run, or a forged record, posts a clean run after the CRITICAL.
         found = self.collect(
             {
                 "a" * 40: [
@@ -1476,7 +1444,12 @@ class CollectLaneRunsTests(unittest.TestCase):
     from a fresh run read, annotations on the lane job only."""
 
     REPO = "owner/repo"
-    LANES = [(".github/workflows/pr-review-hosted.yml", "claude-review-status")]
+    LANES = [
+        (
+            ".github/workflows/pr-review-hosted.yml",
+            ("pr-review / claude-review-status",),
+        )
+    ]
 
     def answers(self, *, fresh_attempts: int = 2) -> dict[str, Any]:
         base = f"repos/{self.REPO}/actions/runs/7"
@@ -1490,7 +1463,7 @@ class CollectLaneRunsTests(unittest.TestCase):
             base: {"id": 7, "run_attempt": fresh_attempts},
         }
         for n in range(1, fresh_attempts + 1):
-            if n < fresh_attempts:  # the run read stands in for the latest
+            if n < fresh_attempts:
                 answers[f"{base}/attempts/{n}"] = {"id": 7, "run_attempt": n}
             answers[f"{base}/attempts/{n}/jobs?per_page=100"] = [
                 {
@@ -1517,8 +1490,6 @@ class CollectLaneRunsTests(unittest.TestCase):
     def test_keeps_the_pull_requests_runs_with_fresh_attempts(self) -> None:
         runs = self.collect(self.answers())
         self.assertEqual([r["id"] for r in runs], [7])
-        # The listing said attempt 1; the fresh read found 2, and both are kept
-        # so bind() sees the re-run that started after the listing.
         self.assertEqual(runs[0]["run_attempt"], 1)
         self.assertEqual([a["run_attempt"] for a in runs[0]["attempts"]], [1, 2])
 
@@ -1528,6 +1499,29 @@ class CollectLaneRunsTests(unittest.TestCase):
             jobs[0]["annotations"], [{"title": "claude-lane-review-complete"}]
         )
         self.assertNotIn("annotations", jobs[1])
+
+    def test_the_lane_job_is_matched_by_its_whole_name(self) -> None:
+        names = (
+            "PR Review / review-status",
+            "pr-review / review-status",
+            "pr-review / claude-review-status",
+        )
+        for name, read in (
+            ("PR Review / review-status", True),
+            ("pr-review / review-status", True),
+            ("pr-review / claude-review-status", True),
+            ("other / review-status", False),
+            ("review-status", False),
+        ):
+            with self.subTest(job=name):
+                answers = self.answers(fresh_attempts=1)
+                page = answers[
+                    f"repos/{self.REPO}/actions/runs/7/attempts/1/jobs?per_page=100"
+                ]
+                page[0]["jobs"][0]["name"] = name
+                with mock.patch.object(self, "LANES", [(self.LANES[0][0], names)]):
+                    jobs = self.collect(answers)[0]["attempts"][0]["jobs"]
+                self.assertEqual("annotations" in jobs[0], read)
 
     def test_the_listing_is_bounded_to_runs_since_the_pull_request_opened(self) -> None:
         answers = self.answers(fresh_attempts=1)
@@ -1585,8 +1579,6 @@ class CollectLaneRunsTests(unittest.TestCase):
         self.assertEqual([r["id"] for r in runs], [7])
 
     def test_a_listing_at_the_search_cap_raises(self) -> None:
-        # GitHub returns at most 1,000 runs per filtered search, so a listing
-        # that reached 1,000 may be missing runs.
         for size, total in ((1000, 1000), (1000, 1500), (100, 1000)):
             with (
                 self.subTest(size=size, total=total),
@@ -1610,8 +1602,6 @@ class CollectLaneRunsTests(unittest.TestCase):
 
         with mock.patch.object(gh, "gh_json", side_effect=fake):
             gh.collect_lane_runs(self.REPO, 5, "feat/x", self.LANES, env_overrides=env)
-        # The listing, the run, attempt 1's record, and both attempts' jobs and
-        # annotations; the run read is attempt 2's record.
         self.assertEqual(sorted(e for e, _ in reads), sorted(answers))
         return reads
 
@@ -1626,8 +1616,6 @@ class CollectLaneRunsTests(unittest.TestCase):
 
 class FetchPullRequestAuthorTests(unittest.TestCase):
     def test_reads_the_login_nested_under_author(self) -> None:
-        # `gh pr view --json author` nests the login one level down; reading it
-        # at the top level returned "" and the own-PR refusal never fired.
         payload = {"author": {"login": "kyle-sexton", "is_bot": False}}
         with mock.patch.object(gh, "gh_json", return_value=payload):
             self.assertEqual(gh.fetch_pull_request_author("o/r", 1), "kyle-sexton")
@@ -1665,6 +1653,52 @@ class SplitCreatedWindowTests(unittest.TestCase):
         end = self.START + 2 * self.SECOND
         middle = gh.split_created_window(self.START, end, self.SECOND)
         self.assertEqual(middle, self.START + self.SECOND)
+
+
+class MainReviewPendingTests(unittest.TestCase):
+    """The run listings the pending main-run review check reads: the review
+    workflow's newest runs and the head's require-checks runs, each None when
+    it does not read."""
+
+    def collect(self, fake: Any) -> tuple[dict[str, Any], list[str]]:
+        paths: list[str] = []
+
+        def read(args: list[str], env: Any = None) -> Any:
+            paths.append(args[1])
+            return fake(args[1])
+
+        with mock.patch.object(gh, "gh_json", side_effect=read):
+            found = gh.collect_main_review_pending(
+                "owner/repo",
+                "a" * 40,
+                ".github/workflows/pr-review-main.yml",
+                ".github/workflows/pr-require-checks.yml",
+            )
+        return found, paths
+
+    def test_it_lists_both_workflows_runs(self) -> None:
+        found, paths = self.collect(lambda path: {"workflow_runs": [{"path": path}]})
+        review = (
+            "repos/owner/repo/actions/workflows/pr-review-main.yml/runs?per_page=100"
+        )
+        require = (
+            "repos/owner/repo/actions/workflows/pr-require-checks.yml/runs"
+            f"?head_sha={'a' * 40}&event=pull_request&per_page=100"
+        )
+        self.assertEqual(paths, [review, require])
+        self.assertEqual(
+            found,
+            {"review_runs": [{"path": review}], "require_runs": [{"path": require}]},
+        )
+
+    def test_a_listing_that_does_not_read_is_none(self) -> None:
+        def fail(path: str) -> Any:
+            if "pr-review-main" in path:
+                raise RuntimeError("HTTP 502")
+            return {"workflow_runs": "not a list"}
+
+        found, _ = self.collect(fail)
+        self.assertEqual(found, {"review_runs": None, "require_runs": None})
 
 
 if __name__ == "__main__":

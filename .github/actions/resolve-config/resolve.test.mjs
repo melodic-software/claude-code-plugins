@@ -4,7 +4,9 @@ import { test } from "node:test";
 
 import { parse, stringify } from "yaml";
 
-import { WIP_DEFAULTS, resolveWip } from "../../scripts/work-resolve-issue/limits.mjs";
+import { LIMIT_DEFAULTS, WIP_DEFAULTS, resolveWip } from "../../scripts/work-resolve-issue/limits.mjs";
+import { LANE_LEVEL_DEFAULTS } from "../../scripts/lib/lane-level.mjs";
+import { LEVEL_VARIABLE } from "../../scripts/lib/lane-level-value.mjs";
 
 import {
   checkAppliedBySupported,
@@ -13,6 +15,7 @@ import {
   Rejection,
   resolve,
   resolveGrant,
+  resolveLimits,
 } from "./resolve.mjs";
 import { checkPatchRules } from "./patch-rules.mjs";
 
@@ -26,7 +29,7 @@ const EXAMPLE = read(
   "../../../docs/conventions/pr-pipeline/examples/claude-code-plugins.yaml",
 );
 const LIVE_VOCABULARY = new URL(
-  "../../standards/github-actions-conventions/vocabulary.json",
+  "../../scripts/lib/fixtures/standards/components/github-actions-conventions/vocabulary.json",
   import.meta.url,
 );
 const VOCABULARY = JSON.parse(fixture("vocabulary.json"));
@@ -63,14 +66,11 @@ const assertRejected = (fn, code) =>
     assert.equal(error.code, code, error.message);
     return true;
   });
-// valid.yaml with an edit applied to its parsed form.
 const edited = (edit) => {
   const doc = parse(fixture("valid.yaml"));
   edit(doc);
   return stringify(doc);
 };
-
-// Rejection 1
 
 test("rejection 1: a schema-invalid config is rejected", () => {
   assertRejected(() => run(fixture("schema-invalid.yaml")), "invalid-config");
@@ -107,8 +107,6 @@ test("rejection 1: a YAML alias is rejected rather than expanded", () => {
   );
 });
 
-// Rejection 2
-
 test("rejection 2: extends with a value is rejected", () => {
   assertRejected(() => run(fixture("extends.yaml")), "extends");
 });
@@ -121,8 +119,6 @@ test("rejection 2: extends is rejected whatever its value, even one the schema r
     );
   }
 });
-
-// Rejection 3
 
 test("rejection 3: an effect the lane forbids is rejected (mutate-branch in pr-run-checks)", () => {
   assertRejected(
@@ -140,12 +136,29 @@ test("rejection 3: a gate activity in pr-explain is rejected", () => {
 
 test("rejection 3: a merge effect outside pr-merge is rejected in a lane the run did not ask for", () => {
   const config = edited((doc) => {
-    doc.activities["fix-prose"].effect = "merge";
+    doc.activities["apply-prose"].effect = "merge";
+    delete doc.activities["apply-prose"].prepare;
   });
   assertRejected(() => run(config), "forbidden-by-lane");
 });
 
-// Rejection 4
+test("a skill with an effect other than read fails the schema and the reader", () => {
+  const schemaWithoutRule = structuredClone(SCHEMA);
+  schemaWithoutRule.$defs.leaf.allOf = schemaWithoutRule.$defs.leaf.allOf.filter(
+    (rule) => JSON.stringify(rule.if) !== JSON.stringify({ required: ["skill"] }),
+  );
+  assert.equal(schemaWithoutRule.$defs.leaf.allOf.length, SCHEMA.$defs.leaf.allOf.length - 1);
+  for (const effect of ["mutate-branch", "publish-artifact", "mutate-tracker"]) {
+    const config = edited((doc) => {
+      doc.activities["measure-coverage"].effect = effect;
+    });
+    assertRejected(() => run(config, { lane: "pr-refine", activity: "fix-prose" }), "invalid-config");
+    assertRejected(
+      () => run(config, { lane: "pr-refine", activity: "fix-prose" }, { schema: schemaWithoutRule }),
+      "skill-not-read",
+    );
+  }
+});
 
 test("rejection 4: a lane whose stage differs from lane-rules.json is rejected", () => {
   assertRejected(() => run(fixture("stage-mismatch.yaml")), "lane-stage");
@@ -158,16 +171,12 @@ test("rejection 4: a lane with no lane-rules.json row is rejected", () => {
   );
 });
 
-// Rejection 5
-
 test("rejection 5: a needs entry naming an activity outside the lane is rejected", () => {
   assertRejected(
     () => run(fixture("needs-outside-lane.yaml")),
     "needs-outside-lane",
   );
 });
-
-// Rejection 6
 
 test("rejection 6: an activity name the vocabulary refuses is rejected", () => {
   assertRejected(
@@ -197,8 +206,6 @@ test("rejection 6: a missing or malformed vocabulary is rejected", () => {
     "vocabulary",
   );
 });
-
-// Rejection 7
 
 test("rejection 7: a slot naming an undefined activity is rejected", () => {
   assertRejected(
@@ -234,8 +241,6 @@ test("rejection 7: an activity in two slots of the requested lane cannot be sele
     "undefined-activity",
   );
 });
-
-// Rejection 8
 
 test("rejection 8: an absolute config-path is rejected", () => {
   assertRejected(() => checkConfigPath("/etc/pr-pipeline.yaml"), "config-path");
@@ -284,8 +289,6 @@ test("rejection 8: a relative config-path named pr-pipeline.yaml elsewhere is ac
   assert.equal(checkConfigPath(CONFIG_PATH), undefined);
 });
 
-// Rejection 9
-
 test("rejection 9: an activity named run is rejected", () => {
   assertRejected(() => run(fixture("reserved-run.yaml")), "reserved-name");
 });
@@ -293,9 +296,6 @@ test("rejection 9: an activity named run is rejected", () => {
 test("rejection 9: an activity named report is rejected", () => {
   assertRejected(() => run(fixture("reserved-report.yaml")), "reserved-name");
 });
-
-// Denied paths: the config's own, nothing forced (owner direction
-// 2026-10-24: a trusted path alone holds nothing).
 
 test("no denied path is added when the config sets no merge section", () => {
   assert.deepEqual(
@@ -321,17 +321,16 @@ test("the config's own denied paths resolve once each, with nothing added", () =
   });
 });
 
-// Defaults
-
-// The values the lanes must keep with no limits leaf, as the request for the
-// leaf states them: a 5-hour fallback reset, a 1-hour to 7-day clamp, 5
-// restarts per sweep, 3 limit stops per head and per issue; and no restart
-// after a turn cap, the lane's behavior before the leaf existed.
 const LIMITS = {
   "fallback-reset": 5,
   "reset-clamp-min": 1,
   "reset-clamp-max": 168,
   "restarts-per-run": 5,
+  "refire-queue-per-slot": 2,
+  // Budget-stop re-fires fill it to one run per slot: https://github.com/melodic-software/architecture/blob/c3a36f0e86c268cd6a427abd344c69d76c03d654/docs/owner-decisions.md#L237
+  "refire-budget-per-slot": 1,
+  "stale-queued-minutes": 60,
+  "sweep-gap-minutes": 15,
   "readmit-per-run": 20,
   "parent-rescan-per-run": 5,
   "limit-stops-per-head": 3,
@@ -339,22 +338,24 @@ const LIMITS = {
   "wip-cap": 60,
   "turn-cap-restarts": 0,
   "stop-retries": 2,
-  // The fix-ci defaults the owner chose (2026-10-18 interview).
   "fix-ci-per-run": 2,
   "fix-ci-restarts": 1,
   "fix-docs-per-run": 2,
-  // The queued cap's pace the owner chose (2026-10-19).
   "admission-factor": 0.8,
-  // The release-point floor the owner chose (2026-10-21 interview).
   "admission-min-per-hour": 1,
-  // work-unblock's stranded re-fire backoff starts at 3 hours for every cause.
   "stranded-backoff-hours": { "no-run": 3, "no-report": 3, "failed-again": 3, "failed-mint": 3, "kill-switch": 3 },
-  // Passed through as set; rate-guard.mjs fills it from the schema's defaults.
   api: {},
+  "lane-level": { floor: 2, ceiling: 4, default: 3, "clean-windows": 2, pools: ["lanes-app"], shadow: true, variable: "CLAUDE_LANE_LEVEL", "valid-minutes": 150 },
 };
 
 test("limits: a config with no limits leaf resolves today's thirteen values", () => {
   assert.deepEqual(run(fixture("valid.yaml")).limits, LIMITS);
+});
+
+test("limits: resolve-config's defaults and LIMIT_DEFAULTS in work-resolve-issue/limits.mjs are one set", () => {
+  const resolved = run(fixture("valid.yaml")).limits;
+  const shared = Object.fromEntries(Object.keys(LIMIT_DEFAULTS).map((key) => [key, resolved[key]]));
+  assert.deepEqual(shared, { ...LIMIT_DEFAULTS });
 });
 
 test("limits: a set leaf overrides its default and leaves the others", () => {
@@ -362,6 +363,82 @@ test("limits: a set leaf overrides its default and leaves the others", () => {
     doc.limits = { "fallback-reset": 2, "limit-stops-per-issue": 4, "turn-cap-restarts": 1, "admission-factor": 0.5 };
   });
   assert.deepEqual(run(config).limits, { ...LIMITS, "fallback-reset": 2, "limit-stops-per-issue": 4, "turn-cap-restarts": 1, "admission-factor": 0.5 });
+});
+
+test("limits: a set lane-level key overrides its default and keeps the others; an out-of-range one or an unknown pool is rejected", () => {
+  const set = edited((doc) => {
+    doc.limits = { "lane-level": { ceiling: 5, pools: ["lanes-app", "github-token"] } };
+  });
+  assert.deepEqual(run(set).limits["lane-level"], { ...LIMITS["lane-level"], ceiling: 5, pools: ["lanes-app", "github-token"] });
+  for (const bad of [
+    { ceiling: 11 },
+    { floor: 0 },
+    { "clean-windows": 1.5 },
+    { pools: ["content-creation"] },
+    { pools: [] },
+    { step: 1 },
+    { shadow: "false" },
+    { variable: "CLAUDE_LANES_REPO_DISABLED" },
+    { variable: "CLAUDE_LANES_DISABLED" },
+    { "valid-minutes": 59 },
+  ]) {
+    const rejected = edited((doc) => {
+      doc.limits = { "lane-level": bad };
+    });
+    assertRejected(() => run(rejected), "invalid-config");
+  }
+});
+
+test("limits: a lane-level floor above its ceiling is rejected, set or defaulted; a floor equal to it resolves", () => {
+  const level = (laneLevel) =>
+    edited((doc) => {
+      doc.limits = { "lane-level": laneLevel };
+    });
+  assert.deepEqual(run(level({ floor: 4 })).limits["lane-level"], { ...LIMITS["lane-level"], floor: 4 });
+  for (const bad of [{ floor: 5, ceiling: 3 }, { floor: 5 }, { ceiling: 1 }]) {
+    assertRejected(() => run(level(bad)), "invalid-config");
+    assertRejected(() => resolveLimits(files(level(bad)), { configPath: CONFIG_PATH }), "invalid-config");
+  }
+});
+
+test("lane-level: the schema's defaults, resolve-config's, decide()'s and the live yaml's are one set", () => {
+  const schema = Object.fromEntries(Object.entries(SCHEMA.properties.limits.properties["lane-level"].properties).map(([key, value]) => [key, value.default]));
+  const live = parse(read("../../../docs/conventions/pr-pipeline.yaml")).limits["lane-level"];
+  const decides = { ...LANE_LEVEL_DEFAULTS, pools: [...LANE_LEVEL_DEFAULTS.pools] };
+  assert.deepEqual(schema, LIMITS["lane-level"], "the schema's defaults are the ceiling-4 set");
+  assert.deepEqual(run(fixture("valid.yaml")).limits["lane-level"], schema, "resolve-config's");
+  assert.deepEqual(decides, schema, "LANE_LEVEL_DEFAULTS in lane-level.mjs");
+  assert.deepEqual(live, schema, "docs/conventions/pr-pipeline.yaml");
+});
+
+test("lane-level: the schema's variable pattern is the publisher's name guard", () => {
+  assert.equal(SCHEMA.properties.limits.properties["lane-level"].properties.variable.pattern, LEVEL_VARIABLE.source);
+});
+
+test("limits: refire-queue-per-slot is a whole number from 1 to 10", () => {
+  const set = edited((doc) => {
+    doc.limits = { "refire-queue-per-slot": 3 };
+  });
+  assert.equal(run(set).limits["refire-queue-per-slot"], 3);
+  for (const bad of [0, 11, 1.5]) {
+    const rejected = edited((doc) => {
+      doc.limits = { "refire-queue-per-slot": bad };
+    });
+    assertRejected(() => run(rejected), "invalid-config");
+  }
+});
+
+test("limits: refire-budget-per-slot is a whole number from 1 to 10", () => {
+  const set = edited((doc) => {
+    doc.limits = { "refire-budget-per-slot": 2 };
+  });
+  assert.equal(run(set).limits["refire-budget-per-slot"], 2);
+  for (const bad of [0, 11, 1.5]) {
+    const rejected = edited((doc) => {
+      doc.limits = { "refire-budget-per-slot": bad };
+    });
+    assertRejected(() => run(rejected), "invalid-config");
+  }
 });
 
 test("limits: fix-docs-per-run 0 is accepted, turning CI fix-docs off", () => {
@@ -407,10 +484,6 @@ test("limits: an unknown key, a value that is not an integer, or one out of its 
   }
 });
 
-// The owner-set WIP values: a 2-hour target lead time over a 24-hour window,
-// admissions at 0.8 of merges, a held buffer of 60 with a 24-hour alarm, and
-// no pause date. The resolver passes the leaf through as set; its readers
-// apply these defaults.
 const WIP = {
   "target-lead-time-hours": 2,
   "min-cap": 1,
@@ -539,8 +612,6 @@ test("a slot's applies-when replaces its activity's", () => {
   assert.equal(selected["skip-reason"], "not-applicable-paths");
 });
 
-// Skip reasons
-
 test("enabled false on the lane skips every slot with disabled-by-config", () => {
   const config = edited((doc) => {
     doc.lanes["pr-run-checks"].enabled = false;
@@ -651,11 +722,6 @@ test("with an activity, another slot's undecidable predicate leaves that slot un
   );
 });
 
-// Effect grants (contract-spec.md EffectGrant)
-
-// Owner rule (#7032 amendment): a token with contents: write and
-// pull-requests: write can enqueue a pull request, so only merge holds both;
-// the broker refuses any other such grant.
 test("no effect but merge grants both contents: write and pull-requests: write", () => {
   const both = Object.entries(EFFECT_GRANTS)
     .filter(([, grant]) => grant.contents === "write" && grant["pull-requests"] === "write")
@@ -715,8 +781,6 @@ test("an effect with no grant row fails rather than mint an empty grant", () => 
   );
 });
 
-// resolveGrant: the token broker's entry point, which decides no predicate
-
 const grantOf = (config, options = {}, overrides = {}) =>
   resolveGrant(files(config, overrides), {
     lane: "pr-run-checks",
@@ -731,7 +795,7 @@ test("resolveGrant returns the selected slot's effect and grant", () => {
     grant: READ_GRANT,
   });
   assert.deepEqual(
-    grantOf(fixture("valid.yaml"), { lane: "pr-refine", activity: "fix-prose" }),
+    grantOf(fixture("valid.yaml"), { lane: "pr-refine", activity: "apply-prose" }),
     {
       effect: "mutate-branch",
       grant: { contents: "write", "pull-requests": "read", issues: "read" },
@@ -881,12 +945,27 @@ test("a lane-rules.json activity grant adds actions read to that activity alone"
   assert.deepEqual(EFFECT_GRANTS.read, READ_GRANT);
 });
 
-test("an activity grant other than exactly actions read is rejected", () => {
+test("a lane-rules.json activity grant adds actions-variables write to that activity alone", () => {
+  const overrides = withActivityGrants({ "run-tests": { "actions-variables": "write" } });
+  assert.deepEqual(
+    grantOf(fixture("valid.yaml"), { activity: "run-tests" }, overrides),
+    { effect: "read", grant: { ...READ_GRANT, "actions-variables": "write" } },
+  );
+  assert.deepEqual(
+    grantOf(fixture("valid.yaml"), { activity: "measure-coverage" }, overrides),
+    { effect: "read", grant: READ_GRANT },
+  );
+});
+
+test("an activity grant other than exactly actions read or actions-variables write is rejected", () => {
   const grants = [
     null,
     [],
     "actions",
     { "run-tests": { actions: "write" } },
+    { "run-tests": { "actions-variables": "read" } },
+    { "run-tests": { actions_variables: "write" } },
+    { "run-tests": { actions: "read", "actions-variables": "write" } },
     { "run-tests": { contents: "write" } },
     { "run-tests": { actions: "read", contents: "write" } },
     { "run-tests": {} },
@@ -946,8 +1025,6 @@ test("resolveGrant rejects a non-string lane or activity", () => {
     "undefined-activity",
   );
 });
-
-// The changed-paths input
 
 const CODEOWNERS = `# owned and unowned entries
 /plugins/ai-slop/** @owner
@@ -1021,7 +1098,7 @@ test("changed-paths with nothing left skips the activity as not-applicable-paths
 
 test("a read activity's changed-paths keeps instruction surfaces and owned paths", () => {
   const config = withChangedPaths((doc) => {
-    doc.activities["fix-prose"].effect = "read";
+    delete doc.activities["fix-prose"]["applied-by"];
   });
   assert.deepEqual(
     targetsOf(["CLAUDE.md", "plugins/ai-slop/README.md"], config)[
@@ -1045,13 +1122,11 @@ test("an activity with the changed-paths input needs the changed files even with
   );
 });
 
-// Composite activities
-
 const COMPOSITE = `version: 2
 activities:
   simplify:
     skill: code-tidying:batch-simplify
-    effect: mutate-branch
+    effect: read
     gating: advisory
     reads-untrusted: false
   fix-lint:
@@ -1359,15 +1434,22 @@ test("selecting a composite key is rejected as undefined-activity", () => {
   );
 });
 
-// prepare
-
 const withPrepare = (edit) =>
   composite((doc) => {
     doc.activities.simplify.prepare = "merge-base";
+    doc.activities.simplify["applied-by"] = { patch: "apply-simplify" };
+    doc.activities["apply-simplify"] = {
+      script: ".github/scripts/apply-patch/apply-patch.mjs",
+      prepare: "apply-patch",
+      effect: "mutate-branch",
+      gating: "advisory",
+      "reads-untrusted": false,
+    };
+    doc.lanes["pr-refine"].slots.push({ activity: "apply-simplify", needs: ["simplify"] });
     edit?.(doc);
   });
 
-test("prepare on a non-read skill leaf resolves and is carried on the slot", () => {
+test("prepare on a skill leaf that hands on a patch resolves and is carried on the slot", () => {
   const selected = runRefine(withPrepare(), {
     activity: "simplify",
     facts: LINT_FACTS,
@@ -1383,18 +1465,17 @@ test("prepare on a non-read skill leaf resolves and is carried on the slot", () 
   );
 });
 
-test("prepare: review-threads on a non-read skill leaf resolves and is carried on the slot", () => {
+test("prepare: review-threads on a skill leaf that hands on a patch and replies resolves and is carried on the slot", () => {
   const config = withPrepare((doc) => {
     doc.activities.simplify.prepare = "review-threads";
+    doc.activities.simplify["applied-by"]["feedback-replies"] = "apply-simplify";
   });
   assert.equal(runRefine(config, { activity: "simplify", facts: LINT_FACTS }).selected.prepare, "review-threads");
 });
 
-// A read merge-base skill must hand its resolutions on as a patch: the schema
-// requires applied-by.patch of it.
 test("prepare on a read skill leaf with no applied-by.patch is rejected", () => {
   const config = withPrepare((doc) => {
-    doc.activities.simplify.effect = "read";
+    delete doc.activities.simplify["applied-by"];
   });
   assertRejected(() => runRefine(config), "invalid-config");
 });
@@ -1410,18 +1491,16 @@ test("prepare on a script leaf, or a value other than merge-base, fails the sche
   assertRejected(() => runRefine(otherMode), "invalid-config");
 });
 
-// A read ci-context skill that hands on its patch resolves: the live fix-ci
-// (live-config.test.mjs). Without applied-by.patch its edits would leave nowhere.
-test("prepare: ci-context needs effect read, and a read one needs applied-by.patch", () => {
-  const read = withPrepare((doc) => {
-    doc.activities.simplify.prepare = "ci-context";
-    doc.activities.simplify.effect = "read";
-  });
-  assertRejected(() => runRefine(read), "invalid-config");
-  const write = withPrepare((doc) => {
+test("prepare: ci-context resolves on a skill that hands on a patch, and fails the schema without one", () => {
+  const handsOn = withPrepare((doc) => {
     doc.activities.simplify.prepare = "ci-context";
   });
-  assertRejected(() => runRefine(write), "invalid-prepare");
+  assert.equal(runRefine(handsOn, { activity: "simplify", facts: LINT_FACTS }).selected.prepare, "ci-context");
+  const none = withPrepare((doc) => {
+    doc.activities.simplify.prepare = "ci-context";
+    delete doc.activities.simplify["applied-by"];
+  });
+  assertRejected(() => runRefine(none), "invalid-config");
 });
 
 test("prepare: apply-patch is the one mode a script may set, and it needs effect mutate-branch", () => {
@@ -1438,8 +1517,6 @@ test("prepare: apply-patch is the one mode a script may set, and it needs effect
   });
   assertRejected(() => runRefine(onSkill), "invalid-config");
 });
-
-// Activity rules (trust root, beside lane-rules.json)
 
 test("an activity rule's forbidden effect rejects the leaf whatever lane it is in", () => {
   const activityRules = {
@@ -1516,7 +1593,7 @@ activities:
     reads-untrusted: false
 lanes:
   pr-unblock:
-    stage: unblock
+    stage: fix
     slots:
       - activity: report-escalation
 `;
@@ -1526,8 +1603,6 @@ lanes:
   );
 });
 
-// Owner shape (#7032 amendment): the model job only pushes, the reply job
-// only posts.
 const feedbackLeaf = (activity, effect) => `version: 2
 activities:
   ${activity}:
@@ -1537,29 +1612,25 @@ activities:
     reads-untrusted: true
 lanes:
   pr-unblock:
-    stage: unblock
+    stage: fix
     slots:
       - activity: ${activity}
 `;
 
-// address-feedback runs on the read runner: it neither pushes nor posts.
-for (const [activity, allowed, forbidden] of [
-  ["address-feedback", "read", ["mutate-branch", "publish-artifact", "mutate-tracker", "merge"]],
-  ["publish-feedback", "publish-artifact", ["mutate-branch", "mutate-tracker", "merge"]],
+for (const [activity, allowed, forbidden, code] of [
+  ["address-feedback", "read", ["mutate-branch", "publish-artifact", "mutate-tracker", "merge"], "invalid-config"],
+  ["publish-feedback", "publish-artifact", ["mutate-branch", "mutate-tracker", "merge"], "forbidden-by-activity"],
 ]) {
   test(`the shipped activity rules give ${activity} ${allowed} and nothing that ${allowed === "read" ? "pushes or posts" : "pushes"}`, () => {
-    // The live vocabulary: the fixture lacks the verb "publish".
     const live = { vocabulary: JSON.parse(readFileSync(LIVE_VOCABULARY, "utf8")) };
     assert.equal(run(feedbackLeaf(activity, allowed), { lane: "pr-unblock", activity }, live).selected.effect, allowed);
     for (const effect of forbidden) {
-      assertRejected(() => run(feedbackLeaf(activity, effect), { lane: "pr-unblock", activity }, live), "forbidden-by-activity");
+      assertRejected(() => run(feedbackLeaf(activity, effect), { lane: "pr-unblock", activity }, live), code);
     }
   });
 }
 
-// Stages
-
-test("the respond stage is gone; pr-unblock has stage unblock", () => {
+test("the unblock stage is gone; a pr-unblock lane has stage fix", () => {
   const lane = (stage) => `version: 2
 activities:
   report-escalation:
@@ -1574,16 +1645,14 @@ lanes:
       - activity: report-escalation
 `;
   assert.equal(
-    run(lane("unblock"), { lane: "pr-unblock" }).lane.stage,
-    "unblock",
+    run(lane("fix"), { lane: "pr-unblock" }).lane.stage,
+    "fix",
   );
   assertRejected(
-    () => run(lane("respond"), { lane: "pr-unblock" }),
+    () => run(lane("unblock"), { lane: "pr-unblock" }),
     "invalid-config",
   );
 });
-
-// The README example
 
 const EXAMPLE_FACTS = {
   event: "synchronize",
@@ -1610,9 +1679,7 @@ function resolveEveryExampleSlot(vocabulary) {
 
 test("the README example validates and resolves for each of its lanes", () => {
   const results = resolveEveryExampleSlot(VOCABULARY);
-  assert.equal(Object.keys(results).length, 16);
-  // The example's models block routes claude to review and leaves the rest
-  // on default-profile standard.
+  assert.equal(Object.keys(results).length, 15);
   assert.deepEqual(results["pr-review / claude"].models, {
     profile: "review",
     model: "opus",
@@ -1646,26 +1713,18 @@ test("the README example validates and resolves for each of its lanes", () => {
     "apply-conflict-patch",
   ]);
   assert.equal(
-    results["post-merge-sweep-comments / sweep-comments"]["skip-reason"],
+    results["pr-explain / explain"]["skip-reason"],
     "disabled-by-config",
   );
   assert.equal(results["pr-merge / merge"].grant.contents, "write");
 });
 
-test("integration: the README example resolves against the synced standards vocabulary", {
-  skip: existsSync(LIVE_VOCABULARY)
-    ? false
-    : "the synced .github/standards/github-actions-conventions/vocabulary.json is absent until the standards sync lands",
-}, () => {
+test("integration: the README example resolves against the captured standards vocabulary", () => {
   const results = resolveEveryExampleSlot(
     JSON.parse(readFileSync(LIVE_VOCABULARY, "utf8")),
   );
-  assert.equal(Object.keys(results).length, 16);
+  assert.equal(Object.keys(results).length, 15);
 });
-
-// applied-by: a read skill names the script activity that applies each thing
-// it hands on (README.md, Activities). The live vocabulary: the fixture lacks
-// the verb "apply".
 
 const liveVocabulary = () => ({ vocabulary: JSON.parse(readFileSync(LIVE_VOCABULARY, "utf8")) });
 const APPLIED_BY = fixture("invalid-applied-by-missing-needs.yaml").replace(
@@ -1680,8 +1739,6 @@ const appliedByEdit = (edit) => {
   return stringify(doc);
 };
 
-// review-threads also hands on its replies, which the schema requires: the
-// reply job is the only way they reach the pull request.
 test("prepare: a read skill that hands on a patch may set a writing skill's prepare mode; without applied-by.patch it may not", () => {
   for (const prepare of ["review-threads", "dependency-review", "merge-base"]) {
     const handsOn = appliedByEdit((doc) => {
@@ -1694,14 +1751,12 @@ test("prepare: a read skill that hands on a patch may set a writing skill's prep
       doc.activities["fix-ci"].prepare = prepare;
       delete doc.activities["fix-ci"]["applied-by"];
     });
-    // The schema requires applied-by.patch of a read skill in each mode.
     assertRejected(() => unblock(noPatch), "invalid-config");
   }
   const noReplies = appliedByEdit((doc) => {
     doc.activities["fix-ci"].prepare = "review-threads";
   });
   assertRejected(() => unblock(noReplies), "invalid-config");
-  // A read dependency-review skill hands on its verdict too.
   const noVerdict = appliedByEdit((doc) => {
     doc.activities["fix-ci"].prepare = "dependency-review";
   });
@@ -1713,7 +1768,6 @@ test("applied-by: a read skill whose patch an apply-patch script in its lane nee
   assert.equal(Object.hasOwn(unblock(APPLIED_BY, "apply-patch"), "applied-by"), false);
 });
 
-// Each fixture breaks one rule, and the message names that rule.
 const assertAppliedByRejected = (fn, message) =>
   assert.throws(fn, (error) => {
     assert.ok(error instanceof Rejection, `expected a Rejection, got ${error}`);
@@ -1789,8 +1843,6 @@ const TIDY = {
   cutoffs: { "max-files": 10, "max-lines": 300, "max-areas": 1, "shared-paths": [".github/"] },
 };
 
-// Only the runner that stages a skill's edit tools grants these, and the read
-// runner does so only for applied-by.patch without ci-context.
 for (const [key, value] of [
   ["checks", ["scripts/check-x.sh"]],
   ["self-checks", ["scripts/check-x.sh"]],
@@ -1806,8 +1858,7 @@ for (const [key, value] of [
     assert.deepEqual(unblock(config)[key], value);
   });
 
-  // ci-context stages base copies of verify-scripts as wrappers, so only that key resolves there.
-  if (key === "verify-scripts") {
+  if (key === "verify-scripts" || key === "self-checks") {
     test(`${key} on a read skill with prepare: ci-context resolves and is carried`, () => {
       assert.deepEqual(unblock(appliedByEdit((doc) => (doc.activities["fix-ci"][key] = value)))[key], value);
     });
@@ -1818,8 +1869,6 @@ for (const [key, value] of [
   }
 }
 
-// Only the launcher's no-prepare patch skill stages tidy, so a patch skill
-// with a prepare mode cannot ask for it.
 test("tidy on a read skill that hands on a patch with a prepare mode fails the schema", () => {
   const config = appliedByEdit((doc) => {
     doc.activities["fix-ci"].prepare = "merge-base";
@@ -1855,9 +1904,6 @@ test("changed-paths: a read skill that hands on a patch is not asked to fix inst
   assert.deepEqual(selected["changed-paths"], ["docs/guide.md"]);
 });
 
-// patch-rules.json: apply-patch's registry, one row per prepare mode
-// (README.md, Patch rules).
-
 const PATCH_RULES = JSON.parse(read("./patch-rules.json"));
 const PATCH_RULES_SCHEMA = JSON.parse(read("./patch-rules.schema.json"));
 const patchRules = (name) => JSON.parse(fixture(name));
@@ -1865,8 +1911,10 @@ const patchRules = (name) => JSON.parse(fixture(name));
 test("patch rules: the shipped registry passes, with a row for each prepare mode, the docs row and the default and issue targets", () => {
   assert.equal(checkPatchRules(PATCH_RULES, PATCH_RULES_SCHEMA), PATCH_RULES);
   assert.deepEqual(Object.keys(PATCH_RULES).sort(), [
+    "cdn-pins-sync",
     "ci-context",
     "default",
+    "dependency-relock",
     "dependency-review",
     "docs",
     "install-script-pin",
@@ -1874,6 +1922,7 @@ test("patch rules: the shipped registry passes, with a row for each prepare mode
     "merge-base",
     "review-threads",
     "shared-copies",
+    "test-scope",
   ]);
 });
 
@@ -1953,6 +2002,20 @@ test("review-threads: the broker's resolveGrant returns the same effect and gran
   });
   for (const options of [{ activity: "run-tests" }, { lane: "pr-refine", activity: "fix-prose" }]) {
     assert.deepEqual(grantOf(listed, options), grantOf(fixture("valid.yaml"), options));
+  }
+});
+
+test("review-threads: lane-cleared passes through when set, is absent otherwise, and the schema refuses a malformed value", () => {
+  assert.equal(run(fixture("valid.yaml"), { activity: "run-tests" })["review-threads"]["lane-cleared"], undefined);
+  const set = edited((doc) => {
+    doc["review-threads"] = { "lane-cleared": { resolve: false, "never-clear": ["token"] } };
+  });
+  assert.deepEqual(run(set, { activity: "run-tests" })["review-threads"]["lane-cleared"], { resolve: false, "never-clear": ["token"] });
+  for (const bad of [{ resolve: "yes" }, { "never-clear": ["a|b"] }, { other: true }]) {
+    const config = edited((doc) => {
+      doc["review-threads"] = { "lane-cleared": bad };
+    });
+    assertRejected(() => run(config, { activity: "run-tests" }), "invalid-config");
   }
 });
 

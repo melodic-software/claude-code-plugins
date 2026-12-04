@@ -1,9 +1,11 @@
 ---
-description: "Verify where this repository's skills live for skill-quality, the resolved skills_root, and explain how to change the personal skills_root option through Claude Code. Use when: 'set up skill-quality', 'configure skill-quality', or the checker reports a missing skills directory. Check-only: verifies, reports, and prints reconfiguration guidance; there is nothing setup may write here. Re-runnable and safe."
+description: "Verify where this repository's skills live for skill-quality, report the resolved skills_root, and print reconfiguration guidance. Read-only check."
 argument-hint: "[check]"
 user-invocable: true
 disable-model-invocation: true
 ---
+
+# Setup
 
 ## Purpose
 
@@ -16,8 +18,7 @@ surface: Claude Code prompts for it and stores it. This skill never writes it.
 
 - **Pointer**: when deciding which settings file holds the stored value, or which scopes Claude
   Code reads it from, fetch <https://code.claude.com/docs/en/settings-reference#pluginconfigs>
-  live. **As of**: 2026-10-11. **Recheck trigger**: that section or its table row changing the
-  scopes it lists for `pluginConfigs`, or a release note naming `pluginConfigs` scope.
+  live.
 
 Action routing: no argument or `check` runs the check. Non-interactive, never prompts.
 
@@ -42,47 +43,35 @@ surface, which setup must not hand-edit (Check-only carve-out, native `userConfi
 
 - **Skills not found / wrong root (FAIL):** if the skills live somewhere other than the resolved root,
   the personal `skills_root` should point there. Reconfigure through the path below, then rerun `check`.
-- **Reconfiguring the personal option:** through Claude Code's native flow, per the marketplace's
-  plugin-reconfiguration convention
-  (<https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/plugin-reconfiguration/README.md#verified-version-record>,
-  which owns the verified-version record): interactive `/plugin configure skill-quality@<marketplace>`
-  any time. Headless, preferred (Claude Code 2.1.285 or later):
-  `claude plugin configure skill-quality@<marketplace> --values-stdin < values.json`, with
-  `values.json` holding `{"skills_root": "<dir>"}` (keys left out keep their saved values).
-  Headless fallback (an older release):
-  `claude plugin install skill-quality@<marketplace> -s <scope> --config skills_root=<dir>`
-  (repeatable per key), rerun against the already-installed plugin. Do **not** uninstall to
-  reconfigure: it resets every option to its manifest default. Scope: the value always lands in
-  user settings; run either route from the project the plugin is installed in (`configure` has
-  no scope flag), and for the rerun pass the scope `claude plugin list` reports, reading the
-  convention's verified-version record (anchored above) for what a rerun at another scope does
-  before presenting it. Observation is next-session (see the fresh-session rerun below). Check
-  each route's own failure signal: `configure` rejects a bad value with exit 1 and saves nothing,
-  but stores an empty string as `""`; the rerun exits 0 even when it rejects a value, so read its
-  output. The convention's
-  [caveats section](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/plugin-reconfiguration/README.md#caveats-every-setup-skills-short-form-carries)
-  records why for each of these rules; this skill does not restate it.
-  This skill never writes user settings or `pluginConfigs`.
-  - **Record**: both convention sections above. **As of**: 2026-10-30. **Recheck trigger**:
-    either heading being renamed, or a newer Claude Code release being verified in the record.
-  - **Pointer**: when the install, uninstall, or configure command's behavior is in doubt, fetch
-    <https://code.claude.com/docs/en/plugins/cli-reference#plugin-install>,
-    <https://code.claude.com/docs/en/plugins/cli-reference#plugin-uninstall> and
-    <https://code.claude.com/docs/en/plugins/cli-reference#plugin-configure> live. **As of**:
-    2026-10-30. **Recheck trigger**: any of those sections changing what a rerun, an uninstall,
-    `--config` or `--values-stdin` does to stored options.
+- **Reconfiguring the personal option:** set `skills_root` to the skills directory through Claude
+  Code's native flow, interactively with `/plugin configure skill-quality@<marketplace>` or by a
+  headless route, as the marketplace's plugin-reconfiguration convention gives them in
+  [§ The routes](../../reference/plugin-reconfiguration.md#the-routes)
+  (it owns the verified-version record). Apply the scope and failure-signal caveats in its
+  [§ Caveats every setup skill's short form carries](../../reference/plugin-reconfiguration.md#caveats-every-setup-skills-short-form-carries).
+  Read both sections and print what they give, the fallback route, its behavior on an
+  already-installed plugin and the scope to pass included, rather than only naming them, and
+  leave out the verified-version record.
+  Never uninstall to reconfigure; that section links what an uninstall deletes. This skill never
+  writes user settings or `pluginConfigs`. Observe the change only in a **fresh session** (the
+  rerun below), and report the observed effective value, never an unobserved change.
+  - **Pointer**: for the headless command's flags, how it reports a saved or refused value, and
+    when a saved value applies, fetch
+    [plugin CLI reference § plugin configure](https://code.claude.com/docs/en/plugins/cli-reference#plugin-configure)
+    live.
 - **One-run override (no persistence):** for a single run against a different root, the checker also
   honors the `CHECK_SKILL_SKILLS_ROOT` environment variable; do not persist that variable on the user's
   behalf.
 
 After any reconfiguration, rerun `check` **in a fresh session** and verify by invoking
 `/skill-quality:check` via the Skill tool, without turning setup into the full quality audit. The
-fresh session is not optional: the rendered `${user_config.skills_root}` is injected when this skill
-loads, so a same-session rerun still resolves the OLD root and would report a correct write as a
-failure. Re-running `check` when the root resolves and enumerates changes nothing and reports
+fresh session is not optional: only a session started after the write counts as verification, so a
+correct write is never reported as a failure (pointer: for when Claude Code substitutes `${user_config.skills_root}`, see
+[Plugins reference, "Reference a saved value"](https://code.claude.com/docs/en/plugins/manifest-reference#reference-a-saved-value)).
+Re-running `check` when the root resolves and enumerates changes nothing and reports
 "already configured".
 
-## What this skill does NOT do
+## What this skill does not do
 
 - Write the plugin cache, Claude Code user settings, or `pluginConfigs`.
 - Persist the `CHECK_SKILL_SKILLS_ROOT` environment override.

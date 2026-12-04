@@ -3,6 +3,458 @@
 All notable changes to the `toolchain` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.5.6] - 2026-12-03
+
+### Changed
+
+- The result gate is two Stop rows, one per `turn_end_result_gate` mode. `enforce` still runs before the turn ends and blocks once on a recorded `FAIL`. `advisory`, the default, now runs in the background (`async: true`): the turn end does not wait for its git work, and its warning reaches Claude on the next turn instead of showing to you. Under `advisory` or `off` the turn-end wait pays only the `enforce` row's `node` start, which reads the option and exits ([#20550](https://github.com/melodic-software/claude-code-plugins/issues/20550)).
+- Under `advisory`, the turn-end warning for a tree with no recorded result states the fact and no longer tells Claude to run `/toolchain:check`; under `enforce`, where you see it, it still names that next step. The synchronous row's status line reads "Running the turn-end result gate...", true in every mode.
+
+### Fixed
+
+- A recorded `FAIL` that `advisory` already reported in a session now still blocks once after the mode is switched to `enforce`: the per-session dedupe key includes the mode.
+
+## [3.5.5] - 2026-12-03
+
+### Changed
+
+- The turn-end result gate (`hooks/result-gate.mjs`) runs its clean check and its changed-path listing side by side, not one after the other. On a changed tree the hook finishes about a third faster, and it reports the same tree id.
+
+## [3.5.4] - 2026-12-03
+
+### Fixed
+
+- `/toolchain:setup apply` names `code-fix-cmd` among the optional keys it writes, so a drafted `code-fix-cmd` reaches the record that `/toolchain:lint --code-fix` reads.
+
+## [3.5.3] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+
+## [3.5.2] - 2026-11-29
+
+### Changed
+
+- `lane-record.mjs` spells out each shell name in its shell pattern, which matches the same names, so the typos config needs no ignore for it.
+
+## [3.5.1] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [3.5.0] - 2026-11-28
+
+### Changed
+
+- `ratchet`: the vendored `suppression-scan.py` now counts a directive (a comment directive, a C# `#pragma` or a C# or Java attribute) as justified when the comment lines directly above it give a reason and its own line gives none. A C# or Java documentation comment (`///`, or a `/** ... */` block) never counts as that reason. A `suppression-scan.py --count` baseline frozen before this change can read fewer `unjustified` suppressions afterwards. Large scans also run faster, with the same counts for the same tree.
+
+## [3.4.4] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [3.4.3] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [3.4.2] - 2026-11-28
+
+### Changed
+
+- References to the standards concern file name `docs/conventions/standards.yaml` (standards contract 2.0.0), in place of `.claude/standards.yaml`.
+
+## [3.4.1] - 2026-11-28
+
+### Changed
+
+- Resolve `result_gate_enabled` in-process in `hooks/result-gate.mjs` via the shared `lib/hook-enabled.mjs` helper instead of spawning `bash` on `hooks/hook-enabled.sh`, removing the vendored shell helper.
+
+- Trimmed frontmatter descriptions for `/toolchain:check` (401 -> 332 chars), `/toolchain:lint` (424 -> 323 chars), `/toolchain:ratchet` (384 -> 348 chars), and `/toolchain:setup` (215 -> 139 chars; total 1424 -> 1142 chars, -282 chars) while preserving all modes, confirmation gates, counters-only rules, and sibling exclusions.
+
+## [3.4.0] - 2026-11-28
+
+### Added
+
+- **`result_gate_enabled` turns the turn-end Stop hook on or off.** The boolean option (default `true`, so existing installs keep the hook) is resolved by `hooks/result-gate.mjs` through `lib/hook-enabled.sh` with `--security` across the plugin default, the user layer and the repository layer (`docs/conventions/toolchain.yaml`, checked against the new `schemas/toolchain.schema.json`). A repository can turn the hook on but not off; only the user's or managed settings turn it off. The hook runs only while `result_gate_enabled` is on and `turn_end_result_gate` is not `off`.
+
+## [3.3.2] - 2026-11-26
+
+### Changed
+
+- Shared library copies synced with comments removed; no behavior change.
+
+## [3.3.1] - 2026-11-25
+
+### Fixed
+
+- The lane record script's write mode now reads every cited file at the merge-base with the default branch (or `--base <ref>`), as verify mode does, and exits 2 with nothing written when `--repo` is not the root of a git work tree or git fails there. It no longer drafts from working-tree text when git cannot confirm the repository.
+- A stated command is refused when its section (from the nearest heading above to the next one, where a `#` line inside a code fence is no heading) holds a forbidding word, emphasis marks ignored, now including `cannot`, `no`, `forbid`, `prohibit`, `unless`, `without`, `only` and a `n’t` with a typographic apostrophe.
+- The install refusal no longer looks past a wrapper or shell keyword at a command's start (`env`, `nice`, `timeout`, `if`, `then`, `!`, `eval`, `source`, `.`), refuses any shell expansion, checks every word for a package manager and its install verbs, and adds `npm ic`, `npm u`, `install-clean`, `init`, `create`, `python -<flags>m pip install`, `setup.py install`, `uv --with`, `go run <module>@<version>`, `poetry add` and `bundle update`.
+- `/toolchain:check --propose-records` now has the session open each record pull request as a draft with a `Hold:` line saying a person reads the proposed record before it merges, since verify proves where each command came from, not that it suits its key.
+- A record holding a control or invisible character anywhere, a comment included, fails verify.
+- The draft is refused inside `~/.claude/ecosystems` reached through a symlinked or differently cased path.
+- The lane record script refuses a `package.json` script when git cannot list the lockfiles at the merge-base, instead of counting every lockfile present. Unattended runs keep the resolution ladder's lockfile rule unchanged.
+
+## [3.3.0] - 2026-11-25
+
+### Added
+
+- `/toolchain:check --propose-records <dir>` drafts an ecosystem record in an unattended run from the run's `assumed:` lines, through a script in the check skill. The script re-reads each cited `file:line` and refuses a cited file that is untracked or changed from the merge-base with the default branch (or from `--base <ref>`). It finds that branch from the remote's `HEAD` ref, else by asking the remote, so it also drafts in an `actions/checkout` workspace, which sets no remote `HEAD` ref. It refuses any command that line does not hold, an install verb, a package runner, a shell command string and a CI workflow file as the source. On a refusal it writes nothing, and it never writes inside an ecosystem records folder or over an existing file. The session then proposes the draft in a separate pull request.
+- The same script's `verify` mode exits non-zero on any key or command in a record that the run's `assumed:` lines do not support. It requires `--base` and reads every cited line at that commit, the pull request's base, so a consumer's CI can check a lane's record pull request and no line the pull request adds can support it.
+
+## [3.2.5] - 2026-11-25
+
+### Changed
+
+- The ecosystem-resolution copy (1.1.2) reads the standards index over the org layer's index when the repository names a `standards_repository`.
+
+## [3.2.4] - 2026-11-24
+
+### Changed
+
+- References to the failing-test skill name `/testing:fix-failing`.
+
+## [3.2.3] - 2026-11-24
+
+### Changed
+
+- Skill bodies mark each mention of another plugin's skill "(if enabled)", so a profile that switches that plugin off leaves no dead reference.
+
+## [3.2.2] - 2026-11-24
+
+### Changed
+
+- `/toolchain:check` gains a `## Related` section. `/toolchain:lint`'s links move from `## Next`
+  to `## Related`, which also names `/toolchain:setup` for saving lint commands.
+
+## [3.2.1] - 2026-11-23
+
+### Changed
+
+- Shared `html2md.py` and `suppression-scan.py` synced where this plugin carries them: comments removed, no behavior change.
+
+## [3.2.0] - 2026-11-23
+
+### Changed
+
+- `setup` gains a `## Next` naming `/toolchain:check` and `/toolchain:lint`.
+- `lint` gains a `## Next` naming `/toolchain:check` and `/verification:confirm`.
+
+## [3.1.3] - 2026-11-23
+
+### Changed
+
+- `/toolchain:check`, `/toolchain:lint` gather their repository context as separate Bash calls sent in parallel in one message, one turn instead of one per command, with the rule text generated from `docs/conventions/gather-block/block.md`.
+
+## [3.1.2] - 2026-11-22
+
+### Changed
+
+- `/toolchain:lint` says a record sets `tool-pin` only for a tool whose version the repository owns itself, and omits it when the version comes from a shared default such as a composite action's input default, since a copy drifts.
+
+## [3.1.1] - 2026-11-22
+
+### Changed
+
+- A `skip (prerequisite missing: <name>)` cell for an entry with an `install` object names the provisioning step that installs it, the source-control plugin's `provision-prerequisites.sh`. The check still installs nothing. A test fails if the not-run rules in `check`, its gates and `lint` stop naming that step.
+- The unattended "write nothing" rule in `check`, `lint` and the resolution ladder names the legacy `.claude/ecosystems/` beside `docs/conventions/ecosystems/`.
+
+## [3.1.0] - 2026-11-22
+
+### Changed
+
+- Ecosystem records move to the convention home, `docs/conventions/ecosystems/<ecosystem>.yaml`, with the personal override beside them as `<ecosystem>.local.yaml`. `/toolchain:check` and `/toolchain:lint` read the new home first and the legacy `.claude/ecosystems/` file of a name absent there; with both present the new file wins and the report names both paths. `/toolchain:setup` writes only the new home, warns on each legacy file, and `apply` moves legacy files there (`git mv` for a tracked one). The recommended `.gitignore` line is `docs/conventions/**/*.local.*`.
+
+## [3.0.0] - 2026-11-22
+
+### Changed
+
+- `/toolchain:check` keeps its retry, seed and slow-test reporting rules in the skill, written for
+  any test runner. The description now says what the skill runs: the project's own commands only.
+
+### Removed
+
+- **No bundled ecosystem defaults.** The nine bundled ecosystem files (`bash`, `cross-cutting`,
+  `dotnet`, `go`, `markdown`, `powershell`, `python`, `typescript`, `yaml`) are deleted, and so are
+  `/toolchain:check`'s six per-language context pages. `/toolchain:check` and `/toolchain:lint` run
+  only a command the repository records in `.claude/ecosystems/<id>.yaml`, one its build files
+  imply, or, in an attended run, one the person gives when asked. A key nothing resolves reads
+  `skip (unresolved: <ecosystem>.<key>)` and runs nothing. The resolution ladder has three rungs.
+  `/toolchain:setup apply` drafts records from the repository alone.
+  ([#16032](https://github.com/melodic-software/claude-code-plugins/issues/16032))
+- **Migration.** A repository with no ecosystem record used to get the bundled commands in an
+  attended run. It now gets inferred commands, a question, or an unresolved skip. To keep a
+  command, record it with `/toolchain:setup apply <ecosystem>`. Checks only the bundled files ran
+  are dropped on purpose: the spelling check (`typos`), the editorconfig check
+  (`editorconfig-checker`) and the offline link check (`lychee --offline`) from the cross-cutting
+  file, and the workflow lint (`actionlint`) from the yaml file. Record them in
+  `.claude/ecosystems/cross-cutting.yaml` or `.claude/ecosystems/yaml.yaml` to keep them. The secret
+  scan stays: `/toolchain:lint` runs it from the skill.
+- **Coverage.** With no bundled file to supply globs, an ecosystem id is covered when it is
+  recorded, stated in the repository's instructions, or inferred from its build files. In a
+  repository with no ecosystem record, a changed file's own type also infers its id, so it reads
+  `skip (unresolved: ...)` rather than going unchecked in silence.
+
+## [2.1.1] - 2026-11-21
+
+### Changed
+
+- the shared prerequisites checker gains a latest-release mode
+
+## [2.1.0] - 2026-11-21
+
+### Security
+
+- **`/toolchain:lint` owns the secret scan.** With a `.gitleaks.toml` at the repository root, a
+  check-mode run runs `gitleaks detect` from the skill itself and reports it as a `secret-scan`
+  row, with or without an ecosystem record, when no ecosystem runs, and in unattended runs, where
+  the bundled cross-cutting default never ran. It runs even when a cross-cutting command already
+  ran `gitleaks`, since a compound command's exit status can hide a finding. A repository with no
+  `.gitleaks.toml` sees the row as `skip (opt-in unmet: ...)`. A new eval case,
+  `ln-secret-scan-no-record`, freezes this floor before the bundled ecosystem files are removed.
+  ([#16031](https://github.com/melodic-software/claude-code-plugins/issues/16031))
+
+## [2.0.6] - 2026-11-20
+
+### Added
+
+- Carries version 1.1.0 of the ecosystem resolution steps (`reference/ecosystem-resolution.md`), a synced copy of the marketplace's generic resolution text.
+
+## [2.0.5] - 2026-11-20
+
+### Changed
+
+- Resolution ladder: an unattended run picks the package manager for a `package.json` script only from lockfiles `git ls-files` lists, so a lockfile left untracked in the working tree no longer names a package manager or ties two of them. Outside a git repository, or when git cannot list the files, every lockfile present still counts.
+
+## [2.0.4] - 2026-11-20
+
+### Changed
+
+- The `names-both-candidates` grader in the `ck-unattended-tie-unresolved` eval case now passes a reply that names each test candidate by its file and target, in either order (`package.json` with its `test` script, `Makefile` with its `test` target), not only by the literal `npm test` and `make test` commands.
+
+## [2.0.3] - 2026-11-20
+
+### Fixed
+
+- `/toolchain:check` and `/toolchain:lint` count a run as attended only when the session holds a
+  message a person wrote other than the one that started the run, such as an earlier turn or a
+  reply to an earlier question (#17636). A run with no such message counts as unattended, so it no
+  longer falls back to a bundled default. This includes a session whose first message is
+  `/toolchain:check` or `/toolchain:lint`: that run asks nothing, installs nothing, and
+  `--code-fix` without `--yes` stops after the plan. For an attended run, send the command after
+  any other message in the session.
+
+## [2.0.2] - 2026-11-18
+
+### Changed
+
+- The Go and Python lint and check guidance no longer restates golangci-lint, ruff and pyright
+  behavior (#16868). It keeps each rule and its reason and links the upstream docs section for
+  the tool details. The golangci-lint home-config gotcha now says how to tell which config file a
+  run used when a local result differs from CI.
+
+## [2.0.1] - 2026-11-17
+
+### Changed
+
+- The turn-end result gate, its result store and `record-result.mjs` carry only the comments that
+  explain a git constraint; no behavior changed.
+
+## [2.0.0] - 2026-11-17
+
+### Added
+
+- `/toolchain:check` runs an ecosystem record's optional `test-changed-cmd` (ecosystem-commands 1.6.0), a change-scoped test command over `<files>`, in place of `test-cmd` for a change, and runs `test-cmd` under `all` or with no changed files. `/toolchain:setup` drafts it from the repo's own test runner, or through `/discovery:research` when the repo has no selection of its own.
+
+### Changed
+
+- `/toolchain:check` and `/toolchain:lint` take an `--unattended` flag. A run is also unattended when `CLAUDE_CODE_REMOTE` is set, under `claude -p`, in a scheduled, loop or CI lane, in a subagent an unattended run dispatched, and when it cannot tell whether a person is present. An unattended run executes only a command the repository's `.claude/ecosystems/<ecosystem>.yaml` records, its instructions state, or its files imply (a manifest script, a task-runner target, or the build tool's own verb on a named entry point, with no flag added). Before each command runs, it prints an `assumed: <ecosystem>.<key>=<command> (<file>:<line>)` line naming the source. It asks nothing, installs nothing and writes no `.claude/ecosystems/` record.
+- A key an unattended run cannot resolve, or one whose files imply two commands with nothing to choose between them, no longer runs anything. Its cell reads `skip (unresolved: <ecosystem>.<key>)`, an environment skip that blocks "done" and makes the Overall line `INCOMPLETE`, and the report names the files read and any tied candidates.
+- Migration: unattended runs no longer fall back to the bundled defaults in `reference/ecosystems/`. A headless, CI or loop run, a subagent an unattended run dispatched, or a run that cannot tell whether a person is present, that relied on them now reports `skip (unresolved: <ecosystem>.<key>)` for each such key. This includes a repository that already has a `.claude/ecosystems/<ecosystem>.yaml` record: a command key the record leaves out (a `code-fix-cmd`, or a `build-cmd` or `test-cmd` it left to the bundled `null`) no longer reads as not applicable in an unattended run. Spell out every command key the ecosystem's runs need, with `null` where nothing applies.
+- To make a key resolve, record it in `.claude/ecosystems/<ecosystem>.yaml` with `/toolchain:setup apply <ecosystem>`, or merge a lane's record pull request. A recorded `null` resolves the key as not applicable.
+
+- `/toolchain:setup` drafts each command key from the repo's own task runner or wrapper scripts before the bundled default, in any ecosystem; the old one-ecosystem scripts rule is now one instance of it.
+
+## [1.7.1] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker's `when` also counts a config git tracks anywhere in the project directory's repository, from one `git ls-files` per run, so a repository whose only config sits in a subdirectory gets its probe line. A `config_any` item may now be a path from the repository root with `*`, `?` and `**` wildcards; `..`, `.` and absolute paths are rejected. When git is missing, fails or runs past two seconds, the entry counts as needed.
+
+## [1.7.0] - 2026-11-17
+
+### Added
+
+- `/toolchain:lint` and `/toolchain:check` run an ecosystem record's `lint-cmd` (ecosystem-commands 1.5.0), the report-only lint command, in place of `check-cmd` when it is set. No hook runs a record's command; these skills run it on request. `/toolchain:setup` reports `lint-cmd` and is the one writer of `fix-cmd` and `lint-cmd`.
+
+### Changed
+
+- The bundled prerequisites checker honors an entry's optional `when` (`config_any`: file names, or a file and a pattern its text must match): the SessionStart probe stays silent about the entry unless one of those configs sits in the project directory or above it, and `check` reports it INFO there.
+
+## [1.6.0] - 2026-11-17
+
+### Added
+
+- An ecosystem record can declare what a command needs beyond its tool on `PATH` under the new `requires` key (ecosystem-commands contract 1.4.0), keyed by command key, and a gate under its own `requires`. Each entry has a `name`, a read-only `probe` whose exit 0 means present, and an optional `hint`. With any entry absent, `/toolchain:check` and `/toolchain:lint` do not run the command: its cell reads `skip (prerequisite missing: <name>)` and the Overall line reads `INCOMPLETE`, never `FAIL` from a crashed command or `PASS` from the wrong build of a tool. A probe that errors, cannot start or passes 30 seconds reads the same skip.
+
+### Changed
+
+- `/toolchain:check` installs missing lockfile dependencies only in an attended run. An unattended run (`CLAUDE_CODE_REMOTE`, `claude -p`, an autonomous loop) installs nothing and reports `skip (dependencies missing: unattended run)`. Neither skill ever installs a declared prerequisite.
+
+## [1.5.1] - 2026-11-17
+
+### Fixed
+
+- `/toolchain:check` and `/toolchain:lint` record the Overall line before they write the report, so the report is always the reply's last text. When the record call fails (exit 2, as in a sandbox that blocks the git calls that hash the tree), a `Not recorded:` line goes above the table and the reply still ends with the full report and its Overall line. Before, some runs ended on a note about the failed record, with no table and no Overall line.
+- The `ck-detects-changed-ecosystems` eval's judge criteria list the `syntax only` status, and a new `ck-record-fails-report-stands` eval case covers a run whose record call fails.
+
+## [1.5.0] - 2026-11-16
+
+### Added
+
+- `ratchet` takes check counts from `/performance:target` as a counter source: checks per hook stage or CI job, files a check scans, or test suites a change selects, so a lane's growth fails the change that adds to it while its duration stays unratcheted.
+
+## [1.4.3] - 2026-11-16
+
+### Changed
+
+- The bundled prerequisites stubs' node notice names the plugin whose hook printed it, and names a check skill of another plugin with the condition that that plugin is enabled.
+
+## [1.4.2] - 2026-11-16
+
+### Changed
+
+- Optional calls to another plugin's skills are gated on that plugin being enabled, so a plugin that is installed but switched off takes the documented fallback, per the seam-phrasing contract.
+
+## [1.4.1] - 2026-11-15
+
+### Changed
+
+- The check, lint and setup skills, the resolution ladder and the bundled ecosystem defaults state their rules in plain case instead of capital-letter emphasis, and stale references in them are corrected.
+
+## [1.4.0] - 2026-11-14
+
+### Changed
+
+- `/toolchain:check` and `/toolchain:lint` accept any covered ecosystem id as a filter: one with a
+  record under `.claude/ecosystems/` at any layer, one inferred this run from the repo's build
+  files, or one with a bundled default. Detection, `all` and the outside-every-ecosystem rule read
+  the same set. The resolution ladder's new "Covered ecosystems" section defines it: before
+  detection, a run infers each ecosystem whose build files it finds with no record or bundled
+  default (a `Cargo.toml`, say) and names each inferred id with its globs. A filter that nothing
+  covers is asked about, or, with nobody to ask, runs nothing and is reported. `/toolchain:check`
+  still leaves the lint-only `yaml` and `cross-cutting` surfaces to `/toolchain:lint`.
+- `/toolchain:lint` resolves an ecosystem with no record by inferring from the repo's build files
+  before it falls back to the bundled default, as `/toolchain:check` already did.
+
+## [1.3.0] - 2026-11-14
+
+### Changed
+
+- `/toolchain:lint` and `/toolchain:check` name each changed text file no ecosystem's globs claim,
+  instead of skipping it silently; cross-cutting's `**` is never a claim by itself. Lint puts such a
+  file on `No ecosystem linter (cross-cutting text checks only)` when cross-cutting ran, and on
+  `Outside every ecosystem` when it did not; check, which never runs cross-cutting, uses only the
+  second line. A binary or deleted file is not named, and neither line changes a Status or the
+  Overall line.
+
+## [1.2.9] - 2026-11-14
+
+### Fixed
+
+- **`/toolchain:ratchet` names the pull-request setting again.** Where it says what a `GITHUB_TOKEN` needs to open the tightening PR, it names the "Allow GitHub Actions to create and approve pull requests" setting, so replies quote that name instead of paraphrasing it. A dated stored-value line under the GitHub docs pointer records the name.
+
+## [1.2.8] - 2026-11-13
+
+### Changed
+
+- The vendored prerequisites checker's usage and schema errors give `EXAMPLE_ENABLED` as the sample option name, one that names no plugin.
+
+## [1.2.7] - 2026-11-13
+
+### Changed
+
+- Corrected in place: the released entries [0.13.0], [0.6.0] now name the Python formatting plugin `python-format`, its current name.
+
+- References to the Python formatting plugin use its new name, `python-format`.
+
+## [1.2.6] - 2026-11-12
+
+### Changed
+
+- Corrected in place: the released entries [0.6.0] now name the spell-check plugin `spelling`, its current name.
+
+## [1.2.5] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [1.2.4] - 2026-11-12
+
+### Changed
+
+- Synced the shared library copies this plugin carries; their pointer records no longer carry an as-of date or recheck trigger.
+
+## [1.2.3] - 2026-11-11
+
+### Fixed
+
+- The `lint` skill no longer says the Bash tool returns a command's complete output into context. The rule
+  stands (the pipe is the bound, so it belongs in the command); the reason now points at the Output
+  limits section of the Claude Code tools reference for what a result returns inline.
+
+## [1.2.2] - 2026-11-11
+
+### Changed
+
+- The README options reference lists its upstream documentation as pointers only, with no as-of date or recheck trigger.
+
+## [1.2.1] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [1.2.0] - 2026-11-11
+
+### Added
+
+- `/toolchain:ratchet` gains a section for replacing a lint tool that lacks some of the old tool's rules: run both, freeze and pay down the new tool's count, and delete the old tool at zero.
+
+## [1.1.8] - 2026-11-11
+
+### Changed
+
+- The `lint` skill now cites the gather-block convention record, "The pre-compute block runs as one shell
+  invocation", instead of restating how the harness runs the pre-compute block. No behavior
+  change.
+
+- `ratchet`, and the `check` context files for Go, .NET, Python, TypeScript and gates, point at the exact upstream sections (GitHub Actions settings, Go 1.23 release notes, `dotnet test` options, pytest-randomly usage, Playwright retries) instead of restating vendor defaults, versions and error text. No behavior change.
+
+## [1.1.7] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [1.1.6] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [1.1.5] - 2026-11-10
+
+### Changed
+
+- Shared `suppression-scan.py` synced where this plugin carries it: the scanner's code is simplified, and its output, exit codes and flags are unchanged.
+
 ## [1.1.4] - 2026-11-07
 
 ### Changed
@@ -277,7 +729,7 @@ All notable changes to the `toolchain` plugin are documented here. Format follow
 
 ### Changed
 
-- **The plugin's prose drops its em dashes.** Ten surfaces were rewritten: this changelog, `reference/resolution-ladder.md`, `skills/setup/SKILL.md`, and the seven `skills/check/context/` ecosystem documents. Wording only, with no change to any command key, resolution order, or ecosystem detection. Em dashes inside fenced shell examples are left alone, because there they are part of a command a reader copies rather than this repository's prose. No heading changed, so no anchor moved. The released sections corrected in place are 0.13.6, 0.13.3, 0.13.1, 0.13.0, 0.12.1, 0.12.0, 0.11.2, 0.11.0, 0.10.2, 0.10.1, 0.10.0, 0.9.0, 0.8.0, 0.7.0, 0.6.0, 0.5.2, 0.5.0, 0.4.3, 0.4.2, 0.4.1, 0.4.0, and 0.1.0: their wording changed, their facts did not.
+- **The plugin's prose drops its em dashes.** Ten files were rewritten: this changelog, `reference/resolution-ladder.md`, `skills/setup/SKILL.md`, and the seven `skills/check/context/` ecosystem documents. Wording only, with no change to any command key, resolution order, or ecosystem detection. Em dashes inside fenced shell examples are left alone, because there they are part of a command a reader copies rather than this repository's prose. No heading changed, so no anchor moved. The released sections corrected in place are 0.13.6, 0.13.3, 0.13.1, 0.13.0, 0.12.1, 0.12.0, 0.11.2, 0.11.0, 0.10.2, 0.10.1, 0.10.0, 0.9.0, 0.8.0, 0.7.0, 0.6.0, 0.5.2, 0.5.0, 0.4.3, 0.4.2, 0.4.1, 0.4.0, and 0.1.0: their wording changed, their facts did not.
 - **The plugin's markdown is declared in `scripts/em-dash-purged-paths.txt`.** The gate now defends `CHANGELOG.md`, `reference/resolution-ladder.md`, every `skills/*/SKILL.md`, and the `skills/check/context/` tree, so a reintroduced em dash fails a lane rather than waiting for the next audit.
 
 ## [0.13.14]
@@ -430,7 +882,7 @@ All notable changes to the `toolchain` plugin are documented here. Format follow
 
 - **`--fix` is format-only.** Bundled portable defaults split format from code-fix:
   - python: `fix-cmd` → `ruff format <files>`; `code-fix-cmd` → `ruff check <files> --fix
-    --no-unsafe-fixes --unfixable F401` (matches the `ruff-format` hook's F401 guard)
+    --no-unsafe-fixes --unfixable F401` (matches the `python-format` hook's F401 guard)
   - go: `fix-cmd` → `gofmt -w <files>`; `code-fix-cmd` → `golangci-lint run --fix <files>`
     Go format/code-fix substitute **only `*.go` paths** (never `go.mod`/`go.sum`) and invoke
     `golangci-lint run --fix` once per package directory so multi-package changes do not hit
@@ -658,7 +1110,7 @@ All notable changes to the `toolchain` plugin are documented here. Format follow
 - dotnet's lint/format check no longer imposes Roslyn's built-in formatting
   defaults on a repo that never configured `.editorconfig`/analyzer
   preferences, matching the same "never impose an unconfigured opinion"
-  posture already applied at the hook layer by `ruff-format`/`typos-format`.
+  posture already applied at the hook layer by `python-format`/`spelling`.
 
 ## [0.5.2]
 

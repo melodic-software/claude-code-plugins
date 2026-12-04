@@ -3,6 +3,387 @@
 All notable changes to the `mutation-testing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.25.7] - 2026-12-04
+
+### Fixed
+
+- `/mutation-testing:audit` Phase 0 adds a hard stop right after the config resolves: when the runner is the manual protocol (set, fallen back to, or switched to) and no layer sets a test command, it asks for one, or proposes one and waits for confirmation, before any test or baseline run, unattended runs included. `--phase generate` and `--phase classify` are exempt, and under a target form the stop fails only that repository.
+- `/mutation-testing:audit` Phase 4 states the `light`/`off` rule first, as its own paragraph: no classification subagent is dispatched, no cause is assigned, and each survivor is reported unclassified with `verification: skipped (<level>)`.
+
+## [0.25.6] - 2026-12-03
+
+### Changed
+
+- `/mutation-testing:audit`'s effort table reads "uncapped" for `high`, `xhigh` and `max`, dropping "the current behavior", which pointed at a version of the skill the model never saw.
+
+## [0.25.5] - 2026-12-03
+
+### Changed
+
+- `reference/target-scope.md` states the no-target default directly: a bare run, or a run given one path, covers that path, else the skill's default, which for most skills is this checkout.
+
+## [0.25.4] - 2026-12-02
+
+### Changed
+
+- The bundled detector-findings contract names `/harness-config:audit-instructions` checks I31-I33 instead of linking that skill's private criteria file.
+- Links into another skill's files drop the heading anchor and name the section in prose, so a heading rename in that skill breaks no link.
+
+## [0.25.3] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+
+- `/mutation-testing:audit` names its exercised-scope spoke by its full skill-folder path, so it is read from the skill's own `context/` folder instead of a `context/` folder under the plugin root, which does not exist.
+
+## [0.25.2] - 2026-11-30
+
+### Fixed
+
+- The README options table shows an option's bounds after a comma (`number, *min 1*`) instead of after a raw `<br>` tag, so the generated table carries no inline HTML.
+
+## [0.25.1] - 2026-11-29
+
+### Changed
+
+- Shared `resolve-convention-home.sh` and `merge-readiness.sh` synced where this plugin carries them: a gitleaks reason comment sits directly above the lines it explains again, and a narrating comment is gone; no other change to this plugin.
+
+## [0.25.0] - 2026-11-29
+
+### Changed
+
+- `/mutation-testing:audit --phase classify <file>` names the split run's second half, and Phase 4 is now "Classify survivors". The skill keeps "triage" for the intake verdict on an issue only.
+
+### Deprecated
+
+- `--phase triage` still runs the classification phase and first says it is deprecated. It is kept for this release and removed in the next minor.
+
+## [0.24.3] - 2026-11-29
+
+### Changed
+
+- The convention-home reader no longer starts a subshell per line of `AGENTS.md` or `CLAUDE.md`, so resolving the home takes a fraction of the time on Windows. Its output and exit codes are unchanged.
+
+## [0.24.2] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [0.24.1] - 2026-11-28
+
+### Changed
+
+- References to the standards concern file name `docs/conventions/standards.yaml` (standards contract 2.0.0), in place of `.claude/standards.yaml`.
+
+## [0.24.0] - 2026-11-28
+
+### Removed
+
+- Drop legacy `.claude/mutation-testing.local.md` dual-read, warning, and move flow from `/mutation-testing:setup` and multi-repo audit context.
+
+## [0.23.10] - 2026-11-28
+
+### Changed
+
+- Trimmed frontmatter descriptions across all four `mutation-testing` skills (`audit` 530 -> 346 chars, `principles` 511 -> 338 chars, `seed-faults` 412 -> 342 chars, `setup` 719 -> 148 chars; total 2172 -> 1174 chars, -998 chars) while preserving all modes, source-reversion/no-commit safety posture, and sibling exclusions.
+
+## [0.23.9] - 2026-11-27
+
+### Changed
+
+- Synced shared `reference/detector-findings.md` with `portability-ok` annotations from `docs/contracts/detector-findings/README.md` and annotated surviving ecosystem specifics under ADR 0101 (#17746); no behavior change.
+
+## [0.23.8] - 2026-11-26
+
+### Changed
+
+- Comments outside the necessary posture are removed from this plugin's shared library copies, synced from their canonical sources; no behavior change.
+
+## [0.23.7] - 2026-11-26
+
+### Changed
+
+- Tidied dotnet-test-selection.sh and estimate-run.sh: extracted the project lookup into a helper and made the argument checks plain guard clauses.
+
+- Shared library copies synced with comments removed; no behavior change.
+
+## [0.23.6] - 2026-11-25
+
+### Changed
+
+- Shared `yaml-subset.awk`, `host.html` and `frames.css` synced where this plugin carries them (comment-only removal); no other change to this plugin.
+
+- Shared detector-findings contract synced where this plugin carries it: it registers `code-tidying/remove-comments/rule-glossary-candidate`; no other change to this plugin.
+
+## [0.23.5] - 2026-11-25
+
+### Changed
+
+- The detector-findings reference links the organization's `REVIEW.md` on melodic-software/standards main as the live severity-crosswalk instance.
+
+## [0.23.4] - 2026-11-25
+
+### Changed
+
+- The ecosystem-resolution copy (1.1.2) reads the standards index over the org layer's index when the repository names a `standards_repository`.
+
+## [0.23.3] - 2026-11-24
+
+### Changed
+
+- References to the failing-test skill name `/testing:fix-failing`.
+
+## [0.23.2] - 2026-11-24
+
+### Changed
+
+- Skill bodies mark each mention of another plugin's skill "(if enabled)", so a profile that switches that plugin off leaves no dead reference.
+
+## [0.23.1] - 2026-11-24
+
+### Changed
+
+- `/mutation-testing:audit`, `/mutation-testing:principles` and `/mutation-testing:seed-faults`
+  gain a `## Related` section for links that apply only in some runs.
+- `/mutation-testing:setup` no longer carries a `## Next` section, matching the accepted
+  skill-link table, which marks it as carrying neither section.
+
+## [0.23.0] - 2026-11-23
+
+### Changed
+
+- `setup` gains a `## Next` naming `/mutation-testing:audit`.
+
+## [0.22.2] - 2026-11-23
+
+### Changed
+
+- `/mutation-testing:audit` gather their repository context as separate Bash calls sent in parallel in one message, one turn instead of one per command, with the rule text generated from `docs/conventions/gather-block/block.md`.
+
+## [0.22.1] - 2026-11-22
+
+### Changed
+
+- The shared copies (`reference/ecosystem-resolution.md`, and the git-hook library where this plugin carries it) name `docs/conventions/ecosystems/<ecosystem>.yaml` as the home of a repository's ecosystem records, with the legacy `.claude/ecosystems/` still read for a record absent there.
+
+## [0.22.0] - 2026-11-22
+
+### Changed
+
+- **The personal override moves to `docs/conventions/mutation-testing.local.yaml`**, beside the team file, where the config-cascade contract puts the personal layer. `setup apply local` writes it there and offers the `docs/conventions/**/*.local.*` ignore line.
+- **An old `.claude/mutation-testing.local.md` is still read**: with no new file it supplies the personal layer as before, and with both present the new file wins and each old key is named as overridden or not applied. Every `check`, `apply` and audit run prints one warning line naming the old file, the new location and `/mutation-testing:setup apply local`.
+- **`setup apply` moves the old file** after a preview and a yes: it writes the new file, checks it resolves the same values, then deletes the old one. New eval cases cover the new file only, the old file only and both present.
+
+## [0.21.4] - 2026-11-21
+
+### Changed
+
+- Carries a generated copy of the config-cascade contract's config locations page at `reference/config-locations.md`, the one list of where plugin config lives.
+
+## [0.21.3] - 2026-11-21
+
+### Changed
+
+- **`/mutation-testing:setup` resolves the mutation tool and the test command from your repository.** `check` probe 1 and `apply` steps 2 and 6 read the configured `tool` first, then follow the plugin's new copy of the ecosystem-resolution steps (`reference/ecosystem-resolution.md`), in place of the bundled manifest list, the per-ecosystem tool pick and the per-runner `test-command` examples; with nothing resolved, `apply` proposes `tool: manual`. The Maven, Gradle and per-project `dotnet test` runner notes in probes 3 and 4 are gone; `dotnet test {tests}` stays as the form the audit's script drives. The config template's `test-command` comment drops its pytest, vitest and Maven examples ([#17731](https://github.com/melodic-software/claude-code-plugins/issues/17731)).
+- **The `principles` tooling page no longer maps an ecosystem to a tool.** `tooling.md`'s Established tools table is keyed by tool alone, with the diff-scoping, write-regime and metric-name columns the audit reads; the "Selecting a tool" section, the Shell, Terraform and SQL examples and the `lib/hook-utils.test.sh` worked example are cut.
+
+## [0.21.2] - 2026-11-21
+
+### Changed
+
+- **The `principles` reference pages explain the theory without one tool's examples.** `operators-and-states.md` drops PIT's default operator table and its pointer to this repository's `lib/hook-utils.test.sh`. `metrics.md` drops the table mapping the two scores to Stryker, PIT and Infection names, the Infection notes beside it, and the sample report table, now one sentence naming its columns. Both pages' Sources lines drop the PIT and Infection links. `theory.md` drops its Python loop example of an equivalent mutant. The README's Sources list keeps the papers and drops the Stryker, PIT and Infection docs links; each reference page still names the tool docs it draws on. `scaling-and-suppression.md` is unchanged, because `scripts/suppression-lint.sh` reads its node-kind table ([#17739](https://github.com/melodic-software/claude-code-plugins/issues/17739)).
+
+## [0.21.1] - 2026-11-21
+
+### Changed
+
+- The audit skill no longer ships per-runner `test-command` forms for vitest, jest, mocha, Maven, Gradle, PHPUnit, pytest or unittest. Its "`test-command` filter forms" section now defines the path-list and name-filter-only kinds and says to read a runner's kind from the repository's test configuration and the runner's own help or documentation. A runner whose kind stays unknown counts as name filter only, as an unlisted runner did before. The `dotnet test` row, which the bundled `dotnet-test-selection.sh` drives, stays. Setup's runner-support step reads the kind from that section.
+
+- The audit skill drops its StrykerJS `inPlace`, Hypothesis and fast-check pointers, the .NET example in the never-guess-the-test-command rule, the `src/pricing.ts` path in the sample suppression entry, and the file-type examples in the persist-findings source-root heuristic.
+
+## [0.21.0] - 2026-11-20
+
+### Added
+
+- `/mutation-testing:audit --full` accepts the target-scope contract's forms (`--repo`,
+  `--repos-from`, `--owner`, `--fleet`, `--skip`, or the same request in words) and runs once per
+  repository. Each repository's mutants run in a throwaway worktree of `origin/HEAD`, never in its
+  main checkout. Survivor triage stays in a fresh context, the per-file rows from every repository
+  rank on one oracle-gap scale, and each repository's findings file goes to its own memory root.
+  The diff scope, `--exercised`, `--paths`, `--phase` and record and replay stay single-repository
+  and refuse a target form. With no target form, the audit behaves as before.
+- The plugin ships `reference/target-scope.md`, a generated copy of the target-scope contract.
+
+## [0.20.3] - 2026-11-19
+
+### Fixed
+
+- `/mutation-testing:audit --persist-findings` reads the detector-findings contract from the copy
+  bundled at `reference/detector-findings.md` instead of fetching it from the publisher's
+  repository, so persisting works offline.
+
+## [0.20.2] - 2026-11-18
+
+### Changed
+
+- The tooling reference no longer describes what StrykerJS writes when `inPlace` is `true`. It keeps the classification as its own rule: `false` is out-of-tree and `true` is in-tree whole-file, so Phase 0 picks the whole-file restoration gate. The linked StrykerJS section covers what each value writes.
+
+## [0.20.1] - 2026-11-18
+
+### Changed
+
+- The audit's `test-command` table no longer repeats the `dotnet test` empty-filter exit code in its .NET row; the row points at "Running a .NET test set", which keeps the refusal and its reason ([#16878](https://github.com/melodic-software/claude-code-plugins/issues/16878)).
+
+## [0.20.0] - 2026-11-17
+
+### Added
+
+- `/mutation-testing:audit --persist-findings` writes each demonstrated equivalent mutant, with its
+  demonstration, to a `## Declined candidates` section of the findings file, which the fix action
+  does not parse. The suppression record still never holds an equivalent mutant.
+
+## [0.19.0] - 2026-11-16
+
+### Added
+
+- **`/mutation-testing:seed-faults`.** Plants a small number of hand-written, realistic defects
+  (5 by default, `--count` to change it) one at a time in a throwaway worktree outside the
+  repository, runs the selected tests against each, and reports seeds caught over seeds planted
+  with each surviving seed's `file:line` and change. The result is reported as an estimate of the
+  suite's thoroughness, never a defect count. Nothing planted is committed, the seed ledger stays
+  outside the worktree, the worktree is removed on every exit path, and the user's checkout is
+  checked against a snapshot before any result is reported. `--reviewer` grades a fresh-context
+  reviewer that is never told seeds were planted. The test command is resolved and never guessed,
+  as in `audit`.
+
+### Changed
+
+- `/mutation-testing:principles` answers when to use hand-seeded faults rather than generated
+  mutants and names `seed-faults` in `## Next`.
+
+## [0.18.5] - 2026-11-16
+
+### Changed
+
+- Optional calls to another plugin's skills are gated on that plugin being enabled, so a plugin that is installed but switched off takes the documented fallback, per the seam-phrasing contract.
+
+## [0.18.4] - 2026-11-15
+
+### Changed
+
+- Restore the earlier skill wording a prompt audit cut without eval evidence, pending eval evidence of no loss.
+
+## [0.18.3] - 2026-11-15
+
+### Changed
+
+- The plugin reconfiguration reference opening is reworded: setup skills cite it rather than restate it, and its version record lives only there.
+
+## [0.18.2] - 2026-11-15
+
+### Changed
+
+- The audit skill and its context files use plain emphasis instead of capital letters and drop
+  design-history asides. The principles references name the marketplace repository as the home
+  of the `lib/hook-utils.test.sh` worked example.
+
+## [0.18.1] - 2026-11-14
+
+### Changed
+
+- The shipped copy of the plugin-reconfiguration convention, `reference/plugin-reconfiguration.md`, now says the install `--config` rerun takes the scope `claude plugin list` reports for the plugin, with a `project` or `local` rerun run from the project that install lives in, and passes `user` only when the working directory is the home directory and the list labels the plugin both `user` and `project`.
+
+## [0.18.0] - 2026-11-14
+
+### Changed
+
+- The team-layer schema's `tool` key accepts any id, not only the six shipped adapters and
+  `manual`, so `tool: cargo-mutants` validates. `/mutation-testing:audit` keeps the layer, names an
+  id with no `tooling.md` row as having no shipped adapter, refuses to run it and offers
+  `tool: manual`. `/mutation-testing:setup check` reports such an id as INFO. `manual` keeps its
+  reserved meaning, and the config template lists the shipped ids.
+
+## [0.17.2] - 2026-11-14
+
+### Changed
+
+- The verification level reader now reads the team file through the shared default-branch reader, `lib/default-branch-file.sh`, which this plugin now carries; levels and messages are unchanged.
+
+## [0.17.1] - 2026-11-14
+
+### Changed
+
+- The shipped copy of the plugin-reconfiguration convention, `reference/plugin-reconfiguration.md`, now opens its routes section by saying a reply prints the preferred `claude plugin configure` command in full first and the install `--config` fallback after it, whatever the working directory. Its scope caveat now says `claude plugin configure` has no scope flag and finds only an install visible from the working directory.
+
+## [0.17.0] - 2026-11-13
+
+### Changed
+
+- **Breaking:** the `verification` level now defaults to `light` when the default branch sets no `verification` key or cannot be read: verifier dispatches are skipped and the skip line is written. An invalid value or a team file that does not parse still resolves `standard`, naming the error. Set `verification: standard` (or `strict`), or `verification_skills.<skill>`, in the team file on the default branch to raise it.
+
+## [0.16.9] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [0.16.8] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [0.16.7] - 2026-11-11
+
+### Changed
+
+- The README options reference lists its upstream documentation as pointers only, with no as-of date or recheck trigger.
+
+## [0.16.6] - 2026-11-11
+
+### Changed
+
+- The setup skill's reconfiguration guidance keeps its decisions (reconfigure through the native configure flow, never uninstall to reconfigure, recheck in a fresh session) and now points at the plugin-reconfiguration convention's "The routes" and "Caveats" sections and the plugin CLI reference's `plugin configure` section instead of restating the headless command, its version floor and failure signals, and drops any claim that option values are fixed at session start or skill load, which the docs do not state.
+- Eval cases that graded the removed reconfiguration wording now grade the decisions: the native configure route, the option key and value, a pointer at the convention, no uninstall, and the fresh-session recheck.
+- The plugin now ships a generated copy of the plugin-reconfiguration convention at `reference/plugin-reconfiguration.md`, and its skills link that copy by relative path, so an agent without network access can read the routes and caveats the skills point at.
+- The setup skill tells the agent to read the convention's routes and caveats sections and print what they give (the fallback route, its behavior on an already-installed plugin and the scope to pass), leaving out the verified-version record, rather than only naming the sections.
+
+## [0.16.5] - 2026-11-10
+
+### Changed
+
+- Skill bodies point at the live Stryker, Hypothesis and fast-check sections and the
+  reconfiguration convention instead of restating tool defaults and flags, the diff-scoping
+  section no longer claims every major tool supports it, and the .NET filter note cites the
+  script's branches by condition. No behavior change.
+
+## [0.16.4] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [0.16.3] - 2026-11-09
+
+### Changed
+
+- Simplified the shared yaml-subset parser copies; behavior is unchanged.
+
+## [0.16.2] - 2026-11-09
+
+### Changed
+
+- Simplified the shared resolve-convention-home.sh, resolve-convention-pattern.sh and rewrite-guard.sh copies; behavior is unchanged.
+
+## [0.16.1] - 2026-11-07
+
+### Changed
+
+- The principles and setup `evals.json` files are retired into the `evals/` case suite ([#8635](https://github.com/melodic-software/claude-code-plugins/issues/8635)). 18 new cases cover every legacy case.
+  - The setup `gradle-project` fixture becomes a scaffold's heredoc, and the other setup cases seed a repository from `evals/fixtures/seed-shipping.sh`.
+
 ## [0.16.0] - 2026-11-06
 
 ### Added

@@ -1,5 +1,5 @@
 ---
-description: "Run a playbook of hygiene skills through one repository per sweep: one branch, one draft PR whose body holds the step checklist, one commit per step, /clear between steps, resumable from any session or machine. Actions: plan (recommend run, rerun, or not-applicable per catalog entry, open the selection page, open the draft PR), next (run the first unticked step), review (file skill defects found in the last step). Use when: 'sweep this repo', 'run the hygiene playbook', 'repo sweep', 'next sweep step', 'continue the sweep', 'review the last sweep step'."
+description: "Run the hygiene catalog through one repo on one branch and resumable draft PR checklist (one commit per step, `/clear` between steps). Actions: `plan` (selection page, draft PR), `next` (first unticked step), `review` (file last-step skill defects). Use when: 'repo sweep', 'run the hygiene playbook', 'next sweep step'."
 argument-hint: "[plan|next|review]"
 user-invocable: true
 disable-model-invocation: false
@@ -41,7 +41,7 @@ melodic-software/.github#153), recorded in
 since changed which Bash forms isolation refuses, but neither the section below nor the release
 notes read through Claude Code 2.1.296 name these three forms, so all three stay unverified and
 the conservative procedure stays. Not re-probed in a live isolated session. The procedure files
-point here for these three forms; `/source-control:worktree` owns the general accepted shapes,
+point here for these three forms; `/source-control:worktree` (if enabled) owns the general accepted shapes,
 under "Accepted command shapes for body-time and subagent Bash".
 
 - **Pointer**: when deciding which Bash forms an isolated session accepts, fetch
@@ -68,6 +68,11 @@ error everywhere; codes 10 and up carry the meanings below; any other non-zero c
 | `guard.sh <base-sha> <pr-snapshot-file>` | Checks a step stayed on the branch and opened no PR | 10 stop (prints `branch-changed`, `base-not-ancestor`, `new-pr` lines); 11 prints `squash git reset --soft <base-sha>` |
 
 The page template is `${CLAUDE_PLUGIN_ROOT}/reference/repo-sweep-plan-page.html`.
+
+`<plugin-repo>` in the reference files is the `owner/repo` this plugin ships from: the path of the
+GitHub URL in the `repository` field of `${CLAUDE_PLUGIN_ROOT}/.claude-plugin/plugin.json`
+(`jq -r .repository`). A manifest without one leaves it unresolved: ask the user for the
+repository, and skip the override check in `plan` with that said.
 
 ## Formats
 
@@ -127,14 +132,28 @@ One `Playbook-Step` per skill the step ran.
 
 ## Repo order
 
-Alphabetical from `.github`, the chezmoi dotfiles source last. `plan` states this; nothing
-tracks which repo is next.
+The order across repositories is the operator's; `plan` does not choose it, and nothing tracks
+which repository is next.
+
+## Boundary, the built-in `SendUserFile` tool
+
+`plan` writes the selection page on this machine, where a person on another device cannot open it.
+
+- **`SendUserFile` (built-in tool)**: sends files from the session to the person's device; the
+  model calls it ([records](reference/send-user-file.md)).
+
+**Routing:** when `SendUserFile` resolves in this session, send the selection page with it,
+rendered, as well as giving its path. The selection still comes back as the pasted
+`repo-sweep-selection:` line.
+
+**Mutation gate:** sending copies the page off this machine; it carries only the catalog and this
+repository's recommendations, and `plan` sends nothing else.
 
 ## Next
 
 /source-control:pull-request ready
 
-After the last step, to merge the base, verify, and mark the sweep PR ready.
+After the last step, to update the branch from its base, verify, and mark the sweep PR ready.
 
 ## Gotchas
 
@@ -158,9 +177,7 @@ After the last step, to merge the base, verify, and mark the sweep PR ready.
   - **Pointer**: when deciding whether a running session has picked up an updated plugin, fetch
     [When auto-update runs](https://code.claude.com/docs/en/plugins/loading#when-auto-update-runs)
     live.
-  - **As of**: 2026-10-11
-  - **Recheck trigger**: that section changes when a running session applies an update, or a
-    plugin env var exposes the loaded version.
+  - **Recheck trigger**: a plugin env var exposes the loaded version.
 - One session per sweep. `tick.sh` verifies its own write but takes no lock; two sessions ticking
   one PR body can lose a tick.
 - An override exists only while a skill hardcodes its own branch, PR, or commit structure and
@@ -171,5 +188,6 @@ After the last step, to merge the base, verify, and mark the sweep PR ready.
   that switches branch or opens a PR stops the step (exit 10); run `review` to file it.
 - `review` never reuses the session that ran the step: dispatch a separate reviewer with procedure
   files and artifacts only, then merge its list with what the user reports.
-- Dotfiles sweeps run in a chezmoi source worktree and apply each changed target right after the
-  step commit; see [reference/next.md](reference/next.md).
+- Dotfiles sweeps run in a worktree of the dotfile manager's source, and right after each step
+  commit apply each changed or added target and remove the targets of deleted sources; see
+  [reference/next.md](reference/next.md).

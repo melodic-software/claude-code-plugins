@@ -1,8 +1,4 @@
-// The `models` block: schema, cross-checks, resolution, the arguments and
-// settings a profile becomes, and what the live config gives every model run.
-// The live expectations are written by hand: --model opus and 75 turns for a
-// skill activity no route names, and --model opus with --max-turns 60 for
-// pr-verify.yml.
+// test-scope: .github/actions/resolve-config/package.json
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -11,6 +7,7 @@ import { fileURLToPath } from "node:url";
 
 import { parse, stringify } from "yaml";
 
+import { standardsCheckout } from "../../scripts/lib/trusted-actors.fixtures.mjs";
 import { main } from "./resolve-config.mjs";
 import { modelArgs, modelSettings, neededFacts, Rejection, resolve, resolveRoute } from "./resolve.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
@@ -21,14 +18,14 @@ const read = (relative) => readFileSync(join(ROOT, relative), "utf8");
 const json = (relative) => JSON.parse(read(relative));
 const CONFIG_PATH = "docs/conventions/pr-pipeline.yaml";
 const SCHEMA_PATH = "docs/conventions/pr-pipeline/pr-pipeline.schema.json";
-const VOCABULARY_PATH = ".github/standards/github-actions-conventions/vocabulary.json";
+const VOCABULARY_PATH = ".github/scripts/lib/fixtures/standards/components/github-actions-conventions/vocabulary.json";
 const OWN = {
   schema: json(SCHEMA_PATH),
   laneRules: json(".github/actions/resolve-config/lane-rules.json"),
   effectGrants: json(".github/actions/resolve-config/effect-grants.json"),
   activityRules: json(".github/actions/resolve-config/activity-rules.json"),
 };
-const TRUSTED_ACTORS_PATH = ".github/standards/trusted-actors/trusted-actors.json";
+const TRUSTED_ACTORS_PATH = ".github/scripts/lib/fixtures/standards/components/trusted-actors/trusted-actors.json";
 const ROLE_MAP_PATH = "plugins/multi-agent/reference/defaults.yaml";
 const LIVE = {
   ...OWN,
@@ -37,7 +34,6 @@ const LIVE = {
   trustedActors: json(TRUSTED_ACTORS_PATH),
   roleMap: read(ROLE_MAP_PATH),
 };
-// A listed human in the live trusted-actor list, and an account not on it.
 const LISTED = 153232337;
 const UNLISTED = 42;
 const FIXTURE = {
@@ -53,17 +49,13 @@ const assertRejected = (fn, code) =>
     return true;
   });
 
-// Facts under which every live skill activity's predicate applies.
 const LIVE_FACTS = {
-  // resolve-issue starts on the Work status field event.
   event: "field_added",
   changedPaths: ["docs/guide.md"],
   changedTargets: ["docs/guide.md"],
-  // resolve-issue applies only while its issue reads agent-ready.
   labels: ["agent-ready"],
   mergeable: "conflicting",
   draft: false,
-  // A listed human set the issue Small, Low and Known (the org's option ids).
   fieldValues: [
     { field: 15462270, option: 27053568 },
     { field: 48625720, option: 85127651 },
@@ -82,10 +74,6 @@ const DEFAULT_RUN = {
   "max-turns": 75,
 };
 
-// models.issue-dimensions: the live config's field and option ids (the org's,
-// 2026-10-18) with fixture budgets in place of its tuning, so a tuning PR is a
-// config-only edit. Turn cap = ceil(base-turns x complexity factor); the
-// timeout is the size's; a skip takes the shortest size timeout.
 const TUNING = {
   sizes: { small: { "base-turns": 11, "timeout-minutes": 7 }, medium: { "base-turns": 20, "timeout-minutes": 9 }, large: "split" },
   complexity: { low: 1, medium: 1.5, high: 2.5 },
@@ -138,8 +126,6 @@ for (const [size, complexity, turns, minutes] of [
   });
 }
 
-// A field no listed account set reads as small, medium or known: the run
-// goes ahead at that budget instead of being refused.
 for (const [why, dims, options] of [
   ["an issue with no Complexity", { size: "small", uncertainty: "known" }, {}],
   ["an issue with no fields", {}, {}],
@@ -167,8 +153,6 @@ for (const [why, dims, options, reason] of [
   });
 }
 
-// Admission takes a trusted size-split sub-issue whatever its Size (owner
-// Q93), so a Large one runs on split-child-size's budget, pinned as that size.
 test("live config: a trusted split child rated Large runs on split-child-size's budget; any other Large stays split-required", () => {
   const large = { size: "large", complexity: "low", uncertainty: "known" };
   const child = issueSlot(large, { splitChild: true });
@@ -197,8 +181,6 @@ test("live config: an option id the config does not map fails the resolve", () =
   );
 });
 
-// The run job takes what pick-slot read, whose timeout is already fixed: a
-// field changed while the run waited for its slot cannot give it more turns.
 test("live config: pinned dimensions win over fields changed since", () => {
   const slot = issueSlot({ size: "medium", complexity: "high", uncertainty: "known" }, { pinnedDimensions: "small/low/known" });
   assert.equal(slot["issue-dimensions"], "small/low/known");
@@ -227,8 +209,6 @@ test("live config: no size label is read", () => {
   assert.ok(!neededFacts(LIVE, request).includes("labelers"));
 });
 
-// run-claude-cli needs a model alias, so resolve-issue routes to code-fix: a
-// worker on code, Opus at the verifier's effort from the role map.
 test("live config: resolve-issue runs its route's model alias, its turns from its dimensions", () => {
   const slot = issueSlot({ size: "small", complexity: "low", uncertainty: "known" });
   assert.equal(slot.models.profile, "code-fix");
@@ -238,10 +218,6 @@ test("live config: resolve-issue runs its route's model alias, its turns from it
   assert.equal(modelArgs(slot.models), "--model opus --max-turns 11 --effort high");
 });
 
-// An issue's Complexity picks the starting
-// profile. High runs Opus at effort xhigh; low, medium and unset keep the
-// activity's own route (code-fix for resolve-issue). The turn cap
-// still comes from the dimensions.
 const liveIssueSlot = (dims, pinnedDimensions) =>
   resolve(LIVE, {
     lane: "work-resolve-issue",
@@ -298,29 +274,31 @@ test("live config: a Knowable issue runs", () => {
   assert.equal(slot["issue-dimensions"], "small/low/knowable");
 });
 
-// fix-ci's retry one rung up: rung 1 takes code-fix's
-// escalate-to profile, Opus at effort xhigh; rung 0 keeps code-fix.
-const fixCiSlot = (rung) =>
-  resolve(LIVE, { lane: "pr-unblock", activity: "fix-ci", configPath: CONFIG_PATH, basePath: ".base", facts: LIVE_FACTS, rung })
-    .selected.models;
+const resolveIssueSlot = (rung) =>
+  resolve(LIVE, {
+    lane: "work-resolve-issue",
+    activity: "resolve-issue",
+    configPath: CONFIG_PATH,
+    basePath: ".base",
+    facts: { ...LIVE_FACTS, ...fieldFacts({ size: "small", complexity: "low", uncertainty: "known" }) },
+    rung,
+  }).selected.models;
 
-test("live config: fix-ci one rung up runs Opus at effort xhigh", () => {
-  const up = fixCiSlot(1);
+test("live config: resolve-issue one rung up runs Opus at effort xhigh", () => {
+  const up = resolveIssueSlot(1);
   assert.equal(up.model, "opus");
   assert.equal(up.effort, "xhigh");
   assert.notEqual(up.profile, "code-fix");
-  assert.equal(fixCiSlot(0).profile, "code-fix");
-  assert.deepEqual(fixCiSlot(undefined), fixCiSlot(0));
+  assert.equal(resolveIssueSlot(0).profile, "code-fix");
+  assert.deepEqual(resolveIssueSlot(undefined), resolveIssueSlot(0));
 });
 
 test("live config: the rung-up profile has no rung above it, so a rung cannot climb twice", () => {
   const doc = parse(LIVE.config);
-  const up = fixCiSlot(1).profile;
+  const up = resolveIssueSlot(1).profile;
   assert.equal(doc.models.profiles[up]["escalate-to"], undefined);
 });
 
-// Fable is owner-gated pending a per-week allowance: no live profile names
-// the frontier tier, so no route, rung or Complexity can reach it.
 test("live config: no profile names fable or best", () => {
   for (const [name, profile] of Object.entries(parse(LIVE.config).models.profiles)) {
     assert.ok(!["fable", "best"].includes(profile.model), name);
@@ -328,8 +306,6 @@ test("live config: no profile names fable or best", () => {
   }
 });
 
-// The live tuning is checked for shape only: it loads, every org option is
-// mapped, and an assessed, known issue of a size that runs applies.
 test("live config: the live issue-dimensions maps every org option and runs a known small issue", () => {
   const live = resolve(LIVE, {
     lane: "work-resolve-issue",
@@ -346,7 +322,7 @@ test("live config: the live issue-dimensions maps every org option and runs a kn
 });
 
 test("live config: an activity with no issue input takes no dimensions", () => {
-  const slot = liveSlot("pr-refine", "fix-docs");
+  const slot = liveSlot("intake-triage", "triage-issue");
   assert.equal(slot["issue-dimensions"], undefined);
   assert.equal(slot["timeout-minutes"], undefined);
 });
@@ -401,7 +377,6 @@ test("issue-status: a block with every state labeled and ordered once loads", ()
   assert.equal(fixtureSlot(withModels(statusModels(STATUS))).applies, true);
 });
 
-// DIMS with the complexity an unset field reads as, so it loads.
 const LOADING_DIMS = { ...DIMS, complexity: { low: 1, medium: 1.5 } };
 const twoStates = { "needs-triage": ["needs-triage"], "agent-ready": ["agent-ready"] };
 for (const [why, status, code, text, dims] of [
@@ -432,8 +407,6 @@ for (const [why, status, code, text, dims] of [
   });
 }
 
-// Whether the trusted-actor list holds a melodic- bot-setter is read per
-// issue, never a config error, so the config loads with any list or none.
 test("issue-status: a melodic- bot-setter the trusted-actor list does not hold still loads", () => {
   const files = withModels(statusModels({ ...STATUS, "bot-setters": [{ id: 1234, login: "melodic-unlisted[bot]" }] }));
   assert.equal(fixtureSlot({ ...files, trustedActors: LIVE.trustedActors }).applies, true);
@@ -473,8 +446,6 @@ for (const [why, models, code] of [
   });
 }
 
-// The model rung: only the selected slot climbs, one hop at most, and only
-// from a profile that names a rung above it.
 const LADDER = {
   profiles: {
     p1: { model: "sonnet", "max-turns": 5, "escalate-to": "p2" },
@@ -510,41 +481,28 @@ for (const rung of [2, -1, "1", 0.5]) {
 }
 
 test("live config: a script activity resolves no models", () => {
-  assert.equal(liveSlot("pr-unblock", "report-escalation").models, null);
+  assert.equal(liveSlot("work-unblock", "label-unblocked").models, null);
 });
 
-// run-claude-cli needs a model alias (the read runner refuses `default`), so
-// review-dependency routes to verify-pr's profile (plan Q3).
-test("live config: pr-unblock / review-dependency runs opus at 60 turns, the review profile", () => {
-  const slot = liveSlot("pr-unblock", "review-dependency");
-  assert.deepEqual(slot.models, { profile: "review", model: "opus", effort: null, "subagent-model": "inherit", "max-turns": 60 });
-  assert.equal(modelArgs(slot.models), "--model opus --max-turns 60");
-});
-
-test("live config: verify-pr keeps --model opus and 60 turns", () => {
+test("live config: verify-pr keeps --model opus and 60 turns at effort high", () => {
   const models = resolveRoute(LIVE, { route: "verify-pr", configPath: CONFIG_PATH });
   assert.deepEqual(models, {
     profile: "review",
     model: "opus",
-    effort: null,
+    effort: "high",
     "subagent-model": "inherit",
     "max-turns": 60,
   });
-  assert.equal(modelArgs(models), "--model opus --max-turns 60");
+  assert.equal(modelArgs(models), "--model opus --max-turns 60 --effort high");
   assert.equal(modelSettings(models), "");
 });
 
-// Both review lanes run Opus at effort high, 75 turns (#11503, Model tiers
-// rules 3 and 4); triage moves to Sonnet at effort medium with 30 turns.
 for (const [route, profile, args] of [
   ["review-code", "pr-review", "--model opus --max-turns 75 --effort high"],
   ["review-security", "pr-review", "--model opus --max-turns 75 --effort high"],
   ["triage-issue", "triage", "--model sonnet --max-turns 30 --effort medium"],
-  // Owner decision: the reuse summary is a short read-only pass at a low turn budget.
   ["summarize-reuse", "summary", "--model sonnet --max-turns 10 --effort medium"],
-  // Owner decision 2026-10-24: the adjudicator of a disputed finding is at
-  // least as strong as the review lanes: Opus.
-  ["adjudicate-feedback", "review", "--model opus --max-turns 60"],
+  ["adjudicate-feedback", "review", "--model opus --max-turns 60 --effort high"],
 ]) {
   test(`live config: ${route} resolves ${args}`, () => {
     const models = resolveRoute(LIVE, { route, configPath: CONFIG_PATH });
@@ -554,8 +512,6 @@ for (const [route, profile, args] of [
   });
 }
 
-// #13657 (owner decision Q1): the merge-risk rater's model and effort, and its
-// checker's model through subagent-model, come from the route.
 test("live config: merge-risk resolves the rater's model and effort and the checker's model", () => {
   const models = resolveRoute(LIVE, { route: "merge-risk", configPath: CONFIG_PATH });
   assert.equal(models.profile, "merge-risk");
@@ -563,10 +519,6 @@ test("live config: merge-risk resolves the rater's model and effort and the chec
   assert.equal(modelSettings(models), JSON.stringify({ env: { CLAUDE_CODE_SUBAGENT_MODEL: "opus" } }));
 });
 
-// docs/plugin-philosophy.md, Model tiers, rules 3 and 4: the review lanes'
-// verdict is chosen before any test lane reports on the head, so no objective
-// signal backs it, and its model is never weaker than any route that writes
-// the code it reviews.
 test("live config: the review lanes' model is never weaker than a code-writing route", () => {
   const rank = { haiku: 0, sonnet: 1, opus: 2 };
   const modelOf = (route) => {
@@ -575,7 +527,7 @@ test("live config: the review lanes' model is never weaker than a code-writing r
     const lane = Object.keys(doc.lanes).find((name) => (doc.lanes[name].slots ?? []).some((slot) => slot.activity === route));
     return liveSlot(lane, route).models.model;
   };
-  const writers = ["resolve-issue", "fix-ci", "address-feedback", "resolve-conflicts"];
+  const writers = ["resolve-issue", "apply-changelog"];
   for (const reviewer of ["review-code", "review-security"]) {
     for (const writer of writers) {
       assert.ok(
@@ -586,50 +538,24 @@ test("live config: the review lanes' model is never weaker than a code-writing r
   }
 });
 
-// Role profiles. Expected values read by hand from the role map
-// (plugins/multi-agent/reference/defaults.yaml): worker's model is inherit and
-// its mechanical workload sonnet, verifier's effort high; the owner's rule
-// sends inherit, and any role route that resolves no alias, to opus.
-// address-feedback and resolve-conflicts run on run-claude-cli, which cannot
-// pass the default model, so they take fix-ci's code-fix route.
-for (const activity of ["fix-ci", "address-feedback", "resolve-conflicts"]) {
-  test(`live config: ${activity} runs as a worker on code, opus at the verifier's effort, 75 turns`, () => {
-    const slot = liveSlot("pr-unblock", activity);
-    assert.deepEqual(slot.models, {
-      profile: "code-fix",
-      role: "worker",
-      workload: "code",
-      model: "opus",
-      effort: "high",
-      "subagent-model": "inherit",
-      "max-turns": 75,
-    });
-    assert.equal(modelArgs(slot.models), "--model opus --max-turns 75 --effort high");
-  });
-}
-
-// The role map's worker runs mechanical work on sonnet at its own effort,
-// medium; the profile keeps standard's 75 turns.
-test("live config: fix-docs runs as a mechanical worker, sonnet at the worker's effort, 75 turns", () => {
-  const slot = liveSlot("pr-refine", "fix-docs");
+test("live config: apply-changelog runs as a worker on code, opus at the verifier's effort, 150 turns", () => {
+  const slot = liveSlot("upstream-apply-changelog", "apply-changelog");
   assert.deepEqual(slot.models, {
-    profile: "docs-fix",
+    profile: "apply-changelog",
     role: "worker",
-    workload: "mechanical",
-    model: "sonnet",
-    effort: "medium",
+    workload: "code",
+    model: "opus",
+    effort: "high",
     "subagent-model": "inherit",
-    "max-turns": 75,
+    "max-turns": 150,
   });
-  assert.equal(modelArgs(slot.models), "--model sonnet --max-turns 75 --effort medium");
+  assert.equal(modelArgs(slot.models), "--model opus --max-turns 150 --effort high");
 });
 
-// Every route the live config names runs on a routed alias: never empty,
-// `default`, `inherit`, a model ID, or the frontier tier (fable, best).
 test("live config: every route resolves to a model alias, never empty, default or a model ID", () => {
   const doc = parse(LIVE.config);
   const routes = Object.keys(doc.models.routes);
-  assert.ok(routes.includes("fix-ci"));
+  assert.ok(routes.includes("resolve-issue"));
   for (const route of routes) {
     let models;
     if (Object.hasOwn(doc.activities, route)) {
@@ -676,7 +602,6 @@ for (const [why, roleMap] of [
   ["a role map without the role", "schema: 1\nroles:\n  verifier:\n    model: sonnet\n    effort: high\n"],
   ["a role model of default", roleMapWith("    model: default")],
   ["a role model that is a model ID", roleMapWith("    model: claude-sonnet-5-5")],
-  // Owner rule: Fable never routes automatically, so the frontier tier is opus.
   ["a role model of fable", roleMapWith("    model: fable")],
   ["a role model of best", roleMapWith("    model: best")],
 ]) {
@@ -685,13 +610,17 @@ for (const [why, roleMap] of [
   });
 }
 
-// The reader refuses YAML aliases; a role map holding one is treated as absent,
-// so fix-ci still resolves, on opus, instead of failing its lane.
-test("live config: a role map holding a YAML alias resolves fix-ci to opus", () => {
+test("live config: a role map holding a YAML alias resolves resolve-issue to opus", () => {
   const roleMap = "schema: 1\nroles:\n  worker: &w\n    model: sonnet\n    effort: medium\n  verifier: *w\n";
   const { models } = resolve(
     { ...LIVE, roleMap },
-    { lane: "pr-unblock", activity: "fix-ci", configPath: CONFIG_PATH, basePath: ".base", facts: LIVE_FACTS },
+    {
+      lane: "work-resolve-issue",
+      activity: "resolve-issue",
+      configPath: CONFIG_PATH,
+      basePath: ".base",
+      facts: { ...LIVE_FACTS, ...fieldFacts({ size: "small", complexity: "low", uncertainty: "known" }) },
+    },
   ).selected;
   assert.equal(models.model, "opus");
   assert.equal(models.effort, null);
@@ -720,7 +649,6 @@ for (const [why, profile] of [
   });
 }
 
-// A fixture config with a models block, or `null` to leave the block out.
 const withModels = (models) => {
   const doc = parse(FIXTURE.config);
   if (models !== null) {
@@ -775,12 +703,10 @@ for (const [why, models] of [
   ["a zero max-turns", { profiles: { p: { model: "opus", "max-turns": 0 } }, "default-profile": "p" }],
   ["a subagent model ID", { profiles: { p: { model: "opus", "subagent-model": "claude-sonnet-5", "max-turns": 5 } }, "default-profile": "p" }],
   ["an unknown profile key", { profiles: { p: { model: "opus", "max-turns": 5, advisor: "fable" } }, "default-profile": "p" }],
-  // Fable stays off until the owner sets a Fable allowance for the lanes.
   ["a model of fable", { profiles: { p: { model: "fable", "max-turns": 5 } }, "default-profile": "p" }],
   ["a model of best", { profiles: { p: { model: "best", "max-turns": 5 } }, "default-profile": "p" }],
   ["a subagent model of fable", { profiles: { p: { model: "opus", "subagent-model": "fable", "max-turns": 5 } }, "default-profile": "p" }],
   ["a subagent model of best", { profiles: { p: { model: "opus", "subagent-model": "best", "max-turns": 5 } }, "default-profile": "p" }],
-  // run-claude-cli cannot pass `default`, which sets no --model.
   ["a model of default", { profiles: { p: { model: "default", "max-turns": 5 } }, "default-profile": "p" }],
   ["no default-profile", { profiles: { p: { model: "opus", "max-turns": 5 } } }],
   ["no profiles", { profiles: {}, "default-profile": "p" }],
@@ -801,8 +727,6 @@ test("the schema still admits opus and sonnet as a model, and every subagent mod
   }
 });
 
-// Files whose schema admits any model and subagent model, so a value the
-// schema refuses still reaches the resolver.
 const uncheckedModels = (files) => {
   const schema = structuredClone(files.schema);
   delete schema.$defs.profile.properties.model.enum;
@@ -873,7 +797,6 @@ test("a run route that is not one of the five is undefined-route, as a model-rou
   );
 });
 
-// main() with model-route against a base holding the live config.
 const scratch = tempDir("resolve-models-");
 after(() => rmSync(scratch, { recursive: true, force: true }));
 
@@ -893,7 +816,7 @@ function readOutputs(path) {
 
 function routeEnv(extra = {}) {
   const base = mkdtempSync(join(scratch, "base-"));
-  for (const relative of [CONFIG_PATH, SCHEMA_PATH, VOCABULARY_PATH, TRUSTED_ACTORS_PATH, ROLE_MAP_PATH]) {
+  for (const relative of [CONFIG_PATH, SCHEMA_PATH, ROLE_MAP_PATH]) {
     mkdirSync(dirname(join(base, relative)), { recursive: true });
     writeFileSync(join(base, relative), read(relative));
   }
@@ -901,6 +824,7 @@ function routeEnv(extra = {}) {
   writeFileSync(output, "");
   return {
     BASE_PATH: base,
+    STANDARDS_DIR: standardsCheckout(),
     MODEL_ROUTE: "verify-pr",
     OUTPUT_PATH: join(base, "resolved.json"),
     GITHUB_OUTPUT: output,
@@ -913,11 +837,11 @@ test("main with model-route verify-pr writes the verifier's outputs and file", a
   assert.equal(await main({ env }), 0);
   assert.deepEqual(readOutputs(env.GITHUB_OUTPUT), {
     profile: "review",
-    "claude-args": "--model opus --max-turns 60",
+    "claude-args": "--model opus --max-turns 60 --effort high",
     "settings-json": "",
     "max-turns": "60",
     model: "opus",
-    effort: "",
+    effort: "high",
   });
   assert.equal(JSON.parse(readFileSync(env.OUTPUT_PATH, "utf8")).models.profile, "review");
 });
@@ -935,8 +859,6 @@ test("main with model-route triage-issue writes the triage profile's outputs", a
   });
 });
 
-// A launcher caller (run-claude-cli) takes model as an input, and cannot pass
-// `default`, which sets no --model, so the base's schema refuses it.
 test("main refuses a profile whose model is default", async () => {
   const env = routeEnv();
   const doc = parse(readFileSync(join(env.BASE_PATH, CONFIG_PATH), "utf8"));
@@ -946,18 +868,16 @@ test("main refuses a profile whose model is default", async () => {
   assert.equal(readFileSync(env.GITHUB_OUTPUT, "utf8"), "");
 });
 
-// fix-ci on pr-unblock, on a labeled event; its labels-absent predicate reads
-// the PR's labels fresh, answered here with none.
-async function mainOnFixCi({ dropRoleMap = false, config } = {}) {
+async function mainOnResolveIssue({ dropRoleMap = false, config } = {}) {
   const env = routeEnv({
     MODEL_ROUTE: "",
-    LANE: "pr-unblock",
-    ACTIVITY: "fix-ci",
-    EVENT_NAME: "pull_request",
-    PR_NUMBER: "7",
+    LANE: "work-resolve-issue",
+    ACTIVITY: "resolve-issue",
+    EVENT_NAME: "issues",
     REPOSITORY: "o/r",
     PREPARE_SUPPORTED: "true",
-    APPLIED_BY_SUPPORTED: "patch",
+    APPLIED_BY_SUPPORTED: "patch work-outcome",
+    PINNED_DIMENSIONS: "small/low/known",
   });
   if (dropRoleMap) {
     rmSync(join(env.BASE_PATH, ROLE_MAP_PATH));
@@ -966,48 +886,52 @@ async function mainOnFixCi({ dropRoleMap = false, config } = {}) {
     writeFileSync(join(env.BASE_PATH, CONFIG_PATH), config);
   }
   const eventPath = join(env.BASE_PATH, "event.json");
-  writeFileSync(eventPath, JSON.stringify({ action: "labeled", pull_request: { number: 7, draft: false, labels: [] } }));
+  writeFileSync(eventPath, JSON.stringify({ action: "field_added", issue: { number: 7, updated_at: "2026-10-18T00:00:00Z", labels: [] } }));
   const github = async (method, path) => {
-    assert.equal(`${method} ${path}`, "GET /repos/o/r/pulls/7");
-    return { number: 7, draft: false, labels: [] };
+    if (path === "/repos/o/r/issues/7/issue-field-values") {
+      return [];
+    }
+    if (path === "/graphql") {
+      return { data: { repository: { issue: { timelineItems: { nodes: [] } } } } };
+    }
+    assert.equal(`${method} ${path}`, "GET /repos/o/r/issues/7");
+    return { labels: [{ name: "agent-ready" }] };
   };
-  const code = await main({ env: { ...env, EVENT_PATH: eventPath }, github });
+  const code = await main({ env: { ...env, SPLIT_CHILD: "false", EVENT_PATH: eventPath }, github, sleep: async () => {} });
   return { code, outputs: readOutputs(env.GITHUB_OUTPUT) };
 }
 
-test("main resolves fix-ci through the base's role map to opus at effort high", async () => {
-  const { code, outputs } = await mainOnFixCi();
+test("main resolves resolve-issue through the base's role map to opus at effort high", async () => {
+  const { code, outputs } = await mainOnResolveIssue();
   assert.equal(code, 0);
   assert.equal(outputs.profile, "code-fix");
   assert.equal(outputs.model, "opus");
   assert.equal(outputs.effort, "high");
-  assert.equal(outputs["claude-args"], "--model opus --max-turns 75 --effort high");
-  assert.equal(outputs["applied-by-patch"], "apply-patch");
+  assert.equal(outputs["claude-args"], "--model opus --max-turns 113 --effort high");
+  assert.equal(outputs["applied-by-patch"], "apply-issue-patch");
 });
 
-test("main gives fix-ci opus and no effort when the base has no role map", async () => {
-  const { code, outputs } = await mainOnFixCi({ dropRoleMap: true });
+test("main gives resolve-issue opus and no effort when the base has no role map", async () => {
+  const { code, outputs } = await mainOnResolveIssue({ dropRoleMap: true });
   assert.equal(code, 0);
   assert.equal(outputs.model, "opus");
   assert.equal(outputs.effort, "");
-  assert.equal(outputs["claude-args"], "--model opus --max-turns 75");
+  assert.equal(outputs["claude-args"], "--model opus --max-turns 113");
 });
 
 test("main writes applied-by-patch as the activity that applies the selected one's patch", async () => {
   const doc = parse(LIVE.config);
-  const applier = doc.lanes["pr-unblock"].slots
-    .filter((slot) => (slot.needs ?? []).includes("fix-ci"))
+  const applier = doc.lanes["work-resolve-issue"].slots
+    .filter((slot) => (slot.needs ?? []).includes("resolve-issue"))
     .map((slot) => slot.activity)
     .find((name) => doc.activities[name].prepare === "apply-patch");
-  assert.ok(applier, "pr-unblock holds no apply-patch activity");
-  doc.activities["fix-ci"]["applied-by"] = { patch: applier };
-  const { code, outputs } = await mainOnFixCi({ config: stringify(doc) });
+  assert.ok(applier, "work-resolve-issue holds no apply-patch activity");
+  doc.activities["resolve-issue"]["applied-by"] = { patch: applier, "work-outcome": "report-outcome" };
+  const { code, outputs } = await mainOnResolveIssue({ config: stringify(doc) });
   assert.equal(code, 0);
   assert.equal(outputs["applied-by-patch"], applier);
 });
 
-// Canned answers in the shapes recorded live on pr-pipeline-sandbox#167
-// (REST issue-field-values and the GraphQL field events, 2026-10-18).
 const fieldRow = (field, option) => ({
   issue_field_id: field,
   data_type: "single_select",
@@ -1020,15 +944,17 @@ const fieldEvent = (type, field, actor) => ({
   issueField: { fullDatabaseId: String(field) },
 });
 const FIELD_ROWS = [fieldRow(15462270, 27053567), fieldRow(48625720, 85127653), fieldRow(48625721, 85127654)];
-async function mainOnIssue(events, splitChild = "false", fieldValues = FIELD_ROWS, labels = ["agent-ready"]) {
+const READY_ROWS = [...FIELD_ROWS, fieldRow(48484079, 84879220)];
+const readyEvent = () => ({ ...fieldEvent("IssueFieldAddedEvent", 48484079, LISTED), value: "agent-ready" });
+async function mainOnIssue(events, splitChild = "false", fieldValues = FIELD_ROWS, labels = ["agent-ready"], extra = {}) {
   const env = routeEnv({
     MODEL_ROUTE: "",
     LANE: "work-resolve-issue",
     ACTIVITY: "resolve-issue",
     EVENT_NAME: "issues",
     REPOSITORY: "o/r",
-    // What the read runner hands on for resolve-issue.
     APPLIED_BY_SUPPORTED: "patch work-outcome",
+    ...extra,
   });
   writeFileSync(join(env.BASE_PATH, CONFIG_PATH), TUNED.config);
   const issue = { number: 7, updated_at: "2026-10-18T00:00:00Z", labels: [] };
@@ -1036,7 +962,7 @@ async function mainOnIssue(events, splitChild = "false", fieldValues = FIELD_ROW
   const github = async (method, path, body, headers) => {
     calls.push({ method, path, headers });
     if (path === "/repos/o/r/issues/7/issue-field-values") {
-      return fieldValues;
+      return typeof fieldValues === "function" ? fieldValues() : fieldValues;
     }
     if (path === "/graphql") {
       assert.deepEqual(body.variables, { owner: "o", name: "r", number: 7 });
@@ -1046,13 +972,10 @@ async function mainOnIssue(events, splitChild = "false", fieldValues = FIELD_ROW
     return { labels: labels.map((name) => ({ name })) };
   };
   writeFileSync(join(env.BASE_PATH, "event.json"), JSON.stringify({ action: "field_added", issue }));
-  const code = await main({ env: { ...env, SPLIT_CHILD: splitChild, EVENT_PATH: join(env.BASE_PATH, "event.json") }, github });
+  const code = await main({ env: { ...env, SPLIT_CHILD: splitChild, EVENT_PATH: join(env.BASE_PATH, "event.json") }, github, sleep: async () => {} });
   return { code, outputs: readOutputs(env.GITHUB_OUTPUT), calls };
 }
 
-// The caller reads whether the issue is a trusted split child (check-blockers.mjs)
-// and passes it; a resolve that reads the dimensions without it fails rather
-// than rating a trusted Large child split-required.
 test("main on an issue fails when split-child is neither true nor false", async () => {
   for (const value of ["", "yes"]) {
     const { code } = await mainOnIssue([], value);
@@ -1075,9 +998,6 @@ test("main on an issue set Medium, High, Known writes its turn cap, dimensions a
   assert.equal(read.headers["X-GitHub-Api-Version"], "2026-03-10");
 });
 
-// The trusted Work status folds into the labels (read-status.mjs statusLabels):
-// agent-ready a listed human set admits with no label, one an unlisted account
-// set does not, and a field hold holds a labeled issue.
 test("main on an issue reads its trusted Work status as its status label", async () => {
   const DIMS_SET = [fieldEvent("IssueFieldAddedEvent", 15462270, LISTED), fieldEvent("IssueFieldAddedEvent", 48625720, LISTED), fieldEvent("IssueFieldAddedEvent", 48625721, LISTED)];
   const status = (value, actor) => ({ ...fieldEvent("IssueFieldAddedEvent", 48484079, actor), value });
@@ -1093,13 +1013,40 @@ test("main on an issue reads its trusted Work status as its status label", async
   assert.equal(held.outputs["skip-reason"], "awaiting-human");
 });
 
+test("main with no standards checkout fails red: neither list is read from the base", async () => {
+  const status = { ...fieldEvent("IssueFieldAddedEvent", 48484079, LISTED), value: "agent-ready" };
+  const { code } = await mainOnIssue([status], "false", [...FIELD_ROWS, fieldRow(48484079, 84879220)], [], { STANDARDS_DIR: "" });
+  assert.equal(code, 1);
+});
+
+test("main on an issue reads a disagreeing Work status once more", async () => {
+  const events = [
+    fieldEvent("IssueFieldAddedEvent", 15462270, LISTED),
+    fieldEvent("IssueFieldAddedEvent", 48625720, LISTED),
+    fieldEvent("IssueFieldAddedEvent", 48625721, LISTED),
+    { ...fieldEvent("IssueFieldAddedEvent", 48484079, LISTED), value: "agent-ready" },
+  ];
+  const valueReads = (calls) => calls.filter((call) => call.path.endsWith("/issue-field-values")).length;
+  let reads = 0;
+  const firstRead = [fieldRow(15462270, 27053568), fieldRow(48625720, 85127653), fieldRow(48625721, 85127654)];
+  const settles = await mainOnIssue(events, "false", () => (reads++ === 0 ? firstRead : [...FIELD_ROWS, fieldRow(48484079, 84879220)]), []);
+  assert.equal(settles.code, 0);
+  assert.equal(settles.outputs.applies, "true");
+  assert.equal(settles.outputs["issue-dimensions"], "medium/high/known");
+  assert.equal(valueReads(settles.calls), 2);
+  const stays = await mainOnIssue(events, "false", FIELD_ROWS, []);
+  assert.equal(stays.code, 1);
+  assert.equal(valueReads(stays.calls), 2);
+});
+
 test("main reads a Size an unlisted account set last as small", async () => {
   const { code, outputs } = await mainOnIssue([
     fieldEvent("IssueFieldAddedEvent", 15462270, LISTED),
     fieldEvent("IssueFieldAddedEvent", 48625720, LISTED),
     fieldEvent("IssueFieldAddedEvent", 48625721, LISTED),
     fieldEvent("IssueFieldChangedEvent", 15462270, UNLISTED),
-  ]);
+    readyEvent(),
+  ], "false", READY_ROWS);
   assert.equal(code, 0);
   assert.equal(outputs.applies, "true");
   assert.equal(outputs["issue-dimensions"], "small/high/known");
@@ -1136,8 +1083,6 @@ test("fieldSetters fails on an issue with no event list", async () => {
   }
 });
 
-// The shapes as GraphQL answered them on 2026-11-06: option names
-// as values, a bot's login without `[bot]`, and a removal with no value.
 test("fieldEvents reads each event's field, actor, time and values, oldest first", async () => {
   const { fieldEvents, fieldSetters } = await import("./resolve-config.mjs");
   const bot = { __typename: "Bot", login: "melodic-automation-lanes", databaseId: 337595936 };
@@ -1164,7 +1109,6 @@ test("fieldEvents reads each event's field, actor, time and values, oldest first
     { field: "48484079", removed: true, actorId: LISTED, actorLogin: "kyle-sexton", actorType: "User", at: "2026-11-06T10:00:00Z", from: "needs-human", to: null },
     at("2026-11-06T11:00:00Z", { field: "48484079", actorId: null, actorLogin: "ghost", actorType: "Bot", from: null, to: "needs-triage" }),
   ]);
-  // fieldSetters folds the same events: the newest actor per field, null for one with no id.
   assert.deepEqual({ ...(await fieldSetters(github, "o/r", 7)) }, { 48484079: null, 15462270: 337595936 });
 });
 
@@ -1187,7 +1131,8 @@ test("main reads a field removed after it was set as unset", async () => {
     fieldEvent("IssueFieldAddedEvent", 48625720, LISTED),
     fieldEvent("IssueFieldAddedEvent", 48625721, LISTED),
     fieldEvent("IssueFieldRemovedEvent", 48625721, LISTED),
-  ]);
+    readyEvent(),
+  ], "false", READY_ROWS);
   assert.equal(outputs.applies, "true");
   assert.equal(outputs["issue-dimensions"], "medium/high/known");
 });

@@ -1,0 +1,13 @@
+# SYNC-MANAGED FILE: DO NOT EDIT IN THE CONSUMING REPOSITORY.
+# Source of truth: melodic-software/standards,
+# components/comment-policy/comment-policy.org.yaml (the `comment-policy`
+# component in distribution/sync-manifest.yml). Downstream edits are
+# overwritten by the next sync PR; put a repository's own entries in its
+# docs/conventions/comment-policy.yaml instead.
+# yaml-language-server: $schema=https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/plugins/code-tidying/schemas/comment-policy.schema.json
+comment_posture: necessary
+comment_lint: block
+comment_lint_allow:
+  # reader: the /testing:audit cant-fail scan reads the exemption:
+  # https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/testing/skills/audit/scripts/cant-fail-scan.awk
+  - "^(#|//)[[:space:]]*cant-fail-ok:[[:space:]]*[^[:space:]]"

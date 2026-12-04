@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+set -uo pipefail
+set +x
+
+usage() {
+  printf 'usage: fill-secret.sh <session> <target> <ENV_VAR> [--submit]\n' >&2
+  exit 2
+}
+
+[[ $# -eq 3 || ($# -eq 4 && "$4" == "--submit") ]] || usage
+
+session="$1"
+target="$2"
+var_name="$3"
+shift 3
+
+[[ -n "$session" && -n "$target" ]] || usage
+if [[ ! "$var_name" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
+  printf 'fill-secret: %s is not an environment variable name\n' "$var_name" >&2
+  exit 2
+fi
+secret="$(printenv -- "$var_name")"
+if [[ -z "$secret" ]]; then
+  printf 'fill-secret: %s is unset or empty; set it in your own environment first\n' "$var_name" >&2
+  exit 2
+fi
+
+playwright-cli -s="$session" fill "$target" "$secret" "$@" >/dev/null 2>&1 || {
+  status=$?
+  printf 'fill-secret: playwright-cli fill %s failed (exit %d); its output was discarded because it echoes the value. Take a snapshot to see the page state.\n' "$target" "$status" >&2
+  exit "$status"
+}
+printf 'fill-secret: filled %s from %s\n' "$target" "$var_name"

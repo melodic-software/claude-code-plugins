@@ -3,6 +3,306 @@
 All notable changes to the `skill-quality` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.5.0] - 2026-12-04
+
+### Added
+
+- `check-listing-budget.sh` counts the plugin workflows beside a `skills` root (`workflows/*.js`, each as its `meta` `description` and `whenToUse`) in the aggregate, and prints a `WARN:` for each workflow whose combined listing text is over the `description_warn` setting.
+
+### Fixed
+
+- `check-listing-budget.sh` measures in code points under every awk, as `check-skill.sh` does, including an awk that reads UTF-8 whatever the locale, counts a root given twice under two spellings once while still finding the workflows beside the later spelling, counts a `workflows` directory reached through a symlink once, and is not misled by an exported `CDPATH`.
+- `check-listing-budget.sh` ends a workflow's `meta` block at the brace that closes it, whatever follows on that line, reads only its top-level keys, and notes a value that continues past its string literals (a method call, a ternary) instead of under-counting it silently.
+
+## [1.4.6] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+
+## [1.4.5] - 2026-11-30
+
+### Fixed
+
+- Bare placeholders such as `<path>` and `<n>` in the plugin's markdown sit in code spans, so they show when the file renders instead of being parsed as raw HTML and dropped.
+
+## [1.4.4] - 2026-11-29
+
+### Changed
+
+- Shared `resolve-convention-home.sh` and `merge-readiness.sh` synced where this plugin carries them: a gitleaks reason comment sits directly above the lines it explains again, and a narrating comment is gone.
+
+### Fixed
+
+- `check-skill.sh` vendor byte-identity check (check 8) no longer fails a change to a dotfile under `vendor/`, such as its `.markdownlint-cli2.jsonc`: dotfiles are local tool config, already outside the content the upstream-sha hash covers.
+
+## [1.4.3] - 2026-11-29
+
+### Changed
+
+- The convention-home reader no longer starts a subshell per line of `AGENTS.md` or `CLAUDE.md`, so resolving the home takes a fraction of the time on Windows. Its output and exit codes are unchanged.
+
+## [1.4.2] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [1.4.1] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [1.4.0] - 2026-11-28
+
+### Changed
+
+- Lowered `check-skill.sh` check 30 default `description_warn` threshold from `419` to `350` characters (schema, README, and test suite updated); `description_target` stays `250` and fixed `1,024`-character cap is unchanged.
+- Updated `reference/invocation-probes.md` to document the recorded owner-approved exception (#19475 / #19592) under which the three unmeasurable `code-metrics` skills shipped trimmed below `419` characters, noting that frozen probes showed no regression but cannot certify an unmeasurable cut.
+
+## [1.3.2] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt; no behavior change.
+
+## [1.3.1] - 2026-11-28
+
+### Changed
+
+- Trimmed `/skill-quality:check` frontmatter description (382 -> 290 chars) while preserving all four gate actions (`check`, `validate-evals`, `listing-budget`, `measure-invocation`), `/evals:validate` pointer, and non-authoring/non-model-eval exclusions.
+
+## [1.3.0] - 2026-11-27
+
+### Changed
+
+- `check-skill.sh` check 12 now exempts `disable-model-invocation: true` skills from requiring `Use when:` phrasing, warns when they carry trigger phrasing or exceed 150 chars, and check 3 skips `disable-model-invocation: true` skills while downgrading lexically covered trigger drops to `INFO`.
+- Slimmed `/skill-quality:setup` description to a 147-char one-line summary and removed `skill-quality:setup` from `probes/check.json` competitors.
+
+### Fixed
+
+- `measure-invocation.sh` warns in `validate` and skips `disable-model-invocation: true` competitors in `score` so user-only skills never compete in model auto-invocation.
+
+## [1.2.2] - 2026-11-26
+
+### Changed
+
+- Comments outside the necessary posture are removed from this plugin's shared library copies, synced from their canonical sources; no behavior change.
+
+## [1.2.1] - 2026-11-26
+
+### Changed
+
+- Shared library copies synced with comments removed; no behavior change.
+
+## [1.2.0] - 2026-11-26
+
+### Changed
+
+- **`check-skill.sh` check 27 checks every routing section against the skill-bodies rule.** A `## Next` bullet now warns when it names more than one skill, has no `<result>:` lead, is the only bullet, or routes an unsure reader to `/session-flow:workflow`; the two-to-four bullet cap is gone. `## Related` warns on a bullet not in `<condition>: /plugin:skill` form, `## See also` on any skill token, and the description on an existing skill named without its slash.
+
+## [1.1.32] - 2026-11-25
+
+### Changed
+
+- Shared `yaml-subset.awk`, `host.html` and `frames.css` synced where this plugin carries them (comment-only removal); no other change to this plugin.
+
+## [1.1.31] - 2026-11-24
+
+### Changed
+
+- Skill bodies mark each mention of another plugin's skill "(if enabled)", so a profile that switches that plugin off leaves no dead reference.
+
+## [1.1.30] - 2026-11-24
+
+### Changed
+
+- `/skill-quality:check` now carries a `## Related` section that lists the skills to reach for in
+  nearby situations, one condition per line.
+
+## [1.1.29] - 2026-11-21
+
+### Changed
+
+- the shared prerequisites checker gains a latest-release mode
+
+## [1.1.28] - 2026-11-19
+
+### Changed
+
+- `measure-invocation.sh`'s no-resolvable-probe error says the seed probes name skills of the marketplace checkout this plugin ships from, without naming the publisher.
+
+## [1.1.27] - 2026-11-19
+
+### Changed
+
+- Two `check-skill.sh` comments, the README's frontmatter and line-cap rows, and the `setup` skill's fresh-session note state the check's own rule and point at the docs section instead of restating the upstream command-name alias, frontmatter-parse, saved-value or line-count behavior.
+
+## [1.1.26] - 2026-11-18
+
+### Changed
+
+- `skills/check/SKILL.md` `validate-evals` step 3 runs any available JSON-schema validator without naming a specific tool ([#16801](https://github.com/melodic-software/claude-code-plugins/issues/16801)).
+
+## [1.1.25] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker's `when` also counts a config git tracks anywhere in the project directory's repository, from one `git ls-files` per run, so a repository whose only config sits in a subdirectory gets its probe line. A `config_any` item may now be a path from the repository root with `*`, `?` and `**` wildcards; `..`, `.` and absolute paths are rejected. When git is missing, fails or runs past two seconds, the entry counts as needed.
+
+## [1.1.24] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker honors an entry's optional `when` (`config_any`: file names, or a file and a pattern its text must match): the SessionStart probe stays silent about the entry unless one of those configs sits in the project directory or above it, and `check` reports it INFO there.
+
+## [1.1.23] - 2026-11-16
+
+### Changed
+
+- The bundled prerequisites stubs' node notice names the plugin whose hook printed it, and names a check skill of another plugin with the condition that that plugin is enabled.
+
+## [1.1.22] - 2026-11-16
+
+### Fixed
+
+- The `## Next` operative-phrasing check also flags `are enabled` and a negated gate (`is not enabled`, `when not enabled`).
+
+## [1.1.21] - 2026-11-16
+
+### Changed
+
+- The `## Next` operative-phrasing check also flags an enabled-wording gate (`is enabled`,
+  `if enabled`, `when enabled`, as whole words), the gate shape the seam-phrasing contract now uses.
+
+## [1.1.20] - 2026-11-15
+
+### Changed
+
+- The plugin reconfiguration reference opening is reworded: setup skills cite it rather than restate it, and its version record lives only there.
+
+## [1.1.19] - 2026-11-15
+
+### Changed
+
+- `check` and `setup` text drops all-caps emphasis, and the check-20 warning for an injected command without a `|| <fallback>` now links the upstream page on how an injected command fails instead of calling that behavior undocumented.
+
+## [1.1.18] - 2026-11-14
+
+### Changed
+
+- The shipped copy of the plugin-reconfiguration convention, `reference/plugin-reconfiguration.md`, now says the install `--config` rerun takes the scope `claude plugin list` reports for the plugin, with a `project` or `local` rerun run from the project that install lives in, and passes `user` only when the working directory is the home directory and the list labels the plugin both `user` and `project`.
+
+## [1.1.17] - 2026-11-14
+
+### Changed
+
+- The shipped copy of the plugin-reconfiguration convention, `reference/plugin-reconfiguration.md`, now opens its routes section by saying a reply prints the preferred `claude plugin configure` command in full first and the install `--config` fallback after it, whatever the working directory. Its scope caveat now says `claude plugin configure` has no scope flag and finds only an install visible from the working directory.
+
+## [1.1.16] - 2026-11-13
+
+### Changed
+
+- Corrected in place: the released entries [0.10.2] now name the rate-limit windows plugin by its current name, `rate-limits`.
+
+## [1.1.15] - 2026-11-13
+
+### Changed
+
+- The vendored prerequisites checker's usage and schema errors give `EXAMPLE_ENABLED` as the sample option name, one that names no plugin.
+
+## [1.1.14] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [1.1.13] - 2026-11-12
+
+### Changed
+
+- Synced the shared library copies this plugin carries; their pointer records no longer carry an as-of date or recheck trigger.
+
+## [1.1.12] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [1.1.11] - 2026-11-11
+
+### Changed
+
+- The README options reference lists its upstream documentation as pointers only, with no as-of date or recheck trigger.
+
+### Fixed
+
+- Check 29 no longer warns on a bare `#N` whose block also cites N upstream (as `owner/repo#N` or an `/issues/N` or `/pull/N` URL), so a pointer record without an as-of date or recheck trigger can name its upstream bug by number. A block with an as-of date and recheck trigger stays exempt.
+
+## [1.1.10] - 2026-11-11
+
+### Changed
+
+- The setup skill's reconfiguration guidance keeps its decisions (reconfigure through the native configure flow, never uninstall to reconfigure, recheck in a fresh session) and now points at the plugin-reconfiguration convention's "The routes" and "Caveats" sections and the plugin CLI reference's `plugin configure` section instead of restating the headless command, its version floor and failure signals, and drops any claim that option values are fixed at session start or skill load, which the docs do not state.
+- Eval cases that graded the removed reconfiguration wording now grade the decisions: the native configure route, the option key and value, a pointer at the convention, no uninstall, and the fresh-session recheck.
+- The plugin now ships a generated copy of the plugin-reconfiguration convention at `reference/plugin-reconfiguration.md`, and its skills link that copy by relative path, so an agent without network access can read the routes and caveats the skills point at.
+- The setup skill tells the agent to read the convention's routes and caveats sections and print what they give (the fallback route, its behavior on an already-installed plugin and the scope to pass), leaving out the verified-version record, rather than only naming the sections.
+
+## [1.1.9] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [1.1.8] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [1.1.7] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [1.1.6] - 2026-11-11
+
+### Changed
+
+- The setup and check skills point at the live plugins reference, skills, and markdownlint-cli2 README sections for option substitution, `skillOverrides`, the `disable-model-invocation` default and config discovery, and no longer restate the listing budget's inputs. No behavior change.
+
+## [1.1.5] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [1.1.4] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [1.1.3] - 2026-11-09
+
+### Fixed
+
+- **A prompt.md-only eval case now counts for `--require-evals`.** A plugin suite case with no `case.yaml`, whose `prompt.md` front matter tags the skill, satisfies the evals requirement, as the check's own rule says.
+
+## [1.1.2] - 2026-11-09
+
+### Changed
+
+- Simplified the shared yaml-subset parser copies; behavior is unchanged.
+
+## [1.1.1] - 2026-11-09
+
+### Changed
+
+- Simplified the shared resolve-convention-home.sh, resolve-convention-pattern.sh and rewrite-guard.sh copies; behavior is unchanged.
+
 ## [1.1.0] - 2026-11-06
 
 ### Added
@@ -1775,7 +2075,7 @@ All notable changes to the `skill-quality` plugin are documented here. Format fo
   silently uninstalled a separate user-scope record while the effective project/local install kept
   loading, and the reinstall landed at a scope that does not load. Both commands now carry
   `-s <scope>`, sourced from what `claude plugin list` reports for this plugin, the same fix
-  already applied to `session-flow` and `rate-limit-guard` in #1393.
+  already applied to `session-flow` and `rate-limits` in #1393.
 
 ## [0.10.1]
 
@@ -1826,7 +2126,7 @@ All notable changes to the `skill-quality` plugin are documented here. Format fo
 - **Check 3 (trigger-keyword preservation), move exception.** A quoted trigger phrase
   dropped from a skill's listing text but present verbatim in a SIBLING skill's
   `description`/`when_to_use` under the same skills root now WARNs ("moved to sibling
-  skill '<name>'") instead of failing, provided the sibling did NOT already carry the
+  skill '`<name>`'") instead of failing, provided the sibling did NOT already carry the
   phrase at the base ref (a phrase it carried all along is coincidental overlap, not a
   move, and still FAILs). Rationale: the check exists to catch listing coverage loss.
   A deliberate trigger partition (a phrase relocating to a new sibling skill in the

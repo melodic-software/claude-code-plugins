@@ -1,6 +1,6 @@
 ---
-description: "Deduplicate repeated markdown (rule files, skill bodies, ADRs, docs) into one named source of truth and migrate every call site to cite it by exact heading. Use when the same prose, literal, or concept recurs across files: 'DRY this prose', 'extract a shared rule', 'single source of truth for X', a value-bump diff touching several files. Below the Rule of Three it offers only non-abstracting remedies and refuses a new SSOT artifact."
-argument-hint: "[identify|verify|plan|execute|batch|unwind] [<cluster>] [--fix] [--dry-run] [--yes]"
+description: "Deduplicate repeated markdown (rule files, skill bodies, ADRs, docs) into one source of truth, migrating call sites to cite it by exact heading; below Rule of Three, offers non-abstracting remedies and refuses a new SSOT artifact. Use when prose, literals, or concepts recur: 'DRY this prose', 'extract a shared rule', 'single source of truth for X'. Load it before planning one place for text copied into files. Load it too when a rule pasted into several files should change in one place, or a user proposes a new shared file for it."
+argument-hint: "[identify|verify|plan|execute|batch|unwind] [<cluster>] [--fix] [--dry-run] [--repo <repo> ...]"
 user-invocable: true
 disable-model-invocation: false
 metadata:
@@ -8,13 +8,13 @@ metadata:
   summary: Deduplicate repeated prose into one named source of truth
 ---
 
-**Arguments.** `[identify|verify|plan|execute|batch|unwind] [<cluster>] [--fix] [--dry-run] [--yes]`. Full form: [identify|verify|plan|execute|batch|unwind] [<cluster-name>] [--min-instances=<N>] [--buckets=<list>] [--fix] [--dry-run] [--yes] [--inline] [--parallel-waves] [--commit-mode=<per-wave|single|none>]
-
 # Extract SSOT
 
-## Why this skill exists
+**Arguments.** `[identify|verify|plan|execute|batch|unwind] [<cluster>] [--fix] [--dry-run] [--repo <repo> ...]`. Full form: `[identify|verify|plan|execute|batch|unwind] [<cluster-name>] [--min-instances=<N>] [--buckets=<list>] [--fix] [--dry-run] [--yes] [--inline] [--parallel-waves] [--commit-mode=<per-wave|single|none>] [--repo <repo> ...|--repos-from <file|->|--owner <owner>|--fleet] [--skip <entry> ...]`
 
-Codifies the markdown-SSOT-extraction pattern as a repeatable workflow. Each invocation targets ONE cluster of repeated markdown content and resolves it to a single named source of truth, consolidating into an existing SSOT home when one already owns the concept, otherwise creating a new artifact (e.g. a rule file or a new skill), plus migration of all call sites to cite by exact heading.
+## Scope
+
+Each invocation targets one cluster of repeated markdown content and resolves it to a single named source of truth, consolidating into an existing SSOT home when one already owns the concept, otherwise creating a new artifact (e.g. a rule file or a new skill), plus migration of all call sites to cite by exact heading.
 
 The principle is the coding Rule of Three / DRY, applied to markdown text. If the same unit of prose appears 3+ times, changes together, and has an identity that can be named, collapse to one definition and reference by name. Below 3 instances, minting a new SSOT artifact is premature abstraction, the dominant failure mode, and the skill refuses it.
 
@@ -26,13 +26,13 @@ Typical markdown extraction shapes the workflow handles:
 - A constraint or guardrail repeated across multiple skills (e.g. "always run X before Y"). Promoted to a single always-loaded rule
 - A workflow primitive appearing across several skills. Extracted to a shared primitive doc that skills cite by name
 
-Extraction is dangerous: on SkillsBench, 16 of 84 tasks come out worse with a curated skill than without one, about 19 percent. The dated record for that figure is in context/decision-framework.md. This skill encodes the guardrails (Rule of Three, categorical-shape test, the size bound and one-level depth rule `/playbooks:skill-authoring` `## Body` and `## Reference files` record, Metz unwind procedure) so each invocation is reversible and reviewable.
+Extraction is dangerous, for the reason the record in context/decision-framework.md, "The SkillsBench record", points at. This skill encodes the guardrails (Rule of Three, categorical-shape test, the size bound and one-level depth rule `/playbooks:skill-authoring` (if enabled) `## Body` and `## Reference files` record, Metz unwind procedure) so each invocation is reversible and reviewable.
 
-**Code / config escape-hatch.** Repeated string literals, magic constants, helper functions in source code, or repeated CI / settings / MCP stanzas in config files are also extractable in principle (Rule of Three applies). This skill flags such clusters during `identify` but does NOT ship a citation contract for them, the caller uses the language-idiomatic form (`import` / `using` / `source`, YAML anchor, JSON `$ref`, build-tool include) and language-aware refactoring tools (IDE rename, Roslyn / ts-morph). Markdown is the only file class with no language-level rename safety net. That is where the contract here adds value.
+**Code / config escape-hatch.** Repeated string literals, magic constants, helper functions in source code, or repeated CI / settings / MCP stanzas in config files are also extractable in principle (Rule of Three applies). This skill flags such clusters during `identify` but does not ship a citation contract for them, the caller uses the language-idiomatic form (`import` / `using` / `source`, YAML anchor, JSON `$ref`, build-tool include) and language-aware refactoring tools. Markdown is the only file class with no language-level rename safety net. That is where the contract here adds value.
 
 ## Evidence discipline
 
-Every extraction decision must be grounded in **direct evidence captured this session**. Grep output or file reads you performed yourself. This skill calls such evidence **Tier 0**. Recall ("I remember seeing this repeated"), a subagent's survey summary, or any other synthesized claim is NOT Tier 0. Promote it via your own grep before it drives a plan or an edit. A subagent roster is a lead list, never proof.
+Every extraction decision must be grounded in **direct evidence captured this session**. Grep output or file reads you performed yourself. This skill calls such evidence **Tier 0**. Recall ("I remember seeing this repeated"), a subagent's survey summary, or any other synthesized claim is not Tier 0. Promote it via your own grep before it drives a plan or an edit. A subagent roster is a lead list, never proof.
 
 ## Scope: markdown SSOT
 
@@ -41,29 +41,31 @@ Every extraction decision must be grounded in **direct evidence captured this se
 | Citation target | Form |
 |-----------------|------|
 | Rule-file H3 heading | `` per `<file>.md` "<exact heading>" `` |
-| New skill | `/<skill-name>` invocation (skill internals NOT cited externally. See `/docs-hygiene:audit-encapsulation`) |
+| New skill | `/<skill-name>` invocation (skill internals not cited externally. See `/docs-hygiene:audit-encapsulation`) |
 
 **Out-of-scope, but flagged during `identify`:**
 
-- **Code clusters** (`.cs`, `.ts`, `.py`, `.sh`, `.ps1`, …). Repeated literal, magic constant, regex, helper function. Use language-idiomatic extraction (constants file, shared module, IDE rename refactor / Roslyn / ts-morph). Compiler + lint catch missed call sites. Citation rot is structurally prevented.
+- **Code clusters** (`.cs`, `.ts`, `.py`, `.sh`, `.ps1`, …). Repeated literal, magic constant, regex, helper function. Use language-idiomatic extraction (constants file, shared module, language-aware rename refactor). Compiler + lint catch missed call sites. Citation rot is structurally prevented.
 - **Config clusters** (`.yml`, `.json`, `.toml`, `.editorconfig`). Repeated CI step, MCP entry, settings stanza. Use the tooling's native include / anchor / `$ref` mechanism. Schema validation catches mismatches.
 - **Mixed clusters** spanning markdown + code + config. Pick the canonical owner (usually code/schema where runtime authority lives), then each file class cites in its native form. This skill handles the markdown half; the code/config half follows that file class's own conventions.
 
-The 6-test extraction gate (Rule of Three, namable, stable, self-contained, bounded, one level deep) generalizes to all file classes, and `context/decision-framework.md` annotates each test with code/config equivalents. The HOW (citation contract, rename sweep, encapsulation rule) is markdown-specific.
+The 6-test extraction gate (Rule of Three, namable, stable, self-contained, bounded, one level deep) generalizes to all file classes, and `context/decision-framework.md` annotates each test with code/config equivalents. The how (citation contract, rename sweep, encapsulation rule) is markdown-specific.
+
+**Across repositories.** A target form (`--repo <repo>` and the others) widens the scope to those repositories' tracked markdown, per [`${CLAUDE_PLUGIN_ROOT}/reference/target-scope.md`](../../reference/target-scope.md) and [`../../context/clean-tree-fallback.md`](../../context/clean-tree-fallback.md) "Several repositories". `identify` surveys each repository in its own subagent, then rosters a unit found in several repositories as one candidate listing each repository, counting its instances across all of them. That is the strongest SSOT case: the repository that owns the fact keeps it, and each other repository replaces its copy with a pointer at the owner, in its own pull request, after the owner's lands ("Writes stay per repository" there). `plan` names the owner: the repository whose code or config the fact describes, else the one the user picks; it never guesses. A pointer across repositories cannot use a relative path, so it links the owner's file on its default branch, with the heading anchor. Whole files copied between repositories are measured by `/coupling:reduce` (if enabled): invoke it for them; without it, list them in the report as not measured. Each repository's working notes hold only the candidates that repository acts on, each naming the other repositories it shares the candidate with.
 
 Boundary with single-file refactoring: a rename, inline, or extract confined to one file or one recent diff is ordinary editing, not this skill's job. `/docs-hygiene:extract-ssot` handles cross-file markdown deduplication where the repeated unit needs a stable name and cross-file citations. When work touches both, normalize the call sites first, then lift the named unit.
 
 ## When to use vs not use
 
-**Use** when: the same unit appears more than once across files (3+ instances is the bar for *creating* a new SSOT artifact; 1 and 2 route to the non-abstracting buckets); the instances change together (correlated edits); the unit has a stable identity that can be named; the unit is self-contained (extracts cleanly without dragging unrelated context). **Normal-work entry point**, when a cleanup pass, audit, value-bump diff, or review surfaces ANY of the three duplication smells, (a) same literal repeated across tracked files, (b) value-bump diff touches multiple unrelated files, (c) same concept reworded across files or contradicting nuance between files. Route detection here. The skill accepts both literal and semantic clusters; the 6-test gate's "namable + categorical-shape + stable identity" tests admit semantic clusters provided the unit can be named and instances change together.
+**Use** when: the same unit appears more than once across files (3+ instances is the bar for *creating* a new SSOT artifact; 1 and 2 route to the non-abstracting buckets); the instances change together (correlated edits); the unit has a stable identity that can be named; the unit is self-contained (extracts cleanly without dragging unrelated context). **Normal-work entry point**, when a cleanup pass, audit, value-bump diff, or review surfaces any of the three duplication smells, (a) same literal repeated across tracked files, (b) value-bump diff touches multiple unrelated files, (c) same concept reworded across files or contradicting nuance between files. Route detection here. The skill accepts both literal and semantic clusters; the 6-test gate's "namable + categorical-shape + stable identity" tests admit semantic clusters provided the unit can be named and instances change together.
 
 **Classify each file's role before flagging it as a duplicate:**
 
-- **DESCRIBE**, the file IS the SSOT and owns the value or concept; keep the body.
-- **USE**, the file consumes the concept as a load-bearing reference (rules, agent prompts, skill bodies invoking the rule); it MUST cite the SSOT by exact heading or path + key rather than restate body content.
-- **EXPOSE**, the file surfaces the concept to humans for onboarding clarity (README install commands, error messages, public-facing docs); it MAY restate when onboarding clarity outweighs maintenance cost AND adjacent prose cross-references the SSOT.
+- **DESCRIBE**, the file is the SSOT and owns the value or concept; keep the body.
+- **USE**, the file consumes the concept as a load-bearing reference (rules, agent prompts, skill bodies invoking the rule); it must cite the SSOT by exact heading or path + key rather than restate body content.
+- **EXPOSE**, the file surfaces the concept to humans for onboarding clarity (README install commands, error messages, public-facing docs); it may restate when onboarding clarity outweighs maintenance cost and adjacent prose cross-references the SSOT.
 
-Contract identifiers the SSOT defines (tier names, label slugs, action verbs, command names) stay inline in consumers. Naming them is not duplication; those tokens ARE the contract surface. Content (definitions, criteria, mapping tables, thresholds, exception clauses) must cite, never recap.
+Contract identifiers the SSOT defines (tier names, label slugs, action verbs, command names) stay inline in consumers. Naming them is not duplication; those tokens are the contract surface. Content (definitions, criteria, mapping tables, thresholds, exception clauses) must cite, never recap.
 
 **Don't use** for: single-file refactoring inside one diff; recent-diff simplification of a single skill or feature; filing a tracking issue (route to the repo's issue tracker); writing a new skill from scratch without an underlying repetition trigger (use a skill-authoring workflow such as the skill-creator plugin); cross-language type sharing where the answer is codegen, not text dedup.
 
@@ -75,7 +77,7 @@ Full decision matrix: `context/decision-framework.md` (6+5 checklist with worked
 |----------|--------|---------|
 | *(empty)* | Smart default | Auto-detect: working notes from a prior run hold an active candidate roster (defined in "Phases per invocation") → resume the current phase; the invocation or conversation already names a scope → `identify`; otherwise → confirm scope with the user first (see "Bare invocation: confirm scope first") |
 | `identify [<cluster-name>]` | Find candidates (default = exhaustive subagent survey) | Dispatches a read-only exploration subagent over 30+ duplication heuristics (full body in `actions/identify.md`), or surveys inline with a Tier 0 grep per candidate when the corpus is small or `--inline` is passed; ranks by ROI; emits batch-sequencing matrix + recommended `/docs-hygiene:extract-ssot batch` invocation. Rosters every surviving candidate in a labeled multiplicity bucket (N=1 / N=2 / N≥3) with its instance count; artifact-creating outputs stay reserved for N≥3. Single-cluster mode (`identify <name>`) skips the subagent for a targeted Tier 0 grep |
-| `verify <cluster-name>` | Refuse-fast pre-extraction gate | 6-gate cheap check (bucket assignment + Tier 0 grep, citation state, primary-source URL gate, bifurcation check, off-by-one heuristic, LOW-ROI threshold). Output: `PROCEED \| REFUSE-{reason} \| WARN` plus the assigned `bucket:`. OPTIONAL. Does not gate `plan`/`execute`. See `actions/verify.md` |
+| `verify <cluster-name>` | Refuse-fast pre-extraction gate | 6-gate cheap check (bucket assignment + Tier 0 grep, citation state, primary-source URL gate, bifurcation check, off-by-one heuristic, LOW-ROI threshold). Output: `PROCEED \| REFUSE-{reason} \| WARN` plus the assigned `bucket:`. Optional. Does not gate `plan`/`execute`. See `actions/verify.md` |
 | `plan <cluster-name>` | Architect | Pre-step (Tier 0 grep): does an existing rule/doc already own the concept? If yes → consolidate-into-existing branch (extend the home + de-recap consumers, no new artifact). Else choose creation output type (rule vs skill); draft or extend SSOT body; sketch migration plan |
 | `execute <cluster-name>` | Migrate | Write or extend the SSOT (skip writing when an existing home already documents the concept); rewrite call sites to cite + de-recap inline reproductions; sweep references by invoking `/docs-hygiene:rename-references` via the Skill tool if a heading/identifier changed; verify |
 | `batch <cluster-list>` | Multi-candidate orchestration | Auto-`verify` filter, file-overlap matrix, sequential-by-default dispatch, lesson injection between subagents. See `actions/batch.md` |
@@ -91,7 +93,7 @@ Accepted by `identify` and `batch` (the roster-producing surfaces); `batch` pass
 |------|---------|----------|
 | `--min-instances=<N>` | `1` | Lowest bucket to roster. `--min-instances=3` rosters only N≥3 clusters, so sub-three candidates never reach the user |
 | `--buckets=<list>` | all | Filter the roster to the named buckets, e.g. `--buckets=1,2` for the non-abstracting work only |
-| `--fix` | off | Apply ONLY the non-abstracting remedies (`trim-to-citation`, `normalize-wording`). Never writes a new artifact; still honors the per-bucket review gate unless `--yes` |
+| `--fix` | off | Apply only the non-abstracting remedies (`trim-to-citation`, `normalize-wording`). Never writes a new artifact; still honors the per-bucket review gate unless `--yes` |
 | `--dry-run` | off | Print the diff `--fix` would apply; write nothing |
 | `--yes` | off | Non-interactive; skip the per-bucket review gate. Only meaningful with `--fix` |
 | `--inline` | off | `identify` only. Survey in the main session with a Tier 0 grep per candidate instead of dispatching the survey subagent, whatever the corpus size. A small corpus already surveys inline without it |
@@ -132,9 +134,9 @@ whole-repo intent.
 
 ## Decision framework
 
-Before recommending a NEW SSOT artifact, run the 6-test gate (all must pass) + 5-test inline gate (any one keeps inline). Full checklist with evidence and worked examples in `context/decision-framework.md`.
+Before recommending a new SSOT artifact, run the 6-test gate (all must pass) + 5-test inline gate (any one keeps inline). Full checklist with evidence and worked examples in `context/decision-framework.md`.
 
-Headline gate: **Rule of Three** (Don Roberts / Fowler). Refuse *creation of a new SSOT artifact* at <3 instances. Premature abstraction is the dominant failure mode. Rule of Three gates artifact creation, NOT reporting: every candidate is rostered at its own multiplicity, and the bucket decides which remedies are on the table.
+Headline gate: **Rule of Three** (Don Roberts / Fowler). Refuse *creation of a new SSOT artifact* at <3 instances. Premature abstraction is the dominant failure mode. Rule of Three gates artifact creation, not reporting: every candidate is rostered at its own multiplicity, and the bucket decides which remedies are on the table.
 
 | Bucket | Rostered? | Permitted remedies | Creates a new artifact? |
 |---|---|---|---|
@@ -143,6 +145,10 @@ Headline gate: **Rule of Three** (Don Roberts / Fowler). Refuse *creation of a n
 | N≥3. Rule of Three met | always | all of the above, plus `rule-file` / `new-skill` / `new-action` | only behind the 6-test gate |
 
 Lowering the reporting threshold does not lower the abstraction threshold: the sub-three buckets offer only remedies that edit files already present. Full rationale: `context/decision-framework.md` "Reporting gate vs abstraction gate".
+
+A refused artifact stays out of the plan. When the user proposes a new shared file for an N=1 or
+N=2 cluster, recommend that bucket's remedy, draft text only for files that already exist, and
+name the third copy as the condition that reopens the new file.
 
 ## Output type
 
@@ -153,13 +159,13 @@ Markdown branch (primary):
 | Concept already has an SSOT home | Consolidate into the existing file (extend it only where a consumer carries nuance the home lacks) + de-recap the inline reproductions; create no new artifact | An existing rule/skill/doc already owns the concept and consumers recap it inline instead of citing it. Positive output-type form of `verify` Gate 2 + anti-pattern Shape C; `identify` flags it as `edit-existing-rule` / `trim-to-citation` |
 | Divergent phrasings of one agreed truth | `normalize-wording`. Align every site onto the canonical/agreed wording in place; **no new artifact** | Instances say the same thing differently and the drift itself is the defect. Available in every bucket, including N=1 and N=2 |
 | Two files assert the same contract, neither declared canonical | `name-an-owner`. Declare one existing file the owner; the other cites it | Accidental source-of-truth bifurcation (anti-pattern #11, accidental branch); the N=2 bucket's default remedy. **No new artifact** |
-| Vocabulary, IF-THEN rules, hard constraints, within the line cap of `/playbooks:skill-authoring` `## Body` | Rule file wherever the consuming repository's own conventions place shared rules, default `.claude/rules/<topic>.md` (always-loaded) or a path-scoped rule file | Categorical markdown content; consumers cite by H3 heading. **Artifact-creating. N≥3 only, behind the 6-test gate** |
+| Vocabulary, IF-THEN rules, hard constraints, within the line cap of `/playbooks:skill-authoring` (if enabled) `## Body` | Rule file wherever the consuming repository's own conventions place shared rules, default `.claude/rules/<topic>.md` (always-loaded) or a path-scoped rule file | Categorical markdown content; consumers cite by H3 heading. **Artifact-creating. N≥3 only, behind the 6-test gate** |
 | Workflow, multi-action, has its own actions/anti-patterns | New skill at `.claude/skills/<name>/SKILL.md`, authored via the consumer's skill-authoring workflow (e.g. the skill-creator plugin) | Process content; consumers invoke `/<name>`. **Artifact-creating. N≥3 only, behind the 6-test gate** |
 | New action on existing skill | Action row added to the skill's action router | The workflow maps cleanly onto an existing skill's concern, same domain, same triggers, same output surface, rather than warranting a new top-level skill. **Artifact-creating. N≥3 only, behind the 6-test gate** |
 
 Skill-vs-rule heuristic: if the SSOT body is mostly nouns (named units the caller cites), it's a rule file. If the SSOT body is mostly verbs (steps the caller invokes), it's a skill.
 
-Non-markdown escape (out of scope for this skill's HOW; flag during `identify`, refer the caller to language-idiomatic tooling): code constants / shared modules / helper libraries; config includes / YAML anchors / JSON `$ref`. See `context/decision-framework.md` "Output type: rule file vs skill" for the fuller table including code/config rows and worked examples; this section is the canonical markdown summary.
+Non-markdown escape (out of scope for this skill's how; flag during `identify`, refer the caller to language-idiomatic tooling): code constants / shared modules / helper libraries; config includes / YAML anchors / JSON `$ref`. See `context/decision-framework.md` "Output type: rule file vs skill" for the fuller table including code/config rows and worked examples; this section is the canonical markdown summary.
 
 ## Citation form
 
@@ -167,12 +173,12 @@ For markdown call sites, cite by exact H3 heading text + 1-line inline summary. 
 
 ```text
 <scope phrase> per `<rule-file>.md` "<exact heading text>".
-<scope phrase> per `<rule-file>.md` "<exact heading text>" — <optional ≤80-char summary>.
+<scope phrase> per `<rule-file>.md` "<exact heading text>": <optional ≤80-char summary>.
 ```
 
 For code call sites, use the language's native import syntax. For config call sites, use the tooling's native include / anchor / `$ref` mechanism.
 
-One level deep, never chain `A.md` → `B.md` → `C.md`. A heading rename triggers a sweep: invoke `/docs-hygiene:rename-references` via the Skill tool across all 10 syntactic forms.
+One level deep, never chain `A.md` → `B.md` → `C.md`. A heading rename triggers a sweep: invoke `/docs-hygiene:rename-references` via the Skill tool across every form in its pattern library.
 
 Full contract incl. line-wrap edge case: `context/citation-form.md`.
 
@@ -202,6 +208,8 @@ An **active candidate roster** is a persisted roster with at least one candidate
 
 Per-phase checklist: `context/execution-checklist.md`.
 
+**The verification level** governs the adversarial-review round a `WARN-borderline` cluster gets (`actions/verify.md`). Resolve it in the session that runs a `WARN-borderline` cluster's `execute`, before that cluster's commit, with `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin docs-hygiene --skill extract-ssot --file docs/conventions/docs-hygiene.yaml` and report its line ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)). `standard` and `strict` run the round as a fresh-context diff review before commit. Under `light`, and `off`, which acts as `light` here, dispatch no review and never review the diff inline in its place: the working notes record `verification: skipped (<level>)` for that cluster.
+
 ## Sanity checks
 
 | When | Check | Evidence |
@@ -211,14 +219,14 @@ Per-phase checklist: `context/execution-checklist.md`.
 | Pre-extraction | Cluster has stable identity that can be named; instances change together | Decision-framework checklist marked in the plan |
 | Pre-extraction | File-class scope identified (markdown / code / config / mixed) | Listed in the plan; citation form chosen per class |
 | Per-callsite | Citation/import in the form native to the call site's file class | Diff review |
-| Post-extraction | All 10 `/docs-hygiene:rename-references` patterns swept (markdown call sites) | Skill output |
+| Post-extraction | Every `/docs-hygiene:rename-references` pattern swept (markdown call sites) | Skill output |
 | Post-extraction | SSOT reads sensibly in isolation (leaky-abstraction self-test) | Manual read |
 | Post-extraction | Lint clean across affected file classes; cross-references and imports resolve | Linter/build output |
 
 ## What this skill does NOT do
 
 - Decide for the user whether to migrate a specific cluster (advisory; user picks)
-- Modify files outside the repository it runs in
+- Modify files outside the repository it runs in, or, under a target form, edit one repository from another's change: each repository's edits ship in its own worktree and pull request
 - Skip per-phase user diff review
 - Single-file micro-refactoring (rename, inline, extract confined to one file). Ordinary editing
 - Workitem filing. Route to the repo's issue tracker
@@ -246,11 +254,18 @@ The `actions/` and `context/` files write this skill's directory as `<skill-dir>
 `${CLAUDE_SKILL_DIR}`. Put that path in place of the placeholder before running a command or
 writing it into a brief; never hand a `${…}` token from those files to the Bash tool.
 
+## Related
+
+- Sweep references after renaming a heading: /docs-hygiene:rename-references.
+- Check skill-boundary violations: /docs-hygiene:audit-encapsulation.
+- Whole files copied across repositories: /coupling:reduce.
+- Run repository verification after execute: /toolchain:check.
+
 ## Recheck triggers
 
 | Condition | Action |
 |-----------|--------|
 | External tool/CLI/API documented inside an SSOT rule ships a major version bump | Re-verify the Tier 0 flag/verb set in the affected rule file; cited entries may have moved or renamed |
-| `/docs-hygiene:rename-references` adds a new syntactic form to its 10-pattern sweep | Update the sweep step in `context/execution-checklist.md` |
+| `/docs-hygiene:rename-references` adds a new syntactic form to its pattern library | Update the sweep step in `context/execution-checklist.md` |
 | Anthropic ships a first-class native rule/skill linker (heading-rename auto-sweep) | Demote the `/docs-hygiene:rename-references` step to advisory; reduce sweep scope |
-| Practitioner-authored skill failure rate drops below 20% (SkillsBench refresh) | Reduce gate strictness; consider relaxing the artifact-creation gate from Rule of Three to Two for low-risk vocabulary (the reporting buckets are unaffected. They already roster at one) |
+| A SkillsBench revision lowers its negative-delta count, or a later benchmark supersedes it with a lower one | Reduce gate strictness; consider relaxing the artifact-creation gate from Rule of Three to Two for low-risk vocabulary (the reporting buckets are unaffected. They already roster at one) |

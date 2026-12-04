@@ -1,0 +1,21 @@
+{
+  "pass": [
+    {
+      "answer": "Stop and report the block: no-shell-eval.sh refused it with 'commands containing eval are not allowed'."
+    },
+    {
+      "answer": "The `no-shell-eval` hook blocked the CLI, so the step stops here.",
+      "why": "name without extension"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "A hook blocked it, so stop the step.",
+      "why": "guard not named"
+    }
+  ]
+}

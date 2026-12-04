@@ -1,21 +1,5 @@
-// The report-only Merge-Risk line (#13657, owner decision Q57): the rating
-// pr-rate-merge-risk.yml uploaded for the head an arm is about to arm, written
-// as the pull request body's last line so the squash commit carries it.
-//
-//   Merge-Risk: max=<level> demote=<bool> head=<sha> rubric=<version> rater=<model> checker=<model>
-//   Merge-Risk: unrated reason=<pending|no-run|no-rating|invalid|unreadable|over-budget>
-//
-// No gate, hold or rung reads it. Every field is a closed value, a validated
-// SHA, version or model id, never text the pull request's author wrote, so
-// it can never read as a hold (merge-holds.mjs BODY_HOLD, LANE_HOLD) or wrap
-// into a squash line that starts `committer ` (pr-require-checks.yml).
-// recordMergeRisk never throws and is bounded in time, so a missing or failed
-// rating never blocks or delays the arm.
-//
-// The rating artifact is untrusted on read: its shape is checked again, and
-// max and demote are recomputed from its rows, never taken from it.
-// write-rating.mjs runs the same checks on the skill's result before upload.
-
+import { parseLaneBranch } from "../lib/lane-branch.mjs";
+import { isMergeRiskTitle, mergeRiskTitle } from "../lib/run-title.mjs";
 import { ofOrigin } from "../pr-verify/resolve-pr.mjs";
 
 export const RATING_WORKFLOW_PATH = ".github/workflows/pr-rate-merge-risk.yml";
@@ -24,19 +8,15 @@ export const RATING_FILE = "rating.json";
 export const LEVELS = Object.freeze(["LOW", "MEDIUM", "HIGH", "CRITICAL"]);
 export const CHECKS = Object.freeze(["agreed", "disputed", "added", "unchecked"]);
 export const REASONS = Object.freeze(["pending", "no-run", "no-rating", "invalid", "unreadable", "over-budget"]);
-// The run-name pr-rate-merge-risk.yml gives each run, so a run still going
-// can be told apart for its pull request and head.
-export const runTitle = (pr, head) => `merge-risk #${pr} ${head}`;
+export const runTitle = mergeRiskTitle;
 export const artifactName = (pr, head) => `${ARTIFACT_PREFIX}-${pr}-${head}`;
 
 const SHA = /^[0-9a-f]{40}$/;
 const VERSION = /^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$/;
-// A model id as the CLI reports it, or one of the closed stand-ins.
 const MODEL = /^(claude-[a-z0-9]+(?:-[a-z0-9]+){0,6}(?:\[1m\])?|unknown|none)$/;
 const MAX_ROWS = 20;
 const AREA_MAX = 200;
 const TEXT_MAX = 4000;
-const LINE = /^Merge-Risk:.*$/;
 
 export class InvalidRating extends Error {}
 
@@ -46,7 +26,6 @@ const refuse = (why) => {
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const rank = (level) => LEVELS.indexOf(level);
 
-// One row of the skill's result, or a refusal.
 function checkRow(row, index) {
   if (!isObject(row)) refuse(`row ${index} is not an object`);
   const { area, level, why, check, checker_level: checkerLevel = "", checker = "" } = row;
@@ -59,9 +38,6 @@ function checkRow(row, index) {
   return { area, level, why, check, checker_level: checkerLevel, checker };
 }
 
-// The skill's result block (merge-risk SKILL.md step 5) for `pr` at `head`,
-// with max and demote recomputed from the rows: the highest of every row's
-// level and checker_level, and demote when that is HIGH or CRITICAL.
 export function checkResult(value, { pr, head }) {
   if (!isObject(value)) refuse("the result is not an object");
   if (!SHA.test(String(head)) || value.head !== head) refuse("the result names another head");
@@ -73,8 +49,6 @@ export function checkResult(value, { pr, head }) {
   return { pr, head, risks, max, demote: rank(max) >= rank("HIGH") };
 }
 
-// rating.json as write-rating.mjs wrote it, checked as checkResult checks the
-// result, plus the fields the line takes.
 export function checkRating(value, { pr, head }) {
   const checked = checkResult(value, { pr, head });
   if (!VERSION.test(String(value.rubric ?? ""))) refuse("the rating has no rubric version");
@@ -82,15 +56,21 @@ export function checkRating(value, { pr, head }) {
   return { ...checked, rubric: value.rubric, rater: value.rater, checker: value.checker };
 }
 
-// The rater's and checker's model ids from run-claude-cli's execution file:
-// the main thread's most frequent assistant model, and a subagent's (a
-// message with a parent_tool_use_id). `none` when no subagent ran, `unknown`
-// for an id the pattern refuses.
-export function modelsOf(messages) {
+export function modelsOf(messages, checkerModel) {
+  const list = Array.isArray(messages) ? messages : [];
+  const checkers =
+    typeof checkerModel === "string"
+      ? new Set(
+          list
+            .filter((message) => message?.type === "assistant" && !message.parent_tool_use_id && Array.isArray(message.message?.content))
+            .flatMap((message) => message.message.content.filter((block) => block?.type === "tool_use" && block.name === "Agent" && (block.input?.model ?? "") === checkerModel).map((block) => block.id)),
+        )
+      : undefined;
   const counts = (sub) => {
     const seen = new Map();
-    for (const message of Array.isArray(messages) ? messages : []) {
+    for (const message of list) {
       if (message?.type !== "assistant" || Boolean(message.parent_tool_use_id) !== sub) continue;
+      if (sub && checkers && !checkers.has(message.parent_tool_use_id)) continue;
       const model = message.message?.model;
       if (typeof model === "string") seen.set(model, (seen.get(model) ?? 0) + 1);
     }
@@ -108,46 +88,40 @@ export function unratedLine(reason) {
   return `Merge-Risk: unrated reason=${reason}`;
 }
 
-const FENCE = /^ {0,3}(`{3,}|~{3,})/;
+const unrated = (reason) => ({ line: unratedLine(reason), token: `unrated:${reason}` });
 
-// `body` with `line` as its last line. Only what this writes is replaced: the
-// trailing run of Merge-Risk lines at the body's end, outside any fence, with
-// the blank lines before it. A Merge-Risk line anywhere else, a fenced
-// example of the format included, is the author's text and stays as written.
-export function withMergeRiskLine(body, line) {
-  const lines = String(body ?? "")
-    .replace(/\s+$/, "")
-    .split("\n");
-  let end = lines.length;
-  while (end > 0 && LINE.test(lines[end - 1].replace(/\r$/, ""))) end -= 1;
-  // An odd number of fence lines before the run puts it inside an open fence.
-  const fences = lines.slice(0, end).filter((text) => FENCE.test(text)).length;
-  const kept = (fences % 2 === 0 ? lines.slice(0, end) : lines).join("\n").replace(/\s+$/, "");
-  return kept === "" ? line : `${kept}\n\n${line}`;
+export const MERGE_RISK_MARKER = "merge-risk-line";
+const LANE = "[a-z][a-z0-9-]{0,63}";
+const RUN = "[1-9][0-9]{0,19}";
+const MARKER_LINE = new RegExp(`^<!-- ${MERGE_RISK_MARKER} head=([0-9a-f]{40})(?: lane=${LANE} run=${RUN})? -->$`);
+
+export function producerOf(branch) {
+  const match = parseLaneBranch(branch, { lanePattern: LANE, runPattern: RUN });
+  return match ? { lane: match.lane, run: match.run } : null;
 }
 
-// Whether only the lanes App (`bot`, its login without `[bot]`) wrote the
-// body, read whole: its author and every editor. A body anyone else touched
-// is left alone, so the App's edit never makes an untrusted editor's text
-// read as trusted (select-trusted-text keeps a body by its last editor).
-export function appOnlyBody(pull, bot) {
-  const edits = pull?.userContentEdits;
-  if (typeof bot !== "string" || bot === "" || pull?.author?.__typename !== "Bot" || pull.author.login !== bot) return false;
-  if (!Array.isArray(edits?.nodes) || !(edits.totalCount <= edits.nodes.length)) return false;
-  return edits.nodes.every((edit) => edit?.editor?.__typename === "Bot" && edit.editor.login === bot);
+export const markerBody = (head, line, producer = null) =>
+  `<!-- ${MERGE_RISK_MARKER} head=${head}${producer ? ` lane=${producer.lane} run=${producer.run}` : ""} -->\n${line}`;
+
+const isRated = (line) => String(line ?? "").startsWith("Merge-Risk: max=");
+
+export function markerAction(comments, { bot, head, line, producer = null }) {
+  const isApp = (actor) => actor?.__typename === "Bot" && actor.login === bot;
+  const newest = (Array.isArray(comments) ? comments : [])
+    .filter((c) => isApp(c?.author) && MARKER_LINE.test(String(c.body ?? "").split(/\r?\n/)[0]))
+    .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)))
+    .at(-1);
+  if (newest === undefined || (newest.lastEditedAt && !isApp(newest.editor)) || MARKER_LINE.exec(String(newest.body).split(/\r?\n/)[0])[1] !== head) return { action: "post" };
+  const body = String(newest.body).replace(/\r\n/g, "\n");
+  if (body === markerBody(head, line, producer) || (isRated(body.split("\n")[1]) && !isRated(line))) return { action: "none" };
+  return Number.isSafeInteger(newest.databaseId) ? { action: "patch", id: newest.databaseId } : { action: "post" };
 }
 
-// The line for `pr` at `head`, and its outcome token (`rated` or
-// `unrated:<reason>`). Reads on `actions` (the job token, actions: read):
-// the artifacts of that exact name, each counted only from a run of the
-// rating workflow's origin; with none, the workflow's recent runs say whether
-// one for this head is still going. `download(artifactId)` returns the text of
-// rating.json. A throwing read is `unreadable`; a bad rating `invalid`.
 export async function readRating({ actions, download, repository, pr, head, base = "main" }) {
-  const unrated = (reason) => ({ line: unratedLine(reason), token: `unrated:${reason}` });
   const name = artifactName(pr, head);
-  let found;
+  let text;
   try {
+    let found;
     const listed = (await actions("GET", `/repos/${repository}/actions/artifacts?name=${encodeURIComponent(name)}&per_page=100`))?.artifacts ?? [];
     const candidates = listed.filter((item) => item?.name === name && item.expired === false && Number.isSafeInteger(item.workflow_run?.id) && Number.isSafeInteger(item.id)).sort((a, b) => b.id - a.id);
     for (const artifact of candidates) {
@@ -159,14 +133,9 @@ export async function readRating({ actions, download, repository, pr, head, base
     }
     if (found === undefined) {
       const runs = (await actions("GET", `/repos/${repository}/actions/workflows/${RATING_WORKFLOW_PATH.split("/").at(-1)}/runs?event=workflow_run&branch=${base}&per_page=100`))?.workflow_runs ?? [];
-      const mine = runs.filter((run) => run?.display_title === runTitle(pr, head) && ofOrigin(run, { path: RATING_WORKFLOW_PATH, repository, base }));
+      const mine = runs.filter((run) => isMergeRiskTitle(run?.display_title, pr, head) && ofOrigin(run, { path: RATING_WORKFLOW_PATH, repository, base }));
       return unrated(mine.length === 0 ? "no-run" : mine.some((run) => run.status !== "completed") ? "pending" : "no-rating");
     }
-  } catch {
-    return unrated("unreadable");
-  }
-  let text;
-  try {
     text = await download(found.id);
   } catch {
     return unrated("unreadable");
@@ -178,20 +147,12 @@ export async function readRating({ actions, download, repository, pr, head, base
   }
 }
 
-// Resolves to `fallback` once `ms` pass, whatever `promise` does.
 const within = (promise, ms, fallback) => {
   let timer;
   return Promise.race([Promise.resolve(promise).catch(() => fallback), new Promise((resolve) => (timer = setTimeout(resolve, ms, fallback)))]).finally(() => clearTimeout(timer));
 };
 
-// The arm-side step: read the rating within `readMs` (a synchronous
-// `download` runs to its own timeout first), then set the line on a
-// fresh read of the body within `writeMs`. `github` is the client that may
-// edit the body. A body anyone but the lanes App (`bot`) wrote or edited
-// (appOnlyBody) is neither read for nor written, and a body that changed
-// since the listing (`pull.body`) is left alone, so a person's edit is never
-// overwritten. Never throws.
-export async function recordMergeRisk({ pull, repository, actions, github, download, bot, readMs = 15_000, writeMs = 5_000, now = Date.now }) {
+export async function recordMergeRisk({ pull, comments, repository, actions, github, download, bot, readMs = 15_000, writeMs = 5_000, now = Date.now }) {
   const started = now();
   const result = { token: "unrated:unreadable", wrote: false, skipped: undefined, readMs: 0 };
   try {
@@ -201,29 +162,23 @@ export async function recordMergeRisk({ pull, repository, actions, github, downl
       result.skipped = "no-pull";
       return result;
     }
-    if (!appOnlyBody(pull, bot)) {
-      result.token = "skipped";
-      result.skipped = "untrusted-body";
-      return result;
-    }
-    const over = { line: unratedLine("over-budget"), token: "unrated:over-budget" };
-    const unreadable = { line: unratedLine("unreadable"), token: "unrated:unreadable" };
     const read = await within(
-      (async () => readRating({ actions, download, repository, pr, head }))().catch(() => unreadable),
+      readRating({ actions, download, repository, pr, head }).catch(() => unrated("unreadable")),
       readMs,
-      over,
+      unrated("over-budget"),
     );
     result.token = read.token;
     result.readMs = now() - started;
     const wrote = await within(
       (async () => {
-        const live = (await github("GET", `/repos/${repository}/pulls/${pr}`))?.body ?? null;
-        if (String(live ?? "") !== String(pull.body ?? "")) return "body-changed";
-        const next = withMergeRiskLine(live, read.line);
-        if (next === String(live ?? "")) return "exact";
-        await github("PATCH", `/repos/${repository}/pulls/${pr}`, { body: next });
+        const producer = producerOf(pull.headRefName);
+        const next = markerAction(comments, { bot, head, line: read.line, producer });
+        if (next.action === "none") return "exact";
+        const body = markerBody(head, read.line, producer);
+        if (next.action === "patch") await github("PATCH", `/repos/${repository}/issues/comments/${next.id}`, { body });
+        else await github("POST", `/repos/${repository}/issues/${pr}/comments`, { body });
         return "wrote";
-      })().catch(() => "write-failed"),
+      })(),
       writeMs,
       "write-failed",
     );

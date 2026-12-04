@@ -1,210 +1,59 @@
 #!/usr/bin/env bash
-# Static, deterministic report of the SHARED skill-listing character budget
-# across one or more skills roots — the aggregate limit `check-skill.sh` never
-# checks (see its header: check 2 is a PER-SKILL entry cap, not this).
-#
-# Claude Code loads a listing of every skill's name + description into context
-# each turn. Two independent limits apply to it:
-#   - Per-entry cap (skillListingMaxDescChars): check-skill.sh check 2 already
-#     guards this, and the comment above `DESC_CHAR_CAP=` in check-skill.sh
-#     owns that constant (a script, so no section anchor; as of 2026-10-11;
-#     recheck trigger: that constant being renamed or its pointer changing).
-#   - Shared/aggregate cap (skillListingBudgetFraction): NOTHING checks this
-#     before now. An overflowing aggregate degrades some skills'
-#     auto-invocation with no local signal that it happened.
-# Pointer: for both limits, their defaults, and what an overflow drops, fetch
-# https://code.claude.com/docs/en/settings-reference#skilllistingbudgetfraction,
-# https://code.claude.com/docs/en/settings-reference#skilllistingmaxdescchars
-# and https://code.claude.com/docs/en/skills#skill-descriptions-are-cut-short
-# live. As of: 2026-10-11. Recheck trigger: any of those sections changing a
-# default, the budget's basis, or what an overflow drops.
-#
-# What counts, and what deliberately does not:
-#   - This models DESCRIPTION characters only. Names are a floor this report
-#     does not estimate; it takes the budget as spent on description +
-#     when_to_use text, which is what is summed here (pointer above).
-#   - Skills with `disable-model-invocation: true` are SKIPPED: this report
-#     treats such a skill's description as outside the listing, so counting
-#     it would overstate the aggregate. Pointer: for which skills'
-#     descriptions reach the listing, fetch
-#     https://code.claude.com/docs/en/skills#control-who-invokes-a-skill live.
-#     As of: 2026-10-11. Recheck trigger: that section changing whether that
-#     frontmatter keeps a description out of the listing.
-#   - A consumer's `skillOverrides` can free further description characters
-#     (pointer: https://code.claude.com/docs/en/skills#override-skill-visibility-from-settings,
-#     as of 2026-10-11; recheck trigger: that section changing what an override
-#     frees). That is consumer settings.json state, not repository content, so
-#     a static check cannot observe it; this report is therefore an UPPER
-#     bound for any consumer who sets it.
-#
-# The aggregate budget is inherently a MACHINE-DEPENDENT estimate: it scales
-# with the live model's context window and the resolved
-# skillListingBudgetFraction, which a consumer's settings.json can override.
-# Two modes, and the script always exits 0 on a report (advisory only, never
-# blocking CI or a pre-commit hook):
-#   - Default-consumer mode (no flag): reads no settings and no
-#     SLASH_COMMAND_TOOL_CHAR_BUDGET, and reports against the documented
-#     default, so the same tree gives the same report on any machine. This is
-#     what CI measures.
-#   - Configured-machine mode (--from-settings): reports the budget THIS
-#     machine resolves. SLASH_COMMAND_TOOL_CHAR_BUDGET, when set in the
-#     environment, is the budget. Otherwise skillListingBudgetFraction is read
-#     from the first settings file that sets it, in precedence order: project
-#     .claude/settings.local.json, project .claude/settings.json (project =
-#     CLAUDE_PROJECT_DIR, else the git root), then
-#     ${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json. Managed policy and a
-#     settings `env` block are NOT read; the report says so.
-# The context window is per model and not on disk, so unless
-# CHECK_SKILL_LISTING_CONTEXT_TOKENS pins one, a resolved fraction is reported
-# as a band: the budget at a 200000-token and a 1000000-token window, with a
-# verdict per row. `/doctor` is the live, authoritative source for the
-# resolved value and biggest contributors on a given machine and model; this
-# script is the static, reproducible proxy that runs without a live session.
-#
-# The default budget (8000 chars) is the harness's own documented fallback —
-# SLASH_COMMAND_TOOL_CHAR_BUDGET's schema description: "The budget scales
-# dynamically at 1% of the context window, with a fallback of 8000
-# characters." That fallback is exactly contextTokens(200000, the
-# non-extended-context default) x ~4 chars/token x skillListingBudgetFraction
-# (0.01) — the derivation is reconstructed only when an operator supplies a
-# context-window override (below); the default asserts nothing beyond the one
-# documented number.
-#
-# Four-part record for every upstream constant this script encodes (1536
-# per-entry cap, 0.01 budget fraction, 8000-char fallback, the " - " joiner
-# and drop order): pointer
-# https://code.claude.com/docs/en/settings-reference#skilllistingmaxdescchars,
-# https://code.claude.com/docs/en/settings-reference#skilllistingbudgetfraction,
-# https://code.claude.com/docs/en/skills#skill-descriptions-are-cut-short and
-# https://code.claude.com/docs/en/env-vars (SLASH_COMMAND_TOOL_CHAR_BUDGET; that
-# page has no per-variable anchor). As of: 2026-10-11 for the settings and
-# skills sections; the env-vars basis was last derived 2026-08-31 and is
-# deferred until that page gains an anchor. Recheck trigger: any of those
-# sections moving a default re-derives the matching constant here and in
-# check-skill.sh; each fleet audit re-runs this record.
-#
-# Record for the --from-settings inputs. The file order read above is this
-# script's decision, derived from the documented settings precedence; that
-# the env var outranks the fraction is inferred from the docs calling it an
-# override, since no page states the order. The 200000 and 1000000 band
-# windows and 4 chars/token are this script's assumptions, not documented
-# values. Pointer: when re-deriving the scopes, their order, or where a
-# setting may live, fetch
-# https://code.claude.com/docs/en/settings#settings-files-and-who-they-affect,
-# https://code.claude.com/docs/en/settings#settings-precedence and
-# https://code.claude.com/docs/en/settings-reference#skilllistingbudgetfraction
-# live; CLAUDE_CONFIG_DIR and SLASH_COMMAND_TOOL_CHAR_BUDGET are on
-# https://code.claude.com/docs/en/env-vars, which has no per-variable anchor.
-# As of: 2026-10-11. Recheck trigger: any of those sections changing a scope,
-# its order, an env var's meaning, or the budget's basis.
-#
-# Usage:
-#   check-listing-budget.sh [--from-settings] [<skills-root> ...]
-#   check-listing-budget.sh --help
-#
-# No args: resolves ONE root via the same convention ladder as check-skill.sh
-#   (CHECK_SKILL_SKILLS_ROOT, then ${CLAUDE_PROJECT_DIR}/.claude/skills, then
-#   <git-root>/.claude/skills when cwd is inside a git repo) — the shape a
-#   single consumer project has. Outside a git repo with no override, that is
-#   an environment error (exit 2) naming the missing root, not a silent skip.
-#   A resolved root that does not exist is reported as "no skills root found".
-# One or more args: EVERY explicit root must exist — a missing one is an
-#   environment error (exit 2), never a silent skip, because skipping it
-#   would omit a whole plugin subtree and report a falsely low aggregate.
-#   Explicit roots do not require a git repository (plugin-cache installs are
-#   plain directory trees).
-# One or more args: each is scanned as an independent skills root and every
-#   skill under every root is pooled into ONE shared aggregate. This is how a
-#   consumer who installs multiple plugins actually experiences the listing
-#   (every loaded skill shares one budget in a live session) — the intended
-#   way to gate a marketplace repo, where each plugin owns its own
-#   plugins/<plugin>/skills/ root: e.g. `check-listing-budget.sh plugins/*/skills`.
-#
-# Overrides (never hardcode a resolved value as ground truth — a consumer's
-# settings.json can diverge from every documented default below):
-#   CHECK_SKILL_LISTING_BUDGET_CHARS    - fixed aggregate budget in characters
-#                                          (default 8000; skips the
-#                                          token/fraction reconstruction below)
-#   CHECK_SKILL_LISTING_CONTEXT_TOKENS  - reconstructs the budget as
-#                                          TOKENS x CHARS_PER_TOKEN x FRACTION
-#                                          instead of the flat default; set
-#                                          this to match a machine's actual
-#                                          model context window (e.g. 1000000
-#                                          for a 1M-context model)
-#   CHECK_SKILL_LISTING_BUDGET_FRACTION - default 0.01 (skillListingBudgetFraction's
-#                                          documented default) — set to match
-#                                          a machine's configured value; it
-#                                          outranks settings files, and set
-#                                          without a window it reports the
-#                                          200000/1000000-token band
-#   CHECK_SKILL_LISTING_CHARS_PER_TOKEN - default 4 — set only if a more
-#                                          precise ratio is known
-#   CHECK_SKILL_LISTING_MAX_DESC_CHARS  - per-entry truncation cap applied
-#                                          before summing (default 1536,
-#                                          matching skillListingMaxDescChars'
-#                                          documented default) — the harness
-#                                          truncates each entry to this cap
-#                                          before the aggregate ever sees it
-#   CHECK_SKILL_SKILLS_ROOT              - single-root resolution override,
-#                                          only consulted in the no-args form
-#
-# Every numeric override above is validated as a positive number before use.
-# A nonnumeric value is an environment error (exit 2) — never a silent
-# coercion to zero, which would fabricate a zero-character budget and an
-# overflow WARN out of a typo. An accepted integer override is then forced to
-# base 10, so a zero-padded value means what it reads as: `08` is 8, not an
-# octal error, and `0123` is 123, not 83.
-#
-# Exit 0 always (report-only), except a usage/env error (exit 2) — this is an
-# advisory rollup, not a pass/fail gate; see the "reported aggregate" framing
-# in the issue this script closes.
 set -uo pipefail
+unset CDPATH
 
-# The header comment block above IS the --help text. Print from line 2 to the
-# last consecutive `#` line rather than a hardcoded range (the same idiom as the
-# sibling checkers), so editing the header can never again silently clip or
-# overrun the help output.
 usage() {
-  awk 'NR > 1 && !/^#/ { exit } NR > 1 { sub(/^# ?/, ""); print }' "${BASH_SOURCE[0]}"
+  cat <<'EOF'
+Report the shared skill-listing character budget across one or more skills roots (advisory).
+
+Usage:
+  check-listing-budget.sh [--from-settings] [<skills-root> ...]
+  check-listing-budget.sh --help
+
+  --from-settings                      report the budget this machine resolves instead of the documented default:
+                                       SLASH_COMMAND_TOOL_CHAR_BUDGET, else skillListingBudgetFraction from the
+                                       first of .claude/settings.local.json, .claude/settings.json and
+                                       ${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json that sets it
+  <skills-root>                        pooled into one aggregate; with none, one root resolves as check-skill.sh does.
+                                       A root named skills also counts the workflows/*.js beside it, each
+                                       as its meta description and whenToUse, and warns on one whose
+                                       combined text is over the description_warn setting (default 350).
+                                       A root given twice, under any spelling, is counted once.
+                                       Lengths are in code points, as check-skill.sh measures them
+  CHECK_SKILL_LISTING_BUDGET_CHARS     fixed aggregate budget in characters (default 8000)
+  CHECK_SKILL_LISTING_CONTEXT_TOKENS   context window to derive the budget from
+  CHECK_SKILL_LISTING_BUDGET_FRACTION  budget fraction (default 0.01)
+  CHECK_SKILL_LISTING_CHARS_PER_TOKEN  characters per token (default 4)
+  CHECK_SKILL_LISTING_MAX_DESC_CHARS   per-entry cap applied before summing (default 1536)
+  CHECK_SKILL_SKILLS_ROOT              single-root override for the no-argument form
+
+Exit 0 always (report-only), except a usage/env error (exit 2).
+EOF
 }
 
 FROM_SETTINGS=0
 while [[ "${1:-}" == -* ]]; do
   case "$1" in
-  --help | -h)
-    usage
-    exit 0
-    ;;
-  --from-settings) FROM_SETTINGS=1 ;;
-  *)
-    printf 'Error: unknown option: %s (run with --help)\n' "$1" >&2
-    exit 2
-    ;;
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    --from-settings) FROM_SETTINGS=1 ;;
+    *)
+      printf 'Error: unknown option: %s (run with --help)\n' "$1" >&2
+      exit 2
+      ;;
   esac
   shift
 done
 
-# Git is optional. Explicit skill-root args (and CHECK_SKILL_SKILLS_ROOT /
-# CLAUDE_PROJECT_DIR) work against plain directory trees such as marketplace
-# plugin-cache installs. The git toplevel is only the last-resort default root
-# when no args and no override are supplied.
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null | tr -d '\r')"
 HAVE_GIT=0
 if [[ -n "$REPO_ROOT" && -d "$REPO_ROOT" ]]; then
   HAVE_GIT=1
 fi
 
-# `skill-frontmatter.sh` is deliberately NOT sourced here. Its helpers are
-# per-call `awk`/`tr` execs, which is what makes a pooled run unrunnable (see
-# the measurement note on the scan below); their behavior is ported into that
-# scan's single awk program instead. `check-skill.sh` remains the library's
-# consumer, so the file itself stays shared.
-
-# Reject a nonnumeric override up front. Without this, `awk` coerces a typo to
-# 0 and the report exits 0 announcing a zero-character budget and a bogus
-# overflow, while the bash-arithmetic call sites die with an undocumented
-# exit 1. Both failure modes are routed into the documented env error (exit 2).
-# `kind` is `int` for counts and `num` for ratios/fractions, which are decimal.
 require_positive_number() {
   local name="$1" val="$2" kind="${3:-int}"
   local pattern='^[0-9]+$'
@@ -215,12 +64,6 @@ require_positive_number() {
   fi
 }
 
-# Force a validated integer to base 10 before anything treats it as a number.
-# `^[0-9]+$` accepts a zero-padded override, which bash arithmetic and
-# `printf %d` then read as OCTAL: `0123` silently becomes 83, and `08` is not a
-# number at all — it renders the budget as 0 and reports a bogus OK. Applies to
-# integer overrides only; the ratio/fraction overrides are decimal (`0.01` is
-# the documented default fraction) and reach only awk, which has no octal input.
 to_decimal() {
   printf '%s' "$((10#$1))"
 }
@@ -228,20 +71,17 @@ to_decimal() {
 MAX_DESC_CHARS="${CHECK_SKILL_LISTING_MAX_DESC_CHARS:-1536}"
 require_positive_number CHECK_SKILL_LISTING_MAX_DESC_CHARS "$MAX_DESC_CHARS" int
 MAX_DESC_CHARS="$(to_decimal "$MAX_DESC_CHARS")"
-JOINER_CHARS=3 # the literal " - " the harness inserts between description and when_to_use
+JOINER_CHARS=3
 
-# Every budget the report compares against, one row each: a single row, or a
-# band of two when a fraction is known but the window is not. BUDGET_IS_DEFAULT
-# keeps the word "configured" out of the summary when nothing was configured.
 BUDGETS=()
 SOURCES=()
 BUDGET_IS_DEFAULT=0
 FRACTION=""
 FRACTION_SOURCE=""
 
-# Append TOKENS x CHARS_PER_TOKEN x FRACTION as one budget row.
 add_reconstructed_row() {
   local tokens="$1" chars
+  require_positive_number CHECK_SKILL_LISTING_CHARS_PER_TOKEN "$CHARS_PER_TOKEN" num
   if ! chars="$(awk -v t="$tokens" -v c="$CHARS_PER_TOKEN" -v f="$FRACTION" \
     'BEGIN { printf "%d", t * c * f }' 2>/dev/null)" || [[ -z "$chars" ]] || ((chars <= 0)); then
     printf 'Error: could not compute a budget from %s tokens x %s chars/token x %s\n' \
@@ -252,8 +92,6 @@ add_reconstructed_row() {
   SOURCES+=("reconstructed: $tokens tokens x $CHARS_PER_TOKEN chars/token x $FRACTION")
 }
 
-# The first settings file, in precedence order, that sets the fraction to a
-# number. One jq process over every existing file, not one per file.
 read_settings_fraction() {
   local project_dir="${CLAUDE_PROJECT_DIR:-}" config_dir="${CLAUDE_CONFIG_DIR:-}" f hit
   local candidates=() existing=()
@@ -283,10 +121,6 @@ read_settings_fraction() {
   require_positive_number "skillListingBudgetFraction in ${hit%$'\t'*}" "$FRACTION" num
 }
 
-# Precedence: a fixed aggregate budget SKIPS the token/fraction reconstruction,
-# so it is checked first. In --from-settings mode SLASH_COMMAND_TOOL_CHAR_BUDGET
-# is the next fixed budget. Otherwise the fraction (override, then settings in
-# --from-settings mode) is reconstructed at the pinned window, or as a band.
 if [[ -n "${CHECK_SKILL_LISTING_BUDGET_CHARS:-}" ]]; then
   require_positive_number CHECK_SKILL_LISTING_BUDGET_CHARS "$CHECK_SKILL_LISTING_BUDGET_CHARS" int
   BUDGETS+=("$(to_decimal "$CHECK_SKILL_LISTING_BUDGET_CHARS")")
@@ -311,12 +145,10 @@ else
   fi
   if [[ -n "${CHECK_SKILL_LISTING_CONTEXT_TOKENS:-}" ]]; then
     require_positive_number CHECK_SKILL_LISTING_CONTEXT_TOKENS "$CHECK_SKILL_LISTING_CONTEXT_TOKENS" int
-    require_positive_number CHECK_SKILL_LISTING_CHARS_PER_TOKEN "$CHARS_PER_TOKEN" num
     [[ -n "$FRACTION" ]] || FRACTION="0.01"
     BUDGET_IS_DEFAULT=0
     add_reconstructed_row "$(to_decimal "$CHECK_SKILL_LISTING_CONTEXT_TOKENS")"
   elif [[ -n "$FRACTION" ]]; then
-    require_positive_number CHECK_SKILL_LISTING_CHARS_PER_TOKEN "$CHARS_PER_TOKEN" num
     add_reconstructed_row 200000
     add_reconstructed_row 1000000
   else
@@ -325,8 +157,6 @@ else
     BUDGET_IS_DEFAULT=1
   fi
 fi
-
-# --- Resolve the roots to scan ----------------------------------------------
 
 ROOTS=()
 EXPLICIT_ROOTS=0
@@ -357,92 +187,232 @@ else
   ROOTS=("$SINGLE_ROOT")
 fi
 
-# --- Collect every skill under every root -----------------------------------
-
 CONTRIB_FILE="$(mktemp)"
 FILE_LIST="$(mktemp)"
-trap 'rm -f "$CONTRIB_FILE" "$FILE_LIST"' EXIT
+WORKFLOW_FILE="$(mktemp)"
+trap 'rm -f "$CONTRIB_FILE" "$FILE_LIST" "$WORKFLOW_FILE"' EXIT
 
-# Enumerate first, measure once. The bash half below only globs and stats — no
-# subshell, no exec — and the whole measurement is ONE awk process.
 FOUND_ROOTS=0
 SKILL_ENTRIES=()
+SEEN_ROOTS=$'\n'
+SEEN_WORKFLOW_DIRS=$'\n'
 for root in "${ROOTS[@]}"; do
   if [[ ! -d "$root" ]]; then
-    # An EXPLICIT root that does not exist is an environment error: silently
-    # skipping it omits a whole subtree and reports a falsely low aggregate
-    # under an "OK". The no-args resolved root falls through to the
-    # "no skills root found" check below instead.
     if ((EXPLICIT_ROOTS)); then
       printf 'Error: skills root does not exist: %s\n' "$root" >&2
       exit 2
     fi
     continue
   fi
-  FOUND_ROOTS=$((FOUND_ROOTS + 1))
-  for skill_md in "$root"/*/SKILL.md; do
-    [[ -f "$skill_md" ]] || continue
-    # Root and path travel together rather than the root being re-derived from
-    # the path: the report prints the root STRING the caller passed, and a
-    # derivation would have to reproduce its exact spelling (trailing slash,
-    # relative vs absolute) to stay byte-identical.
-    SKILL_ENTRIES+=("$root"$'\t'"$skill_md")
+  root_phys="$(cd -- "$root" && pwd -P)" || root_phys="$root"
+  if [[ "$SEEN_ROOTS" == *$'\n'"$root_phys"$'\n'* ]]; then
+    printf 'Note: %s is the same directory as an earlier root; it is counted once\n' "$root" >&2
+  else
+    SEEN_ROOTS+="$root_phys"$'\n'
+    FOUND_ROOTS=$((FOUND_ROOTS + 1))
+    for skill_md in "$root"/*/SKILL.md; do
+      [[ -f "$skill_md" ]] || continue
+      SKILL_ENTRIES+=("$root"$'\t'"$skill_md")
+    done
+  fi
+  root_dir="${root//\\//}"
+  root_dir="${root_dir%/}"
+  [[ "$root_dir" == skills || "$root_dir" == */skills ]] || continue
+  workflow_dir="$(cd -- "$(dirname -- "$root_dir")/workflows" 2>/dev/null && pwd -P)" || continue
+  [[ -d "$workflow_dir" && "$SEEN_WORKFLOW_DIRS" != *$'\n'"$workflow_dir"$'\n'* ]] || continue
+  SEEN_WORKFLOW_DIRS+="$workflow_dir"$'\n'
+  for workflow_js in "$workflow_dir"/*.js; do
+    [[ -f "$workflow_js" ]] || continue
+    SKILL_ENTRIES+=("$root"$'\t'"$workflow_js")
   done
 done
 if ((${#SKILL_ENTRIES[@]} > 0)); then
   printf '%s\n' "${SKILL_ENTRIES[@]}" >"$FILE_LIST"
 fi
 
-# --- One awk pass over every SKILL.md ---------------------------------------
-#
-# WHY THIS IS ONE PROCESS. A per-file bash loop spends at least eleven forked
-# subshells and five external process execs (4x awk, 1x tr) on EVERY SKILL.md,
-# on the order of 2,000 spawns for this repo's ~200 skills. Process creation
-# costs roughly two orders of magnitude more on Windows than on Linux, so that
-# shape takes `check-listing-budget.sh plugins/*/skills` to 289s there and gets
-# it KILLED at the 180s foreground limit with zero output, while CI
-# (ubuntu-24.04) never surfaces it. That command is verbatim what #2023's
-# procedure and .github/recurring-schedule.json instruct an operator to run
-# each cycle, so a report-only drift watch would silently produce nothing on
-# the one machine where the routine is actually driven (#2216).
-#
-# PARITY, NOT A REWRITE. The program below reimplements, behavior for
-# behavior, the four `skill-frontmatter.sh` helpers:
-# `skill_frontmatter::extract`, `::field` (including block-scalar unfolding for
-# `|` and `>`, and the quote-aware trailing-comment strip with its
-# doubled-single-quote case), `::strip_quotes` (ONE outer layer, double OR
-# single, never both), and `normalize_bool`/`trim_ws`. Output is byte-identical
-# to composing those helpers per file over this repo's tree — aggregate, entry
-# count, every per-file contribution row, and the report text — which is the
-# property the test suite pins.
-#
-# Two command-substitution behaviors a shell caller of those helpers gets for
-# free are reproduced EXPLICITLY here, because they are load-bearing rather
-# than incidental:
-#   - `fm="$(skill_frontmatter::extract ...)"` strips trailing NEWLINES from
-#     the extracted frontmatter, so trailing blank lines can never append a
-#     separator inside a block scalar. Hence the trailing-empty-line drop after
-#     collection, and hence an all-blank block counting as no frontmatter.
-#   - `"$(skill_frontmatter::field ...)"` strips trailing newlines from the
-#     FIELD's value. Hence strip_trailing_nl() on each result. A folded (`>`)
-#     scalar joins with SPACES, which command substitution does not strip, so
-#     only newlines are removed — not whitespace generally.
-#
-# The file list arrives on awk's input rather than as operands: awk treats an
-# operand containing `=` as a variable assignment, so a path with `=` in it
-# would be silently swallowed instead of read.
-#
-# `disable-model-invocation: true` keeps a skill's description out of the
-# model-visible listing entirely, so it spends none of the shared budget —
-# counting it would overstate the aggregate. See the header.
-# A pragmatic normalizer for one known field, not a YAML parser. FM_TRUE holds
-# the true spellings of a boolean field. Pointer: for what a boolean field
-# accepts, fetch https://code.claude.com/docs/en/skills#frontmatter-reference
-# live. As of: 2026-11-04. Recheck trigger: that section changing its accepted
-# spellings.
-if ! AWK_RESULT="$(awk -F'\t' \
-  -v max="$MAX_DESC_CHARS" -v joiner_chars="$JOINER_CHARS" -v out="$CONTRIB_FILE" '
-  BEGIN { FM_TRUE["true"]; FM_TRUE["yes"]; FM_TRUE["on"]; FM_TRUE["1"] }
+if ! AWK_RESULT="$(LC_ALL=C awk -F'\t' \
+  -v max="$MAX_DESC_CHARS" -v joiner_chars="$JOINER_CHARS" -v out="$CONTRIB_FILE" \
+  -v wf_out="$WORKFLOW_FILE" '
+  BEGIN {
+    FM_TRUE["true"]; FM_TRUE["yes"]; FM_TRUE["on"]; FM_TRUE["1"]
+    # One two-byte character (U+00E9): an awk that reads UTF-8 whatever the
+    # locale measures it as 1, a byte-counting awk as 2.
+    UTF8_AWK = (length("\303\251") == 1)
+  }
+  # Code points of a UTF-8 string, the unit check-skill.sh measures in. The
+  # program runs under LC_ALL=C, where gawk and mawk count bytes in length(), so
+  # each continuation byte is taken back off. An awk that reads UTF-8 whatever
+  # the locale (the second-edition onetrue-awk in newer BSD and macOS) already
+  # counts code points, and there the byte range would match real characters
+  # (U+0080..U+00BF), so the BEGIN probe sends it straight to length().
+  function cp_len(s,   t) {
+    if (UTF8_AWK) return length(s)
+    t = s
+    return length(s) - gsub(/[\200-\277]/, "", t)
+  }
+  function skip_ws(s) {
+    sub(/^[[:space:]]+/, "", s)
+    return s
+  }
+  # One JS string literal at the start of s. Sets JS_END to the index just past
+  # its closing quote, 0 when s does not open with a complete literal, and
+  # JS_TEMPLATE when it is a template literal holding ${}. Only the measured
+  # length matters, so an escape naming one character (\xXX, \uXXXX, \u{...})
+  # reads as one placeholder and a backslash-newline continuation as nothing.
+  function js_string(s,   q, n, i, ch, acc) {
+    JS_END = 0; JS_TEMPLATE = 0
+    q = substr(s, 1, 1)
+    if (q != "\"" && q != "\047" && q != "`") return ""
+    n = length(s); acc = ""
+    for (i = 2; i <= n; i++) {
+      ch = substr(s, i, 1)
+      if (ch == "\\") {
+        i++
+        ch = substr(s, i, 1)
+        if (ch == "\n") continue
+        if (ch == "n") ch = "\n"
+        else if (ch == "t") ch = "\t"
+        else if (ch == "x") { i += 2; ch = "?" }
+        else if (ch == "u") {
+          if (substr(s, i + 1, 1) == "{") {
+            while (i < n && substr(s, i, 1) != "}") i++
+          } else i += 4
+          ch = "?"
+        }
+        acc = acc ch
+        continue
+      }
+      if (q == "`" && ch == "$" && substr(s, i + 1, 1) == "{") JS_TEMPLATE = 1
+      if (ch == q) { JS_END = i + 1; return acc }
+      acc = acc ch
+    }
+    return ""
+  }
+  # A JS string value: whitespace and newlines before it are skipped, and
+  # `"a " + "b"` concatenation is followed across lines. The value ends only at
+  # a `,`, a `}`, a comment or the end of the meta block; anything else (a
+  # constant or a call as a part, a method call, a ternary, `||`) sets
+  # JS_PARTIAL and ends the read. JS_TPL is set when any part is a template
+  # literal holding ${}.
+  function js_value(s,   acc, part) {
+    JS_PARTIAL = 0; JS_TPL = 0
+    s = skip_ws(s)
+    acc = js_string(s)
+    while (1) {
+      if (!JS_END) { JS_PARTIAL = 1; break }
+      if (JS_TEMPLATE) JS_TPL = 1
+      s = skip_ws(substr(s, JS_END))
+      if (substr(s, 1, 1) != "+") {
+        if (s != "" && s !~ /^([,}]|\/[\/*])/) JS_PARTIAL = 1
+        break
+      }
+      s = skip_ws(substr(s, 2))
+      part = js_string(s)
+      if (JS_END) acc = acc part
+    }
+    return acc
+  }
+  # A top-level `k:` of the meta object. The scan skips string literals,
+  # comments and whatever is nested in braces, brackets or parentheses, and
+  # tries a key only where one can start (the beginning, or after a top-level
+  # comma), so a nested object key or key-like text inside an earlier string
+  # value is never read. JS_FOUND says whether the key is there.
+  function js_field(k,   s, n, i, ch, q, bc, lc, depth, expect) {
+    JS_FOUND = 0; JS_PARTIAL = 0; JS_TPL = 0
+    s = ""
+    for (i = 1; i <= WN; i++) s = s (i > 1 ? "\n" : "") WL[i]
+    n = length(s); q = ""; bc = 0; lc = 0; depth = 0; expect = 1
+    for (i = 1; i <= n; i++) {
+      ch = substr(s, i, 1)
+      if (lc) { if (ch == "\n") lc = 0; continue }
+      if (bc) { if (ch == "*" && substr(s, i + 1, 1) == "/") { bc = 0; i++ }; continue }
+      if (q != "") {
+        if (ch == "\\") i++
+        else if (ch == q) q = ""
+        continue
+      }
+      if (ch ~ /[[:space:]]/) continue
+      if (ch == "/" && substr(s, i + 1, 1) == "/") { lc = 1; i++; continue }
+      if (ch == "/" && substr(s, i + 1, 1) == "*") { bc = 1; i++; continue }
+      if (depth == 0 && expect && match(substr(s, i), "^" k "[[:space:]]*:")) {
+        JS_FOUND = 1
+        return js_value(substr(s, i + RLENGTH))
+      }
+      expect = 0
+      if (ch == "\"" || ch == "\047" || ch == "`") q = ch
+      else if (ch == "{" || ch == "[" || ch == "(") depth++
+      else if (ch == "}" || ch == "]" || ch == ")") depth--
+      else if (ch == "," && depth == 0) expect = 1
+    }
+    return ""
+  }
+  # Where the meta object closes, read one line at a time: braces, brackets and
+  # parentheses are counted outside string literals and comments, and the state
+  # (MS_DEPTH, MS_Q, MS_BC) carries across lines, so a template literal or a
+  # block comment can span them. Returns the index in s of the brace that
+  # closes the object, or 0 while it is still open at the end of the line.
+  function meta_close(s,   n, i, ch) {
+    n = length(s)
+    for (i = 1; i <= n; i++) {
+      ch = substr(s, i, 1)
+      if (MS_BC) { if (ch == "*" && substr(s, i + 1, 1) == "/") { MS_BC = 0; i++ }; continue }
+      if (MS_Q != "") {
+        if (ch == "\\") i++
+        else if (ch == MS_Q) MS_Q = ""
+        continue
+      }
+      if (ch == "\"" || ch == "\047" || ch == "`") { MS_Q = ch; continue }
+      if (ch == "/" && substr(s, i + 1, 1) == "/") return 0
+      if (ch == "/" && substr(s, i + 1, 1) == "*") { MS_BC = 1; i++; continue }
+      if (ch == "{" || ch == "[" || ch == "(") MS_DEPTH++
+      else if (ch == "}" || ch == "]" || ch == ")") { if (--MS_DEPTH < 0) return i }
+    }
+    return 0
+  }
+  # Say so when a field could not be measured whole, so an under-count is never silent.
+  function wf_note(path, k, v) {
+    if (!JS_FOUND) {
+      if (k == "description") printf "Note: workflow %s: its meta block has no description; it measures as 0 chars\n", path > "/dev/stderr"
+      return
+    }
+    if (JS_PARTIAL) printf "Note: workflow %s: meta %s is not only string literals; only its leading literal parts are counted\n", path, k > "/dev/stderr"
+    else if (v == "") printf "Note: workflow %s: meta %s reads as empty\n", path, k > "/dev/stderr"
+    if (JS_TPL) printf "Note: workflow %s: meta %s is a template literal with ${}; its source text is counted\n", path, k > "/dev/stderr"
+  }
+  function measure_workflow(root, path,   ln, found, end, wname, desc, wtu, raw, entry_len) {
+    WN = 0; found = 0; MS_DEPTH = 0; MS_Q = ""; MS_BC = 0
+    while ((getline ln < path) > 0) {
+      if (!found) {
+        if (ln !~ /export[[:space:]]+const[[:space:]]+meta[[:space:]]*=[[:space:]]*\{/) continue
+        found = 1
+        sub(/^.*export[[:space:]]+const[[:space:]]+meta[[:space:]]*=[[:space:]]*\{/, "", ln)
+      } else if (MS_Q != "`" && !MS_BC && ln ~ /^\}/) {
+        # A column-0 brace outside a template literal still ends the block, in
+        # case something the scan does not model (a regex literal) misled it.
+        break
+      }
+      # The block ends at the brace that closes the object, whatever follows
+      # it on that line (a comment, `as const`, `satisfies Meta`).
+      end = meta_close(ln)
+      if (end) { WL[++WN] = substr(ln, 1, end - 1); break }
+      WL[++WN] = ln
+    }
+    close(path)
+    if (!found) return
+    desc = js_field("description"); wf_note(path, "description", desc)
+    wtu = js_field("whenToUse"); wf_note(path, "whenToUse", wtu)
+    wname = js_field("name")
+    if (wname == "") {
+      wname = path
+      sub(/^.*\//, "", wname)
+      sub(/\.js$/, "", wname)
+    }
+    raw = cp_len(desc) + (wtu != "" ? joiner_chars : 0) + cp_len(wtu)
+    entry_len = (raw > max) ? max : raw
+    total += entry_len; workflows++
+    printf "%d\t%s (workflow)\t%s\n", entry_len, wname, root > out
+    printf "%d\t%s\t%s\n", raw, wname, path > wf_out
+  }
   function trim_ws(v) {
     sub(/^[[:space:]]+/, "", v)
     sub(/[[:space:]]+$/, "", v)
@@ -521,6 +491,7 @@ if ! AWK_RESULT="$(awk -F'\t' \
   }
   {
     root = $1; path = $2
+    if (path ~ /\.js$/) { measure_workflow(root, path); next }
     # Frontmatter: the opening fence MUST be line 1 — content before it is not
     # frontmatter, so a stray `---` further down cannot be mistaken for the
     # block start. FM is only ever read up to FN, so stale entries from a
@@ -549,7 +520,7 @@ if ! AWK_RESULT="$(awk -F'\t' \
     if (normalize_bool(fm_field("disable-model-invocation")) in FM_TRUE) next
     desc = strip_quotes(strip_trailing_nl(fm_field("description")))
     wtu = strip_quotes(strip_trailing_nl(fm_field("when_to_use")))
-    desc_len = length(desc); wtu_len = length(wtu)
+    desc_len = cp_len(desc); wtu_len = cp_len(wtu)
     entry_len = desc_len + (wtu_len > 0 ? joiner_chars : 0) + wtu_len
     # The harness truncates each entry to the per-skill cap BEFORE the shared
     # budget ever sees it — mirror that here so an already-oversized single
@@ -562,28 +533,81 @@ if ! AWK_RESULT="$(awk -F'\t' \
     sub(/^.*\//, "", name)
     printf "%d\t%s\t%s\n", entry_len, name, root > out
   }
-  END { close(out); printf "%d %d\n", total, count }
+  END { close(out); close(wf_out); printf "%d %d %d\n", total, count, workflows }
   ' "$FILE_LIST")"; then
   printf 'Error: the single-pass frontmatter scan failed; refusing to report a partial aggregate\n' >&2
   exit 2
 fi
-TOTAL="${AWK_RESULT%% *}"
-ENTRY_COUNT="${AWK_RESULT##* }"
+read -r TOTAL ENTRY_COUNT WORKFLOW_COUNT <<<"$AWK_RESULT"
 
 if ((FOUND_ROOTS == 0)); then
   printf 'Error: no skills root found among: %s\n' "${ROOTS[*]}" >&2
   exit 2
 fi
 
-if ((ENTRY_COUNT == 0)); then
+if ((ENTRY_COUNT + WORKFLOW_COUNT == 0)); then
   printf 'No listing-eligible skills found under: %s\n' "${ROOTS[*]}"
   printf '\nCHECK-LISTING-BUDGET: 0 skills, nothing to report\n'
   exit 0
 fi
 
-# --- Report ------------------------------------------------------------------
+DESC_WARN_DEFAULT=350
+DESC_FIELD_CAP=1024
+resolve_desc_warn() {
+  local lib="$SCRIPT_DIR/../lib" home rel value status layers=()
+  DESC_WARN="$DESC_WARN_DEFAULT"
+  DESC_WARN_LAYER="default"
+  ((HAVE_GIT)) || return 0
+  home="$(bash "$lib/resolve-convention-home.sh" --root "$REPO_ROOT" 2>/dev/null)"
+  case $? in
+    0) layers=("$home/skill-quality.yaml" "$home/skill-quality.local.yaml") ;;
+    1) layers=("docs/conventions/skill-quality.yaml" "docs/conventions/skill-quality.local.yaml") ;;
+    3)
+      printf 'Note: the convention-home pointer region does not resolve (see lib/resolve-convention-home.sh --explain): description_warn uses its default\n' >&2
+      return 0
+      ;;
+    *) return 0 ;;
+  esac
+  for rel in "${layers[@]}"; do
+    [[ -f "$REPO_ROOT/$rel" ]] || continue
+    value="$(bash "$lib/parse-concern-value.sh" --strict "$REPO_ROOT/$rel" description_warn 2>/dev/null)"
+    status=$?
+    value="${value//$'\r'/}"
+    if ((status != 0)); then
+      printf 'Note: %s does not parse; that layer is dropped and description_warn resolves to %d unless a later layer sets it\n' \
+        "$rel" "$DESC_WARN_DEFAULT" >&2
+    elif [[ -z "$value" ]]; then
+      continue
+    elif [[ "$value" =~ ^[1-9][0-9]{0,3}$ ]] && ((value <= DESC_FIELD_CAP)); then
+      DESC_WARN="$value"
+      DESC_WARN_LAYER="$rel"
+      continue
+    else
+      printf "Note: %s: description_warn is '%s', not a whole number from 1 to %d; that layer is dropped and description_warn resolves to %d unless a later layer sets it\n" \
+        "$rel" "$value" "$DESC_FIELD_CAP" "$DESC_WARN_DEFAULT" >&2
+    fi
+    DESC_WARN="$DESC_WARN_DEFAULT"
+    DESC_WARN_LAYER="default"
+  done
+}
+
+WORKFLOW_WARNS=()
+if ((WORKFLOW_COUNT > 0)); then
+  resolve_desc_warn
+  while IFS=$'\t' read -r len wname wpath; do
+    ((len > DESC_WARN)) || continue
+    printf -v warn_line 'WARN: workflow %s listing text is %d chars (description - whenToUse), above the description_warn setting %d from %s: %s' \
+      "$wname" "$len" "$DESC_WARN" "$DESC_WARN_LAYER" "$wpath"
+    WORKFLOW_WARNS+=("$warn_line")
+  done <"$WORKFLOW_FILE"
+fi
+print_workflow_warns() {
+  ((${#WORKFLOW_WARNS[@]} > 0)) || return 0
+  printf '%s\n' "${WORKFLOW_WARNS[@]}"
+}
 
 printf 'Shared listing-budget estimate over %d listing-eligible skill(s) across %d root(s):\n' "$ENTRY_COUNT" "$FOUND_ROOTS"
+((WORKFLOW_COUNT > 0)) && printf '  workflows: %d, also counted (description - whenToUse)\n' "$WORKFLOW_COUNT"
 printf '  aggregate: %d chars\n' "$TOTAL"
 BAND=0
 ((${#BUDGETS[@]} > 1)) && BAND=1
@@ -593,20 +617,19 @@ fi
 if ((FROM_SETTINGS)); then
   printf '  note:      managed policy and settings env blocks are not read; /doctor shows the resolved budget\n'
 fi
-# Rows are ascending, so the first is the smallest budget.
 BUDGET_CHARS="${BUDGETS[0]}"
 OVER_ROWS=0
 for i in "${!BUDGETS[@]}"; do
+  verdict="OK"
+  if ((TOTAL > BUDGETS[i])); then
+    verdict="WARN, over by $((TOTAL - BUDGETS[i])) chars"
+    OVER_ROWS=$((OVER_ROWS + 1))
+  fi
   if ((BAND)); then
-    verdict="OK"
-    if ((TOTAL > BUDGETS[i])); then
-      verdict="WARN, over by $((TOTAL - BUDGETS[i])) chars"
-    fi
     printf '  budget:    %d chars (%s): %s\n' "${BUDGETS[i]}" "${SOURCES[i]}" "$verdict"
   else
     printf '  budget:    %d chars (%s)\n' "${BUDGETS[i]}" "${SOURCES[i]}"
   fi
-  ((TOTAL > BUDGETS[i])) && OVER_ROWS=$((OVER_ROWS + 1))
 done
 BASIS="configured"
 ((BUDGET_IS_DEFAULT)) && BASIS="documented default"
@@ -622,6 +645,7 @@ if ((TOTAL > BUDGET_CHARS)); then
   sort -t $'\t' -k1,1nr "$CONTRIB_FILE" | head -10 | while IFS=$'\t' read -r len name root; do
     printf '        %6d  %s  (%s)\n' "$len" "$name" "$root"
   done
+  print_workflow_warns
   if ((BAND)); then
     printf '\nCHECK-LISTING-BUDGET: WARN — aggregate %d chars over %d of %d budgets at the %s fraction %s (smallest %d chars, over by %d).\n' \
       "$TOTAL" "$OVER_ROWS" "${#BUDGETS[@]}" "$BASIS" "$FRACTION" "$BUDGET_CHARS" "$OVERFLOW"
@@ -633,8 +657,10 @@ if ((TOTAL > BUDGET_CHARS)); then
   # shellcheck disable=SC2016  # single quotes deliberate: the backticks are literal, not shell expansion
   printf '`/doctor` in a live session for the authoritative resolved cost and contributors.\n'
 elif ((BAND)); then
+  print_workflow_warns
   printf 'CHECK-LISTING-BUDGET: OK — aggregate %d chars within every budget (smallest %d chars).\n' "$TOTAL" "$BUDGET_CHARS"
 else
+  print_workflow_warns
   printf 'CHECK-LISTING-BUDGET: OK — aggregate %d/%d chars within budget.\n' "$TOTAL" "$BUDGET_CHARS"
 fi
 

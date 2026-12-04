@@ -3,12 +3,12 @@
 set -euo pipefail
 
 mkdir -p apps/web/src/components evidence
-cat > apps/web/src/components/CartDrawer.tsx <<'TSX'
+cat >apps/web/src/components/CartDrawer.tsx <<'TSX'
 export function CartDrawer({ open }: { open: boolean }) {
   return <aside className={open ? "drawer drawer--open" : "drawer"}>{/* cart lines */}</aside>;
 }
 TSX
-cat > evidence/cart-drawer-frames.json <<'JSON'
+cat >evidence/cart-drawer-frames.json <<'JSON'
 {
   "element": "aside.drawer",
   "playback_rate": 1,

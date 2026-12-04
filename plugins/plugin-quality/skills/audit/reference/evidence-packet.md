@@ -4,14 +4,6 @@ One packet per resolved target, created in step 1 of the workflow in [`../SKILL.
 and read by every later step. It survives compaction, which is the whole reason it exists. Getting
 any of the three specifications below wrong silently corrupts an audit rather than failing it.
 
-**Recheck trigger for every dated stamp in this file:** re-read the cited page and re-date the
-stamp when any of these change. Where the plugins reference says `${CLAUDE_PLUGIN_DATA}` is
-substituted, and the data-directory path it derives. Whether the sub-agents page starts describing
-the report-filename write guardrail. Whether the hooks page still states that `PostToolUse` runs
-after a successful tool call and that its matcher keys on the tool name. The formatter scoping
-carries its own trigger where it is stated. A release note touching plugins, subagents, or hooks is
-the usual way one of these moves. These stamps are page reads with a date, not standing facts.
-
 ## Contents
 
 - [Layout and files](#layout-and-files)
@@ -29,23 +21,16 @@ Path: `<plugin-data-dir>/evidence/<session_id>/<target-slug>/<run-nonce>/`
   - **Pointer**: when a placeholder arrives unexpanded or a new context needs one, fetch
     [Where each variable resolves](https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves)
     live.
-  - **As of**: 2026-10-11
-  - **Recheck trigger**: that section drops skill, command or agent Markdown bodies from where
-    `${...}` resolves, adds supporting files to it, or changes which contexts carry
-    `CLAUDE_PLUGIN_ROOT`.
 
   Should it
   arrive unexpanded, derive the directory deterministically from the `${CLAUDE_PLUGIN_DATA}` row
   of [Environment variables](https://code.claude.com/docs/en/plugins/manifest-reference#environment-variables),
-  fetched live, which gives the path and how this plugin's install identifier becomes `<plugin-id>`
-  (marketplace install → `plugin-quality-<marketplace-name>`; a `--plugin-dir` dev load gets its
-  own id such as `plugin-quality-inline`). As of 2026-10-11. Recheck trigger: that row stops giving
-  the data directory's path or how its id is formed. Before the first write, list the parent
-  directory that row names and use the
-  matching entry; if none exists yet, create the id-form directory for this install.
+  fetched live, which gives the path and how this plugin's install identifier becomes `<plugin-id>`.
+  Before the first write, list the parent directory that
+  row names and use the entry named `<plugin-id>`; if none exists yet, create `<plugin-id>` there.
 - `<target-slug>` = one **resolved** target from the list above. `<plugin>` or
   `<plugin>-<component>`. Sanitized to `[A-Za-z0-9_-]` (every other character → `-`, the same
-  character class context-guard's mod accepts in a snapshot's session id; path containment) and truncated to **64
+  character class context-usage's mod accepts in a snapshot's session id; path containment) and truncated to **64
   characters**. Never the raw argument: a resolved target is short and conforming by construction,
   which is also what keeps the full path clear of the Windows 260-character limit.
 - `<run-nonce>` = this run's start timestamp (`YYYYMMDDTHHMMSSZ`), computed **once at run start,
@@ -166,13 +151,7 @@ It may not fire at all in a given context, which is why the naming rule is the p
 the rename fallback is the backstop. This is the record the `auditor` agent cites.
 
 - **Pointer**: when checking whether the report-filename guardrail is now documented, fetch
-  [Available tools](https://code.claude.com/docs/en/sub-agents#available-tools) live. The
-  sub-agents reference was checked 2026-07-26 and that section re-read 2026-10-11: it documents
-  write restriction only at tool-access granularity (`tools` and `disallowedTools`) and names no
-  report-filename guardrail.
-- **As of**: 2026-10-11
-- **Recheck trigger**: that section, or any Claude Code page, starts describing a subagent write
-  guardrail on report-like file names, or a release note names one.
+  [Available tools](https://code.claude.com/docs/en/sub-agents#available-tools) live.
 
 ## Packet files are write-once evidence (sibling hooks rewrite them in place)
 
@@ -184,15 +163,14 @@ exists to outlive. This is the record the `auditor` agent and `scripts/packet-se
 - **Pointer**: when checking when `PostToolUse` fires, what it may change, and what its matcher
   keys on, fetch [PostToolUse](https://code.claude.com/docs/en/hooks#posttooluse) and
   [Matcher patterns](https://code.claude.com/docs/en/hooks#matcher-patterns) live.
-- **As of**: 2026-10-11
-- **Recheck trigger**: either section changes when `PostToolUse` runs, whether it may rewrite a
-  tool's result, or what a matcher matches on, or a release note names `PostToolUse`.
 
-**Accurate scope (verified 2026-09-02 against `plugins/markdown-format/hooks/hooks.json` and
-`hook::read_file_path` in the shared `hooks/hook-utils.sh`; recheck when that `hooks.json` or the
-shared lib's path scoping changes).** `markdown-format` is not unconditional `Write|Edit`:
-handlers use `if: "Edit(*.md)"` / `"Edit(*.mdc)"`. It goes through `hook::read_file_path`,
-which scopes to `CLAUDE_PROJECT_DIR`, then the git worktree, and **fails closed**. A packet
+**Accurate scope (event and path scoping verified 2026-11-10 against
+`plugins/markdown-format/hooks/hooks.json`, `markdown-format.sh` and `hook::read_file_path_to` in
+the shared `hooks/hook-utils.sh`; config discovery and the residual verified 2026-09-02; recheck
+when that `hooks.json` or the shared lib's path scoping changes).** `markdown-format` is not a
+per-edit `Write|Edit` hook: its `PostToolBatch` row takes the `.md` and `.mdc` paths that the
+batch's Write, Edit and MultiEdit calls name. Each goes through `hook::read_file_path_to`,
+which scopes to `CLAUDE_PROJECT_DIR`, else the git worktree, and **fails closed**. A packet
 outside both is not rewritten. Its config discovery is file-anchored, not cwd-anchored.
 Residual: a `$HOME`-rooted session with a home-level markdownlint config, where `--fix` still
 rewrites, including leading-character normalization of a quoted line. Keep the full apparatus against that residual (a
@@ -235,10 +213,16 @@ evasion.
   forward record, not a clean bill of health. A sealed packet asserts bytes at seal time, never the
   current state of the audited world
   ([#3867](https://github.com/melodic-software/claude-code-plugins/issues/3867)).
-- **Basis:** this file's three rules and Resume verify cases; the `scripts/packet-seal.sh` header
-  (COVERED / NOT COVERED, ACKNOWLEDGED DIVERGENCE, SEAL MOMENT, exits 0 / 1 / 2 / 3);
+- **Coverage:** `verify` reports every divergence after the last seal (a formatter re-run, a
+  truncation, tampering). It cannot see the first in-place rewrite: a `PostToolUse` hook runs after
+  the write succeeds, so the earliest digest already covers the post-hook bytes, and the writer's
+  read-back catches that one. Each generation manifest `packet.sha256.<n>` is checked beside
+  `packet.sha256`, and `verify` prints `ACKNOWLEDGED generation=<n>` on every run while one
+  exists. The `# sealed-at` line is self-attested from the local clock and unsigned; it never
+  changes an exit code. Exits: 0 recorded or all matching, 1 a sealed file changed or is missing
+  (or `record` refused), 2 usage or a symlink entry, 3 all matching but some file UNSEALED.
+- **Basis:** this file's three rules and Resume verify cases; `packet-seal.sh` and
   `packet-seal.test.sh` acknowledge cases; the `agents/auditor.md` Write grant.
-- **As of:** 2026-09-29.
 - **Recheck:** a mechanical write-once lock ships, `sealed-at` becomes signed or `verify` starts
   gating on it, `packet-seal.sh` grows a currency or superseded marker, or the Resume rule stops
   grouping packets by run-nonce.

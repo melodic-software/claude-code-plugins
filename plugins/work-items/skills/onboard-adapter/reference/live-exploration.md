@@ -64,9 +64,9 @@ Fetch one item that is **blocked by another**, then close the blocker and fetch 
 
 Fetch a child item, and list items from its container.
 
-- Does the **list** surface carry parent linkage, or only the single-item fetch? GitHub's
-  does not, which is why the contract lets bulk rows carry `parent_id: null` and makes
-  `get-item` authoritative.
+- Does the **list** surface carry parent linkage, or only the single-item fetch? The
+  contract lets bulk rows carry `parent_id: null` and makes `get-item` authoritative, so a
+  list surface without it still conforms.
 - Is there a native parent/child link at all, or only a label or naming convention? A
   convention is not a native link, and that means `sub_items: false`.
 
@@ -75,7 +75,7 @@ Fetch a child item, and list items from its container.
 List items with an explicit page size, and again with none.
 
 - What is the default page size when none is requested? This is the number that silently
-  truncates. (`gh` truncates at 30.)
+  truncates. (For `gh`: [`gh issue list` options](https://cli.github.com/manual/gh_issue_list#options).)
 - What is the maximum the API accepts? That is `limits.list_items_max`.
 - How is the next page signaled: cursor, link header, or page number? The adapter must
   follow it to the declared ceiling.

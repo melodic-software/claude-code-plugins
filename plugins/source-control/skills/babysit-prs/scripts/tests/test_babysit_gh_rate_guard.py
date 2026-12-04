@@ -1,4 +1,5 @@
-"""The rate-limit guard in `babysit_gh._run_gh`.
+# test-scope: plugins/source-control/.claude-plugin/plugin.json
+"""The GitHub API rate guard in `babysit_gh._run_gh`.
 
 Expected values come from two sources the code does not compute: the shared
 decision vectors (.github/actions/log-api-budget/rate-guard.vectors.json, run
@@ -14,10 +15,12 @@ import io
 import json
 import os
 import pathlib
+import re
 import subprocess
 import sys
 import tempfile
 import textwrap
+import time
 import unittest
 from typing import Any
 from unittest import mock
@@ -49,7 +52,7 @@ def core(remaining: int, limit: int = 5000, **extra: str) -> dict[str, str]:
     return {
         "X_Ratelimit_Limit": str(limit),
         "X_Ratelimit_Remaining": str(remaining),
-        "X_Ratelimit_Reset": "4102444800",  # 2100-01-01, after any test run
+        "X_Ratelimit_Reset": "4102444800",
         "X_Ratelimit_Resource": "core",
         **extra,
     }
@@ -70,9 +73,53 @@ class SharedVectors(unittest.TestCase):
                     body=given["body"],
                     now=table["vector_now"],
                     read_floor=floor,
-                    limit_cap=vector.get("limit_cap"),
                 )
                 self.assertEqual(got, vector["expect"])
+
+
+class SharedServerErrorVectors(unittest.TestCase):
+    def test_each_vector_says_whether_its_hold_is_a_server_error(self) -> None:
+        table = json.loads(VECTORS.read_text(encoding="utf-8"))
+        marked = [v for v in table["vectors"] if "server_error" in v]
+        self.assertEqual(
+            {v["server_error"] for v in marked},
+            {True, False},
+            "the vectors mark both server error holds and rate limits",
+        )
+        for vector in table["vectors"]:
+            with self.subTest(vector["name"]):
+                given = vector["input"]
+                self.assertEqual(
+                    gh.server_error_hold(
+                        status=given["status"],
+                        headers=given["headers"],
+                        body=given["body"],
+                    ),
+                    vector.get("server_error", False),
+                )
+
+
+class SharedStopCauses(unittest.TestCase):
+    """The cause file beside the job's stop file, read by the shared
+    `stop_causes` vectors at `vector_now`."""
+
+    def test_every_stop_causes_vector(self) -> None:
+        table = json.loads(VECTORS.read_text(encoding="utf-8"))
+        for vector in table["stop_causes"]:
+            with self.subTest(vector["name"]), tempfile.TemporaryDirectory() as tmp:
+                budget = pathlib.Path(tmp, "api-budget")
+                budget.mkdir()
+                (budget / "stop").write_bytes(vector["stop"].encode("utf-8"))
+                if vector["cause"] is not None:
+                    (budget / "cause").write_bytes(vector["cause"].encode("utf-8"))
+                gh.reset_rate_guard()
+                with mock.patch.dict(os.environ, {"RUNNER_TEMP": tmp}):
+                    got = {
+                        pool: gh.stop_server_status(pool, now=table["vector_now"])
+                        for pool in ("core", "graphql")
+                    }
+                gh.reset_rate_guard()
+                self.assertEqual(got, vector["server"])
 
 
 class GuardCase(unittest.TestCase):
@@ -84,7 +131,6 @@ class GuardCase(unittest.TestCase):
         self.addCleanup(gh.reset_rate_guard)
         self.sent: list[list[str]] = []
         self.answers: list[tuple[int, str, str]] = []
-        # A job's real RUNNER_TEMP must never take a test's stop.
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.runner_temp = temp.name
@@ -195,6 +241,139 @@ class TheLatchTripsOnEachSignal(GuardCase):
         self.assertEqual(len(self.sent), 2)
 
 
+SERVER_ERROR_LINE = re.compile(
+    r"::error title=GitHub server error::GitHub answered HTTP (\d{3}) with a "
+    r"Retry-After; no GitHub call is sent before "
+    r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ"
+)
+RATE_LIMIT_LINE = re.compile(
+    r"::error title=GitHub rate limit::every pool is exhausted "
+    r"\(retry-after reset, HTTP \d{3}\); no GitHub call is sent before "
+    r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ"
+)
+
+
+class AServerErrorWithRetryAfterIsHeldButNotARateLimit(GuardCase):
+    """GitHub documents its rate limits as 403 or 429 answers (REST) and 200
+    or 403 (GraphQL); a 5xx whose only signal is Retry-After is held for that
+    long all the same, under a server-error title."""
+
+    def trip(self, args: list[str]) -> gh.RateLimitExhausted:
+        with self.assertRaises(gh.RateLimitExhausted) as raised:
+            gh.gh_capture(args)
+        return raised.exception
+
+    def test_a_5xx_with_retry_after_alone_holds_every_pool_as_a_server_error(
+        self,
+    ) -> None:
+        for status in (502, 503, 504):
+            with self.subTest(status=status):
+                gh.reset_rate_guard()
+                self.sent.clear()
+                self.stop_file.unlink(missing_ok=True)
+                self.answer(
+                    1,
+                    head(status, **core(4000, Retry_After="120")) + "",
+                    f"gh: Service Unavailable (HTTP {status})",
+                )
+                before = time.time()
+                first = self.trip(["api", "repos/o/r/pulls/1"])
+                line = first.error_line()
+                self.assertRegex(line, SERVER_ERROR_LINE)
+                self.assertIn(f"HTTP {status} with a Retry-After", line)
+                self.assertNotIn("rate limit", line.lower())
+                self.assertNotIn("pool is exhausted", line)
+                self.assertEqual(first.pool, gh.ALL_POOLS)
+                self.assertGreaterEqual(first.reset, int(before) + 120)
+                self.assertLessEqual(first.reset, time.time() + 120)
+                self.assertEqual(
+                    self.stop_file.read_text(encoding="utf-8"),
+                    f"* {int(first.reset)}\n",
+                )
+                again = self.trip(["api", "graphql", "-f", "query=query{n}"])
+                self.assertEqual(len(self.sent), 1, "a call was sent during the hold")
+                self.assertEqual(again.error_line(), line)
+
+    def assert_rate_limit(self, args: list[str], code: int, stdout: str) -> None:
+        self.answer(code, stdout, "gh: failed")
+        line = self.trip(args).error_line()
+        self.assertTrue(line.startswith("::error title=GitHub rate limit::"), line)
+        self.assertNotIn("server error", line)
+        self.assertRegex(line, r"pool is exhausted \([a-z-]+ reset, HTTP 50[23]\)")
+
+    def test_a_503_with_retry_after_and_remaining_0_stays_a_rate_limit(self) -> None:
+        self.assert_rate_limit(
+            ["api", "repos/o/r/pulls/1"], 1, head(503, **core(0, Retry_After="5"))
+        )
+
+    def test_a_503_whose_message_names_a_rate_limit_stays_a_rate_limit(self) -> None:
+        for message in (
+            "You have exceeded a secondary rate limit.",
+            "API rate limit exceeded for installation ID 1.",
+        ):
+            with self.subTest(message=message):
+                gh.reset_rate_guard()
+                self.stop_file.unlink(missing_ok=True)
+                self.assert_rate_limit(
+                    ["api", "repos/o/r/pulls/1"],
+                    1,
+                    head(503, **core(4000, Retry_After="60"))
+                    + json.dumps({"message": message}),
+                )
+
+    def test_a_graphql_502_with_rate_limited_errors_stays_a_rate_limit(self) -> None:
+        self.assert_rate_limit(
+            ["api", "graphql", "-f", "query=query{n}"],
+            1,
+            head(502, Retry_After="60")
+            + '{"errors":[{"type":"RATE_LIMITED","message":"API rate limit exceeded"}]}',
+        )
+
+    def test_a_403_or_429_with_retry_after_stays_a_rate_limit(self) -> None:
+        for status in (403, 429):
+            with self.subTest(status=status):
+                gh.reset_rate_guard()
+                self.stop_file.unlink(missing_ok=True)
+                self.answer(1, head(status, Retry_After="60") + "{}", "gh: failed")
+                line = self.trip(["api", "repos/o/r/pulls/1"]).error_line()
+                self.assertRegex(line, RATE_LIMIT_LINE)
+                self.assertIn(f"HTTP {status})", line)
+
+    def test_a_later_process_words_the_recorded_stop_by_its_cause(self) -> None:
+        cause_file = self.stop_file.with_name("cause")
+        self.answer(1, head(503, **core(4000, Retry_After="120")), "gh: (HTTP 503)")
+        first = self.trip(["api", "repos/o/r/pulls/1"])
+        self.assertEqual(
+            cause_file.read_text(encoding="utf-8"),
+            f"* {int(first.reset)} server-503\n",
+        )
+        gh.reset_rate_guard()
+        later = self.trip(["api", "repos/o/r/pulls/2"])
+        self.assertEqual(len(self.sent), 1)
+        self.assertEqual(later.error_line(), first.error_line())
+        gh.reset_rate_guard()
+        self.stop_file.unlink()
+        cause_file.unlink()
+        self.answer(1, head(403, **core(0)) + "{}", "gh: (HTTP 403)")
+        self.trip(["api", "repos/o/r/pulls/3"])
+        self.assertRegex(cause_file.read_text(encoding="utf-8"), r"^core \d+ limit\n$")
+        gh.reset_rate_guard()
+        line = self.trip(["api", "repos/o/r/pulls/4"]).error_line()
+        self.assertTrue(line.startswith("::error title=GitHub rate limit::"), line)
+        self.assertIn("(a stop this job recorded)", line)
+
+    def test_a_5xx_without_retry_after_holds_nothing(self) -> None:
+        self.answer(
+            1, head(503, **core(4000)) + "", "gh: Service Unavailable (HTTP 503)"
+        )
+        self.answer(0, head(200, **core(3999)) + "{}")
+        with gh.single_attempt():
+            self.assertEqual(gh.gh_capture(["api", "repos/o/r/pulls/1"]).returncode, 1)
+        self.assertEqual(gh.gh_capture(["api", "repos/o/r/pulls/1"]).returncode, 0)
+        self.assertEqual(len(self.sent), 2)
+        self.assertFalse(self.stop_file.exists())
+
+
 class PaginatedReads(GuardCase):
     """`gh api --paginate --slurp` reads go one guarded page at a time, so
     each page's headers can stop the next page and every later call."""
@@ -258,10 +437,7 @@ class WhatIsNotARateLimit(GuardCase):
         self.assertEqual(len(self.sent), 2)
 
     def test_a_5xx_keeps_its_bounded_retry(self) -> None:
-        # The verdict listing re-reads after each of LISTING_WAITS on a 5xx;
-        # the guard lets every one of those reads through.
         for _ in range(len(verify_evidence.LISTING_WAITS) + 1):
-            # A paginated read runs without -i: gh prints only its message.
             self.answer(1, "", "gh: Server Error (HTTP 502)")
         reader = verify_evidence.Reader("o/r", "main")
         with (
@@ -304,50 +480,23 @@ class HeadroomShares(GuardCase):
         gh.gh_capture(["api", "repos/o/r/pulls/1"])
         self.assertFalse(gh.low_headroom())
 
-    def test_github_token_read_floor_counts_against_the_per_repo_cap(self) -> None:
-        # GitHub documents GITHUB_TOKEN at 1,000 requests an hour per
-        # repository, whatever x-ratelimit-limit reports; the floor is a share
-        # of that, and the calls spent so far (limit - remaining) count.
-        cap = 1000  # rate-limits-for-the-rest-api, "GITHUB_TOKEN" section
-        floor = self.shares("github-token")["read-floor"]
-        at_floor = 5000 - cap + int(floor * cap)
-        for remaining, low in ((at_floor, False), (at_floor - 1, True)):
+    def test_planned_to_the_header_limit_2766_of_5000_left_sends_the_read(
+        self,
+    ) -> None:
+        self.answer(0, head(200, **core(2766)) + "{}")
+        self.answer(0, head(200, **core(2765)) + "{}")
+        gh.gh_capture(["api", "repos/o/r/pulls/1"])
+        with mock.patch.dict(os.environ, {gh.READ_FLOOR_STOP_ENV: "1"}):
+            gh.gh_capture(["api", "repos/o/r/pulls/2"])
+        self.assertEqual(len(self.sent), 2)
+
+    def test_planned_to_the_header_limit_the_floor_is_500_of_5000(self) -> None:
+        for remaining, low in ((500, False), (499, True)):
             with self.subTest(remaining=remaining):
                 gh.reset_rate_guard()
                 self.answer(0, head(200, **core(remaining)) + "{}")
                 gh.gh_capture(["api", "repos/o/r/pulls/1"])
                 self.assertEqual(gh.low_headroom("github-token"), low)
-                # The writer pause still reads the header's own numbers.
-                self.assertFalse(gh.writes_paused("github-token"))
-
-    def test_the_github_token_cap_is_read_from_the_defaults_file(self) -> None:
-        defaults = json.loads(RATE_LIMITS.read_text(encoding="utf-8"))
-        defaults["github-token"]["limit-cap"] = 2000
-        floor = self.shares("github-token")["read-floor"]
-        # Under the file's 1000 cap this reads low; under 2000 it does not.
-        remaining = 5000 - 1000 + int(floor * 1000) - 1
-        with tempfile.TemporaryDirectory() as tmp:
-            path = pathlib.Path(tmp, "rate-limits.json")
-            path.write_text(json.dumps(defaults), encoding="utf-8")
-            with mock.patch.object(gh, "LIMITS_DEFAULTS", path):
-                gh.reset_rate_guard()
-                self.answer(0, head(200, **core(remaining)) + "{}")
-                gh.gh_capture(["api", "repos/o/r/pulls/1"])
-                self.assertFalse(gh.low_headroom("github-token"))
-
-    def test_the_cap_is_github_token_only(self) -> None:
-        cap = file_default("limit-cap", "github-token")
-        floor = self.shares("lanes-app")["read-floor"]
-        os.environ["API_BUDGET_TOKEN"] = "lanes-app"
-        self.answer(0, head(200, **core(5000 - cap + int(floor * cap) - 1)) + "{}")
-        gh.gh_capture(["api", "repos/o/r/pulls/1"])
-        self.assertFalse(gh.low_headroom("lanes-app"))
-
-    def test_a_header_limit_under_the_cap_is_used_as_is(self) -> None:
-        floor = self.shares("github-token")["read-floor"]
-        self.answer(0, head(200, **core(int(floor * 500), limit=500)) + "{}")
-        gh.gh_capture(["api", "repos/o/r/pulls/1"])
-        self.assertFalse(gh.low_headroom("github-token"))
 
     def test_below_the_writer_pause_a_write_is_not_sent(self) -> None:
         pause = self.shares("github-token")["writer-pause"]
@@ -373,10 +522,41 @@ class HeadroomShares(GuardCase):
             with self.assertRaises(gh.ReadsFloored):
                 gh.gh_capture(["api", "repos/o/r/pulls/2"])
             with self.assertRaises(gh.ReadsFloored):
-                gh.gh_capture(["api", "repos/o/r/actions/artifacts", "--paginate", "--slurp"])
+                gh.gh_capture(
+                    ["api", "repos/o/r/actions/artifacts", "--paginate", "--slurp"]
+                )
         self.assertEqual(len(self.sent), 1)
         gh.gh_capture(["api", "repos/o/r/pulls/3"])
         self.assertEqual(len(self.sent), 2)
+
+    def test_a_read_floor_refusal_names_its_reset_and_forgetting_it_reads_again(
+        self,
+    ) -> None:
+        self.answer(0, head(200, **core(1)) + "{}")
+        self.answer(0, head(200, **core(4990)) + "{}")
+        gh.gh_capture(["api", "repos/o/r/pulls/1"])
+        with mock.patch.dict(os.environ, {gh.READ_FLOOR_STOP_ENV: "1"}):
+            with self.assertRaises(gh.ReadsFloored):
+                gh.gh_capture(["api", "repos/o/r/pulls/2"])
+            self.assertEqual(gh.read_floor_refusals(), {"github-token": 4102444800})
+            gh.forget_read_floor(gh.read_floor_refusals())
+            self.assertEqual(gh.read_floor_refusals(), {})
+            gh.gh_capture(["api", "repos/o/r/pulls/2"])
+        self.assertEqual(len(self.sent), 2)
+
+    def test_the_read_floor_wait_is_whole_seconds_or_none(self) -> None:
+        for value, seconds in (
+            ("900", 900),
+            ("", 0),
+            ("15m", 0),
+            ("-5", 0),
+            ("9.5", 0),
+        ):
+            with (
+                self.subTest(value),
+                mock.patch.dict(os.environ, {gh.READ_FLOOR_WAIT_ENV: value}),
+            ):
+                self.assertEqual(gh.read_floor_wait_seconds(), seconds)
 
 
 class AShallowInstallPath(unittest.TestCase):
@@ -435,7 +615,6 @@ class NoRepoConfig(GuardCase):
             (403, "API rate limit exceeded for user ID 1."),
             (429, "You have exceeded a secondary rate limit."),
         ):
-            # Each case is its own job: the last one's stop file goes too.
             gh.reset_rate_guard()
             self.stop_file.unlink(missing_ok=True)
             self.sent.clear()
@@ -470,7 +649,6 @@ class FailClosed(GuardCase):
         self.assertEqual(self.sent, [])
 
     def test_a_present_config_its_reader_cannot_run_sends_nothing(self) -> None:
-        # No usable bash: the shared reader fails.
         def no_bash(
             argv: list[str], **_kwargs: Any
         ) -> subprocess.CompletedProcess[str]:
@@ -508,10 +686,6 @@ class FailClosed(GuardCase):
             "a share as text": json.dumps(
                 {"github-token": token | {"read-floor": "0.1"}}
             ),
-            "a fractional limit-cap": json.dumps(
-                {"github-token": token | {"limit-cap": 1.5}}
-            ),
-            "a limit-cap of 0": json.dumps({"github-token": token | {"limit-cap": 0}}),
         }
         for name, text in cases.items():
             with self.subTest(name), tempfile.TemporaryDirectory() as tmp:
@@ -548,12 +722,11 @@ class TheProcessExitsRed(unittest.TestCase):
             raise gh.RateLimitExhausted("core", 1792863330, "x-ratelimit-reset reset")
             """
         )
-        self.assertEqual(proc.returncode, 75)  # the code pr-merge.yml stops on
+        self.assertEqual(proc.returncode, 75)
         errors = [
             line for line in proc.stderr.splitlines() if line.startswith("::error")
         ]
         self.assertEqual(len(errors), 1, proc.stderr)
-        # 1792863330 is 2026-10-24T17:35:30Z (date -u -d @1792863330).
         self.assertIn("2026-10-24T17:35:30Z", errors[0])
         self.assertIn("core", errors[0])
         self.assertNotIn("Traceback", proc.stderr)
@@ -573,12 +746,10 @@ class TheProcessExitsRed(unittest.TestCase):
         self.assertIn("graphql", proc.stderr)
 
     def test_a_later_process_sends_nothing_while_the_job_stop_holds(self) -> None:
-        # One process per pull request (enable-auto-merge's reader): the
-        # stop an earlier one recorded holds in the next, before any call.
         with tempfile.TemporaryDirectory() as temp:
             stop = pathlib.Path(temp, "api-budget", "stop")
             stop.parent.mkdir()
-            stop.write_text("core 4102444800\n", encoding="utf-8")
+            stop.write_bytes(b"core 4102444800\n")
             proc = self.run_python(
                 """
                 import babysit_gh as gh
@@ -644,8 +815,6 @@ class TheJobStopFile(GuardCase):
             gh.gh_capture(["api", "repos/o/r/pulls/2"])
         self.assertEqual(len(self.sent), 1)
 
-    # The read happens before the first call and finds no file; the path then
-    # breaks, so only the append fails.
     def test_a_stop_the_file_cannot_take_is_reported_and_the_latch_holds(
         self,
     ) -> None:
@@ -668,7 +837,6 @@ class TheJobStopFile(GuardCase):
             (raised.exception.pool, raised.exception.reset), ("core", 4102444800)
         )
         self.assertEqual(self.sent, [])
-        # Its refusal is no new stop: the file is unchanged.
         self.assertEqual(
             self.stop_file.read_text(encoding="utf-8"), "core 4102444800\n"
         )
@@ -751,6 +919,16 @@ class TheJobStopFile(GuardCase):
                     self.assertEqual(len(errors), 1, err.getvalue())
                     self.assertIn(str(self.stop_file), errors[0])
 
+    def test_not_found_under_a_file_holds_every_pool_as_enotdir_does(self) -> None:
+        self.make_stop_error("api-budget-is-file")
+        not_found = FileNotFoundError(2, "No such file or directory")
+        with (
+            mock.patch.object(gh.Path, "read_bytes", side_effect=not_found),
+            mock.patch("sys.stderr", new_callable=io.StringIO) as err,
+        ):
+            self.assertEqual(gh.stopped_until("core"), gh.MAX_RESET)
+        self.assertIn(str(self.stop_file), err.getvalue())
+
     def test_a_stop_file_that_cannot_be_read_sends_nothing(self) -> None:
         self.make_stop_error("stop-is-directory")
         for args in (
@@ -765,7 +943,6 @@ class TheJobStopFile(GuardCase):
                 gh.gh_capture(args)
             self.assertEqual(got.exception.pool, gh.ALL_POOLS)
             self.assertIn("cannot be read", got.exception.reason)
-            # The reset is past datetime's range; the line still prints.
             self.assertIn(str(self.stop_file), got.exception.error_line())
         self.assertEqual(self.sent, [])
 
@@ -780,6 +957,28 @@ class TheJobStopFile(GuardCase):
             gh.gh_capture(["api", "repos/o/r/pulls/1"])
         self.assertEqual(
             self.stop_file.read_text(encoding="utf-8"), "core 4102444800\n"
+        )
+
+    def test_the_stop_and_cause_lines_end_in_lf_alone(self) -> None:
+        def crlf_open(*args: Any, **kwargs: Any) -> Any:
+            return open(*args, **({"newline": "\r\n"} | kwargs))
+
+        self.answer(
+            1,
+            head(503, **core(4000, Retry_After="120")),
+            "gh: (HTTP 503)",
+        )
+        with (
+            mock.patch.object(gh, "open", crlf_open, create=True),
+            mock.patch("sys.stderr", new_callable=io.StringIO),
+            self.assertRaises(gh.RateLimitExhausted) as raised,
+        ):
+            gh.gh_capture(["api", "repos/o/r/pulls/1"])
+        reset = int(raised.exception.reset)
+        self.assertEqual(self.stop_file.read_bytes(), f"* {reset}\n".encode())
+        self.assertEqual(
+            self.stop_file.with_name("cause").read_bytes(),
+            f"* {reset} server-503\n".encode(),
         )
 
     def test_a_secondary_latch_appends_a_stop_for_every_pool(self) -> None:

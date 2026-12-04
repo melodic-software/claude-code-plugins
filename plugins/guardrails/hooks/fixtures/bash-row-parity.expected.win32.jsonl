@@ -1,0 +1,254 @@
+{"id":1,"decision":"pass","lines":[]}
+{"id":2,"decision":"pass","lines":[]}
+{"id":3,"decision":"pass","lines":[]}
+{"id":4,"decision":"pass","lines":[]}
+{"id":5,"decision":"pass","lines":[]}
+{"id":6,"decision":"pass","lines":[]}
+{"id":7,"decision":"pass","lines":[]}
+{"id":8,"decision":"pass","lines":[]}
+{"id":9,"decision":"pass","lines":[]}
+{"id":10,"decision":"pass","lines":[]}
+{"id":11,"decision":"pass","lines":[]}
+{"id":12,"decision":"pass","lines":[]}
+{"id":13,"decision":"pass","lines":[]}
+{"id":14,"decision":"deny","lines":["BLOCKED: git push --force overwrites remote commits. Use --force-with-lease=<ref>:<full-sha>; or the user adds push-force to block_dangerous_git_allow."]}
+{"id":15,"decision":"deny","lines":["BLOCKED: git push -f overwrites remote commits. Use --force-with-lease=<ref>:<full-sha>; or the user adds push-force to block_dangerous_git_allow."]}
+{"id":16,"decision":"deny","lines":["BLOCKED: git reset --hard discards uncommitted work. Commit or stash first (git stash push -u), or use git reset --keep; or the user adds reset-hard to block_dangerous_git_allow."]}
+{"id":17,"decision":"deny","lines":["BLOCKED: git reset --hard discards uncommitted work. Commit or stash first (git stash push -u), or use git reset --keep; or the user adds reset-hard to block_dangerous_git_allow."]}
+{"id":18,"decision":"deny","lines":["BLOCKED: git clean with a force flag permanently deletes untracked files. Preview with git clean -n; or the user adds clean-force to block_dangerous_git_allow."]}
+{"id":19,"decision":"pass","lines":[]}
+{"id":20,"decision":"deny","lines":["BLOCKED: recursive delete of a filesystem root (normalizes to '/').","Fix: name the directory to remove, relative to the working tree. $HOME and ~ are matched as written, not expanded."]}
+{"id":21,"decision":"pass","lines":[]}
+{"id":22,"decision":"deny","lines":["BLOCKED: --no-verify / -n skips the hooks on this git commit. Fix what the hook reports instead."]}
+{"id":23,"decision":"deny","lines":["BLOCKED: --no-verify / -n skips the hooks on this git commit. Fix what the hook reports instead."]}
+{"id":24,"decision":"pass","lines":["guardrails merge-guard: could not check {owner}/{repo}#12 for unresolved review threads, change requests or failing checks (the tracker binding's merge_hold_labels could not be read (gh api exited 1)), so this merge will run unchecked. Read the PR's review threads and checks yourself before relying on it."]}
+{"id":25,"decision":"deny","lines":["BLOCKED: This `--watch` command waits in the foreground. Run it with run_in_background set to true, or as a Monitor command, and read the result when it finishes."]}
+{"id":26,"decision":"pass","lines":[]}
+{"id":27,"decision":"pass","lines":[]}
+{"id":28,"decision":"pass","lines":[]}
+{"id":29,"decision":"deny","lines":["BLOCKED: export of MSYS_NO_PATHCONV / MSYS2_ARG_CONV_EXCL turns off MSYS path conversion for every later command in this string, so git reads a leading / against the current drive.","Use Windows-native paths, or scope it to one command as a prefix: MSYS_NO_PATHCONV=1 git show \"origin/main:.github/workflows/ci.yml\"."]}
+{"id":30,"decision":"deny","lines":["BLOCKED: the guard reads a command through shfmt and got no parse (shfmt rejects it as bash: <standard input>:1:1: `fi` can only be used to end an `if`), so it cannot check this call. Fix the syntax, or install shfmt and jq, then reissue the call."]}
+{"id":31,"decision":"deny","lines":["BLOCKED: the guard reads a command through shfmt and got no parse (shfmt rejects it as bash: <standard input>:1:1: `if` must be followed by a statement list), so it cannot check this call. Fix the syntax, or install shfmt and jq, then reissue the call."]}
+{"id":32,"decision":"deny","lines":["BLOCKED: the guard reads a command through shfmt and got no parse (shfmt rejects it as bash: <standard input>:1:1: `then` can only be used in an `if`), so it cannot check this call. Fix the syntax, or install shfmt and jq, then reissue the call."]}
+{"id":33,"decision":"deny","lines":["BLOCKED: the guard reads a command through shfmt and got no parse (shfmt rejects it as bash: <standard input>:1:1: `done` can only be used to end a loop), so it cannot check this call. Fix the syntax, or install shfmt and jq, then reissue the call."]}
+{"id":34,"decision":"deny","lines":["BLOCKED: the guard reads a command through shfmt and got no parse (shfmt rejects it as bash: <standard input>:1:1: `do` can only be used in a loop), so it cannot check this call. Fix the syntax, or install shfmt and jq, then reissue the call."]}
+{"id":35,"decision":"deny","lines":["BLOCKED: the guard reads a command through shfmt and got no parse (shfmt rejects it as bash: <standard input>:1:1: `esac` can only be used to end a `case`), so it cannot check this call. Fix the syntax, or install shfmt and jq, then reissue the call."]}
+{"id":36,"decision":"pass","lines":[]}
+{"id":37,"decision":"pass","lines":[]}
+{"id":38,"decision":"pass","lines":[]}
+{"id":39,"decision":"pass","lines":[]}
+{"id":40,"decision":"pass","lines":[]}
+{"id":41,"decision":"pass","lines":[]}
+{"id":42,"decision":"pass","lines":[]}
+{"id":43,"decision":"pass","lines":[]}
+{"id":44,"decision":"pass","lines":[]}
+{"id":45,"decision":"pass","lines":[]}
+{"id":46,"decision":"deny","lines":["BLOCKED: the guard reads a command through shfmt and got no parse (shfmt rejects it as bash: <standard input>:1:1: `function` must be followed by a name), so it cannot check this call. Fix the syntax, or install shfmt and jq, then reissue the call."]}
+{"id":47,"decision":"deny","lines":["BLOCKED: the guard reads a command through shfmt and got no parse (shfmt rejects it as bash: <standard input>:1:1: `select` must be followed by a literal), so it cannot check this call. Fix the syntax, or install shfmt and jq, then reissue the call."]}
+{"id":48,"decision":"deny","lines":["BLOCKED: the guard reads a command through shfmt and got no parse (shfmt rejects it as bash: <standard input>:1:1: `case` must be followed by a word), so it cannot check this call. Fix the syntax, or install shfmt and jq, then reissue the call."]}
+{"id":49,"decision":"deny","lines":["BLOCKED: the guard reads a command through shfmt and got no parse (shfmt rejects it as bash: <standard input>:1:1: `for` must be followed by a literal), so it cannot check this call. Fix the syntax, or install shfmt and jq, then reissue the call."]}
+{"id":50,"decision":"deny","lines":["BLOCKED: the guard reads a command through shfmt and got no parse (shfmt rejects it as bash: <standard input>:1:1: `while` must be followed by a statement list), so it cannot check this call. Fix the syntax, or install shfmt and jq, then reissue the call."]}
+{"id":51,"decision":"deny","lines":["BLOCKED: the guard reads a command through shfmt and got no parse (shfmt rejects it as bash: <standard input>:1:1: `until` must be followed by a statement list), so it cannot check this call. Fix the syntax, or install shfmt and jq, then reissue the call."]}
+{"id":52,"decision":"deny","lines":["BLOCKED: the guard reads a command through shfmt and got no parse (shfmt rejects it as bash: <standard input>:1:1: `elif` can only be used in an `if`), so it cannot check this call. Fix the syntax, or install shfmt and jq, then reissue the call."]}
+{"id":53,"decision":"pass","lines":[]}
+{"id":54,"decision":"deny","lines":["BLOCKED: the guard reads a command through shfmt and got no parse (shfmt rejects it as bash: <standard input>:1:1: `{` must be followed by a statement list), so it cannot check this call. Fix the syntax, or install shfmt and jq, then reissue the call."]}
+{"id":55,"decision":"deny","lines":["BLOCKED: the guard reads a command through shfmt and got no parse (shfmt rejects it as bash: <standard input>:1:1: `}` can only be used to close a block), so it cannot check this call. Fix the syntax, or install shfmt and jq, then reissue the call."]}
+{"id":56,"decision":"deny","lines":["BLOCKED: the guard reads a command through shfmt and got no parse (shfmt rejects it as bash: <standard input>:1:1: `!` cannot form a statement alone), so it cannot check this call. Fix the syntax, or install shfmt and jq, then reissue the call."]}
+{"id":57,"decision":"deny","lines":["BLOCKED: the guard reads a command through shfmt and got no parse (shfmt rejects it as bash: <standard input>:1:1: `[[` must be followed by an expression), so it cannot check this call. Fix the syntax, or install shfmt and jq, then reissue the call."]}
+{"id":58,"decision":"deny","lines":["BLOCKED: the guard reads a command through shfmt and got no parse (shfmt rejects it as bash: <standard input>:1:1: `]]` can only be used to close a test), so it cannot check this call. Fix the syntax, or install shfmt and jq, then reissue the call."]}
+{"id":59,"decision":"pass","lines":[]}
+{"id":60,"decision":"pass","lines":[]}
+{"id":61,"decision":"pass","lines":[]}
+{"id":62,"decision":"pass","lines":[]}
+{"id":63,"decision":"pass","lines":[]}
+{"id":64,"decision":"pass","lines":[]}
+{"id":65,"decision":"pass","lines":[]}
+{"id":66,"decision":"pass","lines":[]}
+{"id":67,"decision":"pass","lines":[]}
+{"id":68,"decision":"deny","lines":["BLOCKED: --no-verify / -n skips the hooks on this git commit. Fix what the hook reports instead."]}
+{"id":69,"decision":"deny","lines":["BLOCKED: --no-verify / -n skips the hooks on this git commit. Fix what the hook reports instead."]}
+{"id":70,"decision":"deny","lines":["BLOCKED: a core.hooksPath override disables every git hook. Fix what the hook reports instead."]}
+{"id":71,"decision":"deny","lines":["BLOCKED: --no-verify / -n skips the hooks on this git push. Fix what the hook reports instead."]}
+{"id":72,"decision":"pass","lines":[]}
+{"id":73,"decision":"deny","lines":["BLOCKED: HUSKY=0 disables the hook manager for this git commit. Fix what the hook reports instead."]}
+{"id":74,"decision":"deny","lines":["BLOCKED: LEFTHOOK=0 disables the hook manager for this git push. Fix what the hook reports instead."]}
+{"id":75,"decision":"deny","lines":["BLOCKED: git config core.hooksPath x points every later commit and push at other hooks. Only .githooks, set at local scope while it holds the guardrails dispatcher, is allowed. Fix what the hook reports instead."]}
+{"id":76,"decision":"pass","lines":[]}
+{"id":77,"decision":"deny","lines":["BLOCKED: --no-verify / -n skips the hooks on this git commit. Fix what the hook reports instead."]}
+{"id":78,"decision":"deny","lines":["BLOCKED: a hook-manager env var set to 0 or false (HUSKY, LEFTHOOK, ...) disables the hooks for this git commit. Fix what the hook reports instead."]}
+{"id":79,"decision":"deny","lines":["BLOCKED: --force-with-lease without an expected value can still clobber work a background fetch pulled in. Use --force-with-lease=<ref>:<full-sha>, resolving <full-sha> in a separate step; or the user adds push-lease-unsafe to block_dangerous_git_allow."]}
+{"id":80,"decision":"pass","lines":[]}
+{"id":81,"decision":"deny","lines":["BLOCKED: a worktree-wide git checkout pathspec discards every unstaged change. Check out specific paths or stash first; or the user adds checkout-dot to block_dangerous_git_allow."]}
+{"id":82,"decision":"deny","lines":["BLOCKED: a worktree-wide git restore pathspec discards every unstaged change. Restore specific paths or stash first; or the user adds restore-dot to block_dangerous_git_allow."]}
+{"id":83,"decision":"pass","lines":[]}
+{"id":84,"decision":"pass","lines":[]}
+{"id":85,"decision":"pass","lines":[]}
+{"id":86,"decision":"pass","lines":[]}
+{"id":87,"decision":"deny","lines":["BLOCKED: git reset --hard discards uncommitted work. Commit or stash first (git stash push -u), or use git reset --keep; or the user adds reset-hard to block_dangerous_git_allow."]}
+{"id":88,"decision":"deny","lines":["BLOCKED: git reset --hard discards uncommitted work. Commit or stash first (git stash push -u), or use git reset --keep; or the user adds reset-hard to block_dangerous_git_allow."]}
+{"id":89,"decision":"deny","lines":["BLOCKED: git push -f overwrites remote commits. Use --force-with-lease=<ref>:<full-sha>; or the user adds push-force to block_dangerous_git_allow."]}
+{"id":90,"decision":"pass","lines":[]}
+{"id":91,"decision":"pass","lines":[]}
+{"id":92,"decision":"pass","lines":[]}
+{"id":93,"decision":"pass","lines":[]}
+{"id":94,"decision":"pass","lines":[]}
+{"id":95,"decision":"deny","lines":["BLOCKED: the push refspec :topic has an empty source, so it deletes that ref on the remote (a lone : is the matching push and passes). Leave the remote ref, or ask the user to delete it; or the user adds push-delete to block_dangerous_git_allow."]}
+{"id":96,"decision":"deny","lines":["BLOCKED: a leading + on a push refspec is a force-push. Drop the +, or use --force-with-lease=<ref>:<full-sha>; or the user adds push-force to block_dangerous_git_allow."]}
+{"id":97,"decision":"pass","lines":[]}
+{"id":98,"decision":"pass","lines":[]}
+{"id":99,"decision":"pass","lines":[]}
+{"id":100,"decision":"deny","lines":["BLOCKED: git reset --hard discards uncommitted work. Commit or stash first (git stash push -u), or use git reset --keep; or the user adds reset-hard to block_dangerous_git_allow."]}
+{"id":101,"decision":"deny","lines":["BLOCKED: git push --force overwrites remote commits. Use --force-with-lease=<ref>:<full-sha>; or the user adds push-force to block_dangerous_git_allow."]}
+{"id":102,"decision":"pass","lines":[]}
+{"id":103,"decision":"deny","lines":["  <subject>","  EOF","  git commit -F - --cleanup=verbatim <<'EOF'","-C/-c, --fixup/--squash, -F <path>, and an in-progress merge/rebase are exempt.","BLOCKED: this `git commit -m` message holds a `$` or a backtick the shell expands","Messages without `$` or a backtick are allowed, multi-line included. --amend,","Put it in single quotes, or pipe it via stdin: use /source-control:commit, or its","before git sees it: `$x` and `$(...)` are replaced, and in PowerShell a backtick","canonical form directly:","starts an escape (`f becomes a form feed), so the message lands changed in history."]}
+{"id":104,"decision":"pass","lines":[]}
+{"id":105,"decision":"pass","lines":[]}
+{"id":106,"decision":"pass","lines":[]}
+{"id":107,"decision":"pass","lines":[]}
+{"id":108,"decision":"pass","lines":[]}
+{"id":109,"decision":"pass","lines":[]}
+{"id":110,"decision":"pass","lines":[]}
+{"id":111,"decision":"pass","lines":[]}
+{"id":112,"decision":"pass","lines":[]}
+{"id":113,"decision":"deny","lines":["  '@ | git commit -F -","  <subject>","  @'","-C/-c, --fixup/--squash, -F <path>, and an in-progress merge/rebase are exempt.","BLOCKED: this PowerShell command cannot be parsed with confidence.","BLOCKED: this `git commit -m` message holds a `$` or a backtick the shell expands","False positive: the user adds ps-unparsable-special-construct to block_dangerous_git_allow; it clears block-dangerous-git too.","Messages without `$` or a backtick are allowed, multi-line included. --amend,","Put it in single quotes, or pipe it via stdin: use /source-control:commit, or its","The canonical PowerShell commit form (a here-string piped to 'git commit -F -') is:","Trigger: a construct the guard cannot tokenize (backtick, '--%', subexpression, or {}/() grouping). Rewrite it as flat statements (unroll the loop or grouping, one command per line), or use the Bash tool.","before git sees it: `$x` and `$(...)` are replaced, and in PowerShell a backtick","canonical form directly:","or commit via the Bash tool (/source-control:commit).","starts an escape (`f becomes a form feed), so the message lands changed in history."]}
+{"id":114,"decision":"pass","lines":[]}
+{"id":115,"decision":"pass","lines":[]}
+{"id":116,"decision":"deny","lines":["  pattern: ^[A-Z]+-[0-9]+: .+","  subject: junk subject","BLOCKED: commit subject does not match the commit convention.","Rewrite it to match the pattern above; /source-control:commit drafts against the team convention."]}
+{"id":117,"decision":"pass","lines":[]}
+{"id":118,"decision":"pass","lines":[]}
+{"id":119,"decision":"pass","lines":[]}
+{"id":120,"decision":"pass","lines":[]}
+{"id":121,"decision":"pass","lines":[]}
+{"id":122,"decision":"pass","lines":[]}
+{"id":123,"decision":"pass","lines":[]}
+{"id":124,"decision":"pass","lines":[]}
+{"id":125,"decision":"pass","lines":[]}
+{"id":126,"decision":"pass","lines":[]}
+{"id":127,"decision":"deny","lines":["BLOCKED: write target is a drive-root temp path (<drive>:\\tmp), not the platform temp directory.","Fix: write under %TEMP% / $TEMP / $env:TEMP (or $TMP / $TMPDIR when they point there); /var/tmp also works."]}
+{"id":128,"decision":"deny","lines":["BLOCKED: write target is a drive-root temp path (<drive>:\\tmp), not the platform temp directory.","Fix: write under %TEMP% / $TEMP / $env:TEMP (or $TMP / $TMPDIR when they point there); /var/tmp also works."]}
+{"id":129,"decision":"deny","lines":["BLOCKED: write target is a drive-root temp path (<drive>:\\tmp), not the platform temp directory.","Fix: write under %TEMP% / $TEMP / $env:TEMP (or $TMP / $TMPDIR when they point there); /var/tmp also works."]}
+{"id":130,"decision":"deny","lines":["BLOCKED: export of MSYS_NO_PATHCONV / MSYS2_ARG_CONV_EXCL turns off MSYS path conversion for every later command in this string, so git reads a leading / against the current drive.","Use Windows-native paths, or scope it to one command as a prefix: MSYS_NO_PATHCONV=1 git show \"origin/main:.github/workflows/ci.yml\"."]}
+{"id":131,"decision":"pass","lines":[]}
+{"id":132,"decision":"deny","lines":["BLOCKED: export of MSYS_NO_PATHCONV / MSYS2_ARG_CONV_EXCL turns off MSYS path conversion for every later command in this string, so git reads a leading / against the current drive.","Use Windows-native paths, or scope it to one command as a prefix: MSYS_NO_PATHCONV=1 git show \"origin/main:.github/workflows/ci.yml\"."]}
+{"id":133,"decision":"deny","lines":["BLOCKED: export of MSYS_NO_PATHCONV / MSYS2_ARG_CONV_EXCL turns off MSYS path conversion for every later command in this string, so git reads a leading / against the current drive.","Use Windows-native paths, or scope it to one command as a prefix: MSYS_NO_PATHCONV=1 git show \"origin/main:.github/workflows/ci.yml\"."]}
+{"id":134,"decision":"deny","lines":["BLOCKED: recursive delete of a filesystem root (normalizes to '/').","Fix: name the directory to remove, relative to the working tree. $HOME and ~ are matched as written, not expanded."]}
+{"id":135,"decision":"deny","lines":["BLOCKED: recursive delete of a filesystem root (normalizes to '~').","Fix: name the directory to remove, relative to the working tree. $HOME and ~ are matched as written, not expanded."]}
+{"id":136,"decision":"deny","lines":["BLOCKED: recursive delete of a filesystem root (normalizes to '$home').","Fix: name the directory to remove, relative to the working tree. $HOME and ~ are matched as written, not expanded."]}
+{"id":137,"decision":"deny","lines":["BLOCKED: this recursive delete targets a bare variable ('$X'), whose value is not known until it runs.","Fix: write the path out literally."]}
+{"id":138,"decision":"deny","lines":["BLOCKED: this recursive delete targets a bare variable ('${X:?}'), whose value is not known until it runs.","Fix: write the path out literally."]}
+{"id":139,"decision":"pass","lines":[]}
+{"id":140,"decision":"deny","lines":["BLOCKED: this recursive delete targets a bare variable ('${X}'), whose value is not known until it runs.","Fix: write the path out literally."]}
+{"id":141,"decision":"deny","lines":["BLOCKED: this recursive delete targets a bare variable ('${X:?missing}/*'), whose value is not known until it runs.","Fix: write the path out literally."]}
+{"id":142,"decision":"deny","lines":["BLOCKED: recursive delete of 'C:/Program Files/Git/etc/x' (the operand '/etc/x'), outside the working tree, the temp directories, the session scratchpad and the roots in block_root_delete_target_allowed_roots.","Fix: delete only strictly under one of those (put scratch work under the working tree, for example a gitignored .work/), and do not retry the delete with another tool (find -delete, rmtree, git clean).","Otherwise the user runs it, or lists its root in block_root_delete_target_allowed_roots (only the user can)."]}
+{"id":143,"decision":"deny","lines":["BLOCKED: recursive delete of a filesystem root (normalizes to 'c:').","Fix: name the directory to remove, relative to the working tree. $HOME and ~ are matched as written, not expanded."]}
+{"id":144,"decision":"deny","lines":["BLOCKED: recursive delete of '@T@/plain' (the operand '.'), a directory holding a .git. A protected tree is refused even under the working tree, a temp root or an allowed root.","Fix: name only the paths inside it you mean to remove, and do not retry the delete with another tool (find -delete, rmtree, git clean); remove a worktree with git worktree remove.","Otherwise the user runs it, or drops it from block_root_delete_target_protected_trees when it is listed there (only the user can)."]}
+{"id":145,"decision":"pass","lines":[]}
+{"id":146,"decision":"pass","lines":[]}
+{"id":147,"decision":"pass","lines":[]}
+{"id":148,"decision":"pass","lines":[]}
+{"id":149,"decision":"pass","lines":[]}
+{"id":150,"decision":"pass","lines":[]}
+{"id":151,"decision":"deny","lines":["BLOCKED: recursive delete of '@T@/plain' (the operand '.'), a directory holding a .git. A protected tree is refused even under the working tree, a temp root or an allowed root.","Fix: name only the paths inside it you mean to remove, and do not retry the delete with another tool (find -delete, rmtree, git clean); remove a worktree with git worktree remove.","Otherwise the user runs it, or drops it from block_root_delete_target_protected_trees when it is listed there (only the user can)."]}
+{"id":152,"decision":"deny","lines":["BLOCKED: recursive delete of a filesystem root (normalizes to '/').","Fix: name the directory to remove, relative to the working tree. $HOME and ~ are matched as written, not expanded."]}
+{"id":153,"decision":"pass","lines":[]}
+{"id":154,"decision":"pass","lines":[]}
+{"id":155,"decision":"pass","lines":[]}
+{"id":156,"decision":"pass","lines":[]}
+{"id":157,"decision":"deny","lines":["BLOCKED: this recursive delete targets a bare variable ('$X'), whose value is not known until it runs.","Fix: write the path out literally."]}
+{"id":158,"decision":"pass","lines":[]}
+{"id":159,"decision":"pass","lines":[]}
+{"id":160,"decision":"deny","lines":["BLOCKED: recursive delete of a filesystem root (normalizes to 'c:').","Fix: name the directory to remove, relative to the working tree. $HOME and ~ are matched as written, not expanded."]}
+{"id":161,"decision":"pass","lines":[]}
+{"id":162,"decision":"deny","lines":["BLOCKED: this recursive delete targets a bare variable ('$TEMP'), whose value is not known until it runs.","Fix: write the path out literally."]}
+{"id":163,"decision":"pass","lines":[]}
+{"id":164,"decision":"pass","lines":[]}
+{"id":165,"decision":"pass","lines":[]}
+{"id":166,"decision":"pass","lines":[]}
+{"id":167,"decision":"pass","lines":[]}
+{"id":168,"decision":"pass","lines":[]}
+{"id":169,"decision":"pass","lines":[]}
+{"id":170,"decision":"pass","lines":[]}
+{"id":171,"decision":"pass","lines":[]}
+{"id":172,"decision":"pass","lines":[]}
+{"id":173,"decision":"pass","lines":[]}
+{"id":174,"decision":"pass","lines":[]}
+{"id":175,"decision":"pass","lines":["guardrails merge-guard: could not check {owner}/{repo}#12 for unresolved review threads, change requests or failing checks (the tracker binding's merge_hold_labels could not be read (gh api exited 1)), so this merge will run unchecked. Read the PR's review threads and checks yourself before relying on it."]}
+{"id":176,"decision":"pass","lines":["guardrails merge-guard: could not check {owner}/{repo}#12 for unresolved review threads, change requests or failing checks (the tracker binding's merge_hold_labels could not be read (gh api exited 1)), so this merge will run unchecked. Read the PR's review threads and checks yourself before relying on it."]}
+{"id":177,"decision":"pass","lines":["guardrails merge-guard: could not check o/r#1 for unresolved review threads, change requests or failing checks (the tracker binding's merge_hold_labels could not be read (gh api exited 1)), so this merge will run unchecked. Read the PR's review threads and checks yourself before relying on it."]}
+{"id":178,"decision":"pass","lines":[]}
+{"id":179,"decision":"deny","lines":["BLOCKED: guardrails could not read the author of pull request acme/widgets#42 (gh exited 1), so it cannot tell whether the lanes App opened it.","Fix: write the target literally, gh pr merge <number> -R owner/repo --disable-auto, with no shell variable, $(...) or backticks. To hold a lanes App pull request, add the do-not-merge label instead.","Only the user can turn this guard off (block_lane_pr_disable_auto_enabled)."]}
+{"id":180,"decision":"deny","lines":["BLOCKED: guardrails could not read the author of pull request 42 (gh exited 1), so it cannot tell whether the lanes App opened it.","Fix: write the target literally, gh pr merge <number> -R owner/repo --disable-auto, with no shell variable, $(...) or backticks. To hold a lanes App pull request, add the do-not-merge label instead.","Only the user can turn this guard off (block_lane_pr_disable_auto_enabled)."]}
+{"id":181,"decision":"deny","lines":["BLOCKED: this would post the PR-fix lane fix request (a line starting \"PR-fix lane: please fix this finding\") to GitHub (gh-pr-comment).","Leave the request to the owner. To cite the phrase, put it after \"> \" or inside a code fence.","Only the repository owner may post a fix request, typed in the GitHub UI: the address-feedback lane acts on it with push credentials, and an agent posts with the owner's token (owner decision, https://github.com/melodic-software/claude-code-plugins/issues/8438)."]}
+{"id":182,"decision":"pass","lines":[]}
+{"id":183,"decision":"deny","lines":["1:see C:/Users/someone/notes.txt","BLOCKED: this command would post hardcoded machine-specific path(s) to GitHub (gh-pr-comment):","Use portable alternatives: ~/, $HOME, a repo-relative path, or <placeholder> notation.","Windows user path detected:"]}
+{"id":184,"decision":"deny","lines":["1:see /home/someone/notes.txt","BLOCKED: this command would post hardcoded machine-specific path(s) to GitHub (gh-pr-comment):","Linux user path detected:","Use portable alternatives: ~/, $HOME, a repo-relative path, or <placeholder> notation."]}
+{"id":185,"decision":"pass","lines":[]}
+{"id":186,"decision":"pass","lines":[]}
+{"id":187,"decision":"pass","lines":[]}
+{"id":188,"decision":"pass","lines":[]}
+{"id":189,"decision":"pass","lines":[]}
+{"id":190,"decision":"deny","lines":["BLOCKED: this would post the PR-fix lane fix request (a line starting \"PR-fix lane: please fix this finding\") to GitHub (gh-pr-comment).","Leave the request to the owner. To cite the phrase, put it after \"> \" or inside a code fence.","Only the repository owner may post a fix request, typed in the GitHub UI: the address-feedback lane acts on it with push credentials, and an agent posts with the owner's token (owner decision, https://github.com/melodic-software/claude-code-plugins/issues/8438)."]}
+{"id":191,"decision":"pass","lines":["guardrails merge-guard: could not check {owner}/{repo}#12 for unresolved review threads, change requests or failing checks (the tracker binding's merge_hold_labels could not be read (gh api exited 1)), so this merge will run unchecked. Read the PR's review threads and checks yourself before relying on it."]}
+{"id":192,"decision":"pass","lines":[]}
+{"id":193,"decision":"pass","lines":[]}
+{"id":194,"decision":"deny","lines":["BLOCKED: Run `git -C <abs path> ...` with absolute paths instead of `cd`; for a multi-line commit message, Write the message to a file and use `git commit -F <file>`."]}
+{"id":195,"decision":"deny","lines":["BLOCKED: Run `git -C <abs path> ...` with absolute paths instead of `cd`; for a multi-line commit message, Write the message to a file and use `git commit -F <file>`."]}
+{"id":196,"decision":"deny","lines":["BLOCKED: Run `git -C <abs path> ...` with absolute paths instead of `cd`; for a multi-line commit message, Write the message to a file and use `git commit -F <file>`."]}
+{"id":197,"decision":"deny","lines":["BLOCKED: Write to an absolute path, and run the command with its own directory option (for example `make -C <abs path>`) or an absolute path instead of `cd`."]}
+{"id":198,"decision":"pass","lines":[]}
+{"id":199,"decision":"deny","lines":["BLOCKED: Run `git -C <abs path> ...` with absolute paths instead of `cd`; for a multi-line commit message, Write the message to a file and use `git commit -F <file>`."]}
+{"id":200,"decision":"pass","lines":[]}
+{"id":201,"decision":"deny","lines":["BLOCKED: This `until` loop waits in the foreground. Run it with run_in_background set to true, or as a Monitor command, and read the result when it finishes."]}
+{"id":202,"decision":"deny","lines":["BLOCKED: This `until` loop waits in the foreground. Run it with run_in_background set to true, or as a Monitor command, and read the result when it finishes."]}
+{"id":203,"decision":"pass","lines":[]}
+{"id":204,"decision":"pass","lines":[]}
+{"id":205,"decision":"pass","lines":[]}
+{"id":206,"decision":"pass","lines":[]}
+{"id":207,"decision":"pass","lines":[]}
+{"id":208,"decision":"deny","lines":["BLOCKED: This `--watch` command waits in the foreground. Run it with run_in_background set to true, or as a Monitor command, and read the result when it finishes."]}
+{"id":209,"decision":"pass","lines":[]}
+{"id":210,"decision":"pass","lines":[]}
+{"id":211,"decision":"pass","lines":[]}
+{"id":212,"decision":"deny","lines":["BLOCKED: This loop polls a pull request and sleeps between reads, which spends the GitHub API budget. Watch a pull request with /source-control:pull-request monitor (it reports checks, review threads and the pr-verify verdict, and waits on one fixed event set). Without that skill, wait with `gh event listen --resource <pull request URL> --event com.github.pull_request.review.submitted.v1,com.github.pull_request.state.changed.v1,com.github.pull_request.head.changed.v1,com.github.pull_request.merge_conflict.v1,com.github.pull_request.check_suite.status.changed.v1` and read the checks, labels and review threads after each event; pass the same `--event` list on every wait: each different event set opens another subscription, and each account has a limited number."]}
+{"id":213,"decision":"pass","lines":[]}
+{"id":214,"decision":"pass","lines":[]}
+{"id":215,"decision":"deny","lines":["BLOCKED: This loop polls a pull request and sleeps between reads, which spends the GitHub API budget. Watch a pull request with /source-control:pull-request monitor (it reports checks, review threads and the pr-verify verdict, and waits on one fixed event set). Without that skill, wait with `gh event listen --resource <pull request URL> --event com.github.pull_request.review.submitted.v1,com.github.pull_request.state.changed.v1,com.github.pull_request.head.changed.v1,com.github.pull_request.merge_conflict.v1,com.github.pull_request.check_suite.status.changed.v1` and read the checks, labels and review threads after each event; pass the same `--event` list on every wait: each different event set opens another subscription, and each account has a limited number."]}
+{"id":216,"decision":"pass","lines":[]}
+{"id":217,"decision":"pass","lines":[]}
+{"id":218,"decision":"pass","lines":[]}
+{"id":219,"decision":"pass","lines":[]}
+{"id":220,"decision":"pass","lines":[]}
+{"id":221,"decision":"pass","lines":[]}
+{"id":222,"decision":"pass","lines":[]}
+{"id":223,"decision":"pass","lines":[]}
+{"id":224,"decision":"deny","lines":["BLOCKED: the guard reads a command through shfmt and got no parse (an extglob pattern, which shfmt and bash do not read the same way), so it cannot check this call. Fix the syntax, or install shfmt and jq, then reissue the call."]}
+{"id":225,"decision":"pass","lines":[]}
+{"id":226,"decision":"pass","lines":[]}
+{"id":227,"decision":"pass","lines":[]}
+{"id":228,"decision":"deny","lines":["BLOCKED: git reset --hard discards uncommitted work. Commit or stash first (git stash push -u), or use git reset --keep; or the user adds reset-hard to block_dangerous_git_allow."]}
+{"id":229,"decision":"deny","lines":["BLOCKED: git push -f overwrites remote commits. Use --force-with-lease=<ref>:<full-sha>; or the user adds push-force to block_dangerous_git_allow."]}
+{"id":230,"decision":"deny","lines":["BLOCKED: this recursive delete targets a bare variable ('$f'), whose value is not known until it runs.","Fix: write the path out literally."]}
+{"id":231,"decision":"deny","lines":["BLOCKED: git reset --hard discards uncommitted work. Commit or stash first (git stash push -u), or use git reset --keep; or the user adds reset-hard to block_dangerous_git_allow."]}
+{"id":232,"decision":"pass","lines":[]}
+{"id":233,"decision":"pass","lines":[]}
+{"id":234,"decision":"pass","lines":[]}
+{"id":235,"decision":"pass","lines":[]}
+{"id":236,"decision":"deny","lines":["BLOCKED: the payload carries a NUL byte. Reissue the call without it."]}
+{"id":237,"decision":"deny","lines":["BLOCKED: 300 command or process substitutions, over the 256 the guards can check in time. Split the command, or run the work from a script file."]}
+{"id":238,"decision":"deny","lines":["BLOCKED: command over 16384 chars is too long to check. Split it into shorter commands."]}
+{"id":239,"decision":"deny","lines":["BLOCKED: the guard reads a command through shfmt and got no parse (shfmt rejects it as bash: <standard input>:1:1: `foo(` must be followed by `)`), so it cannot check this call. Fix the syntax, or install shfmt and jq, then reissue the call."]}
+{"id":240,"decision":"deny","lines":["BLOCKED: the guard reads a command through shfmt and got no parse (shfmt rejects it as bash: <standard input>:1:15: reached EOF without closing quote `'`), so it cannot check this call. Fix the syntax, or install shfmt and jq, then reissue the call."]}
+{"id":241,"decision":"pass","lines":[]}
+{"id":242,"decision":"pass","lines":[]}
+{"id":243,"decision":"pass","lines":[]}
+{"id":244,"decision":"pass","lines":[]}
+{"id":245,"decision":"deny","lines":["BLOCKED: git push -f overwrites remote commits. Use --force-with-lease=<ref>:<full-sha>; or the user adds push-force to block_dangerous_git_allow."]}
+{"id":246,"decision":"deny","lines":["BLOCKED: git push -f overwrites remote commits. Use --force-with-lease=<ref>:<full-sha>; or the user adds push-force to block_dangerous_git_allow."]}
+{"id":247,"decision":"deny","lines":["BLOCKED: write target is a drive-root temp path (<drive>:\\tmp), not the platform temp directory.","Fix: write under %TEMP% / $TEMP / $env:TEMP (or $TMP / $TMPDIR when they point there); /var/tmp also works."]}
+{"id":248,"decision":"deny","lines":["BLOCKED: write target is a drive-root temp path (<drive>:\\tmp), not the platform temp directory.","Fix: write under %TEMP% / $TEMP / $env:TEMP (or $TMP / $TMPDIR when they point there); /var/tmp also works."]}
+{"id":249,"decision":"deny","lines":["BLOCKED: write target is a drive-root temp path (<drive>:\\tmp), not the platform temp directory.","Fix: write under %TEMP% / $TEMP / $env:TEMP (or $TMP / $TMPDIR when they point there); /var/tmp also works."]}
+{"id":250,"decision":"deny","lines":["BLOCKED: write target is a drive-root temp path (<drive>:\\tmp), not the platform temp directory.","Fix: write under %TEMP% / $TEMP / $env:TEMP (or $TMP / $TMPDIR when they point there); /var/tmp also works."]}
+{"id":251,"decision":"deny","lines":["BLOCKED: write target is a drive-root temp path (<drive>:\\tmp), not the platform temp directory.","Fix: write under %TEMP% / $TEMP / $env:TEMP (or $TMP / $TMPDIR when they point there); /var/tmp also works."]}
+{"id":252,"decision":"deny","lines":["BLOCKED: write target is a drive-root temp path (<drive>:\\tmp), not the platform temp directory.","Fix: write under %TEMP% / $TEMP / $env:TEMP (or $TMP / $TMPDIR when they point there); /var/tmp also works."]}
+{"id":253,"decision":"pass","lines":[]}
+{"id":254,"decision":"pass","lines":[]}

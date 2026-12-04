@@ -1,50 +1,3 @@
-/**
- * Source-adapter contract for the video-digest extraction pipeline.
- *
- * Contract stability: PRIVATE. This contract is versioned with the plugin and may
- * change in any release; it is not a public extension point. Adapters live in this
- * directory and are registered in `registry.js` via static imports only.
- *
- * Construction rule: adapter construction (`createSourceAdapter`) performs no network
- * or filesystem I/O — only validation and cheap pure normalization. All I/O happens
- * inside `acquire` at call time.
- *
- * ## Result envelope
- *
- * `acquire` resolves to an {@link AcquisitionEnvelope}: a collection of 0..N entry
- * results plus one shared metadata object. Arity is a property of the RESULT, never
- * of the adapter — a source may yield 0, 1, or N media entries per post/video, and
- * all three are well-formed. A 0-entry envelope is a valid metadata-only result:
- * never `null`, never a throw. Consumers must not assume exactly one entry; the
- * {@link singleEntry} convenience accessor may collapse arity at a call site, the
- * contract itself never does.
- *
- * The shared metadata object is an open namespace: adapters may add fields, and
- * keys prefixed `source:` are reserved for source-specific extensions. Transcripts
- * travel as replayable caption FILE PATHS on each entry (`captionPaths`, `caption`),
- * never as inline text.
- *
- * ## Error taxonomy
- *
- * Exactly four types:
- *
- * - {@link UnsupportedSourceError} — dispatch-level "no adapter claims this URL",
- *   deliberately OUTSIDE the adapter error hierarchy (the adapter is never reached).
- * - {@link RetryableSourceError} — the source failed transiently; the shared retry
- *   loop may re-attempt. Degradation detail (e.g. a rate-limited fallback response)
- *   is carried as `degradation` METADATA on this type, never as a fifth type.
- * - {@link FatalSourceError} — the source answered definitively (gone, private,
- *   invalid); retrying cannot help.
- * - {@link LoginRequiredError} — the source demands authentication; ONLY this class
- *   gates cookie-based auth fallback.
- *
- * "Mine but empty" is NOT an error — it is a well-formed 0-entry envelope.
- *
- * Adapters additionally declare the same taxonomy as a pattern table
- * ({@link SourceErrorPatterns}) so shared spawn-level machinery can classify child
- * process stderr without a per-adapter callback ({@link classifyErrorDetail}).
- */
-
 import { CAPTION_CLASSES } from "../acquisition/select-caption.js";
 
 /** @import { CaptionClass, CaptionSelection } from '../acquisition/select-caption.js' */
@@ -283,6 +236,8 @@ export function primaryEntry(envelope) {
  * @property {boolean} success
  * @property {AcquisitionEnvelope} [data]
  * @property {string} [error]
+ * @property {import('../acquisition/caption-wait.js').CaptionWaitDecision} [captionWait] -
+ *   set on a failure the caption wait decided: `wait` (captions pending) or `expired`
  */
 
 /**
@@ -298,6 +253,13 @@ export function primaryEntry(envelope) {
  *   post — a shared or pre-populated directory breaks provenance and entry
  *   matching; production entry points mkdtemp a fresh one per run)
  * @property {'full'|'transcript'} mode - 'transcript' must not download media
+ * @property {string|null} [captionWaitDeadline] - the caption-wait deadline a held
+ *   queue row recorded; sources without a caption wait ignore it
+ * @property {import('../lib/time-range.js').TimeRange|null} [timeRange] - the part of
+ *   the media to download; only passed to an adapter declaring the `timeRange` capability
+ * @property {boolean} [skipCaptionWait] - the caller can transcribe the downloaded media
+ *   (a ranged watch with ASR available), so a full-mode acquisition with an open caption
+ *   wait proceeds caption-less and notes the skip; sources without a caption wait ignore it
  * @property {object} [deps] - adapter-specific injectable I/O (tests only)
  */
 
@@ -352,6 +314,8 @@ export function primaryEntry(envelope) {
  * @property {boolean} [mediaOptional] - a 0-media post/URL is a well-formed
  *   metadata-only result for this source: acquisition and queue preflight pass
  *   `--ignore-no-formats-error` so yt-dlp reports metadata instead of erroring
+ * @property {boolean} [timeRange] - acquisition honors `AcquireContext.timeRange`,
+ *   downloading only that part of the media; `watch --from/--to` refuses other sources
  * @property {boolean} [contentClaim] - RESERVED, UNIMPLEMENTED: content-shaped
  *   (non-host) URL claims. Declaring `true` is rejected until implemented.
  */
@@ -415,6 +379,7 @@ const KNOWN_CAPABILITIES = Object.freeze([
   "comments",
   "browserCookieFallback",
   "mediaOptional",
+  "timeRange",
   "contentClaim",
 ]);
 const ERROR_PATTERN_CLASSES = Object.freeze(["retryable", "fatal", "loginRequired"]);
@@ -437,14 +402,12 @@ export function validateAdapter(spec) {
   }
   const record = /** @type {Record<string, unknown>} */ (spec);
 
-  for (const method of REQUIRED_METHODS) {
+  for (const [method, expected] of Object.entries(REQUIRED_METHOD_ARITY)) {
     const value = record[method];
     if (typeof value !== "function") {
       violations.push(`required method "${method}" is missing or not a function`);
       continue;
     }
-    const expected =
-      REQUIRED_METHOD_ARITY[/** @type {keyof typeof REQUIRED_METHOD_ARITY} */ (method)];
     if (value.length !== expected) {
       violations.push(
         `method "${method}" declares ${value.length} parameter(s); the contract requires exactly ${expected} (no defaulted/rest required parameters)`,
@@ -468,29 +431,19 @@ export function validateAdapter(spec) {
   } else if (new Set(record.hosts).size !== record.hosts.length) {
     violations.push('attribute "hosts" must not declare the same host twice');
   }
-  // The arg builders push these flags with a truthiness check, so an empty
-  // string silently disables the declaration — for allowedExtractors that
-  // would silently drop the SSRF guard. Fail loud instead: null is the one
-  // way to declare "none".
   for (const attribute of ["extractorArgs", "allowedExtractors"]) {
     const value = record[attribute];
     if (value !== null && (typeof value !== "string" || value.length === 0)) {
       violations.push(`attribute "${attribute}" must be a non-empty string or null`);
     }
   }
-  if (
-    typeof record.captionClass !== "string" ||
-    !CAPTION_CLASSES.includes(/** @type {CaptionClass} */ (record.captionClass))
-  ) {
+  if (!CAPTION_CLASSES.includes(/** @type {CaptionClass} */ (record.captionClass))) {
     violations.push(
       `attribute "captionClass" must be one of: ${CAPTION_CLASSES.join(", ")} (the classes the shared caption ladder consumes)`,
     );
   }
   if (
-    typeof record.transcriptStrategy !== "string" ||
-    !TRANSCRIPT_STRATEGIES.includes(
-      /** @type {TranscriptStrategy} */ (record.transcriptStrategy),
-    )
+    !TRANSCRIPT_STRATEGIES.includes(/** @type {TranscriptStrategy} */ (record.transcriptStrategy))
   ) {
     violations.push(
       `attribute "transcriptStrategy" must be one of: ${TRANSCRIPT_STRATEGIES.join(", ")}`,
@@ -507,8 +460,6 @@ export function validateAdapter(spec) {
       if (!Array.isArray(list) || !list.every((entry) => entry instanceof RegExp)) {
         violations.push(`errorPatterns.${cls} must be an array of RegExp`);
       } else if (list.some((entry) => entry.global || entry.sticky)) {
-        // A g/y-flagged RegExp carries lastIndex state, so repeated .test()
-        // calls in classifyErrorDetail would alternate results.
         violations.push(
           `errorPatterns.${cls} must not use the g or y RegExp flags (stateful lastIndex breaks repeated classification)`,
         );

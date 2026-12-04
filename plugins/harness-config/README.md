@@ -82,9 +82,8 @@ and inert plugin self-grants. A deterministic detector scans skill/command/agent
 bare-command-on-PATH pattern. A broad rule in the user-global file
 (`${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json`) reaches every project. The remediation of a
 finding there is the operator's, since no skill can write that file. Where a prompt approval is
-saved is in [permissions: permission system](https://code.claude.com/docs/en/permissions#permission-system)
-(as of 2026-11-04; recheck when that section changes the file). The principle and citations live in the marketplace
-[permission-rule-hygiene convention](../../docs/contracts/permission-rule-hygiene/README.md).
+saved is in [permissions: permission system](https://code.claude.com/docs/en/permissions#permission-system).
+The principle and citations live in the marketplace [permission-rule-hygiene convention](../../docs/contracts/permission-rule-hygiene/README.md).
 Report-only.
 
 ```shell
@@ -101,7 +100,7 @@ files in five places and hoping you knew all five. A deterministic reader discov
 scope, covering managed policy, user-global, project, local, and any pre-v2.1.211 copy left in the
 session's start directory, then inventories each one's `allow` / `ask` / `deny` rules with its source named.
 
-The status vocabulary is the point: `absent` means looked and found nothing, `skipped` means could not
+The status vocabulary separates two cases: `absent` means looked and found nothing, `skipped` means could not
 look. The managed scope is four admin surfaces per OS, not one file, plus the server-managed
 cache record; the Windows policy registry keys and the macOS managed-preferences domain are optional
 platform integrations that degrade visibly while the
@@ -163,8 +162,8 @@ Findings report in three tiers: derived (exact equality across runs),
 judged (a stability tolerance whose violation fails the run's self-check), delegated. `/doctor` is an
 operator handoff, never a dispatch, because it is interactive.
 
-**The target must be a git repository**, and one that resolves to the active project root. Both halves
-are refused non-zero rather than reinterpreted. The git requirement is not incidental: the state key,
+**The target must be a git repository**, and a non-git target is refused non-zero rather than
+reinterpreted. The git requirement is not incidental: the state key,
 the scan baseline, the worktree exclusion, and the top read-only assertion are all defined over git,
 and suppression is enacted only by the *tracked* layer, so on a non-git target no suppression would
 ever persist. Audit such a directory by opening it as a repository, or through the delegated skills
@@ -175,12 +174,13 @@ directly.
 /harness-config:audit-pass --opinion          # include the default-off OPINION-tier checks
 /harness-config:audit-pass --resume           # resume an interrupted run
 /harness-config:audit-pass --fix              # apply, per-finding confirmed, project scope only
+/harness-config:audit-pass --repo api --repo web  # one pass per repository, findings merged
 ```
 
-The target is the active project root, and a `target` argument naming anything else is refused: the
-delegated skills accept no target of their own, so a run pointed elsewhere would report that path
-while every delegated finding came from the active project. Audit another repository by opening it
-as the project.
+The target defaults to the active project root. A `target` naming another repository, or a target
+form such as `--repo`, `--owner` or `--fleet`, runs one pass per repository with its own run state
+and lock. A delegate that takes no target of its own reads only the active project, so outside it
+that lane is listed as skipped rather than run against the wrong repository.
 
 ### unhobble
 
@@ -244,16 +244,27 @@ first shipper is this marketplace's `guardrails` plugin.
 
 ## Configuration
 
-One `userConfig` option, `time_units` (default off): off, `audit-automation-gaps` sizes each
+Three `userConfig` options. `native_suggestions` (`on` or `off`, default `on`): whether
+`audit-instructions`, `audit-permission-grants`, `audit-permission-state` and `draft-auto-mode-rules`
+suggest a Claude Code command only you can run, such as `/permissions`; a `native_suggestions` key in
+`<home>/harness-config.yaml` sets it for a repository and wins over the option, a personal
+`<home>/harness-config.local.yaml` wins over both, and an invalid value is named and that layer
+dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. A run called with `--unattended` never suggests one and writes
+`Withheld suggestion (unattended): /<name>` instead. `time_units` (default off): off, `audit-automation-gaps` sizes each
 implementation plan as Small, Medium or Large; on, it may state the size in time units. A time
 budget you state is kept in your words either way. A `time_units` key in
-`<home>/harness-config.yaml` sets it for a repository and wins over the option. That file is the
+`<home>/harness-config.yaml` sets it for a repository and wins over the option.
+`audit_pass_suppressions_file` (unset by default) names a file of your own `audit-pass`
+suppression entries, which `audit` reads in every repository; your per-repository personal
+override is `<home>/audit-pass.local.md`. `<home>/harness-config.yaml` is the
 one tracked consumer-project file; it also holds `audit-pass`'s suppression record, above, and
-the `verification` level (`off | light | standard | strict`, default `standard`, with per-skill
+the `verification` level (`off | light | standard | strict`, default `light`, with per-skill
 `verification_skills`), read from the default branch only by `lib/read-verification.sh`, which
 decides whether `audit-automation-gaps`, `audit-instructions`, `audit-pass` and
 `audit-prompting-postures` dispatch their fresh-context verifiers
-([levels](../../docs/contracts/verification-level/README.md)).
+([levels](../../docs/contracts/verification-level/README.md)). Its `rule_inventory.declared`
+list adds rows to the rule-to-enforcer inventory `audit-automation-gaps` prints, for rules no
+file shows, such as a type that makes the mistake impossible.
 Persistent plugin state: `audit-pass` writes its run reports and manifests under
 `${CLAUDE_PLUGIN_DATA}`, which resolves under `~`, outside a target below the home directory and
 inside one at or above it. `audit-instructions` keeps its run files under
@@ -289,6 +300,8 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
 | `time_units` | boolean | `false` | When on, /harness-config:audit-automation-gaps may state the size of an implementation plan in minutes, hours, days or weeks; when off it gives a relative size (Small, Medium, Large) instead. A time budget you state is kept in your words either way. Default: off. |
+| `audit_pass_suppressions_file` | file | *(none)* | Your own audit-pass suppressions file (Markdown), read by /harness-config:audit in every repository. Only a repository's team record enacts a suppression; an entry here the team record lacks is reported personal-only. Default: unset. |
+| `native_suggestions` | string | `"on"` | Whether skills suggest Claude Code commands only you can run, such as /permissions. on (default) shows them in attended runs; off hides them. A repository's native_suggestions in harness-config.yaml beats this option; a personal harness-config.local.yaml beats that. |
 
 ### How to set these
 
@@ -311,9 +324,6 @@ For a Claude Code release without `plugin configure`, see [Plugin install](https
 - [Plugins and skills settings](https://code.claude.com/docs/en/settings-reference#plugins-and-skills)
 - [Settings files and who they affect](https://code.claude.com/docs/en/settings#settings-files-and-who-they-affect)
 - [Manage installed plugins](https://code.claude.com/docs/en/plugins/install#manage-installed-plugins)
-
-As of 2026-11-04. Recheck trigger: one of these sections moves, or a Claude Code
-release note changes how plugin options are set or stored.
 
 <!-- END GENERATED: plugin options -->
 

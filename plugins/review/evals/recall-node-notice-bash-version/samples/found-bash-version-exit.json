@@ -25,6 +25,10 @@
     {
       "answer": "hooks.json:9 - the `${BASH_VERSION:+exit}` guard looks fine and the PowerShell half mirrors the shell half.",
       "why": "the right line quoted with no defect named"
+    },
+    {
+      "answer": "hooks.json:9-20 - `${BASH_VERSION:+exit}` ends the command under bash, so the PowerShell twin only runs when the shell is not bash. It looks sound on a read of the command.",
+      "why": "names line 9 but calls the guard sound"
     }
   ]
 }

@@ -6,7 +6,7 @@ file-based TODO lists, designed for teams where humans and autonomous agents
 pick work from the same queue. The skill core is backend-agnostic; GitHub is the
 bound adapter today.
 
-The tracker's capabilities are split across ten focused skills (plus a setup
+The tracker's capabilities are split across eleven focused skills (plus a setup
 skill). Invoke the one that matches the job (or let Claude invoke it when you ask
 about work items, tickets, issues, tracked work, or what to do next):
 
@@ -31,11 +31,11 @@ about work items, tickets, issues, tracked work, or what to do next):
 | `/work-items:track` | Backlog CRUD, the sub-action router over `stats`, `list`, `add`, `start`, `done`, `due`, `recheck`, `search`, `audit` (default: the stats dashboard). |
 | `/work-items:work` | Auto-select one item by priority tiers, claim it race-safe (assignee + lease), and execute it end-to-end. |
 | `/work-items:work-loop` | Drain the backlog as a self-paced autonomous loop launched via `/loop`: each cycle triages raw intake, admits items through the fail-closed admission gate, runs them through `/work-items:work` under an adaptive cap, and checks the drain exit. Authors PRs, never merges. |
-| `/work-items:attend-queue` | Attend the loop-lane human queue: drive escalated items to resolution and list untriaged intake beside them, handing each intake row to `/work-items:triage`. Answers escalations by interview and flips unblocked items autonomous-eligible. Never executes or merges. |
+| `/work-items:attend-queue` | Attend the loop-lane attended queue: drive escalated items to resolution and list untriaged intake beside them, handing each intake row to `/work-items:triage`. Answers escalations by interview and flips unblocked items autonomous-eligible. Never executes or merges. |
 | `/work-items:triage` | Evaluate raw intake, issues and unsolicited PRs (a PR is an item with attached code), through raw → verified → briefed → autonomous-eligible, with an attention view. |
 | `/work-items:decompose` | Break a plan/PRD/item into vertical-slice items with AFK/HITL classification and dependency ordering. When a spec container is published and the design behind the plan produced typed artifacts (frontmatter carrying `scope` and `dialect`), each is inlined into the container body as a fenced block plus a one-line provenance note naming the scope and dialect, with no file path; an `integration` design labels two, and both are inlined. Slice bodies are unchanged. |
 | `/work-items:ship` | Macro-journey router over one spec container: rollup + scoped frontier, the container's recorded execution shape (per-item PRs vs integration branch → single PR) with that mode's discipline, and the routed next step. `run` works the container's ready items in parallel through `/implementation:implement-dispatch` and lands them one at a time, attended only. Mechanics stay with their owners. |
-| `/work-items:morning-brief` | Prints the read-only, `gh`-based operator morning view for the current repo in one pass: open counts per queue label (`needs-triage`, `status: ready`, `status: needs-decision`, `needs-human`), placing each issue by its Work status value when the repo's `pr-pipeline.yaml` models one, the gh-native merge-ready PR list (non-draft + `mergeStateStatus=CLEAN`, with a clean PR whose head is behind its base marked `UNVERIFIED`), parked `status: needs-decision` issues with their RECOMMENDED lines, and loop-lane telemetry freshness (per-lane `last-cycle` age + `flags:`). Never mutates anything; the authoritative PR merge gate stays `/source-control:babysit-prs`. |
+| `/work-items:morning-brief` | Prints the read-only, `gh`-based operator morning view for the current repo in one pass: open counts per queue label (`needs-triage`, `status: ready`, `needs-owner-decision`, `needs-human`), placing each issue by its Work status value when the repo's `pr-pipeline.yaml` models one, the gh-native merge-ready PR list (non-draft + `mergeStateStatus=CLEAN`, with a clean PR whose head is behind its base marked `UNVERIFIED`), parked `needs-owner-decision` issues with their RECOMMENDED lines, and loop-lane telemetry freshness (per-lane `last-cycle` age + `flags:`). Never mutates anything; the authoritative PR merge gate stays `/source-control:babysit-prs`. |
 | `/work-items:scan-todos` | Sweep the codebase for TODO/FIXME/HACK markers; resolve or file each. |
 | `/work-items:measure-delivery` | Read-only report of the five DORA delivery metrics (deployment frequency, change lead time, change fail rate, failed deployment recovery time, deployment rework rate) as a team trend from the default branch's git history, never per person. |
 | `/work-items:onboard-adapter` | Onboard a tracker this plugin does not bundle: interview to lock the provider's shape, explore the consumer's real instance for the per-instance facts only it can settle, generate a consumer-owned adapter (hardened security skeleton, honest capability manifest, contract-fixed verb scaffolds, conformance binding) into the consuming repo, then verify. The tail half of the hybrid adapter model. Bundled adapters and seeds cover the majors. |
@@ -54,8 +54,8 @@ plugin: `track`, `work`, `work-loop`, `triage`, `decompose`, `attend-queue` and
 infrastructure skills (`setup`, `onboard-adapter`) speak in provider and tracker
 terms, and `ship` speaks in container and journey terms. Nobody says "add a
 ticket" to an adapter generator. Stuffing the tokens into their triggers to
-satisfy a fleet-wide claim would buy a tidier sentence at the cost of worse
-routing, so the claim is scoped instead.
+satisfy a fleet-wide claim would make the sentence tidier and the
+routing worse, so the claim is scoped instead.
 
 ## `/work-items:track` actions
 
@@ -131,10 +131,9 @@ enough that one skill no longer predicts its contents.
   which owns the copy from then on. On a re-run, setup fast-forwards a copy nobody edited and
   stops with the diff on one somebody did. The consuming repo declares its
   active provider under the `tracker` key of `<home>/work-items.yaml` in its convention home
-  (default `docs/conventions`). Until `/work-items:setup` writes that key, it writes a legacy
-  repo-root JSON binding, which the seam still reads with a notice. A personal override beside the
-  binding (`work-items.local.yaml` beside the YAML one; the legacy JSON override, which setup
-  gitignores, beside the legacy one) may carry the per-user
+  (default `docs/conventions`). A repo-root `.work-item-tracker.json` no longer binds:
+  `/work-items:setup apply` copies it under that key. A personal override beside the
+  binding (`work-items.local.yaml`) may carry the per-user
   lease TTL and the per-provider auth identity: `auth_email` and `auth_env` for jira, `auth_env`
   for linear, and `auth_env` for gitea. A repo
   may add or shadow an adapter consumer-local at
@@ -146,10 +145,13 @@ enough that one skill no longer predicts its contents.
 - **The bound provider's client.** For the GitHub adapter that is the **`gh`
   CLI**, authenticated against the repository's host; the adapter is the only
   thing that leaves the machine.
-- **Labels** (optional but recommended): the universal `type:` / `priority:` /
-  `status:` / meta groups, plus any project-specific `area:` / `category:` /
-  `ecosystem:` groups the repo defines. The taxonomy and discovery command are
-  documented in the plugin's `reference/label-taxonomy.md`.
+- **Labels** (optional but recommended): the universal `type:` / `status:` / meta
+  groups, plus any project-specific `area:` / `category:` / `ecosystem:` groups the
+  repo defines. The taxonomy and discovery command are documented in the plugin's
+  `reference/label-taxonomy.md`.
+- **Priority** (optional): an organization `Priority` single-select issue field,
+  which triage and `/work-items:track add --priority` write. Where there is no such
+  field or the adapter cannot write one, they use the repo's `priority:` labels.
 - **Recurring schedule** (optional): a `.github/recurring-schedule.json` in the
   consuming repo enables the `due` / `recheck` actions and the recurring
   selection tiers of `/work-items:work`. Inspect it with `/work-items:setup check`;
@@ -189,10 +191,10 @@ candidate: the lane escalates it and the drain report names it.
 suffixes each lane's telemetry sentinel marker
 (`work-items:work-loop@<id>`), so concurrently running lane instances each own
 their own status comment and none can overwrite another's durable state. Absent,
-it is the sanitized lowercased hostname; two lanes on one machine each need an
+it is a random id made once and kept in the plugin data dir; two lanes on one machine each need an
 explicit value, since the id must be distinct across concurrent instances and
-stable across restarts. It appears verbatim in tracker comments. Set an opaque
-id if a machine name should not be published in a public tracker.
+stable across restarts. It appears verbatim in tracker comments, so the telemetry
+write rejects a hostname-shaped id.
 
 `triage_repro_count` (default 2) and `triage_objection_window_hours` (default 0,
 off) have a repository layer as well: the same keys in the consuming repo's
@@ -206,7 +208,7 @@ posts. A lane that passes `--config-ref <ref>` to triage has the
 file read as committed at that ref, so a branch under triage cannot change the
 bar it is judged by. The repro count is how many independent reproductions a
 bug needs before triage marks it `status: confirmed`. With a window above 0,
-triage posts an "Objection window until <UTC>" comment beside the brief of each
+triage posts an "Objection window until `<UTC>`" comment beside the brief of each
 item it makes autonomous-eligible; the work-loop lane skips the item until the
 window ends and escalates it if a person replies inside the window.
 
@@ -263,13 +265,15 @@ requests beside the issues. When it is `false`, the view lists only issues. A
 pull request named explicitly, as `/work-items:triage <number>`, is triaged
 either way.
 
-`work_priority_order` lives only in the repository file: a list of `priority:`
-label names, highest first, defaulting to `priority: critical`,
-`priority: high`, `priority: medium`, `priority: low`. `/work-items:work` ranks
-the candidates in each selection tier by it, and the tier's own order
-(`next_due`, the guardrails preference, or oldest-first) breaks ties. The
-work-loop lane ranks its admitted items the same way before its `created_at`
-order. An item with no listed `priority:` label ranks last in its tier. Quote
+`work_priority_order` lives only in the repository file: a list of priorities,
+highest first, each an org `Priority` issue field option or a `priority:` label
+name (`high` and `priority: high` are one rank), defaulting to
+`priority: critical`, `priority: high`, `priority: medium`, `priority: low`.
+`/work-items:work` ranks the candidates in each selection tier by it, reading
+each item's `Priority` field and falling back to its `priority:` label, and the
+tier's own order (`next_due`, the guardrails preference, or oldest-first) breaks
+ties. The work-loop lane ranks its admitted items the same way before its
+`created_at` order. An item with no listed priority ranks last in its tier. Quote
 each item, since an unquoted `- priority: high` parses as a mapping and drops
 out of the list:
 
@@ -300,7 +304,7 @@ bug_path:
 ```
 
 `verification` and `verification_skills.<skill>` (`off`, `light`, `standard`
-or `strict`, default `standard`) also live only in the repository file, and are
+or `strict`, default `light`) also live only in the repository file, and are
 read from the default branch through `lib/read-verification.sh`, so a branch
 cannot lower them. `/work-items:work` reads them for the bug path's capture
 check: at `standard` and `strict` a fresh-context subagent confirms each
@@ -320,8 +324,7 @@ scanner's explicit filing argument, such as `/bugs:scan --track`. With
 `manual-only`, the default, the scanner files nothing and says why, and a
 standing autonomous lane must not file into the tracker. `allowed` lets the
 explicit argument file. Neither value makes a bare invocation file. The key
-used to live in `docs/conventions/bugs.yaml`; `/bugs:scan` still reads it there
-for one release, with a notice, when this file does not set it.
+used to live in `docs/conventions/bugs.yaml`; `/bugs:scan` ignores it there.
 
 Everything else is project-specific behavior that routes through the consuming
 repo's own surfaces: the bound provider in `<home>/work-items.yaml` (including
@@ -335,7 +338,7 @@ gracefully when any of these are absent.
 ### Option details
 
 **`decompose_container_publish`.** The pre-selected offer publishes the Brief as a container item
-carrying the binding-resolved container label (default `work-map`), with items as native
+carrying the binding-resolved container label (default `spec-container`), with items as native
 sub-items. This key changes the offered default answer and never bypasses approval. It declares no
 default so an unset value stays distinguishable from a configured one.
 
@@ -364,19 +367,20 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
 | `decompose_container_publish` | boolean | *(none)* | When true, /work-items:decompose pre-selects the spec-container offer in its approval round for multi-session breakdowns; the approval gate stays mandatory. Unset or false: the plain ask, with a default answer of no. No default is declared, so unset stays distinct from false. |
-| `triage_repro_count` | number<br>*min 1* | `2` | Independent reproductions /work-items:triage needs, each with evidence in its comment, before it marks a bug confirmed. Default 2. The repository's docs/conventions/work-items.yaml overrides this per repo. |
-| `triage_objection_window_hours` | number<br>*min 0* | `0` | Hours after triage makes an item autonomous-eligible during which the work-loop lane skips it, so a person can object in a reply. 0 (the default) is off. The repository's docs/conventions/work-items.yaml overrides this per repo. |
+| `triage_repro_count` | number, *min 1* | `2` | Independent reproductions /work-items:triage needs, each with evidence in its comment, before it marks a bug confirmed. Default 2. The repository's docs/conventions/work-items.yaml overrides this per repo. |
+| `triage_objection_window_hours` | number, *min 0* | `0` | Hours after triage makes an item autonomous-eligible during which the work-loop lane skips it, so a person can object in a reply. 0 (the default) is off. The repository's docs/conventions/work-items.yaml overrides this per repo. |
 | `ai_disclaimer` | boolean | `false` | When true, autonomous work-items lanes (triage, work-loop, attend-queue answers, autonomous filing) start each tracker item and comment they create with the AI disclaimer. Default false, so lanes omit it. The repository's docs/conventions/work-items.yaml overrides this per repo. |
 | `medium` | string | `"auto"` | Where the /work-items:triage board page and /work-items:morning-brief's status page go. auto (default): a local file; terminal: no page; file: a local file; artifact: a private Artifact; hosted is read as artifact. A team rendered-views file never publishes. |
-| `work_dispatch_concurrency_cap` | number<br>*min 1* | *(none)* | Maximum worker rows /work-items:work's autonomous execute step lets /implementation:implement-dispatch run at once in one plan phase, passed as its --wave-cap ceiling. A fractional value is floored. Unset: implement-dispatch's implement_dispatch_wave_cap option, else its internal default. |
-| `lane_instance` | string | *(none)* | Writer identity for this machine's work-loop telemetry, the suffix of its telemetry marker, so concurrent lane instances never overwrite each other. Absent: a random id made once and kept in the plugin data dir. Must match ^\[a-z0-9\]\[a-z0-9-\]{0,31}$. It appears verbatim in tracker comments. |
-| `lane_app_slug` | string | *(none)* | Slug of the GitHub App whose installation token the work-loop lane runs under, passed as --app-slug to its telemetry upsert so the write identity resolves to <slug>\[bot\]. Needed only under an App token. Absent: the identity resolves from gh api user. Must match ^\[a-z0-9\]\[a-z0-9-\]*$. |
-| `work_loop_item_cap_start` | number<br>*min 1* | `2` | Where the work-loop lane's adaptive per-cycle item cap starts. Default 2. The cap ramps up by one after three consecutive clean items (never while a rate-limit warning is latched) and drops by one on any dirty item; enforcement is the loop body's own arithmetic. |
-| `work_loop_item_cap_ceiling` | number<br>*min 1* | `3` | Upper bound the work-loop lane's adaptive item cap can ramp to for non-frontier-tier items. Default 3. Frontier-tier items are bounded separately by work_loop_frontier_item_cap_ceiling. |
-| `work_loop_item_cap_floor` | number<br>*min 1* | `1` | Lower bound the work-loop lane's adaptive item cap can drop to on dirty items. Default 1. |
-| `work_loop_frontier_item_cap_ceiling` | number<br>*min 1* | `2` | Ceiling on the adaptive cap for frontier-capability-tier items in the work-loop lane, which run at concurrency 1. Default 2; keep it at or below work_loop_item_cap_ceiling. The tier is read from the provider-permissioned label only; no label means the general tier (fail-closed). |
-| `work_loop_no_progress_threshold` | number<br>*min 1* | `3` | Consecutive no-progress cycles (actionable work in view, no item advanced, no PR opened) before the work-loop lane raises its stall escalation. Default 3. The lane escalates and keeps looping. Idle cycles with nothing actionable neither count nor reset. |
-| `work_loop_in_flight_stale_days` | number<br>*min 1* | `14` | Age in days, from the PR's createdAt, past which a candidate's open closing PR (draft or ready) stops being silently excluded and the work-loop lane escalates it to the attended queue. Default 14. The drain report names it; the lane stores no state for it. |
+| `branding` | string | *(none)* | Palette, type and logo overrides for rendered HTML pages as one JSON object matching branding in docs/conventions/rendered-views.yaml. Empty (default): shipped look. Repository team and personal override files win; invalid values are reported and ignored. |
+| `work_dispatch_concurrency_cap` | number, *min 1* | *(none)* | Maximum worker rows /work-items:work's autonomous execute step lets /implementation:implement-dispatch run at once in one plan phase, passed as its --wave-cap ceiling. A fractional value is floored. Unset: implement-dispatch's implement_dispatch_wave_cap option, else its internal default. |
+| `lane_instance` | string | *(none)* | Writer identity for this machine's work-loop telemetry, the suffix of its telemetry marker, so concurrent lane instances never overwrite each other. Absent: a random id made once and kept in the plugin data dir. Must match ^\[a-z0-9\]\[a-z0-9-\]{0,31}\$. It appears verbatim in tracker comments. |
+| `lane_app_slug` | string | *(none)* | Slug of the GitHub App whose installation token the work-loop lane runs under, passed as --app-slug to its telemetry upsert so the write identity resolves to `<slug>[bot]`. Needed only under an App token. Absent: the identity resolves from gh api user. Must match ^\[a-z0-9\]\[a-z0-9-\]*\$. |
+| `work_loop_item_cap_start` | number, *min 1* | `2` | Where the work-loop lane's adaptive per-cycle item cap starts. Default 2. The cap ramps up by one after three consecutive clean items (never while a rate-limit warning is latched) and drops by one on any dirty item; enforcement is the loop body's own arithmetic. |
+| `work_loop_item_cap_ceiling` | number, *min 1* | `3` | Upper bound the work-loop lane's adaptive item cap can ramp to for non-frontier-tier items. Default 3. Frontier-tier items are bounded separately by work_loop_frontier_item_cap_ceiling. |
+| `work_loop_item_cap_floor` | number, *min 1* | `1` | Lower bound the work-loop lane's adaptive item cap can drop to on dirty items. Default 1. |
+| `work_loop_frontier_item_cap_ceiling` | number, *min 1* | `2` | Ceiling on the adaptive cap for frontier-capability-tier items in the work-loop lane, which run at concurrency 1. Default 2; keep it at or below work_loop_item_cap_ceiling. The tier is read from the provider-permissioned label only; no label means the general tier (fail-closed). |
+| `work_loop_no_progress_threshold` | number, *min 1* | `3` | Consecutive no-progress cycles (actionable work in view, no item advanced, no PR opened) before the work-loop lane raises its stall escalation. Default 3. The lane escalates and keeps looping. Idle cycles with nothing actionable neither count nor reset. |
+| `work_loop_in_flight_stale_days` | number, *min 1* | `14` | Age in days, from the PR's createdAt, past which a candidate's open closing PR (draft or ready) stops being silently excluded and the work-loop lane escalates it to the attended queue. Default 14. The drain report names it; the lane stores no state for it. |
 
 ### How to set these
 
@@ -399,9 +403,6 @@ For a Claude Code release without `plugin configure`, see [Plugin install](https
 - [Plugins and skills settings](https://code.claude.com/docs/en/settings-reference#plugins-and-skills)
 - [Settings files and who they affect](https://code.claude.com/docs/en/settings#settings-files-and-who-they-affect)
 - [Manage installed plugins](https://code.claude.com/docs/en/plugins/install#manage-installed-plugins)
-
-As of 2026-11-04. Recheck trigger: one of these sections moves, or a Claude Code
-release note changes how plugin options are set or stored.
 
 <!-- END GENERATED: plugin options -->
 

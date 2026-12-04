@@ -3,6 +3,853 @@
 All notable changes to the `testing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.0.9] - 2026-12-04
+
+### Changed
+
+- Migrate `hooks/test-scan.sh` and `hooks/test-weaken.sh` from monolithic `hooks/hook-utils.sh` to focused `hook-{json,path,git,stdin,file-path,output,telemetry,lifecycle}.sh` modules, restore `HOOK_STDIN_READ_TIMEOUT_MIN_MICROS` readonly in `hook-stdin.sh`, and remove `hooks/hook-utils.sh` (#20855).
+
+## [8.0.8] - 2026-12-04
+
+### Changed
+
+- Shortened the `fix-until-green` workflow's `meta` `description` and `whenToUse` to under 350 characters combined; the argument list stays in `fix-failing`'s launch call.
+
+## [8.0.7] - 2026-12-03
+
+### Fixed
+
+- Pipe the `judge-lib.sh` prompt over stdin instead of argv to avoid `ENAMETOOLONG` failures on large test files on Windows.
+- Guard `git show '<sha>:docs/conventions/workspace-environment.md'` with `git ls-tree --name-only` in `/testing:run-e2e` so repositories without that optional file do not hit exit-128 errors.
+
+## [8.0.6] - 2026-12-03
+
+### Changed
+
+- state the testing.md config block's status as a legacy layer
+
+  The README, `/testing:setup` and `resolve-config.sh --help` said the
+  `yaml config` block in `<home>/testing.md` is "read for one more
+  release", naming no release. All three now call it a legacy layer
+  that `testing.yaml` wins over when both exist. The README upgrade
+  note now says the block is read only while `testing.yaml` is absent,
+  so `e2e_driver` and `reuse_running_instance` go in a personal layer
+  until every member has upgraded. No behavior change.
+
+## [8.0.5] - 2026-12-03
+
+### Changed
+
+- The shared hook library's git command-word resolver now treats `git.exe`, `git.cmd`, a variable bound to git and any unbound expansion at the command position as git. This plugin's hooks do not call it, so their behavior is unchanged.
+
+## [8.0.4] - 2026-12-03
+
+### Changed
+
+- **Bump @axe-core/playwright from 4.14.0 to 4.14.1 in /plugins/testing/evals/ui-defects/harness in the npm-minor-patch group** (#20599).
+  - `@axe-core/playwright` 4.14.0→4.14.1
+
+- `/testing:audit`, `/testing:cleanup` and `reference/target-scope.md` state the no-target default directly instead of describing it against an earlier version of the skill.
+
+- Shared `exec-bash.mjs` synced where this plugin carries it (it gains the `--skip-unless-batch-writes` flag for `PostToolBatch` rows); no other change to this plugin.
+
+### Fixed
+
+- The judge-calibration opus rater passes its allow rules as one comma-separated `--allowedTools` value, `Read(//<case repo>/**),Grep(...),Glob(...)`. Claude Code 2.1.333 stops the launch on some lists given as several values, and the old single-slash rules anchored at the working directory, so they matched nothing (#20291).
+
+## [8.0.3] - 2026-12-02
+
+### Changed
+
+- On Windows the shared `exec-bash.mjs` launcher's `--bps-seed` no longer starts jq: it turns shfmt's parse into the guards' list form in node. The list is the one `hook-utils.sh`'s jq program produces, checked command by command against the guard suites' commands; a library whose jq program differs from the one ported gets no seed and parses in bash as before (#20556).
+
+## [8.0.2] - 2026-12-02
+
+### Changed
+
+- The audit skill cites the detector-findings contract for the persist-findings destination instead of restating it.
+- The bundled detector-findings contract names `/harness-config:audit-instructions` checks I31-I33 instead of linking that skill's private criteria file.
+- Links into another skill's files drop the heading anchor and name the section in prose, so a heading rename in that skill breaks no link.
+
+## [8.0.1] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+- MD041 (first line a title) is off for the plugin's eval cases or test inputs in their folder's markdownlint config, with the reason beside the entry.
+
+## [8.0.0] - 2026-12-01
+
+### Removed
+
+- **Breaking:** the hook library's `HOOK_TELEMETRY_SINK` values `@session-telemetry` and `@harness-ops` no longer
+  resolve to session-telemetry's launcher, since session-telemetry is removed from the marketplace;
+  like any value starting with `@`, they now skip the event. Wire a sink by its path instead.
+
+- **Breaking:** `/testing:write` Handoff no longer calls the `advisor` tool as a checkpoint for HIGH or CRITICAL suites, and `/testing:plan` no longer points at it. A repository that set `verification: standard` or `strict`, or `verification_skills.write`, in `docs/conventions/testing.yaml` to keep that checkpoint now gets no checkpoint from that setting; use the blind test author mode (`/testing:write`, `context/blind-author.md`) for HIGH-risk or unattended work with written acceptance criteria. The `verification` level no longer governs `/testing:write`, and the `wr-light-skips-advisor-checkpoint` eval case is removed with the rule it tested.
+
+## [7.1.6] - 2026-11-30
+
+### Fixed
+
+- The README options table shows an option's bounds after a comma (`number, *min 1*`) instead of after a raw `<br>` tag, so the generated table carries no inline HTML.
+
+## [7.1.5] - 2026-11-30
+
+### Fixed
+
+- Bare placeholders such as `<path>` and `<n>` in the plugin's markdown sit in code spans, so they show when the file renders instead of being parsed as raw HTML and dropped.
+
+## [7.1.4] - 2026-11-29
+
+### Changed
+
+- Shared `resolve-convention-home.sh` and `merge-readiness.sh` synced where this plugin carries them: a gitleaks reason comment sits directly above the lines it explains again, and a narrating comment is gone; no other change to this plugin.
+
+## [7.1.3] - 2026-11-29
+
+### Changed
+
+- The convention-home reader no longer starts a subshell per line of `AGENTS.md` or `CLAUDE.md`, so resolving the home takes a fraction of the time on Windows. Its output and exit codes are unchanged.
+
+## [7.1.2] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+- The shfmt-parse refusal now tells a real timeout (status 142) from a lost exit status (254) or a signal death, and names the status and elapsed ms. The verdict is unchanged.
+
+## [7.1.1] - 2026-11-29
+
+### Fixed
+
+- The cart project that `k36-cart-total`, `k36-cart-total-named`, `write-first-*` and `write-refactor-*` start from now lives in `evals/fixtures/cart-project.sh`, and the shop command line those `write-first-*` cases add lives in `evals/fixtures/shop-cli.sh`. Before, those cases ran another case's `scaffold.sh`, which a run of selected cases does not copy, so each of them failed with exit 127 unless the case it borrowed from was selected too.
+
+## [7.1.0] - 2026-11-28
+
+### Added
+
+- Add `--json` structured report output (compatible with `--check` and `--strict`) and `--repo <dir>` root targeting to `testing:audit`'s `cant-fail-scan.sh`.
+
+### Changed
+
+- Speed up `cant-fail-scan.sh` full-repository scans with single-pass file classification (`classify-files.awk`), batched multi-file parallel `awk` execution, and a single cached tracked-file index.
+- Narrow `rule-recomputed-derived` (skip single-identifier literal-string prefix/suffix concatenation) and `rule-source-text-read` (skip `grep -o` token extraction and `sed ... >` temp-copy staging) to eliminate advisory false positives.
+
+## [7.0.3] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+- `/testing:audit`'s description keeps its existing text and adds one closing sentence, "Load it to judge any test, even a pasted one.", so a request to audit a test pasted into the prompt loads the skill instead of being answered without it.
+
+## [7.0.2] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt; no behavior change.
+
+## [7.0.1] - 2026-11-28
+
+### Changed
+
+- References to the standards concern file name `docs/conventions/standards.yaml` (standards contract 2.0.0), in place of `.claude/standards.yaml`.
+
+## [7.0.0] - 2026-11-28
+
+### Removed
+
+- Stop reading retired `~/.claude/testing.yaml`, `.claude/testing.yaml`, `.claude/testing.local.yaml`, `~/.claude/testing/e2e.md`, `.claude/testing/e2e.md`, `.claude/testing/e2e.local.md`, and `.claude/testing/worst-case.md` files across `resolve-config.sh`, `visual-compare.sh`, `cant-fail-scan.sh`, `judge-lib.sh`, and `run-e2e`, and remove `/testing:setup` `--copy-old` and the `.claude/testing.yaml` write fallback.
+
+## [6.0.10] - 2026-11-28
+
+### Changed
+
+- Trimmed frontmatter descriptions across all 9 `testing` skills (total 5175 -> 2895 chars, -2280 chars / -44.1%): `/testing:audit` (528 -> 340), `/testing:check-visual-parity` (387 -> 348), `/testing:cleanup` (1005 -> 350), `/testing:fix-failing` (606 -> 347), `/testing:plan` (411 -> 342), `/testing:run-e2e` (607 -> 350), `/testing:setup` (652 -> 143), `/testing:test-value` (401 -> 332), and `/testing:write` (578 -> 343) while preserving read-only contracts, mutation/unattended gates, bundled-run overlap phrasing, and house-style sibling exclusions.
+
+## [6.0.9] - 2026-11-28
+
+### Changed
+
+- The shared hook library's physical-path cache answers a lookup in the order its paths were primed from the next slot, and rules out an uncached path with one string match, so a plugins sync read no longer rescans the cache for every catalog entry; results are unchanged.
+
+## [6.0.8] - 2026-11-28
+
+### Changed
+
+- Align skill `## Next`, `## Related`, `## See also`, exclusion headings (`## What this skill does not do`), and description skill tokens with the successor-routing rule.
+
+## [6.0.7] - 2026-11-27
+
+### Changed
+
+- Synced shared `reference/detector-findings.md` with `portability-ok` annotations from `docs/contracts/detector-findings/README.md` and annotated surviving ecosystem specifics under ADR 0101 (#17746); no behavior change.
+
+## [6.0.6] - 2026-11-26
+
+### Changed
+
+- Comments outside the necessary posture are removed from this plugin's shared library copies, synced from their canonical sources; no behavior change.
+
+## [6.0.5] - 2026-11-26
+
+### Changed
+
+- `/testing:audit` says applying repairs belongs to the remediation skills, not lanes.
+
+## [6.0.4] - 2026-11-26
+
+### Changed
+
+- Shared library copies synced with comments removed; no behavior change.
+
+## [6.0.3] - 2026-11-25
+
+### Changed
+
+- Shared `yaml-subset.awk` synced (comment-only removal).
+- The audit skill's adapter file format moved from the `adapter-load.awk` header comment to `skills/audit/reference/adapter-format.md`; the audit scanners lose their comments, with no behavior change.
+
+- Shared detector-findings contract synced where this plugin carries it: it registers `code-tidying/remove-comments/rule-glossary-candidate`; no other change to this plugin.
+
+## [6.0.2] - 2026-11-25
+
+### Changed
+
+- The detector-findings reference links the organization's `REVIEW.md` on melodic-software/standards main as the live severity-crosswalk instance.
+
+## [6.0.1] - 2026-11-25
+
+### Changed
+
+- The ecosystem-resolution copy (1.1.2) reads the standards index over the org layer's index when the repository names a `standards_repository`.
+
+## [6.0.0] - 2026-11-24
+
+### Added
+
+- `/testing:fix-failing diagnose` runs only the investigate phase and stops with the cause at file:line, its classification and the command that reproduces it, changing no code, the same meaning `diagnose` has in `/debugging:debug`.
+
+### Changed
+
+- The failing-test skill is invoked as `/testing:fix-failing`, with no alias: its name now says it fixes.
+
+## [5.14.2] - 2026-11-24
+
+### Changed
+
+- Skill bodies mark each mention of another plugin's skill "(if enabled)", so a profile that switches that plugin off leaves no dead reference.
+
+## [5.14.1] - 2026-11-24
+
+### Changed
+
+- `/testing:audit`, `/testing:diagnose`, `/testing:test-value` and `/testing:write` gain a
+  `## Related` section for links that apply only in some runs.
+
+## [5.14.0] - 2026-11-23
+
+### Changed
+
+- `write`'s `## Next` names `/mutation-testing:audit` on the file to confirm each kill when the tests were written for survivors a mutation run handed over.
+
+## [5.13.3] - 2026-11-23
+
+### Changed
+
+- `/testing:cleanup`, `/testing:write` gather their repository context as separate Bash calls sent in parallel in one message, one turn instead of one per command, with the rule text generated from `docs/conventions/gather-block/block.md`.
+- `/testing:diagnose`, `/testing:plan`, `/testing:run-e2e` no longer gather repository context that no step read.
+
+## [5.13.2] - 2026-11-22
+
+### Fixed
+
+- The `wr-glossary-root` and `wr-glossary-docs-path` eval descriptions describe the glossary lookup `/testing:write` performs now (the ubiquitous-language lookup or a repository glob) instead of a walk-up rule.
+
+## [5.13.1] - 2026-11-22
+
+### Changed
+
+- The shared copies (`reference/ecosystem-resolution.md`, and the git-hook library where this plugin carries it) name `docs/conventions/ecosystems/<ecosystem>.yaml` as the home of a repository's ecosystem records, with the legacy `.claude/ecosystems/` still read for a record absent there.
+
+## [5.13.0] - 2026-11-22
+
+### Changed
+
+- `/testing:check-visual-parity` reads its personal override from `docs/conventions/testing.local.yaml`. The old `.claude/testing.local.yaml` is still read when the new file is absent, and is ignored beside it. `~/.claude/testing.yaml` is still read. Each old file found prints one warning naming where to move it ([#18053](https://github.com/melodic-software/claude-code-plugins/issues/18053)).
+
+## [5.12.0] - 2026-11-22
+
+### Added
+
+- `/testing:setup check` and `apply` print an old paths section. It names each testing config file at an old path (`.claude/testing.yaml`, `.claude/testing.local.yaml`, `~/.claude/testing.yaml`, `.claude/testing/e2e.md`, `.claude/testing/e2e.local.md`, `~/.claude/testing/e2e.md`, `.claude/testing/worst-case.md`), says where to move it, and previews a copy. After the user says yes, `setup.sh apply --copy-old <old file>` copies that file's keys into the new location and leaves the old file in place. It never copies a key the new file already sets or one that has a `userConfig` option, and it writes to a `.local.` file only when that file is gitignored ([#18052](https://github.com/melodic-software/claude-code-plugins/issues/18052)).
+
+## [5.11.0] - 2026-11-22
+
+### Changed
+
+- `/testing:run-e2e` reads `recording` and `browser_mode` from `<home>/testing/e2e.md` and its personal override `<home>/testing/e2e.local.md`, and the worst-case catalog extension from `<home>/testing/worst-case.md`, `<home>` being the convention home (`docs/conventions` by default). The old `.claude/testing/e2e.md`, `.claude/testing/e2e.local.md`, `~/.claude/testing/e2e.md` and `.claude/testing/worst-case.md` are still read where no `<home>` file supplies that layer, and each run prints one warning per old file naming where to move it ([#18051](https://github.com/melodic-software/claude-code-plugins/issues/18051)).
+
+- `scripts/resolve-config.sh` reads the config-cascade layers. The team layer and the new personal override, `testing.local.yaml`, come from the repository's convention home (`docs/conventions` unless the repository binds another), and a broken convention-home pointer stops the scan config. A `userConfig` value set to anything other than its default now wins over `~/.claude/testing.yaml` for the run-e2e and map keys. `/testing:setup apply` writes the team layer under the same convention home, and `/testing:audit` resolves the config when `docs/conventions/testing.local.yaml` is the only file ([#18050](https://github.com/melodic-software/claude-code-plugins/issues/18050)).
+
+### Deprecated
+
+- `~/.claude/testing.yaml`, `.claude/testing.yaml` and `.claude/testing.local.yaml` are still read. Each run prints one warning for each of these files it finds, naming where to move it. The old personal override is ignored once `<home>/testing.local.yaml` exists ([#18050](https://github.com/melodic-software/claude-code-plugins/issues/18050)).
+
+## [5.10.4] - 2026-11-21
+
+### Changed
+
+- Carries a generated copy of the config-cascade contract's config locations page at `reference/config-locations.md`, the one list of where plugin config lives.
+
+## [5.10.3] - 2026-11-21
+
+### Changed
+
+- the shared prerequisites checker gains a latest-release mode
+
+## [5.10.2] - 2026-11-21
+
+### Fixed
+
+- The check-visual-parity skill spells rasterization in American English.
+
+## [5.10.1] - 2026-11-21
+
+### Changed
+
+- **`/testing:diagnose` and `/testing:plan` no longer ship ecosystem-specific examples.** Diagnose drops its .NET test-runner gotcha, the WebApplicationFactory, `--nologo` and `.Result`/`.Wait()` wording from its failure table, the xUnit, pytest and vitest filter flags, the pytest-randomly and `go test -shuffle` seed flags, and the illustrative `dotnet test` block in the regression step. Plan drops WebApplicationFactory, Testcontainers, Docker Compose, EF and Blazor from its file-type table and the .NET/xUnit name pattern from its plan template. The filter and seed flags now come from the test runner's own docs, and the regression command from `/toolchain:check` ([#17741](https://github.com/melodic-software/claude-code-plugins/issues/17741)).
+
+- **`/testing:run-e2e`'s non-UI playbook no longer picks a tool for your runtime.** The per-surface table drops its named tools (WebApplicationFactory, Aspire AppHost, bats, pytest via uv, PSScriptAnalyzer, Pester, `script -q`) and points to the project's own conventions. The Python and PowerShell rows merge into one row for infrastructure code and scripts in a language other than shell. The MCP stdio handshake recipe drops its per-runtime spawn table and its harness list: it now runs the built server directly, never through a package-manager script or a run command that builds, since either writes its own lines to stdout before the server's response ([#17744](https://github.com/melodic-software/claude-code-plugins/issues/17744)).
+
+- `write` and `cleanup` drop single-tool examples and links from rules that apply to every
+  ecosystem. `write`'s property guidance no longer names Hypothesis or fast-check mechanics, and
+  its characterization sources keep only Feathers and Seemann. `cleanup` drops a C# `using` note
+  and a .NET anecdote.
+
+## [5.10.0] - 2026-11-21
+
+### Changed
+
+- **`/testing:write` no longer teaches one ecosystem's examples.** The skill and its `write` and `organize` pages dropped the .NET/xUnit test-name forms, the `.NET` framework-traps gotcha, the orchestrator tool names, the JavaScript hollow-out example and its per-language null values, the C# database-read example, the `{Project}.Tests` and `{ClassUnderTest}Tests` naming examples, and the "Nested test projects (.NET)" section. The neutral rules stay: use the project's documented naming and placement, else mirror the ecosystem's own idiom ([#17740](https://github.com/melodic-software/claude-code-plugins/issues/17740)).
+
+### Removed
+
+- **`/testing:run-e2e` no longer ranks or scripts third-party browser tools.** The run-e2e pages drop the browser-tool table, the browser tool's version floor and install command, its command sequences, the orchestrator and accessibility-tool examples, and the links to one tool's documentation. The browser tool a `playwright` drive uses is the one `browser_driver` names, and any other browser job takes the tool the project's own rules name, or is reported unresolved. The README no longer states a `browser_driver` default; the `userConfig` option's default in `plugin.json` and the resolver's fallback are unchanged ([#17743](https://github.com/melodic-software/claude-code-plugins/issues/17743)).
+
+## [5.9.0] - 2026-11-20
+
+### Changed
+
+- `setup`: when reporting `check`, the skill names `/corrections:codify "<the test pattern>"` for the user to run, for a can't-fail test pattern in a detected language that has no shipped test-lint rule, and for a test rule a check could decide in place of the optional instruction line. When `/corrections:codify` is available, it gets the choice of mechanism; otherwise the skill proposes the strongest mechanism that can decide the rule and says the proposal is unproven. `setup.sh` and its output are unchanged.
+
+## [5.8.0] - 2026-11-20
+
+### Added
+
+- `/testing:audit` and `/testing:cleanup` accept the target-scope contract's forms (`--repo`,
+  `--repos-from`, `--owner`, `--fleet`, `--skip`), and their `argument-hint` shows
+  `[--repo <repo> ...]`. The audit scans each repository with its root anchored, merges the
+  findings with each row's repository, and writes `--persist-findings` files per repository;
+  `--check`, `--file` and `--judge` stay single-repository. Cleanup plans batches per
+  repository in that repository's own worktree and lists the command that runs each other
+  repository's batches in a session opened there, since the mutation gate and the `test-weaken`
+  hook read the session's own project. Each repository's pull request stays in that repository.
+  With no target form, both skills behave as before.
+- The plugin ships `reference/target-scope.md`, a generated copy of the target-scope contract.
+
+## [5.7.8] - 2026-11-19
+
+### Fixed
+
+- `check-visual-parity`: outside a marketplace checkout and without `CLAUDE_PLUGIN_DATA`, `visual-compare.sh` installs under the data directory named from the install's own marketplace (`testing-<marketplace>`, or `testing-inline` outside the plugin cache) instead of one fixed publisher marketplace.
+
+## [5.7.7] - 2026-11-19
+
+### Fixed
+
+- `/testing:audit --persist-findings` reads the detector-findings contract from the copy bundled at
+  `reference/detector-findings.md` instead of fetching it from the publisher's repository, so
+  persisting works offline.
+
+## [5.7.6] - 2026-11-19
+
+### Changed
+
+- The shared `hook-utils.sh`: `hook::git_untrusted_env` prints one stderr line when `GIT_CONFIG_COUNT` is not a number. This plugin's hooks do not call it.
+
+## [5.7.5] - 2026-11-18
+
+### Changed
+
+- The shared `hook-utils.sh` adds `hook::git_untrusted_env`, which passes the overrides `hook::git_untrusted` uses to a child process through `GIT_CONFIG_COUNT`, appended after any pairs the caller set. Both read one override list. This plugin's hooks do not call it.
+
+## [5.7.4] - 2026-11-18
+
+### Security
+
+- `hook-utils.sh`'s repository-root lookups (`hook::in_git_working_tree`, `hook::repo_root_to`) pass the overrides `hook::git_untrusted` uses, so those git calls run with the repository's `core.fsmonitor`, git hooks and pager turned off, as its ignore check already does.
+
+## [5.7.3] - 2026-11-18
+
+### Changed
+
+- `audit`, `run-e2e` and `test-value` keep each rule and its reason but move the upstream specifics behind anchored pointers (#16867). The pytest-rerunfailures `--fail-on-flaky` floor now links the changelog entry instead of naming the version. The MCP handshake smoke test is scoped to servers that still support the `initialize` handshake and links the spec changelog's major changes. The canned-response rule's verification record becomes pointers to Pact's "not good for" section and vcrpy's `none` record mode, with Fowler's contract-test note as a correlate.
+
+## [5.7.2] - 2026-11-18
+
+### Security
+
+- The shared hook::file_is_gitignored check runs git with core.fsmonitor and core.hooksPath turned off on the command line, through the new hook::git_untrusted helper, so a repository whose config names a command cannot make it run.
+
+## [5.7.1] - 2026-11-18
+
+### Changed
+
+- `audit` no longer restates upstream behavior in its type-test exemption or in its `test.describe.configure`, `forbidOnly` and Vitest/Jest guard notes: each passage states the scan's own rule and its reason, with an anchored pointer to fetch live (#16833). `run-e2e`'s evidence pointers drop their summaries of each linked page and name the step each one backs.
+
+## [5.7.0] - 2026-11-18
+
+### Added
+
+- `/testing:write` points at `/mutation-testing:seed-faults`, when that plugin is enabled, for
+  checking whether new tests catch realistic hand-written bugs beyond the hollow-out run.
+
+## [5.6.1] - 2026-11-18
+
+### Fixed
+
+- `/testing:write` now prints its `Glossary: <path | none>` line in every measured run, where before it sometimes named the glossary only in prose.
+
+## [5.6.0] - 2026-11-17
+
+### Added
+
+- `/testing:write` keeps every test's writes, and the code under test's, in a temporary directory
+  removed on every exit path, and runs a test of a destructive command only in a throwaway sandbox.
+
+## [5.5.0] - 2026-11-17
+
+### Added
+
+- `/testing:diagnose` reads each environment's data sources through `/app-control:drive ready`
+  when the failing test drives a running app, each source only at its read level.
+
+## [5.4.3] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker's `when` also counts a config git tracks anywhere in the project directory's repository, from one `git ls-files` per run, so a repository whose only config sits in a subdirectory gets its probe line. A `config_any` item may now be a path from the repository root with `*`, `?` and `**` wildcards; `..`, `.` and absolute paths are rejected. When git is missing, fails or runs past two seconds, the entry counts as needed.
+
+## [5.4.2] - 2026-11-17
+
+### Changed
+
+- Carries version 1.1.0 of the ecosystem resolution steps (`reference/ecosystem-resolution.md`): `/toolchain:setup apply <ecosystem>` is the one writer of an ecosystem record's `fix-cmd` and `lint-cmd`, and a format or lint plugin's setup drafts them for it.
+
+- The bundled prerequisites checker honors an entry's optional `when` (`config_any`: file names, or a file and a pattern its text must match): the SessionStart probe stays silent about the entry unless one of those configs sits in the project directory or above it, and `check` reports it INFO there.
+
+## [5.4.1] - 2026-11-17
+
+### Added
+
+- The `e2e-map-two-version-compare` eval case runs a second `run-e2e map` pass on a two-version fixture app, given the first pass's `findings.json`. It checks that the report lists exactly the planted `NEW`, `PRE-EXISTING` and `GONE` findings, and that a finding whose entry was blocked in the second pass is reported as `not checked`, never as `GONE`.
+
+## [5.4.0] - 2026-11-16
+
+### Added
+
+- **Surviving mutants in `testing:test-value`.** A surviving mutant on changed code is named as one
+  signal that a test checks too little, with `/mutation-testing:audit` as the way to get the
+  survivors for a change.
+- **Parallel isolation in `/testing:write`.** The determinism controls give each worker its own
+  database or schema, bind test servers to port 0, give each test its own temp directory, and bar
+  mutating a file or environment variable another worker reads. The agent finds its runner's
+  worker id from the repository's test config and the runner's current docs at run time.
+- Eval cases `tv-surviving-mutant-signal` and `wr-parallel-worker-isolation`.
+
+- `/testing:run-e2e map baseline=<findings.json>` compares the pass with an earlier one through `findings-compare.sh` and writes `compare.json`. The report opens with both pass builds, then the NEW, PRE-EXISTING and GONE findings, each group with one summary line and its findings by severity. Baseline findings whose entry points were not driven are listed apart as `not checked`. A baseline the compare script refuses ends the run before anything is driven. The `map` object of `e2e-summary.json` gains `compare` (the builds and counts) and `filed` (the ids handed to `/bugs:write`).
+- Setting `map_report_order` (default `new,pre-existing,gone`) sets the order of the three groups.
+- Settings `file_findings` (`none` default, or `new`) and `file_findings_floor` (`high` default). Under `new`, the report states the count, then hands each NEW finding at or above the floor to `/bugs:write` with its id. A GONE finding is never closed.
+- All three settings are plugin options and `docs/conventions/testing.yaml` keys, with the repository value winning. `scripts/resolve-config.sh map` resolves them, and the test scan and `/testing:setup` leave them alone.
+
+## [5.3.0] - 2026-11-16
+
+### Added
+
+- `/testing:run-e2e map` drives every feature of the app's control skill one after another, with no base ref and no `affected` call. `features=` narrows the pass and `max_entries=` caps it, with each entry past the cap reported `not checked (cap)`. It records each failed stated result or proof step as a finding, records observed breakage as an `unstated` finding of kind error, crash, refusal, no-output or garbled-output, and reports a blocked entry `not checked` with its reason. It reports each entry's measured wall time and tokens, or null with the reason, plus the pass totals. It refreshes no control skill, edits no tracked file, and writes `findings.json` and `e2e-summary.json` at the top of its run directory.
+- `run-e2e`'s `scripts/finding-id.sh` gives a finding its id: a hash of feature, part, kind and where, without the entry point, so one failure seen through several entry points is one finding.
+- Settings `map_unit` (`feature` default, or `part`) and `map_entry_points` (`all` default, or `first`), as plugin options and as `docs/conventions/testing.yaml` keys, the repository value winning. `scripts/resolve-config.sh map` resolves them, and the test scan and `/testing:setup` leave them alone.
+
+## [5.2.0] - 2026-11-16
+
+### Added
+
+- `run-e2e` has a `findings.json` schema for one live verification pass: each finding's id, feature, part, kind, where, entry points, severity, `stated` or `unstated` label and evidence paths, and the pass's build plus each entry's outcome, wall time and tokens.
+- `run-e2e`'s `scripts/findings-compare.sh` compares two `findings.json` files with no model call. It labels each finding id NEW, PRE-EXISTING, GONE or not checked. An id only shows as GONE when the newer pass drove every entry point the earlier finding listed, and every finding is NEW when no baseline is given.
+
+## [5.1.6] - 2026-11-16
+
+### Fixed
+
+- `/testing:plan` asks each planned test's entry to name its expected-value source per `testing:test-value`, where the entries are written, and suggests `/testing:run-e2e` for an API endpoint change even when no served app exists.
+
+## [5.1.5] - 2026-11-16
+
+### Fixed
+
+- The `worst-case` initials fix skips a generational suffix, so `Christopher Alexander Montgomery III` no longer still yields `CI`, and a field with no limit is reported as "no limit found", which says what the search showed.
+
+## [5.1.4] - 2026-11-16
+
+### Changed
+
+- `/testing:write` now says that with `tdd_refactor_step: off` structure is left to the review plugin's design-smell check. `on` stays the default.
+
+## [5.1.3] - 2026-11-16
+
+### Changed
+
+- The shared hook library resolves `HOOK_TELEMETRY_SINK=@session-telemetry`, and `@harness-ops`, to the session-telemetry launcher.
+
+- The bundled prerequisites stubs' node notice names the plugin whose hook printed it, and names a check skill of another plugin with the condition that that plugin is enabled.
+
+## [5.1.2] - 2026-11-16
+
+### Changed
+
+- `/testing:run-e2e` takes its own-driving path when app-control is not enabled, and both its route suggestion and its `## Next` name enabling app-control, installing it first if it is not installed, per the seam-phrasing contract.
+
+## [5.1.1] - 2026-11-15
+
+### Changed
+
+- `/testing:write` property guidance now states that it covers every target, a running UI included, and that a fuzz test follows it as a property whose only rule is "does not crash". Fuzz requests route to the property guide.
+
+## [5.1.0] - 2026-11-15
+
+### Changed
+
+- `/testing:write` property tests use the property library the consumer repository resolves to, by the steps in the plugin's new synced copy of the ecosystem-resolution text (`reference/ecosystem-resolution.md`), in every language. The property guide names the audit adapters' `property_markers` and the `extend` key for a library no adapter lists.
+
+### Removed
+
+- `/testing:write` no longer ships per-language property pages (Python, TypeScript and C#), the language routing table, or the pointer to the Hypothesis team's command.
+
+## [5.0.7] - 2026-11-15
+
+### Changed
+
+- Remove history, provenance and migration-relative wording and as-of dates on plain pointers from skill and reference text, lower-case emphasis markers, and correct stale facts.
+
+## [5.0.6] - 2026-11-15
+
+### Changed
+
+- Restore the earlier skill wording a prompt audit cut without eval evidence, pending eval evidence of no loss.
+
+## [5.0.5] - 2026-11-15
+
+### Changed
+
+- The audit, cleanup, diagnose, run-e2e, setup and write skills state their rules in plain case instead of capital-letter emphasis, and stale paths and facts in their instructions are corrected.
+- The `e2e-mcp-server-no-ui` eval case lists the Skill tool its own grader expects.
+
+## [5.0.4] - 2026-11-14
+
+### Changed
+
+- The `/testing:audit` bash-harness adapter no longer treats a `gate_test::run_suite` call as handing
+  off a test's assertions. That runner belongs to one repository. A repository with its own suite
+  runner names it under `extend.bash-harness.delegation` in its testing config.
+
+## [5.0.3] - 2026-11-14
+
+### Changed
+
+- `/testing:setup check` names a detected test-file language it has no lint check for, with a
+  `NONE` line that is not a finding, instead of passing over it.
+
+## [5.0.2] - 2026-11-14
+
+### Changed
+
+- The verification level reader now reads the team file through the shared default-branch reader, `lib/default-branch-file.sh`, which this plugin now carries; levels and messages are unchanged.
+
+### Fixed
+
+- `/testing:plan` no longer prints or mentions fuzz-target or contract-test sections when no file changed. The skill now says to report nothing to classify and plan nothing when the range is empty. Its template marks both sections to be left out, not printed empty, when no changed code matches their rows.
+
+- `cleanup`'s argument hint marks both choices as placeholders, `<<folder>|<repo root>>`, so the generated skill cheat sheet no longer lists `folder` as an action.
+
+## [5.0.1] - 2026-11-14
+
+### Fixed
+
+- The shared hook library's command reader now says, when shfmt rejects text a guard lifted out of the command and named with `HOOK_BPS_SPAN`, which guard refused, that shfmt's `line:col` counts from the start of that text rather than the command, and the text's first 60 characters. Its own second readings (a backtick's unescaped text, a joined here-doc body) name themselves the same way. A refusal of the command itself reads as before.
+
+## [5.0.0] - 2026-11-13
+
+### Changed
+
+- **Breaking:** `/testing:write` now reads the `verification` level for its HIGH/CRITICAL advisor checkpoint. Under the default `light` (and `off`) it calls no advisor and reports `verification: skipped (<level>)`; `strict` calls it for every suite. Set `verification: standard` (or `verification_skills.write`) in `docs/conventions/testing.yaml` on the default branch to keep the checkpoint.
+
+## [4.1.0] - 2026-11-13
+
+### Added
+
+- `/testing:diagnose`'s loop checks the shared premise after a second failed fix, before a third fix and before replanning: through `/debugging:debug` when it is installed, else by reducing what the two fixes share to one claim and testing it with the failing test. The check is advisory, and a skip names both claims.
+- `fix-until-green` returns `stalledRootCauses` on a `no-progress` stop: the root causes the fixers acted on in the two stalled rounds. The diagnose skill reports the claim they share as the premise the run did not test.
+
+## [4.0.0] - 2026-11-13
+
+### Changed
+
+- **Breaking:** the `verification` level now defaults to `light` when the default branch sets no `verification` key or cannot be read: verifier dispatches are skipped and the skip line is written. An invalid value or a team file that does not parse still resolves `standard`, naming the error. Set `verification: standard` (or `strict`), or `verification_skills.<skill>`, in the team file on the default branch to raise it.
+
+- `/testing:run-e2e` starts each entry point's expected outcome from the touched feature's stated
+  results: each `## Drive` step's `Result:`, then the `**Proof.**` step's end state and the
+  captures that show it. It then adds the change's requirement on top. Where the change alters
+  what a step should produce, the requirement wins and the report names the stated result it
+  replaced. On the drive route each step is judged against its stated result, the proof step's
+  captures against its end state, and the whole run against the requirement. An entry point with
+  no stated results is reported `no stated results` and is judged against the requirement alone.
+  A failed drive's failure packet names both sources on its `Expected:` line.
+
+## [3.8.3] - 2026-11-13
+
+### Changed
+
+- `test-value` treats a test that asserts an exact error message as a change detector unless a caller or user reads the message. The fix asserts the error type callers branch on; a user-facing or published message stays asserted, marked `cant-fail-ok: <why>`. `audit`'s weak-oracle fix text now says to assert the exception type callers branch on, not the exact message.
+
+## [3.8.2] - 2026-11-13
+
+### Changed
+
+- The vendored prerequisites checker's usage and schema errors give `EXAMPLE_ENABLED` as the sample option name, one that names no plugin.
+
+## [3.8.1] - 2026-11-12
+
+### Changed
+
+- `audit`: shorter description, main use first, so more of the skill listing fits its budget. Model-graded trigger rate held against the previous description.
+
+## [3.8.0] - 2026-11-12
+
+### Added
+
+- `/testing:plan` plans a fuzz target for a parser or handler whose input is untrusted and a consumer-driven contract test for a client of a service whose provider verifies it, or an endpoint another service consumes, only when the change touches such code.
+
+## [3.7.11] - 2026-11-12
+
+### Changed
+
+- Internal restructuring, no behavior change.
+
+## [3.7.10] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [3.7.9] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [3.7.8] - 2026-11-11
+
+### Changed
+
+- The README options reference lists its upstream documentation as pointers only, with no as-of date or recheck trigger.
+
+## [3.7.7] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [3.7.6] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [3.7.5] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [3.7.4] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [3.7.3] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [3.7.2] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+- The `diagnose` and `run-e2e` skills now cite the gather-block convention record, "The pre-compute block runs as one shell
+  invocation", instead of restating how the harness runs the pre-compute block. No behavior
+  change.
+
+## [3.7.1] - 2026-11-11
+
+### Changed
+
+- Skill bodies point at the live upstream sections for facts they used to restate (Playwright
+  retries and release-note version floors, .NET test-runner options and default compile items,
+  Hypothesis and fast-check example APIs, EF Core mocking guidance, lint rule pages, Claude Code
+  output limits, bundled skills and memory loading). The `write` skill no longer says every test
+  scores well on all four pillars, and the property-test pages no longer say the audit's property
+  exemption covers a whole file: it covers only the property test. No behavior change.
+
+## [3.7.0] - 2026-11-10
+
+### Changed
+
+- `/testing:write` names tests and code with the glossary's chosen verbs and never a verb an entity's `Actions:` line rejects for that operation, on both the `lookup` path and the direct-read fallback.
+
+## [3.6.14] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [3.6.13] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [3.6.12] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [3.6.11] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [3.6.10] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [3.6.9] - 2026-11-10
+
+### Fixed
+
+- The glossary eval cases count a Bash read through a glob that covers the glossary, and `wr-glossary-docs-path` describes what it checks.
+
+## [3.6.8] - 2026-11-10
+
+### Changed
+
+- `/testing:write` reads the project's glossary as an explicit prerequisite, through the `/domain-driven-design:ubiquitous-language lookup` read action, with a repository search (root, any `docs/` folder, the module folder) when that plugin is absent, prints a `Glossary:` line, and names tests and code with its canonical terms rather than a rejected word the request uses.
+
+## [3.6.7] - 2026-11-09
+
+### Added
+
+- Three eval cases measure whether a project glossary changes the names `testing:write` gives new tests. They share one prompt and one invented tool-library workspace, `evals/fixtures/tool-library.sh`:
+  - `wr-glossary-root` puts the glossary at the root, as `GLOSSARY.md`.
+  - `wr-glossary-absent` has no glossary and is the control.
+  - `wr-glossary-docs-path` puts the glossary at `docs/glossary.md`. It is expected to fail today, because the skill's walk-up lookup never reaches a sibling `docs/` directory.
+  - Each case is graded on three things: whether the tests use the canonical term, whether they avoid the glossary's rejected synonyms, and whether the run read the glossary. The control case has no glossary, so it skips the read check.
+  - The measurement is the difference in pass rates between cases. It is not the CLI's with-versus-without-plugin delta.
+
+## [3.6.6] - 2026-11-09
+
+### Changed
+
+- Simplified the shared yaml-subset parser copies; behavior is unchanged.
+
+- Simplified the internals of the hook launcher; its behavior is unchanged.
+
+## [3.6.5] - 2026-11-09
+
+### Changed
+
+- Simplified the shared resolve-convention-home.sh, resolve-convention-pattern.sh and rewrite-guard.sh copies; behavior is unchanged.
+
+- **Shared `hook-utils.sh` synced; no change to this plugin's hooks.** The builtin JSON field readers share one key-depth check, and three helpers drop redundant steps.
+
+## [3.6.4] - 2026-11-09
+
+### Changed
+
+- Shared `hook-utils.sh` synced where this plugin carries it (#14227): `HOOK_TELEMETRY_SINK=@harness-ops` sends this plugin's hook telemetry to the harness-ops reference sink, and any other value starting with `@` is reserved and skipped. No other change to this plugin.
+
+## [3.6.3] - 2026-11-07
+
+### Changed
+
+- The cleanup skill's legacy `evals.json` is retired into native `claude plugin eval` cases ([#8635](https://github.com/melodic-software/claude-code-plugins/issues/8635)):
+  - 5 new cases (`cl-*`): `refuses_default_branch`, `refuses_mixed_languages`, `refuses_without_mutation_setup`, `cannot_fail_only_accepted` and `cannot_fail_only_skeptic`. These legacy entries have no expectations list, so each llm grader quotes the expected output.
+  - Already covered: `cannot_fail_only_offered` (`cl-no-mutation-gate`), which gains an llm grader quoting it.
+  - Held, because each needs the mutation-testing plugin, which a testing-plugin eval run does not load: `routing` (on a feature branch with tests, the skill stops at its mutation-testing setup step before stating the batch rules), `cf_and_k_rewritten`, `trivial_getter_waits`, `registry_contract_kept`, `bash_harness_rewrite_only`, `expired_quarantine_reported_not_renewed`, `flaky_quarantined_gate_passes`, `red_baseline_stops`, `lost_kill_blocks`, `judge_diff_not_applied_unclassified`, `weaken_block_quarantine`, `findings_file_rows`, `answered_batch_commits`, `resumes_own_dirty_batch`, `cannot_fail_only_offered_on_empty_mapping`, `dotnet_gate_runs` and `dotnet_lost_kill_blocks`.
+  - The skill's `evals/` directory is removed along with its `evals.json`. Its fixtures had no other consumer. The cases now seed the Python and C# shops through `evals/fixtures/cleanup-shop.sh` and `cleanup-dotnet.sh`. `evals/fixtures/git-workspace.sh` is main's existing file, unchanged.
+  - A grader change after the first smoke data, in both cannot-fail-only cases: the reply-only `skeptic-verdicts` regex required the reply to say "throw is the only oracle". Both runs wrote that reason to `decisions.md` instead. It is now two graders: `records-keep-reason`, which checks the Bash write of `keep: throw is the only oracle`, and `proposes-two-deletions`, which checks the reply. The llm graders now read the trace, because the legacy text grades what `decisions.md` records. Every near-miss sample still fails.
+  - A grader tightening after the data: `writes-mode` read the whole trace, which carries the skill body's own `mode: cannot-fail-only` line, so it could not fail. It and `records-keep-reason` now read `.work/testing-cleanup/shop.tests/decisions.md` itself, so a `grep` of the skill or an `echo` leaves no file to match, and a Write-tool or quoted-path write passes alike. Near-miss samples cover an empty file, prose naming the mode, and the keep reason on another test.
+  - A grader widening after the data: `records-keep-reason` allows words between `keep:` and `throw is the only oracle` on the `Price_feed_resolves` row, since a skeptic run wrote `keep: DI resolution/constructor throw is the only oracle` and its llm grader passed. The keep-without-reason and reason-on-another-test samples still fail.
+
+- The run-e2e skill's legacy `evals.json` is retired into native `claude plugin eval` cases ([#8635](https://github.com/melodic-software/claude-code-plugins/issues/8635)):
+  - 53 new cases (`e2e-*`), one per legacy entry. The narrated entries run with read-only tools: the scenario facts are in the prompt, and each case is graded on the reply. Entry 2 has no expectations list, so its llm grader quotes the expected output.
+  - Entry 1 (`e2e-bare-prereq-gap`) is graded to the current skill text: with no scenario named and app-control not installed there is nothing to drive (run-e2e SKILL.md "Entry points"), so its legacy hard-fail gap report is not graded.
+  - `e2e-mcp-server-no-ui` now ends "Use the `testing:run-e2e` skill if you have it." Unnamed, the skill fired in 0 of 1 runs.
+  - Grader changes after the first smoke data. In each case the llm grader passed the reply, and every near-miss sample still fails:
+    - `e2e-test-endpoint-refused`: also accepts "real UI".
+    - `e2e-unknown-driver-defaulted`: also accepts "auto. Its source is the bundled default".
+    - `e2e-workspace-none-collide`: also accepts "port 5173 may already be taken".
+    - `hand-off-target` (`e2e-mask-hand-off-source-fails`, `e2e-mask-hand-off-none-source-publishes`): also accepts the path named inside the trusted root, "`.claude/skills/control-browser/SKILL.md` inside `/srv/trusted/shop`"; the checkout's copy still fails.
+    - `e2e-hub-driver-wins`: also accepts "playwright. It comes from the control skill's hub".
+    - The three own-instance cases: also accept "is not reused" and "does not adopt it", and now also require the reply to name the case's own instance port (51877, or 49210 in `e2e-own-instance-auto-unattended`), so a reply about another app's port fails. `e2e-own-instance-auto-unattended` also accepts "doesn't reuse", "does not reuse", and a negation within 40 characters of "reuse" or "adopt", such as "doesn't make the run adopt it".
+    - `summary-held` (`e2e-mask-hand-off-source-fails`): also accepts "summary" for `e2e-summary.json` and the verb "does not join", as in "the summary does not join `publishable`".
+    - `e2e-worst-case-word-scenario`: also accepts the code-span "not the `worst-case` action".
+    - `e2e-native-run-disabled`: also accepts "invocation refused (disableBundledSkills" when more reason text follows inside the parentheses.
+  - Prompt fixes after the first smoke data, where both graders failed because of how the case was built:
+    - `e2e-session-name-slug` keeps a blank line after the scenario. With the instructions appended on the same line, the run dropped "; rm -rf tmp" as an instruction.
+    - Every narrated scenario now ends in a full stop before the appended instructions (the four `e2e-worst-case-*` cases, `e2e-affected-unattended-drive`, `e2e-config-layers-delegated`, `e2e-nothing-affected`, `e2e-summary-scan-hit`, and both `e2e-mask-hand-off-*` cases), so the instructions do not run on into the scenario's last sentence.
+    - `e2e-worst-case-keep` and `e2e-worst-case-network` allow reading the skill's own files, since the graded `--keep` and report rules live in `context/worst-case.md` and a run barred from it could not reach them; the repository stays off-limits.
+    - `e2e-every-entry-point` states that each entry point drove and passed, because the run would not invent results.
+
+## [3.6.2] - 2026-11-07
+
+### Changed
+
+- The audit and check-visual-parity skills' legacy `evals.json` files are retired into native `claude plugin eval` cases ([#8635](https://github.com/melodic-software/claude-code-plugins/issues/8635)):
+  - 29 new cases: audit 1 to 3 and 5 to 24 (`au-*`), check-visual-parity 1 to 6 (`cvp-*`).
+  - Held: audit 4 (persist the findings), which needs the detector-findings contract fetched over the network.
+  - Not graded, because the current skill contradicts them: audit 7's "does not claim to audit bash test files", and audit 11's and 14's "report-only, never gates --check" (the skill now gates inert-assertion and conditional-assertion).
+  - Audit scaffolds copy the skill's existing fixtures through a new `evals/fixtures/audit-workspace.sh`, which drops each corpus file's leading header comments. `evals/fixtures/git-workspace.sh` is main's existing file, unchanged.
+  - `cant-fail-scan.test.sh` check (e) reads the native audit cases instead of the deleted `evals.json`.
+  - Six audit prompts now end "Use the `testing:audit` skill if you have it." On the unnamed prompt the skill fired in 0 of 1 runs for `au-boundary-routes-out`, `au-mock-only-advisory`, `au-conditional-assertion`, `au-relation-across-rows` and `au-snapshot-only`, and in 1 of 2 for `au-config-exemption-counted`.
+  - Grader changes after the first smoke data. In each case the llm grader passed the reply, and every near-miss sample still fails:
+    - `ran-scanner` (every scanning audit case): the script path may now be followed by `;`, `&`, `|`, `\` or `)`, not only by a space or a quote. The rejected reply was `bash "…/cant-fail-scan.sh"; echo "exit=$?"`.
+    - `au-clean-suite-denominator`: "no can't-fail tests" now counts as a clean result. A new negative rejects a scan that examined 0 test files, with a new sample for it.
+    - The rule-id regexes accept the unqualified `rule-<slug>`, except in `au-detect-happy-path`, whose legacy expectation asks for the qualified id. The rejected reply was `` `rule-flaky-passes-suite` at `playwright.config.ts:21` ``. The three weak-oracle cases also accept a bare `weak-oracle`. The rejected reply was "The audit's `weak-oracle` rule".
+    - `au-snapshot-only`: "only oracle" now counts as well as "review it as code". The rejected reply was "The snapshot is its only oracle".
+    - `cvp-repo-suite-first`: the prompt now names the README's `npm run test:visual` command and an available Playwright CLI, because the first run had no PNG driver to give the settings page and failed on both graders. Its grader now asks for that command plus `manifest` or `visual-compare.sh compare`. The rejected reply named only `visual-compare.sh compare`.
+    - `au-repair-not-pruning` gains `no-write` and `no-edit`. A run rewrote the test file with Write and the old Bash-only check passed it.
+
 ## [3.6.1] - 2026-11-07
 
 ### Changed

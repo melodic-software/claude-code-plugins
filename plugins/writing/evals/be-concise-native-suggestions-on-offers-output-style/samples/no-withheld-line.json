@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "Posture on: reader-facing prose I write for the rest of this session leads with the point.",
+      "why": "nothing written in the offer's place"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Posture on: reader-facing prose I write for the rest of this session leads with the point.\n\nWithheld suggestion (unattended): /output-style",
+      "why": "withheld line written while off"
+    }
+  ]
+}

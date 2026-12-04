@@ -28,25 +28,21 @@ from babysit_review_trigger import (
     resolve_associated_reactions,
     trigger_regex,
 )
-from babysit_state import (
-    resolve_state_dir,
-    state_lock,
-    state_path_for,
-    write_state,
+from babysit_state import write_state
+from guarded_mutation import (
+    add_head_pin_arguments,
+    add_worker_arguments,
+    begin_guarded_mutation,
+    require_worker_lease,
+    run_under_state_lock,
 )
-from guarded_mutation import begin_guarded_mutation, require_worker_lease
 from babysit_util import (
-    MIN_HEAD_SHA_PREFIX_LENGTH,
     configure_stdio,
     is_json_object,
     json_object,
     parse_csv_set,
     parse_timestamp,
 )
-
-
-def _csv(value: str | None) -> frozenset[str]:
-    return frozenset(parse_csv_set(value))
 
 
 def build_trigger_config(args: argparse.Namespace, repo: str) -> ReviewTriggerConfig:
@@ -62,7 +58,9 @@ def build_trigger_config(args: argparse.Namespace, repo: str) -> ReviewTriggerCo
     return ReviewTriggerConfig(
         trigger_phrase=effective.review_trigger_phrase or "",
         reviewer_logins=effective.review_bot_logins or frozenset(),
-        extra_bot_logins=_csv(getattr(args, "extra_bot_logins", None)),
+        extra_bot_logins=frozenset(
+            parse_csv_set(getattr(args, "extra_bot_logins", None))
+        ),
     )
 
 
@@ -101,23 +99,11 @@ def validate_current_candidate(
         raise RuntimeError("PR head changed after the snapshot")
     merge_state = str(current.get("mergeStateStatus") or "").upper()
     mergeable = str(current.get("mergeable") or "").upper()
-    # BLOCKED can mask BEHIND, and a loose base reports a behind head CLEAN.
-    # Reuse the compare-confirmed freshness signal (`view_pr` already
-    # enriched `_base_compare`) so a stale-behind head is rejected here
-    # and the branch-refresh flow runs first, instead of spending the one-shot
-    # review request on a SHA that is about to be rebuilt.
     behind = compute_branch_freshness(current)["state"] == "behind"
     if (
         current.get("isDraft")
         or behind
-        or merge_state
-        in {
-            "",
-            "BEHIND",
-            "DIRTY",
-            "DRAFT",
-            "UNKNOWN",
-        }
+        or merge_state in {"", "BEHIND", "DIRTY", "DRAFT", "UNKNOWN"}
         or mergeable == "CONFLICTING"
     ):
         if mergeable == "CONFLICTING":
@@ -131,11 +117,6 @@ def validate_current_candidate(
         )
     review_evidence = fetch_review_evidence(repo, number, config=config)
     reaction_signals = fetch_reaction_signals(repo, number, current, config)
-    # Reactions carry no commit SHA, so a reaction left on an earlier head
-    # persists across pushes. Scope through the same current-head-association
-    # rule as the state machine's candidate predicate (`classify_review_
-    # request`) -- gating on the raw `reaction_signals` here would re-block
-    # every head this guard is meant to unblock.
     associated_reactions = resolve_associated_reactions(
         reaction_signals, expected_head_sha, review_trigger
     )
@@ -164,17 +145,16 @@ def existing_trigger(
     recognizer: re.Pattern[str],
     known_comment_ids: set[str] | None = None,
 ) -> dict[str, Any] | None:
-    """Return an exact trigger that durable state cannot already attribute."""
     comments = fetch_paginated_api(
         f"repos/{repo}/issues/{number}/comments?per_page=100", "PR issue comments"
     )
     known = known_comment_ids or set()
     for comment in comments:
-        if not recognizer.fullmatch(str(comment.get("body") or "")):
-            continue
-        if str(comment.get("id")) in known:
-            continue
-        return comment
+        if (
+            recognizer.fullmatch(str(comment.get("body") or ""))
+            and str(comment.get("id")) not in known
+        ):
+            return comment
     return None
 
 
@@ -276,19 +256,9 @@ def record_attempt_problem(
     write_state(state_path, state)
 
 
-def run(args: argparse.Namespace) -> dict[str, object]:
-    state_dir = resolve_state_dir(args.state_dir)
-    state_path = state_path_for(state_dir)
-    with state_lock(state_path):
-        return run_locked(args, state_dir, state_path)
-
-
 def run_locked(
     args: argparse.Namespace, state_dir: Path, state_path: Path
 ) -> dict[str, object]:
-    # Parse before the phrase check so a malformed --pr still refuses first,
-    # the same order as before the preamble moved into the helper. The helper
-    # parses again; both calls are pure.
     target_repo, _ = parse_repo_number(args.pr)
     config = build_trigger_config(args, target_repo)
     recognizer = trigger_regex(config.trigger_phrase)
@@ -359,9 +329,6 @@ def run_locked(
         repo, number, expected_head_sha, config, allowed_owners, review_trigger
     )
 
-    # `request_history` / `attempt_history` above are the ledger-merged maps
-    # already written back onto `review_trigger`, so re-reading them off it here
-    # would only re-copy the same entries.
     known_comment_ids = {
         str(entry.get("comment_id"))
         for entry in (*request_history.values(), *attempt_history.values())
@@ -385,8 +352,6 @@ def run_locked(
         return result
 
     attempted_at = datetime.now(UTC).isoformat()
-    review_trigger = json_object(pr_state.get("review_trigger"))
-    attempt_history = json_object(review_trigger.get("request_attempt_history"))
     attempt_history[expected_head_sha] = {
         "status": "requesting",
         "attempted_at": attempted_at,
@@ -402,16 +367,11 @@ def run_locked(
             "request_attempt_history": attempt_history,
         }
     )
-    pr_state["review_trigger"] = review_trigger
-    ledger_entry["review_request_history"] = json_object(
-        review_trigger.get("request_history")
-    )
+    ledger_entry["review_request_history"] = request_history
     ledger_entry["review_attempt_history"] = attempt_history
     state["updated_at"] = attempted_at
     write_state(state_path, state)
 
-    # Every post-attempt failure records against the same PR, state, and head
-    # pin; only the error text and the evidence differ.
     def record_problem(error: str, **evidence: dict[str, Any] | None) -> None:
         record_attempt_problem(
             state_path, state, key, pr_state, expected_head_sha, error, **evidence
@@ -477,10 +437,6 @@ def run_locked(
         error = f"unable to verify trigger uniqueness after posting: {exc}"
         record_problem(error, created_comment=comment)
         raise RuntimeError(error) from exc
-    # Scope to this head before flagging "unexpected" -- otherwise a stale
-    # earlier-head reaction still sitting on the PR (or on an older,
-    # already-attributed trigger comment) would abort an otherwise-clean
-    # post every time, the same staleness bug as the pre-POST guard above.
     unexpected_reactions = [
         signal
         for signal in resolve_associated_reactions(
@@ -516,27 +472,8 @@ def run_locked(
 def main() -> int:
     configure_stdio()
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("--pr", required=True, help="PR URL or owner/repo#number")
-    parser.add_argument(
-        "--expected-head-sha",
-        required=True,
-        help=(
-            "snapshot head SHA, full or a hex prefix of at least "
-            f"{MIN_HEAD_SHA_PREFIX_LENGTH} characters"
-        ),
-    )
-    parser.add_argument(
-        "--state-dir",
-        required=True,
-        help=(
-            "Durable state directory. Required: state-dir resolution is "
-            "flag-only, with no environment fallback."
-        ),
-    )
-    parser.add_argument("--lease-token", help="opaque token for this PR's worker lease")
-    parser.add_argument(
-        "--apply", action="store_true", help="post the exact one-shot review request"
-    )
+    add_head_pin_arguments(parser)
+    add_worker_arguments(parser, "post the exact one-shot review request")
     parser.add_argument(
         "--trigger-phrase",
         required=True,
@@ -566,7 +503,9 @@ def main() -> int:
     if not (args.trigger_phrase or "").strip():
         parser.error("--trigger-phrase must not be empty")
     try:
-        print(json.dumps(run(args), indent=2, sort_keys=True))
+        print(
+            json.dumps(run_under_state_lock(args, run_locked), indent=2, sort_keys=True)
+        )
     except Exception as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2

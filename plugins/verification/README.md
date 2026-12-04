@@ -1,8 +1,9 @@
 # verification
 
-A Claude Code plugin for the **verification stage** of a disciplined dev workflow. It proves a change achieved its intended outcome, and proves measurable-improvement claims
-against a baseline captured before the change. Three skills, one concern: turning a
-green build into confirmed outcomes.
+A Claude Code plugin for the **verification stage** of a disciplined dev workflow. It proves a
+change achieved its intended outcome, and proves measurable-improvement claims against a
+baseline captured before the change. Its three skills share one concern, turning a green build
+into confirmed outcomes.
 
 | Skill | What it does |
 |---|---|
@@ -50,6 +51,11 @@ two wins, and the repository value is read from the default branch, so a branch 
 A second setting, `live_workers` (a whole number, default 1), sets how many workers split that live
 drive by feature-map entry point, at the same two levels with the repository value winning; a
 release without it runs one worker.
+A third, `native_suggestions` (`on` or `off`, default `on`), turns off the `/verify` offer
+`/verification:confirm` makes at the end of a run, at the same two levels with the repository
+value winning; with it on, a run called with `--unattended` writes
+`Withheld suggestion (unattended): /verify` instead of the offer, and with it off a run writes
+neither.
 Keys, layers and resolution: `reference/config.md`.
 
 **Upgrade every member before setting a floor.** A verification release from before this setting
@@ -67,7 +73,8 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
 | `proof_level` | string | `"path"` | Evidence /verification:confirm requires. path (default): a live run only for runtime-affecting paths. live: a live drive for any change with a runnable surface. strict: unit, live and performance proof per phase. The stricter of this and the default branch's docs/conventions/verification.yaml wins. |
-| `live_workers` | number<br>*min 1* | `1` | How many workers /verification:confirm splits its live drive across, by feature-map entry point; default 1. Above 1 on one machine it needs a Workspace environment entry on the default branch, else one worker runs. A repository's docs/conventions/verification.yaml wins. |
+| `live_workers` | number, *min 1* | `1` | How many workers /verification:confirm splits its live drive across, by feature-map entry point; default 1. Above 1 on one machine it needs a Workspace environment entry on the default branch, else one worker runs. A repository's docs/conventions/verification.yaml wins. |
+| `native_suggestions` | string | `"on"` | Whether skills suggest Claude Code commands only you can run, such as /verify. on (default) shows them in attended runs; off hides them. A repository's native_suggestions in verification.yaml beats this option. |
 
 ### How to set these
 
@@ -90,9 +97,6 @@ For a Claude Code release without `plugin configure`, see [Plugin install](https
 - [Plugins and skills settings](https://code.claude.com/docs/en/settings-reference#plugins-and-skills)
 - [Settings files and who they affect](https://code.claude.com/docs/en/settings#settings-files-and-who-they-affect)
 - [Manage installed plugins](https://code.claude.com/docs/en/plugins/install#manage-installed-plugins)
-
-As of 2026-11-04. Recheck trigger: one of these sections moves, or a Claude Code
-release note changes how plugin options are set or stored.
 
 <!-- END GENERATED: plugin options -->
 

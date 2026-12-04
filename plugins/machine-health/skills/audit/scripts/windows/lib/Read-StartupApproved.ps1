@@ -24,7 +24,6 @@ A RunOnce key has no StartupApproved counterpart, so no scope maps to it.
 
 $script:StartupApprovedRoot = 'Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved'
 
-# Startup scope -> the hive and StartupApproved subkey that hold its entries' state.
 $script:StartupApprovedKey = @{
     'hkcu'          = 'HKCU:\{0}\Run'
     'hklm'          = 'HKLM:\{0}\Run'
@@ -36,9 +35,9 @@ $script:StartupApprovedKey = @{
 $script:StartupApprovedState = @{
     2 = 'enabled'
     3 = 'disabled'
+    4 = 'enabled'
 }
 
-# The disabled timestamp follows the value's header.
 $script:StartupApprovedTimeOffset = 4
 
 $script:StartupApprovedSkippedProperty = @('PSPath', 'PSParentPath', 'PSChildName', 'PSDrive', 'PSProvider')

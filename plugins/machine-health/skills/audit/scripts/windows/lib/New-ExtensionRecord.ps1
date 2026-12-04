@@ -19,7 +19,6 @@ oversized or malformed profile file is a ReadState, not a crash.
 #>
 
 $script:ExtensionLocationKinds = @('store', 'policy', 'unpacked', 'command-line', 'external', 'component', 'unknown')
-# Judgment: well above any real Preferences or extensions.json, small enough to parse safely.
 $script:BrowserFileMaxBytes = 64MB
 
 function New-ExtensionRecord {
@@ -43,7 +42,8 @@ function New-ExtensionRecord {
         [AllowNull()] [Nullable[bool]] $PathIsAbsolute,
         [AllowNull()] [Nullable[bool]] $UnderBrowserInstall,
         [AllowNull()] [Nullable[bool]] $Signed,
-        [AllowNull()] [Nullable[bool]] $ForeignInstall
+        [AllowNull()] [Nullable[bool]] $ForeignInstall,
+        [AllowNull()] [AllowEmptyString()] [string] $StoreUpdateUrl
     )
 
     if ($LocationKind -cnotin $script:ExtensionLocationKinds) {
@@ -65,6 +65,7 @@ function New-ExtensionRecord {
         UnderBrowserInstall = $UnderBrowserInstall
         Signed              = $Signed
         ForeignInstall      = $ForeignInstall
+        StoreUpdateUrl      = if ($StoreUpdateUrl) { $StoreUpdateUrl } else { $null }
     }
 }
 
@@ -114,7 +115,7 @@ function Read-BrowserJsonFile {
     try {
         $data = $read.Text | ConvertFrom-Json -AsHashtable -ErrorAction Stop
     } catch {
-        return [pscustomobject]@{ State = 'error'; Data = $null }
+        $data = $null
     }
     if ($data -isnot [hashtable]) { return [pscustomobject]@{ State = 'error'; Data = $null } }
     return [pscustomobject]@{ State = 'ok'; Data = $data }

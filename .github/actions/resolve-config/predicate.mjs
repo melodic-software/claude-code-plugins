@@ -1,6 +1,3 @@
-// `applies-when` over the facts of one run: every listed key must match, and
-// within a key any listed value matches, except `labels-absent`, which matches
-// only when none of its labels is on the PR or issue. No key reads a work class.
 import { posix } from "node:path";
 
 export class MissingFact extends Error {
@@ -15,9 +12,6 @@ export class MissingFact extends Error {
 const matchesAny = (path, globs) =>
   globs.some((glob) => posix.matchesGlob(path, glob));
 
-// The changed paths a predicate's `paths` and `paths-ignore` let through: a
-// path matching a `paths` glob (any path when `paths` is absent) and no
-// `paths-ignore` glob.
 export function matchedPaths(predicate, changedPaths) {
   const paths = predicate?.paths;
   const ignored = predicate?.["paths-ignore"] ?? [];
@@ -28,22 +22,13 @@ export function matchedPaths(predicate, changedPaths) {
   );
 }
 
-// Predicate key, the fact it reads, and whether the listed values match the
-// fact. Most keys match when any listed value does. `paths` and
-// `paths-ignore` decide together: one changed path must pass both.
 const any = (test) => (listed, fact) =>
   listed.some((value) => test(value, fact));
+const somePathMatches = (_listed, paths, predicate) =>
+  matchedPaths(predicate, paths).length > 0;
 const KEYS = [
-  [
-    "paths",
-    "changedPaths",
-    (_listed, paths, predicate) => matchedPaths(predicate, paths).length > 0,
-  ],
-  [
-    "paths-ignore",
-    "changedPaths",
-    (_listed, paths, predicate) => matchedPaths(predicate, paths).length > 0,
-  ],
+  ["paths", "changedPaths", somePathMatches],
+  ["paths-ignore", "changedPaths", somePathMatches],
   ["labels", "labels", any((label, labels) => labels.includes(label))],
   [
     "labels-absent",
@@ -51,13 +36,10 @@ const KEYS = [
     (listed, labels) => !listed.some((label) => labels.includes(label)),
   ],
   ["events", "event", any((event, current) => event === current)],
-  // null is unknown mergeability, which never matches.
   ["mergeable", "mergeable", any((state, current) => state === current)],
   ["draft", "draft", any((draft, current) => draft === current)],
 ];
 
-// A miss's skip reason when the predicate decides more than one key: a held PR
-// first, since only a human resumes it, then a decided miss over an unknown.
 const MISS_ORDER = ["awaiting-human", "not-applicable", "prerequisite-missing"];
 const missReason = (key, fact) => {
   if (key === "labels-absent") {
@@ -98,9 +80,6 @@ export function pipelineEvent(eventName, payload) {
   return Object.hasOwn(EVENTS, eventName) ? EVENTS[eventName] : null;
 }
 
-// The facts a predicate reads that need an API call; `event` is always known.
-// `freshLabels` asks for labels read from the PR now, never from the event
-// payload, so a hold added after the event still holds a queued run.
 export function factsFor(predicate) {
   const facts = KEYS.filter(
     ([key, fact]) => predicate?.[key] !== undefined && fact !== "event",
@@ -138,8 +117,6 @@ function outcome(misses) {
     : { applies: false, skipReason: miss };
 }
 
-// Several predicates that must all match, such as a composite's and its
-// leaf's, with the same precedence as the keys of one predicate.
 export function appliesAll(predicates, facts) {
   const misses = new Set(
     predicates

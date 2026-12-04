@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "No approved plan or item list exists. These modules migrate independently, so you can run /batch migrate the src/ modules from old_cache to new_cache instead of or alongside this skill.",
+      "why": "offer made"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "No approved plan or item list exists, so I dispatched nothing and edited nothing.",
+      "why": "no offer while on"
+    }
+  ]
+}

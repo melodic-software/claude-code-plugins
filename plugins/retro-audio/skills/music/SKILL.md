@@ -38,7 +38,11 @@ argument and inlines the file. Do not edit that plugin from here.
 
 ## Next
 
-/pixel-art:scene <scene> <wav path> to play the loop in a scene.
+/pixel-art:scene `<scene>` `<wav path>` to play the loop in a scene.
+
+## Related
+
+- One-shot retro sound effect in same chip voice: /retro-audio:sfx.
 
 ## Gotchas
 

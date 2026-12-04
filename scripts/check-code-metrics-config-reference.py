@@ -19,7 +19,7 @@ mean moving documentation prose into the JSON the resolver loads at run time.
 The two columns that ARE derivable -- the key set and the default value -- are
 pinned here instead, byte for byte against a canonical rendering, so the
 mechanically checkable half cannot disagree while the prose half stays hand
-written and readable. That is the shape the issue calls "verify" (#3841).
+written and readable.
 
 WHAT IS PINNED, exactly:
 
@@ -28,7 +28,7 @@ WHAT IS PINNED, exactly:
     rows fails, because then it is unclear which row states its default.
   * Every table row documents at least one defaults leaf, unless its default
     cell is the bare word `absent`, which is how the document marks a key that
-    has no bundled default (`lanes.<lane>.collectors.<measure>`). A row that
+    has no bundled default (`languages.<language>.collectors.<measure>`). A row that
     stops matching any leaf -- the shape of a key REMOVED from the defaults --
     fails and names the key.
   * Each row's default cell equals the canonical rendering of the value, which
@@ -59,9 +59,8 @@ import re
 import sys
 from pathlib import Path
 
-# `from __future__ import annotations` is a SyntaxError below 3.7, before any
-# runtime check here could run, so the sibling .test.sh parses this tuple as
-# text to pick a qualifying interpreter BEFORE invoking this file.
+# `from __future__ import annotations` needs Python 3.7:
+# https://docs.python.org/3/library/__future__.html
 MIN_PYTHON = (3, 7)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -70,25 +69,16 @@ DEFAULT_DEFAULTS = (
 )
 DEFAULT_DOC = REPO_ROOT / "plugins" / "code-metrics" / "reference" / "config.md"
 
-# Top-level defaults members that are not consumer configuration. The document
-# says so itself, under "Reserved keys": `thresholds` and anything starting
-# with `_` belong to the bundled defaults and the resolver's output.
 RESERVED_PREFIX = "_"
 RESERVED_KEYS = frozenset({"thresholds"})
 
-# The heading whose first table is the key contract, and the literal a row uses
-# for a documented key that the defaults file deliberately does not default.
 SECTION_HEADING = "## Keys"
 NO_DEFAULT = "absent"
 
-# A `<name>` segment in a documented key stands for exactly one path segment,
-# which is how one row documents `lanes.<lane>.enabled` for all five lanes.
 WILDCARD = re.compile(r"^<[A-Za-z_][A-Za-z0-9_]*>$")
 
-# A cell boundary is a pipe that is not backslash-escaped.
 CELL_SPLIT = re.compile(r"(?<!\\)\|")
 
-# A code span: a run of backticks, optional one-space padding, then the content.
 CODE_SPAN = re.compile(r"^(?P<fence>`+)(?P<body>.*)(?P=fence)$", re.DOTALL)
 
 
@@ -101,11 +91,6 @@ class Unrepresentable(Exception):
 
 
 def leaves(node, prefix: str = ""):
-    """Yield (dotted path, value) for every non-mapping value in the tree.
-
-    A list is a leaf, not a branch: the document and the resolver both treat
-    `scope.exclude` as one closed value, never as indexed sub-keys.
-    """
     if isinstance(node, dict):
         for key, value in node.items():
             yield from leaves(value, f"{prefix}{key}.")
@@ -114,14 +99,12 @@ def leaves(node, prefix: str = ""):
 
 
 def default_leaves(defaults: dict) -> dict[str, object]:
-    """The consumer-configurable leaves, reserved members dropped at the root."""
-    out = {}
-    for key, value in defaults.items():
-        if key in RESERVED_KEYS or key.startswith(RESERVED_PREFIX):
-            continue
-        for path, leaf in leaves(value, f"{key}."):
-            out[path] = leaf
-    return out
+    return {
+        path: leaf
+        for key, value in defaults.items()
+        if key not in RESERVED_KEYS and not key.startswith(RESERVED_PREFIX)
+        for path, leaf in leaves(value, f"{key}.")
+    }
 
 
 def render_default(value) -> str:
@@ -147,7 +130,6 @@ def render_default(value) -> str:
 
 
 def read_code_span(cell: str) -> str | None:
-    """The content of a code-span cell with `\\|` unescaped, or None."""
     match = CODE_SPAN.match(cell.strip())
     if match is None or not match.group("body"):
         return None
@@ -158,7 +140,6 @@ def read_code_span(cell: str) -> str | None:
 
 
 def split_row(line: str) -> list[str]:
-    """The cells of a markdown table row, outer pipes discarded."""
     cells = CELL_SPLIT.split(line.strip())
     if cells and not cells[0].strip():
         cells = cells[1:]
@@ -168,13 +149,15 @@ def split_row(line: str) -> list[str]:
 
 
 def key_table(doc_text: str) -> list[tuple[int, list[str]]]:
-    """The first table under `## Keys`, as (1-based line number, cells) rows."""
     lines = doc_text.splitlines()
-    start = None
-    for index, line in enumerate(lines):
-        if line.strip() == SECTION_HEADING:
-            start = index + 1
-            break
+    start = next(
+        (
+            index + 1
+            for index, line in enumerate(lines)
+            if line.strip() == SECTION_HEADING
+        ),
+        None,
+    )
     if start is None:
         raise GateError(f"no {SECTION_HEADING!r} heading in the reference document")
 
@@ -190,14 +173,12 @@ def key_table(doc_text: str) -> list[tuple[int, list[str]]]:
             continue
         seen_table = True
         cells = split_row(line)
-        # The delimiter row (`|---|---|---|`) carries no content.
         if cells and all(re.fullmatch(r":?-{2,}:?", cell) for cell in cells):
             continue
         rows.append((index + 1, cells))
 
     if not rows:
         raise GateError(f"no table under {SECTION_HEADING!r} in the reference document")
-    # Drop the header row, whose first cell names the column rather than a key.
     header = rows[0][1]
     if not header or read_code_span(header[0]) is not None:
         raise GateError(
@@ -207,7 +188,6 @@ def key_table(doc_text: str) -> list[tuple[int, list[str]]]:
 
 
 def matches(pattern: str, path: str) -> bool:
-    """Does a documented key, wildcards included, name this defaults leaf?"""
     want = pattern.split(".")
     have = path.split(".")
     if len(want) != len(have):
@@ -216,7 +196,6 @@ def matches(pattern: str, path: str) -> bool:
 
 
 def check(defaults: dict, doc_text: str, doc_name: str) -> list[str]:
-    """Every disagreement between the two surfaces, each naming its key."""
     problems: list[str] = []
     expected = default_leaves(defaults)
     rows = key_table(doc_text)
@@ -292,6 +271,11 @@ def check(defaults: dict, doc_text: str, doc_name: str) -> list[str]:
     return problems
 
 
+def cannot_run(path: Path, error: object) -> int:
+    print(f"CANNOT RUN: {path}: {error}", file=sys.stderr)
+    return 2
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--defaults", type=Path, default=DEFAULT_DEFAULTS)
@@ -301,30 +285,22 @@ def main(argv: list[str]) -> int:
     try:
         defaults_text = args.defaults.read_text(encoding="utf-8")
     except OSError as error:
-        print(f"CANNOT RUN: {args.defaults}: {error}", file=sys.stderr)
-        return 2
+        return cannot_run(args.defaults, error)
     try:
         doc_text = args.doc.read_text(encoding="utf-8")
     except OSError as error:
-        print(f"CANNOT RUN: {args.doc}: {error}", file=sys.stderr)
-        return 2
+        return cannot_run(args.doc, error)
     try:
         defaults = json.loads(defaults_text)
     except json.JSONDecodeError as error:
-        print(f"CANNOT RUN: {args.defaults}: {error}", file=sys.stderr)
-        return 2
+        return cannot_run(args.defaults, error)
     if not isinstance(defaults, dict):
-        print(
-            f"CANNOT RUN: {args.defaults}: top level is not a JSON object",
-            file=sys.stderr,
-        )
-        return 2
+        return cannot_run(args.defaults, "top level is not a JSON object")
 
     try:
         problems = check(defaults, doc_text, args.doc.name)
     except GateError as error:
-        print(f"CANNOT RUN: {args.doc}: {error}", file=sys.stderr)
-        return 2
+        return cannot_run(args.doc, error)
 
     if problems:
         for problem in problems:

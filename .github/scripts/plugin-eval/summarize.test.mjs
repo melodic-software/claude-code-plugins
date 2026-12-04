@@ -1,8 +1,4 @@
-// Expected verdicts come from /evals:plugin-eval's reference/ci.md parser: a
-// partial document, a run with skippedPaidGraders or a non-null error, and a
-// two-arm case with no delta are each NOT COMPARABLE, never a score. The
-// single-arm-by-design rule (context.history_file set, no without-arm key) is
-// run-validity.py's row count rule.
+// test-scope: .github/scripts/plugin-eval/fixtures/traces/*
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -92,7 +88,21 @@ test("under --ablation none a case needs no delta and is judged on its score", (
   assert.deepEqual([verdicts(doc)[0].verdict, verdicts(doc)[0].score], ["FAIL", 0.5]);
 });
 
-const HISTORY_YAML = "name: writes-a-test\ncontext:\n  scaffold_script: scaffold.sh\n  history_file: secret-history.jsonl\n";
+test("a case whose unscored with-arm graders miss the threshold fails, though its score passes", () => {
+  const doc = JSON.parse(readFileSync(fixture("scored.json"), "utf8"));
+  assert.equal(verdicts(doc)[0].verdict, "PASS", "every indicator passed");
+  doc.cases[0].arms.with[0].graders[0].passed = false;
+  assert.deepEqual(
+    [verdicts(doc)[0].verdict, verdicts(doc)[0].reason],
+    ["FAIL", "score 1.00 against threshold 0.80, but its unscored with-arm graders passed 0.50 (fires)"],
+  );
+  assert.match(verdicts(doc, { redact: true })[0].reason, /\(\(redacted\)\)$/);
+  doc.cases[0].arms.with[0].graders[0].passed = true;
+  doc.cases[0].arms.without = doc.cases[0].arms.without.map((run) => ({ ...run, graders: [{ name: "fires", passed: false, scored: false }] }));
+  assert.equal(verdicts(doc)[0].verdict, "PASS", "a without-arm indicator never gates");
+});
+
+const HISTORY_YAML ="name: writes-a-test\ncontext:\n  scaffold_script: scaffold.sh\n  history_file: secret-history.jsonl\n";
 const singleArmDoc = (score) => {
   const doc = JSON.parse(readFileSync(fixture("scored.json"), "utf8"));
   delete doc.cases[0].arms.without;
@@ -201,7 +211,6 @@ test("--annotation writes one escaped ::error naming each case that is not PASS"
     assert.equal(scored.status, 0, scored.stderr);
     assert.equal(readFileSync(file, "utf8"), "");
     assert.equal(run(fixture("scored.json"), "--annotation").status, 2);
-    // An unreadable result writes no file, so the step reports the suite as not run.
     const missing = join(dir, "unread.txt");
     assert.equal(run(fixture("absent.json"), "--annotation", missing).status, 2);
     assert.equal(existsSync(missing), false);

@@ -1,9 +1,11 @@
 ---
-description: "Validate the discipline plugin's configuration (the posture-batch override, do-your-research's fan-out verification depth, lever_scope and docs/conventions/discipline.yaml), explain how to change the personal options through Claude Code's plugin configuration prompt, and write the repository file after confirmation. Use when: 'set up discipline', 'configure discipline', 'discipline setup', 'is discipline configured', 'what's in my posture batch', 'what's my deep-research depth', 'set lever_scope for this repo', or the user wants to adjust which correctors the batch runs, how deeply the research fan-out verifies, or when a repeated change gets a lever. Actions: check (read-only, default), apply (writes docs/conventions/discipline.yaml only)."
+description: "Validate discipline config (check) and write docs/conventions/discipline.yaml (apply); explains native /plugin configure for personal options."
 argument-hint: "[check|apply] [<key>=<value> ...]"
 user-invocable: true
 disable-model-invocation: true
 ---
+
+# Setup
 
 ## Variables
 
@@ -22,9 +24,7 @@ default of `do-your-research`'s fan-out tier (`research_deep_verification`) and
 `lever_scope`. They are personal options, held in user settings, and this skill
 reads only their rendered values (`check` step 1). How Claude Code collects and
 stores them, and which settings files it reads them from, are read live
-from [plugin manifest reference: where values are stored](https://code.claude.com/docs/en/plugins/manifest-reference#where-values-are-stored)
-(as of 2026-11-03; recheck when that section changes where options are stored or which
-files they are read from).
+from [plugin manifest reference: where values are stored](https://code.claude.com/docs/en/plugins/manifest-reference#where-values-are-stored).
 
 The plugin owns one tracked consumer file, `docs/conventions/discipline.yaml`, the
 repository layer of `lever_scope` (keys, values and layers:
@@ -43,12 +43,11 @@ Official contract: <https://code.claude.com/docs/en/plugins/manifest-reference#u
    above (the three `batch_*` override options, `research_deep_verification` and
    `lever_scope`). Do not inspect or edit `settings.json`, `settings.local.json`,
    managed settings, or `pluginConfigs` directly.
-2. **Empty or unexpanded is unset.** Treat BOTH an empty value AND a surviving
+2. **Empty or unexpanded is unset.** Treat both an empty value and a surviving
    literal `${user_config.…}` placeholder as unset (the key's own default applies);
    never read the literal token as a value. Substitution is documented at
    [plugin manifest reference: reference a saved value](https://code.claude.com/docs/en/plugins/manifest-reference#reference-a-saved-value),
-   which as of 2026-11-03 does not say what an unset option renders; recheck when
-   that section states it.
+   which does not say what an unset option renders.
 3. For each set batch option, split on commas and report the parsed corrector names,
    and the net effect: `batch_exclude` drops those correctors from the batch,
    `batch_promote` runs those situational correctors every session, `batch_demote`
@@ -68,7 +67,7 @@ Official contract: <https://code.claude.com/docs/en/plugins/manifest-reference#u
 5. **Report the deep-research verification depth.** `research_deep_verification` sets
    the default depth of `do-your-research`'s fan-out tier. Report the effective value: `tiered`
    (fan subagents out only over load-bearing items) or `full` (subagent-verify every
-   item). An unset value, a surviving literal placeholder, OR any unrecognized string
+   item). An unset value, a surviving literal placeholder, or any unrecognized string
    (not exactly `tiered` or `full`) all resolve to the `tiered` default. Report an
    unrecognized value as a WARN (typo; remediation: fix it via the plugin
    configuration prompt) that still falls back to tiered, never a hard failure. Note
@@ -95,38 +94,32 @@ Official contract: <https://code.claude.com/docs/en/plugins/manifest-reference#u
    section the Pointer below names, and report what it states.
    - **Pointer**: when reporting whether fork mode is on, fetch
      <https://code.claude.com/docs/en/sub-agents#turn-fork-mode-on-or-off> live.
-   - **As of**: 2026-10-11
-   - **Recheck trigger**: that section changes which sessions have fork mode on by default,
-     its version floor, or the variable that overrides it.
 
    `sweep-all` preflights this itself and degrades when the fan-out cannot inherit; that runbook owns the behavior; report the prerequisite here only so an unavailable
    fan-out reads as expected rather than as a misconfiguration, and do not restate what
    the degraded pass does.
-8. To change or clear any personal option, direct the user to Claude Code's native flow, per the
-   marketplace's plugin-reconfiguration convention, which owns the verified-version record
-   (<https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/plugin-reconfiguration/README.md>):
-   interactive `/plugin configure discipline@<marketplace>` any time. Headless, preferred on
-   Claude Code 2.1.285 or later:
-   `claude plugin configure discipline@<marketplace> --values-stdin < values.json`, where
-   `values.json` holds `{"<key>": "<value>"}` (every value a string, booleans
-   included; keys left out keep their saved values). Headless fallback, before 2.1.285: rerun
-   `claude plugin install discipline@<marketplace> -s <scope> --config <key>=<value>` (repeatable
-   per key); against an already-installed plugin it prints `already installed` and still writes
-   the value. Never uninstall to reconfigure: that drops the whole stored `pluginConfigs` entry,
-   resetting every option to its manifest default. Scope: the option value lands in user settings
-   whichever route writes it. `claude plugin configure` has no scope flag, so run it from the
-   project the plugin is installed in. For the rerun, pass the scope `claude plugin list` reports
-   for this plugin (from the home directory pass `user`); a rerun at another scope adds an install
-   record there and enables the plugin. Check each route's own failure signal: `--values-stdin`
-   rejects a bad value with exit 1 and saves nothing, but stores an empty string as `""`; the
-   `--config` rerun prints a warning for a rejected value yet exits 0, so read its output. Claude
-   Code owns persistence. Do not hand-edit any `pluginConfigs` key.
+8. To change or clear any personal option, direct the user to Claude Code's native flow,
+   interactively with `/plugin configure discipline@<marketplace>` or by a headless route, as the
+   marketplace's plugin-reconfiguration convention gives them in
+   [§ The routes](../../reference/plugin-reconfiguration.md#the-routes)
+   (it owns the verified-version record). Apply the scope and failure-signal caveats in its
+   [§ Caveats every setup skill's short form carries](../../reference/plugin-reconfiguration.md#caveats-every-setup-skills-short-form-carries).
+   Read both sections and print what they give, the fallback route, its behavior on an
+   already-installed plugin and the scope to pass included, rather than only naming them, and
+   leave out the verified-version record.
+   Never uninstall to reconfigure; that section links what an uninstall deletes. Claude Code owns
+   persistence: this skill never writes user settings or `pluginConfigs`, and never hand-edits any
+   `pluginConfigs` key.
+
+   - **Pointer**: for the headless command's flags, how it reports a saved or refused value, and
+     when a saved value applies, fetch
+     [plugin CLI reference § plugin configure](https://code.claude.com/docs/en/plugins/cli-reference#plugin-configure)
+     live.
 9. Tell the user to rerun `check` after reconfiguration **in a fresh session**, and report the
-   OBSERVED effective values from that fresh run, never an unobserved change. Substitution of the
+   observed effective values from that fresh run, never an unobserved change. Substitution of the
    rendered `${user_config.*}` values is documented at
    [plugin manifest reference: reference a saved value](https://code.claude.com/docs/en/plugins/manifest-reference#reference-a-saved-value),
-   which as of 2026-11-03 does not say when skill content is re-rendered; recheck when that
-   section states it.
+   which does not say when skill content is re-rendered.
 
 ## `apply` (writes `docs/conventions/discipline.yaml` only)
 
@@ -142,11 +135,7 @@ Official contract: <https://code.claude.com/docs/en/plugins/manifest-reference#u
    "${CLAUDE_SKILL_DIR}/scripts/setup-apply.mjs" lever_scope=non-trivial
    ```
 
-   Pass a key the operator accepts at the plugin default as `--default <key>` instead of
-   `<key>=<value>`, so a later change to that default reaches it; `<key>=<value>` records the
-   team's choice, which the script never changes. The script also records `written_against` and
-   `provenance:`, so a file with no record, or one written against another plugin version, shows a
-   diff even when no value changes.
+   Pass `--default <key>` as `${CLAUDE_PLUGIN_ROOT}/reference/setup-apply.md` "Defaults" says.
 
    The script checks each value against the schema and validates the whole resulting
    document before it writes; an invalid value or key exits 1 and writes nothing. It
@@ -157,34 +146,9 @@ Official contract: <https://code.claude.com/docs/en/plugins/manifest-reference#u
    creates and right before the write and the rename, and writes through a new temp file
    in the same directory. Every refusal is one line. A missing file is created; a value
    already in place prints `already configured` and writes nothing.
-4. **An existing file that would change** exits 3 and prints a unified diff without
-   writing. Show the operator that diff and ask whether to write it. Only on an explicit
-   yes, re-run the same call with `--yes`; on anything else, stop with the file
-   unchanged. A request to "set it" is not a yes to a diff the operator has not seen.
-   When the convention-home offer prints below the diff, ask about it too (the next step) before
-   any re-run, since `--yes` writes both.
-5. **The convention-home offer.** When the repository's `AGENTS.md` or `CLAUDE.md` binds no
-   convention home, the script prints an offer: with the operator's confirmation it adds a
-   convention-home pointer region to that instruction file (creating `AGENTS.md` when neither
-   exists or `CLAUDE.md` only imports it) and the personal override ignore line
-   `docs/conventions/**/*.local.*` to `.gitignore`, the only files `apply` writes outside
-   `docs/conventions/`. It prints the offer at the end of an exit 0 run and below the diff of an
-   exit 3 run, so show the operator stdout on exit 0 too. Ask whether to add the region and the
-   ignore line. Only on an explicit yes, re-run the same call with `--yes`, which also writes any
-   diff shown with it. On a no, run `"${CLAUDE_SKILL_DIR}/scripts/setup-apply.mjs" --decline`
-   alone: it records the decline in the instruction file, and the next run does not offer again.
-   To write a shown diff without the region, run `--decline` first, then the same call with
-   `--yes`. When the instruction file or `.gitignore` is a symlink or hard link the script will
-   not write through, it prints a one-line refusal in place of the offer, with the same exit
-   code: show it, and do not re-run with `--yes`, which that refusal stops with exit 1. A refused
-   instruction file refuses `--decline` too, so the operator fixes the link or adds the region by
-   hand.
-6. **Verify.** Re-run `check` and report the value from its report, not from the write.
-   Then the tracked-file pair: `git check-ignore -v docs/conventions/discipline.yaml`
-   reports no match (a match means the team never receives the file: say so, and leave
-   `.gitignore` to the operator), and `git ls-files --error-unmatch
-   docs/conventions/discipline.yaml` exits 0. Non-zero right after a fresh write means
-   "written but untracked: commit it to share with the team", never success.
+4. **Diff, convention-home offer and verify.** Follow `${CLAUDE_PLUGIN_ROOT}/reference/setup-apply.md` from "A file that would
+   change" through "Verify", with `<file>` = `docs/conventions/discipline.yaml` and `<apply-script>` =
+   `"${CLAUDE_SKILL_DIR}/scripts/setup-apply.mjs"`.
 
 ## Next
 

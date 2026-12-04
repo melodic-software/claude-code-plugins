@@ -3,6 +3,8 @@ description: "Control skill /app-control:drive reads to run this repository's pl
 disable-model-invocation: true
 ---
 
+# Control claude code plugins
+
 App: claude-code-plugins, this repository's plugins. A module is one plugin, `plugins/<module>`; a
 feature is one of its skills, id `<module>/<skill>`, or a cross-plugin surface keyed by its sources.
 Driving tool: `/harness-ops:control-claude-code`, its hub at
@@ -21,6 +23,23 @@ or out.
 
 The driving tool's `## Launch`. Only terminal-session entry points need it: a `logs` capture runs
 Claude Code in print mode and starts and stops its own process.
+
+The pr-verify capture and the whole-map pass type no turn in a terminal session: our decision
+for a driven session that runs on the pr-verify API key. Before changing it, read which usage
+that key's credits pay for:
+<https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers#what-the-credits-cover>.
+In those two runs, launch the session, since the Mask's `values:` source reads it, and type no
+turn in it. Record each entry point typed at the prompt as
+`not driven (the key's credits do not cover interactive Claude Code)`, drive the print-mode entry
+point alone, and take every step's result, the Proof included, from its `logs` capture: a step
+that asks for a terminal screenshot records the `logs` path and its `Budget:` values instead.
+
+Data: none: a run reuses the person's signed-in Claude Code config directory, per the driving
+tool's `Data:` line.
+
+Side by side: yes, one `<session>` name per run, per the driving tool's `Side by side:` line.
+
+Session: one session per plugin, per the driving tool's `Session:` line.
 
 ## Ready
 
@@ -41,18 +60,33 @@ The driving tool's `## Mask`.
 
 ## Next
 
-/app-control:drive claude-code-plugins <module>/<skill>
+/app-control:drive claude-code-plugins `<module>/<skill>`
 
 ## Gotchas
 
 - A local drive launches Claude Code with `--restricted`. A skill step that needs a tool that launch
   removes stops there: record the step and its entry point, and never drop the flag. Which tools it
-  removes: the `--restricted` row of <https://code.claude.com/docs/en/cli-reference#cli-flags> (as
-  of 2026-10-28; recheck when that row changes which tools it removes). The pr-verify capture's
-  driven session launches through the broker with `--in-sandbox`, without `--restricted`, so Bash is
-  there.
+  removes: the `--restricted` row of <https://code.claude.com/docs/en/cli-reference#cli-flags>. The
+  pr-verify capture's driven session launches through the broker with `--in-sandbox`, without
+  `--restricted`, so Bash is there, and starts in a writable clone of the pull request's head with
+  its git history.
 - A Parts line marked `No slash command.` or `No plain-words entry.` names the entry points that
   skill lacks.
+- After the first turn the session may draw "Teach auto mode about your environment?". Escape
+  dismisses it; record that as its own step.
+- `wait-for` matches any text on the screen, so the second entry point in one session can match the
+  first one's answer, and a tool-call line can match a file name. For the later entry point, wait
+  on text only its own answer prints, then check the screenshot shows a new answer. In that same
+  session the skill is already loaded, so the plain-words turn does not show whether the model would
+  pick it unaided.
+- The terminal session draws tables with box characters and can wrap or scroll long output off the
+  visible screen, so a literal read from a SKILL.md or a print-mode log may never match there.
+  Matching is case-exact.
+- Many skill turns run longer than `stepMs` (25 s to over a minute here). When a wait times out,
+  take the screenshot after the turn's `done` line and record what it shows.
+- A skill step that needs Bash rarely stops at once: the session tries a subagent, which has no
+  shell either, then applies the script's rules by hand. Record that result as hand-applied, not
+  as the script's output.
 
 ## Features
 
@@ -66,14 +100,13 @@ The driving tool's `## Mask`.
 - attribution | features/attribution/README.md | entry points: 4 | sources: plugins/attribution/skills/*/SKILL.md
 - autonomy | features/autonomy/README.md | entry points: 4 | sources: plugins/autonomy/skills/*/SKILL.md
 - bash-format | features/bash-format/README.md | entry points: 4 | sources: plugins/bash-format/skills/*/SKILL.md
-- biome-format | features/biome-format/README.md | entry points: 4 | sources: plugins/biome-format/skills/*/SKILL.md
 - bugs | features/bugs/README.md | entry points: 4 | sources: plugins/bugs/skills/*/SKILL.md
 - code-metrics | features/code-metrics/README.md | entry points: 4 | sources: plugins/code-metrics/skills/*/SKILL.md
 - code-tidying | features/code-tidying/README.md | entry points: 4 | sources: plugins/code-tidying/skills/*/SKILL.md
 - codebase-health | features/codebase-health/README.md | entry points: 4 | sources: plugins/codebase-health/skills/*/SKILL.md
 - computer-use | features/computer-use/README.md | entry points: 4 | sources: plugins/computer-use/skills/*/SKILL.md
 - context-budget | features/context-budget/README.md | entry points: 4 | sources: plugins/context-budget/skills/*/SKILL.md
-- context-guard | features/context-guard/README.md | entry points: 4 | sources: plugins/context-guard/skills/*/SKILL.md
+- context-usage | features/context-usage/README.md | entry points: 4 | sources: plugins/context-usage/skills/*/SKILL.md
 - context7 | features/context7/README.md | entry points: 4 | sources: plugins/context7/skills/*/SKILL.md
 - corrections | features/corrections/README.md | entry points: 4 | sources: plugins/corrections/skills/*/SKILL.md
 - coupling | features/coupling/README.md | entry points: 4 | sources: plugins/coupling/skills/*/SKILL.md
@@ -86,7 +119,6 @@ The driving tool's `## Mask`.
 - docs-hygiene | features/docs-hygiene/README.md | entry points: 4 | sources: plugins/docs-hygiene/skills/*/SKILL.md
 - docs-naming | features/docs-naming/README.md | entry points: 4 | sources: plugins/docs-naming/skills/*/SKILL.md
 - domain-driven-design | features/domain-driven-design/README.md | entry points: 4 | sources: plugins/domain-driven-design/skills/*/SKILL.md
-- dometrain | features/dometrain/README.md | entry points: 4 | sources: plugins/dometrain/skills/*/SKILL.md
 - education | features/education/README.md | entry points: 4 | sources: plugins/education/skills/*/SKILL.md
 - eol-normalizer | features/eol-normalizer/README.md | entry points: 4 | sources: plugins/eol-normalizer/skills/*/SKILL.md
 - evals | features/evals/README.md | entry points: 4 | sources: plugins/evals/skills/*/SKILL.md
@@ -94,6 +126,7 @@ The driving tool's `## Mask`.
 - explainer-video | features/explainer-video/README.md | entry points: 4 | sources: plugins/explainer-video/skills/*/SKILL.md
 - firecrawl | features/firecrawl/README.md | entry points: 4 | sources: plugins/firecrawl/skills/*/SKILL.md
 - fleet | features/fleet/README.md | entry points: 4 | sources: plugins/fleet/skills/*/SKILL.md
+- formal-verification | features/formal-verification/README.md | entry points: 4 | sources: plugins/formal-verification/skills/*/SKILL.md
 - gaming | features/gaming/README.md | entry points: 4 | sources: plugins/gaming/skills/*/SKILL.md
 - github | features/github/README.md | entry points: 4 | sources: plugins/github/skills/*/SKILL.md
 - go-format | features/go-format/README.md | entry points: 4 | sources: plugins/go-format/skills/*/SKILL.md
@@ -105,6 +138,7 @@ The driving tool's `## Mask`.
 - implementation | features/implementation/README.md | entry points: 4 | sources: plugins/implementation/skills/*/SKILL.md
 - improvement | features/improvement/README.md | entry points: 4 | sources: plugins/improvement/skills/*/SKILL.md
 - instruction-placement | features/instruction-placement/README.md | entry points: 4 | sources: plugins/instruction-placement/skills/*/SKILL.md
+- javascript-format | features/javascript-format/README.md | entry points: 4 | sources: plugins/javascript-format/skills/*/SKILL.md
 - kindle-dedrm | features/kindle-dedrm/README.md | entry points: 4 | sources: plugins/kindle-dedrm/skills/*/SKILL.md
 - knowledge | features/knowledge/README.md | entry points: 4 | sources: plugins/knowledge/skills/*/SKILL.md
 - machine-health | features/machine-health/README.md | entry points: 4 | sources: plugins/machine-health/skills/*/SKILL.md
@@ -125,21 +159,21 @@ The driving tool's `## Mask`.
 - plugin-quality | features/plugin-quality/README.md | entry points: 4 | sources: plugins/plugin-quality/skills/*/SKILL.md
 - powershell-format | features/powershell-format/README.md | entry points: 4 | sources: plugins/powershell-format/skills/*/SKILL.md
 - prototype | features/prototype/README.md | entry points: 4 | sources: plugins/prototype/skills/*/SKILL.md
-- rate-limit-guard | features/rate-limit-guard/README.md | entry points: 4 | sources: plugins/rate-limit-guard/skills/*/SKILL.md
+- python-format | features/python-format/README.md | entry points: 4 | sources: plugins/python-format/skills/*/SKILL.md
+- rate-limits | features/rate-limits/README.md | entry points: 4 | sources: plugins/rate-limits/skills/*/SKILL.md
 - repo-fleet-hygiene | features/repo-fleet-hygiene/README.md | entry points: 4 | sources: plugins/repo-fleet-hygiene/skills/*/SKILL.md
 - repo-hygiene | features/repo-hygiene/README.md | entry points: 4 | sources: plugins/repo-hygiene/skills/*/SKILL.md
 - retro-audio | features/retro-audio/README.md | entry points: 4 | sources: plugins/retro-audio/skills/*/SKILL.md
 - review | features/review/README.md | entry points: 4 | sources: plugins/review/skills/*/SKILL.md
-- ruff-format | features/ruff-format/README.md | entry points: 4 | sources: plugins/ruff-format/skills/*/SKILL.md
 - session-flow | features/session-flow/README.md | entry points: 4 | sources: plugins/session-flow/skills/*/SKILL.md
 - skill-quality | features/skill-quality/README.md | entry points: 4 | sources: plugins/skill-quality/skills/*/SKILL.md
 - songwriting | features/songwriting/README.md | entry points: 4 | sources: plugins/songwriting/skills/*/SKILL.md
 - source-control | features/source-control/README.md | entry points: 4 | sources: plugins/source-control/skills/*/SKILL.md
 - speech | features/speech/README.md | entry points: 4 | sources: plugins/speech/skills/*/SKILL.md
+- spelling | features/spelling/README.md | entry points: 4 | sources: plugins/spelling/skills/*/SKILL.md
 - tdd | features/tdd/README.md | entry points: 4 | sources: plugins/tdd/skills/*/SKILL.md
 - testing | features/testing/README.md | entry points: 4 | sources: plugins/testing/skills/*/SKILL.md
 - toolchain | features/toolchain/README.md | entry points: 4 | sources: plugins/toolchain/skills/*/SKILL.md
-- typos-format | features/typos-format/README.md | entry points: 4 | sources: plugins/typos-format/skills/*/SKILL.md
 - user-experience | features/user-experience/README.md | entry points: 4 | sources: plugins/user-experience/skills/*/SKILL.md
 - user-interface | features/user-interface/README.md | entry points: 4 | sources: plugins/user-interface/skills/*/SKILL.md
 - verification | features/verification/README.md | entry points: 4 | sources: plugins/verification/skills/*/SKILL.md

@@ -1,5 +1,607 @@
 # Changelog: discovery plugin
 
+## [4.1.6] - 2026-12-04
+
+### Changed
+
+- Shortened the `research-sweep` workflow's `meta` `description` and `whenToUse` to under 350 characters combined; the argument list stays in the deep tier's launch call.
+
+## [4.1.5] - 2026-12-04
+
+### Changed
+
+- Research index: before the write-time checks, the researcher, an inline run and the deep tier reread each Summary and handoff sentence and each index catalog or table cell. One that restates a claim with no ID, accepted, Gap or unresolved Conflicts, becomes that claim's ID pointer with its label, never a bare fact; a Gap's pointer carries its `MEDIUM` or `LOW` label, and any Settled pointer to a Gap or unresolved Conflicts claim moves to the open decisions, rewritten or not. Sidecar lines are not reread. Neither check can see such a sentence, so before this the verifier was the first to catch it, on row 12 for an accepted claim or row 7 for a Gap. A new research eval case covers it.
+
+## [4.1.4] - 2026-12-03
+
+### Changed
+
+- The bundled `docs-fetcher-gate.mjs` copy takes several agents in one invocation, each followed by
+  its own hosts, so the multi-agent plugin gates both of its fetchers from one row (part of #20555).
+  The discovery row's arguments and its verdicts inside `discovery:docs-fetcher` are unchanged.
+
+## [4.1.3] - 2026-12-02
+
+### Changed
+
+- The parent contract names the explorer, intent-tracer and researcher agents instead of counting them.
+- `/discovery:setup apply`: the defaults, diff, convention-home offer and verify steps now live in the shared `reference/setup-apply.md`, which the skill follows.
+- The `docs-fetcher` agent carries the untrusted-content framing spine and its provenance.
+- Long reference files gain a `## Contents` block linking each section.
+- The shared rendered-view and standards-contract copies gain a `## Contents` block.
+
+## [4.1.2] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+
+## [4.1.1] - 2026-12-02
+
+### Changed
+
+- `/discovery:read-docs` routes a platform.claude.com page to the built-in `claude-platform` tools when they resolve in the session, keeping itself for raw-byte checks and marked silences, and routes plain Claude Code "how do I" questions with no citation need to the built-in `claude-code-guide` agent when it resolves.
+
+## [4.1.0] - 2026-12-01
+
+### Changed
+
+- `/discovery:research` deep tier now launches the bundled `deep-research` workflow for a single question whose reader is the person, when the workflow is observed in the session's Workflow tool, the Workflow tool's opt-in rules allow it, and the run is not `--unattended`. Multi-topic asks, asks whose `RESEARCH.md` feeds a later stage, and unattended runs keep the skill's own deep tier. That path names `/deep-research` as the person's own line to run before dispatching and again in the report, and no longer stops to ask first in an attended run; `--unattended` now only rules out the route.
+
+## [4.0.12] - 2026-12-01
+
+### Changed
+
+- Shared `transcript_reader.py` synced where this plugin carries it ([#20346](https://github.com/melodic-software/claude-code-plugins/pull/20346)); no other change to this plugin.
+
+- While open questions wait for the user's reply, a returned result that changes one re-sends that question alone, in full, marked changed; the others are not re-sent until the reply, after which each unanswered question is restated in full.
+
+## [4.0.11] - 2026-11-30
+
+### Fixed
+
+- The README options table shows an option's bounds after a comma (`number, *min 1*`) instead of after a raw `<br>` tag, so the generated table carries no inline HTML.
+
+## [4.0.10] - 2026-11-30
+
+### Fixed
+
+- Bare placeholders such as `<path>` and `<n>` in the plugin's markdown sit in code spans, so they show when the file renders instead of being parsed as raw HTML and dropped.
+
+## [4.0.9] - 2026-11-30
+
+### Changed
+
+- `scripts/org-standards.sh` resolves a checkout's physical path once per run and checks each index row against it without forking `realpath`, unless the row's path passes through a symbolic link. It also skips the per-row `awk` escape for plain ASCII text, so `guidance --cached` and `index --cached` no longer run `realpath` or `awk` for each row. A row that is, or passes through, a link out of its checkout is still dropped.
+
+## [4.0.8] - 2026-11-29
+
+### Changed
+
+- Shared `resolve-convention-home.sh` and `merge-readiness.sh` synced where this plugin carries them: a gitleaks reason comment sits directly above the lines it explains again, and a narrating comment is gone; no other change to this plugin.
+
+## [4.0.7] - 2026-11-29
+
+### Fixed
+
+- `scripts/org-standards.sh dir|index|guidance --cached` prints the cached org checkout while it is within the refresh TTL and never fetches; with no cached copy, or one past the TTL, it exits 4 and says to run without `--cached`.
+
+## [4.0.6] - 2026-11-29
+
+### Changed
+
+- The convention-home reader no longer starts a subshell per line of `AGENTS.md` or `CLAUDE.md`, so resolving the home takes a fraction of the time on Windows. Its output and exit codes are unchanged.
+
+## [4.0.5] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [4.0.4] - 2026-11-28
+
+### Changed
+
+- Synced shared `docs-cache.sh` (drift, heading-change, and unquoted warnings; `read --index`; `summary put --model/--session`; `max_notes_per_key` cap and expired-note GC) and `docs-lookup-procedure.md` where this plugin carries them ([#19786](https://github.com/melodic-software/claude-code-plugins/issues/19786)).
+
+## [4.0.3] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [4.0.2] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [4.0.1] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt; no behavior change.
+
+## [4.0.0] - 2026-11-28
+
+### Changed
+
+- Standards contract 2.0.0: the concern file is `docs/conventions/standards.yaml` (keys `standards_dir`, `guidance_dir`, `standards_repositories`); a repository with only `.claude/standards.yaml` is told it moved, and the old file is not read.
+- Subscription entries take `surfaces` in place of `topics`, which is reported and skipped.
+- `scripts/org-standards.sh` gains a `guidance` command that prints the org layer's printed guidance index, and each `subscriptions` line gains a fourth field, the layer's printed guidance index or `-`. Team and repository source lists are read when their repository's owner is in `trusted_owners`, the repository list from its default branch only.
+- Skills read guidance through the contract's "Guidance layer (every rung)" paragraph, as advice below every standard, in place of the engineering-concepts lookup.
+
+## [3.5.2] - 2026-11-28
+
+### Changed
+
+- Shared `README.md` synced to standards contract 1.3.2 (carriers of the ecosystem-resolution contract named as paved-path readers; merged pull request counts as acceptance for ecosystem records only); no change to this plugin's reference.
+
+## [3.5.1] - 2026-11-28
+
+### Changed
+
+- Trimmed frontmatter descriptions across 6 `discovery` skills (3,151 -> 1,844 chars, -1,307 / -41.5%): `blindspot` (377 -> 315), `explore` (462 -> 348), `read-docs` (722 -> 344), `research` (510 -> 350), `setup` (580 -> 140, `disable-model-invocation: true`), and `trace-intent` (500 -> 347), while preserving all modes, safety postures, and sibling exclusions.
+
+## [3.5.0] - 2026-11-28
+
+### Added
+
+- Adopt the shared rendered-views token layer (`reference/html-tokens.css`), chrome theme toggle, and branding overrides (palette, type stacks, logo slot, and `branding` `userConfig` option) in the blindspot HTML view.
+
+## [3.4.0] - 2026-11-28
+
+### Added
+
+- Added the `webfetch_truncation_enabled` per-hook on/off setting (default `true`) in `userConfig` and `docs/conventions/discovery.yaml` for `hooks/webfetch-truncation.mjs`, resolved through `lib/hook-enabled.mjs` with user-over-repository precedence per the hook-enablement convention.
+
+### Changed
+
+- Shared `view-settings.mjs` and `view-registry.mjs` synced where this plugin carries them (ADR 0133 `branding` resolver, schema, validation, asset embedding and WCAG 2.1 contrast floor; #19213, #19214); no other change to this plugin.
+
+## [3.3.1] - 2026-11-28
+
+### Changed
+
+- Align skill `## Next`, `## Related`, `## See also`, exclusion headings (`## What this skill does not do`), and description skill tokens with the successor-routing rule.
+
+## [3.3.0] - 2026-11-27
+
+### Changed
+
+- `scripts/turns-to-complete.py` reads per-dispatch turn rows across every collected fleet source through `session-flow`'s `scripts/dispatches.py` when `session-flow` is installed and has a store, falling back to local sources when `session-flow` or its store is absent, with the report header naming which source was read.
+
+## [3.2.1] - 2026-11-27
+
+### Fixed
+
+- Exclude validated `<style>` bodies without raw `<` from the HTML text escaping scan in shared `html-escape.mjs` and `view-builder.mjs` so quoted CSS font stacks, attribute selectors and child combinators pass validation.
+
+## [3.2.0] - 2026-11-27
+
+### Added
+
+- `turns-to-complete.py --sources-file FILE` reads a JSON file of transcript sources: Claude Code configuration directories on this host and on hosts reached over ssh. Empty, only this host's configuration directory is read.
+- `turns-to-complete.py` markdown passes through a publish redactor over the `--sources-file` sources: host names become stable `<host-N>` placeholders, and usernames, IP addresses, emails, home paths and secrets typed ones. The plugin now vendors the gitleaks rules (`vendor/gitleaks/`) the redactor reads. `--redact-identifiers` adds comma-separated names and paths to replace with `<identifier>`. A sources file that is missing or unusable, or secret rules that do not load, stop the output with exit 2 and nothing published.
+
+### Changed
+
+- `turns-to-complete.py` without `--root` reads the projects directory of each local source in `--sources-file` (unset, `CLAUDE_CONFIG_DIR`, else `~/.claude`), parses transcripts through the shared transcript reader, and opens its report with a header naming a source whose projects directory cannot be listed, with the command that retries it. `--diagnostics-dir` keeps that gap as a lookup diagnostics record. The header also names each source of the sources file on another host, which it does not read, so its counts are this host's only.
+- A `--sources-file` path, and a local source's `config_dir` in it, starting with `~` are read from the home directory; a missing sources file prints its warning once per run.
+- The shared redactor copy (`redact.py`) can leave report field names its caller lists unredacted; this plugin lists none, so its redaction is unchanged.
+
+### Fixed
+
+- Redacting a secret at the end of a line no longer joins the next line onto the redacted one.
+- A secret whose gitleaks rule marks only part of it, such as a base64 JWT, a Teams webhook URL or a Kubernetes Secret's later data values, is redacted whole; only line breaks and a trailing quote, space or semicolon are kept.
+
+## [3.1.1] - 2026-11-26
+
+### Changed
+
+- Comments outside the necessary posture are removed from this plugin's shared library copies, synced from their canonical sources; no behavior change.
+
+## [3.1.0] - 2026-11-26
+
+### Changed
+
+- Shared `view-builder.mjs` and `html-escape.mjs` synced: an interactive page's policy adds `img-src data:` and `font-src data:`, and both validator profiles admit a base64 `data:` URL in two places only, a PNG or JPEG as the `.rv-logo` rule's one `background-image`, and a WOFF2, WOFF, TTF or OTF font inside `@font-face`. Every other `url(`, scheme and URL-bearing attribute is still refused. Pages built today look the same; no other change to this plugin.
+
+## [3.0.0] - 2026-11-26
+
+### Changed
+
+- **The shared view resolver takes `--producer`, not `--lane`.** "Lane" now means only a worker
+  that serves one pipeline stage, so a skill or plugin registered with the resolver is a producer:
+  run `view-settings.mjs resolve --producer <id>` (`--lane` is gone, with no alias). The registry
+  exports `PRODUCERS` and `producerOf`, `resolveMedium` takes `producer`, and the view builder's
+  `render` takes a producer id.
+
+## [2.3.0] - 2026-11-26
+
+### Added
+
+- The plugin carries the standards contract binding (`reference/standards-contract.md`, contract 1.3.1) and the standards reader (`scripts/org-standards.sh`). `/discovery:research` judges Project fit against the consuming project's standards, resolved through the contract's Resolution ladder, personal subscriptions included; a loaded file that cites shipped concept ids follows the contract's "Adopted shipped concepts" rule, with `/engineering-concepts:lookup` (if enabled).
+
+## [2.2.24] - 2026-11-26
+
+### Changed
+
+- Shared library copies synced with comments removed; no behavior change.
+
+## [2.2.23] - 2026-11-26
+
+### Changed
+
+- The `discovery:explorer` agent points at the subagent frontmatter reference for what the harness does at `maxTurns`, the same pointer its sibling agents carry, instead of describing the stop itself.
+
+## [2.2.22] - 2026-11-26
+
+### Changed
+
+- **`/discovery:blindspot`, `/discovery:explore` and `/discovery:research` drop the "unsure where this leaves the work" `## Next` bullet.** `/session-flow:workflow` stays the fallback when no bullet matches.
+
+## [2.2.21] - 2026-11-25
+
+### Changed
+
+- Shared `yaml-subset.awk`, `host.html` and `frames.css` synced where this plugin carries them (comment-only removal); no other change to this plugin.
+
+## [2.2.20] - 2026-11-25
+
+### Changed
+
+- The ecosystem-resolution copy (1.1.2) reads the standards index over the org layer's index when the repository names a `standards_repository`.
+
+## [2.2.19] - 2026-11-24
+
+### Changed
+
+- `/discovery:research` reads two pages through the shared docs cache instead of WebFetch
+
+  With no docs MCP server connected, the docs site is read through
+  `scripts/fetch-docs.sh --cache`. The recency gate reads a raw `CHANGELOG.md` URL through
+  `scripts/fetch-docs.sh --cache --profile generic`.
+
+## [2.2.18] - 2026-11-24
+
+### Changed
+
+- Skill bodies mark each mention of another plugin's skill "(if enabled)", so a profile that switches that plugin off leaves no dead reference.
+
+## [2.2.17] - 2026-11-24
+
+### Fixed
+
+- keep every docs fetch under the 30,000 characters of Bash output Claude Code reads back
+
+  `docs-raw.sh` returns a section map for a page over 28,000 bytes and caps every body there, so
+  the fetcher's output is never replaced by a saved-file stub.
+
+## [2.2.16] - 2026-11-23
+
+### Changed
+
+- add a `## Related` section to five skills, matching the committed skill-link table
+
+  blindspot, explore, read-docs, research and trace-intent now list their
+  context-dependent links after `## Next`, one condition per line.
+
+## [2.2.15] - 2026-11-23
+
+### Changed
+
+- Shared `html2md.py` and `suppression-scan.py` synced where this plugin carries them: comments removed, no behavior change.
+
+## [2.2.14] - 2026-11-23
+
+### Fixed
+
+- The shared config resolver reads the personal override (`<home>/<plugin>.local.*`) from the repository's main checkout when it runs in a linked worktree that has no personal file of its own, so personal settings no longer drop in worktrees.
+- The rendered-views medium resolver checks a personal publishing medium's trust (untracked, gitignored, no symlink) on the file the value was read from, so a value from the main checkout is checked in the main checkout.
+
+## [2.2.13] - 2026-11-23
+
+### Changed
+
+- Synced shared `fetch-docs.sh` and `docs-cache.sh` with opt-in generic-profile `--expect` and `--render-fallback` support behind the `renderer` master setting (default `none`), and declared `firecrawl` as an optional CLI prerequisite.
+
+## [2.2.12] - 2026-11-23
+
+### Changed
+
+- `/discovery:explore`, `/discovery:research` gather their repository context as separate Bash calls sent in parallel in one message, one turn instead of one per command, with the rule text generated from `docs/conventions/gather-block/block.md`.
+- `/discovery:blindspot`, `/discovery:trace-intent` no longer gather repository context that no step read.
+
+## [2.2.11] - 2026-11-23
+
+### Changed
+
+- `scripts/check-dispatch-artifact.sh` takes its option-value guard from the shared `lib/opt-value.sh`: an empty or `-`-leading value for `--index-name`, `--newer-than`, `--expect-index` or `--expect-sidecars` is now a usage error (exit 2, as before), and the message reads `check-dispatch-artifact.sh: <option> requires a value`.
+
+## [2.2.10] - 2026-11-23
+
+### Changed
+
+- `scripts/check-hook-registration.sh` now runs the shared hook registration check (`lib/hook-registration-check.sh`, generated from the repository's `lib/`); its rows, wording and exit codes are unchanged.
+
+## [2.2.9] - 2026-11-22
+
+### Changed
+
+- The shared copies (`reference/ecosystem-resolution.md`, and the git-hook library where this plugin carries it) name `docs/conventions/ecosystems/<ecosystem>.yaml` as the home of a repository's ecosystem records, with the legacy `.claude/ecosystems/` still read for a record absent there.
+
+## [2.2.8] - 2026-11-22
+
+### Changed
+
+- The README's multi-agent example names the role map's new personal override, `docs/conventions/multi-agent.local.yaml` ([#17998](https://github.com/melodic-software/claude-code-plugins/issues/17998)).
+
+## [2.2.7] - 2026-11-21
+
+### Changed
+
+- Carries a generated copy of the config-cascade contract's config locations page at `reference/config-locations.md`, the one list of where plugin config lives.
+
+## [2.2.6] - 2026-11-21
+
+### Changed
+
+- the shared prerequisites checker gains a latest-release mode
+
+## [2.2.5] - 2026-11-21
+
+### Changed
+
+- The shared `reference/rendered-view.md` copy says `/architecture:improve deepening` now builds its report with `build-view.mjs deepening` instead of writing the HTML itself ([#17798](https://github.com/melodic-software/claude-code-plugins/issues/17798)).
+
+## [2.2.4] - 2026-11-19
+
+### Changed
+
+- The research discipline's download recipe gives its reason for putting the random part of a
+  `mktemp` template in the directory in its own words, and points to the FreeBSD `mktemp(1)` page
+  instead of quoting it with a fetch date.
+
+## [2.2.3] - 2026-11-18
+
+### Fixed
+
+- The parent contract's pointer for the keys a plugin's settings may set names the 2.1.323
+  changelog entry and an archived capture of the manifest reference, in place of the
+  `settings` section the live page no longer has.
+
+## [2.2.2] - 2026-11-18
+
+### Changed
+
+- The WebFetch truncation hook's header comment points at the hooks page's PostToolUse input section instead of quoting it ([#16834](https://github.com/melodic-software/claude-code-plugins/issues/16834)).
+
+## [2.2.1] - 2026-11-17
+
+### Fixed
+
+- Explore no longer probes MCP servers or other live systems, matching its description. The stage that needs a live system's current state reads it directly through the system's CLI or MCP tool.
+
+## [2.2.0] - 2026-11-17
+
+### Changed
+
+- `/discovery:explore` no longer ships a per-ecosystem fallback table of test globs, build files, import tokens and version commands. It resolves each from the repository it explores through the plugin's new copy of the ecosystem resolution steps (`reference/ecosystem-resolution.md`, version 1.1.0), still composing `/toolchain:check` when that plugin is enabled. A fact that does not resolve becomes a gap in the artifact instead of a shipped default.
+- `/discovery:research` names no particular package registries in its source categories, and the `EXPLORE.md` sidecar header example uses placeholders in place of a stack-specific test command.
+
+## [2.1.9] - 2026-11-17
+
+### Fixed
+
+- `check-restatement-labels.py --sub-slice` now grades a fan-out whose sub-slices reuse a claim ID instead of exiting 2. Each sub-slice's IDs are namespaced by its directory name: a root line may cite `<sub-slice>/X2` for one sub-slice's claim, and a bare `X2` must carry the label of every claim declaring it. An ID declared twice in one sub-slice, a root claim that reuses a sub-slice ID, and two sub-slices sharing a directory name still exit 2. The research dispatch reference and the research verifier no longer describe the verifier fallback for a cross-sub-slice ID collision.
+
+## [2.1.8] - 2026-11-17
+
+### Changed
+
+- The `explorer` agent's record of how a subagent loads instruction files is now a plain pointer to the probe in [#4157](https://github.com/melodic-software/claude-code-plugins/pull/4157), with no as-of date or recheck trigger. The dropped trigger named Claude Code 2.1.268, a version CI has since moved past ([#16200](https://github.com/melodic-software/claude-code-plugins/issues/16200)).
+
+## [2.1.7] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker's `when` also counts a config git tracks anywhere in the project directory's repository, from one `git ls-files` per run, so a repository whose only config sits in a subdirectory gets its probe line. A `config_any` item may now be a path from the repository root with `*`, `?` and `**` wildcards; `..`, `.` and absolute paths are rejected. When git is missing, fails or runs past two seconds, the entry counts as needed.
+
+## [2.1.6] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker honors an entry's optional `when` (`config_any`: file names, or a file and a pattern its text must match): the SessionStart probe stays silent about the entry unless one of those configs sits in the project directory or above it, and `check` reports it INFO there.
+
+- The shared config cascade copy now exports its `fileState` and `escapes` path guards, so a script that reads other repository files can refuse a symlink or a path outside the checkout the same way. Nothing that already used the cascade changes.
+
+## [2.1.5] - 2026-11-16
+
+### Changed
+
+- The bundled prerequisites stubs' node notice names the plugin whose hook printed it, and names a check skill of another plugin with the condition that that plugin is enabled.
+
+## [2.1.4] - 2026-11-16
+
+### Changed
+
+- Optional calls to another plugin's skills are gated on that plugin being enabled, so a plugin that is installed but switched off takes the documented fallback, per the seam-phrasing contract.
+
+## [2.1.3] - 2026-11-15
+
+### Changed
+
+- The explore, research and blindspot instructions drop capital-letter emphasis, settle rules that disagreed between files, and correct stale section names and minimums.
+
+## [2.1.2] - 2026-11-15
+
+### Changed
+
+- The parent contract points at the plugin philosophy's "Capability tiers" section by its new name.
+
+## [2.1.1] - 2026-11-14
+
+### Changed
+
+- The verification level reader now reads the team file through the shared default-branch reader, `lib/default-branch-file.sh`, which this plugin now carries; levels and messages are unchanged.
+
+## [2.1.0] - 2026-11-14
+
+### Added
+
+- **Discovery agent models are configurable.** With the `multi-agent` plugin enabled, a model a `multi-agent` config layer sets for an agent's role now replaces that agent's pin on the spawn: `retrieval` for `explorer`, `worker` for `researcher` and `intent-tracer`, `verifier` for `research-verifier`. Set it on the `research` workload to move these agents and the `research-sweep` stages without moving other plugins' agents in that role. With no such layer, or without `multi-agent`, each agent keeps its pinned model. How to set it: the README's "Agent models".
+
+## [2.0.0] - 2026-11-13
+
+### Changed
+
+- **Breaking:** the `verification` level now defaults to `light` when the default branch sets no `verification` key or cannot be read: verifier dispatches are skipped and the skip line is written. An invalid value or a team file that does not parse still resolves `standard`, naming the error. Set `verification: standard` (or `strict`), or `verification_skills.<skill>`, in the team file on the default branch to raise it.
+
+## [1.7.13] - 2026-11-13
+
+### Changed
+
+- The vendored prerequisites checker's usage and schema errors give `EXAMPLE_ENABLED` as the sample option name, one that names no plugin.
+
+## [1.7.12] - 2026-11-12
+
+### Changed
+
+- Internal restructuring, no behavior change.
+
+## [1.7.11] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [1.7.10] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [1.7.9] - 2026-11-11
+
+### Fixed
+
+- The `explore` skill no longer says the Bash tool returns a command's complete output into context. The rule
+  stands (the pipe is the bound, so it belongs in the command); the reason now points at the Output
+  limits section of the Claude Code tools reference for what a result returns inline.
+
+## [1.7.8] - 2026-11-11
+
+### Changed
+
+- The README options reference lists its upstream documentation as pointers only, with no as-of date or recheck trigger.
+
+## [1.7.7] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [1.7.6] - 2026-11-11
+
+### Changed
+
+- The report skill keeps its rule that `preload_token` is the only evidence a preloaded skill reached the agent, and points at the subagents page's "Preload skills into subagents" section for what happens to a `skills:` entry that does not load instead of restating it. Its Agent-result basis link now names the "Subagent output scanning" section. No behavior change.
+- The parent contract's preload record ("Harness facts the dispatch design rests on") now states our decision, that only the liveness token shows a preload loaded, instead of restating harness behavior, and is re-dated. The explorer, researcher and intent-tracer agents, the explore and trace-intent skills, and both dispatch references keep their one-sentence rule and cite that record by heading instead of saying a failed preload is skipped silently or carrying their own docs pointer. No behavior change.
+
+## [1.7.5] - 2026-11-11
+
+### Changed
+
+- The `blindspot` view template names user-interface's `typography.measure_ch` beside its 65ch reading column. No rendered value changes.
+
+## [1.7.4] - 2026-11-11
+
+### Changed
+
+- The `blindspot` and `explore` skills now cite the gather-block convention record, "The pre-compute block runs as one shell
+  invocation", instead of restating how the harness runs the pre-compute block. No behavior
+  change.
+
+## [1.7.3] - 2026-11-11
+
+### Changed
+
+- Skill bodies point at the live upstream sections for facts they used to restate (subagent
+  resume, the concurrent subagent limit, curl's `--globoff`) and drop restated detail beside the
+  parent-contract records (the preload-miss debug log, a WebFetch error string). The `setup` skill
+  and README no longer say `apply` writes only `docs/conventions/discovery.yaml`: on an explicit
+  yes it also writes the convention-home region and the `.gitignore` line, as its step 5 and the
+  script already did. No behavior change.
+
+## [1.7.2] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [1.7.1] - 2026-11-10
+
+### Changed
+
+- `/discovery:explore` reads the glossary through `/domain-driven-design:ubiquitous-language lookup` when that plugin is installed.
+
+## [1.7.0] - 2026-11-09
+
+### Added
+
+- **`setup --check` validates list keys.** A list key and its items are checked against the schema (type, length, required keys, allowed keys, patterns, key names) instead of being reported unchecked; a list key using a keyword the checker does not implement stays reported as unchecked. List keys are never written from the command line.
+
+## [1.6.9] - 2026-11-09
+
+### Changed
+
+- Simplified the shared HTML escape helper and the slice index regeneration script without changing their output.
+
+## [1.6.8] - 2026-11-09
+
+### Changed
+
+- Internal simplification of the shared view helpers this plugin carries, no behavior change.
+
+- Simplified the shared yaml-subset parser copies; behavior is unchanged.
+
+- Simplified the internals of the docs fetcher script; its behavior is unchanged.
+
+## [1.6.7] - 2026-11-09
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [1.6.6] - 2026-11-09
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [1.6.5] - 2026-11-09
+
+### Changed
+
+- Simplified the shared resolve-convention-home.sh, resolve-convention-pattern.sh and rewrite-guard.sh copies; behavior is unchanged.
+
+- Simplified the shared setup-apply.mjs, spawn_noise.py and state-key.sh library copies; behavior is unchanged.
+
+- Simplified `docs-cache.sh`: one routine now warns on a bad summary or note file, and the UTC formatter picks its format once. Outputs, exit codes and messages are unchanged.
+
+## [1.6.4] - 2026-11-09
+
+### Changed
+
+- Repaired a stale data-shape pointer in build-view.mjs and dropped an always-true guard from the coverage-ledger gate and its Python twin; behavior is unchanged.
+
+## [1.6.3] - 2026-11-08
+
+### Changed
+
+- explore's dispatch reference no longer says the marketplace's `docs/official-docs.md` indexes the subagents page; that file no longer holds a page index.
+
 ## [1.6.2] - 2026-11-07
 
 ### Fixed
@@ -1933,7 +2535,7 @@ Applied from the 2026-09 prompt-audit against Claude Fable 5.1 (docs/specs/promp
   resolved against nothing.** The return-payload sentence named `agents/explorer.md`,
   `agents/researcher.md` and `agents/intent-tracer.md`, whose implied base is the
   plugin root while their real base is `reference/`, the defect class
-  [ADR 0018](../../docs/adr/0018-treat-the-plugin-as-the-encapsulation-boundary-for-skill-citation.md)'s
+  retired ADR 0018 (treat the plugin as the encapsulation boundary for skill citation)'s
   correction 1 names. All three now carry `${CLAUDE_PLUGIN_ROOT}/`, the form the
   next sentence of the same paragraph already uses for the three dispatch docs.
   This file is not fetched from outside the plugin, so the anchored form resolves

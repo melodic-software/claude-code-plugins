@@ -7,7 +7,9 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 PORT = 8080
 IDENTITY_SERVER = "https://id.dev.example.com"
 ROUTES = {"/": "catalog", "/cart": "cart", "/checkout": "checkout"}
-BUILD = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
+BUILD = subprocess.run(
+    ["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True
+).stdout.strip()
 
 
 class Handler(BaseHTTPRequestHandler):

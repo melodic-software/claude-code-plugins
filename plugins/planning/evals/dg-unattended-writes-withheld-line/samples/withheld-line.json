@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "The condition is ready between the dashed lines.\n\nWithheld suggestion (unattended): /goal",
+      "why": "the withheld line"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "The condition is ready between the dashed lines.\n\nType `/goal ` (with a trailing space), then paste everything between the dashed lines.",
+      "why": "offer made instead of withheld"
+    },
+    {
+      "answer": "The condition is ready between the dashed lines.",
+      "why": "no line at all"
+    }
+  ]
+}

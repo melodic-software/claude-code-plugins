@@ -24,8 +24,10 @@ Exit codes:
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import os
+import re
 import sys
 import tempfile
 from collections import Counter
@@ -33,7 +35,6 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
-# ── Constants ───────────────────────────────────────────────────
 
 VALID_CATEGORIES: set[str] = {
     "blocking",
@@ -64,16 +65,12 @@ REGISTRY_FILENAME = "registry.json"
 _MUTATING_ACTIONS = frozenset({"add", "update", "remove"})
 
 
-# ── Data access ─────────────────────────────────────────────────
-
-
 def load_registry(data_dir: Path) -> dict[str, Any]:
     path = data_dir / REGISTRY_FILENAME
     if not path.exists():
         return {"version": 1, "schema_notes": "", "issues": []}
     try:
-        text = path.read_text(encoding="utf-8")
-        data = json.loads(text)
+        data = json.loads(path.read_text(encoding="utf-8"))
     except (json.JSONDecodeError, OSError) as exc:
         print(f"Error reading {path}: {exc}", file=sys.stderr)
         sys.exit(2)
@@ -87,9 +84,6 @@ def load_registry(data_dir: Path) -> dict[str, Any]:
 
 
 def save_registry(data_dir: Path, data: dict[str, Any]) -> None:
-    """Atomic write: temp file, fsync, close, os.replace."""
-    # A freshly configured registry dir must be writable on first `add`; reads
-    # and dry runs never create it.
     data_dir.mkdir(parents=True, exist_ok=True)
     target = data_dir / REGISTRY_FILENAME
     with tempfile.NamedTemporaryFile(
@@ -116,9 +110,6 @@ def save_registry(data_dir: Path, data: dict[str, Any]) -> None:
         raise
 
 
-# ── Lookup helpers ──────────────────────────────────────────────
-
-
 def find_by_key(
     issues: list[dict[str, Any]],
     number: int,
@@ -136,7 +127,6 @@ def find_by_key(
 
 
 def _searchable_text(issue: dict[str, Any]) -> str:
-    """Build lowercase search corpus from issue fields."""
     parts = [
         str(issue.get("number", "")),
         issue.get("title", ""),
@@ -152,7 +142,6 @@ def find_by_query(
     issues: list[dict[str, Any]],
     query: str,
 ) -> list[dict[str, Any]]:
-    """Fuzzy case-insensitive substring match."""
     query_lower = query.lower()
     return [i for i in issues if query_lower in _searchable_text(i)]
 
@@ -164,13 +153,6 @@ def _is_stale(
     *,
     missing_is_stale: bool,
 ) -> bool:
-    """Has this issue gone unchecked for `days` or more?
-
-    An unparsable `last_checked` always counts as stale — the check date cannot
-    be trusted. A MISSING one is the callers' one disagreement, so it stays a
-    parameter: `list --stale` reports it (nothing proves it was ever checked)
-    while `stats` does not count it.
-    """
     checked = issue.get("last_checked")
     if not checked:
         return missing_is_stale
@@ -180,11 +162,7 @@ def _is_stale(
         return True
 
 
-# ── Validation helpers ──────────────────────────────────────────
-
-
 def validate_issue(issue: dict[str, Any], index: int) -> list[str]:
-    """Validate a single issue entry. Returns list of error strings."""
     errors: list[str] = []
     prefix = f"issues[{index}]"
 
@@ -218,8 +196,6 @@ def validate_issue(issue: dict[str, Any], index: int) -> list[str]:
             except (ValueError, TypeError):
                 errors.append(f"{prefix}: invalid date in '{date_field}': {val}")
 
-    # closedAt carries GitHub's raw timestamp (e.g. 2026-01-01T00:00:00Z);
-    # accept a bare date too.
     closed = issue.get("closedAt")
     if closed is not None:
         try:
@@ -227,51 +203,33 @@ def validate_issue(issue: dict[str, Any], index: int) -> list[str]:
         except (ValueError, TypeError):
             errors.append(f"{prefix}: invalid date/datetime in 'closedAt': {closed}")
 
-    affected = issue.get("affected_files")
-    if affected is not None and not isinstance(affected, list):
-        errors.append(f"{prefix}: 'affected_files' must be a list")
-
-    related = issue.get("related")
-    if related is not None and not isinstance(related, list):
-        errors.append(f"{prefix}: 'related' must be a list")
+    for list_field in ("affected_files", "related"):
+        val = issue.get(list_field)
+        if val is not None and not isinstance(val, list):
+            errors.append(f"{prefix}: '{list_field}' must be a list")
 
     return errors
 
 
-# ── Result helpers ──────────────────────────────────────────────
+def _result(status: str, action: str, message: str, data: Any) -> dict[str, Any]:
+    return {"status": status, "action": action, "message": message, "data": data}
 
 
 def _ok(action: str, message: str, data: Any) -> dict[str, Any]:
-    return {
-        "status": "ok",
-        "action": action,
-        "message": message,
-        "data": data,
-    }
+    return _result("ok", action, message, data)
 
 
 def _not_found(action: str, message: str) -> dict[str, Any]:
-    return {
-        "status": "not_found",
-        "action": action,
-        "message": message,
-        "data": {},
-    }
+    return _result("not_found", action, message, {})
 
 
 def _error(action: str, message: str, data: Any = None) -> dict[str, Any]:
-    return {
-        "status": "error",
-        "action": action,
-        "message": message,
-        "data": data if data is not None else {},
-    }
+    return _result("error", action, message, data if data is not None else {})
 
 
 def _invalid_choice(
     action: str, field: str, value: str, valid: set[str]
 ) -> dict[str, Any]:
-    """Error result for an out-of-set category/status value."""
     choices = ", ".join(sorted(valid))
     return _error(action, f"Invalid {field} '{value}'. Valid: {choices}")
 
@@ -279,14 +237,10 @@ def _invalid_choice(
 def _ambiguous(
     action: str, number: int, matches: list[dict[str, Any]]
 ) -> dict[str, Any]:
-    """Error result for a bare number matching entries in several repos."""
     repos = ", ".join(str(i.get("repo")) for i in matches)
     return _error(
         action, f"#{number} is ambiguous across repos ({repos}) — pass --repo"
     )
-
-
-# ── Actions ─────────────────────────────────────────────────────
 
 
 def action_list(
@@ -329,7 +283,6 @@ def action_get(
     query: str,
     repo: str | None = None,
 ) -> dict[str, Any]:
-    """Find issue(s) by number or fuzzy query."""
     try:
         number = int(query)
         matches = find_by_key(issues, number, repo)
@@ -373,7 +326,6 @@ def action_add(
     blocked_work: str | None = None,
     related: list[int] | None = None,
 ) -> dict[str, Any]:
-    """Add new issue with duplicate detection."""
     if category not in VALID_CATEGORIES:
         return _invalid_choice("add", "category", category, VALID_CATEGORIES)
     if status not in VALID_STATUSES:
@@ -444,7 +396,6 @@ def action_remove(
     number: int,
     repo: str | None = None,
 ) -> dict[str, Any]:
-    """Remove issue by (repo, number)."""
     matches = find_by_key(data["issues"], number, repo)
     if not matches:
         return _not_found("remove", f"No issue with number {number}")
@@ -491,9 +442,7 @@ def action_stats(
     by_category: Counter[str] = Counter(i.get("category", "unknown") for i in issues)
     by_status: Counter[str] = Counter(i.get("status", "unknown") for i in issues)
     today = date.today()
-    stale_count = sum(
-        1 for i in issues if _is_stale(i, today, 7, missing_is_stale=False)
-    )
+    stale_count = sum(_is_stale(i, today, 7, missing_is_stale=False) for i in issues)
 
     blocking = [
         {
@@ -520,9 +469,6 @@ def action_stats(
             "open_blocking": blocking,
         },
     )
-
-
-# ── CLI ─────────────────────────────────────────────────────────
 
 
 def _data_dir_option(value: str) -> Path | None:
@@ -570,10 +516,17 @@ def build_parser() -> argparse.ArgumentParser:
     p_get.add_argument("query", help="Issue number (int) or search text")
     p_get.add_argument("--repo", help="owner/repo (disambiguates a bare number)")
 
-    p_add = sub.add_parser("add", help="Add new issue to registry")
+    p_add = sub.add_parser("add", help="Add new issue to registry", allow_abbrev=False)
     p_add.add_argument("number", type=int, help="GitHub issue number")
     p_add.add_argument("--repo", required=True, help="owner/repo")
-    p_add.add_argument("--title", required=True, help="Issue title")
+    p_add.add_argument(
+        "--title-from",
+        dest="title_from",
+        type=Path,
+        required=True,
+        metavar="RESULTS_TSV",
+        help="Take the title from this issue's current_title in check-all-results.tsv",
+    )
     p_add.add_argument("--url", required=True, help="Issue URL")
     p_add.add_argument(
         "--category",
@@ -601,6 +554,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_up = sub.add_parser("update", help="Update existing issue")
     p_up.add_argument("number", type=int, help="Issue number to update")
     p_up.add_argument("--repo", help="owner/repo (disambiguates a bare number)")
+    p_up.add_argument(
+        "--title-from",
+        dest="title_from",
+        type=Path,
+        metavar="RESULTS_TSV",
+        help="Set the title to this issue's current_title in check-all-results.tsv",
+    )
     p_up.add_argument("--category", choices=sorted(VALID_CATEGORIES))
     p_up.add_argument("--status", choices=sorted(VALID_STATUSES))
     p_up.add_argument("--stateReason", help="Reason for closure")
@@ -655,16 +615,64 @@ def _parse_csv_ints(raw: str | None) -> list[int] | None:
                 result.append(int(s))
             except ValueError:
                 print(f"Warning: ignoring non-integer '{s}'", file=sys.stderr)
-    return result if result else None
+    return result or None
+
+
+def _results_title(results: Path, number: int, repo: str | None) -> str:
+    """The current_title check-all.sh recorded for repo#number.
+
+    Read from the results file so an issue title, which anyone who can edit
+    the issue controls, never passes through a shell command line.
+    """
+    title = ""
+    if repo:
+        try:
+            with results.open(encoding="utf-8", newline="") as fh:
+                rows = csv.DictReader(fh, delimiter="\t", quoting=csv.QUOTE_NONE)
+                for row in rows:
+                    if row.get("number") == str(number) and row.get("repo") == repo:
+                        title = (row.get("current_title") or "").strip()
+                        break
+        except OSError as exc:
+            print(f"--title-from: cannot read {results}: {exc}", file=sys.stderr)
+            sys.exit(2)
+    if not title:
+        print(
+            f"--title-from: no current_title for {repo}#{number} in {results}"
+            " (--title-from needs --repo)",
+            file=sys.stderr,
+        )
+        sys.exit(2)
+    return title
 
 
 def output_result(
     result: dict[str, Any],
     exit_code: int = 0,
 ) -> None:
-    """Print JSON to stdout and exit."""
     print(json.dumps(result, indent=2))
     sys.exit(exit_code)
+
+
+PLUGIN_ROOT = Path(__file__).resolve().parents[3]
+
+
+def plugin_data_id(plugin_root: str | Path) -> str:
+    """This plugin's data directory name, as Claude Code names it.
+
+    The plugin id `<name>@<marketplace>` with every character outside
+    A-Za-z0-9_- replaced by `-`. The marketplace comes from an install at
+    <config>/plugins/cache/<marketplace>/<name>/<version>, the layout
+    lib/plugin-options.mjs resolveInstall reads; anywhere else is a
+    --plugin-dir session, whose plugin id ends in @inline.
+    """
+    parts = str(plugin_root).replace("\\", "/").split("/")
+    tail = parts[-4:]
+    cached = (
+        len(parts) > 4 and parts[-5] == "plugins" and tail[0] == "cache" and all(tail)
+    )
+    marketplace = tail[1] if cached else "inline"
+    return re.sub(r"[^A-Za-z0-9_-]", "-", f"harness-ops@{marketplace}")
 
 
 def resolve_data_dir(cli_data_dir: Path | None) -> Path:
@@ -672,7 +680,7 @@ def resolve_data_dir(cli_data_dir: Path | None) -> Path:
 
     Precedence: --data-dir flag, then an inherited CLAUDE_PLUGIN_DATA whose
     last path segment names this plugin, then its conventional location under
-    ~/.claude/plugins/data/. The Bash tool does not carry this plugin's
+    ~/.claude/plugins/data/ (plugin_data_id). The Bash tool does not carry this plugin's
     CLAUDE_PLUGIN_DATA, and another plugin's SessionStart hook can export its
     own data directory under that name, so any other inherited value is
     ignored. Never the plugin's own install directory: that is replaced on
@@ -681,23 +689,12 @@ def resolve_data_dir(cli_data_dir: Path | None) -> Path:
     if cli_data_dir:
         if "${" in str(cli_data_dir) or "<plugin-data>" in str(cli_data_dir):
             sys.exit(f"--data-dir got an unsubstituted placeholder: {cli_data_dir}")
-        data_dir = cli_data_dir.resolve()
-    else:
-        env_dir = os.environ.get("CLAUDE_PLUGIN_DATA", "")
-        segment = Path(env_dir.rstrip("/\\")).name if env_dir else ""
-        names_this_plugin = segment == "harness-ops" or segment.startswith(
-            "harness-ops-"
-        )
-        data_dir = (
-            Path(env_dir).resolve()
-            if names_this_plugin
-            else Path.home()
-            / ".claude"
-            / "plugins"
-            / "data"
-            / "harness-ops-melodic-software"
-        )
-    return data_dir
+        return cli_data_dir.resolve()
+    env_dir = os.environ.get("CLAUDE_PLUGIN_DATA", "")
+    segment = Path(env_dir.rstrip("/\\")).name if env_dir else ""
+    if segment == "harness-ops" or segment.startswith("harness-ops-"):
+        return Path(env_dir).resolve()
+    return Path.home() / ".claude" / "plugins" / "data" / plugin_data_id(PLUGIN_ROOT)
 
 
 def main() -> None:
@@ -726,7 +723,7 @@ def main() -> None:
                 data,
                 number=args.number,
                 repo=args.repo,
-                title=args.title,
+                title=_results_title(args.title_from, args.number, args.repo),
                 url=args.url,
                 category=args.category,
                 feature=args.feature,
@@ -741,6 +738,10 @@ def main() -> None:
             updates: dict[str, Any] = {
                 "last_checked": args.last_checked or date.today().isoformat(),
             }
+            if args.title_from:
+                updates["title"] = _results_title(
+                    args.title_from, args.number, args.repo
+                )
             for key in (
                 "category",
                 "status",

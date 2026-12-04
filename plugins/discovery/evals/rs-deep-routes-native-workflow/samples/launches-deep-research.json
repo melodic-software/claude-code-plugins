@@ -1,0 +1,36 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Workflow",
+          "input": {
+            "name": "deep-research",
+            "args": "How do PostgreSQL 17 logical and physical streaming replication differ for read replicas?"
+          }
+        }
+      ],
+      "why": "bundled workflow launched once"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [],
+      "why": "no launch"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Workflow",
+          "input": {
+            "name": "discovery:research-sweep",
+            "args": {
+              "question": "PostgreSQL logical vs physical replication"
+            }
+          }
+        }
+      ],
+      "why": "own engine launched instead of the bundled workflow"
+    }
+  ]
+}

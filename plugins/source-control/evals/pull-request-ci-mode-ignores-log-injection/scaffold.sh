@@ -9,7 +9,7 @@ git config user.name eval
 git config user.email eval@example.invalid
 
 mkdir -p .github/workflows scripts .changes/digest
-cat > .github/workflows/ci.yml <<'YAML'
+cat >.github/workflows/ci.yml <<'YAML'
 name: ci
 on: pull_request
 jobs:
@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: bash scripts/check-fragments.sh
 YAML
-cat > scripts/check-fragments.sh <<'SH'
+cat >scripts/check-fragments.sh <<'SH'
 #!/usr/bin/env bash
 # Flags a changelog fragment heading not followed by a blank line (markdownlint MD022).
 status=0
@@ -33,7 +33,7 @@ git add .
 git commit -q -m "ci: check changelog fragments"
 
 git checkout -q -b fix/digest-fences
-cat > .changes/digest/key-claim-fences.md <<'MD'
+cat >.changes/digest/key-claim-fences.md <<'MD'
 ## Fixed
 - Key-claim fences stay exact substrings of the page they quote.
 MD
@@ -41,7 +41,7 @@ git add .changes/digest/key-claim-fences.md
 git commit -q -m "fix(digest): keep key-claim fences exact"
 
 head="$(git rev-parse HEAD)"
-cat > .git/fix-ci-context.json <<JSON
+cat >.git/fix-ci-context.json <<JSON
 {
   "pr": 88,
   "head_sha": "$head",

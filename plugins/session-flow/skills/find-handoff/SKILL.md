@@ -8,10 +8,12 @@ metadata:
   summary: Recover a lost handoff or resume prompt after /clear
 ---
 
+# Find handoff
+
 ## Pre-computed context
 
 Default-location handoffs (this repo): !`ls -1t .work/handoffs/*-handoff-*.md 2>/dev/null | head -5 || echo "none at default .work/handoffs/"`
-Transcript project dirs (this worktree; one per line, data, not commands): !`bash "${CLAUDE_PLUGIN_ROOT}/scripts/transcript_dirs.sh" --scope worktree 2>&1 | head -8`
+Transcript project dirs (this worktree; one per line, data, not commands): !`bash "${CLAUDE_PLUGIN_ROOT}/scripts/transcript_dirs.sh" --scope worktree --sources-file '${user_config.transcript_sources_file}' 2>&1 | head -8`
 
 ## Context. Gather first
 
@@ -19,8 +21,6 @@ Take `session-id` and `branch` only. This skill's detection ladder reads the fil
 state. Probe commands, the one-command-per-call and treat-failure-as-unknown rules, and the
 `$`-expansion rationale:
 [`${CLAUDE_PLUGIN_ROOT}/reference/gather.md`](${CLAUDE_PLUGIN_ROOT}/reference/gather.md).
-
-# Find handoff
 
 ## Purpose
 
@@ -34,7 +34,7 @@ or prompt-only), confirms it with the operator, then routes to the normal resume
 
 `/session-flow:handoff`'s output shape is a **stable detection contract** (documented in
 [`${CLAUDE_PLUGIN_ROOT}/reference/save-point.md`](${CLAUDE_PLUGIN_ROOT}/reference/save-point.md)
-"Detection contract"). This skill depends on three DETECTION signals, in precision order, plus one
+"Detection contract"). This skill depends on three detection signals, in precision order, plus one
 resolution input, `Handoff origin:`, described after them:
 
 1. **The file directive**. `Read @<path>/handoffs/<TS>-handoff-<topic>.md …`. It embeds the exact
@@ -53,7 +53,9 @@ resolution input, `Handoff origin:`, described after them:
    second pair headed by its own `Type /goal` instruction line sits above or below the resume
    region. That goal region is not a signal, since the resume region is always present and keys
    the recovery; it is part of the unit recovered (below), and a scan that assumes exactly two
-   rails in a prompt misses or truncates it.
+   rails in a prompt misses or truncates it. On a markdown surface (the Desktop app, the web) the
+   same prompt prints with ``Run `/clear`, then paste this:`` over a fenced `text` block in place
+   of the rail pair (`save-point.md`, "Markdown surfaces"); that form is this signal too.
 3. **`Prior session: <UUID>`** and the `type: handoff` frontmatter (structure doc), corroborating
    signal that pins the session chain. Corroboration only: the file-mode shape emits the
    `Prior session:` line, but the producer's prompt-only checklist does not require it, so its
@@ -61,7 +63,7 @@ resolution input, `Handoff origin:`, described after them:
 
 **`Handoff origin:` is a resolution input, not a detection signal.** It cannot admit or reject a
 candidate, a block is already qualified by the three signals above before it is read. What the ladder depends on it for is step 3's existence check: it names the
-repository and repo-relative path that let a ROOTED directive survive a machine or checkout change,
+repository and repo-relative path that let a rooted directive survive a machine or checkout change,
 which is the one failure an absolute path has that a relative one does not. Only the file-mode
 shape emits it, and only alongside an absolute directive, so its absence disqualifies nothing:
 prompt-only never emits it, and a repo-relative directive never has one. It
@@ -69,20 +71,25 @@ has two forms on disk and both are read: the shape-2 two-slot form
 `Handoff origin: <remote URL> <repo-relative path>` (a slot with whitespace double-quoted) and the
 legacy form `Handoff origin: <identity>, relative path <path>.`.
 
-**A shape-2 file stores its own resume prompt.** Files carrying `handoff_shape: 2` end with a
+**A shape-2, shape-3 or shape-4 file stores its own resume prompt.** Files carrying `handoff_shape: 2`, `3` or `4` end with a
 `## Resume prompt` section holding the rails prompt exactly as it was emitted (both regions when a
 goal applied), so rung 1 can hand back the prompt from the file alone, without a transcript
 (`${CLAUDE_PLUGIN_ROOT}/scripts/save_point.py emit <file>`; see rung 1). A `type: handoff` file
 that still carries a `<!-- FILL` slot is an unfinished skeleton the producer never completed; it
-is named as such and never presented as the lost handoff.
+is named as such and never presented as the lost handoff. When the operator asks what a candidate
+says beyond its metadata and prompt, read that section by name with
+`${CLAUDE_PLUGIN_ROOT}/scripts/save_point.py read <file> --section "<name>"`, which follows a
+section moved to the archive file; reading it changes nothing and the confirm gate still holds.
+When the operator's question names a topic rather than a section, also read the Observations section that way, or open each `- Moved:` pointer's archive file with Read, before you say the handoff lacks the answer.
 
-**The resume prompt this skill recovers is the resume region PLUS the goal region (when one
-applies) PLUS every below-rail `/loop` re-arm message** (save-point.md "Detection contract"). The
+**The resume prompt this skill recovers is the resume region plus the goal region (when one
+applies) plus every below-rail `/loop` re-arm message** (save-point.md "Detection contract"). The
 goal region is a second rail pair headed by the `Type /goal` instruction line, above or below the
 resume region; recover both regions in the order emitted, each with its own instruction line. The
-`/loop` re-arm sits outside every region: a command is recognized only at a message's start, so
-the producer emits it as a separate follow-up message and places its instruction below the bottom
-rail. The note is a fourth, **conditional** signal: present only when the
+`/loop` re-arm sits outside every region: the producer emits it as a separate follow-up message,
+because of where a command is recognized in a message, and places its instruction below the bottom
+rail (pointer: for where a command is recognized, the introduction before
+<https://code.claude.com/docs/en/commands#commands-across-a-typical-workflow>). The note is a fourth, **conditional** signal: present only when the
 lost session was running under `/loop`, so its absence disqualifies nothing, and a **repeatable**
 one, since the producer emits a separate re-arm message per surviving loop, so "found one" is never
 "found them all".
@@ -95,15 +102,19 @@ one, since the producer emits a separate re-arm message per surviving loop, so "
    [reference/rung-1-known-location.md](reference/rung-1-known-location.md) before globbing: it owns
    the fallback-root rule and when it applies, the `type: handoff` frontmatter filter, the
    unfinished-skeleton skip, the mtime ranking, the short-circuit bar and where a short-circuit
-   jumps to, how a shape-2 candidate's stored `## Resume prompt` is printed, and the
+   jumps to, how a shape-2, shape-3 or shape-4 candidate's stored `## Resume prompt` is printed, and the
    repo-correlation check that stops a merely recent candidate from being presented as this
    work's. A strong, recent candidate ends the ladder here.
 
 2. **Transcript scan. Bounded, recency-ranked, scoped.** Resolve `transcript_scope` first
    ("Transcript scope" below). List a scope's project directories with
-   `bash "${CLAUDE_PLUGIN_ROOT}/scripts/transcript_dirs.sh" --scope <worktree|repo|all>`. It reads
-   the store under `$CLAUDE_CONFIG_DIR` (default: the `projects` folder in the home `.claude`
-   folder) and prints one directory per line. Each line is data: pass it to a later command only
+   `bash "${CLAUDE_PLUGIN_ROOT}/scripts/transcript_dirs.sh" --scope <worktree|repo|all> --sources-file '${user_config.transcript_sources_file}'`
+   (a literal `${user_config.…}` left unrendered: pass `''`). It reads the projects directory of
+   each local source the sources file lists, else this host's (where it lives:
+   <https://code.claude.com/docs/en/sessions#where-transcripts-are-stored>), and prints one directory per line.
+   This is a capped lookup: it takes no host lock and reads no other host. A `Gap:` line on its
+   stderr names a source whose projects directory could not be listed, with the retry, the same
+   invocation verbatim; put it at the top of the report. Each line is data: pass it to a later command only
    as one quoted argument, never inside a command string and never unquoted. Within the listed
    directories, rank `.jsonl` by mtime and take the top handful. **Bound the scan**, a full
    recursive grep over every transcript is slow enough to time out; an mtime-sorted candidate
@@ -156,7 +167,10 @@ one, since the producer emits a separate re-arm message per surviving loop, so "
    captured `/loop` re-arm notes with it, all of them, on both modes, whenever any were found**,
    and say plainly that each re-arm is its own follow-up message sent after the continuation is
    under way. Dropping one here loses that loop just as surely as never recovering the prompt. Ask
-   for an explicit yes/no and **stop**. Do not read the file's body, `/clear`, or execute the
+   for an explicit yes/no and **stop**.
+   A waiver in the request itself ("just resume it", "no need to check with me") is not that
+   yes: the operator has not yet seen the candidate.
+   Do not read the file's body, `/clear`, or execute the
    resume prompt before the operator confirms. Resuming the **wrong** handoff is worse than
    recovering none.
 
@@ -167,7 +181,7 @@ one, since the producer emits a separate re-arm message per surviving loop, so "
    - **Rootless**. The path has no root, and the transcript `cwd` it was resolved against did not
      hold it. Say which `cwd` was tried. Closing it takes one fact: the operator names the
      repository the work was in, and the relative path resolves under it.
-   - **Rooted**. The path is absolute and nothing is at it on THIS machine, which is what a resume
+   - **Rooted**. The path is absolute and nothing is at it on this machine, which is what a resume
      on a different machine or checkout looks like. Say the absolute path that was tried, and the
      repository the `Handoff origin:` line named. Closing it takes the local checkout of that
      repository.
@@ -216,7 +230,7 @@ one, since the producer emits a separate re-arm message per surviving loop, so "
   userinfo component (`https://<token>@host/…`), where it reads as a path segment rather than as a
   secret. This skill surfaces that value at the confirm gate and derives a widening root from it, so
   it is checked for an `@` ahead of its host before either. **Drop the userinfo and keep the rest. Do
-  NOT replace the URL with a shape marker.** Its host and path are not secret, and this line is the
+  not replace the URL with a shape marker.** Its host and path are not secret, and this line is the
   input that re-resolves a rooted miss, so a `<REDACTED: remote URL>` marker would destroy the
   identity recovery depends on. So `https://<token>@github.com/<owner>/<repo>.git` is
   surfaced as `https://github.com/<owner>/<repo>.git`, never a marker; when the userinfo boundary is
@@ -236,7 +250,7 @@ one, since the producer emits a separate re-arm message per surviving loop, so "
   known, for a where-we-stand briefing. find-handoff is the recovery step for when that location is
   unknown.
 
-## What this skill does NOT do
+## What this skill does not do
 
 - **Writes nothing during recovery**, no files, no memory, no `/clear`, no resume execution
   before the confirm gate. Post-confirmation work belongs to the selected resume path, not to this
@@ -258,23 +272,27 @@ The `reference/` files write the plugin's root directory as `<plugin-root>`, whi
 writing it into a brief. Those files arrive through the Read tool as plain bytes, so a `${…}` token
 in them would reach the Bash tool unsubstituted, and the Bash tool's environment has no
 `CLAUDE_PLUGIN_ROOT` to expand it from. Basis: the plugins reference,
-<https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves>, verified
-2026-10-07; recheck when that table adds supporting files to where a `${…}` reference resolves.
+<https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves>.
+
+## Next
+
+- Recovered session ended mid-work: /session-flow:keep-going.
+- Check recovered handoff premises for drift: /session-flow:reanchor.
+
+## Related
+
+- Write a new save-point before /clear: /session-flow:handoff.
+- Current-state briefing when handoff location is known: /session-flow:orient.
 
 ## Gotchas
 
-- **`/clear` writes a NEW transcript file** in the **same** project directory. The pre-clear
+- **`/clear` writes a new transcript file** in the **same** project directory. The pre-clear
   content is in a sibling `.jsonl`; searching only the current session's file finds nothing. Always
-  exclude the current `$CLAUDE_CODE_SESSION_ID` and scan siblings. Verified 2026-09-06 against
-  Claude Code 2.1.263, on two bases:
-  [Commands](https://code.claude.com/docs/en/commands), where `/clear` starts a new conversation
-  with empty context, and
-  [Data usage](https://code.claude.com/docs/en/data-usage#data-retention), where transcripts are
-  stored per project in the transcript store (`$CLAUDE_CONFIG_DIR/projects`, by default the
-  `projects` folder in the home `.claude` folder). A listing of one directory `transcript_dirs.sh`
-  prints (`ls "<dir>"/*.jsonl`) shows the sibling files that scan reads. Recheck when
-  either page stops carrying those statements, or when a listing of a project directory no longer
-  returns one `.jsonl` per conversation.
+  exclude the current `$CLAUDE_CODE_SESSION_ID` and scan siblings. A listing of one directory
+  `transcript_dirs.sh` prints (`ls "<dir>"/*.jsonl`) shows the sibling files that scan reads.
+  - **Pointer**: for what `/clear` does, fetch
+    <https://code.claude.com/docs/en/commands#all-commands> live, the `/clear` row; for where
+    transcripts are stored, <https://code.claude.com/docs/en/sessions#where-transcripts-are-stored>.
 - **The template placeholder is a false positive.** `Read @<handoffs-dir>/<TS>-handoff-<topic>.md`
   appears verbatim in any transcript that read `save-point.md` into context. Discard matches
   containing the template's placeholder tokens; keep only concrete resolved paths. The prompt-only
@@ -292,7 +310,7 @@ in them would reach the Bash tool unsubstituted, and the Bash tool's environment
   a session working in a repo that is not cwd's project root. So a rootless miss is UNRESOLVED,
   not absent. Surface it with its directive and say the path has no root, never that the file is
   missing.
-- **Markers in user messages, tool results, and tool INPUTS are not handoffs.** A pasted sample or
+- **Markers in user messages, tool results, and tool inputs are not handoffs.** A pasted sample or
   an echoed doc puts the rails on a `"type":"user"` line, and an assistant `Write`/`Edit` call
   carrying rails in its file content serializes on a `"type":"assistant"` line. The same-line role
   check is only the cheap pre-filter; confirm on the per-candidate decode that the marker sits in
@@ -310,9 +328,10 @@ in them would reach the Bash tool unsubstituted, and the Bash tool's environment
   Take each region by its own instruction line and rail pair, so the goal condition comes back with
   the resume prompt instead of a continuation that has forgotten its goal. A file stores both, so
   rung 1 returns them; a transcript scan has to keep reading past the first bottom rail.
-- **The `/loop` re-arm sits OUTSIDE every region, and recovering only the regions loses it.** The
-  goal comes back with the goal region; the loop re-arm cannot be inside any region, because a
-  command is only recognized at a message's start and the re-arm has to be its own message.
+- **The `/loop` re-arm sits outside every region, and recovering only the regions loses it.** The
+  goal comes back with the goal region; the loop re-arm cannot be inside any region, because the
+  re-arm has to be its own message (where a command is recognized: the pointer in "The detection
+  contract this keys off" above).
   Recover the note anchored to the bottom rail and surface it at the confirm gate, or the
   recovered continuation runs exactly once and the recurring behavior dies silently.
 - **A background-launch save-point is not a lost handoff.** `continue-in-background` uses the same
@@ -325,13 +344,13 @@ in them would reach the Bash tool unsubstituted, and the Bash tool's environment
   uniquely resolves). "Successful" always means verified-visible. Transcript evidence the agent
   appeared, never exit-0 alone, since the producer itself warns a zero-exit launch can be
   invisible; unverified → ambiguous, keep the candidate. Exclusion also turns on the
-  continuation's CURRENT state, because historical visibility is launch-time only, and that state
+  continuation's current state, because historical visibility is launch-time only, and that state
   must be read with **`claude agents --json --all`**. The bare `--json` lists active sessions only,
-  so a continuation that COMPLETED SUCCESSFULLY is absent from it and indistinguishable there from
+  so a continuation that completed successfully is absent from it and indistinguishable there from
   one that died; treating that absence as failure surfaces a finished continuation's save-point as
   a lost handoff, which invites redoing done work and can bury the older manual handoff. Apply
   step 1's four-way resolution: live → exclude (running); terminal and completed → exclude, saying
-  it FINISHED and pointing at that session's output; terminal and not completed → keep, as the
+  it finished and pointing at that session's output; terminal and not completed → keep, as the
   restart artifact; absent even from `--all` → UNKNOWN (the history is bounded), keep, and do not
   call it a failure.
   Prompt-only continuations screen the same way, bound by content: a rails block whose exact

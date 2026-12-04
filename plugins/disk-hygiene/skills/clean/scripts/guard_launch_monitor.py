@@ -129,18 +129,24 @@ import tempfile
 import time
 from pathlib import Path
 
-_LIB_DIR = Path(__file__).resolve().parents[3] / "lib"
+_PLUGIN_ROOT = Path(__file__).resolve().parents[3]
+_LIB_DIR = _PLUGIN_ROOT / "lib"
 if str(_LIB_DIR) not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
+import data_root_state  # noqa: E402  (path set above; shared data-root state)
 import guard_decision_log  # noqa: E402  (path set above; bounded local record)
 import hook_telemetry  # noqa: E402  (path set above; stdlib-only telemetry emitter)
 
-_FAILURE_NEEDLE = b"hook_non_blocking_error"
+_FAILURE_TYPE = "hook_non_blocking_error"
+_FAILURE_NEEDLE = _FAILURE_TYPE.encode()
 _CURSOR_PATTERN = re.compile(r"b([1-9][0-9]{0,14})")
 
-_GUARD_COMMAND_SUBSTRING = "destructive_guard.py"
-_GUARD_DISPLAY_NAME = "destructive_guard.py"
+_GUARD_SCRIPT = "destructive_guard.py"
+_CHECKER_HINT = (
+    f'diagnose with: node "{_PLUGIN_ROOT.as_posix()}/lib/prerequisites.mjs" check '
+    f'"{_PLUGIN_ROOT.as_posix()}"'
+)
 
 _DATA_ROOT_FLAG = "--data-root"
 _CLAUDE_PLUGIN_DATA_ENV = "CLAUDE_PLUGIN_DATA"
@@ -149,11 +155,7 @@ _DATA_ROOT_PLACEHOLDER = f"${{{_CLAUDE_PLUGIN_DATA_ENV}}}"
 _MARKER_DIRNAME = "guard-launch-monitor"
 _STDERR_TRUNCATE_CHARS = 300
 
-# run-python-hook.sh's launch token: epoch seconds, bash PID and $RANDOM.
 _LAUNCH_TOKEN = re.compile(rb"([0-9]{1,15})-[0-9]{1,10}-[0-9]{1,5}\n?")
-# The engine-gate rows' 60-second hook timeout (hooks/hooks.json), since a
-# launch younger than that may still be running, plus a margin for the token's
-# whole-second floor and the transcript write that follows a timed-out guard.
 _SEEN_MIN_AGE_SECONDS = 60 + 10
 
 
@@ -167,13 +169,6 @@ def _argv_flag_value(argv: list[str], flag: str) -> str | None:
 
 
 def _resolve_data_root(argv: list[str]) -> str | None:
-    """Resolve the plugin's persistent data root, or None if unavailable.
-
-    A literal unsubstituted ``${CLAUDE_PLUGIN_DATA}`` placeholder is treated
-    as absent, matching ``destructive_guard.py``'s placeholder idiom (see
-    module docstring) — this module does not import that idiom, only mirrors
-    it, per the issue's stdlib-only requirement.
-    """
     direct = _argv_flag_value(argv, _DATA_ROOT_FLAG)
     if direct and direct != _DATA_ROOT_PLACEHOLDER:
         return direct
@@ -186,9 +181,8 @@ def _resolve_data_root(argv: list[str]) -> str | None:
 def _marker_path_candidates(
     data_root: str | None, session_id: str, suffix: str = ".warned"
 ) -> list[Path]:
-    safe_session = (
-        "".join(ch if (ch.isalnum() or ch in "-_") else "_" for ch in session_id)
-        or "unknown-session"
+    safe_session = data_root_state.sanitize_session_id(
+        session_id, fallback="unknown-session"
     )
     candidates: list[Path] = []
     if data_root:
@@ -202,7 +196,6 @@ def _marker_path_candidates(
 
 
 def _trusted_candidates(paths: list[Path]) -> list[Path]:
-    """``paths`` without the tmp fallback unless this user owns its directory."""
     *rooted, tmp = paths
     return rooted + ([tmp] if _owned_dir(tmp.parent) else [])
 
@@ -218,10 +211,6 @@ def _already_warned(marker_paths: list[Path]) -> bool:
 
 
 def _write_first(paths: list[Path], text: str) -> None:
-    """Best-effort: write ``text`` to the first candidate that takes it.
-
-    The tmp fallback takes it only in a directory this user owns.
-    """
     tmp = paths[-1]
     for path in paths:
         try:
@@ -235,12 +224,10 @@ def _write_first(paths: list[Path], text: str) -> None:
 
 
 def _write_marker(marker_paths: list[Path]) -> None:
-    """Best-effort write. Failure here must never suppress a real finding."""
     _write_first(marker_paths, "1")
 
 
 def _read_cursor(cursor_paths: list[Path], transcript_path: str) -> int:
-    """Return the offset a clean scan of this transcript reached, or 0."""
     for path in _trusted_candidates(cursor_paths):
         try:
             text = path.read_text(encoding="utf-8")
@@ -255,17 +242,10 @@ def _read_cursor(cursor_paths: list[Path], transcript_path: str) -> int:
 
 
 def _write_cursor(cursor_paths: list[Path], offset: int, transcript_path: str) -> None:
-    """Best-effort: a cursor that cannot be written only costs a rescan."""
     _write_first(cursor_paths, f"b{offset}\n{transcript_path}\n")
 
 
 def _owned_dir(path: Path) -> bool:
-    """True when ``path`` is a real directory, not a symlink, this user owns.
-
-    The launcher's ``_owned_marker_dir`` test for the shared tmp fallback, where
-    another local user can create the directory first. Where ``os.getuid`` does
-    not exist (Windows) the directory test alone stays.
-    """
     try:
         info = os.lstat(path)
     except OSError:
@@ -274,10 +254,7 @@ def _owned_dir(path: Path) -> bool:
     return stat.S_ISDIR(info.st_mode) and (getuid is None or info.st_uid == getuid())
 
 
-def _read_launches(
-    data_root: str | None, session_id: str
-) -> list[tuple[Path, bytes]]:
-    """Each ``.launched`` marker that holds a launch token, with that token."""
+def _read_launches(data_root: str | None, session_id: str) -> list[tuple[Path, bytes]]:
     launches: list[tuple[Path, bytes]] = []
     for path in _trusted_candidates(
         _marker_path_candidates(data_root, session_id, ".launched")
@@ -294,11 +271,6 @@ def _read_launches(
 
 
 def _record_seen(launches: list[tuple[Path, bytes]]) -> None:
-    """Best-effort: copy each token old enough into ``.seen`` beside its marker.
-
-    A write that fails, or a token too young to copy, only runs this module
-    again on the next ``Stop``.
-    """
     now = time.time()
     for path, token in launches:
         match = _LAUNCH_TOKEN.fullmatch(token)
@@ -311,11 +283,6 @@ def _record_seen(launches: list[tuple[Path, bytes]]) -> None:
 
 
 def _read_new(transcript_path: str, cursor: int) -> tuple[bytes, int]:
-    """Return the bytes to scan and the offset the next clean scan may resume at.
-
-    Starts at ``cursor`` when the byte before it is still a newline, else at 0.
-    The returned offset stops after the last newline read.
-    """
     with open(transcript_path, "rb") as handle:
         start = 0
         if cursor >= 2:
@@ -328,11 +295,6 @@ def _read_new(transcript_path: str, cursor: int) -> tuple[bytes, int]:
 
 
 def _iter_guard_failures(data: bytes):
-    """Yield the ``hook_non_blocking_error`` attachment of each guard failure.
-
-    Lines without the attachment type's name cannot match, so they skip the
-    decode and the JSON parse.
-    """
     if _FAILURE_NEEDLE not in data:
         return
     for raw in data.split(b"\n"):
@@ -341,21 +303,16 @@ def _iter_guard_failures(data: bytes):
         line = raw.decode("utf-8", errors="replace").strip()
         try:
             record = json.loads(line)
-        except (json.JSONDecodeError, ValueError):
+        except ValueError:
             continue
-        if not isinstance(record, dict):
-            continue
-        if record.get("type") != "attachment":
+        if not isinstance(record, dict) or record.get("type") != "attachment":
             continue
         attachment = record.get("attachment")
-        if not isinstance(attachment, dict):
-            continue
-        if attachment.get("type") != "hook_non_blocking_error":
+        if not isinstance(attachment, dict) or attachment.get("type") != _FAILURE_TYPE:
             continue
         command = attachment.get("command")
-        if not isinstance(command, str) or _GUARD_COMMAND_SUBSTRING not in command:
-            continue
-        yield attachment
+        if isinstance(command, str) and _GUARD_SCRIPT in command:
+            yield attachment
 
 
 def _format_stderr(stderr: object) -> str:
@@ -367,38 +324,18 @@ def _format_stderr(stderr: object) -> str:
     return text
 
 
-_PLUGIN_ROOT_TEXT = Path(__file__).resolve().parents[3].as_posix()
-_CHECKER_HINT = (
-    f'diagnose with: node "{_PLUGIN_ROOT_TEXT}/lib/prerequisites.mjs" check '
-    f'"{_PLUGIN_ROOT_TEXT}"'
-)
-
-
-def _build_message(failures: list[dict]) -> str:
-    count = len(failures)
-    # Records are scanned in file order (chronological); the last match is
-    # the most recent failure.
-    latest = failures[-1]
-    exit_code = latest.get("exitCode")
-    duration_ms = latest.get("durationMs")
-    stderr_text = _format_stderr(latest.get("stderr"))
+def _build_message(audit_fields: dict) -> str:
+    count = audit_fields["failure_count"]
     plural = "s" if count != 1 else ""
     return (
-        f"disk-hygiene: {_GUARD_DISPLAY_NAME} failed to run or exited "
+        f"disk-hygiene: {_GUARD_SCRIPT} failed to run or exited "
         f"non-zero {count} time{plural} this session, so those calls may have "
-        f"run unchecked. Latest: exitCode: {exit_code}, durationMs: "
-        f"{duration_ms}, stderr: {stderr_text} {_CHECKER_HINT}"
+        f"run unchecked. Latest: exitCode: {audit_fields['exit_code']}, durationMs: "
+        f"{audit_fields['duration_ms']}, stderr: {audit_fields['stderr']} {_CHECKER_HINT}"
     )
 
 
 def _audit_fields(failures: list[dict], session_id: str) -> dict:
-    """Structured detail for the local decision record.
-
-    Deliberately separate from ``telemetry_data``: the telemetry envelope's
-    contents are a published contract for a configured sink, and the local
-    record is a different consumer with a different need (enough to explain one
-    failure without the session's transcript), so neither shapes the other.
-    """
     latest = failures[-1]
     return {
         "failure_count": len(failures),
@@ -410,14 +347,6 @@ def _audit_fields(failures: list[dict], session_id: str) -> dict:
 
 
 def _record_not_run(data_root: str | None, audit_fields: dict) -> None:
-    """Record that the guard produced no decision at all for this session.
-
-    The third state the guard itself structurally cannot write: a hook that
-    failed to launch, or launched and exited non-zero, records nothing from
-    inside its own process. Written once per session, at the same moment the
-    warning is emitted and before the suppression marker lands, so the record
-    follows the warning's own once-per-session cadence.
-    """
     try:
         guard_decision_log.record(
             data_root,
@@ -434,25 +363,16 @@ def _record_not_run(data_root: str | None, audit_fields: dict) -> None:
 def _run(
     hook_input: dict, data_root: str | None
 ) -> tuple[str | None, list[Path] | None, str | None, dict[str, object], dict]:
-    """Return warning text, marker paths, telemetry status, telemetry data, audit.
-
-    ``telemetry_status`` is ``None`` when no envelope should be emitted (a
-    pre-evaluation short-circuit). Recording the marker is the caller's job,
-    deliberately: the marker suppresses every later ``Stop`` in the session, so
-    it must not be written until the warning has actually left the process.
-    """
     transcript_path = hook_input.get("transcript_path")
-    session_id = hook_input.get("session_id") or "unknown-session"
-    launches = _read_launches(data_root, str(session_id))
-    marker_paths = _marker_path_candidates(data_root, str(session_id))
+    session_id = str(hook_input.get("session_id") or "unknown-session")
+    launches = _read_launches(data_root, session_id)
+    marker_paths = _marker_path_candidates(data_root, session_id)
     if _already_warned(marker_paths):
         _record_seen(launches)
         return None, None, None, {}, {}
-    if not transcript_path or not isinstance(transcript_path, str):
+    if not isinstance(transcript_path, str) or not os.path.isfile(transcript_path):
         return None, None, None, {}, {}
-    if not os.path.isfile(transcript_path):
-        return None, None, None, {}, {}
-    cursor_paths = _marker_path_candidates(data_root, str(session_id), ".cursor")
+    cursor_paths = _marker_path_candidates(data_root, session_id, ".cursor")
     data, resume_at = _read_new(
         transcript_path, _read_cursor(cursor_paths, transcript_path)
     )
@@ -462,12 +382,13 @@ def _run(
         if not data or data.endswith(b"\n"):
             _record_seen(launches)
         return None, None, "ok", {}, {}
+    audit_fields = _audit_fields(failures, session_id)
     return (
-        _build_message(failures),
+        _build_message(audit_fields),
         marker_paths,
         "error",
         {"failure_count": len(failures)},
-        _audit_fields(failures, str(session_id)),
+        audit_fields,
     )
 
 
@@ -509,9 +430,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 0
     except BaseException:  # noqa: BLE001 - detector must never fail loudly
-        sys.stderr.write(
-            "disk-hygiene guard-launch-monitor: did not run; fail-open\n"
-        )
+        sys.stderr.write("disk-hygiene guard-launch-monitor: did not run; fail-open\n")
         return 0
 
 

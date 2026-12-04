@@ -1,5 +1,19 @@
 # Changelog for the execution-target convention
 
+## 2.0.2 - 2026-11-18
+
+The routine-triggers pointer no longer restates the Routines page's events or connector default;
+it names when to fetch its "Supported events" and "Connectors" sections live, per the
+upstream-drift convention 6.0.0. The required-plugins section states its own reason for failing
+the probe on an unlisted connector.
+
+## 2.0.1 - 2026-11-11
+
+The vendor-fact pointers no longer carry an as-of date or recheck trigger, per the upstream-drift
+convention 5.0.0; the routine-triggers record, which stores no upstream number or string, drops
+its stamps too. The cloud launch pointer links the renamed "Start a cloud session from your
+terminal" section, and the cloud environments pointer links its two sections by anchor.
+
 ## 2.0.0 - 2026-10-21
 
 Removed the `<!-- execution-target:fallback v1 -->` item marker comment and the "Item fallback"

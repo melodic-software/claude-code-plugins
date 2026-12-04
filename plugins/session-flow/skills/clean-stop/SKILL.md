@@ -16,8 +16,8 @@ Before a machine may disappear (end of day, a reclaimed spot instance, a torn-do
 container, walking away), sweep everything touched this session to a durable,
 linked resting state and report whether it is genuinely safe to shut down.
 
-`/session-flow:keep-going` recovers a session AFTER an interruption; clean-stop
-makes the interruption safe BEFOREHAND. It supersedes a local
+`/session-flow:keep-going` recovers a session after an interruption; clean-stop
+makes the interruption safe beforehand. It supersedes a local
 `/session-flow:handoff` when the machine itself may go away: a handoff file dies
 with the disk, so clean-stop leaves the resumable state in the PR and issue
 bodies on the remote.
@@ -25,7 +25,7 @@ bodies on the remote.
 ## Arguments
 
 `--unattended` is the only argument: the caller declares that nobody is present. It only gates the
-`/export` step (record the suggestion in output, do not ask); remote artifacts are always created
+`/export` step (dropped: an unattended run neither suggests nor runs a user-only built-in); remote artifacts are always created
 without prompting, as step 3 states. Take it out wherever it appears; other text is context for the
 sweep. The bare word `unattended` is not this flag: stop and name `--unattended`.
 
@@ -39,11 +39,11 @@ sweep. The bare word `unattended` is not this flag: stop and name `--unattended`
    credentials, which `git status` hides but which dies with the disk just
    the same. Act only on the gaps. Running
    clean-stop when a branch is already pushed and its PR already describes the
-   work must NOT re-push, open a duplicate PR, or re-file issues. The sweep
+   work must not re-push, open a duplicate PR, or re-file issues. The sweep
    converges on what is missing, not on redoing what is done.
 2. **Durability sweep.** Make the gaps durable. Push unpushed commits; for
    coherently committable work, including a clean, coherent stash, commit
-   it with a real message and push. What is NOT coherently committable,
+   it with a real message and push. What is not coherently committable,
    ambiguous work-in-progress, a half-edit, a stash that will not cleanly
    apply, is not force-committed and not silently dropped: surface it in the
    verdict as an explicit "not durable, do X before shutdown" item. A bad
@@ -55,10 +55,10 @@ sweep. The bare word `unattended` is not this flag: stop and name `--unattended`
    The conversation itself is another machine-local, non-durable item:
    transcripts live only in this machine's `~/.claude` tree and are
    retention-swept besides (pointer:
-   [All settings § cleanupPeriodDays](https://code.claude.com/docs/en/settings-reference#cleanupperioddays);
-   as of 2026-10-11; recheck trigger: that setting is renamed or stops
-   governing transcript retention). When the session is worth keeping:
-   If /export is available in your session (gate basis: **Verification record: `/export`** below), suggest that the person run it for a durable conversation copy at `<memory_dir>/exports/<YYYYMMDDTHHMMSSZ>-<topic>.txt` after verifying the memory root's self-ignore guard (a `.gitignore` containing `*`; create it and announce it when absent). This skill never invokes `/export` itself. **`--unattended`:** record the suggestion in output; do not ask.
+   [All settings § cleanupPeriodDays](https://code.claude.com/docs/en/settings-reference#cleanupperioddays)).
+   When the session is worth keeping:
+   **Native suggestions** are on unless `native_suggestions` resolves `off`: the team `docs/conventions/session-flow.yaml` value wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the sentence below and write nothing in its place, not even a note that it was skipped or why.
+   If /export is available in your session (gate basis: **Verification record: `/export`** below) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), suggest that the person run it for a durable conversation copy at `<memory_dir>/exports/<YYYYMMDDTHHMMSSZ>-<topic>.txt` after verifying the memory root's self-ignore guard (a `.gitignore` containing `*`; create it and announce it when absent). This skill never invokes `/export` itself. **`--unattended`:** make no suggestion and write `Withheld suggestion (unattended): /export` in the output.
    That destination is machine-local, so when the machine may go away, also
    surface copying the export off the machine as a "preserve off the machine" item.
 3. **Linkage + breadcrumbs (redact before any remote write).** Before a PR
@@ -72,7 +72,7 @@ sweep. The bare word `unattended` is not this flag: stop and name `--unattended`
    a PR. A branch that is the repo's default (`main` / `master` / `trunk`, or
    whatever `git symbolic-ref refs/remotes/origin/HEAD` resolves to) carries
    no PR and needs none once pushed. Every follow-up gets filed as an issue
-   LINKED to that PR; dependencies, remaining tasks, and the context needed to
+   linked to that PR; dependencies, remaining tasks, and the context needed to
    continue live in the PR and issue bodies, never only in a local file. The
    acceptance bar is a cold agent: someone who finds the PR or issue with no
    memory of this session should have everything needed to offer to continue.
@@ -83,7 +83,7 @@ sweep. The bare word `unattended` is not this flag: stop and name `--unattended`
    sweep with no issue in its name, open the PR with the forge's own tooling,
    passing that no-linkage reason, the title, and the body non-interactively:
    the guaranteed non-interactive path. Route through
-   `/source-control:pull-request create` (if that plugin is installed) or a
+   `/source-control:pull-request create` (if enabled) or a
    work-item capability only when it can run unattended with that decision
    passed in; if it would stop to ask, use `git` and the forge's own tooling
    carrying the same decision instead.
@@ -97,9 +97,11 @@ sweep. The bare word `unattended` is not this flag: stop and name `--unattended`
    what `git worktree remove` refuses or deletes, read
    [git-status `--ignored`](https://git-scm.com/docs/git-status#Documentation/git-status.txt---ignoredmode)
    and [git-worktree `remove`](https://git-scm.com/docs/git-worktree#Documentation/git-worktree.txt-remove)
-   live (as of 2026-11-03; recheck when either entry changes how ignored
-   files are listed or removed). Anything still holding unmerged commits, dirty state,
-   irreplaceable ignored files, or a running job is NOT pruned. It becomes a
+   live. A worktree `git worktree list --porcelain` reports `locked` is
+   another session's claim unless the lock reason names this session; leave
+   it alone. Anything still holding unmerged commits, dirty state,
+   irreplaceable ignored files, a running job, or another session's lock is
+   not pruned. It becomes a
    named item in the verdict.
 5. **Free-and-clear verdict.** Lead the report with one of two honest
    outcomes: "clean to shut down, everything durable and linked", or a named
@@ -114,8 +116,8 @@ sweep. The bare word `unattended` is not this flag: stop and name `--unattended`
   low blast radius and are the whole point of the invocation: do them once
   the step 3 redaction gate has scrubbed anything outbound. Idempotency comes
   from step 1: act on gaps, never re-fire what already landed.
-- **GATE destructive hygiene.** Deleting a branch, removing a worktree, or any
-  force operation is irreversible. Do it only when step 1 PROVED it safe
+- **Gate destructive hygiene.** Deleting a branch, removing a worktree, or any
+  force operation is irreversible. Do it only when step 1 proved it safe
   (fully merged, no uncommitted or stashed state, and, for a worktree, no
   irreplaceable ignored files a plain status hides). When safety cannot be
   proven, do not prune; name the item in the verdict instead. Losing unmerged
@@ -134,17 +136,21 @@ do not manufacture work to look thorough.
 
 ## Verification record: `/export`
 
-- **Our decision.** This skill suggests `/export` to the person and never runs it: we treat it as an interactive built-in the Skill tool cannot invoke, and a command that is not available to the person is left out of the menu.
-- **Probe observation.** An ad-hoc run of `claude --bare -p "/export <path>"` on Claude Code 2.1.241 (2026-08-24) refused the command headless, and the command's invocation mode read as interactive on 2.1.263 (2026-09-11). No `/harness-ops:behavior-probes` record covers this yet.
-- **Pointer**: the `/export` row of [Commands § All commands](https://code.claude.com/docs/en/commands#all-commands), for what the command does.
-- **As of**: 2026-10-11
-- **Recheck trigger**: that row or a release note adds an `/export` format or redaction flag, a headless or programmatic form, or an official conversation-sharing surface.
+- **Our decision.** This skill suggests `/export` to the person and never runs it: we treat it as an interactive built-in the Skill tool cannot invoke and a headless run cannot reach, and a command that is not available to the person is left out of the menu.
+- **Probe record**: the `export` → `session-flow:clean-stop` entry of `docs/native-surfaces.md` in this plugin's marketplace repository holds the headless refusal, the invocation mode, and the trigger that reopens this decision.
+- **Pointer**: when deciding whether `/export` can run headless or take a format or redaction flag, fetch the `/export` row of [Commands § All commands](https://code.claude.com/docs/en/commands#all-commands) live.
 
-## What this skill does NOT do
+## What this skill does not do
 
 - **Does not duplicate capability mechanics.** It routes PR, issue, and
   worktree work to whatever capabilities are installed and falls back to
   `git` and the forge's or tracker's own tooling; it does not reimplement them.
+
+## Related
+
+- Local save-point when machine stays available: /session-flow:handoff.
+- Resume after an interruption: /session-flow:keep-going.
+- Prune stale .work memory items: /session-flow:tidy-work.
 
 ## Gotchas
 

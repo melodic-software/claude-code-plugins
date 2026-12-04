@@ -32,17 +32,20 @@ scan it.
 
 ## The reader model this rests on
 
-People scan. Nielsen Norman Group's usage data puts a reader at about a fifth
-of the words on a page in an average visit, and at most 28%. GOV.UK restates
-the same range in its own guidance. Front-loaded text, short sentences and
+People scan: Nielsen Norman Group's usage data finds a reader takes in a small
+share of the words on a page in an average visit (figures in the
+[How Little Do Users Read?](sources.md#how-little-do-users-read-nielsen-2008)
+record). GOV.UK restates the same range in its own guidance. Front-loaded text, short sentences and
 scannable structure exist to serve that reader, not because short writing is a
 virtue in itself.
 
 The size of the effect comes from one controlled experiment: five conditions,
 51 experienced users, one seven-page site (Nielsen Norman Group, Morkes and
-Nielsen, 1997). Cutting the pages to about half their words raised measured
-usability 58%, making the text scannable raised it 47%, stripping promotional
-language raised it 27%, and all three together raised it 124%.
+Nielsen, 1997). Cutting the pages to about half their words, making the text
+scannable and stripping promotional language each raised measured usability,
+and all three together raised it most (figures in the
+[Concise, Scannable, and Objective](sources.md#concise-scannable-and-objective-morkes-and-nielsen-1997)
+record).
 
 State that evidence honestly when it comes up. It is a single study from 1997.
 No replication and no refutation has been published. The screen-reading premise
@@ -123,14 +126,11 @@ The seven revision techniques below are the practical how for this property.
 - Numbered lists for sequences, bulleted lists for everything else (Google).
 - **Bold a few keywords per screen at most, and never bold a restatement of the
   line it sits on.** This bound is written to stay inside the boundaries the
-  `ai-slop` catalog already records, so that promoting either rule later does
-  not fire on prose written to this doctrine. When the `ai-slop` plugin is
-  enabled, `/ai-slop:audit` owns both: `rule-bold-overuse` records "excessive
-  bolding of terms beyond emphasis convention" as a density candidate, and
-  `rule-inline-header-lists` draws the boundary at "a bold label whose colon
-  restates the line", while treating "a bold lead-in that ends in a period,
-  names the item, and is followed by genuinely new detail" as reference-doc
-  style rather than a tell.
+  `ai-slop` catalog records, so that promoting either rule later does not fire
+  on prose written to this doctrine. When the `ai-slop` plugin is enabled,
+  `/ai-slop:audit` owns both, through the `rule-bold-overuse` and
+  `rule-inline-header-lists` entries in its catalog, which state each boundary
+  and whether it is live.
 - Push depth one link away instead of inlining it. A short overview that links
   to the full record serves both the reader who wants the answer and the reader
   who wants the evidence.
@@ -175,10 +175,10 @@ complete and usable together, sets the level of detail from the user's training,
 and exists partly to place warnings and cautions where they will be read. The
 Linux kernel's patch-submission guidance says a body must describe the problem
 that motivated the work and its user-visible impact, which is the record a
-shorter body destroys. Claude Code's own Concise output style also keeps a
-floor of content in full
-([record](sources.md#claude-code-concise-output-style); as of 2026-10-11;
-recheck trigger: that heading is renamed or the record leaves it).
+shorter body destroys. Claude Code's Concise output style sets a content floor
+of its own; where it differs from this one, this floor governs every rewrite
+this skill makes
+([record](sources.md#claude-code-concise-output-style)).
 
 When brevity and completeness genuinely conflict, put the bottom line first and
 keep the full record below it or one link away. Do not resolve the conflict by

@@ -8,12 +8,12 @@ Group files by project/ecosystem relatedness. Each group should contain files th
 
 **Grouping rules** (in priority order):
 
-1. **Same project directory**: files in the same project (identified by the nearest `*.csproj`, `package.json`, `pyproject.toml`, `Cargo.toml`, or equivalent manifest) go together
+1. **Same project directory**: files in the same project (identified by the nearest build or package manifest) go together
 2. **Source vs tests**: separate source code from test code within the same project if the combined count exceeds ~15 files
 3. **Root config files**: all root-level config files (`.editorconfig`, build-system props, formatter configs) form one group
 4. **Standalone scripts**: skill/tool scripts group by parent directory
 
-Agent & enforcement configuration (`.claude/hooks/**`, `.claude/settings*.json`, `.mcp.json`, CI workflows, git-hook manager config) is excluded in Phase 2. It never forms a simplification group; changed files there surface as read-only deferred items.
+Agent & enforcement configuration (the Phase 2 list: `.claude/hooks/**`, `.claude/settings*.json`, `.claude/agents/**`, `.mcp.json`, CI workflows, git-hook manager config) is excluded in Phase 2. It forms no simplification group unless one of the override channels (SKILL.md "Flag: `override`") lifts a path; changed files there that stay excluded surface as read-only deferred items.
 
 **Dependency ordering.** Process groups in this order:
 
@@ -47,7 +47,7 @@ Groups processed: {group_count}
 | # | Group | Files | Changes | Deferred | Verification |
 |---|-------|-------|---------|----------|-------------|
 | 1 | Root Config | 13 | 2 files modified | 0 | PASS |
-| 2 | Agent Hooks | 13 | 4 files modified | 2 | PASS |
+| 2 | Standalone Scripts | 13 | 4 files modified | 2 | PASS |
 | ... | ... | ... | ... | ... | ... |
 
 Final cross-ecosystem verification: PASS/FAIL
@@ -67,8 +67,8 @@ If zero items were deferred across all groups, state explicitly: *"No items defe
 Resolve each group's verification command through the registered ecosystem-command owner.
 Do not maintain a command table here. In order:
 
-1. When the `toolchain` plugin is installed, invoking `/toolchain:check` via the Skill tool
-   (scoped to the group's files) IS the verification step. It resolves the consuming project's tracked
+1. When the `toolchain` plugin is enabled, invoking `/toolchain:check` via the Skill tool
+   (scoped to the group's files) is the verification step. It resolves the consuming project's tracked
    per-ecosystem command config and its own portable defaults.
 2. Otherwise, the consuming project's own canonical commands (its `CLAUDE.md` / CI config
    usually names them, e.g. warnings-as-errors flags, custom test runners).
@@ -78,10 +78,10 @@ Do not maintain a command table here. In order:
 
 Include the group's verification step in each simplifier agent's prompt so the agent self-verifies before returning; Phase 7 re-runs it as the safety net.
 
-## Why narrowing is a path, not a lane (Arguments)
+## Why narrowing is a path, not a focus area (Arguments)
 
-`repo <lane>` was the other candidate narrowing surface and is deliberately rejected. A lane in
-`/code-tidying:tidy` is a seven-part object and this skill would consume only its scope globs,
-leaving `lane` meaning two things in sibling skills of one plugin. A path also composes where a
-lane does not: lanes are defined per project under `.claude/tidy-lanes/`, and every repo has
-paths.
+`repo <area>` was the other candidate narrowing surface and is deliberately rejected. A focus area
+in `/code-tidying:tidy` is a seven-part object and this skill would consume only its scope globs,
+leaving `area` meaning two things in sibling skills of one plugin. A path also composes where a
+focus area does not: focus areas are defined per project under `.claude/tidy-areas/`, and every
+repo has paths.

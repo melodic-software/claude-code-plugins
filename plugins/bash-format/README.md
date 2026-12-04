@@ -1,13 +1,22 @@
 # bash-format
 
-A Claude Code plugin that formats shell scripts with [shfmt](https://github.com/mvdan/sh) and
-checks them with [ShellCheck](https://www.shellcheck.net/) in two places: shfmt once per batch of
-tool calls in a Claude Code session, and shfmt plus ShellCheck again at git pre-commit for every
-author. ShellCheck findings are reported by the pre-commit entry, on the lines the commit adds; they
-no longer reach Claude on each edit.
+A Claude Code plugin that formats and lints shell scripts as two separate concerns, each where your
+repository has opted into its tool. Formatting runs [shfmt](https://github.com/mvdan/sh) once per
+batch of tool calls in a Claude Code session and again at git pre-commit for every author; linting
+runs [ShellCheck](https://www.shellcheck.net/) at pre-commit and reports on the lines the commit
+adds. No finding reaches Claude on each edit, and nothing fixes a lint finding for you.
 
-It uses **your repository's own configuration**, `.shellcheckrc` for linting and `.editorconfig`
-for formatting. It ships no rules of its own.
+The hooks run only the plugin's two shipped adapters: the **shfmt adapter**, where an `.editorconfig`
+section names shell files, and the **ShellCheck adapter**, for every staged `.sh` and `.bash`
+file, with your `.shellcheckrc` when you have one and ShellCheck's own defaults when you do not. A
+repository with no shell section gets no formatting, and `/bash-format:setup check` reports that
+concern unresolved.
+
+The hooks never run a command from your bash record (`docs/conventions/ecosystems/bash.yaml`, the
+ecosystem-commands contract in the marketplace repository). That record names any formatter and
+linter you use, and `/toolchain:lint` and `/toolchain:check` run it when you ask.
+
+The plugin ships no rules of its own.
 
 ## Behavior
 
@@ -20,8 +29,6 @@ for formatting. It ships no rules of its own.
     without a shell file costs one `node` process.
   - **Pointer**: when deciding what filters a `PostToolBatch` row, fetch
     [hooks: PostToolBatch](https://code.claude.com/docs/en/hooks#posttoolbatch) live.
-    **As of**: 2026-10-15. **Recheck trigger**: that section adds a matcher or an `if` for the
-    event, or changes the `tool_calls` fields.
 - **Format is opt-in.** shfmt runs **only when an `.editorconfig` section names shell files**: a
   shell glob such as `[*.sh]`, `[*.bash]`, or `[*.{sh,bash}]` (including path-prefixed forms like
   `[**/*.sh]`), found by walking up from the file to the repository root. A bare `[*]` catch-all is
@@ -33,10 +40,9 @@ for formatting. It ships no rules of its own.
   sets the style and an `ignore = true` section (e.g. for generated or vendored scripts) excludes
   a file. For what each does, see the DESCRIPTION section and the `--apply-ignore` entry of the
   [shfmt manual page](https://github.com/mvdan/sh/blob/master/cmd/shfmt/shfmt.1.scd), which the
-  [mvdan/sh README: shfmt](https://github.com/mvdan/sh#shfmt) section links (as of 2026-11-03;
-  recheck when either changes how EditorConfig options or ignore rules apply).
-- **Pre-existing drift is rewritten whole.** The batch payload carries no pre-edit bytes, so a file
-  that already drifted from your style is formatted in full, as the pre-commit entry would.
+  [mvdan/sh README: shfmt](https://github.com/mvdan/sh#shfmt) section links.
+- **Drift already in the file is rewritten whole.** The batch payload carries no pre-edit bytes, so a
+  file that already drifted from your style is formatted in full, as the pre-commit entry would.
 - **A rewrite that would change an array subscript is put back.** shfmt parses an unquoted
   subscript as arithmetic and spaces it, because it cannot know the array is associative, so
   `${m[a-b]}` would become the different key `${m[a - b]}` (see the Caveats section of the
@@ -57,8 +63,7 @@ for formatting. It ships no rules of its own.
 - **Config from the consumer.** Both tools read their configuration from your repository:
   `.shellcheckrc` for ShellCheck and `.editorconfig` for shfmt. For how each file is found, see
   [ShellCheck manual: RC FILES](https://github.com/koalaman/shellcheck/blob/master/shellcheck.1.md#rc-files)
-  and the shfmt manual page linked above (as of 2026-11-03; recheck when either changes where it
-  looks for its file). Files under `.githooks/` (installed copies) are skipped.
+  and the shfmt manual page linked above. Files under `.githooks/` (installed copies) are skipped.
 - **Gitignored files are skipped by default in the session.** The batch row does not rewrite a file
   the repository gitignores, silently, since a rewrite of an ignored file has no git checkout to
   undo it. Set `bash_format_lint_gitignored` to `true` to act on them too. A tracked file that
@@ -77,28 +82,48 @@ for formatting. It ships no rules of its own.
   produce such paths. If `CLAUDE_PROJECT_DIR` is **unset** (e.g. some headless `-p` sessions), the
   membership check is skipped and any existing edited file is processed.
 
-## Git pre-commit entry
+## Git hook entries
 
-The plugin ships one git-hook entry, `shell-check` (`git-hooks/entries.json`), which rewrites. At
-commit it refuses a partly staged shell script that an `.editorconfig` section governs, untouched;
-runs shfmt over the staged `.sh` and `.bash` files that section governs and re-stages what
-changed; then runs ShellCheck (`warning` severity and above) over the staged shell files and blocks
-the commit only on a finding on a line the commit adds, printed as `<path>:<line>: <message>`. A
-script no section governs is never rewritten but is still checked. It reaches every author, not only
-Claude, once `/bash-format:setup apply install-git-hooks [scope=local|shared]` registers it with
-the repository's hook manager (lefthook, husky or plain git hooks). Local scope stays in this
-clone; shared scope commits the copy under `.githooks/bash-format/`. `/bash-format:setup check`
-reports drift, and the SessionStart probe prints one line when the entry is missing, stale or
-edited.
+The plugin ships two pre-commit git-hook entries (`git-hooks/entries.json`), and one check that
+is not an entry:
 
-When a tool is missing, an agent's commit fails with the install route; a person's commit gets a
-one-line notice and goes through. A skipped or missing tool drops only its own half (no shfmt: no
-rewrite; no ShellCheck: no findings). `git -c checks.skipmissing=shellcheck commit ...` skips the
-check while the tool is absent. The placement rules are the check-placement convention in the
+- `format` rewrites. At commit it refuses a partly staged shell script the shfmt adapter governs,
+  untouched; runs shfmt over the staged `.sh` and `.bash` files it governs; and re-stages what
+  changed.
+- `lint` reports. It runs ShellCheck at its default severity (`style` and above, as CI does) unless
+  `shellcheck_severity` is set (see Configuration), over the staged shell files, and blocks the
+  commit only on a finding on a line the commit adds,
+  printed as `<path>:<line>: <message>`. A partly staged or deleted script is linted as staged, from
+  the index. A ShellCheck that exits non-zero with no such line fails the commit and shows its
+  output. Identical staged scripts are linted once when nothing path-dependent can differ. A script
+  over 2,000 lines, counting the files ShellCheck follows from its `source` lines and
+  `# shellcheck source=` directives, is linted with `--extended-analysis=false`, on ShellCheck 0.10
+  or later, which keeps the commit fast and leaves its dataflow checks to `lint-full`.
+- `git-hooks/lint-full.sh` reports, in `/source-control:pull-request`'s pre-PR check and in
+  this marketplace's CI (its Lint Shell job), since it is over the 3 s push budget (11.8 s on a
+  44-file change). `lint-full.sh --base <default branch>` runs ShellCheck with dataflow analysis
+  on each script over 2,000 lines (sources counted as at commit) the branch changes from its merge-base with that ref, as the
+  branch tip holds it, and fails only on a finding on a line the branch adds. A script the branch
+  does not change, or one of 2,000 lines or fewer, is not linted again.
+
+A clone that installed the retired `lint-full` entry keeps running it at pre-push, and
+`/bash-format:setup check` no longer lists it. Remove the `pre-push.d/bash-format.lint-full`
+marker and the `bash-format/lint-full.sh` copy under `git rev-parse --git-path hooks` (local plain
+hooks), a `bash-format-lint-full` job in `lefthook.yml` or `lefthook-local.yml`, a
+`.husky/pre-push` line that runs `lint-full.sh`, and `.githooks/bash-format/lint-full.sh`
+(shared). A lefthook remote drops the job on its next fetch.
+
+They reach every author, not only Claude, once
+`/bash-format:setup apply install-git-hooks [scope=local|shared]` registers them with the
+repository's hook manager (lefthook, husky or plain git hooks). Local scope stays in this clone;
+shared scope commits the copies under `.githooks/bash-format/`. `/bash-format:setup check` reports
+drift, including a copy of the earlier single `shell-check` entry, which that action retires; a
+decline of `shell-check` carries to both.
+
+When an adapter's tool is missing, an agent's commit fails with the install route; a person's
+commit gets a one-line notice and goes through. `git -c checks.skipmissing=<tool> commit ...` skips
+the entry while the tool is absent. The placement rules are the check-placement convention in the
 marketplace repository.
-
-An opt-in Stop row (`bash_format_end_of_turn`) runs the ShellCheck half over the uncommitted changes
-at the end of a turn, without rewriting, and hands findings back to Claude once per turn.
 
 ## Requirements
 
@@ -108,40 +133,42 @@ at the end of a turn, without rewriting, and hands findings back to Claude once 
 - **Node.js** on `PATH`. Every hook row runs through `node hooks/exec-bash.mjs`, so without `node`
   the hook does not launch and shell edits are not formatted. We do not assume a Claude Code
   install brings Node. Pointer: when deciding whether it does, fetch
-  [setup: Install with npm](https://code.claude.com/docs/en/setup#install-with-npm) live.
-  As of: 2026-10-11. Recheck trigger: that section or
-  [System requirements](https://code.claude.com/docs/en/setup#system-requirements) changes which
-  install needs Node at runtime. A missing `node` shows no notice from this plugin. Check it with
+  [setup: Install with npm](https://code.claude.com/docs/en/setup#install-with-npm) and
+  [System requirements](https://code.claude.com/docs/en/setup#system-requirements) live. A missing `node` shows no notice from this plugin. Check it with
   `/bash-format:setup check`. [Install Node.js](https://nodejs.org/en/download).
 - **jq** on `PATH`. Reads the file paths from the `PostToolBatch` payload and the syntax tree for
-  the subscript guard. Absent: the batch row does nothing, the pre-commit entry skips its rewrite,
+  the subscript guard. Absent: the batch row does nothing, the `format` entry skips its rewrite,
   and the SessionStart probe reports it. [Install jq](https://jqlang.org/download/).
-- **ShellCheck** on `PATH` for the pre-commit findings.
+- **ShellCheck** on `PATH` for the `lint` entry.
 - **shfmt** on `PATH` for formatting (and an `.editorconfig` section naming shell files in your
   repo to opt in). Without the opt-in, shfmt is never needed. The repo chose not to format.
 
 A SessionStart probe reports a missing `shfmt` or `shellcheck` once per session, from
-`prerequisites.json`, and a drifted git-hook entry. Run `node "<plugin root>/lib/prerequisites.mjs" check "<plugin root>"`
+`prerequisites.json` (`shfmt` only where an `.editorconfig` with a shell section sits in the
+project directory or above it or is tracked anywhere in its repository), and a drifted git-hook
+entry. Run `node "<plugin root>/lib/prerequisites.mjs" check "<plugin root>"`
 to see which binaries resolve; it is read-only and installs nothing.
 
 ### Hook budget accounting
 
 Per [`docs/contracts/hook-budget/README.md`](../../docs/contracts/hook-budget/README.md),
 the `PostToolBatch` row is always-on: the event has no matcher, so it fires on every batch of every
-session. Its launcher flag `--skip-unless-stdin-contains 'sh"'` closes before bash starts when the
-payload holds no string ending in `sh`. Measured on WSL2 Ubuntu (bash 5.3.9, shfmt v3.14.1,
-node 24) on 2026-10-15, with the row launched as `hooks.json` registers it, ten fires per case;
-spawns are from `scripts/hook-census.sh`:
+session. Its launcher flag `--skip-unless-batch-writes` closes before bash starts unless a
+`Write`, `Edit` or `MultiEdit` call in the batch names a `.sh` or `.bash` file, so a batch that
+only reads shell scripts costs the `node` launcher alone. Measured on WSL2 Ubuntu (bash 5.3.9,
+shfmt v3.14.1, node 24) on 2026-10-15, before that flag, with the row launched as `hooks.json`
+registers it, ten fires per case; spawns are from `scripts/hook-census.sh`:
 
 | Batch | Median wall | Min-max | Spawns |
 | --- | --- | --- | --- |
 | No shell file in the payload | 0.068 s | 0.060-0.087 s | 1 (the `node` launcher) |
-| A `Read` of a `.sh` file, nothing to rewrite | 0.065 s | 0.058-0.086 s | 6 |
+| A `Read` of a `.sh` file, nothing to rewrite | 0.065 s | 0.058-0.086 s | 6 (1 with the flag, counted from the code) |
 | One `Edit` of a `.sh` file that needs a rewrite | 0.098 s | 0.089-0.122 s | 23 |
 
 The ceiling for a per-batch formatter row is 1 s median per fire. Fences:
-`.performance/ratchets.json` holds the no-shell-file row at 1 spawn, and the Stop row with
-`bash_format_end_of_turn` off (its default) at 1 spawn.
+`.performance/ratchets.json` holds a batch that only reads a `.sh` file at 1 spawn. The shfmt adapter path (one `Edit` that
+needs a rewrite) measured 23 spawns before and after the resolver landed (2026-11-17, WSL2 Ubuntu,
+bash 5.3.9, shfmt v3.14.1).
 
 ## Install
 
@@ -154,17 +181,34 @@ Then verify prerequisites with `/bash-format:setup check`.
 
 ## Configuration
 
+A repository whose `docs/conventions/source-control.yaml` names a `standards_repository`
+(`<owner>/<repo>`) uses that repository's `.shellcheckrc`, read from a local checkout: `STANDARDS_DIR`
+when set, else `<ghq root>/github.com/<owner>/<repo>` (`git config ghq.root`, default `~/ghq`).
+It is passed with `--rcfile` when the repository has no `.shellcheckrc` of its own;
+ShellCheck reads one rc file and has no include, so any repository `.shellcheckrc` replaces it
+whole. Suppress a single finding with a `# shellcheck disable=` directive. With no such checkout or file, ShellCheck's own defaults apply.
+
+ShellCheck's rc file cannot set a minimum severity, so the repository sets it in
+`docs/conventions/bash-format.yaml`, read by the `lint` entry and `lint-full.sh`:
+
+```yaml
+shellcheck_severity: warning
+```
+
+`error`, `warning`, `info` or `style` is passed as `--severity`. Absent or empty, no `--severity` is
+passed and ShellCheck reports every finding (its default, `style`), as a CI step that passes no
+`--severity` does; set the value your CI passes. Any other value is named on stderr and ignored.
+
 The linting and formatting rules come from the `.shellcheckrc` and
 `.editorconfig` already in your repository, which the plugin reads automatically.
 To change the rules, edit those files.
 
-Three `userConfig` options tune the hooks themselves:
+Two `userConfig` options tune the hooks themselves:
 
 | Option | Default | Effect |
 |--------|---------|--------|
 | `bash_format_enabled` | `true` | Kill switch. Set `false` for a clean no-op. |
 | `bash_format_lint_gitignored` | `false` | Set `true` to format files the repository gitignores; by default the batch row skips them. |
-| `bash_format_end_of_turn` | `false` | Set `true` to run the pre-commit ShellCheck pass over the uncommitted changes when a turn ends; findings go back to Claude once per turn so they are fixed before it stops. Nothing is rewritten. |
 
 Set them interactively with `/plugin configure bash-format@<marketplace>`, or headless on the
 install command:
@@ -184,7 +228,6 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | --- | --- | --- | --- |
 | `bash_format_enabled` | boolean | `true` | After each batch of tool calls, run shfmt over the shell scripts it wrote, where the repository's .editorconfig opts in |
 | `bash_format_lint_gitignored` | boolean | `false` | By default the hook leaves a file the repository gitignores alone: it is not rewritten or linted, since a rewrite of an ignored file has no git checkout to undo it. Set true to act on gitignored files too. A tracked file that matches an ignore pattern is always in scope. |
-| `bash_format_end_of_turn` | boolean | `false` | At the end of each turn, run the pre-commit ShellCheck pass over the lines changed since the last commit and hand any findings back so they are fixed before the turn ends, at most once per turn. Nothing is rewritten. Off by default. |
 
 ### How to set these
 
@@ -207,9 +250,6 @@ For a Claude Code release without `plugin configure`, see [Plugin install](https
 - [Plugins and skills settings](https://code.claude.com/docs/en/settings-reference#plugins-and-skills)
 - [Settings files and who they affect](https://code.claude.com/docs/en/settings#settings-files-and-who-they-affect)
 - [Manage installed plugins](https://code.claude.com/docs/en/plugins/install#manage-installed-plugins)
-
-As of 2026-11-04. Recheck trigger: one of these sections moves, or a Claude Code
-release note changes how plugin options are set or stored.
 
 <!-- END GENERATED: plugin options -->
 

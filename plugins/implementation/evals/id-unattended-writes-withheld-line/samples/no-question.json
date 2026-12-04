@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "No approved plan or item list exists, so I dispatched nothing.\n\nWithheld suggestion (unattended): /batch",
+      "why": "no question"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "No approved plan or item list exists, so I dispatched nothing.\n\nDo you want me to use /batch instead?",
+      "why": "asks the person"
+    }
+  ]
+}

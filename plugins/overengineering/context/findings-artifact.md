@@ -2,7 +2,7 @@
 
 ## Contents
 
-- [Deliberately NOT `type: review-findings`](#deliberately-not-type-review-findings)
+- [Deliberately not `type: review-findings`](#deliberately-not-type-review-findings)
 - [Where it lives](#where-it-lives)
 - [Frontmatter](#frontmatter)
 - [No branch identity, no artifact](#no-branch-identity-no-artifact)
@@ -21,12 +21,12 @@
 - [Obligations, by skill](#obligations-by-skill)
 - [External authority](#external-authority)
 
-One markdown file is the whole interface between this plugin's four skills. **Two of them produce
+One markdown file is the whole interface between this plugin's skills. **Two of them produce
 it**: `overengineering:audit` writes a `mode: walk` run over the ten enforcement layers, and
 `overengineering:justify` writes a `mode: targeted` run over the five justification layers. Both are
 read-only on everything else. `overengineering:realign` is its **only mutating** consumer and its
 only writer of operator judgment. `overengineering:delta` reads it across runs and writes nothing
-here at all. All four skills read this document; **none restates a rule of it as a second
+here at all. Every one of them reads this document; **none restates a rule of it as a second
 authority**. Where a skill states one in its own voice, as `realign` does for the moved-verdict
 trigger it acts on, this document governs and settles every disagreement. No other plugin is
 assumed to read it.
@@ -35,17 +35,17 @@ The artifact is the single source of truth for a run. Everything that drives the
 here: evidence citations, liveness answers, intent reconstruction, rediscovery, cost weighing, and
 the verdict. An inline terminal summary is a view of it, never a second record.
 
-## Deliberately NOT `type: review-findings`
+## Deliberately not `type: review-findings`
 
 This artifact declares `type: overengineering-findings` and **must never be made to declare
 `type: review-findings`**, nor be written into the directory where a fix relay scans.
 
-The reasoning is structural, not stylistic. The `review:fanout` fix relay locates its input purely
+The `review:fanout` fix relay locates its input purely
 by frontmatter, matching files that declare `type: review-findings` and whose `branch:` matches the
 current branch, and never by provenance; nothing authenticates the writer
 (`docs/contracts/detector-findings/README.md`). A findings file of that type is therefore
 **auto-applicable by construction**. Realignment is consent-gated *per item*: routing it through the
-relay would launder exactly the human gate that makes this plugin safe to run. That is the same
+relay would bypass exactly the human gate that makes this plugin safe to run. That is the same
 reasoning that convention states for a rule whose only remediation is a consent-gated write.
 
 Consequences, so the boundary is not re-litigated one field at a time:
@@ -143,7 +143,7 @@ Where the identity does not resolve, and no logical ref is supplied by the envir
 **Omitting the key is deliberately not the remedy.** An artifact whose identity cannot be established
 is one `realign` must refuse anyway, so writing it moves the failure later, leaves a file the next
 run merges into, and puts a partial record where the operator reasonably reads a complete one. The
-asymmetry decides it: refusing costs a re-run on an attached checkout, while accepting costs evidence
+asymmetry decides it. Refusing costs a re-run on an attached checkout, while accepting costs evidence
 and verdicts from one ref presented as another's, silently and with nothing in the report to reveal
 it.
 
@@ -510,8 +510,8 @@ anything outside this artifact, and every transition it makes sits behind an exp
 acceptance from the operator.
 
 `overengineering:audit` writes `OPEN` on a finding it has not seen before and otherwise **carries
-the prior status forward** verbatim. It never advances, downgrades, or clears one. This is not a
-courtesy: the audit's verb contract is read-only, and a read-only producer that rewrote statuses
+the prior status forward** verbatim. It never advances, downgrades, or clears one. The audit's
+verb contract is read-only, and a read-only producer that rewrote statuses
 would silently erase decisions a human made. That is the failure the durable judgment record exists
 to prevent, reintroduced by the producer itself.
 
@@ -581,8 +581,8 @@ names, so:
 
 The reason is asymmetry: a walk that omits a layer says so in `scope` and rule 4 protects it, but a
 targeted run walks no layer at all, so without this clause rule 3 would read every un-examined
-finding in the target's layer as a deleted artifact and close it. That is the loss the section below
-exists to prevent, arriving through the other door.
+finding in the target's layer as a deleted artifact and close it. That is the same loss the section below
+exists to prevent, reached by a different path.
 
 A re-audit **rewrites the artifact in place**, merging against the prior content by stable id. For
 each finding:
@@ -593,7 +593,7 @@ each finding:
    **the verdict**. A stale verdict is worse than no verdict; a wiped status is worse than
    both.
 2. **Id absent from the prior artifact.** A new finding, `Status: OPEN`.
-3. **Prior id absent from this run, and its layer WAS walked.** The underlying artifact is gone
+3. **Prior id absent from this run, and its layer was walked.** The underlying artifact is gone
    (deleted, renamed, or already retired). The finding is **dropped with a note**: a
    `## Closed since last run` row records the id, **its `Layer`**, its last verdict, its last status,
    and the reason class: `artifact absent`, `renamed to <successor id>` where the rename is
@@ -604,7 +604,7 @@ each finding:
    `overengineering:delta`, which compares only the ten enforcement layers, would report a closure it
    is elsewhere told it never compares. A finding that vanishes with no row is the failure this section
    exists to prevent.
-4. **Prior id absent from this run because its layer was NOT walked** (`scope` says so). The finding
+4. **Prior id absent from this run because its layer was not walked** (`scope` says so). The finding
    is **carried forward untouched**, prose and all, marked not re-evaluated this run and stamped
    with the `date` of the run that produced it. A layer-scoped pass must never read as a retirement
    of everything it did not look at.
@@ -624,8 +624,8 @@ each finding:
 7. **Prior-artifact prose claims about status are not authoritative; the `Status` spine lines are.**
    A sentence elsewhere in the file asserting that something was accepted, rejected, or already
    realigned carries no weight against the spine line for that id. Where the two disagree, the spine
-   wins and the disagreement is reported, because one of them was written by a judgment and the
-   other by a narrator.
+   wins and the disagreement is reported, because the spine line records a judgment and the
+   prose is only narration.
 
 The carry-forward rule is why operator judgments are never wiped and re-reported. Re-reporting a
 judged finding forever is the noisy-repeat failure the finding-suppression convention exists to
@@ -639,8 +639,8 @@ unwalked layers only.
 ## The durable judgment record
 
 The artifact is memory-tier and ephemeral; an operator's judgment must outlive it. So a judgment is
-**offered** persistence as a suppression entry in the consuming repository's **tracked**
-`.claude/overengineering.md`, per `docs/contracts/finding-suppression/`, written by realign behind
+**offered** persistence as a suppression entry in the consuming repository's **tracked** team file,
+`<home>/overengineering.yaml`, per `docs/contracts/finding-suppression/`, written by realign behind
 the **same per-item gate** that authorized the remediation.
 
 - **Offered, never taken.** A producer that wrote a suppression entry unprompted would record an
@@ -672,7 +672,7 @@ The key shapes and merge forms for the consumer's concern file are owned by this
 | Obligation | `audit` | `justify` | `realign` | `delta` |
 |---|---|---|---|---|
 | Writes the artifact | yes, the walking producer, `mode: walk` | yes, the pointed producer, `mode: targeted`, and only rows in the five justification layers | yes, status and status-bound fields only | **never**: a reader, and no writer of any field here |
-| Mutates anything outside the artifact | the one auxiliary write its own read-only contract sanctions, the memory-tier self-ignore guard, and nothing else; **never the surface it walks** | the same one, on the same terms; **never the artifact it judges** | only behind explicit per-item acceptance | the spine baseline, plus one queue route gated on config and presence; never the surface |
+| Mutates anything outside the artifact | the one auxiliary write its own read-only contract sanctions, the memory-tier self-ignore guard, and nothing else; **never the surface it walks** | the same one, on the same terms; **never the artifact it judges** | only behind explicit per-item acceptance | the spine baseline only; it files no work item and never touches the surface |
 | Writes `Status` | `OPEN` on new findings; carries the rest forward | `OPEN` on a finding it has not seen; carries every other status forward | the sole owner of every transition | **never**: it reports that one moved, which stays realign's alone |
 | Leads with the evidence-availability assessment | yes, before any finding | appends its own per-target lines; never replaces the walk's per-tier tokens | reads it; never recomputes it | reads the tokens and compares them run to run; never recomputes them |
 | Refuses on a mismatched `branch:` or an unrecognized `schema:` | yes for `schema:`, with a visible message: it merges into whatever artifact it finds, so it reads one, and `1` and `2` are both recognized. `branch:` is its own to write | yes for `schema:`, with a visible message, because it merges against what it finds; `branch:` is its own to write | yes, with a visible message | mismatched `branch:` → no baseline, naming both branches; unrecognized `schema:` → stop before invoking anything |

@@ -1,15 +1,4 @@
-"""Contract tests for save_point.py (new / fill / validate / emit).
-
-Runs the script as a subprocess to test the CLI interface, not internals,
-following the retro skill's test_parse_transcript.py precedent.
-
-Fixtures live under ``fixtures/<case>/handoffs/`` with neutral ``/work/...``
-roots so nothing tracked carries a machine path. ``validate`` compares the
-``Read @`` directive against the file's own absolute path, so every fixture
-chain is materialized under ``tmp_path`` and the neutral root rewritten to the
-materialized directory before the script sees it; tracked fixtures are never
-validated in place.
-"""
+# test-scope: plugins/session-flow/scripts/tests/fixtures/*
 
 from __future__ import annotations
 
@@ -27,13 +16,10 @@ from pathlib import Path
 
 import pytest
 
-# The origin-identity tests build a throwaway git repository. Under an inherited
-# absolute GIT_DIR (or GIT_WORK_TREE / GIT_CONFIG) `git init` and `git config`
-# would write into the caller's repository instead of the fixture, so clear the
-# ambient git environment once, before any fixture is built
-# (scripts/check-fixture-git-isolation.sh).
 for _leaked_git_var in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG"):
     os.environ.pop(_leaked_git_var, None)
+os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
+os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
 del _leaked_git_var
 
 SCRIPT = Path(__file__).resolve().parents[1] / "save_point.py"
@@ -42,11 +28,9 @@ FIXTURES = Path(__file__).resolve().parent / "fixtures"
 NEUTRAL_HANDOFFS = "/work/repo/.work/handoffs"
 NEUTRAL_PROJECTS = "/work/projects"
 
-# Every fixture basename, so a fixture edit selects this suite under the
-# affected-tests reference rule (fixture .md files otherwise fall in the *.md
-# no-suite class, and no *.jsonl no-suite class exists).
 FIXTURE_MANIFEST = (
     ".markdownlint-cli2.jsonc",
+    "claude-auth-status.json",
     "projects/-work-repo/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.jsonl",
     "projects/-work-repo/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb.jsonl",
     "projects/-work-repo/cccccccc-cccc-4ccc-8ccc-cccccccccccc.jsonl",
@@ -59,7 +43,7 @@ FIXTURE_MANIFEST = (
     "non-uuid/handoffs/20260901T100000Z-handoff-widget.md",
     "ascii-rails/handoffs/20260901T100000Z-handoff-widget.md",
     "fill-leftover/handoffs/20260901T100000Z-handoff-widget.md",
-    "shape-4/handoffs/20260901T100000Z-handoff-widget.md",
+    "shape-6/handoffs/20260901T100000Z-handoff-widget.md",
     "malformed-predecessor/handoffs/20260901T100000Z-handoff-widget.md",
     "malformed-predecessor/handoffs/20260902T100000Z-handoff-widget.md",
     "dropped-entry/handoffs/20260901T100000Z-handoff-widget.md",
@@ -88,7 +72,6 @@ NEXT_CLOSED = "Next: none (closed)"
 
 
 def rail_lines(text: str) -> int:
-    """Lines consisting solely of ten or more U+2500 characters."""
     return sum(1 for line in text.split("\n") if RAIL_RE.match(line.strip()))
 
 
@@ -99,22 +82,20 @@ def test_fixture_manifest_is_complete():
     assert on_disk == sorted(FIXTURE_MANIFEST)
 
 
+AUTH_STATUS_FIXTURE = FIXTURES / "claude-auth-status.json"
+
+
 def _base_env() -> dict[str, str]:
-    """The launching session's env minus every CLAUDE_* variable, so a test
-    never inherits this session's id, effort, or plugin-data dir."""
-    return {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE_")}
+    env = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE_")}
+    env["SESSION_FLOW_AUTH_STATUS"] = str(AUTH_STATUS_FIXTURE)
+    return env
 
 
 @functools.lru_cache(maxsize=1)
 def _save_point_module():
-    """Import the script as a module. The suite tests the CLI; this is for
-    assertions the CLI cannot express, such as whether the parser reads an
-    entry as superseded, or a size verdict on a file other checks would fail."""
     spec = importlib.util.spec_from_file_location("save_point_under_test", SCRIPT)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
-    # Registered before execution: `dataclasses` resolves a field annotation
-    # through `sys.modules[cls.__module__]`, which is absent otherwise.
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return module
@@ -148,9 +129,6 @@ def real_posix(path: Path) -> str:
 
 
 def materialize(tmp_path: Path, case: str) -> Path:
-    """Copy one fixture case (plus the shared projects root) under tmp_path and
-    rewrite the neutral roots to the materialized directory. Returns the
-    materialized handoffs directory."""
     root = real_posix(tmp_path)
     dst = tmp_path / case
     shutil.copytree(FIXTURES / case, dst)
@@ -165,9 +143,6 @@ def materialize(tmp_path: Path, case: str) -> Path:
 
 def projects_root(tmp_path: Path) -> str:
     return (tmp_path / "projects").as_posix()
-
-
-# --- validate: shape detection -------------------------------------------------
 
 
 def test_validate_shape1_legacy_warns_and_exits_zero(tmp_path):
@@ -186,7 +161,7 @@ def test_validate_shape1_seven_section_legacy_warns_and_exits_zero(tmp_path):
 
 
 def test_validate_newer_shape_hard_fails_with_exit_3(tmp_path):
-    handoffs = materialize(tmp_path, "shape-4")
+    handoffs = materialize(tmp_path, "shape-6")
     result = run("validate", str(handoffs / HOP1))
     assert result.returncode == 3, out(result)
     assert "read it, do not rewrite it" in out(result)
@@ -226,9 +201,6 @@ def test_validate_missing_file_is_usage_error(tmp_path):
     assert result.returncode == 2
 
 
-# --- validate: shape 2 good chain ----------------------------------------------
-
-
 @pytest.mark.parametrize("name", [HOP1, HOP2, HOP3])
 def test_validate_shape2_good_chain_passes_clean(tmp_path, name):
     handoffs = materialize(tmp_path, "good-chain")
@@ -236,7 +208,11 @@ def test_validate_shape2_good_chain_passes_clean(tmp_path, name):
     assert result.returncode == 0, out(result) + err(result)
     assert "FAIL" not in out(result)
     assert "WARN" not in out(result)
-    assert out(result).strip().endswith(f"validate: PASS {real_posix(handoffs)}/{name}")
+    assert (
+        out(result)
+        .strip()
+        .endswith(f"validate: PASS {real_posix(handoffs)}/{name} (deliverable)")
+    )
 
 
 def test_validate_tolerates_crlf_line_endings(tmp_path):
@@ -306,9 +282,6 @@ def test_validate_missing_predecessor_beside_file_fails(tmp_path):
     assert "not found beside this file" in out(result)
 
 
-# --- validate: shape 2 failures -----------------------------------------------------
-
-
 @pytest.mark.parametrize(
     ("case", "name", "needle"),
     [
@@ -343,8 +316,6 @@ def test_validate_shape2_failures_exit_one(tmp_path, case, name, needle):
     ],
 )
 def test_validate_promoted_pointer_replaces_a_dropped_entry(tmp_path, pointer, passes):
-    """A resolved entry may leave the handoff for a committed doc, but only behind a
-    pointer that keeps its tag and quotes enough of it to name which entry left."""
     handoffs = materialize(tmp_path, "dropped-entry")
     hop2 = handoffs / HOP2
     text = hop2.read_text(encoding="utf-8")
@@ -357,7 +328,6 @@ def test_validate_promoted_pointer_replaces_a_dropped_entry(tmp_path, pointer, p
 
 @pytest.mark.parametrize(("pointers", "passes"), [(1, False), (2, True)])
 def test_validate_promoted_pointer_stands_in_for_one_entry(tmp_path, pointers, passes):
-    """Two dropped same-tag entries sharing a prefix need two pointers, not one."""
     handoffs = materialize(tmp_path, "dropped-entry")
     hop1, hop2 = handoffs / HOP1, handoffs / HOP2
     kept = "- [h1] Migrations run forward-only; a down-migration corrupts the tenant partition key.\n"
@@ -378,12 +348,7 @@ def test_validate_promoted_pointer_stands_in_for_one_entry(tmp_path, pointers, p
     assert (result.returncode == 0) is passes, out(result)
 
 
-# --- validate: relocation is a warning, misidentification is a failure -------------
-
-
 def test_validate_relocated_file_warns_and_exits_zero(tmp_path):
-    """The moved-file fixture stores a 'Read @' path under another root with
-    this file's own basename: a relocated save-point, not a wrong one."""
     handoffs = materialize(tmp_path, "moved-file")
     result = run("validate", str(handoffs / HOP1), "--strict-transcript")
     assert result.returncode == 0, out(result) + err(result)
@@ -394,8 +359,6 @@ def test_validate_relocated_file_warns_and_exits_zero(tmp_path):
 
 
 def test_validate_survives_a_copy_out_of_its_handoffs_dir(tmp_path):
-    """The reported case: a chain copied out of a worktree before the worktree
-    is removed still validates where it landed."""
     handoffs = materialize(tmp_path, "good-chain")
     in_place = run("validate", str(handoffs / HOP1), "--strict-transcript")
     assert in_place.returncode == 0, out(in_place)
@@ -411,8 +374,6 @@ def test_validate_survives_a_copy_out_of_its_handoffs_dir(tmp_path):
 
 
 def test_validate_rejects_a_read_at_naming_a_different_basename(tmp_path):
-    """Relaxing relocation must not relax misidentification: a stored path
-    naming some other save-point is still a hard failure."""
     handoffs = materialize(tmp_path, "good-chain")
     target = handoffs / HOP1
     text = target.read_text(encoding="utf-8")
@@ -465,7 +426,6 @@ def test_validate_flags_a_github_app_installation_token_in_jwt_form(tmp_path):
     handoffs = materialize(tmp_path, "good-chain")
     target = handoffs / HOP1
     text = target.read_text(encoding="utf-8")
-    # ghs_<APPID>_<JWT>, about 520 characters; the segments spell FAKE.
     token = "ghs" + "_1234567_eyJFAKE.FAKEpayload" + "A" * 450 + ".FAKEsignatureNOTreal"
     text = text.replace(
         "None. Nothing waits on a person or an access grant.",
@@ -481,10 +441,6 @@ def _b64url(data):
     return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
 
 
-# A stateless installation token is ghs_ then a JWT of about 520 characters, with
-# no app id. The RS256 header encodes to exactly 36 alphanumerics, the length
-# gh[pousr]_ accepts; the kid header carries a '-' 16 characters in, before any
-# alphanumeric minimum is met. Payload and signature are fake.
 _STATELESS_JWT_TAIL = (
     "."
     + _b64url(b'{"sub":"FAKE-not-a-real-token","iat":0}')
@@ -555,9 +511,6 @@ def test_token_placeholders_are_not_secret_shaped(text):
     ],
 )
 def test_secret_shape_scan_of_an_adversarial_line_finishes_promptly(line):
-    # Shapes that made the GitHub token, JWT and connection string patterns
-    # here, or the observer's private key pattern, backtrack for seconds to
-    # minutes.
     start = time.monotonic()
     for pattern, _ in _save_point_module().SECRET_SHAPES:
         pattern.search(line)
@@ -567,7 +520,6 @@ def test_secret_shape_scan_of_an_adversarial_line_finishes_promptly(line):
 @pytest.mark.parametrize(
     ("text", "label"),
     [
-        # Header, payload and signature spell FAKE.
         (
             "auth eyJhbGciOiJIUzI1NiJ9" + ".eyJzdWIiOiJGQUtFIn0.FAKEsignatureNOTreal x",
             "JWT",
@@ -630,7 +582,6 @@ def test_validate_refuses_a_bulleted_next_headline(tmp_path, marker):
 
 
 def _blank_section(path: Path, title: str) -> None:
-    """Leave the heading in place with a body of blank lines only."""
     lines = path.read_text(encoding="utf-8").split("\n")
     start = lines.index(f"## {title}")
     end = next(
@@ -676,7 +627,6 @@ def test_validate_refuses_a_shape_below_one(tmp_path, value):
     result = run("validate", str(target), "--strict-transcript")
     assert result.returncode == 1, out(result) + err(result)
     assert f"handoff_shape {value} is not a shape" in out(result), out(result)
-    # -1 was the old unparsable sentinel, so it used to be mislabelled.
     assert "not an integer" not in out(result), out(result)
 
 
@@ -692,9 +642,6 @@ def test_validate_reports_a_non_integer_shape_as_not_an_integer(tmp_path):
     result = run("validate", str(target), "--strict-transcript")
     assert result.returncode == 1, out(result) + err(result)
     assert "handoff_shape 'two' is not an integer" in out(result), out(result)
-
-
-# --- emit ---------------------------------------------------------------------------
 
 
 def _section_body(path: Path, title: str) -> str:
@@ -720,6 +667,152 @@ def test_emit_prints_resume_prompt_section_verbatim(tmp_path):
     assert result.stdout.decode("utf-8").startswith(
         "`/clear`, then copy everything between the dashed lines:"
     )
+
+
+def test_emit_markdown_fences_each_region_and_keeps_its_lines(tmp_path):
+    handoffs = materialize(tmp_path, "good-chain")
+    rails = out(run("emit", str(handoffs / HOP2))).split("\n")
+    result = run("emit", "--format", "markdown", str(handoffs / HOP2))
+    assert result.returncode == 0, err(result)
+    md = out(result).split("\n")
+    assert rail_lines(out(result)) == 0
+    assert md[0] == "Run `/clear`, then paste this:"
+    top = md.index("```text")
+    bottom = md.index("```", top + 1)
+    first, last = [i for i, line in enumerate(rails) if line.startswith("──")]
+    assert md[top + 1 : bottom] == rails[first + 1 : last]
+    assert md[bottom + 1 :] == rails[last + 1 :]
+
+
+def test_emit_markdown_fences_a_goal_region_and_outruns_backticks_inside(tmp_path):
+    handoffs = materialize(tmp_path, "good-chain")
+    target = handoffs / HOP2
+    text = target.read_text(encoding="utf-8")
+    rail = "─" * 58
+    goal = (
+        "Type `/goal ` (with a trailing space), then paste everything between the dashed lines. "
+        "Confirm the `◎ /goal active` indicator appears after you send it; if it is missing, redo it:\n\n"
+        f"{rail}\nThe ```fenced``` example passes.\n{rail}\n\n"
+    )
+    marker = "`/clear`, then copy everything between the dashed lines:"
+    target.write_text(text.replace(marker, goal + marker, 1), encoding="utf-8")
+    md = out(run("emit", "--format", "markdown", str(target))).split("\n")
+    assert md[0].startswith("Type `/goal ` (with a trailing space), then paste this.")
+    assert md[2:5] == ["````text", "The ```fenced``` example passes.", "````"]
+    assert "Run `/clear`, then paste this:" in md
+    assert rail_lines("\n".join(md)) == 0
+
+
+def test_emit_mobile_wraps_region_prose_and_keeps_keyed_lines_whole(tmp_path):
+    handoffs = materialize(tmp_path, "good-chain")
+    rails = out(run("emit", str(handoffs / HOP2))).split("\n")
+    result = run("emit", "--format", "mobile", str(handoffs / HOP2))
+    assert result.returncode == 0, err(result)
+    md = out(result).split("\n")
+    assert md[0] == "Run `/clear`, then paste this:"
+    top = md.index("```text")
+    bottom = md.index("```", top + 1)
+    region = md[top + 1 : bottom]
+    read = [line for line in region if line.startswith("Read @")]
+    assert len(read) == 1 and read[0].endswith(".md,")
+    headlines = region[region.index("Next:") + 1 :]
+    rail_next = rails[
+        rails.index("Next:") + 1 : rails.index("Next:") + 1 + len(headlines)
+    ]
+    assert headlines == rail_next
+    for line in region[: region.index("Next:")]:
+        keyed = line.startswith(("Read @", "Prior session:", "Handoff origin:"))
+        assert keyed or len(line) <= 38, line
+    first, last = [i for i, line in enumerate(rails) if line.startswith("──")]
+    assert " ".join(region).split() == " ".join(rails[first + 1 : last]).split()
+    assert not any(line.startswith("Or reopen the producing session") for line in md)
+
+
+def test_emit_mobile_moves_the_goal_confirm_below_its_block(tmp_path):
+    handoffs = materialize(tmp_path, "good-chain")
+    target = handoffs / HOP2
+    text = target.read_text(encoding="utf-8")
+    rail = "─" * 58
+    goal = (
+        "Type `/goal ` (with a trailing space), then paste everything between the dashed lines. "
+        "Confirm the `◎ /goal active` indicator appears after you send it; if it is missing, redo it:\n\n"
+        f"{rail}\nEvery call site of OrderReader uses the retry policy and the test command exits 0.\n{rail}\n\n"
+    )
+    marker = "`/clear`, then copy everything between the dashed lines:"
+    target.write_text(text.replace(marker, goal + marker, 1), encoding="utf-8")
+    md = out(run("emit", "--format", "mobile", str(target))).split("\n")
+    assert md[0] == "Type `/goal ` (with a trailing space), then paste this."
+    close = md.index("```", md.index("```text") + 1)
+    assert md[close + 2].startswith("Confirm the `◎ /goal active` indicator appears")
+    assert md[close + 2].endswith("redo it.")
+    assert "Run `/clear`, then paste this:" in md
+    assert rail_lines("\n".join(md)) == 0
+
+
+def _resume_hook_module():
+    spec = importlib.util.spec_from_file_location(
+        "resume_hook_under_test", SCRIPT.parent / "resume_hook.py"
+    )
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _fenced(md: list[str], after: str) -> list[str]:
+    top = md.index("```text", md.index(after))
+    return md[top + 1 : md.index("```", top + 1)]
+
+
+@pytest.mark.parametrize("standing", [False, True])
+def test_emit_mobile_keeps_the_resume_hook_directive_matchable(tmp_path, standing):
+    sp, hook = _save_point_module(), _resume_hook_module()
+    handoff = tmp_path / "20260902T100000Z-handoff-widget.md"
+    handoff.write_text("x", encoding="utf-8")
+    head = "Read @"
+    if standing:
+        head += (
+            f"{tmp_path.as_posix()}/standing.md{sp.STANDING_PAGED}{sp.STANDING_THEN}"
+        )
+    directive = f"{head}{handoff.as_posix()}, {sp.DIRECTIVE_TAIL}"
+    rail = "─" * 58
+    lines = [
+        sp.GOAL_COPY_LINE,
+        "",
+        rail,
+        "Every call site of OrderReader uses the retry policy and the test command exits 0.",
+        directive,
+        rail,
+        "",
+        sp.COPY_LINE,
+        "",
+        rail,
+        directive,
+        "Next:",
+        "Ship it",
+        rail,
+    ]
+    md = sp._mobile_prompt(lines)
+    goal = _fenced(md, sp.MD_GOAL_LEAD)
+    resume = _fenced(md, sp.MD_COPY_LINE)
+    assert goal[-1] == directive
+    assert all(len(line) <= 38 for line in goal[:-1])
+    assert hook.handoff_path("/goal " + "\n".join(goal)) == handoff
+    assert hook.handoff_path("\n".join(resume)) == handoff
+
+
+def test_emit_mobile_wraps_prose_around_an_at_sign_and_matches_its_own_fence():
+    sp = _save_point_module()
+    rail = "─" * 58
+    text = "Port the retry policy that @scope/pkg's OrderReader uses into every caller today."
+    md = sp._mobile_prompt([sp.GOAL_COPY_LINE, "", rail, "```", text, rail, ""])
+    opening = next(line for line in md if line.endswith("text"))
+    fence = opening[: -len("text")]
+    start = md.index(opening)
+    close = md.index(fence, start + 1)
+    assert md[start + 1] == "```"
+    assert all(len(line) <= 38 for line in md[start + 1 : close])
+    assert md[close + 2].startswith("Confirm the")
 
 
 def test_emit_shape1_legacy_says_so_and_exits_one(tmp_path):
@@ -762,9 +855,6 @@ def test_emit_and_validate_survive_cp1252_pipe(tmp_path):
     assert validated.returncode == 0, out(validated) + err(validated)
 
 
-# --- new ------------------------------------------------------------------------------
-
-
 def make_repo(
     tmp_path: Path, remote: str | None = "ssh://git@github.com/example/repo"
 ) -> Path:
@@ -797,8 +887,6 @@ def new_args(
     now: str = "2026-09-01T10:00:00Z",
     shape: str | None = "2",
 ) -> list[str]:
-    """`new` arguments; the shape-2 writer by default, so the shape-2 contract
-    keeps its tests; `shape=None` passes no --shape (the default shape)."""
     return [
         "new",
         "--topic",
@@ -904,6 +992,167 @@ def test_new_hop1_filled_skeleton_validates_clean(tmp_path):
     assert emitted.stdout.decode("utf-8") == _section_body(target, "Resume prompt")
 
 
+@pytest.mark.parametrize("shape", ["2", "3"])
+def test_new_settings_file_rides_the_resume_line(tmp_path, shape):
+    repo = make_repo(tmp_path)
+    settings = str(tmp_path / "sessions" / "repo-review.json")
+    result = run(
+        *new_args(
+            repo, tmp_path, "--no-previous", "--settings-file", settings, shape=shape
+        )
+    )
+    assert result.returncode == 0, err(result)
+    target = repo / ".work" / "handoffs" / HOP1
+    line = f'`claude --resume {SID_A} --settings "{settings}"`.'
+    assert line in target.read_text(encoding="utf-8")
+    fill = shape3_fill if shape == "3" else model_fill
+    target.write_text(
+        fill(target.read_text(encoding="utf-8")), encoding="utf-8", newline="\n"
+    )
+    validated = run("validate", str(target))
+    assert validated.returncode == 0, out(validated) + err(validated)
+    assert line in out(run("emit", str(target)))
+
+
+ORG_ID = "11111111-1111-4111-8111-111111111111"
+
+
+@pytest.mark.parametrize(
+    ("status", "line"),
+    [
+        (
+            AUTH_STATUS_FIXTURE.read_text(encoding="utf-8"),
+            f"- Claude account at handoff: orgId {ORG_ID}",
+        ),
+        (
+            json.dumps({"loggedIn": False, "authMethod": "none"}),
+            "- Claude account at handoff: orgId unknown (not logged in)",
+        ),
+        (
+            None,
+            "- Claude account at handoff: orgId unknown (--auth-status unreadable: FileNotFoundError)",
+        ),
+    ],
+)
+def test_new_records_the_account_org_id_under_environment(tmp_path, status, line):
+    repo = make_repo(tmp_path)
+    status_file = tmp_path / "auth-status.json"
+    if status is not None:
+        status_file.write_text(status, encoding="utf-8")
+    result = run(
+        *new_args(
+            repo,
+            tmp_path,
+            "--no-previous",
+            "--auth-status",
+            str(status_file),
+            shape="3",
+        )
+    )
+    assert result.returncode == 0, err(result)
+    target = repo / ".work" / "handoffs" / HOP1
+    environment = _section_body(target, "Environment to re-establish")
+    assert environment.splitlines()[0] == line
+    assert "person@example.com" not in target.read_text(encoding="utf-8")
+    target.write_text(
+        shape3_fill(target.read_text(encoding="utf-8")), encoding="utf-8", newline="\n"
+    )
+    assert line in _section_body(target, "Environment to re-establish")
+    validated = run("validate", str(target))
+    assert validated.returncode == 0, out(validated) + err(validated)
+
+
+def test_new_without_settings_file_prints_a_bare_resume_line(tmp_path):
+    repo = make_repo(tmp_path)
+    run(*new_args(repo, tmp_path, "--no-previous")).check_returncode()
+    text = (repo / ".work" / "handoffs" / HOP1).read_text(encoding="utf-8")
+    assert f"`claude --resume {SID_A}`." in text
+    assert "--settings" not in text
+
+
+@pytest.mark.parametrize("bad", ['/tmp/a"b.json', "/tmp/a`b.json", "/tmp/a\nb.json"])
+def test_new_refuses_a_settings_file_that_breaks_the_line(tmp_path, bad):
+    repo = make_repo(tmp_path)
+    result = run(*new_args(repo, tmp_path, "--no-previous", "--settings-file", bad))
+    assert result.returncode == 2
+    assert "--settings-file" in err(result)
+    assert not (repo / ".work" / "handoffs" / HOP1).exists()
+
+
+@pytest.mark.parametrize("shape", ["2", "3"])
+def test_new_start_command_launches_above_the_unchanged_copy_line(tmp_path, shape):
+    repo = make_repo(tmp_path)
+    command = (
+        'env -u PLUGIN_PROFILES_SESSION claude --settings "/h/sessions/abc-review.json"'
+    )
+    result = run(
+        *new_args(
+            repo, tmp_path, "--no-previous", "--start-command", command, shape=shape
+        )
+    )
+    assert result.returncode == 0, err(result)
+    target = repo / ".work" / "handoffs" / HOP1
+    text = target.read_text(encoding="utf-8")
+    assert (
+        f"New session checkout: {real_posix(repo)}\nNew session command: {command}\n"
+        in text
+    )
+    assert COPY_LINE in text
+    fill = shape3_fill if shape == "3" else model_fill
+    target.write_text(fill(text), encoding="utf-8", newline="\n")
+    validated = run("validate", str(target))
+    assert validated.returncode == 0, out(validated) + err(validated)
+    emitted = run("emit", str(target), "--shell", "posix")
+    assert emitted.returncode == 0, err(emitted)
+    launch = out(emitted).split(COPY_LINE)[0].splitlines()[-1]
+    assert launch.startswith("cd ") and real_posix(repo) in launch
+    assert (
+        f'{command} "$(cat ' in launch
+        and real_posix(target.with_suffix(".prompt.txt")) in launch
+    )
+    assert launch + "\n" + COPY_LINE in out(emitted)
+
+
+def test_phase_change_reopens_in_own_profile_and_starts_next_in_its_own(tmp_path):
+    repo = make_repo(tmp_path)
+    own = str(tmp_path / "sessions" / "abc-build.json")
+    nxt = str(tmp_path / "sessions" / "abc-review.json")
+    command = f'env -u PLUGIN_PROFILES_SESSION -u PLUGIN_PROFILES_SESSION_FILE claude --settings "{nxt}"'
+    result = run(
+        *new_args(
+            repo,
+            tmp_path,
+            "--no-previous",
+            "--settings-file",
+            own,
+            "--start-command",
+            command,
+        )
+    )
+    assert result.returncode == 0, err(result)
+    target = repo / ".work" / "handoffs" / HOP1
+    text = target.read_text(encoding="utf-8")
+    assert f'`claude --resume {SID_A} --settings "{own}"`.' in text
+    assert f"New session command: {command}\n" in text
+    reopen = next(line for line in text.splitlines() if "claude --resume" in line)
+    assert nxt not in reopen, "the producing session reopens in its own profile"
+    target.write_text(model_fill(text), encoding="utf-8", newline="\n")
+    emitted = run("emit", str(target), "--shell", "posix")
+    assert emitted.returncode == 0, err(emitted)
+    launch = next(line for line in out(emitted).splitlines() if line.startswith("cd "))
+    assert command in launch and own not in launch
+    assert reopen in out(emitted)
+
+
+def test_new_refuses_a_start_command_with_a_backtick(tmp_path):
+    repo = make_repo(tmp_path)
+    result = run(
+        *new_args(repo, tmp_path, "--no-previous", "--start-command", "claude `x`")
+    )
+    assert result.returncode == 2
+    assert "--start-command" in err(result)
+
+
 def test_new_hop2_from_shape2_carries_chain_rows_and_tags(tmp_path):
     repo = make_repo(tmp_path)
     handoffs = repo / ".work" / "handoffs"
@@ -943,9 +1192,6 @@ def test_new_hop2_from_shape2_carries_chain_rows_and_tags(tmp_path):
 
 
 def test_new_hop2_carries_amendments_below_the_opening_ask(tmp_path):
-    """An amendment bullet sitting BELOW the predecessor's 'Opening ask:' line
-    is still part of the goal and must survive the carry: the skip that drops
-    the ask runs to the next structural marker, and a bullet is one."""
     repo = make_repo(tmp_path)
     handoffs = repo / ".work" / "handoffs"
     run(*new_args(repo, tmp_path, "--no-previous")).check_returncode()
@@ -971,7 +1217,6 @@ def test_new_hop2_carries_amendments_below_the_opening_ask(tmp_path):
     hop2 = handoffs / HOP2
     carried = hop2.read_text(encoding="utf-8")
     assert amendment in carried, carried
-    # Carried above the pointer, where an amendment belongs.
     assert carried.index(amendment) < carried.index(
         f"Opening ask: see {HOP1} § Original goal"
     )
@@ -1033,7 +1278,6 @@ LEGACY_ROOT = "20260831T100000Z-handoff-legacy.md"
 
 
 def _two_hop_legacy_chain(handoffs: Path) -> Path:
-    """LEGACY_ROOT <- LEGACY, both shape-1 (no chain:), linked by a pointer."""
     handoffs.mkdir()
     source = (FIXTURES / "legacy-14" / "handoffs" / LEGACY).read_text(encoding="utf-8")
     (handoffs / LEGACY_ROOT).write_text(source, encoding="utf-8", newline="\n")
@@ -1050,8 +1294,6 @@ def _two_hop_legacy_chain(handoffs: Path) -> Path:
 
 
 def test_new_after_a_shape1_chain_records_every_hop_its_pointers_reach(tmp_path):
-    """A shape-1 predecessor has no chain: list, so its previous_handoff
-    pointers are walked; the successor's chain is not capped at two."""
     repo = make_repo(tmp_path)
     handoffs = repo / ".work" / "handoffs"
     legacy = _two_hop_legacy_chain(handoffs)
@@ -1077,8 +1319,6 @@ def test_new_after_a_shape1_chain_records_every_hop_its_pointers_reach(tmp_path)
 def test_validate_still_accepts_the_two_entry_chain_after_a_shape1_predecessor(
     tmp_path,
 ):
-    """Files written before the walk carry [predecessor, self]; they stay valid,
-    and any other chain is refused with the walked chain named."""
     repo = make_repo(tmp_path)
     handoffs = repo / ".work" / "handoffs"
     legacy = _two_hop_legacy_chain(handoffs)
@@ -1180,8 +1420,6 @@ def test_new_hop2_from_malformed_shape2_marks_carried_rows_unverified(tmp_path):
 
 
 def test_new_hop2_from_relocated_predecessor_carries_rows_verified(tmp_path):
-    """A predecessor whose only defect is relocation must not taint the
-    entries carried into its successor."""
     repo = make_repo(tmp_path)
     handoffs = repo / ".work" / "handoffs"
     run(*new_args(repo, tmp_path, "--no-previous")).check_returncode()
@@ -1189,8 +1427,6 @@ def test_new_hop2_from_relocated_predecessor_carries_rows_verified(tmp_path):
     text = model_fill(hop1.read_text(encoding="utf-8"))
     stored = f"Read @{real_posix(hop1)},"
     assert stored in text
-    # Same basename under a root that no longer exists: what copying a chain
-    # out of a removed worktree leaves behind.
     text = text.replace(
         stored, f"Read @/work/elsewhere/removed-worktree/.work/handoffs/{HOP1},"
     )
@@ -1338,11 +1574,17 @@ def test_new_without_memory_dir_outside_git_uses_plugin_data_env(tmp_path):
 
 
 def _install_in_cache(version_dir):
-    # save_point.py and io_streams.py, the one module it imports, under the
-    # plugin cache layout.
     scripts = version_dir / "scripts"
     scripts.mkdir(parents=True)
-    for name in ("save_point.py", "io_streams.py"):
+    for name in (
+        "save_point.py",
+        "claude_cli.py",
+        "dialect.py",
+        "io_streams.py",
+        "handoff_chain.py",
+        "handoff_fit.py",
+        "plugin_paths.py",
+    ):
         shutil.copy2(SCRIPT.parent / name, scripts / name)
 
 
@@ -1372,8 +1614,6 @@ def test_new_without_memory_dir_outside_git_and_no_data_dir_refuses(tmp_path):
 
 
 def test_new_without_memory_dir_ignores_another_plugins_data_env(tmp_path):
-    # Another plugin's SessionStart hook can export its own data dir into every
-    # Bash call as CLAUDE_PLUGIN_DATA; the derivation from the cache path wins.
     cwd = _outside_git(tmp_path)
     config = tmp_path / "config"
     version_dir = config / "plugins" / "cache" / "my.market" / "session-flow" / "1.2.3"
@@ -1532,8 +1772,6 @@ def test_new_hop2_places_the_new_slot_above_a_carried_superseded_marker(tmp_path
     validated = run("validate", str(hop2), "--strict-transcript")
     assert validated.returncode == 0, out(validated) + err(validated)
 
-    # The placement is only worth anything if the parser agrees: an entry
-    # filled into the slot is live, not superseded.
     body = _section_body(hop2, "Constraints that must hold").split("\n")
     parsed = [
         e
@@ -1612,14 +1850,12 @@ def test_validate_refuses_a_predecessor_symlinked_out_of_the_handoffs_dir(tmp_pa
     except (
         OSError,
         NotImplementedError,
-    ) as exc:  # unprivileged Windows, or a filesystem without symlinks
+    ) as exc:
         pytest.skip(f"symlink creation unavailable: {exc}")
     result = run("validate", str(handoffs / HOP2), "--strict-transcript")
     assert result.returncode == 1, out(result) + err(result)
     assert "resolves outside this file's directory" in out(result), out(result)
 
-
-# --- fill ---------------------------------------------------------------------------
 
 FILL_VALUES = {
     "goal": "> Do the thing.",
@@ -1637,16 +1873,10 @@ FILL_VALUES = {
 
 
 def slot_instructions(text: str) -> dict[str, str]:
-    """Every slot a skeleton carries, name to instruction."""
     return {m.group(1): m.group(2) for m in FILL_RE.finditer(text)}
 
 
 def required_slots(text: str) -> dict[str, str]:
-    """A slots payload keying every REQUIRED slot this skeleton carries, valued
-    the way a well-behaved model would. Optional slots (instruction opening
-    `optional:`) are omitted, so `fill` deletes their lines; a caller that wants
-    one filled adds the key itself. Read off the file rather than a name list,
-    because the slot set is branch-dependent."""
     return {
         name: FILL_VALUES.get(name, f"Filled {name}.")
         for name, instruction in slot_instructions(text).items()
@@ -1667,15 +1897,12 @@ def raw_slots_file(tmp_path: Path, body: str, name: str = "slots.json") -> str:
 
 
 def new_skeleton(tmp_path: Path) -> Path:
-    """A fresh first-hop skeleton, ready to fill."""
     repo = make_repo(tmp_path)
     run(*new_args(repo, tmp_path, "--no-previous")).check_returncode()
     return repo / ".work" / "handoffs" / HOP1
 
 
 def new_hop2_skeleton(tmp_path: Path) -> Path:
-    """A continuation skeleton: the only branch carrying the `<section>-new`
-    optional slots, so the deletion cases need it."""
     repo = make_repo(tmp_path)
     handoffs = repo / ".work" / "handoffs"
     run(*new_args(repo, tmp_path, "--no-previous")).check_returncode()
@@ -1713,8 +1940,6 @@ def test_fill_then_validate_and_emit_exit_zero(tmp_path):
 
 def test_fill_preserves_crlf_on_untouched_lines(tmp_path):
     target = new_skeleton(tmp_path)
-    # `cmd_new` writes with newline="\n", so CRLF never arises from `new` itself;
-    # a CRLF skeleton is what a consumer's own editor or checkout leaves behind.
     target.write_bytes(target.read_bytes().replace(b"\n", b"\r\n"))
     payload = required_slots(target.read_text(encoding="utf-8"))
     result = run("fill", str(target), "--slots", slots_file(tmp_path, payload))
@@ -1786,8 +2011,6 @@ def test_this_session_carries_one_rescan_line_and_refuses_a_second_or_a_stray(tm
 
 
 def test_a_predecessor_constraint_attestation_entry_carries_forward(tmp_path):
-    """An attestation an earlier chain wrote into Constraints is an ordinary
-    entry: it stays, so the successor still validates."""
     target = new_hop2_skeleton(tmp_path)
     text = target.read_text(encoding="utf-8")
     assert "Re-scanned" not in text
@@ -1825,9 +2048,6 @@ def test_a_predecessor_constraint_attestation_entry_carries_forward(tmp_path):
 
 
 def test_carrying_a_rule_already_in_the_predecessor_adds_no_second_copy(tmp_path):
-    """A new entry whose text matches a carried one (tag, UNVERIFIED prefix,
-    spacing and case aside) is a duplicate: validate warns and the oldest tag
-    stays the only copy once the writer drops it."""
     target = new_hop2_skeleton(tmp_path)
     carried = "- [h1] The thing must stay green."
     text = target.read_text(encoding="utf-8")
@@ -1839,6 +2059,7 @@ def test_carrying_a_rule_already_in_the_predecessor_adds_no_second_copy(tmp_path
     )
     copy = (
         "- [h2] UNVERIFIED (predecessor failed validation): the  THING must stay green."
+        f" (settle: save_point.py validate {HOP1})"
     )
     payload = required_slots(text)
     target.write_text(text.replace(slot, copy), encoding="utf-8", newline="\n")
@@ -1943,8 +2164,6 @@ def test_fill_substitutes_a_present_optional_slot(tmp_path):
     assert validated.returncode == 0, out(validated) + err(validated)
 
 
-# --- goal region ----------------------------------------------------------------------
-
 GOAL_COPY_LINE = (
     "Type `/goal ` (with a trailing space), then paste everything between the dashed "
     "lines. Confirm the `◎ /goal active` indicator appears after you send it; if it "
@@ -1962,15 +2181,12 @@ def directive_line(text: str) -> str:
 
 
 def goal_slot_value(skeleton: str, slot: str, condition: str = CONDITION) -> str:
-    """The whole goal region as the `goal-first` / `goal-after` slot takes it:
-    the value carries its own blank-line separator."""
     directive = directive_line(skeleton)
     region = "\n".join([GOAL_COPY_LINE, "", RAIL, condition, directive, RAIL])
     return region + "\n" if slot == "goal-first" else "\n" + region
 
 
 def goal_target(tmp_path: Path, *slots: str, condition: str = CONDITION) -> Path:
-    """A filled first-hop handoff with the goal region in each named slot."""
     target = new_skeleton(tmp_path)
     skeleton = target.read_text(encoding="utf-8")
     payload = required_slots(skeleton)
@@ -2020,7 +2236,6 @@ def test_no_goal_output_is_the_single_resume_region(tmp_path):
 
 
 def test_goal_condition_at_the_limit_passes_and_over_it_fails(tmp_path):
-    # Equal-length directory names keep the stored directive line the same length.
     probe = goal_target(tmp_path / "p1", "goal-first")
     directive = directive_line(probe.read_text(encoding="utf-8"))
     fits = "x" * (4000 - len(directive) - 1)
@@ -2159,8 +2374,6 @@ def test_fill_refusals_leave_the_target_byte_identical(
         payload["brief"] = 7
         slots = slots_file(tmp_path, payload)
     elif case == "both-defects":
-        # The exit-1 defect is keyed FIRST and the exit-2 defect LAST, so a
-        # single interleaved loop would exit 1; the split loops exit 2.
         payload["brief"] = "carries <!-- FILL: next — headlines --> verbatim"
         del payload["did"]
         payload["did"] = 7
@@ -2216,8 +2429,6 @@ def test_fill_refuses_a_missing_target(tmp_path):
 
 
 def test_fill_refuses_an_undecodable_target(tmp_path):
-    """A directory here would only re-run the missing-target branch; invalid
-    UTF-8 is what exercises the decode refusal."""
     target = tmp_path / "not-utf8.md"
     target.write_bytes(b"---\ntype: handoff\n---\n\xff\xfe not utf-8\n")
     before = target.read_bytes()
@@ -2244,7 +2455,7 @@ def test_fill_refuses_a_file_that_is_not_a_handoff(tmp_path):
 @pytest.mark.parametrize(
     ("line", "expected", "needle"),
     [
-        ("handoff_shape: 4\n", 3, "read it, do not rewrite it"),
+        ("handoff_shape: 6\n", 3, "read it, do not rewrite it"),
         ("handoff_shape: 1\n", 2, "handoff_shape 1"),
         ("", 2, "no handoff_shape key"),
         ("handoff_shape: 0\n", 2, "handoff_shape 0 is not a shape"),
@@ -2253,9 +2464,6 @@ def test_fill_refuses_a_file_that_is_not_a_handoff(tmp_path):
     ],
 )
 def test_fill_refuses_a_shape_that_is_not_two(tmp_path, line, expected, needle):
-    """A newer shape is read and never rewritten, as `validate` says; every
-    other shape that is not 2 is refused beside the `type: handoff` guard. Both
-    refusals land before the write, so the target stays byte-identical."""
     target = new_skeleton(tmp_path)
     text = target.read_text(encoding="utf-8")
     payload = required_slots(text)
@@ -2369,14 +2577,6 @@ def test_fill_an_ordinary_next_value_leaves_next_bare(tmp_path):
 
 
 def test_fill_slot_pattern_round_trips_through_the_fill_helper(tmp_path):
-    """The pattern and `_fill()` are one grammar: every slot the skeleton
-    carries re-renders to the exact span the pattern matched. Comparing whole
-    lines would be false for the prefixed lines and for the two-slot line.
-
-    The line that pins non-greediness is `len(matches) > len(carrying)`. The
-    round trip alone does not: a greedy instruction group swallows the rest of
-    the two-slot line INTO the group, so `_fill()` re-renders it identically and
-    every assertion in the loop still passes on one match instead of two."""
     module = _save_point_module()
     target = new_skeleton(tmp_path)
     text = target.read_text(encoding="utf-8")
@@ -2385,15 +2585,12 @@ def test_fill_slot_pattern_round_trips_through_the_fill_helper(tmp_path):
     ]
     carrying = [line for line in text.split("\n") if module.FILL_MARK in line]
     assert matches
-    # One line carries two slots, so the spans outnumber the lines holding them.
     assert len(matches) > len(carrying)
     for m in matches:
         assert module._fill(m.group(1), m.group(2)) == m.group(0)
 
 
 def test_fill_empty_string_value_substitutes_and_validate_judges(tmp_path):
-    """Substitution only: an empty value leaves a bare prefix and `validate`
-    rules on it, rather than `fill` inventing a deletion rule."""
     target = new_skeleton(tmp_path)
     payload = required_slots(target.read_text(encoding="utf-8"))
     payload["did"] = ""
@@ -2420,8 +2617,6 @@ def test_fill_preserves_a_file_with_no_trailing_newline(tmp_path):
 
 
 def test_fill_leaves_no_other_file_beside_the_target(tmp_path):
-    """The write goes through a temporary file in the handoffs dir; a run that
-    leaves one behind would put a stray file where handoffs are swept for."""
     target = new_skeleton(tmp_path)
     payload = required_slots(target.read_text(encoding="utf-8"))
     run(
@@ -2449,23 +2644,13 @@ def test_help_exits_zero():
         assert command in out(result), out(result)
 
 
-# --- shape 3: hot file plus one immutable archive file per hop ----------------------
-#
-# Expected values come from PLAN.md `## Design` Contracts: the frontmatter keys, the
-# hop-file name `archive/<chain-root-stem>/h<N>-<session8>.md`, the FAIL list and the
-# cap of 10,000 tokens at the 2.46 bytes per token AUDIT.md measured on handoff files.
-
 SID_C = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
 SID_D = "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
 SID_E = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
 HOP4 = "20260904T100000Z-handoff-widget.md"
 HOP5 = "20260905T100000Z-handoff-widget.md"
 HOT_CAP = 24_600
-# The Read tool's 25,000-token page cap at 2.34 bytes per token (#9238 asks for a
-# FAIL above it).
 READ_CAP = 58_500
-# The Brief's hot-file content list in its written order, `Original goal` first and
-# `## Resume prompt` last (PLAN.md "Hot file and archive"): an external contract.
 SHAPE3_SECTIONS = [
     "Original goal",
     "Review before you continue",
@@ -2500,6 +2685,7 @@ SHAPE3_VALUES = {
     "rules": "- [R1] The thing must stay green.\n- [R2] Never push to main.",
     "observations": "- The thing takes a minute to run.",
     "commands": "None. No command waits on the user.",
+    "reminders": "None. Nothing waits for a later session.",
     "environment": "Branch `main`, clean tree; nothing to recreate.",
     "decisions": "- [D1] The thing over the other thing.",
     "skills": "None. Remaining work runs inline.",
@@ -2586,7 +2772,6 @@ def edit(path: Path, old: str, new: str) -> None:
 
 
 def _sections_by_hand(text: str) -> dict[str, str]:
-    """Each `## ` section body of a file, trimmed of blank edge lines."""
     found: dict[str, str] = {}
     for chunk in text.split("\n## ")[1:]:
         title, _, body = chunk.partition("\n")
@@ -2594,12 +2779,12 @@ def _sections_by_hand(text: str) -> dict[str, str]:
     return found
 
 
-def test_shape3_is_what_new_writes_by_default(tmp_path):
+def test_shape5_is_what_new_writes_by_default(tmp_path):
     repo = make_repo(tmp_path)
     made = run(*new_args(repo, tmp_path, "--no-previous", shape=None))
     assert made.returncode == 0, err(made)
     text = (repo / ".work" / "handoffs" / HOP1).read_text(encoding="utf-8")
-    assert "handoff_shape: 3\n" in text
+    assert "handoff_shape: 5\n" in text
     assert "\nchain:" not in text
     for line in (
         f"chain_root: {HOP1}",
@@ -2916,7 +3101,7 @@ def test_shape3_missing_hop_file_on_the_chain_path_fails(tmp_path):
 
 def test_shape3_github_state_claim_warns(tmp_path):
     repo = make_repo(tmp_path)
-    claim = "- PR #42 is merged into main."
+    claim = "- PR #42 is open against main."
     hop1 = s3_hop(repo, tmp_path, values={"observations": claim})
     result = strict(hop1)
     assert result.returncode == 0, out(result)
@@ -2924,6 +3109,38 @@ def test_shape3_github_state_claim_warns(tmp_path):
     edit(hop1, claim, "- PR #42 holds the change; re-read it before acting.")
     pointer = strict(hop1)
     assert pointer.returncode == 0 and "GitHub state" not in out(pointer), out(pointer)
+
+
+@pytest.mark.parametrize(
+    "claim, warns",
+    [
+        ("- PR #12 merged, branch deleted.", False),
+        ("- #12 closed as completed.", False),
+        ("- Reverted #12 on main.", False),
+        ("- PR #12 is open", True),
+        ("- PR #12 is not merged yet.", True),
+        ("- PR #12 hasn't been merged.", True),
+    ],
+    ids=["merged-deleted", "closed", "reverted", "open", "not-merged", "hasnt-merged"],
+)
+def test_shape3_github_terminal_state_draws_no_warning(tmp_path, claim, warns):
+    hop1 = s3_hop(make_repo(tmp_path), tmp_path, values={"observations": claim})
+    result = strict(hop1)
+    assert result.returncode == 0, out(result)
+    assert ("GitHub state" in out(result)) is warns, out(result)
+
+
+def test_shape3_bare_present_tense_observation_warns(tmp_path):
+    repo = make_repo(tmp_path)
+    claim = "- The parser currently drops trailing commas."
+    hop1 = s3_hop(repo, tmp_path, values={"observations": claim})
+    result = strict(hop1)
+    assert result.returncode == 0, out(result)
+    assert "bare 'currently' or 'now'" in out(result), out(result)
+    dated_claim = "- 2026-11-24, as of o/r@a1b2c3d: the parser drops trailing commas."
+    edit(hop1, claim, dated_claim)
+    dated = strict(hop1)
+    assert dated.returncode == 0 and "bare 'currently'" not in out(dated), out(dated)
 
 
 def test_shape3_retry_rewrites_only_its_own_hop_file(tmp_path):
@@ -2967,7 +3184,6 @@ def test_shape3_fork_writes_a_sibling_hop_file(tmp_path):
 
 
 def _good_chain_memory(tmp_path: Path) -> Path:
-    """The good-chain fixture as a memory root `new` accepts (outside any git repo)."""
     handoffs = materialize(tmp_path, "good-chain")
     (handoffs.parent / ".gitignore").write_text("*\n", encoding="utf-8")
     return handoffs
@@ -3191,14 +3407,6 @@ def test_shape3_a_retired_rule_id_is_never_offered_again(tmp_path):
     assert "new ids from R3" in slot_instructions(skeleton)["rules-new"]
 
 
-# --- shape 3: retiring goal amendments and trail lines ------------------------------
-#
-# Expected values come from PLAN.md AC1/AC2: an amendment unit is a line starting
-# `**Amended` or `- **Amended` (any text up to `:**`) plus the non-marker lines after
-# it; a unit or trail line leaves the hot file only when this hop's file lists it
-# verbatim under `## Retired goal amendments` / `## Retired direction changes`
-# followed by `Retired: <reason>`.
-
 UNIT_NONE = "**Amended:** None."
 UNIT_PAREN = (
     '**Amended (2026-09-01 ~10:1xZ, owner verbatim):** "Ship the widget first."'
@@ -3217,8 +3425,6 @@ TRAIL_HEADING = "Retired direction changes"
 
 
 def retire_chain(repo: Path, tmp_path: Path, hop1_edit=None) -> tuple[Path, Path]:
-    """A two-hop shape-3 chain whose hop 1 holds four amendment units and three
-    trail lines; returns hop 2's hot file and hop 2's own hop file."""
     hop1 = s3_hop(repo, tmp_path, values=RETIRE_VALUES)
     if hop1_edit:
         edit(hop1, *hop1_edit)
@@ -3230,8 +3436,6 @@ def retire_chain(repo: Path, tmp_path: Path, hop1_edit=None) -> tuple[Path, Path
 def retire_by_hand(
     hot: Path, archived: Path, heading: str, entry: str, reason: str = "superseded"
 ) -> None:
-    """Move `entry` out of the hot file into `archived` under `heading`, the way
-    the writer does it, with a Review pointer naming the hop file and heading."""
     edit(hot, entry + "\n", "")
     with archived.open("a", encoding="utf-8", newline="\n") as fh:
         fh.write(f"\n## {heading}\n\n{entry}\nRetired: {reason}\n".replace(" \n", "\n"))
@@ -3276,6 +3480,8 @@ def test_retire_consecutive_units_split_at_each_marker(tmp_path):
     assert merged.returncode == 1, out(merged)
     assert "left this file without a retirement" in out(merged), out(merged)
     assert repr(UNIT_BULLET[:60]) in out(merged), out(merged)
+    assert "the 'retire' list of fill or amend" in out(merged), out(merged)
+    assert "list it verbatim" not in out(merged), out(merged)
 
 
 def test_retire_a_unit_inline_before_the_opening_ask_stops_at_it(tmp_path):
@@ -3373,15 +3579,6 @@ def test_retire_a_rule_a_retired_entry_points_at_needs_its_new_home(
     assert ("[R1] is retired in" in out(result)) is warned, out(result)
 
 
-# --- shape 3: question and decision ids, retire by reference, Review pointers --------
-#
-# Expected values come from PLAN.md AC3-AC5: `[Q<n>]` / `[D<n>]` ids with
-# `next_question_id` / `next_decision_id` floors seeded above the highest
-# `Q<n>` / `D<n>` in the predecessor; a predecessor id leaves only when listed with a
-# reason; `retire` refs name `[R|Q|D<n>]`, `[h<k>]` plus ordinal, or an amendment
-# ordinal; a hop that retired entries points at its file and heading under Review
-# before you continue, and those pointers carry forward.
-
 QUESTION = (
     "- [Q1] Which color? Options blue or red; recommend blue; unblocks the paint."
 )
@@ -3405,8 +3602,6 @@ def id_chain(repo: Path, tmp_path: Path) -> tuple[Path, Path]:
 
 
 def fill_hop2(repo: Path, tmp_path: Path, retire: list[dict[str, str]], **values: str):
-    """Hop 2's skeleton over an id-carrying hop 1, filled through `fill` with a
-    `retire` key; returns the fill result, the hot file and its hop file."""
     hop1 = s3_hop(repo, tmp_path, values=ID_VALUES)
     made = s3_new(repo, tmp_path, hop1, sid=SID_B, now="2026-09-02T10:00:00Z")
     target = Path(out(made).strip())
@@ -3415,7 +3610,7 @@ def fill_hop2(repo: Path, tmp_path: Path, retire: list[dict[str, str]], **values
     payload: dict[str, object] = {
         name: merged.get(name, SHAPE3_VALUES.get(name))
         for name, instruction in instructions.items()
-        if not instruction.startswith("optional:")
+        if not instruction.startswith("optional:") or name in values
     }
     payload["retire"] = retire
     filled = run("fill", str(target), "--slots", slots_file(tmp_path, payload))
@@ -3435,7 +3630,7 @@ def test_ids_new_writes_question_and_decision_floors(tmp_path):
         now="2026-09-02T10:00:00Z",
         values={
             "open-questions": "- [Q2] Which color? (Q14 in the old notes)",
-            "decisions": "- [D5] Paint first.",
+            "decisions-new": "- [D5] Paint first.",
         },
     )
     hop3 = s3_hop(repo, tmp_path, hop2, sid=SID_C, now="2026-09-03T10:00:00Z")
@@ -3461,7 +3656,10 @@ def test_ids_an_id_less_question_or_decision_fails_on_a_first_hop(tmp_path):
     assert "Open questions: entry without a [Q<n>] id" in out(result), out(result)
     assert "Decisions in force: entry without a [D<n>] id" in out(result), out(result)
     ok = tmp_path / "ok"
-    with_ids = {"open-questions": "- [Q1] Which color?", "decisions": "- [D1] Paint first."}
+    with_ids = {
+        "open-questions": "- [Q1] Which color?",
+        "decisions": "- [D1] Paint first.",
+    }
     passed = strict(s3_hop(make_repo(ok), ok, values=with_ids))
     assert passed.returncode == 0 and "WARN" not in out(passed), out(passed)
     duplicate = {"open-questions": "- [Q1] Which color?\n- [Q1] Which size?"}
@@ -3471,11 +3669,56 @@ def test_ids_an_id_less_question_or_decision_fails_on_a_first_hop(tmp_path):
     assert "Open questions: duplicate id [Q1]" in out(twice), out(twice)
 
 
+DECISION_FIX = "add buys:/surface:/cost: to D1"
+TAGGED = "- [D1] [security] Secrets move to a main-only environment (owner Q8)"
+
+
+@pytest.mark.parametrize(
+    ("decision", "missing"),
+    [
+        (TAGGED, "buys:, surface:, cost:"),
+        (f"{TAGGED} buys: PR branches cannot read secrets; cost: none yet", "surface:"),
+        (
+            "- [D1] [design] One eval lock serves every lane\n"
+            "  buys: one queue; surface: none; cost:",
+            "cost:",
+        ),
+        (f"{TAGGED} buys: ; surface: ; cost: 3 steps", "buys:, surface:"),
+        (f"{TAGGED} buys: a; surface:\n  cost: none yet", "surface:"),
+        (f"{TAGGED} buys: a; surface: none; cost: Rewritten h1: tagged", "cost:"),
+    ],
+)
+def test_decision_tagged_without_its_rationale_fails(tmp_path, decision, missing):
+    repo = make_repo(tmp_path)
+    result = strict(s3_hop(repo, tmp_path, values={"decisions": decision}))
+    assert result.returncode == 1, out(result)
+    assert f"decision lacks {missing}; {DECISION_FIX}" in out(result), out(result)
+
+
+@pytest.mark.parametrize(
+    "decision",
+    [
+        f"{TAGGED} buys: PR branches cannot read secrets; "
+        "surface: none; cost: 6 build steps so far",
+        "- [D1] [design] One eval lock serves every lane (hub)\n"
+        "  buys: one queue; surface: none; cost: none yet",
+        "- [D1] Resolve the two security threads and merge (owner)",
+        f"{TAGGED} buys: PR branches cannot read secrets; surface: none; "
+        "cost: none yet Rewritten h1: tagged",
+    ],
+    ids=["tagged-inline", "tagged-continuation", "untagged-legacy", "rewrite-mark"],
+)
+def test_decision_with_its_rationale_or_untagged_passes(tmp_path, decision):
+    repo = make_repo(tmp_path)
+    result = strict(s3_hop(repo, tmp_path, values={"decisions": decision}))
+    assert result.returncode == 0 and "WARN" not in out(result), out(result)
+
+
 @pytest.mark.parametrize(
     ("slot", "title", "prefix"),
     [
         ("open-questions", "Open questions", "Q"),
-        ("decisions", "Decisions in force", "D"),
+        ("decisions-new", "Decisions in force", "D"),
     ],
 )
 def test_ids_an_id_less_entry_fails_once_the_predecessor_carries_the_floor(
@@ -3570,6 +3813,8 @@ def test_ids_a_dropped_id_fails_until_retired_with_a_reason(tmp_path, entry, hea
     assert dropped.returncode == 1, out(dropped)
     assert f"{ref} left this file without a retirement" in out(dropped), out(dropped)
     assert f"'## {heading}'" in out(dropped), out(dropped)
+    assert f"{{'ref': '{ref}', 'reason': ...}}" in out(dropped), out(dropped)
+    assert "the entry verbatim, then" not in out(dropped), out(dropped)
     edit(
         hop2,
         "## Review before you continue\n\n",
@@ -3662,7 +3907,7 @@ def test_retire_through_fill_moves_each_ref_and_validates(tmp_path):
             {"ref": "[h1]#2", "reason": "the widget shipped"},
             {"ref": "[h1-h11]", "reason": "summarized in the start line"},
         ],
-        **{"open-questions": SHAPE3_VALUES["open-questions"]},
+        **{"open-questions-new": SHAPE3_VALUES["open-questions"]},
     )
     assert filled.returncode == 0, err(filled)
     result = strict(hot)
@@ -3770,14 +4015,175 @@ def test_retire_pointers_carry_forward_verbatim(tmp_path):
     assert "the predecessor's retire pointer is missing" in out(dropped), out(dropped)
 
 
-# --- shape 3: amend ---------------------------------------------------------------
-#
-# Expected values come from PLAN.md AC6 and AC7 and the design resolution: `amend`
-# takes `sections`, `append`, `retire`, `next` and `floors`; a replaced body goes to
-# this hop's file under `## Amended <UTC> <title>`; `append` archives nothing; every
-# refusal leaves both files byte-identical; only a FAIL the amend introduces blocks
-# the write, never a size FAIL; `new` refuses to rewrite a hop file holding amend or
-# retire output.
+def test_carry_new_copies_questions_and_decisions_off_disk(tmp_path):
+    repo = make_repo(tmp_path)
+    hop1 = s3_hop(repo, tmp_path, values=ID_VALUES)
+    made = s3_new(repo, tmp_path, hop1, sid=SID_B, now="2026-09-02T10:00:00Z")
+    assert made.returncode == 0, err(made)
+    text = Path(out(made).strip()).read_text(encoding="utf-8")
+    sections = _sections_by_hand(text)
+    instructions = slot_instructions(text)
+    for title, entry, slot in (
+        ("Open questions", QUESTION, "open-questions"),
+        ("Decisions in force", DECISION, "decisions"),
+    ):
+        assert sections[title].startswith(entry + "\n"), sections[title]
+        assert slot not in instructions
+        assert instructions[f"{slot}-new"].startswith("optional:")
+        assert "Rewritten h2: <why>" in instructions[f"{slot}-new"]
+
+
+@pytest.mark.parametrize(
+    ("entry", "short", "title"),
+    [
+        (QUESTION, "- [Q1] Which color?", "Open questions"),
+        (DECISION, "- [D1] Paint before polish.", "Decisions in force"),
+    ],
+    ids=["question", "decision"],
+)
+def test_carry_a_shortened_entry_fails_until_marked_as_this_hops_rewrite(
+    tmp_path, entry, short, title
+):
+    hop2, _ = id_chain(make_repo(tmp_path), tmp_path)
+    ref = entry[2:6]
+    edit(hop2, entry + "\n", short + "\n")
+    shortened = strict(hop2)
+    assert shortened.returncode == 1, out(shortened)
+    needle = f"{title}: carried entry {ref} changed without a retire or a rewrite mark"
+    assert needle in out(shortened), out(shortened)
+    edit(hop2, short + "\n", f"{short} Rewritten h1: an earlier hop's mark.\n")
+    stale = strict(hop2)
+    assert stale.returncode == 1 and needle in out(stale), out(stale)
+    edit(
+        hop2,
+        "Rewritten h1: an earlier hop's mark.",
+        "Rewritten h2: the owner narrowed it.",
+    )
+    marked = strict(hop2)
+    assert marked.returncode == 0, out(marked)
+
+
+@pytest.mark.parametrize(
+    ("ref", "slot", "replacement"),
+    [
+        ("[Q1]", "open-questions-new", "- [Q2] Which shade of blue?"),
+        ("[D1]", "decisions-new", "- [D2] Paint after the primer dries."),
+    ],
+    ids=["question", "decision"],
+)
+def test_carry_a_changed_entry_passes_through_retire(tmp_path, ref, slot, replacement):
+    filled, hot, _ = fill_hop2(
+        make_repo(tmp_path),
+        tmp_path,
+        [{"ref": ref, "reason": "superseded by the new entry"}],
+        **{slot: replacement},
+    )
+    assert filled.returncode == 0, err(filled)
+    result = strict(hot)
+    assert result.returncode == 0, out(result)
+    assert replacement in hot.read_text(encoding="utf-8")
+
+
+def fill_chain(
+    repo: Path, tmp_path: Path, hops: int, observations: str | None = None
+) -> tuple[list[Path], list[subprocess.CompletedProcess[bytes]]]:
+    paths: list[Path] = []
+    results: list[subprocess.CompletedProcess[bytes]] = []
+    for hop in range(1, hops + 1):
+        d = str(hop)
+        sid = f"{d * 8}-{d * 4}-4{d * 3}-8{d * 3}-{d * 12}"
+        previous = paths[-1] if paths else None
+        made = s3_new(repo, tmp_path, previous, sid=sid, now=f"2026-09-0{d}T10:00:00Z")
+        assert made.returncode == 0, err(made)
+        path = Path(out(made).strip())
+        payload = {
+            name: SHAPE3_VALUES[name]
+            for name, instruction in slot_instructions(
+                path.read_text(encoding="utf-8")
+            ).items()
+            if not instruction.startswith("optional:")
+        }
+        if observations is not None:
+            payload["observations"] = observations
+        if hop > 1:
+            payload["trail-new"] = f"- [h{hop}] moved to step {hop} (agent-initiated)."
+        filled = run("fill", str(path), "--slots", slots_file(tmp_path, payload))
+        assert filled.returncode == 0, err(filled)
+        paths.append(path)
+        results.append(run("validate", str(path)))
+    return paths, results
+
+
+def test_fold_moves_trail_lines_older_than_three_hops_behind_one_pointer(tmp_path):
+    module = _save_point_module()
+    assert module.DIRECTION_HOPS_KEPT == 3
+    repo = make_repo(tmp_path)
+    paths, results = fill_chain(repo, tmp_path, 5)
+    for result in results:
+        assert result.returncode == 0, out(result)
+    text = paths[-1].read_text(encoding="utf-8")
+    trail = _sections_by_hand(text)["Direction changes"].split("\n")
+    pointer = trail[0]
+    assert pointer.startswith(module.FOLD_PREFIX), trail
+    assert f"h5-{'5' * 8}.md" in pointer, pointer
+    tagged = [line for line in trail if line.startswith("- [h")]
+    assert tagged == [
+        f"- [h{k}] moved to step {k} (agent-initiated)." for k in (3, 4, 5)
+    ]
+    archive = repo / ".work" / "handoffs" / "archive" / HOP1.removesuffix(".md")
+    folded_at_4 = (archive / f"h4-{'4' * 8}.md").read_text(encoding="utf-8")
+    assert SHAPE3_VALUES["trail"] in folded_at_4
+    folded_at_5 = (archive / f"h5-{'5' * 8}.md").read_text(encoding="utf-8")
+    assert "- [h2] moved to step 2 (agent-initiated)." in folded_at_5
+    edit(paths[-1], pointer + "\n", "")
+    dropped = run("validate", str(paths[-1]))
+    assert dropped.returncode == 1, out(dropped)
+    assert "folded out without the '- Folded:' pointer line" in out(dropped), out(
+        dropped
+    )
+
+
+def test_fold_pointer_carries_forward_when_nothing_new_folds(tmp_path):
+    module = _save_point_module()
+    paths = s3_chain(make_repo(tmp_path), tmp_path, [SID_A, SID_B, SID_C, SID_D, SID_E])
+    hop4, hop5 = (path.read_text(encoding="utf-8").split("\n") for path in paths[3:])
+    pointer = next(line for line in hop4 if line.startswith(module.FOLD_PREFIX))
+    assert f"h4-{SID_D[:8]}.md" in pointer, pointer
+    assert pointer in hop5
+    kept = run("validate", str(paths[-1]))
+    assert kept.returncode == 0, out(kept)
+    edit(paths[-1], pointer + "\n", "")
+    dropped = run("validate", str(paths[-1]))
+    assert dropped.returncode == 1, out(dropped)
+    assert "the predecessor's '- Folded:' pointer line is missing" in out(dropped)
+
+
+def test_fold_keeps_the_fixed_part_of_a_hop8_chain_within_hop4s(tmp_path):
+    module = _save_point_module()
+    paths, results = fill_chain(make_repo(tmp_path), tmp_path, 8)
+    for result in results:
+        assert result.returncode == 0, out(result)
+
+    def fixed(path: Path) -> int:
+        _, core, carried, _ = module._size_parts(module.parse_doc(path))
+        return core + carried
+
+    assert fixed(paths[7]) <= fixed(paths[3]), (fixed(paths[7]), fixed(paths[3]))
+
+
+def test_fold_a_hop8_chain_within_a_hop4_budget_validates_on_the_first_fill(tmp_path):
+    probe, _ = fill_chain(make_repo(tmp_path / "a"), tmp_path / "a", 4)
+    pad = HOT_CAP - len(probe[3].read_bytes()) - 40
+    observations = SHAPE3_VALUES["observations"] + "\n- " + "x" * (pad - 3)
+    paths, results = fill_chain(
+        make_repo(tmp_path / "b"), tmp_path / "b", 8, observations
+    )
+    for path, result in zip(paths, results):
+        assert result.returncode == 0, out(result)
+        assert "FAIL" not in out(result), out(result)
+        assert len(path.read_bytes()) <= HOT_CAP
+    assert len(paths[7].read_bytes()) <= len(paths[3].read_bytes())
+
 
 AMEND_NOW = "2026-09-01T12:00:00Z"
 LATE_TRAIL = "- [h1] late: the owner added the gadget (owner-directed)."
@@ -3797,7 +4203,6 @@ def amend(
 
 
 def amend_hop1(repo: Path, tmp_path: Path, values=ID_VALUES) -> tuple[Path, Path]:
-    """A filled first hop holding [Q1], [D1], [R1], [R2], and its hop file."""
     hop1 = s3_hop(repo, tmp_path, values=values)
     return hop1, hop_file(repo / ".work" / "handoffs", HOP1, 1, SID_A)
 
@@ -3824,7 +4229,7 @@ def test_amend_rewrites_a_section_archives_the_old_body_and_emits(tmp_path):
         f"\n## Amended {AMEND_NOW} Remaining actions, in order\n\n1. Do the next thing.\n"
     )
     printed = out(result)
-    verdict = printed.index(f"validate: PASS {real_posix(hot)}\n")
+    verdict = printed.index(f"validate: PASS {real_posix(hot)} (deliverable)\n")
     assert verdict < printed.index("Read @"), printed
     assert printed.endswith(_section_body(hot, "Resume prompt")), printed
     assert strict(hot).returncode == 0, out(strict(hot))
@@ -3933,7 +4338,7 @@ def test_amend_refusals_leave_both_files_byte_identical(
     "prep, code, needle",
     [
         ("skeleton", 1, "unfinished skeleton"),
-        ("shape2", 2, "shape-3 hot files only"),
+        ("shape2", 2, "shape-3 and shape-4 handoff files only"),
         ("not-handoff", 2, "not a handoff file"),
     ],
 )
@@ -3954,6 +4359,44 @@ def test_amend_refuses_a_file_it_never_rewrites(tmp_path, prep, code, needle):
     assert result.returncode == code, err(result)
     assert needle in err(result), err(result)
     assert hot.read_bytes() == before
+
+
+def test_amend_rules_new_adds_one_line_and_keeps_the_section(tmp_path):
+    hot, archived = amend_hop1(make_repo(tmp_path), tmp_path)
+
+    def rules() -> str:
+        text = hot.read_text(encoding="utf-8")
+        return text.split("## Current rules\n", 1)[1].split("\n## ", 1)[0].strip("\n")
+
+    before, archived_before = rules(), archived.read_bytes()
+    assert before == SHAPE3_VALUES["rules"]
+    added = "- [R3] Report every red check."
+    result = amend(hot, tmp_path, {"rules-new": added})
+    assert result.returncode == 0, err(result)
+    assert rules() == f"{before}\n{added}"
+    assert archived.read_bytes() == archived_before
+    assert strict(hot).returncode == 0, out(strict(hot))
+
+
+@pytest.mark.parametrize(
+    "payload, needle",
+    [
+        ({"rules-new": ""}, "'rules-new' takes the new lines"),
+        ({"rules-new": ["- [R3] x"]}, "'rules-new' takes the new lines"),
+        (
+            {"trail-new": LATE_TRAIL, "append": {"Direction changes": [LATE_TRAIL]}},
+            "both add lines to 'Direction changes'",
+        ),
+    ],
+    ids=["empty", "list", "both"],
+)
+def test_amend_new_key_refusals_leave_the_file_alone(tmp_path, payload, needle):
+    hot, archived = amend_hop1(make_repo(tmp_path), tmp_path)
+    before = (hot.read_bytes(), archived.read_bytes())
+    result = amend(hot, tmp_path, payload)
+    assert result.returncode != 0, err(result)
+    assert needle in err(result), err(result)
+    assert (hot.read_bytes(), archived.read_bytes()) == before
 
 
 def test_amend_keeps_a_fail_the_file_already_had(tmp_path):
@@ -4129,3 +4572,109 @@ def test_new_refuses_to_rewrite_a_hop_file_holding_amend_output(tmp_path, throug
     assert "save_point.py amend" in err(retry), err(retry)
     assert archived.read_bytes() == before
     assert not (repo / ".work" / "handoffs" / HOP3).exists()
+
+
+DOWNGRADED = "predecessor-derived checks downgraded to WARN"
+
+
+def test_carry_checks_stay_failing_after_a_size_only_predecessor_failure(tmp_path):
+    repo = make_repo(tmp_path)
+    hop1 = s3_hop(repo, tmp_path, values={"observations": "- " + "x" * 30000})
+    oversized = strict(hop1)
+    assert oversized.returncode == 1, out(oversized)
+    assert "handoff-file cap" in out(oversized), out(oversized)
+    hop2 = s3_hop(repo, tmp_path, hop1, sid=SID_B, now="2026-09-02T10:00:00Z")
+    edit(hop2, "- [R1] The thing must stay green.\n", "")
+    dropped = strict(hop2)
+    assert dropped.returncode == 1, out(dropped)
+    assert "[R1] left this file without a retirement" in out(dropped), out(dropped)
+    assert DOWNGRADED not in out(dropped), out(dropped)
+    edit(hop2, "checks: 3\n", "")
+    unstamped = strict(hop2)
+    assert unstamped.returncode == 0, out(unstamped)
+    assert DOWNGRADED in out(unstamped), out(unstamped)
+
+
+def test_shape2_carry_is_tagged_unverified_yet_a_drop_fails_after_a_non_content_failure(
+    tmp_path,
+):
+    repo = make_repo(tmp_path)
+    handoffs = repo / ".work" / "handoffs"
+    run(*new_args(repo, tmp_path, "--no-previous")).check_returncode()
+    hop1 = handoffs / HOP1
+    text = model_fill(hop1.read_text(encoding="utf-8"))
+    text = re.sub(
+        r"^transcript: .*$", "transcript: /gone/session.jsonl", text, flags=re.M
+    )
+    hop1.write_text(text, encoding="utf-8", newline="\n")
+    gone = run("validate", str(hop1))
+    assert gone.returncode == 1, out(gone)
+    assert "transcript: stated path does not exist" in out(gone), out(gone)
+    made = run(
+        *new_args(
+            repo,
+            tmp_path,
+            "--previous",
+            str(hop1),
+            sid=SID_B,
+            now="2026-09-02T10:00:00Z",
+        )
+    )
+    assert made.returncode == 0, err(made)
+    hop2 = handoffs / HOP2
+    carried = hop2.read_text(encoding="utf-8")
+    tagged = "- [h1] UNVERIFIED (predecessor failed validation): The thing must stay green.\n"
+    assert tagged in carried
+    hop2.write_text(
+        model_fill(carried).replace(tagged, "- [h2] A different rule.\n"),
+        encoding="utf-8",
+        newline="\n",
+    )
+    dropped = run("validate", str(hop2))
+    assert dropped.returncode == 1, out(dropped)
+    assert "predecessor entry dropped" in out(dropped), out(dropped)
+    edit(hop2, "checks: 3\n", "")
+    unstamped = run("validate", str(hop2))
+    assert unstamped.returncode == 0, out(unstamped)
+    assert DOWNGRADED in out(unstamped), out(unstamped)
+
+
+def test_amend_keeps_the_checks_stamp(tmp_path):
+    hot, _ = amend_hop1(make_repo(tmp_path), tmp_path)
+    assert "\nchecks: 3\n" in hot.read_text(encoding="utf-8")
+    result = amend(hot, tmp_path, {"append": {"Direction changes": [LATE_TRAIL]}})
+    assert result.returncode == 0, err(result)
+    assert "\nchecks: 3\n" in hot.read_text(encoding="utf-8")
+
+
+def test_a_checks_2_file_keeps_failing_the_drop_after_the_stamp_is_bumped(
+    tmp_path, monkeypatch
+):
+    repo = make_repo(tmp_path)
+    hop1 = s3_hop(repo, tmp_path, values={"observations": "- " + "x" * 30000})
+    hop2 = s3_hop(repo, tmp_path, hop1, sid=SID_B, now="2026-09-02T10:00:00Z")
+    edit(hop2, "- [R1] The thing must stay green.\n", "")
+    edit(hop2, "\nchecks: 3\n", "\nchecks: 2\n")
+    sp = _save_point_module()
+    monkeypatch.setattr(sp, "CHECKS", 4)
+    findings, code = sp.validate_doc(sp.parse_doc(hop2), None, True)
+    failed = [x.text for x in findings.items if x.level == "FAIL"]
+    assert code == 1, failed
+    assert any("[R1] left this file without a retirement" in t for t in failed), failed
+
+
+@pytest.mark.parametrize(
+    ("slot", "pad", "marker"),
+    [
+        ("observations", 30000, "size: "),
+        ("observations", READ_CAP, "size: "),
+        ("brief", 30000, "slot_size: "),
+    ],
+)
+def test_every_size_finding_carries_a_size_kind(tmp_path, slot, pad, marker):
+    sp = _save_point_module()
+    hot = s3_hop(make_repo(tmp_path), tmp_path, values={slot: "x" * pad})
+    findings, _ = sp.validate_doc(sp.parse_doc(hot), None, False)
+    sized = [x for x in findings.items if x.text.startswith(marker)]
+    assert sized, [x.text[:80] for x in findings.items]
+    assert all(x.kind in sp.SIZE_KINDS for x in sized), sized

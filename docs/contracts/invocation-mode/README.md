@@ -45,7 +45,7 @@ of its cited page no longer matching the bullet re-derives it here):
 - **Multi-repo product:** consumers do not memorize 200+ skill names; model-side discoverability
   is part of what this marketplace sells. This inverts upstream's solo-operator premise.
 - **Listing budget is manageable, not a forcing function:** every skill name is always listed;
-  only descriptions are dropped, in the order ADR 0016 records, under the listing budget
+  only descriptions are dropped, in the order Claude Code's listing scorer ranks them (recovered from the binary; `/harness-ops:audit-skill-visibility` reproduces it), under the listing budget
   (`skillListingBudgetFraction`), with a per-entry cap (`skillListingMaxDescChars`); the current
   figures and their source records are in `/playbooks:skill-authoring` `## Descriptions`.
   The per-skill `skillOverrides: "name-only"` lever reaches project/user skills only, and plugin
@@ -62,7 +62,7 @@ reasons, each measured rather than assumed:
 
 - **The harness already does what the flip would do, and keeps what the flip destroys.** Under
   overflow Claude Code drops descriptions by a usage score that sheds a never-invoked skill first
-  ([ADR 0016](../../adr/0016-source-skill-recommendation-from-the-catalog-not-the-listing.md)), while
+  (Claude Code's listing scorer, recovered from the binary), while
   the listing "always contains every skill name". A rarely invoked operator audit, the proposed
   population, is therefore already near the front of the line for name-only, and it stays model-invocable and
   chainable. The flip frees at most that skill's name on top, and pays the whole cost the first
@@ -87,15 +87,24 @@ through `/plugin`, not editing its frontmatter. A never-invoked count also measu
 history, so it is not evidence that a skill is operator-only. A skill whose timing or side effects
 really are the human's call already fits class (i) on those grounds, and cost plays no part.
 
+Return-contract skills that agent definitions preload through `skills:` (`discovery:report`,
+`implementation:report`, `plugin-quality:report`) and plugin workflows stay model-invocable too: a
+`true` skill cannot be preloaded ("You can't preload skills that set `disable-model-invocation:
+true`", <https://code.claude.com/docs/en/sub-agents#preload-skills-into-subagents>), and a
+workflow's `meta` has no field that keeps it out of the listing
+(<https://code.claude.com/docs/en/workflows#edit-a-saved-script>; both read 2026-12-04). Their
+listing cost is cut at the source instead: `check-listing-budget.sh` counts each workflow's
+`description` and `whenToUse` and warns above `description_warn`.
+
 Verification record. Claim: overflow keeps every name and sheds a never-invoked skill's description
-first, by the scorer ADR 0016 records from the binary, whose order differs from the skills page's
+first, by the scorer recovered from the binary, whose order differs from the skills page's
 sentence on drop order; plugin skills ignore `skillOverrides`; `/skill-doctor` routes plugin skills
-away from `skillOverrides`. Basis:
-[ADR 0016](../../adr/0016-source-skill-recommendation-from-the-catalog-not-the-listing.md) for the
-order, <https://code.claude.com/docs/en/skills> ("Skill descriptions are cut short", "Override
+away from `skillOverrides`. Basis: for the order, the binary extraction `/harness-ops:audit-skill-visibility` records and
+[ADR 0016 (retired)](https://github.com/melodic-software/claude-code-plugins/blob/f8c914f12d1dd10931013bb459130e8d6ab5c9d4/docs/adr/0016-source-skill-recommendation-from-the-catalog-not-the-listing.md)
+cites; <https://code.claude.com/docs/en/skills> ("Skill descriptions are cut short", "Override
 skill visibility from settings", "Find unused skills"), and for the figures
 `bash plugins/skill-quality/scripts/check-listing-budget.sh plugins/*/skills` at `0fc60e845` (211
-listing-eligible skills). As of: 2026-11-04 for the page; the scorer as ADR 0016 dates it. Recheck:
+listing-eligible skills). As of: 2026-11-04 for the page; the scorer as that extraction dates it. Recheck:
 the skills page changing its drop order or its plugin-skill lever, a changelog entry naming the
 listing scorer, or a fleet audit's re-run moving the flipped-set arithmetic past a documented budget.
 
@@ -117,15 +126,15 @@ listing scorer, or a fleet audit's re-run moving the flipped-set arithmetic past
    sync, drift checks); meaningless or harmful for consumers to reach via the model.
 
 A skill claiming `true` under none of these classes is wrongly graded: flip it to `false` (or make
-the case for a new class *in this doc* first: the class list, not the skill, is the unit of
-extension).
+the case for a new class *in this doc* first). The class list, not the skill, is the unit of
+extension.
 
 ## The invocation-reach invariant
 
 A `disable-model-invocation: true` skill **cannot be invoked by any other skill**, because cross-skill
-reach requires model invocation. CONFIRMED against current official docs 2026-08-17 (see the
+reach requires model invocation. Confirmed against current official docs 2026-08-17 (see the
 tracked strand in [`docs/upstream/mattpocock-skills.md`](../../upstream/mattpocock-skills.md)).
-Consequences: any skill another skill chains to MUST be `false` (this is the rubric's
+Consequences: any skill another skill chains to must be `false` (this is the rubric's
 cross-skill-reach axis), and no skill body may instruct model invocation of a `true` target.
 The audit-side trigger that guards this lives in the SSOT strand.
 
@@ -135,9 +144,7 @@ When a skill body chains to another skill, name the mechanism explicitly, as in 
 `/plugin:skill` via the Skill tool" or an equivalent that names the Skill tool, never bare
 `/name` prose, which reads as a suggestion to a human rather than an instruction the model
 reliably executes. **Scope: unconditional.** It binds every operative chain in shipped skill
-text, new and existing alike; the fleet-wide normalization sweep landed
-([#3002](https://github.com/melodic-software/claude-code-plugins/issues/3002), 2026-08-21), so
-there is no longer a grandfathered set. Adopted 2026-08-18, lane 6 of the AI Hero course vetting
+text, new and existing alike. Lesson record: lane 6 of the AI Hero course vetting
 (`docs/upstream/aihero-course.md`). Upstream basis, named
 provenance: mattpocock/skills standardized the same rule in `.agents/invocation.md` (upstream
 PRs #878 and #880) on his asserted, unmeasured claim that explicit Skill-tool phrasing has a higher
@@ -222,14 +229,14 @@ problem is answered by `docs/skill-cheat-sheet.md` and `harness-ops:inventory`.
 derived from corrector metadata) are a distinct, admitted pattern; they compose model-invoked skills
 rather than recovering discoverability for hidden ones.
 
-## Fleet grade, 2026-08-17 (ADR 0005-bounded)
+## Fleet grade, 2026-08-17 (bounded by question)
 
 Bounding question: *do the 10 non-setup `disable-model-invocation: true` skills fall into an
 exception class?* (Fleet measurement, re-counted 2026-08-17 at the chain-close merge: 215
 top-level skills = 141 `false` / 17 missing key / 57 `true` = 47 `*:setup` + these 10. The 47
 setup skills are class (ii) by contract; the 141
 `false` skills conform to the default and are not swept, per
-[ADR 0005](../../adr/0005-bound-instruction-surface-work-by-question-not-population.md).)
+the bounding question.)
 
 | Skill | Class | Verdict |
 |---|---|---|
@@ -237,13 +244,13 @@ setup skills are class (ii) by contract; the 141
 | `harness-ops:plugins` | (i) mutating fleet sync | KEEP `true` (re-graded 2026-10-18 under D3 on [#6458](https://github.com/melodic-software/claude-code-plugins/issues/6458): still KEEP, `sync` updates, installs and enables with no stop, and its `--allow-downgrade`, `--install-new` and `--only-install` are model-passable; evidence in [the re-grade below](#re-grade-harness-opsplugins-under-the-2026-10-18-decision-9708)) |
 | `discipline:wait-what` | (i) trigger is human-internal | KEEP `true` |
 | `disk-hygiene:clean` | (i) destructive-capable, approval-gated removal | **FLIPPED → `false`** by the owner's decision on [#9572](https://github.com/melodic-software/claude-code-plugins/issues/9572) (2026-10-26), after the 2026-10-18 D3 re-grade had kept it `true`; both are recorded in [the re-grade below](#re-grade-disk-hygieneclean-under-the-2026-10-18-decision-9706) |
-| `dometrain:sync` | (iii) maintainer-only | KEEP `true` |
+| `dometrain:update` | (iii) maintainer-only | KEEP `true` (retired 2026-12-02 with the `dometrain` plugin's deletion) |
 | `education:teach` | (i) deliberate mode-entry, persistent coaching state | KEEP `true` |
 | `firecrawl:update` | (iii) maintainer-only | KEEP `true` |
-| `planning:questionnaire` | none: no side effects, not setup, not maintainer-only | **FLIPPED → `false`** ([#2969](https://github.com/melodic-software/claude-code-plugins/issues/2969); the re-check for a latent rationale found none, as recorded below) |
+| `planning:questionnaire` | none: no side effects, not setup, not maintainer-only | **FLIPPED → `false`** ([#2969](https://github.com/melodic-software/claude-code-plugins/issues/2969); the re-check for a latent rationale found none, as recorded below; the skill was retired 2026-11-11 into `planning:interview`'s document surface) |
 | `playbooks:update` | (iii) maintainer-only | KEEP `true` |
 | `repo-fleet-hygiene:apply` | (i) mutating fleet apply incl. branch deletion | KEEP `true` (re-graded 2026-10-18 under D3 on [#6458](https://github.com/melodic-software/claude-code-plugins/issues/6458): still KEEP, the local deletion gate is satisfied by a model-passable `--yes`; evidence in [the re-grade below](#re-grade-repo-fleet-hygieneapply-under-the-2026-10-18-decision-9707)) |
-| `session-flow:recommend-skills` (graded as `show-options`) | none: a human-facing catalog surface with no side effect whose timing must be human-chosen, an *uttered* trigger rather than a human-internal one, not setup, not maintainer-only | **FLIPPED → `false`** ([#3024](https://github.com/melodic-software/claude-code-plugins/issues/3024); graded after the fact, and the re-check against ADR 0016's latent rationale did not hold it, as recorded below) |
+| `session-flow:recommend-skills` (graded as `show-options`) | none: a human-facing catalog surface with no side effect whose timing must be human-chosen, an *uttered* trigger rather than a human-internal one, not setup, not maintainer-only | **FLIPPED → `false`** ([#3024](https://github.com/melodic-software/claude-code-plugins/issues/3024); graded after the fact, and the re-check against its manual-only rationale did not hold it, as recorded below) |
 
 The 17 missing-key skills were normalized to explicit `false` (all sat in the default class), and
 the enforcement criterion shipped alongside them as `skill-quality:check` **check 24**, both under
@@ -267,7 +274,7 @@ made unreachable while it stayed hidden. Fleet after the flip: 162 `false` / 58 
 plus 10 non-setup.
 
 **The second flip: `session-flow:recommend-skills` (then `show-options`), graded after the fact (2026-08-21, #3024).** It
-landed 2026-08-18, a day after the grade, so the table's population predated it and the ADR 0005
+landed 2026-08-18, a day after the grade, so the table's population predated it and the question
 bound left it unswept rather than silently covered, and check 24 emitted its hand-verify note for
 exactly that case. It is now graded, and the verdict is a flip.
 
@@ -295,15 +302,15 @@ not state whose timing must be a deliberate human choice; the skill is a one-sho
 only the human can detect.
 
 *The latent rationale it was re-checked against, per the #2969 precedent.* Here one existed and was
-dated: [ADR 0016](../../adr/0016-source-skill-recommendation-from-the-catalog-not-the-listing.md)
+dated: [ADR 0016 (retired)](https://github.com/melodic-software/claude-code-plugins/blob/f8c914f12d1dd10931013bb459130e8d6ab5c9d4/docs/adr/0016-source-skill-recommendation-from-the-catalog-not-the-listing.md)
 shipped V1 manual-only for three stated reasons. None holds as an exception class. (1) *Costs no
 listing-budget description*, where the default section above rejects exactly this move: hiding a skill
 from the model is a near-total trade, not a listing-budget optimization. (2) *Avoids a verbatim trigger
 collision with `session-flow:workflow`*, the same shape as #2969's candidate, and it dissolves the
-same way: ADR 0016 itself resolved that collision reciprocally, amending `workflow`'s
+same way: the ADR itself resolved that collision reciprocally, amending `workflow`'s
 "never present both" mandate to govern **stage** routing and cede option surfacing, and each
-description now routes to the other on that axis. Hiding is redundant belt-and-braces over a
-collision already fixed by another mechanism. (3) *Graduation is evidence-gated*, the real
+description now routes to the other on that axis. Hiding adds nothing, since another
+mechanism already fixed the collision. (3) *Graduation is evidence-gated*, the real
 objection, but its own criterion measures the bucket cut rather than the mode (the ADR says to
 revisit the buckets first and the posture second), and the evidence cannot accrue while the
 recursion the ADR names goes unsolved: the operator must remember to invoke the skill about
@@ -312,7 +319,7 @@ forgetting skills.
 *The two costs of the `true`, both now paid*, are the same pair #2969 surfaced. Its trigger phrases
 were dead, because a hidden skill's description is never matched against user text: a human who
 says "what are my options" out loud got nothing. And the invocation-reach invariant made
-`workflow`'s shipped boundary paragraph a dangler, pointing the model at a target it could not
+`workflow`'s shipped boundary paragraph a pointer to a target the model could not
 reach. The cost the flip incurs is one description entering the listing budget, which the default
 section holds is manageable and not a forcing function.
 
@@ -336,20 +343,20 @@ fleet-wide budget question, owned by `harness-ops:audit-skill-visibility` and me
 instrument above; it is not a reason to hide a skill, which the default section forecloses in
 terms ("hiding a skill from the model is therefore a near-total trade, not a listing-budget optimization").
 
-ADR 0016 is amended in place to record the revised posture; its core decision, to resolve candidates
+The revised posture stands; the skill's core decision, to resolve candidates
 from the catalog rather than the listing, is untouched and is what makes this skill worth reaching.
 
 Fleet after this flip (2026-08-21): 222 top-level skills = 165 `false` / 0 missing key / 57 `true`
-= 48 `*:setup` plus 9 non-setup. **Every non-setup `true` skill in the fleet now carries a verdict
-in the table above**, and the table's two flips are the only entries that are not KEEP. (Since
-2026-10-26 a third: `disk-hygiene:clean`, flipped by owner decision on #9572.)
+= 48 `*:setup` plus 9 non-setup, each of the 9 graded in the table above; the table's two flips are
+the only entries that are not KEEP. (Since 2026-10-26 a third: `disk-hygiene:clean`, flipped by
+owner decision on #9572.)
 
 ## Fleet grade, 2026-10-18 (the six ungraded human-only skills, #7974)
 
 Bounding question: *do the six non-setup `disable-model-invocation: true` skills added after the
 2026-08-17 grade fall into an exception class?* The population is exactly the six skills below;
 the `setup` skills (class (ii) by contract) and the nine skills the 2026-08-17 table graded KEEP are
-not re-swept, per [ADR 0005](../../adr/0005-bound-instruction-surface-work-by-question-not-population.md).
+not re-swept, since the bounding question names the population.
 Grading follows the owner's 2026-10-05 direction on
 [#6458](https://github.com/melodic-software/claude-code-plugins/issues/6458): model-invocable by
 default, so a skill whose mutating step already asks for approval is graded FLIP, since the
@@ -372,8 +379,8 @@ when no person is present their approval is only skill text. This item records g
 Result: three KEEP, all class (i) (`discipline:be-ambitious`; `repo-fleet-hygiene:sync` and
 `session-flow:tidy-work`, by the owner's 2026-10-22 decision on #6458) and three FLIPs. Fleet-wide,
 the non-setup `true` population after the 2026-08-21 grade (9) plus these six is 15 skills, of which
-this section grades the six that had no recorded class; the three flips take effect when the sibling
-item edits their frontmatter, and until then they remain `true`.
+this section grades the six that had no recorded class. The three flips are applied: none of the
+three carries `disable-model-invocation: true`.
 
 ## Re-grade: `disk-hygiene:clean` under the 2026-10-18 decision (#9706)
 

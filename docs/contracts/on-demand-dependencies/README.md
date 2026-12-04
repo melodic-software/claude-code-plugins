@@ -9,7 +9,7 @@ closed with the exact repair command when the install cannot happen. No committe
 no committed bundle of third-party code. Rules 1-4 are the npm form; the [Python](#python) section
 is the same contract for pip.
 
-The operator set this rule repo wide on 2026-10-01, while planning the inventory parser
+The operator set this rule repo wide
 ([#5640](https://github.com/melodic-software/claude-code-plugins/issues/5640)): a one-time install
 of pinned, publicly available packages is preferred over committing a vendored bundle.
 
@@ -20,7 +20,7 @@ of pinned, publicly available packages is preferred over committing a vendored b
   adopting another ecosystem applies the same four rules with that ecosystem's frozen-install
   command.
 - **Out of scope:** first-party code shared between plugins, which
-  [ADR 0019](../../adr/0019-share-code-across-plugins-by-vendoring-with-a-sync-gate.md) vendors with
+  [ADR 0148](../../adr/0148-adopt-composable-ci-workflows-factory-architecture.md) Decision 6 (formerly ADR 0019) vendors with
   a sync gate; CI and lint toolchains, which `.github/workflows/` installs; packages a plugin only
   builds or tests with.
 
@@ -92,7 +92,7 @@ exception is recorded here with that reason, not decided silently in the plugin.
 
 ## Python
 
-The operator settled two points for Python on 2026-10-02 ([#5844](https://github.com/melodic-software/claude-code-plugins/issues/5844)):
+The operator settled two points for Python ([#5844](https://github.com/melodic-software/claude-code-plugins/issues/5844)):
 no `uv run` fetching at run time, and hash-locked requirements only. The rules below are the four
 npm rules with pip's frozen install. The reference implementation is the `animation` plugin:
 `requirements.in`, `requirements.txt`, `hooks/install-python-deps.sh` and `scripts/pydeps.py`. The
@@ -201,8 +201,8 @@ line and drops the stamp.
 
 | Component | State |
 |---|---|
-| `animation` numpy and opencv | Conforms (Python rules). `requirements.in` and the universal, hash-locked `requirements.txt` are committed; the `SessionStart` hook `hooks/install-python-deps.sh` installs them through `scripts/pydeps.py install` into `<data>/python/<lock hash>-<interpreter tag>/`; the skills run scripts through `pydeps.py run`. `test_pydeps.py` and `install-python-deps.test.sh` cover the first install, the no-op rerun and a failed install |
-| `explainer-video` ManimCE | Conforms (Python rules), with the wheels-only exception above. `requirements.in` pins `manim[typst]`; the universal `requirements.txt` hashes every wheel and source archive; `hooks/install-python-deps.sh` installs it through `scripts/pydeps.py install`, which hands over to the first Python 3.12 or 3.13 on PATH; `produce` runs `render.py` through `pydeps.py run`. `test_explainer_video_pydeps.py` and `install-python-deps.test.sh` cover the first install, the no-op rerun and a failed install |
+| `animation` numpy and opencv | Conforms (Python rules). `requirements.in` and the universal, hash-locked `requirements.txt` are committed; the `SessionStart` hook `hooks/install-python-deps.sh` installs them through `scripts/pydeps.py install` into `<data>/python/<lock hash>-<interpreter tag>/`; the skills run scripts through `pydeps.py run`. `test_pydeps.py` and `lib/install-python-deps.test.sh` cover the first install, the no-op rerun and a failed install |
+| `explainer-video` ManimCE | Conforms (Python rules), with the wheels-only exception above. `requirements.in` pins `manim[typst]`; the universal `requirements.txt` hashes every wheel and source archive; `hooks/install-python-deps.sh` installs it through `scripts/pydeps.py install`, which hands over to the first Python 3.12 or 3.13 on PATH; `produce` runs `render.py` through `pydeps.py run`. `test_explainer_video_pydeps.py` and `lib/install-python-deps.test.sh` cover the first install, the no-op rerun and a failed install |
 | `speech` numpy and onnxruntime | Conforms (Python rules), on the `animation` pattern: the same hook and launcher, probing `numpy` and `onnxruntime`. `/speech:narrate` runs `narrate.py` through `pydeps.py run`. The Kokoro model files are data, not packages: `/speech:setup apply install-model` downloads them from a pinned revision and checks each sha256 |
 | `harness-ops` inventory, `--reader=parser` / `--reader=compare` | Conforms. `skills/inventory/scripts/js/` holds the lockfile for acorn and eslint-scope; `parser_reader.py` installs into `<base>/inventory-parser/<lock hash>/`, probes the helper with `ping`, and turns every failure into a broken binary source carrying the repair command. CI installs it the same way so the parser test suites run on every pull request |
 | `harness-ops` control-claude-code driver, `@microsoft/tui-test` | Conforms. `skills/control-claude-code/driver/` holds the exact pin and the lockfile; the first `launch` runs `npm ci --ignore-scripts` into `<base>/control-claude-code/<lock hash>/`, checks `npm audit signatures`, and probes the engine by running one process in it, which loads the native binding. Every failure, including a binding lost after install, exits 4 carrying the repair command; `doctor` reports the same. `driver.test.mjs` covers the install paths against stub engines, with no `node_modules` |

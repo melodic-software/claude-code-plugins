@@ -19,6 +19,7 @@ import babysit_repo_config as repo_policy
 from babysit_classify import is_dependency_author
 from babysit_delta import compute_branch_freshness, head_repository_scope
 from babysit_feedback import fetch_current_human_stop, human_stop_blocks_automation
+from babysit_merge import branch_update_decision
 from babysit_gh import (
     base_requires_merge_queue,
     fetch_paginated_api,
@@ -27,18 +28,15 @@ from babysit_gh import (
     run_gh,
     view_pr,
 )
-from babysit_state import (
-    resolve_state_dir,
-    state_lock,
-    state_path_for,
-    write_state,
+from babysit_state import write_state
+from guarded_mutation import (
+    add_head_pin_arguments,
+    add_worker_arguments,
+    begin_guarded_mutation,
+    require_worker_lease,
+    run_under_state_lock,
 )
-from guarded_mutation import begin_guarded_mutation, require_worker_lease
-from babysit_util import (
-    MIN_HEAD_SHA_PREFIX_LENGTH,
-    configure_stdio,
-    json_object,
-)
+from babysit_util import configure_stdio, json_object
 
 
 def allowed_owners_from_policy(policy: dict[str, Any]) -> frozenset[str]:
@@ -80,10 +78,7 @@ def validate_current_candidate(
     if str(current.get("state") or "").upper() != "OPEN":
         raise RuntimeError("PR is no longer open")
     author = str(json_object(current.get("author")).get("login") or "")
-    # A Dependabot head passes every gate a refresh does, then is asked to
-    # rebase instead of being updated.
     dependabot_head = dependabot.is_dependabot_head(current.get("headRefName"), author)
-    # The same repository policy the merge gate resolves; an unreadable one raises.
     extra = repo_policy.resolve(repo, fallback or {}).extra_dependency_manager_logins
     if not dependabot_head and is_dependency_author(author, extra):
         raise RuntimeError(
@@ -103,7 +98,6 @@ def validate_current_candidate(
         raise RuntimeError("PR has a merge conflict; refusing branch refresh")
     if compute_branch_freshness(current)["state"] != "behind":
         raise RuntimeError("PR is no longer behind its base branch")
-    # Read live even when GitHub reports BEHIND; an unreadable answer (None) refuses.
     if (
         base_requires_merge_queue(repo, str(current.get("baseRefName") or ""))
         is not False
@@ -147,13 +141,6 @@ def disarm_auto_merge(repo: str, number: int) -> None:
         run_gh(["pr", "merge", str(number), "-R", repo, "--disable-auto"])
 
 
-def run(args: argparse.Namespace) -> dict[str, object]:
-    state_dir = resolve_state_dir(args.state_dir)
-    state_path = state_path_for(state_dir)
-    with state_lock(state_path):
-        return run_locked(args, state_dir, state_path)
-
-
 def run_locked(
     args: argparse.Namespace, state_dir: Path, state_path: Path
 ) -> dict[str, object]:
@@ -166,8 +153,9 @@ def run_locked(
             f"snapshot does not classify the PR as behind its base branch; re-run 'pr_queue_snapshot.py --pr {key} --write-state' to refresh the stored state, then retry"
         )
     snapshot_policy = json_object(pr_state.get("mutation_policy"))
-    if not snapshot_policy.get("head_metadata_complete") or not snapshot_policy.get(
-        "branch_write_allowed"
+    if not (
+        snapshot_policy.get("head_metadata_complete")
+        and snapshot_policy.get("branch_write_allowed")
     ):
         raise RuntimeError("snapshot does not allow writes to this PR head repository")
     if human_stop_blocks_automation(json_object(pr_state.get("human_stop"))):
@@ -179,8 +167,9 @@ def run_locked(
     fallback = repo_policy.fallback_from_args(args)
 
     prior = json_object(pr_state.get("branch_refresh"))
-    ledger = cast(dict[str, Any], state.setdefault("mutation_ledger", {}))
-    ledger_entry = cast(dict[str, Any], ledger.setdefault(key, {}))
+    ledger_entry = cast(
+        dict[str, Any], state.setdefault("mutation_ledger", {}).setdefault(key, {})
+    )
     history = json_object(pr_state.get("branch_refresh_history"))
     history.update(json_object(ledger_entry.get("branch_refresh_history")))
     if expected_head_sha in history:
@@ -189,7 +178,7 @@ def run_locked(
         raise RuntimeError("a refresh was already requested for this source SHA")
 
     try:
-        validate_current_candidate(
+        current = validate_current_candidate(
             repo, number, expected_head_sha, allowed_owners, fallback
         )
     except DependabotHead as head:
@@ -197,12 +186,22 @@ def run_locked(
             args, state_dir, repo, number, key, expected_head_sha, head.pr
         )
 
+    decision = branch_update_decision(repo, number, expected_head_sha)
+    if decision["method"] == "delegate":
+        return request_dependabot_rebase(
+            args, state_dir, repo, number, key, expected_head_sha, current
+        )
     result: dict[str, object] = {
         "key": key,
         "expected_head_sha": expected_head_sha,
         "apply": args.apply,
         "eligible": True,
     }
+    if decision["method"] == "hold":
+        result.update(
+            eligible=False, held="branch-update-hold", reason=decision["reason"]
+        )
+        return result
     if not args.apply:
         return result
 
@@ -261,7 +260,6 @@ def acting_login() -> str:
         )
         login = json_object(json_object(data.get("data")).get("viewer")).get("login")
     except RuntimeError:
-        # A session whose proxy refuses GraphQL reads a user token over REST.
         login = json_object(gh_json(["api", "user"])).get("login")
     if not isinstance(login, str) or not login:
         raise RuntimeError(
@@ -326,10 +324,8 @@ def request_dependabot_rebase(
         result["rebase"] = f"would-request {command}"
         return result
     require_worker_lease(args, state_dir, repo, number, renew=True)
-    gh_json(
-        ["api", "-X", "POST", f"repos/{repo}/issues/{number}/comments"]
-        + ["-f", f"body={body}"]
-    )
+    endpoint = f"repos/{repo}/issues/{number}/comments"
+    gh_json(["api", "-X", "POST", endpoint, "-f", f"body={body}"])
     result["rebase"] = command
     return result
 
@@ -337,30 +333,13 @@ def request_dependabot_rebase(
 def main() -> int:
     configure_stdio()
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("--pr", required=True, help="PR URL or owner/repo#number")
-    parser.add_argument(
-        "--expected-head-sha",
-        required=True,
-        help=(
-            "snapshot head SHA, full or a hex prefix of at least "
-            f"{MIN_HEAD_SHA_PREFIX_LENGTH} characters"
-        ),
-    )
-    parser.add_argument(
-        "--state-dir",
-        required=True,
-        help=(
-            "Durable state directory. Required: state-dir resolution is "
-            "flag-only, with no environment fallback."
-        ),
-    )
-    parser.add_argument("--lease-token", help="opaque token for this PR's worker lease")
-    parser.add_argument(
-        "--apply", action="store_true", help="request the guarded branch update"
-    )
+    add_head_pin_arguments(parser)
+    add_worker_arguments(parser, "request the guarded branch update")
     args = parser.parse_args()
     try:
-        print(json.dumps(run(args), indent=2, sort_keys=True))
+        print(
+            json.dumps(run_under_state_lock(args, run_locked), indent=2, sort_keys=True)
+        )
     except Exception as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2

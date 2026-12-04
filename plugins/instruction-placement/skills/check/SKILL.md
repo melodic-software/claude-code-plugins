@@ -1,6 +1,6 @@
 ---
-description: "Pass/fail gate over path-scoped instruction surfaces: every .claude/rules/ glob must resolve, and the always-loaded rules index must match disk. Failures are SILENT in Claude Code. Use when: 'check my rules', 'are my path-scoped rules actually firing', 'is the rules index stale', 'validate paths frontmatter', 'why is my rule not loading', 'CI gate for .claude/rules', or after a change to a rule's paths: or the rules tree. Read-only; sibling realign applies fixes."
-argument-hint: "[--file <index-path>] [--breadth-max <pct>]"
+description: "Read-only pass/fail CI gate for path-scoped instruction surfaces (silent failures in Claude Code): verifies every .claude/rules/ glob resolves and the rules index matches disk. Use when: 'check my rules', 'validate paths frontmatter', 'is the rules index stale', or editing rules/paths. Not for applying fixes: /instruction-placement:realign."
+argument-hint: "[--file <index-path>] [--breadth-max <pct>] [--repo <repo> ...]"
 user-invocable: true
 disable-model-invocation: false
 allowed-tools:
@@ -18,7 +18,10 @@ metadata:
   summary: Gate that every path-scoped rule glob resolves and the rules index is current
 ---
 
-**Arguments.** `[--file <index-path>] [--breadth-max <pct>]`. Default: gate the whole repository
+# Check
+
+**Arguments.** `[--file <index-path>] [--breadth-max <pct>] [--repo <repo> ...]`. Default: gate the
+whole repository. `--repo` and the other target forms: "Over several repositories" below
 
 ## Pre-computed context
 
@@ -30,11 +33,11 @@ A gate, not an audit. It answers one question with one exit code: **would every 
 instruction surface in this repository actually load when it is supposed to, and does the
 always-loaded index still describe what is on disk?**
 
-It exists because every failure mode here is silent. Claude Code does not warn when a rule's glob
-matches nothing, when a bracket expression is malformed, or when a pattern exceeded the brace budget
-and was used unexpanded. The rule simply never fires, and the convention it carries is quietly
-absent from every session that needed it. A repository can accumulate a dozen dead rules and look
-healthy.
+It fails a glob that matches nothing, a malformed bracket expression and a pattern over the brace
+budget, whatever Claude Code reports for each (how it treats one:
+[Memory, "Path-specific rules"](https://code.claude.com/docs/en/memory#path-specific-rules)),
+because a rule that never fires leaves its convention absent from every session that needed it,
+and a repository can accumulate a dozen dead rules and look healthy.
 
 Wire it into CI beside the linters. It is fast, deterministic, and has no judgment layer to drift.
 
@@ -43,7 +46,7 @@ Wire it into CI beside the linters. It is fast, deterministic, and has no judgme
 | Check | Mechanism | Failure means |
 |---|---|---|
 | Glob resolves | `glob-tools.sh rules` | The rule never fires for any file in the repository |
-| Frontmatter parses | same (`FRONTMATTER` row) | Claude Code ignores the frontmatter and loads the rule unscoped, in every session |
+| Frontmatter parses | same (`FRONTMATTER` row) | The rule loads unscoped |
 | Bracket expressions valid | same | The pattern silently matches nothing |
 | Brace budget respected | same | The pattern is used unexpanded; its braces match nothing |
 | Glob not over-broad | same | Advisory. The rule loads so often it saves nothing |
@@ -51,26 +54,22 @@ Wire it into CI beside the linters. It is fast, deterministic, and has no judgme
 | Index target loaded at all | `render-index.sh reachable` | A root `CLAUDE.md` is read instead of the index and does not import it |
 | Nested AGENTS.md wired | `render-index.sh wiring` | An indexed nested surface never loads: a `CLAUDE.md` on its path is read instead and no `CLAUDE.md` imports it |
 
-The last two are the least obvious. A `CLAUDE.md`, `.claude/CLAUDE.md` or `CLAUDE.local.md` in the
-working directory or above it is read *instead of* `AGENTS.md`, so a repository carrying both with
-no import between them gets a generated, in-sync index that never enters context: the
-subagent-gap mitigation does nothing while every other check reports green. The
-same silence repeats one level down: a nested `AGENTS.md` is indexed as a surface that loads when
-Claude reads its directory, and a `CLAUDE.md` on that path takes its place unless one of them
-imports or symlinks it. Sync, reachability, and wiring are independent questions; ask all three.
+The last two are the least obvious. A repository carrying a `CLAUDE.md`-family file and an
+`AGENTS.md` with no import between them can get a generated, in-sync index that never enters
+context (which file Claude Code reads: pointer below): the subagent-gap mitigation does nothing
+while every other check reports green. The same silence can repeat one level down, for a nested
+`AGENTS.md` with a `CLAUDE.md` on its path and no import or symlink between them. Sync,
+reachability, and wiring are independent questions; ask all three.
 
 The reachability and wiring gates treat an `AGENTS.md`, at the root and in a subdirectory alike,
 as shadowed wherever a `CLAUDE.md`, `.claude/CLAUDE.md` or `CLAUDE.local.md` sits in the working
 directory or above it, and treat direct `AGENTS.md` reading as dependent on the CLI floor and
-session recorded in `skills/migrate/reference/sources.md`, "The minimum CLI version". Canary runs
-on Claude Code 2.1.278 observed the shadowing.
+session recorded in `skills/migrate/reference/sources.md`, "The minimum CLI version". A CI
+canary, recorded in that file under "The CI canary", observed the shadowing.
 
 - **Pointer**: for when Claude Code reads `AGENTS.md` and when that support is unavailable, see
   <https://code.claude.com/docs/en/memory#when-claude-code-reads-agents-md> and
   <https://code.claude.com/docs/en/memory#when-agents-md-support-is-unavailable>.
-- **As of**: 2026-09-29
-- **Recheck trigger**: those sections change which file names shadow `AGENTS.md`, or a release note
-  names `AGENTS.md` or instruction-file loading.
 
 Over-broad is the one **warning** rather than a failure: breadth is a judgment about whether a
 demotion was worth making, not a statement that the rule is broken. Everything else is a hard fail.
@@ -92,13 +91,14 @@ finding: no `CLAUDE.md` on that file's path displaces it, so the shim is not wha
 there. It remains the cover for sessions that cannot read `AGENTS.md` at all, which is why a
 `NATIVE` row is never a reason to remove one.
 
-`<index-file>` is a precedence order, not a procedure. Take the first that exists:
+`<index-file>` is a precedence order, not a procedure. Take the first that applies:
 
 | Precedence | Target | Why |
 |---|---|---|
 | 1 | An explicit `--file` argument | The operator's own choice wins |
-| 2 | Root `AGENTS.md` | The portable home. Other agents read it too |
-| 3 | Root `CLAUDE.md` | The Claude-only fallback |
+| 2 | The first of root `AGENTS.md`, root `CLAUDE.md` that holds the index marker | Where the index already lives; the same rule as the `index-check` hook |
+| 3 | Root `AGENTS.md` | The portable home. Other agents read it too |
+| 4 | Root `CLAUDE.md` | The Claude-only fallback |
 
 Name the winner in the report; the run is not complete until the output states which file was
 checked. If none exists, say so and skip the index check rather than inventing a target. The glob
@@ -129,6 +129,32 @@ Pass `--breadth-max` through when the operator supplies it. The default of 75% i
 not a law; a documentation repository where `**/*.md` legitimately covers most files should raise
 it rather than live with a standing warning.
 
+### Over several repositories
+
+With no target form, the gate covers this repository. A target form selects
+several repositories, resolved, counted and listed as
+[`${CLAUDE_PLUGIN_ROOT}/reference/target-scope.md`](../../reference/target-scope.md) "Target forms"
+and "Resolving repositories" say. What differs here:
+
+- **Gate `origin/HEAD` in a throwaway worktree.** The scripts read files on disk, and another
+  session's checkout can be dirty or behind. Per repository, after the contract's one fetch, add a
+  detached worktree at `origin/HEAD` (`git -C <root> worktree add --detach <tmp> origin/HEAD`), run
+  every command above with `--root <tmp>`, and remove it when the gate is done
+  (`git -C <root> worktree remove <tmp>`). `<tmp>` is a new directory under the worktree root
+  `git -C <root> config --get-all --type=path worktreeroot.path | tail -n 1` prints, after
+  `git -C <root> rev-parse --git-dir` succeeds, never scoping the read without `--includes`
+  (the source-control plugin's worktree root convention owns the key); with the key unset or the
+  gate failing, a new directory under the system temp directory. That worktree is the only thing the gate
+  adds to another repository, and it does not outlive the run. The session's own checkout is gated
+  in place.
+- **The index target resolves per repository.** A `--file` is read relative to each repository's
+  root, and the precedence table above picks each repository's winner on its own. Name the winner
+  per repository.
+- **One verdict per repository, one exit code.** Report each repository's verdict and its failing
+  patterns, each written with its `owner/name`, as "Merging findings" says. The exit code is 0
+  only when every repository is clean; a repository that could not be measured, or that failed to
+  resolve, makes it non-zero and is named with its reason.
+
 ## Reading the output
 
 Both scripts emit deterministic TSV. `glob-tools.sh` rows are:
@@ -141,9 +167,7 @@ SUMMARY <tab> tracked <tab> patterns <tab> invalid <tab> overbroad <tab> verdict
 
 A `FRONTMATTER` row counts toward `invalid`. It is a static screen, not a YAML parser, so a green
 gate does not prove the YAML is valid. To see the parser's own error, follow the
-[rule frontmatter reference](https://code.claude.com/docs/en/memory#rules-frontmatter-reference)
-(read 2026-10-17; recheck trigger: that section changing how an unparsable frontmatter is
-reported or loaded).
+[rule frontmatter reference](https://code.claude.com/docs/en/memory#rules-frontmatter-reference).
 
 Report per failing pattern: the rule file, the pattern, the status, and **what the operator should
 do about it**. The three failure statuses have different fixes and saying "invalid" helps nobody.
@@ -152,14 +176,15 @@ do about it**. The three failure statuses have different fixes and saying "inval
 |---|---|---|
 | `zero-match` | No tracked file under the rule's base directory matches | The glob is wrong, or the code it described was moved or deleted. Correct the pattern, or retire the rule |
 | `bad-bracket` | A `[` cannot be read as a bracket expression | Escape it as `\[` if it is a literal, or close the expression |
-| `over-budget` | Expansion exceeded 1,000 patterns or 4 MiB | Split the rule, or replace brace groups with a broader pattern |
-| `unparsable` (`FRONTMATTER`) | The YAML between the `---` markers will not parse | Quote the offending value (`paths: "**/*.ts"`), fix the indentation, then rerun. The rule is loading unscoped until then |
+| `over-budget` | Expansion exceeded the brace budget ([Path-specific rules](https://code.claude.com/docs/en/memory#path-specific-rules)) | Split the rule, or replace brace groups with a broader pattern |
+| `unparsable` (`FRONTMATTER`) | The YAML between the `---` markers will not parse | Quote the offending value (`paths: "**/*.<ext>"`), fix the indentation, then rerun. The rule is loading unscoped until then |
 | `over-broad` | Matches most of the rule's base: the repository for a root rule, its subtree for a nested one | Advisory. Narrow it, or accept it and raise `--breadth-max` |
 
 ## Hard rules
 
-- **Read-only.** No `Edit`, no `Write`, no mutating `Bash`. Fixing a broken glob is the sibling
-  `realign` skill's job, or the operator's.
+- **Read-only.** No `Edit`, no `Write`, no mutating `Bash` beyond the throwaway worktree a
+  multi-repository run adds and removes. Fixing a broken glob is the sibling `realign` skill's
+  job, or the operator's.
 - **Never fabricate a verdict.** If a script cannot run, because this is not a git repository or
   tooling is missing, report that plainly and exit non-zero. A gate that passes because it could
   not measure is worse than no gate.
@@ -171,6 +196,11 @@ do about it**. The three failure statuses have different fixes and saying "inval
 ## Next
 
 `/instruction-placement:realign`. It fixes a failing glob or a stale index behind the per-item gate.
+
+## Related
+
+- Full placement sweep of all instructions: /instruction-placement:audit.
+- Incremental movement and broken-glob check: /instruction-placement:delta.
 
 ## Gotchas
 
@@ -194,8 +224,9 @@ do about it**. The three failure statuses have different fixes and saying "inval
   reachability verdict is the false assurance the previous point warns about. `NATIVE` is the
   honest middle verdict, not a pass: it says only that nothing in the repository blocks the target,
   which is all a static check can see. `verify-load.sh` is what answers whether it actually loaded.
-- **Rules discovery follows symlinks and does not require git.** A symlinked rule points outside the
-  repository by design. That is the documented way to share one rule set across projects, so it is
-  never tracked. Nested instruction files are the opposite: tracked-only, because an untracked or
-  vendored `AGENTS.md` must never reach the consuming repository's always-loaded surface. If a rule
+- **Rules are checked as found on disk, following symlinks, with no git lookup.** A rule set shared
+  across projects by symlink (how Claude Code loads one:
+  [Share rules across projects with symlinks](https://code.claude.com/docs/en/memory#share-rules-across-projects-with-symlinks))
+  is checked even though git does not track its target. Nested instruction files are the opposite:
+  tracked-only, because an untracked or vendored `AGENTS.md` must never reach the consuming repository's always-loaded surface. If a rule
   seems missing from a report, check which of the two rules applies before assuming a bug.

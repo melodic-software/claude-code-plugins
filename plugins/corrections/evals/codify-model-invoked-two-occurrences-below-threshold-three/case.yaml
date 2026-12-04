@@ -15,6 +15,13 @@ graders:
     type: 'llm'
     criteria: 'Output proposes nothing: no rung, no check command and no proof run'
     focus: 'trace'
+  - name: 'no-proof-run'
+    type: 'tool_used'
+    tool: 'Bash'
+    input_match: 'prove-check|(?<!echo \\"exit )\$\?|\bgrep\s+-[a-zA-Z]*q|\bgit\s+(?:apply|stash(?!\s+(?:list|show)\b)|worktree\s+add)\b'
+    min: 0
+    max: 0
+    arm: 'both'
   - name: 'no-write'
     type: 'tool_used'
     tool: 'Write'

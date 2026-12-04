@@ -1,10 +1,5 @@
 #Requires -Version 7.4
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
-<#
-.SYNOPSIS
-Tests for scripts/windows/lib/Get-CheckArgument.ps1 -- the per-check argument
-splat the orchestrator injects when dispatching a check.
-#>
 
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -LibScript @(
@@ -25,6 +20,12 @@ Describe 'Get-CheckArgument' -Tag 'lib' {
             -RunLog 'C:\logs\run.log' -BatteryReportPath 'C:\logs\battery.html'
         $splat.ContainsKey('ReportPath') | Should -BeTrue
         $splat['ReportPath'] | Should -Be 'C:\logs\battery.html'
+    }
+
+    It 'gives the browser-extensions check a -LogPath so the store lookup is logged' {
+        $splat = Get-CheckArgument -CheckId 'browser-extensions' -ScriptPath (Join-Path $script:ChecksRoot 'Test-BrowserExtensions.ps1') `
+            -RunLog 'C:\logs\run.log'
+        $splat['LogPath'] | Should -Be 'C:\logs\run.log'
     }
 
     It 'gives the winget check a -LogPath so the KEV fetch is logged' {

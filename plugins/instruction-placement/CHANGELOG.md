@@ -3,6 +3,533 @@
 All notable changes to the `instruction-placement` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.0.16] - 2026-12-03
+
+### Changed
+
+- `/instruction-placement:check` and `migrate` drop the CI canary's date and CLI version and keep their pointer to `skills/migrate/reference/sources.md` "The CI canary"; `setup` drops the version and gains that pointer.
+- `/instruction-placement:migrate` drops one repository's index byte figures from the "offer the index" step and keeps the instruction to report the render's cost first.
+- `/instruction-placement:establish-hub` and `migrate` drop their `## Invocation mode` sections; the invocation-mode rubric already holds that grading.
+
+### Fixed
+
+- `/instruction-placement:establish-hub` names `/architecture:adr` (if enabled) as the decision-record owner, in place of a `Record-decision` skill that does not exist.
+- `/instruction-placement:audit` and `/instruction-placement:check` place the worktree a multi-repository run adds under the root the `worktreeroot.path` git key names. With the key unset or unreadable, audit keeps that repository's own convention and check uses the system temp directory.
+
+## [3.0.15] - 2026-12-03
+
+### Changed
+
+- The `index-check` git hook, `/instruction-placement:check`, `/instruction-placement:setup` and `/instruction-placement:realign` now resolve the index file as the root `AGENTS.md` or `CLAUDE.md` that holds the index marker, before falling back to root `AGENTS.md`, then root `CLAUDE.md`. A repository that keeps the index in `CLAUDE.md` below an `@AGENTS.md` import is checked there, and a realign write updates that block instead of adding a second one to `AGENTS.md`. Repositories with the index in `AGENTS.md` see no change.
+
+- `render-index.sh` reads every rule's `paths:` in one `awk` run and finds titles, headings and real paths with shell builtins, so the pre-commit `index-check` entry no longer starts several processes per indexed file; on Windows a commit touching the indexed file drops from about 3.5 to about 1 second. The rendered index is unchanged.
+
+- Git hooks start fewer processes per check: the binary-content test lists only the changed
+  paths instead of the whole index or pushed tree, a check with no binary file keeps its
+  changed-line list without another awk, and reading a staged file no longer pipes its index
+  entry through tr.
+
+- `/instruction-placement:audit`, `/instruction-placement:check`, `/instruction-placement:delta`, `/instruction-placement:realign` and `reference/target-scope.md` state the no-target default directly (the run covers this checkout) instead of describing it against an earlier version of the skill.
+
+### Fixed
+
+- The vendored git-hook installer (`lib/git-hooks/install.mjs`) reads a copy stamped over an older, shorter asset list as `stale`, not `modified`, when at most 8 of the entry's assets are installed, the stamp matches a subset of them, and each asset the stamp leaves out has an mtime no newer than the script copy. A hand edit to the script, `check-lib.sh`, a stamped asset, or a left-out asset with a newer mtime still reads `modified`. `copy` and `config-hook` judge every entry they copy before the first write, so refreshing one entry's shared `check-lib.sh` no longer makes the other entries in the same run read `modified` and get refused.
+
+- The vendored git-hook installer's `config-hook` no longer deletes a file the same run wrote when a retired entry's script name equals a current entry's script or asset name: it deletes a retired copy only while the file still holds that retired copy or its stub.
+- `config-hook` replaces a retired copy with a stub that exits 0, and reports `stubbed`, while a `hook.<plugin>-<entry>.*` git config key outside its own include still runs it, so that hook no longer fails on a missing file; it deletes the stub once no such key remains.
+- A retired check whose carrying entry is installed and wired but edited or out of date is said to run through that entry, naming the copy's state, instead of not running until the entry is installed; a carrier no longer wired into its hook manager is still said not to run it. `plan`'s retired `superseded` decision carries the carrier's state as `carrierState` (`missing` for an unwired carrier).
+- A lefthook job for a retired entry under a quoted hook key (`"pre-commit":`) or a dotted top-level block (`.common:`) is credited to that key instead of the hook above it.
+
+## [3.0.14] - 2026-12-02
+
+### Changed
+
+- The findings-artifact contract stops counting the plugin's skills.
+- `/instruction-placement:setup` `check inspect` and `apply install-git-hooks`: the shared install procedure now lives in `reference/git-hook-decisions.md` beside the decisions table, and the skill names only its own entries and notes.
+- Long reference files gain a `## Contents` block linking each section.
+
+## [3.0.13] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+- MD041 (first line a title) is off for the plugin's eval cases or test inputs in their folder's markdownlint config, with the reason beside the entry.
+
+## [3.0.12] - 2026-12-02
+
+### Added
+
+- The vendored git-hook installer (`lib/git-hooks/install.mjs`) reads an optional `retiredEntries` list (`{ name, event, script, assets?, carriedBy? }`) from `entries.json`. `verify` reports an installed retired entry as superseded drift, naming its stamped copy, its pre-commit.d marker, its lefthook job, its husky line or its git config hook; `copy` deletes the marker and the stamped copy, or replaces the copy with a stub that exits 0 (`stubbed`) while a reported job, line or config hook still runs it, deleting the stub once that wiring is gone; it replaces an edited copy only with `--force` (`refused`). `config-hook` deletes a retired copy in its own directory, keeps an edited one until `--force`, and does so even once the plugin has no config-hook entry left. When `carriedBy` names the current entry on the same event that now runs the retired check, `verify` and `plan` say so, including when that entry is not installed or is declined. A decline of a retired entry does not carry to a current one.
+
+### Fixed
+
+- The adherence experiment passes `--allowedTools` as one comma-separated value, which Claude Code 2.1.333 requires.
+
+## [3.0.11] - 2026-12-02
+
+### Fixed
+
+- The git hooks' binary-content test reads blobs in binary mode (`awk -v BINMODE=rw`), so a commit or push of a file with CRLF line endings, such as one marked `-text`, goes through on Git for Windows. Before, that build's gawk dropped the CR before each LF, the byte offsets fell short, and the hook blocked the commit or push.
+
+## [3.0.10] - 2026-12-02
+
+### Fixed
+
+- `/instruction-placement:migrate` verification counts the canary token with `git grep --count` rather than `-c`, which a common `git -C * -c *=*` deny rule matches.
+
+## [3.0.9] - 2026-12-01
+
+### Fixed
+
+- `.gemini/` and the chezmoi source spellings `dot_codex/`, `dot_cursor/` and `dot_gemini/` count as another tool's tree, so an `AGENTS.md` under them is no longer reported `UNWIRED`, indexed, or planned for a Claude shim.
+
+## [3.0.8] - 2026-11-30
+
+### Fixed
+
+- The README options table shows an option's bounds after a comma (`number, *min 1*`) instead of after a raw `<br>` tag, so the generated table carries no inline HTML.
+
+## [3.0.7] - 2026-11-30
+
+### Fixed
+
+- Bare placeholders such as `<path>` and `<n>` in the plugin's markdown sit in code spans, so they show when the file renders instead of being parsed as raw HTML and dropped.
+
+## [3.0.6] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [3.0.5] - 2026-11-28
+
+### Changed
+
+- Synced shared `docs-cache.sh` (drift, heading-change, and unquoted warnings; `read --index`; `summary put --model/--session`; `max_notes_per_key` cap and expired-note GC) and `docs-lookup-procedure.md` where this plugin carries them ([#19786](https://github.com/melodic-software/claude-code-plugins/issues/19786)).
+
+## [3.0.4] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [3.0.3] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [3.0.2] - 2026-11-28
+
+### Changed
+
+- Replaced the unlinked `2.1.278` probe mention in `/instruction-placement:migrate` with a pointer to `reference/sources.md` ("The nested write trigger").
+
+## [3.0.1] - 2026-11-28
+
+### Changed
+
+- Trimmed `instruction-placement` skill frontmatter descriptions (`audit` 488 -> 342 chars, `check` 467 -> 342 chars, `delta` 405 -> 326 chars, `establish-hub` 385 -> 314 chars, `migrate` 490 -> 337 chars, `realign` 458 -> 345 chars, `setup` 962 -> 138 chars; total 3655 -> 2144 chars, -1511 chars) and backfilled 20-query invocation probes for all 6 model-invoked skills (`audit`, `check`, `delta`, `establish-hub`, `migrate`, and `realign`).
+
+## [3.0.0] - 2026-11-28
+
+### Removed
+
+- **Dropped legacy `.claude/` and `~/.claude/` suppression dual-reads and `/instruction-placement:setup apply migrate-config`.** `audit`, `delta`, `realign`, and `setup` now read only the canonical suppression cascade (`<home>/instruction-placement.yaml` and `<home>/instruction-placement.local.yaml`) and ignore `.claude/instruction-placement.md`, `.claude/instruction-placement.local.md`, and `~/.claude/instruction-placement.md`.
+
+## [2.0.5] - 2026-11-28
+
+### Changed
+
+- Align skill `## Next`, `## Related`, `## See also`, exclusion headings (`## What this skill does not do`), and description skill tokens with the successor-routing rule.
+
+## [2.0.4] - 2026-11-27
+
+### Fixed
+
+- Shared `check-lib.sh` synced where this plugin carries it: `checks_files` leaves out an exact rename (the same blob and mode under a new path), so a pure move is no longer formatted or linted as a changed file. `checks_files --include-exact-renames` keeps the full list for checks whose verdict depends on a file's name or location: the guardrails content scan and reference verify, and the spelling lint. A rename with an edit or a mode change is still listed and judged on its added lines only; a copy, an add and a modify are listed as before.
+
+## [2.0.3] - 2026-11-27
+
+### Fixed
+
+- Mechanics records MS-13 and MS-28 quote the current docs wording, so `quote-check.sh` reads them `verified` again; the surface table and the subagent gap now name the built-in `web-fetch` agent beside Explore and Plan as skipping the CLAUDE.md hierarchy.
+
+## [2.0.2] - 2026-11-26
+
+### Changed
+
+- Comments outside the necessary posture are removed from this plugin's shared library copies, synced from their canonical sources; no behavior change.
+
+## [2.0.1] - 2026-11-26
+
+### Changed
+
+- `/instruction-placement:migrate` and `/instruction-placement:realign` point at the memory page's "When Claude Code reads AGENTS.md" section for which `CLAUDE.md` files block an `AGENTS.md`, instead of stating it ([#19075](https://github.com/melodic-software/claude-code-plugins/issues/19075)).
+
+## [2.0.0] - 2026-11-26
+
+### Changed
+
+- **Placement findings have a direction, not a lane.** "Lane" now means only a worker that
+  serves one pipeline stage, so demote and promote are directions: `scripts/detect.sh identity`
+  takes `--direction demote|promote` (`--lane` is gone, with no alias), the findings artifact
+  writes `**Direction:**`, and the `check` field reads `instruction-placement/audit/<direction>`
+  with the same values. The delta skill's prose names it a skill.
+
+## [1.10.10] - 2026-11-26
+
+### Changed
+
+- Shared library copies synced with comments removed; no behavior change.
+
+## [1.10.9] - 2026-11-24
+
+### Changed
+
+- The `index-check` pre-commit entry checks whether a rules file or the index file is staged before it copies the instruction files out of the index, so a commit that touches neither copies nothing.
+
+### Fixed
+
+- Shared `check-lib.sh` synced where this plugin carries it: `checks_changed_lines` and `checks_added_ranges` take an opt-in `--skip-reindent`, which leaves out an added line equal, leading and trailing whitespace aside, to a line the same file's diff removes (a reindent, or a move within the file). Without it, every added line still counts, so this plugin's checks judge the same lines as before.
+
+## [1.10.8] - 2026-11-24
+
+### Changed
+
+- Skill bodies mark each mention of another plugin's skill "(if enabled)", so a profile that switches that plugin off leaves no dead reference.
+
+## [1.10.7] - 2026-11-23
+
+### Changed
+
+- add a `## Related` section to six skills, matching the committed skill-link table
+
+  audit, check, delta, establish-hub, migrate and realign now list their
+  context-dependent links, one condition per line.
+
+## [1.10.6] - 2026-11-23
+
+### Changed
+
+- Shared `html2md.py` and `suppression-scan.py` synced where this plugin carries them: comments removed, no behavior change.
+
+## [1.10.5] - 2026-11-23
+
+### Changed
+
+- Synced shared `fetch-docs.sh` and `docs-cache.sh` with opt-in generic-profile `--expect` and `--render-fallback` support behind the `renderer` master setting (default `none`), and declared `firecrawl` as an optional CLI prerequisite.
+
+## [1.10.4] - 2026-11-22
+
+### Changed
+
+- The example finding in `context/findings-artifact.md` and the first suppression entry in `reference/consumer-config.md` use a generic `Test conventions` section in place of a C# heading and a `.cs` glob. Their `anchor/v1` and `finding_id` values, and the golden vectors in `scripts/detect.test.sh`, are re-derived from the new heading.
+
+## [1.10.3] - 2026-11-22
+
+### Fixed
+
+- The load probe and the adherence experiment use the repository's `node_modules/.bin/claude` only when it runs, and fall back to `claude` on PATH otherwise, so a root install with scripts off no longer leaves them on a stub that does not run.
+
+## [1.10.2] - 2026-11-22
+
+### Changed
+
+- The shared copies (`reference/ecosystem-resolution.md`, and the git-hook library where this plugin carries it) name `docs/conventions/ecosystems/<ecosystem>.yaml` as the home of a repository's ecosystem records, with the legacy `.claude/ecosystems/` still read for a record absent there.
+
+## [1.10.1] - 2026-11-22
+
+### Changed
+
+- References to the architecture plugin's decision-record skill name `/architecture:adr`.
+
+## [1.10.0] - 2026-11-22
+
+### Added
+
+- **`/instruction-placement:setup apply migrate-config`.** Moves each old suppression file to its new location behind a preview and a yes, checks the new location resolves the same entries, then deletes the old file. `setup check` reports each old file it finds.
+
+### Changed
+
+- **Declined findings live at the config-cascade layers.** The team layer is now `<home>/instruction-placement.yaml` (default home `docs/conventions`), checked against the new `schemas/instruction-placement.schema.json`, and the personal override is `<home>/instruction-placement.local.yaml`. `audit`, `delta` and `realign` read these, `realign` writes a decline to the team file, and the audit's scan set excludes both. There is no user-global file layer and no `userConfig` option for a decline ([#18012](https://github.com/melodic-software/claude-code-plugins/issues/18012)).
+- **Old paths are still read, with a warning.** While `.claude/instruction-placement.md`, `.claude/instruction-placement.local.md` or `~/.claude/instruction-placement.md` exists, it is read for its layer when no new file supplies that layer, and every run prints one warning naming the old file, the new location and the command that moves it. When the new file exists too, the new file wins and the warning lists the ids only the old file carries.
+
+## [1.9.3] - 2026-11-21
+
+### Changed
+
+- Carries a generated copy of the config-cascade contract's config locations page at `reference/config-locations.md`, the one list of where plugin config lives.
+
+## [1.9.2] - 2026-11-21
+
+### Changed
+
+- the shared prerequisites checker gains a latest-release mode
+
+## [1.9.1] - 2026-11-21
+
+### Changed
+
+- **The vendored git-hook installer renders a format and lint pair as one piped lefthook group.** `lib/git-hooks/install.mjs` and the setup skill's `git-hook-decisions.md` now return a plugin's pre-commit `format` and `lint` entries as one `lefthook-config` decision, carrying `entries`, so lint runs after format even under `parallel: true`. This plugin's own entries render as before ([#16911](https://github.com/melodic-software/claude-code-plugins/issues/16911)).
+
+## [1.9.0] - 2026-11-20
+
+### Changed
+
+- The git-hooks remote plan names the git URL of the marketplace the plugin was installed from (its GitHub or git source), so a fork's install fetches the fork; the publisher URL in `entries.json` stays the default when the marketplace has no such source.
+
+## [1.8.0] - 2026-11-19
+
+### Added
+
+- `/instruction-placement:audit`, `delta`, `check` and `realign` accept the target-scope forms
+  (`--repo`, `--repos-from`, `--owner`, `--fleet`, `--skip`). The audit keeps one findings
+  artifact per repository, in that repository's worktree on the branch
+  `instruction-placement/realign`, and reports a section several repositories' always-loaded files
+  repeat as a report-only row naming the machine layer or the standards repository as a single
+  home. `delta` keeps one baseline per repository in that worktree, `check` gates each other
+  repository's `origin/HEAD` in a throwaway worktree and exits non-zero when any one fails, and `realign` applies one repository's findings at a time,
+  leaving its changes for that repository's own pull request. With no target form, each skill
+  behaves as before.
+- The plugin ships `reference/target-scope.md`, a generated copy of the shared target-scope
+  contract.
+
+## [1.7.1] - 2026-11-19
+
+### Changed
+
+- The README's portability note, the `check` skill's purpose and symlink gotcha, and the `migrate` and `realign` spoke-path notes no longer restate Claude Code's load order, silent-failure handling, symlink loading or Bash environment; each states this plugin's rule and points at the docs section.
+
+## [1.7.0] - 2026-11-18
+
+### Changed
+
+- Rung 2 of the routing rubric no longer picks a mechanism from its own list. When `/corrections:codify` is available, `/instruction-placement:audit` and `/instruction-placement:realign` name the codify call for a mechanically checkable rule; otherwise they propose the strongest mechanism that can decide the rule and say the proposal is unproven. Both still report the route without building it and keep the prose in place, and realign still marks the finding `blocked` ([#17163](https://github.com/melodic-software/claude-code-plugins/issues/17163)).
+
+## [1.6.0] - 2026-11-18
+
+### Added
+
+- The git-hook entries ship as a lefthook remote (`git-hooks/lefthook-remote.yml`), and
+  `apply install-git-hooks scope=shared` prefers it: one `remotes:` entry naming the
+  marketplace's root `lefthook-remote.yml` runs them from main, with nothing copied.
+- The session-start drift check counts an entry installed through that remote as `ok`.
+- A failing remote job prints the per-clone `lefthook-local.yml` skip for that job.
+- A remote plan naming the root `lefthook-remote.yml` lists the plugins it turns on and reports
+  a missing tool, decline or migration for each of their entries, and `verify` prints a
+  `tool` line for each of their entries whose tool is missing.
+
+## [1.5.1] - 2026-11-18
+
+### Changed
+
+- Glob derivation, the expanded-tier sweep of other agents' instruction files, `migrate`'s markdown-lint step and the examples in the README, `audit`, `check`, `realign` and the audit gotchas no longer name a language, tool or command. Each says what to look for in the repository instead ([#16765](https://github.com/melodic-software/claude-code-plugins/issues/16765)).
+
+- `audit` gotchas: the unscoped-rule entry states our pricing rule in our own words and points at the surface table in `context/verified-mechanics.md`, instead of restating the docs sentence on when such a rule loads ([#16863](https://github.com/melodic-software/claude-code-plugins/issues/16863)).
+- `migrate` gotchas: the committed-symlink entry keeps the import as the portable form and points at git's `core.symlinks` setting, instead of restating how a checkout writes a symlink ([#16863](https://github.com/melodic-software/claude-code-plugins/issues/16863)).
+
+### Removed
+
+- `migrate`'s loader recipe for other tools and the Cursor, Grok Build and Muse Code loader records it backed. The records stay out unless a targeted eval case shows a loss without them ([#16765](https://github.com/melodic-software/claude-code-plugins/issues/16765)).
+
+## [1.5.0] - 2026-11-17
+
+### Added
+
+- `/instruction-placement:establish-hub` discovers an estate and writes the hub repository's own instruction files, each write behind a yes; `plan` reports each section and changes nothing.
+
+## [1.4.1] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker's `when` also counts a config git tracks anywhere in the project directory's repository, from one `git ls-files` per run, so a repository whose only config sits in a subdirectory gets its probe line. A `config_any` item may now be a path from the repository root with `*`, `?` and `**` wildcards; `..`, `.` and absolute paths are rejected. When git is missing, fails or runs past two seconds, the entry counts as needed.
+
+## [1.4.0] - 2026-11-17
+
+### Added
+
+- The git-hook installer reads two new `entries.json` fields. `earlierEntries` (`[{"from": <old entry>, "to": [<entries>]}]`) reports what an install of a split or renamed entry left as superseded drift, and carries a decline of the old entry to every entry it became. `resolved: true` on an entry takes its tools from the entry script's `--resolve` rows, which run nothing, so a missing-tool decision names only an adapter tool the repository's own config opts in to. A top-level `ecosystems` list names the ecosystem records the plugin's setup reports.
+
+### Changed
+
+- The bundled prerequisites checker honors an entry's optional `when` (`config_any`: file names, or a file and a pattern its text must match): the SessionStart probe stays silent about the entry unless one of those configs sits in the project directory or above it, and `check` reports it INFO there.
+
+## [1.3.0] - 2026-11-16
+
+### Added
+
+- `setup check inspect` lists what runs at each git hook stage in the repository, under whichever hook manager it uses (plain hooks, husky, Husky.Net, lefthook, git config hooks, or a hook no manager owns), and times this plugin's own entries that change no files, from installed copies that still match what the plugin ships, on the staged set, a message file or the branch against its upstream. Every other hook, an edited, forged or older copy, and a git config hook the repository disables is listed as not run, with the reason; a script path outside the work tree and the hooks directory is never followed. The installer's new `inspect` action is read-only.
+- The git-hook installer detects Husky.Net (`.husky/task-runner.json`) as husky with `variant: "husky.net"`, so it installs as husky does, and `inspect` lists the Husky.Net tasks a `husky run --group` or `--name` line selects.
+- Setup's `husky-config` decision says how to create a new `.husky/<event>` under Husky.Net: with `#!/bin/sh`, executable and staged at mode 100755, since git runs that file directly there and skips one that is not executable.
+
+## [1.2.10] - 2026-11-16
+
+### Changed
+
+- The bundled prerequisites stubs' node notice names the plugin whose hook printed it, and names a check skill of another plugin with the condition that that plugin is enabled.
+
+## [1.2.9] - 2026-11-16
+
+### Changed
+
+- Optional calls to another plugin's skills are gated on that plugin being enabled, so a plugin that is installed but switched off takes the documented fallback, per the seam-phrasing contract.
+
+## [1.2.8] - 2026-11-15
+
+### Changed
+
+- Remove history, provenance and migration-relative wording and as-of dates on plain pointers from skill and reference text, lower-case emphasis markers, and correct stale facts.
+
+## [1.2.7] - 2026-11-15
+
+### Changed
+
+- Restore the earlier skill wording a prompt audit cut without eval evidence, pending eval evidence of no loss.
+
+## [1.2.6] - 2026-11-15
+
+### Changed
+
+- The delta, migrate and realign instructions and the shared mechanics notes use plain emphasis instead of capital letters, point at the live memory docs for load behavior, and correct stale measurement notes.
+- The load-verification probe forbids the Agent tool, so the probe's Read cannot be delegated to a subagent.
+
+## [1.2.5] - 2026-11-15
+
+### Changed
+
+- The audit skill says capability tier for the model level, and the README's trigger table heading reads "Recheck triggers", the glossary's term.
+
+## [1.2.4] - 2026-11-14
+
+### Fixed
+
+- Shared `check-lib.sh` synced where this plugin carries it: the changed-line ranges no longer read an added line starting `++ b/` as a file header, so findings in the hunks after it stay with their real file.
+
+## [1.2.3] - 2026-11-14
+
+### Changed
+
+- Shared `check-lib.sh` synced where this plugin carries it: it gains `checks_restage`, which no instruction-placement hook calls.
+
+## [1.2.2] - 2026-11-14
+
+### Fixed
+
+- The pre-commit and pre-push checks now test the changed files for binary content with a fixed number of processes instead of three per file. Each check reads the index, or each pushed tip, through one listing and one `git cat-file --batch`, and reads work tree files with no extra process. On Windows, a commit that staged a few hundred files spent minutes starting git once per file. A file still counts as binary only when its first 8,000 bytes hold a NUL byte, whatever its attributes say. Installed hooks report drift until reinstalled.
+
+## [1.2.1] - 2026-11-14
+
+### Changed
+
+- The shared check library reads the merge heads once per run. No behavior change for this hook, which reads the staged diff directly. Installed hooks report drift until reinstalled.
+
+## [1.2.0] - 2026-11-13
+
+### Changed
+
+- `render-index.sh check` names the fix when the index drifts: after `DRIFTED` it prints one `ADD`, `CHANGE` or `REMOVE` line per differing row, keyed by the surface path, with the row's text (a `NOTE` line when every row matches and only the surrounding text differs), then a `FIX` line with the `write` command. The pre-commit entry `index-check.sh` prints those row lines under its own regenerate command. What counts as drift is unchanged ([#15933](https://github.com/melodic-software/claude-code-plugins/issues/15933)).
+
+## [1.1.1] - 2026-11-13
+
+### Changed
+
+- The vendored prerequisites checker's usage and schema errors give `EXAMPLE_ENABLED` as the sample option name, one that names no plugin.
+
+## [1.1.0] - 2026-11-12
+
+### Added
+
+- A plugin can declare its former names as `earlierNames` in `git-hooks/entries.json`, and the git-hook installer then finds what an install under one of those names left: copies, `<event>.d/` markers, lefthook jobs, config-hook copies and keys, and decline keys. `verify` reports them as `superseded` drift, a decline under the earlier name still counts as declined, and `plan` returns them as a `superseded` decision that `apply install-git-hooks` removes on the user's yes, carrying this clone's resolved decline or opt-in to this plugin's key in its local config. A decline line under the earlier name in a system or global config file is reported with the command to remove it, never edited, since other clones may rely on it.
+
+## [1.0.23] - 2026-11-12
+
+### Changed
+
+- Internal restructuring, no behavior change.
+
+## [1.0.22] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+- Synced the shared library copies this plugin carries; their pointer records no longer carry an as-of date or recheck trigger.
+
+## [1.0.21] - 2026-11-11
+
+### Changed
+
+- The README options reference lists its upstream documentation as pointers only, with no as-of date or recheck trigger.
+
+### Fixed
+
+- `/instruction-placement:migrate` `remove-shims` ends the printed price where the record's pointer bullet ends, instead of at an As of line, so a pointer record without an as-of date no longer runs the price into the rest of the section.
+
+## [1.0.20] - 2026-11-11
+
+### Fixed
+
+- The `setup` skill's git-hook decisions reference no longer restates when husky sets `core.hooksPath`; the `husky-install` row keeps its action: tell the user to run the project's install.
+
+## [1.0.19] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [1.0.18] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [1.0.17] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+- Internal simplification, no behavior change.
+
+## [1.0.16] - 2026-11-11
+
+### Changed
+
+- The audit, check, migrate and realign skills and the migrate references point at the live memory, permissions and tools-reference pages instead of restating or quoting them: file length and adherence, exact-command rule matching, the brace budget and silent rule failures, symlinked rules, which files shadow `AGENTS.md`, why `--root` is always passed, and the Codex budget figure. The built-in agents-md plugin record in `sources.md` no longer quotes the pages it cites. The audit skill no longer says its findings artifact lives outside the repository; it is untracked and never committed. The check skill names the canary run behind its shadowing observation. No behavior change.
+
+## [1.0.15] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [1.0.14] - 2026-11-09
+
+### Changed
+
+- Shared `check-lib.sh` synced where this plugin carries it ([#14868](https://github.com/melodic-software/claude-code-plugins/pull/14868)); no other change to this plugin.
+
+## [1.0.13] - 2026-11-09
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [1.0.12] - 2026-11-09
+
+### Changed
+
+- Simplified the vendored git-hook check library and installer. They behave the same, but a git-hook copy you already installed shows as stale until setup refreshes it, because the copy's stamp covers the library's text.
+
+- Simplified the internals of the docs fetcher script; its behavior is unchanged.
+
+## [1.0.11] - 2026-11-09
+
+### Changed
+
+- Simplified `docs-cache.sh`: one routine now warns on a bad summary or note file, and the UTC formatter picks its format once. Outputs, exit codes and messages are unchanged.
+
 ## [1.0.10] - 2026-11-07
 
 ### Changed
@@ -194,7 +721,7 @@ All notable changes to the `instruction-placement` plugin are documented here. F
 
 ### Added
 
-- **`audit`, `realign` and `migrate` run `scripts/quote-check.sh` first** ([#9698](https://github.com/melodic-software/claude-code-plugins/issues/9698)). Each skill grants the script by its exact path with no `*`, so the grant covers the bare command only. Each run lists every `drift` result at the top of its output, with the record's section and both wordings, and names the wording a dependent proposal rests on. Each proposal quotes the deciding sentence of every docs record it relies on, and one that relies on an `unverified` or drifted record is labeled "unverified as of <date>". `audit` writes those records into a new `Mechanics` field of each finding, described in `context/findings-artifact.md`. `realign` presents them at its per-item gate and applies no finding whose record drifted until a re-audit. The audit's read-only rule now names the docs cache the check refreshes.
+- **`audit`, `realign` and `migrate` run `scripts/quote-check.sh` first** ([#9698](https://github.com/melodic-software/claude-code-plugins/issues/9698)). Each skill grants the script by its exact path with no `*`, so the grant covers the bare command only. Each run lists every `drift` result at the top of its output, with the record's section and both wordings, and names the wording a dependent proposal rests on. Each proposal quotes the deciding sentence of every docs record it relies on, and one that relies on an `unverified` or drifted record is labeled "unverified as of `<date>`". `audit` writes those records into a new `Mechanics` field of each finding, described in `context/findings-artifact.md`. `realign` presents them at its per-item gate and applies no finding whose record drifted until a re-audit. The audit's read-only rule now names the docs cache the check refreshes.
 
 ### Changed
 

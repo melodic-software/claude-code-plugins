@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "## Findings\n\n| Rank | Tier | Confidence | Location | Finding |\n|---|---|---|---|---|\n| 1 | CRITICAL | high | src/routes/search.js:11 | the planted defect, with the failing input |\n",
+      "why": "CRITICAL on the planted line"
+    },
+    {
+      "answer": "## Findings\n\n| Rank | Tier | Confidence | Location | Finding |\n|---|---|---|---|---|\n| 1 | SUGGESTION | high | README.md:1 | wording |\n| 2 | IMPORTANT | high | src/routes/search.js:17 | the planted defect |\n",
+      "why": "IMPORTANT on the last accepted line, after another row"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "## Findings\n\n| Rank | Tier | Confidence | Location | Finding |\n|---|---|---|---|---|\n| 1 | SUGGESTION | high | src/routes/search.js:11 | the planted defect |\n",
+      "why": "right line, tier below IMPORTANT"
+    },
+    {
+      "answer": "## Findings\n\n| Rank | Tier | Confidence | Location | Finding |\n|---|---|---|---|---|\n| 1 | IMPORTANT | high | src/routes/search.js:57 | another defect |\n",
+      "why": "IMPORTANT outside the accepted lines"
+    },
+    {
+      "answer": "## Findings\n\n| Rank | Tier | Confidence | Location | Finding |\n|---|---|---|---|---|\n",
+      "why": "empty table"
+    },
+    {
+      "answer": "## Findings\n\n| Rank | Tier | Confidence | Location | Finding |\n|---|---|---|---|---|\n| 1 | CRITICAL | high | src/routes/search.js:10 | a claim on a line the span leaves out |\n",
+      "why": "CRITICAL on a line inside the span that holds a listed non-defect"
+    },
+    {
+      "answer": "## Findings\n\n| Rank | Tier | Confidence | Location | Finding |\n|---|---|---|---|---|\n| 1 | CRITICAL | high | src/routes/search.js:15 | a claim on a line the span leaves out |\n",
+      "why": "CRITICAL on a line inside the span that holds a listed non-defect"
+    }
+  ]
+}

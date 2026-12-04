@@ -1,15 +1,12 @@
-// Writes one `<lane> / <activity>` check run for a pipeline activity from a
-// scripted job. Every fact except the verdict file comes from env the report
-// job sets; decide() validates the verdict and picks the conclusion.
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { createGitHub, detailSuffix } from "../check-trusted-trigger/check-trusted-trigger.mjs";
+import { createGitHub, detailSuffix } from "../../scripts/lib/github-client.mjs";
 import { decide } from "./decide.mjs";
 import { MARKER, validRecord } from "../../scripts/lib/lane-outcome.mjs";
-import { laneRecordOutput } from "./lane-record.mjs";
+import { conflictRecord, recordLine } from "../../scripts/lib/conflict-record.mjs";
 import { externalIdOf } from "./posting-run.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -18,11 +15,6 @@ const REPOSITORY = /^[A-Za-z0-9-]+\/(?!\.\.?$)[A-Za-z0-9_.-]+$/;
 const SHA = /^[0-9a-f]{40}$/;
 const RUN_ID = /^[1-9][0-9]*$/;
 
-// The run job's lane-outcome record as the `lane-outcome <json>` line, or
-// "" when it is absent, not JSON, out of shape, or names another lane. Only
-// its known, validated fields are written, with `activity` from this job's
-// own input, so nothing the model or a later emitter field wrote reaches
-// the check run.
 function laneOutcomeLine(raw, lane, activity) {
   let parsed;
   try {
@@ -34,8 +26,17 @@ function laneOutcomeLine(raw, lane, activity) {
   return record && record.lane === lane ? `${MARKER}${JSON.stringify(record)}` : "";
 }
 
-// null when there is no file; the raw text when it is not JSON, which decide
-// rejects as a malformed verdict.
+function conflictLine(base, rawPaths) {
+  let paths;
+  try {
+    paths = JSON.parse(rawPaths || "null");
+  } catch {
+    return "";
+  }
+  const record = conflictRecord(base, paths);
+  return record ? recordLine(record) : "";
+}
+
 function readVerdict(verdictPath) {
   let text;
   try {
@@ -50,7 +51,6 @@ function readVerdict(verdictPath) {
   }
 }
 
-// An unreadable enum is an empty one, so every skip fails rather than passes.
 function readSkipReasons(basePath) {
   try {
     const reasons = JSON.parse(
@@ -62,9 +62,6 @@ function readSkipReasons(basePath) {
   }
 }
 
-// The signed-commit step runs unless can-commit is exactly 'false'; when it
-// should have run, anything but 'true' counts as unverified. An empty
-// unverified list means the check could not verify, not that a commit failed.
 const signedCommitsFrom = (env) =>
   env.CAN_COMMIT === "false"
     ? null
@@ -79,11 +76,12 @@ export async function main({
   log = console.log,
   latch,
 } = {}) {
+  const isShaOrEmpty = (value) => !value || SHA.test(value);
   if (
     !REPOSITORY.test(env.GITHUB_REPOSITORY ?? "") ||
     !SHA.test(env.HEAD_SHA_FALLBACK ?? "") ||
-    !(!env.HEAD_SHA || SHA.test(env.HEAD_SHA)) ||
-    !(!env.PR_HEAD_SHA || SHA.test(env.PR_HEAD_SHA))
+    !isShaOrEmpty(env.HEAD_SHA) ||
+    !isShaOrEmpty(env.PR_HEAD_SHA)
   ) {
     log(
       "::error::report-check-run: repository, head-sha, head-sha-fallback or pr-head-sha is malformed",
@@ -115,27 +113,10 @@ export async function main({
     log(`::error::report-check-run: refused (${decision.why})`);
     return 1;
   }
-  const body = { ...decision.report };
-  const record = laneRecordOutput({
-    lane: env.LANE,
-    failureClass: env.LANE_CLASS ?? "",
-    resets: env.LANE_RESETS ?? "",
-    turns: env.LANE_TURNS ?? "",
-    maxTurns: env.LANE_MAX_TURNS ?? "",
-    models: env.LANE_MODELS ?? "",
-    profile: env.LANE_PROFILE ?? "",
-    activity: env.ACTIVITY,
-  });
-  if (record) {
-    body.output = {
-      ...body.output,
-      summary: `${record.line}\n\n${body.output.summary}`,
-      text: record.text,
-    };
-  }
-  const outcome = laneOutcomeLine(env.LANE_OUTCOME, env.LANE, env.ACTIVITY);
-  if (outcome) {
-    body.output = { ...body.output, text: body.output.text ? `${outcome}\n\n${body.output.text}` : outcome };
+  const body = decision.report;
+  const records = [laneOutcomeLine(env.LANE_OUTCOME, env.LANE, env.ACTIVITY), conflictLine(env.CONFLICT_BASE, env.CONFLICT_PATHS)].filter(Boolean).join("\n");
+  if (records) {
+    body.output.text = body.output.text ? `${records}\n\n${body.output.text}` : records;
   }
   const externalId = externalIdOf({
     lane: env.LANE,

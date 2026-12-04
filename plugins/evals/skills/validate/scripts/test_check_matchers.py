@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
+# test-scope: plugins/*/evals/*/case.yaml plugins/*/evals/*/matchers.json plugins/*/evals/*/samples/*
+# test-scope: plugins/evals/matchers/*
 """Tests for check-matchers.py: rendering, drift, sample registration, both
-regex engines, and the live fragments file with every suite in the repository."""
+regex engines, and the live fragment files with every suite in the repository."""
 
 import importlib.util
 import json
@@ -11,6 +13,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from node_gate import needs_node
+
 HERE = Path(__file__).resolve().parent
 SCRIPT = HERE / "check-matchers.py"
 REPO = HERE.parents[4]
@@ -19,9 +23,6 @@ spec = importlib.util.spec_from_file_location("check_matchers", SCRIPT)
 cm = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(cm)
 
-HAS_NODE = shutil.which("node") is not None
-
-# A Bash command string with the token anywhere inside it.
 ANYWHERE = '"command":"(?:[^"\\\\]|\\\\.)*?'
 
 
@@ -88,7 +89,7 @@ class RenderTests(unittest.TestCase):
             cm.render([{"use": "a"}], self.FRAGMENTS)
 
 
-@unittest.skipUnless(HAS_NODE, "node is not installed")
+@needs_node
 class HarnessTests(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="check-matchers-"))
@@ -189,8 +190,6 @@ class HarnessTests(unittest.TestCase):
         )
 
     def test_a_pattern_python_cannot_grade_fails(self):
-        # `[^]` is any character in JavaScript and an unterminated class in `re`:
-        # the samples are proved by one engine only.
         self.write_case(ANYWHERE + "[^]Force")
         self.write_matchers({"no-force": [{"use": "anywhere"}, "[^]Force"]})
         result = self.run_check()
@@ -209,13 +208,33 @@ class HarnessTests(unittest.TestCase):
         self.assertEqual(1, result.returncode)
         self.assertIn('fragment "thin" needs must-fail samples', result.stdout)
 
+    def test_a_directory_loads_every_file_and_refuses_a_name_twice(self):
+        library = self.tmp / "library"
+        library.mkdir()
+        data = json.loads(self.fragments.read_text(encoding="utf-8"))
+        anywhere = data.pop("anywhere")
+        (library / "a.json").write_text(json.dumps(data), encoding="utf-8")
+        (library / "b.json").write_text(
+            json.dumps({"anywhere": anywhere}), encoding="utf-8"
+        )
+        self.fragments = library
+        result = self.run_check()
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertIn("2 fragments, 1 cases with matchers", result.stdout)
+        (library / "c.json").write_text(
+            json.dumps({"anywhere": anywhere}), encoding="utf-8"
+        )
+        result = self.run_check()
+        self.assertEqual(2, result.returncode)
+        self.assertIn('fragment "anywhere" is in both b.json and c.json', result.stderr)
+
     def test_without_node_it_refuses(self):
         result = self.run_check(env={"PATH": ""})
         self.assertEqual(2, result.returncode)
         self.assertIn("node is not on PATH", result.stderr)
 
 
-@unittest.skipUnless(HAS_NODE, "node is not installed")
+@needs_node
 class LiveRepository(unittest.TestCase):
     def test_every_fragment_and_every_matchers_case_in_the_repo_passes(self):
         eval_dirs = sorted(

@@ -3,6 +3,392 @@
 All notable changes to the `user-interface` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.28.17] - 2026-11-30
+
+### Fixed
+
+- Bare placeholders such as `<path>` and `<n>` in the plugin's markdown sit in code spans, so they show when the file renders instead of being parsed as raw HTML and dropped.
+
+## [0.28.16] - 2026-11-29
+
+### Changed
+
+- Shared `resolve-convention-home.sh` and `merge-readiness.sh` synced where this plugin carries them: a gitleaks reason comment sits directly above the lines it explains again, and a narrating comment is gone; no other change to this plugin.
+
+## [0.28.15] - 2026-11-29
+
+### Changed
+
+- The convention-home reader no longer starts a subshell per line of `AGENTS.md` or `CLAUDE.md`, so resolving the home takes a fraction of the time on Windows. Its output and exit codes are unchanged.
+
+## [0.28.14] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [0.28.13] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [0.28.12] - 2026-11-28
+
+### Changed
+
+- Trimmed frontmatter `description` fields across 5 `user-interface` skills to cut ambient listing budget by 1,077 chars (`2,647 -> 1,570`, `-40.7%`; `audit` `615 -> 342`, `design` `976 -> 416`, `glossary` `418 -> 340`, `setup` `191 -> 144`, `write-css` `447 -> 328`; `write-animation` unchanged at `342`) while keeping `disable-model-invocation: true` trigger-free on `setup` and retaining action, safety, and neighbor-exclusion boundaries; accepts lexical `listing-overlap` recall drops on `audit` (`0.625/0.80 -> 0.25/0.60`, train FP `0.20 -> 0.00`) and `design` (`0.737/0.80 -> 0.474/0.40`, FP `0.417/0.333 -> 0.167/0.00`) under the shorter listing cap while `glossary` holds parity and `write-css` gains on both splits.
+
+## [0.28.11] - 2026-11-27
+
+### Changed
+
+- `write-css`: the reason for an `!important` goes in a CSS comment where the project's comment posture allows one, and in the commit or pull request under `necessary` or `none`.
+
+## [0.28.10] - 2026-11-26
+
+### Changed
+
+- Comments outside the necessary posture are removed from this plugin's shared library copies, synced from their canonical sources; no behavior change.
+
+## [0.28.9] - 2026-11-26
+
+### Changed
+
+- `/user-interface:design` points at the skills docs' invocation-control section for which skills only their user can start, instead of describing the Skill tool's refusal ([#19075](https://github.com/melodic-software/claude-code-plugins/issues/19075)).
+
+## [0.28.8] - 2026-11-26
+
+### Changed
+
+- Shared library copies synced with comments removed; no behavior change.
+
+## [0.28.7] - 2026-11-26
+
+### Changed
+
+- **`/user-interface:audit` runs one concern at a time.** The skill, its references and its schema
+  descriptions say "concern" where they said "concern lane", since "lane" now means only a worker
+  that serves one pipeline stage. The arguments and the concern table are unchanged.
+
+## [0.28.6] - 2026-11-24
+
+### Changed
+
+- Skill bodies mark each mention of another plugin's skill "(if enabled)", so a profile that switches that plugin off leaves no dead reference.
+
+## [0.28.5] - 2026-11-24
+
+### Changed
+
+- `/user-interface:audit` gains a `## Related` section pointing at `/user-interface:write-css` and
+  `/user-experience:evaluate`.
+
+## [0.28.4] - 2026-11-23
+
+### Fixed
+
+- The shared config resolver reads the personal override (`<home>/<plugin>.local.*`) from the repository's main checkout when it runs in a linked worktree that has no personal file of its own, so personal settings no longer drop in worktrees.
+
+## [0.28.3] - 2026-11-21
+
+### Changed
+
+- the shared prerequisites checker gains a latest-release mode
+
+## [0.28.2] - 2026-11-20
+
+### Changed
+
+- Five pointer records lose the recheck trigger left behind when their as-of dates were removed: the reflow pointer in `reference/types/touch-web.md`, the `line-clamp` pointers in `reference/types/web/typography.md` and `typography/line-behavior.md`, and the WCAG pointers in the glossary's `color.md` and `interaction.md`. A pointer stores no value, so it has nothing to recheck. The APCA trigger in the glossary's `accessibility.md` and the term trigger in its `rendering-performance.md` stay, since each guards a decision of ours.
+
+## [0.28.1] - 2026-11-19
+
+### Changed
+
+- `reference/types/touch-web.md` no longer restates browser and standards behavior in nine passages: hover and pointer matching, the tap highlight, the tap delay, zoom locks, viewport units, overscroll values, `touch-action` pan values, keyboard-trap exits and remote debugging setup. Each passage now states our rule and its reason, and its pointer says when to read the upstream page. The touch-delay and tap-highlight rules now name `touch-action: manipulation` and `-webkit-tap-highlight-color` outright, and the audit severities are unchanged.
+
+## [0.28.0] - 2026-11-19
+
+### Changed
+
+- The web performance, states, theming, accessibility and touch spokes, the animation catalog, behaviors, performance and gestures pages, and the audit's `launch` scope state their rules without Next.js, React, Tailwind, Motion or named dev-tool guidance, examples and pointers. Where a step still depends on the project's framework or library, the text says to look it up in that tool's own documentation for the version the project runs.
+
+### Removed
+
+- The `components.primitives_default` setting and its bundled `base-ui` value. A project with no primitives library installed now gets the candidates the criteria in `reference/component-libraries.md` leave, and the choice is the person's. A convention file that still sets the key gets an unknown-key error for it.
+- The Tailwind spokes of the `typography` and `color` concerns (`types/web/typography/tailwind.md`, `types/web/color/tailwind.md`) and the React implementation spoke of the `component-api` concern (`types/web/component-api/implementation.md`), with their rows in `reference/concerns.json`.
+
+## [0.27.22] - 2026-11-18
+
+### Changed
+
+- `audit`'s first failure mode now states the rule (device emulation never counts as verifying a touch fix: verify on a device or report a device check) and points at the `touch` concern's "7. Verify on hardware" for why, instead of restating what emulation misses.
+- `write-css` gives the reason for its `text-rendering: optimizeLegibility` ban, with an MDN link, and names the selectors and properties that replace or hide the page scrollbar, matching the `touch` audit's hunt.
+
+## [0.27.21] - 2026-11-18
+
+### Changed
+
+- Cut restated upstream behavior from the component-library, principles, launch-scope, CSS
+  foundations and setup docs: each passage is now this plugin's own rule with its reason, and the
+  pointers it rewrote name when to fetch the upstream section live.
+
+## [0.27.20] - 2026-11-18
+
+### Changed
+
+- The web `accessibility` and `forms` references no longer restate what the upstream pages they cite say about Tab and arrow keys, `showModal()`, `inert`, live-region timing, WCAG 2.2.1's extend option, `visibilitychange`, `navigator.platform`, focusable disabled controls, `pointer` and `maxTouchPoints`, or built-in CSRF protection. Each passage is now this repository's own rule with its reason, or a pointer to the anchored page ([#16822](https://github.com/melodic-software/claude-code-plugins/issues/16822)).
+
+- The web reference files for layout stability, layout, marketing pages, performance, shape and depth, states, theming, font capabilities, typefaces and formats, component implementation, and the web type page no longer restate upstream behavior. Each passage is now a pointer that says when to fetch the section live, or this repository's own rule with its reason: the theme script's nonce or hash, `isolation: isolate` for contained children, a focus-free decorative illustration, `muted` and `playsinline` on autoplaying video, which listeners the passive hunt covers, the nested-radius subtraction, declaring only the designed color schemes, `woff2` in place of desktop font files, and `corner-shape` only over a working `border-radius` ([#16823](https://github.com/melodic-software/claude-code-plugins/issues/16823)).
+
+## [0.27.19] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker's `when` also counts a config git tracks anywhere in the project directory's repository, from one `git ls-files` per run, so a repository whose only config sits in a subdirectory gets its probe line. A `config_any` item may now be a path from the repository root with `*`, `?` and `**` wildcards; `..`, `.` and absolute paths are rejected. When git is missing, fails or runs past two seconds, the entry counts as needed.
+
+## [0.27.18] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker honors an entry's optional `when` (`config_any`: file names, or a file and a pattern its text must match): the SessionStart probe stays silent about the entry unless one of those configs sits in the project directory or above it, and `check` reports it INFO there.
+
+- The shared config cascade copy now exports its `fileState` and `escapes` path guards, so a script that reads other repository files can refuse a symlink or a path outside the checkout the same way. Nothing that already used the cascade changes.
+
+## [0.27.17] - 2026-11-16
+
+### Fixed
+
+- The theming reference no longer says the iOS status-bar style tag shares the manifest's theme color decision: that tag takes a style keyword, not a color, per Apple's meta tag reference.
+- The choreography rules no longer describe a guard that holds input until a buildup finishes, which contradicted the rule that motion never blocks input.
+- The glossary's perceptual duration entry reads as a definition.
+
+## [0.27.16] - 2026-11-16
+
+### Changed
+
+- The bundled prerequisites stubs' node notice names the plugin whose hook printed it, and names a check skill of another plugin with the condition that that plugin is enabled.
+
+## [0.27.15] - 2026-11-16
+
+### Changed
+
+- Optional calls to another plugin's skills are gated on that plugin being enabled, so a plugin that is installed but switched off takes the documented fallback, per the seam-phrasing contract.
+
+## [0.27.14] - 2026-11-15
+
+### Changed
+
+- The spinner advice in the animation catalog now has a bound at both ends: speed up a spinner that turns slowly, and do not push it toward several rotations a second.
+
+- `scripts/check-good-css-drift.sh --check` now checks only that the vendored good-css copies still hash to their pinned blob SHAs, offline; the upstream side of the pin is read by the marketplace's standard drift check. It runs weekly as a row of the marketplace's one drift workflow, whose issue for vojtaholik/good-css names it.
+
+### Removed
+
+- The optional `curl` prerequisite: no script in the plugin reads the network any more.
+
+## [0.27.13] - 2026-11-15
+
+### Changed
+
+- The plugin reconfiguration reference opening is reworded: setup skills cite it rather than restate it, and its version record lives only there.
+
+- The design and write-css skills and the web and animation reference pages state their rules in plain case and literal terms, point at upstream sources instead of restating them, and settle points where two files disagreed.
+- The `appearance-keeps-layout-box` grader accepts only `font-variant-numeric: tabular-nums`, matching the typography rule, and the `deliberate-typeface` grader states its rule without an origin note.
+
+## [0.27.12] - 2026-11-14
+
+### Changed
+
+- The shipped copy of the plugin-reconfiguration convention, `reference/plugin-reconfiguration.md`, now says the install `--config` rerun takes the scope `claude plugin list` reports for the plugin, with a `project` or `local` rerun run from the project that install lives in, and passes `user` only when the working directory is the home directory and the list labels the plugin both `user` and `project`.
+
+## [0.27.11] - 2026-11-14
+
+### Fixed
+
+- The should-it-animate frequency gate now reads `animation.skip_frequency` at every site that states it (`reference/animation/catalog.md`, `/user-interface:write-animation` step 2 and the audit motion lane's severity list), in uses per day, in place of a fixed number or "many times an hour", so changing the setting changes the gate.
+
+## [0.27.10] - 2026-11-14
+
+### Changed
+
+- The shipped copy of the plugin-reconfiguration convention, `reference/plugin-reconfiguration.md`, now opens its routes section by saying a reply prints the preferred `claude plugin configure` command in full first and the install `--config` fallback after it, whatever the working directory. Its scope caveat now says `claude plugin configure` has no scope flag and finds only an install visible from the working directory.
+
+## [0.27.9] - 2026-11-13
+
+### Changed
+
+- The vendored prerequisites checker's usage and schema errors give `EXAMPLE_ENABLED` as the sample option name, one that names no plugin.
+
+## [0.27.8] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [0.27.7] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [0.27.6] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [0.27.5] - 2026-11-11
+
+### Changed
+
+- The README options reference lists its upstream documentation as pointers only, with no as-of date or recheck trigger.
+
+## [0.27.4] - 2026-11-11
+
+### Changed
+
+- The setup skill's reconfiguration guidance keeps its decisions (reconfigure through the native configure flow, never uninstall to reconfigure, recheck in a fresh session) and now points at the plugin-reconfiguration convention's "The routes" and "Caveats" sections and the plugin CLI reference's `plugin configure` section instead of restating the headless command, its version floor and failure signals, and drops any claim that option values are fixed at session start or skill load, which the docs do not state.
+- The plugin now ships a generated copy of the plugin-reconfiguration convention at `reference/plugin-reconfiguration.md`, and its skills link that copy by relative path, so an agent without network access can read the routes and caveats the skills point at.
+- The setup skill tells the agent to read the convention's routes and caveats sections and print what they give (the fallback route, its behavior on an already-installed plugin and the scope to pass), leaving out the verified-version record, rather than only naming the sections.
+
+## [0.27.3] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [0.27.2] - 2026-11-10
+
+### Changed
+
+- Skill bodies point at the live upstream sections for plugin and MCP install scopes, the
+  reconfiguration routes, the `git check-ignore` exit status and Leva's hidden panel instead of
+  restating them, and the setup skill names ADR 0075 as the owner of the config cascade. No
+  behavior change.
+
+## [0.27.1] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [0.27.0] - 2026-11-10
+
+### Changed
+
+- The `write-css` review script checks `transition` and `transition-duration` against the resolved `animation.duration_ms.large`, which callers now pass in `--config`, falling back to the shipped default, instead of the bundled linter's fixed limits; `css.rules.disable` still turns the `duration` rule off. The `duration` rule gives hover feedback its own `hover` role.
+- The README's configuration section and `/user-interface:setup` describe the four layers the resolver reads and drop the `--user` write and the user-global layer; `setup apply` nests a dotted key as `reference/values.md` "Setting a key" says, and shows the shipped `defaults.yaml` values when `node` is missing. The schema description and the `defaults.yaml` header list the same four layers.
+
+## [0.26.0] - 2026-11-09
+
+### Changed
+
+- Each measurement floor is stated once with its source: contrast in `color/contrast.md`, the 44 and 24 target floors (WCAG 2.5.5 AAA and 2.5.8 AA), the input floor (WebKit's standard font size) and reflow (WCAG 1.4.10) in `touch-web.md`, and the body-text floor (USWDS) in `typography.md`; other references point there and code examples keep their number.
+- `/user-interface:audit` reports a project value below a measurement floor even when a project token sets it, naming the floor and its source, and never rewrites it: below a WCAG AA floor is Blocking, below an AAA or guidance floor is Should fix. Tags now follow that rule: large text, non-text and informative placeholder contrast and the focus ring color move from Important to Blocking; input text under the input floor moves from Blocking to Important (it still blocks a `launch`); a target under the 24 floor and content that fails reflow are new Blocking findings, and a two-color focus ring under 9:1 apart is a new Important one.
+- The audit reports a press scale below `animation.scale.press_min` as a Suggestion.
+
+## [0.25.0] - 2026-11-09
+
+### Added
+
+- Config key `icon.label_gap_em` (default 0.5): the gap between an icon and its label when it scales with the text. The icon-beside-text recipes write it.
+
+### Changed
+
+- `/user-interface:write-css` layout, spacing, scroll, text and media recipes write each configurable value as a `{{key}}` placeholder (spacing steps, content and breakout widths, grid track, sidebar, panel height, edge fade, scrollbar, flow, section padding, color mixes, fluid type and scale inputs, media box, border width, icon size), so a team key or project token sets it. Three recipes now follow their key's default: the content width is `layout.content_width` (was `64rem`), the prose flow base is `spacing.flow` (was `1em`), and the code-block scrollbar width is `spacing.xs`.
+- The fluid type rules name `typography.fluid_max_ratio` as the limit on a font size's maximum, and the key refuses a value above 2.5, the WCAG 1.4.4 ceiling.
+- The content grid's breakout width is never less than the content plus two gutters, so its tracks no longer collapse when the content and breakout widths are in different units.
+- `/user-interface:audit` launch scope holds each product-UI motion role to its own duration ceiling, and names `animation.skip_frequency` and `states.wait_indicator_ms` in place of their numbers.
+
+- The animation references, the web performance reference, the audit frame-capture loop and the `write-css` motion, interaction and show-and-hide recipes name their config keys instead of stating durations, scales, travel, blur, springs, gesture constants, stagger, focus ring and performance thresholds. Recipes carry `{{key}}` placeholders filled from the resolved config, so a team's value or a project token reaches every recipe; where a reference stated a number that differed from its key's default (a 125ms tooltip, a 0.25x inspection speed), the key's default now applies. Hover recipes take `animation.duration_ms.hover`, and the focus ring recipe keeps its 2px floor, sourced to WCAG 2.4.13, whatever `css.focus_ring.width` resolves to. The spring damping column stays as examples.
+
+## [0.24.2] - 2026-11-09
+
+### Changed
+
+- The layout, type, touch, icon, shape and state references (`reference/types/terminal.md`, `touch-web.md` and the `web/` files for icons, layout, marketing pages, shape and depth, states and typography) name their taste keys instead of stating numbers: icon sizes and gaps, optical nudges, content width, check widths, border widths and image outline opacity, wait and copy timings, line heights, measure and small text sizes. A team's value for a key now reaches that guidance; accessibility floors stay stated as numbers.
+- Reading-column caps are written as `{{typography.measure_ch}}` placeholders, filled as `reference/values.md` says.
+
+## [0.24.1] - 2026-11-09
+
+### Changed
+
+- The color references (`color.md`, `color/building-scales.md` and `color/contrast.md`) name the `color.` keys instead of stating their numbers: the light and dark surface triage thresholds, the ramp's lightness endpoints, chroma curve and hue-drift limit, the hover mix, the light and dark border values and the dark-mode brand desaturation. A team value for any of them now reaches the guidance; contrast ratios stay stated as numbers.
+
+## [0.24.0] - 2026-11-09
+
+### Added
+
+- The full set of user-interface taste keys in `reference/defaults.yaml`, `reference/team.schema.json` and the README key table: 101 roles across `animation`, `color`, `css`, `icon`, `layout`, `performance`, `radius`, `spacing`, `states`, `touch` and `typography`, among them hover duration, show delays, enter and hover scales, travel, springs, gesture constants, color ramp and triage thresholds, border widths, focus ring, icon sizes, layout widths, the spacing steps, fluid type inputs, line heights, measure and small text sizes. A team sets any of them in its config file; a project's own tokens still win. Skills start reading them as their references are rewritten to name the keys.
+- `animation.scale.press_min` (default `0.95`): the lower limit `/user-interface:audit` will report a project press scale below; it never rewrites the value.
+- `touch.target_desktop_px` refuses a value under the 24px target-size floor, and `typography.fluid_body.min_rem` and `typography.fluid_scale.size_narrow_rem` refuse one under `1` (the 16px body floor); a refused value leaves the default and is named in the config report.
+- Each default's source is recorded: course and Emil Kowalski keys in their upstream records, independent sources in the new `docs/upstream/user-interface-default-sources.md`, and heuristics labeled in the defaults file.
+
+### Changed
+
+- `animation.easing.out` is now `0.32, 0.72, 0, 1` (was `0.23, 1, 0.32, 1`), the curve the course names as its default for entering elements.
+- Hover feedback has its own `animation.duration_ms.hover` (`150`) and is no longer under `medium`; each duration key is stated as both the value a recipe writes and the role's ceiling.
+- `animation.blur_max_px` is no longer described as a heuristic: its `20` now has a recorded source.
+
+## [0.23.0] - 2026-11-09
+
+### Added
+
+- `animation.scale.press` (default `0.97`): the scale a pressed control takes. The press behavior and the write-css `press-feedback` recipe now name it instead of stating 0.95 to 0.98, 0.96 and 0.97 in different places.
+- `spacing.control_padding` (default `0.75rem`, `1.25rem`, block then inline): a control's padding, used by the write-css `label-centered-on-its-letters-with-text-box` recipe.
+- `reference/values.md`: the one place that says which value wins (a matching project token, then a team or personal key, then `css.token_fallback`, then the key's default), how a recipe's `{{key}}` placeholder is filled, and how a team file nests keys. The config step of write-css, write-animation, audit and design points there and names any setting the resolver dropped.
+
+### Changed
+
+- `write-animation`, `audit` and `design` now pass the `css_*` userConfig values to the resolver, so `css.token_fallback` set there is honored.
+- `write-css` falls back to the shipped `reference/defaults.yaml` when the resolver cannot run, and uses a key's value, not its own, when the project has no token source.
+
+## [0.22.1] - 2026-11-09
+
+### Changed
+
+- Simplified the shared yaml-subset parser copies; behavior is unchanged.
+
+## [0.22.0] - 2026-11-09
+
+### Added
+
+- `touch.both_axes_activation` (default `tap-to-activate`, or `always-active`): how a touch element that needs both axes, such as a map or a canvas, takes gestures. By default it starts inactive so the page scrolls across it, one tap activates it, and a tap outside, a visible control or Esc leaves it, with the way out shown to the user. The touch rules in `reference/types/touch-web.md` follow the key, and the project's own pattern beats it. The default follows Emil Kowalski's tap-to-interact approach for touch ([post](https://x.com/emilkowalski/status/2117955432438469085)).
+
+## [0.21.0] - 2026-11-09
+
+### Added
+
+- `/user-interface:audit cleanup`: a motion lane sub-mode that runs the lane's passes in the order `animation.cleanup_order` sets, one pass per value. The key takes `removal`, `review`, `opportunities` and `performance`. Its default, `removal`, `review`, `performance`, is the cleanup sequence Emil Kowalski suggests for his skills: remove, then improve, then check performance ([post](https://x.com/emilkowalski/status/2116583281332503038)).
+
+### Changed
+
+- Simplified the shared resolve-convention-home.sh, resolve-convention-pattern.sh and rewrite-guard.sh copies; behavior is unchanged.
+
+## [0.20.0] - 2026-11-09
+
+### Added
+
+- `typography.long_form_body_px` (default `18`, at least `16`): the size of long-form reading text, which the web typography rules write in `rem` above the `16px` body floor. The default is the low end of Emil Kowalski's 18 to 20px for long-form text ([post](https://x.com/emilkowalski/status/2112245483464802700)); the config check refuses a value under `16`.
+
+## [0.19.0] - 2026-11-09
+
+### Added
+
+- `animation.gesture.distance_threshold` (default `0.4`): the fraction of its own travel past which a dragged element dismisses on release.
+- The gesture reference's `linked-progress` rule: every visual tied to a gesture follows the gesture's one progress value.
+
+### Changed
+
+- Gesture tracking takes no spring or transition, and a drag that does not dismiss springs back fast.
+- Under reduced motion, pointer tracking stays; release drops momentum and bounce and adds no position settle.
+
+### Removed
+
+- `scripts/check-emilkowalski-drift.sh` and its weekly drift-workflow row: the standard upstream record now covers this source.
+
 ## [0.18.0] - 2026-11-07
 
 ### Added

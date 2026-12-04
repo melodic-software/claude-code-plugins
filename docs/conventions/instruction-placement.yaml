@@ -1,0 +1,9 @@
+suppressions:
+  a49f68261f0572c5:
+    check: instruction-placement/audit/promote
+    claim: unloaded-convention:path-scoped-rule
+    sites:
+      - surface: docs/contracts/windows-path-emit/README.md
+        "anchor/v1": "98c9f639"
+    reason: "The doc scopes the rule to throwaway verification harnesses, which are new files, so a `**/*.sh` rule loads only after one is written; the recurring case lives in Bash-tool command strings, which no file glob fires on."
+    date: 2026-12-01

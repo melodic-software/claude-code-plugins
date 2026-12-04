@@ -1,25 +1,7 @@
 #!/usr/bin/env bash
-# Offline tests for delivery-metrics.sh over a fixture repository of merges and
-# reverts with fixed author and committer dates. Each expected value is worked
-# out by hand from the fixture below, in hours from T0 (Monday 2026-01-05 UTC).
-#
-#   deploy  author  landed   lead  reverted by (landed)       recovery
-#   A merge 0       10       10    R3, a commit A merged (216) 206
-#   B       24      28       4     R4, after the window (360)  332
-#   C merge 48      54       6     R1, `This reverts` (56)     2
-#   R1      55      56       1
-#   D       168     170      2
-#   E       192     195      3     R2, subject only (204)      9
-#   R2      201     204      3
-#   R3      216     216      0
-#   R4      360     360      (after --until, not reported)
-#
-# Week 2026-01-05: 4 deployments, lead median 5, fail rate 3/4, recovery median
-# 206, rework 1/4. Week 2026-01-12: 4 deployments, lead median 2.5, fail rate
-# 1/4, recovery 9, rework 2/4. Window: 8 deployments over 14 days (4 a week),
-# lead median 3, fail rate 4/8, recovery median 107.5, rework 3/8.
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GIT_INDEX_FILE
+export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 S="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/delivery-metrics.sh"
 TMP="$(mktemp -d)"
@@ -46,7 +28,6 @@ H=3600
 T0=1767571200
 
 g() { git -C "$R" -c commit.gpgsign=false -c core.hooksPath=/dev/null "$@"; }
-# at <author-hours> <committer-hours> <git args...>: run git with both dates fixed.
 at() {
   local a=$((T0 + $1 * H)) c=$((T0 + $2 * H))
   shift 2
@@ -55,7 +36,6 @@ at() {
     exit 1
   }
 }
-# change <author-hours> <committer-hours> <file> <subject> [<commit args>...]: commit one new file.
 change() {
   printf '%s\n' "$3" >"$R/$3"
   g add -- "$3"
@@ -90,9 +70,6 @@ at 201 204 commit -q -m 'Revert "feat: e"'
 at 216 216 revert --no-edit "$A2"
 at 360 360 revert --no-edit "$B"
 
-# Week 2026-02-02: F (lead 0) is reverted by a commit on a branch (authored at
-# 673) that lands through a merge at 677 (lead 4): recovery 5, fail rate 1/2,
-# rework 1/2.
 change 672 672 f.txt "feat: f"
 F="$(sha HEAD)"
 g checkout -q -b revert-f
@@ -100,11 +77,6 @@ at 673 673 revert --no-edit "$F"
 g checkout -q main
 at 677 677 merge -q --no-ff --no-edit revert-f
 
-# Week 2026-02-16: G (lead 0) is reverted by a subject-only `Revert "feat: g"`
-# commit on a branch (authored at 1010) that lands through a merge at 1012
-# (lead 2): recovery 4. S, a squash-style commit at 1020 (lead 0), names in its
-# body a commit that only ever existed on an unmerged branch, so it reverts
-# nothing on main: fail rate 1/3, rework 1/3.
 change 1008 1008 g.txt "feat: g"
 g checkout -q -b revert-g
 g rm -q -- g.txt
@@ -117,12 +89,6 @@ WIP="$(sha HEAD)"
 g checkout -q main
 change 1020 1020 s.txt "feat: s" -m "* Revert \"wip\"" -m "This reverts commit $WIP."
 
-# 2026-03-16 to 2026-03-24, one day per case: landings (squash subjects end in
-# their own PR number; X carries none, so only its quoted subject can name it),
-# each reverted two hours later by a `revert:` or
-# `revert(<scope>):` squash naming its target one way. A resolved day reads 2
-# deployments, 1 failed, 1 rework, 0 unresolved, recovery 2; the unresolved day
-# reads 0 failed, 1 rework, 1 unresolved, recovery null.
 change 1680 1680 p.txt "feat: p (#101)"
 change 1682 1682 rp.txt "revert(p): undo p (#102)" -m "- Reverts #101."
 change 1704 1704 q.txt "feat: q (#103)"
@@ -138,11 +104,8 @@ Y="$(sha HEAD)"
 change 1802 1802 ry.txt "revert(y): drop y (#112)" -m "This reverts commit $Y."
 change 1824 1824 w.txt "feat: w (#113)"
 change 1826 1826 rw.txt "revert(w): restore the old w text (#114)" -m "#113: the cut this reverts, named in prose only."
-# Z lands on 2026-03-23 and its revert on 2026-03-24: a one-day window on the
-# revert still resolves a target that landed before --since.
 change 1848 1848 z.txt "feat: z (#115)"
 change 1872 1872 rz.txt "revert(z): drop z (#116)" -m "Reverts #115."
-# K lands on 2026-03-25 and its `This reverts commit` revert on 2026-03-26.
 change 1896 1896 k.txt "feat: k (#117)"
 K="$(sha HEAD)"
 change 1920 1920 rk.txt "revert(k): drop k (#118)" -m "This reverts commit $K."
@@ -156,7 +119,7 @@ else
   OUT='{}'
 fi
 
-expect() { # <name> <jq filter> <expected compact JSON>
+expect() {
   local got
   got="$(jq -c "$2" <<<"$OUT" 2>&1)"
   if [[ "$got" == "$3" ]]; then pass "$1"; else fail "$1: expected $3, got $got"; fi
@@ -203,7 +166,7 @@ expect "subject-only revert landed through a merge; squash naming a branch-only 
   '[3,0,1,4,1]'
 
 REVERT_FIELDS='.totals | [.deployments, .failed_deployments, .rework_deployments, .unresolved_reverts, .failed_deployment_recovery_time_hours_median]'
-revert_case() { # <name> <day> <expected>
+revert_case() {
   OUT="$(bash "$S" --repo "$R" --branch main --since "$2" --until "$2")" || fail "$1: report exited non-zero"
   expect "$1" "$REVERT_FIELDS" "$3"
 }
@@ -221,14 +184,87 @@ expect "revert week: unresolved count in the trend row" '[.trend[] | .unresolved
 
 OUT="$(run)" || OUT='{}'
 expect "git-form reverts all resolve" '.totals.unresolved_reverts' '0'
+expect "mixed window: squash_same_timestamp_share is low" '.totals.squash_same_timestamp_share' '0.125'
+expect "mixed window: no lead_time_caveat" '.lead_time_caveat' 'null'
+
+OUT="$(bash "$S" --repo "$R" --branch main --since 2026-03-16 --until 2026-03-22)" || OUT='{}'
+expect "squash window: squash_same_timestamp_share is 1" '.totals.squash_same_timestamp_share' '1'
+expect "squash window: lead_time_caveat is emitted" '(.lead_time_caveat | type == "string" and length > 0)' 'true'
 
 OUT="$(bash "$S" --repo "$R" --branch main --since 2026-03-02 --until 2026-03-08)" || fail "empty window exited non-zero"
 expect "empty window: nothing to measure is null" \
-  '[.totals.deployments, .totals.change_lead_time_hours_median, .totals.change_fail_rate]' '[0,null,null]'
+  '[.totals.deployments, .totals.change_lead_time_hours_median, .totals.squash_same_timestamp_share, .totals.change_fail_rate, .lead_time_caveat]' '[0,null,null,null,null]'
 
-# The schema's delivery_deploy_signal must match the script: its default is
-# merge-to-default-branch and the script's own default, and the script accepts
-# every value the schema lists.
+OUT="$(run --json --unattended)" || fail "handoff ok exited non-zero"
+expect "handoff ok: envelope version and producer" \
+  '[.schema_version, .producer.plugin, .producer.skill, .status, (.gaps | length)]' \
+  '["candidate-handoff/v1","work-items","measure-delivery","ok",0]'
+expect "handoff ok: rung 2 candidates paired with counter-metrics" \
+  '([.candidates[] | select(.rung == 2 and .human_gated == true and .dimension == "delivery-throughput" and (.metrics.change_fail_rate != null) and (.metrics.deployment_rework_rate != null))] | length) >= 1' \
+  'true'
+if grep -Eqi 'ada|lovelace|grace|hopper|person\.example' <<<"$OUT"; then
+  fail "handoff output names a person"
+else
+  pass "handoff output names no person"
+fi
+
+OUT="$(bash "$S" --repo "$R" --branch main --since 2026-03-16 --until 2026-03-22 --handoff-json --unattended)" || fail "handoff squash partial exited non-zero"
+expect "handoff squash: partial status with squash-timestamps-collapsed gap" \
+  '[.schema_version, .status, (.gaps | map(.code))]' \
+  '["candidate-handoff/v1","partial",["squash-timestamps-collapsed"]]'
+
+OUT="$(bash "$S" --repo "$R" --json --unattended)" || fail "handoff missing origin/HEAD exited non-zero"
+expect "handoff missing origin/HEAD: gap status and exit 0" \
+  '[.schema_version, .status, (.candidates | length), .gaps[0].code]' \
+  '["candidate-handoff/v1","gap",0,"default-branch-unresolved"]'
+
+NONGIT="$TMP/not-a-repo"
+mkdir -p "$NONGIT"
+OUT="$(bash "$S" --repo "$NONGIT" --json --unattended)" || fail "handoff non-git exited non-zero"
+expect "handoff non-git: gap status and exit 0" \
+  '[.schema_version, .status, (.candidates | length), .gaps[0].code]' \
+  '["candidate-handoff/v1","gap",0,"not-a-repository"]'
+
+R_DEC="$TMP/repo-decline"
+mkdir -p "$R_DEC"
+git init -q -b main "$R_DEC"
+gd() { git -C "$R_DEC" -c commit.gpgsign=false -c core.hooksPath=/dev/null "$@"; }
+T_DEC=1775433600
+for i in 0 1 2 3; do
+  printf 'w1-%s\n' "$i" >"$R_DEC/w1-$i.txt"
+  gd add -- "w1-$i.txt"
+  GIT_AUTHOR_DATE="$((T_DEC + i * H)) +0000" GIT_COMMITTER_DATE="$((T_DEC + (i + 2) * H)) +0000" gd commit -q -m "feat: w1-$i"
+done
+for i in 0 1 2 3; do
+  printf 'w2-%s\n' "$i" >"$R_DEC/w2-$i.txt"
+  gd add -- "w2-$i.txt"
+  GIT_AUTHOR_DATE="$((T_DEC + (168 + i) * H)) +0000" GIT_COMMITTER_DATE="$((T_DEC + (168 + i + 2) * H)) +0000" gd commit -q -m "feat: w2-$i"
+done
+OUT="$(bash "$S" --repo "$R_DEC" --branch main --since 2026-04-06 --until 2026-05-03)" || fail "decline window exited non-zero"
+expect "decline window: 4-week counts are [4,4,0,0]" '[.trend[].deployments]' '[4,4,0,0]'
+OUT="$(bash "$S" --repo "$R_DEC" --branch main --since 2026-04-06 --until 2026-05-03 --json --unattended)" || fail "decline handoff exited non-zero"
+expect "decline handoff: emits deployment-frequency candidate for [4,4,0,0]" \
+  '[.candidates[] | select(.id == "delivery-throughput:deployment-frequency") | [.rung, .human_gated, .metrics.early_deployments_per_period, .metrics.recent_deployments_per_period]]' \
+  '[[2,true,4,0]]'
+
+R_STEADY="$TMP/repo-steady"
+mkdir -p "$R_STEADY"
+git init -q -b main "$R_STEADY"
+gs() { git -C "$R_STEADY" -c commit.gpgsign=false -c core.hooksPath=/dev/null "$@"; }
+T_STEADY=1788220800
+for ((d = 0; d < 93; d++)); do
+  printf 'd-%s\n' "$d" >"$R_STEADY/d-$d.txt"
+  gs add -- "d-$d.txt"
+  ts=$((T_STEADY + d * 86400 + 3600))
+  GIT_AUTHOR_DATE="$((ts - 3600)) +0000" GIT_COMMITTER_DATE="$ts +0000" gs commit -q -m "feat: day-$d"
+done
+OUT="$(bash "$S" --repo "$R_STEADY" --branch main --bucket month --since 2026-09-01 --until 2026-12-02)" || fail "steady mid-month window exited non-zero"
+expect "steady mid-month: monthly counts reflect 2-day final month" '[.trend[].deployments]' '[30,31,30,2]'
+OUT="$(bash "$S" --repo "$R_STEADY" --branch main --bucket month --since 2026-09-01 --until 2026-12-02 --json --unattended)" || fail "steady mid-month handoff exited non-zero"
+expect "steady mid-month handoff: no false deployment-frequency candidate" \
+  '[.candidates[] | select(.id == "delivery-throughput:deployment-frequency")] | length' \
+  '0'
+
 SCHEMA="$(dirname "$S")/../../../schemas/work-items.schema.json"
 SCHEMA_DEFAULT="$(jq -r '.properties.delivery_deploy_signal.default // empty' "$SCHEMA" 2>/dev/null)"
 if [[ "$SCHEMA_DEFAULT" == merge-to-default-branch ]]; then
@@ -250,7 +286,7 @@ while IFS= read -r signal; do
 done < <(jq -r '.properties.delivery_deploy_signal.enum[]?' "$SCHEMA" 2>/dev/null)
 ((SIGNALS > 0)) || fail "schema: delivery_deploy_signal lists no value"
 
-usage_error() { # <name> <args...>
+usage_error() {
   local name="$1"
   shift
   bash "$S" "$@" >/dev/null 2>&1
@@ -264,6 +300,9 @@ usage_error "since after until" --repo "$R" --branch main --since 2026-02-01 --u
 usage_error "unknown branch" --repo "$R" --branch nope
 usage_error "no origin/HEAD and no --branch" --repo "$R"
 usage_error "argument given twice" --repo "$R" --repo "$R"
+usage_error "--json given twice" --repo "$R" --branch main --json --json
+usage_error "--json and --handoff-json combined" --repo "$R" --branch main --json --handoff-json
+usage_error "--unattended given twice" --repo "$R" --branch main --unattended --unattended
 usage_error "unknown argument" --repo "$R" --verbose
 
 ((FAILED == 0)) || {

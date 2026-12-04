@@ -31,10 +31,10 @@ that tier, one inline `--path` per path shown:
 
 The guard answers this command with a hook `ask` whose prompt lists the tier, the count, and every
 path. That prompt is the tier's removal question at the
-[confirmation gate](../SKILL.md#confirmation-gate), so ask nothing separately before it. Confirm it
-only when it names exactly the tier and paths you just showed; a declined prompt runs nothing.
-In Manual and auto mode, ask nothing before it. Only in `dontAsk`, or a `-p` run with no prompt
-tool, ask the gate's removal question first. Pointer and recheck: [the PowerShell guard
+[confirmation gate](../SKILL.md#confirmation-gate). In Manual and auto mode, ask nothing
+separately before it; only in `dontAsk`, or a `-p` run with no prompt tool, ask the gate's removal
+question first. Confirm the prompt only when it names exactly the tier and paths you just showed;
+a declined prompt runs nothing. Pointer and recheck: [the PowerShell guard
 lane](#the-powershell-guard-lane).
 
 The engine then removes nothing at all when `--tier` ranks above the lowest `confidence_ceiling`
@@ -116,18 +116,15 @@ engine plan:
    pre-approve it with an allow rule. A `CLAUDE_CONFIG_DIR` elsewhere moves the data root, and with
    it whether the write is protected. Inline `--path` writes nothing, which is one more reason it is
    the per-deletion form. When the prompt offers a session-wide option for the configuration folder,
-   that option approves every later write anywhere under it for the rest of the session: settings,
-   memory, and every plugin's data, not just this run directory. Answer the single prompt instead
-   unless the operator wants that breadth. In a mode that denies the write, the evidence file cannot
+   its reach is far wider than this run directory (the protected-paths pointer below). Answer the
+   single prompt instead unless the operator wants that breadth. In a mode that denies the write, the evidence file cannot
    be written, so the standalone-checkout exception below is unavailable there, while inline
    `--path` verification still runs.
    - **Pointer**: when checking which directories are protected, how each mode handles a
      protected-path write, its session-scoped option, or where `${CLAUDE_PLUGIN_DATA}` resolves,
      fetch [Protected paths](https://code.claude.com/docs/en/permission-modes#protected-paths) and
      [Environment variables](https://code.claude.com/docs/en/plugins/manifest-reference#environment-variables)
-     live. **As of**: 2026-10-11. **Recheck trigger**: the protected-paths section changes its
-     directory list, per-mode handling or session-scoped options, the environment-variables section
-     moves the data path, or the run directory moves out of `${CLAUDE_PLUGIN_DATA}`.
+     live.
 
    A standalone Git checkout can reach `clear` only through an additional, explicit evidence file.
    Never use this for a linked worktree, a tracked subdirectory, or non-Git VCS. After the operator
@@ -205,23 +202,20 @@ engine plan:
    (whether anything unexpected still occupies the directory). An inventoried child that was
    replaced rather than removed fails its own path verdict and stays out of the settled set.
 2. Prefer reversible removal (Windows Recycle Bin / macOS Trash) over permanent deletion, and say
-   which was used. That reversibility is conditional, not guaranteed: bin size caps, a
-   policy-disabled bin, or a non-NTFS/network volume can silently make the same operation
-   permanent, disclose when a target's volume or policy may turn "reversible" removal permanent.
+   which was used. That reversibility is conditional, not guaranteed: the target's volume, the
+   bin's settings or a policy can silently make the same operation permanent. Disclose when one
+   of them may turn a target's "reversible" removal permanent.
    After a recycle, do not empty the Recycle Bin or Trash: emptying it would make any recycled
    removal permanent and is the container-wide operation step 3 forbids.
 
-   **Path length is a different failure, not a silent downgrade but a hard stop.** Those three
-   caveats all describe a reversible operation quietly turning permanent. Treat a path the recycle
-   step rejects for its length as one that cannot be recycled at all; deep tool residue, nested
-   dependency or build trees, is where such paths turn up. Removing it then takes a **permanent**
+   **Path length is a different failure, not a silent downgrade but a hard stop.** The conditional
+   reversibility above describes a reversible operation quietly turning permanent. Treat a path
+   the recycle step rejects for its length as one that cannot be recycled at all; deep tool
+   residue, nested dependency or build trees, is where such paths turn up. Removing it then takes a **permanent**
    delete through a `\\?\`-prefixed path, which no bin can undo.
    - **Pointer**: when checking the shell file-operation limits behind a recycle, fetch
      [SHFILEOPSTRUCTW: Remarks](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/ns-shellapi-shfileopstructw#remarks)
      live.
-   - **As of**: 2026-11-03.
-   - **Recheck trigger**: that section changes what it says about path length or long-path
-     prefixes.
 
    That fallback is its own irreversible action and does **not** inherit the approval given for a
    reversible removal. Stop, tell the operator this exact path cannot be recycled and why, and
@@ -254,8 +248,7 @@ confirm prompt.
   fetch [PreToolUse decision control](https://code.claude.com/docs/en/hooks#pretooluse-decision-control),
   [auto mode](https://code.claude.com/docs/en/permission-modes#eliminate-prompts-with-auto-mode) and
   [dontAsk mode](https://code.claude.com/docs/en/permission-modes#allow-only-pre-approved-tools-with-dontask-mode)
-  live. **As of**: 2026-11-06. **Recheck trigger**: a section changes whether either kind of `ask`
-  prompts in a mode.
+  live.
 
 Engine invocations from PowerShell stay hard-denied.
 
@@ -271,11 +264,10 @@ bodies through `--body-file <path>` or `-F <path>`.
 
 ## Hook registration outlives the cleanup
 
-This skill's frontmatter hooks stay registered for the **rest of the process** that ran
-`/disk-hygiene:clean`
-([Hooks in skills and agents](https://code.claude.com/docs/en/hooks#hooks-in-skills-and-agents),
-as of 2026-10-25; recheck when that section changes how long a skill's hooks stay registered).
-The belt applies only while a clean run is open, though. The `manual-handoff-lane` preview ends
+How long this skill's frontmatter hooks stay registered after `/disk-hygiene:clean` is upstream
+behavior
+([Hooks in skills and agents](https://code.claude.com/docs/en/hooks#hooks-in-skills-and-agents)).
+The belt applies only while a clean run is open, whatever that lifetime. The `manual-handoff-lane` preview ends
 the run. Each `handoff-apply` opens it again until that call writes its report, and each
 manual-lane `handoff-verify` opens it until an hour passes with no engine call. A manual-lane
 delete follows its own verify, so the PowerShell deletion prompts still cover it ("When a run is open" in
@@ -283,7 +275,8 @@ delete follows its own verify, so the PowerShell deletion prompts still cover it
 
 They do **not** survive a resume: after `claude -p --resume` the belt was absent and an approved
 PowerShell delete ran unprompted in the resumed process
-([#9853](https://github.com/melodic-software/claude-code-plugins/issues/9853)). Run each approved
+([#9853](https://github.com/melodic-software/claude-code-plugins/issues/9853); as of 2026-11-10,
+recheck when a Claude Code release re-registers skill hooks on resume). Run each approved
 manual-lane delete in the same process that ran the skill. When a session resumed after this skill
 ran, the plugin's resume notice says so at session start: make no delete or overwrite until the user
 types `/disk-hygiene:clean` again, whether the user typed it or Claude loaded it through the Skill

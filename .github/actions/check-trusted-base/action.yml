@@ -1,11 +1,13 @@
-name: Check trusted base
+name: Check Trusted Base
 description: >
-  Fail unless the gated PR targets the default branch and its base SHA is on
-  the default branch, then check out the trusted base in the base checkout:
-  that SHA in mode pr-base, the default branch tip in mode default-tip. Only a
-  PR into the default branch runs, and only from a base the default branch
-  already holds: a PR into another branch could otherwise choose the actions,
-  config and trusted-actor list it is judged by. Contract:
+  Fail unless the gated PR targets the default branch, or is a layer of a
+  native stack whose stack targets it, and its base SHA is on the default
+  branch, then check out the trusted base in the base checkout: that SHA in
+  mode pr-base, the default branch tip in mode default-tip. A stack layer's
+  gated base SHA is the stack base's, never the lower layer's head. Only a
+  base the default branch already holds is checked out: a PR into another
+  branch could otherwise choose the actions, config and trusted-actor list it
+  is judged by. Contract:
   docs/conventions/pr-pipeline/pr-run-activity.md, run job step 4. An
   issues event has no PR and trusts the default branch tip, in mode
   default-tip only.
@@ -32,6 +34,13 @@ inputs:
       conflict); it must run before any head checkout.
     required: false
     default: pr-base
+  no-pr:
+    description: >
+      `true` for an issue lane's run with no PR, an issues event or, in the
+      read runner's verdict mode, a workflow_dispatch: no PR is read and the
+      default branch tip is trusted, in mode default-tip only.
+    required: false
+    default: ""
 
 outputs:
   commit:
@@ -49,12 +58,14 @@ runs:
       env:
         EVENT_NAME: ${{ github.event_name }}
         EVENT_BASE_REF: ${{ github.event.pull_request.base.ref }}
+        EVENT_STACK_BASE_REF: ${{ github.event.pull_request.stack.base.ref }}
         DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         BASE_SHA: ${{ inputs.base-sha }}
         PR_NUMBER: ${{ inputs.pr-number }}
         BASE_PATH: ${{ inputs.base-path }}
         GH_TOKEN: ${{ inputs.github-token }}
         MODE: ${{ inputs.mode }}
+        NO_PR: ${{ inputs.no-pr }}
       run: |
         fail() {
           echo "::error::$1"
@@ -65,29 +76,30 @@ runs:
         *) fail "mode must be pr-base or default-tip" ;;
         esac
         [ -n "$DEFAULT_BRANCH" ] || fail "the event names no default branch"
+        event=""
         # An issues lane has no PR, so no PR base to check: it trusts the
         # default branch tip.
-        if [ "$EVENT_NAME" = issues ]; then
+        if [ "$EVENT_NAME" = issues ] || [ "$NO_PR" = true ]; then
           [ "$MODE" = default-tip ] || fail "an issues event has no PR base; it needs mode default-tip"
-          trusted=$(git -C "$BASE_PATH" rev-parse --verify "refs/remotes/origin/$DEFAULT_BRANCH^{commit}") ||
-            fail "could not resolve the default branch tip"
-          git -C "$BASE_PATH" checkout -q --detach "$trusted"
-          commit=$(git -C "$BASE_PATH" rev-parse HEAD)
-          echo "trusted-base-sha=$commit mode=$MODE event=issues"
-          echo "commit=$commit" >>"$GITHUB_OUTPUT"
-          exit 0
-        fi
-        if [ "$EVENT_NAME" = pull_request ]; then
-          base_ref=$EVENT_BASE_REF
+          event=" event=$EVENT_NAME"
         else
-          base_ref=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq .base.ref) ||
-            fail "could not read the PR's base branch"
+          if [ "$EVENT_NAME" = pull_request ]; then
+            base_ref=$EVENT_BASE_REF
+            stack_base_ref=$EVENT_STACK_BASE_REF
+          else
+            refs=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '.base.ref, (.stack.base.ref // "")') ||
+              fail "could not read the PR's base branch"
+            base_ref=$(sed -n 1p <<<"$refs")
+            stack_base_ref=$(sed -n 2p <<<"$refs")
+          fi
+          # A stack layer targets the layer below; its stack's base must be
+          # the default branch, and the gate passed that stack base's SHA.
+          [ "$base_ref" = "$DEFAULT_BRANCH" ] || [ "$stack_base_ref" = "$DEFAULT_BRANCH" ] ||
+            fail "the PR targets a branch other than the default branch; lanes run only on PRs into the default branch or layers of a stack into it"
+          [[ $BASE_SHA =~ ^[0-9a-f]{40}$ ]] || fail "the gated base SHA is malformed"
+          git -C "$BASE_PATH" merge-base --is-ancestor "$BASE_SHA" "refs/remotes/origin/$DEFAULT_BRANCH" ||
+            fail "the gated base SHA is not on the default branch"
         fi
-        [ "$base_ref" = "$DEFAULT_BRANCH" ] ||
-          fail "the PR targets a branch other than the default branch; lanes run only on PRs into the default branch"
-        [[ $BASE_SHA =~ ^[0-9a-f]{40}$ ]] || fail "the gated base SHA is malformed"
-        git -C "$BASE_PATH" merge-base --is-ancestor "$BASE_SHA" "refs/remotes/origin/$DEFAULT_BRANCH" ||
-          fail "the gated base SHA is not on the default branch"
         trusted=$BASE_SHA
         if [ "$MODE" = default-tip ]; then
           trusted=$(git -C "$BASE_PATH" rev-parse --verify "refs/remotes/origin/$DEFAULT_BRANCH^{commit}") ||
@@ -95,5 +107,5 @@ runs:
         fi
         git -C "$BASE_PATH" checkout -q --detach "$trusted"
         commit=$(git -C "$BASE_PATH" rev-parse HEAD)
-        echo "trusted-base-sha=$commit mode=$MODE"
+        echo "trusted-base-sha=$commit mode=$MODE$event"
         echo "commit=$commit" >>"$GITHUB_OUTPUT"

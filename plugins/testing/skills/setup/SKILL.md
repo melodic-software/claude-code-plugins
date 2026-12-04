@@ -1,9 +1,11 @@
 ---
-description: "Configure the testing plugin's can't-fail checks for this repository. check prints the resolved testing config cascade, which test-lint rules the repo's lint config turns on per language (a missing one is a finding), an optional instruction line to paste, and any test glob the shipped test-weaken hook skips; apply writes your answers to docs/conventions/testing.yaml (or to the docs/conventions/testing.md block or .claude/testing.yaml when that is the team file in use). Use when: 'set up testing', 'configure the test scan', 'exclude these tests from the audit', 'add a test glob', 'which test lint rules are missing', 'testing setup'. Re-runnable."
+description: "Check (read-only) or apply repo testing config (docs/conventions/testing.yaml): can't-fail rules, test-lint audit, and hook skips. Re-runnable."
 argument-hint: "[check|apply]"
 user-invocable: true
 disable-model-invocation: true
 ---
+
+# Setup
 
 ## Purpose
 
@@ -16,16 +18,19 @@ It never edits `CLAUDE.md` or `AGENTS.md`. The instruction line is printed for y
 
 ## The config
 
-The testing config resolves across the config-cascade layers, in order: `~/.claude/testing.yaml`,
-the team layer and `<root>/.claude/testing.local.yaml`, where `<root>` is the scanned file's git
-toplevel, else `${CLAUDE_PROJECT_DIR}`. The team layer is `<root>/docs/conventions/testing.yaml`.
-Without it, the team layer is the `yaml config` block in `<root>/docs/conventions/testing.md`
-(read for one more release), else `<root>/.claude/testing.yaml`; the first present wins and the
-resolver prints a warning naming each one it ignores. Lists concatenate across layers; a later
-layer's scalar overrides. The format is the adapters' YAML subset in every file; a glob that starts
-with `*` must be single-quoted. `docs/conventions/testing.yaml` also holds `/testing:run-e2e`'s
-`e2e_driver`, `reuse_running_instance` and `browser_driver`, and `/testing:write`'s
-`tdd_refactor_step` and `first_test`, which the scan ignores.
+The testing config resolves across the config-cascade layers, in order: the team layer and
+`<root>/<home>/testing.local.yaml`, where `<root>` is the scanned file's git toplevel, else
+`${CLAUDE_PROJECT_DIR}`, and `<home>` is the convention home (`docs/conventions` by default). The
+team layer is `<root>/<home>/testing.yaml`. Without it, the team layer is the `yaml config` block
+in `<root>/<home>/testing.md`, a legacy layer: when both exist, `testing.yaml` wins and the
+resolver prints a warning naming both. Lists concatenate across layers; a later layer's
+scalar overrides. The format is the adapters' YAML subset in every file; a glob that starts with
+`*` must be single-quoted. `<home>/testing.yaml` also holds `/testing:run-e2e`'s `e2e_driver`,
+`reuse_running_instance`, `browser_driver`, `map_unit`, `map_entry_points`, `map_report_order`,
+`file_findings` and `file_findings_floor`, and `/testing:write`'s `tdd_refactor_step` and
+`first_test`, which the scan ignores.
+
+Config locations across all plugins: [config locations](../../reference/config-locations.md).
 
 The keys:
 
@@ -58,7 +63,7 @@ audit goes quiet with no plugin change; an excluded path or a disabled adapter s
 ## The test judge
 
 The judge that asks where each changed test's expected value came from runs on demand, as
-`/testing:audit --judge`, and in `/source-control:pull-request` prep. It has no plugin option and
+`/testing:audit --judge`, and in `/source-control:pull-request` (if enabled) prep. It has no plugin option and
 no hook.
 
 ## `check` (read-only)
@@ -79,26 +84,50 @@ It exits 0 with no finding, 1 when a test-lint rule is missing, 2 when a layer d
    than proven, and say so. A `FINDING` is a gap to report, not a neutral absence. The rules:
    - JS/TS: `jest/valid-expect` (eslint-plugin-jest), `vitest/valid-expect` (`@vitest/eslint-plugin`),
      `playwright/missing-playwright-await` and `playwright/no-focused-test` (eslint-plugin-playwright).
-     Each is in its plugin's recommended config. Verified 2026-09-29 against the plugins' README and
-     rule pages (github.com/jest-community/eslint-plugin-jest, vitest-dev/eslint-plugin-vitest,
-     playwright-community/eslint-plugin-playwright); recheck when a plugin release note moves one of
-     these rules out of its recommended config or renames it.
-   - C#: `xUnit2021` (xunit.analyzers, which the `xunit` 2.3+ and `xunit.v3` packages bring in;
-     `xunit.core` alone does not) and `NUnit2009` (NUnit.Analyzers, a separate package the `nunit`
-     template adds). Verified 2026-09-29 against xunit.net/xunit.analyzers/rules/xUnit2021, the
-     xunit.analyzers README and the NUnit2009 page in nunit/docs; recheck when an xunit or NUnit
-     release note changes how the analyzers are packaged.
-   - Python: ruff `PLR0124`, `PT011` and `F631`. Ruff's default rule set holds `PLR0124` and `F631`
-     but not `PT011`; a `select` replaces the defaults and selectors match by prefix. Verified
-     2026-09-29 against docs.astral.sh/ruff/default-rules and /linter (only part of the default list
-     was read); recheck when a ruff release note changes the default rule set.
-   - Bash, PowerShell and Go: no maintained rule.
-3. **instruction**: the optional line, naming the one file Claude Code loads at the repository
+     Which config each sits in is its rule page's to state:
+     [jest/valid-expect](https://github.com/jest-community/eslint-plugin-jest/blob/main/docs/rules/valid-expect.md),
+     [vitest/valid-expect](https://github.com/vitest-dev/eslint-plugin-vitest/blob/main/docs/rules/valid-expect.md),
+     [playwright/missing-playwright-await](https://github.com/playwright-community/eslint-plugin-playwright/blob/main/docs/rules/missing-playwright-await.md),
+     [playwright/no-focused-test](https://github.com/playwright-community/eslint-plugin-playwright/blob/main/docs/rules/no-focused-test.md).
+     As of 2026-11-10; recheck when a plugin release note moves one of these rules out of its
+     recommended config or renames it.
+   - C#: `xUnit2021` (xunit.analyzers, which the check counts as present through an `xunit` or <!-- portability-ok: R6 kept-adapter check - setup.sh analyzer detection -->
+     `xunit.v3` reference) and `NUnit2009` (NUnit.Analyzers, which the check requires as its own
+     reference). Packaging: [xUnit2021](https://xunit.net/xunit.analyzers/rules/xUnit2021) and
+     [NUnit2009](https://docs.nunit.org/articles/nunit-analyzers/NUnit2009.html). As of 2026-11-10;
+     recheck when an xunit or NUnit release note changes how the analyzers are packaged.
+   - Python: ruff `PLR0124`, `PT011` and `F631`. The check counts `PLR0124` and `F631` as on with no
+     `select`, `PT011` as off, and a `select` as replacing the defaults with prefix matching
+     (`setup.sh` `ruff_rule`). Pointer: [ruff settings § lint.select](https://docs.astral.sh/ruff/settings/#lint_select)
+     and the rule pages for [PLR0124](https://docs.astral.sh/ruff/rules/comparison-with-itself/),
+     [PT011](https://docs.astral.sh/ruff/rules/pytest-raises-too-broad/) and
+     [F631](https://docs.astral.sh/ruff/rules/assert-tuple/). As of 2026-11-10; recheck when a ruff
+     release note changes the default rule set.
+   - Bash, PowerShell and Go: no maintained rule. For a can't-fail test pattern in one of these
+     languages, name the call `/corrections:codify "<the test pattern>"` (if enabled) for the user to run;
+     `check` builds no mechanism. Hand `/corrections:codify` (if enabled)
+     the choice of mechanism; it picks the strongest rung of the enforcement ladder that can
+     decide the rule and proves the check. When the `corrections` plugin is not enabled, propose the
+     strongest mechanism that can decide the rule: a change that makes the mistake impossible first,
+     then a check that blocks it, then a test, and an instruction only when nothing a machine runs
+     can decide it. Say that the `corrections` plugin is not enabled, so the proposal is unproven.
+   - Any other detected language: named with `setup has no lint check for this language`, not a
+     finding. For a can't-fail test pattern in that language, name the call
+     `/corrections:codify "<the test pattern>"` (if enabled) for the user to run; `check` builds no mechanism.
+     Hand `/corrections:codify` (if enabled) the choice of mechanism; it picks the strongest rung
+     of the enforcement ladder that can decide the rule and proves the check. When the
+     `corrections` plugin is not enabled, propose the strongest mechanism that can decide the rule:
+     a change that makes the mistake impossible first, then a check that blocks it, then a test,
+     and an instruction only when nothing a machine runs can decide it.
+     Say that the `corrections` plugin is not enabled, so the proposal is unproven.
+3. **instruction**: the optional line, naming one file Claude Code loads at the repository
    root: `CLAUDE.md`, else `.claude/CLAUDE.md`, else `CLAUDE.local.md`, else `AGENTS.md`, else `CLAUDE.md` in
-   `${CLAUDE_CONFIG_DIR:-~/.claude}`. `CLAUDE.local.md` always loads. By default Claude Code reads `AGENTS.md`
-   only when no `CLAUDE.md`, `.claude/CLAUDE.md` or `CLAUDE.local.md` exists. Verified 2026-09-30
-   against code.claude.com/docs/en/memory; recheck when a Claude Code release note changes the
-   Project instructions default or which files count. Offer it; do not paste it anywhere.
+   `${CLAUDE_CONFIG_DIR:-~/.claude}` (the script's order). Which files load, and when `AGENTS.md` is
+   read: [memory § When Claude Code reads AGENTS.md](https://code.claude.com/docs/en/memory#when-claude-code-reads-agents-md). Offer it as a pointer: it
+   names the `testing:test-value` skill and, when `docs/conventions/testing.md` exists, adds a line
+   pointing at that team file; do not paste it anywhere. A test rule a check could decide goes to
+   `/corrections:codify "<the test pattern>"` (if enabled) instead of the instruction line, named for the user
+   behind the same availability gate and fallback as the lint rows above.
 4. **hook-entry**: a `none:` line saying test-quality findings come from `/testing:audit`, not a
    per-edit hook, then, when a consumer glob matches no shipped `test-weaken` row, a line naming
    those globs: the audit scans them, `test-weaken` skips them. No settings entry is printed.
@@ -116,10 +145,11 @@ missing launcher.
    shipped globs miss (and which adapter reads them), adapters to turn off, rule levels.
 3. Write the team layer with the answers. The script writes the team file in use:
    `docs/conventions/testing.yaml` whole (keeping its `e2e_driver`, `reuse_running_instance`, `browser_driver`,
+   `map_unit`, `map_entry_points`, `map_report_order`, `file_findings`, `file_findings_floor`,
    `tdd_refactor_step` and `first_test` lines), else the body of the `yaml config` block in `docs/conventions/testing.md` (the rest of
-   that file stays), else `.claude/testing.yaml` whole; with none, it creates
-   `docs/conventions/testing.yaml`. It keeps the result only when it resolves and writes nothing
-   else; pass every value the team layer should hold, the existing ones included:
+   that file stays); with neither, it creates `docs/conventions/testing.yaml`. It keeps the result
+   only when it resolves and writes nothing else; pass every value the team layer should hold, the
+   existing ones included:
 
    ```bash
    bash "${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/setup.sh" apply \
@@ -130,16 +160,17 @@ missing launcher.
    `--extend <id>.<field>=<value>`, `--rule <rule>=off|warn|error`, each repeatable.
 4. Run `check` again. Offer `git add` for the file
    `apply` printed and a commit, and run each only when the user accepts. Personal overrides go in
-   `.claude/testing.local.yaml`, which should be gitignored. `check` also prints the optional line
+   `<home>/testing.local.yaml`, which should be gitignored. `check` also prints the optional line
    to paste into `CLAUDE.md` or `AGENTS.md` that points at `docs/conventions/testing.md` when that
-   file exists.
+   file exists; a test rule a check could decide goes to `/corrections:codify` (if enabled) instead, as
+   `check`'s instruction section says.
 
 ## Next
 
 /testing:audit
 Runs the scan with the config this skill wrote.
 
-## What this skill does NOT do
+## What this skill does not do
 
 - Edit `CLAUDE.md`, `AGENTS.md`, `.claude/settings.json`, or any lint config. It prints what to add.
 - Install a lint plugin or analyzer.

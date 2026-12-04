@@ -2,7 +2,7 @@
 
 Snippet shapes the telemetry slice wires on the file-artifact free default. Everything below
 is surface-class parameterized. `<...>` placeholders are resolved from the binding at wire
-time; no org, fleet, or vendor value is baked in. All output lands in ONE artifact directory
+time; no org, fleet, or vendor value is baked in. All output lands in one artifact directory
 per run (`<artifact-dir>`), uploaded as a build artifact; the OTLP JSON encoding uses
 lowerCamelCase keys (`resourceSpans`, `schemaUrl`).
 
@@ -11,7 +11,7 @@ lowerCamelCase keys (`resourceSpans`, `schemaUrl`).
 Emit one pipeline/task span per run as a single OTLP JSON line appended to
 `<artifact-dir>/pipeline.jsonl`, with no dependency beyond a shell and the platform's own run
 metadata. When a traced trigger already ran, the inbound `TRACEPARENT`
-(`00-<trace-id>-<parent-span-id>-<flags>`) supplies BOTH the shared trace ID and the
+(`00-<trace-id>-<parent-span-id>-<flags>`) supplies both the shared trace ID and the
 `parentSpanId`, so the pipeline span joins the trigger's tree instead of rooting a second
 one; with no inbound context, generate a fresh trace ID and omit `parentSpanId`:
 
@@ -62,8 +62,7 @@ and writes JSON-lines into the same artifact directory.
 
 - **Pointer**: when checking how the agent CLI exports telemetry, fetch
   [monitoring: configuration details](https://code.claude.com/docs/en/monitoring-usage#configuration-details)
-  live. **As of**: 2026-11-03. **Recheck trigger**: that section adds an exporter that writes to a
-  file.
+  live.
 
 Config shape:
 
@@ -103,8 +102,6 @@ export OTEL_RESOURCE_ATTRIBUTES=autonomy.work_item.url=<canonical-item-url>
 
 - **Pointer**: when setting the telemetry variables, fetch
   [monitoring: quick start](https://code.claude.com/docs/en/monitoring-usage#quick-start) live.
-  **As of**: 2026-11-03. **Recheck trigger**: the quick start renames or adds a variable the
-  session needs to export.
 
 ## Artifact upload + verification
 

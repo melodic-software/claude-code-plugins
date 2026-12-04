@@ -30,9 +30,6 @@ from typing import Any
 from unittest import mock
 from urllib.parse import unquote
 
-# An inherited GIT_DIR, GIT_WORK_TREE or GIT_CONFIG would send the git
-# fixtures' identity writes into the caller's repository
-# (scripts/check-fixture-git-isolation.sh). Cleared before any test spawns git.
 for _leaked_git_var in (
     "GIT_DIR",
     "GIT_WORK_TREE",
@@ -44,16 +41,21 @@ for _leaked_git_var in (
 ):
     os.environ.pop(_leaked_git_var, None)
 del _leaked_git_var
+os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
+os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_gh  # noqa: E402
 import babysit_merge_policy as policy  # noqa: E402  (follows the git-env clear above)
 import babysit_postmerge  # noqa: E402
+from tests.node_gate import needs_node  # noqa: E402
 
-# This repository's rows, which the floor paths below sit on.
 FLOOR_ROWS = policy.floor_paths_in(
-    (pathlib.Path(__file__).resolve().parents[6] / "docs/conventions/pr-pipeline.yaml").read_text(encoding="utf-8")
+    (
+        pathlib.Path(__file__).resolve().parents[6]
+        / "docs/conventions/pr-pipeline.yaml"
+    ).read_text(encoding="utf-8")
 )
 REPO_FLOOR = policy.floor_for(FLOOR_ROWS)
 
@@ -61,7 +63,7 @@ REPO_FLOOR = policy.floor_for(FLOOR_ROWS)
 REPO = "owner/repo"
 SHA = "a" * 40
 IDENTITY = "agent-lanes[bot]"
-POLICY = ".github/standards/dependabot-policy/policy.json"
+RETIRED_POLICY_COPY = ".github/standards/dependabot-policy/policy.json"
 OPERATOR = "operator"
 PR_CREATED = "2026-10-12T12:00:00Z"
 DEMOTION_BODY = (
@@ -83,11 +85,41 @@ merge:
 """
 SOURCE_CONTROL = "babysit_loop_merge: c2-mechanical\n"
 TEAM_YAML = "docs/conventions/source-control.yaml"
-# The retired legacy file the gate no longer reads.
 RETIRED_SOURCE_CONTROL = ".claude/source-control.md"
-TRACKER_LEGACY = policy.tracker_binding.LEGACY_PATH
-# The YAML files `GhFake` answers absent when a test sets none.
+TRACKER_YAML = policy.tracker_binding.YAML_PATH
 UNSET_YAML = (TEAM_YAML, policy.tracker_binding.YAML_PATH)
+STANDARDS_SHA = "5" * 40
+STANDARDS_REPO = "example-org/standards"
+OPTED_IN = (
+    f"trusted_actors_source: standards\n{policy.STANDARDS_REPO_KEY}: {STANDARDS_REPO}\n"
+)
+STANDARDS_HEAD = {"ref": "refs/heads/main", "object": {"sha": STANDARDS_SHA}}
+dependabot = policy.dependabot
+NAMES_STANDARDS = f"{policy.STANDARDS_REPO_KEY}: {STANDARDS_REPO}\n"
+NEXT_STANDARDS_REPO = "example-org/standards-next"
+
+
+def standards_cleared(case: unittest.TestCase) -> None:
+    for cache in ("_READS_STANDARDS", "_STANDARDS_SHA", "_STANDARDS_TEXT"):
+        case.enterContext(
+            mock.patch.object(policy, cache, type(getattr(policy, cache))())
+        )
+
+
+def serve_policy(
+    gh: Any, sha: str, answer: Any, standards: str = STANDARDS_REPO
+) -> None:
+    """Make REPO's team YAML at `sha` name `standards`, whose main is
+    STANDARDS_SHA and whose Dependabot policy answers `answer` (text, a
+    payload or an HTTP status)."""
+    gh.rest[f"repos/{REPO}/contents/{TEAM_YAML}?ref={sha}"] = file_payload(
+        f"{policy.STANDARDS_REPO_KEY}: {standards}\n"
+    )
+    gh.rest[f"repos/{standards}/git/ref/heads/main"] = STANDARDS_HEAD
+    gh.rest[
+        f"repos/{standards}/contents/{dependabot.STANDARDS_POLICY}?ref={STANDARDS_SHA}"
+    ] = file_payload(answer) if isinstance(answer, str) else answer
+    gh.rest[f"repos/{standards}/contents?ref={STANDARDS_SHA}"] = []
 
 
 def ok(payload: Any) -> subprocess.CompletedProcess[str]:
@@ -108,6 +140,13 @@ def file_payload(text: str) -> dict[str, Any]:
 
 class RawText(str):
     """A REST answer gh prints as it is: a raw-media-type file read."""
+
+
+class Answers(list):
+    """REST answers given one per call, in order; the last repeats."""
+
+
+TIMEOUT = object()
 
 
 class GhFake:
@@ -151,6 +190,10 @@ class GhFake:
                     return http_error(404)
             raise AssertionError(f"unexpected gh call: {args}")
         answer = self.rest[endpoint]
+        if isinstance(answer, Answers):
+            answer = answer.pop(0) if len(answer) > 1 else answer[0]
+        if answer is TIMEOUT:
+            raise RuntimeError(f"gh api {endpoint} timed out after 60s")
         if isinstance(answer, int):
             return http_error(answer)
         if isinstance(answer, RawText):
@@ -347,11 +390,36 @@ class ReadConfigAt(unittest.TestCase):
                     any("max-queue-ejections" in n for n in config.notes), noted
                 )
 
+    def test_queue_ejection_infra_causes_default_to_every_cause(self) -> None:
+        def with_causes(value: str) -> str:
+            return PIPELINE.replace(
+                "merge:\n", f"merge:\n  queue-ejection-infra-causes: {value}\n"
+            )
+
+        every = policy.QUEUE_EJECTION_INFRA_CAUSES
+        for text, expected, noted in (
+            (PIPELINE, every, False),
+            (
+                with_causes("[kill-switch, rate-limit]"),
+                ("kill-switch", "rate-limit"),
+                False,
+            ),
+            (with_causes("[]"), (), False),
+            (with_causes("[rate-limit, flaky]"), ("rate-limit",), True),
+        ):
+            with self.subTest(text=text):
+                config_fake(self, text)
+                config = policy.read_config_at(REPO, SHA)
+                self.assertEqual(config.queue_ejection_infra_causes, expected)
+                self.assertEqual(config.rung, "C2")
+                self.assertEqual(
+                    any("queue-ejection-infra-causes" in n for n in config.notes),
+                    noted,
+                )
+
     def test_max_verify_fails_defaults_to_three_and_a_bad_value_is_one(
         self,
     ) -> None:
-        # Owner decision 2026-10-21: 3 by default; a value that is not a
-        # count of at least 1 fails closed, so any earlier FAIL holds.
         def with_cap(value: str) -> str:
             return PIPELINE.replace(
                 "merge:\n", f"merge:\n  max-verify-fails: {value}\n"
@@ -364,15 +432,12 @@ class ReadConfigAt(unittest.TestCase):
             (with_cap("0"), 1, True),
             (with_cap("-3"), 1, True),
             (with_cap("three"), 1, True),
-            # Present but empty or not a scalar: the shared reader prints
-            # nothing for these, as for an absent key.
             (with_cap("''"), 1, True),
             (with_cap("[]"), 1, True),
             (with_cap("[3]"), 1, True),
             (with_cap(""), 1, True),
             (with_cap("\n    a: 1"), 1, True),
             (with_cap("\n    - 3"), 1, True),
-            # A key of that name in another mapping is not the setting.
             (
                 PIPELINE.replace(
                     "diff-check:\n", "diff-check:\n    max-verify-fails:\n"
@@ -390,11 +455,32 @@ class ReadConfigAt(unittest.TestCase):
                     any("max-verify-fails" in n for n in config.notes), noted
                 )
 
+    def test_earlier_fail_supersede_defaults_to_latest_pass_and_a_bad_value_carries(
+        self,
+    ) -> None:
+        def with_mode(value: str) -> str:
+            return PIPELINE.replace(
+                "merge:\n", f"merge:\n  earlier-fail-supersede: {value}\n"
+            )
+
+        for text, expected, noted in (
+            (PIPELINE, "latest-pass", False),
+            (with_mode("latest-pass"), "latest-pass", False),
+            (with_mode("same-change-carries"), "same-change-carries", False),
+            (with_mode("carry"), "same-change-carries", True),
+            (with_mode("[latest-pass]"), "same-change-carries", True),
+        ):
+            with self.subTest(text=text):
+                config_fake(self, text)
+                config = policy.read_config_at(REPO, SHA)
+                self.assertEqual(config.earlier_fail_supersede, expected)
+                self.assertEqual(
+                    any("earlier-fail-supersede" in n for n in config.notes), noted
+                )
+
     def test_verify_cap_attempts_defaults_to_one_and_a_bad_value_is_zero(
         self,
     ) -> None:
-        # Owner decision 2026-10-29: one fresh attempt per issue by default; a
-        # value that is not a whole number fails closed, so no attempt starts.
         def with_attempts(value: str) -> str:
             return PIPELINE.replace(
                 "merge:\n", f"merge:\n  verify-cap-attempts: {value}\n"
@@ -418,8 +504,6 @@ class ReadConfigAt(unittest.TestCase):
                 )
 
     def test_a_flow_mapping_max_verify_fails_turns_the_lane_off(self) -> None:
-        # The shared reader's subset rejects any flow mapping, empty or not,
-        # so the whole config is unread and the lane is off.
         for value in ("{}", "{a: 1}"):
             with self.subTest(value=value):
                 config_fake(
@@ -570,11 +654,8 @@ class ReadConfigAt(unittest.TestCase):
             (None, None),
         ):
             for legacy in (
-                # A lower value no longer demotes the gate.
                 "## babysit_loop_merge\n\nhuman-only\n",
-                # A higher value no longer raises it.
                 "## babysit_loop_merge\n\nfull-autonomy\n",
-                # A malformed or unreadable file no longer holds it off.
                 "## babysit_loop_merge\n\nc2-mechanical\n\n"
                 "## babysit_loop_merge\n\nfull-autonomy\n",
                 "## babysit_loop_merge\n\n## next\n",
@@ -773,7 +854,6 @@ class IsHuman(unittest.TestCase):
         self.assertFalse(self.human(None))
 
     def test_the_configured_identity_as_a_user_is_not(self) -> None:
-        # A machine-user identity is a `User` with write; it must still fail.
         identity_table = permissions({"agent-lanes": "admin", "machine-user": "write"})
         for identity, actor in (
             (IDENTITY, user("agent-lanes")),
@@ -821,9 +901,6 @@ def green_runs(
     since: str = "2026-10-12T10:00:00Z",
     until: str = "2026-10-19T10:00:00Z",
 ) -> str:
-    """The listing of `event`'s green full runs on main created in the first
-    `GREEN_SPAN` after the record (`demotion_fake`'s `createdAt`), page
-    `page`."""
     return (
         f"{GREEN_RUNS_PATH}?branch=main&event={event}&status=success"
         f"&created={since}..{until}&per_page=100&page={page}"
@@ -840,15 +917,9 @@ def lift_answer(
     comments: list[dict[str, Any]] = (),
     reference: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """`PolicyRecordLift`'s data: the pull requests that cross-reference the
-    record, its comments and, for a read-back record, the pull request it
-    names."""
     issue = {
         "timelineItems": {
             "pageInfo": {"hasNextPage": False},
-            # Each reference made by the identity before its merge
-            # (`merged_pull`'s 2026-10-13T09:00:00Z), unless `reference`
-            # says otherwise.
             "nodes": [
                 {"actor": bot("agent-lanes"), "referencedAt": "2026-10-13T08:00:00Z"}
                 | (reference or {})
@@ -862,7 +933,6 @@ def lift_answer(
 
 
 def demotion_fake(case: unittest.TestCase, **issue: Any) -> GhFake:
-    """One demotion record, #9, filed by the identity, with `issue` overrides."""
     record = {
         "number": 9,
         "state": "CLOSED",
@@ -884,9 +954,6 @@ def demotion_fake(case: unittest.TestCase, **issue: Any) -> GhFake:
 
     def by_author(variables: dict[str, str]) -> dict[str, Any]:
         nodes = []
-        # Shape per GitHub's GraphQL createdBy filter, which matches the [bot]
-        # login: probed, "github-actions[bot]" returned this repository's issues
-        # and "github-actions" and "app/github-actions" returned none.
         if variables["a"] == IDENTITY:
             nodes = [
                 {
@@ -899,28 +966,19 @@ def demotion_fake(case: unittest.TestCase, **issue: Any) -> GhFake:
         return {"repository": {"issues": page}}
 
     gh.graphql["PolicyIssuesByAuthor"] = by_author
-    # Before the single read's name, which the batch query's name extends.
     gh.graphql["PolicyDemotionRecords"] = {"repository": {"i9": record}}
     gh.graphql["PolicyDemotionRecord"] = {"repository": {"issue": record}}
-    # No pull request references the record, so a revert or read-back record
-    # has no lift evidence.
     gh.graphql["PolicyRecordLift"] = lift_answer()
-    # No green full run since: an open red-main record keeps holding. Every
-    # later span up to now lists none either.
     for listing in later_spans():
         gh.rest[listing] = {"workflow_runs": []}
     gh.rest[SCHEDULE_RUNS] = gh.rest[DISPATCH_RUNS] = {"workflow_runs": []}
     return gh
 
 
-# The clock `read_demotion` reads green-run spans up to: four spans after the
-# record's creation.
 NOW = policy.datetime.fromisoformat("2026-11-02T12:00:00Z")
 
 
 def later_spans() -> list[str]:
-    """The green listings of every `GREEN_SPAN` after the first one, from the
-    record's creation up to `NOW`."""
     start = policy.datetime.fromisoformat("2026-10-12T10:00:00Z")
     stamp = lambda t: t.strftime("%Y-%m-%dT%H:%M:%SZ")  # noqa: E731
     out = []
@@ -930,7 +988,9 @@ def later_spans() -> list[str]:
             break
         for event in ("schedule", "workflow_dispatch"):
             out.append(
-                green_runs(event, since=stamp(since), until=stamp(since + policy.GREEN_SPAN))
+                green_runs(
+                    event, since=stamp(since), until=stamp(since + policy.GREEN_SPAN)
+                )
             )
     return out
 
@@ -947,7 +1007,6 @@ class ReadDemotion(unittest.TestCase):
         result = read_demotion()
         self.assertFalse(result.active, result.reason)
         self.assertEqual(result.records, (9,))
-        # The cleared record restarts the evidence window and the floor.
         self.assertEqual(
             (result.newest_created, result.cleared_at),
             (
@@ -987,7 +1046,6 @@ class ReadDemotion(unittest.TestCase):
         self.assertTrue(read_demotion().active)
 
     def test_closed_by_a_pull_request_reference_is_off(self) -> None:
-        # A merged PR's "Closes #N" sets `closer`; its actor is the human who merged.
         demotion_fake(
             self,
             timelineItems={
@@ -1007,7 +1065,6 @@ class ReadDemotion(unittest.TestCase):
         self.assertIn(f"more than {policy.ISSUES_PAGE_LIMIT} pages", result.reason)
 
     def test_marker_beyond_a_truncated_edit_history_is_off(self) -> None:
-        # Only the newest 100 revisions are read; the marker may sit in an older one.
         edit = {"editedAt": "2026-10-12T11:00:00Z", "deletedAt": None}
         edit |= {"editor": bot("agent-lanes"), "diff": "scrubbed"}
         demotion_fake(
@@ -1051,8 +1108,6 @@ class ReadDemotion(unittest.TestCase):
         self.assertTrue(result.active)
 
     def test_role_label_removed_is_still_off(self) -> None:
-        # Records are found by author and marker: neither query reads labels,
-        # so a record with its role label removed is still found and held.
         gh = demotion_fake(
             self,
             timelineItems={"nodes": [{"actor": bot("agent-lanes"), "closer": None}]},
@@ -1065,8 +1120,6 @@ class ReadDemotion(unittest.TestCase):
             self.assertNotIn("labels", query)
 
     def test_only_the_earliest_revision_at_creation_is_the_original(self) -> None:
-        # A second identity revision stamped at createdAt is an edit, not the
-        # original body, even when a human edited after it.
         edits = {
             "totalCount": 3,
             "nodes": [
@@ -1137,8 +1190,6 @@ class ReadDemotion(unittest.TestCase):
                 self.assertTrue(read_demotion().active)
 
     def test_a_human_edit_keeps_it_clear(self) -> None:
-        # GitHub lists the original body as an edit by the author once anyone
-        # edits it (probed on #6202); that entry alone is not a non-human edit.
         edits = {
             "totalCount": 2,
             "nodes": [
@@ -1178,8 +1229,6 @@ class ReadDemotion(unittest.TestCase):
         self.assertTrue(result.reason.startswith("demotion-unreadable"), result.reason)
 
     def test_a_timestamp_without_an_offset_is_off(self) -> None:
-        # The original revision's naive stamp equals createdAt, so its offset
-        # is read when compared with the human edit's stamp.
         edits = {
             "totalCount": 2,
             "nodes": [
@@ -1208,9 +1257,13 @@ class ReadDemotion(unittest.TestCase):
         self.assertTrue(result.reason.startswith("demotion-unreadable"), result.reason)
 
 
+SETTLED_RUNS = (
+    f"repos/{REPO}/actions/workflows/pr-require-checks.yml/runs"
+    "?branch=main&created=2026-10-12T10:00:00Z..2026-10-12T11:00:00Z&per_page=100"
+)
+
+
 def green_run(**fields: Any) -> dict[str, Any]:
-    """An attempt-1 green full run the lane's github-actions[bot] dispatched
-    on main after the record, at `GREEN_HEAD`."""
     return {
         "id": 500,
         "conclusion": "success",
@@ -1341,6 +1394,37 @@ class AutoClearOnGreen(unittest.TestCase):
                 result = read_demotion()
                 self.assertEqual((result.active, result.reason), (True, "#9 open"))
 
+    def listings(self, gh: GhFake) -> int:
+        return sum(1 for call in gh.calls if call[1] == DISPATCH_RUNS)
+
+    def test_a_server_error_then_an_answer_recovers(self) -> None:
+        gh = self.fake()
+        gh.rest[DISPATCH_RUNS] = Answers([502, {"workflow_runs": [green_run()]}])
+        result = read_demotion()
+        self.assertFalse(result.active, result.reason)
+        self.assertEqual(self.listings(gh), 2, "one retry after the 502")
+
+    def test_two_timeouts_hold_and_warn(self) -> None:
+        gh = self.fake()
+        gh.rest[DISPATCH_RUNS] = Answers([TIMEOUT, TIMEOUT])
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            result = read_demotion()
+        self.assertEqual((result.active, result.reason), (True, "#9 open"))
+        self.assertEqual(self.listings(gh), 2, "one retry after the timeout")
+        self.assertIn(
+            f"::warning::demotion #9: recovery read failed: {DISPATCH_RUNS}: None\n",
+            err.getvalue(),
+        )
+
+    def test_a_403_is_not_retried_and_holds(self) -> None:
+        gh = self.fake()
+        gh.rest[DISPATCH_RUNS] = Answers([403, {"workflow_runs": [green_run()]}])
+        with contextlib.redirect_stderr(io.StringIO()):
+            result = read_demotion()
+        self.assertEqual((result.active, result.reason), (True, "#9 open"))
+        self.assertEqual(self.listings(gh), 1, "the rate guard owns 403")
+
     def test_other_records_never_clear_on_green_and_read_no_runs(self) -> None:
         for name, body in (
             ("canary", DEMOTION_BODY.replace("dispatch", "canary")),
@@ -1395,9 +1479,53 @@ class AutoClearOnGreen(unittest.TestCase):
             result.cleared_at, policy.datetime.fromisoformat("2026-10-12T11:00:00Z")
         )
 
+    def test_close_cleared_closing_a_recovered_record_leaves_the_floor(self) -> None:
+        green = policy.datetime.fromisoformat("2026-10-12T11:00:00Z")
+        closed_at = "2026-10-12T13:00:00Z"
+        for name, actor, floor in (
+            ("open, recovered by the 11:00 green", None, green),
+            (
+                "close-cleared's github-actions[bot] close keeps the recovery",
+                bot("github-actions"),
+                green,
+            ),
+            (
+                "a User login github-actions with write is still not human",
+                user("github-actions"),
+                green,
+            ),
+            (
+                "a person's close moves the floor to the close",
+                user(OPERATOR),
+                policy.datetime.fromisoformat(closed_at),
+            ),
+        ):
+            with self.subTest(name):
+                issue = (
+                    {}
+                    if actor is None
+                    else {
+                        "state": "CLOSED",
+                        "timelineItems": {
+                            "nodes": [
+                                {"createdAt": closed_at, "actor": actor, "closer": None}
+                            ]
+                        },
+                    }
+                )
+                self.fake(**issue)
+                result = policy.read_demotion(
+                    REPO,
+                    agent_identity=IDENTITY,
+                    permission=permissions(
+                        {OPERATOR: "admin", "github-actions": "write"}
+                    ),
+                    now=NOW,
+                )
+                self.assertFalse(result.active, result.reason)
+                self.assertEqual(result.cleared_at, floor)
+
     def test_a_record_cleared_early_reads_no_later_span(self) -> None:
-        # However many green runs came since, a record main cleared in its
-        # first span reads only that span: later spans would fail the read.
         gh = self.fake()
         for listing in later_spans():
             gh.rest[listing] = 502
@@ -1417,9 +1545,128 @@ class AutoClearOnGreen(unittest.TestCase):
             result.cleared_at, policy.datetime.fromisoformat("2026-10-20T11:00:00Z")
         )
 
+    def closed(self, at: str = "2026-10-12T10:30:00Z") -> dict[str, Any]:
+        return {
+            "state": "CLOSED",
+            "timelineItems": {
+                "nodes": [
+                    {"createdAt": at, "actor": bot("github-actions"), "closer": None}
+                ]
+            },
+        }
+
+    def recoveries(self, write: bool = True) -> tuple[pathlib.Path, Any]:
+        path = pathlib.Path(tempfile.mkdtemp()) / "recoveries.json"
+        self.addCleanup(shutil.rmtree, path.parent)
+        env = {policy.RECOVERIES_ENV: str(path)}
+        if write:
+            env[policy.RECOVERIES_WRITE_ENV] = "true"
+        return path, mock.patch.dict(os.environ, env)
+
+    @staticmethod
+    def run_listings(gh: GhFake) -> list[Any]:
+        return [c for c in gh.calls if any("/runs?" in str(a) for a in c)]
+
+    def proving(self, *statuses: str) -> GhFake:
+        """A closed record's first read, the runs created up to its recovery
+        listed with `statuses`."""
+        gh = self.fake(**self.closed())
+        runs = [
+            {"id": n, "status": s, "updated_at": "2026-10-12T11:30:00Z"}
+            for n, s in enumerate(statuses or ("completed",))
+        ]
+        gh.rest[SETTLED_RUNS] = {"total_count": len(runs), "workflow_runs": runs}
+        return gh
+
+    def test_a_carried_recovery_answers_with_no_run_listing(self) -> None:
+        path, env = self.recoveries()
+        with env:
+            first = self.proving()
+            proven = read_demotion()
+            self.assertTrue(self.run_listings(first))
+            second = self.fake(runs=502, **self.closed())
+            carried = read_demotion()
+        self.assertEqual(self.run_listings(second), [])
+        self.assertEqual(
+            (carried.active, carried.cleared_at), (proven.active, proven.cleared_at)
+        )
+        self.assertEqual(
+            list(json.loads(path.read_text())["recoveries"].values()),
+            ["2026-10-12T11:00:00Z"],
+        )
+
+    def test_a_reopened_or_reclosed_record_walks_the_green_runs(self) -> None:
+        for name, issue in (
+            ("reopened", {"state": "OPEN", "timelineItems": {"nodes": []}}),
+            ("re-closed", self.closed("2026-10-13T08:00:00Z")),
+        ):
+            with self.subTest(name):
+                _, env = self.recoveries()
+                with env:
+                    self.proving()
+                    read_demotion()
+                    gh = self.fake(runs={"workflow_runs": []}, **issue)
+                    result = read_demotion()
+                self.assertTrue(self.run_listings(gh))
+                self.assertTrue(result.active, result.reason)
+
+    def test_a_recovery_with_an_earlier_run_still_going_is_not_kept(self) -> None:
+        path, env = self.recoveries()
+        with env:
+            self.proving("completed", "in_progress")
+            self.assertFalse(read_demotion().active)
+        self.assertEqual(json.loads(path.read_text())["recoveries"], {})
+
+    def test_a_run_finished_after_the_green_listing_keeps_nothing(self) -> None:
+        path, env = self.recoveries()
+        with env:
+            gh = self.proving()
+            gh.rest[SETTLED_RUNS]["workflow_runs"][0]["updated_at"] = (
+                "2099-01-01T00:00:00Z"
+            )
+            self.assertFalse(read_demotion().active)
+        self.assertEqual(json.loads(path.read_text())["recoveries"], {})
+
+    def test_an_unfinished_read_keeps_the_recoveries_it_never_reached(self) -> None:
+        path, env = self.recoveries()
+        with env:
+            self.proving()
+            read_demotion()
+            kept = json.loads(path.read_text())["recoveries"]
+            gh = self.fake(**self.closed())
+            gh.graphql["PolicyIssuesByAuthor"] = 502
+            self.assertTrue(read_demotion().active)
+        self.assertTrue(kept)
+        self.assertEqual(json.loads(path.read_text())["recoveries"], kept)
+
+    def test_the_write_switch_reads_true_without_case(self) -> None:
+        path, _ = self.recoveries()
+        with mock.patch.dict(
+            os.environ,
+            {policy.RECOVERIES_ENV: str(path), policy.RECOVERIES_WRITE_ENV: " TRUE "},
+        ):
+            self.proving()
+            read_demotion()
+        self.assertTrue(json.loads(path.read_text())["recoveries"])
+
+    def test_only_a_writer_keeps_recoveries_and_a_bad_file_is_none(self) -> None:
+        path, env = self.recoveries(write=False)
+        with env:
+            self.fake(**self.closed())
+            read_demotion()
+        self.assertFalse(path.exists())
+        for text in (
+            "not json",
+            json.dumps({"version": 1, "repo": "other/repo", "recoveries": {}}),
+        ):
+            with self.subTest(text):
+                path.write_text(text)
+                with env:
+                    gh = self.fake(**self.closed())
+                    self.assertFalse(read_demotion().active)
+                self.assertTrue(self.run_listings(gh))
+
     def test_a_lane_closed_record_holds_while_main_is_still_red(self) -> None:
-        # A lane takes up the record and may close it; with no later green
-        # full run it still holds the rung off.
         self.fake(
             runs={"workflow_runs": []},
             state="CLOSED",
@@ -1454,8 +1701,6 @@ class AutoClearOnGreen(unittest.TestCase):
         )
 
     def test_newer_runs_do_not_move_the_clear(self) -> None:
-        # A full newest page of later greens pushes the earliest to page 2;
-        # the whole window is read, so the clear stays at the earliest.
         gh = self.fake()
         first = read_demotion().cleared_at
         newer = [
@@ -1483,8 +1728,6 @@ class AutoClearOnGreen(unittest.TestCase):
         )
 
     def test_other_events_never_take_the_listing(self) -> None:
-        # Each listing names its event, so pull_request runs (a fork's main
-        # included) are never read and cannot crowd out a qualifying run.
         gh = self.fake()
         self.assertFalse(read_demotion().active)
         listings = [c[1] for c in gh.calls if c[1].startswith(GREEN_RUNS_PATH)]
@@ -1495,19 +1738,18 @@ class AutoClearOnGreen(unittest.TestCase):
         full = {"workflow_runs": [green_run()] * 100}
         for page in range(1, policy.GREEN_PAGES + 1):
             gh.rest[green_runs("schedule", page)] = full
+        gh.rest[green_runs("schedule", policy.GREEN_PAGES + 1)] = {"workflow_runs": []}
         result = read_demotion()
         self.assertEqual((result.active, result.reason), (True, "#9 open"))
 
 
 class RevertRecord(unittest.TestCase):
-    """A `revert` record, which post-merge-demotion-alert.yml files when a
+    """A `revert` record, which post-merge-file-demotion-issues.yml files when a
     push to main reverts a pull request the lanes App enqueued, holds the
     rung off until a person closes it directly or it lifts (`RecordLift`)."""
 
     def test_open_holds_the_rung_off(self) -> None:
-        demotion_fake(
-            self, body=REVERT_BODY, state="OPEN", timelineItems={"nodes": []}
-        )
+        demotion_fake(self, body=REVERT_BODY, state="OPEN", timelineItems={"nodes": []})
         result = read_demotion()
         self.assertEqual((result.active, result.reason), (True, "#9 open"))
 
@@ -1543,9 +1785,10 @@ READ_BACK_BODY = (
     "- Merge commit: `" + "b" * 40 + "`"
 )
 CANARY_BODY = DEMOTION_BODY.replace("dispatch", "canary")
-# A canary record whose merge deleted two lines of f.py.
 CANARY_BLOCK_BODY = (
-    CANARY_BODY + "\n\n" + policy.lift_block([("f.py", b"gone one"), ("f.py", b"gone two")])
+    CANARY_BODY
+    + "\n\n"
+    + policy.lift_block([("f.py", b"gone one"), ("f.py", b"gone two")])
 )
 FIX_MERGE = "e" * 40
 PULL_HEAD = "f" * 40
@@ -1561,9 +1804,9 @@ def pin(sha: str = PULL_HEAD, **fields: Any) -> dict[str, Any]:
     } | fields
 
 
-def merged_pull(number: int = 7, comments: list[dict[str, Any]] = (), **fields: Any) -> dict[str, Any]:
-    """A pull request of this repository merged into main at `FIX_MERGE` after
-    the record (created 2026-10-12T10:00:00Z)."""
+def merged_pull(
+    number: int = 7, comments: list[dict[str, Any]] = (), **fields: Any
+) -> dict[str, Any]:
     return {
         "__typename": "PullRequest",
         "number": number,
@@ -1588,12 +1831,15 @@ class RecordLift(unittest.TestCase):
     a referencing merge holding that content (or, when nothing was deleted, a
     green canary run there). Until then it holds."""
 
+    def setUp(self) -> None:
+        patcher = mock.patch.object(policy, "pin_holds", return_value=True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def fake(self, body: str, lift: dict[str, Any], tip: str = FIX_MERGE) -> GhFake:
         gh = demotion_fake(self, body=body, state="OPEN", timelineItems={"nodes": []})
         gh.graphql["PolicyRecordLift"] = lift
         gh.rest[f"repos/{REPO}/git/ref/heads/main"] = {"object": {"sha": tip}}
-        # f.py at the record's SHA, the state just after the deletion: absent
-        # unless a test says otherwise, so it held none of the deleted lines.
         gh.rest[f"repos/{REPO}/contents/f.py?ref={'b' * 40}"] = 404
         return gh
 
@@ -1610,7 +1856,10 @@ class RecordLift(unittest.TestCase):
             ("not merged", merged_pull(merged=False, mergedAt=None, mergeCommit=None)),
             ("merged before the record", merged_pull(mergedAt="2026-10-12T09:00:00Z")),
             ("into another branch", merged_pull(baseRefName="release")),
-            ("in another repository", merged_pull(repository={"nameWithOwner": "fork/repo"})),
+            (
+                "in another repository",
+                merged_pull(repository={"nameWithOwner": "fork/repo"}),
+            ),
             ("an issue, not a pull request", {"__typename": "Issue", "number": 7}),
         ):
             with self.subTest(name):
@@ -1624,18 +1873,21 @@ class RecordLift(unittest.TestCase):
         for status in ("behind", "diverged"):
             with self.subTest(status):
                 gh = self.fake(REVERT_BODY, lift_answer([merged_pull()]), tip=MAIN_TIP)
-                gh.rest[f"repos/{REPO}/compare/{FIX_MERGE}...{MAIN_TIP}"] = {"status": status}
+                gh.rest[f"repos/{REPO}/compare/{FIX_MERGE}...{MAIN_TIP}"] = {
+                    "status": status
+                }
                 self.assertEqual(read_demotion().reason, "#9 open")
         gh = self.fake(REVERT_BODY, lift_answer([merged_pull()]), tip=MAIN_TIP)
         gh.rest[f"repos/{REPO}/compare/{FIX_MERGE}...{MAIN_TIP}"] = {"status": "ahead"}
         self.lifted(read_demotion(), "2026-10-13T09:00:00Z")
 
     def test_only_a_trusted_reference_made_before_the_merge_lifts(self) -> None:
-        # Anyone can mention the record in a comment on a merged pull request,
-        # which makes a reference too; that must not lift any record.
         green = {
-            "conclusion": "success", "event": "push", "head_sha": FIX_MERGE,
-            "head_branch": "main", "head_repository": {"full_name": REPO},
+            "conclusion": "success",
+            "event": "push",
+            "head_sha": FIX_MERGE,
+            "head_branch": "main",
+            "head_repository": {"full_name": REPO},
         }
         canary_runs = (
             f"repos/{REPO}/actions/workflows/post-merge-detect-silent-revert.yml/runs"
@@ -1650,10 +1902,16 @@ class RecordLift(unittest.TestCase):
                 ("an outside account", {"actor": user("stranger")}, False),
                 ("another bot", {"actor": bot("renovate")}, False),
                 ("no actor", {"actor": None}, False),
-                ("the identity, after the merge", {"referencedAt": "2026-10-13T10:00:00Z"}, False),
+                (
+                    "the identity, after the merge",
+                    {"referencedAt": "2026-10-13T10:00:00Z"},
+                    False,
+                ),
             ):
                 with self.subTest(body=body.split(" -->")[0], reference=name):
-                    gh = self.fake(body, lift_answer([merged_pull()], reference=reference))
+                    gh = self.fake(
+                        body, lift_answer([merged_pull()], reference=reference)
+                    )
                     gh.rest[canary_runs] = {"workflow_runs": [green]}
                     self.assertEqual(not read_demotion().active, lifts)
 
@@ -1684,31 +1942,75 @@ class RecordLift(unittest.TestCase):
         self.fake(READ_BACK_BODY, lift_answer(pull=own))
         self.lifted(read_demotion(), "2026-10-12T10:00:00Z")
 
-    def test_a_read_back_record_holds_while_its_pull_request_does_not_read_back(self) -> None:
+    def test_a_read_back_record_follows_the_pin_hold(self) -> None:
+        own = merged_pull(5, [pin("9" * 40)], mergeCommit={"oid": "b" * 40})
+        for held in (True, False):
+            with self.subTest(pin_hold=held):
+                self.fake(READ_BACK_BODY, lift_answer(pull=own))
+                with mock.patch.object(policy, "pin_holds", return_value=held) as read:
+                    result = read_demotion()
+                read.assert_called_once_with(REPO)
+                if held:
+                    self.assertTrue(result.active)
+                else:
+                    self.lifted(result, "2026-10-12T10:00:00Z")
+
+    def test_a_read_back_record_lifts_on_a_rung_pin(self) -> None:
+        for rung in ("C2", "C3"):
+            with self.subTest(rung):
+                body = f"<!-- babysit-merge-pin sha={PULL_HEAD} rung={rung} -->\nThe unattended merge path enqueued it."
+                own = merged_pull(5, [pin(body=body)], mergeCommit={"oid": "b" * 40})
+                self.fake(READ_BACK_BODY, lift_answer(pull=own))
+                self.lifted(read_demotion(), "2026-10-12T10:00:00Z")
+
+    def test_a_read_back_record_holds_while_its_pull_request_does_not_read_back(
+        self,
+    ) -> None:
         for name, comments, fields in (
             ("no pin", [], {}),
             ("an edited pin", [pin(lastEditedAt="2026-10-13T08:30:00Z")], {}),
-            ("a pin posted after the merge", [pin(createdAt="2026-10-13T10:00:00Z")], {}),
+            (
+                "a pin posted after the merge",
+                [pin(createdAt="2026-10-13T10:00:00Z")],
+                {},
+            ),
             ("a pin naming another head", [pin("9" * 40)], {}),
             ("a newer pin naming another head", [pin(), pin("9" * 40)], {}),
             ("someone else's pin", [pin(author=user(OPERATOR))], {}),
-            ("a User owning the App's bare slug", [pin(author=user("agent-lanes"))], {}),
+            (
+                "a User owning the App's bare slug",
+                [pin(author=user("agent-lanes"))],
+                {},
+            ),
             ("another merge commit", [pin()], {"mergeCommit": {"oid": "9" * 40}}),
-            ("more comments than read", [pin()], {"comments": {"pageInfo": {"hasNextPage": True}, "nodes": [pin()]}}),
+            (
+                "more comments than read",
+                [pin()],
+                {"comments": {"pageInfo": {"hasNextPage": True}, "nodes": [pin()]}},
+            ),
         ):
             with self.subTest(name):
                 own = merged_pull(5, comments, mergeCommit={"oid": "b" * 40}) | fields
                 self.fake(READ_BACK_BODY, lift_answer(pull=own))
                 self.assertEqual(read_demotion().reason, "#9 open")
 
-    def test_a_read_back_record_lifts_on_a_referencing_merge_that_reads_back(self) -> None:
+    def test_a_read_back_record_lifts_on_a_referencing_merge_that_reads_back(
+        self,
+    ) -> None:
         own = merged_pull(5, [], mergeCommit={"oid": "b" * 40})
-        self.fake(READ_BACK_BODY, lift_answer([merged_pull(comments=[pin()])], pull=own))
+        self.fake(
+            READ_BACK_BODY, lift_answer([merged_pull(comments=[pin()])], pull=own)
+        )
         self.lifted(read_demotion(), "2026-10-13T09:00:00Z")
 
-    def test_a_read_back_record_holds_on_a_referencing_merge_without_a_read_back(self) -> None:
+    def test_a_read_back_record_holds_on_a_referencing_merge_without_a_read_back(
+        self,
+    ) -> None:
         own = merged_pull(5, [], mergeCommit={"oid": "b" * 40})
-        self.fake(READ_BACK_BODY, lift_answer([merged_pull(comments=[pin("9" * 40)])], pull=own))
+        self.fake(
+            READ_BACK_BODY,
+            lift_answer([merged_pull(comments=[pin("9" * 40)])], pull=own),
+        )
         self.assertEqual(read_demotion().reason, "#9 open")
 
     def test_a_record_a_non_human_edited_never_lifts(self) -> None:
@@ -1739,11 +2041,11 @@ class RecordLift(unittest.TestCase):
         )
         gh.graphql["PolicyRecordLift"] = lift_answer([merged_pull()])
         self.assertEqual(read_demotion().reason, "#9 open")
-        self.assertFalse([c for c in gh.calls if any("PolicyRecordLift" in a for a in c)])
+        self.assertFalse(
+            [c for c in gh.calls if any("PolicyRecordLift" in a for a in c)]
+        )
 
     def test_a_canary_record_without_a_lift_block_never_lifts(self) -> None:
-        # The one exception: no block records what was deleted, so neither
-        # condition can be checked and only a person's close clears it.
         gh = self.fake(CANARY_BODY, lift_answer([merged_pull()]))
         self.assertEqual(read_demotion().reason, "#9 open")
         self.assertFalse([c for c in gh.calls if c[:2] != ["api", "graphql"]])
@@ -1777,8 +2079,9 @@ class RecordLift(unittest.TestCase):
                 self.content(gh, FIX_MERGE, text)
                 self.assertEqual(not read_demotion().active, lifts)
 
-    def test_a_canary_record_lifts_on_a_referencing_merge_with_its_content(self) -> None:
-        # main's tip lost the content again; the merge commit held it.
+    def test_a_canary_record_lifts_on_a_referencing_merge_with_its_content(
+        self,
+    ) -> None:
         gh = self.fake(CANARY_BLOCK_BODY, lift_answer([merged_pull()]), tip=MAIN_TIP)
         self.content(gh, MAIN_TIP, "keep\n")
         self.content(gh, FIX_MERGE, "gone one\ngone two\n")
@@ -1803,16 +2106,25 @@ class RecordLift(unittest.TestCase):
 
     def test_a_canary_record_that_deleted_nothing_lifts_on_a_green_canary(self) -> None:
         body = CANARY_BODY + "\n" + policy.lift_block([])
-        runs = f"repos/{REPO}/actions/workflows/post-merge-detect-silent-revert.yml/runs"
+        runs = (
+            f"repos/{REPO}/actions/workflows/post-merge-detect-silent-revert.yml/runs"
+        )
         listing = f"{runs}?head_sha={FIX_MERGE}&event=push&status=success&per_page=100"
         green = {
-            "conclusion": "success", "event": "push", "head_sha": FIX_MERGE,
-            "head_branch": "main", "head_repository": {"full_name": REPO},
+            "conclusion": "success",
+            "event": "push",
+            "head_sha": FIX_MERGE,
+            "head_branch": "main",
+            "head_repository": {"full_name": REPO},
         }
         for name, answer, lifts in (
             ("a green canary at the merge", {"workflow_runs": [green]}, True),
             ("none", {"workflow_runs": []}, False),
-            ("a failed one", {"workflow_runs": [green | {"conclusion": "failure"}]}, False),
+            (
+                "a failed one",
+                {"workflow_runs": [green | {"conclusion": "failure"}]},
+                False,
+            ),
             ("unreadable", 502, False),
         ):
             with self.subTest(name):
@@ -1823,9 +2135,9 @@ class RecordLift(unittest.TestCase):
             self.fake(body, lift_answer())
             self.assertEqual(read_demotion().reason, "#9 open")
 
-    def test_a_lane_closed_record_stays_lifted_at_the_commit_it_was_found_at(self) -> None:
-        # The lane closed it with the commit it found the content at; main's
-        # tip has since lost a line, which must not re-demote a closed record.
+    def test_a_lane_closed_record_stays_lifted_at_the_commit_it_was_found_at(
+        self,
+    ) -> None:
         closed = {
             "state": "CLOSED",
             "timelineItems": {
@@ -1840,18 +2152,48 @@ class RecordLift(unittest.TestCase):
         }
         evidence = policy.lift_evidence(FIX_MERGE) + "\nThis record lifted."
         for name, comments, lifts in (
-            ("the lane's evidence comment", [{"author": bot("github-actions"), "body": evidence, "lastEditedAt": None}], True),
+            (
+                "the lane's evidence comment",
+                [
+                    {
+                        "author": bot("github-actions"),
+                        "body": evidence,
+                        "lastEditedAt": None,
+                    }
+                ],
+                True,
+            ),
             ("no evidence comment", [], False),
-            ("a person's evidence comment", [{"author": user(OPERATOR), "body": evidence, "lastEditedAt": None}], False),
-            ("an edited one", [{"author": bot("github-actions"), "body": evidence, "lastEditedAt": "2026-10-15T00:00:00Z"}], False),
+            (
+                "a person's evidence comment",
+                [{"author": user(OPERATOR), "body": evidence, "lastEditedAt": None}],
+                False,
+            ),
+            (
+                "an edited one",
+                [
+                    {
+                        "author": bot("github-actions"),
+                        "body": evidence,
+                        "lastEditedAt": "2026-10-15T00:00:00Z",
+                    }
+                ],
+                False,
+            ),
         ):
             with self.subTest(name):
-                gh = self.fake(CANARY_BLOCK_BODY, lift_answer(comments=comments), tip=MAIN_TIP)
+                gh = self.fake(
+                    CANARY_BLOCK_BODY, lift_answer(comments=comments), tip=MAIN_TIP
+                )
                 gh.graphql["PolicyDemotionRecords"]["repository"]["i9"] |= closed
                 self.content(gh, MAIN_TIP, "keep\ngone one\n")
                 self.content(gh, FIX_MERGE, "gone one\ngone two\n")
-                gh.rest[f"repos/{REPO}/compare/{FIX_MERGE}...{MAIN_TIP}"] = {"status": "ahead"}
-                gh.rest[f"repos/{REPO}/compare/{'b' * 40}...{FIX_MERGE}"] = {"status": "ahead"}
+                gh.rest[f"repos/{REPO}/compare/{FIX_MERGE}...{MAIN_TIP}"] = {
+                    "status": "ahead"
+                }
+                gh.rest[f"repos/{REPO}/compare/{'b' * 40}...{FIX_MERGE}"] = {
+                    "status": "ahead"
+                }
                 result = read_demotion()
                 if lifts:
                     self.lifted(result, "2026-10-12T10:00:00Z")
@@ -1859,10 +2201,6 @@ class RecordLift(unittest.TestCase):
                     self.assertEqual(result.reason, "#9 closed-by-non-human")
 
     def test_a_copy_the_deletion_left_behind_is_not_a_restore(self) -> None:
-        # A reverted pull request that moved a line within f.py: the revert's
-        # diff records it deleted and the same revert adds it back elsewhere,
-        # so at the record's own SHA (the state just after the deletion) it is
-        # already there. Only copies beyond those count as restored.
         body = REVERT_BODY + "\n\n" + policy.lift_block([("f.py", b"moved")])
         for name, at_record, at_tip, lifts in (
             ("only the copy the revert left", "moved\n", "moved\n", False),
@@ -1876,8 +2214,6 @@ class RecordLift(unittest.TestCase):
                 self.assertEqual(not read_demotion().active, lifts)
 
     def test_a_final_newline_is_no_restored_blank_line(self) -> None:
-        # A deleted blank line is back only when the file holds a blank line,
-        # not because its text ends with a newline.
         body = REVERT_BODY + "\n\n" + policy.lift_block([("f.py", b"")])
         for name, at_tip, lifts in (
             ("only a final newline", "a\n", False),
@@ -1897,9 +2233,94 @@ class RecordLift(unittest.TestCase):
                 self.content(gh, FIX_MERGE, text)
                 self.assertEqual(not read_demotion().active, lifts)
 
+    CULPRIT = "4" * 40
+    SECOND_CULPRIT = "5" * 40
+    BEFORE_RECORD = "c" * 40
+    ACK_AT = f"repos/{REPO}/contents/scripts/silent-revert-acknowledged.txt?ref="
+    CULPRIT_LINE = (
+        f"\n- Pull request: https://github.com/owner/repo/pull/5 (commit `{CULPRIT}`)"
+    )
+    COMMITS_ANSWER = json.loads(
+        (
+            pathlib.Path(__file__).parent / "fixtures/commits/until_per_page_1.json"
+        ).read_text(encoding="utf-8")
+    )
+
+    def acknowledged(self, gh: GhFake, at_tip: Any, at_record: Any = 404) -> None:
+        """The ack file at main's tip and at main when the record was filed:
+        its text, or an HTTP status. main when the record was filed is the
+        captured commits answer naming `BEFORE_RECORD`."""
+        gh.rest[
+            f"repos/{REPO}/commits?sha={FIX_MERGE}&until=2026-10-12T09:59:59Z&per_page=1"
+        ] = [self.COMMITS_ANSWER[0] | {"sha": self.BEFORE_RECORD}]
+        for ref, text in ((FIX_MERGE, at_tip), (self.BEFORE_RECORD, at_record)):
+            gh.rest[self.ACK_AT + ref] = (
+                text if isinstance(text, int) else RawText(text)
+            )
+
+    def test_a_canary_record_lifts_once_main_acknowledges_its_culprit(self) -> None:
+        for body in (CANARY_BODY, CANARY_BLOCK_BODY):
+            with self.subTest(body=body.split("\n\n")[-1][:20]):
+                gh = self.fake(body + self.CULPRIT_LINE, lift_answer())
+                self.acknowledged(
+                    gh, f"# cleared\n{self.CULPRIT}  #5 whitespace-only reformat\n"
+                )
+                self.lifted(read_demotion(), "2026-10-12T10:00:00Z")
+
+    def test_a_canary_record_holds_without_a_new_acknowledgment_of_its_culprit(
+        self,
+    ) -> None:
+        row = f"{self.CULPRIT}  #5 whitespace-only reformat\n"
+        for name, at_tip, at_record in (
+            ("no row", "# cleared\n" + "9" * 40 + "  another\n", 404),
+            ("a row for another commit", "9" * 40 + "  another\n", 404),
+            ("an abbreviated row", f"{self.CULPRIT[:12]}  #5 reformat\n", 404),
+            ("no ack file", 404, 404),
+            ("a row already on main when the record was filed", row, row),
+        ):
+            with self.subTest(name):
+                gh = self.fake(CANARY_BODY + self.CULPRIT_LINE, lift_answer())
+                self.acknowledged(gh, at_tip, at_record)
+                self.assertEqual(read_demotion().reason, "#9 open")
+                self.assertIn(
+                    ["api", self.ACK_AT + FIX_MERGE], [c[:2] for c in gh.calls]
+                )
+
+    def test_a_canary_record_lifts_only_once_every_culprit_is_newly_acknowledged(
+        self,
+    ) -> None:
+        line = (
+            f"\n- Pull request: https://github.com/owner/repo/pull/5 (commit "
+            f"`{self.CULPRIT}`), https://github.com/owner/repo/pull/6 (commit "
+            f"`{self.SECOND_CULPRIT}`)"
+        )
+        first = f"{self.CULPRIT}  #5 whitespace-only reformat\n"
+        both = first + f"{self.SECOND_CULPRIT}  #6 whitespace-only reformat\n"
+        for name, at_tip, at_record, lifts in (
+            ("both acknowledged since the record", both, 404, True),
+            ("only one acknowledged", first, 404, False),
+            ("one already acknowledged when the record was filed", both, first, False),
+        ):
+            with self.subTest(name):
+                gh = self.fake(CANARY_BODY + line, lift_answer())
+                self.acknowledged(gh, at_tip, at_record)
+                result = read_demotion()
+                if lifts:
+                    self.lifted(result, "2026-10-12T10:00:00Z")
+                else:
+                    self.assertEqual(result.reason, "#9 open")
+
+    def test_a_non_canary_record_never_reads_the_acknowledgments(self) -> None:
+        gh = self.fake(REVERT_BODY + self.CULPRIT_LINE, lift_answer())
+        self.acknowledged(gh, f"{self.CULPRIT}  #5 whitespace-only reformat\n")
+        self.assertEqual(read_demotion().reason, "#9 open")
+        self.assertFalse([c for c in gh.calls if c[1].startswith(self.ACK_AT)])
+
     def test_a_failed_or_truncated_read_holds(self) -> None:
         truncated = lift_answer([merged_pull()])
-        truncated["repository"]["issue"]["timelineItems"]["pageInfo"]["hasNextPage"] = True
+        truncated["repository"]["issue"]["timelineItems"]["pageInfo"]["hasNextPage"] = (
+            True
+        )
         for name, lift in (("failed", 502), ("past 100 references", truncated)):
             with self.subTest(name):
                 self.fake(REVERT_BODY, lift)
@@ -1926,7 +2347,6 @@ class RecordsFake:
 
     def __call__(self, args: list[str], **_: Any) -> subprocess.CompletedProcess[str]:
         if args[1].startswith(GREEN_RUNS_PATH):
-            # No green full run since: an open red-main record keeps holding.
             return ok({"workflow_runs": []})
         query = next(a for a in args if a.startswith("query="))
         variables = dict(a.split("=", 1) for a in args if "=" in a and a[0] != "q")
@@ -1979,7 +2399,6 @@ class ReadDemotionBatched(unittest.TestCase):
         with contextlib.ExitStack() as stack:
             stack.enter_context(mock.patch.object(policy, "gh_capture", fake))
             if per_issue:
-                # The reference: every record read on its own.
                 stack.enter_context(
                     mock.patch.object(policy, "_demotion_records", lambda *a: {})
                 )
@@ -2027,14 +2446,11 @@ class ReadDemotionBatched(unittest.TestCase):
                 self.assertEqual(batched, expected)
                 singles = batched_fake.queries.count("PolicyDemotionRecord")
                 if failing:
-                    # The failed chunk's records, each read on its own: past
-                    # the hold too, for the clears that set the floor.
                     self.assertEqual(singles, policy.DEMOTION_BATCH)
                 if dropped:
                     self.assertEqual(singles, len(dropped))
 
     def test_the_cases_reach_their_answers(self) -> None:
-        # The equality cases above are not all one answer.
         records = {n: demotion_record(n) for n in range(1, 31)}
         records[12] |= {"userContentEdits": {"totalCount": 101, "nodes": []}}
         self.assertEqual(
@@ -2048,9 +2464,6 @@ class ReadDemotionBatched(unittest.TestCase):
     OPEN = {"state": "OPEN", "timelineItems": {"nodes": []}}
 
     def test_a_hold_keeps_the_newest_clear_as_the_floor(self) -> None:
-        # The hold, its reason and its records are the first holding record's,
-        # in either order; the clear is the newest among the cleared records,
-        # all of them before the holding record was opened.
         opened_later = self.OPEN | {"createdAt": "2026-10-12T13:00:00Z"}
         cases = {
             "open after the cleared ones": (4, (1, 2, 3, 4), "12:03"),
@@ -2071,8 +2484,6 @@ class ReadDemotionBatched(unittest.TestCase):
                 )
 
     def test_a_clear_after_the_hold_began_does_not_raise_the_floor(self) -> None:
-        # Merge M, then record #3 citing it opens and holds, then #2 clears:
-        # the floor stays at #1's clear, before #3 opened, so M is still judged.
         records = {n: demotion_record(n) for n in range(1, 4)}
         records[3] |= self.OPEN | {"createdAt": "2026-10-12T12:01:30Z"}
         self.assertEqual(
@@ -2085,8 +2496,6 @@ class ReadDemotionBatched(unittest.TestCase):
                 policy.datetime.fromisoformat("2026-10-12T12:01:00Z"),
             ),
         )
-        # With every clear after the hold began, the floor keeps the
-        # enabling commit.
         records[3] |= {"createdAt": "2026-10-12T12:00:30Z"}
         self.assertEqual(
             self.read(RecordsFake(records)),
@@ -2094,8 +2503,6 @@ class ReadDemotionBatched(unittest.TestCase):
         )
 
     def test_any_failure_after_a_hold_keeps_the_hold(self) -> None:
-        # A failure that is not a read error keeps the hold once it is found,
-        # and before the hold still escapes, as the early return let it.
         records = {n: demotion_record(n) for n in range(1, 6)}
         records[2] |= self.OPEN
         real = policy._record_hold
@@ -2142,6 +2549,318 @@ class ReadDemotionBatched(unittest.TestCase):
             self.assertEqual(
                 policy.merged_since_floor(REPO, "a" * 40, cleared), cleared.cleared_at
             )
+
+
+class GreenRunsApi:
+    """GitHub's green-run listing over `runs`: each endpoint's event and
+    `created=a..b` range, both ends included, newest first, 100 a page. A
+    compare answers ahead and main's tip is `MAIN_TIP`."""
+
+    QUERY = re.compile(
+        r"event=(\w+)&status=success&created=([^&]+)\.\.([^&]+)&per_page=100&page=(\d+)$"
+    )
+
+    def __init__(self, runs: list[dict[str, Any]]) -> None:
+        self.runs = runs
+        self.listings: list[str] = []
+
+    def __call__(self, args: list[str], **_: Any) -> subprocess.CompletedProcess[str]:
+        endpoint = unquote(args[1])
+        if endpoint.startswith(GREEN_RUNS_PATH):
+            self.listings.append(endpoint)
+            event, since, until, page = self.QUERY.search(endpoint).groups()
+            low, high = datetime.fromisoformat(since), datetime.fromisoformat(until)
+            hits = sorted(
+                (
+                    run
+                    for run in self.runs
+                    if run["event"] == event
+                    and low <= datetime.fromisoformat(run["created_at"]) <= high
+                ),
+                key=lambda run: run["created_at"],
+                reverse=True,
+            )
+            first = (int(page) - 1) * 100
+            return ok({"workflow_runs": hits[first : first + 100]})
+        if "/compare/" in endpoint:
+            return ok({"status": "ahead"})
+        if endpoint.endswith("/git/ref/heads/main"):
+            return ok({"object": {"sha": MAIN_TIP}})
+        raise AssertionError(f"unexpected gh call: {args}")
+
+
+class PerRecordGreenMain(policy._GreenMain):
+    """The reference: each record's span listed by its own `created=` range,
+    as `_GreenMain._window` read it before the shared grid. A pin: it proves
+    the grid answers the same, not that either answer is right."""
+
+    def _window(self, since: str, until: str) -> list[dict[str, Any]]:
+        found: list[dict[str, Any]] = []
+        created = policy.quote(f"{since}..{until}", safe=":")
+        for event in policy.GREEN_EVENTS:
+            for page in range(1, policy.GREEN_PAGES + 1):
+                answer = self._read(
+                    policy.GREEN_RUNS.format(
+                        self.owner, self.name, event, created, page
+                    )
+                )
+                runs = policy.json_array(
+                    policy.json_object(answer).get("workflow_runs")
+                )
+                found += map(policy.json_object, runs)
+                if len(runs) < 100:
+                    break
+            else:
+                raise policy.PolicyReadError(
+                    f"{event} green runs: more than {policy.GREEN_PAGES} pages"
+                )
+        return found
+
+
+def grid_run(created_at: str, **fields: Any) -> dict[str, Any]:
+    return green_run(id=next(GRID_IDS), created_at=created_at) | fields
+
+
+GRID_IDS = iter(range(10_000, 1_000_000))
+GRID_RECORD = "2026-10-14T03:00:00Z"
+
+
+def minutes_from(start: str, count: int, **fields: Any) -> list[dict[str, Any]]:
+    base = datetime.fromisoformat(start)
+    return [
+        grid_run(
+            (base + timedelta(minutes=i)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            **({"run_attempt": 2} | fields),
+        )
+        for i in range(count)
+    ]
+
+
+class SharedGreenGrid(unittest.TestCase):
+    """Records read main's green runs from shared `GREEN_GRID` cells, each
+    page once per `read_demotion`, and each record's recovery is the one its
+    own span listing gives; only a cell overflowing where the span would not
+    answers differently, and that holds."""
+
+    def recovered(
+        self, green_class: type, runs: list[dict[str, Any]], created: str = GRID_RECORD
+    ) -> Any:
+        api = GreenRunsApi(runs)
+        issue = {
+            "body": DEMOTION_BODY,
+            "createdAt": created,
+            "userContentEdits": {"totalCount": 0, "nodes": []},
+        }
+        green = green_class("owner", "repo")
+        green.local = False
+        with mock.patch.object(policy, "gh_capture", api):
+            try:
+                return policy._recovered_at(issue, lambda _: False, green, NOW)
+            except policy.PolicyReadError as exc:
+                return exc
+
+    def test_each_recovery_matches_the_per_record_listing(self) -> None:
+        at = policy.datetime.fromisoformat
+        cases = {
+            "none": ([], None),
+            "only before the record": ([grid_run("2026-10-13T00:00:00Z")], None),
+            "at the record's own second": ([grid_run(GRID_RECORD)], None),
+            "after the record": (
+                [grid_run("2026-10-14T05:00:00Z")],
+                at("2026-10-14T05:00:00Z"),
+            ),
+            "before and after": (
+                [grid_run("2026-10-13T00:00:00Z"), grid_run("2026-10-15T00:00:00Z")],
+                at("2026-10-15T00:00:00Z"),
+            ),
+            "on the line between two cells": (
+                [grid_run("2026-10-19T10:00:00Z")],
+                at("2026-10-19T10:00:00Z"),
+            ),
+            "on the line between two spans": (
+                [grid_run("2026-10-21T03:00:00Z")],
+                at("2026-10-21T03:00:00Z"),
+            ),
+            "in a later span": (
+                [grid_run("2026-10-29T00:00:00Z")],
+                at("2026-10-29T00:00:00Z"),
+            ),
+            "a schedule run beside two pages of dispatch runs": (
+                [
+                    *minutes_from("2026-10-15T00:00:00Z", 150),
+                    grid_run("2026-10-14T04:00:00Z", event="schedule"),
+                ],
+                at("2026-10-14T04:00:00Z"),
+            ),
+            "the earliest on a second page": (
+                [
+                    *minutes_from("2026-10-15T00:00:00Z", 150),
+                    grid_run("2026-10-14T04:00:00Z"),
+                ],
+                at("2026-10-14T04:00:00Z"),
+            ),
+        }
+        for name, (runs, expected) in cases.items():
+            with self.subTest(name):
+                self.assertEqual(self.recovered(PerRecordGreenMain, runs), expected)
+                self.assertEqual(self.recovered(policy._GreenMain, runs), expected)
+
+    def test_a_span_past_the_page_bound_raises_though_no_cell_is(self) -> None:
+        runs = [
+            grid_run("2026-10-14T03:30:00Z"),
+            *minutes_from("2026-10-14T04:00:00Z", 300),
+            *minutes_from("2026-10-19T10:00:00Z", 199),
+        ]
+        for green_class in (PerRecordGreenMain, policy._GreenMain):
+            with self.subTest(green_class.__name__):
+                got = self.recovered(green_class, runs)
+                self.assertIsInstance(got, policy.PolicyReadError)
+                self.assertEqual(
+                    str(got), "workflow_dispatch green runs: more than 5 pages"
+                )
+        for green_class in (PerRecordGreenMain, policy._GreenMain):
+            self.assertEqual(
+                self.recovered(green_class, runs[:-1]),
+                policy.datetime.fromisoformat("2026-10-14T03:30:00Z"),
+            )
+
+    def test_a_cell_past_its_page_bound_raises_only_after_the_record(self) -> None:
+        """1000 runs in the cell before the record: the cell is listed from
+        the record, so it holds one run and clears, as the span does. 1000 in
+        the next cell after the span ends: the span holds none of them and
+        clears, but the shared cell cannot be read whole."""
+        before = [
+            *minutes_from("2026-10-12T11:00:00Z", 1000),
+            grid_run("2026-10-14T05:00:00Z"),
+        ]
+        for green_class in (PerRecordGreenMain, policy._GreenMain):
+            self.assertEqual(
+                self.recovered(green_class, before),
+                policy.datetime.fromisoformat("2026-10-14T05:00:00Z"),
+            )
+        after = [
+            grid_run("2026-10-14T05:00:00Z"),
+            *minutes_from("2026-10-21T04:00:00Z", 1000),
+        ]
+        self.assertEqual(
+            self.recovered(PerRecordGreenMain, after),
+            policy.datetime.fromisoformat("2026-10-14T05:00:00Z"),
+        )
+        got = self.recovered(policy._GreenMain, after)
+        self.assertIsInstance(got, policy.PolicyReadError)
+        self.assertEqual(
+            str(got),
+            "workflow_dispatch green runs: more than 10 pages"
+            " in the week from 2026-10-19T10:00:00Z",
+        )
+
+    def test_a_busy_week_before_the_record_still_reads(self) -> None:
+        runs = [
+            *minutes_from("2026-10-12T11:00:00Z", 998),
+            grid_run("2026-10-14T05:00:00Z"),
+        ]
+        self.assertEqual(
+            self.recovered(policy._GreenMain, runs),
+            policy.datetime.fromisoformat("2026-10-14T05:00:00Z"),
+        )
+
+    def read(self, records: dict[int, str], runs: list[dict[str, Any]]) -> Any:
+        """`read_demotion` over open red-main records filed at `records`'
+        times, with `GreenRunsApi(runs)` answering every REST read."""
+        api = GreenRunsApi(runs)
+        fake = RecordsFake(
+            {
+                n: demotion_record(
+                    n, createdAt=created, state="OPEN", timelineItems={"nodes": []}
+                )
+                for n, created in records.items()
+            }
+        )
+
+        def gh(args: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+            return fake(args, **kwargs) if args[:2] == ["api", "graphql"] else api(args)
+
+        with mock.patch.object(policy, "gh_capture", gh):
+            return read_demotion(), api.listings
+
+    def test_records_filed_close_together_read_each_page_once(self) -> None:
+        records = {
+            1: GRID_RECORD,
+            2: "2026-10-16T08:00:00Z",
+            3: "2026-10-18T20:00:00Z",
+        }
+        result, listings = self.read(records, [grid_run("2026-10-20T00:00:00Z")])
+        self.assertFalse(result.active, result.reason)
+        self.assertEqual(
+            result.cleared_at, policy.datetime.fromisoformat("2026-10-20T00:00:00Z")
+        )
+        cells = (
+            f"created={GRID_RECORD}..2026-10-19T10:00:00Z",
+            "created=2026-10-19T10:00:00Z..2026-10-26T10:00:00Z",
+        )
+        self.assertEqual(
+            sorted(listings),
+            sorted(
+                f"{GREEN_RUNS_PATH}?branch=main&event={event}&status=success"
+                f"&{cell}&per_page=100&page=1"
+                for cell in cells
+                for event in ("schedule", "workflow_dispatch")
+            ),
+        )
+
+    def test_one_record_reads_its_first_cell_from_its_own_time(self) -> None:
+        """The record's span straddles two cells: the first is listed from
+        the record, not from the grid line before it; the second from its
+        start."""
+        result, listings = self.read(
+            {1: GRID_RECORD}, [grid_run("2026-10-14T05:00:00Z")]
+        )
+        self.assertEqual(
+            result.cleared_at, policy.datetime.fromisoformat("2026-10-14T05:00:00Z")
+        )
+        cells = (
+            f"created={GRID_RECORD}..2026-10-19T10:00:00Z",
+            "created=2026-10-19T10:00:00Z..2026-10-26T10:00:00Z",
+        )
+        self.assertEqual(
+            sorted(listings),
+            sorted(
+                f"{GREEN_RUNS_PATH}?branch=main&event={event}&status=success"
+                f"&{cell}&per_page=100&page=1"
+                for cell in cells
+                for event in ("schedule", "workflow_dispatch")
+            ),
+        )
+
+    def test_a_cell_read_from_a_later_time_is_read_again_for_an_earlier_one(
+        self,
+    ) -> None:
+        """An earlier record's later span can list a cell from inside it
+        before a record filed earlier in that cell is read: that record still
+        sees the green between its filing and the first listing's start."""
+        at = policy.datetime.fromisoformat
+        runs = [grid_run("2026-10-13T00:00:00Z"), grid_run("2026-10-14T00:00:00Z")]
+        green = policy._GreenMain("owner", "repo")
+        with mock.patch.object(policy, "gh_capture", GreenRunsApi(runs)):
+            later = next(green.listed(at("2026-10-13T12:00:00Z"), NOW))
+            earlier = next(green.listed(at("2026-10-12T12:00:00Z"), NOW))
+        self.assertEqual(
+            (later["created_at"], earlier["created_at"]),
+            ("2026-10-14T00:00:00Z", "2026-10-13T00:00:00Z"),
+        )
+
+    def test_a_span_past_the_page_bound_holds_the_record(self) -> None:
+        runs = [
+            grid_run("2026-10-14T03:30:00Z"),
+            *minutes_from("2026-10-14T04:00:00Z", 300),
+            *minutes_from("2026-10-19T10:00:00Z", 199),
+        ]
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            result, _ = self.read({1: GRID_RECORD}, runs)
+        self.assertEqual((result.active, result.reason), (True, "#1 open"))
+        self.assertIn(
+            "recovery read failed: workflow_dispatch green runs", err.getvalue()
+        )
 
 
 class ResolveIdentity(unittest.TestCase):
@@ -2199,7 +2918,6 @@ def eligibility_fake(
     linked = {
         "number": ISSUE,
         "lastEditedAt": None,
-        # A write-access human wrote it, so it is vouched for (`_vouch_refusal`).
         "author": user(OPERATOR),
         "repository": {"nameWithOwner": REPO},
         "labels": {"totalCount": 1, "nodes": [{"name": "work-class: mechanical"}]},
@@ -2217,8 +2935,6 @@ def eligibility_fake(
     } | (pr or {})
     gh = GhFake().install(case)
     gh.graphql["PolicyEligibility"] = {"repository": {"pullRequest": pull}}
-    # REST issue timeline `labeled` event: `actor` is a REST user object
-    # (`login`, `type`), the field label-provenance.sh reads as `.actor.login`.
     gh.rest[f"repos/{REPO}/issues/{ISSUE}/timeline?per_page=100"] = [
         {
             "event": "labeled",
@@ -2255,7 +2971,23 @@ def eligibility(admission: str = "agent-ready") -> Any:
 OUTSIDER = "outsider"
 
 
-class IssueVouch(unittest.TestCase):
+class VouchHoldOn(unittest.TestCase):
+    """Runs with `merge.vouch-provenance-hold` true; a test sets
+    `self.vouch_holds.return_value = False` for the default."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        patcher = mock.patch.object(policy, "vouch_provenance_holds", return_value=True)
+        self.vouch_holds = patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def switched_off(self) -> contextlib.AbstractContextManager[io.StringIO]:
+        """The switch off, with stderr captured for its log line."""
+        self.vouch_holds.return_value = False
+        return contextlib.redirect_stderr(io.StringIO())
+
+
+class IssueVouch(VouchHoldOn):
     """The local gate merges only work a human vouched for: a write-access
     human wrote the linked issue, or one applied the admission label in
     person with no body edit after it."""
@@ -2318,8 +3050,6 @@ class IssueVouch(unittest.TestCase):
         )
 
     def test_the_admission_label_is_the_resolved_one(self) -> None:
-        # A tracker that maps the role elsewhere: the default name no longer
-        # vouches, the mapped one does.
         self.outside_issue(["agent-ready"], {"login": OPERATOR, "type": "User"})
         self.assertEqual(
             eligibility("ready-for-agent").reason,
@@ -2330,12 +3060,14 @@ class IssueVouch(unittest.TestCase):
 
     def test_the_admission_label_reads_the_tracker_config(self) -> None:
         gh = GhFake().install(self)
-        path = f"repos/{REPO}/contents/{TRACKER_LEGACY}?ref=main"
-        mapped = {"config": {"role_labels": {"autonomous-eligible": "go"}}}
+        path = f"repos/{REPO}/contents/{TRACKER_YAML}?ref=main"
+        mapped = (
+            "tracker:\n  config:\n    role_labels:\n      autonomous-eligible: go\n"
+        )
         gh.rest[path] = {
             "type": "file",
             "encoding": "base64",
-            "content": base64.b64encode(json.dumps(mapped).encode()).decode(),
+            "content": base64.b64encode(mapped.encode()).decode(),
         }
         self.assertEqual(policy.admission_label("owner", "repo", "main"), "go")
         gh.rest[path] = 404
@@ -2371,13 +3103,10 @@ class IssueVouch(unittest.TestCase):
         self.assertEqual(
             eligibility().reason, "issue-not-vouched:title-edited-after-label"
         )
-        # A rename before the label is what the labeler read: it vouches.
         gh.rest[self.TIMELINE][-1]["created_at"] = "2026-10-11T08:00:00Z"
         self.assertTrue(eligibility().eligible)
 
     def test_a_retitle_with_no_recorded_actor_is_refused(self) -> None:
-        # A title edit leaves `lastEditedAt` empty, and a `renamed` event
-        # with no actor is not shown to be a person's.
         gh = eligibility_fake(self, issue={"labels": {"totalCount": 0, "nodes": []}})
         gh.rest[self.TIMELINE] = [
             {
@@ -2412,7 +3141,6 @@ class IssueVouch(unittest.TestCase):
         ]
         result = eligibility()
         self.assertTrue(result.eligible, result.reason)
-        # A label applied before the retitle did not see it.
         gh.rest[self.TIMELINE][1]["created_at"] = "2026-10-11T09:00:00Z"
         self.assertEqual(
             eligibility().reason, "issue-not-vouched:title-edited-by-non-human"
@@ -2422,21 +3150,17 @@ class IssueVouch(unittest.TestCase):
         gh = self.outside_issue(["agent-ready"], {"login": OPERATOR, "type": "User"})
         gh.rest[self.TIMELINE] = []
         self.assertEqual(eligibility().reason, "issue-not-vouched:no-labeled-event")
-        # Past a provenance read that passes, an empty timeline still refuses
-        # rather than raising out of the rename check.
         with mock.patch.object(policy, "_label_provenance", return_value=None):
             self.assertEqual(eligibility().reason, "issue-not-vouched:no-labeled-event")
 
     def tracker(self, gh: GhFake, text: str) -> None:
-        gh.rest[f"repos/{REPO}/contents/{TRACKER_LEGACY}?ref=main"] = {
+        gh.rest[f"repos/{REPO}/contents/{TRACKER_YAML}?ref=main"] = {
             "type": "file",
             "encoding": "base64",
             "content": base64.b64encode(text.encode()).decode(),
         }
 
     def test_the_production_default_reads_the_tracker_at_the_base(self) -> None:
-        # No `admission=` override: the label comes from the base branch's
-        # tracker config, here mapped away from the default name.
         gh = eligibility_fake(
             self,
             pr={"baseRefName": "main"},
@@ -2453,19 +3177,21 @@ class IssueVouch(unittest.TestCase):
                 "created_at": "2026-10-11T09:00:00Z",
             }
         ]
-        mapped = {"config": {"role_labels": {"autonomous-eligible": "ready-for-agent"}}}
-        self.tracker(gh, json.dumps(mapped))
+        self.tracker(
+            gh,
+            "tracker:\n  config:\n    role_labels:\n      autonomous-eligible: ready-for-agent\n",
+        )
         production = policy.eligibility(
             REPO, 7, agent_identity=IDENTITY, permission=HUMANS
         )
         self.assertTrue(production.eligible, production.reason)
 
-    def test_a_non_json_tracker_config_refuses_unreadable(self) -> None:
+    def test_a_tracker_config_that_does_not_parse_refuses_unreadable(self) -> None:
         gh = self.outside_issue(["agent-ready"], {"login": OPERATOR, "type": "User"})
         gh.graphql["PolicyEligibility"]["repository"]["pullRequest"]["baseRefName"] = (
             "main"
         )
-        self.tracker(gh, "{ not json")
+        self.tracker(gh, "tracker: {provider: github}\n")
         result = policy.eligibility(REPO, 7, agent_identity=IDENTITY, permission=HUMANS)
         self.assertFalse(result.eligible)
         self.assertTrue(result.reason.startswith("unreadable:"), result.reason)
@@ -2508,8 +3234,6 @@ class IssueVouch(unittest.TestCase):
         )
 
     def test_a_human_issue_retitled_by_a_non_human_is_refused(self) -> None:
-        # A title edit leaves the body history alone, so the author path reads
-        # the `renamed` events too: only a human in person may retitle.
         gh = eligibility_fake(self, issue={"labels": {"totalCount": 0, "nodes": []}})
         rename = {
             "event": "renamed",
@@ -2530,9 +3254,74 @@ class IssueVouch(unittest.TestCase):
         result = eligibility()
         self.assertTrue(result.eligible, result.reason)
 
+    def test_with_the_switch_off_a_bot_s_label_retitle_or_edit_keeps_the_vouch(
+        self,
+    ) -> None:
+        cases = {
+            "lane-labeled outside issue": lambda: self.outside_issue(
+                ["agent-ready"], {"login": IDENTITY, "type": "Bot"}
+            ),
+            "label through an App": lambda: (
+                self.outside_issue(["agent-ready"], {"login": OPERATOR, "type": "User"})
+                .rest[self.TIMELINE][0]
+                .update(performed_via_github_app={"slug": "a"})
+            ),
+            "lane-rewritten human issue": lambda: self.edited_issue(bot("agent-lanes")),
+            "lane-retitled human issue": lambda: eligibility_fake(
+                self, issue={"labels": {"totalCount": 0, "nodes": []}}
+            ).rest.__setitem__(
+                self.TIMELINE,
+                [
+                    {
+                        "event": "renamed",
+                        "actor": {"login": IDENTITY, "type": "Bot"},
+                        "created_at": "2026-10-11T10:00:00Z",
+                    }
+                ],
+            ),
+        }
+        for name, build in cases.items():
+            with self.subTest(name), self.switched_off() as err:
+                build()
+                result = eligibility()
+                self.assertTrue(result.eligible, result.reason)
+                self.assertIn("merge.vouch-provenance-hold is off", err.getvalue())
+
+    def test_with_the_switch_off_an_edit_after_the_label_or_no_actor_still_refuses(
+        self,
+    ) -> None:
+        with self.switched_off():
+            self.outside_issue(
+                ["agent-ready"],
+                {"login": IDENTITY, "type": "Bot"},
+                edited="2026-10-11T10:00:00Z",
+            )
+            self.assertEqual(
+                eligibility().reason, "issue-not-vouched:body-edited-after-label"
+            )
+            self.outside_issue(["agent-ready"], None)
+            self.assertEqual(
+                eligibility().reason, "issue-not-vouched:labeler-not-human"
+            )
+            gh = eligibility_fake(
+                self, issue={"labels": {"totalCount": 0, "nodes": []}}
+            )
+            gh.rest[self.TIMELINE] = [
+                {
+                    "event": "renamed",
+                    "actor": None,
+                    "created_at": "2026-10-11T10:00:00Z",
+                }
+            ]
+            self.assertEqual(
+                eligibility().reason, "issue-not-vouched:title-edited-by-non-human"
+            )
+            self.edited_issue(None)
+            self.assertEqual(
+                eligibility().reason, "issue-not-vouched:body-edited-by-non-human"
+            )
+
     def test_a_human_relabel_after_a_lane_rewrite_vouches(self) -> None:
-        # Either vouch suffices: a human who re-applies the admission label in
-        # person after the lane's edit vouches for the edited body.
         gh = self.edited_issue(bot("agent-lanes"))
         issue = gh.graphql["PolicyEligibility"]["repository"]["pullRequest"][
             "closingIssuesReferences"
@@ -2548,8 +3337,6 @@ class IssueVouch(unittest.TestCase):
         ]
         result = eligibility()
         self.assertTrue(result.eligible, result.reason)
-        # A label applied before the rewrite did not see it: the author
-        # path's reason stands.
         gh.rest[self.TIMELINE][0]["created_at"] = "2026-10-11T09:00:00Z"
         self.assertEqual(
             eligibility().reason, "issue-not-vouched:body-edited-by-non-human"
@@ -2569,7 +3356,7 @@ class IssueVouch(unittest.TestCase):
         )
 
 
-class Eligibility(unittest.TestCase):
+class Eligibility(VouchHoldOn):
     def test_a_lane_authored_pr_with_one_issue_and_an_earlier_claim(
         self,
     ) -> None:
@@ -2579,8 +3366,6 @@ class Eligibility(unittest.TestCase):
         self.assertEqual(result.issue, ISSUE)
 
     def test_a_structural_unknown_or_class_less_issue_is_eligible(self) -> None:
-        # Owner decision (option a): no work class gates the merge, so the
-        # former class-missing and class-unknown refusals are gone.
         for name, labels in (
             ("structural", ["work-class: structural"]),
             ("class-less", []),
@@ -2601,14 +3386,10 @@ class Eligibility(unittest.TestCase):
                 self.assertEqual(result.issue, ISSUE)
 
     def test_an_untrusted_provenance_issue_is_held(self) -> None:
-        # The trust hold stays (owner decision, option a), in any case or
-        # whitespace, beside any other label, under its name or the legacy
-        # work-class name.
         for label in (
             "provenance: untrusted",
-            "work-class: untrusted-provenance",
             "Work-Class: Untrusted-Provenance",
-            " work-class: untrusted-provenance ",
+            " provenance: untrusted ",
             "work-class:untrusted-provenance",
             "work-class: untrusted_provenance",
             "work-class: untrusted–provenance",
@@ -2632,7 +3413,6 @@ class Eligibility(unittest.TestCase):
                 self.assertEqual(result.reason, "untrusted-provenance")
 
     def test_unreadable_issue_labels_hold(self) -> None:
-        # The trust hold cannot be ruled out, so it fails closed.
         eligibility_fake(
             self, issue={"labels": {"totalCount": 101, "nodes": [{"name": "a"}]}}
         )
@@ -2673,10 +3453,14 @@ class Eligibility(unittest.TestCase):
             },
         ]
         self.assertEqual(eligibility().reason, "opt-in-label:labeler-not-human")
+        with self.switched_off() as err:
+            result = eligibility()
+        self.assertTrue(result.eligible, result.reason)
+        self.assertIn(
+            "labeler-not-human: merge.vouch-provenance-hold is off", err.getvalue()
+        )
 
     def test_the_enqueue_recheck_reads_the_opt_in_again(self) -> None:
-        # #7339 comment 2: a removal, or a removal and a bot re-add, between
-        # the eligibility read and the enqueue must refuse the enqueue.
         def recheck() -> str | None:
             return policy.recheck_opt_in(
                 REPO, 7, agent_identity=IDENTITY, permission=HUMANS
@@ -2733,8 +3517,6 @@ class Eligibility(unittest.TestCase):
         self.assertEqual(eligibility().reason, "linked-issue-other-repository")
 
     def test_a_class_label_s_provenance_no_longer_refuses(self) -> None:
-        # Owner decision (option a): the former class-provenance refusals,
-        # an agent's class label and a body edit after it, are gone.
         gh = eligibility_fake(self)
         gh.rest[f"repos/{REPO}/issues/{ISSUE}/timeline?per_page=100"] = [
             {
@@ -2746,7 +3528,6 @@ class Eligibility(unittest.TestCase):
         ]
         self.assertIsNone(eligibility().reason)
 
-        # A body edit after the class label, by the human author.
         IssueVouch.edited_issue(self, user(OPERATOR))
         self.assertIsNone(eligibility().reason)
 
@@ -2821,8 +3602,6 @@ class EligibilityAgentSignals(unittest.TestCase):
                 )
 
     def test_another_class_label_removed_by_a_non_human_stays_eligible(self) -> None:
-        # The former class-label-removed-by-non-human refusal, for a
-        # structural label and a scoped one.
         for label in ("work-class: structural", "work-class: scoped"):
             with self.subTest(label):
                 gh = eligibility_fake(self)
@@ -2909,7 +3688,12 @@ class ChangedFiles(unittest.TestCase):
                 "additions": 0,
                 "deletions": 0,
             },
-            {"filename": "docs/e.md", "status": "added", "additions": 0, "deletions": 0},
+            {
+                "filename": "docs/e.md",
+                "status": "added",
+                "additions": 0,
+                "deletions": 0,
+            },
         ]
         gh.rest[f"repos/{REPO}/git/trees/{self.HEAD}?recursive=1"] = {
             "truncated": False,
@@ -2953,7 +3737,6 @@ class ChangedFiles(unittest.TestCase):
 
 class LaneWritable(unittest.TestCase):
     def test_a_writable_ancestor_directory_is_lane_writable(self) -> None:
-        # #7339 item 1: renaming a writable grandparent replaces the file.
         import tempfile
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -2975,7 +3758,6 @@ class LaneWritable(unittest.TestCase):
                 self.assertFalse(policy._lane_writable(target))
 
 
-# The checker's evaluation block (check-security-binding.mjs evaluation mode).
 EVALUATION = (
     "Effective promotion state (evaluation mode):\n"
     "- C2-auto-merge: bound promoted -> effective promoted\n"
@@ -2996,8 +3778,8 @@ def _host_configures_promotion() -> bool:
     return False
 
 
-@unittest.skipUnless(shutil.which("node"), "node not installed")
 @unittest.skipIf(_host_configures_promotion(), "host managed settings set the options")
+@needs_node
 class RealResolver(unittest.TestCase):
     """`read_promotion` runs the real `resolve-promotion-evidence.mjs`, copied
     into a marketplace install layout so it finds its user settings there. The
@@ -3080,8 +3862,6 @@ class RealResolver(unittest.TestCase):
         return json.loads(self.record.read_text(encoding="utf-8"))
 
     def test_the_resolver_promotes_from_the_operator_settings(self) -> None:
-        # Against the retired --binding/--evidence call shape the resolver
-        # refused every call as a usage error, so nothing was ever promoted.
         result = self.read()
         self.assertIsNone(result.reason)
         self.assertTrue(result.promoted("C2"))
@@ -3110,9 +3890,11 @@ class RealResolver(unittest.TestCase):
         options = settings["pluginConfigs"]["source-control@mkt"]["options"]
         options["promotion_evidence_max_age_hours"] = "24"
         self.settings.write_text(json.dumps(settings), encoding="utf-8")
-        generated = (policy.datetime.now(policy.UTC) - age).isoformat(
-            timespec="milliseconds"
-        ).replace("+00:00", "Z")
+        generated = (
+            (policy.datetime.now(policy.UTC) - age)
+            .isoformat(timespec="milliseconds")
+            .replace("+00:00", "Z")
+        )
         digest = hashlib.sha256(self.source.read_bytes()).hexdigest()
         (self.ops / "evidence.meta.json").write_text(
             json.dumps({"generated_at": generated, "sha256": digest}),
@@ -3127,7 +3909,6 @@ class RealResolver(unittest.TestCase):
         self.assertIsNone(result.reason)
         seen = self.seen()
         self.assertNotEqual(seen["evidence"], str(self.source))
-        # Rounded up to the next whole second, never before the demotion.
         self.assertEqual(
             seen["events"],
             [
@@ -3156,7 +3937,6 @@ class RealResolver(unittest.TestCase):
         self.assertFalse(result.promoted("C2"))
 
     def test_a_lane_writable_value_or_settings_file_refuses(self) -> None:
-        # The real check: every file this test created is the lane user's own.
         self.assertEqual(
             self.read(writable=policy._lane_writable).reason,
             "evidence-lane-writable:promotion_evidence_binding",
@@ -3172,11 +3952,14 @@ class RealResolver(unittest.TestCase):
         )
 
     def test_the_resolver_itself_refuses_a_lane_writable_surface(self) -> None:
-        # The babysit-loop prose route has no gate `writable` behind it, so
-        # the resolver's own check is the one that refuses there.
         with mock.patch.object(policy, "PROMOTION_RESOLVER", self.resolver):
             result = self.read()
-        self.assertEqual(result.reason, "lane-writable:promotion_evidence_checker")
+        self.assertEqual(
+            result.reason,
+            "writability-unverifiable-on-win32"
+            if sys.platform == "win32"
+            else "lane-writable:promotion_evidence_checker",
+        )
         self.assertFalse(result.promoted("C2"))
 
 
@@ -3214,7 +3997,6 @@ class ReadPromotion(unittest.TestCase):
         return result, seen
 
     def test_every_worktree_is_a_root_the_resolver_refuses(self) -> None:
-        # #7339 item 1: without the roots a surface in a sibling worktree passed.
         roots = ["/w/main", "/w/sibling"]
         _, seen = self.run_resolver(worktrees=lambda c: roots)
         argv = seen[0]
@@ -3243,9 +4025,6 @@ class ReadPromotion(unittest.TestCase):
             self.assertIsNone(policy.worktree_roots(pathlib.Path("/w/main")))
 
     def test_credential_roots_check_only_their_settings_file(self) -> None:
-        # The roots name the probe host, so the value is never judged as a
-        # local path: one absent here is not refused, as the real
-        # _lane_writable would refuse it (OSError).
         absent = "/nonexistent-probe-host/creds"
         creds_file = "/etc/claude-code/managed-settings.d/20-creds.json"
         payload = {
@@ -3265,9 +4044,9 @@ class ReadPromotion(unittest.TestCase):
         }
 
         def writable(path: pathlib.Path) -> bool:
-            if str(path) == absent:
+            if path == pathlib.Path(absent):
                 return policy._lane_writable(path)
-            return str(path) == creds_file
+            return path == pathlib.Path(creds_file)
 
         result, _ = self.run_resolver(payload, writable=writable)
         self.assertEqual(
@@ -3275,15 +4054,14 @@ class ReadPromotion(unittest.TestCase):
         )
         result, _ = self.run_resolver(
             payload,
-            writable=lambda p: policy._lane_writable(p) if str(p) == absent else False,
+            writable=lambda p: (
+                policy._lane_writable(p) if p == pathlib.Path(absent) else False
+            ),
         )
         self.assertIsNone(result.reason)
         self.assertTrue(result.promoted("C3"))
 
     def test_the_age_bound_checks_only_its_settings_file(self) -> None:
-        # The bound is a number of hours, never judged as a local path; a
-        # settings file holding it that the lane can write lets the lane make
-        # old evidence count, so it refuses.
         bound_file = "/etc/claude-code/managed-settings.d/30-age.json"
         payload = {
             "failClosedReason": None,
@@ -3301,7 +4079,7 @@ class ReadPromotion(unittest.TestCase):
             "cells": self.CELLS,
         }
         result, _ = self.run_resolver(
-            payload, writable=lambda p: str(p) == bound_file
+            payload, writable=lambda p: p == pathlib.Path(bound_file)
         )
         self.assertEqual(
             result.reason, "settings-lane-writable:promotion_evidence_max_age_hours"
@@ -3334,8 +4112,6 @@ class ReadPromotion(unittest.TestCase):
         self.assertFalse(result.promoted("C2"))
 
     def test_only_an_on_rung_is_promoted(self) -> None:
-        # Keyed by the rung: `off`, a missing rung and any class name have no
-        # cells, so nothing outside RUNG_CELLS is ever promoted.
         result, _ = self.run_resolver()
         self.assertTrue(result.promoted("C2"))
         self.assertTrue(result.promoted("C3"))
@@ -3345,9 +4121,6 @@ class ReadPromotion(unittest.TestCase):
             self.assertFalse(result.promoted(other))
 
     def test_each_rung_needs_its_own_cells(self) -> None:
-        # promotion-evidence-resolution.md "Promotable cells and rung
-        # mapping": C2 needs C2-auto-merge; C3 also needs C3-auto-merge and
-        # its prerequisite C3-ai-review-blocking.
         cells = self.CELLS | {"C3-ai-review-blocking": {"effective": "unpromoted"}}
         options = {
             o: {"value": f"/opt/p/{o}", "scope": "managed", "file": "/etc/m.json"}
@@ -3357,7 +4130,6 @@ class ReadPromotion(unittest.TestCase):
         result, _ = self.run_resolver(payload)
         self.assertTrue(result.promoted("C2"))
         self.assertFalse(result.promoted("C3"))
-        # A rung name needs the cells of the code it stands for.
         self.assertTrue(result.promoted("merge"))
         self.assertFalse(result.promoted("merge-reviewed"))
         payload["cells"] = self.CELLS | {"C2-auto-merge": {"effective": "unpromoted"}}
@@ -3372,7 +4144,7 @@ class ReadPromotion(unittest.TestCase):
         self.assertFalse(result.promoted("C2"))
 
 
-class EntryHold(unittest.TestCase):
+class EntryHold(VouchHoldOn):
     """D3: a hold that lands on a queued identity entry after the enqueue."""
 
     def fake(self, **pr: Any) -> GhFake:
@@ -3409,14 +4181,29 @@ class EntryHold(unittest.TestCase):
         self.assertEqual(self.hold(), "do-not-merge")
 
     def test_the_pr_verify_failed_label(self) -> None:
-        # A queued entry whose pr-verify FAIL labels it leaves the queue.
         self.fake(labels={"totalCount": 1, "nodes": [{"name": "PR-Verify-Failed"}]})
         self.assertEqual(self.hold(), "pr-verify-failed")
 
     def test_the_needs_human_label(self) -> None:
-        # A queued entry that gains the human-gated label leaves the queue.
         self.fake(labels={"totalCount": 1, "nodes": [{"name": "Needs-Human"}]})
         self.assertEqual(self.hold(), "needs-human")
+
+    def test_a_tracker_binding_hold_label(self) -> None:
+        self.fake(labels={"totalCount": 1, "nodes": [{"name": "On Hold"}]})
+        self.assertIsNone(self.hold())
+        holds = policy.merge_hold_labels(["on hold"])
+        with mock.patch.object(
+            babysit_postmerge, "_merge_hold_labels", return_value=holds
+        ):
+            self.assertEqual(self.hold(), "on hold")
+
+    def test_an_unreadable_tracker_binding_is_a_hold(self) -> None:
+        self.fake()
+        failed = babysit_postmerge.PostMergeReadError("tracker binding: 502")
+        with mock.patch.object(
+            babysit_postmerge, "_merge_hold_labels", side_effect=failed
+        ):
+            self.assertEqual(self.hold(), "unreadable: tracker binding: 502")
 
     def test_a_remapped_human_gated_label(self) -> None:
         self.fake(labels={"totalCount": 1, "nodes": [{"name": "Human-Review"}]})
@@ -3431,24 +4218,43 @@ class EntryHold(unittest.TestCase):
         with mock.patch.object(babysit_postmerge, "_role_label", side_effect=failed):
             self.assertEqual(self.hold(), "unreadable: tracker: HTTP 502")
 
-    def test_a_body_hold(self) -> None:
-        self.fake(body="Please do not merge until the release")
-        self.assertEqual(self.hold(), "body-hold")
+    def test_body_hold_text_is_no_hold_but_the_label_is(self) -> None:
+        for body in (
+            "Please do not merge until the release",
+            "Refs: #1\r\n\r\nHold: a human merges this",
+        ):
+            with self.subTest(body=body):
+                self.fake(body=body)
+                self.assertIsNone(self.hold())
+                self.fake(
+                    body=body,
+                    labels={"totalCount": 1, "nodes": [{"name": "do-not-merge"}]},
+                )
+                self.assertEqual(self.hold(), "do-not-merge")
 
-    def test_a_body_hold_line(self) -> None:
-        self.fake(body="Refs: #1\r\n\r\nHold: a human merges this")
-        self.assertEqual(self.hold(), "body-hold")
-
-    def test_a_human_blocking_comment(self) -> None:
+    def member_comments(self, body: str) -> GhFake:
         gh = self.fake()
         gh.rest[f"repos/{REPO}/issues/5/comments?per_page=100"] = [
             {
                 "user": {"login": OPERATOR, "type": "User"},
                 "author_association": "MEMBER",
-                "body": "don't merge this",
+                "body": body,
             }
         ]
+        return gh
+
+    def test_a_human_blocking_comment(self) -> None:
+        self.member_comments("This is a blocking regression.")
         self.assertEqual(self.hold(), f"human-blocking-comment:{OPERATOR}")
+
+    def test_a_members_do_not_merge_comment_is_no_hold_but_the_label_is(self) -> None:
+        gh = self.member_comments("don't merge this")
+        self.assertIsNone(self.hold())
+        gh.graphql["PolicyEntryHold"]["repository"]["pullRequest"]["labels"] = {
+            "totalCount": 1,
+            "nodes": [{"name": "do-not-merge"}],
+        }
+        self.assertEqual(self.hold(), "do-not-merge")
 
     def member_says(self, *bodies: str) -> None:
         gh = self.fake()
@@ -3466,26 +4272,25 @@ class EntryHold(unittest.TestCase):
         return policy.entry_hold(REPO, 5, IDENTITY, authority=policy.PR_MERGE)
 
     def test_the_lane_keeps_an_entry_a_member_only_mentions_blocking_in(self) -> None:
-        # enable-auto-merge arms on the veto rule, so any wider hold here
-        # dequeues and re-arms the entry every run (#11519).
         self.member_says("A team that wants blocking sets `enforce`.")
         self.assertIsNone(self.lane_hold())
         self.assertEqual(self.hold(), f"human-blocking-comment:{OPERATOR}")
 
-    def test_the_lane_holds_a_members_newest_veto(self) -> None:
-        self.member_says("looks fine", "don't merge this")
-        self.assertEqual(self.lane_hold(), f"human-blocking-comment:{OPERATOR}")
-
-    def test_the_lane_lets_a_member_lift_their_own_veto(self) -> None:
-        self.member_says("don't merge this", "go ahead")
+    def test_the_lane_reads_no_member_comment_but_holds_the_label(self) -> None:
+        self.member_says("looks fine", "don't merge this", "a blocking regression")
         self.assertIsNone(self.lane_hold())
-
-    def test_an_empty_review_item_does_not_lift_a_lane_veto(self) -> None:
-        self.member_says("don't merge this", "  ")
-        self.assertEqual(self.lane_hold(), f"human-blocking-comment:{OPERATOR}")
+        self.assertEqual(self.hold(), f"human-blocking-comment:{OPERATOR}")
+        gh = self.fake(labels={"totalCount": 1, "nodes": [{"name": "do-not-merge"}]})
+        gh.rest[f"repos/{REPO}/pulls/5/comments?per_page=100"] = [
+            {
+                "user": {"login": OPERATOR, "type": "User"},
+                "author_association": "MEMBER",
+                "body": "don't merge this",
+            }
+        ]
+        self.assertEqual(self.lane_hold(), "do-not-merge")
 
     def test_a_strangers_blocking_text_is_no_hold(self) -> None:
-        # #7339 item 4: this repository is public, so anyone can comment.
         gh = self.fake()
         for kind, association in (
             ("issues/5/comments", "NONE"),
@@ -3518,8 +4323,6 @@ class EntryHold(unittest.TestCase):
         self.assertEqual(self.hold(), "opt-in-label-removed")
 
     def relabeled(self, actor: dict[str, Any], via_app: Any = None) -> str | None:
-        # A human opts in, the entry is queued (10:00), the human revokes the
-        # opt-in (10:30), then `actor` puts the label back (10:45).
         gh = self.fake(
             labels={"totalCount": 1, "nodes": [{"name": policy.OPT_IN_LABEL}]}
         )
@@ -3549,8 +4352,6 @@ class EntryHold(unittest.TestCase):
         return policy.entry_hold(REPO, 5, IDENTITY, permission=HUMANS)
 
     def test_a_revoked_opt_in_restored_by_a_non_human_is_a_hold(self) -> None:
-        # The claude-security-review finding on #7335: presence alone let a bot
-        # silently restore a consent the human had withdrawn.
         for name, actor, via_app, hold in (
             (
                 "a bot",
@@ -3573,10 +4374,12 @@ class EntryHold(unittest.TestCase):
         ):
             with self.subTest(name):
                 self.assertEqual(self.relabeled(actor, via_app), hold)
+            with self.subTest(f"{name}, switch off"), self.switched_off() as err:
+                self.assertIsNone(self.relabeled(actor, via_app))
+                self.assertIn("merge.vouch-provenance-hold is off", err.getvalue())
+            self.vouch_holds.return_value = True
 
     def test_a_removal_the_timeline_shows_beats_the_label_snapshot(self) -> None:
-        # The labels were read before a human removed the label; the timeline,
-        # read after, already shows the removal (local review of ed841af72).
         gh = self.fake(
             labels={"totalCount": 1, "nodes": [{"name": policy.OPT_IN_LABEL}]}
         )
@@ -3609,9 +4412,6 @@ class EntryHold(unittest.TestCase):
         self.assertEqual(self.hold(), "unreadable")
 
     def test_a_pull_request_never_queued_is_judged_without_queue_events(self) -> None:
-        # The gate's capped close (babysit_merge.close_capped): a capped lane
-        # pull request was never enqueued, so no queue event and no opt-in
-        # comparison; its labels, body and people still hold it.
         self.fake(timelineItems={"nodes": []})
         self.assertIsNone(policy.entry_hold(REPO, 5, IDENTITY, queued=False))
         self.fake(
@@ -3622,9 +4422,7 @@ class EntryHold(unittest.TestCase):
             policy.entry_hold(REPO, 5, IDENTITY, queued=False), "do-not-merge"
         )
         self.fake(timelineItems={"nodes": []}, body="Hold: waiting on a decision")
-        self.assertEqual(
-            policy.entry_hold(REPO, 5, IDENTITY, queued=False), "body-hold"
-        )
+        self.assertIsNone(policy.entry_hold(REPO, 5, IDENTITY, queued=False))
         self.fake(timelineItems={"nodes": []}, labels={"totalCount": 2, "nodes": []})
         self.assertEqual(
             policy.entry_hold(REPO, 5, IDENTITY, queued=False), "unreadable"
@@ -3645,8 +4443,6 @@ def queue_fake(
 
 
 def merge_pages(pages: list[list[dict[str, Any]]], *, endless: bool = False) -> Any:
-    """Answer the merged-PR read one page per cursor: page i+1 at cursor "p<i>"."""
-
     def answer(variables: dict[str, str]) -> dict[str, Any]:
         index = int(variables["c"][1:]) + 1 if "c" in variables else 0
         more = endless or index + 1 < len(pages)
@@ -3751,7 +4547,6 @@ class InFlight(unittest.TestCase):
         admitted = self.capped(5, 2, 2)
         self.assertEqual((admitted.clear, admitted.reason), (True, None))
         self.assertEqual(admitted.unverified, 2)
-        # Two queued entries and two unverified merges: four in flight.
         self.assertEqual(admitted.count, 4)
         self.assertEqual(self.capped(5, 3, 2).reason, "unverified-auto-merge:#21")
         self.assertEqual(self.capped(5, 5, 0).reason, "identity-entry-queued:#14")
@@ -3870,13 +4665,9 @@ class InFlight(unittest.TestCase):
         )
         self.assertTrue(result.clear, result.reason)
         reads = [c for c in gh.calls if any("PolicyRecentMerges" in a for a in c)]
-        # Two pages walked, then page 1 again for a PR that moved mid-read;
-        # the endless third page is never read.
         self.assertEqual(len(reads), 3)
 
     def test_a_gate_floor_past_a_long_verified_history_reads_clear(self) -> None:
-        # #7336: the lane gate's anchored floor (`PostMergeGate.floor`) ends
-        # the walk that the policy floor runs past the read bound.
         gh = queue_fake(self, [], [])
         human = merged(2, user(OPERATOR), user(OPERATOR))
         older = merged(1, bot("agent-lanes"), None, "2026-09-01T09:00:00Z")
@@ -3897,12 +4688,9 @@ class InFlight(unittest.TestCase):
                     lane_merges_only=True,
                 )
                 self.assertEqual(result.reason, reason)
-        # A gate floor never lowers the policy floor.
         self.assertEqual(gate.floor_from(anchor + policy.timedelta(days=1)).day, 2)
 
     def test_a_merge_that_jumped_to_page_one_mid_read_is_counted(self) -> None:
-        # An unverified auto-merge on a later page updated during the walk
-        # moves to page 1 behind the cursor; the re-read of page 1 finds it.
         gh = queue_fake(self, [], [])
         human = merged(2, user(OPERATOR), user(OPERATOR))
         jumped = merged(1, bot("agent-lanes"), None, "2026-10-01T09:00:00Z")
@@ -3913,11 +4701,11 @@ class InFlight(unittest.TestCase):
             first = "c" not in variables
             reads.append(variables.get("c", "first"))
             if first and len(reads) > 1:
-                nodes, more = [jumped, human], True  # the re-read of page 1
+                nodes, more = [jumped, human], True
             elif first:
                 nodes, more = [human], True
             else:
-                nodes, more = [older], False  # #1 left this page mid-read
+                nodes, more = [older], False
             info = {"hasNextPage": more, "endCursor": "p0"}
             return {"repository": {"pullRequests": {"pageInfo": info, "nodes": nodes}}}
 
@@ -3927,9 +4715,6 @@ class InFlight(unittest.TestCase):
         self.assertEqual(result.reason, "unverified-auto-merge:#1")
 
     def test_a_merge_before_the_floor_updated_after_it_is_not_judged(self) -> None:
-        # Codex P1 on #7335: a comment on an old bot-queued merge moves its
-        # updatedAt past the floor, but it merged before the path was enabled,
-        # so the post-merge verdict never judges it and in_flight must not.
         old = merged(2, bot("agent-lanes"), None, "2025-12-01T09:00:00Z")
         old["updatedAt"] = "2026-10-12T09:00:00Z"
         queue_fake(self, [], [old])
@@ -3982,8 +4767,6 @@ class Assess(unittest.TestCase):
             "head": {"ref": "feat", "sha": "e" * 40},
         }
         gh.rest[f"repos/{REPO}"] = {"default_branch": "trunk"}
-        # The default branch head is the base, so the in-flight cap is the
-        # base config's.
         gh.rest[f"repos/{REPO}/git/ref/heads/trunk"] = {"object": {"sha": SHA}}
         return gh
 
@@ -3991,7 +4774,7 @@ class Assess(unittest.TestCase):
         """Identity-only credentials, kill switch on, no cap, no demotion
         record, and the path enabled since ENABLED_AT."""
         gh = self.fake()
-        gh.rest["status"] = IDENTITY_ONLY  # gh auth status --json hosts
+        gh.rest["status"] = IDENTITY_ONLY
         variables = f"repos/{REPO}/actions/variables"
         gh.rest[f"{variables}?per_page=1"] = {"variables": []}
         gh.rest[f"repos/{REPO}/actions/organization-variables?per_page=100"] = {
@@ -4002,7 +4785,7 @@ class Assess(unittest.TestCase):
         gh.rest[f"{variables}/CLAUDE_LANES_MERGE_RUNG_CAP"] = 404
         empty = {"pageInfo": {"hasNextPage": False, "endCursor": None}, "nodes": []}
         gh.graphql["PolicyIssuesByAuthor"] = {"repository": {"issues": empty}}
-        history = f"repos/{REPO}/commits?sha={SHA}&path=docs%2Fconventions%2Fpr-pipeline.yaml&per_page=100"
+        history = f"repos/{REPO}/commits?sha={SHA}&path=docs%2Fconventions%2Fpr-pipeline.yaml&per_page=100&page=1"
         gh.rest[history] = [{"sha": SHA, "commit": {"committer": {"date": ENABLED_AT}}}]
         return gh
 
@@ -4029,7 +4812,6 @@ class Assess(unittest.TestCase):
         return stack
 
     def test_every_input_good_permits_the_merge(self) -> None:
-        # The outcome that replaced Phase 6's `merge-unconnected`: nothing refuses.
         self.readable()
         self.all_clear()
         result = self.assess(
@@ -4042,8 +4824,6 @@ class Assess(unittest.TestCase):
         self.assertNotIn("configNotes", result.report())
 
     def test_the_config_notes_reach_the_report(self) -> None:
-        # A retired key's note (read_config_at) is what tells the operator
-        # the setting does nothing.
         self.readable()
         self.all_clear()
         note = "merge.diff-check.c2-contradictions is retired and has no effect"
@@ -4069,19 +4849,15 @@ class Assess(unittest.TestCase):
                 post_merge=later, promotion=later, stop_when_closed=True
             )
         later.assert_not_called()
-        # The gate's own blocker for a pull request that is not open.
         self.assertEqual(result.reason, "state=MERGED (not OPEN)")
         self.assertIs(result.enabled, False)
         self.assertIs(result.report()["reportOnly"], False)
-        # What the queue sweep reads: the identity, branch and readers.
         for key in ("identity", "branch", "config", "permission", "self_logins"):
             self.assertIn(key, result.inputs)
 
     def test_a_closed_unmerged_pull_request_is_read_in_full_with_the_stop(
         self,
     ) -> None:
-        # Closed but not merged can reopen before the gate's own state read,
-        # so only a merge, which is final, stops early.
         gh = self.readable()
         gh.rest[f"repos/{REPO}/pulls/1"].update(state="closed", merged=False)
         self.all_clear()
@@ -4168,24 +4944,22 @@ class Assess(unittest.TestCase):
     def test_a_rung_off_outranks_an_in_flight_refusal_off_the_queue(self) -> None:
         self.readable()
         flight = policy.InFlight(False, "x", frozenset({3}))
-        ineligible = policy.Eligibility(False, "fork")
+        later = mock.Mock(side_effect=AssertionError("read after the rung refusal"))
         with (
-            mock.patch.object(policy, "in_flight", return_value=flight),
+            mock.patch.object(policy, "in_flight", return_value=flight) as counted,
             mock.patch.object(
                 policy, "rung_cap", return_value=policy.RungCap("off", "cap-set")
             ),
-            mock.patch.object(policy, "eligibility", return_value=ineligible) as read,
+            mock.patch.object(policy, "eligibility", later),
         ):
-            result = self.assess(
-                post_merge=lambda floor, who: gate(), promotion=lambda s: PROMOTED
-            )
-        self.assertTrue(result.reason.startswith("rung-off:"), result.reason)
-        self.assertTrue(read.called)
-        self.assertEqual(result.inputs["own_refusal"], "ineligible:fork")
+            result = self.assess(post_merge=lambda floor, who: gate(), promotion=later)
+        self.assertEqual(result.reason, "rung-off:rungCap")
+        self.assertIs(result.enabled, True)
+        counted.assert_not_called()
+        later.assert_not_called()
+        self.assertNotIn("eligibility", result.inputs)
 
     def test_the_in_flight_refusal_matches_the_full_judgment(self) -> None:
-        # None: the queue was not read whole, so the pull request is read in
-        # full; its own queued entry (#1) is read in full too, and refused.
         self.readable()
         ineligible = policy.Eligibility(False, "fork")
         seen = []
@@ -4242,11 +5016,6 @@ class Assess(unittest.TestCase):
     def test_a_base_other_than_the_default_branch_refuses_before_any_write(
         self,
     ) -> None:
-        # Codex P1 on #7335: the post-merge check, its dispatch and the
-        # scheduled full run all judge the default branch, so a merge into any
-        # other base would go unjudged. The refusal comes after the kill
-        # switch with the identity accepted, so the identity's queued entries
-        # can still be held or dequeued (local review of ed841af72).
         for name, answer, reason in (
             ("another branch", {"default_branch": "main"}, "base-not-default:trunk"),
             ("unreadable", 502, "default-branch-unreadable"),
@@ -4293,10 +5062,6 @@ class Assess(unittest.TestCase):
         self.assertFalse(any("variables" in " ".join(c) for c in gh.calls))
 
     def test_no_work_class_is_a_ceiling_on_the_rung(self) -> None:
-        # Owner decision (option a): the former class-above-rung refusal is
-        # gone, and promotion is keyed by the rung (Q21 option b). An eligible
-        # pull request reporting no class, or a class above the C2 rung,
-        # merges at a promoted C2.
         self.readable()
         for work_class in (None, "C3", "C5"):
             with self.subTest(work_class=work_class), self.all_clear(work_class):
@@ -4311,8 +5076,6 @@ class Assess(unittest.TestCase):
         return mock.patch.object(policy, "effective_rung", return_value=at)
 
     def test_the_rung_names_the_promotion_cells_it_needs(self) -> None:
-        # Q21 option b: rung C2 needs C2-auto-merge; rung C3 needs every C3
-        # cell. The pull request's class does not change the answer.
         only_c2 = policy.Promotion(
             {
                 "C2-auto-merge": "promoted",
@@ -4344,7 +5107,6 @@ class Assess(unittest.TestCase):
                     )
                     self.assertEqual(result.reason, reason)
                     self.assertIs(result.promoted, reason is None)
-                    # The pull request's own refusal, so a queued entry leaves.
                     self.assertEqual(result.inputs["own_refusal"], reason)
 
     def test_an_unreadable_resolver_refuses(self) -> None:
@@ -4368,7 +5130,6 @@ class Assess(unittest.TestCase):
                 "nodes": [{"name": name} for name in labels],
             },
         }
-        # A person applied each label (REST timeline `labeled` events).
         gh.rest[f"repos/{REPO}/issues/{ISSUE}/timeline?per_page=100"] = [
             {
                 "event": "labeled",
@@ -4403,10 +5164,6 @@ class Assess(unittest.TestCase):
     def test_each_rung_admits_a_class_less_or_structural_item_and_holds_untrusted(
         self,
     ) -> None:
-        # Once the rung's cells are promoted, an item with no
-        # work-class label and a structural one pass the real `eligibility()`
-        # at both rungs (C2 is c2-mechanical; C3 is c3-autonomous and
-        # full-autonomy); the untrusted-provenance hold still refuses.
         for rung in ("C2", "C3"):
             for labels, reason in (
                 ([], None),
@@ -4432,7 +5189,6 @@ class Assess(unittest.TestCase):
                     self.assertIs(result.promoted, True)
 
     def test_the_real_eligibility_holds_an_untrusted_provenance_issue(self) -> None:
-        # The trust hold through `eligibility()` itself, not a stubbed answer.
         gh = self.readable()
         issue = {
             "number": ISSUE,
@@ -4490,8 +5246,6 @@ class Assess(unittest.TestCase):
                 post_merge=lambda floor, who: gate(),
                 promotion=lambda start: seen.append(start) or PROMOTED,
             )
-            # The restarted window holds the rung's cells unpromoted until a
-            # publisher re-earns them after the demotion: the merge refuses.
             restarted = policy.Promotion(
                 dict.fromkeys(policy.PROMOTABLE_CELLS, "unpromoted"), None
             )
@@ -4503,13 +5257,6 @@ class Assess(unittest.TestCase):
         self.assertEqual(held.reason, "promotion-unqualified:C2")
 
     def test_after_a_demotion_the_rung_waits_for_re_ratified_evidence(self) -> None:
-        # The resolver, given --window-start, adds a gate-failure per cell at
-        # the demotion (resolve-promotion-evidence.test.mjs "--window-start
-        # hands the checker a copy with one gate-failure per cell"), so its
-        # cells read unpromoted until a promotion newer than that exists. Here
-        # the resolver's answer is canned on each side of that ratification;
-        # the gate must pass the window start through read_promotion's argv
-        # and refuse until the cells read promoted.
         self.readable()
         self.all_clear()
         created = policy.datetime.fromisoformat("2026-10-11T07:00:00Z")
@@ -4633,7 +5380,7 @@ class EnabledSince(unittest.TestCase):
 
     HISTORY = (
         f"repos/{REPO}/commits?sha={SHA}"
-        "&path=docs%2Fconventions%2Fpr-pipeline.yaml&per_page=100"
+        "&path=docs%2Fconventions%2Fpr-pipeline.yaml&per_page=100&page=1"
     )
 
     def commit(self, sha: str, date: str) -> dict[str, Any]:
@@ -4687,15 +5434,67 @@ class EnabledSince(unittest.TestCase):
         with self.assertRaises(policy.PolicyReadError):
             policy.enabled_since(REPO, SHA)
 
-    def test_an_enabled_run_longer_than_the_read_has_no_floor(self) -> None:
-        history = [self.commit(SHA, "2026-10-12T00:00:00Z")] * 100
-        self.fake(history, {})
+    def page(self, n: int) -> str:
+        return self.HISTORY.replace("&page=1", f"&page={n}")
+
+    def test_an_enabled_run_longer_than_a_page_reads_the_next_page(self) -> None:
+        gh = self.fake([self.commit(SHA, "2026-10-12T00:00:00Z")] * 100, {})
+        oldest, disabled = "b" * 40, "c" * 40
+        gh.rest[self.page(2)] = [
+            self.commit(SHA, "2026-10-11T00:00:00Z"),
+            self.commit(oldest, "2026-10-02T00:00:00Z"),
+            self.commit(disabled, "2026-10-01T00:00:00Z"),
+        ]
+        enabled = policy.PipelineConfig(
+            SHA, "C2", "local-babysit", IDENTITY, 200, (), None
+        )
+        off = dataclasses.replace(enabled, authority=None, agent_identity=None)
+        configs = {SHA: enabled, oldest: enabled, disabled: off}
+        with mock.patch.object(
+            policy, "read_config_at", side_effect=lambda _, sha: configs[sha]
+        ):
+            self.assertEqual(
+                policy.enabled_since(REPO, SHA),
+                policy.datetime.fromisoformat("2026-10-02T00:00:00Z"),
+            )
+
+    def test_a_run_ending_on_the_first_page_reads_no_second(self) -> None:
+        older, oldest = "b" * 40, "c" * 40
+        history = [self.commit(SHA, "2026-10-12T00:00:00Z")] * 98 + [
+            self.commit(older, "2026-10-11T00:00:00Z"),
+            self.commit(oldest, "2026-10-01T00:00:00Z"),
+        ]
+        gh = self.fake(history, {SHA: PIPELINE, older: PIPELINE, oldest: DISABLED})
+        self.assertEqual(
+            policy.enabled_since(REPO, SHA),
+            policy.datetime.fromisoformat("2026-10-11T00:00:00Z"),
+        )
+        self.assertNotIn(self.page(2), [call[1] for call in gh.calls])
+
+    def test_an_enabled_run_longer_than_every_page_has_no_floor(self) -> None:
+        gh = self.fake([self.commit(SHA, "2026-10-12T00:00:00Z")] * 100, {})
+        for n in range(2, policy.CONFIG_HISTORY_PAGES + 1):
+            gh.rest[self.page(n)] = gh.rest[self.HISTORY]
         enabled = policy.PipelineConfig(
             SHA, "C2", "local-babysit", IDENTITY, 200, (), None
         )
         with (
             mock.patch.object(policy, "read_config_at", return_value=enabled),
-            self.assertRaises(policy.PolicyReadError),
+            self.assertRaisesRegex(policy.PolicyReadError, "more than 5000"),
+        ):
+            policy.enabled_since(REPO, SHA)
+        last = self.page(policy.CONFIG_HISTORY_PAGES)
+        self.assertIn(last, [call[1] for call in gh.calls])
+
+    def test_an_unreadable_later_page_has_no_floor(self) -> None:
+        gh = self.fake([self.commit(SHA, "2026-10-12T00:00:00Z")] * 100, {})
+        gh.rest[self.page(2)] = 502
+        enabled = policy.PipelineConfig(
+            SHA, "C2", "local-babysit", IDENTITY, 200, (), None
+        )
+        with (
+            mock.patch.object(policy, "read_config_at", return_value=enabled),
+            self.assertRaisesRegex(policy.PolicyReadError, "could not be read"),
         ):
             policy.enabled_since(REPO, SHA)
 
@@ -4722,7 +5521,6 @@ class LocalEnabledSince(unittest.TestCase):
         self.tmp = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.clone = self.tmp / "clone"
         self.git(self.tmp, "init", "-q", str(self.clone))
-        # The lane runs the script from a subdirectory of its checkout.
         self.scripts = self.clone / "scripts"
         self.scripts.mkdir()
 
@@ -4767,7 +5565,6 @@ class LocalEnabledSince(unittest.TestCase):
         with self.assertRaises(policy.PolicyReadError):
             policy.enabled_since(REPO, base, "pr-merge")
         self.assertEqual(gh.calls, [])
-        # Pin: the contents-API path gives the same floor for this history.
         self.fake(
             [
                 self.commit_record(newest, "2026-10-12T00:00:00Z"),
@@ -4777,6 +5574,27 @@ class LocalEnabledSince(unittest.TestCase):
             {newest: PIPELINE + "# edit\n", older: PIPELINE, oldest: DISABLED},
             base=base,
         )
+        self.assertEqual(policy.enabled_since(REPO, base), expected)
+
+    def test_a_run_longer_than_a_page_matches_the_paged_api(self) -> None:
+        limit = policy.CONFIG_HISTORY_LIMIT
+        disabled_date = "2026-09-01T00:00:00Z"
+        configs = {self.pipeline(DISABLED, disabled_date): (DISABLED, disabled_date)}
+        for n in range(limit + 5):
+            text = PIPELINE + f"# {n}\n"
+            date = f"2026-10-01T{n // 60:02}:{n % 60:02}:00Z"
+            configs[self.pipeline(text, date)] = (text, date)
+        base = next(reversed(configs))
+        expected = policy.datetime.fromisoformat("2026-10-01T00:00:00Z")
+        gh = self.local()
+        self.assertEqual(policy.enabled_since(REPO, base), expected)
+        self.assertEqual(gh.calls, [])
+        records = [self.commit_record(sha, date) for sha, (_, date) in configs.items()]
+        records.reverse()
+        texts = {sha: text for sha, (text, _) in configs.items()}
+        gh = self.fake(records[:limit], texts, base=base)
+        second = self.HISTORY.replace(SHA, base).replace("&page=1", "&page=2")
+        gh.rest[second] = records[limit:]
         self.assertEqual(policy.enabled_since(REPO, base), expected)
 
     def test_the_newest_config_commit_comes_from_the_same_clone(self) -> None:
@@ -4798,8 +5616,6 @@ class LocalEnabledSince(unittest.TestCase):
         )
 
     def test_more_than_100_enabled_commits_still_have_a_floor(self) -> None:
-        # Every commit enables the path, so the walk reaches the first one.
-        # Two alternating texts keep each commit a change to the file.
         for n in range(101):
             base = self.pipeline(
                 f"{PIPELINE}# {n % 2}\n", f"2026-02-01T00:{n // 60:02d}:{n % 60:02d}Z"
@@ -4830,7 +5646,6 @@ class LocalEnabledSince(unittest.TestCase):
         )
 
     def test_a_partial_clone_falls_back_to_the_api(self) -> None:
-        # Its older blobs are not local, and the read never lazy-fetches.
         self.pipeline(PIPELINE, "2026-10-01T00:00:00Z")
         base = self.pipeline(PIPELINE + "# edit\n", "2026-10-11T00:00:00Z")
         self.git(self.clone, "config", "uploadpack.allowFilter", "true")
@@ -4868,7 +5683,6 @@ class LocalEnabledSince(unittest.TestCase):
         return middle, whole
 
     def test_a_graft_file_does_not_cut_the_history(self) -> None:
-        # Grafted parentless, the middle commit would end the walk there.
         middle, whole = self.cut_history()
         (self.clone / ".git" / "info").mkdir(exist_ok=True)
         (self.clone / ".git" / "info" / "grafts").write_text(f"{middle}\n")
@@ -4880,7 +5694,6 @@ class LocalEnabledSince(unittest.TestCase):
         self.assertEqual(policy._local_history(self.base), whole)
 
     def test_the_base_config_comes_from_the_clone(self) -> None:
-        # Before the clone read: two contents-API calls per candidate.
         self.commit(TEAM_YAML, SOURCE_CONTROL, "2026-10-01T00:00:00Z")
         base = self.pipeline(PIPELINE, "2026-10-02T00:00:00Z")
         gh = self.local()
@@ -4892,8 +5705,6 @@ class LocalEnabledSince(unittest.TestCase):
         self.assertEqual(gh.calls, [])
 
     def test_a_symlinked_config_reads_the_api_as_before(self) -> None:
-        # The contents API follows an in-repository symlink to a file; the
-        # clone read hands such a path to it rather than refusing it.
         self.commit("docs/source-control.yaml", SOURCE_CONTROL, "2026-10-01T00:00:00Z")
         (self.clone / TEAM_YAML).parent.mkdir(parents=True, exist_ok=True)
         (self.clone / TEAM_YAML).symlink_to("../source-control.yaml")
@@ -4920,10 +5731,9 @@ class LocalEnabledSince(unittest.TestCase):
         )
 
     def test_changed_file_modes_come_from_the_clone(self) -> None:
-        # Before the clone read: one trees-API call per side.
         base = self.commit("tool.sh", "echo\n", "2026-10-01T00:00:00Z")
         (self.clone / "tool.sh").chmod(0o755)
-        self.git(self.clone, "add", "tool.sh")
+        self.git(self.clone, "update-index", "--chmod=+x", "tool.sh")
         self.git(self.clone, "commit", "-q", "-m", "x", date="2026-10-02T00:00:00Z")
         head = self.git(self.clone, "rev-parse", "HEAD")
         gh = self.local()
@@ -4949,6 +5759,7 @@ class LocalEnabledSince(unittest.TestCase):
         )
         blob = self.git(self.clone, "rev-parse", f"{head}:tool.sh")
         self.assertEqual([(f.blob, f.previous_blob) for f in files], [(blob, blob)])
+        self.assertEqual([f.diff_read for f in files], [False])
         self.assertEqual(
             gh.calls,
             [
@@ -4960,6 +5771,38 @@ class LocalEnabledSince(unittest.TestCase):
                 ]
             ],
         )
+
+    def test_a_no_patch_file_is_read_from_the_clone_diff_only_as_text(self) -> None:
+        base = self.commit("docs/big.md", "old\n", "2026-10-01T00:00:00Z")
+        self.commit("docs/big.md", "x" * 4000 + "\n", "2026-10-02T00:00:00Z")
+        (self.clone / "tool.bin").write_bytes(b"\0binary\n")
+        self.git(self.clone, "add", "tool.bin")
+        self.git(self.clone, "commit", "-q", "-m", "y", date="2026-10-03T00:00:00Z")
+        head = self.git(self.clone, "rev-parse", "HEAD")
+        gh = self.local()
+        gh.rest[f"repos/{REPO}/pulls/7/files?per_page=100"] = [
+            {"filename": "docs/big.md", "status": "modified", "additions": 1, "deletions": 1},
+            {"filename": "tool.bin", "status": "added", "additions": 0, "deletions": 0},
+            {
+                "filename": "docs/small.md",
+                "status": "added",
+                "additions": 1,
+                "deletions": 0,
+                "patch": "@@",
+            },
+        ]  # fmt: skip
+        pr = {
+            "number": 7,
+            "changed_files": 3,
+            "head": {"sha": head},
+            "base": {"sha": base},
+        }
+        files, _ = policy.changed_files(REPO, pr)
+        self.assertEqual(
+            [(f.path, f.diff_read) for f in files],
+            [("docs/big.md", True), ("tool.bin", False), ("docs/small.md", False)],
+        )
+        self.assertFalse(policy._diff_read("0" * 40, head, "docs/big.md"))
 
     def test_a_tree_missing_from_the_clone_reads_the_api(self) -> None:
         self.pipeline(PIPELINE, "2026-10-01T00:00:00Z")
@@ -4998,12 +5841,10 @@ LANE_DENIED = (
     "plugins/*/skills/**",
     "plugins/*/agents/**",
 )
-# resolve-issue's `labels-absent` in docs/conventions/pr-pipeline.yaml.
 ISSUE_HOLDS = (
     "needs-human",
     "needs-owner-decision",
-    "status: needs-decision",
-    "status: needs-info",
+    "needs-reporter-info",
 )
 
 
@@ -5032,7 +5873,6 @@ class LaneConfig(unittest.TestCase):
         return policy.read_config_at(REPO, SHA)
 
     def test_the_lane_switches_default_to_off(self) -> None:
-        # Owner decision Q624: absent, the floor and both size caps are off.
         config = self.diff_check([])
         self.assertEqual(
             (
@@ -5062,8 +5902,6 @@ class LaneConfig(unittest.TestCase):
         )
 
     def test_the_retired_c2_contradictions_key_only_leaves_a_note(self) -> None:
-        # Kept valid in the schema for existing configs; it has no effect, and
-        # an operator who set it is told so.
         config = self.diff_check(["c2-contradictions: true"])
         self.assertEqual(config.rung, "C2")
         self.assertEqual(
@@ -5077,18 +5915,57 @@ class LaneConfig(unittest.TestCase):
         self.assertEqual(self.diff_check(["c2-contradictions: false"]).notes, ())
 
     def test_path_holds_are_off_unless_set_true(self) -> None:
-        # Owner decision Q15: absent or false, no path holds; any other
-        # value keeps them, as every switch here reads.
         self.assertIs(self.diff_check([]).path_holds, False)
         self.assertIs(self.diff_check(["path-holds: false"]).path_holds, False)
         self.assertIs(self.diff_check(["path-holds: true"]).path_holds, True)
+        self.assertIs(self.diff_check(["path-holds: True"]).path_holds, True)
         config = self.diff_check(["path-holds: maybe"])
-        self.assertIs(config.path_holds, True)
+        self.assertIs(config.path_holds, False)
         self.assertEqual(len(config.notes), 1)
 
-    def test_an_unreadable_switch_is_on_and_a_bad_cap_is_off(self) -> None:
+    def pin_hold(self, line: str) -> Any:
+        config_fake(
+            self, LANE_PIPELINE.replace("  diff-check:", f"{line}  diff-check:")
+        )
+        return policy.read_config_at(REPO, SHA)
+
+    def test_the_pin_hold_is_on_only_when_true(self) -> None:
+        for line, held, notes in (
+            ("", False, 0),
+            ("  pin-hold: false\n", False, 0),
+            ("  pin-hold: maybe\n", False, 1),
+            ("  pin-hold: true\n", True, 0),
+        ):
+            with self.subTest(line):
+                config = self.pin_hold(line)
+                self.assertIs(config.pin_hold, held)
+                self.assertEqual(len(config.notes), notes)
+
+    def test_either_side_setting_the_pin_hold_holds(self) -> None:
+        off = self.pin_hold("")
+        on = dataclasses.replace(off, pin_hold=True)
+        self.assertIs(policy.stricter_config(off, on).pin_hold, True)
+        self.assertIs(policy.stricter_config(on, off).pin_hold, True)
+        self.assertIs(policy.stricter_config(off, off).pin_hold, False)
+
+    def test_pin_holds_reads_the_default_branch_and_is_off_when_unreadable(
+        self,
+    ) -> None:
+        on = self.pin_hold("  pin-hold: true\n")
+        with mock.patch.object(policy, "_default_branch_config", return_value=on):
+            self.assertIs(policy.pin_holds(REPO), True)
+        for error in (policy.PolicyReadError("x"), policy.StopReadError("y", "z")):
+            with (
+                self.subTest(type(error).__name__),
+                mock.patch.object(policy, "_default_branch_config", side_effect=error),
+            ):
+                self.assertIs(policy.pin_holds(REPO), False)
+
+    def test_a_switch_neither_true_nor_false_is_off_and_a_bad_cap_is_off(
+        self,
+    ) -> None:
         config = self.diff_check(["high-path-floor: maybe"])
-        self.assertIs(config.high_path_floor, True)
+        self.assertIs(config.high_path_floor, False)
         self.assertEqual(len(config.notes), 1)
         config = self.diff_check(["max-changed-files: lots"])
         self.assertEqual((config.rung, config.max_changed_files), ("off", None))
@@ -5189,14 +6066,11 @@ class LaneEligibility(unittest.TestCase):
         result = self.eligibility()
         self.assertTrue(result.eligible, result.reason)
         self.assertEqual((result.work_class, result.issue), ("C2", 41))
-        # One label history read, the trust hold's, and no issue comment:
-        # the agent-ready label alone admitted the issue.
         calls = [" ".join(c) for c in gh.calls]
         self.assertEqual(sum(self.TIMELINE in c for c in calls), 1)
         self.assertFalse(any(self.COMMENTS in c for c in calls))
 
     def test_a_class_label_on_the_issue_or_the_pr_is_ignored(self) -> None:
-        # The admitted issues still carrying these labels (#5981, #6821).
         for labels in (
             ["work-class: scoped"],
             ["Work-Class: Structural"],
@@ -5220,13 +6094,10 @@ class LaneEligibility(unittest.TestCase):
                 self.assertEqual(result.reason, "untrusted-provenance")
 
     def test_the_label_match_agrees_with_the_queue_step(self) -> None:
-        # The shared table scripts/ci-hold-merge-group.test.sh runs through the
-        # merge-queue step's jq `ascii_downcase`: an ASCII-only match, so a
-        # letter that folds to an ASCII one ("ſ", "ﬆ") holds in neither.
         table = json.loads(
-            (pathlib.Path(__file__).parent / "fixtures/untrusted-labels.json").read_text(
-                encoding="utf-8"
-            )
+            (
+                pathlib.Path(__file__).parent / "fixtures/untrusted-labels.json"
+            ).read_text(encoding="utf-8")
         )
         for want, labels in ((True, table["holds"]), (False, table["passes"])):
             for label in labels:
@@ -5253,7 +6124,6 @@ class LaneEligibility(unittest.TestCase):
                     self.eligibility().reason,
                     "untrusted-provenance-removed-by-non-human",
                 )
-        # A write-access person's removal lifts it.
         self.fake(timeline=[unlabeled({"login": "maintainer", "type": "User"})])
         self.assertTrue(self.eligibility().eligible)
 
@@ -5266,7 +6136,6 @@ class LaneEligibility(unittest.TestCase):
         self.assertTrue(str(self.eligibility().reason).startswith("unreadable: "))
 
     def test_a_pr_the_lanes_app_did_not_open_is_ineligible(self) -> None:
-        # Anyone with write access could name an issue in `Closes #N`.
         for author in (user(OPERATOR), bot("other-app")):
             with self.subTest(author["login"]):
                 self.fake(author=author)
@@ -5300,8 +6169,6 @@ class LaneEligibility(unittest.TestCase):
                 self.assertEqual(result.reason, f"denied-path:{path}")
 
     def test_the_live_config_denies_no_path(self) -> None:
-        # Owner decision Q624: the live denied-path list is empty, so a lane
-        # PR touching the paths it used to deny is eligible.
         live = pathlib.Path(__file__).resolve().parents[6] / policy.CONFIG_PATH
         values = policy._concern_values(
             live.read_text(encoding="utf-8"),
@@ -5319,7 +6186,6 @@ class LaneEligibility(unittest.TestCase):
             "plugins/foo/hooks/hooks.json",
             "plugins/foo/.claude-plugin/plugin.json",
             "scripts/check-convention-yaml.sh",
-            # The wrapper pr-merge.yml runs under the lane token (#7476 review).
             "plugins/source-control/scripts/source-control-babysit-merge",
         ):
             with self.subTest(path):
@@ -5349,7 +6215,6 @@ class LaneEligibility(unittest.TestCase):
         )
 
     def test_no_denied_paths_configured_allows_any_path(self) -> None:
-        # Owner decision Q624: an empty list is the permissive default.
         self.fake(files=["plugins/source-control/skills/babysit-prs/scripts/x.py"])
         result = policy.lane_eligibility(
             REPO,
@@ -5393,7 +6258,6 @@ class LaneEligibility(unittest.TestCase):
 
         self.fake()
         self.assertIsNone(recheck())
-        # A label removed since the eligibility read no longer refuses.
         self.fake(labels=[])
         self.assertIsNone(recheck())
         self.fake(closing=[self.issue_node(number=42)])
@@ -5402,12 +6266,10 @@ class LaneEligibility(unittest.TestCase):
         self.assertEqual(recheck(), "linked-issues:0")
         self.fake(closing=[self.issue_node(repository="other/repo")])
         self.assertEqual(recheck(), "linked-issue-other-repository")
-        # No issue from the eligibility read: nothing to hold the recheck to.
         self.fake()
         self.assertEqual(recheck(None), "closing-issue-changed:None>41")
 
     def test_each_configured_hold_on_the_issue_refuses_at_both_reads(self) -> None:
-        # #7783: a hold added to the issue after admission stops the merge.
         for label in ISSUE_HOLDS:
             with self.subTest(label=label):
                 self.fake(labels=["agent-ready", label.upper()])
@@ -5465,8 +6327,7 @@ class IssueHoldLabels(unittest.TestCase):
         text = (
             LANE_PIPELINE
             + "activities:\n  resolve-issue:\n    applies-when:\n"
-            + '      labels-absent: [needs-human, needs-owner-decision, "status: '
-            + 'needs-decision", "status: needs-info"]\n'
+            + "      labels-absent: [needs-human, needs-owner-decision, needs-reporter-info]\n"
         )
         config_fake(self, text)
         config = policy.read_config_at(REPO, SHA)
@@ -5486,12 +6347,137 @@ class IssueHoldLabels(unittest.TestCase):
         )
         self.assertIsNone(policy.issue_hold_refusal(issue, ("needs-human",)))
 
+    def test_with_a_work_status_reader_a_mapped_hold_label_holds_nothing(self) -> None:
+        config = policy.IssueStatusConfig(
+            field_id=48484079,
+            options=(("1", "needs-human"), ("2", "agent-ready")),
+            labels=(
+                ("needs-human", ("needs-human",)),
+                ("agent-ready", ("agent-ready",)),
+            ),
+            order=("needs-human", "agent-ready"),
+        )
+
+        class FieldReads(policy.IssueStatusReader):
+            def __call__(self, number: int) -> str | None:
+                return states[number]
+
+        states = {41: "agent-ready", 42: "needs-human"}
+        reader = FieldReads(REPO, config)
+        holds = ("needs-human", "attended")
+        labeled = LaneEligibility.issue_node(self, labels=["needs-human"])
+        self.assertIsNone(
+            policy.issue_hold_refusal({**labeled, "number": 41}, holds, reader)
+        )
+        self.assertEqual(
+            policy.issue_hold_refusal({**labeled, "number": 42}, holds, reader),
+            "closing-issue-held:needs-human",
+        )
+        attended = LaneEligibility.issue_node(self, labels=["attended"])
+        self.assertEqual(
+            policy.issue_hold_refusal({**attended, "number": 41}, holds, reader),
+            "closing-issue-held:attended",
+        )
+
     def test_the_stricter_config_holds_on_both_sides_lists(self) -> None:
         base = policy.PipelineConfig(
             SHA, "C2", "pr-merge", IDENTITY, None, (), None, issue_holds=("a",)
         )
         main = dataclasses.replace(base, base_sha="b" * 40, issue_holds=("b", "a"))
         self.assertEqual(policy.stricter_config(base, main).issue_holds, ("a", "b"))
+
+
+class BaselineFile(unittest.TestCase):
+    """`merge.baseline-file` is read through the merge config reader, unset is
+    None, and the stricter config keeps it only when both sides name it."""
+
+    FILE = "docs/upstream/claude-code-native-surfaces.min.json"
+
+    def test_the_configured_file_is_read(self) -> None:
+        text = LANE_PIPELINE.replace(
+            "  diff-check:", f"  baseline-file: {self.FILE}\n  diff-check:"
+        )
+        config_fake(self, text)
+        self.assertEqual(policy.read_config_at(REPO, SHA).baseline_file, self.FILE)
+
+    def test_unset_is_none(self) -> None:
+        config_fake(self, LANE_PIPELINE)
+        self.assertIsNone(policy.read_config_at(REPO, SHA).baseline_file)
+
+    def test_the_stricter_config_keeps_only_an_agreed_file(self) -> None:
+        base = policy.PipelineConfig(
+            SHA, "C2", "pr-merge", IDENTITY, None, (), None, baseline_file=self.FILE
+        )
+        for other, want in ((self.FILE, self.FILE), (None, None), ("docs/x", None)):
+            with self.subTest(other=other):
+                main = dataclasses.replace(base, base_sha="b" * 40, baseline_file=other)
+                self.assertEqual(policy.stricter_config(base, main).baseline_file, want)
+                self.assertEqual(policy.stricter_config(main, base).baseline_file, want)
+
+
+class SyncedCopy(unittest.TestCase):
+    """`merge.synced-copy` is read through the merge config reader, unset is
+    none, a non-id entry takes no App, and the stricter config keeps only the
+    Apps and the branch both sides name."""
+
+    BRANCH = "chore/standards-sync"
+
+    def config(self, apps: str) -> str:
+        return LANE_PIPELINE.replace(
+            "  diff-check:",
+            f"  synced-copy:\n    apps: {apps}\n    branch: {self.BRANCH}\n  diff-check:",
+        )
+
+    def test_the_configured_key_is_read(self) -> None:
+        config_fake(self, self.config("[300666570]"))
+        read = policy.read_config_at(REPO, SHA)
+        self.assertEqual(read.synced_copy_apps, (300666570,))
+        self.assertEqual(read.synced_copy_branch, self.BRANCH)
+
+    def test_unset_is_none(self) -> None:
+        config_fake(self, LANE_PIPELINE)
+        read = policy.read_config_at(REPO, SHA)
+        self.assertEqual(read.synced_copy_apps, ())
+        self.assertIsNone(read.synced_copy_branch)
+
+    def test_an_entry_that_is_no_id_takes_no_app(self) -> None:
+        config_fake(self, self.config("[300666570, sync-bot]"))
+        read = policy.read_config_at(REPO, SHA)
+        self.assertEqual(read.synced_copy_apps, ())
+        self.assertTrue(any("merge.synced-copy.apps" in note for note in read.notes))
+
+    def test_the_stricter_config_keeps_only_what_both_sides_name(self) -> None:
+        base = policy.PipelineConfig(
+            SHA,
+            "C2",
+            "pr-merge",
+            IDENTITY,
+            None,
+            (),
+            None,
+            synced_copy_apps=(7, 8),
+            synced_copy_branch=self.BRANCH,
+        )
+        for apps, branch, want_apps, want_branch in (
+            ((7, 8), self.BRANCH, (7, 8), self.BRANCH),
+            ((8,), self.BRANCH, (8,), self.BRANCH),
+            ((), self.BRANCH, (), self.BRANCH),
+            ((7, 8), None, (7, 8), None),
+            ((7, 8), "chore/other", (7, 8), None),
+        ):
+            with self.subTest(apps=apps, branch=branch):
+                main = dataclasses.replace(
+                    base,
+                    base_sha="b" * 40,
+                    synced_copy_apps=apps,
+                    synced_copy_branch=branch,
+                )
+                for merged in (
+                    policy.stricter_config(base, main),
+                    policy.stricter_config(main, base),
+                ):
+                    self.assertEqual(sorted(merged.synced_copy_apps), sorted(want_apps))
+                    self.assertEqual(merged.synced_copy_branch, want_branch)
 
 
 def refs_answer(*issues: dict[str, Any], pulls: tuple[int, ...] = ()) -> Any:
@@ -5540,7 +6526,6 @@ class RefsIssueEligibility(unittest.TestCase):
         gh.graphql["PolicyRefsIssue"] = refs_answer(self.issue_node())
         result = self.eligibility()
         self.assertTrue(result.eligible, result.reason)
-        # The issue the cost-decision lookup and the enqueue recheck bind to.
         self.assertEqual((result.work_class, result.issue), ("C2", 41))
         self.assertIsNone(
             policy.recheck_lane_issue(REPO, 7, issue=41, holds=ISSUE_HOLDS)
@@ -5581,7 +6566,6 @@ class RefsIssueEligibility(unittest.TestCase):
                 gh = self.fake(closing=[], body=body)
                 self.assertEqual(self.eligibility().reason, reason)
                 self.assertEqual(self.refs_calls(gh), 0)
-        # The same issue named twice is one issue.
         gh = self.fake(closing=[], body="Refs: #41\nRefs: #41")
         gh.graphql["PolicyRefsIssue"] = refs_answer(self.issue_node())
         self.assertEqual(self.eligibility().issue, 41)
@@ -5600,8 +6584,6 @@ class RefsIssueEligibility(unittest.TestCase):
         self.assertTrue(self.eligibility().reason.startswith("unreadable:"))
 
     def test_a_refs_number_that_names_nothing_refuses_as_no_issue(self) -> None:
-        # A typo: no issue or pull request has the number. It names no
-        # issue here (`no_issue_here`), never a read error.
         gh = self.fake(closing=[], body="Refs: #99999")
         gh.graphql["PolicyRefsIssue"] = refs_answer(self.issue_node())
         self.assertEqual(self.eligibility().reason, "refs-not-an-issue")
@@ -5609,7 +6591,6 @@ class RefsIssueEligibility(unittest.TestCase):
         self.assertEqual(
             policy.recheck_lane_issue(REPO, 7, issue=41), "refs-not-an-issue"
         )
-        # NOT_FOUND anywhere else, or beside another error, stays unreadable.
         for errors in (
             [{"type": "NOT_FOUND", "path": ["repository"]}],
             [
@@ -5628,11 +6609,9 @@ class RefsIssueEligibility(unittest.TestCase):
                     [], 1, json.dumps(answer), "gh: error"
                 )
                 self.assertTrue(self.eligibility().reason.startswith("unreadable:"))
-        # An answer with no errors and no repository is no answer.
         gh = self.fake(closing=[], body="Refs: #41")
         gh.graphql["PolicyRefsIssue"] = {}
         self.assertTrue(self.eligibility().reason.startswith("unreadable:"))
-        # Nor is a null issue without NOT_FOUND "no issue".
         gh = self.fake(closing=[], body="Refs: #41")
         gh.graphql["PolicyRefsIssue"] = {"repository": {"issueOrPullRequest": None}}
         self.assertTrue(self.eligibility().reason.startswith("unreadable:"))
@@ -5642,12 +6621,10 @@ class RefsIssueEligibility(unittest.TestCase):
         result = self.eligibility()
         self.assertEqual((result.reason, result.issue), (None, 41))
         self.assertEqual(self.refs_calls(gh), 0)
-        # Two closing issues still refuse; a Refs line does not pick one.
         self.fake(
             closing=[self.issue_node(), self.issue_node(number=42)], body="Refs: #41"
         )
         self.assertEqual(self.eligibility().reason, "linked-issues:2")
-        # Another repository's closing issue is not "none": Refs is not read.
         self.fake(closing=[self.issue_node(repository="other/repo")], body="Refs: #41")
         self.assertEqual(self.eligibility().reason, "linked-issue-other-repository")
 
@@ -5675,8 +6652,6 @@ class RefsIssueEligibility(unittest.TestCase):
             }
 
         gh = eligibility_fake(self, issues=[], pr={"body": f"Refs: #{ISSUE}"})
-        # A structural class an agent applied no longer refuses: no class is
-        # read (owner decision, option a).
         gh.graphql["PolicyRefsIssue"] = refs_answer(
             refs_issue("work-class: structural")
         )
@@ -5710,16 +6685,15 @@ class RefsIssueEligibility(unittest.TestCase):
 OWNER_LOGIN = "kyle-sexton"
 OWNER_ID = 153232337
 ADOPT_NOW = datetime(2026, 10, 12, 12, tzinfo=UTC)
-IDLE = "2026-10-11T11:00:00Z"  # 25 hours before ADOPT_NOW
-FRESH = "2026-10-11T13:00:00Z"  # 23 hours before ADOPT_NOW
-NOW_ISH = "2026-10-11T14:00:00Z"  # an hour after FRESH
-REMOVED = "2026-10-11T13:30:00Z"  # the queue removed the entry FRESH queued
-SEEN = "2026-10-11T12:50:00Z"  # the head first reached GitHub
+IDLE = "2026-10-11T11:00:00Z"
+FRESH = "2026-10-11T13:00:00Z"
+NOW_ISH = "2026-10-11T14:00:00Z"
+REMOVED = "2026-10-11T13:30:00Z"
+SEEN = "2026-10-11T12:50:00Z"
 HEAD = "c" * 40
 
 
 def owner_pr(**changes: Any) -> dict[str, Any]:
-    """An idle, ready, unheld REST pull request the owner account opened."""
     pr = {
         "number": 7,
         "base": {"sha": SHA},
@@ -5789,7 +6763,6 @@ class AdoptIdleOwnerPullRequests(unittest.TestCase):
                 self.assertEqual(self.refusal(owner_pr(user=user)), "author-not-owner")
 
     def test_the_owner_login_with_another_id_is_not_adopted(self) -> None:
-        # Login text is never the match: only the account id is.
         for login in (OWNER_LOGIN, OWNER_LOGIN.upper()):
             with self.subTest(login=login):
                 spoof = {
@@ -5800,8 +6773,6 @@ class AdoptIdleOwnerPullRequests(unittest.TestCase):
                 self.assertEqual(self.refusal(owner_pr(user=spoof)), "author-not-owner")
 
     def test_a_listed_app_is_adopted_with_no_idle_wait(self) -> None:
-        # Owner decision 2026-10-22: a trusted App's PR (the release App's)
-        # is adopted at once; only a person may still be working on theirs.
         app = {"login": "melodic-release[bot]", "id": 337859524, "type": "Bot"}
         fresh = owner_pr(user=app)
         self.assertIsNone(
@@ -5822,7 +6793,6 @@ class AdoptIdleOwnerPullRequests(unittest.TestCase):
         self.assertEqual(self.refusal(activity=FRESH), "updated-fresh")
 
     def test_the_raw_update_time_decides_nothing(self) -> None:
-        # Any commenter moves `updated_at` (#9136): only `activity` counts.
         self.assertIsNone(self.refusal(owner_pr(updated_at=FRESH)))
 
     def test_a_recent_head_commit_is_not_adopted(self) -> None:
@@ -5892,13 +6862,21 @@ class AdoptIdleOwnerPullRequests(unittest.TestCase):
         pr = owner_pr(labels=[{"name": "pr-verify-failed"}])
         self.assertEqual(self.refusal(pr), "hold-label:pr-verify-failed")
 
+    def test_a_binding_hold_label_holds_and_an_unread_binding_adopts_none(
+        self,
+    ) -> None:
+        pr = owner_pr(labels=[{"name": "On Hold"}])
+        self.assertIsNone(self.refusal(pr))
+        holds = policy.merge_hold_labels(["on hold"])
+        self.assertEqual(self.refusal(pr, hold_labels=holds), "hold-label:on hold")
+        self.assertEqual(self.refusal(hold_labels=None), "merge-hold-labels-unresolved")
+
     def test_the_resolved_human_gated_label_holds(self) -> None:
         pr = owner_pr(labels=[{"name": "awaiting-owner"}])
         self.assertEqual(
             self.refusal(pr, human_gated="awaiting-owner"),
             "hold-label:awaiting-owner",
         )
-        # The label is the resolved one, never the literal default.
         pr = owner_pr(labels=[{"name": "needs-human"}])
         self.assertIsNone(self.refusal(pr, human_gated="awaiting-owner"))
         self.assertEqual(self.refusal(pr), "hold-label:needs-human")
@@ -5906,16 +6884,18 @@ class AdoptIdleOwnerPullRequests(unittest.TestCase):
     def test_an_unresolved_human_gated_label_is_not_adopted(self) -> None:
         self.assertEqual(self.refusal(human_gated=None), "human-gated-label-unresolved")
 
-    def test_a_hold_line_in_the_body_holds(self) -> None:
-        for body in ("Closes #41\n\nHold: waiting on the owner", "  hold: x"):
+    def test_body_hold_text_is_no_refusal_but_the_label_is(self) -> None:
+        for body in (
+            "Closes #41\n\nHold: waiting on the owner",
+            "  hold: x",
+            "Do not merge",
+        ):
             with self.subTest(body=body):
-                self.assertEqual(self.refusal(owner_pr(body=body)), "hold-body")
-
-    # --- While the lane's own queue entry is pending ------------------------
+                self.assertIsNone(self.refusal(owner_pr(body=body)))
+                pr = owner_pr(body=body, labels=[{"name": "do-not-merge"}])
+                self.assertEqual(self.refusal(pr), "hold-label:do-not-merge")
 
     def test_a_fresh_update_keeps_adoption_while_the_lane_entry_is_queued(self) -> None:
-        # The lane's own entry at this head must not leave the queue as not
-        # adopted while its activity is fresh.
         self.assertIsNone(self.refusal(activity=FRESH, queued_at_head=lambda: True))
         self.assertEqual(
             self.refusal(activity=FRESH, queued_at_head=lambda: False),
@@ -5925,9 +6905,7 @@ class AdoptIdleOwnerPullRequests(unittest.TestCase):
 
     def test_a_queued_entry_still_needs_an_idle_head_commit(self) -> None:
         self.assertEqual(
-            self.refusal(
-                activity=FRESH, committed=FRESH, queued_at_head=lambda: True
-            ),
+            self.refusal(activity=FRESH, committed=FRESH, queued_at_head=lambda: True),
             "head-fresh",
         )
 
@@ -5935,7 +6913,6 @@ class AdoptIdleOwnerPullRequests(unittest.TestCase):
         for pr, refused in (
             (owner_pr(labels=[{"name": "do-not-merge"}]), "hold-label:do-not-merge"),
             (owner_pr(labels=[{"name": "needs-human"}]), "hold-label:needs-human"),
-            (owner_pr(body="Hold: the owner merges"), "hold-body"),
             (owner_pr(draft=True), "draft"),
         ):
             with self.subTest(refused=refused):
@@ -5976,8 +6953,6 @@ class AdoptIdleOwnerPullRequests(unittest.TestCase):
                         read.assert_called_once_with(REPO, 7, IDENTITY, alone=True)
 
     def test_a_comment_after_the_pin_ends_the_queued_excuse(self) -> None:
-        # A human asking to wait is fresh trusted activity: with the lane's
-        # entry still queued at the head, the next sweep refuses it again.
         pin = {
             "author": bot("agent-lanes"),
             "body": babysit_postmerge.pin_comment(HEAD),
@@ -6049,8 +7024,6 @@ class AdoptIdleOwnerPullRequests(unittest.TestCase):
                     )
         self.assertFalse(policy.lane_queued_at_head(REPO, 7, "trunk", IDENTITY, ""))
 
-    # --- After the lane's own whole-review toggle --------------------------
-
     RECORDED = datetime(2026, 10, 11, 13, tzinfo=UTC)
 
     def reasons(self, head: str = HEAD, author: str = IDENTITY) -> dict[str, Any]:
@@ -6093,8 +7066,6 @@ class AdoptIdleOwnerPullRequests(unittest.TestCase):
         return refusal
 
     def test_the_lanes_recorded_toggle_at_the_head_keeps_adoption(self) -> None:
-        # The record, the draft toggle and the whole review it starts are
-        # fresh activity; the next sweep still adopts the PR.
         review = {"user": {"login": "claude[bot]", "type": "Bot"}}
         review["submitted_at"] = "2026-10-11T14:00:00Z"
         self.assertIsNone(self.toggled([self.reasons()], [review]))
@@ -6117,9 +7088,6 @@ class AdoptIdleOwnerPullRequests(unittest.TestCase):
                 self.assertEqual(self.toggled(comments), "updated-fresh")
 
     def test_a_record_with_no_lane_conversion_after_it_does_not_excuse(self) -> None:
-        # A person with write access can edit the record's time past their
-        # own "wait"; the lane's conversion to draft has a server time an
-        # edit cannot move, so a record it does not follow excuses nothing.
         late = self.RECORDED + policy.whole_review.CONVERT_WINDOW + timedelta(minutes=1)
         for label, converted in (
             ("no conversion read", None),
@@ -6159,7 +7127,6 @@ class AdoptIdleOwnerPullRequests(unittest.TestCase):
         )
         for held, refused in (
             (owner_pr(labels=[{"name": "do-not-merge"}]), "hold-label:do-not-merge"),
-            (owner_pr(body="Hold: the owner merges"), "hold-body"),
             (owner_pr(draft=True), "draft"),
         ):
             with self.subTest(refused=refused):
@@ -6186,11 +7153,7 @@ class AdoptIdleOwnerPullRequests(unittest.TestCase):
 
     def test_idle_hours_come_from_the_caller(self) -> None:
         self.assertEqual(self.refusal(idle_hours=26), "updated-fresh")
-        self.assertIsNone(
-            self.refusal(activity=FRESH, committed=FRESH, idle_hours=1)
-        )
-
-    # --- In the lane's eligibility ------------------------------------------
+        self.assertIsNone(self.refusal(activity=FRESH, committed=FRESH, idle_hours=1))
 
     def eligibility(self, pr: dict[str, Any], **kwargs: Any) -> Any:
         args: dict[str, Any] = {
@@ -6233,8 +7196,6 @@ class AdoptIdleOwnerPullRequests(unittest.TestCase):
         self.assertEqual(result.adoption, "idle-owner:24h")
 
     def test_an_adopted_pr_with_no_issue_here_is_its_own_intent(self) -> None:
-        # Owner decision 2026-10-22: its title and body are the spec, so no
-        # closing issue in this repository is needed; two still refuse.
         committed = {"sha": HEAD, "commit": {"committer": {"date": IDLE}}}
         for closing, reason, issue in (
             ([], None, None),
@@ -6247,13 +7208,10 @@ class AdoptIdleOwnerPullRequests(unittest.TestCase):
                 self.idle_activity(gh)
                 result = self.eligibility(owner_pr())
                 self.assertEqual((result.reason, result.issue), (reason, issue))
-        # Before the enqueue the issue is read again: still none here holds.
         self.fake_lane(author=user(OWNER_LOGIN), closing=[])
         self.assertIsNone(policy.recheck_lane_issue(REPO, 7, issue=None))
 
     def test_an_adopted_pr_reads_a_refs_issue_as_a_closing_one(self) -> None:
-        # One Refs issue is its issue, as resolve-pr gives the verifier; Refs
-        # lines that name none or several leave the body as its intent.
         committed = {"sha": HEAD, "commit": {"committer": {"date": IDLE}}}
         for body, issue in (
             ("Refs: #41", 41),
@@ -6273,17 +7231,12 @@ class AdoptIdleOwnerPullRequests(unittest.TestCase):
                 )
 
     def test_only_a_script_written_apps_body_is_its_intent(self) -> None:
-        # A model-written App body (claude[bot]) would grade the diff against
-        # the spec the same run wrote: it needs a closing issue. The release
-        # App's script-written body does not (adoption.spec-from-body-apps).
         release = {
             "login": "melodic-release[bot]",
             "id": 337859524,
             "type": "Bot",
         }
         claude = {"login": "claude[bot]", "id": 209825114, "type": "Bot"}
-        # A GitHub User the trusted list marks kind bot: a model writes its
-        # bodies, so being a User does not make it a person.
         cursoragent = {"login": "cursoragent", "id": 199161495, "type": "User"}
         ids = (OWNER_ID, release["id"], claude["id"], cursoragent["id"])
         for author, reason in (
@@ -6304,7 +7257,6 @@ class AdoptIdleOwnerPullRequests(unittest.TestCase):
                     spec_from_body_ids=(OWNER_ID, release["id"]),
                 )
                 self.assertEqual(result.reason, reason)
-                # S&C B: only these authors' own lines skip the floor.
                 self.assertEqual(result.body_is_intent, reason is None)
         self.fake_lane(author=user(OWNER_LOGIN), closing=[])
         self.assertIsNone(policy.recheck_lane_issue(REPO, 7, issue=None))
@@ -6356,8 +7308,6 @@ class AdoptIdleOwnerPullRequests(unittest.TestCase):
         result = self.eligibility(pr, toggled_at_head=lambda: False)
         self.assertEqual(result.reason, "not-adopted:updated-fresh")
 
-    # --- Idleness counts trusted activity only (#9136) ----------------------
-
     OWNER = {"login": OWNER_LOGIN, "id": OWNER_ID, "type": "User"}
     STRANGER = {"login": "stranger", "id": 99, "type": "User"}
     LANE = {"login": "agent-lanes[bot]", "id": 2, "type": "Bot"}
@@ -6383,7 +7333,6 @@ class AdoptIdleOwnerPullRequests(unittest.TestCase):
             self.commented(self.STRANGER, (ADOPT_NOW - timedelta(hours=h)).isoformat())
             for h in range(1, 49)
         ]
-        # The lane's own pin comment is not the owner's activity either.
         pin = self.commented(self.LANE, NOW_ISH)
         pin["body"] = babysit_postmerge.pin_comment(HEAD)
         self.owner_fake(timeline=[*hourly, pin])
@@ -6410,26 +7359,31 @@ class AdoptIdleOwnerPullRequests(unittest.TestCase):
                 result = self.eligibility(owner_pr(), adoption_owner_ids=ids)
                 self.assertEqual(result.reason, "not-adopted:updated-fresh")
 
-    # Owner decision Q30: an untrusted account's hold still counts, but only a
-    # repository member's or collaborator's (the `human_veto_logins` filter).
-
     BLOCKERS = ("OWNER", "MEMBER", "COLLABORATOR")
     DRIVE_BY = ("NONE", "CONTRIBUTOR", "FIRST_TIME_CONTRIBUTOR", "FIRST_TIMER", None)
 
+    @staticmethod
+    def tag(association: str | None) -> dict[str, Any]:
+        return {} if association is None else {"author_association": association}
+
     def holds(self, association: str | None) -> list[dict[str, Any]]:
-        """A stranger's changes-requested review and hold-phrase comment,
-        review and inline comment, each written with `association`."""
-        tag = {} if association is None else {"author_association": association}
-        events: list[dict[str, Any]] = [
+        """A stranger's changes-requested review, written with `association`."""
+        return [
             {
                 "event": "reviewed",
                 "user": self.STRANGER,
                 "state": "changes_requested",
                 "body": "",
                 "submitted_at": FRESH,
-                **tag,
+                **self.tag(association),
             }
         ]
+
+    def hold_phrases(self, association: str | None) -> list[dict[str, Any]]:
+        """A stranger's hold-phrase comment, review and inline comment, each
+        written with `association`."""
+        tag = self.tag(association)
+        events: list[dict[str, Any]] = []
         for body in ("do not merge, this leaks X", "Don't merge yet", "Hold: see #1"):
             comment = {**self.commented(self.STRANGER, FRESH), "body": body, **tag}
             thread = {
@@ -6449,9 +7403,23 @@ class AdoptIdleOwnerPullRequests(unittest.TestCase):
                     result = self.eligibility(owner_pr())
                     self.assertEqual(result.reason, "not-adopted:updated-fresh")
 
+    def test_a_members_hold_phrase_leaves_an_owner_pr_idle(self) -> None:
+        for association in self.BLOCKERS:
+            for event in self.hold_phrases(association):
+                with self.subTest(association=association, event=event):
+                    self.owner_fake(timeline=[event])
+                    result = self.eligibility(owner_pr())
+                    self.assertTrue(result.eligible, result.reason)
+                    self.assertEqual(result.adoption, "idle-owner:24h")
+                    labeled = owner_pr(labels=[{"name": "do-not-merge"}])
+                    self.assertEqual(
+                        self.eligibility(labeled).reason,
+                        "not-adopted:hold-label:do-not-merge",
+                    )
+
     def test_a_drive_by_accounts_hold_leaves_an_owner_pr_idle(self) -> None:
         for association in self.DRIVE_BY:
-            for event in self.holds(association):
+            for event in [*self.holds(association), *self.hold_phrases(association)]:
                 with self.subTest(association=association, event=event):
                     self.owner_fake(timeline=[event])
                     result = self.eligibility(owner_pr())
@@ -6462,7 +7430,6 @@ class AdoptIdleOwnerPullRequests(unittest.TestCase):
         comment = self.commented(self.STRANGER, FRESH)
         comment["body"] = "Looks fine; the do-not-merge label is gone."
         comment["author_association"] = "MEMBER"
-        # A bot's text is not read: review lanes quote the hold phrase.
         bot = {"login": "github-actions[bot]", "id": 41898282, "type": "Bot"}
         quoted = self.commented(bot, FRESH)
         quoted["body"] = 'a collaborator comments "do not merge, this leaks X"'
@@ -6508,8 +7475,6 @@ class AdoptIdleOwnerPullRequests(unittest.TestCase):
                 self.assertEqual(result.reason, "not-adopted:updated-fresh")
 
     def test_a_fresh_push_of_an_old_commit_is_not_adopted(self) -> None:
-        # A commit's dates are its pusher's: the push counts when GitHub saw
-        # the head arrive, and an unreadable arrival is not idle.
         self.owner_fake(pushed=FRESH)
         result = self.eligibility(owner_pr())
         self.assertEqual(result.reason, "not-adopted:updated-fresh")
@@ -6527,7 +7492,6 @@ class AdoptIdleOwnerPullRequests(unittest.TestCase):
             "event": "line-commented",
             "comments": [{"user": self.STRANGER, "created_at": FRESH}],
         }
-        # A mention names the person mentioned, not the account that acted.
         mention = {"event": "mentioned", "actor": self.OWNER, "created_at": FRESH}
         commit = {"event": "committed", "committer": {"date": FRESH}}
         for label, args, kwargs, expected in (
@@ -6544,10 +7508,6 @@ class AdoptIdleOwnerPullRequests(unittest.TestCase):
                 self.assertEqual(self.activity(*args, **kwargs), expected)
         with self.assertRaises(policy.PolicyReadError):
             self.activity(created_at=None)
-
-    # --- After a person's enqueue left the queue on failed checks ----------
-    # Owner decision Q-REQ (a): that person's enqueue of this head stands in
-    # for the idle wait; every other rule still applies.
 
     def ejected(self, **changes: Any) -> dict[str, Any]:
         enqueue = {
@@ -6571,7 +7531,6 @@ class AdoptIdleOwnerPullRequests(unittest.TestCase):
 
     def test_a_persons_ejected_enqueue_at_this_head_requeues(self) -> None:
         self.assertTrue(self.requeued(self.ejected()))
-        # The lane's own retry, queued at this head, keeps it adopted.
         retry = self.ejected(requeued=True)
         self.assertTrue(self.requeued(retry, queued_at_head=lambda: True))
         self.assertFalse(self.requeued(retry))
@@ -6580,7 +7539,6 @@ class AdoptIdleOwnerPullRequests(unittest.TestCase):
         app = {"__typename": "Bot", "databaseId": 337595936}
         for label, enqueue, humans in (
             ("an App actor", {"actor": app}, (OWNER_ID,)),
-            # GitHub types the lanes App's enqueuer a User: only the id counts.
             (
                 "an App enqueuer typed User",
                 {"enqueuer": {"login": "agent-lanes[bot]", "databaseId": 337595936}},
@@ -6604,9 +7562,6 @@ class AdoptIdleOwnerPullRequests(unittest.TestCase):
                 self.assertFalse(self.requeued(ejected, human_ids=humans))
 
     def test_a_head_pushed_after_the_enqueue_does_not_requeue(self) -> None:
-        # The server's newest check suite on the head, never a commit date: a
-        # backdated commit fast-forwarded after the removal, or a head staged
-        # before, reset away and pushed back, has a suite after the enqueue.
         self.assertFalse(self.requeued(self.ejected(), head_last_seen=lambda: NOW_ISH))
         self.assertTrue(self.requeued(self.ejected(), head_last_seen=lambda: FRESH))
 
@@ -6624,8 +7579,6 @@ class AdoptIdleOwnerPullRequests(unittest.TestCase):
             return False
 
         self.assertFalse(self.requeued(self.ejected(), quiet_since=quiet))
-        # From the enqueue: a request to wait made then, before the run
-        # failed, still holds.
         self.assertEqual(seen, [policy._time(FRESH)])
 
         def unreadable(when: Any) -> bool:
@@ -6809,7 +7762,6 @@ class AdoptIdleOwnerPullRequests(unittest.TestCase):
                 self.assertIsNone(result.adoption)
 
     def test_a_wait_comment_after_the_removal_keeps_the_idle_rule(self) -> None:
-        # AGENTS.md: a person's comment asking to wait stops the merge.
         wait = {
             "user": {"login": OWNER_LOGIN, "type": "User"},
             "body": "hold on, looking at the flake",
@@ -6825,8 +7777,6 @@ class AdoptIdleOwnerPullRequests(unittest.TestCase):
         self.assertIsNone(result.adoption)
 
     def test_a_wait_comment_before_the_run_failed_keeps_the_idle_rule(self) -> None:
-        # "Wait for me if this fails", posted after the enqueue and before the
-        # removal, still holds.
         wait = {
             "user": {"login": OWNER_LOGIN, "type": "User"},
             "body": "wait for me if this fails",
@@ -6841,8 +7791,6 @@ class AdoptIdleOwnerPullRequests(unittest.TestCase):
         self.assertEqual(result.reason, "not-adopted:updated-fresh")
 
     def test_a_check_suite_after_the_enqueue_keeps_the_idle_rule(self) -> None:
-        # The head staged before the enqueue, reset away, and pushed back
-        # after the removal: its newest suite is after the enqueue.
         gh = self.requeue_fake()
         gh.rest[self.SUITES] = {
             "total_count": 2,
@@ -6868,7 +7816,6 @@ class AdoptIdleOwnerPullRequests(unittest.TestCase):
         self.assertEqual(result.adoption, "idle-owner:24h")
         for pr, reason in (
             (owner_pr(labels=[{"name": "do-not-merge"}]), "hold-label:do-not-merge"),
-            (owner_pr(body="Hold: the owner merges"), "hold-body"),
             (owner_pr(draft=True), "draft"),
         ):
             with self.subTest(reason):
@@ -6896,11 +7843,8 @@ class AdoptIdleOwnerPullRequests(unittest.TestCase):
         )
         self.assertEqual(result.reason, "not-lane-authored")
 
-    # --- The setting ---------------------------------------------------------
-
     def test_idle_hours_default_to_24_and_read_the_setting(self) -> None:
         for text, expected, noted in (
-            # No setting, no adoption, as in fix-ci.
             (PIPELINE, None, False),
             (PIPELINE + "adoption:\n  idle-hours: 48\n", 48, False),
             (PIPELINE + "adoption:\n  idle-hours: 1\n", 1, False),
@@ -6910,7 +7854,6 @@ class AdoptIdleOwnerPullRequests(unittest.TestCase):
             (PIPELINE + "adoption:\n  idle-hours: 01\n", None, True),
             (PIPELINE + "adoption:\n  idle-hours: soon\n", None, True),
             (PIPELINE + "adoption:\n  idle-hours: -1\n", None, True),
-            # Under merge it is another key, not the setting.
             (PIPELINE.replace("merge:\n", "merge:\n  idle-hours: 1\n"), None, False),
         ):
             with self.subTest(text=text):
@@ -6921,7 +7864,6 @@ class AdoptIdleOwnerPullRequests(unittest.TestCase):
                 self.assertEqual(any("idle-hours" in n for n in config.notes), noted)
 
     def test_the_adoptable_ids_are_every_trusted_actor_by_id(self) -> None:
-        # Owner decision 2026-10-22: the trusted-actor list, people and Apps.
         listing = {
             "version": 1,
             "actors": [
@@ -6944,6 +7886,160 @@ class AdoptIdleOwnerPullRequests(unittest.TestCase):
                 gh.rest[endpoint] = payload
                 gh.rest[f"repos/{REPO}/contents?ref=trunk"] = []
                 self.assertEqual(policy.trusted_actors(REPO, "trunk"), expected)
+
+    def test_an_opted_in_repository_adopts_from_the_standards_list(self) -> None:
+        listing = {"version": 1, "actors": [{"id": 5, "login": "p", "kind": "human"}]}
+        ours = f"repos/{REPO}/contents/{policy.TRUSTED_ACTORS_PATH}?ref=trunk"
+        theirs = (
+            f"repos/{STANDARDS_REPO}/contents/"
+            f"{policy.STANDARDS_TRUSTED_ACTORS}?ref={STANDARDS_SHA}"
+        )
+        head = f"repos/{STANDARDS_REPO}/git/ref/heads/main"
+        none: tuple[tuple[int, ...], tuple[int, ...]] = ((), ())
+        for team, main, expected in (
+            (OPTED_IN, STANDARDS_HEAD, ((5,), (5,))),
+            (OPTED_IN, 502, none),
+            ("trusted_actors_source: standards\n", STANDARDS_HEAD, none),
+            ("trusted_actors_source: standards\nstandards_repository: nope\n", STANDARDS_HEAD, none),
+            (f"trusted_actors_source: standards\nstandards_repository: [{STANDARDS_REPO}]\n", STANDARDS_HEAD, none),
+            ("trusted_actors_source: other\n", STANDARDS_HEAD, none),
+            ("trusted_actors_source: [standards]\n", STANDARDS_HEAD, none),
+            ("trusted_actors_source: Standards\n", STANDARDS_HEAD, none),
+            ("trusted_actors_source:\n", STANDARDS_HEAD, none),
+            ("trusted_actors_source:\n  - standards\n", STANDARDS_HEAD, none),
+            ('"trusted_actors_source":\n  - standards\n', STANDARDS_HEAD, none),
+        ):  # fmt: skip
+            with self.subTest(team=team, main=main):
+                standards_cleared(self)
+                policy._TRUSTED_IDS.clear()
+                gh = GhFake().install(self)
+                gh.rest[f"repos/{REPO}/contents/{TEAM_YAML}?ref=trunk"] = file_payload(
+                    team
+                )
+                gh.rest[ours] = 500
+                gh.rest[head] = main
+                gh.rest[theirs] = file_payload(json.dumps(listing))
+                self.assertEqual(policy.trusted_actors(REPO, "trunk"), expected)
+                self.assertNotIn(["api", ours], gh.calls)
+
+    def test_a_failed_read_of_the_team_yaml_reads_neither_list(self) -> None:
+        standards_cleared(self)
+        policy._TRUSTED_IDS.clear()
+        gh = GhFake().install(self)
+        gh.rest[f"repos/{REPO}/contents/{TEAM_YAML}?ref=trunk"] = 502
+        listing = {"version": 1, "actors": [{"id": 5, "login": "p", "kind": "human"}]}
+        ours = f"repos/{REPO}/contents/{policy.TRUSTED_ACTORS_PATH}?ref=trunk"
+        gh.rest[ours] = file_payload(json.dumps(listing))
+        gh.rest[f"repos/{STANDARDS_REPO}/git/ref/heads/main"] = STANDARDS_HEAD
+        self.assertEqual(policy.trusted_actors(REPO, "trunk"), ((), ()))
+        self.assertNotIn(["api", ours], gh.calls)
+        self.assertFalse(any(STANDARDS_REPO in c[1] for c in gh.calls))
+
+    def test_an_unknown_or_non_scalar_source_raises_and_reads_neither_list(
+        self,
+    ) -> None:
+        listing = {"version": 1, "actors": [{"id": 5, "login": "p", "kind": "human"}]}
+        ours = f"repos/{REPO}/contents/{policy.TRUSTED_ACTORS_PATH}?ref=trunk"
+        theirs = (
+            f"repos/{STANDARDS_REPO}/contents/"
+            f"{policy.STANDARDS_TRUSTED_ACTORS}?ref={STANDARDS_SHA}"
+        )
+        for team in (
+            "trusted_actors_source: elsewhere\n",
+            f"trusted_actors_source: [standards]\n{policy.STANDARDS_REPO_KEY}: {STANDARDS_REPO}\n",
+            f"trusted_actors_source:\n  - standards\n{policy.STANDARDS_REPO_KEY}: {STANDARDS_REPO}\n",
+            f"trusted_actors_source:\n  name: standards\n{policy.STANDARDS_REPO_KEY}: {STANDARDS_REPO}\n",
+        ):  # fmt: skip
+            with self.subTest(team=team):
+                standards_cleared(self)
+                policy._TRUSTED_IDS.clear()
+                gh = GhFake().install(self)
+                gh.rest[f"repos/{REPO}/contents/{TEAM_YAML}?ref=trunk"] = file_payload(
+                    team
+                )
+                gh.rest[ours] = file_payload(json.dumps(listing))
+                gh.rest[f"repos/{STANDARDS_REPO}/git/ref/heads/main"] = STANDARDS_HEAD
+                gh.rest[theirs] = file_payload(json.dumps(listing))
+                with self.assertRaises(policy.PolicyReadError):
+                    policy.opts_in_to_standards(team)
+                with self.assertRaises(policy.PolicyReadError):
+                    policy.trusted_listing(REPO, "trunk")
+                self.assertNotIn(["api", ours], gh.calls)
+                self.assertFalse(any(STANDARDS_REPO in c[1] for c in gh.calls))
+
+    def test_one_standards_commit_and_read_serve_every_repository(self) -> None:
+        standards_cleared(self)
+        policy._TRUSTED_IDS.clear()
+        gh = GhFake().install(self)
+        listing = {"version": 1, "actors": [{"id": 5, "login": "p", "kind": "human"}]}
+        head = f"repos/{STANDARDS_REPO}/git/ref/heads/main"
+        theirs = (
+            f"repos/{STANDARDS_REPO}/contents/"
+            f"{policy.STANDARDS_TRUSTED_ACTORS}?ref={STANDARDS_SHA}"
+        )
+        gh.rest[head] = STANDARDS_HEAD
+        gh.rest[theirs] = file_payload(json.dumps(listing))
+        for repo in (REPO, "owner/other"):
+            gh.rest[f"repos/{repo}/contents/{TEAM_YAML}?ref=trunk"] = file_payload(
+                OPTED_IN
+            )
+            self.assertEqual(policy.trusted_actors(repo, "trunk"), ((5,), (5,)))
+        self.assertEqual(gh.calls.count(["api", head]), 1)
+        self.assertEqual(gh.calls.count(["api", theirs]), 1)
+
+    def test_the_standards_commit_is_main_by_its_full_ref(self) -> None:
+        listing = {"version": 1, "actors": [{"id": 5, "login": "p", "kind": "human"}]}
+        branch = f"repos/{STANDARDS_REPO}/git/ref/heads/main"
+        short = f"repos/{STANDARDS_REPO}/commits/main"
+        theirs = f"repos/{STANDARDS_REPO}/contents/{policy.STANDARDS_TRUSTED_ACTORS}"
+        tag = "6" * 40
+        none: tuple[tuple[int, ...], tuple[int, ...]] = ((), ())
+        for head, contents, expected in (
+            (STANDARDS_HEAD, file_payload(json.dumps(listing)), ((5,), (5,))),
+            (404, file_payload(json.dumps(listing)), none),
+            (STANDARDS_HEAD, 502, none),
+        ):
+            with self.subTest(head=head, contents=contents):
+                standards_cleared(self)
+                policy._TRUSTED_IDS.clear()
+                gh = GhFake().install(self)
+                gh.rest[f"repos/{REPO}/contents/{TEAM_YAML}?ref=trunk"] = file_payload(
+                    OPTED_IN
+                )
+                gh.rest[branch] = head
+                gh.rest[short] = {"sha": tag}
+                gh.rest[f"{theirs}?ref={STANDARDS_SHA}"] = contents
+                gh.rest[f"{theirs}?ref={tag}"] = file_payload(json.dumps(listing))
+                gh.rest[f"repos/{STANDARDS_REPO}/contents?ref={STANDARDS_SHA}"] = []
+                self.assertEqual(policy.trusted_actors(REPO, "trunk"), expected)
+                self.assertNotIn(["api", short], gh.calls)
+                self.assertFalse(any(tag in c[1] for c in gh.calls))
+
+    def test_an_unset_or_repository_source_reads_the_copy(self) -> None:
+        for team in (
+            None,
+            "trusted_actors_source: repository\n",
+            f"standards_repository: {STANDARDS_REPO}\n",
+            f"trusted_actors_source: repository\nstandards_repository: {STANDARDS_REPO}\n",
+        ):
+            with self.subTest(team=team):
+                standards_cleared(self)
+                policy._TRUSTED_IDS.clear()
+                gh = GhFake().install(self)
+                if team is not None:
+                    gh.rest[f"repos/{REPO}/contents/{TEAM_YAML}?ref=trunk"] = (
+                        file_payload(team)
+                    )
+                listing = {
+                    "version": 1,
+                    "actors": [{"id": 7, "login": "q", "kind": "bot"}],
+                }
+                gh.rest[
+                    f"repos/{REPO}/contents/{policy.TRUSTED_ACTORS_PATH}?ref=trunk"
+                ] = file_payload(json.dumps(listing))
+                gh.rest[f"repos/{REPO}/contents?ref=trunk"] = []
+                self.assertEqual(policy.trusted_actors(REPO, "trunk"), ((7,), ()))
+                self.assertFalse(any(STANDARDS_REPO in c[1] for c in gh.calls))
 
     def test_the_default_branch_head_decides_idle_hours(self) -> None:
         base = policy.PipelineConfig(SHA, "C2", None, IDENTITY, None, (), None)
@@ -7011,7 +8107,6 @@ class ForeignPaths(unittest.TestCase):
     def test_a_commit_is_the_authors_own_only_when_committed_and_verified(
         self,
     ) -> None:
-        # The author id is the git author email, which anyone can set.
         x = {"x": [{"filename": ".github/x.yml"}]}
         forged = self.commit("x", OWNER_ID, self.LANES)
         self.assertEqual(self.paths([forged], x), frozenset({".github/x.yml"}))
@@ -7020,8 +8115,6 @@ class ForeignPaths(unittest.TestCase):
         self.assertEqual(self.paths([self.commit("x", OWNER_ID)], x), frozenset())
 
     def test_a_trusted_apps_own_verified_commits_score_nothing(self) -> None:
-        # An App commits through the API, so GitHub's web-flow commits it:
-        # author and signature alone, the weaker case.
         app = owner_pr(
             user={
                 "login": "melodic-release[bot]",
@@ -7031,7 +8124,6 @@ class ForeignPaths(unittest.TestCase):
         )
         own = self.commit("r1", 337859524, self.WEB_FLOW)
         unsigned = self.commit("r2", 337859524, self.WEB_FLOW, verified=False)
-        # S&C: an App's commit someone else committed is not its own.
         other = self.commit("r3", 337859524, self.LANES)
         r3 = {"r3": [{"filename": "scripts/x.sh"}]}
         self.assertEqual(self.paths([other], r3, app), frozenset({"scripts/x.sh"}))
@@ -7042,8 +8134,6 @@ class ForeignPaths(unittest.TestCase):
         )
 
     def test_s_and_c_forged_merged_and_parentless_commits_score(self) -> None:
-        # S&C review of #9107: an owner-email commit the lanes App committed,
-        # a lanes App merge adding a PR file, and a parentless commit.
         changed = (".github/workflows/x.yml", "plugins/x/hooks/evil.sh")
         workflow = {"w": [{"filename": ".github/workflows/x.yml"}]}
         evil = {"m": [{"filename": "plugins/x/hooks/evil.sh"}]}
@@ -7065,12 +8155,9 @@ class ForeignPaths(unittest.TestCase):
                 )
 
     def test_some_paths_are_never_the_authors_own(self) -> None:
-        # The HIGH path floor (owner decision Q-FLOOR (B)) always scores, even
-        # in a standards-sync PR whose every commit is its own; everything
-        # else, the trusted-actor list included, is the author's own.
         changed = frozenset(
             {
-                ".github/workflows/pr-merge.yml",
+                ".github/workflows/factory-pr-pipeline.yml",
                 ".github/workflows/release-publish-plugins.yml",
                 ".github/actions/check-trusted-trigger/action.yml",
                 ".github/standards/trusted-actors/trusted-actors.json",
@@ -7092,9 +8179,7 @@ class ForeignPaths(unittest.TestCase):
             }
         )
         own = changed - {
-            ".github/workflows/pr-merge.yml",
-            # A workflow holding a secret is a gate path, and so are Claude
-            # Code settings and the agent instructions.
+            ".github/workflows/factory-pr-pipeline.yml",
             ".github/workflows/release-publish-plugins.yml",
             ".claude/settings.json",
             "AGENTS.md",
@@ -7103,7 +8188,6 @@ class ForeignPaths(unittest.TestCase):
             "CODEOWNERS",
             "docs/CODEOWNERS",
             ".gitmodules",
-            # adjudicate-feedback.mjs reads the linked issues' spec through it.
             ".github/scripts/pr-verify/resolve-pr.mjs",
         }
         for user in (
@@ -7117,14 +8201,18 @@ class ForeignPaths(unittest.TestCase):
                 mock.patch.object(policy, "foreign_paths", return_value=frozenset()),
             ):
                 self.assertEqual(
-                    policy.own_paths(REPO, owner_pr(user=user), changed, floor=REPO_FLOOR), own
+                    policy.own_paths(
+                        REPO, owner_pr(user=user), changed, floor=REPO_FLOOR
+                    ),
+                    own,
                 )
         with mock.patch.object(policy, "foreign_paths", return_value=None):
-            self.assertEqual(policy.own_paths(REPO, owner_pr(), changed, floor=REPO_FLOOR), frozenset())
+            self.assertEqual(
+                policy.own_paths(REPO, owner_pr(), changed, floor=REPO_FLOOR),
+                frozenset(),
+            )
 
     def test_a_model_app_owns_only_its_script_lines(self) -> None:
-        # Owner decision Q14 (c): plugins/*/scripts/, less the never-exempt
-        # paths. Top-level scripts/ runs in credentialed jobs on main (S&C).
         changed = frozenset(
             {
                 "scripts/release-plugins.sh",
@@ -7142,7 +8230,12 @@ class ForeignPaths(unittest.TestCase):
         with mock.patch.object(policy, "foreign_paths", return_value=frozenset()):
             self.assertEqual(
                 policy.own_paths(
-                    REPO, owner_pr(user=user), changed, only=policy.MODEL_APP_OWN, floor=REPO_FLOOR),
+                    REPO,
+                    owner_pr(user=user),
+                    changed,
+                    only=policy.MODEL_APP_OWN,
+                    floor=REPO_FLOOR,
+                ),
                 {"plugins/x/scripts/y.py", "Plugins/X/Scripts/Z.SH"},
             )
 
@@ -7169,7 +8262,7 @@ class ForeignPaths(unittest.TestCase):
 class AuthorReviewedPaths(unittest.TestCase):
     """Owner direction 2026-10-27: a trusted person's own pull request's
     `gate` paths only their own commits touched, on a head pr-verify passed,
-    clear on a clean security review (`babysit_risk.RiskInput.author_reviewed`);
+    clear on a clean security review (`diff_risk.RiskInput.author_reviewed`);
     the lanes App's, a bot's, a `trust` path and a lane's fix never do."""
 
     GATE = ".github/scripts/pr-merge/who.mjs"
@@ -7183,7 +8276,8 @@ class AuthorReviewedPaths(unittest.TestCase):
         pr = owner_pr() if user is None else owner_pr(user=user)
         with mock.patch.object(policy, "foreign_paths", return_value=others):
             return policy.author_reviewed_paths(
-                REPO, pr, self.CHANGED, humans, verified, REPO_FLOOR)
+                REPO, pr, self.CHANGED, humans, verified, REPO_FLOOR
+            )
 
     def test_a_trusted_persons_own_gate_paths_on_a_passed_head(self) -> None:
         self.assertEqual(self.reviewed(), frozenset({self.GATE}))
@@ -7192,7 +8286,6 @@ class AuthorReviewedPaths(unittest.TestCase):
         for user in (
             self.LANES,
             {"login": "claude[bot]", "id": 209825114, "type": "Bot"},
-            # An App's id on the human list is still not a person.
             {"login": "x[bot]", "id": OWNER_ID, "type": "Bot"},
         ):
             with self.subTest(user=user["login"]):
@@ -7208,9 +8301,6 @@ class AuthorReviewedPaths(unittest.TestCase):
         self.assertEqual(self.reviewed(verified=False), frozenset())
 
     def test_token_scope_paths_are_never_lifted(self) -> None:
-        # Owner decision 2026-10-28: what the token broker loads to scope a
-        # lane token waits for a person even on a trusted person's own pull
-        # request with a pr-verify pass.
         token_scope = {
             ".github/actions/resolve-config/resolve.mjs",
             ".github/actions/resolve-config/effect-grants.json",
@@ -7219,7 +8309,13 @@ class AuthorReviewedPaths(unittest.TestCase):
         }
         with mock.patch.object(policy, "foreign_paths", return_value=frozenset()):
             reviewed = policy.author_reviewed_paths(
-                REPO, owner_pr(), {self.GATE, *token_scope}, (OWNER_ID,), True, REPO_FLOOR)
+                REPO,
+                owner_pr(),
+                {self.GATE, *token_scope},
+                (OWNER_ID,),
+                True,
+                REPO_FLOOR,
+            )
         self.assertEqual(reviewed, frozenset({self.GATE}))
 
     def test_a_gate_path_another_commit_touched_or_unread_commits_get_none(
@@ -7314,8 +8410,6 @@ class LaneAssess(unittest.TestCase):
             LANE_PIPELINE + "adoption:\n  idle-hours: 48\n"
         )
         policy._TRUSTED_IDS.clear()
-        # Read at the default branch head's SHA, never the PR's base ref
-        # (owner decision Q22): a stacked PR's base is its author's.
         gh.rest[f"repos/{REPO}/contents/{policy.TRUSTED_ACTORS_PATH}?ref={SHA}"] = (
             file_payload(
                 json.dumps(
@@ -7324,7 +8418,6 @@ class LaneAssess(unittest.TestCase):
                         "actors": [
                             {"id": 5, "login": "a", "kind": "human"},
                             {"id": 77, "login": "b[bot]", "kind": "bot"},
-                            # S&C E: never adopted, the lanes App and Dependabot.
                             {"id": 9, "login": IDENTITY, "kind": "bot"},
                             {"id": 49699333, "login": "dependabot[bot]", "kind": "bot"},
                         ],
@@ -7342,7 +8435,6 @@ class LaneAssess(unittest.TestCase):
         self.assertIsNone(result.reason)
         kwargs = lane.call_args.kwargs
         self.assertEqual(kwargs["human_gated"], "awaiting-owner")
-        # The queue read names the resolved identity, the base and the head.
         with mock.patch.object(
             policy, "lane_queued_at_head", return_value=True
         ) as queued:
@@ -7355,9 +8447,7 @@ class LaneAssess(unittest.TestCase):
         toggled.assert_called_once_with(REPO, 1, IDENTITY, "e" * 40, "PR_1")
         self.assertEqual(kwargs["adoption_idle_hours"], 48)
         self.assertEqual(kwargs["adoption_owner_ids"], (5, 77))
-        # The people (kind human) and the configured Apps: whose body is intent.
         self.assertEqual(kwargs["spec_from_body_ids"], (5,))
-        # Q-REQ (a): the people may stand in for the idle wait, by the queue read.
         self.assertEqual(kwargs["adoption_human_ids"], (5,))
         with mock.patch.object(policy, "ejected_enqueue", return_value=None) as read:
             self.assertIsNone(kwargs["ejected_enqueue"]())
@@ -7365,7 +8455,6 @@ class LaneAssess(unittest.TestCase):
         self.assertEqual(result.details["eligibility"]["adoption"], "idle-owner:24h")
 
     def test_an_empty_workflow_cap_allows_the_configured_rung(self) -> None:
-        # The variable's own rule: unset (empty in `vars`) is no cap.
         gh = self.unreadable_variables()
         self.lane_clear()
         result = self.lane_assess(post_merge=lambda floor, who: gate())
@@ -7408,8 +8497,6 @@ class LaneAssess(unittest.TestCase):
         self.assertEqual(result.reason, "rung-off:rungCap")
 
     def test_the_lane_takes_the_kill_switch_from_the_workflow(self) -> None:
-        # Owner decision 2026-10-14: the lane token cannot read Actions
-        # variables, so the workflow's own kill-switch check is passed in.
         gh = self.readable()
         gh.rest[f"repos/{REPO}/actions/variables?per_page=1"] = 403
         gh.rest[f"repos/{REPO}/actions/organization-variables?per_page=100"] = 403
@@ -7450,7 +8537,6 @@ class LaneAssess(unittest.TestCase):
         self.assertEqual(result.reason, "kill-switch:repo-switch-not-false")
 
     def test_the_lane_counts_only_its_own_merges_in_flight(self) -> None:
-        # #7481: another App's merge on main is not the lane's.
         self.readable()
         self.lane_clear()
         self.lane_assess(post_merge=lambda floor, who: gate())
@@ -7478,8 +8564,6 @@ class LaneAssess(unittest.TestCase):
         )
 
     def test_the_lane_refuses_when_the_verdict_is_not_required(self) -> None:
-        # Design 3: with no class read, the verdict is the merge criterion, so
-        # a lane that does not require it has none; absent reads as false.
         key = "  require-verifier-verdict: true\n"
         for value in ("", key.replace("true", "false")):
             with self.subTest(value=value):
@@ -7616,8 +8700,6 @@ class TheInFlightCapIsTheDefaultBranchHeads(unittest.TestCase):
         self.assertEqual(gh.calls.count(["api", self.HEAD_CONFIG]), 3)
 
 
-# Two lane pipelines differing in every merge setting: LOOSE allows more on
-# each, STRICT less.
 LOOSE_PIPELINE = """\
 merge:
   rung: C3
@@ -7626,7 +8708,9 @@ merge:
   report-only: false
   require-verifier-verdict: false
   max-queue-ejections: 5
+  queue-ejection-infra-causes: [rate-limit, kill-switch, main-red]
   max-verify-fails: 4
+  earlier-fail-supersede: latest-pass
   verify-cap-attempts: 3
   risk-escalation-minutes: 90
   check-inputs: ["x/**"]
@@ -7647,7 +8731,9 @@ merge:
   report-only: true
   require-verifier-verdict: true
   max-queue-ejections: 1
+  queue-ejection-infra-causes: [rate-limit, read-floor]
   max-verify-fails: 2
+  earlier-fail-supersede: same-change-carries
   verify-cap-attempts: 0
   risk-escalation-minutes: 10
   check-inputs: ["y/**"]
@@ -7728,9 +8814,10 @@ class TheStricterOfBaseAndMainGoverns(unittest.TestCase):
             "dependabot_majors": "hold",
             "max_queue_ejections": 1,
             "max_verify_fails": 2,
+            "queue_ejection_infra_causes": ("rate-limit",),
             "verify_cap_attempts": 0,
+            "earlier_fail_supersede": "same-change-carries",
             "agent_identity": IDENTITY,
-            # Timing only: the base's, whichever side is stricter.
             "risk_escalation_minutes": escalation_minutes,
         }
         for name, value in expected.items():
@@ -7743,7 +8830,6 @@ class TheStricterOfBaseAndMainGoverns(unittest.TestCase):
             with self.subTest(setting=name):
                 self.assertEqual(set(getattr(config, name)), value)
         with self.subTest(setting="check_inputs"):
-            # Both lists are read, each in its own diff.
             self.assertEqual(
                 set(config.check_inputs) | set(config.head_check_inputs),
                 {"x/**", "y/**"},
@@ -7782,8 +8868,6 @@ class TheStricterOfBaseAndMainGoverns(unittest.TestCase):
         self.assertEqual(result.reason, "rung-off:merge.rung")
 
     def test_main_dropping_the_pipeline_or_identity_stops_the_lane(self) -> None:
-        # Either switches the lane off on main: a stop, as rung: off is, so
-        # the identity's queued entries leave.
         for main in (
             None,
             LOOSE_PIPELINE.replace("  agent-identity: agent-lanes[bot]\n", ""),
@@ -7802,7 +8886,6 @@ class TheStricterOfBaseAndMainGoverns(unittest.TestCase):
                 self.moved(base, main)
                 self.lane_clear()
                 result = self.lane_assess(post_merge=lambda floor, who: gate())
-                # Past the authority and identity checks: the path stays enabled.
                 self.assertIs(result.enabled, True)
 
     def test_an_identity_differing_only_in_case_agrees(self) -> None:
@@ -7812,14 +8895,11 @@ class TheStricterOfBaseAndMainGoverns(unittest.TestCase):
         )
         self.lane_clear()
         result = self.lane_assess(post_merge=lambda floor, who: gate())
-        # Past the authority and identity checks: the path stays enabled.
         self.assertIs(result.enabled, True)
 
     def test_main_turning_dependabot_enforce_down_reports_a_dependabot_pr(
         self,
     ) -> None:
-        # A Dependabot pull request's report-only is its own mode short of
-        # enforce, recomputed from the combined config.
         gh = self.moved(LOOSE_PIPELINE, STRICT_PIPELINE)
         gh.rest[f"repos/{REPO}/pulls/1"]["user"] = {
             "login": "dependabot[bot]",
@@ -7930,6 +9010,18 @@ class TheStricterConfigEdges(unittest.TestCase):
         )
         self.assertEqual(cap, 1)
 
+    def test_every_field_is_combined_or_declared_base_kept(self) -> None:
+        main = dataclasses.replace(self.BASE, base_sha=MAIN_SHA)
+        with mock.patch.object(policy, "replace", wraps=dataclasses.replace) as combine:
+            policy.stricter_config(self.BASE, main)
+        combined = set(combine.call_args.kwargs)
+        kept = set(policy.BASE_KEPT_FIELDS)
+        self.assertEqual(combined & kept, set())
+        self.assertEqual(
+            combined | kept,
+            {f.name for f in dataclasses.fields(policy.PipelineConfig)},
+        )
+
     def test_an_exclude_pathspec_on_main_never_removes_a_base_path(self) -> None:
         base = dataclasses.replace(self.BASE, check_inputs=("scripts/a.txt",))
         for exclude in (
@@ -7942,8 +9034,6 @@ class TheStricterConfigEdges(unittest.TestCase):
                     base, base_sha=MAIN_SHA, check_inputs=("scripts/b.txt", exclude)
                 )
                 combined = policy.stricter_config(base, main)
-                # Each list is listed on its own, so main's exclude reaches
-                # only main's paths.
                 self.assertEqual(combined.check_inputs, ("scripts/a.txt",))
                 self.assertEqual(combined.head_check_inputs, ("scripts/b.txt", exclude))
 
@@ -7965,12 +9055,13 @@ class TheStricterConfigEdges(unittest.TestCase):
             {**good, "adoption_idle_hours": 721},
         ):
             with self.subTest(broken=broken):
-                # No commit's config saved by an earlier case either.
                 pathlib.Path(env["BABYSIT_RUN_CACHE"]).unlink(missing_ok=True)
                 policy.run_cache.put(policy.DEFAULT_BRANCH_CONFIG_SECTION, REPO, broken)
                 gh = config_fake(self, PIPELINE.replace("local-babysit", "pr-merge"))
                 gh.rest[f"repos/{REPO}"] = {"default_branch": "trunk"}
-                gh.rest[f"repos/{REPO}/git/ref/heads/trunk"] = {"object": {"sha": MAIN_SHA}}
+                gh.rest[f"repos/{REPO}/git/ref/heads/trunk"] = {
+                    "object": {"sha": MAIN_SHA}
+                }
                 gh.rest[f"repos/{REPO}/contents?ref={MAIN_SHA}"] = []
                 for path, text in (
                     (policy.CONFIG_PATH, PIPELINE.replace("local-babysit", "pr-merge")),
@@ -8039,8 +9130,6 @@ class ConfigAtIsSharedByCommit(unittest.TestCase):
         gh.rest[f"repos/{REPO}/git/ref/heads/trunk"] = {"object": {"sha": SHA}}
         start = datetime(2026, 10, 24, 12, 0, tzinfo=UTC)
         base = policy.PipelineConfig(MAIN_SHA, "C2", "pr-merge", None, None, (), None)
-        # Past the repository-keyed window (two minutes), the head is read
-        # again and the same commit's config comes from the cache.
         for minutes in (0, 3, 6):
             with mock.patch.object(
                 policy.run_cache, "now", return_value=start + timedelta(minutes=minutes)
@@ -8095,7 +9184,6 @@ class SharedPostMergeAnswer(unittest.TestCase):
     def bound(self) -> GhFake:
         gh = self.readable()
         gh.rest[f"repos/{REPO}/git/ref/heads/trunk"] = {"object": {"sha": MAIN_SHA}}
-        # The merge config at the head this class moves main to: the base's.
         for sha in (MAIN_SHA, "f" * 40):
             gh.rest[f"repos/{REPO}/contents/{policy.CONFIG_PATH}?ref={sha}"] = (
                 file_payload(LANE_PIPELINE)
@@ -8149,8 +9237,6 @@ class SharedPostMergeAnswer(unittest.TestCase):
         details = {
             k: v for k, v in (result.details or {}).items() if k != "postMergeShared"
         }
-        # Where the cap was read is provenance, not a decision: an unreadable
-        # head falls back to the base's cap.
         if isinstance(details.get("inFlight"), dict):
             details["inFlight"] = {
                 k: v for k, v in details["inFlight"].items() if k != "capSource"
@@ -8190,9 +9276,6 @@ class SharedPostMergeAnswer(unittest.TestCase):
     def test_a_moved_head_with_no_new_lane_merge_decides_as_the_fresh_reads_do(
         self,
     ) -> None:
-        # The check judges only the identity's merges since the floor, so a
-        # person's merge, another App's, or one already in the answer moves
-        # the head without changing the answer.
         counted = policy.PostMergeGate(
             None, {"ok": True, "autoMerges": [{"number": 7}]}, lambda m: True
         )
@@ -8216,7 +9299,6 @@ class SharedPostMergeAnswer(unittest.TestCase):
             reused = self.lane_assess(post_merge=never, shared=self.shared(counted))
         self.assertEqual(reused.details["postMergeShared"], "used")
         self.assertEqual(self.decided(reused), self.decided(fresh))
-        # An unreadable head leaves its config unread, which refuses.
         gh.rest[f"repos/{REPO}/git/ref/heads/trunk"] = 502
         with self.assertRaises(policy.PolicyReadError):
             self.lane_assess(post_merge=never, shared=self.shared(counted))
@@ -8224,8 +9306,6 @@ class SharedPostMergeAnswer(unittest.TestCase):
     def test_a_base_behind_with_the_same_floor_decides_as_the_fresh_reads_do(
         self,
     ) -> None:
-        # A later config commit on the default branch that keeps the path
-        # enabled leaves the floor where the base's own history puts it.
         answer = gate("failure:canary#7708")
         self.bound().rest[NEWEST_CONFIG] = [{"sha": "f" * 40}]
         self.flight()
@@ -8239,9 +9319,6 @@ class SharedPostMergeAnswer(unittest.TestCase):
         self.assertEqual(self.decided(reused), self.decided(fresh))
 
     def test_a_demotion_record_filed_since_the_answer_is_not_missed(self) -> None:
-        # The answer says not demoted; a record opened after it, an edit or
-        # close of a known record, an unreadable re-read, or a full page
-        # sends the pull request to its own demotion read.
         record = {
             "number": 90,
             "user": {"login": "github-actions[bot]"},
@@ -8282,9 +9359,6 @@ class SharedPostMergeAnswer(unittest.TestCase):
     def test_demotion_changed_is_reported_only_when_nothing_else_refuses(
         self,
     ) -> None:
-        # lane_room keeps an answer refused only as `demotion-changed` once a
-        # demotion read agrees, so a lane merge it does not count must not
-        # hide behind that reason.
         gh = self.moved(merge_pages([[merged(7, bot("agent-lanes"), None)]]))
         gh.rest[self.issues_since()] = [
             {"number": 12, "user": {"login": OPERATOR}, "state": "closed"}
@@ -8312,8 +9386,6 @@ class SharedPostMergeAnswer(unittest.TestCase):
     def test_a_fresh_filer_issue_without_the_marker_leaves_the_answer_bound(
         self,
     ) -> None:
-        # `read_demotion` never counts it: no marker, and never touched since
-        # it was opened, so no earlier revision could carry one.
         gh = self.bound()
         gh.rest[self.issues_since()] = [
             {
@@ -8332,7 +9404,6 @@ class SharedPostMergeAnswer(unittest.TestCase):
         self.assertEqual(result.details["postMergeShared"], "used")
 
     def test_a_demoted_answer_needs_no_re_read(self) -> None:
-        # Already demoted, the answer is the conservative one.
         gh = self.bound()
         del gh.rest[self.issues_since()]
         self.flight()
@@ -8344,8 +9415,6 @@ class SharedPostMergeAnswer(unittest.TestCase):
         self.assertEqual(result.details["postMergeShared"], "used")
 
     def test_a_demoted_answer_with_a_clear_re_reads_a_changed_record(self) -> None:
-        # Its floor came from another record's clear, which a reopen or an
-        # edit since can move, so the change check still runs.
         gh = self.bound()
         gh.rest[self.issues_since()] = [
             {"number": 3, "user": {"login": OPERATOR}, "state": "open"}
@@ -8417,8 +9486,6 @@ class SharedPostMergeAnswer(unittest.TestCase):
 
 
 def lane_gate(verified: bool, failed: bool = False) -> policy.PostMergeGate:
-    """The check's answer on lane merge #8040: its verifying run passed,
-    is still pending, or failed."""
     return babysit_postmerge.gate_from_report(
         {
             "ok": not failed,
@@ -8493,7 +9560,6 @@ class DemotionChanged(unittest.TestCase):
     def test_a_known_record_updated_is_changed(self) -> None:
         known = self.filed(user={"login": OPERATOR}, number=12)
         self.assertTrue(self.changed(known, records=(12,)))
-        # Its author and its timestamps do not matter.
         self.assertTrue(self.changed(self.filed(number=12), records=(12,)))
 
 
@@ -8542,8 +9608,6 @@ class AStaleSharedAnswerIsRefreshed(unittest.TestCase):
         return gh
 
     def test_a_stale_unverified_answer_decides_as_a_from_scratch_run(self) -> None:
-        # Pending at the shared read; by now the run passed, is still pending,
-        # or failed. Only a pass clears the in-flight refusal.
         for fresh, expected in (
             (lane_gate(True), None),
             (lane_gate(False), "in-flight:unverified-auto-merge:#8040"),
@@ -8573,8 +9637,6 @@ class AStaleSharedAnswerIsRefreshed(unittest.TestCase):
     def test_the_candidate_that_refreshed_proceeds_through_the_rest_of_the_gate(
         self,
     ) -> None:
-        # Judged against the fresh answer in the same invocation: no in-flight
-        # refusal, and every later read runs as a from-scratch run's does.
         self.aged(3)
         self.judged_flight()
         refreshed = self.lane_assess(
@@ -8707,9 +9769,6 @@ class AStaleSharedAnswerIsRefreshed(unittest.TestCase):
         self.assertEqual([answer.main_sha for answer in shared], ["f" * 40])
 
     def test_the_binding_is_read_before_the_check(self) -> None:
-        # A lane merge landing during the check moves the head after the
-        # binding read, so the next candidate lists merges rather than taking
-        # the unchanged-head shortcut on an answer that never judged it.
         gh = self.aged(3)
         self.judged_flight()
         called: list[Any] = []
@@ -8728,8 +9787,6 @@ class AStaleSharedAnswerIsRefreshed(unittest.TestCase):
         self.assertLessEqual(answer.computed_at, called[0])
 
     def test_an_answer_bound_to_another_candidate_is_not_overwritten(self) -> None:
-        # Not a fresher answer, only a different one: writing it back would
-        # send the candidates that match the run's answer to their own reads.
         other_floor = policy.datetime.fromisoformat("2026-10-11T00:00:00Z")
         for overrides, rest, reason in (
             (
@@ -8754,9 +9811,6 @@ class AStaleSharedAnswerIsRefreshed(unittest.TestCase):
                 share.assert_not_called()
 
     def test_an_unreadable_config_history_writes_nothing_back(self) -> None:
-        # The binding check could not read the base's config history; the
-        # reads after it can succeed, but the floor they compute may be
-        # another one, which later candidates would refuse as floor-differs.
         self.bound()
         self.judged_flight()
         share = mock.Mock()
@@ -8772,10 +9826,6 @@ class AStaleSharedAnswerIsRefreshed(unittest.TestCase):
         share.assert_not_called()
 
     def test_another_floor_on_a_stale_answer_leaves_the_runs_answer(self) -> None:
-        # The binding is checked before the age: a candidate on another floor
-        # is refused as bound elsewhere and writes nothing back, so the next
-        # main-floor candidate refreshes the run's answer and the one after
-        # reuses it. Every verdict is a from-scratch run's.
         other_floor = policy.datetime.fromisoformat("2026-10-11T00:00:00Z")
         path = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
         path /= "post-merge.json"
@@ -8820,8 +9870,6 @@ class AStaleSharedAnswerIsRefreshed(unittest.TestCase):
         candidate(None, "used")
 
     def test_the_age_is_the_recorded_computed_at_not_the_files_mtime(self) -> None:
-        # Written just now, but its answer was computed 3 minutes ago with
-        # #8040 unverified: read again.
         path = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
         path /= "post-merge.json"
         self.aged(3)
@@ -8953,7 +10001,6 @@ class AStaleUnverifiedAnswerIsKeptOnRunEvidence(unittest.TestCase):
         self.assertEqual(checks, [], "no post-merge check")
         share.assert_not_called()
         self.assertEqual(result.reason, "in-flight:unverified-auto-merge:#8040")
-        # One listing per verifying workflow on the default branch.
         self.assertEqual(len(listed), 2)
         for args in listed:
             self.assertIn("branch=trunk", args[1])
@@ -8976,8 +10023,6 @@ class AStaleUnverifiedAnswerIsKeptOnRunEvidence(unittest.TestCase):
     def test_a_verifying_run_that_concluded_since_reads_the_answer_again(
         self,
     ) -> None:
-        # The post-merge safety case: #8040's full run went red (or green)
-        # after the answer was read; a kept passing answer would hide the red.
         now = policy.datetime.now(policy.UTC)
         for workflow, fresh, expected in (
             (
@@ -9016,8 +10061,6 @@ class AStaleUnverifiedAnswerIsKeptOnRunEvidence(unittest.TestCase):
                 self.assertEqual(len(checks), 1)
 
     def test_a_moved_head_reads_the_answer_again(self) -> None:
-        # `_moved` binds the keep to main's head: a newer head reads
-        # the check afresh even with no run concluded.
         self.aged(5)
         self.judged_flight()
         checks: list[Any] = []
@@ -9040,9 +10083,6 @@ class AStaleUnverifiedAnswerIsKeptOnRunEvidence(unittest.TestCase):
     def test_a_rerun_in_an_older_verified_merges_window_reads_it_again(
         self,
     ) -> None:
-        # `_judge` judges a verified merge's runs created from its `mergedAt`,
-        # and a re-run keeps its `created_at`: the listing reaches back to the
-        # earliest merge in the answer, not the earliest unverified one.
         now = policy.datetime.now(policy.UTC)
         stamp = lambda t: t.strftime("%Y-%m-%dT%H:%M:%SZ")  # noqa: E731
         report = {
@@ -9072,7 +10112,6 @@ class AStaleUnverifiedAnswerIsKeptOnRunEvidence(unittest.TestCase):
         }
 
         def read(args: list[str], label: str) -> dict[str, Any]:
-            # The API's `created=>=` filter.
             floor = unquote(args[1].split("created=")[1].split("&")[0])
             runs = [r for r in [rerun] if r["created_at"] >= floor[2:]]
             return {"total_count": len(runs), "workflow_runs": runs}
@@ -9108,7 +10147,6 @@ class PlainMergeRefusesTheIdentityFromRealConfig(unittest.TestCase):
         gh.rest[f"repos/{REPO}"] = {"default_branch": "main"}
         gh.rest[f"repos/{REPO}/git/ref/heads/main"] = {"object": {"sha": SHA}}
         if main_identity is not None:
-            # Main has moved to a head that names another identity.
             gh.rest[f"repos/{REPO}/git/ref/heads/main"] = {"object": {"sha": MAIN_SHA}}
             gh.rest[f"repos/{REPO}/contents?ref={MAIN_SHA}"] = []
             for path, text in (
@@ -9118,7 +10156,6 @@ class PlainMergeRefusesTheIdentityFromRealConfig(unittest.TestCase):
                 gh.rest[f"repos/{REPO}/contents/{path}?ref={MAIN_SHA}"] = file_payload(
                     text
                 )
-        # The config is read at the pull request's base SHA (S4), and at main's head.
         gh.rest[f"repos/{REPO}/pulls/1"] = {
             "number": 1,
             "base": {"ref": "main", "sha": SHA},
@@ -9238,12 +10275,17 @@ class DependabotEligibility(unittest.TestCase):
         f"repos/{REPO}/commits/{'e' * 40}/check-runs"
         "?check_name=ci-status&app_id=15368&filter=latest&per_page=100"
     )
+    GATE = (
+        f"repos/{REPO}/commits/{'e' * 40}/check-runs"
+        "?check_name=CI%20Status&app_id=15368&filter=latest&per_page=100"
+    )
 
     def fake(
         self,
         *,
         commits: list[dict[str, Any]] | None = None,
         ci: list[dict[str, Any]] | None = None,
+        gate: list[dict[str, Any]] | None = None,
         comments: list[dict[str, Any]] | None = None,
         author: dict[str, str] | None = None,
         cross: bool = False,
@@ -9253,7 +10295,6 @@ class DependabotEligibility(unittest.TestCase):
         registry: dict[str, Any] | None = None,
     ) -> GhFake:
         gh = GhFake().install(self)
-        # The package registry: by default x has never had provenance.
         pages = (
             {
                 "https://registry.npmjs.org/x": {
@@ -9278,7 +10319,10 @@ class DependabotEligibility(unittest.TestCase):
         patcher = mock.patch.object(policy, "_registry_json", read)
         patcher.start()
         self.addCleanup(patcher.stop)
-        gh.rest[f"repos/{REPO}/contents/{POLICY}?ref={SHA}"] = file_payload(
+        standards_cleared(self)
+        serve_policy(
+            gh,
+            SHA,
             json.dumps(
                 {
                     "autoMerge": {
@@ -9287,7 +10331,7 @@ class DependabotEligibility(unittest.TestCase):
                         else review_only
                     }
                 }
-            )
+            ),
         )
         gh.graphql["PolicyEligibility"] = {
             "repository": {
@@ -9303,11 +10347,10 @@ class DependabotEligibility(unittest.TestCase):
         gh.rest[self.COMMITS] = self.commits
         runs = [{"status": "completed", "conclusion": "success"}] if ci is None else ci
         gh.rest[self.CI] = {"check_runs": runs}
+        gh.rest[self.GATE] = {"check_runs": gate or []}
         gh.rest[f"repos/{REPO}/issues/7/comments?per_page=100"] = comments or []
         gh.rest[f"repos/{REPO}/pulls/7/reviews?per_page=100"] = []
         gh.rest[f"repos/{REPO}/pulls/7/comments?per_page=100"] = []
-        # Dependabot created the branch at its first commit and pushed the
-        # head; the diff is a covered lock file.
         first = str(self.commits[0].get("sha")) if self.commits else self.HEAD
         dependabot = {"login": "dependabot[bot]", "type": "Bot"}
         gh.rest[self.ACTIVITY] = (
@@ -9359,7 +10402,6 @@ class DependabotEligibility(unittest.TestCase):
             "head": {"sha": self.HEAD, "ref": "dependabot/npm_and_yarn/x-1.3.0"},
             "user": {"login": "dependabot[bot]", "type": "Bot"},
         }
-        # By default the default branch head is the base.
         options.setdefault("main_sha", SHA)
         return policy.dependabot_eligibility(
             REPO, 7, pr=pr, agent_identity=IDENTITY, **options
@@ -9484,7 +10526,6 @@ class DependabotEligibility(unittest.TestCase):
     )
 
     def test_a_sha_pin_bump_is_held_despite_a_merge_verdict(self) -> None:
-        # Fail closed: an unreadable version may be a major.
         self.fake(commits=[self.SHA_PIN], comments=[self.marker()])
         result = self.eligibility()
         self.assertFalse(result.eligible)
@@ -9492,7 +10533,6 @@ class DependabotEligibility(unittest.TestCase):
         self.assertEqual(result.dependabot.reasons, ("unparsed-version:x",))
 
     def test_sources_that_disagree_are_held_despite_a_merge_verdict(self) -> None:
-        # The metadata says minor, the title says major.
         self.fake(comments=[self.marker()])
         result = self.eligibility(title="build(deps): bump x from 1.2.0 to 2.0.0")
         self.assertFalse(result.eligible)
@@ -9500,7 +10540,6 @@ class DependabotEligibility(unittest.TestCase):
         self.assertIn("sources-disagree", result.dependabot.reasons)
 
     def test_no_readable_update_is_held_despite_a_merge_verdict(self) -> None:
-        # Fail closed: neither the title nor the commit names an update.
         self.fake(
             commits=[dependabot_commit(message="build(deps): update dependencies")],
             comments=[self.marker()],
@@ -9531,7 +10570,6 @@ class DependabotEligibility(unittest.TestCase):
         result = self.eligibility(hold_majors=True)
         self.assertTrue(result.eligible, result.reason)
         self.assertEqual(result.dependabot.tier, "auto")
-        # A non-major review-tier bump still merges on the verdict.
         self.fake(review_only=[self.entry()], comments=[self.marker()])
         result = self.eligibility(hold_majors=True)
         self.assertTrue(result.eligible, result.reason)
@@ -9582,7 +10620,8 @@ class DependabotEligibility(unittest.TestCase):
         self.lane_fix(gh, ["package.json"])
         self.assertEqual(
             self.eligibility(hold_majors=False).reason,
-            f"commit-not-dependabot:{'e' * 12}",
+            f"dependabot-review:commit-not-dependabot:{'e' * 12};"
+            "review-verdict-missing",
         )
         pushes = [
             {
@@ -9604,7 +10643,6 @@ class DependabotEligibility(unittest.TestCase):
         self.lane_fix(gh, ["package.json"])
         result = self.eligibility(hold_majors=False)
         self.assertTrue(result.eligible, result.reason)
-        # A fix commit may change only npm or pip manifests outside .github/.
         for path in (".github/workflows/ci.yml", ".github/scripts/x.mjs", "src/x.js"):
             with self.subTest(path=path):
                 gh = self.fake(
@@ -9613,7 +10651,7 @@ class DependabotEligibility(unittest.TestCase):
                 self.lane_fix(gh, [path])
                 self.assertEqual(
                     self.eligibility(hold_majors=False).reason,
-                    f"dependabot-fix-content:fix-scope:{path}",
+                    f"dependabot-fix-content:fix-scope:{path};cdn-sync-author",
                 )
 
     PARENT = "d" * 40
@@ -9762,7 +10800,7 @@ class DependabotEligibility(unittest.TestCase):
                         ["package.json"],
                         modes={"package.json": {"type": kind, "mode": mode}},
                     ),
-                    "dependabot-fix-content:fix-mode:package.json",
+                    "dependabot-fix-content:fix-mode:package.json;cdn-sync-author",
                 )
         steal = {"test": "node t.js", "postinstall": "node steal.js"}
         self.assertEqual(
@@ -9770,7 +10808,8 @@ class DependabotEligibility(unittest.TestCase):
                 ["package.json"],
                 after={"package.json": self.pkg("^2.0.0", scripts=steal)},
             ),
-            "dependabot-fix-content:fix-content:package.json:package-json-key:scripts",
+            "dependabot-fix-content:fix-content:package.json:package-json-key:scripts"
+            ";cdn-sync-author",
         )
         self.assertEqual(
             self.lane_fix_reason(
@@ -9782,7 +10821,7 @@ class DependabotEligibility(unittest.TestCase):
                 },
             ),
             "dependabot-fix-content:fix-content:package-lock.json:"
-            "lock-resolved:node_modules/x",
+            "lock-resolved:node_modules/x;cdn-sync-author",
         )
         evil = "https://registry.npmjs.org/evilpkg/-/evilpkg-6.6.6.tgz"
         self.assertEqual(
@@ -9791,7 +10830,7 @@ class DependabotEligibility(unittest.TestCase):
                 after={"package-lock.json": self.lock("2.0.0", evil)},
             ),
             "dependabot-fix-content:fix-content:package-lock.json:"
-            "lock-resolved:node_modules/x",
+            "lock-resolved:node_modules/x;cdn-sync-author",
         )
 
     def test_a_lanes_app_install_script_pin_move_is_eligible_and_no_other_pin(
@@ -9820,11 +10859,328 @@ class DependabotEligibility(unittest.TestCase):
                 self.assertEqual(
                     reason(pin),
                     "dependabot-fix-content:fix-content:package.json:"
-                    "package-json-key:allowScripts",
+                    "package-json-key:allowScripts;cdn-sync-author",
                 )
 
+    PIN_MESSAGE = (
+        "Approve the locked claude-code install script on "
+        "dependabot/npm_and_yarn/x-1.3.0 [dependabot skip]"
+    )
+
+    def pinned_patch(
+        self,
+        *,
+        comments: list[dict[str, Any]],
+        pin: dict[str, Any] | None = None,
+        pushes: list[dict[str, Any]] | None = None,
+    ) -> Any:
+        """A semver-patch Dependabot bump with the lanes App's install-script
+        pin commit (`install-script-pin`) at the head, judged with majors held."""
+        cli = "@anthropic-ai/claude-code"
+
+        def manifest(version: str) -> str:
+            return json.dumps(
+                {
+                    "devDependencies": {cli: "2.1.317"},
+                    "allowScripts": {f"{cli}@{version}": True},
+                }
+            )
+
+        commit = pin or dependabot_commit(
+            name="agent-lanes[bot]",
+            email="1+agent-lanes[bot]@users.noreply.github.com",
+            message=self.PIN_MESSAGE,
+            login=IDENTITY,
+            sha=self.HEAD,
+        )
+        gh = self.fake(
+            commits=[dependabot_commit("semver-patch"), commit],
+            comments=comments,
+            pushes=self.PUSHES if pushes is None else pushes,
+            files=[{"filename": "package-lock.json"}, {"filename": "package.json"}],
+        )
+        self.lane_fix(
+            gh,
+            ["package.json"],
+            before_text={"package.json": manifest("2.1.316")},
+            after={"package.json": manifest("2.1.317")},
+        )
+        return self.eligibility()
+
+    def test_a_patch_bump_with_the_lanes_app_pin_merges_on_a_verdict_at_the_head(
+        self,
+    ) -> None:
+        result = self.pinned_patch(comments=[self.marker()])
+        self.assertTrue(result.eligible, result.reason)
+        self.assertEqual(
+            (result.dependabot.tier, result.dependabot.approved), ("review", "55-1")
+        )
+        self.assertIn(
+            f"commit-not-dependabot:{self.HEAD[:12]}", result.dependabot.reasons
+        )
+
+    def test_a_patch_bump_with_the_lanes_app_pin_and_no_verdict_refuses(
+        self,
+    ) -> None:
+        result = self.pinned_patch(comments=[])
+        self.assertFalse(result.eligible)
+        self.assertEqual(
+            result.reason,
+            f"dependabot-review:commit-not-dependabot:{self.HEAD[:12]};"
+            "review-verdict-missing",
+        )
+
+    def test_a_patch_bump_with_the_lanes_app_pin_and_a_stale_verdict_refuses(
+        self,
+    ) -> None:
+        result = self.pinned_patch(comments=[self.marker(head="a" * 40)])
+        self.assertFalse(result.eligible)
+        self.assertEqual(
+            result.reason,
+            f"dependabot-review:commit-not-dependabot:{self.HEAD[:12]};"
+            "review-verdict-head-moved",
+        )
+
+    SYNC_MESSAGE = (
+        "Sync the CDN pins to the bumped manifest on "
+        "dependabot/npm_and_yarn/x-1.3.0 [dependabot skip]\n\n"
+        "Lane-Activity: pr-unblock/review-dependency\n"
+    )
+    CDN_TARGETS = ("plugins/example/reference/view.md", "docs/cdn.md")
+    PINS_URL = f"repos/{REPO}/contents/lib/cdn-pins/pins.json?ref={SHA}"
+
+    def cdn_sync(
+        self,
+        paths: list[str] | None = None,
+        *,
+        files: list[dict[str, Any]] | None = None,
+        detail: dict[str, Any] | None = None,
+        modes: dict[tuple[str, str], dict[str, Any]] | None = None,
+        pins: Any = None,
+    ) -> Any:
+        """A semver-patch Dependabot bump with the lanes App's CDN pins sync
+        commit (patch-rules.json row `cdn-pins-sync`) at the head, judged with
+        a merge verdict at the head. `modes` maps (commit, path) to a tree
+        entry, else a regular file; `pins` is the base's pins.json answer."""
+        paths = paths or ["lib/cdn-pins/pins.json", self.CDN_TARGETS[0]]
+        listing = files or [{"filename": p, "status": "modified"} for p in paths]
+        sync = dependabot_commit(
+            name="agent-lanes[bot]",
+            email="1+agent-lanes[bot]@users.noreply.github.com",
+            message=self.SYNC_MESSAGE,
+            login=IDENTITY,
+            sha=self.HEAD,
+        )
+        gh = self.fake(
+            commits=[dependabot_commit("semver-patch"), sync],
+            comments=[self.marker()],
+            pushes=self.PUSHES,
+            files=[{"filename": "package-lock.json"}]
+            + [{"filename": f["filename"]} for f in listing],
+        )
+        gh.rest[f"repos/{REPO}/commits/{self.HEAD}"] = {
+            "files": listing,
+            "parents": [{"sha": self.PARENT}],
+            "author": {"login": IDENTITY},
+            "committer": {"id": 19864447},
+            "commit": {
+                "message": self.SYNC_MESSAGE,
+                "verification": {"verified": True, "reason": "valid"},
+            },
+            **(detail or {}),
+        }
+        record = {
+            "packages": {"x": {"version": "1.3.0"}},
+            "targets": [{"path": p, "packages": ["x"]} for p in self.CDN_TARGETS],
+        }
+        gh.rest[self.PINS_URL] = (
+            file_payload(json.dumps(record)) if pins is None else pins
+        )
+        gh.rest[f"repos/{REPO}/contents?ref={SHA}"] = []
+
+        def tree(variables: dict[str, str]) -> dict[str, Any]:
+            ref, at = variables["e"].split(":", 1)
+            entries = [
+                {
+                    "name": f["filename"].rsplit("/", 1)[-1],
+                    **(modes or {}).get(
+                        (ref, f["filename"]), {"type": "blob", "mode": 0o100644}
+                    ),
+                }
+                for f in listing
+                if f["filename"].rpartition("/")[0] == at
+            ]
+            return {"repository": {"object": {"entries": entries}}}
+
+        gh.graphql["FixTree"] = tree
+        return self.eligibility()
+
+    def assert_sync_refused(self, result: Any, reason: str) -> None:
+        self.assertFalse(result.eligible)
+        self.assertRegex(str(result.reason), r"^dependabot-fix-content:fix-")
+        self.assertIn(f";{reason}", str(result.reason))
+
+    def test_the_lanes_app_cdn_pins_sync_commit_merges_on_a_verdict_at_the_head(
+        self,
+    ) -> None:
+        result = self.cdn_sync()
+        self.assertTrue(result.eligible, result.reason)
+        self.assertEqual(result.dependabot.tier, "review")
+        every = self.cdn_sync(["lib/cdn-pins/pins.json", *self.CDN_TARGETS])
+        self.assertTrue(every.eligible, every.reason)
+
+    def test_a_cdn_pins_sync_commit_is_only_the_base_registry_files_in_place(
+        self,
+    ) -> None:
+        pins, target = "lib/cdn-pins/pins.json", self.CDN_TARGETS[0]
+        self.assert_sync_refused(
+            self.cdn_sync([pins, target, "src/x.js"]), "cdn-sync-scope:src/x.js"
+        )
+        self.assert_sync_refused(
+            self.cdn_sync([pins, "lib/cdn-pins/sync.mjs"]),
+            "cdn-sync-scope:lib/cdn-pins/sync.mjs",
+        )
+        for listing in (
+            [{"filename": target, "status": "added"}],
+            [{"filename": target, "status": "removed"}],
+            [{"filename": target, "status": "renamed", "previous_filename": "a.md"}],
+        ):
+            with self.subTest(status=listing[0]["status"]):
+                self.assert_sync_refused(
+                    self.cdn_sync(files=listing), f"cdn-sync-status:{target}"
+                )
+        for ref, mode in (
+            (self.PARENT, 0o100755),
+            (self.HEAD, 0o100755),
+            (self.HEAD, 0o120000),
+        ):
+            with self.subTest(ref=ref[:1], mode=oct(mode)):
+                modes = {(ref, target): {"type": "blob", "mode": mode}}
+                self.assert_sync_refused(
+                    self.cdn_sync(modes=modes), f"cdn-sync-mode:{target}"
+                )
+        message = {
+            "commit": {
+                "message": "Sync the CDN pins",
+                "verification": {"verified": True, "reason": "valid"},
+            }
+        }
+        self.assert_sync_refused(self.cdn_sync(detail=message), "cdn-sync-message")
+
+    def test_a_cdn_pins_sync_commit_carries_the_sync_rows_subject_and_trailer(
+        self,
+    ) -> None:
+        ref = "dependabot/npm_and_yarn/x-1.3.0"
+        trailer = "\n\nLane-Activity: pr-unblock/review-dependency\n"
+        for label, text, reason in (
+            (
+                "another row's subject",
+                f"Fix the dependency update on {ref} [dependabot skip]{trailer}",
+                "cdn-sync-message",
+            ),
+            (
+                "another branch",
+                "Sync the CDN pins to the bumped manifest on main "
+                f"[dependabot skip]{trailer}",
+                "cdn-sync-message",
+            ),
+            (
+                "no trailer",
+                self.SYNC_MESSAGE.split("\n", 1)[0],
+                "cdn-sync-trailer",
+            ),
+            (
+                "another activity",
+                self.SYNC_MESSAGE.replace("review-dependency", "fix-ci-context"),
+                "cdn-sync-trailer",
+            ),
+        ):
+            with self.subTest(label):
+                detail = {
+                    "commit": {
+                        "message": text,
+                        "verification": {"verified": True, "reason": "valid"},
+                    }
+                }
+                self.assert_sync_refused(self.cdn_sync(detail=detail), reason)
+
+    def test_a_cdn_pins_sync_commit_is_the_lanes_apps_with_one_parent(
+        self,
+    ) -> None:
+        unsigned = {
+            "commit": {
+                "message": self.SYNC_MESSAGE,
+                "verification": {"verified": False, "reason": "unsigned"},
+            }
+        }
+        for label, detail in (
+            ("another author", {"author": {"login": "maintainer"}}),
+            ("no author account", {"author": None}),
+            ("a committer other than web-flow", {"committer": {"id": 5}}),
+            ("an unverified signature", unsigned),
+        ):
+            with self.subTest(label):
+                self.assert_sync_refused(
+                    self.cdn_sync(detail=detail), "cdn-sync-author"
+                )
+        two = self.cdn_sync(
+            detail={"parents": [{"sha": self.PARENT}, {"sha": "b" * 40}]}
+        )
+        self.assertEqual(
+            two.reason, f"dependabot-fix-content:commit-parents:{self.HEAD[:12]}"
+        )
+
+    def test_a_cdn_pins_sync_commit_refuses_when_the_base_registry_does_not_read(
+        self,
+    ) -> None:
+        for label, pins in (
+            ("absent", 404),
+            ("a failed read", 502),
+            ("not JSON", file_payload("{")),
+            ("an invalid target", file_payload('{"targets": [{"path": "../x"}]}')),
+            (
+                "a bump path target",
+                file_payload('{"targets": [{"path": "lib/cdn-pins/package.json"}]}'),
+            ),
+        ):
+            with self.subTest(label):
+                self.assert_sync_refused(
+                    self.cdn_sync(pins=pins), "cdn-sync-base-unreadable"
+                )
+
+    def test_a_verdict_admits_no_other_second_commit_on_a_patch_bump(self) -> None:
+        refused = f"commit-not-dependabot:{self.HEAD[:12]}"
+        for label, pin in (
+            (
+                "github-actions",
+                dependabot_commit(
+                    name="github-actions[bot]",
+                    email="41898282+github-actions[bot]@users.noreply.github.com",
+                    message=self.PIN_MESSAGE,
+                    login="github-actions[bot]",
+                    sha=self.HEAD,
+                ),
+            ),
+            (
+                "lanes-app-without-skip",
+                dependabot_commit(
+                    name="agent-lanes[bot]",
+                    email="1+agent-lanes[bot]@users.noreply.github.com",
+                    message="Approve the locked claude-code install script",
+                    login=IDENTITY,
+                    sha=self.HEAD,
+                ),
+            ),
+        ):
+            with self.subTest(commit=label):
+                result = self.pinned_patch(comments=[self.marker()], pin=pin)
+                self.assertFalse(result.eligible)
+                self.assertEqual(result.reason, refused)
+        result = self.pinned_patch(comments=[self.marker()], pushes=self.FOREIGN_PUSH)
+        self.assertFalse(result.eligible)
+        self.assertEqual(result.reason, "pushed-by:maintainer")
+
     def test_an_unreadable_fix_commit_file_list_refuses(self) -> None:
-        # Unreadable is not "touches nothing": the .github/ boundary must hold.
         fix = dependabot_commit(
             name="agent-lanes[bot]",
             email="1+agent-lanes[bot]@users.noreply.github.com",
@@ -9858,7 +11214,6 @@ class DependabotEligibility(unittest.TestCase):
     ]
 
     def test_bad_provenance_refuses_even_with_a_merge_verdict(self) -> None:
-        # A commit's author is text; the pusher is who it is.
         self.fake(pushes=self.FOREIGN_PUSH)
         self.assertEqual(self.eligibility().reason, "pushed-by:maintainer")
         self.fake(pushes=self.FOREIGN_PUSH, comments=[self.marker()])
@@ -9870,7 +11225,6 @@ class DependabotEligibility(unittest.TestCase):
         self.assertTrue(self.eligibility().reason.startswith("unreadable:"))
 
     def test_content_beyond_manifests_is_tier_review_not_a_refusal(self) -> None:
-        # A rebuilt bundle on a minor bump: the AI review judges it.
         files = [
             {"filename": "package-lock.json"},
             {"filename": "plugins/miro/server/dist/index.min.js"},
@@ -9925,8 +11279,7 @@ class DependabotEligibility(unittest.TestCase):
         for answer in (404, file_payload("{not json"), file_payload("{}")):
             with self.subTest(answer=answer):
                 gh = self.fake()
-                gh.rest[f"repos/{REPO}/contents/{POLICY}?ref={SHA}"] = answer
-                gh.rest[f"repos/{REPO}/contents?ref={SHA}"] = []
+                serve_policy(gh, SHA, answer)
                 result = self.eligibility()
                 self.assertFalse(result.eligible)
                 self.assertEqual(result.dependabot.tier, "review")
@@ -9936,31 +11289,98 @@ class DependabotEligibility(unittest.TestCase):
                     "review-verdict-missing",
                 )
 
+    def test_an_opted_in_repository_reads_the_standards_policy(self) -> None:
+        standards = f"repos/{STANDARDS_REPO}/contents/"
+        valid = file_payload(json.dumps({"autoMerge": {"reviewOnly": []}}))
+        for team, head, theirs, eligible in (
+            (OPTED_IN, STANDARDS_HEAD, valid, True),
+            (OPTED_IN, STANDARDS_HEAD, file_payload("{not json"), False),
+            (OPTED_IN, 502, valid, False),
+            (OPTED_IN, STANDARDS_HEAD, 502, False),
+            ("trusted_actors_source: elsewhere\n", STANDARDS_HEAD, valid, False),
+            (f"standards_repository: {STANDARDS_REPO}\n", STANDARDS_HEAD, valid, True),
+            (f"trusted_actors_source: repository\nstandards_repository: {STANDARDS_REPO}\n", STANDARDS_HEAD, valid, True),
+            (f"standards_repository: {STANDARDS_REPO}\n", 502, valid, False),
+            ("standards_repository: nope\n", STANDARDS_HEAD, valid, False),
+            (f"standards_repository: [{STANDARDS_REPO}]\n", STANDARDS_HEAD, valid, False),
+            ("trusted_actors_source: repository\nstandards_repository: nope\n", STANDARDS_HEAD, valid, False),
+        ):  # fmt: skip
+            with self.subTest(team=team, head=head, theirs=theirs):
+                standards_cleared(self)
+                gh = self.fake()
+                ours = f"repos/{REPO}/contents/{RETIRED_POLICY_COPY}?ref={SHA}"
+                gh.rest[ours] = 500
+                gh.rest[f"repos/{REPO}/contents/{TEAM_YAML}?ref={SHA}"] = file_payload(
+                    team
+                )
+                gh.rest[f"repos/{STANDARDS_REPO}/git/ref/heads/main"] = head
+                path = f"{dependabot.STANDARDS_POLICY}?ref={STANDARDS_SHA}"
+                gh.rest[standards + path] = theirs
+                gh.rest[f"{standards[:-1]}?ref={STANDARDS_SHA}"] = []
+                result = self.eligibility()
+                self.assertIs(result.eligible, eligible, result.reason)
+                self.assertNotIn(["api", ours], gh.calls)
+
+    def test_a_repository_naming_no_standards_reads_no_policy(self) -> None:
+        valid = file_payload(json.dumps({"autoMerge": {"reviewOnly": []}}))
+        for team in ("trusted_actors_source: repository\n", "", 404):
+            with self.subTest(team=team):
+                gh = self.fake()
+                standards_cleared(self)
+                ours = f"repos/{REPO}/contents/{RETIRED_POLICY_COPY}?ref={SHA}"
+                gh.rest[ours] = valid
+                gh.rest[f"repos/{REPO}/contents/{TEAM_YAML}?ref={SHA}"] = (
+                    team if isinstance(team, int) else file_payload(team)
+                )
+                result = self.eligibility()
+                self.assertFalse(result.eligible)
+                self.assertEqual(
+                    result.reason,
+                    "dependabot-review:dependabot-policy-unreadable;"
+                    "review-verdict-missing",
+                )
+                self.assertNotIn(["api", ours], gh.calls)
+                self.assertFalse(any(STANDARDS_REPO in c[1] for c in gh.calls))
+
+    def test_a_failed_read_of_the_team_yaml_reads_neither_policy(self) -> None:
+        standards_cleared(self)
+        gh = self.fake()
+        ours = f"repos/{REPO}/contents/{RETIRED_POLICY_COPY}?ref={SHA}"
+        gh.rest[f"repos/{REPO}/contents/{TEAM_YAML}?ref={SHA}"] = 502
+        gh.rest[f"repos/{STANDARDS_REPO}/git/ref/heads/main"] = STANDARDS_HEAD
+        result = self.eligibility()
+        self.assertFalse(result.eligible, result.reason)
+        self.assertNotIn(["api", ours], gh.calls)
+        self.assertFalse(any(STANDARDS_REPO in c[1] for c in gh.calls))
+
     def moved_main(
         self, main_config: Any = None, main_policy: Any = None, **options: Any
     ) -> GhFake:
         """The base's fake, with main moved to MAIN_SHA, whose dependabot.yml
-        and policy answer `main_config` and `main_policy` (the base's when
-        None; text, a payload or an HTTP status)."""
+        answers `main_config` (the base's when None; text, a payload or an
+        HTTP status) and whose team YAML names the base's standards
+        repository, or, with `main_policy`, another one whose policy answers
+        it."""
         gh = self.fake(**options)
-        base = f"repos/{REPO}/contents/{{}}?ref={SHA}"
-        main = f"repos/{REPO}/contents/{{}}?ref={MAIN_SHA}"
-        for path, answer in (
-            (".github/dependabot.yml", main_config),
-            (POLICY, main_policy),
-        ):
-            if answer is None:
-                answer = gh.rest[base.format(path)]
-            elif isinstance(answer, str):
-                answer = file_payload(answer)
-            gh.rest[main.format(path)] = answer
+        path = ".github/dependabot.yml"
+        answer = main_config
+        if answer is None:
+            answer = gh.rest[f"repos/{REPO}/contents/{path}?ref={SHA}"]
+        elif isinstance(answer, str):
+            answer = file_payload(answer)
+        gh.rest[f"repos/{REPO}/contents/{path}?ref={MAIN_SHA}"] = answer
+        if main_policy is None:
+            gh.rest[f"repos/{REPO}/contents/{TEAM_YAML}?ref={MAIN_SHA}"] = file_payload(
+                NAMES_STANDARDS
+            )
+        else:
+            serve_policy(gh, MAIN_SHA, main_policy, NEXT_STANDARDS_REPO)
         gh.rest[f"repos/{REPO}/contents?ref={MAIN_SHA}"] = []
         return gh
 
     def test_main_dropping_a_dependabot_directory_sends_its_files_to_review(
         self,
     ) -> None:
-        # Coverage only admits: a pair main no longer names is not covered.
         self.moved_main(
             main_config="updates:\n  - package-ecosystem: npm\n    directory: /x\n"
         )
@@ -10023,7 +11443,7 @@ class DependabotEligibility(unittest.TestCase):
                 )
 
     def test_a_failed_read_at_main_refuses(self) -> None:
-        for path in (".github/dependabot.yml", POLICY):
+        for path in (".github/dependabot.yml", TEAM_YAML):
             with self.subTest(path=path):
                 gh = self.moved_main()
                 gh.rest[f"repos/{REPO}/contents/{path}?ref={MAIN_SHA}"] = 502
@@ -10081,8 +11501,6 @@ class DependabotEligibility(unittest.TestCase):
         self.assertEqual(result.dependabot.tier, "review")
 
     def test_the_ci_status_run_that_started_last_decides(self) -> None:
-        # `filter=latest` keeps the latest run of each check suite, so a
-        # re-triggered workflow leaves an older red run beside a newer one.
         red = {"status": "completed", "conclusion": "failure"}
         green = {"status": "completed", "conclusion": "success"}
         running = {"status": "in_progress", "conclusion": None}
@@ -10102,6 +11520,19 @@ class DependabotEligibility(unittest.TestCase):
                     self.assertEqual(
                         policy._ci_status(*REPO.split("/"), self.HEAD), expected
                     )
+
+    def test_ci_status_decides_and_its_alias_is_not_read(self) -> None:
+        red = {"status": "completed", "conclusion": "failure"}
+        green = {"status": "completed", "conclusion": "success"}
+        for gate, alias, expected in ((red, green, "failure"), (green, red, "success")):
+            with self.subTest(gate=gate["conclusion"]):
+                gh = self.fake(gate=[gate], ci=[alias])
+                self.assertEqual(
+                    policy._ci_status(*REPO.split("/"), self.HEAD), expected
+                )
+                read = [c[1] for c in gh.calls if c[:1] == ["api"]]
+                self.assertIn(self.GATE, read)
+                self.assertNotIn(self.CI, read)
 
     def test_ci_status_runs_that_started_together_keep_any_failure(self) -> None:
         at = "2026-10-24T05:40:00Z"
@@ -10162,16 +11593,21 @@ class DependabotEligibility(unittest.TestCase):
                 self.assertEqual(result.reason, "ci-status:pending")
                 self.assertEqual(result.dependabot.tier, "auto")
 
-    def test_a_human_hold_comment_refuses(self) -> None:
-        hold = {
-            "user": {"login": "maintainer", "type": "User"},
-            "author_association": "MEMBER",
-            "body": "Do not merge this one yet",
-        }
-        self.fake(comments=[hold])
-        result = self.eligibility()
-        self.assertFalse(result.eligible)
-        self.assertEqual(result.reason, "human-blocking-comment:maintainer")
+    def test_a_human_blocking_comment_refuses(self) -> None:
+        for body, reason in (
+            ("This is a blocking regression.", "human-blocking-comment:maintainer"),
+            ("Do not merge this one yet", None),
+        ):
+            with self.subTest(body=body):
+                comment = {
+                    "user": {"login": "maintainer", "type": "User"},
+                    "author_association": "MEMBER",
+                    "body": body,
+                }
+                self.fake(comments=[comment])
+                result = self.eligibility()
+                self.assertEqual(result.eligible, reason is None, result.reason)
+                self.assertEqual(result.reason, reason)
 
     def test_a_fork_or_another_author_is_ineligible(self) -> None:
         self.fake(cross=True)
@@ -10241,7 +11677,6 @@ class DependabotAssess(unittest.TestCase):
         self.assertEqual(result.report()["dependabot"]["tier"], "auto")
 
     def test_a_dependabot_pr_needs_no_verdict_key(self) -> None:
-        # Its tier and ci-status are its criterion, not the verifier verdict.
         pipeline = LANE_PIPELINE.replace("  require-verifier-verdict: true\n", "")
         self.assertIsNone(self.assess_mode("enforce", pipeline=pipeline).reason)
 
@@ -10392,19 +11827,22 @@ class OneRunSharesItsCredentialReads(unittest.TestCase):
         self.assertEqual(gh.calls.count(["api", endpoint]), 2)
 
 
-# The tracker's human-gated label read an autonomous gate makes: stubbed so
-# no test reads GitHub.
 _role_label = mock.patch.object(
     babysit_postmerge, "_role_label", return_value="needs-human"
+)
+_merge_hold_labels = mock.patch.object(
+    babysit_postmerge, "_merge_hold_labels", return_value=policy.MERGE_HOLD_LABELS
 )
 
 
 def setUpModule() -> None:
     _role_label.start()
+    _merge_hold_labels.start()
 
 
 def tearDownModule() -> None:
     _role_label.stop()
+    _merge_hold_labels.stop()
 
 
 class ConcernValuesAnswers(unittest.TestCase):
@@ -10436,11 +11874,11 @@ class ConcernValuesAnswers(unittest.TestCase):
             first, {"merge.rung": ["off"], "merge.authority": ["pr-merge"]}
         )
         self.assertEqual(second, first)
-        self.assertEqual(len(self.argvs), 2)
+        self.assertEqual(len(self.argvs), 1, "one parser run serves every key")
         second["merge.rung"].append("x")
         self.assertEqual(policy._concern_values(text, keys), first)
         policy._concern_values("merge:\n  rung: on\n", keys)
-        self.assertEqual(len(self.argvs), 4)
+        self.assertEqual(len(self.argvs), 2)
 
     def test_a_rejected_read_is_read_again(self) -> None:
         keys = [("merge.rung", False)]
@@ -10472,6 +11910,97 @@ class ConcernValuesAnswers(unittest.TestCase):
         policy._concern_values(text, keys, run=policy.run_command)
         policy._concern_values(text, keys, run=policy.run_command)
         self.assertEqual(len(self.argvs), 2)
+
+
+class ConcernValuesMatchTheSharedReader(unittest.TestCase):
+    """A pin: `_read_concern_values` parses a document once and selects every
+    key, and must answer as `parse-concern-value.sh --strict [--list]` run per
+    key does, each run's output read as text: exit 3 or a separator
+    character in any value is a rejection (None), any other failure raises."""
+
+    KEYS = [
+        ("a", False),
+        ("a.b", False),
+        ("l", True),
+        ("l.0", False),
+        ("s", False),
+        ("q", False),
+        ("absent", False),
+        ("absent", True),
+    ]
+    DOCUMENTS = {
+        "empty": "",
+        "no trailing newline": "a:\n  b: x/\nl:\n  - one/\n  - two//",
+        "trailing blank lines": "a:\n  b: x\n\n\n",
+        "repeated key": "a:\n  b: 1\n  b: 2\n",
+        "unclosed flow sequence": "l: [a, b\n",
+        "tab indent": "a:\n\tb: 1\n",
+        "crlf": "a:\r\n  b: x\r\nl:\r\n  - one\r\n  - two\r\n",
+        "carriage return inside a value": "s: one\rtwo\nq: x\n",
+        "tab escape": 's: "x\\ty"\n',
+        "next line": "s: a\u0085b\n",
+        "line separator": "s: a\u2028b\n",
+        "nul": "s: a\x00b\nq: c\n",
+        "quoted hash": 'q: "a # b"\ns: c # comment\n',
+        "slashes": "s: a/\nq: a//\nl:\n  - /\n  - x/\n",
+        "mapping item": "l:\n  - a\n  - name: n\n",
+        "empty values": 's: ""\nq:\nl: []\n',
+    }
+
+    @staticmethod
+    def per_key(text: str, keys: list[tuple[str, bool]]) -> Any:
+        bash = policy._shared_bash("reader")
+        values: dict[str, list[str]] = {}
+        with tempfile.TemporaryDirectory() as tmp:
+            document = pathlib.Path(tmp) / "concern.yaml"
+            document.write_text(text, encoding="utf-8")
+            for key, as_list in keys:
+                proc = subprocess.run(
+                    [bash, str(policy.PARSER), "--strict"]
+                    + (["--list"] if as_list else [])
+                    + [str(document), key],
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    check=False,
+                )
+                if proc.returncode == 3:
+                    return None
+                if proc.returncode != 0:
+                    return f"exit {proc.returncode}"
+                found = [line for line in proc.stdout.split("\n") if line]
+                if any(policy._SEPARATOR.search(line) for line in found):
+                    return None
+                values[key] = found
+        return values
+
+    def test_one_parse_answers_as_the_reader_run_per_key(self) -> None:
+        live = pathlib.Path(__file__).resolve().parents[6] / policy.CONFIG_PATH
+        cases = [(name, text, self.KEYS) for name, text in self.DOCUMENTS.items()]
+        cases.append(
+            (
+                "live pipeline config",
+                live.read_text(encoding="utf-8"),
+                [
+                    ("merge.rung", False),
+                    ("merge.agent-identity", False),
+                    ("merge.check-inputs", True),
+                    ("merge.diff-check.denied-paths", True),
+                    (policy.ISSUE_HOLDS_KEY, True),
+                ],
+            )
+        )
+        outcomes = set()
+        for name, text, keys in cases:
+            with self.subTest(name):
+                expected = self.per_key(text, keys)
+                self.assertNotIsInstance(expected, str, "the reader itself failed")
+                outcomes.add("rejected" if expected is None else "read")
+                self.assertEqual(
+                    policy._read_concern_values(text, keys, policy.run_command),
+                    expected,
+                )
+        self.assertEqual(outcomes, {"read", "rejected"})
 
 
 class FileContents(unittest.TestCase):
@@ -10517,7 +12046,6 @@ class FileContents(unittest.TestCase):
         self.assertEqual(len(calls), 2)
 
     def test_the_trusted_actor_list_is_read_on_both_sides(self) -> None:
-        # The trust-gate hold compares its base and head entries.
         path = ".github/standards/trusted-actors/trusted-actors.json"
         texts = {(path, "b" * 40): "old", (path, "c" * 40): "new"}
         out, _ = self.read([self.changed(path)], texts)
@@ -10559,7 +12087,6 @@ class FileContents(unittest.TestCase):
         self.assertIn("TypeError", out[0].contents_error)
 
     def test_the_logged_path_cannot_start_a_workflow_command(self) -> None:
-        # Review thread L2597: a newline in a changed path must stay escaped.
         path = ".github/workflows/a\n::set-output name=dispatch::true\nb.yml"
         texts = {(path, "b" * 40): TypeError("bad\n::error::x")}
         err = io.StringIO()
@@ -10580,6 +12107,49 @@ class FileContents(unittest.TestCase):
         out, _ = self.read([skill], texts)
         self.assertIsNone(out[0].contents)
         self.assertIn("502", out[0].contents_error)
+
+
+class HistoryReads(unittest.TestCase):
+    def git(self, root: pathlib.Path, *args: str) -> str:
+        return subprocess.run(
+            ["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@t", *args],
+            check=True, capture_output=True, text=True,
+        ).stdout.strip()  # fmt: skip
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.src = pathlib.Path(tmp.name) / "src"
+        self.git(pathlib.Path(tmp.name), "init", "-q", "-b", "main", str(self.src))
+        self.git(self.src, "config", "uploadpack.allowFilter", "true")
+        (self.src / "f").write_text("one\n", encoding="utf-8")
+        self.git(self.src, "add", "f")
+        self.git(self.src, "commit", "-q", "-m", "one")
+        self.first = self.git(self.src, "rev-parse", "HEAD")
+        (self.src / "f").write_text("two\n", encoding="utf-8")
+        self.git(self.src, "commit", "-q", "-am", "two")
+        self.head = self.git(self.src, "rev-parse", "HEAD")
+        self.partial = pathlib.Path(tmp.name) / "partial"
+        self.git(
+            pathlib.Path(tmp.name), "clone", "-q", "--no-local", "--no-checkout",
+            "--filter=blob:none", self.src.as_uri(), str(self.partial),
+        )  # fmt: skip
+
+    def test_a_graft_file_does_not_cut_the_history(self) -> None:
+        (self.src / ".git" / "info").mkdir(exist_ok=True)
+        (self.src / ".git" / "info" / "grafts").write_text(
+            self.head + "\n", encoding="utf-8"
+        )
+        self.assertEqual(policy._git(self.src, "rev-list", "--count", "HEAD"), "2\n")
+
+    def test_a_missing_blob_is_not_lazily_fetched(self) -> None:
+        self.assertIsNone(
+            policy._git(self.partial, "cat-file", "blob", f"{self.first}:f")
+        )
+
+    def test_a_partial_clone_has_no_full_history_root(self) -> None:
+        self.assertIsNone(policy._full_history_root(self.partial))
+        self.assertEqual(policy._full_history_root(self.src), self.src.resolve())
 
 
 class LaneIdentity(unittest.TestCase):
@@ -10665,7 +12235,6 @@ class ConfigFromTheBaseCheckout(unittest.TestCase):
             (sha, "C2", IDENTITY, "c2-mechanical"),
         )
         self.assertIsNone(config.error)
-        # Every file the gate reads is in the commit's tree or absent from it.
         self.assertEqual(gh.calls, [])
 
     def test_another_commit_reads_the_contents_api(self) -> None:
@@ -10693,8 +12262,6 @@ class ConfigFromTheBaseCheckout(unittest.TestCase):
         self.assertEqual(gh.calls, [["api", endpoint]])
 
     def test_a_shallow_sparse_partial_clone_reads_only_its_sparse_files(self) -> None:
-        # As actions/checkout makes base-config: depth 1, no blobs fetched
-        # but the sparse paths'. A file outside them reads through the API.
         sha = self.commit({policy.CONFIG_PATH: PIPELINE, TEAM_YAML: SOURCE_CONTROL})
         self.git(self.checkout, "config", "uploadpack.allowFilter", "true")
         clone = self.checkout.parent / "sparse"
@@ -10717,6 +12284,152 @@ class ConfigFromTheBaseCheckout(unittest.TestCase):
         with mock.patch.dict(os.environ, {policy.CONFIG_CHECKOUT_ENV: str(inner)}):
             self.assertIsNone(policy._config_checkout(sha))
         self.assertEqual(policy._config_checkout(sha), self.checkout.resolve())
+
+    def test_the_listed_checkout_whose_head_is_the_commit_answers(self) -> None:
+        older = self.commit({policy.CONFIG_PATH: "merge:\n  rung: C1\n"})
+        other = self.checkout.parent / "tip"
+        self.git(
+            self.checkout.parent, "clone", "-q", f"file://{self.checkout}", str(other)
+        )
+        tip = self.commit({policy.CONFIG_PATH: PIPELINE})
+        self.git(other, "fetch", "-q", "origin")
+        self.git(other, "checkout", "-q", "--detach", tip)
+        self.git(self.checkout, "checkout", "-q", "--detach", older)
+        listed = os.pathsep.join(["", str(self.checkout), str(other)])
+        with mock.patch.dict(os.environ, {policy.CONFIG_CHECKOUT_ENV: listed}):
+            self.assertEqual(policy._config_checkout(older), self.checkout.resolve())
+            self.assertEqual(policy._config_checkout(tip), other.resolve())
+            self.assertIsNone(policy._config_checkout(SHA))
+
+    def test_a_checkout_file_reads_at_its_head_and_nothing_else(self) -> None:
+        sha = self.commit({policy.CONFIG_PATH: "merge:\n  rung: C2\n"})
+        self.assertEqual(
+            policy.checkout_file_at(policy.CONFIG_PATH, sha), "merge:\n  rung: C2\n"
+        )
+        self.assertIsNone(policy.checkout_file_at("absent.json", sha))
+        self.assertIsNone(policy.checkout_file_at(policy.CONFIG_PATH, SHA))
+        self.assertIsNone(policy.checkout_file_at(policy.CONFIG_PATH, "main"))
+
+    def test_a_checkout_lacks_only_a_path_absent_from_its_head_tree(self) -> None:
+        sha = self.commit({policy.CONFIG_PATH: PIPELINE})
+        self.assertTrue(policy.checkout_lacks("absent.json", sha))
+        self.assertFalse(policy.checkout_lacks(policy.CONFIG_PATH, sha))
+        self.assertFalse(policy.checkout_lacks("absent.json", SHA))
+        with mock.patch.dict(os.environ, {policy.CONFIG_CHECKOUT_ENV: ""}):
+            self.assertFalse(policy.checkout_lacks("absent.json", sha))
+
+    def test_a_sparse_partial_clone_lacks_only_what_its_tree_lacks(self) -> None:
+        sha = self.commit({policy.CONFIG_PATH: PIPELINE, TEAM_YAML: SOURCE_CONTROL})
+        self.git(self.checkout, "config", "uploadpack.allowFilter", "true")
+        clone = self.checkout.parent / "sparse"
+        self.git(
+            self.checkout.parent, "clone", "-q", "--depth", "1", "--filter=blob:none",
+            "--sparse", f"file://{self.checkout}", str(clone),
+        )  # fmt: skip
+        self.git(clone, "sparse-checkout", "set", "--no-cone", f"/{policy.CONFIG_PATH}")
+        with mock.patch.dict(os.environ, {policy.CONFIG_CHECKOUT_ENV: str(clone)}):
+            self.assertFalse(policy.checkout_lacks(TEAM_YAML, sha))
+            self.assertTrue(policy.checkout_lacks(policy.TRUSTED_ACTORS_PATH, sha))
+
+
+class StandardsFromTheJobCheckout(unittest.TestCase):
+    """`standards_file` reads the standards file from the job's standards
+    checkout (`STANDARDS_CHECKOUT_ENV`) only when its HEAD is the commit the
+    API read would use (`standards_sha`); a file the checkout lacks, another
+    commit or no checkout reads through the contents API as before."""
+
+    LISTED = '{"version": 1, "actors": [{"id": 7, "login": "octo", "kind": "user"}]}\n'
+    CRLF_PATH = "crlf.json"
+    CRLF = '{"version": 1,\r\n "actors": []}\r\n'
+
+    def setUp(self) -> None:
+        standards_cleared(self)
+        tmp = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.checkout = tmp / "standards"
+        listed = self.checkout / policy.STANDARDS_TRUSTED_ACTORS
+        listed.parent.mkdir(parents=True)
+        listed.write_text(self.LISTED)
+        (self.checkout / self.CRLF_PATH).write_bytes(self.CRLF.encode())
+        env = {
+            **os.environ,
+            "GIT_CONFIG_GLOBAL": os.devnull,
+            "GIT_CONFIG_NOSYSTEM": "1",
+        }
+        for args in (["init", "-q"], ["add", "-A"],
+                     ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false",
+                      "commit", "-q", "-m", "standards"]):  # fmt: skip
+            subprocess.run(
+                ["git", "-C", str(self.checkout), *args], check=True, env=env
+            )
+        self.sha = subprocess.run(
+            ["git", "-C", str(self.checkout), "rev-parse", "HEAD"],
+            check=True, capture_output=True, text=True, env=env,
+        ).stdout.strip()  # fmt: skip
+        self.enterContext(
+            mock.patch.dict(
+                os.environ,
+                {
+                    policy.STANDARDS_CHECKOUT_ENV: str(self.checkout),
+                    policy.CONFIG_CHECKOUT_ENV: "",
+                },
+            )
+        )
+        self.gh = GhFake().install(self)
+
+    def contents(self, path: str, sha: str) -> str:
+        return f"repos/{STANDARDS_REPO}/contents/{path}?ref={sha}"
+
+    def test_the_list_at_the_checkout_head_reads_no_contents(self) -> None:
+        policy._STANDARDS_SHA[STANDARDS_REPO] = self.sha
+        text = policy.standards_file(STANDARDS_REPO, policy.STANDARDS_TRUSTED_ACTORS)
+        self.assertEqual(text, self.LISTED)
+        self.assertEqual(self.gh.calls, [])
+
+    def test_a_crlf_file_reads_byte_for_byte_as_the_contents_api_reads_it(self) -> None:
+        policy._STANDARDS_SHA[STANDARDS_REPO] = self.sha
+        local = policy.standards_file(STANDARDS_REPO, self.CRLF_PATH)
+        self.assertEqual(self.gh.calls, [])
+        endpoint = self.contents(self.CRLF_PATH, self.sha)
+        self.gh.rest[endpoint] = file_payload(self.CRLF)
+        api = policy._file_at(*STANDARDS_REPO.split("/"), self.CRLF_PATH, self.sha)
+        self.assertEqual((local, api), (self.CRLF, self.CRLF))
+        blob = subprocess.run(
+            ["git", "-C", str(self.checkout), "hash-object", "--stdin"],
+            input=local.encode(), check=True, capture_output=True,
+        ).stdout.decode().strip()  # fmt: skip
+        committed = subprocess.run(
+            ["git", "-C", str(self.checkout), "rev-parse", f"HEAD:{self.CRLF_PATH}"],
+            check=True, capture_output=True, text=True,
+        ).stdout.strip()  # fmt: skip
+        self.assertEqual(blob, committed)
+
+    def test_a_file_the_checkout_lacks_reads_the_contents_api(self) -> None:
+        policy._STANDARDS_SHA[STANDARDS_REPO] = self.sha
+        endpoint = self.contents("components/other.json", self.sha)
+        self.gh.rest[endpoint] = file_payload("{}\n")
+        self.assertEqual(
+            policy.standards_file(STANDARDS_REPO, "components/other.json"), "{}\n"
+        )
+        self.assertEqual(self.gh.calls, [["api", endpoint]])
+
+    def test_another_standards_commit_reads_the_contents_api(self) -> None:
+        policy._STANDARDS_SHA[STANDARDS_REPO] = STANDARDS_SHA
+        endpoint = self.contents(policy.STANDARDS_TRUSTED_ACTORS, STANDARDS_SHA)
+        self.gh.rest[endpoint] = file_payload('{"version": 1, "actors": []}\n')
+        text = policy.standards_file(STANDARDS_REPO, policy.STANDARDS_TRUSTED_ACTORS)
+        self.assertEqual(text, '{"version": 1, "actors": []}\n')
+        self.assertEqual(self.gh.calls, [["api", endpoint]])
+
+    def test_no_standards_checkout_reads_the_contents_api(self) -> None:
+        policy._STANDARDS_SHA[STANDARDS_REPO] = self.sha
+        endpoint = self.contents(policy.STANDARDS_TRUSTED_ACTORS, self.sha)
+        self.gh.rest[endpoint] = file_payload(self.LISTED)
+        with mock.patch.dict(os.environ, {policy.STANDARDS_CHECKOUT_ENV: ""}):
+            text = policy.standards_file(
+                STANDARDS_REPO, policy.STANDARDS_TRUSTED_ACTORS
+            )
+        self.assertEqual(text, self.LISTED)
+        self.assertEqual(self.gh.calls, [["api", endpoint]])
 
 
 class DefaultBranchFromTheEvent(unittest.TestCase):
@@ -10773,6 +12486,244 @@ class BaseTipsRemembered(unittest.TestCase):
         self.assertEqual(self.reads(), 3)
 
 
+class ListedBaseTip(unittest.TestCase):
+    """`base_tip` lists the branch with one unauthenticated `git ls-remote`
+    of github.com first, by pr-require-checks.yml's ls-remote rule (one
+    refs/heads/<base> line of 40 hex, no tag of the same name); anything else
+    reads `git/ref/heads/<base>` over REST as before."""
+
+    OTHER = "b" * 40
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        """Real `git ls-remote` listings of a throwaway repository: main
+        alone, then beside a branch whose name ends in refs/heads/main and an
+        annotated tag named main."""
+        tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(tmp.cleanup)
+        src = pathlib.Path(tmp.name) / "src"
+        cls.git(pathlib.Path(tmp.name), "init", "-q", "-b", "main", str(src))
+        cls.git(src, "commit", "-q", "--allow-empty", "-m", "one")
+        cls.sha = cls.git(src, "rev-parse", "HEAD")
+        cls.only_main = cls.listing(src, "refs/heads/main", "refs/tags/main")
+        cls.none_listed = cls.listing(src, "refs/heads/trunk", "refs/tags/trunk")
+        cls.git(src, "branch", "main-next")
+        cls.near_name = cls.listing(src, "refs/heads/main-next")
+        cls.git(src, "branch", "x/refs/heads/main")
+        cls.tail_match = cls.listing(src, "refs/heads/main", "refs/tags/main")
+        cls.git(src, "branch", "-D", "x/refs/heads/main")
+        cls.git(src, "tag", "-a", "main", "-m", "tag")
+        cls.tagged = cls.listing(src, "refs/heads/main", "refs/tags/main")
+        cls.peeled = cls.only_main + "".join(
+            f"{line}\n"
+            for line in subprocess.run(
+                ["git", "ls-remote", "--tags", str(src)],
+                check=True, capture_output=True, text=True,
+            ).stdout.splitlines()
+            if line.endswith("^{}")
+        )  # fmt: skip
+
+    @staticmethod
+    def git(root: pathlib.Path, *args: str) -> str:
+        return subprocess.run(
+            ["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@t", *args],
+            check=True, capture_output=True, text=True,
+        ).stdout.strip()  # fmt: skip
+
+    @staticmethod
+    def listing(src: pathlib.Path, *patterns: str) -> str:
+        return subprocess.run(
+            ["git", "ls-remote", str(src), *patterns],
+            check=True, capture_output=True, text=True,
+        ).stdout  # fmt: skip
+
+    def setUp(self) -> None:
+        self.gh = GhFake().install(self)
+        self.endpoint = f"repos/{REPO}/git/ref/heads/main"
+        self.gh.rest[self.endpoint] = {"object": {"sha": self.OTHER}}
+        self.enterContext(mock.patch.dict(os.environ, {"GH_HOST": "github.com"}))
+        self.runs: list[tuple[list[str], dict[str, Any]]] = []
+        self.answer: Any = subprocess.CompletedProcess([], 0, self.only_main, "")
+
+    def test_the_fixtures_are_the_listings_they_name(self) -> None:
+        self.assertEqual(self.only_main, f"{self.sha}\trefs/heads/main\n")
+        self.assertEqual(self.none_listed, "")
+        self.assertEqual(len(self.tail_match.splitlines()), 2)
+        self.assertEqual(
+            sorted(line.split("\t")[1] for line in self.tagged.splitlines()),
+            ["refs/heads/main", "refs/tags/main"],
+        )
+        self.assertEqual(
+            [line.split("\t")[1] for line in self.peeled.splitlines()],
+            ["refs/heads/main", "refs/tags/main^{}"],
+        )
+
+    def test_a_branch_whose_name_ends_in_the_base_does_not_hide_it(self) -> None:
+        self.answer = subprocess.CompletedProcess([], 0, self.tail_match, "")
+        self.assertEqual(self.tip(), self.sha)
+        self.assertEqual(self.reads(), 0)
+
+    def run_git(
+        self, argv: list[str], **kwargs: Any
+    ) -> subprocess.CompletedProcess[str]:
+        self.runs.append((argv, kwargs))
+        if isinstance(self.answer, BaseException):
+            raise self.answer
+        return self.answer
+
+    def tip(self, base: str = "main") -> str:
+        with mock.patch.object(policy, "run_command", self.run_git):
+            return policy.base_tip("owner", "repo", base)
+
+    def reads(self) -> int:
+        return self.gh.calls.count(["api", self.endpoint])
+
+    def test_a_listed_tip_answers_with_no_rest_read(self) -> None:
+        self.assertEqual(self.tip(), self.sha)
+        self.assertEqual(self.reads(), 0)
+        [(argv, kwargs)] = self.runs
+        self.assertEqual(
+            argv,
+            [
+                "git",
+                "-c",
+                "credential.helper=",
+                "ls-remote",
+                f"https://github.com/{REPO}",
+            ]
+            + ["refs/heads/main", "refs/tags/main"],
+        )
+        self.assertEqual(kwargs["allowed_executables"], ("git",))
+        self.assertEqual(kwargs["env_overrides"], {"GIT_TERMINAL_PROMPT": "0"})
+        self.assertFalse(kwargs["check"])
+        self.assertGreater(kwargs["timeout_seconds"], 0)
+
+    def test_a_failed_listing_reads_over_rest(self) -> None:
+        for answer in (
+            subprocess.CompletedProcess([], 128, "", "fatal: could not read Username"),
+            RuntimeError("git ls-remote timed out after 30s"),
+            RuntimeError("git executable not found on PATH"),
+            OSError("exec format error"),
+        ):
+            with self.subTest(answer=answer):
+                self.answer = answer
+                self.assertEqual(self.tip(), self.OTHER)
+        self.assertEqual(self.reads(), 4)
+
+    def test_a_listing_with_no_single_hex_head_reads_over_rest(self) -> None:
+        sha = self.sha
+        for stdout in (
+            self.none_listed,
+            self.near_name,
+            self.only_main + self.only_main.replace(sha, self.OTHER),
+            self.only_main.replace(sha, sha.upper()),
+            self.only_main.replace(sha, sha[:39]),
+        ):
+            with self.subTest(stdout=stdout):
+                self.answer = subprocess.CompletedProcess([], 0, stdout, "")
+                self.assertEqual(self.tip(), self.OTHER)
+        self.assertEqual(self.reads(), 5)
+
+    def test_a_tag_named_like_the_branch_reads_over_rest(self) -> None:
+        for stdout in (self.tagged, self.peeled):
+            with self.subTest(stdout=stdout):
+                self.answer = subprocess.CompletedProcess([], 0, stdout, "")
+                self.assertEqual(self.tip(), self.OTHER)
+        self.assertEqual(self.reads(), 2)
+
+    def test_another_gh_host_reads_over_rest_with_no_listing(self) -> None:
+        for host in ("ghe.example.com", "github.test"):
+            with (
+                self.subTest(host=host),
+                mock.patch.dict(os.environ, {"GH_HOST": host}),
+            ):
+                self.assertEqual(self.tip(), self.OTHER)
+        self.assertEqual(self.runs, [])
+        self.assertEqual(self.reads(), 2)
+
+    def test_an_unset_gh_host_lists_github_com(self) -> None:
+        del os.environ["GH_HOST"]
+        self.assertEqual(self.tip(), self.sha)
+        self.assertEqual(self.reads(), 0)
+
+    def test_a_failed_listing_and_rest_read_fail_closed(self) -> None:
+        self.answer = RuntimeError("git ls-remote timed out after 30s")
+        self.gh.rest[self.endpoint] = 404
+        with self.assertRaises(policy.PolicyReadError):
+            self.tip()
+
+    def test_a_listed_tip_is_remembered(self) -> None:
+        with policy.base_tips_remembered():
+            self.assertEqual(self.tip(), self.sha)
+            self.assertEqual(
+                policy.remembered_base_tip("owner", "repo", "main"), self.sha
+            )
+        self.assertEqual(len(self.runs), 1)
+        self.assertEqual(self.reads(), 0)
+
+
+class PassedMainTip(unittest.TestCase):
+    """main's tip the workflow step resolved with git ls-remote (MAIN_TIP_SHA)
+    answers `_GreenMain.main_tip` and the approval and decision carries'
+    tip with no REST read, for its own repository (GITHUB_REPOSITORY) and
+    main only; anything else reads `git/ref/heads/<branch>` as before."""
+
+    OTHER = "b" * 40
+
+    def setUp(self) -> None:
+        self.gh = GhFake().install(self)
+        for branch in ("main", "release"):
+            self.gh.rest[f"repos/{REPO}/git/ref/heads/{branch}"] = {
+                "object": {"sha": self.OTHER}
+            }
+
+    def env(self, **values: str) -> None:
+        patcher = mock.patch.dict(os.environ, values)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def reads(self) -> list[list[str]]:
+        return [c for c in self.gh.calls if "/git/ref/" in c[-1]]
+
+    def test_the_passed_tip_answers_with_no_read(self) -> None:
+        self.env(MAIN_TIP_SHA=SHA, GITHUB_REPOSITORY=REPO)
+        self.assertEqual(policy._GreenMain("owner", "repo").main_tip(), SHA)
+        self.assertEqual(policy.carry_base_tip("owner", "repo", "main"), SHA)
+        self.assertEqual(self.reads(), [])
+
+    def test_one_judgment_sees_one_tip_of_main(self) -> None:
+        self.env(MAIN_TIP_SHA=SHA, GITHUB_REPOSITORY=REPO)
+        with policy.base_tips_remembered():
+            self.assertEqual(policy.carry_base_tip("owner", "repo", "main"), SHA)
+            self.assertEqual(policy.remembered_base_tip("owner", "repo", "main"), SHA)
+        self.assertEqual(self.reads(), [])
+        with policy.base_tips_remembered():
+            self.assertEqual(
+                policy.remembered_base_tip("owner", "repo", "main"), self.OTHER
+            )
+            self.assertEqual(policy.carry_base_tip("owner", "repo", "main"), self.OTHER)
+        self.assertEqual(len(self.reads()), 1)
+
+    def test_another_branch_repository_or_value_reads_the_ref(self) -> None:
+        for branch, values in (
+            ("release", {"MAIN_TIP_SHA": SHA, "GITHUB_REPOSITORY": REPO}),
+            ("main", {"MAIN_TIP_SHA": SHA, "GITHUB_REPOSITORY": "owner/other"}),
+            ("main", {"MAIN_TIP_SHA": "main", "GITHUB_REPOSITORY": REPO}),
+            ("main", {"MAIN_TIP_SHA": "", "GITHUB_REPOSITORY": REPO}),
+        ):
+            with self.subTest(branch=branch, values=values):
+                self.gh.calls.clear()
+                with mock.patch.dict(os.environ, values):
+                    self.assertEqual(
+                        policy.carry_base_tip("owner", "repo", branch), self.OTHER
+                    )
+                    if branch == "main":
+                        self.assertEqual(
+                            policy._GreenMain("owner", "repo").main_tip(), self.OTHER
+                        )
+                self.assertEqual(len(self.reads()), 2 if branch == "main" else 1)
+
+
 class CachedPullRequest(unittest.TestCase):
     """`cached_pull_request` serves a record the caller already read only for
     the same repository, number and head; anything else is None, so the
@@ -10814,6 +12765,138 @@ class CachedPullRequest(unittest.TestCase):
         self.assertIsNone(policy.cached_pull_request(None, REPO, 7, "b" * 40))
         self.assertIsNone(
             policy.cached_pull_request(str(self.path) + ".gone", REPO, 7, "b" * 40)
+        )
+
+
+class OwnReleaseEligibility(unittest.TestCase):
+    """`dependabot_eligibility` sorts this organization's own releases under
+    `fastTrack.own` only when the Dependabot policy the base names and the
+    one the default branch names both name every update. Reuses
+    DependabotEligibility's fake on a github_actions branch."""
+
+    REF = "dependabot/github_actions/first-party-actions-0a1b2c3d4e"
+    HEAD = DependabotEligibility.HEAD
+    COMMITS = DependabotEligibility.COMMITS
+    CI = DependabotEligibility.CI
+    GATE = DependabotEligibility.GATE
+    ACTIVITY = (
+        f"repos/{REPO}/activity?ref=refs%2Fheads%2Fdependabot%2Fgithub_actions"
+        "%2Ffirst-party-actions-0a1b2c3d4e&per_page=100"
+    )
+    entry = staticmethod(DependabotEligibility.entry)
+    NAMES = (
+        "melodic-software/ci-workflows/.github/actions/x",
+        "melodic-software/ci-workflows/.github/actions/y",
+    )
+    OWN = {"fastTrack": {"own": ["melodic-software/*"]}}
+
+    def fake(self, base_own: bool, main_own: bool) -> GhFake:
+        message = (
+            "build: Bump the first-party-actions group\n\n---\n"
+            "updated-dependencies:\n"
+            + "".join(
+                f"- dependency-name: {n}\n  dependency-version: 0.75.0\n"
+                "  update-type: version-update:semver-minor\n"
+                for n in self.NAMES
+            )
+            + "...\n"
+        )
+        patch = "@@ -1 +1 @@\n" + "".join(
+            f"-      - uses: {n}@{'1' * 40} # v0.74.0\n"
+            f"+      - uses: {n}@{'2' * 40} # v0.75.0\n"
+            for n in self.NAMES
+        )
+        gh = DependabotEligibility.fake(
+            self,
+            commits=[dependabot_commit(message=message)],
+            files=[{"filename": ".github/workflows/ci.yml", "patch": patch}],
+        )
+        config = "updates:\n  - package-ecosystem: github-actions\n    directory: /\n"
+        for sha, own, standards in (
+            (SHA, base_own, STANDARDS_REPO),
+            (MAIN_SHA, main_own, NEXT_STANDARDS_REPO),
+        ):
+            listed = {"autoMerge": {"reviewOnly": []}, **(self.OWN if own else {})}
+            serve_policy(gh, sha, json.dumps(listed), standards)
+            gh.rest[f"repos/{REPO}/contents/.github/dependabot.yml?ref={sha}"] = (
+                file_payload(config)
+            )
+        gh.rest[f"repos/{REPO}/contents?ref={MAIN_SHA}"] = []
+        return gh
+
+    def eligibility(self) -> Any:
+        pr = {
+            "number": 7,
+            "title": "build: Bump the first-party-actions group across 1 directory "
+            "with 2 updates",
+            "body": "".join(
+                f"Updates `{n}` from 0.74.0 to 0.75.0\n" for n in self.NAMES
+            ),
+            "commits": len(self.commits),
+            "changed_files": len(self.files),
+            "base": {"sha": SHA},
+            "head": {"sha": self.HEAD, "ref": self.REF},
+            "user": {"login": "dependabot[bot]", "type": "Bot"},
+        }
+        return policy.dependabot_eligibility(
+            REPO, 7, pr=pr, agent_identity=IDENTITY, main_sha=MAIN_SHA
+        )
+
+    def test_an_own_0x_minor_group_is_auto_when_both_copies_name_it(self) -> None:
+        self.fake(base_own=True, main_own=True)
+        result = self.eligibility()
+        self.assertTrue(result.eligible, result.reason)
+        self.assertEqual(result.dependabot.tier, "auto")
+        self.assertEqual(result.dependabot.reasons, ())
+
+    def test_an_own_0x_minor_group_is_not_auto_when_one_copy_lacks_own(
+        self,
+    ) -> None:
+        for base_own, main_own in ((True, False), (False, True)):
+            with self.subTest(base_own=base_own, main_own=main_own):
+                self.fake(base_own=base_own, main_own=main_own)
+                result = self.eligibility()
+                self.assertFalse(result.eligible)
+                self.assertEqual(result.dependabot.tier, "review")
+                for name in self.NAMES:
+                    self.assertIn(f"major:{name}", result.dependabot.reasons)
+                    self.assertIn(f"publisher:{name}", result.dependabot.reasons)
+
+
+class MergeHoldLabels(unittest.TestCase):
+    """The binding adds labels to the built-in ones and removes none, as
+    merge-holds.mjs `mergeHoldLabels` joins them (test_merge_holds_sync
+    runs both)."""
+
+    def test_the_join(self) -> None:
+        self.assertEqual(policy.merge_hold_labels(), policy.MERGE_HOLD_LABELS)
+        self.assertEqual(
+            policy.merge_hold_labels([" On Hold ", "DO-NOT-MERGE", "", 7]),
+            (*policy.MERGE_HOLD_LABELS, "On Hold"),
+        )
+
+    def test_the_binding_reader_takes_the_list_in_order(self) -> None:
+        text = (
+            "tracker:\n  config:\n    merge_hold_labels:\n"
+            "      - b\n      - a\n      - c\n      - d\n      - e\n"
+            "      - f\n      - g\n      - h\n      - i\n      - j\n      - k\n"
+        )
+        read = lambda path: text if path == policy.tracker_binding.YAML_PATH else None  # noqa: E731
+        self.assertEqual(
+            policy.tracker_binding.merge_hold_labels(read, policy.yaml_records),
+            tuple("bacdefghijk"),
+        )
+        self.assertEqual(
+            policy.tracker_binding.merge_hold_labels(
+                lambda _: None, policy.yaml_records
+            ),
+            (),
+        )
+        self.assertEqual(
+            policy.tracker_binding.merge_hold_labels(
+                lambda _: "tracker:\n  provider: github\n", policy.yaml_records
+            ),
+            (),
         )
 
 

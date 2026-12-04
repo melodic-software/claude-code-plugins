@@ -5,6 +5,299 @@ topology, the escalation contract, the capability-tier vocabulary, or any loop-l
 major bump, and additive guidance is a minor bump. A new model release re-audits the capability-tier
 table (§3); drift found by that audit is recorded here.
 
+## [21.4.0] - 2026-12-03
+
+Minor. Layout and discovery update; no topology, escalation-contract mechanism, capability-tier, or loop-layer invariant changed.
+
+- **Progressive-disclosure vertical-slice split.** Split `README.md` (`130 KB`) into a `<5 KB` hub and `41` `<5 KB` vertical-slice spokes, replacing inline `§1`-`§9` numbered sections with direct spoke links while preserving legacy `###` anchor headings on the hub.
+
+## [21.3.0] - 2026-12-03
+
+Minor. Additive guidance; no topology, escalation-contract mechanism, capability-tier or §4 invariant changed.
+
+- **Shared Factory Glossary lookup pointer.** Added `## Shared factory glossary` linking to `standards/process/factory-glossary.md` for canonical cross-repository factory vocabulary lookup.
+
+## [21.2.0] - 2026-11-29
+
+Minor.
+
+- **A stopped evals key releases the eval hold.** A compare run whose arms may not move to the
+  subscription token (a PR not written by a listed human) and whose `EVALS_CLAUDE_API_KEY` is off,
+  empty or at its credit stop records `compare-key-stopped`, runs no arm, and releases the hold the
+  same way as `compare-refused`. The subscription token stays limited to listed humans' PRs.
+
+## [21.1.0] - 2026-11-29
+
+Minor.
+
+- **A second cannot-start cause releases the eval hold.** Beside `compare-refused`, a compare run
+  in which every deterministic case of the plugin's whole suite needs a tool compare mode does not
+  grant records `compare-tool-not-granted`, runs no arm, and releases the hold the same way. A run
+  whose selected cases alone need such a tool records `compare-selection-not-granted` and releases
+  nothing.
+
+## [21.0.1] - 2026-11-28
+
+Patch. An implementation fix the Cross-lane PR hold now states; no topology, escalation-contract
+mechanism, capability-tier or §4 invariant changed.
+
+- **Eval release takes only its own label.** pr-merge's eval release removes `do-not-merge` only
+  when the newest label event and an eval reason line are by the same listed human or by the lanes
+  App, the line posted within 10 minutes after the label. A label a person or a lane added for
+  another reason stays, even when an eval-only reason line follows it.
+- **Person holds record their reason.** work-resolve-issue posts a `reason=person` line on every
+  lane PR it holds for a person, eval-gated or not, so a later eval-only reason line cannot
+  release it.
+
+## [21.0.0] - 2026-11-27
+
+Major. The Cross-lane PR hold narrows to one mechanism; no topology, escalation-contract mechanism
+or capability-tier changed.
+
+- **One hold.** The `do-not-merge` label is the only cross-lane PR hold. A body hold line, a
+  "do not merge" phrase and a member's veto comment hold nothing; a lane that needs a hold labels
+  the pull request, at creation where it opens one.
+
+## [20.5.0] - 2026-11-24
+
+Minor. Additive guidance; no topology, escalation-contract mechanism, capability-tier or §4
+invariant changed.
+
+- **Lane output format.** New [`lane-output-format.md`](lane-output-format.md) sets one shape for
+  what a lane posts on a PR comment, check run, step summary and live step log: a heading, a plain
+  verdict line, at most five bullets, and the lane-outcome record where the surface carries it,
+  with a length limit per surface. Lanes adopt it the next time their posting code changes
+  ([#18863](https://github.com/melodic-software/claude-code-plugins/issues/18863)).
+
+## [20.4.0] - 2026-11-24
+
+Minor. The Cross-lane PR hold gains a release reason; no topology, escalation-contract mechanism,
+capability-tier or §4 invariant changed.
+
+- **Eval hold, compare run cannot start.** With no record at the head, pr-merge's release step also
+  lifts an eval hold when, for every plugin whose skill, agent or context text the PR changes (or,
+  when it changes none, every plugin it changes), the
+  newest compare run naming the PR, its head and that plugin as its target reads back as trusted
+  and ran its `Compare Cannot Start: compare-refused` job to success. The PR merges first and owes
+  the default-branch run in `docs/review/evals.md`. A missing record alone still releases nothing.
+
+## [20.3.0] - 2026-11-22
+
+Minor. One posting-lanes row gains an effect; no topology, escalation-contract mechanism,
+capability-tier or §4 invariant changed.
+
+- **intake-reenter.** The posting-lanes row adds its replies: one marked comment per issue on a
+  listed human's decision `needs-human` holds, and on one whose first line is not exactly
+  `**Decision recorded.**`. Neither releases a hold
+  ([#18251](https://github.com/melodic-software/claude-code-plugins/issues/18251)).
+
+## [20.2.0] - 2026-11-21
+
+Minor. Additive operator guidance; no topology, escalation-contract mechanism, capability-tier or
+§4 invariant changed.
+
+- **Keep the lanes off work a local session owns (§7).** A new paragraph after "Skip an issue"
+  documents the session-owned role label (default `session-owned`,
+  `config.role_labels["session-owned"]`): a local Claude Code session applies it to work it will do
+  itself, the lanes' shared skip step and `list-frontier --autonomous` skip the item, and the
+  interactive frontier keeps it. It names when to use it rather than the human-gated label (an
+  owner decision is needed) and keeps `attended`/unattended as the word for whether a person
+  drives a run.
+
+## [20.1.0] - 2026-11-21
+
+Minor. One more source of the eval-pair record; no topology, escalation-contract mechanism,
+capability-tier or §4 invariant changed.
+
+- **A compare run's record releases an eval hold (Cross-lane PR hold).** `pr-run-plugin-evals.yml`'s
+  compare mode posts the eval-pair record as `github-actions[bot]` with the run's id beside it, and
+  `release-eval-hold.mjs` counts it only when that run reads back as a successful dispatch on the
+  default branch whose run name names the pull request and the record's head, and whose Compare
+  Record job ran to success (owner decision Q136,
+  [#17854](https://github.com/melodic-software/claude-code-plugins/issues/17854)). A listed human's
+  record counts as before.
+
+## [20.0.3] - 2026-11-21
+
+Patch. An upstream value corrected, plus wording only; no topology, escalation-contract mechanism,
+capability-tier or §4 invariant changed.
+
+- **The `/loop` expiry figure follows Claude Code 2.1.330 (§4, §5, Versioning).** The standing-lane
+  expiry record and the three sentences that cite it say a `/loop` or recurring scheduled task
+  created on 2.1.330 or later runs up to 30 days while its session keeps running, and one created
+  before 2.1.330 still ends at 7 days, where they said seven days for every loop. The record points
+  at the 2.1.330 changelog entry beside the scheduled-tasks section and its as-of date moves to
+  2026-11-21. The relaunch owner, the restart-request and the clean stop on an expiry hit are
+  unchanged.
+- **Three passages reworded (§2, §9).** In §2 the escalation record write and the out-of-band
+  notification are "further ways to notify about the one filed escalation", where they were
+  "notification depth on" it, and §2 "Escalation record write" says "The write is a signal. No lane
+  reads the record back", where it said the write "is signal, not storage". The §9 closing sentence
+  says a question "the plan or PR body cannot answer is a gap to close before the build starts",
+  where it said "the design" and "before the build, not after". The §9 change is intended: the
+  section's opening already puts each of the design's answers in a line of its plan or PR body, so
+  the sentence now names where that answer is missing. No rule changed.
+
+## [20.0.2] - 2026-11-20
+
+Patch. Wording only; no topology, escalation-contract mechanism, capability-tier or §4 invariant
+changed.
+
+- **Pointer records carry no recheck trigger (§3).** The fixed-rules pointer and the alias-binding
+  pointer lose their triggers, per the [upstream-drift](../upstream-drift/README.md#required-parts)
+  rule, and the `best` note loses its "recheck when that list changes" clause. The Versioning
+  section's trigger on a new model still re-reads the alias binding.
+
+## [20.0.1] - 2026-11-19
+
+Patch. Wording only; no topology, escalation-contract mechanism, capability-tier or §4 invariant
+changed.
+
+- **Posting lanes.** The `maintenance-file-upstream-drift-issues` row says the workflow runs daily,
+  as it now does, where it said weekly.
+
+## [20.0.0] - 2026-11-19
+
+Major: the escalation contract changes (§2).
+
+- **A recorded owner decision lifts a pull request's escalation (§2).** A session removes a lane's
+  machine-escalated human-gated label from a pull request when an owner-decisions row or the
+  owner's verbatim words cover every reason the escalation names, as an intent, vision or
+  primary-design question, and cites that record in a comment on the pull request. Without one the
+  label stays the owner's. Operator-parked items, review-lane holds, security stops,
+  `security: outside-actor` and the trust, credential, injection and pr-merge person holds stay
+  the owner's (owner decision 2026-11-19).
+- **Wording only (§3, §4, §6).** Three sentences are reworded with no change in meaning: the
+  capability-tier rationale, the autonomous-pipeline reminder, and the rate-limits backoff note.
+
+## [19.10.1] - 2026-11-18
+
+Patch. Wording only; no topology, escalation-contract mechanism, capability-tier or §4 invariant
+changed.
+
+- **Restated upstream behavior cut to pointers.** Eight passages stop restating Claude Code
+  behavior and keep the rule this contract owns, with the anchored pointer: HTTP hook header
+  interpolation and failed POSTs (§2), the classifier fallback gap (§3), the status line fields
+  behind "no lane claims a token count" (§4), fork versus non-fork subagent context (§4), `/loop`
+  being bundled, the fixed-interval shape's cron jitter, how a fixed-interval loop stops (§5), and
+  what `--permission-prompts none` does (§5 Permission modes).
+
+## [19.10.0] - 2026-11-17
+
+Minor. Additive guidance; no topology, escalation-contract mechanism, capability-tier or §4
+invariant changed.
+
+- **§9 Designing a new pipeline.** Seven questions a new lane, workflow or pipeline's design
+  answers before it is built: what starts it, what a run changes, what starts the next run, where
+  a person re-enters, what stops a duplicate run, how a person does what the agent does, and the
+  pipeline drawn in lanes.
+
+## [19.9.1] - 2026-11-17
+
+Patch. Wording only; no topology, escalation-contract mechanism, capability-tier or §4 invariant
+changed.
+
+- **Floor-drift exception list.** The in-file annotation comparison names `# lane-coverage-ok:`
+  alone: `scripts/check-silent-skips.sh` reads its quiet-skip exemptions from
+  `scripts/silent-skip-exemptions.txt`. The paragraph now states where `check-lane-coverage.sh`
+  reads that annotation: a trailing comment on the job key, or the contiguous comment block above
+  it.
+
+## [19.9.0] - 2026-11-17
+
+Minor: additive guidance. No topology, escalation-contract mechanism, capability-tier or §4
+invariant changed.
+
+- **Three-session topology table gains a brake-or-accelerator column.** The worker loop and the
+  babysit lane are accelerators; the attended queue is neither. The glossary defines both terms.
+
+## [19.8.0] - 2026-11-16
+
+Minor: additive guidance. No topology, escalation-contract mechanism, capability-tier or §4
+invariant changed.
+
+- **When work stops for the owner.** A security concern names the surface that runs today and is
+  exposed, and in what mode, before it is raised as a question, a plan or a stop; with none, it is
+  recorded in one line with the condition that would make it matter, and nothing is asked.
+
+## [19.7.1] - 2026-11-15
+
+Patch. Wording only; no topology, escalation-contract mechanism, capability-tier or §4 invariant
+changed.
+
+- **Subagent discipline preamble.** The `discipline` sweep is invoked when that plugin is enabled,
+  and the inline fallback covers a plugin that is not enabled, per the seam-phrasing contract.
+
+## [19.7.0] - 2026-11-14
+
+Minor: additive guidance. No tier, routing rule or §4 invariant changed.
+
+- **Capability tiers gains the scope of security-surface work.** It is work that changes
+  authentication, authorization, token or secret handling, permissions, or a network boundary,
+  judged beside the work class. §3 is the one statement of that scope; the glossary, the planning
+  plugin's plan template, and `implement-dispatch` point at it.
+
+## [19.6.2] - 2026-11-14
+
+Patch. Wording only; no topology, escalation-contract mechanism, capability-tier or §4 invariant
+changed.
+
+- **Capability tiers.** The tier table, its fixed rules and the classifier-fallback gap say
+  "security-surface work" where they said "security-surface work class": it is a property of the
+  work beside its class, not one of the work classes.
+
+## [19.6.1] - 2026-11-11
+
+Patch. Wording only; no topology, escalation-contract mechanism, capability-tier or §4 invariant
+changed.
+
+- **Cycle budget.** The contract names `harness-ops` `lanes` `consume-restarts` as the launcher
+  that relaunches a stopped lane whose telemetry carries a `restart_request`, once the operator
+  registers its OS schedule; until then a budget hit stays a terminal manual-restart state.
+- **Permission modes.** An auto-mode classifier denial comes back to the lane session as an error
+  tool result, seen in the transcript and `claude logs <id>`; whether it reaches lane telemetry is
+  unprobed.
+
+## [19.6.0] - 2026-11-11
+
+Minor: additive guidance.
+
+- **Permission modes gains a launch-options table.** It holds the set an unattended launch passes,
+  drawn from what the lanes launcher builds: permission mode by lane kind, model and effort per lane, `-n` on
+  `--bg`, and `--permission-prompts none` on `-p` launches from Claude Code 2.1.259. Flags whose
+  effect is unproven stay out (owner decision).
+
+## [19.5.0] - 2026-11-09
+
+Minor: additive guidance.
+
+- **The Worker and Merge lane prompts now carry the recovery clause.** Each states, in the lane's
+  voice, that retrying after an error and finding missing information are part of the work, that a
+  protected path, refused permission or safety control is a boundary to stop at and record rather
+  than route around, and that session length is no reason to stop. The reminder paragraph says so
+  (owner decision, 2026-11-09).
+
+## [19.4.0] - 2026-11-09
+
+Minor: additive guidance.
+
+- **Claude Fable 5.2 release re-audit of the alias binding (§3, "Alias binding").** From Claude Code
+  v2.1.321, `best` resolves to the same model as `opus`, so the frontier tier's "Fable where the
+  organization has it" reading no longer holds. The binding stays `best` by owner decision; lane
+  dispatch already names `opus` while the Fable rung waits on the owner.
+- **The reminder paragraph now says which clauses the lane prompts carry.** The Worker and Merge
+  prompts carry the end-of-turn clause and "speak to me only when fully blocked"; the reminder's
+  recovery clause, its new deliberate-block sentence included, has no counterpart in them yet.
+
+## [19.3.0] - 2026-11-08
+
+Minor: additive guidance.
+
+- **Lane permission modes move here from root `AGENTS.md` (§5, "Permission modes").** Which mode
+  local and CI lanes run in, the read-runner `dontAsk` rule, and the `--permission-prompts none`
+  probe record now sit with the launch surfaces. `AGENTS.md` keeps the two rules every session
+  loads (no bypass mode, no hook `ask` in a lane) and points here.
+
 ## [19.2.0] - 2026-11-06
 
 Minor: additive guidance.
@@ -340,7 +633,7 @@ Patch. Wording only; no value, topology or invariant changed.
 
 ## [11.0.0] - 2026-10-11
 
-Major. The rate-limit guard binding (§6) changes what every lane does at the pause threshold.
+Major. The rate-limits binding (§6) changes what every lane does at the pause threshold.
 
 - **Pausing is opt-in (§6).** The inlined floor's **Pause threshold** and **Drain-then-pause**
   bullets now pause only a lane whose session environment sets `LOOP_LANE_RATE_LIMIT_PAUSE=1`.
@@ -377,14 +670,14 @@ Minor. Guidance only; no topology, escalation-contract, capability-tier or §4 i
 Patch. Wording only; no value, topology or invariant changed.
 
 - **The rate-limit contract file is the snapshot file (§6).** The README, the lane prompts and every
-  inlined operable floor call `~/.claude/rate-limit-guard/rate-limits.json` the snapshot file
+  inlined operable floor call `~/.claude/rate-limits/rate-limits.json` the snapshot file
   instead of the tee file, and the floor's first bullet is `Snapshot file (fixed path)`.
 
 ## [10.1.0] - 2026-10-03
 
 Minor. Guidance only; no topology, escalation-contract, capability-tier or §4 invariant changed.
 
-- **Rate-limit snapshot writer (§4, §6).** rate-limit-guard's mod writes the snapshot file in
+- **Rate-limit snapshot writer (§4, §6).** rate-limits's mod writes the snapshot file in
   interactive and headless sessions, so an unattended lane samples it; the status-line tee that
   wrote it only where a status line rendered is gone. A paused lane wakes on the mod's writes under
   its machine-wide write floor. Setting the guard's report mode with `--settings` is optional.
@@ -425,7 +718,7 @@ changed.
 
 Additive, minor. Section 6 records that the account-identity resolution is built on all three
 sides. No topology, escalation-contract, or tier-vocabulary change, and no §4 loop-layer invariant
-changed: the account-switch rule lives in the §6 rate-limit guard floor.
+changed: the account-switch rule lives in the §6 rate-limits floor.
 
 - **Reader-side invalidation is built (§6).** Lanes read `.oauthAccount.emailAddress` directly from
   `.claude.json` while paused and drop a latched pause on an account change when the new account is
@@ -481,7 +774,7 @@ rule itself is unchanged: what changes is that the rule is now enforced.
   basename, and it clusters copies by identical path-within-plugin, while the six surfaces inlining
   the floor sit at six unrelated paths.
 - **§6 names `scripts/check-loop-lane-floor-drift.sh`.** It extracts the floor block from
-  `plugins/rate-limit-guard/reference/reader-contract.md` and compares it against an explicit
+  `plugins/rate-limits/reference/reader-contract.md` and compares it against an explicit
   registry: the three lane bodies, the `docs-hygiene` `extract-ssot` orchestrated mode, and the two
   launch-prompt templates under `prompts/loops/`. Prose copies match byte for byte; the blockquoted
   prompt templates are re-wrapped to a narrower column, so their registration compares the block
@@ -536,7 +829,7 @@ The second half of the defect 9.0.1 closed, recorded open at the time and now cl
   table cell as the same shape in the same file, needing its own pass. It is the same failure for
   the same reason: the link resolves only inside this marketplace checkout, and a lane running with
   `source-control` installed has no such path on disk.
-  [ADR 0018](../../adr/0018-treat-the-plugin-as-the-encapsulation-boundary-for-skill-citation.md)
+  ADR 0018
   makes the plugin the encapsulation boundary for citation. The cell now reads "merge lane over
   `/source-control:babysit-prs`", which resolves for an installed reader and still names the skill
   the lane wraps. The table is still a live consumer list; nothing about the lane, its tier, or its
@@ -552,8 +845,8 @@ by its public invocation instead of by a filesystem path into another plugin's t
   `../../../plugins/claude-ops/skills/lanes/SKILL.md` for the "Never pass a body as an `@path`
   string" section. That link resolves only inside this marketplace checkout; a lane running with
   `claude-ops` installed has no such path on disk, and the rule the paragraph declares itself bound
-  by was unreachable exactly where it binds. [ADR
-  0018](../../adr/0018-treat-the-plugin-as-the-encapsulation-boundary-for-skill-citation.md) makes
+  by was unreachable exactly where it binds. ADR
+  0018 makes
   the plugin the encapsulation boundary for citation: name the public invocation, never a path into
   another plugin's private tree. The citation is now `/claude-ops:lanes` plus the same section name,
   which resolves for an installed reader and still locates the section for a reader in this
@@ -739,7 +1032,7 @@ no lane's behavior, and a purely additive telemetry key reads as additive guidan
 no durable-state block.
 
 - **Per-cycle usage sample (§4).** No lane's spend was measured: the cycle budget counts cycles,
-  the rate-limit guard's pause is a ceiling, and nothing recorded how much of the shared
+  the rate-limits floor's pause is a ceiling, and nothing recorded how much of the shared
   subscription windows a cycle consumed. Each loop lane now records a `usage_sample` in its #502
   durable state every cycle, holding the two window percentages the guard step (§6) **already read**
   that cycle plus the rise since the previous sample. The reading is in hand, so the invariant costs
@@ -784,7 +1077,7 @@ no durable-state block.
   than this one: `cost.total_cost_usd` is documented as the estimated session cost accumulated
   client-side, resetting on `/clear`, machine-readable and session-scoped, and therefore the
   deferred candidate for per-lane attribution once a guard-side change forwards it. No drift found.
-  `rate-limit-guard`'s reader contract carries its own 2026-07-23 stamp on the same page; it is
+  `rate-limits`'s reader contract carries its own 2026-07-23 stamp on the same page; it is
   unchanged by this entry and its refresh belongs to that plugin's own bump.
 
 ## [5.0.0] - 2026-07-29
@@ -801,7 +1094,7 @@ taken.
   so a lane cycling with zero aggregate progress was invisible to itself. Each unattended lane now
   persists a `no_progress_streak` counter in its #502 durable state (absent = 0): a cycle with
   actionable work in the cycle-start snapshot and no lane-defined qualifying progress increments
-  it, while an idle cycle, or one held, meaning the rate-limit guard (§6) barred the lane from
+  it, while an idle cycle, or one held, meaning the rate-limits floor (§6) barred the lane from
   claiming new work, which each lane's floor defines and which can outlive the pause window, leaves
   it unchanged, and any qualifying progress resets it. Reaching the stall
   threshold (default 3; lane-configurable) **escalates through §2's existing contract and keeps
@@ -971,10 +1264,10 @@ considered and not taken. Each entry below records both cases.
   is real operating practice, so the section now names the gap instead of asserting an assumption,
   and defers the account-identity design that resolves it to `TODO(#1218)`, which owns all three
   sides (writer-side identity field, reader-side invalidation of latched state, and the lane-floor
-  re-audit a floor change obliges). `rate-limit-guard` 0.2.0 drops its own duplicate copy and cites
+  re-audit a floor change obliges). `rate-limits` 0.2.0 drops its own duplicate copy and cites
   this section. **No lane obligation changes:** naming a gap removes false assurance without adding
   a requirement any lane body would have to inline, which is why the lane-floor fan-out belongs to
-  the design issue and not here. **Bump ambiguity:** §6 is the rate-limit guard binding rather than
+  the design issue and not here. **Bump ambiguity:** §6 is the rate-limits binding rather than
   a §4 loop-layer invariant, and this revision is now framing-only, which reads as additive guidance
   and a **minor**; but it still revises a stated operating premise every consuming lane inlines,
   which reads as a change to a shared invariant and a **major**.
@@ -1011,7 +1304,7 @@ these concerns across two plugins.
   preamble.
 - **Launch surfaces.** `/loop` primary and dependency-free; `claude-ops` `lanes` a one-directional
   supporting launcher (#480), presence-gated with a `/loop` fallback.
-- **Rate-limit guard binding.** Each lane inlines the operable pause floor and cites the guard
+- **Rate-limits binding.** Each lane inlines the operable pause floor and cites the guard
   reader contract for provenance; single-account-per-machine invariant; per-cycle guard-mode
   telemetry.
 

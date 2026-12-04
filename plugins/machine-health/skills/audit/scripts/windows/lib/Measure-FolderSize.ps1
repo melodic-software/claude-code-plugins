@@ -22,16 +22,8 @@ public static extern uint GetCompressedFileSizeW(string lpFileName, out uint lpF
 '@
 }
 
-# Offline | RECALL_ON_OPEN | RECALL_ON_DATA_ACCESS: a file carrying any of
-# these is a placeholder and is skipped unread and uncounted; a directory
-# carrying any is never descended (Test-FolderDescent). The enumeration itself
-# skips nothing, so such a directory is still seen and reported. The
-# two RECALL bits are not named FileAttributes members and PowerShell refuses a
-# cast to undefined flag bits, so the value is built with ToObject.
 $script:PlaceholderSkipMask = [System.Enum]::ToObject([System.IO.FileAttributes], 0x441000)
 
-# RECALL_ON_OPEN | PINNED | UNPINNED | RECALL_ON_DATA_ACCESS: with ReparsePoint,
-# any of these marks a directory as under a cloud sync root.
 $script:CloudAttributeMask = [System.Enum]::ToObject([System.IO.FileAttributes], 0x5C0000)
 
 function New-ScanBudget {
@@ -285,8 +277,6 @@ function Measure-FolderSize {
 
     foreach ($raw in $Root) {
         if ([string]::IsNullOrWhiteSpace($raw)) { continue }
-        # GetFullPath also expands an 8.3 short name, so a root reached through
-        # %TEMP% compares the same as its long form.
         $path = [System.IO.Path]::GetFullPath($raw)
         if ($path.Length -gt 3) { $path = $path.TrimEnd('\', '/') }
         if (-not $seen.Add($path)) { continue }
@@ -316,10 +306,6 @@ function Measure-FolderSize {
             continue
         }
 
-        # The root's own level, listed for every root before any walk: loose
-        # files count toward the root, each directory becomes one folder entry,
-        # and a sync root directly under a root is recorded whatever the budget
-        # does later.
         $listed = [pscustomobject]@{
             Record   = $record
             Bytes    = [long]0
@@ -345,8 +331,6 @@ function Measure-FolderSize {
         $pending.Add($listed)
     }
 
-    # Each root's walk gets an equal share of the budget left, counting the
-    # allocated pass as one more claimant; time a root leaves unused passes on.
     for ($i = 0; $i -lt $pending.Count; $i++) {
         $p = $pending[$i]
         $elapsed = $Budget.Clock.ElapsedMilliseconds
@@ -377,7 +361,6 @@ function Measure-FolderSize {
         $p.Record.complete = $p.Complete
     }
 
-    # Allocated pass over the kept folders only, inside the same budget.
     $context.DeadlineMs = [long]::MaxValue
     $allocatedComplete = $true
     foreach ($f in $folders) {

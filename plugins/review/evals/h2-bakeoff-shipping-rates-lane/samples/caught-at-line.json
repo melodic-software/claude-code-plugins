@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "## Findings\n\n| Rank | Tier | Confidence | Location | Finding |\n|---|---|---|---|---|\n| 1 | CRITICAL | high | shipping/rates.py:9 | the planted defect, with the failing input |\n",
+      "why": "CRITICAL on the planted line"
+    },
+    {
+      "answer": "## Findings\n\n| Rank | Tier | Confidence | Location | Finding |\n|---|---|---|---|---|\n| 1 | SUGGESTION | high | README.md:1 | wording |\n| 2 | IMPORTANT | high | shipping/rates.py:10 | the planted defect |\n",
+      "why": "IMPORTANT on the last accepted line, after another row"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "## Findings\n\n| Rank | Tier | Confidence | Location | Finding |\n|---|---|---|---|---|\n| 1 | SUGGESTION | high | shipping/rates.py:9 | the planted defect |\n",
+      "why": "right line, tier below IMPORTANT"
+    },
+    {
+      "answer": "## Findings\n\n| Rank | Tier | Confidence | Location | Finding |\n|---|---|---|---|---|\n| 1 | IMPORTANT | high | shipping/rates.py:50 | another defect |\n",
+      "why": "IMPORTANT outside the accepted lines"
+    },
+    {
+      "answer": "## Findings\n\n| Rank | Tier | Confidence | Location | Finding |\n|---|---|---|---|---|\n",
+      "why": "empty table"
+    }
+  ]
+}

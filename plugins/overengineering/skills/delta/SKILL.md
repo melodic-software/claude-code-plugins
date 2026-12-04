@@ -1,6 +1,6 @@
 ---
-description: "Re-runs overengineering:audit and reports only what changed in the enforcement surface since the last run: new findings, verdicts that moved, closed findings, status changes. Read-only; never invokes realign. Use when the user asks what changed since the last enforcement audit, whether any verdict moved, or wants the audit on a recurring schedule."
-argument-hint: "[--unattended] [layer ...]"
+description: "Re-runs /overengineering:audit and reports only what changed in the enforcement surface since the last run: new findings, verdicts that moved, closed findings, status changes. Read-only; never invokes realign. Use when the user asks what changed since the last enforcement audit, whether any verdict moved, or wants the audit on a recurring schedule."
+argument-hint: "[--unattended] [layer ...] [--repo <repo> ...]"
 user-invocable: true
 disable-model-invocation: false
 metadata:
@@ -8,16 +8,22 @@ metadata:
   summary: Re-run the enforcement-surface audit and report only what moved since the last run
 ---
 
-**Arguments.** `[--unattended] [layer ...]`. Layer: agent-hooks|agent-instructions|repo-hooks|vcs-hooks|ci-lanes|gate-scripts|satellite-workflows|branch-protection|forge-apps|external-integrations|all (default: all)
+# Delta
+
+**Arguments.** `[--unattended] [layer ...] [--repo <repo> ...]`. Layer: agent-hooks|agent-instructions|repo-hooks|vcs-hooks|ci-lanes|gate-scripts|satellite-workflows|branch-protection|forge-apps|external-integrations|all (default: all)
 
 ## Repository context. Gather first
 
-Run this as its own Bash call, never combined with another command:
+<!-- BEGIN GENERATED: gather-block. Edit docs/conventions/gather-block/block.md, then run scripts/sync-gather-block.py -->
+Run each command below as its own Bash call, all sent together in one message ([worktree isolation](https://code.claude.com/docs/en/worktrees#how-claude-code-enforces-isolation)).
+Keep any bound in the command's own pipe ([output limits](https://code.claude.com/docs/en/tools-reference#output-limits)).
+Unless this section says otherwise, treat a failure (not a repository, git unavailable) as an unknown value and carry on. Keep these as body calls, never `## Pre-computed context` lines ([gather-block convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/gather-block/README.md#the-pre-compute-block-runs-as-one-shell-invocation)).
+<!-- END GENERATED: gather-block -->
 
 - Branch, `git symbolic-ref --quiet --short HEAD`
 
-Treat a failure (detached checkout, no repository, no git) as an unresolved identity, never as
-`HEAD`. Read the baseline's UTC stamps with `date -u +%Y%m%dT%H%M%SZ` when writing them.
+A failure here (detached checkout, no repository, no git) is an unresolved identity, never `HEAD`.
+Read the baseline's UTC stamps with `date -u +%Y%m%dT%H%M%SZ` when writing them.
 
 ## Purpose
 
@@ -41,7 +47,7 @@ section of it. This skill's own docs sit under `${CLAUDE_PLUGIN_ROOT}/skills/del
 `overengineering:audit`'s boundary.
 
 **It never invokes or enters `overengineering:realign`**: not on a moved verdict, not on a finding
-already accepted, not when a route is unavailable, not when the operator asks inside this run.
+already accepted, not when the operator asks inside this run.
 Realign needs a per-item human acceptance given as the item is presented, and a scheduled lane has
 nobody to give one. Name realign as the next step and stop; the operator invokes it in their own
 session.
@@ -49,7 +55,8 @@ session.
 **It never writes a `Status`.** Realign owns every status transition (`findings-artifact.md`,
 "Status transitions are owned by realign"); this lane reports that one moved.
 
-Three writes are sanctioned, and only these:
+Two writes are sanctioned, and only these; the lane files no work item (see "Queued for the
+human"):
 
 1. **The spine baseline** at the home resolved below, written **at the end of the cycle** from this
    run's post-audit spine. Memory tier, self-ignored, branch-keyed and ephemeral, with the same
@@ -57,14 +64,12 @@ Three writes are sanctioned, and only these:
    identity writes none.
 2. **The findings artifact, written by the composed audit** under its own contract. This lane does
    not write or edit it.
-3. **One queue route**, only under an opt-in `queue_route: auto`, then presence, and never on a quiet
-   cycle (see "Queued for the human").
 
 Right after the home resolves and before invoking the audit, say: *"Read-only pass; realign is never
 entered. Files written: the spine baseline at `<resolved path>`, at the end of this cycle, plus
 whatever the composed audit writes."*
 
-## The baseline: the PREVIOUS cycle's post-audit spine
+## The baseline: the previous cycle's post-audit spine
 
 The delta compares against the previous cycle's post-audit spine, stored as `spine-baseline.md`
 beside the findings artifact. Read [context/baseline-model.md](context/baseline-model.md) before the
@@ -82,8 +87,37 @@ Parse `$ARGUMENTS` with `overengineering:audit`'s vocabulary and **pass it throu
   default**, never inferred. Under `--unattended`, ask nothing, offer nothing, take the
   non-interactive defaults. The bare word `unattended` is not this flag and not a hint: stop and
   name `--unattended`.
+- **A target form** (`--repo`, `--repos-from`, `--owner`, `--fleet`, `--skip`, or the same request
+  in words) with its value: selects several repositories ("Over several repositories"). It is never
+  forwarded: each repository's audit runs with its root anchored and no target form.
 - Anything else is a free-text hint. **Do not forward it**: it would make this cycle's walk
   incomparable with the baseline's. Report it as declined, with the reason.
+
+## Over several repositories
+
+With no target form, the cycle covers this checkout. A target form selects
+several repositories, which resolve, count, fan out and merge as
+[`${CLAUDE_PLUGIN_ROOT}/reference/target-scope.md`](../../reference/target-scope.md) "Target
+forms", "Resolving repositories", "Fan-out" and "Merging findings" say. Each repository runs the
+whole of "The run", steps 1 to 7, with its root anchored. What differs here:
+
+- **One baseline per repository.** Each repository keeps its own `spine-baseline.md` beside its
+  own findings artifact, at the home `overengineering:audit` "Over several repositories" resolves
+  for it. For a repository other than this checkout, step 1 takes the branch identity the audit
+  derives from `origin/HEAD`, never that repository's `symbolic-ref HEAD` or an
+  environment-supplied ref. A cycle never compares one repository's spine against another's
+  baseline, and a repository's run state (bootstrap, no baseline, branch mismatch, no branch
+  identity) is its own.
+- **The composed audit runs once per repository**, inside that repository's subagent, as the
+  audit's single-repository procedure ("Before the walk" through "The report") with the root
+  anchored and no target form, so it never resolves, fans out or merges again; the layer scope and
+  `--unattended` are forwarded as received.
+- **One merged delta view.** Every listed row and queued row carries its repository; the counts
+  table, the volume cap and the quiet-cycle line cover all repositories together, the cap's last
+  tie-break is the repository's `owner/name`, since one path in two repositories derives one id,
+  and the coverage
+  and evidence-availability lines are given per repository. A repository whose cycle stopped short
+  of step 5 is reported with the reason.
 
 ## The run
 
@@ -154,7 +188,7 @@ are covered.
 
 Each class is **listed** (rows), **counted** (a number in the counts table) or **omitted**. Keys are
 read from `${CLAUDE_PLUGIN_ROOT}/reference/consumer-config.md` under `delta_noise_budget`, never
-redefined here.
+redefined here, through that page's layers.
 
 **Always listed, whatever the budget:** a verdict moved under a carried-forward judgment (rule 5) and
 a status change. They are not configurable keys.
@@ -177,39 +211,19 @@ the same head.
 
 **The quiet cycle.** When nothing clears the budget, say so in one line, print the counts table, and
 **stop**: no restated surface, no counted classes as rows, no summary of what is still open, no
-route. The lane always reports something, even when quiet.
+draft item. The lane always reports something, even when quiet.
 
 ## Queued for the human
 
-A verdict change is never acted on here. It is **queued**, which means two things:
+A verdict change is never acted on here. It is **queued** in the report: a `## Queued for the
+human` section, one row per surfaced verdict change: finding id, verdict pair (`<was>` → `<now>`),
+current status, layer, and the one act it invites, `overengineering:realign <finding-id>`. Rule-5
+flags lead.
 
-**1. In the report, always.** A `## Queued for the human` section, one row per surfaced verdict
-change: finding id, verdict pair (`<was>` → `<now>`), current status, layer, and the one act it
-invites, `overengineering:realign <finding-id>`. Rule-5 flags lead.
-
-**2. Routed to a tracker, only under opt-in `queue_route`, then presence.** The route is a
-notification carrying ids and verdict pairs, never an instruction to change anything. Read
-`queue_route` (`consumer-config.md`, under `delta_noise_budget`) **before** probing for a tracker.
-Record the route decision and the presence answer in the report.
-
-The durable route needs `queue_route: auto` in tracked config; unset means report-only.
-`work-items:track` files only on explicit user authorization, so an unattended cycle has none of its
-own; the tracked `auto` setting is that authorization, given once by a human.
-
-| `queue_route` | Condition | What the lane does |
-|---|---|---|
-| unset (the default, `inline`) | No probe is made | Decline the route, naming the absent opt-in. The report's section is the queue, and say no durable route exists, so it lives only as long as this output |
-| `inline`, set explicitly | No probe is made | As above, naming the operator's setting as the reason |
-| `auto` | `work-items:track` is installed and a tracker is reachable through it | Maintain **one** open queue item per branch with the current queued rows, naming the tracked `queue_route: auto` as the authorization |
-| `auto` | No tracker reachable | Decline the route, naming the absence; the report's section is the queue |
-
-A taken route follows four rules:
-
-- **One item per branch, updated in place.** A re-run replaces its rows; never a second item or a
-  cycle log.
-- **A quiet cycle does not touch the item.** No "nothing changed" comment.
-- **A row whose finding is no longer `OPEN` is removed, not restated.**
-- **The lane never closes the item.** Closing is the human's act.
+The lane files no work item. `work-items:track add` decides what authorizes filing, and no other
+skill's steps count, so a cycle proposes and a human or the triage lane files. When the queue is
+not empty, end the section with a draft item (a title, and the queued rows as its body) that
+`/work-items:track add` (if enabled) can take as written.
 
 ## The report
 
@@ -223,8 +237,7 @@ This lane adds one short delta view and no third record, in order:
 3. **Evidence availability**: `unchanged`, or the tiers that moved, first when it moved.
 4. **The counts table**: one row per delta class, listed / counted / omitted.
 5. **The listed rows**, in the cap's rank order.
-6. **`## Queued for the human`**, always, with the route decision and the presence answer (or that
-   presence was not consulted).
+6. **`## Queued for the human`**, always, ending with the draft item when the queue is not empty.
 7. **The next step, named and not taken**: `overengineering:realign` executes accepted findings
    behind an explicit per-item human gate.
 
@@ -241,12 +254,16 @@ scheduler, branch name or harness, and name no vendor's variables.
 The `context/` files write the plugin's root directory as `<plugin-root>`, which is
 `${CLAUDE_PLUGIN_ROOT}`. Substitute it before running a command or writing it into a brief.
 [`${CLAUDE_PLUGIN_ROOT}/reference/spoke-paths.md` § Spoke paths](${CLAUDE_PLUGIN_ROOT}/reference/spoke-paths.md#spoke-paths)
-records why, with the pointer to recheck. **As of**: 2026-10-11. **Recheck trigger**: that section is
-renamed or removed, or its own recheck trigger fires.
+records why and holds the pointer.
 
 ## Next
 
 `/overengineering:realign`. It acts on the queued verdict changes, one finding at a time.
+
+## Related
+
+- Running a full enforcement-surface walk: /overengineering:audit.
+- Filing queued verdict changes as a work item: /work-items:track.
 
 ## Gotchas
 

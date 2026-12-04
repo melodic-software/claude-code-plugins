@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# add-recurrence <id> --source-link <url> --note <text>: CONTRACT.md "Verbs (core public
-# surface)". Appends one recurrence marker line, which carries the link and the note, to the
-# item file, and appends nothing when a marker line there already records the same link.
 set -uo pipefail
 # shellcheck source=common.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/common.sh"
@@ -18,17 +15,17 @@ shift
 link="" note=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --source-link)
-    [[ $# -ge 2 ]] || wit_usage_error "--source-link needs a value"
-    link="$2"
-    shift 2
-    ;;
-  --note)
-    [[ $# -ge 2 ]] || wit_usage_error "--note needs a value"
-    note="$2"
-    shift 2
-    ;;
-  *) wit_usage_error "unknown argument: $1" ;;
+    --source-link)
+      [[ $# -ge 2 ]] || wit_usage_error "--source-link needs a value"
+      link="$2"
+      shift 2
+      ;;
+    --note)
+      [[ $# -ge 2 ]] || wit_usage_error "--note needs a value"
+      note="$2"
+      shift 2
+      ;;
+    *) wit_usage_error "unknown argument: $1" ;;
   esac
 done
 wit_recurrence_link_ok "$link" || wit_usage_error "--source-link must be an http(s) URL with no whitespace"

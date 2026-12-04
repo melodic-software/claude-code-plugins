@@ -1,7 +1,6 @@
 # Map anatomy: the five sections + invariants
 
-A map is one tracker issue (bare container-label marker, default `work-map`,
-resolved per `tracker-mechanics.md`) whose sub-issues are typed
+A map is one tracker issue (labeled `<prefix> map`, `<prefix>` per SKILL.md "Pre-computed context") whose sub-issues are typed
 decision items. Every link in the body is an absolute URL. The issue **body** carries five sections. Everything volatile (each decision's
 actual resolution, current frontier, claim state) lives on the items, not recopied into the
 body. The body is a stable index, not a mirror.
@@ -17,18 +16,19 @@ record, or a general summary. This is the map's success condition.>
 
 ## Notes
 
+- Standing constraints every session on this map must obey, one line each.
 - Skills every session on this map consults, one per line (work step 5 invokes each).
-- Durable pointers only: PRs, committed docs, prior items, the map's dossier branch, external
-  links.
-- Memory-tier `<memory_dir>/<slug>/` artifacts are checkout-local. Distill what matters into a
-  line here instead of pointing at a path other readers cannot resolve.
-- Links, not recaps, for anything durably linkable. The memory-tier distillation above is the
-  one sanctioned exception: no other reader can follow such a link, so the distilled line IS the
-  preserved context.
+- Durable pointers every session needs: PRs, committed docs, prior items, the map's dossier
+  branch, external links.
+
+<Nothing else. Background and interview facts go in the seed item's resolution
+comment or the item they concern. Memory-tier `<memory_dir>/<slug>/` artifacts are
+checkout-local: distill what matters there as text instead of pointing at a path other readers
+cannot resolve.>
 
 ## Decisions-so-far
 
-<A pointer INDEX: one line per resolved-in-scope decision, NOT the decisions themselves.
+<A pointer index: one line per resolved-in-scope decision, not the decisions themselves.
 Each line names the item by **title**, linked to its absolute URL, and points at the
 item whose resolution comment is the decision's durable home. Closed-as-out-of-scope items
 do not get a line here. A map seeded from an interview has one line for its seed item, whose
@@ -38,14 +38,19 @@ resolution comment lists the interview's settled answers.>
 
 ## Not-yet-specified (fog)
 
-<Prose. The uncertainties you cannot yet phrase as sharp questions. These graduate to typed
-decision items only once working the map makes them sharp. Fog is expected. An empty fog
-section on a young map usually means you haven't looked hard enough.>
+<One bullet per uncertainty you cannot yet phrase as a sharp question, each opening with a short
+bold label. A bullet becomes a typed decision item only once working the map makes it
+sharp. Fog is expected. An empty fog section on a young map usually means you haven't looked
+hard enough.>
+
+- **<label>**: <what is uncertain, in a line or two>
 
 ## Out-of-scope
 
-<Explicitly excluded, decided NOT to pursue. This ledger is for **scope**, not sharpness.
-Fog (cannot yet phrase the question) stays in Not-yet-specified and never graduates here.
+<Explicitly excluded, decided not to pursue. This ledger is for **scope**, not sharpness.
+Fog (cannot yet phrase the question) stays in Not-yet-specified and never moves here for being
+unphrasable, only by the user's explicit scope ruling, in any work session or at closure,
+recorded with its reason.
 Recording an exclusion is itself a decision; note why. A wrongly scoped existing decision item
 is closed with one line here linking it; it does not get a Decisions-so-far pointer. That
 index is for resolved-in-scope decisions.>
@@ -53,8 +58,10 @@ index is for resolved-in-scope decisions.>
 
 ## Typed decision items
 
-Each sub-issue is one **sharp** question, sized to one session's work. The `wayfind: <type>`
-label sets the routing target (which skill resolves it); the body never states the type:
+Each sub-issue is one topic a single session can work, holding its related **sharp** questions;
+never one item per question. Its body is the question and the criteria an answer must meet,
+nothing else, except a prototype item's, which follows "Prototype item body" below. The `<prefix> <type>` label sets the routing target (which skill resolves it); the
+body never states the type:
 
 | Type | Meaning |
 |---|---|
@@ -64,9 +71,55 @@ label sets the routing target (which skill resolves it); the body never states t
 | `prototype` | A feasibility (logic) or UX (ui) unknown that needs a throwaway to answer |
 | `task` | Decision-unblocking do-work with no feature code and no PR tie; its resolution records what was done and the facts later items need |
 
-Mode is materialized as the `needs-human` label (present = HITL), set only on an item that needs
+Mode is materialized as the `<human-gated>` label (present = HITL), set only on an item that needs
 the user's intent or vision, whatever its type (SKILL.md "Readiness"). Extension policy: a new
-`wayfind: <type>` value requires an existing routing target. Never add a type with nowhere to go.
+`<prefix> <type>` value requires an existing routing target. Never add a type with nowhere to go.
+
+## Prototype item body
+
+```markdown
+**Prove:** <what the prototype must show; logic or UI>
+**Pass checks:**
+1. <a check anyone can run or see, passed or failed>
+**On fail:** <what happens: which decision is reversed, which item opens>
+**Fallback:** <the named alternative taken on fail, or "none">
+**Leaves to:** <optional: the linked sibling item that owns a nearby question this prototype must not settle>
+```
+
+## Resolution comments
+
+Every resolution comment is the decision's durable home. A type with no shape below uses
+`Resolved: <decision>. Basis: <one line>` (`tracker-mechanics.md`, "Graduate + close a decision
+item").
+
+- **Research:** the pick and why, worded as a recommendation when a later interview item owns the
+  choice; its costs; how the alternatives compare; what could not be verified; what later items
+  inherit from it; a link to the full findings file in the item's folder on the dossier branch.
+- **Interview:** the agreed result as a table, then out of scope, deferred, glossary changes and
+  what later items inherit from it.
+- **Prototype:** the verdict (each pass check passed or failed), what it confirms or reverses,
+  what later items inherit from it (limits or gotchas it found), and a link to the item's folder on the dossier branch. When the item fell back to `/planning:design`
+  (SKILL.md work step 5): the decision and a line saying no artifact was built, with no verdict
+  and no folder link.
+- **Task routed to `/wizard:generate`:** what was set up, by name and location (an account, a
+  secret's name and where it is stored, a dashboard setting's path), never a value.
+
+## Provisional decisions
+
+A decision that rests on a prototype not yet run is recorded as provisional: its Decisions-so-far
+line ends `(provisional until [<prototype title>](<prototype URL>))`. When that prototype
+resolves, a pass confirms it (drop the provisional marker); a fail reverses it through the
+supersede sweep (SKILL.md work step 7), with the prototype's fallback as the new item's starting
+point. A prototype item settled through the `/planning:design` fallback records its own decision
+this way, naming itself, since its artifact was never built. The fallback route is itself
+provisional until a prototype item is first worked without the plugin and shows whether a
+discussion settles its question. That item closes with no verdict, so
+its resolution cannot clear the marker. Only running the prototype clears it. Once the prototype
+plugin is enabled, a `work` session that finds a marker naming a closed prototype item with no
+verdict charts a new prototype item. The new item has the same body and links the closed one, and
+the marker is changed to point at it. That item's verdict then confirms or reverses the decision
+as above. Until then the decision stays provisional, and the map's closing comment (SKILL.md work
+step 8) states it as provisional and names the prototype still to run.
 
 ## Invariants (checked at every `work` session start)
 
@@ -89,8 +142,8 @@ the user's intent or vision, whatever its type (SKILL.md "Readiness"). Extension
    committed; slug spec shared with the pipeline skills) for files one session reads; the map's
    dossier branch (SKILL.md "Shared files") holds files several sessions read. The map never
    cites a concrete `<memory_dir>/<slug>/` path; neither surface holds map state.
-5. **No fog prose that an item already charts.** Charting fog is create-then-delete; an
-   interrupted run can leave the prose behind. Delete it, and chart nothing new from it.
+5. **No fog bullet that an item already charts.** Charting fog is create-then-delete; an
+   interrupted run can leave the bullet behind. Delete it, and chart nothing new from it.
 
 ## Graduation and closure
 
@@ -101,8 +154,13 @@ the user's intent or vision, whatever its type (SKILL.md "Readiness"). Extension
 - **Sweep (per resolution):** open items whose premise the resolution invalidated are rewritten
   or closed as moot, and a closed decision it shows was wrong is superseded by a new item, per
   Work mode step 7.
-- **Closure (whole map):** frontier empty ∧ every decision item closed ⟹ the destination is
-  coherent. Post a closing comment that states every resolved decision in full, close the map,
+- **Closure (whole map):** frontier empty ∧ every decision item closed ∧ Not-yet-specified empty
+  ⟹ the destination is coherent. Each fog bullet left at closure is charted, moved into a mop-up
+  interview item closure offers, or ruled out of scope by the user (moved to Out-of-scope with the
+  reason). Post a closing comment that states every resolved decision in full and names the
+  dossier branch, close the map,
   and hand those decisions to the destination's skill in a source form it accepts
-  (`/planning:prd`, `/work-items:decompose #<map-number>` or `/work-items:work`, or a decision
-  record or general summary; SKILL.md work step 8). Then delete the dossier branch.
+  (`/planning:prd`, `/planning:plan` then `/work-items:decompose` (or
+  `/work-items:decompose #<map-number>` when the decisions already read as slices),
+  `/work-items:work`, or a decision record or general summary; SKILL.md work step 8). That step
+  also says when the dossier branch is deleted or reported for each destination.

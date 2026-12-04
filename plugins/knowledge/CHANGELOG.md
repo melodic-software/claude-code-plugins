@@ -4,6 +4,581 @@ All notable changes to the `knowledge` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [3.7.11] - 2026-12-04
+
+### Changed
+
+- Shortened the `docpage-digest-batch` workflow's `meta` `description` and `whenToUse` to under 350 characters combined; the argument list stays in the Batch path's launch call.
+
+## [3.7.10] - 2026-12-03
+
+### Changed
+
+- **chore(deps-dev): Bump the npm-minor-patch group in /plugins/knowledge/skills/video-digest/extraction with 2 updates** (#20600).
+  - `@types/node` 26.6.6→26.6.11
+  - `vitest` 5.1.1→5.1.2
+
+- **chore(deps-dev): Bump the npm-minor-patch group in /plugins/knowledge/skills/course-digest/extraction with 2 updates** (#20601).
+  - `@types/node` 26.6.6→26.6.11
+  - `vitest` 5.1.1→5.1.2
+
+- `/knowledge:course-digest` runs a long extraction as a Bash background task (`run_in_background`), which `/tasks` lists and stops, instead of a `nohup ... &` process the harness does not track. The log still goes to `<work-root>/.work/<slug>/extraction.log`, and a stopped or timed-out run still resumes by rerunning the same command. In an unattended session, the skill now says to pass a `timeout` to raise the background time limit.
+- `/knowledge:video-digest` has one rule for an old tool: below its floor, stop and tell the user; at or above the floor but older than the latest stable release, continue and name the upgrade and its install route to the user. The skill no longer installs or upgrades a tool itself, and its YouTube, X and gotchas notes now tell the user to update yt-dlp rather than doing it.
+- `/knowledge:distill` and `/knowledge:video-digest` drop wording that narrated past sessions, and video-digest's tuning pointer drops a `D9` label the skill never explains and an open-ended retune note.
+
+## [3.7.9] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+- MD041 (first line a title) is off for the plugin's eval cases or test inputs in their folder's markdownlint config, with the reason beside the entry.
+
+## [3.7.8] - 2026-11-30
+
+### Fixed
+
+- The README options table shows an option's bounds after a comma (`number, *min 1*`) instead of after a raw `<br>` tag, so the generated table carries no inline HTML.
+
+## [3.7.7] - 2026-11-30
+
+### Fixed
+
+- Bare placeholders such as `<path>` and `<n>` in the plugin's markdown sit in code spans, so they show when the file renders instead of being parsed as raw HTML and dropped.
+
+## [3.7.6] - 2026-11-29
+
+### Changed
+
+- Shared `resolve-convention-home.sh` and `merge-readiness.sh` synced where this plugin carries them: a gitleaks reason comment sits directly above the lines it explains again, and a narrating comment is gone; no other change to this plugin.
+
+## [3.7.5] - 2026-11-29
+
+### Changed
+
+- The convention-home reader no longer starts a subshell per line of `AGENTS.md` or `CLAUDE.md`, so resolving the home takes a fraction of the time on Windows. Its output and exit codes are unchanged.
+
+## [3.7.4] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [3.7.3] - 2026-11-28
+
+### Changed
+
+- Synced shared `docs-cache.sh` (drift, heading-change, and unquoted warnings; `read --index`; `summary put --model/--session`; `max_notes_per_key` cap and expired-note GC) and `docs-lookup-procedure.md` where this plugin carries them ([#19786](https://github.com/melodic-software/claude-code-plugins/issues/19786)).
+
+## [3.7.2] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [3.7.1] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [3.7.0] - 2026-11-28
+
+### Added
+
+- Adopt the shared rendered-views token layer (`reference/html-tokens.css`), `lib/view-settings.mjs`, and branding overrides (palette, type stacks, logo slot, and `branding` `userConfig` option) in the video-digest menu HTML view.
+
+## [3.6.6] - 2026-11-28
+
+### Changed
+
+- Replaced per-platform `ffmpeg` package-manager install commands in `/knowledge:course-digest` with a live pointer to `https://ffmpeg.org/download.html#get-packages`.
+
+## [3.6.5] - 2026-11-28
+
+### Changed
+
+- Trimmed `knowledge` skill frontmatter descriptions (`absorb-upstream` 445 -> 341 chars, `course-digest` 407 -> 341 chars, `distill` 490 -> 330 chars, `docpage-digest` 377 -> 332 chars, `setup` 229 -> 148 chars, `video-digest` 364 -> 313 chars; changed skills 2312 -> 1805 chars, -507 chars; total 2648 -> 2141 chars) and backfilled `probes/absorb-upstream.json` (20 queries).
+
+## [3.6.4] - 2026-11-28
+
+### Changed
+
+- Align skill `## Next`, `## Related`, `## See also`, exclusion headings (`## What this skill does not do`), and description skill tokens with the successor-routing rule.
+
+## [3.6.3] - 2026-11-27
+
+### Fixed
+
+- Exclude validated `<style>` bodies without raw `<` from the HTML text escaping scan in shared `html-escape.mjs` and `view-builder.mjs` so quoted CSS font stacks, attribute selectors and child combinators pass validation.
+
+## [3.6.2] - 2026-11-27
+
+### Changed
+
+- `/knowledge:video-digest` points at the yt-dlp wiki and README and the ffmpeg download page for install and update commands, instead of stating package-manager commands and vendor behavior ([#19075](https://github.com/melodic-software/claude-code-plugins/issues/19075)).
+
+## [3.6.1] - 2026-11-26
+
+### Changed
+
+- Comments outside the necessary posture are removed from this plugin's shared library copies, synced from their canonical sources; no behavior change.
+
+## [3.6.0] - 2026-11-26
+
+### Changed
+
+- Shared `html-escape.mjs` synced: the report validator admits a base64 `data:` URL in two places only, a PNG or JPEG as the `.rv-logo` rule's one `background-image`, and a WOFF2, WOFF, TTF or OTF font inside `@font-face`. Every other `url(`, scheme and URL-bearing attribute is still refused. Pages built today look the same; no other change to this plugin.
+
+## [3.5.12] - 2026-11-26
+
+### Changed
+
+- Shared library copies synced with comments removed; no behavior change.
+
+- Comments outside the necessary posture are removed from the vendored `node-launcher`, `repo-analysis` and `video-digestion` libraries, and a test now pins that a clone whose isolated home cannot be made fails without starting git.
+
+## [3.5.11] - 2026-11-25
+
+### Changed
+
+- Shared `yaml-subset.awk`, `host.html` and `frames.css` synced where this plugin carries them (comment-only removal); no other change to this plugin.
+
+### Fixed
+
+- The video-digest readiness report runs when the `asr_python` option is unset. The pre-computed
+  preflight command now single-quotes its `--asr-python` argument, so the literal
+  `${user_config.asr_python}` token Claude Code leaves for an unset option reaches the script
+  instead of failing in bash with "bad substitution".
+
+## [3.5.10] - 2026-11-25
+
+### Changed
+
+- Removed comments from extraction scripts and the vendored node-launcher and video-digestion copies; no behavior change.
+
+## [3.5.9] - 2026-11-25
+
+### Changed
+
+- Comments removed from the vendored `video-digestion` progress module and the docpage digest batch workflow; no behavior change. The patch bump delivers the vendored source to consumers.
+
+## [3.5.8] - 2026-11-25
+
+### Changed
+
+- Comments removed from the video-digest extraction, the vendored `repo-analysis` and `video-digestion` libraries, and their tests; no behavior change. The patch bump delivers the vendored source to consumers.
+
+## [3.5.7] - 2026-11-24
+
+### Changed
+
+- **chore(deps-dev): Bump vitest from 5.1.0 to 5.1.1 in /plugins/knowledge/skills/course-digest/extraction in the npm-minor-patch group** (#18634).
+  - `vitest` 5.1.0→5.1.1
+
+- **chore(deps-dev): Bump vitest from 5.1.0 to 5.1.1 in /plugins/knowledge/skills/video-digest/extraction in the npm-minor-patch group** (#18636).
+  - `vitest` 5.1.0→5.1.1
+
+## [3.5.6] - 2026-11-24
+
+### Changed
+
+- Skill bodies mark each mention of another plugin's skill "(if enabled)", so a profile that switches that plugin off leaves no dead reference.
+
+## [3.5.5] - 2026-11-23
+
+### Changed
+
+- `absorb-upstream`, `docpage-digest` and `video-digest` gain a `## Related` section, and `course-digest`, `distill` and `map-corpus` gain `## Next` and `## Related`, per the accepted skill-link table.
+
+## [3.5.4] - 2026-11-23
+
+### Changed
+
+- Shared `html2md.py` and `suppression-scan.py` synced where this plugin carries them: comments removed, no behavior change.
+
+## [3.5.3] - 2026-11-23
+
+### Changed
+
+- Synced shared `fetch-docs.sh` and `docs-cache.sh` with opt-in generic-profile `--expect` and `--render-fallback` support behind the `renderer` master setting (default `none`), and declared `firecrawl` as an optional CLI prerequisite.
+
+## [3.5.2] - 2026-11-21
+
+### Changed
+
+- the shared prerequisites checker gains a latest-release mode
+
+## [3.5.1] - 2026-11-20
+
+### Changed
+
+- Skill bodies point at upstream sources instead of restating them, and state their own reasons. `course-digest` points at `video-digest`'s install fallbacks for ImageMagick 7, not a distro version fact, and records its bundled-Chromium choice with a pointer to Chrome's remote-debugging post. `distill` states why each reference file holds one concept. `docpage-digest` states why escapes must land byte-exact and why Edit and Write are ruled out for them, without citing an unnamed past run, and its Monitor-wait step drops the description of the Bash tool and says why a foreground `sleep` is ruled out, with a pointer to the Monitor tool docs. `video-digest`'s X source spoke points at yt-dlp's `url`-result handling instead of describing it.
+
+## [3.5.0] - 2026-11-19
+
+### Added
+
+- `private_record_root` names the private checkout `absorb-upstream` sends a record to when its source is not public and the destination is. Unset, the skill asks for that path; it no longer names one organization's private repository.
+
+## [3.4.0] - 2026-11-19
+
+### Changed
+
+- **`/knowledge:course-digest` hands rule candidates to `/corrections:codify`** (#17175). Phase 5 and the `action-items.md` template no longer send each course rule to a named instruction file. The "CLAUDE.md / .claude/rules/ candidates" section is now "Rule candidates", and each entry names a `/corrections:codify "<the rule>"` call, which the digest runs only when asked. When codify is not available, the entry also proposes the strongest mechanism that can decide the rule and says the proposal is unproven.
+
+## [3.3.6] - 2026-11-18
+
+### Changed
+
+- **Bump playwright from 1.65.0 to 1.65.1 in /plugins/knowledge/skills/course-digest/extraction in the npm-minor-patch group** (#17115).
+  - `playwright` 1.65.0→1.65.1
+
+## [3.3.5] - 2026-11-18
+
+### Changed
+
+- `course-digest` drops five ecosystem specifics from the pages a model reads. The ZIP-only code analysis step detects project and build files, frameworks and package dependencies without naming .NET files or NuGet. The freshness check drops the NuGet example and its NuGet MCP tool. The storage schema loses its C# and .NET slug examples, and its `course.json` and transcript examples use a course with no language in its title. Frame classification no longer lists C# for the `code` category. The multimodal evaluation no longer names Whisper for audio re-transcription.
+
+### Fixed
+
+- `/knowledge:video-digest` watch checks free space in the OS temp directory before it downloads media. It asks yt-dlp for the size of the formats it will select and exits 1 before any download when the temp directory has less than twice that free, naming the directory, the space needed and the space free. When no size is known, it warns and continues. The skill's gotchas describe setting `TMPDIR` for the whole session to stage on a larger disk.
+
+## [3.3.4] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker's `when` also counts a config git tracks anywhere in the project directory's repository, from one `git ls-files` per run, so a repository whose only config sits in a subdirectory gets its probe line. A `config_any` item may now be a path from the repository root with `*`, `?` and `**` wildcards; `..`, `.` and absolute paths are rejected. When git is missing, fails or runs past two seconds, the entry counts as needed.
+
+## [3.3.3] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker honors an entry's optional `when` (`config_any`: file names, or a file and a pattern its text must match): the SessionStart probe stays silent about the entry unless one of those configs sits in the project directory or above it, and `check` reports it INFO there.
+
+## [3.3.2] - 2026-11-16
+
+### Changed
+
+- The bundled prerequisites stubs' node notice names the plugin whose hook printed it, and names a check skill of another plugin with the condition that that plugin is enabled.
+
+## [3.3.1] - 2026-11-16
+
+### Changed
+
+- Optional calls to another plugin's skills are gated on that plugin being enabled, so a plugin that is installed but switched off takes the documented fallback, per the seam-phrasing contract. `/knowledge:course-digest` gates the browser-tool rubric `/testing:run-e2e` owns and names its fallback.
+
+## [3.3.0] - 2026-11-16
+
+### Changed
+
+`/knowledge:video-digest watch --from/--to`: a ranged slice's key gets the range as a suffix,
+`-r<fromSec>-<toSec>` (`end` for an open `--to`), so each range of one video is its own slice
+instead of sharing the whole video's directory. `run-watch.js --recover` now recovers a ranged
+slice: it plans in the ranged media's time and adds the recorded range start back, where it used
+to refuse. `resume` names the range in the continuation prompt. Given a video id, or a ranged
+`<id>-r<from>-<to>` key, instead of a slug, it resumes the one slice that matches, or lists the
+slugs when a bare id matches several. `QUEUE.md` dedupes on video id plus range: a ranged row's
+`video-id` cell carries the same suffix, and `watch <n>` passes it back as `--from`/`--to`. A
+ranged slice made before this release keeps its unsuffixed slug; resume or recover it by that
+slug, since re-running the same range writes a new suffixed slice.
+
+## [3.2.1] - 2026-11-15
+
+### Changed
+
+- `course-digest` invokes `/discovery:explore` and `/discovery:research` before integrating an action item when each is among the available skills, not when the `discovery` plugin is merely installed, so a plugin that is installed but disabled takes the stated fallback.
+
+## [3.2.0] - 2026-11-15
+
+### Changed
+
+`/knowledge:video-digest watch --from/--to`: the transcript keeps only the caption cues that overlap
+the range, in full-video time, and watching gets the same cut. A ranged run of a live-derived video
+with no captions skips the caption wait when ASR is detected, so the `asr` rung transcribes the
+ranged media; the acquire phase's `captionWait` note in `watch.json` records the skip. Without ASR,
+or with an explicit caption `--transcript-strategy`, the wait holds as before.
+
+### Fixed
+
+- `video-digest`: a ranged watch (`--from`/`--to`) now grades its session floors on the range alone. `check-watch-outcomes.js` and the floors line `init-watch-checklist.js` writes count only the claim-inventory sessions that overlap `watch.json` `timeRange`, and a ranged slice with no overlapping session fails both session gates with a message that names `watch.json` `timeRange` as the cause. A new test shows that a ranged run's gap-fill frames all land inside the range in full-video time.
+
+## [3.1.6] - 2026-11-15
+
+### Changed
+
+- Remove history, provenance and migration-relative wording and as-of dates on plain pointers from skill and reference text, lower-case emphasis markers, and correct stale facts.
+
+## [3.1.5] - 2026-11-15
+
+### Changed
+
+- Restore the earlier skill wording a prompt audit cut without eval evidence, pending eval evidence of no loss.
+
+## [3.1.4] - 2026-11-15
+
+### Changed
+
+- The plugin reconfiguration reference opening is reworded: setup skills cite it rather than restate it, and its version record lives only there.
+
+## [3.1.3] - 2026-11-15
+
+### Changed
+
+- Skill instructions for course-digest, distill, docpage-digest, map-corpus and video-digest use
+  plain emphasis instead of capital letters, and drop notes about how a rule came about.
+- Corrected facts the instructions had wrong: the screenshot file names and folders the
+  extractor writes, the referer header it sends, where key-frame images live, and the claim-inventory
+  phase number. Version-dependent tool facts (Chrome remote debugging, ffmpeg `-ss` and its
+  `whisper` filter, the plugin variables) now point at their upstream pages.
+
+## [3.1.2] - 2026-11-14
+
+### Changed
+
+- The shipped copy of the plugin-reconfiguration convention, `reference/plugin-reconfiguration.md`, now says the install `--config` rerun takes the scope `claude plugin list` reports for the plugin, with a `project` or `local` rerun run from the project that install lives in, and passes `user` only when the working directory is the home directory and the list labels the plugin both `user` and `project`.
+
+## [3.1.1] - 2026-11-14
+
+### Fixed
+
+- The `dd-standard-dispatches-verifier-arms` eval case is tagged `no-network`. Its fixture URL is a placeholder the eval sandbox cannot reach, so verifier A's live re-fetch is always denied; without the tag the validity gate read every run INVALID.
+
+## [3.1.0] - 2026-11-14
+
+### Added
+
+- `video-digest` `watch <url> --from <h:mm:ss> --to <h:mm:ss>` (either bound optional, YouTube only) downloads only that range of the video through yt-dlp `--download-sections`. The slice keeps every stamp in full-video time: frame times, densification windows, timeline entries and ASR cues get the range's start added. `watch.json` `timeRange` records the range and the error bound from the keyframe-aligned cut, which also widens each timed frame's `timestampErrorSec`. The slice `README.md` names the range.
+
+## [3.0.2] - 2026-11-14
+
+### Changed
+
+- The verification level reader now reads the team file through the shared default-branch reader, `lib/default-branch-file.sh`, which this plugin now carries; levels and messages are unchanged.
+
+## [3.0.1] - 2026-11-14
+
+### Changed
+
+- The shipped copy of the plugin-reconfiguration convention, `reference/plugin-reconfiguration.md`, now opens its routes section by saying a reply prints the preferred `claude plugin configure` command in full first and the install `--config` fallback after it, whatever the working directory. Its scope caveat now says `claude plugin configure` has no scope flag and finds only an install visible from the working directory.
+
+## [3.0.0] - 2026-11-13
+
+### Changed
+
+- **Breaking:** `/knowledge:docpage-digest` now reads the `verification` level on the single-page path. Under the default `light` (and `off`) Phase 4 dispatches neither verifier arm: the pin and the standing gates still run, Phase 4 is ticked with `verification: skipped (<level>)`, and the checklist and handoff carry `unverified: verification: skipped (<level>)`. Set `verification: standard` (or `verification_skills.docpage-digest`) in `<home>/knowledge.yaml` on the default branch to keep both arms. The batch workflow still runs both arms at every level.
+- The map-corpus inventory format no longer names a verifier for rationale quality; none runs.
+
+## [2.0.0] - 2026-11-13
+
+### Changed
+
+- **Breaking:** the `verification` level now defaults to `light` when the default branch sets no `verification` key or cannot be read: verifier dispatches are skipped and the skip line is written. An invalid value or a team file that does not parse still resolves `standard`, naming the error. Set `verification: standard` (or `strict`), or `verification_skills.<skill>`, in the team file on the default branch to raise it.
+
+## [1.4.13] - 2026-11-13
+
+### Changed
+
+- Corrected in place: the released entries [0.9.5] now name the rate-limit windows plugin by its current name, `rate-limits`.
+
+## [1.4.12] - 2026-11-13
+
+### Changed
+
+- Repaired the stale vtt-parser path in the course-digest Teachable adapter reference to point at the vendored module.
+
+## [1.4.11] - 2026-11-13
+
+### Changed
+
+- The vendored prerequisites checker's usage and schema errors give `EXAMPLE_ENABLED` as the sample option name, one that names no plugin.
+
+## [1.4.10] - 2026-11-13
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [1.4.9] - 2026-11-12
+
+### Changed
+
+- Internal restructuring, no behavior change.
+
+## [1.4.8] - 2026-11-12
+
+### Fixed
+
+- course-digest: the Hotmart player frame is now chosen by an exact hostname match on the frame URL, not a substring match, and a frame whose URL does not parse is skipped.
+- video-digestion: reading frame times from ffmpeg `showinfo` output now runs in linear time on long stderr lines.
+
+## [1.4.7] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+### Fixed
+
+- `/knowledge:video-digest` sets the default maximum gap between sampled frames by video length:
+  5 s up to 90 s, 6 s up to 5 minutes, then growing with length so gap fill stays near 80 frames,
+  up to 60 s from 80 minutes. Demo-heavy videos no longer miss screens shown between scene cuts;
+  `--max-frame-gap-sec` still overrides it.
+- Watch checklist row 1.5 states the `highVolume` rule the pipeline applies, including the
+  candidate-count condition, and its generated tick checks that condition too.
+- `init-watch-checklist.js --force` and a `run-watch.js` re-run rewrite the generated evidence
+  lines from the new run and keep agent-written ticks and evidence; a criteria-change notice goes
+  to stderr.
+
+- video-digest preflight escapes backslashes in queue table cells and caps a title before escaping it, so a title with a backslash no longer breaks the queue row.
+
+## [1.4.6] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [1.4.5] - 2026-11-11
+
+### Changed
+
+- The README options reference lists its upstream documentation as pointers only, with no as-of date or recheck trigger.
+
+## [1.4.4] - 2026-11-11
+
+### Changed
+
+- The setup skill's reconfiguration guidance keeps its decisions (reconfigure through the native configure flow, never uninstall to reconfigure, recheck in a fresh session) and now points at the plugin-reconfiguration convention's "The routes" and "Caveats" sections and the plugin CLI reference's `plugin configure` section instead of restating the headless command, its version floor and failure signals, and drops any claim that option values are fixed at session start or skill load, which the docs do not state.
+- Eval cases that graded the removed reconfiguration wording now grade the decisions: the native configure route, the option key and value, a pointer at the convention, no uninstall, and the fresh-session recheck.
+- The plugin now ships a generated copy of the plugin-reconfiguration convention at `reference/plugin-reconfiguration.md`, and its skills link that copy by relative path, so an agent without network access can read the routes and caveats the skills point at.
+- The setup skill tells the agent to read the convention's routes and caveats sections and print what they give (the fallback route, its behavior on an already-installed plugin and the scope to pass), leaving out the verified-version record, rather than only naming the sections.
+
+## [1.4.3] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+- **Bump the npm-minor-patch group in /plugins/knowledge/skills/course-digest/extraction with 2 updates** (#15332).
+  - `playwright` 1.64.1→1.65.0
+  - `vitest` 5.0.5→5.1.0
+
+## [1.4.2] - 2026-11-11
+
+### Changed
+
+- **build(deps-dev): Bump vitest from 5.0.5 to 5.1.0 in /plugins/knowledge/skills/video-digest/extraction in the npm-minor-patch group** (#15331).
+  - `vitest` 5.0.5→5.1.0
+
+## [1.4.1] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [1.4.0] - 2026-11-11
+
+### Added
+
+- `video-digest` now waits for captions on a YouTube live stream that has not had them published yet. Before, it stopped or digested without captions. Queue rows move to a new `awaiting_captions` status. They are re-checked every 30 minutes for at most 12 hours. After that the digest uses ASR or records a `transcriptDegradation`. `transcript` and `watch` exit 3 with `captions pending, next check at <time>`.
+
+## [1.3.16] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+- Internal simplification, no behavior change.
+
+## [1.3.15] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [1.3.14] - 2026-11-10
+
+### Fixed
+
+- video-digest auto-caption transcripts no longer repeat a one- or two-word line that a rolling caption carries into its next cue
+
+## [1.3.13] - 2026-11-10
+
+### Changed
+
+- Skill and spoke text that restated upstream behavior (where option values are kept, nested-reference reading, `${user_config.*}` substitution, the `shell: bash` failure mode, the `fable` alias, the yt-dlp refusal string, per-call effort routes) now states our decision and points at the live upstream section or the code constant instead. The map-corpus effort-tiers citation now uses the published URL, and the video-digest companion step and checklist row name the fetch-route rungs instead of WebFetch. No behavior change.
+
+## [1.3.12] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [1.3.11] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [1.3.10] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+- Internal simplification, no behavior change.
+
+- Internal simplification, no behavior change.
+
+- Internal simplification, no behavior change.
+
+## [1.3.9] - 2026-11-10
+
+### Changed
+
+- A docpage-digest-batch comment says why `best` stays in the frontier list: it names Fable on older Claude Code releases. No behavior change.
+
+- Internal simplification, no behavior change.
+
+## [1.3.8] - 2026-11-09
+
+### Changed
+
+- The Anthropic docs queue records the "What's new in Claude Fable 5.2" page beside the Fable 5 launch page.
+
+## [1.3.7] - 2026-11-09
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [1.3.6] - 2026-11-09
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [1.3.5] - 2026-11-09
+
+### Changed
+
+- Simplified the shared HTML escape helper without changing its output.
+
+## [1.3.4] - 2026-11-09
+
+### Changed
+
+- Simplified the shared yaml-subset parser copies; behavior is unchanged.
+
+- Simplified the internals of the docs fetcher script; its behavior is unchanged.
+
+## [1.3.3] - 2026-11-09
+
+### Changed
+
+- Simplified the shared resolve-convention-home.sh, resolve-convention-pattern.sh and rewrite-guard.sh copies; behavior is unchanged.
+
+- Simplified `docs-cache.sh`: one routine now warns on a bad summary or note file, and the UTC formatter picks its format once. Outputs, exit codes and messages are unchanged.
+
 ## [1.3.2] - 2026-11-06
 
 ### Fixed
@@ -2828,7 +3403,7 @@ amendment rather than decided in-run.
   silently uninstalled a separate user-scope record while the effective project/local install kept
   loading, and the reinstall landed at a scope that does not load. Both commands now carry
   `-s <scope>`, sourced from what `claude plugin list` reports for this plugin, the same fix
-  already applied to `session-flow` and `rate-limit-guard` in #1393.
+  already applied to `session-flow` and `rate-limits` in #1393.
   The recipe also now requires the reinstall to re-supply **every** key whose value should
   stay non-default, not only the key being changed: uninstalling drops the stored
   `pluginConfigs` entry, so an omitted key silently falls back to its manifest default.

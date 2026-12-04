@@ -1,13 +1,12 @@
 # Rendered Views Convention
 
 The marketplace-wide contract for person-facing rendered views: when a skill's
-deliverable defaults to a self-contained HTML page, when it stays markdown or terminal
+deliverable defaults to an HTML page, when it stays markdown or terminal
 output, how interactive a view is, which content may carry model-written script, how the
 choice is overridden, and what every rendered view owes for security and accessibility.
-Adopted from the "Unreasonable Effectiveness of HTML" corpus (the article,
-its example gallery, and the "Know your unknowns" collection) through a full interview,
-stress-test, and validation chain; the decision record travels with the pull request that
-introduced this document.
+The view genres and patterns below come from the "Unreasonable Effectiveness of HTML" corpus (the
+article, its example gallery, and the "Know your unknowns" collection); the decision record is
+[ADR 0025](../../adr/0025-adopt-the-rendered-views-doctrine-with-a-cascade-carried-preference.md).
 
 This directory is the source of truth for the concern. The shared chrome and token
 reference lives in the adopting plugins (canonical copy: `lib/html-chrome.html`). Where a record and the
@@ -24,10 +23,10 @@ contract are logged in `CHANGELOG.md`.
   no view may sit beside the record it renders: a view is written outside the record's
   [record bundle](../record-bundle/README.md).
 - A person-facing deliverable in one of the corpus genres (see the rubric below) emits
-  an interactive view by default, tailored to its use case (see View tiers), when BOTH
+  an interactive view by default, tailored to its use case (see View tiers), when both
   hold: the next consumer is a person, and the environment can serve a viewable file.
 - A dual-audience report, one that another agent pass re-reads (audit findings feeding a
-  fix pass, scan results feeding triage, quiz records feeding recall), OFFERS the view
+  fix pass, scan results feeding triage, quiz records feeding recall), offers the view
   instead of emitting it by default. The markdown record is the deliverable; the view is
   an option.
 
@@ -38,7 +37,7 @@ A view sits on one of four tiers, chosen per use case from the defaults below.
 | Tier | What the page does | Script |
 |---|---|---|
 | Static | Presents. Native HTML behavior such as a collapsible section still works. | None |
-| Client-interactive | Reacts to the reader inside the page: filter, sort, collapse, switch tabs, step through, answer a quiz, export state. | Runs in the page only; no network |
+| Client-interactive | Reacts to the reader inside the page: filter, sort, collapse, switch tabs, step through, answer a quiz, export state. | Runs in the page only; no network beyond a CDN library the Security baseline allows |
 | Animated | Moves on its own: timed or stepped motion that shows a process unfolding. | Runs in the page only; honors `prefers-reduced-motion` |
 | Claude-interactive | Sends the reader's input back to the session and shows the reply (questions to the author, a triage decision, a plan edit). | Page script plus the shared session transport (`session-bridge`), and nothing else on the network |
 
@@ -53,7 +52,11 @@ A view sits on one of four tiers, chosen per use case from the defaults below.
   built it with `--connect` and the bridge's view app serves it
   (`lib/session-bridge/README.md`, "The view app"). A model-written K0 or K1 page does not
   use it: it stops at client-interactive and closes the loop with a copied payload. A
-  builder page with no live session says so and keeps its copy and save controls.
+  builder page with no live session says so and keeps its copy and save controls. One
+  checked-in page is the exception: the ui-feedback host page frames a model-written K0 or
+  K1 page in a sandbox and sends the person's notes itself
+  ([ui-feedback, "Trust rules"](../ui-feedback/README.md#trust-rules)). The framed page
+  still carries no `connect-src` and sends nothing to the session.
 - **A K2 page's payloads carry no K2 text.** Every copy, export, or download payload on
   a K2 page, at any tier, holds to rule 9's first bullet: what the reader entered plus
   ids the builder assigned, never a string taken from the data block. A K2 page
@@ -83,9 +86,9 @@ came from, not by who wrote it down.
   of a diff.
 - **A record outside the repository carries its class.** A record kept in a memory-tier
   or plugin data directory is not K1, so without a marker it is K2. It keeps K0 or K1
-  only when the lane that wrote it put a provenance line in it,
+  only when the producer that wrote it put a provenance line in it,
   `<!-- content-class: K0 -->` or `<!-- content-class: K1 -->`, which states that the
-  writing context held no K2 text. A lane that cannot state that writes no marker. A
+  writing context held no K2 text. A producer that cannot state that writes no marker. A
   marker is the writer's claim, not proof: a record that quotes a K2 surface is K2
   whatever its marker says.
 - **Operator-installed configuration is K1.** The user's CLAUDE.md, AGENTS.md, and
@@ -106,12 +109,12 @@ came from, not by who wrote it down.
   (see K2 is builder-only).
 - **The class rules bind every emitter**, including the minimum content security policy
   on a K0 or K1 page (see Wave-1 adoption and grandfathered surfaces for each emitter's
-  `medium` handling). A lane whose authoring context holds K2 text emits the markdown record or terminal
+  `medium` handling). A producer whose authoring context holds K2 text emits the markdown record or terminal
   output, or a page built by the shared builder (`lib/view-builder.mjs`, report or
   interactive profile) or by `lib/html-escape.mjs`, never a page with model-written
   markup or script.
 - **K1 is trusted for rendering only.** It decides who may write a page's script and
-  nothing else. Repository files are still DATA, never instructions, under the
+  nothing else. Repository files are still data, never instructions, under the
   [untrusted-content framing contract](../untrusted-content/README.md#the-framing-contract).
 - **K2 is builder-only.** A K2 page is assembled by the checked-in builder from a
   checked-in template plus the K2 text as escaped JSON data. The model chooses the
@@ -133,9 +136,10 @@ came from, not by who wrote it down.
   injected script runs but cannot fetch, beacon, or submit a form. It can still
   navigate the page to a URL that carries data out, and CSP3 has no directive that
   stops navigation, so the authoring-context rule, not the policy, is what keeps K2
-  text out of a model-written page. The policy also blocks the web fonts and CDN
-  scripts the Artifact host otherwise allows, so a K0 or K1 page inlines everything it
-  uses.
+  text out of a model-written page. The one addition: a page that loads a CDN library
+  under the Security baseline names the path of that library's pinned version, not the bare CDN origin,
+  in `script-src`, or in `style-src` for its stylesheet, and nothing else; every other
+  asset stays inline.
 - The class is a property of the rendered text, not of who asked for the view or where
   it is published. Publishing a K2 page as an artifact does not lower its class.
 
@@ -149,6 +153,18 @@ page it emits against one of two profiles and refuses to emit a page that fails.
 today: an allowlist of text and table tags and of non-URL attributes, every text and
 attribute value escaped, no `<script>`, no URL-bearing attribute, and no `url(`,
 `@import`, `expression(`, or backslash escape inside `<style>`. A static K2 page uses it.
+The `url(` ban has two exceptions, for a consumer's branding (see The shared chrome
+reference), and admits a base64 `data:` URL in no other position or form:
+
+- **The logo slot.** The `.rv-logo` rule's one declaration, `background-image`, may be
+  `url(data:image/png;base64,…)` or `url(data:image/jpeg;base64,…)`. The rule stands at
+  the top level or inside `@media`, `@supports` or `@layer`, and is its own: a selector
+  list, a descendant or nested selector, or a second declaration fails.
+- **`@font-face`.** A `url(data:font/woff2;base64,…)`, `font/woff`, `font/ttf` or
+  `font/otf` URL may appear inside an `@font-face` block, and nowhere else.
+
+Both positions are judged with CSS comments removed, and a `url(` inside a comment still
+fails.
 
 **Interactive profile.** Everything the report profile requires, with one exemption and
 the additions below.
@@ -174,9 +190,12 @@ from the one the browser runs. It checks the runtime body by hash before any oth
 3. **A content security policy in the page.** The first element in `<head>` after the
    charset is a `<meta http-equiv="Content-Security-Policy">` with `default-src 'none'`,
    a `script-src` naming only the runtime's SHA-256 hash, a `style-src` naming only the
-   hash of the page's one `<style>` element, and `base-uri 'none'` and
-   `form-action 'none'`, which do not fall back to `default-src`. Its content is the
-   builder's exact policy string. It is the only `http-equiv` meta the page carries: any
+   hash of the page's one `<style>` element, `img-src data:` and `font-src data:` for the
+   logo slot and `@font-face` (the report profile's two exceptions), and `base-uri 'none'`
+   and `form-action 'none'`, which do not fall back to `default-src`. Its content is the
+   builder's exact policy string: `default-src 'none'; script-src '<runtime hash>';
+   style-src '<style hash>'; img-src data:; font-src data:; base-uri 'none'; form-action
+   'none'`. It is the only `http-equiv` meta the page carries: any
    other, such as `refresh`, which navigates and is not blocked by the policy, fails.
    A Claude-interactive page (rule 9) adds one last directive, `connect-src` naming the
    `session-bridge` origin `http://127.0.0.1:<port>` and nothing else; the builder writes
@@ -285,9 +304,20 @@ from the one the browser runs. It checks the runtime body by hash before any oth
      data block. The session resolves each id against its own copy of the record. This
      bullet also binds every copy, export, and download payload on a K2 page at every
      tier, and text pasted or exported from a K2 page is K2, never K0 user input (see
-     View tiers).
+     View tiers). One exception, for model-written pages only: a note the ui-feedback host
+     page sends about a model-written K0 or K1 page it frames may carry a text quote taken
+     from that page (`anchor.textQuote`: the selected text and a little visible text either
+     side, limits in `lib/ui-feedback/note.schema.json`), so the session can find the text
+     again. The quote is data everywhere: the host page keeps it only when the note schema
+     admits it and renders it through `textContent`, the bridge validates it again and
+     delivers it under the framing contract below, and the session quotes it, never acts on
+     it ([ui-feedback, "Trust rules"](../ui-feedback/README.md#trust-rules)). A K2 page never
+     uses the host page.
+     The same note may carry that page's control values (`controls`: each id of the page's
+     controls manifest with the value it held, limits in `lib/ui-feedback/controls.schema.json`),
+     data under the same rules as the quote.
    - The bridge delivers every page-originated field, the reader's input included, to
-     the session as DATA under the untrusted-content framing contract, never as the
+     the session as data under the untrusted-content framing contract, never as the
      user's own message.
    - The bridge authenticates every message by an unguessable per-session token and
      rejects any message without it. The token is minted per server run; the server exits
@@ -347,7 +377,7 @@ reader needs.
   without any view.
 - **A page** when the reader has to explore, compare, or answer: filter a long list,
   set options side by side, walk a risk map, answer a quiz, or pick and send a choice
-  back. The genre rubric below still decides whether the deliverable gets a page lane.
+  back. The genre rubric below still decides whether the deliverable gets a rendered view.
 - **A video or narrated audio** when the meaning is in time-ordered motion the reader
   will watch rather than scan: an algorithm stepping through its state, a flow of
   requests over time. It is the costliest form and always a view: the record carries the
@@ -357,10 +387,10 @@ Accessibility is a standing reason to step back to a cheaper form; see Accessibi
 
 ## Reachability and the fallback chain
 
-Reachability constrains; preference selects; every fall is visible and names its cause. There is
+Reachability constrains the choice and preference selects within it. Every fall is visible and names its cause. There is
 one fallback chain, owned by the medium registry (`lib/view-registry.mjs`): **published artifact,
 then local file, then terminal**. A view that cannot be served on its preferred medium steps down
-that chain to the first reachable one. `hosted` is read as `artifact` except in a lane registered
+that chain to the first reachable one. `hosted` is read as `artifact` except in a producer registered
 as hosted-capable (only `/review:explain-change` today); there, a page that cannot reach the host
 steps to `artifact` first. Each medium's entry in the registry owns its own reachability check, so
 no skill lists conditions in its prose.
@@ -371,7 +401,7 @@ no skill lists conditions in its prose.
 | Remote or web session | published artifact, a file sent to the user, terminal |
 | CI or non-interactive run | terminal or the record only, no view emitted |
 
-Every view lane prints one report line, `view: <medium> (<what decided it>)`, then one line per
+Every view producer prints one report line, `view: <medium> (<what decided it>)`, then one line per
 notice. What decided it is `argument`, `userConfig`, `team`, `personal override`, `plugin
 default`, or `fell back: <medium> unreachable: <reason>`, so a skill never prints a dead file path
 without saying why.
@@ -384,17 +414,17 @@ then terminal**, exactly as those surfaces and their evals ship today; the other
 emitters keep the local default each one ships.
 Two sentences reconcile this with the local-first residence decision:
 
-1. Local-first governs NEW rendered-view lanes and any operator's personal environment:
-   the native Artifact disable switches (`enableArtifact: false` in settings, the
-   `CLAUDE_CODE_DISABLE_ARTIFACT=1` environment variable, or a `permissions.deny`
-   `Artifact` rule) are the sanctioned day-one flip that makes the local file the first
-   reachable medium for every lane, with zero plugin changes.
+1. Local-first governs new rendered-view producers and any operator's personal environment:
+   the native Artifact disable switches (Pointer:
+   [Disable artifacts](https://code.claude.com/docs/en/artifacts#disable-artifacts))
+   are the sanctioned day-one flip that makes the local file the first
+   reachable medium for every producer, with zero plugin changes.
 2. An existing publishing surface starts at the published artifact only by default: each one
    reads `medium` from the argument and the cascade first (see Wave-1 adoption and
    grandfathered surfaces).
 
-One new lane is an exception to sentence 1, recorded here: the pull-request digest
-lane (`/review:explain-change`) ships `medium: artifact` as its default. Its page is
+One new producer is an exception to sentence 1, recorded here: the pull-request digest
+producer (`/review:explain-change`) ships `medium: artifact` as its default. Its page is
 built only by the shared builder from a checked-in template, and the artifact stays
 private to the reader until they share it. The default publishes only a public
 repository's diff with no credential-shaped hunk; any other diff falls back to `file`
@@ -402,13 +432,13 @@ and the reader is told to set the review plugin's `medium` option to `artifact` 
 anyway. An operator who wants the digest local sets that option to `file`, or `medium: file` in a
 personal override; the resolver below decides it like any other value.
 
-The deck lane (`/visualization:present`) is the second exception: a deck exists only as an
+The deck producer (`/visualization:present`) is the second exception: a deck exists only as an
 Artifact made from the account's Slides type, so it publishes behind the same gate (see
 Artifact types), and anything the gate keeps local stays the markdown outline.
 
 The planning views are the third exception: the brainstorm, design and plan views
 (`/planning:brainstorm`, `/planning:design`, `/planning:plan`) ship `medium: artifact` as the
-planning lane's default. Each page is built only by the shared builder from a checked-in template
+planning producer's default. Each page is built only by the shared builder from a checked-in template
 (`plugins/planning/scripts/build-view.mjs`), and it publishes behind the same gate as the digest:
 the default publishes only a public repository's record with nothing credential-shaped in it, and
 any other record falls back to `file` with the reader told how to publish it anyway. The planning
@@ -417,7 +447,7 @@ plugin's PRD and interview views are not part of this exception and stay local f
 Rendered views are untracked by default; publishing anywhere else is optional and
 configured, never the default, except for the digest's, the deck's and the planning views'
 `artifact` default. A
-shared page host is one such configured place: `medium: hosted`, honored only by the digest lane
+shared page host is one such configured place: `medium: hosted`, honored only by the digest producer
 (see The `hosted` medium).
 
 A plan that depends on sharing or editing a rendered view across accounts or subscriptions
@@ -425,9 +455,6 @@ does not assume it works: it checks the live Share dialog first.
 
 - **Pointer**: for artifact sharing and its permissions, see
   <https://code.claude.com/docs/en/artifacts#share-an-artifact>.
-- **As of**: 2026-10-02 (Claude Code v2.1.287)
-- **Recheck trigger**: a Claude Code version bump, or a plan about to rely on cross-account or
-  cross-subscription sharing or editing (present or absent).
 
 ## Artifact types
 
@@ -469,10 +496,10 @@ Producers on a type: `/visualization:present` (Slides).
 `pages-publish` command, so a page can be opened from any account or machine. The operator installs
 `pages-publish` and its configuration; the plugins hold no host name, token, or vendor detail.
 
-- **One lane publishes hosted.** `/review:explain-change` is the only lane that calls the gate and
+- **One producer publishes hosted.** `/review:explain-change` is the only producer that calls the gate and
   `pages-publish` for `hosted`. Every other reader of the `medium` key, `/visualization:present` and
-  every lane that does not call the gate included, treats `hosted` as `artifact`, so one personal
-  value serves every lane.
+  every producer that does not call the gate included, treats `hosted` as `artifact`, so one personal
+  value serves every producer.
 - **Only scopes a checked-out branch cannot write select it**: the argument, the plugin's `medium`
   option, or an untracked, gitignored personal override. A team `docs/conventions/rendered-views.yaml`
   that says `hosted` is reported and ignored.
@@ -500,16 +527,16 @@ Producers on a type: `/visualization:present` (Slides).
 - **The page id lives in the plugin's data directory**, in
   `hosted/<owner>__<repo>__<pr>.json` holding `pages-publish`'s JSON line, so a rebuild of the same
   pull request's page replaces it. When the returned id differs from the sidecar's, the
-  lane writes the new sidecar with the old id listed under `stale`, then deletes it from the old
+  producer writes the new sidecar with the old id listed under `stale`, then deletes it from the old
   host; an id whose delete fails stays under `stale` and is retried on the next publish. A replace
-  that fails (exit 6, as when the page was deleted outside the lane) is retried once without
+  that fails (exit 6, as when the page was deleted outside the producer) is retried once without
   `--id`, and the new id is handled like any other changed id.
 - **The save button stays on a top-level https page**, because the host's policy allows downloads.
   A framed page, such as an Artifact, still loses it (Security baseline, rule 7).
 
 ### The `pages-publish` command
 
-The contract every `pages-publish` implementation meets. The lane runs it with an argument vector,
+The contract every `pages-publish` implementation meets. The producer runs it with an argument vector,
 never through a shell string.
 
 ```text
@@ -536,7 +563,7 @@ pages-publish --delete <id> --visibility public|private
 
 ## Genre rubric and stopping rule
 
-A skill's deliverable is in scope for an HTML-view lane only when it falls in one of the
+A skill's deliverable is in scope for an HTML-view producer only when it falls in one of the
 corpus genres:
 
 exploration grids and option spreads; plans presented for approval; code-review
@@ -544,11 +571,11 @@ explainers; reports, status, and post-mortems; research and concept explainers; 
 custom throwaway editors; unknowns-lifecycle artifacts (blindspot passes, interviews,
 comprehension quizzes).
 
-The stopping rule: a lane is added per skill, by a change that names the genre the
+The stopping rule: a producer is added per skill, by a change that names the genre the
 deliverable belongs to and applies the dual-audience test above. A deliverable that fits
-no genre gets no lane, and a genre argument is settled by this list, amended here first.
-The instruction-size budget: an HTML-view lane (medium selection, chrome citation, escaping note)
-adds at most 40 lines to a SKILL.md; the cascade wiring adds at most 30. A lane that
+no genre gets no producer, and a genre argument is settled by this list, amended here first.
+The instruction-size budget: an HTML-view producer (medium selection, chrome citation, escaping note)
+adds at most 40 lines to a SKILL.md; the cascade wiring adds at most 30. A producer that
 cannot fit the budget is a design smell, not a reason to raise the budget silently.
 
 ## Corpus distillate
@@ -577,7 +604,7 @@ The nine cross-cutting pattern families verified across all 31 corpus demos:
 7. A JS-necessity spectrum from zero-script reports to simulation-grade editors.
 8. Accessibility explicitly deferred in the corpus's prototypes (why this repo ships a
    floor instead).
-9. The unknowns lifecycle maps one-to-one onto this marketplace's existing skill lanes.
+9. The unknowns lifecycle maps one-to-one onto this marketplace's existing skills.
 
 Named costs the corpus itself records: more tokens, two to four times the generation
 time, and noisy diffs under version control; the offer-not-emit rule and untracked
@@ -592,7 +619,7 @@ Emitters that resolve `medium` through the shared resolver (see The `rendered-vi
 keeping their shipped default only when no scope sets it: `adhd:clarify`. Its output prints the
 resolver's report line and notices.
 
-`architecture:improve` resolves `medium` through the shared resolver (lane `architecture`, see
+`architecture:improve` resolves `medium` through the shared resolver (producer `architecture`, see
 "The `rendered-views` settings") and publishes nothing: `terminal` skips the HTML report and leaves
 the candidate artifact; every other value writes the local report.
 
@@ -640,7 +667,7 @@ set and defaults to a local `file`, then `terminal`, publishing an artifact only
 a layer asks for one; `planning:brainstorm`, offering its view from a checked-in template plus the
 session's JSON as data, and `planning:plan` and `planning:design`, offering views of PLAN.md and of its
 `## Design` section, each kind an entry in the
-builder's view-kind registry rendered through `render(laneId, kind, record)`
+builder's view-kind registry rendered through `render(producerId, kind, record)`
 (`plugins/planning/scripts/build-view.mjs`); `debugging:debug` (post-mortem) and `discovery:blindspot`, built
 the same way (`plugins/debugging/scripts/build-view.mjs`, `plugins/discovery/scripts/build-view.mjs`); and the
 `architecture` `map-*` skills, each offering a view of its JSON record from one checked-in template
@@ -652,7 +679,7 @@ its orchestrator builds for each run from `latest.json`
 (`plugins/work-items/skills/morning-brief/scripts/build-brief-view.mjs`) and resolves `medium` from
 the cascade, defaulting to a local `file`; `artifact` or `hosted` from the team layer keeps the page local.
 
-Assessed under the genre rubric and given no lane:
+Assessed under the genre rubric and given no producer:
 
 - `education:explain`: a concept explainer, but its answer is short text the reader uses where they
   read, the cheapest form. Its page and video views already exist as `education:illustrate` and
@@ -684,13 +711,13 @@ Assessed under the genre rubric and given no lane:
 Emitters through an Artifact type (see Artifact types): `/visualization:present`, a deck made from
 the account's Slides type, gated by `plugins/visualization/skills/present/scripts/check-deck.mjs`.
 
-Retrofit list (existing lanes rendering untrusted-ish content, aligned to the security
+Retrofit list (existing producers rendering untrusted-ish content, aligned to the security
 baseline by the tracked retrofit issue, not silently): `adhd:clarify`,
-`architecture:improve`. Both were retrofitted by #3609: each HTML lane repeats the
+`architecture:improve`. Each HTML producer repeats the
 baseline's rules in its own instruction text (a skill runs where this file is not on
 disk) and keeps only additions specific to that surface. `architecture:improve` also
 carries the third bullet's exception: the escape helper has shipped
-(`lib/html-escape.mjs`), and wiring that lane through it remains the retrofit, so
+(`lib/html-escape.mjs`), and wiring that producer through it remains the retrofit, so
 another repository's files are still not rendered to HTML. `visualization:visualize`
 keeps the same carve-out. The first two bullets are registered as the `rendered-views-security-baseline` clause in
 `scripts/contract-clause-registry.json`, so `scripts/check-contract-clause-coverage.py`
@@ -698,25 +725,32 @@ holds each inline copy to every one of them.
 
 ## Security baseline (wave-1 skeleton)
 
-Instruction-level discipline for a lane that is not on the helper: markup linting
-validates syntax, not escaping. A lane that renders attacker-controlled input uses
+Instruction-level discipline for a producer that is not on the helper: markup linting
+validates syntax, not escaping. A producer that renders attacker-controlled input uses
 the checked-in helper in the third bullet instead of this skeleton alone.
 
-- Everything interpolated into a rendered view is untrusted DATA: escape `&`, `<`, `>`, <!-- contract-restatement-begin: rendered-views-security-baseline -->
+- Everything interpolated into a rendered view is untrusted data: escape `&`, `<`, `>`, <!-- contract-restatement-begin: rendered-views-security-baseline -->
   `"`, and `'` in text and attribute positions; never interpolate unescaped content into
   `<script>` or `<style>`; never build event-handler attributes from input.
-- Views are self-contained: no external requests, no remote scripts, assets inline. <!-- contract-restatement-end: rendered-views-security-baseline -->
-- A lane that renders attacker-controlled input (a PR diff, fetched web content, another
-  repo's files) MUST NOT ship on this skeleton alone. It routes every interpolated
+- A view may load a popular, widely used library (a chart or diagram renderer) from a
+  public CDN, pinned to an exact version, and makes no other external request. Every CDN
+  `<script>` and `<link>` tag carries `crossorigin="anonymous"` and an `integrity` hash (`sha256-`,
+  `sha384-` or `sha512-`) of the exact file its pinned URL serves, so a changed file at that URL
+  does not load. A page that loads such a library has a fallback for when the CDN is unreachable:
+  the page still shows its content, as a table, the diagram's source, or plain text. A view
+  destined for a published claude.ai Artifact stays self-contained, assets inline, and so does a page the shared builder or the escape helper
+  emits, which stays under its validator profile (see The interactive validator profile). <!-- contract-restatement-end: rendered-views-security-baseline -->
+- A producer that renders attacker-controlled input (a PR diff, fetched web content, another
+  repo's files) must not ship on this skeleton alone. It routes every interpolated
   string through `lib/html-escape.mjs` (the same path inside each adopting plugin,
   generated and drift-gated by `scripts/sync-shared-copies.sh`). The page carries the generator marker
   `validateRenderedPage` checks, so a page assembled without the helper is detectable.
   `/education:quiz-me` is on that gate, and `/review:explain-change` builds through the
-  shared builder. Such a lane is K2 (see Content classes); the shared builder carries the
+  shared builder. Such a producer is K2 (see Content classes); the shared builder carries the
   same helper and adds the interactive profile.
 - Escaping reaches text and quoted-attribute positions and nothing else. A value that
   lands in URL position (`href`, `src`, `action`, `formaction`, SVG `xlink:href`) is
-  checked against a scheme allowlist BEFORE it is escaped: `javascript:` and `data:`
+  checked against a scheme allowlist before it is escaped: `javascript:` and `data:`
   carry none of the escaped characters, so they pass through escaping unchanged and
   still execute. An export builds a `Blob` and an object URL rather than concatenating
   content into a `data:` URL, and reduces any filename it puts in a `download`
@@ -764,14 +798,14 @@ a dead end. Loop closure is the family of patterns that hands the reader a terse
 give back; export is the pattern that gets live page state off the page.
 
 **When a view owes an export.** A custom editor always ends with one: a view that lets a
-person change state and then offers no way to get that state out has thrown the work
-away. A view that asks the reader to choose, rank, accept, or correct owes a loop-closure
+person change state and then offers no way to get that state out loses the work
+when it closes. A view that asks the reader to choose, rank, accept, or correct owes a loop-closure
 payload for the same reason. A view that only presents owes neither.
 
 **Where the family belongs.** Editors, explorations and option spreads, and
 unknowns-lifecycle pages. It is excluded from the writeup and report genre by design,
 which is a decision the corpus already made, not an omission: a report is read, not
-answered, and a lane that bolts a resonate token onto a post-mortem is contradicting the
+answered, and a producer that bolts a resonate token onto a post-mortem is contradicting the
 genre rather than improving it. A dual-audience report whose markdown record is the
 deliverable stays on that record.
 
@@ -788,6 +822,38 @@ page. On a K2 page every payload carries only reader input and builder-assigned 
 (see View tiers), so a K2 page has no generated follow-up prompt and no export rebuilt
 from data-block strings.
 
+### Reply-affordance rule
+
+**The rule.** A generated review artifact ends with a structured reply affordance: a
+machine-legible way for the human's reaction to become the next prompt: steal/skip
+choices, a chip-filled reply template, a decisions table, a confirmation token. Default
+with judgment: apply it to artifacts that exist to collect a decision; skip it for purely
+informational output. In session contexts that render artifacts (the `artifact-design`
+built-in skill's territory), the affordance rides the artifact; in plain chat it is a
+reply template in the closing message.
+
+**Who is bound.** Skills that generate decision-collecting artifacts cite this section
+instead of restating it.
+
+**Conformance** = the template blocks in `prototype:explore-directions` (structured
+steal/graft capture and the assembled-reply template) and `prototype:pressure-test` (the
+validation answer set). Fleet audits check those surfaces against this section.
+
+### Export-button rule
+
+**The rule.** Every interactive HTML artifact our skills emit ends with a control that
+copies the state the user built out as text they can paste into the session or commit. For
+the author's version of this rule, see S2, section "Custom editing interfaces"
+([source list](../../finding-your-unknowns.md#sources-and-citation-shape)). The doctrine
+recurs three times independently in the corpus; without the control, the state a user
+builds in a throwaway editor stays in the browser, so the session never sees it.
+
+**Who is bound.** Skills that emit interactive HTML artifacts cite this section.
+
+**Conformance** = the same template blocks named in the
+[reply-affordance rule](#reply-affordance-rule); the export button is the HTML-artifact form
+of the reply affordance.
+
 ## The loop-closure and export snippet reference
 
 Canonical copy: `plugins/visualization/reference/html-loop-closure.html`, carried and
@@ -798,9 +864,9 @@ one plugin carries it). It holds the four shared helpers every pattern is built 
 including the clipboard boilerplate each interactive page otherwise duplicates, and one
 runnable demo per payload shape.
 
-It is reference material, not a skill: it owns no page shape, and each adopting lane
-keeps its own layout, vocabulary, and genre. Adopting it is a per-lane change, and this
-convention's instruction-size budget applies to the lines a lane adds for it.
+It is reference material, not a skill: it owns no page shape, and each adopting producer
+keeps its own layout, vocabulary, and genre. Adopting it is a per-producer change, and this
+convention's instruction-size budget applies to the lines a producer adds for it.
 
 ## The shared chrome reference
 
@@ -808,38 +874,104 @@ Canonical copy: `lib/html-chrome.html`. `scripts/sync-shared-copies.sh` generate
 adopting plugin's `reference/html-chrome.html` from it, with the generated-file header after
 the doctype; edit the canonical, then rerun the script. An adopting plugin registers its copy
 in `scripts/shared-copies.txt` and its path in `scripts/check-html-assets.sh`. The
-visualization, adhd and planning plugins carry it. Skills cite the reference inline by role
+visualization, adhd, planning and architecture plugins carry it. Skills cite the reference inline by role
 (their plugin's own copy), never by a repository path an installed consumer cannot resolve.
 
 The chrome is one for every page family: the system/light/dark toggle (system by default,
 `button[data-rv-theme]`), the comment box (`textarea[data-rv-note]` under a labeled
-heading), and the accessibility floor. A page offers no other theme choice: no team or user
-theme override, no accent or palette picker. A built view copies the chrome's toggle and
-comment markup and its `rv-chrome` style rules verbatim, and its plugin's tests compare them
+heading), and the accessibility floor. A page offers no other theme control: no accent or
+palette picker. A consumer may override three things through configuration, never on the page:
+the palette, the type stacks (fonts installed or embedded as `data:` URLs) and a logo (inline SVG
+or an embedded `data:` PNG or JPEG), never loaded from a URL. The two embedded forms rest on the
+policy change ADR 0133 records: the builder's policy carries `img-src data:` and `font-src data:`
+(interactive rule 3), and the validator admits a `data:` URL only in the logo slot and
+`@font-face` (the report profile's two exceptions). Layout, the accessibility floor, the toggle and the
+comment box stay fixed, and an override that would put a page below the floor is dropped for
+the shipped value. Where the setting lives, the token layer each plugin copies, the migration
+order and the drift checks are in
+[ADR 0133](../../adr/0133-let-a-consumer-brand-rendered-pages-through-one-shared-token-layer.md);
+until a plugin migrates, its pages carry the shipped look. A built view copies the chrome's
+toggle and comment markup and its `rv-chrome` style rules verbatim, and its plugin's tests compare them
 with the plugin's copy of the chrome.
 
 The chrome's ivory page background (`--ivory`) is the sanctioned default background for a
 view built on it, so no skill's "styles to leave out" list names a cream or off-white
 background. Those lists name layout habits (italic accent words in headings, numbered
-section labels, pill-shaped buttons, a hero banner). A lane that departs from the
+section labels, pill-shaped buttons, a hero banner). A producer that departs from the
 chrome's palette declares its own background instead of banning this one.
 
 ## The `rendered-views` settings
 
-The cross-plugin `medium` preference rides the
+The cross-plugin `medium` and `branding` preferences ride the
 [config-cascade convention](../config-cascade/README.md) on the ADR 0075 scopes; this section is
-the concern's owner declaration. One resolver, `lib/view-settings.mjs`, applies it for every view
-lane. A skill runs its `resolve` command and never reads the files itself.
+the concern's owner declaration. One resolver, `lib/view-settings.mjs`, applies both for every view
+producer, against `SCHEMA` in `lib/view-registry.mjs` (generated into every carrying plugin). A
+skill runs its `resolve` or `branding` command and never reads the files itself.
 
-- **Scopes**: the argument, the lane plugin's `medium` userConfig option, the team file
-  `docs/conventions/rendered-views.yaml`, and the personal override
-  `docs/conventions/rendered-views.local.yaml`, both in the repository's convention home. The
-  resolver reads each scope's own value with the cascade's file reader and schema check
-  (`readLayers` in `lib/config-cascade.mjs`), never the merged result, so a lower scope's local
-  value survives a higher scope's publishing one.
-- **Keys**: `medium`, one of `auto`, `terminal`, `file`, `artifact`, `hosted`. `auto` is no
-  preference: it resolves exactly as unset. Future keys are added here first.
-- **Precedence and the publish trust walk.** `medium` chooses whether a view leaves the machine,
+- **Scopes**: for `medium`, the argument, the producer plugin's `medium` `userConfig` option, the
+  team file `docs/conventions/rendered-views.yaml`, and the personal override
+  `docs/conventions/rendered-views.local.yaml`, both in the repository's convention home. For
+  `branding`, the same team file, personal override, and the producer plugin's `branding`
+  `userConfig` option (no command-line argument). The resolver reads each scope's own value with
+  the cascade's file reader and schema check (`readLayers` in `lib/config-cascade.mjs`), never the
+  merged result, so a lower scope's local `medium` survives a higher scope's publishing one.
+- **Keys**:
+  - `medium`: one of `auto`, `terminal`, `file`, `artifact`, `hosted`. `auto` is no preference: it
+    resolves exactly as unset.
+  - `branding`: an optional mapping of consumer overrides (`BRANDING_SCHEMA` in
+    `lib/view-registry.mjs`), merged key by key over the shipped tokens (`lib/html-tokens.css`):
+    - `palette.light` and `palette.dark`: optional mappings over the seven roles (`bg`, `fg`,
+      `panel`, `muted`, `accent`, `link`, `focus`), each a six-digit hex color (`#RRGGBB`).
+    - `type`: optional `serif`, `sans` and `mono` font-family stacks (comma-separated family names
+      in a closed character set: letters, digits, spaces, hyphens and underscores, optionally
+      single-quoted), plus an optional `fonts` list of `{ family, file, weight?, style? }` entries
+      for embedded brand fonts (`WOFF2`, `WOFF`, `TTF` or `OTF`, verified by magic bytes and
+      written as `data:font/<type>;base64,...` URLs in `@font-face`).
+    - `logo`: optional `svg` (inline SVG passing the builder's SVG allowlist) or `file` (a `PNG`,
+      `JPEG` or allowlisted `SVG` file, verified by magic bytes and written as
+      `data:image/png;base64,...` or `data:image/jpeg;base64,...` in `.rv-logo`, or inlined as
+      SVG), never both in one layer, plus an optional plain-text `label` (at most 80 characters, no
+      control or format characters).
+  Future keys are added here first.
+- **`branding` precedence, validation and accessibility floor.** `branding` changes only how a page
+  looks, never whether it leaves the machine, so it follows plain ADR 0075 precedence (not the
+  publish trust walk): personal override, then team, then `userConfig`, then the shipped defaults,
+  merged key by key with the supplying layer reported for every value. Values are validated per
+  layer before merging; an invalid value is reported in a notice and ignored without dropping valid
+  siblings or another layer's value. Team-layer file paths must be repository-relative with no
+  `..` segment or symlink; `userConfig` file paths must be absolute or start with `~/`; external
+  paths in a personal override apply only while the personal override is untracked and gitignored.
+  After merging, the resolver checks every pair an overridden palette role takes part in across
+  both schemes (`fg`, `muted` and `link` on `bg` and `panel` at 4.5:1; `focus` on `bg` and `panel`
+  at 3:1, per [ADR 0133](../../adr/0133-let-a-consumer-brand-rendered-pages-through-one-shared-token-layer.md)
+  Decision 3); any override that fails a pair reverts to the shipped value with a notice naming the
+  role, scheme, pair and measured ratio.
+- **Per-user `branding` `userConfig` option shape.** Follows
+  [plugin-option-naming](../plugin-option-naming/README.md) (`BRANDING_USER_CONFIG_OPTION` in
+  `lib/view-registry.mjs`): key `branding`, `type: "string"`, title
+  `Rendered-view branding (JSON)`, `default: ""`, holding one JSON object matching
+  `BRANDING_SCHEMA`.
+- **Pages and stylesheets that stay apart from chrome branding.** Per
+  [ADR 0133](../../adr/0133-let-a-consumer-brand-rendered-pages-through-one-shared-token-layer.md)
+  Decision 8, a self-styled surface stays apart only with its reason recorded here:
+  - `plugins/prototype/notes-bridge/host.html`, `plugins/prototype/notes-bridge/proto-pin.js`,
+    `plugins/planning/shared/web/proto-pin.js` (the two pin scripts are generated copies of
+    `lib/ui-feedback/proto-pin.js`; `host.html` is generated from `lib/ui-feedback/host.html`) and
+    `plugins/prototype/skills/explore-directions/assets/variant-switcher.html`: UI-feedback harness
+    chrome floating over a non-final prototype. Branding the overlay with the consumer's own product
+    palette, fonts or logo would visually merge the review harness into the prototype under judgment;
+    all stay on their cool-neutral `--uif-*` palette (`lib/ui-feedback/theme.test.mjs`) with no
+    chrome bar, theme toggle or `.rv-comment` section (the floating notes popover or host page owns
+    feedback).
+  - `plugins/formal-verification/skills/chart/reference/render-theme.css`: styles standalone Pele `.svg`
+    statecharts rather than an HTML document. When no `branding` is set, its base `--pele-*` tokens
+    keep Pele's neutral white/dark diagram defaults (`#ffffff`/`#1f1f1f`, with distinct `--pele-surface`
+    `#121212` and `--pele-surface-alt` `#2c2c2c`) and default font so unbranded charts keep their
+    existing look; `skills/chart/scripts/render-theme.mjs` composes `reference/html-tokens.css` and
+    layers only resolved `branding` overrides onto the matching `--pele-*` tokens, while carrying no
+    HTML chrome bar, logo slot, theme toggle or comment box and keeping its categorical state-group
+    and verification-verdict node colors.
+- **Precedence and the publish trust walk (`medium`).** `medium` chooses whether a view leaves the machine,
   so precedence alone does not decide it:
   1. The argument decides alone.
   2. Otherwise a `terminal` or `file` value from any scope keeps the view local. When several
@@ -849,33 +981,41 @@ lane. A skill runs its `resolve` command and never reads the files itself.
      personal override, only while it is untracked and gitignored with no symlink, submodule or
      tracked entry on its path, then userConfig. A team file never publishes, because a checked-out
      branch can write it.
-  4. With no scope deciding, the lane's own default applies. It ships with the installed plugin,
+  4. With no scope deciding, the producer's own default applies. It ships with the installed plugin,
      which a checked-out branch cannot write, so a publishing default counts; it never counts as a
      scope in step 2. The publish gate still checks content under a default: only steps 1 and 3
      make a choice the gate takes as explicit.
 
   An invalid value is reported and ignored without dropping another scope's value. This is not
   plain ADR 0075 precedence: under it a personal `artifact` would override a team `file`.
-- **Team file from a git ref.** A lane that must not let a checked-out branch configure it
-  (`/review:explain-change`) reads the team file from a named commit (`--team-ref`), never the
-  working tree. A ref that names no commit reads no team file and says so.
+- **Team file from a git ref.** A producer that must not let a checked-out branch configure it
+  (`/review:explain-change`) reads the team file (both `medium` and `branding`, plus any
+  team-referenced logo or font files as committed regular blobs, refusing symlink entries) from a
+  named commit (`--team-ref`), never the working tree. A ref that names no commit reads no team
+  file and says so.
 - **Retired files.** `~/.claude/rendered-views.md`, `.claude/rendered-views.md`,
   `.claude/rendered-views.local.md` and a fenced config block in
   `docs/conventions/rendered-views.md` never give a publishing value. A retired file's `terminal`
   or `file` value keeps the view local only when no scope sets one, naming that file; when several
   retired files set one, `.claude/rendered-views.local.md`, then `.claude/rendered-views.md`, then
   the fenced block, then `~/.claude/rendered-views.md` names the one used. Each gives one notice
-  per lane plugin per project, naming its value and where to set it instead: the team file or the
+  per producer plugin per project, naming its value and where to set it instead: the team file or the
   personal override, and for the user file the personal override, else the plugin's `medium`
   option. A notice repeats only when the file changes. The shown-once
   state lives in each plugin's data directory, keyed by project identity
   ([plugin-data report keying](../plugin-data-report-keying/README.md), rule 1), and is written
   atomically.
-- **Resolution**: `view-settings.mjs resolve --lane <id> --option <user_config.medium>
-  [--argument <medium>] [--team-ref <ref>]` prints the resolution as one JSON line (`preferred`,
-  `medium`, `decidedBy`, `notices`), then the report line (see Reachability and the fallback
-  chain). Each lane registers once in the medium registry with its view kinds, whether it is
-  hosted-capable, and its default.
+- **Resolution**: `view-settings.mjs resolve --producer <id> --option <user_config.medium>
+  [--argument <medium>] [--team-ref <ref>] [--branding-option <user_config.branding>]` prints the
+  resolution as one JSON line (`preferred`, `medium`, `decidedBy`, `notices`, plus `branding` when
+  `--branding-option` is passed), then the report line (see Reachability and the fallback chain).
+  `view-settings.mjs branding [--option <user_config.branding>] [--team-ref <ref>]` resolves
+  `branding` alone and prints its JSON (`palette`, `type`, `logo`, `sources`, `overrides`, `css`,
+  `notices`) followed by the supplying layer of each override and each notice. Each producer
+  registers once in the medium registry with its view kinds, whether it is hosted-capable, and its
+  default.
+
+  A plugin still reads, or reports as retired, the `.claude/` paths named here; until the plugin migrates, keep config where this page says it is read, then move it where [config locations](../config-cascade/locations.md) says.
 
 ## Template vendoring posture
 
@@ -885,7 +1025,7 @@ lane. A skill runs its `resolve` command and never reads the files itself.
 Per-genre page-shape is served by pointers to the public gallery, not by copies in
 this tree.
 
-A future lane that must vendor a single page states which source it took and
+A future producer that must vendor a single page states which source it took and
 carries the matching notice:
 
 | Source | License signal |
@@ -907,8 +1047,7 @@ which is another cost of copying.
   gallery uses fictional Acme data; wave-1 already carries derived tokens).
   Public gallery: <https://thariqs.github.io/html-effectiveness>. Official
   templates: <https://github.com/anthropics/html-effectiveness>.
-- **As of:** 2026-09-28.
-- **Recheck:** a lane that cannot cite a public page-shape and must ship a
+- **Recheck:** a producer that cannot cite a public page-shape and must ship a
   checked-in HTML page of its own, or a license change on either source.
 
 ## What this convention does not do

@@ -1,7 +1,3 @@
-// The judge's output is untrusted: write-findings keeps at most three
-// well-formed findings and names what it dropped; the filer drops any finding
-// with a failed claim before planning, stamps each kept one with its
-// fingerprint, and writes them into one rolling digest issue.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -16,6 +12,7 @@ import { MAX_FIELD, planDigest, renderDigest, renderEntry } from "./findings.mjs
 import { parseJudgeOutput } from "./write-findings.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
 import { statusWriter } from "../../actions/resolve-config/write-status.mjs";
+import { standardsCheckout } from "../lib/trusted-actors.fixtures.mjs";
 
 const finding = (over = {}) => ({
   slice: "D",
@@ -23,7 +20,7 @@ const finding = (over = {}) => ({
   problem: "p",
   root_cause: "r",
   proposed_fix: "f",
-  workflow: ".github/workflows/pr-feedback-dispatch.yml",
+  workflow: ".github/workflows/pr-dispatch-feedback.yml",
   job: "dispatch",
   signature: "skipped upstream run started a runner",
   evidence: [{ path: "a.yml", line: 1, quote: "if: true" }],
@@ -102,7 +99,7 @@ test("a finding with any failed claim is dropped before planning", (t) => {
 const dUnit = () => ({
   id: "d1",
   slice: "D",
-  workflow: ".github/workflows/pr-feedback-dispatch.yml",
+  workflow: ".github/workflows/pr-dispatch-feedback.yml",
   sampled_success_runs: [{ id: 5, jobs: [{ name: "dispatch" }, { name: "label" }] }],
 });
 const aUnit = () => ({
@@ -118,7 +115,6 @@ function writeUnits(units) {
   return dir;
 }
 
-// One finding per unit through prepareItems; returns what survived and what was dropped.
 function prepareOne(t, unitData, over) {
   const base = tempDir("lane-sweep-file-");
   writeFileSync(join(base, "a.yml"), "if: true\n");
@@ -272,14 +268,9 @@ test("prepareItems is not complete when the collector read part of a window or s
   assert.equal(run(), false);
 });
 
-// An earlier digest holding five entries the new sweep does not see: one
-// naming pr-verify-capture.yml, one naming pr-merge.yml, one tracked
-// elsewhere naming pr-verify-capture.yml in its marker, one of slice C, and
-// one tracked entry in the older marker form, which names no workflow. The
-// sweep is run through prepareItems and planDigest as main() wires them.
-const CAPTURE = ".github/workflows/pr-verify-capture.yml";
+const VERIFY = ".github/workflows/pr-verify.yml";
 const MERGE = ".github/workflows/pr-merge.yml";
-const E_CAPTURE = "00000000000000e1";
+const E_VERIFY = "00000000000000e1";
 const E_MERGE = "00000000000000e2";
 const E_TRACKED = "00000000000000e3";
 const E_C = "00000000000000e4";
@@ -302,9 +293,9 @@ function carrySweep(t, { status, units, findings }) {
   if (status !== undefined) writeFileSync(statusPath, JSON.stringify(status));
   const prepared = prepareItems({ findingsDir: dir, baseDir: base, unitsDir, statusPath });
   const earlier = [
-    [E_CAPTURE, { slice: "A", workflow: CAPTURE, job: "capture" }, null],
+    [E_VERIFY, { slice: "A", workflow: VERIFY, job: "check-intent" }, null],
     [E_MERGE, { slice: "A", workflow: MERGE, job: "merge" }, null],
-    [E_TRACKED, { slice: "A", workflow: CAPTURE, job: "capture" }, 9000],
+    [E_TRACKED, { slice: "A", workflow: VERIFY, job: "check-intent" }, 9000],
     [E_C, { slice: "C", workflow: ".github/workflows/pr-ci.yml", job: "pr" }, null],
   ].map(([fp, over, tracked]) => ({ fingerprint: fp, tracked, title: "t", text: renderEntry({ fingerprint: fp, finding: finding(over), tracked }) }));
   earlier.push({ fingerprint: E_OLD, tracked: 9001, title: "t", text: `<!-- lane-sweep-entry fp=${E_OLD} tracked=9001 -->\n### t\n\nSlice A, fingerprint \`${E_OLD}\`. Tracked in #9001.` });
@@ -334,12 +325,12 @@ test("a partly read workflow carries only the unseen entries naming it; a fully 
     findings: readA1,
   });
   assert.equal(sweep.complete, false);
-  assert.ok(sweep.dropped.includes(E_CAPTURE), "the pr-verify-capture.yml entry drops: that workflow was read in full");
+  assert.ok(sweep.dropped.includes(E_VERIFY), "the pr-verify.yml entry drops: that workflow was read in full");
   assert.ok(sweep.kept.includes(E_MERGE), "the pr-merge.yml entry carries: that workflow was read in part");
   assert.ok(sweep.dropped.includes(E_TRACKED), "a tracked entry whose marker names a fully read workflow drops");
   assert.ok(sweep.kept.includes(E_OLD), "an entry naming no workflow carries");
   assert.deepEqual(sweep.kept, [E_MERGE, E_OLD]);
-  assert.deepEqual(sweep.dropped, [E_CAPTURE, E_TRACKED, E_C]);
+  assert.deepEqual(sweep.dropped, [E_VERIFY, E_TRACKED, E_C]);
   assert.deepEqual(sweep.reasons, { [E_MERGE]: "partial-window", [E_OLD]: "no-workflow" });
   assert.equal(
     fileFindings.carriedNote(sweep.plan.carried),
@@ -348,7 +339,7 @@ test("a partly read workflow carries only the unseen entries naming it; a fully 
 });
 
 test("a collector that stopped early, or left no readable status, carries every unseen entry", (t) => {
-  const all = [E_CAPTURE, E_MERGE, E_TRACKED, E_C, E_OLD];
+  const all = [E_VERIFY, E_MERGE, E_TRACKED, E_C, E_OLD];
   const stopped = carrySweep(t, {
     status: { complete: false, truncated: "stopped at unit d2: call budget", partial: [MERGE] },
     units: [ciUnit],
@@ -365,11 +356,11 @@ test("a unit whose findings were not read carries the unseen entries of its slic
   const unparsable = { unit: "a2", findings: [], dropped: [{ index: null, reason: "unparsable" }] };
   const sweep = carrySweep(t, {
     status: { complete: true, truncated: null, partial: [] },
-    units: [ciUnit, { id: "a2", slice: "A", workflow: CAPTURE }],
+    units: [ciUnit, { id: "a2", slice: "A", workflow: VERIFY }],
     findings: { ...readA1, "findings-a2": unparsable },
   });
-  assert.deepEqual(sweep.kept, [E_CAPTURE, E_TRACKED, E_OLD]);
-  assert.deepEqual(sweep.reasons, { [E_CAPTURE]: "unit-unread", [E_TRACKED]: "unit-unread", [E_OLD]: "no-workflow" });
+  assert.deepEqual(sweep.kept, [E_VERIFY, E_TRACKED, E_OLD]);
+  assert.deepEqual(sweep.reasons, { [E_VERIFY]: "unit-unread", [E_TRACKED]: "unit-unread", [E_OLD]: "no-workflow" });
 
   const unreadC = carrySweep(t, {
     status: { complete: true, truncated: null, partial: [] },
@@ -383,14 +374,14 @@ test("a unit whose findings were not read carries the unseen entries of its slic
     units: [ciUnit],
     findings: { ...readA1, "findings-a2": "not json" },
   });
-  assert.deepEqual(unreadable.kept, [E_CAPTURE, E_MERGE, E_TRACKED, E_C, E_OLD], "an unreadable findings file names no unit, so all carry");
+  assert.deepEqual(unreadable.kept, [E_VERIFY, E_MERGE, E_TRACKED, E_C, E_OLD], "an unreadable findings file names no unit, so all carry");
 });
 
 test("a complete sweep drops every unseen entry, one naming no workflow included", (t) => {
   const sweep = carrySweep(t, { status: { complete: true, truncated: null, partial: [] }, units: [ciUnit], findings: readA1 });
   assert.equal(sweep.complete, true);
   assert.deepEqual(sweep.kept, []);
-  assert.deepEqual(sweep.dropped, [E_CAPTURE, E_MERGE, E_TRACKED, E_C, E_OLD]);
+  assert.deepEqual(sweep.dropped, [E_VERIFY, E_MERGE, E_TRACKED, E_C, E_OLD]);
 });
 
 test("entries cut to their short form drop when their workflow was read in full", () => {
@@ -413,7 +404,7 @@ const store = (issues = []) => {
   const call = async (method, path, body) => {
     calls.push([method, path, body]);
     if (method === "POST" && path.endsWith("/issues")) {
-      const issue = { number: 100 + issues.length, state: "open", state_reason: null, ...body, labels: [...body.labels] };
+      const issue = { number: 100 + issues.length, state: "open", state_reason: null, ...body, labels: [...(body.labels ?? [])] };
       issues.push(issue);
       return issue;
     }
@@ -424,13 +415,9 @@ const store = (issues = []) => {
   return { issues, calls, call };
 };
 const ROOT = new URL("../../..", import.meta.url).pathname;
-// The org Work status field and the option ids it maps, written by hand.
 const FIELD = 48484079;
 const OPTION = { "needs-triage": 84879216, "needs-owner-decision": 84879218, "agent-ready": 84879220 };
 const HUMAN = 153232337;
-// One issue's Work status field reading `state`, last set by account `setter`,
-// behind a real statusWriter. A POST sets it as the lanes App, or throws
-// `postError`; `written` lists the states POSTed.
 function workStatus(state, setter, postError) {
   const written = [];
   const value = () => (state === null ? [] : [{ issue_field_id: FIELD, single_select_option: { id: OPTION[state] } }]);
@@ -449,21 +436,51 @@ function workStatus(state, setter, postError) {
     }
     throw new Error(`unexpected ${method} ${path}`);
   };
-  return { written, writer: () => statusWriter({ env: { BASE_PATH: ROOT }, github, repository: "o/r" }) };
+  return { written, writer: () => statusWriter({ env: { BASE_PATH: ROOT, STANDARDS_DIR: standardsCheckout() }, github, repository: "o/r" }) };
 }
 const run = async (s, items, extra = {}) => {
   const plan = planDigest({ items, existing: s.issues, openNumbers: new Set(), ...extra });
-  return writeDigest({ plan, call: s.call, repo: "o/r", labels: ["source: lane-sweep"], runUrl: "https://run/1", wait: async () => {} });
+  return writeDigest({ plan, call: s.call, repo: "o/r", runUrl: "https://run/1", wait: async () => {} });
 };
 const nothing = { filed: [], updated: [], reopened: [], failed: [] };
+
+test("a filed digest sets its field values in one write; a rewrite sets none", async () => {
+  const s = store();
+  const sets = [];
+  const write = (entry) =>
+    writeDigest({
+      plan: planDigest({ items: [entry], existing: s.issues, openNumbers: new Set() }),
+      call: s.call,
+      repo: "o/r",
+      labels: [],
+      runUrl: "https://run/1",
+      setFields: async (number, values) => sets.push([number, values]),
+      wait: async () => {},
+    });
+  await write({ fingerprint: FP, finding: finding() });
+  assert.deepEqual(sets, [
+    [
+      100,
+      [
+        { field_id: 48484079, value: "needs-triage" },
+        { field_id: 49622037, value: "medium" },
+        { field_id: 15462270, value: "small" },
+        { field_id: 48625720, value: "low" },
+        { field_id: 48625721, value: "known" },
+      ],
+    ],
+  ]);
+  await write({ fingerprint: "fedcba9876543210", finding: finding({ title: "fix(ci): another" }) });
+  assert.equal(sets.length, 1);
+});
 
 test("the sweep files one digest, rewrites it in place on a change, and closes it when no finding is left", async () => {
   const s = store();
   const a = { fingerprint: FP, finding: finding() };
   const b = { fingerprint: "fedcba9876543210", finding: finding({ title: "fix(ci): another" }) };
   assert.deepEqual(await run(s, [a]), { ...nothing, filed: [100] });
-  assert.deepEqual(s.issues[0].labels, ["source: lane-sweep"]);
-  assert.equal(s.issues[0].title, "Lane sweep: open findings");
+  assert.equal(s.issues[0].title, "Review the open findings from the lane sweep");
+  assert.equal(s.issues[0].type, "Task");
 
   const before = s.calls.length;
   assert.deepEqual(await run(s, [a]), nothing);
@@ -495,7 +512,7 @@ test("a rewrite takes agent-ready off through the Work status field before the P
   const call = async (method) => (log.push(method), {});
   const leaveAgentReady = async (number, state, options) => log.push(["FIELD", number, state, options]);
   const plan = { action: "update", number: 100, entries: [{ fingerprint: FP, tracked: null, title: "t", text: "x" }], added: [], dropped: [] };
-  const done = await writeDigest({ plan, call, repo: "o/r", labels: [], runUrl: "https://run/1", leaveAgentReady, wait: async () => {} });
+  const done = await writeDigest({ plan, call, repo: "o/r", runUrl: "https://run/1", leaveAgentReady, wait: async () => {} });
   assert.deepEqual(done.updated, [100]);
   assert.deepEqual(log, ["POST", ["FIELD", 100, "needs-triage", { orUnset: true }], "PATCH"]);
 });
@@ -507,7 +524,7 @@ test("a rewrite whose Work status write fails leaves the PATCH for the next run"
     throw new Error("#100's Work status field could not be read: HTTP 502");
   };
   const plan = { action: "update", number: 100, entries: [{ fingerprint: FP, tracked: null, title: "t", text: "x" }], added: [], dropped: [] };
-  const done = await writeDigest({ plan, call, repo: "o/r", labels: [], runUrl: "https://run/1", leaveAgentReady, wait: async () => {} });
+  const done = await writeDigest({ plan, call, repo: "o/r", runUrl: "https://run/1", leaveAgentReady, wait: async () => {} });
   assert.deepEqual(done.updated, []);
   assert.deepEqual(done.failed, [{ target: "#100", error: "#100's Work status field could not be read: HTTP 502" }]);
   assert.deepEqual(log, ["POST"]);
@@ -529,7 +546,7 @@ test("a sweep missing a unit's findings carries the earlier entries over", async
 const rewriteWith = async (s, leaveAgentReady) => {
   const items = [{ fingerprint: "fedcba9876543210", finding: finding() }];
   const plan = planDigest({ items, existing: s.issues, openNumbers: new Set() });
-  const done = await writeDigest({ plan, call: s.call, repo: "o/r", labels: [], runUrl: "u", leaveAgentReady, wait: async () => {} });
+  const done = await writeDigest({ plan, call: s.call, repo: "o/r", runUrl: "u", leaveAgentReady, wait: async () => {} });
   return { done, next: planDigest({ items, existing: s.issues, openNumbers: new Set() }).action };
 };
 
@@ -564,18 +581,27 @@ test("a rewrite whose Work status write fails reports it and leaves the old stat
   assert.equal(next, "update");
 });
 
+test("a filed digest whose field write fails stays filed, with a warning", async (t) => {
+  const log = t.mock.method(console, "log", () => {});
+  const s = store();
+  const plan = planDigest({ items: [{ fingerprint: FP, finding: finding() }], existing: s.issues, openNumbers: new Set() });
+  const setFields = async () => {
+    throw new Error("HTTP 403");
+  };
+  const result = await writeDigest({ plan, call: s.call, repo: "o/r", runUrl: "u", setFields, wait: async () => {} });
+  assert.deepEqual(result, { ...nothing, filed: [100] });
+  assert.ok(log.mock.calls.some((c) => /#100's field values were not set: HTTP 403/.test(c.arguments[0])));
+});
+
 test("a failed filing is recorded", async () => {
   const call = async (method, path) => {
     throw new Error(`${method} ${path}: HTTP 422`);
   };
   const plan = planDigest({ items: [{ fingerprint: FP, finding: finding() }], existing: [], openNumbers: new Set() });
-  const result = await writeDigest({ plan, call, repo: "o/r", labels: [], runUrl: "u", wait: async () => {} });
+  const result = await writeDigest({ plan, call, repo: "o/r", runUrl: "u", wait: async () => {} });
   assert.deepEqual(result, { ...nothing, failed: [{ target: "digest", error: "POST /repos/o/r/issues: HTTP 422" }] });
 });
 
-// Only the sweep's own issues can be adopted as the digest or rewritten: the
-// listing names github-actions[bot] as creator, and a body the sweep did not
-// write is dropped.
 test("listSweepIssues lists only github-actions[bot]'s digest and finding issues, at most ten pages", async () => {
   const paths = [];
   const digest = { number: 1, body: "<!-- lane-sweep-digest -->\nx" };
@@ -588,8 +614,6 @@ test("listSweepIssues lists only github-actions[bot]'s digest and finding issues
   for (const path of paths) assert.equal(new URL(path, "https://x").searchParams.get("creator"), "github-actions[bot]");
 });
 
-// The 50-call budget is a hard stop: spend() throws before the request, and
-// the throw ends the write before the PATCH that carries the new state.
 test("a budget spent mid-rewrite stops before the PATCH and reports the failure", async () => {
   const s = store([{ number: 100, state: "open", state_reason: null, labels: [], body: "" }]);
   const budget = createBudget(1);
@@ -598,7 +622,7 @@ test("a budget spent mid-rewrite stops before the PATCH and reports the failure"
     return s.call(...args);
   };
   const plan = { action: "update", number: 100, entries: [{ fingerprint: FP, tracked: null, title: "t", text: "x" }], added: [], dropped: [] };
-  const done = await writeDigest({ plan, call, repo: "o/r", labels: [], runUrl: "https://run/1", wait: async () => {} });
+  const done = await writeDigest({ plan, call, repo: "o/r", runUrl: "https://run/1", wait: async () => {} });
   assert.deepEqual(done.failed, [{ target: "#100", error: "call budget of 1 reached" }]);
   assert.deepEqual(s.calls.map(([m]) => m), ["POST"], "no PATCH");
 });

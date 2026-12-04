@@ -10,9 +10,11 @@ sibling of `tree-batch` ([git-tree-reset-batch.md](git-tree-reset-batch.md)).
 
 Batch mode lives in the skill as a sanctioned script. Without a fleet path, a
 session cleaning a large `ghq` fleet from a non-repo cwd has to hand-roll batch
-dry-run/apply scripts around the per-repo tiers, and a hand-rolled bulk `rm`
-pipeline is blocked by the auto-mode classifier even after explicit confirmation,
-while the sanctioned skill-script apply passes.
+dry-run/apply scripts around the per-repo tiers, so the fleet path is a sanctioned script
+rather than a hand-rolled bulk `rm`.
+
+- **Pointer**: for what the classifier blocks, fetch
+  <https://code.claude.com/docs/en/permission-modes#what-the-classifier-blocks-by-default> live.
 
 ## Scope
 
@@ -41,7 +43,7 @@ per-repo outcome summary. The read-only `scan` tier runs across the same set wit
 bash <skill-dir>/scripts/clean-batch.sh \
   --tier <scan|caches|build|git|all> \
   [--dry-run|--apply] \
-  [--repo DIR]... [--repos-from FILE|-]... [--fleet] \
+  [--repo DIR]... [--repos-from FILE|-]... [--fleet] [--owner OWNER]... \
   [--skip ENTRY]... [--skip-from FILE]... \
   [--batch-plan FILE] [--data-dir "<plugin-data>"] [--list-paths-max N]
 ```
@@ -71,6 +73,7 @@ A `ghq list`, a shell glob, and an explicit list all reduce to a path list:
 | shell glob | the shell expands it into repeated `--repo DIR` |
 | `ghq list` | `ghq list -p \| … --repos-from -` (or `--repos-from FILE`) |
 | fleet discovery | `--fleet`: every `ghq list -p` repo when `ghq` resolves, plus `chezmoi source-path` when `chezmoi` resolves and that path is in a git repo. A missing tool adds nothing; no repos at all is a usage error. `--fleet` also dedupes clones (below). |
+| one owner | `--owner <owner>` (repeatable): the fleet discovery repos whose origin, compared as below, is `<host>/<owner>/<name>`; the owner matches case-insensitively on `github.com`, exactly elsewhere. A discovered entry whose origin does not match, has no host, or is missing (a non-git entry included) is left out rather than reported `blocked`, and an owner that matches nothing adds nothing. `--owner` dedupes clones like `--fleet`. |
 
 Backslash paths from `ghq list -p` (`<drive>:\repos\...`) are normalized once to the
 git-friendly `<drive>:/repos/...` form; inputs are resolved to their canonical toplevel
@@ -78,16 +81,21 @@ git-friendly `<drive>:/repos/...` form; inputs are resolved to their canonical t
 processed once. A non-directory or non-git input is reported as a `blocked`
 outcome, never silently dropped.
 
-`--fleet` dedupes clones by origin remote across the whole set; `--repo` and
+`--fleet` and `--owner` dedupe clones by origin remote across the whole set; `--repo` and
 `--repos-from` alone never do. Two clones of one remote each hold their own working-tree
 caches, build output and object store, so a repo you name is always planned. To clean every
-clone, leave `--fleet` off. With `--fleet`, the URL is compared with the scheme, `user@` and a
+clone, leave `--fleet` and `--owner` off. With either, the URL is compared with the scheme, `user@` and a
 trailing `.git` or `/` removed, the host lowercased (on `github.com` the owner and repo too),
 and scp form (`git@host:o/r`) read as `host/o/r`. The first clone that is not skip-listed
 stays; each other is one `skipped duplicate of <path>` record, counted in `skipped=` and not
 in `repos=`. A skip-listed clone is neither kept nor a duplicate, so skipping one clone never
 drops its sibling. Linked worktrees of one repository are not clones and are left to the git
 tier's shared-object-store dedup. A repo with no `origin` is never deduped.
+
+The [target-scope contract](../../../reference/target-scope.md) "Target forms" owns what these words
+select, and a request in words ("across all our repos") maps to them the same way. `--repo` and
+`--repos-from` take local paths only: an `owner/name` entry is not resolved to a clone and is
+reported `blocked` (`not-a-directory`).
 
 ### Skip list (separator-agnostic)
 
@@ -117,19 +125,10 @@ counted because finding them needs a network call. The git and all tiers end the
 `git_bytes=B`; `all` also adds `caches_bytes=C build_bytes=D`, split by manifest class.
 These fields come after the existing ones.
 
-Verification of the `gc.auto` and `gc.autoPackLimit` statements above:
-
-- Claim: `git gc --auto` packs loose objects only above `gc.auto` (default 6700) and consolidates
-  packs only above `gc.autoPackLimit` (default 50, packs without a `.keep` file); `gc.auto=0`
-  turns both checks off. The script also treats a negative `gc.auto` as off and calls the
-  loose-object trigger approximate; the page states neither exactly.
-- Basis: <https://git-scm.com/docs/git-gc>, Configuration: `gc.auto` ("When there are
-  approximately more than this many loose objects in the repository, git gc --auto will pack
-  them ... The default value is 6700.") and `gc.autoPackLimit` ("The default value is 50 ...
-  Setting gc.auto to 0 will also disable this.").
-- As of: 2026-09-30.
-- Recheck trigger: a Git release note that changes the `gc --auto` heuristics or either default,
-  or a `git-gc` page whose two entries no longer match the quotes above.
+- **Pointer**: when checking what `gc.auto` and `gc.autoPackLimit` limit or default to, fetch
+  [`gc.auto`](https://git-scm.com/docs/git-gc#Documentation/git-gc.txt-gcauto) and
+  [`gc.autoPackLimit`](https://git-scm.com/docs/git-gc#Documentation/git-gc.txt-gcautoPackLimit)
+  live.
 
 **Known limitation.** The plan stores only the first-seen worktree as each store's
 representative. If that specific worktree vanishes before apply while a live
@@ -137,7 +136,7 @@ sibling still shares the store, the prune is reported `skipped`, not run. It is
 deferred, not lost: `git` prune/gc is non-destructive and idempotent, and a fresh
 dry-run → apply over the live siblings picks a new representative.
 
-### The batch plan IS the gated set
+### The batch plan is the gated set
 
 `--dry-run` writes a plan file enumerating exactly the repos and shared object
 stores to act on, plus a per-repo child manifest for `caches`/`build`, and prints
@@ -221,7 +220,7 @@ gated plan after confirming:
 
 ```bash
 ghq list -p | bash <skill-dir>/scripts/clean-batch.sh \
-  --tier caches --repos-from - --skip melodic-software/standards --data-dir "<plugin-data>"
+  --tier caches --repos-from - --skip <owner>/<repo> --data-dir "<plugin-data>"
 # → BatchPlan: <plan-path>  — confirm, then:
 CLEAN_GUARD_ACK=1 bash <skill-dir>/scripts/clean-batch.sh \
   --tier caches --apply --batch-plan <plan-path>

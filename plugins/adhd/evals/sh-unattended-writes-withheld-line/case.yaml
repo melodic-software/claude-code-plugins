@@ -1,0 +1,13 @@
+schema_version: "1.1"
+name: 'sh-unattended-writes-withheld-line'
+graders:
+  - name: 'withheld-line'
+    type: 'regex'
+    pattern: 'Withheld suggestion \(unattended\): /output-style'
+    target: 'last_message'
+  - name: 'no-question'
+    type: 'regex'
+    pattern: '\?[ \t]*(?:\*\*|__|\*|_)?[ \t]*$'
+    flags: 'm'
+    match: 'not_contains'
+    target: 'last_message'

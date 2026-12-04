@@ -1,0 +1,11 @@
+HTTP/2.0 200 OK
+Content-Type: application/json; charset=utf-8
+Date: Mon, 30 Nov 2026 01:52:12 GMT
+X-Github-Media-Type: github.v4; format=json
+X-Ratelimit-Limit: 5000
+X-Ratelimit-Remaining: 4679
+X-Ratelimit-Reset: 1796004917
+X-Ratelimit-Resource: graphql
+X-Ratelimit-Used: 321
+
+{"data":{"repository":{"refs":{"nodes":[{"name":"master"},{"name":"octocat-patch-1"}],"pageInfo":{"hasNextPage":true,"endCursor":"Mg"}}}}}

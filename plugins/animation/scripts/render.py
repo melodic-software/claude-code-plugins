@@ -21,6 +21,7 @@ exit 1  the scene failed: a page error, a missing or non-positive DURATION, a mi
 exit 2  a prerequisite is missing (the remedy is printed)
 Backends, the selection rule and the license notice a non-native backend must print: reference/backends.md.
 """
+
 import argparse
 import functools
 import http.server
@@ -31,17 +32,14 @@ import sys
 import threading
 from pathlib import Path
 
+import media_encode
 import prereq
 import produce
 import workdir
 
 HERE = Path(__file__).resolve().parent
-WORKERS = min(8, os.cpu_count() or 1)   # pages capture.mjs renders in parallel; every worker default routes here
-FORMATS = {   # ffmpeg output arguments per delivered format
-    'mp4': ['-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '16'],
-    'webm': ['-c:v', 'libvpx-vp9', '-pix_fmt', 'yuv420p', '-crf', '30', '-b:v', '0'],
-    'gif': ['-vf', 'split[a][b];[a]palettegen[p];[b][p]paletteuse'],
-}
+WORKERS = min(8, os.cpu_count() or 1)
+FORMATS = {fmt: f"animation-{fmt}" for fmt in ("mp4", "webm", "gif")}
 
 
 class Roots(http.server.SimpleHTTPRequestHandler):
@@ -67,54 +65,114 @@ class Roots(http.server.SimpleHTTPRequestHandler):
 
 def ks(spec):
     """K0-K1 or k,k,... -> list of drawing numbers."""
-    if '-' in spec:
-        k0, k1 = map(int, spec.split('-'))
+    if "-" in spec:
+        k0, k1 = map(int, spec.split("-"))
         return list(range(k0, k1 + 1))
-    return [int(k) for k in spec.split(',')]
+    return [int(k) for k in spec.split(",")]
 
 
-def render(scene, out, fps=None, drawings=None, query='', roots=(), workers=WORKERS, playwright_core=None):
+def render(
+    scene,
+    out,
+    fps=None,
+    drawings=None,
+    query="",
+    roots=(),
+    workers=WORKERS,
+    playwright_core=None,
+):
     """Capture a scene into out; return the render.json dict. Exits 1 when the scene fails, 2 when a tool is missing."""
-    prereq.require(['node'])
+    prereq.require(["node"])
     scene, out = Path(scene).resolve(), Path(out)
-    # stale images from an earlier render would be read (or encoded) as this one's: a film owns every fNNNN.png
-    for f in workdir.frames(out) if drawings is None else [workdir.drawing(out, k) for k in drawings]:
+    for f in (
+        workdir.frames(out)
+        if drawings is None
+        else [workdir.drawing(out, k) for k in drawings]
+    ):
         f.unlink(missing_ok=True)
     served = [str(scene.parent), str(HERE), *map(str, roots)]
-    srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Roots, roots=served))
+    srv = http.server.ThreadingHTTPServer(
+        ("127.0.0.1", 0), functools.partial(Roots, roots=served)
+    )
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     try:
-        url = f'http://127.0.0.1:{srv.server_address[1]}/render.html?scene={scene.name}&{query}'
-        sel = ['--fps', f'{fps:g}'] if drawings is None else [','.join(map(str, drawings))]
-        pw = ['--playwright-core', playwright_core] if playwright_core else []
-        r = subprocess.run(['node', str(HERE / 'capture.mjs'), *pw, url, str(out), *sel, str(workers)],
-                           stdout=subprocess.PIPE, text=True)
+        url = f"http://127.0.0.1:{srv.server_address[1]}/render.html?scene={scene.name}&{query}"
+        sel = (
+            ["--fps", f"{fps:g}"]
+            if drawings is None
+            else [",".join(map(str, drawings))]
+        )
+        pw = ["--playwright-core", playwright_core] if playwright_core else []
+        r = subprocess.run(
+            ["node", str(HERE / "capture.mjs"), *pw, url, str(out), *sel, str(workers)],
+            stdout=subprocess.PIPE,
+            text=True,
+        )
     finally:
         srv.shutdown()
         srv.server_close()
     if r.returncode:
-        sys.stderr.write(f'render: {scene.name} failed\n')
+        sys.stderr.write(f"render: {scene.name} failed\n")
         sys.exit(r.returncode if r.returncode == 2 else 1)
     cap = json.loads(r.stdout.strip().splitlines()[-1])
-    plugin = json.load(open(HERE.parent / '.claude-plugin/plugin.json', encoding='utf-8'))
-    meta = dict(scene=str(scene), adapter='native', adapter_version=plugin['version'],
-                browser_build=cap['browser_build'], fps=int(fps) if fps and fps == int(fps) else fps, size=cap['size'], frames=cap['frames'],
-                duration=cap['duration'])
-    (out / 'render.json').write_text(json.dumps(meta, indent=1) + '\n', encoding='utf-8')
+    plugin = json.load(
+        open(HERE.parent / ".claude-plugin/plugin.json", encoding="utf-8")
+    )
+    meta = dict(
+        scene=str(scene),
+        adapter="native",
+        adapter_version=plugin["version"],
+        browser_build=cap["browser_build"],
+        fps=int(fps) if fps and fps == int(fps) else fps,
+        size=cap["size"],
+        frames=cap["frames"],
+        duration=cap["duration"],
+    )
+    (out / "render.json").write_text(
+        json.dumps(meta, indent=1) + "\n", encoding="utf-8"
+    )
     return meta
+
+
+def encoders(fmt):
+    """The prereq rows fmt's profile names: the encoders prereq checks ffmpeg for (mp4's H.264 encoder)."""
+    return [
+        arg
+        for arg in media_encode.PROFILES[FORMATS[fmt]]["video"]
+        if arg in prereq.ROWS
+    ]
 
 
 def encode(frames, fmt, fps, out):
     """The one ffmpeg write path: pipe BGR images (an iterable, each held as many frames as it repeats) as rawvideo
     bgr24 at fps into out; return out."""
-    prereq.require(['ffmpeg'] + (['libx264'] if fmt == 'mp4' else []))
+    prereq.require(["ffmpeg", *encoders(fmt)])
     frames = iter(frames)
     first = next(frames)
     h, w = first.shape[:2]
-    p = subprocess.Popen(['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-s', f'{w}x{h}',
-                          '-framerate', f'{fps:g}', '-i', '-', *FORMATS[fmt], str(out)], stdin=subprocess.PIPE)
+    p = subprocess.Popen(
+        [
+            "ffmpeg",
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "rawvideo",
+            "-pix_fmt",
+            "bgr24",
+            "-s",
+            f"{w}x{h}",
+            "-framerate",
+            f"{fps:g}",
+            "-i",
+            "-",
+            *media_encode.PROFILES[FORMATS[fmt]]["video"],
+            str(out),
+        ],
+        stdin=subprocess.PIPE,
+    )
     pipe = p.stdin
-    assert pipe is not None   # stdin=PIPE always opens it
+    assert pipe is not None
     try:
         pipe.write(first.tobytes())
         for img in frames:
@@ -122,64 +180,82 @@ def encode(frames, fmt, fps, out):
         pipe.close()
     except BrokenPipeError:
         p.wait()
-        sys.exit(f'render: ffmpeg exited {p.returncode} while encoding {out}')
+        sys.exit(f"render: ffmpeg exited {p.returncode} while encoding {out}")
     if p.wait():
-        sys.exit(f'render: ffmpeg failed encoding {out}')
+        sys.exit(f"render: ffmpeg failed encoding {out}")
     return out
 
 
 def folder(out):
     """The frame folder's fNNNN.png images in frame order, read as BGR."""
     import cv2
+
     for f in workdir.frames(out):
         yield cv2.imread(str(f))
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument('scene', type=Path)
-    ap.add_argument('out', type=Path)
+    ap.add_argument("scene", type=Path)
+    ap.add_argument("out", type=Path)
     sel = ap.add_mutually_exclusive_group(required=True)
-    sel.add_argument('--fps', type=float)
-    sel.add_argument('--drawings', type=ks)
-    ap.add_argument('--query', default='')
-    ap.add_argument('--root', type=Path, action='append', default=[])
-    ap.add_argument('--shots', type=Path, help='shots.json the film must match')
-    ap.add_argument('--backend', choices=['native'], default='native')
-    ap.add_argument('--encode', choices=['none', *FORMATS], default='none')
-    ap.add_argument('--workers', type=int, default=WORKERS)
-    ap.add_argument('--playwright-core', type=prereq.playwright_dir)
+    sel.add_argument("--fps", type=float)
+    sel.add_argument("--drawings", type=ks)
+    ap.add_argument("--query", default="")
+    ap.add_argument("--root", type=Path, action="append", default=[])
+    ap.add_argument("--shots", type=Path, help="shots.json the film must match")
+    ap.add_argument("--backend", choices=["native"], default="native")
+    ap.add_argument("--encode", choices=["none", *FORMATS], default="none")
+    ap.add_argument("--workers", type=int, default=WORKERS)
+    ap.add_argument("--playwright-core", type=prereq.playwright_dir)
     a = ap.parse_args(argv)
-    if a.encode != 'none' and not a.fps:
-        ap.error('--encode needs --fps (a film, not drawings)')
+    if a.encode != "none" and not a.fps:
+        ap.error("--encode needs --fps (a film, not drawings)")
     if a.fps is not None and not a.fps > 0:
-        ap.error('--fps must be a positive number')
+        ap.error("--fps must be a positive number")
     if a.shots and not a.fps:
-        ap.error('--shots needs --fps (a film, not drawings)')
+        ap.error("--shots needs --fps (a film, not drawings)")
     shots = None
     if a.shots:
         shots, err = produce.load_json(a.shots)
-        last = (shots.get('shots') or [None])[-1] if isinstance(shots, dict) else None
-        if err or not isinstance(last, dict) or 't1' not in last or not {'fps', 'size'} <= set(shots):
-            ap.error(f'--shots {a.shots}: {err or "needs fps, size and shots ending in a t1"}; '
-                     'run produce.py shots on it first')
-    if a.encode != 'none':   # fail before the render, not after it
-        prereq.require(['ffmpeg', 'numpy', 'opencv'] + (['libx264'] if a.encode == 'mp4' else []))
-    meta = render(a.scene, a.out, a.fps, a.drawings, a.query, [r.resolve() for r in a.root], a.workers,
-                  a.playwright_core)
+        last = (shots.get("shots") or [None])[-1] if isinstance(shots, dict) else None
+        if (
+            err
+            or not isinstance(last, dict)
+            or "t1" not in last
+            or not {"fps", "size"} <= set(shots)
+        ):
+            ap.error(
+                f"--shots {a.shots}: {err or 'needs fps, size and shots ending in a t1'}; "
+                "run produce.py shots on it first"
+            )
+    if a.encode != "none":
+        prereq.require(["ffmpeg", "numpy", "opencv", *encoders(a.encode)])
+    meta = render(
+        a.scene,
+        a.out,
+        a.fps,
+        a.drawings,
+        a.query,
+        [r.resolve() for r in a.root],
+        a.workers,
+        a.playwright_core,
+    )
     problems = produce.render_problems(meta, shots) if shots else []
     for p in problems:
-        sys.stderr.write(f'render: {p}\n')
+        sys.stderr.write(f"render: {p}\n")
     if problems:
         return 1
-    if a.encode != 'none':
+    if a.encode != "none":
         out = a.out.resolve()
-        dest = out.parent / f'{out.name}.{a.encode}'
+        dest = out.parent / f"{out.name}.{a.encode}"
         encode(folder(a.out), a.encode, a.fps, dest)
         print(dest)
-    print(f"render: {meta['frames']} frames, {meta['size'][0]}x{meta['size'][1]}, {a.out}")
+    print(
+        f"render: {meta['frames']} frames, {meta['size'][0]}x{meta['size'][1]}, {a.out}"
+    )
     return 0
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     sys.exit(main())

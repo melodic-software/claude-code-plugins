@@ -1,0 +1,37 @@
+{
+  "_source": "Recorded 2026-11-29 from GET repos/melodic-software/claude-code-plugins/actions/runs?head_sha=80fe97d34ee3696dcbeb03e49db97d13a3588b0d&event=pull_request&per_page=3 (pull request #20035), trimmed to the fields main_review_pending reads.",
+  "pr": 20035,
+  "head_sha": "80fe97d34ee3696dcbeb03e49db97d13a3588b0d",
+  "workflow_runs": [
+    {
+      "id": 46294124256,
+      "name": "PR Require Checks",
+      "path": ".github/workflows/pr-require-checks.yml",
+      "event": "pull_request",
+      "head_sha": "80fe97d34ee3696dcbeb03e49db97d13a3588b0d",
+      "status": "completed",
+      "conclusion": "success",
+      "created_at": "2026-11-29T18:14:52Z"
+    },
+    {
+      "id": 46291604942,
+      "name": "PR Require Checks",
+      "path": ".github/workflows/pr-require-checks.yml",
+      "event": "pull_request",
+      "head_sha": "80fe97d34ee3696dcbeb03e49db97d13a3588b0d",
+      "status": "completed",
+      "conclusion": "failure",
+      "created_at": "2026-11-29T17:48:01Z"
+    },
+    {
+      "id": 46291604646,
+      "name": "PR Run Plugin Evals Label",
+      "path": ".github/workflows/pr-run-plugin-evals-label.yml",
+      "event": "pull_request",
+      "head_sha": "80fe97d34ee3696dcbeb03e49db97d13a3588b0d",
+      "status": "completed",
+      "conclusion": "skipped",
+      "created_at": "2026-11-29T17:48:01Z"
+    }
+  ]
+}

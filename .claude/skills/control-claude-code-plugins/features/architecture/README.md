@@ -4,7 +4,9 @@ The skills of `plugins/architecture`. Each one is driven with `<plugin-dir>` set
 
 ## Parts
 
-- `improve`: Scan the codebase for shallow modules or boundary crossings, then design or hand on the chosen fix.
+- `enforce-boundaries`: Set up a check for each recorded boundary rule and prove it on an injected violation.
+- `improve`: Scan for shallow modules, boundary crossings or unwritten conventions, then hand on the fix.
+- `improve-layout`: Check whether files that change together live together, then propose a target layout.
 - `map-components`: Chart the modules inside one deployable as a C4 component view.
 - `map-containers`: Chart deployables, the stores they bind, and contained modules.
 - `map-context`: Chart one software system's C4 system context from tracked configuration.
@@ -14,7 +16,8 @@ The skills of `plugins/architecture`. Each one is driven with `<plugin-dir>` set
 - `map-events`: Chart publishers, consumers, and orphan messages.
 - `map-flow`: Trace one C# entry point into a sequence diagram with a citation on every hop.
 - `map-landscape`: Chart a repository and the systems it references as a C4 system landscape and portfolio table.
-- `record-decision`: Record an architecture decision in the repository's existing ADR convention.
+- `principles`: Define the module-design terms architecture findings use.
+- `adr`: Record, audit and prune architecture decisions in the repository's existing ADR convention.
 - `setup`: Verify and converge the architecture plugin's consumer configuration. No plain-words entry.
 
 ## Sub-features
@@ -36,6 +39,8 @@ The `## Reset` of the driving tool's `skills/invoke` feature.
 
 Drive the skill as the driving tool's `skills/invoke` feature, with `<plugin>` set to `architecture` and
 `<skill>` from Parts. The skill's own `plugins/architecture/skills/<skill>/SKILL.md` gives its arguments.
+For `improve-layout`, `<args>` is empty: its co-change script reads the checkout's git history and
+reports the clusters it finds.
 
 ## Gotchas
 

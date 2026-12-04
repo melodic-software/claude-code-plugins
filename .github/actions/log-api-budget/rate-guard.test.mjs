@@ -3,17 +3,18 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { apiLimits, apiLimitsOrBuiltIn, classify, createRateLimitLatch, entryOf, isContentWrite, poolOf, RateLimitStop } from "./rate-guard.mjs";
+import { apiLimits, apiLimitsOrBuiltIn, classify, createRateLimitLatch, DISPATCH_FLOOR_GRACE_MS, entryOf, FALLBACK_NOTE, headerStop, isContentWrite, limitWaitMs, poolOf, RateLimitStop, RESEND, serverErrorHold, WAIT_BUDGET_SECONDS, waitBudgetMs } from "./rate-guard.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
+import { workflowText } from "../../scripts/lib/workflow-text.mjs";
+
+process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
+process.env.GIT_CONFIG_NOSYSTEM = "1";
 
 const VECTORS = JSON.parse(readFileSync(new URL("./rate-guard.vectors.json", import.meta.url), "utf8"));
-const SCHEMA_PATH = new URL("../../../docs/conventions/pr-pipeline/pr-pipeline.schema.json", import.meta.url);
 const NOW = VECTORS.vector_now * 1000;
-// Root reads and writes past any file mode, so the permission cases skip.
 const ROOT = process.getuid?.() === 0;
 const READ_FLOOR = apiLimits({ resolvedPath: "" })["github-token"]["read-floor"];
 
-// Runs fn in a fresh directory, removed once fn (sync or async) is done.
 async function withDir(fn) {
   const dir = tempDir("rate-guard-");
   try {
@@ -28,7 +29,6 @@ test("the vectors file holds at least twelve well-formed vectors", () => {
   assert.ok(VECTORS.vectors.length >= 12);
   for (const vector of VECTORS.vectors) {
     assert.deepEqual(Object.keys(vector.input).sort(), ["body", "headers", "status", "url"], vector.name);
-    assert.ok(!("limit_cap" in vector) || Number.isInteger(vector.limit_cap), vector.name);
     assert.deepEqual(Object.keys(vector.expect).sort(), ["latched", "low", "pool", "reset", "reset_source"], vector.name);
     assert.ok(Object.keys(vector.input.headers).every((name) => name === name.toLowerCase()), vector.name);
   }
@@ -36,7 +36,70 @@ test("the vectors file holds at least twelve well-formed vectors", () => {
 
 for (const vector of VECTORS.vectors) {
   test(`vector: ${vector.name}`, () => {
-    assert.deepEqual(classify(vector.input, { now: NOW, readFloor: READ_FLOOR, limitCap: vector.limit_cap ?? null }), vector.expect);
+    assert.deepEqual(classify(vector.input, { now: NOW, readFloor: READ_FLOOR }), vector.expect);
+  });
+}
+
+test("a limit wait is the Retry-After seconds exactly, the time to x-ratelimit-reset, or the minute for a secondary limit", () => {
+  const url = "https://api.github.com/repos/o/r";
+  const at = NOW + 437;
+  assert.equal(limitWaitMs({ url, status: 429, headers: { "retry-after": "60" }, body: "" }, { now: at }), 60_000, "Retry-After counts from the answer, not the next whole second");
+  assert.equal(limitWaitMs({ url, status: 403, headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(VECTORS.vector_now + 30) }, body: "" }, { now: NOW }), 30_000);
+  assert.equal(limitWaitMs({ url, status: 403, headers: { "x-ratelimit-remaining": "4000" }, body: '{"message":"You have exceeded a secondary rate limit."}' }, { now: at }), 60_000);
+  assert.equal(limitWaitMs({ url, status: 403, headers: { "x-ratelimit-remaining": "4000" }, body: '{"message":"Resource not accessible by integration"}' }, { now: at }), null);
+  assert.equal(limitWaitMs({ url, status: 200, headers: { "x-ratelimit-remaining": "4000" }, body: "{}" }, { now: at }), null);
+});
+
+test("secondaryOn429 waits the minute on a 429 whose window is not spent, and the reset on one whose window is", () => {
+  const url = "https://api.github.com/repos/o/r";
+  const bare = { url, status: 429, headers: {}, body: "" };
+  assert.equal(limitWaitMs(bare, { now: NOW }), 3_600_000, "without it a bare 429 holds the latch's hour");
+  assert.equal(limitWaitMs(bare, { now: NOW, secondaryOn429: true }), 60_000);
+  assert.equal(limitWaitMs({ url, status: 429, headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(VECTORS.vector_now + 30) }, body: "" }, { now: NOW, secondaryOn429: true }), 30_000);
+  assert.equal(limitWaitMs({ url, status: 403, headers: {}, body: '{"message":"API rate limit exceeded for installation ID 1."}' }, { now: NOW, secondaryOn429: true }), 3_600_000, "a 403 is not read as a 429");
+});
+
+test("headerStop is a stop every body's verdict keeps, and none where the body decides the time", () => {
+  const bodies = [null, ...VECTORS.vectors.map((vector) => vector.input.body)];
+  const taken = [];
+  for (const vector of VECTORS.vectors) {
+    const options = { now: NOW, readFloor: READ_FLOOR };
+    const early = headerStop(vector.input, options);
+    if (!early) {
+      continue;
+    }
+    taken.push(vector.name);
+    for (const body of bodies) {
+      const verdict = classify({ ...vector.input, body }, options);
+      assert.ok(verdict.latched, `${vector.name}: latched with body ${JSON.stringify(body)}`);
+      assert.equal(verdict.reset, early.reset, `${vector.name}: same reset with body ${JSON.stringify(body)}`);
+      assert.ok(verdict.pool === early.pool || verdict.pool === "*", `${vector.name}: pool ${verdict.pool} holds ${early.pool}`);
+    }
+  }
+  assert.ok(taken.length > 0 && taken.length < VECTORS.vectors.length, "some vectors latch from headers, some leave it to the body");
+  const fallback = VECTORS.vectors.filter((vector) => vector.expect.latched && vector.expect.reset_source === "fallback");
+  assert.ok(fallback.length > 0, "the vectors hold a stop whose time no header gave");
+  for (const vector of fallback) {
+    assert.equal(headerStop(vector.input, { now: NOW, readFloor: READ_FLOOR }), null, vector.name);
+  }
+});
+
+test("a 429 with no reset headers and a secondary-limit body holds every pool for 60 s, set after its body is read", async () => {
+  const gh = fakeGitHub([[429, {}, { message: "You have exceeded a secondary rate limit." }], [200]]);
+  const { latch } = latchFor();
+  const fetch = latch.guard(gh.fetch);
+  assert.equal((await fetch(URL_A)).status, 429);
+  assert.equal(latch.until(URL_A), VECTORS.vector_now + 60);
+  assert.equal(latch.until("https://api.github.com/graphql"), VECTORS.vector_now + 60);
+});
+
+test("the vectors mark both server error holds and rate limits", () => {
+  assert.deepEqual(new Set(VECTORS.vectors.filter((v) => "server_error" in v).map((v) => v.server_error)), new Set([true, false]));
+});
+
+for (const vector of VECTORS.vectors) {
+  test(`server error vector: ${vector.name}`, () => {
+    assert.equal(serverErrorHold(vector.input), vector.server_error ?? false);
   });
 }
 
@@ -45,104 +108,6 @@ test("classify reads a Headers object as it reads a plain one", () => {
   const headers = new Headers(vector.input.headers);
   assert.deepEqual(classify({ ...vector.input, headers }, { now: NOW, readFloor: READ_FLOOR }), vector.expect);
 });
-
-const DEFAULTS_PATH = new URL("./rate-limits.json", import.meta.url);
-
-test("defaults come from rate-limits.json: a changed default changes the module's", () =>
-  withDir((dir) => {
-    const defaults = JSON.parse(readFileSync(DEFAULTS_PATH, "utf8"));
-    const live = apiLimits({ resolvedPath: "", defaultsPath: DEFAULTS_PATH });
-    defaults["lanes-app"]["read-floor"] = 0.25;
-    defaults["content-creation"]["per-minute"] = 7;
-    const path = join(dir, "rate-limits.json");
-    writeFileSync(path, JSON.stringify(defaults));
-    const changed = apiLimits({ resolvedPath: "", defaultsPath: path });
-    assert.equal(changed["lanes-app"]["read-floor"], 0.25);
-    assert.notEqual(live["lanes-app"]["read-floor"], 0.25);
-    assert.equal(changed["content-creation"]["per-minute"], 7);
-    assert.deepEqual(changed["github-token"], live["github-token"]);
-  }));
-
-test("a missing or invalid rate-limits.json throws, so the latch warns that the floor is unchecked", () =>
-  withDir((dir) => {
-    const valid = JSON.parse(readFileSync(DEFAULTS_PATH, "utf8"));
-    const edits = {
-      "not JSON": "{",
-      "not an object": "[]",
-      "a pool missing": JSON.stringify({ ...valid, graphql: undefined }),
-      "an unknown pool": JSON.stringify({ ...valid, search: valid.graphql }),
-      "a share missing": JSON.stringify({ ...valid, "lanes-app": { ...valid["lanes-app"], "read-floor": undefined } }),
-      "a share past 1": JSON.stringify({ ...valid, "lanes-app": { ...valid["lanes-app"], "read-floor": 1.5 } }),
-      "a share as text": JSON.stringify({ ...valid, "lanes-app": { ...valid["lanes-app"], breaker: "0.2" } }),
-      "a plan of 0": JSON.stringify({ ...valid, graphql: { ...valid.graphql, plan: 0 } }),
-      "a fractional limit-cap": JSON.stringify({ ...valid, "github-token": { ...valid["github-token"], "limit-cap": 10.5 } }),
-      "a limit-cap of 0": JSON.stringify({ ...valid, "github-token": { ...valid["github-token"], "limit-cap": 0 } }),
-      "per-minute off content-creation": JSON.stringify({ ...valid, "owner-token": { ...valid["owner-token"], "per-minute": 80 } }),
-      "a per-hour of 0": JSON.stringify({ ...valid, "content-creation": { ...valid["content-creation"], "per-hour": 0 } }),
-      "an unknown field": JSON.stringify({ ...valid, graphql: { ...valid.graphql, floor: 0.1 } }),
-    };
-    assert.throws(() => apiLimits({ resolvedPath: "", defaultsPath: join(dir, "missing.json") }), "missing");
-    for (const [name, text] of Object.entries(edits)) {
-      const path = join(dir, "rate-limits.json");
-      writeFileSync(path, text);
-      assert.throws(() => apiLimits({ resolvedPath: "", defaultsPath: path }), name);
-    }
-  }));
-
-test("the schema states no limits.api default: rate-limits.json holds the only copy, for the schema's pools and fields", () => {
-  const schema = JSON.parse(readFileSync(SCHEMA_PATH, "utf8"));
-  const defaults = JSON.parse(readFileSync(DEFAULTS_PATH, "utf8"));
-  const entries = schema.properties.limits.properties.api.properties;
-  const pools = [schema.$defs["api-pool"], schema.$defs["api-content-pool"]];
-  for (const [name, entry] of Object.entries(entries)) {
-    assert.equal("default" in entry, false, name);
-  }
-  for (const pool of pools) {
-    for (const [field, property] of Object.entries(pool.properties)) {
-      assert.equal("default" in property, false, field);
-    }
-  }
-  assert.deepEqual(Object.keys(defaults).sort(), Object.keys(entries).sort());
-  for (const [name, fields] of Object.entries(defaults)) {
-    const allowed = Object.keys(schema.$defs[name === "content-creation" ? "api-content-pool" : "api-pool"].properties);
-    assert.deepEqual(Object.keys(fields).filter((field) => !allowed.includes(field)), [], name);
-  }
-});
-
-// github-token plans to a limit-cap of 1,000, the figure GitHub documents for
-// GITHUB_TOKEN per repository per hour
-// (https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#primary-rate-limit-for-github_token-in-github-actions).
-// That is a planning cap, not this repository's live limit: its responses
-// report x-ratelimit-limit 5000. The other pools plan to the limit their
-// header reports.
-test("limit-cap defaults to 1000 for github-token only", () => {
-  const limits = apiLimits({ resolvedPath: "" });
-  assert.equal(limits["github-token"]["limit-cap"], 1000);
-  for (const name of ["lanes-app", "graphql", "owner-token", "content-creation"]) {
-    assert.equal(limits[name]["limit-cap"], undefined, name);
-  }
-});
-
-test("a resolved limit-cap caps another pool, and another github-token field keeps its cap", () =>
-  withDir((dir) => {
-    const path = join(dir, "resolved.json");
-    writeFileSync(path, JSON.stringify({ limits: { api: { "github-token": { "read-floor": 0.2 }, "lanes-app": { "limit-cap": 4000 } } } }));
-    const limits = apiLimits({ resolvedPath: path });
-    assert.equal(limits["github-token"]["limit-cap"], 1000);
-    assert.equal(limits["github-token"]["read-floor"], 0.2);
-    assert.equal(limits["lanes-app"]["limit-cap"], 4000);
-  }));
-
-test("a resolved config's limits.api overrides the rate-limits.json default for that field only", () =>
-  withDir((dir) => {
-    const path = join(dir, "resolved.json");
-    writeFileSync(path, JSON.stringify({ limits: { api: { "lanes-app": { "read-floor": 0.3 } } } }));
-    const limits = apiLimits({ resolvedPath: path });
-    const defaults = apiLimits({ resolvedPath: "" });
-    assert.equal(limits["lanes-app"]["read-floor"], 0.3);
-    assert.equal(limits["lanes-app"].plan, defaults["lanes-app"].plan);
-    assert.deepEqual(limits["github-token"], defaults["github-token"]);
-  }));
 
 test("poolOf and entryOf name the resource and its config entry", () => {
   assert.equal(poolOf("https://api.github.com/graphql"), "graphql");
@@ -154,7 +119,6 @@ test("poolOf and entryOf name the resource and its config entry", () => {
   assert.equal(entryOf("core", undefined), "github-token");
 });
 
-// A fake GitHub: answers in order, counting requests.
 function fakeGitHub(answers) {
   const sent = [];
   return {
@@ -167,8 +131,7 @@ function fakeGitHub(answers) {
   };
 }
 
-// A latch on a fake clock: each wait moves the clock on instead of sleeping.
-function latchFor({ now = NOW, hold = false } = {}) {
+function latchFor({ now = NOW, hold = false, budgetMs } = {}) {
   const lines = [];
   const waits = [];
   let failed = 0;
@@ -186,6 +149,7 @@ function latchFor({ now = NOW, hold = false } = {}) {
       clock.now += ms;
     },
     hold,
+    ...(budgetMs === undefined ? {} : { budgetMs }),
   });
   return { latch, lines, clock, waits, failed: () => failed };
 }
@@ -217,10 +181,6 @@ test("retry-after is honored: refused before it ends, sent after", async () => {
   assert.equal(gh.sent.length, 2);
 });
 
-// Outage posture element 1: a reset within the 60 s budget is waited out (the
-// reset plus a second, so the call lands after it), and the call goes; the
-// budget counts the resets, summed, so a second 31 s reset after a 30 s one
-// (61 s) is refused, red.
 test("a stop within the 60 s budget is waited out and the call sent; past the budget it is refused red", async () => {
   const secondary = (seconds) => [403, { "retry-after": String(seconds) }, { message: "You have exceeded a secondary rate limit." }];
   const gh = fakeGitHub([secondary(30), [200], secondary(31), [200]]);
@@ -239,9 +199,6 @@ test("a stop within the 60 s budget is waited out and the call sent; past the bu
   assert.equal(failed(), 3);
 });
 
-// Outage posture element 2 (docs/outage-posture-audit.md): under
-// API_BUDGET_HOLD the step holds: a notice, no ::error, the step not failed;
-// the call is still refused, so a caller never reads a refusal as an answer.
 test("a holding latch refuses a stop past the budget with a notice and fails nothing", async () => {
   const gh = fakeGitHub([PRIMARY, [200]]);
   const { latch, lines, waits, failed } = latchFor({ hold: true });
@@ -255,6 +212,83 @@ test("a holding latch refuses a stop past the budget with a notice and fails not
   assert.equal(lines.filter((line) => line.startsWith("::notice::") && line.includes("2026-10-23T10:33:20Z") && line.endsWith("this step holds")).length, 2);
 });
 
+test("API_BUDGET_WAIT_SECONDS sets the latch's budget only for whole seconds over the step's and up to work-resolve-issue's", () => {
+  const most = WAIT_BUDGET_SECONDS.workResolveIssue;
+  assert.equal(waitBudgetMs(String(most)), most * 1000);
+  assert.equal(waitBudgetMs(String(WAIT_BUDGET_SECONDS.step + 1)), (WAIT_BUDGET_SECONDS.step + 1) * 1000);
+  for (const value of [undefined, "", String(WAIT_BUDGET_SECONDS.step), "0", String(most + 1), "12.5", "-900", `${most}s`]) {
+    assert.equal(waitBudgetMs(value), 60_000, `${value} keeps the 60 s budget`);
+  }
+});
+
+const BUDGET_1200 = WAIT_BUDGET_SECONDS.workResolveIssue * 1000;
+const floored = (remaining, resetIn) => [200, { "x-ratelimit-limit": "5000", "x-ratelimit-remaining": String(remaining), "x-ratelimit-reset": String(NOW / 1000 + resetIn), "x-ratelimit-resource": "core" }];
+const refused = (resetIn) => [403, { "x-ratelimit-limit": "5000", "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(NOW / 1000 + resetIn), "x-ratelimit-resource": "core" }, { message: "API rate limit exceeded for installation ID 1." }];
+
+test("a patient latch keeps a stop-floor answer, fails nothing, and sends the next call after the reset", async () => {
+  const gh = fakeGitHub([floored(33, 952), [200]]);
+  const { latch, lines, waits, failed } = latchFor({ budgetMs: BUDGET_1200 });
+  const fetch = latch.guard(gh.fetch);
+  assert.equal((await fetch(URL_A)).status, 200);
+  assert.equal((await fetch(URL_B)).status, 200);
+  assert.deepEqual(waits, [953_000], "the reset plus a second");
+  assert.equal(gh.sent.length, 2);
+  assert.equal(failed(), 0);
+  assert.deepEqual(lines.filter((line) => line.startsWith("::error::")), []);
+  assert.ok(lines.some((line) => line.startsWith("::notice::") && line.endsWith("the next call waits for the reset")));
+});
+
+test("the 60 s latch still fails the step on that stop-floor answer and refuses the next call", async () => {
+  const gh = fakeGitHub([floored(33, 952), [200]]);
+  const { latch, failed } = latchFor();
+  const fetch = latch.guard(gh.fetch);
+  await fetch(URL_A);
+  await assert.rejects(fetch(URL_B), RateLimitStop);
+  assert.equal(gh.sent.length, 1);
+  assert.ok(failed() >= 1);
+});
+
+test("a patient latch sends a refused GET again after the reset, so the step does not fail", async () => {
+  const gh = fakeGitHub([refused(896), [200, {}, { id: 1 }]]);
+  const { latch, waits, failed } = latchFor({ budgetMs: BUDGET_1200 });
+  const fetch = latch.guard(gh.fetch);
+  const response = await fetch(URL_A);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { id: 1 });
+  assert.deepEqual(gh.sent, [`GET ${URL_A}`, `GET ${URL_A}`]);
+  assert.deepEqual(waits, [897_000]);
+  assert.equal(failed(), 0);
+});
+
+test("a patient latch leaves a GET whose caller marks its resend to that caller, and fails it on a refusal it will not resend", async () => {
+  for (const [marker, failures] of [[true, 0], [false, 1]]) {
+    const gh = fakeGitHub([refused(896), [200]]);
+    const { latch, lines, waits, failed } = latchFor({ budgetMs: BUDGET_1200 });
+    const response = await latch.guard(gh.fetch)(URL_A, { signal: AbortSignal.timeout(20_000), [RESEND]: marker });
+    assert.equal(response.status, 403, `[RESEND]: ${marker} gets the refusal back`);
+    assert.deepEqual(gh.sent, [`GET ${URL_A}`], `[RESEND]: ${marker} is not sent again inside the caller's timeout`);
+    assert.deepEqual(waits, []);
+    assert.equal(failed(), failures, `[RESEND]: ${marker}`);
+    assert.equal(lines.filter((line) => line.startsWith("::error::")).length, failures, `[RESEND]: ${marker}`);
+  }
+});
+
+test("a patient latch never resends a refused write, and refuses a reset past its budget", async () => {
+  const write = fakeGitHub([refused(896), [201]]);
+  const one = latchFor({ budgetMs: BUDGET_1200 });
+  assert.equal((await one.latch.guard(write.fetch)(URL_A, { method: "POST", body: "{}" })).status, 403);
+  assert.equal(write.sent.length, 1);
+  assert.ok(one.failed() >= 1);
+  const late = fakeGitHub([refused(WAIT_BUDGET_SECONDS.workResolveIssue + 100), [200]]);
+  const two = latchFor({ budgetMs: BUDGET_1200 });
+  const fetch = two.latch.guard(late.fetch);
+  assert.equal((await fetch(URL_A)).status, 403);
+  await assert.rejects(fetch(URL_B), RateLimitStop);
+  assert.equal(late.sent.length, 1);
+  assert.deepEqual(two.waits, []);
+  assert.ok(two.failed() >= 1);
+});
+
 test("a primary limit on core leaves graphql open; a secondary one stops every pool", async () => {
   const gh = fakeGitHub([PRIMARY, [200], [403, { "retry-after": "120" }, { message: "secondary rate limit" }]]);
   const { latch } = latchFor();
@@ -266,6 +300,147 @@ test("a primary limit on core leaves graphql open; a secondary one stops every p
   assert.equal(gh.sent.length, 3);
 });
 
+test("a 5xx with retry-after alone holds every pool for retry-after, reported as a server error", async () => {
+  for (const status of [502, 503, 504]) {
+    const gh = fakeGitHub([[status, { "retry-after": "120" }, "<html>unavailable</html>"], [200]]);
+    const { latch, lines, failed } = latchFor();
+    const fetch = latch.guard(gh.fetch);
+    assert.equal((await fetch(URL_A)).status, status);
+    assert.equal(latch.until(URL_A), VECTORS.vector_now + 120, `${status}: the hold is retry-after's 120 s`);
+    assert.equal(latch.until("https://api.github.com/graphql"), VECTORS.vector_now + 120, `${status}: every pool is held`);
+    await assert.rejects(fetch(URL_B), (error) => error instanceof RateLimitStop && error.message.includes(`GitHub answered HTTP ${status} with a Retry-After`));
+    assert.deepEqual(gh.sent, [`GET ${URL_A}`]);
+    assert.deepEqual(lines, [
+      `::error title=GitHub server error::GET ${URL_A} got a GitHub server error, HTTP ${status} with a Retry-After: no call to it before 2026-10-23T09:35:20Z (retry-after); this step fails`,
+      `::error title=GitHub server error::GET ${URL_B} was not sent: GitHub answered HTTP ${status} with a Retry-After; no call to it before 2026-10-23T09:35:20Z`,
+    ]);
+    assert.doesNotMatch(lines.join("\n"), /rate limit|pool is exhausted/i);
+    assert.equal(failed(), 2);
+  }
+});
+
+test("a server error hold within the 60 s budget is waited out under its own wording", async () => {
+  const gh = fakeGitHub([[503, { "retry-after": "5" }, ""], [200]]);
+  const { latch, lines, waits } = latchFor();
+  const fetch = latch.guard(gh.fetch);
+  await fetch(URL_A);
+  assert.equal((await fetch(URL_B)).status, 200);
+  assert.deepEqual(waits, [6_000]);
+  assert.equal(lines[1], `::notice::GET ${URL_B} waits 6s for GitHub's Retry-After on HTTP 503 to pass at 2026-10-23T09:33:25Z`);
+});
+
+test("a holding latch words a server error hold as a notice under its own title", async () => {
+  const gh = fakeGitHub([[503, { "retry-after": "120" }, ""]]);
+  const { latch, lines, failed } = latchFor({ hold: true });
+  const fetch = latch.guard(gh.fetch);
+  await fetch(URL_A);
+  await assert.rejects(fetch(URL_B), RateLimitStop);
+  assert.equal(failed(), 0);
+  assert.ok(lines.every((line) => line.startsWith("::notice title=GitHub server error::")), lines.join("\n"));
+  assert.ok(lines.every((line) => line.endsWith("this step holds")), lines.join("\n"));
+});
+
+test("a limit signal beside a 5xx's retry-after, or a 403 or 429 with one, stays a rate limit", async () => {
+  const graphql = "https://api.github.com/graphql";
+  const cases = [
+    ["503 with remaining 0", URL_A, [503, { "retry-after": "5", "x-ratelimit-limit": "5000", "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1792751600", "x-ratelimit-resource": "core" }, ""], "2026-10-23T10:33:20Z (x-ratelimit-reset)"],
+    ["503 naming a secondary limit", URL_A, [503, { "retry-after": "120" }, { message: "You have exceeded a secondary rate limit." }], "2026-10-23T09:35:20Z (retry-after)"],
+    ["503 naming a primary limit", URL_A, [503, { "retry-after": "120" }, { message: "API rate limit exceeded for installation ID 1." }], "2026-10-23T09:35:20Z (retry-after)"],
+    ["graphql 502 with RATE_LIMITED", graphql, [502, { "retry-after": "120" }, { errors: [{ type: "RATE_LIMITED", message: "API rate limit exceeded" }] }], "2026-10-23T09:35:20Z (retry-after)"],
+    ["403 with retry-after", URL_A, [403, { "retry-after": "120" }, {}], "2026-10-23T09:35:20Z (retry-after)"],
+    ["429 with retry-after", URL_A, [429, { "retry-after": "120" }, {}], "2026-10-23T09:35:20Z (retry-after)"],
+  ];
+  for (const [name, url, answer, until] of cases) {
+    const gh = fakeGitHub([answer]);
+    const { latch, lines } = latchFor();
+    const fetch = latch.guard(gh.fetch);
+    await fetch(url, { method: url === graphql ? "POST" : "GET" });
+    await assert.rejects(fetch(URL_B), (error) => error instanceof RateLimitStop && /GitHub's API rate limit holds until/.test(error.message), name);
+    assert.match(lines[0], new RegExp(`^::error::\\w+ ${url.replace(/[.]/g, "\\.")} hit GitHub's API rate limit \\(status ${answer[0]}\\): no call to it before ${until.replace(/[()]/g, "\\$&")}; this step fails$`), name);
+    assert.match(lines[1], /^::error::GET \S+ was not sent: GitHub's API rate limit holds until /, name);
+    assert.doesNotMatch(lines.join("\n"), /server error/, name);
+  }
+});
+
+test("a call in flight while a latching answer is still being read is not sent", async () => {
+  const answers = {
+    "a 403 with remaining 0": PRIMARY,
+    "a 503 with Retry-After alone": [503, { "retry-after": "120" }, "<html>unavailable</html>"],
+  };
+  for (const [name, [status, headers, body]] of Object.entries(answers)) {
+    const sent = [];
+    let armed = false;
+    let second;
+    const latch = createRateLimitLatch({
+      now: () => {
+        if (armed) {
+          armed = false;
+          queueMicrotask(() => {
+            try {
+              latch.check(URL_B);
+              second = "passed";
+            } catch (error) {
+              second = error instanceof RateLimitStop ? "refused" : error;
+            }
+          });
+        }
+        return NOW;
+      },
+      log: () => {},
+      fail: () => {},
+      limits: () => apiLimits({ resolvedPath: "" }),
+      stopFile: null,
+    });
+    const guarded = latch.guard(async (url) => {
+      sent.push(url);
+      if (url !== URL_A) {
+        return new Response("{}", { status: 200 });
+      }
+      armed = true;
+      return new Response(typeof body === "string" ? body : JSON.stringify(body), { status, headers });
+    });
+    assert.equal((await guarded(URL_A)).status, status, name);
+    assert.equal(second, "refused", `${name}: the second call's check refused it`);
+    await assert.rejects(guarded(URL_B), RateLimitStop, `${name}: a later call is refused too`);
+    assert.deepEqual(sent, [URL_A], `${name}: only the first call was sent`);
+  }
+});
+
+test("a latching answer whose body never arrives still stops the next call", async () => {
+  const answers = {
+    "a 403 with remaining 0": [403, PRIMARY[1]],
+    "a 503 with Retry-After": [503, { "retry-after": "120" }],
+  };
+  for (const [name, [status, headers]] of Object.entries(answers)) {
+    const sent = [];
+    const { latch } = latchFor();
+    const guarded = latch.guard(async (url) => {
+      sent.push(url);
+      return url === URL_A ? new Response(new ReadableStream({ start() {} }), { status, headers }) : new Response("{}", { status: 200 });
+    });
+    const first = guarded(URL_A);
+    first.catch(() => {});
+    for (let tick = 0; tick < 20; tick += 1) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    assert.equal(sent.length, 1, `${name}: the first call was sent`);
+    assert.notEqual(latch.until(URL_B), null, `${name}: the pool is stopped while the body is pending`);
+    await assert.rejects(guarded(URL_B), RateLimitStop, `${name}: the second call was refused`);
+    assert.deepEqual(sent, [URL_A], `${name}: only the first call was sent`);
+  }
+});
+
+test("a 5xx without retry-after holds nothing", async () => {
+  const gh = fakeGitHub([[503, { "x-ratelimit-limit": "5000", "x-ratelimit-remaining": "4999", "x-ratelimit-reset": "1792751600" }, ""], [200]]);
+  const { latch, lines, failed } = latchFor();
+  const fetch = latch.guard(gh.fetch);
+  assert.equal((await fetch(URL_A)).status, 503);
+  assert.equal(latch.until(URL_A), null);
+  assert.equal((await fetch(URL_B)).status, 200);
+  assert.deepEqual(lines, []);
+  assert.equal(failed(), 0);
+});
+
 test("under the read floor: one warning, no failure, calls still go, belowFloor reports it", async () => {
   const low = [200, { "x-ratelimit-limit": "5000", "x-ratelimit-remaining": "450", "x-ratelimit-reset": "1792751600" }];
   const gh = fakeGitHub([low, low]);
@@ -275,7 +450,6 @@ test("under the read floor: one warning, no failure, calls still go, belowFloor 
   await fetch(URL_B);
   assert.equal(gh.sent.length, 2);
   assert.equal(lines.filter((line) => line.startsWith("::warning::")).length, 1);
-  // The warning says what happens: nothing stops.
   assert.match(lines.find((line) => line.startsWith("::warning::")), /reads continue$/);
   assert.doesNotMatch(lines.join("\n"), /reads stop/);
   assert.equal(failed(), 0);
@@ -283,19 +457,129 @@ test("under the read floor: one warning, no failure, calls still go, belowFloor 
   assert.equal(latch.belowFloor("https://api.github.com/graphql"), false);
 });
 
-// github-token's default limit-cap of 1000 sets the floor at 100 left of the
-// planned 1000: 950 used of a header limit of 5000 leaves 50.
-test("the latch reads the pool's limit-cap: past the plan it warns, and a remaining above zero sends on", async () => {
-  const past = [200, { "x-ratelimit-limit": "5000", "x-ratelimit-remaining": "4050", "x-ratelimit-reset": "1792751600" }];
-  const gh = fakeGitHub([past, past]);
+test("github-token's read floor is a share of the header's limit: 4050 of 5000 reads on, 499 warns, and a remaining above zero sends on", async () => {
+  const at = (remaining) => [200, { "x-ratelimit-limit": "5000", "x-ratelimit-remaining": String(remaining), "x-ratelimit-reset": "1792751600" }];
+  const gh = fakeGitHub([at(4050), at(499), at(499)]);
+  const { latch, lines, failed } = latchFor();
+  const fetch = latch.guard(gh.fetch);
+  await fetch(URL_A);
+  assert.equal(latch.belowFloor(URL_A), false, "950 used of 5000 is not under the floor");
+  await fetch(URL_B);
+  await fetch(URL_A);
+  assert.equal(gh.sent.length, 3);
+  assert.equal(failed(), 0);
+  assert.equal(latch.belowFloor(URL_A), true);
+  assert.deepEqual(lines, ["::warning::GitHub's core API has under its read floor left (499 of 5000); reads continue"]);
+});
+
+const nearZero = (remaining, extra = {}) => [200, { "x-ratelimit-limit": "5000", "x-ratelimit-remaining": String(remaining), "x-ratelimit-reset": "1792751600", "x-ratelimit-resource": "core", ...extra }];
+
+test("stop-floor defaults to 0.02 for every pool", () => {
+  for (const [name, fields] of Object.entries(apiLimits({ resolvedPath: "" }))) {
+    assert.equal(fields["stop-floor"], 0.02, name);
+  }
+});
+
+test("at or under the stop floor of the header's limit, the pool stops until its reset: recorded, no later call, red", async () => {
+  for (const remaining of [100, 99, 1]) {
+    await withDir(async (dir) => {
+      const stopFile = join(dir, "api-budget", "stop");
+      const lines = [];
+      let failed = 0;
+      const gh = fakeGitHub([nearZero(remaining), [200]]);
+      const latch = createRateLimitLatch({ now: () => NOW, log: (line) => lines.push(line), fail: () => (failed += 1), limits: () => apiLimits({ resolvedPath: "" }), stopFile });
+      const fetch = latch.guard(gh.fetch);
+      assert.equal((await fetch(URL_A)).status, 200, "the answer that reached the floor is returned");
+      await assert.rejects(fetch(URL_B), (error) => error instanceof RateLimitStop && error.message.includes("2026-10-23T10:33:20Z"));
+      assert.deepEqual(gh.sent, [`GET ${URL_A}`], `remaining ${remaining}: no second request`);
+      assert.equal(readFileSync(stopFile, "utf8"), "core 1792751600\n");
+      assert.ok(failed >= 1, `remaining ${remaining}: the step fails`);
+      const error = lines.find((line) => line.startsWith("::error::"));
+      assert.equal(error, `::error::GET ${URL_A} left GitHub's core API ${remaining} of 5000 requests, at or under its stop-floor share 0.02 (status 200): no call to it before 2026-10-23T10:33:20Z (x-ratelimit-reset); this step fails`);
+    });
+  }
+});
+
+test("above the stop floor nothing stops: 101 of 5000 left sends on with no error", async () => {
+  const gh = fakeGitHub([nearZero(101), nearZero(101)]);
   const { latch, lines, failed } = latchFor();
   const fetch = latch.guard(gh.fetch);
   await fetch(URL_A);
   await fetch(URL_B);
   assert.equal(gh.sent.length, 2);
   assert.equal(failed(), 0);
-  assert.equal(latch.belowFloor(URL_A), true);
-  assert.deepEqual(lines, ["::warning::GitHub's core API has under its read floor left (50 of the planned 1000; header remaining 4050 of 5000); reads continue"]);
+  assert.deepEqual(lines.filter((line) => line.startsWith("::error::") || line.startsWith("::notice::")), []);
+});
+
+test("with floorGraceMs, the stop floor stops only a reset further away than the grace; a remaining of 0 still stops", async () => {
+  const hour = 60 * 60 * 1000;
+  for (const [remaining, floorGraceMs, sends] of [
+    [50, hour + 1000, 2],
+    [50, hour - 1000, 1],
+    [50, DISPATCH_FLOOR_GRACE_MS, 1],
+    [0, hour + 1000, 1],
+  ]) {
+    const gh = fakeGitHub([nearZero(remaining), [200]]);
+    const { latch } = latchFor();
+    const fetch = latch.guard(gh.fetch, { floorGraceMs });
+    await fetch(URL_A);
+    await fetch(URL_B).catch((error) => assert.ok(error instanceof RateLimitStop));
+    assert.equal(gh.sent.length, sends, `remaining ${remaining}, grace ${floorGraceMs} ms`);
+  }
+  assert.equal(DISPATCH_FLOOR_GRACE_MS, 10 * 60 * 1000);
+});
+
+test("a holding latch stops at the stop floor with a notice and fails nothing", async () => {
+  const gh = fakeGitHub([nearZero(100), [200]]);
+  const { latch, lines, failed } = latchFor({ hold: true });
+  const fetch = latch.guard(gh.fetch);
+  await fetch(URL_A);
+  await assert.rejects(fetch(URL_B), RateLimitStop);
+  assert.equal(gh.sent.length, 1);
+  assert.equal(failed(), 0);
+  assert.deepEqual(lines.filter((line) => line.startsWith("::error::")), []);
+  assert.ok(lines.some((line) => line.startsWith("::notice::") && line.includes("at or under its stop-floor share 0.02") && line.endsWith("this step holds")));
+});
+
+test("a missing or unreadable limit, remaining or reset never stops on the stop floor", async () => {
+  const answers = [
+    [200, { "x-ratelimit-remaining": "50", "x-ratelimit-reset": "1792751600" }],
+    nearZero("abc"),
+    nearZero(50, { "x-ratelimit-limit": "lots" }),
+    [200, { "x-ratelimit-limit": "5000", "x-ratelimit-remaining": "50" }],
+    nearZero(50, { "x-ratelimit-reset": "1792747000" }),
+    [200],
+  ];
+  const gh = fakeGitHub([...answers]);
+  const { latch, lines, failed } = latchFor();
+  const fetch = latch.guard(gh.fetch);
+  for (let i = 0; i < answers.length; i++) {
+    assert.equal((await fetch(URL_A)).status, 200, `answer ${i} is sent`);
+  }
+  assert.equal(gh.sent.length, answers.length);
+  assert.equal(failed(), 0);
+  assert.deepEqual(lines.filter((line) => line.startsWith("::error::")), []);
+});
+
+test("limits.api overrides the stop floor: at 0 only an empty pool stops", () =>
+  withDir(async (dir) => {
+    const path = join(dir, "resolved.json");
+    writeFileSync(path, JSON.stringify({ limits: { api: { "github-token": { "stop-floor": 0 } } } }));
+    const gh = fakeGitHub([nearZero(1), nearZero(1)]);
+    const latch = createRateLimitLatch({ now: () => NOW, log: () => {}, fail: () => assert.fail("no stop at 1 left with a stop floor of 0"), limits: () => apiLimits({ resolvedPath: path }), stopFile: null });
+    const fetch = latch.guard(gh.fetch);
+    await fetch(URL_A);
+    await fetch(URL_B);
+    assert.equal(gh.sent.length, 2);
+  }));
+
+test("a refusal still reads as a rate limit hit, not a stop-floor stop", async () => {
+  const gh = fakeGitHub([PRIMARY]);
+  const { latch, lines } = latchFor();
+  await latch.guard(gh.fetch)(URL_A);
+  const error = lines.find((line) => line.startsWith("::error::"));
+  assert.match(error, /hit GitHub's core API rate limit \(status 403\)/);
+  assert.doesNotMatch(error, /stop-floor/);
 });
 
 test("a 403 Resource not accessible keeps its old behavior: returned, no latch, no failure", async () => {
@@ -367,12 +651,9 @@ test("the built-in defaults are the values rate-limits.json ships", () => {
   assert.deepEqual(apiLimits({ resolvedPath: "", defaultsPath: null }), apiLimits({ resolvedPath: "" }));
 });
 
-// The process-wide stop, end to end in a child process: createGitHub trips the
-// shared latch, then budgetedFetch's next call is refused without a request,
-// and the process exits 1 although main set exitCode 0, unless the step holds.
 test("one limit stops every helper in the process, and the process exits red unless the step holds", () => {
   const script = `
-    import { createGitHub } from "./.github/actions/check-trusted-trigger/check-trusted-trigger.mjs";
+    import { createGitHub } from "./.github/scripts/lib/github-client.mjs";
     import { budgetedFetch } from "./.github/scripts/pr-unblock/request-budget.mjs";
     let sent = 0;
     const fetchImpl = async () => {
@@ -395,7 +676,6 @@ test("one limit stops every helper in the process, and the process exits red unl
   assert.match(red.stdout, /sent=1 refused=RateLimitStop/);
   assert.match(red.stdout, /::error::GET \/repos\/o\/r|::error::GET https:\/\/api\.github\.com\/repos\/o\/r /);
   assert.equal(red.status, 1);
-  // A holding step: the same refusal, a notice for an error, and the caller's exit.
   const held = run("1");
   assert.match(held.stdout, /sent=1 refused=RateLimitStop/);
   assert.match(held.stdout, /::notice::GET https:\/\/api\.github\.com\/repos\/o\/r hit GitHub's core API rate limit/);
@@ -403,8 +683,6 @@ test("one limit stops every helper in the process, and the process exits red unl
   assert.equal(held.status, 0);
 });
 
-// The job-wide stop: a latch writes its stop to the file the gh wrapper
-// shares, and a later step's latch, or the wrapper, starts from it.
 test("a stop is written to the job's stop file, and a later latch refuses from it", async () =>
   withDir(async (dir) => {
     const stopFile = join(dir, "api-budget", "stop");
@@ -418,8 +696,6 @@ test("a stop is written to the job's stop file, and a later latch refuses from i
     assert.equal(gh.sent.length, 1);
   }));
 
-// A stop the job's stop file could not take is reported, and this process's
-// latch still refuses the pool.
 test("a stop the stop file cannot take is reported in the error line, and the latch still holds", { skip: ROOT && "root writes past any file mode" }, async () =>
   withDir(async (dir) => {
     const stopFile = join(dir, "api-budget", "stop");
@@ -438,8 +714,6 @@ test("a stop the stop file cannot take is reported in the error line, and the la
     chmodSync(dirname(stopFile), 0o755);
   }));
 
-// The stop-file reader every port shares: rate-guard.vectors.json's
-// stop_files, read through a latch at vector_now.
 const POOL_URLS = {
   core: "https://api.github.com/repos/o/r",
   graphql: "https://api.github.com/graphql",
@@ -457,10 +731,73 @@ for (const vector of VECTORS.stop_files) {
     }));
 }
 
-// A stop file that exists but cannot be read holds every pool, with an error
-// naming it; a missing one holds nothing (rate-guard.vectors.json's
-// stop_file_errors).
-// Each vector's layout; the returned function undoes its permissions.
+for (const vector of VECTORS.stop_causes) {
+  test(`stop cause: ${vector.name}`, () =>
+    withDir((dir) => {
+      const stopFile = join(dir, "stop");
+      writeFileSync(stopFile, vector.stop);
+      if (vector.cause !== null) {
+        writeFileSync(join(dir, "cause"), vector.cause);
+      }
+      const latch = createRateLimitLatch({ now: () => NOW, log: () => {}, fail: () => {}, limits: () => ({}), stopFile });
+      assert.deepEqual({ core: latch.serverStatus(POOL_URLS.core), graphql: latch.serverStatus(POOL_URLS.graphql) }, vector.server);
+    }));
+}
+
+test("each stop's cause goes in the job's cause file, and a later latch words a server error hold from it", async () =>
+  withDir(async (dir) => {
+    const stopFile = join(dir, "api-budget", "stop");
+    const lines = [];
+    const options = { now: () => NOW, log: (line) => lines.push(line), fail: () => {}, limits: () => ({}), stopFile };
+    const gh = fakeGitHub([[503, { "retry-after": "120" }, ""], PRIMARY]);
+    await createRateLimitLatch(options).guard(gh.fetch)(URL_A);
+    assert.equal(readFileSync(join(dir, "api-budget", "cause"), "utf8"), "* 1792748120 server-503\n");
+    lines.length = 0;
+    await assert.rejects(createRateLimitLatch(options).guard(gh.fetch)(URL_B), RateLimitStop);
+    assert.deepEqual(lines, [`::error title=GitHub server error::GET ${URL_B} was not sent: GitHub answered HTTP 503 with a Retry-After; no call to it before 2026-10-23T09:35:20Z`]);
+    await createRateLimitLatch({ ...options, now: () => NOW + 121_000 }).guard(gh.fetch)(URL_A);
+    assert.equal(readFileSync(join(dir, "api-budget", "cause"), "utf8"), "* 1792748120 server-503\ncore 1792751600 limit\n");
+    lines.length = 0;
+    await assert.rejects(createRateLimitLatch({ ...options, now: () => NOW + 121_000 }).guard(gh.fetch)(URL_B), RateLimitStop);
+    assert.deepEqual(lines, [`::error::GET ${URL_B} was not sent: GitHub's core API rate limit holds until 2026-10-23T10:33:20Z`]);
+  }));
+
+test("a stop no header timed goes in the fallback file, not guessed, and its hit and refusals name it a fallback", async () =>
+  withDir(async (dir) => {
+    const stopFile = join(dir, "api-budget", "stop");
+    const lines = [];
+    const options = { now: () => NOW, log: (line) => lines.push(line), fail: () => {}, limits: () => ({}), stopFile };
+    const gh = fakeGitHub([[403, {}, { message: "API rate limit exceeded for installation ID 1." }]]);
+    const latch = createRateLimitLatch(options);
+    await latch.guard(gh.fetch)(URL_A);
+    const reset = VECTORS.vector_now + 3600;
+    const at = new Date(reset * 1000).toISOString().replace(".000Z", "Z");
+    assert.equal(readFileSync(join(dir, "api-budget", "fallback"), "utf8"), `* ${reset}\n`);
+    assert.deepEqual(readdirSync(join(dir, "api-budget")).sort(), ["cause", "fallback", "stop"]);
+    assert.deepEqual(lines, [`::error::GET ${URL_A} hit GitHub's API rate limit (status 403): no call to it before ${at} (${FALLBACK_NOTE}); this step fails`]);
+    const refused = `::error::GET ${URL_B} was not sent: GitHub's API rate limit holds until ${at} (${FALLBACK_NOTE})`;
+    for (const next of [latch, createRateLimitLatch(options)]) {
+      lines.length = 0;
+      await assert.rejects(next.guard(gh.fetch)(URL_B), RateLimitStop);
+      assert.deepEqual(lines, [refused]);
+    }
+    assert.equal(gh.sent.length, 1);
+  }));
+
+test("a stop the stop file cannot take leaves the cause file unwritten", { skip: ROOT && "root writes past any file mode" }, async () =>
+  withDir(async (dir) => {
+    const stopFile = join(dir, "api-budget", "stop");
+    mkdirSync(dirname(stopFile));
+    writeFileSync(stopFile, "");
+    chmodSync(stopFile, 0o444);
+    const lines = [];
+    const gh = fakeGitHub([[503, { "retry-after": "120" }, ""]]);
+    await createRateLimitLatch({ now: () => NOW, log: (line) => lines.push(line), fail: () => {}, limits: () => ({}), stopFile }).guard(gh.fetch)(URL_A);
+    assert.match(lines.join("\n"), /the stop could not be recorded in the job's stop file \(EACCES\)/);
+    assert.deepEqual(readdirSync(join(dir, "api-budget")), ["stop"]);
+    chmodSync(stopFile, 0o644);
+  }));
+
 function makeStopFileError(dir, layout) {
   const budget = join(dir, "api-budget");
   const stop = join(budget, "stop");
@@ -499,8 +836,6 @@ for (const vector of VECTORS.stop_file_errors) {
     }));
 }
 
-// Every guarded answer leaves one reading for the job-end notice, under the
-// bucket API_BUDGET_TOKEN names; without that name it leaves none.
 test("the guard keeps a reading of each answer under API_BUDGET_TOKEN, and none without it", async () =>
   withDir(async (dir) => {
     const saved = { token: process.env.API_BUDGET_TOKEN, temp: process.env.RUNNER_TEMP };
@@ -525,41 +860,6 @@ test("the guard keeps a reading of each answer under API_BUDGET_TOKEN, and none 
       }
     }
   }));
-
-// No lane script calls fetch outside the guard, except the files below, each
-// for its stated reason. A new raw fetch fails here until it is guarded or
-// listed.
-const UNGUARDED = {
-  // Package registries and status pages, not the API.
-  ".github/scripts/pr-unblock/dependency-classify.mjs": "package registries",
-  ".github/scripts/maintenance-reconcile-lost-runs/component-status.mjs": "the status pages, not the API",
-  // Script activities that run from a copy of their own directory, where the
-  // guard module is not: open until the copy carries it.
-  ".github/scripts/apply-patch/apply-patch.mjs": "script activity run from a directory copy",
-  // Its mains run from the base checkout count their requests (countedFetch).
-  ".github/scripts/pr-unblock/address-feedback.mjs": "imported by script activities run from a directory copy",
-  ".github/scripts/work-resolve-issue/report-outcome.mjs": "script activity run from a directory copy",
-  // pr-merge's own guard is its owner's change.
-  ".github/scripts/pr-merge/merge-holds.mjs": "pr-merge, guarded by its owner",
-  // A test helper no lane runs: the credential-legs tests' read of ci-workflows
-  // files at a pinned SHA from raw.githubusercontent.com, not the API.
-  ".github/scripts/lib/model-credential.mjs": "test helper reading raw.githubusercontent.com, not the API",
-};
-
-test("every lane script that calls fetch goes through the rate guard, or is listed with its reason", () => {
-  const root = new URL("../../../", import.meta.url).pathname;
-  const files = spawnSync("git", ["-C", root, "ls-files", ".github/*.mjs", ".github/*.js", ".github/*.cjs"], { encoding: "utf8" })
-    .stdout.split("\n")
-    .filter((file) => file && !/\.test\.[cm]?js$/.test(file) && !file.includes("/node_modules/") && !file.includes("/fixtures/") && !file.includes("/probe/"));
-  const raw = files.filter((file) => {
-    const text = readFileSync(join(root, file), "utf8");
-    // An import of the guard counts; the path named in a string does not.
-    const imports = /from\s+["'][^"']*log-api-budget\/rate-guard\.mjs["']/.test(text);
-    return /(^|[^\w.])fetch\(/m.test(text) && !imports && !file.endsWith("log-api-budget/rate-guard.mjs");
-  });
-  assert.deepEqual(raw.filter((file) => !(file in UNGUARDED)), []);
-  assert.deepEqual(Object.keys(UNGUARDED).filter((file) => !raw.includes(file)), [], "a listed file no longer needs its exception");
-});
 
 test("isContentWrite counts the issue, pull request, comment, review and label writes, and GraphQL mutations", () => {
   const repo = "https://api.github.com/repos/o/r";
@@ -629,14 +929,12 @@ test("a guard given a token records its readings under that name, and one withou
     }
   }));
 
-// label-unblocked's ACTIONS_TOKEN client runs in a lanes-app step: its guard
-// plans to github-token's limit-cap of 1000, not lanes-app's header limit.
 test("a guard given a token plans to that token's limits.api entry, not API_BUDGET_TOKEN's", async () => {
   const saved = process.env.API_BUDGET_TOKEN;
   process.env.API_BUDGET_TOKEN = "lanes-app";
   try {
     const past = [200, { "x-ratelimit-limit": "5000", "x-ratelimit-remaining": "4050", "x-ratelimit-reset": "1792751600" }];
-    const limits = () => ({ "github-token": { "read-floor": 0.1, "limit-cap": 1000 }, "lanes-app": { "read-floor": 0.1 } });
+    const limits = () => ({ "github-token": { "read-floor": 0.9 }, "lanes-app": { "read-floor": 0.1 } });
     const warned = async (options) => {
       const lines = [];
       const latch = createRateLimitLatch({ now: () => NOW, log: (line) => lines.push(line), fail: () => {}, limits, stopFile: null });
@@ -649,4 +947,32 @@ test("a guard given a token plans to that token's limits.api entry, not API_BUDG
     if (saved === undefined) delete process.env.API_BUDGET_TOKEN;
     else process.env.API_BUDGET_TOKEN = saved;
   }
+});
+
+const workflow = (name) => readFileSync(new URL(`../../workflows/${name}`, import.meta.url), "utf8");
+const jobOf = (text, id) => workflowText(text).job(id);
+const setting = (text, key) => [...text.matchAll(new RegExp(`^ +${key}: ["']?([0-9]+)["']?$`, "gm"))].map((match) => Number(match[1]));
+
+test("ci-status's read deadline is WAIT_BUDGET_SECONDS', and its composite keeps the step waits' default", () => {
+  const job = jobOf(workflow("pr-require-checks.yml"), "ci-status");
+  const [jobSeconds] = setting(job, "GH_READ_JOB_SECONDS");
+  const [margin] = setting(job, "GH_READ_MARGIN_SECONDS");
+  assert.equal(jobSeconds - margin, WAIT_BUDGET_SECONDS.ciStatusReads);
+  assert.deepEqual(setting(job, "rate-limit-wait-seconds"), [], "report-ci-status takes no wait input");
+  assert.equal(job.match(/uses: melodic-software\/ci-workflows\/\.github\/actions\/pr-require-checks\/report-ci-status@/g)?.length, 1, "ci-status calls the report-ci-status composite once");
+});
+
+test("the merge group's waits share WAIT_BUDGET_SECONDS.mergeGroup, and each job's timeout holds it", () => {
+  const text = workflow("pr-require-checks.yml");
+  const plugins = jobOf(text, "check-plugins");
+  assert.deepEqual(setting(plugins, "QUEUED_PR_WAIT_SECONDS"), [WAIT_BUDGET_SECONDS.mergeGroup]);
+  assert.match(plugins, /retry_call --read "\$QUEUED_PR_WAIT_SECONDS" read_pr /, "the read takes the wait");
+  assert.match(plugins, /echo "waited=\$retry_call_waited"/, "the step outputs what it slept");
+  assert.match(plugins, /\n {4}outputs:\n(?: {6}.+\n)*? {6}queued-pr-waited: \$\{\{ steps\.queued_pr\.outputs\.waited \}\}\n/, "the job passes it on");
+  assert.equal(setting(plugins, "timeout-minutes")[0] * 60, 9 * 60 + WAIT_BUDGET_SECONDS.mergeGroup, "the timeout is the 3-minute budget's 9 and the wait");
+
+  const status = jobOf(text, "ci-status");
+  const [minutes] = setting(status, "timeout-minutes");
+  const [jobSeconds] = setting(status, "GH_READ_JOB_SECONDS");
+  assert.equal(minutes * 60, jobSeconds, "the timeout matches gh_read's job seconds");
 });

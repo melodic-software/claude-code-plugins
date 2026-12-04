@@ -69,6 +69,12 @@ genuinely serial and single-agent. Anything with independent lanes wants the def
 provisioning note under `per-item PRs`, **not** a third shape value. The shape line stays
 two-valued, and readers, `ship`, and the close-out basis are unchanged by it.
 
+**Stacked per-item PRs.** A native stack removes the serial variant's wait: item N+1's PR targets
+item N's branch and opens while item N is still in review, keeping per-item granularity and
+closing lines. Whether to stack, and whether the repository's pipeline accepts such a layer, is
+the source-control plugin's `reference/stacked-prs.md`, "When to stack". Like the serial variant, this is provisioning under `per-item PRs`, not a shape
+value.
+
 ### `integration branch → single PR`
 
 Sequential checkpoints on one shared branch; the journey ships as one PR at the end.
@@ -99,7 +105,7 @@ Sequential checkpoints on one shared branch; the journey ships as one PR at the 
   full verification gates run before the single PR merges (plus any per-checkpoint gates the
   project's workflow defines). When the **last** item closes, the journey's terminal step is
   opening that single PR from the integration branch (`/source-control:pull-request` when
-  installed) and running the full gates; the container's close-out runs at PR time and the
+  enabled) and running the full gates; the container's close-out runs at PR time and the
   container closes only when the PR ships.
 - The standard `/work-items:work` path provisions worktrees from the default branch and opens
   per-item PRs, so items in this shape are worked on the shared branch directly or through
@@ -154,7 +160,7 @@ boundary), *sub-issue* as a distinct concept (it is an item that happens to have
   container publish is approved) and lives in the container body: per-container, team-visible,
   editable later by an ordinary body edit. No repo-level or plugin-level topology setting exists.
 - The container label a reader uses to discover containers resolves from the binding
-  (`config.container_label`, default `work-map`, per CONTRACT.md "Containers and state"); nothing in
+  (`config.container_label`, default `spec-container`, per CONTRACT.md "Containers and state"); nothing in
   this document introduces a new fixed label, path, or filename.
 - Phase machinery is composed presence-gated: planning close-out, review machinery, and
-  session-flow skills are routed to when installed, with documented manual fallbacks when not.
+  session-flow skills are routed to when enabled, with documented manual fallbacks when not.

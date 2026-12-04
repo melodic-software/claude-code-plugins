@@ -1,33 +1,53 @@
-// The record a dispatcher run leaves for the next one, kept in the Actions
-// cache: per check name, the heads whose check runs handle them for good
-// (permanentlyHandles in limit-stop.mjs), per head the base tip a
-// resolve-conflicts select job's own stop was judged against (dispatch.mjs
-// reads the head again once the base moves), per head the PR and run a
-// dispatch started, and per head the fix-docs runs dispatched on it
-// (fix-docs-dispatch.mjs's per-head cap). A reader only skips work on it,
-// never dispatches on it, so a lost or tampered record costs reads or a skip,
-// not an extra run; a lost fix-docs run list restarts that head's count, at
-// most the cap's runs more. Each entry is validated; anything else in the
-// file is dropped.
-
 import { readFileSync, writeFileSync } from "node:fs";
 
+import { errorLabel as errorKind } from "../lib/github-client.mjs";
+
 const SHA = /^[0-9a-f]{40}$/;
-const RUN_ID = /^[1-9][0-9]{0,14}$/;
-// Raised whenever a dispatcher changes which check runs handle a head for
-// good, so a record written under the old rule is read as empty: version 2
-// leaves unrecorded a head a later no-model-turn reply or verdict can release,
-// version 3 a review-dependency head a limit stop holds until its reset, and
-// version 4 a resolve-conflicts head a failed run or a held skip left, and
-// version 5 a resolve-conflicts head a select job's stop left under an older
-// base, and version 6 a resolve-conflicts, sync-shared-copies or
-// review-dependency head a head-lag stop left (limit-stop.mjs
-// lagStopsRelease). A fix-ci
-// head recorded at its per-head cap needs no new version: a record with no
-// fix-ci entry reads the same either way; nor do fix-docs runs, read as none.
-export const RECORD_VERSION = 6;
-// The fix-docs runs kept per head, newest last: the reader drops the settled
-// runs that do not count, so more than this many is a tampered entry.
+export const RUN_ID = /^[1-9][0-9]{0,14}$/;
+export const startOf = (run) => Date.parse(run.started_at ?? "");
+
+const LOST_CONNECTION = new Set(["ECONNRESET", "UND_ERR_SOCKET"]);
+const connectionLost = (error) => error?.name === "TypeError" && error.message === "fetch failed" && LOST_CONNECTION.has(error.cause?.code);
+
+export async function sendDispatch(
+  api,
+  log,
+  { workflow, base, node, inputs, label = "", errorLabel = "", note = () => "", findStarted = async () => undefined, throws = false },
+) {
+  const request = { workflow, ref: `refs/heads/${base}`, inputs };
+  const runIdOf = async () => {
+    try {
+      return (await api.dispatchWorkflow(request)).workflowRunId;
+    } catch (error) {
+      if (!connectionLost(error)) {
+        throw error;
+      }
+      const started = await findStarted();
+      log(`::warning::#${node.number}: the ${workflow} dispatch got no answer (${errorKind(error)}); ${started ? `run ${started.id} for it is listed, so it is not sent again` : "sending it once more"}`);
+      return started ? started.id : (await api.dispatchWorkflow(request)).workflowRunId;
+    }
+  };
+  let id;
+  try {
+    id = String(await runIdOf());
+  } catch (error) {
+    if (throws) {
+      throw error;
+    }
+    log(`::error::#${node.number}: ${errorLabel}dispatch failed: ${error.message}`);
+    return null;
+  }
+  if (!RUN_ID.test(id)) {
+    if (throws) {
+      throw new Error(`#${node.number}: ${errorLabel}dispatch returned no valid workflow_run_id`);
+    }
+    log(`::error::#${node.number}: ${errorLabel}dispatch returned no valid workflow_run_id`);
+    return null;
+  }
+  log(`dispatched ${label}#${node.number}${node.headRefOid ? ` head ${node.headRefOid}` : ""} workflow_run_id=${id}${note()}`);
+  return id;
+}
+export const RECORD_VERSION = 8;
 const MAX_DOCS_RUNS = 20;
 
 export function emptyRecord() {
@@ -71,14 +91,16 @@ export function parseRecord(text) {
   return record;
 }
 
+const byKey = (entries) => entries.sort(([a], [b]) => a.localeCompare(b));
+
 export function serializeRecord(record) {
   const handled = Object.fromEntries(
-    [...record.handled].filter(([, heads]) => heads.size > 0).sort(([a], [b]) => a.localeCompare(b)).map(([check, heads]) => [check, [...heads].sort()]),
+    byKey([...record.handled].filter(([, heads]) => heads.size > 0)).map(([check, heads]) => [check, [...heads].sort()]),
   );
-  const bases = Object.fromEntries([...record.bases].sort(([a], [b]) => a.localeCompare(b)));
-  const dispatched = Object.fromEntries([...record.dispatched].sort(([a], [b]) => a.localeCompare(b)));
+  const bases = Object.fromEntries(byKey([...record.bases]));
+  const dispatched = Object.fromEntries(byKey([...record.dispatched]));
   const docsRuns = Object.fromEntries(
-    [...record.docsRuns].filter(([, ids]) => ids.length > 0).sort(([a], [b]) => a.localeCompare(b)).map(([head, ids]) => [head, ids.slice(-MAX_DOCS_RUNS)]),
+    byKey([...record.docsRuns].filter(([, ids]) => ids.length > 0)).map(([head, ids]) => [head, ids.slice(-MAX_DOCS_RUNS)]),
   );
   return `${JSON.stringify({ version: RECORD_VERSION, handled, bases, dispatched, docsRuns })}\n`;
 }
@@ -92,7 +114,6 @@ export function markHandled(record, check, head) {
   record.handled.get(check).add(head);
 }
 
-// Keeps only the entries for `heads`, the open PRs' current heads.
 export function pruneRecord(record, heads) {
   for (const set of record.handled.values()) {
     for (const head of set) {
@@ -110,21 +131,16 @@ export function pruneRecord(record, heads) {
   }
 }
 
-// The record at `path`, empty when the file is absent or unreadable.
 export function readRecord(path) {
-  if (!path) {
-    return { record: emptyRecord(), text: "" };
-  }
-  let text = "";
+  let text;
   try {
-    text = readFileSync(path, "utf8");
+    text = path ? readFileSync(path, "utf8") : "";
   } catch {
-    return { record: emptyRecord(), text: "" };
+    text = "";
   }
   return { record: parseRecord(text), text };
 }
 
-// Writes the record when it differs from what was read; returns whether it did.
 export function writeRecord(path, record, before) {
   const text = serializeRecord(record);
   if (!path || text === serializeRecord(parseRecord(before))) {

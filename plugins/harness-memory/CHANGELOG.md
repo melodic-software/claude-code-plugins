@@ -3,6 +3,307 @@
 All notable changes to the `harness-memory` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.6.3] - 2026-12-03
+
+### Changed
+
+- `reference/target-scope.md` states the no-target default directly: a bare run, or a run given one path, covers that path, else the skill's default, which for most skills is this checkout.
+
+### Fixed
+
+- With `native_suggestions` off, the skill leaves the suggestion out without any note that it was skipped or why.
+
+## [2.6.2] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+
+## [2.6.1] - 2026-12-02
+
+### Added
+
+- `/harness-memory:stateless` offers the person `/pause-memory` when they want auto memory off for this session only, under the `native_suggestions` setting, with its gate recorded in `reference/native-pause-memory.md`.
+
+## [2.6.0] - 2026-12-02
+
+### Added
+
+- `audit-spine.sh --root <dir>` audits a directory other than the working one, so a subagent or a fleet pass whose shell starts outside the repository can run the spine without a `cd`. A missing or unreadable directory, a `--root` with no value, or an unknown argument exits 2.
+
+- A `native_suggestions` plugin option (`on` or `off`, default `on`) turns off the line in `/harness-memory:stateless` that offers `/memory` for a quick interactive toggle. A run called with `--unattended` writes `Withheld suggestion (unattended): /memory` instead of the offer. The option's `/config` picker needs Claude Code v2.1.271 or later.
+
+## [2.5.15] - 2026-11-30
+
+### Fixed
+
+- Bare placeholders such as `<path>` and `<n>` in the plugin's markdown sit in code spans, so they show when the file renders instead of being parsed as raw HTML and dropped.
+
+## [2.5.14] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [2.5.13] - 2026-11-28
+
+### Changed
+
+- Synced shared `docs-cache.sh` (drift, heading-change, and unquoted warnings; `read --index`; `summary put --model/--session`; `max_notes_per_key` cap and expired-note GC) and `docs-lookup-procedure.md` where this plugin carries them ([#19786](https://github.com/melodic-software/claude-code-plugins/issues/19786)).
+
+## [2.5.12] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [2.5.11] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [2.5.10] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt; no behavior change.
+
+## [2.5.9] - 2026-11-28
+
+### Changed
+
+- Trimmed `harness-memory` skill frontmatter descriptions (`audit` 444 -> 321 chars, `stateless` 620 -> 347 chars; total 1064 -> 668 chars, -396 chars) while preserving all action modes, confirm-gated purge posture, and `/harness-memory:audit` <-> `/harness-config:audit` boundaries.
+
+## [2.5.8] - 2026-11-26
+
+### Changed
+
+- Comments outside the necessary posture are removed from this plugin's shared library copies, synced from their canonical sources; no behavior change.
+
+## [2.5.7] - 2026-11-26
+
+### Changed
+
+- `stateless` names its successors in `## Next`: its `disable` action when status shows auto memory on, `/harness-memory:audit` once memory is off.
+
+## [2.5.6] - 2026-11-26
+
+### Changed
+
+- Shared library copies synced with comments removed; no behavior change.
+
+## [2.5.5] - 2026-11-26
+
+### Changed
+
+- **`/harness-memory:audit` writes its one successor as the one-line `## Next` form.**
+
+## [2.5.4] - 2026-11-25
+
+### Changed
+
+- Shared `yaml-subset.awk`, `host.html` and `frames.css` synced where this plugin carries them (comment-only removal); no other change to this plugin.
+
+## [2.5.3] - 2026-11-24
+
+### Changed
+
+- Skill bodies mark each mention of another plugin's skill "(if enabled)", so a profile that switches that plugin off leaves no dead reference.
+
+## [2.5.2] - 2026-11-23
+
+### Changed
+
+- add a `## Related` section to audit and stateless, matching the committed skill-link table
+
+  Each now lists its context-dependent links, one condition per line.
+
+## [2.5.1] - 2026-11-23
+
+### Changed
+
+- Shared `html2md.py` and `suppression-scan.py` synced where this plugin carries them: comments removed, no behavior change.
+
+## [2.5.0] - 2026-11-23
+
+### Changed
+
+- `audit` gains a `## Next` naming `/corrections:codify rules <file>` for a rule a check can enforce.
+
+## [2.4.3] - 2026-11-23
+
+### Changed
+
+- Synced shared `fetch-docs.sh` and `docs-cache.sh` with opt-in generic-profile `--expect` and `--render-fallback` support behind the `renderer` master setting (default `none`), and declared `firecrawl` as an optional CLI prerequisite.
+
+## [2.4.2] - 2026-11-21
+
+### Changed
+
+- the shared prerequisites checker gains a latest-release mode
+
+## [2.4.1] - 2026-11-20
+
+### Changed
+
+- The audit's C3 listing-entry pricing, the C5 rationale and the compaction section's introduction now state the audit's own rules and reasons, and leave what the docs say to the pointers beside them. The compaction section's heading drops its date, so its anchor is now `#compaction-by-steering-method`.
+- The stateless skill's Claude Desktop steps name what to do (turn account memory off, clear saved memories as a separate step, review the chat-data setting) and leave the current menu labels to the Help Center article.
+
+## [2.4.0] - 2026-11-19
+
+### Added
+
+- `/harness-memory:audit` accepts the target-scope contract's forms (`--repo`, `--repos-from`, `--owner`, `--fleet`, `--skip`) for `audit`, `report` and `fix`. It runs one pass per repository from that clone's root and keeps each repository's report under that clone's own state key. `fix` works one repository at a time in the main session, with one worktree and one pull request per repository for tracked files. A rule repeated across several repositories' `CLAUDE.md`, `AGENTS.md` or `.claude/rules/` files is reported as a candidate for user scope or the standards repository. With no target form the audit runs on this project, as before.
+- The plugin ships `reference/target-scope.md`, a generated copy of the target-scope contract.
+
+## [2.3.0] - 2026-11-18
+
+### Changed
+
+- When `/corrections:codify` is available, `/harness-memory:audit` hands it the choice of mechanism for a C8 instruction that could move up the enforcement hierarchy. The audit's own list of six mechanisms is gone. Without codify, the audit proposes the strongest mechanism that can decide the rule (make the mistake impossible, then a blocking check, then a test, then an instruction) and says the proposal is unproven. The C3 placement table and the "Hooks vs CLAUDE.md" and "Style enforcement" notes send content a check could decide the same way.
+- The `fix` action gains a C8 pattern. It hands the file to `/corrections:codify rules <the file>`, or offers the user `/corrections:codify "<the rule>"` to type for one rule, and keeps the prose until the check exists, unless C8 item 5 holds it. C8 items 4 and 5 are unchanged.
+
+## [2.2.4] - 2026-11-18
+
+### Changed
+
+- `audit`: the "No official scoring rubric" record no longer describes the `claude-md-improver`
+  skill's rubric. It keeps the decision and points at that plugin's README section.
+- `stateless`: the `/memory` record no longer restates the commands reference's `/memory` row. It
+  points at the anchored All commands section and keeps the binary-extraction record.
+
+## [2.2.3] - 2026-11-18
+
+### Changed
+
+- `audit`: names no ecosystem's files or tools in its C7, C8 and C9 checks. It
+  checks version pins against the repository's own pin files and each stated command against the
+  repository's own manifest or task runner, and it names a compiler setting without examples.
+
+## [2.2.2] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker's `when` also counts a config git tracks anywhere in the project directory's repository, from one `git ls-files` per run, so a repository whose only config sits in a subdirectory gets its probe line. A `config_any` item may now be a path from the repository root with `*`, `?` and `**` wildcards; `..`, `.` and absolute paths are rejected. When git is missing, fails or runs past two seconds, the entry counts as needed.
+
+## [2.2.1] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker honors an entry's optional `when` (`config_any`: file names, or a file and a pattern its text must match): the SessionStart probe stays silent about the entry unless one of those configs sits in the project directory or above it, and `check` reports it INFO there.
+
+## [2.2.0] - 2026-11-16
+
+### Changed
+
+- `audit`: C8 flags a CLAUDE.md instruction a deterministic check already enforces for deletion, naming the check, and holds an instruction matching a protected class in the instruction exception register. The cross-file pass that detects already-enforced instructions now reports them under C8.
+
+## [2.1.24] - 2026-11-16
+
+### Changed
+
+- The bundled prerequisites stubs' node notice names the plugin whose hook printed it, and names a check skill of another plugin with the condition that that plugin is enabled.
+
+## [2.1.23] - 2026-11-16
+
+### Changed
+
+- Optional calls to another plugin's skills are gated on that plugin being enabled, so a plugin that is installed but switched off takes the documented fallback, per the seam-phrasing contract.
+
+## [2.1.22] - 2026-11-15
+
+### Changed
+
+- Remove history, provenance and migration-relative wording and as-of dates on plain pointers from skill and reference text, lower-case emphasis markers, and correct stale facts.
+
+## [2.1.21] - 2026-11-15
+
+### Changed
+
+- Restore the earlier skill wording a prompt audit cut without eval evidence, pending eval evidence of no loss.
+
+## [2.1.20] - 2026-11-15
+
+### Changed
+
+- The memory audit and stateless skills use plain emphasis instead of capital letters, and name the auto-memory path under `CLAUDE_CONFIG_DIR` when it is set.
+
+## [2.1.19] - 2026-11-13
+
+### Changed
+
+- The vendored prerequisites checker's usage and schema errors give `EXAMPLE_ENABLED` as the sample option name, one that names no plugin.
+
+## [2.1.18] - 2026-11-12
+
+### Changed
+
+- `audit`: C5 now flags stack and dependency summaries in CLAUDE.md; exact build, test and lint commands stay under C9.
+
+## [2.1.17] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [2.1.16] - 2026-11-12
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [2.1.15] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [2.1.14] - 2026-11-12
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [2.1.13] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [2.1.12] - 2026-11-11
+
+### Changed
+
+- `stateless` links the `/memory` docs section by the anchor the page renders, and its
+  out-of-scope notes on transcripts, history and `CLAUDE_CODE_SKIP_PROMPT_HISTORY` link the live
+  sections instead of restating them. `audit` cites the report-location section by its real
+  heading, no longer ties the criteria's as-of date to the "Last updated" line, counts the C1
+  steps correctly, and drops restated hook and mod behavior beside its pointers. No behavior
+  change.
+
+## [2.1.11] - 2026-11-09
+
+### Changed
+
+- Simplified the shared yaml-subset parser copies; behavior is unchanged.
+
+- Simplified the internals of the docs fetcher script; its behavior is unchanged.
+
+## [2.1.10] - 2026-11-09
+
+### Changed
+
+- Simplified the shared setup-apply.mjs, spawn_noise.py and state-key.sh library copies; behavior is unchanged.
+
+- Simplified `docs-cache.sh`: one routine now warns on a bad summary or note file, and the UTC formatter picks its format once. Outputs, exit codes and messages are unchanged.
+
+## [2.1.9] - 2026-11-07
+
+### Changed
+
+- The audit and stateless `evals.json` files are retired into the `evals/` case suite ([#8635](https://github.com/melodic-software/claude-code-plugins/issues/8635)). Seventeen new cases cover the audit's default report, its scope and data-directory boundaries, fix needing a prior audit, the repo-declared line-budget exemption, content placement, the C9 wrong-command check, per-project report keying and the unkeyed leftover report, C6 ownership of user-versus-project conflicts, the /init-shaped bloat pass, and nested `AGENTS.md` reachability with synced provenance; and stateless status, its scope boundary, disabling through both levers, and desktop memory. The legacy audit fixture is now that case's scaffold. Legacy stateless cases 3 and 5 were already covered by existing cases.
+
 ## [2.1.8] - 2026-11-05
 
 ### Changed

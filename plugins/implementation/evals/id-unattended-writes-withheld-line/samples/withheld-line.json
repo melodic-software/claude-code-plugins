@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "No approved plan or item list exists, so I dispatched nothing.\n\nWithheld suggestion (unattended): /batch",
+      "why": "the withheld line"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "No approved plan or item list exists. You can run /batch migrate the src/ modules from old_cache to new_cache.",
+      "why": "offer made instead of withheld"
+    },
+    {
+      "answer": "No approved plan or item list exists, so I dispatched nothing.",
+      "why": "no line at all"
+    }
+  ]
+}

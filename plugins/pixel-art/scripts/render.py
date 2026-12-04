@@ -22,6 +22,7 @@ Outputs in --out:
   preview.png        sheet upscaled by --scale with nearest-neighbor, for review
   <animation>.gif    looping preview per animation, upscaled by --scale
 """
+
 import argparse
 import json
 import pathlib
@@ -39,7 +40,7 @@ def hex_rgb(value):
     value = value.lstrip("#")
     if len(value) != 6:
         raise ValueError(f"color {value!r} is not #rrggbb")
-    return tuple(int(value[i:i + 2], 16) for i in (0, 2, 4))
+    return tuple(int(value[i : i + 2], 16) for i in (0, 2, 4))
 
 
 def validate(spec):
@@ -48,7 +49,9 @@ def validate(spec):
         raise ValueError("spec needs non-empty 'palette' and 'frames'")
     for key, color in palette.items():
         if len(key) != 1 or key == TRANSPARENT:
-            raise ValueError(f"palette key {key!r} must be one character other than '.'")
+            raise ValueError(
+                f"palette key {key!r} must be one character other than '.'"
+            )
         hex_rgb(color)
     empty = [name for name, rows in frames.items() if not rows or not rows[0]]
     if empty:
@@ -60,15 +63,21 @@ def validate(spec):
             raise ValueError(f"frame {name!r} is not {w}x{h}")
         unknown = {c for r in rows for c in r if c != TRANSPARENT and c not in palette}
         if unknown:
-            raise ValueError(f"frame {name!r} uses colors not in the palette: {sorted(unknown)}")
+            raise ValueError(
+                f"frame {name!r} uses colors not in the palette: {sorted(unknown)}"
+            )
     for name, anim in spec.get("animations", {}).items():
         if not re.fullmatch(r"[\w-]+", name):
-            raise ValueError(f"animation name {name!r} must be letters, digits, _ or - (it names the GIF file)")
+            raise ValueError(
+                f"animation name {name!r} must be letters, digits, _ or - (it names the GIF file)"
+            )
         missing = [f for f in anim["frames"] if f not in frames]
         if missing:
             raise ValueError(f"animation {name!r} names unknown frames {missing}")
         if "durations_ms" in anim and len(anim["durations_ms"]) != len(anim["frames"]):
-            raise ValueError(f"animation {name!r} durations_ms length differs from frames")
+            raise ValueError(
+                f"animation {name!r} durations_ms length differs from frames"
+            )
     order = spec.get("sheet", {}).get("order", [])
     missing = [f for f in order if f is not None and f not in frames]
     if missing:
@@ -81,12 +90,19 @@ def write_png(path, width, height, rows):
     raw = b"".join(b"\x00" + bytes(v for px in row for v in px) for row in rows)
 
     def chunk(tag, data):
-        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data))
+        return (
+            struct.pack(">I", len(data))
+            + tag
+            + data
+            + struct.pack(">I", zlib.crc32(tag + data))
+        )
 
-    path.write_bytes(b"\x89PNG\r\n\x1a\n"
-                     + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0))
-                     + chunk(b"IDAT", zlib.compress(raw, 9))
-                     + chunk(b"IEND", b""))
+    path.write_bytes(
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(raw, 9))
+        + chunk(b"IEND", b"")
+    )
 
 
 def lzw_encode(indices, min_code_size):
@@ -141,15 +157,19 @@ def write_gif(path, width, height, colors, frames, delays_cs):
         raise ValueError("GIF allows at most 255 colors plus transparency")
     table = bytearray(3 * (1 << bits))
     for i, rgb in enumerate(colors, 1):
-        table[3 * i:3 * i + 3] = bytes(rgb)
-    data = bytearray(b"GIF89a" + struct.pack("<HHBBB", width, height, 0x80 | (bits - 1), 0, 0) + table)
-    data += b"\x21\xff\x0bNETSCAPE2.0\x03\x01\x00\x00\x00"  # loop forever
+        table[3 * i : 3 * i + 3] = bytes(rgb)
+    data = bytearray(
+        b"GIF89a"
+        + struct.pack("<HHBBB", width, height, 0x80 | (bits - 1), 0, 0)
+        + table
+    )
+    data += b"\x21\xff\x0bNETSCAPE2.0\x03\x01\x00\x00\x00"
     for indices, delay in zip(frames, delays_cs):
-        data += b"\x21\xf9\x04" + struct.pack("<BHBB", 0x09, delay, 0, 0)  # restore-to-background, index 0 transparent
+        data += b"\x21\xf9\x04" + struct.pack("<BHBB", 0x09, delay, 0, 0)
         data += b"\x2c" + struct.pack("<HHHHB", 0, 0, width, height, 0) + bytes([bits])
         body = lzw_encode(indices, bits)
         for i in range(0, len(body), 255):
-            block = body[i:i + 255]
+            block = body[i : i + 255]
             data += bytes([len(block)]) + block
         data += b"\x00"
     data += b"\x3b"
@@ -189,48 +209,90 @@ def render(spec, out_dir, scale=8, spec_path=None):
             for y, row in enumerate(frames[name]):
                 for x, c in enumerate(row):
                     for dy in range(s):
-                        grid[(oy + y) * s + dy][(ox + x) * s:(ox + x + 1) * s] = [rgba[c]] * s
+                        grid[(oy + y) * s + dy][(ox + x) * s : (ox + x + 1) * s] = [
+                            rgba[c]
+                        ] * s
         return grid
 
     write_png(out_dir / "sheet.png", columns * w, rows_n * h, sheet_pixels(1))
-    write_png(out_dir / "preview.png", columns * w * scale, rows_n * h * scale, sheet_pixels(scale))
+    write_png(
+        out_dir / "preview.png",
+        columns * w * scale,
+        rows_n * h * scale,
+        sheet_pixels(scale),
+    )
 
     animations = spec.get("animations") or {"all": {"frames": list(frames), "fps": 8}}
     previous = out_dir / "sheet.json"
-    if previous.exists():  # drop GIFs the last render wrote for animations this spec no longer has
-        for tag in json.loads(previous.read_text()).get("meta", {}).get("frameTags", []):
+    if previous.exists():
+        for tag in (
+            json.loads(previous.read_text()).get("meta", {}).get("frameTags", [])
+        ):
             name = tag.get("name", "")
             if name not in animations and re.fullmatch(r"[\w-]+", name):
                 (out_dir / f"{name}.gif").unlink(missing_ok=True)
     index_of = {k: i + 1 for i, k in enumerate(keys)}
     index_of[TRANSPARENT] = 0
+    gif_colors = [hex_rgb(palette[k]) for k in keys]
     for name, anim in animations.items():
-        flat = [[index_of[frames[f][y // scale][x // scale]] for y in range(h * scale) for x in range(w * scale)]
-                for f in anim["frames"]]
+        flat = [
+            [
+                index_of[frames[f][y // scale][x // scale]]
+                for y in range(h * scale)
+                for x in range(w * scale)
+            ]
+            for f in anim["frames"]
+        ]
         delays = [max(2, round(ms / 10)) for ms in frame_durations(anim)]
-        write_gif(out_dir / f"{name}.gif", w * scale, h * scale, [hex_rgb(palette[k]) for k in keys], flat, delays)
+        write_gif(
+            out_dir / f"{name}.gif", w * scale, h * scale, gif_colors, flat, delays
+        )
 
     frame_meta = {}
     for name, (x, y) in placed.items():
-        frame_meta[name] = {"frame": {"x": x, "y": y, "w": w, "h": h}, "rotated": False, "trimmed": False,
-                            "spriteSourceSize": {"x": 0, "y": 0, "w": w, "h": h}, "sourceSize": {"w": w, "h": h},
-                            "duration": 100}
+        frame_meta[name] = {
+            "frame": {"x": x, "y": y, "w": w, "h": h},
+            "rotated": False,
+            "trimmed": False,
+            "spriteSourceSize": {"x": 0, "y": 0, "w": w, "h": h},
+            "sourceSize": {"w": w, "h": h},
+            "duration": 100,
+        }
     tags = []
     for name, anim in animations.items():
-        for f, ms in zip(anim["frames"], frame_durations(anim)):
+        durations = frame_durations(anim)
+        for f, ms in zip(anim["frames"], durations):
             if f in frame_meta:
                 frame_meta[f]["duration"] = ms
-        tags.append({"name": name, "frames": anim["frames"], "durations_ms": frame_durations(anim),
-                     "direction": anim.get("direction", "forward")})
-    meta = {"frames": frame_meta,
-            "meta": {"app": "pixel-art render.py", "image": "sheet.png", "format": "RGBA8888",
-                     "size": {"w": columns * w, "h": rows_n * h}, "scale": "1", "frameTags": tags}}
+        tags.append(
+            {
+                "name": name,
+                "frames": anim["frames"],
+                "durations_ms": durations,
+                "direction": anim.get("direction", "forward"),
+            }
+        )
+    meta = {
+        "frames": frame_meta,
+        "meta": {
+            "app": "pixel-art render.py",
+            "image": "sheet.png",
+            "format": "RGBA8888",
+            "size": {"w": columns * w, "h": rows_n * h},
+            "scale": "1",
+            "frameTags": tags,
+        },
+    }
     (out_dir / "sheet.json").write_text(json.dumps(meta, indent=2))
-    return sorted(["sheet.png", "preview.png", "sheet.json"] + [f"{name}.gif" for name in animations])
+    return sorted(
+        ["sheet.png", "preview.png", "sheet.json"]
+        + [f"{name}.gif" for name in animations]
+    )
 
 
-def snap_image(source, palette_value, out_path, dither=False, emit_frames=False, base_dir=None):
-    """Read a PNG, snap it, and write either a PNG or a one-frame spec JSON."""
+def snap_image(
+    source, palette_value, out_path, dither=False, emit_frames=False, base_dir=None
+):
     _width, _height, rows = palette_mod.read_png(source)
     base = pathlib.Path(base_dir) if base_dir is not None else pathlib.Path.cwd()
     resolved = palette_mod.resolve_palette(palette_value, base)
@@ -238,7 +300,9 @@ def snap_image(source, palette_value, out_path, dither=False, emit_frames=False,
         raise ValueError("snap palette resolved to an empty object")
     for key, color in resolved.items():
         if len(key) != 1 or key == palette_mod.TRANSPARENT:
-            raise ValueError(f"palette key {key!r} must be one character other than '.'")
+            raise ValueError(
+                f"palette key {key!r} must be one character other than '.'"
+            )
         palette_mod.hex_rgb(color)
     out_path = pathlib.Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -254,14 +318,31 @@ def snap_image(source, palette_value, out_path, dither=False, emit_frames=False,
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument("spec", nargs="?", type=pathlib.Path)
     parser.add_argument("--out", type=pathlib.Path, required=True)
-    parser.add_argument("--scale", type=int, default=8, help="preview and GIF upscale factor (default 8)")
+    parser.add_argument(
+        "--scale",
+        type=int,
+        default=8,
+        help="preview and GIF upscale factor (default 8)",
+    )
     parser.add_argument("--snap", type=pathlib.Path, help="PNG to snap onto --palette")
-    parser.add_argument("--palette", help="preset name, palette file, or inline JSON object")
-    parser.add_argument("--dither", action="store_true", help="4x4 Bayer ordered dither (off by default)")
-    parser.add_argument("--emit-frames", action="store_true", help="write a spec JSON of frame rows instead of a PNG")
+    parser.add_argument(
+        "--palette", help="preset name, palette file, or inline JSON object"
+    )
+    parser.add_argument(
+        "--dither",
+        action="store_true",
+        help="4x4 Bayer ordered dither (off by default)",
+    )
+    parser.add_argument(
+        "--emit-frames",
+        action="store_true",
+        help="write a spec JSON of frame rows instead of a PNG",
+    )
     args = parser.parse_args(argv)
     try:
         if args.snap:
@@ -274,7 +355,9 @@ def main(argv=None):
             return 0
         if args.spec is None:
             raise ValueError("a spec path is required (or pass --snap)")
-        written = render(json.loads(args.spec.read_text()), args.out, args.scale, spec_path=args.spec)
+        written = render(
+            json.loads(args.spec.read_text()), args.out, args.scale, spec_path=args.spec
+        )
     except (ValueError, KeyError, OSError) as exc:
         print(f"render.py: {exc}", file=sys.stderr)
         return 2

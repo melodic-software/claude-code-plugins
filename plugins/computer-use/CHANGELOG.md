@@ -3,6 +3,57 @@
 All notable changes to the `computer-use` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.1.24] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+
+## [0.1.23] - 2026-11-28
+
+### Changed
+
+- Trimmed `computer-use` skill frontmatter descriptions (`diagnose`: 855 -> 406 chars, keeping its failure condition and its browser and shell exclusions; `setup`: 653 -> 136 chars; total 1,508 -> 542 chars, -966 chars) with zero body changes.
+
+## [0.1.22] - 2026-11-26
+
+### Changed
+
+- `/computer-use:diagnose` points at the Claude Code computer-use docs sections for the server's mechanics, instead of describing how Claude Code ships the server. The allowed-applications row of its symptom guide now links to the matching section of `failure-diagnostics.md`.
+
+## [0.1.21] - 2026-11-24
+
+### Changed
+
+- References to the failing-test skill name `/testing:fix-failing`.
+
+## [0.1.20] - 2026-11-18
+
+### Changed
+
+- `diagnose`'s sleeping-display step states our rule (report it and let the operator wake the
+  machine) and points to the Cowork article's Current limitations section live, instead of
+  restating it.
+
+## [0.1.19] - 2026-11-15
+
+### Changed
+
+- The diagnose skill's screenshot reference dates the observed `zoom` failure message with a
+  recheck trigger and says the worked example is in the upstream downscaling section.
+
+## [0.1.18] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [0.1.17] - 2026-11-11
+
+### Changed
+
+- The diagnose skill's failure-diagnostics reference records its claim that upstream troubleshooting does not cover screenshot failures as a pointer with an as-of date and recheck trigger. No behavior change.
+
 ## [0.1.16] - 2026-11-05
 
 ### Changed

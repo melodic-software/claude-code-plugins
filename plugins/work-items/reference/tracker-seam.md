@@ -1,9 +1,26 @@
 # Shared tracker context for every work-items skill
 
-The work-items skills (`track`, `triage`, `work`, `decompose`, `scan-todos`, `ship`) share one tracker
+The work-items skills share one tracker
 seam, one label taxonomy, one canonical-role remap, and one memory-tier write rule. Those invariants
 live here so each skill states them once by reference rather than restating them. Read this document
 (and the references it links) at the start of any work-items skill invocation.
+
+## Contents
+
+- [Scope](#scope)
+- [Provider-neutral over the seam](#provider-neutral-over-the-seam)
+- [Project root](#project-root)
+- [Operation routing](#operation-routing)
+- [Default = fix, not file](#default--fix-not-file)
+- [Label taxonomy](#label-taxonomy)
+- [Role-label resolution is an action-entry invariant](#role-label-resolution-is-an-action-entry-invariant)
+- [Reading an item's status](#reading-an-items-status)
+- [Setting an item's priority](#setting-an-items-priority)
+- [Recurring schedule](#recurring-schedule)
+- [Memory-tier writes](#memory-tier-writes)
+- [Integration points](#integration-points)
+- [Gotchas](#gotchas)
+- [What these skills do not do](#what-these-skills-do-not-do)
 
 ## Scope
 
@@ -21,11 +38,12 @@ from any subdirectory:
 
 ```bash
 TRACKER="${CLAUDE_PLUGIN_ROOT}/tools/work-item-tracker/work-item-tracker.sh"
-[[ -f "$TRACKER" ]] || TRACKER="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel)}/tools/work-item-tracker/work-item-tracker.sh"
+[[ -f "$TRACKER" ]] || TRACKER="<project root>/tools/work-item-tracker/work-item-tracker.sh"
 "$TRACKER" <verb>
 ```
 
-The executable snippets in each action resolve `"$TRACKER"` that way, then invoke it. Three entry
+`<project root>` is the literal path [Project root](#project-root) resolves. The executable
+snippets in each action resolve `"$TRACKER"` that way, then invoke it. Three entry
 invariants are checked before an invocation's first verb. The first two, `jq` and the seam script,
 have **no recovery path**, so each stops with its remediation rather than failing mid-action. The
 third, the provider **binding**, is discharged differently: a missing binding blocks only seam
@@ -33,24 +51,25 @@ third, the provider **binding**, is discharged differently: a missing binding bl
 routes rather than halting unconditionally.
 
 - **`jq`** (`command -v jq`). The actions' snippets parse with it unconditionally. Missing: stop
-  and surface the install remediation, the per-platform install at <https://jqlang.org/download/>
-  (as of 2026-11-03; recheck when that page moves). Never improvise a parse.
+  and surface the install remediation, the per-platform install at <https://jqlang.org/download/>. Never improvise a parse.
 - **The seam script**, `"$TRACKER"` above. The plugin bundles it, so it resolves at the plugin-dir
   path by default; if it resolves at **neither** the plugin path nor the project-root fallback, the
   plugin install is incomplete: stop and surface that the plugin must be reinstalled or repaired,
   rather than improvising provider commands. `/work-items:setup` binds the provider and configures the
-  recurring schedule and label remaps but does NOT create the seam.
+  recurring schedule and label remaps but does not create the seam.
 - **The provider binding** (the `tracker` key of `<home>/work-items.yaml`, else the legacy
   repo-root JSON binding `/work-items:setup` writes). Unlike the two above, a missing binding has a legitimate recovery path, so it is
   **loud and actionable, never a silent default and never a raw mid-flow `exit 3`**, but it does not halt the
   invocation unconditionally:
   - **Seam coordination verbs** (`create-item`, `get-item`, `claim`, `renew-lease`, `release`, `reclaim`,
-    `link-blocks`, `add-sub-item`, `list-sub-items`, `list-items`, `list-frontier`, `capabilities`) cannot run
+    `link-blocks`, `add-sub-item`, `list-sub-items`, `list-items`, `list-frontier`, `set-native-status`,
+    `put-artifact`, `list-artifacts`, `get-artifact`, `link-relates`, `unlink-relates`, `list-relates`,
+    `capabilities`) cannot run
     without a binding: the seam hard-errors `exit 3`
     (`${CLAUDE_PLUGIN_ROOT}/tools/work-item-tracker/CONTRACT.md` "Exit codes"). Before the first
     coordination verb, if no binding resolves, surface a message that distinguishes the two ways to
-    arrive here rather than dead-ending on the raw `exit 3`: **(1) setup was never run** → run
-    `/work-items:setup` to bind the provider; **(2) a deliberate gh-native operating mode** → the lane
+    arrive here rather than dead-ending on the raw `exit 3`: **(1) setup was never run**, so run
+    `/work-items:setup` to bind the provider; **(2) a deliberate gh-native operating mode**, so the lane
     may proceed for provider-mechanic operations only, accepting that **no race-safe claim/lease is
     available**. The seam coordination verbs stay unavailable and claim collisions become the
     operator's responsibility.
@@ -77,6 +96,18 @@ search, aggregation, close, label/comment edits) are provider-specific; for the 
 their mechanics live in `${CLAUDE_PLUGIN_ROOT}/tools/work-item-tracker/adapters/github/README.md`. The
 skill core stays provider-portable and inlines no provider commands.
 
+## Project root
+
+A snippet's `<project root>` is `$CLAUDE_PROJECT_DIR` when it is set, else the repository root.
+Resolve it in its own Bash calls before the snippet runs: `printenv CLAUDE_PROJECT_DIR`, and when
+that prints nothing, `git rev-parse --show-toplevel`. Spell the printed path out literally in the
+snippet. Never embed `$(git rev-parse --show-toplevel)` in another command, so a worktree-isolated
+session can run the snippet as written.
+
+- **Pointer**: [Worktrees, "How Claude Code enforces isolation"](https://code.claude.com/docs/en/worktrees#how-claude-code-enforces-isolation); probe [#6929](https://github.com/melodic-software/claude-code-plugins/issues/6929).
+- **As of**: 2026-11-11
+- **Recheck trigger**: a Claude Code release in which a command with an embedded `$(git rev-parse --show-toplevel)` runs from a worktree-isolated session.
+
 ## Operation routing
 
 The skill core carries no provider commands. Every action routes its tracker operations one of two
@@ -84,12 +115,12 @@ ways:
 
 | Kind | Where |
 |------|-------|
-| **Coordination**: create, claim (assignee + lease), renew/release/reclaim lease, dependency links, sub-items, child enumeration (`list-sub-items`), listing by state and one exact label (`list-items`), frontier selection (incl. `--parent`-scoped and `--label`-scoped), single-item fetch (identity/state/`parent_id`/`created_at`, **not** body) | Seam verbs: the resolved `"$TRACKER" <verb>` dispatcher, contract in `${CLAUDE_PLUGIN_ROOT}/tools/work-item-tracker/CONTRACT.md` |
+| **Coordination**: create, claim (assignee + lease), renew/release/reclaim lease, dependency links (`link-blocks`), symmetric non-blocking links (`link-relates` / `unlink-relates` / `list-relates`), native lifecycle status writes (`set-native-status`), sub-items, child enumeration (`list-sub-items`), listing by state and one exact label (`list-items`), frontier selection (incl. `--parent`-scoped and `--label`-scoped), item artifacts (`put-artifact` / `list-artifacts` / `get-artifact`), single-item fetch (identity/state/`parent_id`/`created_at`/`native_status`, with `--history` its close and reopen events, **not** body) | Seam verbs: the resolved `"$TRACKER" <verb>` dispatcher, contract in `${CLAUDE_PLUGIN_ROOT}/tools/work-item-tracker/CONTRACT.md` |
 | **Provider mechanics**: list with filters, search, aggregate/count, close, label/assignee edits, comments, **reading an item's body** | The bound adapter's operations reference (GitHub: `${CLAUDE_PLUGIN_ROOT}/tools/work-item-tracker/adapters/github/README.md`) |
 
 **Single-item fetch does not return a body.** `get-item` yields the normalized item object,
 `schema_version, id, title, state, assignees, labels, type, blocked_by_count,
-blocked_by_wont_do_count, parent_id, url, created_at, milestone`
+blocked_by_wont_do_count, parent_id, url, created_at, milestone, native_status`
 (`${CLAUDE_PLUGIN_ROOT}/tools/work-item-tracker/CONTRACT.md` "JSON output contract"), and there is
 **no `body` field** in it; `--body` exists only as a *write* parameter on `create-item`. `get-item`
 is nonetheless authoritative for `parent_id`, which is how an item reaches its container. Reading
@@ -112,11 +143,11 @@ carries the rule and its failure modes. It is linked here because this is the do
 surface consults when it needs body text, and it would otherwise have to already know the
 reference exists.
 
-Coordination claims are race-safe at the seam (assignee + lease comment; `${CLAUDE_PLUGIN_ROOT}/tools/work-item-tracker/CONTRACT.md` "Lease protocol"). The retired hold→verify→claim label dance is gone. Reads are non-mutating; writes route through the adapter's identity policy.
+Coordination claims are race-safe at the seam (assignee + lease comment; `${CLAUDE_PLUGIN_ROOT}/tools/work-item-tracker/CONTRACT.md` "Lease protocol"). Reads are non-mutating; writes route through the adapter's identity policy.
 
 ## Default = fix, not file
 
-Do NOT reflexively suggest `/work-items:track add` or `/work-items:scan-todos` for small / medium drift
+Do not reflexively suggest `/work-items:track add` or `/work-items:scan-todos` for small / medium drift
 discovered while working. Boy Scout scope (cosmetic, stale counts, broken links, single-line
 corrections, one-paragraph clarifications) and other small or medium fixes are made, not filed.
 <!-- contract-restatement-begin: D4.6-unrelated-fix-placement -->
@@ -127,7 +158,7 @@ finding came from one, leaving that thread unresolved) and reports it. A project
 placement in its own CLAUDE.md or AGENTS.md; the rule's owner is the D4.6 scope test in the
 source-control plugin's `reference/review-discipline.md`.
 <!-- contract-restatement-end: D4.6-unrelated-fix-placement -->
-File NEW items only when the work is
+File new items only when the work is
 structural (large enough to need its own `/planning:plan` pass), an urgent, real problem that
 cannot land in the current change, or blocked on research the current session isn't positioned to
 do. Auto-suggesting
@@ -136,29 +167,29 @@ surface what was fixed in the commit message / PR description.
 
 ## Label taxonomy
 
-Work items are classified along a prefix-axis grammar: UNIVERSAL axes (work in any repo) plus
-REPO-SPECIFIC axes carrying this repo's concrete values. Members are **not** snapshotted here:
+Work items are classified along a prefix-axis grammar: universal axes (work in any repo) plus
+repo-specific axes carrying this repo's concrete values. Members are **not** snapshotted here:
 discover them live through the bound tracker adapter. When the consuming repository declares a
 label-as-code source of truth, that system owns writes and this skill remains read-only. The **type
 axis may be a native GitHub Issue Type** (`Bug`/`Feature`/`Task`) when the repository exposes it;
-otherwise use the repository's live `type:` labels. Three meta labels, `autonomous-eligible`,
-`human-gated`, and `recurring-maintenance`, are **canonical roles** whose repo-actual strings resolve
+otherwise use the repository's live `type:` labels. Five labels, `autonomous-eligible`,
+`human-gated`, `recurring-maintenance`, `owner-decision` and `session-owned`, are **canonical roles** whose repo-actual strings resolve
 from the tracker binding's `config.role_labels` (defaults `agent-ready` / `needs-human` /
-`recurring`; see [`${CLAUDE_PLUGIN_ROOT}/reference/label-taxonomy.md`](${CLAUDE_PLUGIN_ROOT}/reference/label-taxonomy.md)
+`recurring` / `needs-owner-decision` / `session-owned`; see [`${CLAUDE_PLUGIN_ROOT}/reference/label-taxonomy.md`](${CLAUDE_PLUGIN_ROOT}/reference/label-taxonomy.md)
 "Canonical roles"). The grammar and citations live in
 [`${CLAUDE_PLUGIN_ROOT}/reference/label-taxonomy.md`](${CLAUDE_PLUGIN_ROOT}/reference/label-taxonomy.md).
 
 | Axis | Mechanism | Scope | What it encodes |
 |------|-----------|-------|-----------------|
 | Type | native Issue Type (org) · `type:` label (personal) | universal | `Bug` / `Feature` / `Task`, the kind of issue; commit-type granularity stays at the commit layer |
-| Priority | `priority:` | universal | urgency, members from the live set |
-| Status | `status:` | universal | exception + gate flags only (`needs-info`, `needs-decision`, `ready`); claim = assignee + lease, blocked = native edge (neither is a label). the triage floor is the bare label `needs-triage`, not a status or priority value; see [`${CLAUDE_PLUGIN_ROOT}/reference/label-taxonomy.md`](${CLAUDE_PLUGIN_ROOT}/reference/label-taxonomy.md) |
-| Meta | (none) | universal | `automated`, `good-first-issue`, `migrated`, `stale`, plus the canonical-role labels (defaults `agent-ready`, `needs-human`, `recurring`) |
+| Priority | `Priority` issue field (org) · `priority:` label (no such field) | universal | urgency, members from the live set; written per "Setting an item's priority" below |
+| Status | `status:` | universal | exception + gate flags only (e.g. `confirmed`, `ready`); claim = assignee + lease, blocked = native edge (neither is a label). the triage floor is the bare label `needs-triage` (on Work status field storage, the unset field), not a status or priority value; see [`${CLAUDE_PLUGIN_ROOT}/reference/label-taxonomy.md`](${CLAUDE_PLUGIN_ROOT}/reference/label-taxonomy.md) |
+| Meta | (none) | universal | `automated`, `good-first-issue`, `migrated`, `stale`, plus the canonical-role labels (defaults `agent-ready`, `needs-human`, `recurring`, `needs-owner-decision`, `session-owned`) |
 | Area | `area:` | repo-specific | the consuming repo's architecture surface, see [`${CLAUDE_PLUGIN_ROOT}/reference/label-taxonomy.md`](${CLAUDE_PLUGIN_ROOT}/reference/label-taxonomy.md) |
 | Category | `category:` | repo-specific | the consuming repo's domain categorization, see [`${CLAUDE_PLUGIN_ROOT}/reference/label-taxonomy.md`](${CLAUDE_PLUGIN_ROOT}/reference/label-taxonomy.md) |
 | Ecosystem | `ecosystem:` | repo-specific | the consuming repo's language/toolchain mix, see [`${CLAUDE_PLUGIN_ROOT}/reference/label-taxonomy.md`](${CLAUDE_PLUGIN_ROOT}/reference/label-taxonomy.md) |
 | Cadence | `cadence:` | repo-specific | e.g. `cadence:weekly`, `cadence:monthly`, members from the live set |
-| Work class | `work-class:` | universal | C1–C4 risk-class record no work-items skill stamps or reads; C5 is `provenance: untrusted`; members in [`${CLAUDE_PLUGIN_ROOT}/reference/work-class-labels.md`](${CLAUDE_PLUGIN_ROOT}/reference/work-class-labels.md) |
+| Work class | `work-class:` | universal | C1–C4 work-class record no work-items skill stamps or reads; C5 is `provenance: untrusted`; members in [`${CLAUDE_PLUGIN_ROOT}/reference/work-class-labels.md`](${CLAUDE_PLUGIN_ROOT}/reference/work-class-labels.md) |
 | Capability tier | `capability-tier:` | universal | frontier quota-guard tier, canonical members and migration in [`${CLAUDE_PLUGIN_ROOT}/reference/capability-tier-labels.md`](${CLAUDE_PLUGIN_ROOT}/reference/capability-tier-labels.md); absent = general tier |
 
 ## Role-label resolution is an action-entry invariant
@@ -187,15 +218,16 @@ never restate it. Verb forms are in `${CLAUDE_PLUGIN_ROOT}/tools/work-item-track
 2. **The field read.** On `field`, run `"$TRACKER" get-statuses --field "Work status" <id>...`
    over the open items the pass listed, at most 100 ids per call. A non-zero exit stops the pass
    the same way.
-3. **An item's status** is its Work status value when set, else its labels. A queue-state label
-   that disagrees with a set value no longer places the item: a `needs-triage` label on an item
-   whose value is `confirmed` lists as `confirmed`. Holds are decided by step 4 alone.
-4. **Held for a person.** An item is held when it carries the human-gated role label (resolved as
-   in "Role-label resolution is an action-entry invariant" above), carries a
-   `WIT_HOLD_STATE_LABELS` label, or its status is in `WIT_HUMAN_FLOOR_STATUS_STATES` (both in
-   [`${CLAUDE_PLUGIN_ROOT}/tools/work-item-tracker/lib/labels.sh`](${CLAUDE_PLUGIN_ROOT}/tools/work-item-tracker/lib/labels.sh)).
-   Either source holds it, whatever the other says. Those states are Work status option names and
-   take no `config.role_labels` remap.
+3. **An item's status** is its Work status value alone; an unset value reads as `needs-triage`.
+   A status label places nothing: a `needs-triage` label on an item whose value is `confirmed`
+   lists as `confirmed`, and an `agent-ready` label on an item with no value lists as
+   `needs-triage`.
+4. **Held for a person.** An item is held when its status is in `WIT_HUMAN_FLOOR_STATUS_STATES`
+   (in [`${CLAUDE_PLUGIN_ROOT}/tools/work-item-tracker/lib/labels.sh`](${CLAUDE_PLUGIN_ROOT}/tools/work-item-tracker/lib/labels.sh)).
+   A hold label holds nothing on field storage; to hold an item, set its Work status. Those states
+   are Work status option names and take no `config.role_labels` remap. On `labels` storage the
+   human-gated role label (resolved as in "Role-label resolution is an action-entry invariant"
+   above) or a `WIT_HOLD_STATE_LABELS` label holds it.
 5. **Who set the value.** Decision readers (the autonomous frontier, the work-loop's drain-terminal
    test) take setter trust from `get-statuses`, which counts only trusted setters when the binding
    configures it (GitHub: `${CLAUDE_PLUGIN_ROOT}/tools/work-item-tracker/adapters/github/README.md`
@@ -207,6 +239,32 @@ never restate it. Verb forms are in `${CLAUDE_PLUGIN_ROOT}/tools/work-item-track
    skill names, then `"$TRACKER" set-fields <id> --field <field_id>=<option_id>`, before the label
    edit. A `null` `field_id`, a missing option, or a failed write leaves the item as it was, labels
    included, and is reported.
+7. **Native lifecycle status stays separate.** Normalized items also carry `native_status` (string
+   or `null`) for the provider's native lifecycle axis (`Backlog`, `Todo`, `In progress`,
+   `In review`, `Done`, `Not planned`, `Duplicate` on GitHub). It is display and board state only:
+   never substitute `native_status` for `Work status` or trusted-actor hold checks.
+
+## Setting an item's priority
+
+Skills that write an item's priority cite this rule and never restate it. Verb forms are in
+`${CLAUDE_PLUGIN_ROOT}/tools/work-item-tracker/CONTRACT.md` "Verbs".
+
+1. **Where priority lives.** Once per invocation, before the first write, run
+   `"$TRACKER" capabilities`. When the adapter declares `get-field-options` and `set-fields`, run
+   `"$TRACKER" get-field-options --field Priority`. Priority lives in the field when that lists at
+   least one option. It lives in labels when the adapter does not declare both verbs, when
+   `field_id` is `null` or `options` is empty, and when the read is refused (`status-storage` in
+   `CONTRACT.md` says which exits are a refusal). Any other failure stops the pass, which reports it:
+   a provider that did not answer has not said priority lives in labels. Report which one is in
+   use.
+2. **The live set.** On the field, the priorities are its option names. On labels, they are the
+   repository's live `priority:` labels (adapter: "List labels"). Match a name case-insensitively,
+   ignoring a leading `priority:` and the space after it, so `high` and `priority: high` name one
+   priority. A value with no match is not a priority.
+3. **Writing the field.** `"$TRACKER" set-fields <id> --field <field_id>=<option_id>`, both ids
+   from step 1's read. No `priority:` label is applied.
+4. **Writing labels.** The axis is single-valued: the edit that applies the matched label removes
+   every other `priority:` label on the item.
 
 ## Recurring schedule
 
@@ -253,7 +311,7 @@ on Linear). The adapter owns that grammar and the change-to-item link text (`cha
 through `/work-items:track link` and writes the adapter's closing line into the PR body. The PR body
 shape and its pre-create linkage gate are owned by `/source-control:pull-request`.
 
-`/work-items:track done --pr <N>` is the belt-and-suspenders path for manual PR flows where
+`/work-items:track done --pr <N>` is the backup path for manual PR flows where
 `/source-control:pull-request create` was not used: it verifies keyword presence on the unmerged PR body or falls
 back to closing the item when the PR has already merged (mechanics: the GitHub adapter README "PR
 closing-keyword mechanics").
@@ -301,7 +359,7 @@ operations reference. For GitHub, that is
   on its own map sub-issues (`${CLAUDE_PLUGIN_ROOT}/reference/label-taxonomy.md` "Skill-private
   routing markers").
 
-## What these skills do NOT do
+## What these skills do not do
 
 - Inline provider (`gh`) commands. Coordination goes through the seam, provider mechanics through
   the bound adapter reference.
@@ -309,5 +367,4 @@ operations reference. For GitHub, that is
   [`${CLAUDE_PLUGIN_ROOT}/reference/label-taxonomy.md`](${CLAUDE_PLUGIN_ROOT}/reference/label-taxonomy.md)
   (universal + repo-specific groups).
 - Bind the provider. The active provider lives under the `tracker` key of `<home>/work-items.yaml`,
-  else in the legacy repo-root JSON binding `/work-items:setup` writes; these skills read the
-  binding but never write it.
+  which `/work-items:setup` writes; these skills read the binding but never write it.

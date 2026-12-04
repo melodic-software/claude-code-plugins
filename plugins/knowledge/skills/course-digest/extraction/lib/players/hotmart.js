@@ -76,11 +76,18 @@ function getOrCreateEntry(page) {
   return entry;
 }
 
+const HOTMART_PLAYER_HOST = "player.hotmart.com";
+
 function findHotmartFrame(page) {
-  return page.frames().find((f) => f.url().includes("player.hotmart.com"));
+  return page.frames().find((f) => {
+    try {
+      return new URL(f.url()).hostname === HOTMART_PLAYER_HOST;
+    } catch {
+      return false;
+    }
+  });
 }
 
-/** Record `url` as the page's HLS master when it matches the packaged-master pattern. */
 function captureMasterUrl(page, url) {
   if (url.includes("master-pkg-t-") && url.includes(".m3u8")) {
     getOrCreateEntry(page).hlsMasterUrl = url;
@@ -224,7 +231,6 @@ async function readVjsHls(hotmartFrame, subtitleLang) {
         }
       }
     } catch {
-      /* ignore tech access errors */
     }
     return result;
   }, subtitleLang);
@@ -254,7 +260,6 @@ async function readHlsJsData(hotmartFrame, subtitleLang) {
         }
       }
     } catch {
-      /* ignore */
     }
     return result;
   }, subtitleLang);
@@ -280,7 +285,6 @@ async function scanWindowHls(hotmartFrame, subtitleLang) {
         }
         return result;
       } catch {
-        /* ignore property access errors */
       }
     }
     return {};
@@ -367,7 +371,6 @@ export function installInterceptors(page, subtitleLang) {
         getOrCreateEntry(page).subtitleManifestBody = body;
       }
     } catch {
-      // Response body may not be available for all intercepted responses
     }
   });
 
@@ -569,14 +572,8 @@ export async function extractFrames(page, duration, outputDir, options = {}) {
   const timestamps = [];
   for (let t = intervalSec; t < duration; t += intervalSec) timestamps.push(t);
 
-  const success = await captureCanvasFrames({
-    hotmartFrame,
-    timestamps,
-    outputDir,
-    maxWidth,
-  });
-
-  return { method: "canvas-seek", count: success };
+  const count = await captureCanvasFrames({ hotmartFrame, timestamps, outputDir, maxWidth });
+  return { method: "canvas-seek", count };
 }
 
 /**
@@ -597,8 +594,6 @@ export function clearCapturedData(page) {
 export async function hasHotmartPlayer(page, videoPlayerSelector = DEFAULT_VIDEO_PLAYER_SELECTOR) {
   return hasPlayerElement(page, videoPlayerSelector);
 }
-
-// Test helpers (exported for unit tests only)
 
 /**
  * @param {import('playwright').Page} page

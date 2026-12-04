@@ -3,6 +3,322 @@
 All notable changes to the `ai-briefing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.11] - 2026-12-03
+
+### Changed
+
+- **Bump unpdf from 2.2.1 to 2.2.3 in /plugins/ai-briefing/skills/generate/output/build in the npm-minor-patch group** (#20598).
+  - `unpdf` 2.2.1→2.2.3
+
+## [2.0.10] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+
+## [2.0.9] - 2026-12-02
+
+### Fixed
+
+- **The briefing build tool pins `glob` 14.0.6**, which fixes the `glob` `ignore`-pattern advisory.
+
+## [2.0.8] - 2026-12-01
+
+### Changed
+
+- **Bump minimatch from 11.0.3 to 11.0.10 in /plugins/ai-briefing/skills/generate/output/build** (#20379).
+
+## [2.0.7] - 2026-11-30
+
+### Fixed
+
+- Bare placeholders such as `<path>` and `<n>` in the plugin's markdown sit in code spans, so they show when the file renders instead of being parsed as raw HTML and dropped.
+
+## [2.0.6] - 2026-11-30
+
+### Fixed
+
+- The generated options table puts bare placeholders such as `<path>` in code spans and escapes `$`, so they show when the README renders instead of being read as raw HTML or math.
+
+## [2.0.5] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [2.0.4] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [2.0.3] - 2026-11-28
+
+### Changed
+
+- Trimmed `/ai-briefing:setup` user-invoked frontmatter description (444 -> 143 chars) to a one-line summary without trigger phrasing.
+
+## [2.0.2] - 2026-11-28
+
+### Changed
+
+- Shared `view-settings.mjs` and `view-registry.mjs` synced where this plugin carries them (ADR 0133 `branding` resolver, schema, validation, asset embedding and WCAG 2.1 contrast floor; #19213, #19214); no other change to this plugin.
+
+## [2.0.1] - 2026-11-26
+
+### Changed
+
+- Comments outside the necessary posture are removed from this plugin's shared library copies, synced from their canonical sources; no behavior change.
+
+## [2.0.0] - 2026-11-26
+
+### Changed
+
+- **The shared view resolver takes `--producer`, not `--lane`.** "Lane" now means only a worker
+  that serves one pipeline stage, so a skill or plugin registered with the resolver is a producer:
+  run `view-settings.mjs resolve --producer <id>` (`--lane` is gone, with no alias). The registry
+  exports `PRODUCERS` and `producerOf`, `resolveMedium` takes `producer`, and the view builder's
+  `render` takes a producer id.
+
+## [1.0.39] - 2026-11-26
+
+### Changed
+
+- Shared library copies synced with comments removed; no behavior change.
+
+## [1.0.38] - 2026-11-26
+
+### Changed
+
+- `/ai-briefing:setup apply install-build-deps` no longer restates how the plugin cache and Node ESM behave. It states the rule (install nothing into the installed plugin directory, resolve bare packages without `NODE_PATH`) and points at the Claude Code plugin loading reference and the Node.js ESM docs for the details.
+
+## [1.0.37] - 2026-11-24
+
+### Changed
+
+- **Bump node-pptx-parser from 1.0.1 to 1.0.2 in /plugins/ai-briefing/skills/generate/output/build in the npm-minor-patch group** (#18635).
+  - `node-pptx-parser` 1.0.1→1.0.2
+
+## [1.0.36] - 2026-11-24
+
+### Changed
+
+- The build pipeline reference lists `validate.js`'s gates itself, since the script no longer carries them in a header comment, and says which gates block (exit 1) and which only warn.
+
+## [1.0.35] - 2026-11-23
+
+### Changed
+
+- `setup` gains a `## Next` section naming `/ai-briefing:generate`, per the accepted skill-link table.
+
+## [1.0.34] - 2026-11-23
+
+### Fixed
+
+- The shared config resolver reads the personal override (`<home>/<plugin>.local.*`) from the repository's main checkout when it runs in a linked worktree that has no personal file of its own, so personal settings no longer drop in worktrees.
+- The rendered-views medium resolver checks a personal publishing medium's trust (untracked, gitignored, no symlink) on the file the value was read from, so a value from the main checkout is checked in the main checkout.
+
+## [1.0.33] - 2026-11-21
+
+### Changed
+
+- the shared prerequisites checker gains a latest-release mode
+
+## [1.0.32] - 2026-11-20
+
+### Fixed
+
+- state the ranking rules the candidate-batch eval case grades
+
+  The generate skill now says that an item the apolitical filter drops is
+  counted but never named, that a shipped tool release an engineer can
+  install now ranks HIGH even when incremental, that speculation and hype
+  are listed at LOW rather than dropped, and that the markdown briefing
+  has a cross-provider Legal & regulatory section. The case's two judge
+  criteria now say where an item's rank is read, so a summary list or a
+  LOW tier under EXTRAS counts as a rank.
+
+## [1.0.31] - 2026-11-20
+
+### Changed
+
+- Build scripts resolve each deck file path through one `deckPath` helper in `lib/paths.js` instead of six hand-joined copies.
+
+## [1.0.30] - 2026-11-19
+
+### Removed
+
+- **generate:** the ranking lens in the audience-defaults reference no longer names specific
+  developer tools as examples of items an engineer would use next week.
+
+## [1.0.29] - 2026-11-18
+
+### Changed
+
+- **Bump the npm-minor-patch group in /plugins/ai-briefing/skills/generate/output/build with 2 updates** (#17114).
+  - `playwright` 1.65.0→1.65.1
+  - `unpdf` 2.1.0→2.2.1
+
+## [1.0.28] - 2026-11-18
+
+### Changed
+
+- The `generate` skill and the README no longer restate what X's terms of service say about crawling and scraping. The skill keeps the rule that no automated X access occurs, states it as this plugin's decision, and points at the terms page ([#16872](https://github.com/melodic-software/claude-code-plugins/issues/16872)).
+
+## [1.0.27] - 2026-11-18
+
+### Changed
+
+- The `generate` skill no longer restates which plugin variables reach a Bash tool command. It keeps the rule to set `CLAUDE_PLUGIN_DATA` from the skill's substituted value, with the reason, and points at the manifest reference's "Where each variable resolves" section ([#16844](https://github.com/melodic-software/claude-code-plugins/issues/16844)).
+
+## [1.0.26] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker's `when` also counts a config git tracks anywhere in the project directory's repository, from one `git ls-files` per run, so a repository whose only config sits in a subdirectory gets its probe line. A `config_any` item may now be a path from the repository root with `*`, `?` and `**` wildcards; `..`, `.` and absolute paths are rejected. When git is missing, fails or runs past two seconds, the entry counts as needed.
+
+## [1.0.25] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker honors an entry's optional `when` (`config_any`: file names, or a file and a pattern its text must match): the SessionStart probe stays silent about the entry unless one of those configs sits in the project directory or above it, and `check` reports it INFO there.
+
+- The shared config cascade copy now exports its `fileState` and `escapes` path guards, so a script that reads other repository files can refuse a symlink or a path outside the checkout the same way. Nothing that already used the cascade changes.
+
+## [1.0.24] - 2026-11-16
+
+### Changed
+
+- The bundled prerequisites stubs' node notice names the plugin whose hook printed it, and names a check skill of another plugin with the condition that that plugin is enabled.
+
+## [1.0.23] - 2026-11-16
+
+### Changed
+
+- Optional calls to another plugin's skills are gated on that plugin being enabled, so a plugin that is installed but switched off takes the documented fallback, per the seam-phrasing contract.
+
+## [1.0.22] - 2026-11-15
+
+### Changed
+
+- Remove history, provenance and migration-relative wording and as-of dates on plain pointers from skill and reference text, lower-case emphasis markers, and correct stale facts.
+
+## [1.0.21] - 2026-11-15
+
+### Changed
+
+- Restore the earlier skill wording a prompt audit cut without eval evidence, pending eval evidence of no loss.
+
+## [1.0.20] - 2026-11-15
+
+### Changed
+
+- The generate skill's reference docs drop capital-letter emphasis, state the emit step's split
+  rule for the HIGH bucket (split past 5 bullets; HIGH items past 7 move to MED), and describe the
+  legal cluster with a generic case instead of one past trial.
+- The HTML-to-PDF fallback reads the Playwright CLI's PDF command name and flags from its own help
+  instead of restating them.
+
+## [1.0.19] - 2026-11-15
+
+### Changed
+
+- The plugin reconfiguration reference opening is reworded: setup skills cite it rather than restate it, and its version record lives only there.
+
+## [1.0.18] - 2026-11-14
+
+### Changed
+
+- The shipped copy of the plugin-reconfiguration convention, `reference/plugin-reconfiguration.md`, now says the install `--config` rerun takes the scope `claude plugin list` reports for the plugin, with a `project` or `local` rerun run from the project that install lives in, and passes `user` only when the working directory is the home directory and the list labels the plugin both `user` and `project`.
+
+## [1.0.17] - 2026-11-14
+
+### Changed
+
+- The shipped copy of the plugin-reconfiguration convention, `reference/plugin-reconfiguration.md`, now opens its routes section by saying a reply prints the preferred `claude plugin configure` command in full first and the install `--config` fallback after it, whatever the working directory. Its scope caveat now says `claude plugin configure` has no scope flag and finds only an install visible from the working directory.
+
+## [1.0.16] - 2026-11-13
+
+### Changed
+
+- The vendored prerequisites checker's usage and schema errors give `EXAMPLE_ENABLED` as the sample option name, one that names no plugin.
+
+## [1.0.15] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [1.0.14] - 2026-11-12
+
+### Changed
+
+- Synced the shared library copies this plugin carries; their pointer records no longer carry an as-of date or recheck trigger.
+
+## [1.0.13] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [1.0.12] - 2026-11-11
+
+### Changed
+
+- The README options reference lists its upstream documentation as pointers only, with no as-of date or recheck trigger.
+
+## [1.0.11] - 2026-11-11
+
+### Changed
+
+- The setup skill's reconfiguration guidance keeps its decisions (reconfigure through the native configure flow, never uninstall to reconfigure, recheck in a fresh session) and now points at the plugin-reconfiguration convention's "The routes" and "Caveats" sections and the plugin CLI reference's `plugin configure` section instead of restating the headless command, its version floor and failure signals, and drops any claim that option values are fixed at session start or skill load, which the docs do not state.
+- The setup skill's pre-computed context keeps its fallback for a row showing the `disableSkillShellExecution` placeholder and adds a pointer record to the skills docs' "Inject dynamic context" section, where that placeholder text is documented.
+- A setup eval case checks that `check` reports a missing `sources.md` as a FAIL routed to `apply` and writes nothing.
+- The plugin now ships a generated copy of the plugin-reconfiguration convention at `reference/plugin-reconfiguration.md`, and its skills link that copy by relative path, so an agent without network access can read the routes and caveats the skills point at.
+- `/ai-briefing:setup check` states that it writes nothing even when the user asks it to create a missing file: it reports the FAIL and routes it to `apply`.
+- The setup skill tells the agent to read the convention's routes and caveats sections and print what they give (the fallback route, its behavior on an already-installed plugin and the scope to pass), leaving out the verified-version record, rather than only naming the sections.
+
+## [1.0.10] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [1.0.9] - 2026-11-11
+
+### Changed
+
+- **Bump playwright from 1.64.1 to 1.65.0 in /plugins/ai-briefing/skills/generate/output/build in the npm-minor-patch group** (#15330).
+  - `playwright` 1.64.1→1.65.0
+
+## [1.0.8] - 2026-11-09
+
+### Changed
+
+- Internal simplification of the shared view helpers this plugin carries, no behavior change.
+
+- Simplified the shared yaml-subset parser copies; behavior is unchanged.
+
+## [1.0.7] - 2026-11-09
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [1.0.6] - 2026-11-09
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+- Internal simplification, no behavior change.
+
+## [1.0.5] - 2026-11-09
+
+### Changed
+
+- Simplified the shared setup-apply.mjs, spawn_noise.py and state-key.sh library copies; behavior is unchanged.
+
 ## [1.0.4] - 2026-11-07
 
 ### Changed
@@ -45,7 +361,7 @@ All notable changes to the `ai-briefing` plugin are documented here. Format foll
 
 ### Fixed
 
-- **The retired `~/.claude/rendered-views.md` notice no longer points at a `medium` option this plugin does not ship.** The shared medium resolver adds "; per user, the <plugin> plugin's medium option also works" only for a lane whose plugin ships a `medium` userConfig option, which each lane registration in `lib/view-registry.mjs` now records as `hasMediumOption`. `generate` now prints every notice as the resolver gives it, in place of rewriting that notice by hand.
+- **The retired `~/.claude/rendered-views.md` notice no longer points at a `medium` option this plugin does not ship.** The shared medium resolver adds "; per user, the `<plugin>` plugin's medium option also works" only for a lane whose plugin ships a `medium` userConfig option, which each lane registration in `lib/view-registry.mjs` now records as `hasMediumOption`. `generate` now prints every notice as the resolver gives it, in place of rewriting that notice by hand.
 
 ## [0.9.17] - 2026-11-04
 

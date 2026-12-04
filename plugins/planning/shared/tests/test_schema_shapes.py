@@ -1,8 +1,8 @@
 # test-scope: plugins/planning/shared/schema/*.schema.json
 # test-scope: plugins/planning/shared/tests/fixtures/*.json
-# test-scope: plugins/planning/shared/session.py plugins/planning/skills/interview/context/question-shape.md
+# test-scope: plugins/planning/shared/session.py plugins/planning/skills/interview/context/lane-shared.md
 # test-scope: plugins/planning/surface/schema/*.schema.json
-"""The shared session schemas accept the sample files and refuse the shapes the contract forbids."""
+# test-scope: plugins/planning/surface/question_shape.py
 
 from __future__ import annotations
 
@@ -18,8 +18,7 @@ SHARED = HERE.parent
 SCHEMA_DIR = SHARED / "schema"
 FIXTURES = HERE / "fixtures"
 SURFACE = SHARED.parent / "surface"
-QUESTION_SHAPE_DOC = SHARED.parent / "skills" / "interview" / "context" / "question-shape.md"
-# Appended, as session.py does: prepended, surface/session_bridge.py would shadow ours.
+OPTION_TABLE_DOC = SHARED.parent / "skills" / "interview" / "context" / "lane-shared.md"
 if str(SURFACE) not in sys.path:
     sys.path.append(str(SURFACE))
 
@@ -49,7 +48,9 @@ def wire_error(body, shape):
 
 
 def question(qid):
-    return copy.deepcopy(next(q for q in fixture("state-full.json")["questions"] if q["id"] == qid))
+    return copy.deepcopy(
+        next(q for q in fixture("state-full.json")["questions"] if q["id"] == qid)
+    )
 
 
 class TestSchemaDirectory(unittest.TestCase):
@@ -95,17 +96,25 @@ class TestValidSamples(unittest.TestCase):
 
 
 class TestOptionCounts(unittest.TestCase):
-    """question-shape.md's format table, session.py OPTION_COUNTS, the ops input bounds and the
+    """lane-shared.md's format table, session.py OPTION_COUNTS, the ops input bounds and the
     stored bounds state one option count per format: stored adds Something else, and on a multi
     question None of these."""
 
-    WORDS = {"two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8}
+    WORDS = {
+        "two": 2,
+        "three": 3,
+        "four": 4,
+        "five": 5,
+        "six": 6,
+        "seven": 7,
+        "eight": 8,
+    }
 
     def doc_counts(self):
         rows = {}
         for kind, least, most in re.findall(
             r"^\| `(choice|multi|rank)` \|.*?\b(\w+) to (\w+) options",
-            QUESTION_SHAPE_DOC.read_text(encoding="utf-8"),
+            OPTION_TABLE_DOC.read_text(encoding="utf-8"),
             re.MULTILINE,
         ):
             rows[kind] = (self.WORDS[least], self.WORDS[most])
@@ -113,7 +122,10 @@ class TestOptionCounts(unittest.TestCase):
 
     def bounds(self, fmt):
         return {
-            b["properties"]["kind"]["enum"][0]: (b["properties"]["options"]["minItems"], b["properties"]["options"]["maxItems"])
+            b["properties"]["kind"]["enum"][0]: (
+                b["properties"]["options"]["minItems"],
+                b["properties"]["options"]["maxItems"],
+            )
             for b in fmt["oneOf"]
             if "options" in b.get("properties", {})
         }
@@ -126,7 +138,10 @@ class TestOptionCounts(unittest.TestCase):
         added = {kind: 1 + (kind == "multi") for kind in session.OPTION_COUNTS}
         self.assertEqual(
             self.bounds(STATE["$defs"]["format"]),
-            {kind: (least + 1, most + added[kind]) for kind, (least, most) in session.OPTION_COUNTS.items()},
+            {
+                kind: (least + 1, most + added[kind])
+                for kind, (least, most) in session.OPTION_COUNTS.items()
+            },
         )
 
 
@@ -156,12 +171,15 @@ class TestRefusedShapes(unittest.TestCase):
             "'agree' is not one of ['thumbs', 'down', 'heart', 'idea']",
             schema.first_error(state, STATE),
         )
-        state["reactions"]["Q5"]["p:aB3dE5fG7hJ9:computer"]["kL1mN3pQ5rS7"] = ["heart", "thumbs"]
+        state["reactions"]["Q5"]["p:aB3dE5fG7hJ9:computer"]["kL1mN3pQ5rS7"] = [
+            "heart",
+            "thumbs",
+        ]
         self.assertIsNone(schema.first_error(state, STATE))
 
     def test_a_reaction_held_as_one_value_not_a_list(self):
         state = fixture("state-full.json")
-        state["reactions"]["Q5"]["p:aB3dE5fG7hJ9:computer"]["kL1mN3pQ5rS7"] = "thumbs"  # one value, as an earlier build held it
+        state["reactions"]["Q5"]["p:aB3dE5fG7hJ9:computer"]["kL1mN3pQ5rS7"] = "thumbs"
         self.assertIn("kL1mN3pQ5rS7", schema.first_error(state, STATE))
         state["reactions"]["Q5"]["p:aB3dE5fG7hJ9:computer"]["kL1mN3pQ5rS7"] = []
         self.assertIn("needs at least 1 items", schema.first_error(state, STATE))
@@ -178,12 +196,27 @@ class TestRefusedShapes(unittest.TestCase):
 
     def test_set_repo_op_and_the_sessions_repo_fields(self):
         sha = "0123456789abcdef0123456789abcdef01234567"
-        self.assertIsNone(schema.first_error({"ops": [{"op": "set-repo", "repo": "octo-org/demo", "commit": sha}]}, OPS))
-        self.assertIsNone(schema.first_error({"ops": [{"op": "set-repo", "repo": ""}]}, OPS))
-        self.assertIn("$.ops[0]", schema.first_error({"ops": [{"op": "set-repo", "commit": sha}]}, OPS))
-        self.assertIn("$.ops[0]", schema.first_error({"ops": [{"op": "set-repo", "repo": "a/b", "branch": "main"}]}, OPS))
+        self.assertIsNone(
+            schema.first_error(
+                {"ops": [{"op": "set-repo", "repo": "octo-org/demo", "commit": sha}]},
+                OPS,
+            )
+        )
+        self.assertIsNone(
+            schema.first_error({"ops": [{"op": "set-repo", "repo": ""}]}, OPS)
+        )
+        self.assertIn(
+            "$.ops[0]",
+            schema.first_error({"ops": [{"op": "set-repo", "commit": sha}]}, OPS),
+        )
+        self.assertIn(
+            "$.ops[0]",
+            schema.first_error(
+                {"ops": [{"op": "set-repo", "repo": "a/b", "branch": "main"}]}, OPS
+            ),
+        )
         state = fixture("state-full.json")
-        self.assertNotIn("repo", state["session"])  # a state without the fields stays valid
+        self.assertNotIn("repo", state["session"])
         state["session"].update(repo="octo-org/demo", commit=sha)
         self.assertIsNone(schema.first_error(state, STATE))
         state["session"]["branch"] = "main"
@@ -200,10 +233,19 @@ class TestFormatsReactionsPresence(unittest.TestCase):
 
     def test_down_is_a_reaction_and_the_digest_counts_all_four(self):
         state = fixture("state-full.json")
-        self.assertEqual(state["reactions"]["Q5"]["p:kL1mN3pQ5rS7:phone"]["host"], ["down"])
+        self.assertEqual(
+            state["reactions"]["Q5"]["p:kL1mN3pQ5rS7:phone"]["host"], ["down"]
+        )
         counts = {"thumbs": 0, "heart": 0, "idea": 0}
-        self.assertIn("missing required 'down'", schema.first_error(counts, EVENT["$defs"]["reactionCounts"], "$", EVENT))
-        self.assertIsNone(schema.first_error({**counts, "down": 1}, EVENT["$defs"]["reactionCounts"], "$", EVENT))
+        self.assertIn(
+            "missing required 'down'",
+            schema.first_error(counts, EVENT["$defs"]["reactionCounts"], "$", EVENT),
+        )
+        self.assertIsNone(
+            schema.first_error(
+                {**counts, "down": 1}, EVENT["$defs"]["reactionCounts"], "$", EVENT
+            )
+        )
 
     def test_a_multi_question_takes_two_or_more_options(self):
         q = question("Q6")
@@ -216,7 +258,9 @@ class TestFormatsReactionsPresence(unittest.TestCase):
         self.assertIsNone(question_error(q))
         for bad in ({"max": 2}, {"max": 11}, {"min": 0}, {"labels": {"min": "Never"}}):
             with self.subTest(bad=bad):
-                self.assertIn("$.format", question_error({**q, "format": {**q["format"], **bad}}))
+                self.assertIn(
+                    "$.format", question_error({**q, "format": {**q["format"], **bad}})
+                )
 
     def test_a_rank_takes_three_or_more_options(self):
         q = question("Q8")
@@ -226,7 +270,10 @@ class TestFormatsReactionsPresence(unittest.TestCase):
 
     def test_the_something_else_option_is_flagged_true_or_not_at_all(self):
         q = question("Q2")
-        self.assertEqual(q["format"]["options"][-1], {"id": "other", "label": "Something else…", "other": True})
+        self.assertEqual(
+            q["format"]["options"][-1],
+            {"id": "other", "label": "Something else…", "other": True},
+        )
         q["format"]["options"][-1]["other"] = False
         self.assertIn("$.format", question_error(q))
 
@@ -239,7 +286,10 @@ class TestFormatsReactionsPresence(unittest.TestCase):
     def test_multi_scale_and_rank_take_one_answer_per_person_not_per_device(self):
         for qid in ("Q6", "Q7", "Q8"):
             with self.subTest(qid=qid):
-                self.assertIn("$.answerScope", question_error({**question(qid), "answerScope": "device"}))
+                self.assertIn(
+                    "$.answerScope",
+                    question_error({**question(qid), "answerScope": "device"}),
+                )
 
     def test_a_disagreement_needs_a_reason_of_at_most_200_characters(self):
         state = fixture("state-full.json")
@@ -252,7 +302,7 @@ class TestFormatsReactionsPresence(unittest.TestCase):
 
     def test_prototype_tiers_is_an_optional_list_of_the_three_views(self):
         state = fixture("state-full.json")
-        self.assertNotIn("prototypeTiers", state["session"]["settings"])  # a file from before it stays valid
+        self.assertNotIn("prototypeTiers", state["session"]["settings"])
         self.assertIsNone(schema.first_error(state, STATE))
         for ok in ([], ["screenshot"], ["screenshot", "snapshot", "live"]):
             state["session"]["settings"]["prototypeTiers"] = ok
@@ -261,46 +311,136 @@ class TestFormatsReactionsPresence(unittest.TestCase):
             state["session"]["settings"]["prototypeTiers"] = bad
             self.assertIsNotNone(schema.first_error(state, STATE), bad)
 
-    def test_a_variant_shows_shots_a_snapshot_or_an_earlier_asset_and_a_prototype_may_say_where_to_look(self):
+    def test_a_variant_shows_shots_a_snapshot_or_an_earlier_asset_and_a_prototype_may_say_where_to_look(
+        self,
+    ):
         q = question("Q4")
-        self.assertNotIn("lookAt", q["format"])  # a question from before the look-at line stays valid
+        self.assertNotIn("lookAt", q["format"])
         self.assertIsNone(question_error(q))
         v = {"id": "v-1", "label": "Flow"}
-        for ok in ({"shots": ["0123456789abcdef.png"]}, {"shots": ["0123456789abcdef.png"] * 4, "snapshot": "fedcba9876543210.html"},
-                   {"live": {"id": "L1", "path": "/?variant=A"}}, {"shots": ["0123456789abcdef.png"], "live": {"id": "L2", "path": "/"}},
-                   {"snapshot": "fedcba9876543210.html", "lookAt": "Step two."}, {"asset": "fedcba9876543210.html"}):
-            q["format"] = {"kind": "prototype", "lookAt": "The basket.", "variants": [{**v, **ok}, {**v, "id": "v-2", "asset": "0123456789abcdef.png"}]}
+        for ok in (
+            {"shots": ["0123456789abcdef.png"]},
+            {
+                "shots": ["0123456789abcdef.png"] * 4,
+                "snapshot": "fedcba9876543210.html",
+            },
+            {"live": {"id": "L1", "path": "/?variant=A"}},
+            {"shots": ["0123456789abcdef.png"], "live": {"id": "L2", "path": "/"}},
+            {"snapshot": "fedcba9876543210.html", "lookAt": "Step two."},
+            {"asset": "fedcba9876543210.html"},
+        ):
+            q["format"] = {
+                "kind": "prototype",
+                "lookAt": "The basket.",
+                "variants": [
+                    {**v, **ok},
+                    {**v, "id": "v-2", "asset": "0123456789abcdef.png"},
+                ],
+            }
             self.assertIsNone(question_error(q), ok)
-        for bad in ({}, {"asset": "0123456789abcdef.png", "shots": ["0123456789abcdef.png"]}, {"shots": []}, {"shots": ["0123456789abcdef.png"] * 5},
-                    {"asset": "0123456789abcdef.png", "live": {"id": "L1", "path": "/"}}, {"live": {"id": "L1"}}, {"live": {"id": "L1", "path": "/", "url": "https://a.example"}},
-                    {"snapshot": "fedcba9876543210.html", "lookAt": "x" * 201}):
-            q["format"] = {"kind": "prototype", "variants": [{**v, **bad}, {**v, "id": "v-2", "asset": "0123456789abcdef.png"}]}
+        for bad in (
+            {},
+            {"asset": "0123456789abcdef.png", "shots": ["0123456789abcdef.png"]},
+            {"shots": []},
+            {"shots": ["0123456789abcdef.png"] * 5},
+            {"asset": "0123456789abcdef.png", "live": {"id": "L1", "path": "/"}},
+            {"live": {"id": "L1"}},
+            {"live": {"id": "L1", "path": "/", "url": "https://a.example"}},
+            {"snapshot": "fedcba9876543210.html", "lookAt": "x" * 201},
+        ):
+            q["format"] = {
+                "kind": "prototype",
+                "variants": [
+                    {**v, **bad},
+                    {**v, "id": "v-2", "asset": "0123456789abcdef.png"},
+                ],
+            }
             self.assertIn("$.format", question_error(q), bad)
-        q["format"] = {"kind": "prototype", "lookAt": "x" * 201, "variants": [{**v, "asset": "0123456789abcdef.png"}, {**v, "id": "v-2", "asset": "0123456789abcdef.png"}]}
+        q["format"] = {
+            "kind": "prototype",
+            "lookAt": "x" * 201,
+            "variants": [
+                {**v, "asset": "0123456789abcdef.png"},
+                {**v, "id": "v-2", "asset": "0123456789abcdef.png"},
+            ],
+        }
         self.assertIn("$.format", question_error(q))
 
     def test_lives_is_an_optional_list_of_live_entries(self):
         state = fixture("state-full.json")
-        self.assertNotIn("lives", state)  # a file from before it stays valid
+        self.assertNotIn("lives", state)
         self.assertIsNone(schema.first_error(state, STATE))
-        folder, port = {"kind": "folder", "folder": "staging/r1/live"}, {"kind": "port", "port": 5173}
-        entry = {"id": "L1", "label": "Checkout app", "target": folder, "at": 1.0, "status": {"kind": "pending"}}
+        folder, port = (
+            {"kind": "folder", "folder": "staging/r1/live"},
+            {"kind": "port", "port": 5173},
+        )
+        entry = {
+            "id": "L1",
+            "label": "Checkout app",
+            "target": folder,
+            "at": 1.0,
+            "status": {"kind": "pending"},
+        }
         oks = [
             entry,
-            {**entry, "id": "L2", "target": port, "note": "Sample data only.", "status": {"kind": "starting", "approvedAt": 2.0, "attested": True}},
-            {**entry, "id": "L3", "status": {"kind": "running", "approvedAt": 2.0, "startedAt": 3.0, "url": "https://quiet-fox.trycloudflare.com"}},
-            {**entry, "id": "L4", "status": {"kind": "ended", "endedAt": 4.0, "reason": "session-ended", "approvedAt": 2.0}},
-            {**entry, "id": "L5", "status": {"kind": "ended", "endedAt": 4.0, "reason": "failed", "approvedAt": 2.0}},
+            {
+                **entry,
+                "id": "L2",
+                "target": port,
+                "note": "Sample data only.",
+                "status": {"kind": "starting", "approvedAt": 2.0, "attested": True},
+            },
+            {
+                **entry,
+                "id": "L3",
+                "status": {
+                    "kind": "running",
+                    "approvedAt": 2.0,
+                    "startedAt": 3.0,
+                    "url": "https://quiet-fox.trycloudflare.com",
+                },
+            },
+            {
+                **entry,
+                "id": "L4",
+                "status": {
+                    "kind": "ended",
+                    "endedAt": 4.0,
+                    "reason": "session-ended",
+                    "approvedAt": 2.0,
+                },
+            },
+            {
+                **entry,
+                "id": "L5",
+                "status": {
+                    "kind": "ended",
+                    "endedAt": 4.0,
+                    "reason": "failed",
+                    "approvedAt": 2.0,
+                },
+            },
         ]
         state["lives"] = oks
         self.assertIsNone(schema.first_error(state, STATE))
         bads = [
-            {**entry, "status": {"kind": "running", "approvedAt": 2.0, "startedAt": 3.0}},  # running needs its url
-            {**entry, "status": {"kind": "pending", "url": "https://a.example"}},  # only a running entry holds a url
-            {**entry, "status": {"kind": "ended", "endedAt": 4.0, "reason": "stopped", "url": "https://a.example"}},
+            {
+                **entry,
+                "status": {"kind": "running", "approvedAt": 2.0, "startedAt": 3.0},
+            },
+            {**entry, "status": {"kind": "pending", "url": "https://a.example"}},
+            {
+                **entry,
+                "status": {
+                    "kind": "ended",
+                    "endedAt": 4.0,
+                    "reason": "stopped",
+                    "url": "https://a.example",
+                },
+            },
             {**entry, "status": {"kind": "ended", "endedAt": 4.0, "reason": "crashed"}},
             {**entry, "target": {"kind": "port", "port": 70000}},
-            {**entry, "target": {"kind": "url", "url": "https://hosted.example"}},  # no external links
+            {**entry, "target": {"kind": "url", "url": "https://hosted.example"}},
             {**entry, "url": "https://a.example"},
             {k: v for k, v in entry.items() if k != "target"},
         ]
@@ -309,20 +449,47 @@ class TestFormatsReactionsPresence(unittest.TestCase):
             self.assertIsNotNone(schema.first_error(state, STATE), bad)
 
     def test_add_live_takes_a_folder_or_a_port_and_never_a_url(self):
-        for ok in ({"op": "add-live", "label": "App", "folder": "/data/staging/r1/live"}, {"op": "add-live", "label": "App", "port": 5173, "note": "Vite."}):
+        for ok in (
+            {"op": "add-live", "label": "App", "folder": "/data/staging/r1/live"},
+            {"op": "add-live", "label": "App", "port": 5173, "note": "Vite."},
+        ):
             self.assertIsNone(schema.first_error({"ops": [ok]}, OPS), ok)
-        for bad in ({"op": "add-live", "label": "App"}, {"op": "add-live", "label": "App", "folder": "/x", "port": 5173},
-                    {"op": "add-live", "label": "App", "url": "https://hosted.example"}, {"op": "add-live", "folder": "/x"},
-                    {"op": "add-live", "label": "App", "port": 0}):
+        for bad in (
+            {"op": "add-live", "label": "App"},
+            {"op": "add-live", "label": "App", "folder": "/x", "port": 5173},
+            {"op": "add-live", "label": "App", "url": "https://hosted.example"},
+            {"op": "add-live", "folder": "/x"},
+            {"op": "add-live", "label": "App", "port": 0},
+        ):
             self.assertIsNotNone(schema.first_error({"ops": [bad]}, OPS), bad)
 
     def test_a_guests_live_entry_carries_a_url_only_while_it_runs(self):
-        for ok in ({"id": "L1", "label": "App", "status": {"kind": "pending"}}, {"id": "L1", "label": "App", "status": {"kind": "ended"}},
-                   {"id": "L1", "label": "App", "status": {"kind": "running"}, "url": "https://quiet-fox.trycloudflare.com"}):
+        for ok in (
+            {"id": "L1", "label": "App", "status": {"kind": "pending"}},
+            {"id": "L1", "label": "App", "status": {"kind": "ended"}},
+            {
+                "id": "L1",
+                "label": "App",
+                "status": {"kind": "running"},
+                "url": "https://quiet-fox.trycloudflare.com",
+            },
+        ):
             self.assertIsNone(wire_error(ok, "live"), ok)
-        for bad in ({"id": "L1", "label": "App", "status": {"kind": "pending"}, "url": "https://a.example"},
-                    {"id": "L1", "label": "App", "status": {"kind": "running"}},
-                    {"id": "L1", "label": "App", "status": {"kind": "pending"}, "target": {"kind": "port", "port": 5173}}):
+        for bad in (
+            {
+                "id": "L1",
+                "label": "App",
+                "status": {"kind": "pending"},
+                "url": "https://a.example",
+            },
+            {"id": "L1", "label": "App", "status": {"kind": "running"}},
+            {
+                "id": "L1",
+                "label": "App",
+                "status": {"kind": "pending"},
+                "target": {"kind": "port", "port": 5173},
+            },
+        ):
             self.assertIsNotNone(wire_error(bad, "live"), bad)
 
     def test_a_file_from_before_disagreements_is_still_valid(self):
@@ -330,18 +497,48 @@ class TestFormatsReactionsPresence(unittest.TestCase):
         del state["disagreements"]
         self.assertIsNone(schema.first_error(state, STATE))
 
-    def test_a_report_holds_text_its_page_context_and_a_status_of_open_seen_or_resolved(self):
+    def test_a_report_holds_text_its_page_context_and_a_status_of_open_seen_or_resolved(
+        self,
+    ):
         state = fixture("state-full.json")
-        ctx = {"view": "focus", "device": "phone", "browser": "safari", "viewport": {"w": 390, "h": 844}, "errors": []}
-        state["reports"] = {"F1": {"by": "host", "text": "Send does nothing", "ctx": ctx, "image": "reports/F1.png", "status": "open", "ts": 1.0}}
+        ctx = {
+            "view": "focus",
+            "device": "phone",
+            "browser": "safari",
+            "viewport": {"w": 390, "h": 844},
+            "errors": [],
+        }
+        state["reports"] = {
+            "F1": {
+                "by": "host",
+                "text": "Send does nothing",
+                "ctx": ctx,
+                "image": "reports/F1.png",
+                "status": "open",
+                "ts": 1.0,
+            }
+        }
         state["session"]["seq"]["F"] = 1
         self.assertIsNone(schema.first_error(state, STATE))
-        more = copy.deepcopy(state)  # four pictures sent with it: the first at image, the rest at moreImages
-        more["reports"]["F1"]["moreImages"] = ["reports/F1-p2.png", "reports/F1-p3.jpg", "reports/F1-p4.webp"]
+        more = copy.deepcopy(state)
+        more["reports"]["F1"]["moreImages"] = [
+            "reports/F1-p2.png",
+            "reports/F1-p3.jpg",
+            "reports/F1-p4.webp",
+        ]
         self.assertIsNone(schema.first_error(more, STATE))
-        for bad, want in ((lambda r: r.update(status="closed"), "'closed' is not one of"), (lambda r: r["ctx"].update(answer="x"), "'answer'"),
-                          (lambda r: r.pop("text"), "missing required 'text'"), (lambda r: r["ctx"].update(errors=["e"] * 6), "at most 5"),
-                          (lambda r: r.update(moreImages=[f"reports/F1-p{n}.png" for n in range(2, 6)]), "at most 3")):
+        for bad, want in (
+            (lambda r: r.update(status="closed"), "'closed' is not one of"),
+            (lambda r: r["ctx"].update(answer="x"), "'answer'"),
+            (lambda r: r.pop("text"), "missing required 'text'"),
+            (lambda r: r["ctx"].update(errors=["e"] * 6), "at most 5"),
+            (
+                lambda r: r.update(
+                    moreImages=[f"reports/F1-p{n}.png" for n in range(2, 6)]
+                ),
+                "at most 3",
+            ),
+        ):
             with self.subTest(want=want):
                 broken = copy.deepcopy(state)
                 bad(broken["reports"]["F1"])
@@ -350,7 +547,12 @@ class TestFormatsReactionsPresence(unittest.TestCase):
     def test_heartbeat_samples_are_valid_and_their_fields_typed(self):
         for body in fixture("wire-heartbeat.json"):
             self.assertIsNone(wire_error(body, "heartbeat"), body)
-        for bad in ({"visible": "yes"}, {"lastInput": -1}, {"away": 1}, {"pid": "host"}):
+        for bad in (
+            {"visible": "yes"},
+            {"lastInput": -1},
+            {"away": 1},
+            {"pid": "host"},
+        ):
             with self.subTest(bad=bad):
                 self.assertIsNotNone(wire_error(bad, "heartbeat"))
 
@@ -358,7 +560,10 @@ class TestFormatsReactionsPresence(unittest.TestCase):
         for entry in fixture("wire-presence.json"):
             self.assertIsNone(wire_error(entry, "presence"), entry)
         entry = fixture("wire-presence.json")[0]
-        self.assertIn("'offline' is not one of ['active', 'away']", wire_error({**entry, "state": "offline"}, "presence"))
+        self.assertIn(
+            "'offline' is not one of ['active', 'away']",
+            wire_error({**entry, "state": "offline"}, "presence"),
+        )
 
 
 if __name__ == "__main__":

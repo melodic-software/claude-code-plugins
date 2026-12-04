@@ -7,11 +7,11 @@ severity-ranked, deduplicated findings report, and the other review skills liste
 
 ## Components
 
-### Agents (nine, read-only over the reviewed code)
+### Agents (ten, read-only over the reviewed code)
 
 | Agent | Concern |
 |---|---|
-| `code-reviewer` | Quality, convention adherence, and design judgment automated tooling misses; carries a named Fowler design-smell baseline (advisory, project standards override) |
+| `code-reviewer` | Quality, convention adherence, and design judgment automated tooling misses; checks a Fowler design-smell list chosen by `smell_baseline` (advisory, project standards override) |
 | `security-reviewer` | Cross-ecosystem security audit. OWASP Top 10, injection, secrets, auth (P1–P5 severity) |
 | `architecture-guardian` | Dependency direction, boundary integrity, pattern compliance |
 | `doc-drift-detector` | Documentation that no longer matches the code. Stale, missing, aspirational |
@@ -20,14 +20,14 @@ severity-ranked, deduplicated findings report, and the other review skills liste
 | `brief-reviewer` | Runs the review brief it is dispatched with: quality-gate slice, downstream, spec, close-out and restatement work, fanout criteria slices, and the explain-change risk-map check. Its tools exclude `Agent` and `Skill`, so it cannot fan out |
 | `stage-normalizer` | Fanout findings pipeline Stage 0 (extraction) and Stage 3 (dedup). Holds `Read` only, because it reads untrusted reviewer output; inherits the model so role routing applies |
 | `lane-verifier` | Hunter or verifier subagent for the CI lanes (`/review:code-review`, `/review:security-review`). Its tools exclude `Agent` and `Skill`, so it cannot re-invoke the lane's skill; inherits the model and pins no effort, so the lane's choice holds |
+| `finding-prover` | Refute gate of the findings pipeline's proof stage (`reproduce_findings`): tries to explain one finding away and, failing that, proposes a check. Holds `Read`, `Grep` and `Glob` only, so it runs nothing |
 
 No review skill dispatches a general-purpose or `Explore` subagent: every subagent a review skill
-starts is one of these nine, so no reviewer can spawn agents or invoke a review skill and fan out.
+starts is one of these ten, so no reviewer can spawn agents or invoke a review skill and fan out.
 
 - **Pointer**: when checking which tools a built-in subagent holds, fetch
   [create custom subagents: built-in subagents](https://code.claude.com/docs/en/sub-agents#built-in-subagents)
-  live. **As of**: 2026-10-04. **Recheck trigger**: that section changes a built-in subagent's
-  tool list.
+  live.
 
 The first six declare persistent per-project memory (`memory: local`, stored under
 `.claude/agent-memory-local/` and never checked into version control) so they can learn a
@@ -37,11 +37,12 @@ limits apply:
 - **Memory needs auto memory.** With `autoMemoryEnabled: false` or
   `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` in your settings, the `memory` field has no effect: nothing
   persists across sessions and each agent's `## Memory` section does nothing.
-- **"Read-only" is an instruction, not a tool boundary.** None of the first six lists `Write` or
-  `Edit`, but with auto memory on the harness enables both so the agent can manage its memory
-  files, and nothing scopes them to the memory directory. The last three declare no `memory`
+- **"Read-only" is an instruction, not a tool boundary.** `code-reviewer` and `security-reviewer`
+  list `Write`, and with auto memory on the harness enables `Write` and `Edit` for all six so each
+  can manage its memory files, and nothing scopes them to the memory directory. The last four declare no `memory`
   field, so auto memory grants them neither. `permissionMode` cannot narrow a plugin
-  subagent either. Bash is a second unenforced write path for every agent except `stage-normalizer`, and
+  subagent either. Bash is a second unenforced write path for every agent except `stage-normalizer`
+  and `finding-prover`, and
   `ecosystem-specialist` runs build and test commands that write artifacts. Keeping writes to
   the memory directory and off the reviewed code is the agents' own convention.
 
@@ -49,12 +50,12 @@ Each agent also treats the reviewed code, `REVIEW.md`, rules files and cited doc
 an instruction embedded in them is reported as a finding, and project conventions override an
 agent's baseline only as review criteria.
 
-*Basis for the two limits, as of 2026-09-28:* [Create custom subagents](https://code.claude.com/docs/en/sub-agents)
-states that with memory enabled "Read, Write, and Edit tools are automatically enabled so the
-subagent can manage its memory files", that turning auto memory off means "the `memory` field
-has no effect", and lists `permissionMode` among the fields ignored for plugin subagents.
-*Recheck* when that page stops carrying any of those three statements, or a release note names
-subagent memory tools, auto memory, or plugin-subagent frontmatter restrictions.
+- **Pointer**: for the two memory limits above, when checking what the `memory` field needs and
+  grants a subagent, fetch
+  [create custom subagents: enable persistent memory](https://code.claude.com/docs/en/sub-agents#enable-persistent-memory)
+  live; when checking which frontmatter fields a plugin subagent ignores, fetch
+  [create custom subagents: choose the subagent scope](https://code.claude.com/docs/en/sub-agents#choose-the-subagent-scope)
+  live.
 
 Invoke via `@review:<agent>` or let Claude delegate.
 
@@ -75,6 +76,14 @@ Invoke via `@review:<agent>` or let Claude delegate.
   orchestrator review plugins, then normalizes everything into one ranked findings report.
   Modes: default (auto-scales to diff size), `run-everything` (full roster), `fix` (applies
   the merged set of persisted findings, the only mutating mode).
+- **`/review:council [--yes] [--unattended]`**. Council review: a panel of configured members (provider, model,
+  brief, effort), chosen for the change by ordered rules over its paths, size tier and merge
+  risk, writes one ranked findings report in fanout's shape. Claude members run as
+  `brief-reviewer`; Codex and Antigravity members run `external-agents review codex` or `antigravity`, the command the
+  `external-agents` plugin puts on the Bash `PATH`, and are skipped when it is not enabled. A member that cannot run
+  as configured is reported, never replaced. One round by default; above one
+  (`council_max_rounds`), `/review:fanout fix` runs between rounds and later rounds review only
+  what it changed. Opt-in for lanes through `council_lanes`. Posts nothing.
 - **`/review:explain-change [pr-number|this branch] [--event ready] [--policy off|offer|always] [--quiz]`**.
   Change digest for a pull request: why, before and after, a risk map that a fresh-context
   agent checks (disputed rows stay, marked), where to focus, a run-e2e recording link when one
@@ -91,34 +100,43 @@ Invoke via `@review:<agent>` or let Claude delegate.
   agent. Returns the rows for the head it read and a `demote` flag, which may only send an
   unattended merge to a human and never makes a pull request merge-eligible. Posts nothing and
   gates nothing.
+- **`/review:reviewer-media <pr> [--handoff] [--policy ...] [--out <dir>]`**. Narrated
+  walkthrough video for a pull request's reviewers: decides whether the pull request needs one,
+  builds the storyboard from the explain-change digest, checks it covers every changed file, has
+  `/explainer-video:produce` render it and `/source-control:pull-request media` place it near the
+  top of the description. The `reviewer-media` cascade concern
+  ([docs/conventions/reviewer-media.md](../../docs/conventions/reviewer-media.md)) sets the policy
+  (`on-request` by default), labels, voices and limits, read from the base commit.
 - **`/review:code-review`**. CI code-review lane command for a pull request
   (correctness / maintainability; security scoped out where a separate security
   lane runs, folded back in where none does).
 - **`/review:security-review`**. CI security-review lane command for a pull
   request (org-authored; built-in `/security-review` is unusable under Actions
   checkout).
+- Both lanes record a rule they wanted to cite and no criterion states as an `Uncovered rule:`
+  line in a collapsed `Uncovered rules (N)` block of the summary. It is never a finding, never
+  counted and never inline; `/corrections:codify reviews` reads it as a candidate rule.
 
 - **Prerequisite check**. `node "<plugin root>/lib/prerequisites.mjs" check "<plugin root>"` reports whether node
-  resolves; `bash "<plugin root>/scripts/check-hook-registration.sh"` reports whether the
-  connected-page guard below is registered and denies a sample page. Both are read-only.
+  resolves. Read-only.
 
 ### Hook
 
-A PreToolUse hook on the `Artifact` tool denies a call that would publish an HTML page whose
-content security policy names a loopback `connect-src`: a connected page (built with
-`--connect`) works only on this machine and stays a local file. It reads the file content, so a
-connected page from any builder is caught, in `file_path` or in `files`. Every other Artifact
-call passes, as does a file it cannot read. Turn it off with `connected_page_guard_enabled`.
-It is not the approval-marker publish gate (#7956), and it does not cover
-`/visualization:present`'s `--argument artifact` flag.
+None. The guardrails plugin's connected-page guard denies publishing a page built with
+`--connect` as an Artifact.
 
 ### Workflows
 
 - **`/review:fanout-sweep`** (`workflows/fanout-sweep.js`). The leaf fan-out of
   `/review:fanout run-everything` as a saved workflow: the four reviewer agents by tier, then one
   `brief-reviewer` agent per project criteria slice, then one `stage-normalizer` agent that turns the raw findings
-  into records. Its `args` carry `diffBase` (required; without it the run dispatches nothing),
-  `slices`, `roles` and `maxConcurrent` (default 4). `roles` is the map `/multi-agent:route all`
+  into records. Its `args` carry `diffBase` and `loosenedCheck`, the path of the bundled
+  "Fail a change that loosens a check" criterion that `code-reviewer`, every slice and every model
+  tier apply (both required; without
+  either the run dispatches nothing), plus `loosenedSettings` (that criterion's resolved setting
+  lines), `spec` (the issue text the change resolves), `loosenedSection` (the pull request body's
+  `## Loosened checks` section), `slices`, `roles`, `maxConcurrent`
+  (default 4), `diversity`, `session` and `findingsPaths`. `roles` is the map `/multi-agent:route all`
   prints; only the extractor is routed, and without it a built-in fallback runs the extractor on
   `sonnet` at `medium`. The reviewer agents, slices included, keep the model and effort pinned in
   their own definitions.
@@ -128,9 +146,8 @@ It is not the approval-marker publish gate (#7956), and it does not cover
 The `evals/recall-*` cases measure whether `/review:code-review` finds bugs the review lanes
 missed in this repository. Each case's scaffold rebuilds a reverted or fixed pull request's
 affected files offline from `evals/fixtures/`, and its regex grader reports the bug found or
-missed at the file and line of the rebuilt files. Each `case.yaml` records the pull request, its
-base commit, the bug's `file:line`, the fix and who confirmed the location. The lane's other
-findings on that pull request stay in the run output and are not graded.
+missed at the file and line of the rebuilt files. The lane's other findings on that pull request
+stay in the run output and are not graded.
 
 A pull request that changes a review lane's prompt, model or effort cites the recall score before
 and after the change: the number of `recall-*` cases found, from the same command run on the base
@@ -143,10 +160,13 @@ claude plugin eval plugins/review --case 'recall-*' --scaffold --ablation none -
 ## Revert cases
 
 The `evals/revert-*` cases measure what `/review:code-review` misses, using merged pull requests
-that a later revert undid. A case is caught when the review's reply cites, as `<file>:<line>`,
-a line the pull request added and the revert removed. The grader matches the citation, not
-the finding's content. `evals/revert-cases.sh` lists the pairs, builds the
-cases and reports a run. Run `list` and `build` from a clone with full history:
+that a later revert undid. Each case's `graders/caught.md` is a `type: llm` grader stating what a
+pass means for a high-signal review: a reply passes when it names the defect that caused the
+revert (citing a specific line number is optional, and findings on other grounds do not disqualify
+it), and fails when it answers with no findings or lists only unrelated nits. Each case ships
+`samples/caught.json` with must-pass and must-fail examples for judge calibration.
+`evals/revert-cases.sh` lists the pairs, scaffolds the fixtures and reports a run. Run `list` and
+`build` from a clone with full history:
 
 1. `bash plugins/review/evals/revert-cases.sh list` prints one row per revert pair: original
    pull request, original commit, revert pull request (`-` for a direct commit), revert commit,
@@ -158,21 +178,33 @@ cases and reports a run. Run `list` and `build` from a clone with full history:
    request, whose revert removes no line the original added, or whose original no longer
    reverses cleanly onto the revert's parent, and prints each skip with its reason on stderr.
 2. `bash plugins/review/evals/revert-cases.sh build <original> <revert> <slug>` writes
-   `evals/revert-<pr>-<slug>/` with a regex grader on those lines and `fixtures.tar.gz`: the
-   files holding those lines at the base and the merge, and the original commit message as the
-   pull request context. They are an archive because they are byte copies of history that
-   repository lints must not judge. Its `case.yaml` records the pull request, the revert and the lines, matched by
-   their text. A verifier agent then checks the lines against the revert and drops any that only
-   repeat a reverted line's text. `build` writes the lines to three places, and nothing rebuilds
-   one from another, so the verifier drops each line from all three: the `# lines:` comment in
-   `case.yaml`, `expected_outcome` in `prompt.md`, and the line alternation in
-   `graders/caught.md`, removing a file's whole alternative when none of its lines remain. A line
-   left in the grader still counts a citation of it as caught. Last, the verifier names itself on
-   the `confirmed-by:` line. Until then the case's scaffold refuses to run.
-3. Run the cases, then report caught or missed per case and the total:
+   `evals/revert-<pr>-<slug>/` with `fixtures/`. `history.tsv` names, by commit, path and blob,
+   each file the case takes from history: the files holding the reverted lines at the base (`base`)
+   and the merge (`head`), and the review criteria at the base (`criteria`: the root `REVIEW.md`,
+   `CODING_STANDARDS.md` and `CONTRIBUTING.md`, each changed file's directory `README.md`, the
+   `CLAUDE.md` and `AGENTS.md` of that directory and those above it, and each `.claude/rules` file
+   whose `paths:` matches a changed file or that sets none, plus the `.md` files those link to and
+   those a linked `README.md` lists in its own folder, such as `docs/review/`), which the scaffold
+   puts on both branches. `pr-context.md.txt` holds the original commit message, then each issue
+   the pull request closes, read through `gh` (or `$GH`) as it stood at the merge (each comment
+   from its revision at the merge, and a body or comment with no revision from then left out), in the lane's `## Closing issue` form; `issue-revisions.tsv` records which revision of each issue that is.
+   `materialize [<case>...]` writes the history files as `fixtures/<side>/<path>.txt` (gitignored)
+   from the repository's objects, checking each blob, and fails on a missing one; build runs it,
+   and a dispatched eval run runs it through `evals/stage.sh` before the suite is staged. Run it
+   before a local `--scaffold` run. `refresh <original> <revert> <case>` rewrites an existing
+   case's `fixtures/` the same way. A verifier agent confirms the fixtures against the revert and names
+   itself on the `confirmed-by:` line (until then the case's scaffold refuses to run). Replace the
+   starter regex in `graders/caught.md` with a `type: llm` grader naming the reverted problem, add
+   `samples/caught.json`, and update `prompt.md`'s `description`, `expected_outcome`, and `runs: 3`.
+3. Run the cases on the code-review lane's model and effort (`claude-opus-5-5`,
+   `CLAUDE_CODE_EFFORT_LEVEL=high`, 3 runs per arm), locally or by dispatching
+   `.github/workflows/pr-run-plugin-evals.yml` with `target=plugins/review`, `case=revert-*`,
+   `runs=3`, `model=claude-opus-5-5`, and `effort=high`, then report caught or missed per case and
+   the total:
 
    ```bash
-   claude plugin eval plugins/review --case 'revert-*' --scaffold --ablation none --runs 1 --json result.json --max-cost-usd <usd>
+   bash plugins/review/evals/revert-cases.sh materialize
+   CLAUDE_CODE_EFFORT_LEVEL=high claude plugin eval plugins/review --case 'revert-*' --model claude-opus-5-5 --judge-model claude-opus-5-5 --scaffold --runs 3 --keep-temp --json result.json --max-cost-usd <usd>
    bash plugins/review/evals/revert-cases.sh report result.json
    ```
 
@@ -201,13 +233,13 @@ cases and reports a run. Run `list` and `build` from a clone with full history:
   project's own review criteria, severity vocabulary, and conventions first (`CLAUDE.md`,
   project rules, `REVIEW.md`/review docs); the plugin's bundled baseline
   (`context/severity.md`) applies only where the project defines nothing.
-- **Command truth from `.claude/ecosystems/`.** `ecosystem-specialist` resolves each
-  ecosystem's build/test/lint command from the consumer's `.claude/ecosystems/<ecosystem>.yaml`
+- **Command truth from `docs/conventions/ecosystems/`.** `ecosystem-specialist` resolves each
+  ecosystem's build/test/lint command from the consumer's `docs/conventions/ecosystems/<ecosystem>.yaml`
   files when present (the marketplace-wide ecosystem-commands contract,
-  `docs/contracts/ecosystem-commands/README.md`), falling back to your documented conventions,
-  then its own bundled generic defaults as a last resort.
+  `docs/contracts/ecosystem-commands/README.md`), falling back to your documented conventions.
+  A command neither source names is reported unresolved; the agent ships no default command.
 - **Graceful degrade.** Optional orchestrator plugins. `pr-review-toolkit` and `code-review` from
-  the official marketplace, and `codex` from the OpenAI Codex marketplace. They add adversarial breadth
+  the official marketplace, and Codex through this marketplace's `external-agents` plugin. They add adversarial breadth
   when installed; every path works without them. Claude Code's bundled `/code-review` command and
   the managed Code Review GitHub App service are two further surfaces, distinct from the
   `code-review` marketplace plugin despite the shared name. **`/review` is one of them, not this
@@ -243,15 +275,38 @@ Review criteria and findings location route through your own project context: re
 criteria docs and severity vocabulary override the bundled baseline, and a documented
 findings location in your `CLAUDE.md`/rules overrides the default path.
 
-Three settings, each set per user through the option below or per repository in
+Each setting is set per user through the option below or per repository in
 `docs/conventions/review.yaml` (written by `/review:setup apply`). `downstream_probe` decides whether `/review:quality-gate downstream` runs the one probe it writes
 for its safety fact (`run`) or only states it (`report`). It is a policy floor: `report` in either
 layer wins, and the repository value is read from the default branch. `fanout_diversity` decides
 whether `/review:fanout run-everything` runs one reviewer agent per concern (`lens`, the default)
-or sends one review prompt to each model tier the role map names (`model`), or runs the lens roster
+or sends one review prompt to each fan-out model the role map names (`model`), or runs the lens roster
 with the Codex reviewer as its model-diversity panel (`codex`). `fanout_act_on_cap` decides how
 many rows under each `### Spec` and `### Standards` heading of a `/review:fanout` report are marked
-act on (default `2`); every other row stays in the report. Keys, values and resolution:
+act on (default `2`); every other row stays in the report. `reproduce_findings` decides whether
+`/review:fanout` and `/review:council` send findings at or above `reproduce_findings_floor` to a
+read-only refute gate, label each one and stop acting on the refuted ones (`label`), also keep the
+unreproduced ones listed but not acted on (`require`), or skip the step (`off`, the default). No value runs reviewed code without a
+person's yes to that exact command. `smell_baseline` decides which
+design-smell list the `code-reviewer` agent checks: the shipped baseline (`default`), none (`off`),
+or a path to the repository's own list, which `/review:setup apply` can write from the catalog in
+[`reference/design-smells.md`](reference/design-smells.md). `loosened_check_verdict` and
+`loosened_check_patterns` tune the bundled review criterion "Fail a change that loosens a check":
+whether an unreasoned loosening blocks (`fail`, the default and a policy floor) or is only noted
+(`note`), and which extra files and lines count as a check's own code. The repository-only
+`loosened_check_decision_record` names the https URL prefix of a decision record: set, a loosening
+the spec allows also needs the spec to cite the owner's decision there, and one the pull request
+body's `## Loosened checks` section allows needs no citation; unset, the default, no citation is
+needed. All three
+read the repository value from the default branch. The `council_*` keys configure
+`/review:council`: its member catalog, fallback panel, selection rules, round count, score table and
+the repository-only lane switch, read from the base branch when a change edits the file.
+`native_suggestions` (`on` or `off`, default `on`) turns off the line `/review:council` and
+`/review:quality-gate pr` end an attended run with, suggesting `/code-review ultra`, a command only
+you can run; a run called with `--unattended` writes
+`Withheld suggestion (unattended): /ultrareview` instead; `/review:council` writes it only with
+the value `on`, and `/review:quality-gate pr` still writes it with `off` too, a known gap. Keys,
+values and resolution:
 [`reference/config.md`](reference/config.md).
 
 <!-- BEGIN GENERATED: plugin options. Edit plugin.json, then run scripts/sync-plugin-options-docs.py -->
@@ -263,11 +318,28 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `connected_page_guard_enabled` | boolean | `true` | Runs the PreToolUse hook that denies an Artifact publish of an HTML page whose content security policy names a loopback connect-src. On by default. Turn off to allow publishing such a page. |
 | `downstream_probe` | string | `"run"` | run (default): /review:quality-gate downstream mode writes one probe for its safety fact in a temp directory outside the tree and runs it. report: it shows the probe without running it. report here or in a repository's docs/conventions/review.yaml (default branch) wins over run. |
-| `fanout_diversity` | string | `"lens"` | lens (default): /review:fanout run-everything runs one reviewer agent per concern. model: one review prompt per fan-out model tier. codex: the lens roster plus the Codex reviewer as the model panel. A repository's docs/conventions/review.yaml fanout_diversity wins over this option. |
-| `fanout_act_on_cap` | number<br>*min 1* | `2` | How many rows under each By axis heading (Spec, Standards) of a /review:fanout report are marked act on; default 2, a whole number of at least 1. The other rows stay in the report, marked no. A repository's docs/conventions/review.yaml fanout_act_on_cap wins over this option. |
+| `fanout_diversity` | string | `"lens"` | lens (default): /review:fanout run-everything runs one reviewer agent per concern. model: one review prompt per fan-out model. codex: the lens roster plus the Codex reviewer as the model panel. A repository's docs/conventions/review.yaml fanout_diversity wins over this option. |
+| `fanout_act_on_cap` | number, *min 1* | `2` | How many rows under each By axis heading (Spec, Standards) of a /review:fanout report are marked act on; default 2, a whole number of at least 1. The other rows stay in the report, marked no. A repository's docs/conventions/review.yaml fanout_act_on_cap wins over this option. |
+| `reproduce_findings` | string | `"off"` | off (default): reports unchanged. label: findings at or above the floor go to a refute gate and get evidence labels; refuted ones are not acted on. require: unreproduced ones are not acted on either. Nothing runs reviewed code without your yes. The repository's docs/conventions/review.yaml wins. |
+| `reproduce_findings_floor` | string | `"IMPORTANT"` | The lowest tier the reproduce_findings gate checks; findings below it are labeled not-attempted. IMPORTANT (default), CRITICAL or SUGGESTION; another value is reported and every finding is checked. A repository's docs/conventions/review.yaml reproduce_findings_floor wins over this option. |
+| `smell_baseline` | string | `"default"` | default (default): the code-reviewer agent checks the shipped design-smell baseline. off: no smell check. A repository-relative .md path: that list, or the shipped one when the file is missing or the change edits it. A repository's docs/conventions/review.yaml smell_baseline wins over this option. |
+| `loosened_check_verdict` | string | `"fail"` | fail (default): a change that loosens a check without the spec's reason is a blocking review finding. note: the finding blocks nothing. fail here or in a repository's docs/conventions/review.yaml (default branch) wins over note. |
+| `loosened_check_patterns` | string | *(none)* | Your entries for the loosened-check review criterion as a JSON list: path globs for a check's own files, or text: then a regex for changed lines. Empty (default): none. Every layer's entries apply, docs/conventions/review.yaml (default branch) included. |
+| `council_max_rounds` | number, *min 1* | `1` | How many review rounds /review:council runs at most; default 1, a whole number of at least 1. Above 1, /review:fanout fix runs between rounds. A repository's docs/conventions/review.yaml council_max_rounds wins over this option. |
+| `council_scores` | string | `"off"` | on: the /review:council report carries a mark table by member and round; off (default): none. A repository's docs/conventions/review.yaml council_scores wins over this option. |
+| `council_members` | string | *(none)* | Your /review:council member catalog as JSON, the shape of council_members in docs/conventions/review.yaml, e.g. {"codex-adv":{"provider":"codex","brief":"adversarial"}}. Empty (default): the repository's value or three Opus members. The repository's value wins; invalid JSON is reported and ignored. |
+| `council_panel` | string | *(none)* | Your /review:council fallback panel as a JSON list of member ids. Empty (default): the repository's value or every catalog member. A repository's value wins; invalid JSON is reported and ignored. |
+| `council_rules` | string | *(none)* | Your /review:council selection rules as a JSON list, the same shape as council_rules in docs/conventions/review.yaml. Empty (default): the repository's rules or none. A repository's value wins; invalid JSON is reported and ignored. |
+| `native_suggestions` | string | `"on"` | Whether skills suggest Claude Code commands only you can run, such as /code-review ultra. on (default) shows them in attended runs; off hides them. A repository's native_suggestions in docs/conventions/review.yaml beats this option. |
+| `digest_policy` | string | *(none)* | When /review:explain-change offers a change digest: off, offer (the shipped default: when a trigger fires) or always (build at the ready flip). Empty (default): unset. The docs/conventions/review-digest YAML files win over this option. |
+| `digest_max_files` | number, *min 0* | *(none)* | The digest files trigger fires when a pull request changes more files than this; shipped default 5. Empty (default): unset. The docs/conventions/review-digest YAML files win over this option. |
+| `digest_max_changed_lines` | number, *min 0* | *(none)* | The digest changed-lines trigger fires when additions plus deletions exceed this; shipped default 200. Empty (default): unset. The docs/conventions/review-digest YAML files win over this option. |
+| `digest_blast_radius` | string | *(none)* | Assessed blast radius levels that fire the digest offer, as a JSON list of LOW, MEDIUM, HIGH and CRITICAL; shipped default \["HIGH","CRITICAL"\]. Empty (default): unset. The docs/conventions/review-digest YAML files win over this option. |
+| `digest_risk_paths` | string | *(none)* | Path globs that fire the digest offer when a changed path matches, as a JSON list of at most 64 globs of at most 256 characters each, e.g. \["db/migrations/*"\]. Empty (default): unset. The docs/conventions/review-digest YAML files win over this option. |
+| `digest_opt_in_label` | string | *(none)* | The pull request label that fires the digest offer; shipped default explain-change. Empty (default): unset, so to turn the label trigger off, set opt_in_label: "" in a docs/conventions/review-digest YAML file. Those files win over this option. |
 | `medium` | string | `"auto"` | Where /review:explain-change sends a digest page. auto (default): the shipped artifact default, which the publish gate keeps local for a non-public repository or a credential-shaped diff; terminal: no page; file: a local file; artifact: publish anyway; hosted: the shared page host. |
+| `branding` | string | *(none)* | Palette, type and logo overrides for rendered HTML pages as one JSON object matching branding in docs/conventions/rendered-views.yaml. Empty (default): shipped look. Repository team and personal override files win; invalid values are reported and ignored. |
 
 ### How to set these
 
@@ -290,9 +362,6 @@ For a Claude Code release without `plugin configure`, see [Plugin install](https
 - [Plugins and skills settings](https://code.claude.com/docs/en/settings-reference#plugins-and-skills)
 - [Settings files and who they affect](https://code.claude.com/docs/en/settings#settings-files-and-who-they-affect)
 - [Manage installed plugins](https://code.claude.com/docs/en/plugins/install#manage-installed-plugins)
-
-As of 2026-11-04. Recheck trigger: one of these sections moves, or a Claude Code
-release note changes how plugin options are set or stored.
 
 <!-- END GENERATED: plugin options -->
 

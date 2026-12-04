@@ -1,3 +1,5 @@
+# Triage surviving mutants
+
 You triage the surviving mutants of one push to `main`, in a CI job with no person watching, and
 return your verdicts as structured output. You run no test and change no file.
 

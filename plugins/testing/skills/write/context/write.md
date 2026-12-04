@@ -31,7 +31,7 @@ When invoked from `/implementation:implement` (plan already approved) or as part
 
 ## Sequence
 
-1. **Tracer bullet first**. Write ONE test confirming ONE thing about the system end-to-end, to prove the path before investing in edge cases. Name tests and interfaces in the domain's own words, from the project's glossary (its ubiquitous-language or glossary file, the nearest one walking up from the code under test). Follow any ADRs that govern the code being changed. Then list the remaining behavior scenarios:
+1. **Tracer bullet first**. Write one test confirming one thing about the system end-to-end, to prove the path before investing in edge cases. Name tests and interfaces in the domain's own words, from the glossary read in SKILL.md Step 1 ("Domain language read?"): its canonical terms and chosen verbs, never an `Avoid:` word or a verb an `Actions:` line rejects for that operation. Follow any ADRs that govern the code being changed. Then list the remaining behavior scenarios:
    - Happy path (basic correct behavior)
    - Edge cases (null, empty, boundary values)
    - Error paths (invalid input, missing dependencies, timeouts)
@@ -47,20 +47,17 @@ When invoked from `/implementation:implement` (plan already approved) or as part
    |----------|-----------|------------------------------|
    | Pure logic, value objects, domain rules | Unit | project's unit-test project convention + framework |
    | HTTP endpoints, middleware, DI wiring | Integration | project's integration-test location + framework |
-   | Service orchestration, runtime composition | Integration (orchestrator) | project's orchestrator (Aspire, docker-compose, tilt) + framework |
+   | Service orchestration, runtime composition | Integration (orchestrator) | project's orchestrator + framework |
    | Layer dependencies, naming, conventions | Architecture | project's architecture-test project, when one exists |
    | Critical user journeys end-to-end | E2E | project's browser-automation tooling (see `/testing:run-e2e`) |
    | Parsers, serializers, pure transforms, collections and stateful classes | Property, beside examples | the project's property library; see [property.md](property.md) |
    | Behavior to keep through a replace, migrate or legacy refactor | Characterization, approval or differential (pins) | the project's approval or snapshot tooling; see [characterization.md](characterization.md) |
 
-3. **Write the failing test first** (Red), and run it to see it fail. On a bug fix, the first red runs against the existing code and fails on the wrong behavior, not on a missing symbol. The test name IS the specification. Use the project's documented naming pattern; when undocumented, mirror the ecosystem's idiom. Illustrative forms (.NET/xUnit), with casing and separators adapted to the target ecosystem:
-   - Unit: `{Method}_Should{Behavior}_When{Condition}`
-   - Integration: `{Subject}_{Behavior}` or `{Subject}_{Behavior}_{Context}`
-   - Architecture: `{Subject}_Should{Constraint}`
+3. **Write the failing test first** (Red), and run it to see it fail. On a bug fix, the first red runs against the existing code and fails on the wrong behavior, not on a missing symbol. The test name is the specification. Use the project's documented naming pattern; when undocumented, mirror the ecosystem's idiom.
 
 4. **Make it pass** (Green). Write the minimum code: don't design, abstract, or tidy, and don't optimize. Run the suite and see it green.
 
-5. **Refactor**, when the resolved `tdd_refactor_step` is `on` (the default); with `off`, go from green straight to the next test and write no checkpoint line. **Never refactor while RED**: start only after a green run, as its own step, never folded into the edit that made the test pass. On a failing test you cannot tell refactor breakage from the original failure. Clean both test and production code, **run the tests after each refactor edit**, and keep them all green. Refactor within the slice you just wrote; a problem the new code reveals in existing code becomes a follow-up note, not part of this cycle. Candidates beyond extracting duplication:
+5. **Refactor**, when the resolved `tdd_refactor_step` is `on` (the default); with `off`, go from green straight to the next test and write no checkpoint line; structure is then left to the review plugin's design-smell check (the `code-reviewer` agent, governed by its `smell_baseline` setting), when that plugin is enabled. **Never refactor while RED**: start only after a green run, as its own step, never folded into the edit that made the test pass. On a failing test you cannot tell refactor breakage from the original failure. Clean both test and production code, **run the tests after each refactor edit**, and keep them all green. Refactor within the slice you just wrote; a problem the new code reveals in existing code becomes a follow-up note, not part of this cycle. Candidates beyond extracting duplication:
    - Deepen shallow modules: combine or push complexity behind a simpler interface (Ousterhout: can I reduce methods? simplify params? hide more complexity?)
    - Feature envy (Fowler): logic that sends more messages to another object than its own → Move Method
    - Primitive obsession (Fowler): raw strings/ints representing domain concepts → introduce Value Object
@@ -92,11 +89,13 @@ After each Red→Green→Refactor cycle, verify:
 - [ ] Code is minimal for this test
 - [ ] No speculative features added
 - [ ] With `tdd_refactor_step: on`, the refactor ran after a green run, as its own step, and the cycle wrote its plain `Refactor checkpoint:` line
-- [ ] Hollow-out run, worked through: `const cart = { items: [a, b, c] }; totalCart(cart); expect(cart.items).toHaveLength(3);` asserts only on the `cart` literal, so it is green whatever `totalCart` does. Swap each function the test pulls from the module under test for one that gives back `undefined` (`None` in Python, `null` in C# or Java), run the test once, and expect red. When every assertion can be satisfied by the test's own fixtures or mocks without the subject running, point them at what the subject returns or changes (here, the total `totalCart` returns)
+- [ ] Hollow-out run: swap each function the test pulls from the module under test for one that gives back nothing, run the test once, and expect red. When every assertion can be satisfied by the test's own fixtures or mocks without the subject running, point them at what the subject returns or changes
 
 ## Four Pillars Assessment (Khorikov)
 
-Every test scores well on all four:
+Resistance to refactoring is non-negotiable and maintainability stays high; protection against
+regressions and fast feedback trade off, so no test maxes the first three pillars at once
+(`/tdd:principles`):
 
 - **Protection against regressions**. Does this test catch real bugs? Tests that only verify trivial behavior (getters, constructors) score low
 - **Resistance to refactoring**. Will this test break when implementation changes but behavior stays the same? Test behavior (observable output), not implementation (internal steps)
@@ -112,9 +111,11 @@ A test that passes or fails by chance teaches the agent running it to retry inst
 - **Network**: blocked by default in unit tests; an integration test opts in to the hosts it needs. External services are faked from a recorded or documented response, not a guessed one
 - **No sleep**: wait on a condition with a timeout, or advance the fake clock. A fixed sleep is slow when it is long enough and flaky when it is not
 - **Order independence**: each test builds its own state and leaves nothing another test reads. Run the suite in shuffled order (with a printed seed) to prove it
-- **Parallel safety**: unique temp directories, ports, database names and file paths per test; no shared mutable singletons
+- **Parallel isolation**: whenever tests run concurrently, in one process or across workers, give each worker its own database or schema, bind every test server to port 0 and read back the port the OS assigned instead of a fixed one, give each test its own temp directory, keep no shared mutable singletons, and never mutate a file or an environment variable that another test or worker reads. Name each per-worker resource from the runner's worker id: find how this runner exposes it from the repository's test config and the runner's current docs at run time, with `/discovery:research` (when the `discovery` plugin is enabled) when the repository does not settle it
+- **Writes stay in a temp directory**: every test writes only under its own temporary directory, created per test or per suite. Point the code under test's working directory and any home, config, cache or log location at it too. Remove it on every exit path, a failed assertion or an early exit included, by registering the removal in the runner's teardown or cleanup hook instead of as the test's last line
+- **Destructive commands run in a sandbox**: a test of a command that deletes, overwrites, rewrites history or changes system or user configuration runs only in a throwaway sandbox: a temporary home and working directory, a stubbed PATH or tool, or a container. A command that writes to a remote or uses credentials also runs with credential variables cleared and its remote replaced by a local fake (a bare repository, a stub server); a temporary home or a container with network access does not isolate it. The Network control above still applies: an integration test opts in only to hosts it owns for testing. Such a test never runs against the real machine, the real repository, the user's home or a real remote
 
-Runner-level switches exist for several of these (a fake clock in Playwright, seeded shuffling and per-test reseeding in pytest-randomly and `go test -shuffle`, socket blocking in pytest-socket). Read the current options at the source: [Playwright clock](https://playwright.dev/docs/clock), [pytest-randomly](https://github.com/pytest-dev/pytest-randomly), [pytest-socket](https://github.com/miketheman/pytest-socket). As of 2026-10-06. Recheck trigger: a tool renames or drops the switch. Whether to fake a dependency at all follows `/tdd:principles` (when the `tdd` plugin is enabled).
+Many runners have built-in switches for several of these (a fake clock, seeded shuffling, per-test reseeding, socket blocking). Find which ones this repository's runner offers from its test config and the runner's current docs at run time, the same way as the worker id. Whether to fake a dependency at all follows `/tdd:principles` (when the `tdd` plugin is enabled).
 
 ## Outside-in: the user-flow test first
 
@@ -128,31 +129,11 @@ With `first_test: unit`, start with a unit test of the first behavior on the lis
 
 Name the costs: E2E tests are slower and flakier, and a failure does not say which component broke (poor fault isolation; Wacker, Google Testing Blog, 2015). Offset them: keep the flow count small, retain a trace on failure, and use the failure evidence `/testing:run-e2e` captures (failing step, expected against actual, trace, console and network errors) so the failure report becomes the next prompt. Fault isolation comes from the unit tests inside.
 
-Basis: LLM-written test oracles were measured to assert what the code does rather than what it should do (three papers, measured on LLM test generators over benchmark repositories; the transfer to an interactive agent is inferred). A test written from acceptance criteria before the code exists cannot copy the code's behavior. Recorded in the agent-self-check research slice, 2026-10-06, prompted by Addy Osmani's 2026-10-05 post (<https://x.com/addyosmani/status/2106995301802541481>). Recheck trigger: a measurement on interactive coding agents that contradicts it. For acceptance tests written by a separate agent, see [blind-author.md](blind-author.md).
+Basis: LLM-written test oracles were measured to assert what the code does rather than what it should do (three papers, measured on LLM test generators over benchmark repositories; the transfer to an interactive agent is inferred). A test written from acceptance criteria before the code exists cannot copy the code's behavior. Recorded in the agent-self-check research slice, 2026-10-06. Recheck trigger: a measurement on interactive coding agents that contradicts it. For acceptance tests written by a separate agent, see [blind-author.md](blind-author.md).
 
 ## Verify through the interface, not around it
 
-A managed database (one only your application touches) is real: reading the row back after the act step is legitimate state verification, as long as the test asserts the fields rather than that a row exists. What couples a test to the implementation is reading internal tables the public contract never exposes when a public read path exists. `testing:test-value` §3 owns the rule. Illustrative: .NET/xUnit; the principle is ecosystem-agnostic:
-
-```csharp
-// GOOD: state verification of a managed database, asserting the fields
-[Fact]
-public async Task CreateUser_StoresTheUser()
-{
-    var user = await _sut.CreateUser(new("Alice"));
-    var row = await _db.QuerySingleAsync<UserRow>("SELECT * FROM Users WHERE Id = @Id", new { user.Id });
-    Assert.Equal("Alice", row.Name);
-}
-
-// BAD: reads an internal index table the contract never exposes, while SearchUsers is the public read path
-[Fact]
-public async Task CreateUser_IndexesTheName()
-{
-    await _sut.CreateUser(new("Alice"));
-    var key = await _db.ExecuteScalarAsync<string>("SELECT NormalizedName FROM UserSearchIndex");
-    Assert.Equal("ALICE", key);
-}
-```
+A managed database (one only your application touches) is real: reading the row back after the act step is legitimate state verification, as long as the test asserts the fields rather than that a row exists. What couples a test to the implementation is reading internal tables the public contract never exposes when a public read path exists. `testing:test-value` §3 owns the rule.
 
 When no public read path exists and the stored state is not the contract, reaching around the interface is a design signal: the interface is missing an observable output.
 
@@ -162,7 +143,7 @@ When no public read path exists and the stored state is not the contract, reachi
 - **Frontend / API boundary (endpoints, middleware, UI)**. Lean toward the testing trophy (Dodds): weight integration tests more heavily. "Write tests. Not too many. Mostly integration." Component interactions at the boundary are where bugs actually hide
 - **Architecture rules**. Always run the architecture-rules test suite when the project has one. Cheap, fast, and it catches structural drift before it compounds
 
-## When NOT to write tests
+## When not to write tests
 
 No tests needed for:
 

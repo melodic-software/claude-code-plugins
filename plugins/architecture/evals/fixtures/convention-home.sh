@@ -11,10 +11,10 @@ layers=""
 landscape=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --dialect) dialect="${2:?--dialect needs a value}" && shift 2 ;;
-  --layers) layers="${2:?--layers needs a value}" && shift 2 ;;
-  --landscape) landscape="${2:?--landscape needs a value}" && shift 2 ;;
-  *) echo "unknown argument: $1" >&2 && exit 2 ;;
+    --dialect) dialect="${2:?--dialect needs a value}" && shift 2 ;;
+    --layers) layers="${2:?--layers needs a value}" && shift 2 ;;
+    --landscape) landscape="${2:?--landscape needs a value}" && shift 2 ;;
+    *) echo "unknown argument: $1" >&2 && exit 2 ;;
   esac
 done
 

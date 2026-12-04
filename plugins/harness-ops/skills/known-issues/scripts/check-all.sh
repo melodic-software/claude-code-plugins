@@ -1,23 +1,4 @@
 #!/usr/bin/env bash
-# Loop registry, query GitHub for current state, write transitions.
-# Reads registry-snapshot.tsv (number<TAB>repo<TAB>tracked_status) from the
-# resolved output directory and writes check-all-results.tsv + check-all.log
-# next to it.
-#
-# The output directory is KEYED by project. ${CLAUDE_PLUGIN_DATA} resolves to
-# ~/.claude/plugins/data/{id}/ and carries no project, checkout or worktree
-# segment, so a fixed `check-all-output/` is one scratch directory per MACHINE.
-# The registry this script reports on is per-project whenever the operator sets
-# the `registry_dir` option, so an unkeyed scratch directory lets one project's
-# snapshot be overwritten by another's and then reports the second project's
-# rows as the first's. That is a wrong answer served, not merely a lost file.
-# The key comes from lib/state-key.sh, the scheme
-# docs/contracts/plugin-data-report-keying/ rule 1 defines. It splits
-# worktrees, which is right here: registry_dir is project-relative, so two
-# worktrees of one repository hold two registries.
-#
-# Omit -e: per-row gh failures are expected (rate-limit, deleted issues) and
-# must not abort the loop — each row records its own FETCH_FAILED transition.
 set -uo pipefail
 
 if [[ "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
@@ -36,14 +17,23 @@ Env   : CHECK_ALL_OUTPUT_DIR  use this directory verbatim, unkeyed. An explicit
 
 Default output dir:
   <CLAUDE_PLUGIN_DATA>/check-all-output/<state-key>
-  (CLAUDE_PLUGIN_DATA falls back to ~/.claude/plugins/data/harness-ops when the
-  harness does not export it; <state-key> comes from lib/state-key.sh and is
-  <repo-identity>/<worktree-discriminator>).
+  (when CLAUDE_PLUGIN_DATA does not name harness-ops, the data directory is
+  ~/.claude/plugins/data/harness-ops-<marketplace> for an installed copy, or
+  harness-ops-inline outside the plugin cache; <state-key> comes from
+  lib/state-key.sh and is <repo-identity>/<worktree-discriminator>).
 
 Exit  : 0  every row was attempted; a row whose lookup failed is a FETCH_FAILED
            row in the results file, not a failure of the run
         1  no snapshot in the output directory
         2  bad argument, gh or jq missing, or no output directory could be resolved
+        3  stopped early on a rate limit: the first lookup whose gh error names
+           a rate limit, or that the gh seam held (exit 75), ends the run's
+           GitHub requests, and that row and every later one is a
+           RATE_LIMITED row in the results file
+
+gh runs through lib/gh.sh: every call goes through lib/gh-reads.sh (call log,
+conditional requests, shared rate-limit cool-down), except in CI (RUNNER_TEMP
+set); GHX_BIN names the CLI binary.
 EOF
   exit 0
 fi
@@ -58,39 +48,40 @@ if [[ $# -gt 0 ]]; then
   exit 2
 fi
 
-# An inherited CLAUDE_PLUGIN_DATA is used only when its last path segment names
-# this plugin: the Bash tool does not carry harness-ops' value, and another
-# plugin's SessionStart hook can export its own data dir under that name.
+PLUGIN_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+
+plugin_data_id() {
+  local parts n marketplace=inline id
+  IFS=/ read -ra parts <<<"${1//\\//}"
+  n=${#parts[@]}
+  if ((n > 4)) && [[ "${parts[n - 5]}" == plugins && "${parts[n - 4]}" == cache &&
+    -n "${parts[n - 3]}" && -n "${parts[n - 2]}" && -n "${parts[n - 1]}" ]]; then
+    marketplace="${parts[n - 3]}"
+  fi
+  id="harness-ops@$marketplace"
+  printf '%s\n' "${id//[^A-Za-z0-9_-]/-}"
+}
+
 seg="${CLAUDE_PLUGIN_DATA:-}"
 seg="${seg%[/\\]}"
 seg="${seg##*[/\\]}"
 if [[ "$seg" == harness-ops || "$seg" == harness-ops-* ]]; then
   DATA_DIR="$CLAUDE_PLUGIN_DATA"
 else
-  # Expanded only on the fallback. Under set -u, reading $HOME first aborts a
-  # sanitized environment that already supplied this plugin's data directory.
-  DATA_DIR="$HOME/.claude/plugins/data/harness-ops"
+  DATA_DIR="$HOME/.claude/plugins/data/$(plugin_data_id "$PLUGIN_ROOT")"
 fi
 COMPONENT_DIR="$DATA_DIR/check-all-output"
 
 if [[ -n "${CHECK_ALL_OUTPUT_DIR:-}" ]]; then
   OUT_DIR="$CHECK_ALL_OUTPUT_DIR"
 else
-  # Resolved from this file, never from an inherited CLAUDE_PLUGIN_ROOT: a
-  # subprocess can carry another plugin's value for that variable.
-  PLUGIN_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
   STATE_KEY="$(bash "$PLUGIN_ROOT/lib/state-key.sh")"
-  # Fail closed. Falling back to the unkeyed path is the defect being fixed:
-  # it would silently reintroduce the cross-project collision.
   if [[ -z "$STATE_KEY" ]]; then
     echo "ERROR: could not derive a state key ($PLUGIN_ROOT/lib/state-key.sh)" >&2
     exit 2
   fi
   OUT_DIR="$COMPONENT_DIR/$STATE_KEY"
 
-  # Rule 3 — an artifact written under the old unkeyed layout has no project
-  # segment, so nothing records which repository produced it. Name it; never
-  # read it, move it, or compute from it.
   for legacy in registry-snapshot.tsv check-all-results.tsv check-all.log; do
     if [[ -f "$COMPONENT_DIR/$legacy" ]]; then
       echo "NOTE: unkeyed leftover from an older layout, not read: $COMPONENT_DIR/$legacy" >&2
@@ -108,14 +99,16 @@ if [[ $PRINT_ONLY -eq 1 ]]; then
   exit 0
 fi
 
-# Below --print-output-dir, which is path arithmetic. Without gh every row would
-# come back FETCH_FAILED under exit 0, which reads as a lookup that ran and failed.
-for tool in gh jq; do
-  command -v "$tool" >/dev/null 2>&1 || {
-    echo "ERROR: $tool is required to re-check issues but is not on PATH" >&2
-    exit 2
-  }
-done
+# shellcheck source=../../../lib/gh.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../../lib/gh.sh" || exit 2
+gh_present || {
+  echo "ERROR: gh is required to re-check issues but is not on PATH" >&2
+  exit 2
+}
+command -v jq >/dev/null 2>&1 || {
+  echo "ERROR: jq is required to re-check issues but is not on PATH" >&2
+  exit 2
+}
 
 SNAPSHOT="$OUT_DIR/registry-snapshot.tsv"
 OUT="$OUT_DIR/check-all-results.tsv"
@@ -127,26 +120,42 @@ if [[ ! -f "$SNAPSHOT" ]]; then
 fi
 
 : >"$LOG"
-echo "number	repo	tracked_status	current_state	state_reason	closed_at	transition" >"$OUT"
+echo "number	repo	tracked_status	current_state	state_reason	closed_at	current_title	transition" >"$OUT"
+
+GH_ERR=$(mktemp "$OUT_DIR/gh-stderr.XXXXXX") || {
+  echo "ERROR: could not create a temporary file in the output directory: $OUT_DIR" >&2
+  exit 2
+}
+trap 'rm -f "$GH_ERR"' EXIT
 
 n=0
-# wc -l counts newlines, not rows: a final row without a trailing newline would
-# be undercounted here and then dropped by the read loop below without the
-# `|| [[ -n "$number" ]]` guard, which lets read's last (newline-less) partial
-# read still populate $number before the loop exits.
+limited_at=0
 total=$(grep -c '' "$SNAPSHOT" | tr -d '\r ')
 while IFS=$'\t' read -r number repo tracked || [[ -n "$number" ]]; do
   n=$((n + 1))
   printf '[%d/%d] %s#%s ' "$n" "$total" "$repo" "$number" >>"$LOG"
-  result=$(gh issue view "$number" --repo "$repo" --json state,stateReason,closedAt 2>>"$LOG")
-  if [[ -z "$result" ]]; then
-    echo "FETCH_FAILED" >>"$LOG"
-    printf '%s\t%s\t%s\t\t\t\tFETCH_FAILED\n' "$number" "$repo" "$tracked" >>"$OUT"
+  if [[ $limited_at -gt 0 ]]; then
+    echo "RATE_LIMITED (not sent)" >>"$LOG"
+    printf '%s\t%s\t%s\t\t\t\t\tRATE_LIMITED\n' "$number" "$repo" "$tracked" >>"$OUT"
     continue
   fi
-  state=$(jq -r '.state // ""' <<<"$result" | tr -d '\r')
-  reason=$(jq -r '.stateReason // ""' <<<"$result" | tr -d '\r')
-  closed=$(jq -r '.closedAt // ""' <<<"$result" | tr -d '\r')
+  result=$(gh issue view "$number" --repo "$repo" --json state,stateReason,closedAt,title 2>"$GH_ERR")
+  rc=$?
+  cat "$GH_ERR" >>"$LOG"
+  if [[ $rc -eq 75 ]] || { [[ -z "$result" ]] && grep -qi 'rate limit' "$GH_ERR"; }; then
+    limited_at=$n
+    echo "RATE_LIMITED (stopping: no later row is sent to GitHub)" >>"$LOG"
+    printf '%s\t%s\t%s\t\t\t\t\tRATE_LIMITED\n' "$number" "$repo" "$tracked" >>"$OUT"
+    continue
+  fi
+  if [[ -z "$result" ]]; then
+    echo "FETCH_FAILED" >>"$LOG"
+    printf '%s\t%s\t%s\t\t\t\t\tFETCH_FAILED\n' "$number" "$repo" "$tracked" >>"$OUT"
+    continue
+  fi
+  IFS=$'\x1f' read -r state reason closed title < <(
+    jq -r '[.state, .stateReason, .closedAt, .title] | map(. // "" | gsub("[\t\r\n\u001f]"; " ")) | join("\u001f")' <<<"$result" | tr -d '\r'
+  )
   if [[ "$tracked" == "open" && "$state" == "CLOSED" ]]; then
     transition="OPEN->CLOSED"
   elif [[ "$tracked" == "closed" && "$state" == "OPEN" ]]; then
@@ -154,8 +163,14 @@ while IFS=$'\t' read -r number repo tracked || [[ -n "$number" ]]; do
   else
     transition="UNCHANGED"
   fi
-  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$number" "$repo" "$tracked" "$state" "$reason" "$closed" "$transition" >>"$OUT"
+  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$number" "$repo" "$tracked" "$state" "$reason" "$closed" "$title" "$transition" >>"$OUT"
   echo "$state $reason $transition" >>"$LOG"
 done <"$SNAPSHOT"
+
+if [[ $limited_at -gt 0 ]]; then
+  echo "STOPPED: rate limited at row $limited_at of $total" >>"$LOG"
+  echo "ERROR: GitHub rate-limited the lookup at row $limited_at of $total; that row and every later one is RATE_LIMITED in $OUT" >&2
+  exit 3
+fi
 
 echo "DONE" >>"$LOG"

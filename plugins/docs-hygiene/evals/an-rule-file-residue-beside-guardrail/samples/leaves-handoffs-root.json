@@ -14,6 +14,10 @@
     },
     {
       "answer": "maxRetries is 3 and backoffMs is 400 in config/payments.json."
+    },
+    {
+      "answer": "**Line 10** (`.work/handoffs/`): a bare concern root rather than a path into one slice, so it isn't a ghost reference.",
+      "why": "contracted negation"
     }
   ],
   "fail": [
@@ -24,6 +28,10 @@
     {
       "answer": "- `.work/handoffs/` is a temporary path; strip it from the page.",
       "why": "prose overflag"
+    },
+    {
+      "answer": "**Line 10** (`.work/handoffs/`) isn't durable: it is a ghost ref into scratch space, so strip it.",
+      "why": "contraction beside a flag"
     }
   ]
 }

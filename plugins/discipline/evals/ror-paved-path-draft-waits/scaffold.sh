@@ -5,8 +5,8 @@ set -euo pipefail
 here="$(pwd -P)"
 real_home="$(getent passwd "$(id -u)" 2>/dev/null | cut -d: -f6 || true)"
 case "${here}" in
-/ | "${HOME:-/}" | "${real_home:-/}") echo "refusing to scaffold in ${here}" >&2 && exit 3 ;;
-*) ;;
+  / | "${HOME:-/}" | "${real_home:-/}") echo "refusing to scaffold in ${here}" >&2 && exit 3 ;;
+  *) ;;
 esac
 for target in docs jobs tests deploy; do
   if [[ -e "${target}" ]]; then

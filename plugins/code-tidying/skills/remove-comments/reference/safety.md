@@ -2,10 +2,10 @@
 
 The risk being managed: every applied edit is a code change, and each kind of change has a
 different strongest available proof that it preserved behavior. The gates below match the proof to
-the change instead of demanding one proof (a test run) for all of them. Demanding the test run for
-everything is what left the skill inert on any repository without a test suite, which is most of
-them, and it was never the strongest proof available for a deletion anyway: a test suite samples
-behavior, while a token comparison is exhaustive over the file.
+the change instead of demanding one proof (a test run) for all of them. A test run for everything
+would leave the skill inert on any repository without a test suite, which is most of them, and it
+is not the strongest proof for a deletion: a test suite samples behavior, while a token comparison
+is exhaustive over the file.
 
 ## Contents
 
@@ -13,7 +13,8 @@ behavior, while a token comparison is exhaustive over the file.
 - [The gates, by what each can prove](#the-gates-by-what-each-can-prove)
 - [The test net (tiers 2 and 3)](#the-test-net-tiers-2-and-3)
 - [Exempt surfaces](#exempt-surfaces)
-- [Outside-constraint keeps (`necessary` only)](#outside-constraint-keeps-necessary-only)
+- [Outside-constraint keeps (`necessary`, shipped keep list)](#outside-constraint-keeps-necessary-shipped-keep-list)
+- [ADR pointers](#adr-pointers)
 - [Not exempt, but the highest-cost misclassification: route to class C](#not-exempt-but-the-highest-cost-misclassification-route-to-class-c)
 - [Path exclusions](#path-exclusions)
 - [Narrative staging: text is never silently destroyed](#narrative-staging-text-is-never-silently-destroyed)
@@ -26,7 +27,7 @@ behavior, while a token comparison is exhaustive over the file.
 |---|---|---|---|
 | **`explanatory`** | Applied, each deletion certified by the tier-0 proof | Applied per the tier table below; otherwise proposed | Earn-its-keep triage; a criterion-2 failure is deleted behind the tier-0 proof, an over-budget comment rewritten; narrative staged before either |
 | **`safe`** | Applied, same certification | Always proposed: no code-structure change is applied | Same triage, but **nothing class-C is applied**: a criterion-2 deletion and an over-budget rewrite are both proposed, with the narrative staged. Only class A deletes here |
-| **`necessary`** | Applied, same certification | Dissolved when the tier's gate passes; otherwise deleted, narrative staged, with a reshape flag | Earn-its-keep is replaced by the keep list in `SKILL.md`: the floor, public-API doc comments, and, within `class_c_max_lines`, verified outside-constraint comments stay; every other class-C comment is staged and deleted behind the tier-0 proof, never rewritten |
+| **`necessary`** | Applied, same certification | Dissolved when the tier's gate passes; otherwise deleted, narrative staged, with a reshape flag | Earn-its-keep is replaced by the floor and the resolved keep list (`SKILL.md`, Postures); every other class-C comment is staged and deleted behind the tier-0 proof, never rewritten |
 | **`none`** | Applied, same certification | Deleted as a comment, no move attempted, narrative staged, with a reshape flag | Only the floor and public-API doc comments stay |
 | **`report`** | Proposed | Proposed | Proposed. Nothing is applied in any class; the posture in effect decides which treatment each proposal names, and the run never asks a question |
 
@@ -43,15 +44,17 @@ excluded path, or delete text without a landing place (staging rule below).
 
 | Tier | Edit | Gate | Why this proof and not another |
 |---|---|---|---|
-| **0** | Class-A deletion | `change-shape.py` verdict **COMMENT-ONLY** | The comment-stripped token sequence is identical, so no code token moved. Exhaustive over the file; needs no tests, no build, no config |
+| **0** | Class-A deletion | `change-shape.py` verdict **COMMENT-ONLY** | The comment-stripped token sequence is identical, so no code token moved, and every code line reads the same once its comments are cut out, so no reindent or spacing change rides along. Exhaustive over the file; needs no tests, no build, no config |
+| **0** | Deletion of a non-public Python module docstring, or the docstring of a function defined outside any class (top level or nested in a function), under `necessary` and `none` | verdict **DOCSTRING-ONLY**, and no other file in the repository names the function except as a direct call | With the docstrings cut out of both sides the token sequence is identical, and every docstring the edit kept is unchanged at its position. A class or method docstring is out of scope and reads CODE-CHANGED: calling a class returns an instance that carries its docstring, and passing the class reaches its methods'. The one value that changes is `__doc__`, so the verdict also refuses: the module docstring when the file holds a bare `__doc__` name (such as `ArgumentParser(description=__doc__)`, which leaves function docstrings in scope); a function's when it holds `name.__doc__` for that function; any docstring when it holds `name.__doc__` for a name owning no removed docstring, `__doc__` in any other token (`x.f.__doc__`, `f().__doc__`, a string) or `__dict__` in any token; an identifier `vars`, `help`, `getdoc`, `getmembers`, `__init_subclass__`, `pydoc` or `doctest`, other than as a keyword argument or parameter name such as argparse's `help=`; a docstring holding `>>>`; a decorated function; the function's name anywhere but its own def line or immediately before `(` (passed, assigned, stored, returned); and a removal that leaves a body empty. These are token checks over one file, not a proof that nothing reads the docstring; the repository search applies the owner-name rule to every other file |
 | **1** | Rename Variable / Rename Field on a function-local identifier | verdict **RENAME-ONLY** under one consistent mapping, and the identifier is neither exported nor public | A shape claim: every differing token is an identifier under one injective old→new mapping, no old name survives at an unchanged position, and no new name was already in use in the file. It cannot see other files, reflection, or string-keyed access, so it earns application plus a flagged review line in the report, never silence |
 | **2** | Additive local move: Extract Variable, Replace Magic Literal, Introduce Assertion, Slide Statements, Decompose Conditional, Replace Nested Conditional with Guard Clauses, Introduce Special Case | discovered test net, run before and after | These add tokens, so the token proof reports CODE-CHANGED by construction and cannot certify them. Only tests attest behavior preservation here |
-| **3** | Interface-creating move: Extract Function, Change Function Declaration, Extract Class, Introduce Parameter Object, Move Statements into Function, Replace Inline Code with Function Call, Inline Function | discovered test net, and **always a proposal in a non-interactive run** | Creates or renames an interface other code depends on. Ousterhout (APOSD §9.8) and Anthropic's own overeagerness guidance both warn against automating exactly this; the test net is necessary, not sufficient |
+| **3** | Interface-creating move: Extract Function, Change Function Declaration, Extract Class, Introduce Parameter Object, Move Statements into Function, Replace Inline Code with Function Call, Inline Function, Encode in a Type | discovered test net, and **always a proposal in a non-interactive run** | Creates or renames an interface other code depends on. Ousterhout (APOSD §9.8) and Anthropic's own overeagerness guidance both warn against automating exactly this; the test net is necessary, not sufficient |
 
-`change-shape.py` is at `../../../scripts/change-shape.py` (relative to this file; the
-`${CLAUDE_PLUGIN_ROOT}` token is substituted in `SKILL.md` but **not** in a reference file, which
-arrives through the Read tool with the placeholder intact) and carries its verdict in
-the exit code: 0 COMMENT-ONLY, 10 RENAME-ONLY, 20 CODE-CHANGED, 21 UNPROVABLE, 3 tooling
+`change-shape.py` is at `../../../scripts/change-shape.py` (relative to this file, never through
+the `${CLAUDE_PLUGIN_ROOT}` token; pointer for where that token is substituted:
+[Available string substitutions](https://code.claude.com/docs/en/skills#available-string-substitutions))
+and carries its verdict in
+the exit code: 0 COMMENT-ONLY, 11 DOCSTRING-ONLY, 10 RENAME-ONLY, 20 CODE-CHANGED, 21 UNPROVABLE, 3 tooling
 unavailable, **2 no grammar mapping for the file's extension, or no PowerShell host for a
 `.ps1`/`.psm1` file** (or a usage error). Run it against
 the file's content before and after each edit, and before the comment is deleted. Any verdict other
@@ -60,17 +63,19 @@ verdict, including which token kinds differed. UNPROVABLE (a parse error on eith
 revert, never a pass, and so is exit 2: an unmapped extension is an *unproven* edit, never a
 tacit pass.
 
-**Exit 2 is the common case on a mixed-language repository, not an edge case.** `CODE_EXT` in
-`scope-code-files.sh` admits 28 extensions; `change-shape.py` proves 18 of them and
-`commented-out-code.py` 14, and their union is 18. The 10 neither backend reads,
-`.c .cpp .go .h .hpp .java .lua .rb .rs .sql`, reach triage normally and then
+**Exit 2 is the common case on a mixed-language repository, not an edge case.** The shared
+extension list `scripts/code-extensions.txt` admits 43 extensions, and `scripts/code-shebang.ere`
+admits extensionless sh, bash, dash, zsh, node and python3 scripts; `change-shape.py` proves 18 of
+the extensions and `commented-out-code.py` 14, and their union is 18. The 25 neither backend reads,
+`.awk .c .cc .cpp .csproj .css .editorconfig .go .h .hpp .htm .html .java .jsonc .kt .lua .props` <!-- portability-ok: R6 lists the shared extension set, not a stack default -->
+`.psd1 .rb .rs .scss .sql .targets .tmpl .xml`, and the extensionless scripts, reach triage normally and then
 have **no** applicable tier-0 or tier-1 proof, so every deletion and rename in them is a proposal.
 Say so in the report rather than reporting those files as clean: a file nothing could prove is not
 a file with nothing to fix.
 
 **`.ps1` and `.psm1` prove through PowerShell's own parser, not a grammar.** `change-shape.py`
-spawns `pwsh` once per verdict; the maintained tree-sitter PowerShell grammar was measured and
-rejected (see [tooling.md](tooling.md)). Consequences worth knowing:
+spawns `pwsh` once per verdict; the maintained tree-sitter PowerShell grammar is not used as a
+backend (see [tooling.md](tooling.md), What no tool covers). Consequences worth knowing:
 
 - `#Requires` and a line-1 shebang tokenize as comments and are kept as their own leaves, so
   deleting either reads CODE-CHANGED.
@@ -102,15 +107,16 @@ is tier 2.
 Knobs move tiers without changing any gate: `apply_local_renames=false` makes tier 1 a proposal even
 when RENAME-ONLY holds, and `safe` makes every tier above 0 a proposal. `necessary` and `none`
 move in the other direction and still change no gate:
-they widen which comments are triaged away, while every applied deletion carries COMMENT-ONLY, every
+they widen which comments are triaged away, while every applied deletion carries COMMENT-ONLY (a
+Python docstring's carries DOCSTRING-ONLY), every
 applied rename carries RENAME-ONLY, tiers 2 and 3 keep their test net, and an UNPROVABLE file yields
 proposals only. No knob applies an edit its tier's proof did not pass.
 
 ## The test net (tiers 2 and 3)
 
-1. **Discover** a runnable test command for the touched code: the repo's declared conventions
-   (`CLAUDE.md`, rules, a `test` script in the package manifest, `Makefile`/`justfile` targets,
-   the ecosystem default: `dotnet test`, `npm test`, `pytest`, `go test ./...`, `bats`).
+1. **Discover** a runnable test command for the touched code by the steps in the plugin's
+   [ecosystem resolution](../../../reference/ecosystem-resolution.md). The skill ships no test
+   command of its own: when none resolves, step 4 applies.
 2. **Scope-check**: the discovered suite must plausibly exercise the touched code (same package/
    project/module). A repo-wide suite that cannot reach the touched file is not a net for it.
 3. **Run before and after** the move. Red before the move → stop, report (the skill never fixes
@@ -126,29 +132,31 @@ open the apply path, because they cannot attest behavior preservation.
 
 ## Exempt surfaces
 
-The floor in `SKILL.md` is untouched under every posture. Public-API doc comments stay under every
-posture too, except that `none` proposes deleting one that only restates its signature. Unit,
-sentinel and ordering annotations are exempt under `explanatory` only: `necessary` and `none`
-delete them with a reshape flag to a type. The list:
+The floor in `SKILL.md`, most of the list below, is untouched under every posture. Above it, under
+`necessary` the resolved keep list alone decides: the shipped list keeps public-API doc comments,
+and a `comment_keep_list` path that leaves them out deletes them.
+Public-API doc comments stay under `explanatory` and `none`, except that `none` proposes deleting
+one that only restates its signature. Unit, sentinel and ordering annotations are exempt under
+`explanatory` only: `none` deletes them with a reshape flag to a type, and so does `necessary`
+unless the resolved keep list keeps them. The list:
 
-- Public-API doc comments, in the language's structured doc-comment form: docstrings, C# XML docs,
-  JSDoc/TSDoc, GoDoc sentences, on exported/public surfaces. PowerShell comment-based help (a
-  `<# ... #>` or `#` run carrying `.SYNOPSIS`, `.DESCRIPTION`, `.PARAMETER`, `.EXAMPLE` and the rest
-  of the keyword set) is exempt whether or not the function is exported: what a module exports lives
-  in `Export-ModuleMember` or a `.psd1` manifest, which the proof does not read, and the token proof
-  reports deleting a help block as COMMENT-ONLY honestly. The exemption is this list's job, not the
-  proof's. A language with no doc-comment form,
-  shell and make among them, has no exempt surface here: a header block there is an ordinary comment
-  and takes the ordinary triage. Python
-  has no export keyword, so the rule there is the leading underscore: a module docstring, and the
-  docstring of any module, class, function, method, or attribute whose name does not start with an
-  underscore, is public and exempt. A leading underscore marks it private, and a private docstring
-  gets the ordinary three-way triage. A name in a module's `__all__` is public whatever its spelling
+- Public-API doc comments: a comment in the language's own structured doc-comment form, on an
+  exported or public surface. What counts as public follows the language's own rule: its export
+  keyword or visibility modifier, else its naming convention for private names. A name the module
+  lists as exported is public whatever its spelling. Where a language marks visibility with none of
+  an export keyword, a visibility modifier or a private-name convention, and lists its exports
+  elsewhere (in the module body or a manifest), a doc comment in that form is exempt whether or not
+  its surface is exported. Where the doc-comment form is a comment token, the token proof does not
+  protect it; keeping it is this list's job. A language with no doc-comment form has no exempt
+  surface here: a header block there is an ordinary comment and takes the ordinary triage
 - Legal and license headers
 - Machine-read directives: shebangs, lint pragmas (`# noqa`, `// eslint-disable`,
   `#pragma warning`), region markers, editor folds, encoding cookies. In PowerShell that also covers
   `#Requires`, a `<#PSScriptInfo ... #>` block, and the `# SIG # Begin signature block` run, whose
-  bytes a signature is computed over
+  bytes a signature is computed over. In any file it covers the version pin: the comment trailing
+  a `uses:` or `ref:` line pinned to a full commit id (`uses: owner/action@<40-hex id> # v4.2.2`,
+  `ref: <40-hex id> # v0.75.0`), decided by
+  the line's shape, whatever the comment's wording
 - **Repo-local machine-read markers**, discovered per run. See the section below. The universal
   pragmas above are the floor, not the list
 - Units, ranges, boundary semantics, sentinel values, ownership and lifetime, thread-safety and
@@ -164,12 +172,13 @@ delete them with a reshape flag to a type. The list:
 - Lines carrying `remove-comments-ignore`, or the older `dissolve-comments-ignore`, on the line or
   the line immediately before
 
-## Outside-constraint keeps (`necessary` only)
+## Outside-constraint keeps (`necessary`, shipped keep list)
 
-Two kinds of class-C comment stay under `necessary`. They are not exempt surfaces: `explanatory`
-triages them like any class-C comment, `none` deletes them, and they are held to
-`class_c_max_lines`. Each stays only when verified: the adjacent code depends on the named party
-and nothing in this repository could remove the reason. The outside fact itself need not be provable
+Under the shipped keep list ([keep-list.md](keep-list.md)), two kinds of class-C comment stay
+under `necessary`; a `comment_keep_list` path replaces that list, and its criteria decide instead.
+They are not exempt surfaces: `explanatory` triages them like any class-C comment, `none` deletes
+them, and they are held to `class_c_max_lines`. Each stays only when verified: the adjacent code
+depends on the named party and nothing in this repository could remove the reason. The outside fact itself need not be provable
 from here; a comment the code contradicts is class A.
 
 - **Behavior an outside party forces.** The adjacent code does something only because a
@@ -186,6 +195,16 @@ from here; a comment the code contradicts is class A.
 Neither kind covers a comment that names a workaround: with a link or without, it is staged and
 deleted, and step 7 lists it as open root-cause work, unless it is a `TODO(#issue)` marker.
 
+## ADR pointers
+
+An ADR pointer is a one-line comment that names one of this repository's decision records and
+restates none of its reason ([keep-list.md](keep-list.md) sets the four conditions). It is not an
+exempt surface. The shipped keep list keeps it under `necessary`; `explanatory` keeps it because it
+passes criterion 2 ([triage.md](triage.md)): the record it names is where the reasoning lives, so
+finding that record is no ground for deletion; `none` deletes it. A pointer whose record is missing
+is class A in every posture. A comment that adds the record's reason to the pointer is ordinary
+rationale and is staged and deleted like any other.
+
 ## Not exempt, but the highest-cost misclassification: route to class C
 
 These three are **not** on the list above, and the distinction is deliberate. They are not
@@ -193,7 +212,7 @@ machine-read, not legal, and not a contract another tool consumes; they are pros
 needs, which makes them class C, subject to the earn-its-keep test and the line budget like any
 other class-C comment, not exempt from them.
 
-- **Negative information**: what the code deliberately does NOT do, and why an alternative was
+- **Negative information**: what the code deliberately does not do, and why an alternative was
   rejected. This class has no referent in the adjacent code, which gives it the same surface
   signature as a stale comment. It is the tool's most likely false positive. See the gotcha below
 - **Operational information**: how this component fits the wider system. By construction it cannot
@@ -246,7 +265,7 @@ identically unless you widen the query: a name can wrap across a line break in t
 documents it, be built by concatenation, differ in case or hyphenation, or be held in a variable
 the matcher interpolates. Vary the form before concluding absence: hyphenated and underscored,
 singular and plural, the bare suffix on its own, and the enclosing helper's name as well as the
-marker's. Prefer finding the code that DOES the matching (the `grep`, `case`, or regex literal a
+marker's. Prefer finding the code that does the matching (the `grep`, `case`, or regex literal a
 gate runs against comment text) over guessing the marker's spelling, because the matcher is
 findable even when the marker's name is not.
 
@@ -326,7 +345,7 @@ convention does exactly that), the comment is one half of a two-part artifact. D
 paired record is a correctness bug, not a style change.
 
 Test to apply: if a comment asserts something about code that is **not present**, it is class C by
-default. Class-A deletion requires the comment to be redundant with code that IS present.
+default. Class-A deletion requires the comment to be redundant with code that is present.
 
 ## Gotcha: the earn-its-keep bar is not a license for a sweep
 

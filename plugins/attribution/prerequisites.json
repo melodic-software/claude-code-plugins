@@ -33,7 +33,7 @@
           "jq"
         ]
       },
-      "degrade": "Without jq, /attribution:audit leaves its JSON config layers unread (YAML layers are still read), and fetch-docs.sh and docs-cache.sh exit before reading anything, so a source page is read by the rung-2 fallback instead.",
+      "degrade": "Without jq, fetch-docs.sh and docs-cache.sh exit before reading anything, so a source page is read by the rung-2 fallback instead.",
       "install": {
         "docs": "https://jqlang.org/download/",
         "brew": "jq",
@@ -83,6 +83,25 @@
         "brew": "python",
         "winget": "Python.Python.3.12",
         "apt": "python3"
+      },
+      "check": "/harness-ops:prerequisites"
+    },
+    {
+      "id": "firecrawl",
+      "kind": "cli",
+      "need": "optional",
+      "for": [
+        "skill:audit"
+      ],
+      "detect": {
+        "any": [
+          "firecrawl"
+        ]
+      },
+      "degrade": "Without the firecrawl CLI, fetch-docs.sh cannot render blocked or JS-rendered pages when invoked with --render-fallback and renderer set to firecrawl; plain fetches and cached entries work normally.",
+      "install": {
+        "docs": "https://docs.firecrawl.dev/sdks/cli",
+        "npm": "npm install -g firecrawl-cli"
       },
       "check": "/harness-ops:prerequisites"
     }

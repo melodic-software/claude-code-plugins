@@ -192,7 +192,6 @@ function New-MockDriver {
 }
 
 function New-MockReliabilityStabilityMetric {
-    # Shape matches Win32_ReliabilityStabilityMetrics output.
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param(
@@ -206,7 +205,6 @@ function New-MockReliabilityStabilityMetric {
 }
 
 function New-MockReliabilityRecord {
-    # Shape matches Win32_ReliabilityRecords output.
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param(
@@ -272,8 +270,6 @@ function New-MockEnvironmentKey {
 }
 
 function New-MachineHealthTempDir {
-    # Creates a uniquely named scratch directory under the system temp root and
-    # returns its path.
     [CmdletBinding()]
     [OutputType([string])]
     param([string] $Prefix = 'machine-health-test')

@@ -17,6 +17,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 const RUN_WATCH = fileURLToPath(new URL("./run-watch.js", import.meta.url));
 const URL_UNDER_TEST = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
 const TEMP_PREFIXES = ["video-extraction-", "video-frames-", "video-sheets-"];
+const ANSWER_FREE_SPACE_PROBE_WITH_SMALL_SIZE = `case " $* " in *" --print "*) printf '1000\\037 60\\n'; exit 0;; esac\n`;
 
 /** @type {string} */
 let sandbox;
@@ -49,9 +50,7 @@ describe.skipIf(process.platform === "win32")("run-watch interrupted by a signal
     await fs.mkdir(bin);
     await fs.writeFile(
       path.join(bin, "yt-dlp"),
-      // Keeps writing into the work dir, as a real download would, so a signal that
-      // leaves it running races the cleanup and recreates files after the rm.
-      `#!/bin/sh\ntouch "${started}"\nwhile :; do\n  for d in "$TMPDIR"/video-extraction-*; do\n    [ -d "$d" ] && echo x >> "$d/partial.part"\n  done\n  sleep 0.05\ndone\n`,
+      `#!/bin/sh\n${ANSWER_FREE_SPACE_PROBE_WITH_SMALL_SIZE}touch "${started}"\nwhile :; do\n  for d in "$TMPDIR"/video-extraction-*; do\n    [ -d "$d" ] && echo x >> "$d/partial.part"\n  done\n  sleep 0.05\ndone\n`,
       { mode: 0o755 },
     );
   });
@@ -81,7 +80,6 @@ describe.skipIf(process.platform === "win32")("run-watch interrupted by a signal
     child.kill(signal);
     expect(await exited).toEqual({ code: exitCode, sig: null });
     expect(await watchTempDirs()).toEqual([]);
-    // A surviving fake yt-dlp would recreate the work dir's file within one tick.
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(await watchTempDirs()).toEqual([]);
   });
@@ -91,11 +89,9 @@ describe.skipIf(process.platform === "win32")("run-watch interrupted by a signal
     ["SIGHUP", 129],
   ])("%s also ends a grandchild the yt-dlp child started", async (signal, exitCode) => {
     const grandPid = path.join(sandbox, "grandchild.pid");
-    // A real yt-dlp runs ffmpeg as its own child; this one leaves a writer looping
-    // in the background, which outlives a SIGKILL sent to yt-dlp alone.
     await fs.writeFile(
       path.join(sandbox, "bin", "yt-dlp"),
-      `#!/bin/sh\n( while :; do\n  for d in "$TMPDIR"/video-extraction-*; do\n    [ -d "$d" ] && echo x >> "$d/merge.part"\n  done\n  sleep 0.05\ndone ) &\necho $! > "${grandPid}"\ntouch "${started}"\nwait\n`,
+      `#!/bin/sh\n${ANSWER_FREE_SPACE_PROBE_WITH_SMALL_SIZE}( while :; do\n  for d in "$TMPDIR"/video-extraction-*; do\n    [ -d "$d" ] && echo x >> "$d/merge.part"\n  done\n  sleep 0.05\ndone ) &\necho $! > "${grandPid}"\ntouch "${started}"\nwait\n`,
       { mode: 0o755 },
     );
     const child = spawn(process.execPath, [RUN_WATCH, URL_UNDER_TEST], {
@@ -129,7 +125,5 @@ describe.skipIf(process.platform === "win32")("run-watch interrupted by a signal
     } finally {
       if (alive()) process.kill(pid, "SIGKILL");
     }
-    // A surviving grandchild holds yt-dlp's pipes open, so the run waits out its
-    // settle window before exiting; the timeout leaves room for that failure.
   }, 30_000);
 });

@@ -6,7 +6,7 @@ Boris's *"Just landed: /diff is now a persistent pane"* (Part 24, September 10, 
 
 `/diff` went from a one-shot list (open, pick a file, read, close) to a persistent pane beside the conversation that you scroll and click into, and that updates live as Claude writes. Boris's use for it: seeing the code without switching windows. Claude Desktop already had a diff viewer; this brought the terminal in line.
 
-`/focus` does the other half of the job. Asked how to switch off the inline file-write diffs that fill the transcript, Boris answered `/focus`: one gives you a place to read changes, the other stops them appearing inline. For what each command currently does, see the [commands reference](https://code.claude.com/docs/en/commands#all-commands) (as of 2026-10-13; recheck when `/diff`, `/focus` or `/tui` change there).
+`/focus` does the other half of the job. Asked how to switch off the inline file-write diffs that fill the transcript, Boris answered `/focus`: one gives you a place to read changes, the other stops them appearing inline. For what each command currently does, see the [commands reference](https://code.claude.com/docs/en/commands#all-commands).
 
 ## 122. Read the Diffs That Matter
 
@@ -18,4 +18,4 @@ A TUI that jumps around or flickers is a bug, not something to live with. Boris'
 
 ## 124. Claude Maintains the Renderer
 
-Claude has rewritten Ink, the React-for-terminals library that draws Claude Code's interface, several times. Boris: *"I don't actually know how this impl works -- we treat it as a black box with a ton of property-based tests and benchmarks. Claude maintains it for us."* You can hand a component over once its tests specify it well enough that you never need to read it; writing those tests is the part that stays with you. The same move as Part 23 (Sections 116–120) and Section 109, at component scale.
+Claude has rewritten the library that draws Claude Code's terminal interface several times. Boris: *"I don't actually know how this impl works -- we treat it as a black box with a ton of property-based tests and benchmarks. Claude maintains it for us."* You can hand a component over once its tests specify it well enough that you never need to read it; writing those tests is the part that stays with you. The same move as Part 23 (Sections 116–120) and Section 109, at component scale.

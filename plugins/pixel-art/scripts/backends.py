@@ -9,6 +9,7 @@
 prints one line and renders with native. An adapter that cannot meet the contract does the same
 and does not leave a partial sheet behind.
 """
+
 import argparse
 import json
 import os
@@ -29,12 +30,15 @@ NOTICES = {
 }
 
 
-# Credentials of the removed hosted backends; Aseprite never needs them.
 REMOVED_SERVICE_KEYS = ("PIXELLAB_API_TOKEN", "RD_API_KEY")
 
 
 def backend_name(explicit, env):
-    name = (explicit or env.get("CLAUDE_PLUGIN_OPTION_BACKEND") or "native").strip().lower()
+    name = (
+        (explicit or env.get("CLAUDE_PLUGIN_OPTION_BACKEND") or "native")
+        .strip()
+        .lower()
+    )
     if name in ("", "native"):
         return "native"
     return name
@@ -46,7 +50,13 @@ def find_aseprite(env):
         return None
     try:
         proc = subprocess.run(
-            [candidate, "--version"], capture_output=True, text=True, timeout=20, env=env, check=False)
+            [candidate, "--version"],
+            capture_output=True,
+            text=True,
+            timeout=20,
+            env=env,
+            check=False,
+        )
     except (OSError, subprocess.TimeoutExpired):
         return None
     if proc.returncode != 0:
@@ -58,10 +68,9 @@ def _native(spec, out_dir, scale, spec_path, notice):
     if notice:
         print(notice)
     try:
-        files = render.render(spec, out_dir, scale, spec_path)
+        return render.render(spec, out_dir, scale, spec_path)
     except (ValueError, KeyError, OSError) as exc:
         raise RuntimeError(str(exc)) from exc
-    return files
 
 
 def _upscale_sheet(sheet_path, preview_path, scale):
@@ -71,11 +80,8 @@ def _upscale_sheet(sheet_path, preview_path, scale):
         return
     big = []
     for row in rows:
-        expanded = []
-        for pixel in row:
-            expanded.extend([pixel] * scale)
-        for _ in range(scale):
-            big.append(expanded)
+        expanded = [pixel for pixel in row for _ in range(scale)]
+        big.extend([expanded] * scale)
     render.write_png(preview_path, len(big[0]), len(big), big)
 
 
@@ -123,13 +129,23 @@ def _run_aseprite(spec, out_dir, scale, spec_path, env):
     executable = find_aseprite(env)
     if executable is None:
         return _native(spec, out_dir, scale, spec_path, NOTICES["aseprite-missing"])
+
+    def fallback(reason):
+        return _native(
+            spec,
+            out_dir,
+            scale,
+            spec_path,
+            f"{reason}; rendered with the native backend",
+        )
+
     prepared = palette_mod.prepare_spec(spec, spec_path)
     plan = aseprite_backend.export_plan(prepared)
     if plan["noncontiguous"]:
-        return _native(
-            spec, out_dir, scale, spec_path,
+        return fallback(
             f"Aseprite tags need contiguous frames ({', '.join(plan['noncontiguous'])} are split in the "
-            "sheet order); rendered with the native backend")
+            "sheet order)"
+        )
     out_dir.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
         work = pathlib.Path(tmp)
@@ -142,37 +158,46 @@ def _run_aseprite(spec, out_dir, scale, spec_path, env):
         spec_file.write_text(json.dumps(prepared))
         commands = [
             aseprite_backend.script_argv(executable, lua_path, ase_path, spec_file),
-            aseprite_backend.export_argv(executable, ase_path, sheet_path, data_path, plan["columns"]),
+            aseprite_backend.export_argv(
+                executable, ase_path, sheet_path, data_path, plan["columns"]
+            ),
         ]
         for argv in commands:
             try:
-                proc = subprocess.run(argv, capture_output=True, text=True, timeout=120, env=env, check=False)
+                proc = subprocess.run(
+                    argv,
+                    capture_output=True,
+                    text=True,
+                    timeout=120,
+                    env=env,
+                    check=False,
+                )
             except (OSError, subprocess.TimeoutExpired) as exc:
-                return _native(spec, out_dir, scale, spec_path, f"Aseprite failed ({exc}); rendered with the native backend")
+                return fallback(f"Aseprite failed ({exc})")
             if proc.returncode != 0:
-                detail = (proc.stderr or proc.stdout or "export failed").strip().splitlines()
+                detail = (
+                    (proc.stderr or proc.stdout or "export failed").strip().splitlines()
+                )
                 tail = detail[-1] if detail else "export failed"
-                return _native(
-                    spec, out_dir, scale, spec_path,
-                    f"Aseprite failed ({tail}); rendered with the native backend")
+                return fallback(f"Aseprite failed ({tail})")
         if not sheet_path.is_file() or not data_path.is_file():
-            return _native(spec, out_dir, scale, spec_path, "Aseprite produced no sheet; rendered with the native backend")
+            return fallback("Aseprite produced no sheet")
         try:
             _check_sheet(sheet_path, prepared["palette"])
         except (RuntimeError, ValueError, OSError) as exc:
-            return _native(spec, out_dir, scale, spec_path, f"Aseprite sheet rejected ({exc}); rendered with the native backend")
+            return fallback(f"Aseprite sheet rejected ({exc})")
         problem = _normalize_sheet_json(data_path, plan)
         if problem:
-            return _native(
-                spec, out_dir, scale, spec_path,
-                f"Aseprite sheet rejected ({problem}); rendered with the native backend")
+            return fallback(f"Aseprite sheet rejected ({problem})")
         gif_dir = work / "gif"
-        # The native render into out_dir drops GIFs of removed animations using the previous
-        # sheet.json; do the same here, since this path only copies the new GIFs.
         previous = out_dir / "sheet.json"
         if previous.is_file():
             try:
-                old_tags = json.loads(previous.read_text()).get("meta", {}).get("frameTags", [])
+                old_tags = (
+                    json.loads(previous.read_text())
+                    .get("meta", {})
+                    .get("frameTags", [])
+                )
             except (ValueError, OSError):
                 old_tags = []
             live = set(prepared.get("animations") or {"all": None})
@@ -194,7 +219,6 @@ def _run_aseprite(spec, out_dir, scale, spec_path, env):
 
 
 def ingest_png(image_path, palette_value, out_dir, width, height, scale, base_dir):
-    """Snap one generated PNG into the artifact contract. Used for MCP images."""
     palette = palette_mod.resolve_palette(palette_value, base_dir)
     _w, _h, rows = palette_mod.read_png(image_path)
     frame = image_pipeline.frame_from_rgba(rows, palette, width, height, dither=False)
@@ -214,17 +238,32 @@ def run(spec, out_dir, backend, scale, spec_path, env):
     if name == "aseprite":
         local_env = {k: v for k, v in env.items() if k not in REMOVED_SERVICE_KEYS}
         return _run_aseprite(spec, out_dir, scale, spec_path, local_env)
-    return _native(spec, out_dir, scale, spec_path, f"Unknown backend {name}; rendered with the native backend")
+    return _native(
+        spec,
+        out_dir,
+        scale,
+        spec_path,
+        f"Unknown backend {name}; rendered with the native backend",
+    )
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument("spec", nargs="?", type=pathlib.Path)
     parser.add_argument("--out", type=pathlib.Path, required=True)
     parser.add_argument("--scale", type=int, default=8)
-    parser.add_argument("--backend", help="native (default) or aseprite; an unknown name falls back to native")
-    parser.add_argument("--ingest", type=pathlib.Path, help="snap this PNG instead of reading a spec")
-    parser.add_argument("--palette", help="preset, palette file, or inline JSON (with --ingest)")
+    parser.add_argument(
+        "--backend",
+        help="native (default) or aseprite; an unknown name falls back to native",
+    )
+    parser.add_argument(
+        "--ingest", type=pathlib.Path, help="snap this PNG instead of reading a spec"
+    )
+    parser.add_argument(
+        "--palette", help="preset, palette file, or inline JSON (with --ingest)"
+    )
     parser.add_argument("--width", type=int, default=32)
     parser.add_argument("--height", type=int, default=32)
     args = parser.parse_args(argv)
@@ -234,7 +273,15 @@ def main(argv=None):
             if not args.palette:
                 raise RuntimeError("--ingest requires --palette")
             base = pathlib.Path.cwd()
-            written = ingest_png(args.ingest, args.palette, args.out, args.width, args.height, args.scale, base)
+            written = ingest_png(
+                args.ingest,
+                args.palette,
+                args.out,
+                args.width,
+                args.height,
+                args.scale,
+                base,
+            )
         else:
             if args.spec is None:
                 raise RuntimeError("a spec path is required (or pass --ingest)")

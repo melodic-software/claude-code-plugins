@@ -21,7 +21,6 @@ import { LANES, lanePath } from "../lib/slice-lanes.js";
 /** Default cap on a single fetched attachment; links come from attacker-controlled video descriptions. */
 export const MAX_ATTACHMENT_BYTES = 500 * 1024 * 1024;
 
-/** Link kinds this fetcher downloads; any other kind is recorded as skipped. */
 const FETCHABLE_KINDS = new Set(["deck", "doc", "attachment"]);
 
 /**
@@ -81,7 +80,7 @@ function isNonPublicIPv4(address) {
   if (parts.length !== 4 || parts.some((p) => !Number.isInteger(p) || p < 0 || p > 255)) {
     return true;
   }
-  const [a, b] = parts;
+  const [a, b, c] = parts;
   return (
     a === 0 ||
     a === 10 ||
@@ -90,11 +89,10 @@ function isNonPublicIPv4(address) {
     (a === 169 && b === 254) ||
     (a === 172 && b >= 16 && b <= 31) ||
     (a === 192 && b === 168) ||
-    (a === 192 && b === 0 && parts[2] === 0) ||
-    (a === 192 && b === 0 && parts[2] === 2) ||
+    (a === 192 && b === 0 && (c === 0 || c === 2)) ||
     (a === 198 && (b === 18 || b === 19)) ||
-    (a === 198 && b === 51 && parts[2] === 100) ||
-    (a === 203 && b === 0 && parts[2] === 113) ||
+    (a === 198 && b === 51 && c === 100) ||
+    (a === 203 && b === 0 && c === 113) ||
     a >= 224
   );
 }
@@ -119,7 +117,7 @@ function ipv6Groups(address) {
   const tail = halves.length === 2 && halves[1] ? halves[1].split(":") : [];
   const missing = 8 - head.length - tail.length;
   if (halves.length === 2 ? missing < 0 : missing !== 0) return null;
-  const groups = [...head, ...Array(halves.length === 2 ? missing : 0).fill("0"), ...tail].map(
+  const groups = [...head, ...Array(missing).fill("0"), ...tail].map(
     (g) => Number.parseInt(g, 16),
   );
   return groups.length === 8 && groups.every((g) => g >= 0 && g <= 0xffff) ? groups : null;
@@ -146,20 +144,20 @@ function isNonPublicIPv6(address) {
   const g = ipv6Groups(address);
   if (!g) return true;
   const zeroPrefix = (n) => g.slice(0, n).every((x) => x === 0);
-  if (zeroPrefix(7) && g[7] <= 1) return true; // :: and ::1
-  if (zeroPrefix(6)) return embeddedIPv4NonPublic(g[6], g[7]); // ::a.b.c.d (compatible)
-  if (zeroPrefix(5) && g[5] === 0xffff) return embeddedIPv4NonPublic(g[6], g[7]); // ::ffff:a.b.c.d (mapped)
-  if (zeroPrefix(4) && g[4] === 0xffff && g[5] === 0) return embeddedIPv4NonPublic(g[6], g[7]); // ::ffff:0:a.b.c.d
+  if (zeroPrefix(7) && g[7] <= 1) return true;
+  if (zeroPrefix(6)) return embeddedIPv4NonPublic(g[6], g[7]);
+  if (zeroPrefix(5) && g[5] === 0xffff) return embeddedIPv4NonPublic(g[6], g[7]);
+  if (zeroPrefix(4) && g[4] === 0xffff && g[5] === 0) return embeddedIPv4NonPublic(g[6], g[7]);
   if (g[0] === 0x64 && g[1] === 0xff9b && g.slice(2, 6).every((x) => x === 0)) {
-    return embeddedIPv4NonPublic(g[6], g[7]); // 64:ff9b::/96 NAT64
+    return embeddedIPv4NonPublic(g[6], g[7]);
   }
-  if (g[0] === 0x2002) return embeddedIPv4NonPublic(g[1], g[2]); // 6to4
-  const first = g[0];
+  const [first] = g;
+  if (first === 0x2002) return embeddedIPv4NonPublic(g[1], g[2]);
   return (
-    (first & 0xfe00) === 0xfc00 || // fc00::/7 unique-local
-    (first & 0xffc0) === 0xfe80 || // fe80::/10 link-local
-    (first & 0xffc0) === 0xfec0 || // fec0::/10 site-local
-    (first & 0xff00) === 0xff00 // ff00::/8 multicast
+    (first & 0xfe00) === 0xfc00 ||
+    (first & 0xffc0) === 0xfe80 ||
+    (first & 0xffc0) === 0xfec0 ||
+    (first & 0xff00) === 0xff00
   );
 }
 
@@ -315,7 +313,6 @@ async function safeFetch(url, lookup, transport) {
  * @param {string} url
  * @returns {string}
  */
-
 function slugFromUrl(url) {
   try {
     const parsed = new URL(url);

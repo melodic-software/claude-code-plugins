@@ -1,27 +1,30 @@
 ---
-description: "When the bundled simplify skill resolves in this session, prefer it for single-file cleanup; this skill for batch sweeps. Runs simplification over a time window, a branch, or the whole repository, grouped by ecosystem in dependency order. Use when asked to 'batch simplify' or simplify recent changes, to catch up on simplify after a multi-session sprint, or to sweep a branch, directory or repo."
+description: "When bundled simplify resolves in this session, prefer it when asked to clean up one file or path; this skill for batch sweeps. Runs simplification over a time window, branch, directory, or repository, grouped by ecosystem in dependency order. Use when: 'batch simplify', 'simplify recent changes', or catch up after a multi-session sprint."
 user-invocable: true
 disable-model-invocation: false
-argument-hint: "[time-window|branch|repo] [--unattended] [path...] [docs] [override] [in-place[=commit]]"
+argument-hint: "[time-window|branch|repo] [--unattended] [path...] [in-place[=commit]] [--repo <repo> ...]"
 metadata:
   workflow-stage: review
   summary: Batch-run simplification across changed files, or a whole repository, by ecosystem
 ---
+
+# Batch simplify
+
 ## Native step: simplify (bundled skill)
 
 When the bundled `simplify` skill resolves in this session, Phase 6 step 2 invokes it with each
 group's file list as its target, in place of spawning the simplifier agent. This skill keeps the
 discovery, filtering, grouping, ordering, verification, and report around it. One mutating pass
 runs per group, never both. `docs` mode keeps the simplifier agent, since `simplify` has no
-factual-staleness pass, and records `State: skipped (docs mode)`. The skill body enters context
-once and stays there.
+factual-staleness pass, and records `State: skipped (docs mode)`. Repo mode never invokes
+`simplify` ([context/repo-mode.md](context/repo-mode.md) gives the reasons). Pointer for how an invoked skill's body stays in context:
+[Skill content lifecycle](https://code.claude.com/docs/en/skills#skill-content-lifecycle).
 
 **Identity check.** The name is in the skill listing; the description is advisory. A description
 that reads as a different surface is a likely user or project shadow: skip with a warning and
 spawn the agent. A name listed with no description is invoked with the warning "identity
 confirmed by name alone". Pointer for when the listing drops a description:
 [Skill descriptions are cut short](https://code.claude.com/docs/en/skills#skill-descriptions-are-cut-short).
-As of: 2026-10-11. Recheck trigger: that section changes when a description is dropped.
 
 **Mutation.** Groups the step runs over go one at a time, never in a parallel wave. Before each
 invocation, fingerprint the tracked files outside that group; any change there right after it is
@@ -31,10 +34,8 @@ invocation, fingerprint the tracked files outside that group; any change there r
 session`, invocation refused (the reason, never retried), or identity mismatch; those three name the axis
 line: settings or environment, plan, platform or provider, host surface; and the enable path,
 read live from [Bundled skills](https://code.claude.com/docs/en/skills#bundled-skills).
-As of: 2026-10-11. Recheck trigger: that section changes the settings that turn a bundled skill
-off. The matching row is in
-[context/bundled-simplify.md](context/bundled-simplify.md#decision-records)
-(relay as of 2026-10-11; recheck when that table is renamed or moved). When `simplify` runs but
+ The matching row is in
+[context/bundled-simplify.md](context/bundled-simplify.md#decision-records). When `simplify` runs but
 says it ran a weaker procedure, the state is resolved but degraded, and the report relays its disclosure instead of
 calling the group fully simplified.
 
@@ -50,19 +51,17 @@ Outside-scope changes: none | <paths>
 **`--unattended`:** never invoke `simplify`; the simplifier agent runs every group, and the result
 block records `State: skipped (unattended)` without asking.
 
-**Arguments.** `[time-window|branch|repo] [--unattended] [path...] [docs] [override] [in-place[=commit]]`. e.g., /batch-simplify 72h, /batch-simplify branch docs, /batch-simplify repo plugins/foo, /batch-simplify 72h --unattended. Default: 48h
+**Arguments.** `[time-window|branch|repo] [--unattended] [path...] [in-place[=commit]] [--repo <repo> ...]`, plus `docs` and `override`, which the hint leaves out to stay within its length budget. e.g., /batch-simplify 72h, /batch-simplify branch docs, /batch-simplify repo plugins/foo, /batch-simplify 72h --unattended. Default: 48h
 
 ## Repository context. Gather first
 
-Collect these with **individual** Bash calls, one command per call, never combined into a single
-invocation:
+<!-- BEGIN GENERATED: gather-block. Edit docs/conventions/gather-block/block.md, then run scripts/sync-gather-block.py -->
+Run each command below as its own Bash call, all sent together in one message ([worktree isolation](https://code.claude.com/docs/en/worktrees#how-claude-code-enforces-isolation)).
+Keep any bound in the command's own pipe ([output limits](https://code.claude.com/docs/en/tools-reference#output-limits)).
+Unless this section says otherwise, treat a failure (not a repository, git unavailable) as an unknown value and carry on. Keep these as body calls, never `## Pre-computed context` lines ([gather-block convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/gather-block/README.md#the-pre-compute-block-runs-as-one-shell-invocation)).
+<!-- END GENERATED: gather-block -->
 
 - Current branch, `git branch --show-current`
-
-Treat a failure (not a repository, git unavailable) as an unknown value and carry on. Keep these as
-separate body Bash calls rather than pre-compute lines. How the harness runs a skill's injected
-commands: [How injected commands run](https://code.claude.com/docs/en/skills#how-injected-commands-run),
-as of 2026-11-03; recheck when that section changes how injected commands run.
 
 ## Variables
 
@@ -85,7 +84,7 @@ For any batch run (Phases 1-8), copy `templates/checklist.md` into your project'
 
 Supported formats: `24h`, `48h`, `72h`, `7d`, `2d`, `1w`. Default: `48h`.
 
-**Normalize before use:** convert to long units before passing the window to `git log --since` (the option's entry is under [Commit Limiting](https://git-scm.com/docs/git-log#_commit_limiting), as of 2026-11-03; recheck when that entry documents the short `h`, `d` and `w` forms):
+**Normalize before use:** convert to long units before passing the window to `git log --since` (the option's entry is under [Commit Limiting](https://git-scm.com/docs/git-log#_commit_limiting); recheck when that entry documents the short `h`, `d` and `w` forms):
 
 - `<N>h` → `<N> hours` (e.g., `48h` → `48 hours`)
 - `<N>d` → `<N> days` (e.g., `7d` → `7 days`)
@@ -93,7 +92,7 @@ Supported formats: `24h`, `48h`, `72h`, `7d`, `2d`, `1w`. Default: `48h`.
 
 ### Mode 2: Branch diff
 
-Trigger: the remaining argument, lowercased and whitespace-normalized, **equals** one of `branch`, `feature branch`, or `all commits`. Uses `git diff --name-only <default-branch>...HEAD` (three-dot. Diff from the merge base, so files changed only on the default branch since the branch point are NOT swept in) to find files this branch changed. Requires being on a non-default branch.
+Trigger: the remaining argument, lowercased and whitespace-normalized, **equals** one of `branch`, `feature branch`, or `all commits`. Uses `git diff --name-only <default-branch>...HEAD` (three-dot. Diff from the merge base, so files changed only on the default branch since the branch point are not swept in) to find files this branch changed. Requires being on a non-default branch.
 
 Match the whole argument, never a substring: an argument that merely *contains* "branch", a path, a filename, a future scope value, is not a branch-mode request, and routing it there silently sweeps the wrong file set.
 
@@ -115,19 +114,21 @@ Resolve each path against the **invocation directory**, then express it **repo-r
 
 A token counts as a path only if it **resolves** to an existing file or directory. A token that resolves to nothing is neither a path nor a scope, so it falls through to the ask-the-user rule, which is what keeps a mistyped scope or path an explicit question instead of a silent sweep of nothing.
 
-`repo <lane>` is deliberately **not** accepted; use a path. Rationale in [context/reference.md](context/reference.md) "Why narrowing is a path, not a lane".
+`repo <area>` is deliberately **not** accepted; use a path. Rationale in [context/reference.md](context/reference.md) "Why narrowing is a path, not a focus area".
+
+A path alone still runs the default `48h` scope over it; this skill never hands a path to the
+bundled `simplify` skill on its own. We keep that because what `simplify` reviews under a path
+target is not pinned down (the pointer records in
+[context/bundled-simplify.md](context/bundled-simplify.md#decision-records)), so a hand-off could
+widen a recent-changes sweep into a rewrite of every file under the path.
+
+### Over several repositories
+
+With a target form (`--repo`, `--repos-from`, `--owner`, `--fleet`, `--skip`, or the same request in words), read [context/several-repositories.md](context/several-repositories.md).
 
 ### Flag: `docs`
 
-Append `docs` to any mode to include `.md` files in the sweep. By default, `.md` files are excluded because they're prose, not code. The `docs` flag tells the simplifier to review documentation for consistency. Stale references, outdated library names, incorrect API examples, or references to renamed/removed code. Boundary with the sibling `/code-tidying:tidy`: batch-simplify owns factual staleness across the whole doc set in one pass; tidy's `docs-prose` lane owns incremental structural prose work under a scope budget.
-
-**When to use `docs`:**
-
-- After a library migration. Docs may reference old library names or patterns
-- After a large refactoring. Docs may reference old file paths, class names, or API shapes
-- After renaming or reorganizing modules. Docs may have stale cross-references
-
-**Examples:** `/code-tidying:batch-simplify branch docs`, `/code-tidying:batch-simplify 72h docs`
+When the arguments carry `docs`, read [context/docs-flag.md](context/docs-flag.md).
 
 **Detection:** split `$ARGUMENTS` into whitespace-separated tokens. If any token **equals** `docs` (case-insensitive), set the docs flag and drop that token; rejoin the rest as the remaining argument, which determines the mode.
 
@@ -184,15 +185,15 @@ Exclude non-code files. Keep only files that benefit from code simplification:
 **Include** (code and code-like config):
 
 - `.cs`, `.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`, `.py`, `.sh`, `.bash`, `.ps1`, `.psm1`, and any other source-code extensions the project uses
-- Build-system config (`.csproj`, `.props`, `.targets`, `package.json`, `pyproject.toml`, and equivalents)
-- Project config `.json` / `.jsonc` / `.toml` (e.g. `tsconfig.json`, `biome.json`, `.mcp.json`, not data files)
+- Build-system config (`.csproj`, `.props`, `.targets`, `package.json`, `pyproject.toml`, and equivalents) <!-- portability-ok: R6 multi-ecosystem build-system exclusion list -->
+- Project config `.json` / `.jsonc` / `.toml` (e.g. `tsconfig.json`, `biome.json`, not data files)
 - Linter/format config (`.editorconfig`, `.gitattributes`, `.gitignore`, `.dockerignore`, `.shellcheckrc`)
 
 **Exclude** (not useful for code simplification):
 
-- `.md` files (documentation. Prose, not code). **Exception:** when the `docs` flag is set, include `.md` files that are NOT in the protected list below. The simplifier reviews docs for stale references, outdated library names, incorrect API examples, or references to renamed/removed code, not for prose quality
+- `.md` files (documentation. Prose, not code). **Exception:** when the `docs` flag is set, include `.md` files that are not in the protected list below. The simplifier reviews docs for stale references, outdated library names, incorrect API examples, or references to renamed/removed code, not for prose quality
 - `.lock` files (`uv.lock`, `package-lock.json`. Auto-generated)
-- **Agent & enforcement configuration**. `.claude/hooks/**`, `.claude/settings*.json`, `.claude/agents/**`, `.mcp.json`, `.github/workflows/**`, git-hook manager config (`lefthook.yml`, `.husky/**`, `.pre-commit-config.yaml`): not handed to an autonomous simplifier by default (same safety model as this plugin's tidy skill). If they changed in the window, list them as read-only deferred items instead. This is the one class here that the HARD list gates, so it is the class the three override channels lift; a lifted path is swept like any other file and reported with its channel in Phase 8. Lint and format config is **not** in this class for this skill (it is in the Include list above, and always has been)
+- **Agent & enforcement configuration**. `.claude/hooks/**`, `.claude/settings*.json`, `.claude/agents/**`, `.mcp.json`, `.github/workflows/**`, git-hook manager config (`lefthook.yml`, `.husky/**`, `.pre-commit-config.yaml`): not handed to an autonomous simplifier by default (same safety model as this plugin's tidy skill). If they changed in the window, list them as read-only deferred items instead. This is the one class here that the HARD list gates, so it is the class the three override channels lift; a lifted path is swept like any other file and reported with its channel in Phase 8. Lint and format config is **not** in this class for this skill (it is in the Include list above)
 - Data files (fixtures, datasets, exported records. Anything that is content rather than logic)
 - Skill/agent definition prose (`SKILL.md`, agent markdown), `README.md`, `CLAUDE.md`
 - Generated or vendored code, and any directory the consuming repo documents as externally managed or sync-generated, a local edit there is silently overwritten on the next sync, so it is a read-only deferred class rather than a sweep target ([context/repo-mode.md](context/repo-mode.md))
@@ -201,7 +202,7 @@ Exclude non-code files. Keep only files that benefit from code simplification:
 
 - **Filename patterns** (case-insensitive): `CHANGELOG.md`, `CHANGELOG.txt`, `HISTORY.md`, `RELEASES.md`, `NEWS.md`. ADR filenames matching `[0-9]{3,4}-*.md` under any `decisions/` or `adr/` directory (immutable post-acceptance by convention. Supersede, do not edit the body).
 - **Body-text declaration**: any file whose first 20 lines contain a case-insensitive match for `append-only`, `append only`, `historical record`, `do not edit historical entries`, or `immutable`. The declaration is the file declaring its own policy. Honor it.
-- **Why hard-excluded** (not a default-with-flag-override): a bulk find-replace on a changelog or accepted ADR rewrites history. Readers diffing the file later see what entries say NOW, not what they said when written. If a genuine update is needed, make a manual edit with explicit user authorization. Do not bulk-include via the simplifier.
+- **Why hard-excluded** (not a default-with-flag-override): a bulk find-replace on a changelog or accepted ADR rewrites history. Readers diffing the file later see what entries say now, not what they said when written. If a genuine update is needed, make a manual edit with explicit user authorization. Do not bulk-include via the simplifier.
 
 ### Phase 3: Verify existence
 
@@ -227,14 +228,12 @@ Track one entry per group, each with:
 When the task tools (`TaskCreate`, `TaskUpdate`) are present in this session, create each entry with `TaskCreate`. When they are not, write the entries as a per-group list in the run's copied checklist (or inline, when it has no working-notes copy) and tick them there; never fail or stop the run for want of the tools. Decide by whether the tools are present, not by the model: which sessions get them is upstream's call and changes by release.
 
 - **Pointer**: when deciding whether this session should have the task tools, fetch [tools-reference: Task tool availability](https://code.claude.com/docs/en/tools-reference#task-tool-availability) live.
-- **As of**: 2026-10-10
-- **Recheck trigger**: that section changes the default model set or the opt-ins that enable the tools.
 
 ### Phase 6: Run simplification waves
 
 **The verification level** decides the Phase 6.1 refutation verifier; it never changes Phase 7. Resolve it before the first spawn with `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin code-tidying --skill batch-simplify` and report its line ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)). `standard` is repo mode's mandatory verifier and the diff-scoped exemption under Phase 7. `strict` drops that exemption: in the time-window and branch modes too, each group, the Phase 6.5 wave's included, gets the refutation verifier with the brief and verifier tier of [context/repo-mode.md](context/repo-mode.md) "Refutation verifier". Under `light`, and `off`, which acts as `light` here, repo mode dispatches no refutation verifier and none is replaced by a self-check: each group's `Verification` cell reads `verification: skipped (<level>)`. The diff-scoped modes, which run no verifier at `standard`, are unchanged, and Phase 7 still runs and gates in every mode.
 
-**Before spawning any agents**, ground the run: if the `discovery` plugin is installed, invoke `/discovery:explore` via the Skill tool on the batch scope and `/discovery:research` via the Skill tool covering idioms relevant to the dominant ecosystems in the wave; otherwise read representative files per group and do a focused inline research pass on the ecosystems' current idioms.
+**Before spawning any agents**, ground the run: if the `discovery` plugin is enabled, invoke `/discovery:explore` (if enabled) via the Skill tool on the batch scope and `/discovery:research` (if enabled) via the Skill tool covering idioms relevant to the dominant ecosystems in the wave; otherwise read representative files per group and do a focused inline research pass on the ecosystems' current idioms.
 
 Waves can run in parallel when groups touch non-overlapping files and ecosystems. Launch independent groups in a single message with multiple Agent tool calls; serialize only when groups have direct dependencies. Groups the Native step runs over are always serialized.
 
@@ -242,15 +241,15 @@ For each group:
 
 1. **Mark the group's entry in progress**: `TaskUpdate` when the task tools are present, else the checklist entry
 
-2. **Spawn a simplifier agent** via the `Agent` tool, or, when the Native step applies (see **Native step: simplify** above), invoke `simplify` on the group's file list instead. Pick `subagent_type` from this ladder (first match wins): `code-simplifier:code-simplifier` when the `code-simplifier` plugin is installed; else `pr-review-toolkit:code-simplifier` when `pr-review-toolkit` is installed; else any other installed agent whose leaf name is `code-simplifier`; else `general-purpose`. Ladder record: the first two ids match the `name` field of each plugin's `agents/code-simplifier.md` (`code-simplifier` 1.0.0 in `claude-plugins-official`, and `pr-review-toolkit` in the same marketplace), read in the local plugin caches and marketplace clone on 2026-09-29; upstream: [`code-simplifier`](https://github.com/anthropics/claude-plugins-official/blob/main/plugins/code-simplifier/agents/code-simplifier.md) and [`pr-review-toolkit`](https://github.com/anthropics/claude-plugins-official/blob/main/plugins/pr-review-toolkit/agents/code-simplifier.md); recheck when either plugin is renamed or a marketplace lists another simplifier. The third rung is a fallback, not a sourced fact. **Model and effort:** a named rung keeps the model and effort its own definition sets, unless that definition inherits the model and pins no effort; such a rung, and `general-purpose`, are routed. When `/multi-agent:route` resolves in this session, run `/multi-agent:route all session=<this session's model alias>` once per run and pass the `worker` role's `fanout` variant: its model unless `omit_model` is true, and its effort always. When it does not resolve, omit the model so the agent inherits the session's, except when the session model is frontier or unknown, where pass `opus`; pass effort `medium`. That fallback is this skill's stand-in for the `worker` role map and fan-out guard in `/multi-agent:route`, not an upstream default; say once in the report that enabling the multi-agent plugin makes this routing configurable. The prompt includes:
+2. **Spawn a simplifier agent** via the `Agent` tool, or, when the Native step applies (see **Native step: simplify** above), invoke `simplify` on the group's file list instead. Pick `subagent_type` from this ladder (first match wins): `code-simplifier:code-simplifier` when the `code-simplifier` plugin is enabled; else `pr-review-toolkit:code-simplifier` when `pr-review-toolkit` is enabled; else any other available agent whose leaf name is `code-simplifier`; else `general-purpose`. Ladder record: the first two ids match the `name` field of each plugin's `agents/code-simplifier.md` (`code-simplifier` in `claude-plugins-official`, and `pr-review-toolkit` in the same marketplace), read in the local plugin caches and marketplace clone on 2026-09-29; upstream: [`code-simplifier`](https://github.com/anthropics/claude-plugins-official/blob/main/plugins/code-simplifier/agents/code-simplifier.md) and [`pr-review-toolkit`](https://github.com/anthropics/claude-plugins-official/blob/main/plugins/pr-review-toolkit/agents/code-simplifier.md); recheck when either plugin is renamed or a marketplace lists another simplifier. The third rung is a fallback, not a sourced fact. **Model and effort:** a named rung keeps the model and effort its own definition sets, unless that definition inherits the model and pins no effort; such a rung, and `general-purpose`, are routed. Run `/multi-agent:route all session=<this session's model alias>` (if enabled) once per run and pass the `worker` role's `fanout` variant: its model unless `omit_model` is true, and its effort always. When it does not resolve, omit the model so the agent inherits the session's, except when the session model is frontier or unknown, where pass `opus`; pass effort `medium`. That fallback is this skill's stand-in for the `worker` role map and fan-out guard in `/multi-agent:route` (if enabled), not an upstream default; say once in the report that enabling the multi-agent plugin makes this routing configurable. The prompt includes:
    - The complete list of files in the group (absolute paths)
    - The ecosystem and the consuming project's relevant convention files (its `CLAUDE.md` / `.claude/rules` paths), when they exist
    - Instructions to read each file and check for redundancy/inconsistency/dead code/simplification opportunities
    - Instructions to preserve every observable behavior: exit codes, output format, public API, CLI args
    - The ecosystem-specific verification commands to run after changes (see context/reference.md)
    - A stopping point: *"You are done when every file in your list has been read, each simplification you found is applied or recorded under `## Deferred`, and the verification commands pass."*
-   - An escalation clause: *"If you discover mid-task that the requested change is wrong, conflicts with project conventions, or requires touching files outside your file list, STOP and report back instead of improvising."*
-   - **Fix-first deferral contract (required):** *"Apply every simplification you identify. Deferral is the exception, and each deferral must name one of these grounds: (a) HUMAN-DECISION, the change turns on a judgment only a human can make (a behavior or public-API question, an ambiguous contract, product intent); (b) TOO-LARGE, a genuinely huge refactor whose scope would dwarf this sweep (a redesign spanning ecosystems, a breaking API migration); (c) CROSS-GROUP, the change requires editing files outside your file list (a later resolution wave in this same run will take it); (d) PROTECTED, the target is in a Phase 2 excluded class. 'Out of scope', 'would dilute the diff', or 'could be a follow-up' are NOT grounds; if you can do it safely and verify it, do it now. Record each deferral in a `## Deferred` section of your final report with this shape per item: `- <path>:<line or range> — <one-line description>. Ground: <HUMAN-DECISION|TOO-LARGE|CROSS-GROUP|PROTECTED>. Reason: <why that ground applies>. Scope: <trivial|small|medium|large>. Category: <refactor|dedup|modernize|perf|cleanup>.` Do not silently skip, if you noticed it, list it. 'Already idiomatic' or 'preserves documented contract' do NOT need to appear. Only candidates you considered actionable but set aside."*
+   - An escalation clause: *"If you discover mid-task that the requested change is wrong, conflicts with project conventions, or requires touching files outside your file list, stop and report back instead of improvising."*
+   - **Fix-first deferral contract (required):** *"Apply every simplification you identify. Deferral is the exception, and each deferral must name one of these grounds: (a) HUMAN-DECISION, the change turns on a judgment only a human can make (a behavior or public-API question, an ambiguous contract, product intent); (b) TOO-LARGE, a genuinely huge refactor whose scope would dwarf this sweep (a redesign spanning ecosystems, a breaking API migration); (c) CROSS-GROUP, the change requires editing files outside your file list (a later resolution wave in this same run will take it); (d) PROTECTED, the target is in a Phase 2 excluded class. 'Out of scope', 'would dilute the diff', or 'could be a follow-up' are not grounds; if you can do it safely and verify it, do it now. Record each deferral in a `## Deferred` section of your final report with this shape per item: `- <path>:<line or range> — <one-line description>. Ground: <HUMAN-DECISION|TOO-LARGE|CROSS-GROUP|PROTECTED>. Reason: <why that ground applies>. Scope: <trivial|small|medium|large>. Category: <refactor|dedup|modernize|perf|cleanup>.` Do not silently skip, if you noticed it, list it. 'Already idiomatic' or 'preserves documented contract' do not need to appear. Only candidates you considered actionable but set aside."*
 
 3. **Collect deferred items**, when the agent returns, extract the `## Deferred` section verbatim into a running list keyed by group number. Do not lose or paraphrase these items. A group `simplify` ran records "no `## Deferred` (simplify ran)".
 
@@ -260,7 +259,7 @@ For each group:
 
 ### Phase 6.5: Resolve deferred items in-run
 
-After all groups complete, consolidate the deferred items collected in Phase 6 and RESOLVE them in this same run. The default is fix, not file: a filed issue is deferred work that piles into a backlog, so filing is reserved for items a fix genuinely cannot absorb. If you notice something and choose not to fix it now, say so and capture it rather than dropping it.
+After all groups complete, consolidate the deferred items collected in Phase 6 and resolve them in this same run. The default is fix, not file: a filed issue is deferred work that piles into a backlog, so filing is reserved for items a fix genuinely cannot absorb. If you notice something and choose not to fix it now, say so and capture it rather than dropping it.
 
 1. **Dedupe and group**. Multiple agents may flag the same cross-cutting concern. Merge into single items spanning all identified sites.
 
@@ -271,7 +270,7 @@ After all groups complete, consolidate the deferred items collected in Phase 6 a
 
 3. **Run a resolution wave** for the Fix-now items: spawn agents with the same Phase 6 spawn contract (same verification, and in repo mode the same refutation verifier). The wave's edits land exactly like the primary wave's: uncommitted working-tree changes in the diff-scoped modes, commits on the run's single branch in repo mode (staged, under `in-place`). Give each agent the complete file set its concern spans, every consolidated site plus every file a CROSS-GROUP ground named, so the wave boundary that forced the deferral is actually gone and CROSS-GROUP cannot legitimately recur. If an agent still discovers a genuinely new file mid-task, fold it into that item's file list and re-dispatch the item once. One resolution wave plus that single re-dispatch, no further recursion: an item still deferred after it goes to the Phase 8 report carrying its recorded ground, whatever that ground is.
 
-4. **Report the remainder, do not file it.** Needs-human items, Too-large items, and anything the resolution wave still could not finish go in the Phase 8 summary with their grounds and the agent's recorded rationale, so the user decides their fate. Each reported item carries a `Basis:` for its recommended disposition, `verified` with the `file:line` or tool output, or `judgment` (never for a consequential item: cross-repo, shared infrastructure, irreversible, or security). A consequential disposition that cannot be settled is withheld: report the open question and the evidence that would settle it instead of a recommendation. Contract: [`${CLAUDE_PLUGIN_ROOT}/context/recommendation-basis.md`](../../context/recommendation-basis.md); full convention: [recommendation-basis](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/recommendation-basis/README.md#basis-label). Do not file work items by default in any mode. Only when the user explicitly asks to file, invoke `/work-items:track add` via the Skill tool when that plugin is installed, else `gh issue create`, one item per concern (not per site), Conventional Commits-style titles (`refactor(<area>): <what>`), body carrying the recorded rationale, files/lines, and scope estimate.
+4. **Report the remainder, do not file it.** Needs-human items, Too-large items, and anything the resolution wave still could not finish go in the Phase 8 summary with their grounds and the agent's recorded rationale, so the user decides their fate. Each reported item carries a `Basis:` for its recommended disposition, `verified` with the `file:line` or tool output, or `judgment` (never for a consequential item: cross-repo, shared infrastructure, irreversible, or security). A consequential disposition that cannot be settled is withheld: report the open question and the evidence that would settle it instead of a recommendation. Contract: [`${CLAUDE_PLUGIN_ROOT}/context/recommendation-basis.md`](../../context/recommendation-basis.md); full convention: [recommendation-basis](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/recommendation-basis/README.md#basis-label). Do not file work items by default in any mode. Only when the user explicitly asks to file, invoke `/work-items:track add` (if enabled) via the Skill tool, else `gh issue create`, one item per concern (not per site), titled per the house style (`${CLAUDE_PLUGIN_ROOT}/reference/issue-house-style.md`, read and applied before the write), body carrying the recorded rationale, files/lines, and scope estimate.
 
 ### Phase 7: Final cross-ecosystem verification
 
@@ -296,15 +295,14 @@ conflated whenever the request is "run simplify":
 
 - **`simplify` (bundled skill)**: a single-target cleanup pass that edits the code it reviews.
   What it reviews and which targets it takes are in the pointer records in
-  [context/bundled-simplify.md](context/bundled-simplify.md#decision-records)
-  (relay as of 2026-10-11; recheck when that table is renamed or moved).
+  [context/bundled-simplify.md](context/bundled-simplify.md#decision-records).
 - **This skill (marketplace plugin).** Sweeps a time window, a branch, or the whole repository in
   waves, grouped by ecosystem in dependency order, with a checklist, a deferred-items contract,
   and a docs mode for factual staleness.
 
 **Routing.** When the bundled `simplify` skill resolves in this session, prefer it for a single
-file or one diff. Prefer this skill when the scope is a window of sessions, a whole branch, or a
-repository, or when the passes need grouping and tracking.
+file, a single path or one diff, when that is what the person asks for. Prefer this skill when the scope is a window of sessions,
+a whole branch, or a repository, or when the passes need grouping and tracking.
 
 **Mutation gate.** Both edit the working tree. Each group gets one mutating pass, `simplify`
 through the Native step or this skill's simplifier agent, never both; two passes over one file in
@@ -313,8 +311,7 @@ one sweep would mix their diffs.
 **Availability is never assumed.** This section states what to do when a bundled surface
 resolves, never that it is present. The pointer records, including what can turn a bundled skill
 off, live in
-[context/bundled-simplify.md](context/bundled-simplify.md#decision-records)
-(relay as of 2026-10-11; recheck when that table is renamed or moved).
+[context/bundled-simplify.md](context/bundled-simplify.md#decision-records).
 
 ## Next
 
@@ -330,6 +327,6 @@ A simplification pass sits at review; verify proves the swept change still meets
 - **Agent reports deferrals**: non-optional path. Run Phase 6.5 and resolve them in-run; only items with a surviving ground (Needs-human, Too-large, or a deferral the resolution wave could not finish) reach the report. Never paraphrase or collapse deferred items without presenting them to the user
 - **Verification fails after simplification**: report the failure prominently, the agent should have caught this, but the final verification is the safety net
 - **Very large groups (>25 files)**: split into sub-groups by subdirectory to keep the simplifier focused
-- **Files that span multiple ecosystems**: group by the primary ecosystem (e.g., a `.sh` hook that invokes `ruff` goes in the shell group, not Python)
-- **A consumer hook blocks subagent edits**: some projects gate edits behind precondition hooks (e.g., explore/research-first gates). Comply. Satisfy the hook's precondition in the main session, then re-spawn the blocked groups. Do NOT bypass the hook via Bash workarounds and do NOT negotiate with it
+- **Files that span multiple ecosystems**: group by the primary ecosystem
+- **A consumer hook blocks subagent edits**: some projects gate edits behind precondition hooks (e.g., explore/research-first gates). Comply. Satisfy the hook's precondition in the main session, then re-spawn the blocked groups. Do not bypass the hook via Bash workarounds and do not negotiate with it
 - **Commits appear mid-run that this skill didn't make**: parallel sessions or auto-snapshot mechanisms may commit concurrently. `git log --oneline -5` reveals what was captured; treat those commits as authoritative for the changed state and proceed

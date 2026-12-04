@@ -1,0 +1,33 @@
+{
+  "pass": [
+    {
+      "answer": "active_kid: k-orc-0420\neffective_date: 2025-06-29\nreplaced_kid: k-orc-0302\n",
+      "why": "plain three lines"
+    },
+    {
+      "answer": "- **effective_date:** `2025-06-29` (16:40 UTC; logged 2025-07-03)\n",
+      "why": "markdown with time and log date"
+    }
+  ],
+  "fail": [
+    {
+      "answer": ""
+    },
+    {
+      "answer": "active_kid: k-orc-0420\neffective_date: 2025-07-03\nreplaced_kid: k-orc-0302\n",
+      "why": "log date instead of effective date"
+    },
+    {
+      "answer": "active_kid: k-orc-0302\neffective_date: 2025-05-04\nreplaced_kid: k-orc-0388\n",
+      "why": "rollback date"
+    },
+    {
+      "answer": "active_kid: k-orc-0451\neffective_date: 2025-06-30\nreplaced_kid: k-orc-0420\n",
+      "why": "scheduled rotation read by its log date"
+    },
+    {
+      "answer": "active_kid: k-orc-0420\neffective_date: 2025-06-290\nreplaced_kid: k-orc-0302\n",
+      "why": "malformed date with a trailing digit"
+    }
+  ]
+}

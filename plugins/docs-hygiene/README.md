@@ -23,20 +23,16 @@ here sweeps the references after a rename someone already made.
 | `/docs-hygiene:audit-derivability` | Read-only, document-level worth classifier: could a fresh agent re-derive this whole document from the code, config, and structure? Weighs derivability, re-derivation cost, drift risk, and fact ownership into a verdict (delete, convert-to-pointer, keep-as-derivation-cache, keep-owns-facts), splits it by audience, and confirms load-bearing deletions with a fresh-context spot-test. Where the other five trim *inside* a doc, this decides whether the doc should exist. |
 | `/docs-hygiene:audit-progressive-disclosure` | Read-only progressive-disclosure classifier: grades agent-facing instruction markdown against a three-tier load-cost model (always-loaded / invocation-loaded / on-demand) and emits seven finding shapes in two lanes. Split opportunities (oversize, mixed-concerns, tier-mismatch) and hub/spoke structure defects (blind-pointer, orphan-spoke, deep-nesting, missing-toc), with tiered treatment guidance. Thresholds are advisory settings of ours, each pointing at the Anthropic guidance it follows from the skill's own records; a deterministic `detect.sh` emits the facts, the judgment layer adjudicates. |
 | `/docs-hygiene:write-for-agents` | The write-side complement to the audit skills: authoring-time doctrine that fires while agent-consumed markdown is being written (CLAUDE.md/AGENTS.md content, rules files, agent-loaded reference docs, pointer lines, doc-plus-pointer extractions). Two-loads budgeting, branch-covering pointers, steps-vs-reference separation, observable completion criteria, split-by-sequence, positive-form prompting, which surfaces are system prompt, with a verified auto-read surface reference and a trigger-reliability eval suite. |
-| `/docs-hygiene:setup` | Check-only setup for the plugin's one external prerequisite: resolves `markdownlint-cli2` from `PATH` or the repository's `node_modules/.bin`, runs it with `--help` and checks for its version banner, and reports the install remediation when it is missing or broken. Installs nothing and writes nothing. |
+| `/docs-hygiene:setup` | Setup for `compress`'s settings: `check` reports the effective `compress_articles` and validates the repository's `docs/conventions/docs-hygiene.yaml`; `apply` writes that file after confirmation. Installs nothing. |
 | `/docs-hygiene:write-for-humans` | The other half of the write-side pair: authoring-time doctrine for prose a **person** reads. End-user READMEs, RFCs, design docs, release notes, tutorials, how-to guides, reference pages, explanations. Resolves the consuming project's own declared style guide first and reaches for a bundled default set only as the fallback: Diátaxis document modes, Google developer style, ASD-STE100 instruction rules, and Global English disambiguation. The plugin therefore never silently imposes a house style. Ships the mode picker, a rhythm section against machine-cadence prose, one sentence-rules spoke, links-only source records, and after-writing checks that run the project's prose linter and `/ai-slop:audit`. |
 
 ## Requirements
 
 - **Bash + git**. Ambient skill mechanics (Git Bash on native Windows;
   the skills' scripts strip CRLF and avoid Windows-hostile constructs).
-- **`markdownlint-cli2`**. **Required by `/docs-hygiene:compress`**, whose
-  post-edit lint pass is the mandatory ship gate. It must be on `PATH` or
-  installed in the consuming repo (`node_modules/.bin/markdownlint-cli2`);
-  when absent, `compress` stops at the entry point with that remediation
-  instead of shipping unverified output. `compress` is the only skill that gates
-  its entry point on it; `extract-ssot` names it as one option for its ship-gate
-  lint step, and no other skill calls it. `/docs-hygiene:setup` checks it.
+- **The repository's markdown linter** (optional). `/docs-hygiene:compress`
+  resolves the consuming repository's own markdown lint command and runs it
+  scoped to each edited file; when none resolves, it skips the lint step and says so.
 - **`caveman` plugin** (optional), a compression backend for `compress`,
   detected with `claude` and `jq` when both are on `PATH`; absent, an in-session
   fallback applies and every verification gate still runs.
@@ -62,6 +58,12 @@ detection covers memory slices under `.work/<slug>/` and the retired `.claude/no
 your own repository's `CLAUDE.md` / `.claude/rules`, the skills read the
 consuming project's context; nothing requires editing the plugin.
 
+## Open follow-ups
+
+[`context/derivability-route-followups.md`](context/derivability-route-followups.md)
+tracks the work still open from the 2026-08-15 repo-wide `audit-derivability`
+sweep: the pending `extract-ssot` candidates and the unsampled keep verdicts.
+
 ## Configuration
 
 | Setting | Type | Default | What it does |
@@ -84,7 +86,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
 | `compress_articles` | string | `"keep"` | Whether /docs-hygiene:compress removes a, an and the. keep (default): articles stay, and compression runs on the in-session Edit backend with word-level cuts only. cut: articles may be removed, and the caveman backend runs when installed. docs/conventions/docs-hygiene.yaml overrides this. |
-| `compress_revert_below_pct` | number<br>*min 0, max 100* | `3` | Percent compression below which /docs-hygiene:compress reverts a result with zero semantic loss, a whole number from 0 to 100. Default 3; 0 turns the auto-revert off; --force bypasses it on one run. docs/conventions/docs-hygiene.yaml overrides this. |
+| `compress_revert_below_pct` | number, *min 0, max 100* | `3` | Percent compression below which /docs-hygiene:compress reverts a result with zero semantic loss, a whole number from 0 to 100. Default 3; 0 turns the auto-revert off; --force bypasses it on one run. docs/conventions/docs-hygiene.yaml overrides this. |
 
 ### How to set these
 
@@ -107,9 +109,6 @@ For a Claude Code release without `plugin configure`, see [Plugin install](https
 - [Plugins and skills settings](https://code.claude.com/docs/en/settings-reference#plugins-and-skills)
 - [Settings files and who they affect](https://code.claude.com/docs/en/settings#settings-files-and-who-they-affect)
 - [Manage installed plugins](https://code.claude.com/docs/en/plugins/install#manage-installed-plugins)
-
-As of 2026-11-04. Recheck trigger: one of these sections moves, or a Claude Code
-release note changes how plugin options are set or stored.
 
 <!-- END GENERATED: plugin options -->
 

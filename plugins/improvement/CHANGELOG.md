@@ -3,6 +3,396 @@
 All notable changes to the `improvement` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.3.1] - 2026-12-03
+
+### Changed
+
+- `ci-health.mjs` reads GitHub Actions run history through a pool of at most 12 concurrent requests with `exclude_pull_requests=true`, retrying a page once after a server error or a dropped connection but never after an HTTP 4xx, so the default four weekly windows return in about one page's latency instead of up to twelve sequential pages (32s to 3-4s on this repository). Every run now reads all 3 pages of each window, 12 run-history calls by default, where a quiet repository used to need as few as 4 (#20701).
+
+## [1.3.0] - 2026-12-03
+
+### Added
+
+- Standalone, zero-dependency, read-only Stage 1 scripts `ci-health.mjs`, `disconnected.mjs`, and `dependency-staleness.mjs` under `skills/find/scripts/` emitting schema-valid `candidate-handoff/v1` JSON (`--repo`, `--json`, `--unattended`), with unit tests covering bounded CI date windows, unchanged-SHA retries, doc-only trigger waste, unpinned tags, dark and permanently-on stale flags (excluding ops kill-switches), dead config/env keys without secret leakage, and high-signal EOL/advisory/major-lag dependency rot (#20701).
+- Vendored shared docs lookup and cache scripts (`fetch-docs.sh`, `fetch-docs-generic.sh`, `docs-cache.sh`, `docs-cache-notes.sh`, `html2md.py`) and `reference/docs-lookup-procedure.md` registered in `scripts/shared-copies.txt` (#20701).
+
+### Changed
+
+- Updated `skills/find/context/ci-health.md` and `skills/find/context/disconnected.md` to invoke the new Stage 1 scripts and replaced stale `"Repo as parameter"` references with `SKILL.md` "Repositories" (#20701).
+
+## [1.2.0] - 2026-12-03
+
+### Added
+
+- Four anti-slop ranking and filing guardrails in `find` (`ranking.md` and `unattended.md`): hotspot-first unattended gating (cold-code findings stay report-only without recent churn inside `churn_window` or an active security or CI failure), a per-signal `(producer, dimension)` dismissal-rate circuit breaker grounded in `<!-- improvement-signal: producer=<producer> dimension=<dimension> -->` markers on filed items and `dismissed.jsonl` (backward-compatible with entries lacking `producer`, `dimension`, or `issue_ref`), a Rule-of-Three and wrong-abstraction counterweight for duplication ranking, and stability counter-metric pairing for speed and throughput candidates (#20702).
+- Optional config key `find_dismissal_breaker_percent` (integer `5` to `100`, default `15`) across `schemas/improvement.schema.json`, `reference/config.md`, `plugin.json` `userConfig`, `README.md`, `/improvement:find`, and `/improvement:setup` (`check` and `apply`) (#20702).
+
+- Registered `find_stage2_lane_cap` (integer `1` to `10`, default `3`; applies to both interactive and unattended `/improvement:find` runs) in the `improvement` configuration contract (`schemas/improvement.schema.json`, `plugin.json` `userConfig`, `reference/config.md`, `skills/setup/SKILL.md`, `skills/find/SKILL.md`, and generated `README.md` options docs).
+
+### Changed
+
+- `/improvement:find` is restructured as a two-stage deterministic-first facade over `candidate-handoff/v1` lanes (`skills/find/context/delegation-funnel.md`): Stage 1 runs native deterministic probes (`hotspots.mjs` without `--unattended`, plus probes that declare `--unattended` support when present) and presence-gated read-only sibling probes with direct `candidate-handoff/v1` ingestion or lossless fallback; Stage 2 allocates at most `find_stage2_lane_cap` (default `3`) total owning-skill subagent dispatches in isolated fresh-context subagents across top-scoring dimensions (including `/coupling:reduce`), with `--dimension <name>` narrowing and `--deep` lifting the cap across all eligible enabled skills.
+- Lifted the hard docs/markdown exclusion in `/improvement:find` strictly through presence-gated delegation: docs, attribution, AI-slop, and progressive-disclosure candidates enter the ranked list only when returned by an enabled owning skill (`docs-hygiene`, `attribution`, `ai-slop`, or `codebase-health`), and absent lanes produce a `gap:` or routing pointer outside the ranked list with zero inline docs scanning.
+- Clarified interactive vs. unattended external-research posture in `/improvement:find`: interactive runs cite official guidance via vendored `fetch-docs.sh` and `docs-cache.sh` (`read --index` plus verbatim `slice`) when present and/or `/discovery:research` (if enabled), while unattended runs stay strictly C1 with zero live web fetches.
+
+### Fixed
+
+- Multi-repo unattended `/improvement:find` runs now invoke `/architecture:improve deepening --unattended --repo <target>` anchored to each target repository's `HEAD`, resolving the cwd-only restriction in `unattended.md` (#20702).
+
+## [1.1.9] - 2026-12-03
+
+### Changed
+
+- `reference/target-scope.md` states the no-target default directly: a bare run, or a run given one path, covers that path, else the skill's default, which for most skills is this checkout.
+
+## [1.1.8] - 2026-12-02
+
+### Changed
+
+- `/improvement:find` gives its current reasons for never searching the plugin directory (a sandbox can deny the search, and an abandoned recursive search can leave an orphaned `grep` process on Windows) in place of an issue link. No behavior change.
+
+## [1.1.7] - 2026-12-02
+
+### Changed
+
+- The shared standards-contract copy gains a `## Contents` block.
+
+## [1.1.6] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+
+## [1.1.5] - 2026-11-30
+
+### Fixed
+
+- The README options table shows an option's bounds after a comma (`number, *min 1*`) instead of after a raw `<br>` tag, so the generated table carries no inline HTML.
+
+## [1.1.4] - 2026-11-30
+
+### Fixed
+
+- Bare placeholders such as `<path>` and `<n>` in the plugin's markdown sit in code spans, so they show when the file renders instead of being parsed as raw HTML and dropped.
+
+## [1.1.3] - 2026-11-30
+
+### Changed
+
+- `scripts/org-standards.sh` resolves a checkout's physical path once per run and checks each index row against it without forking `realpath`, unless the row's path passes through a symbolic link. It also skips the per-row `awk` escape for plain ASCII text, so `guidance --cached` and `index --cached` no longer run `realpath` or `awk` for each row. A row that is, or passes through, a link out of its checkout is still dropped.
+
+## [1.1.2] - 2026-11-29
+
+### Fixed
+
+- `scripts/org-standards.sh dir|index|guidance --cached` prints the cached org checkout while it is within the refresh TTL and never fetches; with no cached copy, or one past the TTL, it exits 4 and says to run without `--cached`.
+
+## [1.1.1] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [1.1.0] - 2026-11-28
+
+### Added
+
+- Standalone, zero-dependency, read-only Stage 1 hotspot script (`skills/find/scripts/hotspots.mjs`) with unit tests (`hotspots.test.mjs`, `hotspots.test.sh`), supporting `--repo`, `--since`, `--json`, `--exclude`, `--exclude-author` (with generic bot-author defaults and `--all-authors`), `.gitattributes` mechanical exclusions, and config-cascade `churn_exclude` unioning (#19778).
+
+### Changed
+
+- `skills/find/context/hotspots.md` now delegates execution to `skills/find/scripts/hotspots.mjs` and replaces the stale `"Repo as parameter"` reference with `SKILL.md "Repositories"` (#19778).
+
+## [1.0.0] - 2026-11-28
+
+### Changed
+
+- Standards contract 2.0.0: the concern file is `docs/conventions/standards.yaml` (keys `standards_dir`, `guidance_dir`, `standards_repositories`); a repository with only `.claude/standards.yaml` is told it moved, and the old file is not read.
+- Subscription entries take `surfaces` in place of `topics`, which is reported and skipped.
+- `scripts/org-standards.sh` gains a `guidance` command that prints the org layer's printed guidance index, and each `subscriptions` line gains a fourth field, the layer's printed guidance index or `-`. Team and repository source lists are read when their repository's owner is in `trusted_owners`, the repository list from its default branch only.
+- Skills read guidance through the contract's "Guidance layer (every rung)" paragraph, as advice below every standard, in place of the engineering-concepts lookup.
+
+## [0.14.0] - 2026-11-28
+
+### Changed
+
+- Unattended filing now needs `node` on PATH: without it, `/improvement:find --unattended` still writes its report but files nothing, and says so in a `gap:` line. Before this change, filing needed no runtime.
+- `/improvement:find`'s unattended filing now takes its open cap, title-repeat check and missing-label stop from `scripts/filing-plan.mjs`, one command any other filer can share, instead of applying them by hand.
+- That step passes each cap layer as a JSON integer, puts the plan's `warnings`, `cap` and `source` in the run report, and names a missing `node` in its `gap:` line; the README lists `node` on PATH as a filing prerequisite.
+- The filing-plan command exits 2 on a cap layer that is not a non-negative integer, so a malformed request files nothing, and it still runs when the plugin sits behind a symlinked path. A command that prints no JSON plan files nothing.
+- New eval case `find-unattended-filing-plan-fails-files-nothing` checks that a failed filing-plan command files nothing and writes a `gap:` line naming `node`; `find-unattended-filing-plan-empty-files-nothing` checks the same for a command that exits 0 and prints no plan.
+
+- Shared `README.md` synced to standards contract 1.3.2 (carriers of the ecosystem-resolution contract named as paved-path readers; merged pull request counts as acceptance for ecosystem records only); no change to this plugin's reference.
+
+## [0.13.1] - 2026-11-28
+
+### Changed
+
+- Trimmed `improvement` skill frontmatter descriptions (`find` 518 -> 345 chars, `improve` 750 -> 349 chars, `setup` 764 -> 136 chars; total 2032 -> 830 chars, -1202 chars) while preserving evidence-cited ranking, read-only/unattended behavior, single-PR improvement scope, and `/improvement:find` <-> `/improvement:improve` boundaries.
+
+## [0.13.0] - 2026-11-28
+
+### Changed
+
+- **Demoted `improvement-r001` and `improvement-r002` to `report-only`.** `retirements.yaml` keeps both records as history reported at INFO without failing checks or offering cleanup.
+
+### Removed
+
+- **Dropped legacy `.claude/` and `~/.claude/` dual-reads.** `/improvement:find` and `/improvement:setup` now read only the canonical config-cascade layers (`userConfig` options, `<home>/improvement.yaml`, and `<home>/improvement.local.yaml`) and no longer read or migrate `~/.claude/improvement.md`, `.claude/improvement.md`, or `.claude/improvement.local.md`.
+
+## [0.12.2] - 2026-11-28
+
+### Changed
+
+- Align skill `## Next`, `## Related`, `## See also`, exclusion headings (`## What this skill does not do`), and description skill tokens with the successor-routing rule.
+
+## [0.12.1] - 2026-11-26
+
+### Changed
+
+- `/improvement:find` and `/improvement:setup` point at the plugin reference's saved-value section and the `plugin configure` CLI reference for `${user_config.*}` substitution, the headless command's flags and when a saved value applies, instead of stating them ([#19075](https://github.com/melodic-software/claude-code-plugins/issues/19075)).
+
+## [0.12.0] - 2026-11-26
+
+### Added
+
+- `/improvement:find` resolves the consumer's standards through the standards contract's Resolution ladder before ranking: a candidate that brings the target in line with one cites the file, and none proposes what one rules out. A loaded file that cites shipped concept ids follows the contract's "Adopted shipped concepts" rule (standards contract 1.3.1), with `/engineering-concepts:lookup` (if enabled).
+
+## [0.11.0] - 2026-11-26
+
+### Added
+
+- The bundled standards contract is at 1.3.0, which adds personal subscriptions: the repositories the user-global index lists in `standards_repositories`, each a personal layer beneath the user's own standards files and every team-tracked one. `scripts/org-standards.sh subscriptions` prints each layer with its checkout and its topic-filtered index, reading the list with the newly bundled `lib/yaml-subset.awk`.
+
+### Fixed
+
+- `scripts/org-standards.sh` confines the org layer and every subscribed layer to its own checkout: a `standards_dir` or index `File` value that is absolute, has a `..` segment or resolves through a symbolic link outside the checkout is reported and dropped, and so are an org `REVIEW.md` or `.claude/standards.yaml` that resolves outside it and an org `REVIEW.md` line whose `<path>.md#<heading>` citation does. Every `.md` or `.markdown` citation on an org `REVIEW.md` line, a code span split across lines included, is checked as a reader would resolve it, and control characters, C1 included, in the printed criteria are escaped. A new `citations` command prints the citations a consumer may open, in every composition of the criteria: each single-backtick `<path>.md#<heading>` span that resolves to a regular file inside its own checkout, with its absolute path. `review` prints the criteria text alone, so no `REVIEW.md` text can add to them, and consumers open a `REVIEW.md` citation only from `citations`. Every org checkout writes a committed symbolic link as a plain file, so a path printed before a refresh never resolves outside the checkout afterwards, and an org cache that holds one or allows them is deleted without following a link and cloned again. `index` and `subscriptions` print a new index written under the reader's cache state, never inside a checkout, built only from the `standards-contract` version, the table header and each well-formed table row rebuilt from its cells, each `File` rewritten to the absolute path it resolves to inside the checkout; no prose or HTML is copied. Its clones, fetches, checkouts, `ls-remote` calls and lazy object fetches give up after `ORG_STANDARDS_GIT_TIMEOUT` seconds (default 60), and never prompt. Every git command it runs ignores the system and global git config except the user's proxy, CA, `core.sshCommand`, `url.<base>.insteadOf` and `credential.*` settings (their `include` and `includeIf` sections followed, a `gitdir:` condition matched against the `--root` repository), handed to git in environment variables rather than on a command line other users can list, so a private repository loads with the person's own credential helper or SSH key and no hook, fsmonitor, filter driver (git-lfs included) or template from that config runs, and a `trusted_owners` that is not a block list, however its key is quoted or spaced, trusts no owner and is reported, as is a repository layer's `trusted_owners` in any of those spellings and a `trusted_owners` or `standards_repositories` nested under another key. No redirect is followed, so credentials go only to the configured host; a repository that answers with one is reported with a pointer to name its new location. A git command that needs no repository runs in the cache directory, reading no config of the repository the reader runs from, and no transport but `https`, `ssh`, `git` and `file` runs; a symbolic link at an owner directory or an entry of the cache is removed before the entry is read or built; every value a report quotes, the printed criteria and each printed index cell show each control character and each byte outside valid UTF-8 as `\xNN`, so no control sequence reaches the terminal; a `STANDARDS_DIR` holding one is refused, and so is a cache directory holding one when an org layer or a subscription needs the cache. A user index with CRLF line endings is read like one with LF endings.
+
+## [0.10.1] - 2026-11-26
+
+### Changed
+
+- Shared library copies synced with comments removed; no behavior change.
+
+## [0.10.0] - 2026-11-25
+
+### Added
+
+- Standards resolution reads the org layer of standards contract 1.2.0: the standards index of the repository `standards_repository` names, from its `main`, beneath the repository's own. `scripts/org-standards.sh` reads it.
+
+## [0.9.4] - 2026-11-24
+
+### Changed
+
+- Skill bodies mark each mention of another plugin's skill "(if enabled)", so a profile that switches that plugin off leaves no dead reference.
+
+## [0.9.3] - 2026-11-24
+
+### Changed
+
+- `/improvement:find` and `/improvement:improve` gain a `## Related` section for links that apply
+  only in some runs.
+
+## [0.9.2] - 2026-11-23
+
+### Changed
+
+- `/improvement:find`, `/improvement:improve` gather their repository context as separate Bash calls sent in parallel in one message, one turn instead of one per command, with the rule text generated from `docs/conventions/gather-block/block.md`.
+
+## [0.9.1] - 2026-11-22
+
+### Changed
+
+- The shared copies (`reference/ecosystem-resolution.md`, and the git-hook library where this plugin carries it) name `docs/conventions/ecosystems/<ecosystem>.yaml` as the home of a repository's ecosystem records, with the legacy `.claude/ecosystems/` still read for a record absent there.
+
+## [0.9.0] - 2026-11-22
+
+### Changed
+
+- Config resolves through the config-cascade layers: the plugin default, new `userConfig` options (one per key, with `evidence_sources_file` naming a YAML file of your Tier 2 sources), the team `docs/conventions/improvement.yaml`, then the gitignored `docs/conventions/improvement.local.yaml`. A schema for both files ships at `schemas/improvement.schema.json` ([#18011](https://github.com/melodic-software/claude-code-plugins/issues/18011)).
+- `~/.claude/improvement.md`, `.claude/improvement.md` and `.claude/improvement.local.md` are still read while they exist, wherever the new location does not supply that layer. Each run prints one warning naming the old file, its new location and `/improvement:setup apply`. The two repository files are retirement records `improvement-r001` and `improvement-r002` in the new `retirements.yaml`, checked by the bundled `lib/check-retirements.sh`.
+- `/improvement:setup check` names each old file, and when the new location also exists it lists the old keys that do not apply. `apply` shows a preview, and after your yes moves the old file's settings to the new location, checks they resolve the same values, then deletes the old file. Settings from `~/.claude/improvement.md` move to `userConfig` through `/plugin configure`; the old file is deleted on a later `apply` in a fresh session, once the options read the same values.
+
+## [0.8.6] - 2026-11-21
+
+### Changed
+
+- Unattended `/improvement:find` reads an architecture candidate's Size from the entry's `size` field instead of judging it from the files and text; an entry without one is reported as a gap.
+
+## [0.8.5] - 2026-11-21
+
+### Changed
+
+- Carries a generated copy of the config-cascade contract's config locations page at `reference/config-locations.md`, the one list of where plugin config lives.
+
+## [0.8.4] - 2026-11-19
+
+### Changed
+
+- **`reference/target-scope.md` regenerated.** The contract's adopters are now listed one file per
+  adopting plugin in the repository's `docs/contracts/target-scope/adopters/`, and a new copy's
+  `scripts/shared-copies.txt` line goes at its alphabetical place, so two adopter pull requests no
+  longer edit the same lines. The target forms and every other section are unchanged.
+
+## [0.8.3] - 2026-11-19
+
+### Fixed
+
+- `setup apply` no longer writes `.claude/improvement.md` before asking: it drafts values from the invocation and the repository, then asks the first interview question with its recommendation before any write, even when every value looks unambiguous ([#17223](https://github.com/melodic-software/claude-code-plugins/issues/17223)).
+
+## [0.8.2] - 2026-11-19
+
+### Changed
+
+- **`reference/target-scope.md` regenerated.** The contract's Adopters table moved to
+  `docs/contracts/target-scope/adopters.md` in the repository, so a new adopter no longer changes
+  this copy. The target forms and every other section are unchanged.
+
+## [0.8.1] - 2026-11-19
+
+### Changed
+
+- The shipped `reference/target-scope.md` copy lists `/docs-naming:audit-file-names` and
+  `/docs-naming:realign-file-names` as adopters.
+
+## [0.8.0] - 2026-11-19
+
+### Added
+
+- `/improvement:find` and `/improvement:improve` accept the target-scope contract's forms
+  (`--repo`, `--repos-from`, `--owner`, `--fleet`, `--skip`, or the same request in words) and run
+  once per repository with its root anchored. `find` ranks every repository's candidates on one
+  scale; `improve` ships at most one small PR per repository, takes each repository's own recent
+  files when no target is given, and leaves each PR a draft unless the request authorized the
+  ready flip. With no target form, both run as before.
+- The plugin ships `reference/target-scope.md`, a generated copy of the target-scope contract.
+
+## [0.7.0] - 2026-11-18
+
+### Changed
+
+- The hotspot recipe in `/improvement:find` ships no lockfile, generated-output or vendored-tree list. With `churn_exclude_defaults` on (the default), it resolves those mechanical files from the target repository (its `.gitattributes`, build and manifest files) through the plugin's new copy of the ecosystem resolution steps (`reference/ecosystem-resolution.md`, version 1.1.0). When nothing is declared or resolved, it counts churn without exclusions and records a gap. `/improvement:setup apply` drafts `churn_exclude` entries from the repository's own mechanical files and asks about each before it writes the team file.
+- The disconnected-capability scan identifies the languages in scope from the scoped files and their build and manifest files instead of naming language keywords, and describes table writes and reads without SQL keywords. Files whose language cannot be identified are a recorded gap.
+- The sample config in `reference/config.md` drops its C# designer-file pattern.
+- `/improvement:improve`'s trigger phrase "bring this up to current .NET" is now "bring this up to current upstream guidance".
+
+## [0.6.2] - 2026-11-18
+
+### Changed
+
+- `reference/pr-scope-budget.md` regenerated: its "What counts" rule says machine-generated lockfiles do not count, without naming any ecosystem's lockfile ([#16795](https://github.com/melodic-software/claude-code-plugins/issues/16795)).
+
+## [0.6.1] - 2026-11-18
+
+### Changed
+
+- `/improvement:find`'s spoke-path rule no longer explains how Claude Code resolves `${…}` tokens. It says never to pass one from the `context/` files to the Bash tool, and links the plugins reference section on where each variable resolves.
+- The CI-health recipe and its trap in the skill body no longer restate GitHub's behavior. They drop the claims that the `/timing` endpoint is being retired, that paging past the result cap returns nothing, and that `actions_list` has no `created` filter. In their place are the recipe's own rules: durations come from run timestamps, each query covers one `created` window, and date windows run only through the REST call. The existing pointers carry the upstream detail.
+
+## [0.6.0] - 2026-11-18
+
+### Added
+
+- New `.claude/improvement.md` keys for unattended `/improvement:find`: `find_run_item_cap`, `find_run_item_cap_floor`, `find_run_item_cap_ceiling`, `find_size_band`, `find_scope` and `find_suppress_dismissed`. Each resolves from the invocation prompt, then config, then the bundled default, and the defaults match today's behavior.
+- Unattended `/improvement:find` runs `/architecture:improve deepening --unattended` inline when that skill is available, and files its verified `Strong` candidates under the `source: architecture-improve` label, with their own open cap.
+
+### Changed
+
+- `find_open_item_cap` applies to each source label separately, and personal layers can only lower it: a higher user-global or `.local` value is ignored and reported.
+
+- The synced standards contract copy (`reference/standards-contract.md`) moves to 1.1.6: its index
+  example drops the `csharp` row, the Surface column lists no example ecosystem ids, and the
+  pointer-pattern bullet drops its C# directive. The schema, index shape, resolution ladder and
+  migration rules are unchanged.
+
+- `/improvement:find` states once, in its Spoke paths section, why it never searches the plugin directory: the path is already known, and a sandbox denied those searches in our eval runs ([#13768](https://github.com/melodic-software/claude-code-plugins/issues/13768)). No behavior change.
+
+## [0.5.0] - 2026-11-18
+
+### Added
+
+- Every item `/improvement:find` files, attended or unattended, carries the `source: improvement-find` label. The skill never creates the label: when it is missing, an unattended run files nothing and records a gap, and an attended run shows the command that creates it.
+- Unattended filing has a hard stop: while the open items carrying that label number at or above `find_open_item_cap` (a new key in `.claude/improvement.md`, default 5), the run files nothing and says so, and below it the run files no more than the room left. The invocation prompt cannot raise it; the per-run adaptive cap stays as it was.
+
+### Changed
+
+- The search-before-create step is stated as a pre-filter that skips an obvious repeat. Intake triage decides whether a filed item is a duplicate.
+
+## [0.4.20] - 2026-11-16
+
+### Changed
+
+- Optional calls to another plugin's skills are gated on that plugin being enabled, so a plugin that is installed but switched off takes the documented fallback, per the seam-phrasing contract.
+
+## [0.4.19] - 2026-11-15
+
+### Changed
+
+- Remove history, provenance and migration-relative wording and as-of dates on plain pointers from skill and reference text, lower-case emphasis markers, and correct stale facts.
+
+## [0.4.18] - 2026-11-15
+
+### Changed
+
+- Restore the earlier skill wording a prompt audit cut without eval evidence, pending eval evidence of no loss.
+
+## [0.4.17] - 2026-11-15
+
+### Changed
+
+- The find, improve and setup instructions use plain emphasis instead of capital letters, and stale facts in them are corrected.
+- The README says an improvement pull request opens ready or draft by the repository's open-state rule, not always as a draft.
+
+## [0.4.16] - 2026-11-13
+
+### Changed
+
+- Standards contract 1.1.5 (`reference/standards-contract.md`) synced: planning and implementing
+  skills also read the repository's review-criteria index, `docs/review/README.md` when present;
+  no other change to this plugin.
+
+## [0.4.15] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [0.4.14] - 2026-11-12
+
+### Changed
+
+- Synced the shared library copies this plugin carries; their pointer records no longer carry an as-of date or recheck trigger.
+
+## [0.4.13] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [0.4.12] - 2026-11-11
+
+### Fixed
+
+- The `find` skill no longer says the Bash tool returns a command's complete output into context. The rule
+  stands (the pipe is the bound, so it belongs in the command); the reason now points at the Output
+  limits section of the Claude Code tools reference for what a result returns inline.
+
+## [0.4.11] - 2026-11-11
+
+### Changed
+
+- The `find` skill now cites the gather-block convention record, "The pre-compute block runs as one shell
+  invocation", instead of restating how the harness runs the pre-compute block. No behavior
+  change.
+
+- `find`'s CI-health and unattended context files point at the live GitHub REST and plugin CLI sections for the `/timing` retirement, the run-listing result cap and `--keep-data`, instead of quoting them. No behavior change.
+
+## [0.4.10] - 2026-11-09
+
+### Changed
+
+- Simplified the shared setup-apply.mjs, spawn_noise.py and state-key.sh library copies; behavior is unchanged.
+
 ## [0.4.9] - 2026-11-07
 
 ### Fixed

@@ -13,7 +13,7 @@ production.
 
 ## The rules
 
-Six rules for what a hook matches, how it reads its input, and which paths it acts on. The discipline after
+Seven rules for what a hook matches, how it reads its input, and which paths it acts on. The discipline after
 them turns every next over-fire into a committed regression test. A hook is precise when it matches the
 *structure* it targets, reads its input safely, and scopes its check to what actually changed.
 
@@ -45,7 +45,7 @@ them turns every next over-fire into a committed regression test. A hook is prec
    Fail toward acting: git absent, no repository, or a `check-ignore` error runs the hook as before,
    because a skip that fired on an error would disable the hook invisibly. The counter-case, a developer
    who wants an ignored local script formatted, is what the opt-in is for. The shared implementation for
-   the eight hooks is `hook::gitignored_out_of_scope` in `lib/hook-utils.sh`. They skip a
+   the eight hooks is `hook::gitignored_out_of_scope` in `lib/hook-git.sh`. They skip a
    gitignored file by default and run on it only with the `<plugin>_lint_gitignored` opt-in; that is the
    maintainer's decision on #4671.
 
@@ -71,9 +71,10 @@ them turns every next over-fire into a committed regression test. A hook is prec
    `CLAUDE_PROJECT_DIR` is unset.
 
    Verification record. Claim: as stated. Basis: the `CLAUDE_PROJECT_DIR` prefix check and temp-tree
-   exclusion in `hook::read_file_path` (`lib/hook-utils.sh`, lines 1596-1626), where the git-work-tree test
-   sits only in the branch for an unset project dir, and rule 6's fail-toward-acting clause. As of:
-   2026-09-30. Recheck: a format hook starts rewriting non-project files under a home root.
+   exclusion in `hook::read_file_path_uncached_to` (`lib/hook-file-path.sh`), which `hook::read_file_path` calls,
+   where the git-work-tree test sits only in the branch for an unset project dir, and rule 6's
+   fail-toward-acting clause.
+   Recheck: a format hook starts rewriting non-project files under a home root.
 
 ## The discipline
 
@@ -89,6 +90,32 @@ both are non-negotiable:
   (reproducing the over-fire) and pass after the fix. A stay-quiet assertion that is already green before the
   fix guards nothing. It only looks tested.
 
+## Break-glass exceptions
+
+A check that misses its precision bar stays on only as a break-glass exception, written inline
+beside the check, carrying a reason, an expiry and a person's approval. An exception missing any of
+the three does not count as one. Exceptions expire 90 days after the pull request that adds them
+merges, unless the team sets another value. Each exception filed against a blocking check counts as
+an effective false positive, so a blocking check that needs one does not meet the zero bar.
+
+The one exception in force:
+
+- **`skill-reference-verify`'s in-session `PostToolUse` hook** stays default-on below the advisory
+  bar (under 10% false positives) at its measured 57% precision.
+  - Reason: its remaining noise has one identified cause, the shape of argument it accepts, and the
+    hook only advises: it exits 0 with `additionalContext`
+    (`plugins/guardrails/hooks/skill-reference-verify.sh`, its closing `hook::ctx_flush PostToolUse`
+    and `exit 0`).
+  - Expiry: 2027-01-28, 90 days after #11243 recorded it (2026-10-30), unless the guard is
+    re-measured on a corpus sweep first.
+  - Approval: the owner's
+    [2026-10-25 decision record](https://github.com/melodic-software/claude-code-plugins/issues/7642#issuecomment-6402548080);
+    the break-glass rule is the
+    [2026-10-26 decision record](https://github.com/melodic-software/claude-code-plugins/issues/7642#issuecomment-6420924529).
+  - Scope: the advisory hook only. The same check also runs in guardrails' pre-PR
+    `reference-verify` script, which fails the check (`plugins/guardrails/README.md`, the
+    `skill-reference-verify` row); the exception does not cover that placement.
+
 ## Platform gap: `if` file rules on Windows
 
 On Windows (Claude Code 2.1.285), an `Edit(...)` rule in a hook `if` does not match a Write tool
@@ -97,19 +124,18 @@ for their own tool. Permission rules differ: there, an `Edit` rule covers every 
 file-editing tool. That looks like an upstream matching gap, not a marketplace defect, and it is
 not fixed here (#3680).
 
-Any hook whose matcher includes Write and must see every write (for example the context-budget
-settings checkpoint, matcher `Write|Edit|NotebookEdit`) stays unconditioned. One `Edit(...)` gate
+Any hook whose matcher includes Write and must see every write (for example the guardrails
+settings-write checkpoint, matcher `Write|Edit|NotebookEdit`) stays unconditioned. One `Edit(...)` gate
 on that row would drop every Write silently.
 
 - **Claim:** the gap is in Claude Code's `if` matcher, which this marketplace does not patch. It
   is recorded here, not reported upstream. A guard row whose matcher includes Write stays
   unconditioned, or splits into a gated row per tool after its own probe.
-- **Basis:** the dated probe in `plugins/context-budget/README.md` (the paragraph starting "The
+- **Basis:** the dated probe in `plugins/guardrails/README.md` (the paragraph starting "The
   registration carries no `if` filter") and #3680; for permission rules,
   [permissions § What `Read` and `Edit` rules cover](https://code.claude.com/docs/en/permissions#what-read-and-edit-rules-cover).
-- **As of:** 2026-10-29.
 - **Recheck:** a Claude Code release note saying a hook `if` `Edit(...)` rule matches Write tool
-  calls. Re-probe before adding an `if` gate to the context-budget row.
+  calls. Re-probe before adding an `if` gate to the settings-write-ask row.
 
 ## What this convention is not
 
@@ -148,19 +174,19 @@ per-batch ceiling.
 |---|---|---|---|
 | `markdown-format` | rewriting (`markdownlint-cli2 --fix`) and reporting | shared, `markdown_format_lint_gitignored` | conforms (#4671); local `file_is_gitignored` removed; reporting moves to pre-commit |
 | `bash-format` | rewriting (shfmt) and reporting (ShellCheck) | shared, `bash_format_lint_gitignored` | conforms (#4671); reporting moves to pre-commit |
-| `biome-format` | rewriting and reporting (Biome) | shared, `biome_format_lint_gitignored` | conforms (#4671); reporting moves to pre-commit |
+| `javascript-format` | rewriting and reporting (Biome) | shared, `javascript_format_lint_gitignored` | conforms (#4671); reporting moves to pre-commit |
 | `eol-normalizer` | rewriting line endings | shared, `eol_normalizer_lint_gitignored`, checked only when a rewrite is planned | conforms (#4671); registers with no `if` filter because its matcher is every write |
 | `go-format` | rewriting (goimports) | shared, `go_format_lint_gitignored` | conforms (#4671) |
 | `powershell-format` | rewriting (Invoke-Formatter) and reporting (PSScriptAnalyzer) | shared, `powershell_format_lint_gitignored` | conforms (#4671); reporting moves to pre-commit |
-| `ruff-format` | rewriting and reporting (Ruff) | shared, `ruff_format_lint_gitignored` | conforms (#4671); reporting moves to pre-commit |
-| `actionlint` (`actionlint-check`) | reporting only | shared, `actionlint_lint_gitignored`; `hook::begin --no-membership`, `if`-bounded to `**/.github/workflows/*.y*ml` | conforms (#4671); lowest exposure, since it never rewrites and an ignored workflow file is rare; reporting moves to pre-commit |
+| `python-format` | rewriting and reporting (Ruff) | shared, `python_format_lint_gitignored` | conforms (#4671); reporting moves to pre-commit |
+| `actionlint` (`lint`) | reporting only | shared, `actionlint_lint_gitignored`; `hook::begin --no-membership`, `if`-bounded to `**/.github/workflows/*.y*ml` | conforms (#4671); lowest exposure, since it never rewrites and an ignored workflow file is rare; reporting moves to pre-commit |
 
-The helpers live in `lib/hook-utils.sh`. The six hooks that use the snapshot and disclosure guard
-(`bash-format`, `biome-format`, `eol-normalizer`, `go-format`, `powershell-format`, `ruff-format`) also
+The helpers live in `lib/hook-git.sh`, `lib/hook-file-path.sh`, and `lib/hook-path.sh`. The six hooks that use the snapshot and disclosure guard
+(`bash-format`, `eol-normalizer`, `go-format`, `javascript-format`, `powershell-format`, `python-format`) also
 carry `rewrite-guard.sh`. `actionlint` and `markdown-format` do not, because they never
 call `hook::rewrite_guard_begin`.
 
-The gitignore signal is kept separate from hook-utils' temp-root helpers, which mark the host temp tree
+The gitignore signal is kept separate from `hook-path.sh`'s temp-root helpers, which mark the host temp tree
 for project membership, and from any operator allowlist on a security guard. `.gitignore` is the
 repository's own statement of what is out of scope. Merging them would let a formatter-scope setting
 widen a security exemption, so each stays its own list.

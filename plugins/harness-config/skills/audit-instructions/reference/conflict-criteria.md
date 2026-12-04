@@ -33,22 +33,11 @@ surface. That governance question is recorded as rejected for this repository in
 `docs/out-of-scope/shared-surface-instruction-governance.md`
 (#3568). `instruction-exception-register` governs deletions only, not ownership.
 **Claim:** I15 does not assign shared-surface ownership. **Basis:** this file's pair-detection
-charter; the rejected-concept ledger entry for #3568. **As of:** 2026-09-28. **Recheck:** when
-that ledger's recheck fires.
+charter; the rejected-concept ledger entry for #3568. **Recheck:** when that ledger's recheck
+fires.
 
 The three shared axes (evidence tier, authority, severity) are defined once in
 [criteria.md](criteria.md) and are not restated here.
-
-**Recheck triggers** (as of 2026-10-11). Re-verify against live docs when any fires: a change to the memory page's
-precedence or load-order text; a change to the skills page's statements about instruction authority;
-any new instruction surface added to the product; a change to how permission rules or permission
-modes remove a tool from Claude's pool; a change to **which hook events inject handler output into
-the session's context**, to the events `additionalContext` is accepted on, or to the handler types
-that can return it; the removal, renaming, or restructuring of the hooks page's **per-event exit-2
-table** this file defers to for blockability, or a change to the set of locations a hook may be
-declared in; a change to the table's `SubagentStop`, `PostToolUse`, or `PreToolUse` rows, the
-three the worked examples below cite. A row added to the table, or a change to any row this file
-does not cite, needs no recheck, because the partition itself is never restated here.
 
 ## Sources
 
@@ -108,7 +97,7 @@ instruction-*content* consistency inside its discovery population; it does not a
 precedence tables or the surfaces outside that population.
 
 When both anchors are in C6's population, report the pair as an observation and point the operator at
-`/harness-memory:audit` rather than grading it here; when that plugin is not installed, keep it as a
+`/harness-memory:audit` rather than grading it here; when that plugin is not enabled, keep it as a
 finding so nothing is silently dropped. This mirrors the reciprocal routing `harness-memory` already
 performs for content-fit findings.
 
@@ -123,13 +112,13 @@ is the set of surfaces the tree can enumerate, and such requests are not in it. 
 window, and a hypothetical request has no residency, no enumerability and no liveness the tree can
 determine. Admitting the axis would either drop that gate and reintroduce the noise it suppresses, or
 need a parallel liveness notion for imagined inputs. The population is also unbounded, so the
-false-negative rate cannot be measured. The owner adjudicated this in #3565 and rejected the reopen. A
+false-negative rate cannot be measured. A
 corpus of realistic prompts to test instruction surfaces against is a different artifact and would be
 filed separately, not as an I15 extension.
 **Claim:** I15 does not adjudicate standing instructions against plausible user requests.
 **Basis:** this file's Prerequisite: co-residency section and the owner decision on #3565.
-**As of:** 2026-09-29. **Recheck:** when the co-residency prerequisite changes or a bounded,
-enumerable request corpus is filed as its own artifact.
+**Recheck:** when the co-residency prerequisite changes or a bounded, enumerable request corpus is
+filed as its own artifact.
 
 ## Prerequisite: co-residency
 
@@ -162,9 +151,6 @@ preload limit from those sections when it runs. This table copies none of them, 
 moved without an edit here.
 
 - **Pointer**: when deciding whether a surface is resident, fetch the section its row names live.
-- **As of**: 2026-11-04
-- **Recheck trigger**: a row's section is renamed or removed, or it adds or drops a condition on
-  when that surface loads.
 
 **The `AGENTS.md` row's residency is conditional on availability and the mode, not on displacement
 alone.** Availability comes first: a session that reads no `AGENTS.md` at all, for any of the
@@ -175,7 +161,7 @@ question would report a conflict against a surface nothing loads. Resolve both, 
 condition stays unresolved, **do not assert residency for it**: I15 is a finding lane, so an
 unestablished residency is a leave-alone rather than a pair to judge, exactly as the record's
 finding-lane rule says and as gate 1 already treats every other surface whose residency is not
-established. Both carry their dated records, with the settings scopes and the key the
+established. Both are recorded, with the settings scopes and the key the
 mode lives under, in [agents-md-liveness.md](../../../reference/agents-md-liveness.md).
 
 **An agent definition co-resides with the CLAUDE.md files its subagent loads, and by default that
@@ -195,16 +181,13 @@ Two pairs remain real and should not be swept away with it: a **fork** does inhe
 subagent that enables its own `memory` can contradict the definition it runs under, but that is the
 subagent's own memory directory, not the main conversation's.
 
-**Built-in agents that skip CLAUDE.md, such as `Explore` and `Plan`, never pair with it.** A pair
+**A built-in agent the subagents section lists as skipping CLAUDE.md never pairs with it.** A pair
 whose only memory-layer half reaches such a delegation fails gate 1, and the remediation is to
 restate the rule in the delegation prompt rather than to reconcile the two surfaces.
 
 - **Pointer**: when deciding which CLAUDE.md files and which auto memory reach a subagent, fetch
   [subagents: what loads at startup](https://code.claude.com/docs/en/sub-agents#what-loads-at-startup)
   and [memory: how it works](https://code.claude.com/docs/en/memory#how-it-works) live.
-- **As of**: 2026-10-11
-- **Recheck trigger**: the startup section adds or drops an agent that skips CLAUDE.md, changes what
-  the opt-out field leaves loaded, or adds another per-agent control over it.
 
 **Only the active output style is resident, and only in the main conversation.** A style becomes
 active through the `outputStyle` setting or a plugin's `force-for-plugin`; every other style on disk
@@ -219,17 +202,12 @@ for the turn in question.
   [output styles: change your output style](https://code.claude.com/docs/en/output-styles#change-your-output-style)
   and [subagents: what loads at startup](https://code.claude.com/docs/en/sub-agents#what-loads-at-startup)
   live.
-- **As of**: 2026-10-11
-- **Recheck trigger**: one of those sections changes whether a style reaches a subagent or when a
-  switch takes effect.
 
 **A prompt hook's text is not an instruction to the main session.** A `type: "prompt"` handler's
 text goes to a separate evaluator model call that returns a decision, and is never injected into the
 main conversation
-([hooks: prompt and agent hook fields](https://code.claude.com/docs/en/hooks#prompt-and-agent-hook-fields),
-as of 2026-10-11; recheck when that section lets a prompt handler's text reach the session's
-context). Comparing that raw
-prompt against a `CLAUDE.md`, a skill, or an output style manufactures conflicts between two models
+([hooks: prompt and agent hook fields](https://code.claude.com/docs/en/hooks#prompt-and-agent-hook-fields)).
+Comparing that raw prompt against a `CLAUDE.md`, a skill, or an output style manufactures conflicts between two models
 that satisfy their own instructions independently: an evaluator told to *return JSON only* does not
 contradict a main-session rule requiring Markdown output.
 
@@ -266,9 +244,6 @@ stdout channel, while it may still use the `additionalContext` channel on an eve
   [hooks: add context for Claude](https://code.claude.com/docs/en/hooks#add-context-for-claude) and
   the event's own section (for example
   [hooks: SessionStart](https://code.claude.com/docs/en/hooks#sessionstart)) live.
-- **As of**: 2026-10-11
-- **Recheck trigger**: the handler types change, an event is added to or dropped from either
-  channel's event set, or an event changes which handler types it accepts.
 
 So **a handler whose output is injected as context enters the comparison set as that text**, on the
 same terms as any other instruction surface. A `SessionStart` command hook printing a standing
@@ -292,8 +267,6 @@ comparison set, so read its hook rows for the residency consequences below and n
 - **Pointer**: when deciding what hook-injected text survives a compaction, fetch
   [context window: what survives compaction](https://code.claude.com/docs/en/context-window#what-survives-compaction)
   live.
-- **As of**: 2026-10-11
-- **Recheck trigger**: the table adds, drops or changes a row about hooks or hook-added context.
 
 Three consequences for residency, and each one bounds a pair rather than admitting it wholesale:
 
@@ -303,17 +276,14 @@ Three consequences for residency, and each one bounds a pair rather than admitti
   re-injects; a hook registered only for `startup` does not. Treat a pair whose hook half is
   `startup`-only as conditional after a compaction, and say so rather than asserting permanent
   residency. Read the matcher values from
-  [hooks: SessionStart](https://code.claude.com/docs/en/hooks#sessionstart) live (as of 2026-10-11;
-  recheck when its matcher values change).
+  [hooks: SessionStart](https://code.claude.com/docs/en/hooks#sessionstart) live.
 - **Exit-2 stderr is turn-scoped error feedback, not a standing directive, and only some events
   have an act to block.** Where exit-2 stderr goes varies by event, so read whether Claude, the user
   or nobody sees it from the table below; at most it is a one-turn message, never a standing rule.
   Whether it also carries a *gate* is event-specific too, and the sole authority on both is the hooks
   page's
   [Exit code 2 behavior per event](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event)
-  table (as of 2026-11-04; recheck when the table is renamed, removed or restructured, or its
-  `SubagentStop`, `PostToolUse` or `PreToolUse` row changes, the three cited below). Its rows are not
-  reproduced here in either direction: the event set grows, so any list
+  table. Its rows are not reproduced here in either direction: the event set grows, so any list
   copied into this file becomes a closed partition that silently misgrades the next event added.
   Resolve the handler's event, read that event's row, and pair on the row's own `Can block?` cell:
   - **The cell says yes.** The conflict-bearing content is whatever that row states is prevented,
@@ -322,16 +292,14 @@ Three consequences for residency, and each one bounds a pair rather than admitti
     blocks but is subagent-scoped: its act pairs inside the subagent, under the subagent-scoping
     rule above, and never against a main-session surface.
   - **The cell says no.** Nothing is prevented, so there is no act and no gate to pair; treat the
-    message as transient feedback and pair it as nothing. `PostToolUse` is the worked example: its
-    row says it cannot block, because the tool has run. A per-edit linter there can only surface
-    findings as advisory context, which is why the actionlint plugin's `actionlint-check.sh`
-    belongs in a git `pre-commit` entry that blocks the commit rather than per edit
+    message as transient feedback and pair it as nothing. Reading such a handler's exit-2 stderr
+    as a prohibition on the tool call it followed would manufacture an unsatisfiable conflict
+    against any instruction requiring that tool. A per-edit linter on such an event can only
+    surface findings as advisory context, which is why the actionlint plugin's lint runs from a
+    git `pre-commit` entry that blocks the commit rather than per edit
     ([check-placement](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/check-placement/README.md#the-rubric)).
-    Reading any `PostToolUse` handler's exit-2 stderr as a prohibition on the tool it ran
-    *after* would manufacture an unsatisfiable conflict against any instruction requiring that
-    tool. The tool already ran, and the hook can neither block nor undo it. Registered instead on
-    `PreToolUse`, whose row blocks the tool call, the same handler WOULD enter the comparison set
-    as the act it blocks.
+    Registered instead on an event whose cell says yes, the same handler enters the comparison
+    set as the act that row prevents.
   - **The event has no row, or the table could not be reached.** Record the surface with its event
     as `blockability-unresolved` and report the pair as such, on the same terms the
     `text-unresolved` rule below gives. Never infer blockability from the event's name, its prefix,
@@ -350,7 +318,7 @@ Three consequences for residency, and each one bounds a pair rather than admitti
 
 **Guaranteed pairs** are any two of {user `CLAUDE.md`, project `CLAUDE.md`, a natively read project
 `AGENTS.md`, unscoped rules, `MEMORY.md`}, and any agent definition against any of them **except `MEMORY.md`**, except via
-a built-in agent that skips CLAUDE.md (`Explore` / `Plan`), and except a file the definition's own
+a built-in agent that skips CLAUDE.md, and except a file the definition's own
 opt-out leaves unloaded (see "An agent definition co-resides" above).
 **Conditional pairs** involve a skill body, a path-scoped rule, a nested `CLAUDE.md`, or
 context-injected hook output. They are real, but they only bite once that surface loads. Hook output is
@@ -394,9 +362,6 @@ its current behavior:
 
 - **Pointer**: when resolving a session's liveness controls, fetch the section each bullet names
   live.
-- **As of**: 2026-10-11
-- **Recheck trigger**: one of those sections adds, removes or changes a control over which
-  instruction files load or which hooks run.
 
 A pass that skips this gate reports conflicts between instructions one side of which is dead, and
 misses live counterparts that were never inventoried. Both failures are silent, and both are
@@ -489,37 +454,33 @@ it and name the winner. Where they do not, report the conflict as unresolved and
 
 ### Settled: cite and name the winner
 
-| Claim | Where the docs settle it |
+| Pair the lane names a winner for | Section the winner is cited from |
 |---|---|
-| An unscoped rule ranks equal to `.claude/CLAUDE.md` | [memory: set up rules](https://code.claude.com/docs/en/memory#set-up-rules) |
-| A mechanism beats instruction text | [memory: deploy organization-wide CLAUDE.md](https://code.claude.com/docs/en/memory#deploy-organization-wide-claude-md) |
-| Managed policy cannot be excluded | [memory: exclude specific CLAUDE.md files](https://code.claude.com/docs/en/memory#exclude-specific-claude-md-files) |
+| An unscoped rule against `.claude/CLAUDE.md` | [memory: set up rules](https://code.claude.com/docs/en/memory#set-up-rules) |
+| A mechanism against instruction text | [memory: deploy organization-wide CLAUDE.md](https://code.claude.com/docs/en/memory#deploy-organization-wide-claude-md) |
+| Managed policy against an exclusion | [memory: exclude specific CLAUDE.md files](https://code.claude.com/docs/en/memory#exclude-specific-claude-md-files) |
 
 ### Unresolved: report, and name no winner
 
-| Pair | Why |
+| Pair | Section read for a winner |
 |---|---|
-| User `CLAUDE.md` vs project `CLAUDE.md` | The memory page concatenates them and states no override between them ([memory: how CLAUDE.md files load](https://code.claude.com/docs/en/memory#how-claude-md-files-load)). |
-| User rule vs project rule | The memory page orders them but says neither overrides the other ([memory: user-level rules](https://code.claude.com/docs/en/memory#user-level-rules)). |
-| Skill body vs any `CLAUDE.md` | The skills page states no authority relation between a skill body and a memory surface. Silence is not a winner. |
-| Managed policy vs lower scopes | Loading first and being non-excludable are load ordering and non-excludability. The docs never say it overrides. |
+| User `CLAUDE.md` vs project `CLAUDE.md` | [memory: how CLAUDE.md files load](https://code.claude.com/docs/en/memory#how-claude-md-files-load) |
+| User rule vs project rule | [memory: user-level rules](https://code.claude.com/docs/en/memory#user-level-rules) |
+| Skill body vs any `CLAUDE.md` | [skills](https://code.claude.com/docs/en/skills), the whole page. Silence is not a winner. |
+| Managed policy vs lower scopes | [memory: exclude specific CLAUDE.md files](https://code.claude.com/docs/en/memory#exclude-specific-claude-md-files). Loading first and being non-excludable are not override. |
 
-**Do not infer a winner from load order.** The memory page orders files by directory and by scope,
-beside an explicit denial of override semantics. Reading the order as "later wins" invents
-precedence the docs decline to state.
+**Do not infer a winner from load order.** Load order is not precedence: reading the order as
+"later wins" invents a winner no section states.
 
 - **Pointer**: when grading a pair's precedence, fetch the section its row names live; a row whose
   section now states a winner, or no longer states one, moves between the two tables.
-- **As of**: 2026-10-11
-- **Recheck trigger**: one of those sections adds, removes or changes a statement of which
-  instruction surface wins.
 
 **The escape hatch worth naming.** Because a mechanism outranks instruction text, an instruction-level
 conflict that keeps recurring is often best resolved by moving one side to a mechanism rather than by
 rewriting prose: a `PreToolUse` hook, a `permissions.deny` rule, or, for a tool a specific skill must
 never call, the skill's own `disallowed-tools` frontmatter (what it removes and for how long:
-[skills: frontmatter reference](https://code.claude.com/docs/en/skills#frontmatter-reference), as of
-2026-10-11; recheck when that field's row changes). Offer this as an option; the choice is the
+[skills: frontmatter reference](https://code.claude.com/docs/en/skills#frontmatter-reference)).
+Offer this as an option; the choice is the
 operator's.
 
 **Check first that the mechanism resolves the pair rather than breaking one side.** Both tool-removal
@@ -593,7 +554,8 @@ exception only a human can trigger is not reachable by an invoked skill, so the 
 
 `scripts/conflict-scan.sh` narrows the quadratic search space to a review queue. It decides only the
 four gates a text scan can decide: distinct files, same entity, opposed polarity, and the opt-in
-filter. It emits `fileA:lineA|fileB:lineB|entity|flags`, always exiting 0.
+filter. It emits `fileA:lineA|fileB:lineB|entity|flags` and exits 0 on every scan, 2 only when `awk`
+or `sort` is absent.
 
 An entity is a CamelCase identifier anywhere, or a single capitalized word **inside backticks**. The
 second form is what reaches single-word tools (`Bash`, `Read`, `Edit`); requiring the backticks is what
@@ -658,7 +620,7 @@ explicitly asked to use it", resident in every session. Against it, the body of
 figure that drifts:
 
 ```bash
-git grep -c "AskUserQuestion" -- 'plugins/**/*.md' ':!**/CHANGELOG.md' ':!**/conflict-criteria.md' \
+git grep --count "AskUserQuestion" -- 'plugins/**/*.md' ':!**/CHANGELOG.md' ':!**/conflict-criteria.md' \
   | awk -F: '{s+=$2} END {print s}'
 git grep -n "AskUserQuestion" -- 'plugins/**/*.md' ':!**/CHANGELOG.md' ':!**/conflict-criteria.md' \
   | grep -c use_ask_user_question
@@ -671,26 +633,22 @@ counts itself and drifts every time this example is edited.
 
 All five gates held. Gate 4 turns on the prohibition's exception being unreachable: "unless explicitly
 asked" is satisfiable by the user, never by an invoked skill. Type A, conditional co-residency,
-verdict **unresolved**, because the skills page states no authority relation between a skill body and
-a memory surface. It was not a style nit: in `repo-hygiene:clean` and `disk-hygiene:clean` that call
+verdict **unresolved**, because the Unresolved table names no winner between a skill body and a
+memory surface. It was not a style nit: in `repo-hygiene:clean` and `disk-hygiene:clean` that call
 *was* the destructive-action confirmation gate, so resolving toward the CLAUDE.md degraded a safety
 mechanism while resolving toward the skill disobeyed a standing instruction. Both anchors were
 reported and the choice left to the operator.
 
 Both skills state the gate as invariant-plus-surface: the confirmation bar is unconditional, while the
 surface prefers `AskUserQuestion` and falls back to an inline question when it is absent. That wording
-exists on its own grounds, because a mandate naming a tool that can be absent (permission mode
-`dontAsk`, a **bare-name** `permissions.deny` rule, and a `disallowed-tools` entry can each take it
-away; see
+exists on its own grounds, because a mandate naming a tool that can be absent is unsatisfiable in
+exactly the sessions that most need a gate. For what can take a tool away, fetch
 [permission modes: dontAsk](https://code.claude.com/docs/en/permission-modes#allow-only-pre-approved-tools-with-dontask-mode),
 [permissions: manage permissions](https://code.claude.com/docs/en/permissions#manage-permissions) and
-[skills: frontmatter reference](https://code.claude.com/docs/en/skills#frontmatter-reference), as of
-2026-10-11; recheck when one of them stops removing or denying the tool) is unsatisfiable in exactly
-the sessions that most need a gate. It is not a verdict on the pair. Run the gates against the current text as you would for any
+[skills: frontmatter reference](https://code.claude.com/docs/en/skills#frontmatter-reference) live. It is not a verdict on the pair. Run the gates against the current text as you would for any
 pair, and do not assume that the pair dissolved because one side acquired a condition (gate 5 is
 unaffected; see above) or that a softened verb settles gate 3, whose deciding branch is the one where
-the tool *is* present. No winner is available to name: the authority relation the Unresolved table
-denies still does not exist, and a rewrite on one side is not the operator's decision.
+the tool *is* present. No winner is available to name: the Unresolved table still names none, and a rewrite on one side is not the operator's decision.
 
 **2. A near-miss the gates correctly reject: description-versus-body divergence.**
 `harness-memory:audit`'s `description` (in `SKILL.md`) sells "memory health" and greps zero for

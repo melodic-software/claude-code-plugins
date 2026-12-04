@@ -1,6 +1,6 @@
 ---
-description: "Clean up low-value tests in one folder, or plan a repo as per-project batches: reads /testing:audit findings, its judge pass's FLAG verdicts and the tests the user names as flaky, has a fresh-context classifier pick quarantine, rewrite, delete, merge or keep per test, rewrites by default, and deletes or merges only with a stated no-contract reason and the user's yes on each item. A mutation gate records the mutants the tests kill before any edit and replays them after, blocking the batch when a kill is lost. An attended run commits the batch once it is shown; an unattended one does not. Use when: the user wants an existing suite of tautological, vacuous or low-value tests cleaned up ('clean up these tests', 'prune the useless tests in this folder', 'clean up the whole repo's tests', 'fix the tests audit flagged'), or audit findings need acting on rather than reporting. Needs the mutation-testing plugin set up, or --cannot-fail-only, which deletes only skeptic-cleared tests that cannot fail."
-argument-hint: "<folder|repo root> [--max <n>] [--flaky <test> ...] [--cannot-fail-only]"
+description: "Clean up low-value/tautological/vacuous/flaky tests in folder/whole repo's tests via /testing:audit findings: quarantine, rewrite (default), delete, merge, keep per test; mutation gate or --cannot-fail-only; unattended never commits. Use on existing test suites/tests: 'clean up these tests', 'prune the useless tests', 'fix the tests audit flagged'."
+argument-hint: "<<folder>|<repo root>> [--max <n>] [--flaky <test> ...] [--cannot-fail-only] [--repo <repo> ...]"
 user-invocable: true
 disable-model-invocation: false
 metadata:
@@ -8,9 +8,15 @@ metadata:
   summary: Rewrite, quarantine or delete low-value tests behind a mutation gate, or delete cannot-fail ones
 ---
 
+# Cleanup
+
 ## Repository context. Gather first
 
-Collect each with its own Bash call:
+<!-- BEGIN GENERATED: gather-block. Edit docs/conventions/gather-block/block.md, then run scripts/sync-gather-block.py -->
+Run each command below as its own Bash call, all sent together in one message ([worktree isolation](https://code.claude.com/docs/en/worktrees#how-claude-code-enforces-isolation)).
+Keep any bound in the command's own pipe ([output limits](https://code.claude.com/docs/en/tools-reference#output-limits)).
+Unless this section says otherwise, treat a failure (not a repository, git unavailable) as an unknown value and carry on. Keep these as body calls, never `## Pre-computed context` lines ([gather-block convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/gather-block/README.md#the-pre-compute-block-runs-as-one-shell-invocation)).
+<!-- END GENERATED: gather-block -->
 
 - Current branch, `git branch --show-current`
 - Default branch, `git symbolic-ref --short refs/remotes/origin/HEAD` (unset: ask, unless the
@@ -24,7 +30,8 @@ Collect each with its own Bash call:
 cap, default 100), `--flaky <test>` (repeatable; flaky tests the user names, also taken from the
 conversation), `--cannot-fail-only` (run [Cannot-fail-only mode](#cannot-fail-only-mode) instead of
 steps 1 to 6). No folder: run the plan when the user asked for the whole repository, otherwise ask
-for one.
+for one. A target form (`--repo`, `--repos-from`, `--owner`, `--fleet`, `--skip`, or the same
+request in words) runs [Over several repositories](#over-several-repositories).
 
 ## Working files
 
@@ -52,7 +59,7 @@ run each through the single-folder steps below. The plan edits and runs no test.
 
 1. **Findings.** Run the step 1 scanner command once with `CANT_FAIL_SCAN_ROOT` set to the
    repository root, and save its table as `findings.md` there.
-2. **Batches.** Group the rows by folder: a row whose `project:` names a `.csproj` belongs to that
+2. **Batches.** Group the rows by folder: a row whose `project:` names a `.csproj` belongs to that <!-- portability-ok: R6 kept-adapter output fields from testing:audit -->
    file's directory; any other row to its own file's directory. A folder inside another listed
    folder of the same language (the adapters' `language`, as step 0 reads it) joins that folder's
    batch, since a batch scans its whole folder; one holding a folder of another language is marked
@@ -61,7 +68,7 @@ run each through the single-folder steps below. The plan edits and runs no test.
    `skip: kind <kind>` when any of its rows has kind `live` or `operational`.
 3. **Show.** Write `plan.md` there, one row per batch ordered by finding count, most first:
    folder, findings, kind, ci, state (`pending`, `skip: <reason>`, then the outcome). Show it,
-   ask whether any `unknown`-kind batch's tests reach live or shared environments (outside C#,
+   ask whether any `unknown`-kind batch's tests reach live or shared environments (outside C#, <!-- portability-ok: R6 kept-adapter output fields from testing:audit -->
    every kind is `unknown`), mark each one the user names `skip: kind live`, and ask which
    batches to run; the default is every `pending` row in order. A `skip: kind` batch runs only
    when the user names its folder, and then only in
@@ -73,6 +80,39 @@ run each through the single-folder steps below. The plan edits and runs no test.
    this one, since step 0 refuses a dirty tree. Record each outcome in `plan.md`; a batch
    that stops records why, and the plan goes on only on the user's yes. Unattended, run only the first `pending` batch whose kind
    is not `unknown`.
+
+## Over several repositories
+
+With no target form, cleanup runs on the folder or repository root given. A
+target form selects several repositories, which resolve and count as
+[`${CLAUDE_PLUGIN_ROOT}/reference/target-scope.md`](../../reference/target-scope.md) "Target
+forms" and "Resolving repositories" say; their writes follow its "Writes stay per repository".
+What differs here:
+
+- **A worktree per repository first.** Before its plan, each repository gets one worktree that its
+  own convention creates from `origin/HEAD`, on a non-default branch, never its main checkout.
+  That worktree's root is `<root>` below.
+- **Plan per repository.** A folder given with a target form must be relative, and is read from
+  each `<root>`; a repository that lacks it is reported skipped. With no folder, each repository
+  runs the [Repository plan](#repository-plan) for its own `<root>`. Plan step 1's scans may fan
+  out, one subagent per repository as the contract's "Fan-out" says, each running the scanner
+  with `CANT_FAIL_SCAN_ROOT=<root>` and returning its table; the main thread writes each
+  repository's `findings.md`.
+- **Batches run in that repository's session.** `/mutation-testing:audit` (if enabled) and the `test-weaken`
+  hook read the session's own project, so steps 0 to 7 for a repository run in a session whose
+  project is its `<root>`. This session's project is the checkout it started in, never a `<root>`
+  created above, the invoking repository's own included, so under a target form this session runs
+  the plans and no batch. For every repository, this one included, list its chosen batches with
+  the `/testing:cleanup <folder>` command to run in a session opened in that repository's
+  `<root>`, one repository at a time; that session runs them with no target form.
+- **State per repository.** `<work>`, `.work/testing-cleanup-plan/` and the step 7 findings file
+  live under that repository's `<root>`, never the invoking repository's.
+- **Pull requests per repository.** A repository's committed batches go to its own pull request,
+  sized by the PR scope budget, still only when the user asks.
+- **Merged report.** Show one plan table across the repositories, each row carrying its
+  `owner/name`, ordered by finding count as plan step 3 orders one repository.
+- **Unattended.** This session still runs no batch. Each repository's list names only its first
+  `pending` batch whose kind is not `unknown`, the one plan step 4 lets an unattended run take.
 
 ## Steps
 
@@ -89,7 +129,7 @@ Stop, naming the remedy, when any of these holds; check them all before step 1:
 - The `mutation-testing` plugin is not enabled; the mutation gate needs it.
 - `mutation-testing` has no config for the repository, or its `test-command` is missing or lacks a
   standalone, unquoted `{tests}` word: both mutation runs use it. Point to
-  `/mutation-testing:setup apply`.
+  `/mutation-testing:setup apply` (if enabled).
 - The folder does not exist, or `/testing:audit --file <path>` claims no file under it.
 - The folder holds test files of more than one language (the adapters' `language`), such as a
   `*.test.sh` harness beside Python tests. The one `test-command` cannot run them all, so the
@@ -110,7 +150,9 @@ Gather all four before any edit, and write the candidate list to `decisions.md`:
    Quote every path in a command, each as its own argument. Every row is a candidate, report-only
    rules included. `Location` is repo-relative.
 2. Judge-pass findings, when `/testing:audit --judge --persist-findings` wrote any. Read every
-   `.work/reviews/*/*.md` whose frontmatter has `type: review-findings` and a `branch:` equal to
+   `<memory_dir>/reviews/*/*.md` (`<memory_dir>` is `.work/` unless the project's instructions
+   declare another root, as `/testing:audit` resolves it) whose frontmatter has
+   `type: review-findings` and a `branch:` equal to
    the current branch exactly (the frontmatter, not the directory, proves the branch), and keep
    the `testing/judge/rule-restated-expectation` rows whose `Location` is under the folder. A FLAG
    makes its test a candidate; a PASS clears no scanner finding.
@@ -150,12 +192,10 @@ primaries): Google's auto-quarantine files a bug
 2016, Google's internal CI; the post also warns quarantine can mask a real race condition), and
 Azure Pipelines pairs suppression with a bug and resets the flag when it resolves
 ([flaky test management](https://learn.microsoft.com/en-us/azure/devops/pipelines/test/flaky-test-management)).
-As of 2026-10-06. Recheck trigger: Google publishes a successor flaky-test post, or the Azure
-page's update date changes.
 
 ### 3. Record the baseline
 
-Invoke `/mutation-testing:audit --exercised <folder> --max <n> --record-mutants <work>/before.tsv`
+Invoke `/mutation-testing:audit --exercised <folder> --max <n> --record-mutants <work>/before.tsv` (if enabled)
 through the Skill tool, with no `--paths`. Then read its report:
 
 - A red baseline stops the batch. List the failing tests so the user can name the flaky ones for
@@ -175,8 +215,7 @@ Write `<work>/classifier-brief.md` from [`context/classifier-brief.md`](context/
 with `<plugin-root>` rendered as `${CLAUDE_PLUGIN_ROOT}`, and dispatch a fresh-context
 `general-purpose` subagent with `model: opus` (for the cases where that alias resolves to the
 session's own model, see
-[sub-agents: choose a model](https://code.claude.com/docs/en/sub-agents#choose-a-model), as of
-2026-10-31; recheck when that section changes those cases). Opus, not the judge pass's default
+[sub-agents: choose a model](https://code.claude.com/docs/en/sub-agents#choose-a-model)). Opus, not the judge pass's default
 `sonnet`, because a wrong deletion costs more than a wrong verdict. Write its table to
 `<work>/classifier-answer.md` and apply that file's reading rules.
 
@@ -185,13 +224,10 @@ relying on how the harness retires a plugin's superseded version directory after
 
 - **Pointer**: when deciding whether a rendered plugin root can still be relied on, fetch
   <https://code.claude.com/docs/en/plugins/loading#cleanup-of-previous-versions> live.
-- **As of**: 2026-10-13 (Claude Code 2.1.296)
-- **Recheck trigger**: a Claude Code release note or that docs section changes plugin cache cleanup.
 
 This skill relies on the per-call `model` it passes taking effect; how that ranks against the
 agent's frontmatter and operator overrides is set by
-<https://code.claude.com/docs/en/sub-agents#choose-a-model>. As of 2026-10-02. Recheck when that
-section changes the order.
+<https://code.claude.com/docs/en/sub-agents#choose-a-model>.
 
 ### 5. Apply
 
@@ -209,8 +245,7 @@ statement, action, gate-blind, approved-by.
 - Gate-blind: a changed or deleted test none of whose production files holds a `before.tsv` row is
   marked gate-blind and needs the user's yes, even for a rewrite. A test's production files are
   the files defining the code it reaches: what it calls directly, through a helper, an interface
-  or dependency injection, read from the code. Read the calls, not the imports: a C# `using` names
-  a namespace, never a file, and a test in a child namespace of its subject needs no `using`.
+  or dependency injection, read from the code. Read the calls, not the imports.
 
 Unattended, apply only the row 2 and 3 rewrites that are not gate-blind, and leave every yes-gated
 item listed and unapplied.
@@ -223,8 +258,9 @@ expectation): the batch stops and names it until the rewrite is repaired. The re
 the scanner's rules; the judgment-only shapes in `test-value` §5 stay with each rewrite's row
 review.
 
-Then invoke `/mutation-testing:audit --exercised <folder> --replay-mutants <work>/before.tsv
---record-mutants <work>/after.tsv` through the Skill tool and read its `Gate:` line. The replay
+Then invoke
+`/mutation-testing:audit --exercised <folder> --replay-mutants <work>/before.tsv --record-mutants <work>/after.tsv` (if enabled)
+through the Skill tool and read its `Gate:` line. The replay
 reapplies each `before.tsv` mutant and compares the records mutant by mutant: one detected before
 and not after is newly surviving.
 
@@ -243,7 +279,7 @@ and not after is newly surviving.
 Write the decision table and the gate result (K0 and K1, each newly surviving mutant with its
 triage) to `<work>/pr-body.md`, and the findings file to the branch's findings directory,
 `.work/reviews/<branch-slug>/<YYYYMMDDTHHMMSSZ>-testing-cleanup.md`, the slug and home as
-`/review:fanout` "Shared inputs" defines them. One row per candidate that a rule selected, in the
+`/review:fanout` (if enabled) "Shared inputs" defines them. One row per candidate that a rule selected, in the
 shape `plugins/review/reference/findings-file-shape.md` gives: `Tier` and `Confidence` copied from
 the source row, `Surface(s)` `testing:cleanup`, `Finding` the source row's `Finding` (rule id and
 threshold first) followed by `cleanup row <n>: <action>`, `Action` reading
@@ -257,7 +293,7 @@ batch-level approval: every yes-gated item in it already had the user's answer, 
 is local. Report the commit's SHA and how to undo it (while it is the branch's latest commit,
 `git reset --soft HEAD~1` drops it and keeps its changes staged; later, `git revert <sha>`),
 then delete `before.tsv` and `after.tsv`. Push and open the pull request only when the user
-asks, through `/source-control:pull-request` when that plugin is enabled. Unattended runs stop
+asks, through `/source-control:pull-request` (if enabled). Unattended runs stop
 before the commit.
 
 ## Cannot-fail-only mode
@@ -302,7 +338,7 @@ these steps replace steps 1 to 6, and step 7 follows unchanged.
 4. **Delete.** Apply each deletion only after the user's yes to that item; unattended, apply none.
    Remove the whole test (its attributes, decorators and doc comment) and an import only it used,
    and nothing else: a helper or field the test alone used stays, for
-   `/code-tidying:audit-dead-code`. Keep the file's line endings: a file whose every line ended in
+   `/code-tidying:audit-dead-code` (if enabled). Keep the file's line endings: a file whose every line ended in
    CRLF before the edit
    (`grep -c $'\r$' -- "<path>"` equals `wc -l < "<path>"`) still does after it. The
    `test-change: cleanup row 4: <reason>` comment rule of step 5 applies.
@@ -344,7 +380,6 @@ build and lint the test project before pushing the batch.
 - **Cleanup never edits production code.** The replay refuses when production changes, so an export
   whose only caller was a deleted test stays until a separate dead-code pass removes it.
 - **In cannot-fail-only mode the skeptic is the only check.** A test with no assertion still fails
-  when its setup throws: a constructor, a dependency-injection resolution, a fixture. On one large
-  .NET suite, skeptics rejected 3 of 42 proposed deletions for that reason.
+  when its setup throws: a constructor, a dependency-injection resolution, a fixture.
 - **A record outlives nothing.** Production code that changes between the two runs makes the replay
   refuse. Finish a batch before rebasing it.

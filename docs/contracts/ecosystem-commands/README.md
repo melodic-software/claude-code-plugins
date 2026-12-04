@@ -2,7 +2,7 @@
 
 A versioned, marketplace-wide contract for how a consuming repository declares its per-ecosystem
 build/test/lint command surface, and how plugins resolve it. The consumer tracks one YAML file per
-ecosystem under `.claude/ecosystems/`; every plugin that needs to know "what command builds / tests /
+ecosystem under `docs/conventions/ecosystems/`; every plugin that needs to know "what command builds / tests /
 lints `<ecosystem>` in this repo" reads those files instead of baking its own table.
 
 This directory is the source of truth: `ecosystem.schema.json` (per-file schema), `CHANGELOG.md`
@@ -21,11 +21,11 @@ by demonstrated fact, so the contract lives here in marketplace conventions (the
 
 The contract covers exactly one layer and deliberately excludes the other:
 
-- **Canonical verb, ONE concern, owned here.** Which tool and flags constitute "lint Python in this
+- **Canonical verb, one concern, owned here.** Which tool and flags constitute "lint Python in this
   repo" (`uv run ruff check . --no-fix`). When the verb changes, every surface that runs it must
   change together; divergence is always a bug. The verb belongs in exactly one place per repo: the
-  `.claude/ecosystems/<ecosystem>.yaml` file.
-- **Context binding, SEVERAL concerns, owned elsewhere.** Which file set, when, with what wrapper:
+  `docs/conventions/ecosystems/<ecosystem>.yaml` file.
+- **Context binding, several concerns, owned elsewhere.** Which file set, when, with what wrapper:
   git hooks bind verbs to staged files (`{staged_files}` templating), CI binds them to the full
   solution with gate-specific flags, an agent binds them to a targeted project or single test.
   Bindings legitimately differ per surface and stay in that surface's own config (lefthook lanes, CI
@@ -38,11 +38,11 @@ across contexts.
 
 ## File layout and resolution
 
-One file per ecosystem, named by ecosystem identifier (lowercase kebab-case; the filename stem IS the
+One file per ecosystem, named by ecosystem identifier (lowercase kebab-case; the filename stem is the
 identifier):
 
 ```text
-.claude/ecosystems/
+docs/conventions/ecosystems/
   dotnet.yaml            # tracked, team truth
   dotnet.local.yaml      # gitignored, personal override
   python.yaml
@@ -55,38 +55,46 @@ Resolution per ecosystem, additive per key: **user-global → team file → pers
 layer overrides earlier layers key-by-key and never replaces the base file wholesale (the same
 resolution the extensibility contract specifies for tracked rich config, and the same
 vendor-defaults-plus-drop-in-overrides shape the UAPI configuration-files specification
-standardizes). Recommended consumer `.gitignore` line: the recursive `.claude/**/*.local.*`.
+standardizes). Recommended consumer `.gitignore` line: the recursive `docs/conventions/**/*.local.*`.
 
-The drop-in folder form is deliberate: each ecosystem is an independent slice with its own lifecycle,
+The drop-in folder form is deliberate because each ecosystem is an independent slice with its own lifecycle,
 so adding one is a new file, retiring one is a deletion, and a toolchain change is a single-file diff.
 
-## Seam classification (recorded deviation)
+## Location (recorded deviations)
 
-Extensibility contract v2.1 seam 2 names tracked rich config by *plugin* (`.claude/<plugin>.md|yaml`
-or `.claude/<plugin>/**`). This contract intentionally names the folder by **concern**
-(`.claude/ecosystems/`) instead, a recorded PRECEDENT-EXTENSION one increment past the folder form:
+The records live in the repository's convention home, beside every other plugin setting
+([ADR 0064](../../adr/0064-home-plugin-customization-in-docs-conventions-yaml.md),
+[ADR 0075](../../adr/0075-resolve-plugin-settings-through-one-four-layer-cascade-and-a-bound-convention-home.md)),
+so any agent or tool reads them without reaching into one provider's folder. The folder is named by
+**concern**, not by plugin: the concern is consumed by more than one plugin (`toolchain`, `review`,
+`code-metrics`, `verification`), and plugin boundaries are the volatile axis.
 
-- The concern is consumed by more than one plugin (`implementation`, `review`, any future
-  verification-adjacent plugin). Plugin-naming would couple every other consumer, and the consuming
-  repo's tracked files, to one plugin's name.
-- Plugin boundaries are the volatile axis (skills move between plugins across restructures); the
-  concern name is the stable one. A plugin split must not force consumer repos to migrate config.
+Two deviations from the [config-cascade contract](../config-cascade/README.md) are declared here:
 
-General rule this instance establishes: **when a tracked-config concern is consumed by more than one
-plugin, name the folder by concern and record the contract in `docs/conventions/`**, per
-`docs/migration-playbook.md` "Extensibility contract v2.1".
+- **Folder form.** The cascade gives a new surface one `<home>/<concern>.yaml` file and no folder
+  form. This surface keeps one file per ecosystem under `docs/conventions/ecosystems/`, for the
+  drop-in reason above. The path is fixed at `docs/conventions/`, whatever home the repository
+  binds.
+- **User-global file.** The cascade has no user-global file layer and moves per-person values into
+  `userConfig`. Readers still honor `~/.claude/ecosystems/<ecosystem>.yaml` until that layer
+  migrates in its own change.
 
-The directory is `.claude/`-scoped but not Claude-walled: it is ordinary tracked YAML any agent or
-script can read. Agent-agnostic discovery is satisfied by the consuming repo citing the path from its
-own agent-neutral instructions (`AGENTS.md`), per the agents-md convention of routing command truth
-by reference.
+## Legacy location
+
+Records used to live under `.claude/ecosystems/`. Until every repository holding records has moved
+them, a reader that finds no team or personal file of a name under `docs/conventions/ecosystems/`
+reads that file from `.claude/ecosystems/`, so a repository not yet moved keeps its commands. With a
+file of the same name at both, the `docs/conventions/` file wins and the reader names both paths in
+one warning. `/toolchain:setup apply` moves legacy files with `git mv`. The legacy read ends in the
+next major version of this contract, released once that sweep is complete.
 
 ## Resolution ladder (plugin behavior)
 
 Plugins resolve the command surface per the convention-resolution ladder
 (`docs/migration-playbook.md` "Convention-resolution ladder"):
 
-1. `.claude/ecosystems/<ecosystem>.yaml` present → use it. It is authoritative.
+1. `docs/conventions/ecosystems/<ecosystem>.yaml` present (or its legacy file, per "Legacy
+   location") → use it. It is authoritative.
 2. Absent → infer from the repo's build files (solution files, `pyproject.toml`, `package.json`, …)
    and **persist the inference** by offering to write the file (the owning plugin's re-runnable
    `setup` action is the writer).
@@ -114,9 +122,24 @@ documented placeholders:
 autofixes belong in optional `code-fix-cmd` and are invoked only by `/toolchain:lint --code-fix`
 behind that skill's confirmation / `--yes` gate, never by bare `--fix`.
 
+`lint-cmd` is the **report-only lint** command, kept apart from formatting: it changes no file and
+checks no formatting. `check-cmd` keeps its meaning (a lint and format check) for existing records;
+where `lint-cmd` is set, `/toolchain:lint` and `/toolchain:check` run it in place of `check-cmd`.
+No hook runs a record's command: the format and lint plugins' batch rows and git-hook entries run
+only the adapter each plugin ships, and `fix-cmd` and `lint-cmd` run when a person asks
+`/toolchain:lint` or `/toolchain:check` (the
+[check-placement convention](../check-placement/README.md), "Hooks run the shipped adapter").
+
+`test-changed-cmd` is the **change-scoped test** command over `<files>`: it runs the tests the
+changed files select, by the selection the repository's own test runner provides.
+`/toolchain:check` runs it for a change and runs the full `test-cmd` under `all`, and when
+`<files>` is empty. The repository's CI calls the same recorded command for a change-scoped run,
+so an agent and CI select the same tests; the binding (which file set, which trigger) stays in
+CI's own config. No bundled default sets it.
+
 Consumers are tolerant readers: unknown keys are inert, missing optional keys fall back to defaults.
-Consuming repos SHOULD validate their files against the schema in their own gates (a
-`check-jsonschema` hook or CI lane); plugins SHOULD fail soft: a malformed file degrades to rung 2
+Consuming repos should validate their files against the schema in their own gates (a
+`check-jsonschema` hook or CI lane); plugins should fail soft: a malformed file degrades to rung 2
 of the ladder with a warning, never a hard stop. Tolerant reading has a known edge: a misspelled
 key (`check_cmd` for `check-cmd`) passes the default schema check as an inert unknown key, so repos
 that want typo protection run `check-jsonschema --no-additional-properties` in their gate.
@@ -147,24 +170,105 @@ repo-invariant fact about *this* gate's `cmd` that every execution surface must 
 per-surface wrapper choice, so it belongs in the ecosystem file alongside them, not in a consuming
 surface's own config.
 
+### Command prerequisites
+
+A resolver checks only that the tool a command is invoked through is on `PATH`. A command can need
+more: a runtime package its script imports, or a tool at the build the repo pins for CI when the
+host has another build under the same name. The optional `requires` key declares that, keyed by
+command key, and a `gates[]` item carries its own `requires` list:
+
+```yaml
+check-cmd: "node tools/runner-policy.mjs && actionlint"
+requires:
+  check-cmd:
+    - name: ajv
+      probe: "test -f $REPO_ROOT/tools/node_modules/ajv/package.json"
+      hint: "run npm ci in tools/"
+    - name: actionlint (the build CI pins)
+      probe: 'actionlint -version | head -n 1 | grep -qxF -f "$REPO_ROOT/.github/actionlint-version"'
+      hint: "install the actionlint build named in .github/actionlint-version"
+```
+
+The `actionlint` probe matches the whole first line of `-version` output against the pin file, so
+a missing or empty pin file reads absent rather than matching any build.
+
+Each entry has a `name`, a `probe`, an optional `hint`, and an optional `run-from`: `repo-root`
+(the default) or `ecosystem`, which probes from each location the command runs from and skips the
+command only where the probe fails. A resolver applies them in this order:
+
+1. The tool-presence check runs first; a missing tool reads `skip (tool missing: <tool>)` as before.
+   An unmet single-condition `opt-in` then skips the command as before
+   (`skip (opt-in unmet: <condition>)`), and its probes do not run.
+2. Before the command runs, each of its entries' probes runs: one read-only command, from
+   `$REPO_ROOT` unless the entry sets `run-from: ecosystem`. Exit 0 means present. Any other exit, a
+   probe that cannot start, and one still running after 30 seconds all mean absent, never a failure.
+3. With any entry absent, the command does not run. Its cell reads
+   `skip (prerequisite missing: <name>)` with the entry's `hint`, an environment skip: the run's
+   overall line reads `INCOMPLETE`, never `PASS`, and never `FAIL` for it. One absent entry skips
+   the whole command, every tool bundled in its string included, since an opaque string cannot be
+   partly run.
+4. The run goes on to the next command and the next ecosystem.
+
+A resolver compares no version or checksum: a record that needs one build of a tool writes a probe
+that tells that build apart, against the pin the repo already keeps for CI. `tool-pin` stays a
+drift warning, and a record sets it only for a tool whose version the repository owns itself: a
+manifest or lockfile in the repository, or a version input or env its own workflow sets. Omit it
+when the version comes from a shared default, such as a composite action's input default the
+repository passes no version to, or a file synced from another repository: a copy drifts from its
+source. A resolver never installs a declared prerequisite, in any run; the `hint` is display
+text it shows and never runs. Declaring a runtime package here, rather than installing it inside a
+command string (an `npm ci` in `test-cmd`), keeps an unattended run from installing anything.
+
+#### Provisioning
+
+An entry may carry an `install` object, `{manager: npm, lockfile: <repo-relative path>}`, and
+nothing else: no free-form command. The provisioning step, the source-control plugin's
+`scripts/provision-prerequisites.sh`, runs `npm ci --ignore-scripts --no-audit --no-fund` in the
+directory of each `install` entry's lockfile, so no package's install script runs, and runs nothing
+for an entry without `install`, which stays report-only. The worktree helper runs the step when it
+creates a worktree. A resolver never runs it: the check still only probes, and an entry the step
+could not install still reads `skip (prerequisite missing: <name>)`.
+
+When no record in the repository declares any `install` entry, the step still installs a root
+`npm-shrinkwrap.json` or `package-lock.json` the same way and prints a notice to declare it; this
+fallback ends in the next major version of this contract, with the legacy-location read, once every
+repository holding records declares its lockfiles.
+
+```yaml
+requires:
+  check-cmd:
+    - name: ajv
+      probe: "test -f $REPO_ROOT/tools/node_modules/ajv/package.json"
+      install:
+        manager: npm
+        lockfile: tools/package-lock.json
+```
+
 ## Consumers
 
-Execution consumers of the verb keys (`build-cmd`, `test-cmd`, `check-cmd`, `fix-cmd`,
+Execution consumers of the verb keys (`build-cmd`, `test-cmd`, `test-changed-cmd`, `check-cmd`, `lint-cmd`, `fix-cmd`,
 `code-fix-cmd`) live under "Why this contract exists" (`toolchain:check`, `toolchain:lint`, the
-`review` `ecosystem-specialist`). This table records plugins that read lane membership without
-running a verb:
+`review` `ecosystem-specialist`). `verification:confirm` is an execution consumer only when the
+`toolchain` plugin is not enabled: it then runs the project's build, test and lint commands itself,
+taken from the project's `CLAUDE.md` and rules rather than the verb keys, and before each command
+reads that command's `requires` (and a gate's own `requires`) from `docs/conventions/ecosystems/`, applying
+the `opt-in`, `probe`, `run-from`, `name` and `hint` rules of "Command prerequisites"
+(`/verification:confirm`, Stage 1). This table records plugins that read
+ecosystem records without running a verb:
 
 | Plugin | Keys | Use |
 |---|---|---|
-| `code-metrics` | `globs`, `enabled` only | `globs` replace the bundled extension map for that lane; a resolved `enabled: false` opts the lane out. No verb is run. An ecosystem file outside the supported YAML subset stops the run with exit 2 and `/code-metrics:setup check` shows FAIL, where this contract says plugins should fail soft. |
+| `code-metrics` | `globs`, `enabled` only | `globs` replace the bundled extension map for that language; a resolved `enabled: false` opts the language out. No verb is run. An ecosystem file outside the supported YAML subset is ignored with a warning, and `/code-metrics:setup check` shows FAIL for it. |
+| `source-control` | `requires.*[].install`, `gates[].requires[].install`, and each such entry's `name` | The provisioning step (`scripts/provision-prerequisites.mjs`, run by `scripts/provision-prerequisites.sh` at worktree creation) installs each declared lockfile with scripts off, and, while no record declares one, the root lockfile with a notice. No verb is run. A record with no `install` key is not parsed; one with an `install` key outside the YAML subset is named on stderr and skipped. |
 
-**Claim:** `code-metrics` consumes `globs` and `enabled` from `.claude/ecosystems/<lane>.yaml` and
-no other ecosystem-commands key. It diverges from the tolerant-reader paragraph above: an ecosystem
-file outside the supported YAML subset stops the run with exit 2
-(`plugins/code-metrics/scripts/resolve-config.py:450-455`) instead of failing soft. Parseable but
+**Claim:** `code-metrics` consumes `globs` and `enabled` from `docs/conventions/ecosystems/<language>.yaml` and
+no other ecosystem-commands key. It fails soft, as the tolerant-reader paragraph above asks: an
+ecosystem file outside the supported YAML subset is warned about and read as absent
+([`plugins/code-metrics/scripts/resolve-config.py` L118-L126](https://github.com/melodic-software/claude-code-plugins/blob/a8974fef5986e05c7c43ac645179431434052ce6/plugins/code-metrics/scripts/resolve-config.py#L118-L126), [L400-L402](https://github.com/melodic-software/claude-code-plugins/blob/a8974fef5986e05c7c43ac645179431434052ce6/plugins/code-metrics/scripts/resolve-config.py#L400-L402)), and
+`/code-metrics:setup check` reports it as FAIL
+([`plugins/code-metrics/skills/setup/scripts/setup-check.sh` L199-L200](https://github.com/melodic-software/claude-code-plugins/blob/a8974fef5986e05c7c43ac645179431434052ce6/plugins/code-metrics/skills/setup/scripts/setup-check.sh#L199-L200)). Parseable but
 schema-invalid content is not validated. **Basis:** `plugins/code-metrics/reference/config.md` "Layers and
-merge form", the paragraph on consumer ecosystems files. **As of:** 2026-09-29. **Recheck:** when
-that paragraph names another key, or an audit skill starts running a verb from the ecosystem file.
+merge form", the paragraph on consumer ecosystems files. **Recheck:** when that paragraph names another key, or an audit skill starts running a verb from the ecosystem file.
 
 ## Task-runner deferral (recorded decision)
 
@@ -181,7 +285,7 @@ change. The demotion path is designed in.
 
 - The same logical verb's command string is maintained across 3+ execution surfaces such that one
   command bump requires 3+ coordinated edits; or
-- lefthook's `ai:` agent-settings key reaches stable AND the org's standards repo extends its managed
+- lefthook's `ai:` agent-settings key reaches stable and the org's standards repo extends its managed
   lefthook components to cover agent invocation, in which case the runner is lefthook itself, not a
   new tool.
 

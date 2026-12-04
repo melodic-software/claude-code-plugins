@@ -1,6 +1,6 @@
 ---
-description: "Re-anchors pointer-over-copy discipline: audits the work in flight for copied content, internal-name coupling, and closed capability lists, and corrects by pointing at the living source. Use when: 'point don't copy', 'you copied that', 'don't duplicate the docs', 'cite instead of paste', 'link don't restate', 'you enumerated the tools', 'that couples to internal names', 'this will drift', or at conversation start on documentation work."
-argument-hint: "[target]"
+description: "Re-anchor pointer-over-copy discipline: audit work in flight (or --repo) for copied, duplicated, or restated content/prose, internal-name coupling, and capability lists that drift; link and point to the living source instead of pasting. Use when 'point don't copy', 'don't duplicate the docs', 'cite instead of paste', or on doc work."
+argument-hint: "[target] [--repo <repo> ...]"
 user-invocable: true
 disable-model-invocation: false
 metadata:
@@ -10,9 +10,9 @@ metadata:
   summary: Audit for copied content and correct by pointing at the living source
 ---
 
-**Arguments.** `[target]`. e.g., /discipline:point-dont-copy the new setup guide, or empty to audit the work in flight
-
 # Point, don't copy
+
+**Arguments.** `[target] [--repo <repo> ...]`. e.g., /discipline:point-dont-copy the new setup guide, or empty to audit the work in flight. A target form (`--repo <repo>` and the others) audits those repositories instead; see [Several repositories](#several-repositories).
 
 A drift corrector for pointer-over-copy discipline. The shared method
 (re-anchor, audit the work in flight, correct forward, report) lives in
@@ -22,7 +22,7 @@ Read it; this file adds only what is specific to duplication discipline.
 ## The discipline this re-anchors
 
 Point at the living source; do not copy what it owns. Convention docs
-already own this doctrine: re-anchor THEM, do not restate them. Resolve the
+already own this doctrine: re-anchor them, do not restate them. Resolve the
 source of truth per the method doc's ladder:
 
 - **Facts you own (in-repo).** Your organization's reference-don't-duplicate
@@ -53,18 +53,18 @@ stale when the source moves.
   contract (a tool's invocation surface, the command and its arguments),
   never the internal script or file names behind it, which break every
   citation the moment they move.
-- **No capability enumeration.** Phrase your OWN duties open-ended, not just
+- **No capability enumeration.** Phrase your own duties open-ended, not just
   upstream-owned inventories. A closed list of what something can do goes
   stale as the surface evolves; name current mechanisms only as
   clearly-marked examples. "mechanisms such as X and Y (examples, not a
   fixed list)", never as the definition.
 
-### What is NOT a copy
+### What is not a copy
 
 Owning a fact is not copying it. A config genuinely adapted for this repo, a
 constraint this project itself pins, a one-shot dated research deliverable,
 and an error string empirically observed in this environment are content
-THIS project authors and owns. They follow the conventions' "describe" and
+this project authors and owns. They follow the conventions' "describe" and
 "empirical findings / operator recipes the repo records" carve-outs, not the
 copy prohibition. Do not flatten them into pointers.
 
@@ -94,6 +94,31 @@ closed enumeration into a general duty with marked examples. Where content
 is genuinely this project's own to hold (an adapted config, a self-pinned
 constraint, a dated research deliverable), say so and leave it.
 
+Resolve the verification level once with
+`bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin discipline --skill point-dont-copy --file docs/conventions/discipline.yaml`
+and report its line ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)):
+The method doc's steps 2-4 say what `light` and `off` skip and the line the reply then carries.
+
+## Several repositories
+
+A target form from
+[`${CLAUDE_PLUGIN_ROOT}/reference/target-scope.md`](../../reference/target-scope.md)
+runs the loop once per repository, per the method doc's "Several
+repositories"; with none, the skill audits the work in flight as above. Each
+repository's pass audits that repository's tracked
+documentation and instruction files (and, with a `[target]` too, the
+matching path in each repository) for the findings above. A cross-repository
+copy is the second copy this skill pins at two, and one repository naming
+another's internal paths breaks the public-contracts pin: get both from the
+contract's "Cross-repository signals" by running
+`/coupling:reduce dry-run` (if enabled) with the same target forms (no edits, branches or
+PRs; it records its candidates in each repository's coupling ledger,
+`.work/coupling/coupling-ledger.md`, which is never committed). When that skill is
+not enabled, report `cross-repository copies: not measured` rather than a
+clean result. Weigh each diverged copy against "What is not a copy" above
+before treating it as a finding, since a repository may own its adapted
+variant.
+
 ## External-reference ports. Semantics map + confirmation gate
 
 **Scope.** This section governs external-reference ports only: work whose source of truth
@@ -113,6 +138,11 @@ misreads into working code, where the audit can no longer see them as findings:
 - **Confirmation gate.** Stop and wait for the user to confirm the map before port work
   proceeds. A reply of "semantics confirmed" is the recommended token, not a required
   one; any clear confirmation opens the gate.
+
+## Related
+
+- Measure cross-repository copied files: /coupling:reduce.
+- Extract repeated markdown into one named SSOT: /docs-hygiene:extract-ssot.
 
 ## Gotchas
 

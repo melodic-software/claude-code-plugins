@@ -3,7 +3,7 @@
 set -euo pipefail
 
 mkdir -p docs
-cat > docs/cli.md <<'MD'
+cat >docs/cli.md <<'MD'
 # Why we picked this CLI
 
 The CLI feels snappy and modern, and working with it is a joy.

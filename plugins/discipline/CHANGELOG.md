@@ -5,6 +5,382 @@ All notable changes to the `discipline` plugin are documented here. Format follo
 
 Entries below `0.9.0` were released under the plugin's former name, `re-anchor`.
 
+## [0.31.21] - 2026-12-03
+
+### Changed
+
+- `reference/target-scope.md` states the no-target default directly: a bare run, or a run given one path, covers that path, else the skill's default, which for most skills is this checkout.
+
+## [0.31.20] - 2026-12-02
+
+### Changed
+
+- `/discipline:setup apply`: the defaults, diff, convention-home offer and verify steps now live in the shared `reference/setup-apply.md`, which the skill follows.
+- The ten re-anchor skills cite the method doc for what `light` and `off` verification skip instead of restating it.
+
+## [0.31.19] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+
+## [0.31.18] - 2026-12-01
+
+### Changed
+
+- While open questions wait for the user's reply, a returned result that changes one re-sends that question alone, in full, marked changed; the others are not re-sent until the reply, after which each unanswered question is restated in full.
+
+## [0.31.17] - 2026-11-30
+
+### Fixed
+
+- Bare placeholders such as `<path>` and `<n>` in the plugin's markdown sit in code spans, so they show when the file renders instead of being parsed as raw HTML and dropped.
+
+## [0.31.16] - 2026-11-29
+
+### Changed
+
+- Shared `resolve-convention-home.sh` and `merge-readiness.sh` synced where this plugin carries them: a gitleaks reason comment sits directly above the lines it explains again, and a narrating comment is gone; no other change to this plugin.
+
+## [0.31.15] - 2026-11-29
+
+### Changed
+
+- The convention-home reader no longer starts a subshell per line of `AGENTS.md` or `CLAUDE.md`, so resolving the home takes a fraction of the time on Windows. Its output and exit codes are unchanged.
+
+## [0.31.14] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [0.31.13] - 2026-11-28
+
+### Changed
+
+- Synced shared `docs-cache.sh` (drift, heading-change, and unquoted warnings; `read --index`; `summary put --model/--session`; `max_notes_per_key` cap and expired-note GC) and `docs-lookup-procedure.md` where this plugin carries them ([#19786](https://github.com/melodic-software/claude-code-plugins/issues/19786)).
+
+## [0.31.12] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [0.31.11] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [0.31.10] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt; no behavior change.
+
+## [0.31.9] - 2026-11-28
+
+### Changed
+
+- References to the standards concern file name `docs/conventions/standards.yaml` (standards contract 2.0.0), in place of `.claude/standards.yaml`.
+
+## [0.31.8] - 2026-11-28
+
+### Changed
+
+- Trimmed all 18 skill frontmatter descriptions (`be-ambitious`: 332 -> 136, `do-your-research`: 597 -> 345, `follow-operating-procedures`: 391 -> 322, `follow-our-standards`: 392 -> 342, `hold-my-hand`: 502 -> 347, `mind-your-maxims`: 481 -> 343, `pick-for-the-problem`: 491 -> 347, `point-dont-copy`: 439 -> 334, `reason-dont-recite`: 497 -> 340, `recheck-against-upstream`: 612 -> 346, `reuse-or-replace`: 493 -> 346, `script-the-deterministic-work`: 613 -> 346, `scrutinize-dont-coast`: 449 -> 299, `setup`: 750 -> 142, `sweep-all`: 492 -> 341, `tighten-your-output`: 432 -> 340, `use-your-skills`: 464 -> 347, `wait-what`: 296 -> 146; total 8,723 -> 5,509 chars, saving 3,214 chars) with zero SKILL.md body changes.
+
+## [0.31.7] - 2026-11-28
+
+### Changed
+
+- Align skill `## Next`, `## Related`, `## See also`, exclusion headings (`## What this skill does not do`), and description skill tokens with the successor-routing rule.
+
+## [0.31.6] - 2026-11-26
+
+### Changed
+
+- Comments outside the necessary posture are removed from this plugin's shared library copies, synced from their canonical sources; no behavior change.
+
+## [0.31.5] - 2026-11-26
+
+### Changed
+
+- Shared library copies synced with comments removed; no behavior change.
+
+## [0.31.4] - 2026-11-25
+
+### Changed
+
+- Shared `yaml-subset.awk`, `host.html` and `frames.css` synced where this plugin carries them (comment-only removal); no other change to this plugin.
+
+## [0.31.3] - 2026-11-24
+
+### Fixed
+
+- `do-your-research` renders the fan-out ledger as one table with Claim, Type, Verdict, Source, Source tier, Consensus and Recency columns.
+- `pick-for-the-problem` names all five coupling costs in the reply, including when the research is still to come.
+
+## [0.31.2] - 2026-11-24
+
+### Changed
+
+- Skill bodies mark each mention of another plugin's skill "(if enabled)", so a profile that switches that plugin off leaves no dead reference.
+
+## [0.31.1] - 2026-11-24
+
+### Changed
+
+- Thirteen discipline skills now carry a `## Related` section that lists the skills to reach for in
+  nearby situations, one condition per line: `be-ambitious`, `do-your-research`,
+  `follow-our-standards`, `mind-your-maxims`, `pick-for-the-problem`, `point-dont-copy`,
+  `reason-dont-recite`, `recheck-against-upstream`, `reuse-or-replace`,
+  `script-the-deterministic-work`, `scrutinize-dont-coast`, `tighten-your-output` and
+  `use-your-skills`.
+
+## [0.31.0] - 2026-11-23
+
+### Added
+
+- route do-your-research's fan-out through the route caller contract
+
+  The fan-out tier's per-item claim checkers now point at the caller
+  contract of /multi-agent:route (if enabled); otherwise they run here as
+  before. This is the third pilot site of #18503.
+
+## [0.30.3] - 2026-11-23
+
+### Changed
+
+- Shared `html2md.py` and `suppression-scan.py` synced where this plugin carries them: comments removed, no behavior change.
+
+## [0.30.2] - 2026-11-23
+
+### Changed
+
+- Synced shared `fetch-docs.sh` and `docs-cache.sh` with opt-in generic-profile `--expect` and `--render-fallback` support behind the `renderer` master setting (default `none`), and declared `firecrawl` as an optional CLI prerequisite.
+
+## [0.30.1] - 2026-11-21
+
+### Changed
+
+- the shared prerequisites checker gains a latest-release mode
+
+## [0.30.0] - 2026-11-20
+
+### Added
+
+- **Several repositories in one run.** `/discipline:point-dont-copy`, `/discipline:recheck-against-upstream`, `/discipline:follow-our-standards` and `/discipline:reuse-or-replace` now accept the target-scope forms (`--repo`, `--repos-from`, `--owner`, `--fleet`, `--skip`) and run their audit once per repository, with findings from all repositories in one report. Each repository is read at `origin/HEAD` and audited against its own rules and verification level: its own standards index, paved-path file and pinned upstream versions. The shared method in `context/re-anchor-audit-correct.md` has a new "Several repositories" section that states what changes in the loop. `point-dont-copy` treats a file copied between repositories as a second copy. It gets those copies from `/coupling:reduce dry-run`, and when that skill is not enabled it says they were not measured. `reuse-or-replace` reports one concern solved two ways in two repositories. `recheck-against-upstream` runs its fan-out tier in each repository unless a scope narrows it to one surface, and keeps each repository's checkpoint and divergence ledger in that repository. A fix in another repository is drafted as that repository's own pull request and opened only when the user says so. With no target form, each skill behaves as before. The plugin now ships `reference/target-scope.md`, a generated copy of the contract ([#17243](https://github.com/melodic-software/claude-code-plugins/issues/17243)).
+
+## [0.29.1] - 2026-11-20
+
+### Changed
+
+- The `setup-apply` test builds its seeded settings repositories through one `seeded_repo` helper instead of six copies of the same setup.
+
+## [0.29.0] - 2026-11-19
+
+### Added
+
+- `/discipline:follow-operating-procedures` rereads the user's and the project's instruction files on every invocation, checks the work in flight against them, and corrects drift or reports the work clean. It stores no procedure text of its own.
+
+## [0.28.15] - 2026-11-18
+
+### Changed
+
+- `sweep-all` explains the audit phase's cost by how it grows (each fork's transcript, one fork per
+  in-scope corrector) and drops the token figures from one undated run.
+
+## [0.28.14] - 2026-11-18
+
+### Changed
+
+- `sweep-all`'s batched pass sizes its wave against the concurrent subagent limit as its own rule
+  and no longer restates what `CLAUDE_CODE_MAX_TOOL_USE_CONCURRENCY` caps. `use-your-skills` no
+  longer restates how manual-only skills and listing overflow behave; it points at the skills page
+  for both.
+
+## [0.28.13] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker's `when` also counts a config git tracks anywhere in the project directory's repository, from one `git ls-files` per run, so a repository whose only config sits in a subdirectory gets its probe line. A `config_any` item may now be a path from the repository root with `*`, `?` and `**` wildcards; `..`, `.` and absolute paths are rejected. When git is missing, fails or runs past two seconds, the entry counts as needed.
+
+## [0.28.12] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker honors an entry's optional `when` (`config_any`: file names, or a file and a pattern its text must match): the SessionStart probe stays silent about the entry unless one of those configs sits in the project directory or above it, and `check` reports it INFO there.
+
+## [0.28.11] - 2026-11-16
+
+### Changed
+
+- The bundled prerequisites stubs' node notice names the plugin whose hook printed it, and names a check skill of another plugin with the condition that that plugin is enabled.
+
+## [0.28.10] - 2026-11-16
+
+### Changed
+
+- Optional calls to another plugin's skills are gated on that plugin being enabled, so a plugin that is installed but switched off takes the documented fallback, per the seam-phrasing contract.
+
+## [0.28.9] - 2026-11-15
+
+### Changed
+
+- Remove history, provenance and migration-relative wording and as-of dates on plain pointers from skill and reference text, lower-case emphasis markers, and correct stale facts.
+
+## [0.28.8] - 2026-11-15
+
+### Changed
+
+- Restore the earlier skill wording a prompt audit cut without eval evidence, pending eval evidence of no loss.
+
+## [0.28.7] - 2026-11-15
+
+### Changed
+
+- The corrector skills' instructions drop capital-letter emphasis and state each rule once, with no "when in doubt" default that widened subagent dispatch.
+- Stale claims are corrected: the README lists the `setup` skill and its checkpoint behavior, `do-your-research` names the `strict` verification level as a reason for the full tier, and observed product behavior points at its live source.
+
+## [0.28.6] - 2026-11-15
+
+### Changed
+
+- The plugin reconfiguration reference opening is reworded: setup skills cite it rather than restate it, and its version record lives only there.
+
+## [0.28.5] - 2026-11-14
+
+### Changed
+
+- The shipped copy of the plugin-reconfiguration convention, `reference/plugin-reconfiguration.md`, now says the install `--config` rerun takes the scope `claude plugin list` reports for the plugin, with a `project` or `local` rerun run from the project that install lives in, and passes `user` only when the working directory is the home directory and the list labels the plugin both `user` and `project`.
+
+## [0.28.4] - 2026-11-14
+
+### Changed
+
+- At verification level `standard`, `script-the-deterministic-work` and `use-your-skills` now accept a review skill that runs in its own context, as well as a fresh-context subagent, as the confirmation of a clean audit; running the change's own code or tests, or re-reading it inline, does not count.
+
+## [0.28.3] - 2026-11-14
+
+### Changed
+
+- Under verification level `light` or `off`, every corrector now puts the literal line `verification: skipped (<level>)` in its final reply instead of describing the skipped subagents in its own words.
+
+## [0.28.2] - 2026-11-14
+
+### Changed
+
+- The verification level reader now reads the team file through the shared default-branch reader, `lib/default-branch-file.sh`, which this plugin now carries; levels and messages are unchanged.
+
+## [0.28.1] - 2026-11-14
+
+### Changed
+
+- The shipped copy of the plugin-reconfiguration convention, `reference/plugin-reconfiguration.md`, now opens its routes section by saying a reply prints the preferred `claude plugin configure` command in full first and the install `--config` fallback after it, whatever the working directory. Its scope caveat now says `claude plugin configure` has no scope flag and finds only an install visible from the working directory.
+
+## [0.28.0] - 2026-11-13
+
+### Changed
+
+- Every corrector on the shared re-anchor method (`follow-our-standards`, `mind-your-maxims`, `pick-for-the-problem`, `point-dont-copy`, `reason-dont-recite`, `reuse-or-replace`, `script-the-deterministic-work`, `tighten-your-output`, `use-your-skills`) now reads the `verification` level. Under the default `light` (and `off`) it skips the method's step 2 confirmation and step 3 re-derivation subagents and reports `verification: skipped (<level>)`. Set `verification: standard` in `docs/conventions/discipline.yaml` on the default branch to keep them.
+
+## [0.27.0] - 2026-11-13
+
+### Changed
+
+- **Breaking:** the `verification` level now defaults to `light` when the default branch sets no `verification` key or cannot be read: verifier dispatches are skipped and the skip line is written. An invalid value or a team file that does not parse still resolves `standard`, naming the error. Set `verification: standard` (or `strict`), or `verification_skills.<skill>`, in the team file on the default branch to raise it.
+
+## [0.26.10] - 2026-11-13
+
+### Changed
+
+- The vendored prerequisites checker's usage and schema errors give `EXAMPLE_ENABLED` as the sample option name, one that names no plugin.
+
+## [0.26.9] - 2026-11-12
+
+### Changed
+
+- Internal restructuring, no behavior change.
+
+## [0.26.8] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [0.26.7] - 2026-11-12
+
+### Changed
+
+- Synced the shared library copies this plugin carries; their pointer records no longer carry an as-of date or recheck trigger.
+
+## [0.26.6] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [0.26.5] - 2026-11-11
+
+### Changed
+
+- The README options reference lists its upstream documentation as pointers only, with no as-of date or recheck trigger.
+
+## [0.26.4] - 2026-11-11
+
+### Changed
+
+- The setup skill's reconfiguration guidance keeps its decisions (reconfigure through the native configure flow, never uninstall to reconfigure, recheck in a fresh session) and now points at the plugin-reconfiguration convention's "The routes" and "Caveats" sections and the plugin CLI reference's `plugin configure` section instead of restating the headless command, its version floor and failure signals, and drops any claim that option values are fixed at session start or skill load, which the docs do not state.
+- The plugin now ships a generated copy of the plugin-reconfiguration convention at `reference/plugin-reconfiguration.md`, and its skills link that copy by relative path, so an agent without network access can read the routes and caveats the skills point at.
+- The setup skill tells the agent to read the convention's routes and caveats sections and print what they give (the fallback route, its behavior on an already-installed plugin and the scope to pass), leaving out the verified-version record, rather than only naming the sections.
+
+## [0.26.3] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [0.26.2] - 2026-11-11
+
+### Changed
+
+- `be-ambitious`, `use-your-skills` and `sweep-all` no longer restate Claude Code and prompting
+  guide text about scope, the skill listing, subagent limits and fork inheritance: each keeps the
+  skill's own rule and links the exact upstream section to read live, with an as-of date and a
+  recheck trigger. The scope-fence pointer moves to the Fable 5.2 prompting guide, since the old
+  section no longer covers current models. No behavior change.
+
+## [0.26.1] - 2026-11-10
+
+### Changed
+
+- `/discipline:wait-what` reads the glossary through `/domain-driven-design:ubiquitous-language lookup` when that plugin is installed.
+
+## [0.26.0] - 2026-11-09
+
+### Added
+
+- **`setup --check` validates list keys.** A list key and its items are checked against the schema (type, length, required keys, allowed keys, patterns, key names) instead of being reported unchecked; a list key using a keyword the checker does not implement stays reported as unchecked. List keys are never written from the command line.
+
+## [0.25.6] - 2026-11-09
+
+### Changed
+
+- Simplified the shared yaml-subset parser copies; behavior is unchanged.
+
+- Simplified the internals of the docs fetcher script; its behavior is unchanged.
+
+## [0.25.5] - 2026-11-09
+
+### Changed
+
+- Simplified the shared resolve-convention-home.sh, resolve-convention-pattern.sh and rewrite-guard.sh copies; behavior is unchanged.
+
+- Simplified the shared setup-apply.mjs, spawn_noise.py and state-key.sh library copies; behavior is unchanged.
+
+- Simplified `docs-cache.sh`: one routine now warns on a bad summary or note file, and the UTC formatter picks its format once. Outputs, exit codes and messages are unchanged.
+
 ## [0.25.4] - 2026-11-07
 
 ### Changed

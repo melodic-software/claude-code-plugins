@@ -25,13 +25,12 @@ place where the post and the docs, or two docs pages, disagree is in [Conflicts]
 
 ## Status
 
-Draft on branch `feat/opus-5-5-task-cost-digest`, tracked by parent issue
-[#5763](https://github.com/melodic-software/claude-code-plugins/issues/5763). The branch lands as
-one draft pull request that closes #5763 (Q45).
+Landed in [#5827](https://github.com/melodic-software/claude-code-plugins/pull/5827), which closed
+parent issue [#5763](https://github.com/melodic-software/claude-code-plugins/issues/5763) (Q45).
 
-A row marked ADOPTED names the file a later phase of this branch edits. It is planned work, not
-landed work, until that pull request merges. Rows that other sessions own name their doer and pull
-request in [Decisions and follow-ups](#decisions-and-follow-ups).
+A row marked ADOPTED names the file that pull request edited, or the work item its Verdict cell
+names. Rows that other sessions own name their doer and pull request in
+[Decisions and follow-ups](#decisions-and-follow-ups).
 
 ## Source and verification
 
@@ -60,8 +59,8 @@ request in [Decisions and follow-ups](#decisions-and-follow-ups).
 
 Each row is a four-part record: the claim or decision (**Post item** and **Ours**), the basis
 (**Official docs section**), the as-of date (**Checked**) and the **Recheck trigger**. A figure
-taken from the post is marked "vendor-reported" in the Post item column. Q numbers cite the
-interview ledger, `.work/opus-5-5-task-cost-interview/interview-checklist.md` (Q1 to Q49).
+taken from the post is marked "vendor-reported" in the Post item column. Q numbers are the
+owner's interview answers (Q1 to Q49); each row states the decision it records.
 
 Verdicts:
 
@@ -137,7 +136,7 @@ or stops covering the item.
 | Sonnet or Haiku suit lookups but not code writing; code edits stay on Opus 5.5 | [Manage costs: Choose the right model](https://code.claude.com/docs/en/costs#choose-the-right-model) | Phase 5: `plugins/implementation/agents/scoped-implementer.md` (`model: sonnet`, `effort: medium`) takes plan rows marked `sonnet`; `plugins/implementation/skills/implement-dispatch/SKILL.md` routes them. The post's code-edit advice is in Conflicts (Q20, Q41) | ADOPTED (Q20) | 2026-10-01 | Section moves |
 | Subagent model: set `model:` in the definition, or `CLAUDE_CODE_SUBAGENT_MODEL` for all of them | [Create custom subagents: Choose a model](https://code.claude.com/docs/en/sub-agents#choose-a-model); [Run every subagent on one model](https://code.claude.com/docs/en/sub-agents#run-every-subagent-on-one-model) | `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` stays declined, and repository text follows the docs' order (Q5). `docs/upstream/claude-code.md` Declined row updated in Phase 1 (Q39). See Conflicts | ADOPTED (Q5, Q39) | 2026-10-01 | Either section moves |
 | How the built-in Plan subagent picks its model (not in the post; asked at Q14) | [Create custom subagents: Built-in subagents](https://code.claude.com/docs/en/sub-agents#built-in-subagents) | Which model Plan and Explore run on is the linked section's to state; this column no longer restates it. No `Plan.md` override is added; the user's per-spawn routing rule stays (Q14) | NOT ADOPTED (Q14) | 2026-10-11 | Section moves, or it changes which model Plan runs on |
-| A subagent whose definition omits `model:` inherits the main model | [Create custom subagents: Choose a model](https://code.claude.com/docs/en/sub-agents#choose-a-model) | `scripts/validate-plugin-contracts.mjs:1074-1116` fails any shipped agent without `model:` ([#4568](https://github.com/melodic-software/claude-code-plugins/pull/4568)); no new routing rule (Q24) | COVERED (Q24) | 2026-10-01 | Section moves |
+| A subagent whose definition omits `model:` inherits the main model | [Create custom subagents: Choose a model](https://code.claude.com/docs/en/sub-agents#choose-a-model) | [`scripts/validate-plugin-contracts.mjs` L1044-L1076](https://github.com/melodic-software/claude-code-plugins/blob/a8974fef5986e05c7c43ac645179431434052ce6/scripts/validate-plugin-contracts.mjs#L1044-L1076) fails any shipped agent without `model:` ([#4568](https://github.com/melodic-software/claude-code-plugins/pull/4568)); no new routing rule (Q24) | COVERED (Q24) | 2026-10-01 | Section moves |
 | Agent teams multiply cost (vendor-reported: roughly 7x a standard session's tokens when teammates are in plan mode); `opusplan` plans on Opus and executes on Sonnet | [Manage costs: Manage agent team costs](https://code.claude.com/docs/en/costs#manage-agent-team-costs); [Model configuration: `opusplan` model setting](https://code.claude.com/docs/en/model-config#opusplan-model-setting) | Phase 5 links both sections from the plan template's routing guidance, restating no figure (Q25) | ADOPTED (Q25) | 2026-10-01 | Either section moves |
 | When a small model misreads search output, the main model goes chasing the wrong file | [Manage costs: Delegate verbose operations to subagents](https://code.claude.com/docs/en/costs#delegate-verbose-operations-to-subagents) | Nothing built; the Phase 5 `sonnet` route requires a closed scope and binary acceptance criteria (Q20) | VENDOR CLAIM (Q20) | 2026-10-01 | A docs page states it |
 
@@ -145,7 +144,7 @@ or stops covering the item.
 
 | Post item | Official docs section | Ours | Verdict | Checked | Recheck trigger |
 |---|---|---|---|---|---|
-| Run `/claude-api prompt-audit` to check your Claude Code setup | [How Claude remembers your project: Audit your instruction files](https://code.claude.com/docs/en/memory#audit-your-instruction-files); [Skills: Work on Claude API projects](https://code.claude.com/docs/en/skills#work-on-claude-api-projects) | Already on main: the `/doctor prompt-audit` Boundary in `plugins/harness-config/skills/audit-instructions/SKILL.md:115-129` and `reference/native-doctor.md` ([#5387](https://github.com/melodic-software/claude-code-plugins/pull/5387)). Phase 2 names it in the audit-instructions Routing paragraph, `plugins/harness-config/skills/audit-pass/SKILL.md` and `reference/doctor-handoff.md`, and `audit-instructions/reference/bundled-claude-api.md` (Q8); and in the Follow-ups of `docs/specs/prompt-audit-skills-2026-09.md`, with ADR-0028 unchanged (Q48) | ADOPTED (Q8, Q48) | 2026-10-01 | Either section moves, or a release note changes either command's scope |
+| Run `/claude-api prompt-audit` to check your Claude Code setup | [How Claude remembers your project: Audit your instruction files](https://code.claude.com/docs/en/memory#audit-your-instruction-files); [Skills: Work on Claude API projects](https://code.claude.com/docs/en/skills#work-on-claude-api-projects) | Already on main: the `/doctor prompt-audit` Boundary in [`plugins/harness-config/skills/audit-instructions/SKILL.md` L113-L129](https://github.com/melodic-software/claude-code-plugins/blob/a8974fef5986e05c7c43ac645179431434052ce6/plugins/harness-config/skills/audit-instructions/SKILL.md?plain=1#L113-L129) and `reference/native-doctor.md` ([#5387](https://github.com/melodic-software/claude-code-plugins/pull/5387)). Phase 2 names it in the audit-instructions Routing paragraph, `plugins/harness-config/skills/audit-pass/SKILL.md` and `reference/doctor-handoff.md`, and `audit-instructions/reference/bundled-claude-api.md` (Q8); and in the Follow-ups of `docs/specs/prompt-audit-skills-2026-09.md`, with the fleet-wide prompt-audit lane unchanged (Q48) | ADOPTED (Q8, Q48) | 2026-10-01 | Either section moves, or a release note changes either command's scope |
 | Overlap between `/harness-config:audit-instructions` and `/doctor prompt-audit` | [How Claude remembers your project: Audit your instruction files](https://code.claude.com/docs/en/memory#audit-your-instruction-files) | audit-instructions keeps its report-only catalog beside `/doctor prompt-audit`, each owning its rows (Q17). The 12 overlapping rows stay (Q42); see Decisions and follow-ups | COVERED (Q17, Q42) | 2026-10-01 | Section moves, or `/doctor prompt-audit` becomes model-invocable |
 | A migration benchmark (vendor-reported): 44 tickets; switching to Opus 5.5 and running it at low effort saved about 18% of cost, prompt-audit saved 9% more, ending about 25% under the Opus 4.8 baseline; four ritual patterns removed (a scratchpad rule, a required six-step procedure, contradicting instructions, and a rule to verify twice) | [How Claude remembers your project: Audit your instruction files](https://code.claude.com/docs/en/memory#audit-your-instruction-files) | Figures kept out (Q29). audit-instructions adds I38 (progress-update suppressor), I39 (contradiction inside one file) and a scratchpad pattern for I10 (criteria.md 1.28.0); I8-a stays opus-5; skipped with no pointer rows (Q42): the six-step procedure (I8 covers it), anti-formatting, visual-input scaffolding, dead paths and commands (I12, I30, I32), tool descriptions and request config, and the eight vendor-only checks | ADOPTED ([#5772](https://github.com/melodic-software/claude-code-plugins/issues/5772)) | 2026-10-04 | The next edit of the audit-instructions criteria, or the section moves |
 
@@ -215,18 +214,19 @@ Each row names two official sources. "Repo follows" is the side this repository'
 Stated deviations from the docs and precedent (Q38):
 
 - **Rows are implemented in this record's own pull request (Q43).** The precedent
-  `docs/upstream/claudedevs-cost-performance.md:19` has every plain ADOPT row point at a filed work
+  [`docs/upstream/claudedevs-cost-performance.md` L19](https://github.com/melodic-software/claude-code-plugins/blob/a8974fef5986e05c7c43ac645179431434052ce6/docs/upstream/claudedevs-cost-performance.md?plain=1#L19) has every plain ADOPT row point at a filed work
   item. Here the user chose to build the record, the small rows and the observability comparison
   on this branch; only Q35 gets a work item.
-- **Unrouted dispatch keeps `opus` (Q20).** [Manage costs: Choose the right model](https://code.claude.com/docs/en/costs#choose-the-right-model)
-  puts most coding on Sonnet. `implementation:implementer` stays on `opus` for any phase the plan
-  does not mark `sonnet`. Reasons: a lane with no plan has no scope check, so it fails safe on the
-  stronger model; and dispatch falls back to `implementer` when a third-party provider variable is
-  set and `ANTHROPIC_DEFAULT_SONNET_MODEL` is not, because this repository does not trust the
-  `sonnet` alias to name the current Sonnet there. When checking what the alias resolves to on a
-  provider, fetch [Model configuration: Model aliases](https://code.claude.com/docs/en/model-config#model-aliases)
-  live (as of 2026-11-03; recheck trigger: that section changes a provider's `sonnet` target or
-  how to pin it).
+- **Unrouted dispatch keeps `opus` (Q20).** `implementation:implementer` stays on `opus` for any
+  phase the plan does not mark `sonnet`. Reasons: a lane with no plan has no scope check, so it
+  fails safe on the stronger model; and dispatch falls back to `implementer` when a third-party
+  provider variable is set and `ANTHROPIC_DEFAULT_SONNET_MODEL` is not, because this repository
+  does not trust the `sonnet` alias to name the current Sonnet there. When checking the docs' model
+  advice this deviates from, fetch
+  [Manage costs: Choose the right model](https://code.claude.com/docs/en/costs#choose-the-right-model)
+  live. When checking what the alias resolves to on a provider, fetch
+  [Model configuration: Model aliases](https://code.claude.com/docs/en/model-config#model-aliases)
+  live.
 
 Q42 outcome, from the plan approval gate: **keep**. These 12 rows of
 `plugins/harness-config/skills/audit-instructions/reference/criteria.md` overlap `/doctor
@@ -278,7 +278,7 @@ Decisions on this branch:
   instruction-placement index generator so eval fixtures stay out of the generated `AGENTS.md`
   rules table.
 - Q33, the low-severity bundle: the session-flow observer keeps its dated `claude-haiku-4-5`
-  default; v2.1.242 is kept (see Conflicts); `docs/upstream/claudedevs-cost-performance.md:157`
+  default; v2.1.242 is kept (see Conflicts); [`docs/upstream/claudedevs-cost-performance.md` L157](https://github.com/melodic-software/claude-code-plugins/blob/b804b1af122b335aa2d883a16500c8b70139a224/docs/upstream/claudedevs-cost-performance.md?plain=1#L157)
   keeps its dated count of 13; the cosmetic digest wording is left as is. The older 0.8 USD evals
   anchor (`plugins/evals/skills/plugin-eval/reference/records.md#cost-anchors`, the 2026-09-12 and
   2026-09-13 passes) was measured before the Opus 5.5 price change; this record notes it with the

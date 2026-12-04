@@ -9,8 +9,6 @@ See reference/windows/check-catalog.md#4-services for rubric.
 param([switch]$Human)
 
 Set-StrictMode -Version 3.0
-# Continue so non-terminating errors cannot abort the JSON envelope; the outer
-# try/catch turns catastrophic failures into UNKNOWN.
 $ErrorActionPreference = 'Continue'
 . (Join-Path $PSScriptRoot '..\lib\Write-HealthResult.ps1')
 . (Join-Path $PSScriptRoot '..\lib\Test-ServiceTriggerStart.ps1')
@@ -46,14 +44,10 @@ $CheckBody = {
         Write-Verbose "Test-Services: Win32_Service query failed. $($_.Exception.Message)"
     }
 
-    # Stopped Automatic services: trigger_start (TriggerInfo key, stopped is normal),
-    # delayed_pending (DelayedAutoStart, uptime < 10 min), else unexpected_stopped (WARN).
     $unexpectedStopped = [System.Collections.Generic.List[pscustomobject]]::new()
     $triggerStartStopped = [System.Collections.Generic.List[pscustomobject]]::new()
     $delayedPending = [System.Collections.Generic.List[pscustomobject]]::new()
 
-    # SilentlyContinue so a per-service permission error (WaaSMedicSvc) cannot drop the check
-    # to UNKNOWN; zero services back is a catastrophic SCM/RPC failure, reported with svcErrs.
     $svcErrs = $null
     $allServices = @(Get-Service -ErrorAction SilentlyContinue -ErrorVariable svcErrs)
     if ($allServices.Count -eq 0) {
@@ -67,7 +61,7 @@ $CheckBody = {
 
     foreach ($svc in $stoppedAutoServices) {
         $win32 = $win32ByName[$svc.Name]
-        $delayed = if ($win32) { [bool]$win32.DelayedAutoStart } else { $false }
+        $delayed = [bool]($win32 -and $win32.DelayedAutoStart)
         $triggerStart = Test-ServiceTriggerStart -Name $svc.Name
 
         $entry = [pscustomobject]@{
@@ -88,6 +82,7 @@ $CheckBody = {
         }
     }
 
+    $uptimeMinutes = $uptime ? [int]$uptime.TotalMinutes : $null
     $severity = 'OK'
     $summary = 'No unexpected stopped Automatic services.'
     if ($unexpectedStopped.Count -gt 0) {
@@ -95,9 +90,8 @@ $CheckBody = {
         $summary = "$($unexpectedStopped.Count) Automatic service(s) stopped."
     } elseif ($delayedPending.Count -gt 0) {
         $severity = 'INFO'
-        $uptimeMin = $uptime ? [int]$uptime.TotalMinutes : 0
         $summary = ("$($delayedPending.Count) delayed-auto service(s) not yet started; " +
-            "uptime $uptimeMin min.")
+            "uptime $($uptimeMinutes ?? 0) min.")
     } elseif ($triggerStartStopped.Count -gt 0) {
         $summary = "$($triggerStartStopped.Count) trigger-start service(s) idle (expected)."
     }
@@ -106,7 +100,7 @@ $CheckBody = {
         stopped_auto_services = $unexpectedStopped
         trigger_start_stopped = $triggerStartStopped
         delayed_pending       = $delayedPending
-        uptime_minutes        = $uptime ? [int]$uptime.TotalMinutes : $null
+        uptime_minutes        = $uptimeMinutes
     }
 
     $result = New-HealthResult -Id $id -Category $category -Os 'windows' `

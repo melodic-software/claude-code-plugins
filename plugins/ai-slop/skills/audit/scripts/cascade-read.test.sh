@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Reader-interface tests for lib/cascade-read.sh. Assertion helpers are local.
 # cascade::* assigns through printf -v and namerefs, which shellcheck cannot see.
 # shellcheck disable=SC2154
 set -uo pipefail
@@ -11,12 +10,8 @@ source "$SCRIPT_DIR/lib/cascade-read.sh"
 TEST_TMPDIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
-FAILED=0
-pass() { printf 'PASS: %s\n' "$1"; }
-fail() {
-  FAILED=$((FAILED + 1))
-  printf 'FAIL: %s\n  expected: %s\n  actual:   %s\n' "$1" "$2" "$3" >&2
-}
+# shellcheck source=lib/test-helpers.sh
+source "$SCRIPT_DIR/lib/test-helpers.sh"
 assert_eq() {
   if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "$3" "$2"; fi
 }
@@ -30,7 +25,6 @@ write_layer() {
   printf '%s\n' "$2" >"$1"
 }
 
-# --- scalar -----------------------------------------------------------------
 A="$TEST_TMPDIR/a.json"
 B="$TEST_TMPDIR/b.json"
 write_layer "$A" '{ "n": "1" }'
@@ -46,7 +40,6 @@ write_layer "$B" '{ "n": "9" } trailing'
 cascade::scalar got '.n' "$A" "$B"
 assert_eq "scalar: a truncated layer is refused whole" "$got" "1"
 
-# --- list -------------------------------------------------------------------
 items=()
 write_layer "$A" '{ "items": ["one", "two words"] }'
 write_layer "$B" '{ "items": ["later"] }'
@@ -74,7 +67,6 @@ write_layer "$B" '{ "items": ["dropped"] } trailing'
 cascade::list items items "$A" "$B"
 assert_eq "list: a truncated layer is refused whole" "${items[*]}" "kept"
 
-# --- per-slug map -----------------------------------------------------------
 declare -A slugs=()
 write_layer "$A" '{ "paths": { "rule-a": ["keep/**"], "rule-b": ["old/**"] } }'
 write_layer "$B" '{ "paths": { "rule-b": ["new/**"] } }'
@@ -114,9 +106,6 @@ else
 fi
 assert_eq "slug map: a hostile slug leaves other slugs alone" "${slugs["rule-a"]}" "keep/**"
 
-# --- encoding, once, across every shape ------------------------------------
-# A jq that terminates lines with CR (the Windows build) must yield the same
-# effective value as LF jq. The shim is the reader's input, not the JSON file.
 REAL_JQ="$(command -v jq)"
 SHIM="$TEST_TMPDIR/bin"
 mkdir -p "$SHIM"

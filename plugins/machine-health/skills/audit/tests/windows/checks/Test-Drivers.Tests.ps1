@@ -39,8 +39,6 @@ mocks applying in the test scope.
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -Check 'Test-Drivers' -MockHelpers
 
-    # Dot-source the check script so Invoke-DriversCheck and its lib functions are defined
-    # here; the script's InvocationName guard skips its main body.
     . $script:ScriptPath
 
     function Invoke-DriversAsObject {
@@ -86,12 +84,8 @@ Describe 'Test-Drivers -- healthy baseline' -Tag 'check' {
             )
         }
         Mock Get-WinEvent { @() }
-        # Simulate elevated so Get-PnpProblemDevice runs (returns empty below) instead of
-        # being skipped and populating $adminFields.
         Mock Test-IsElevated { $true }
         Mock Get-PnpProblemDevice { @() }
-        # Short-circuit side-effecting calls (Win32_VideoController CIM, PATH probe,
-        # PSWindowsUpdate enumeration) so tests do not pay for them on CI.
         Mock Get-Module { $null }
         Mock Get-GpuDriverInfo { @() }
         Mock Get-VendorUpdateCli { @() }
@@ -111,7 +105,6 @@ Describe 'Test-Drivers -- healthy baseline' -Tag 'check' {
 
 Describe 'Test-Drivers -- IsSigned=false is no longer a WARN trigger' -Tag 'check' {
     BeforeAll {
-        # WMI reports IsSigned=false for multiple drivers (common on dev machines).
         # spellchecker:ignore-next-line
         Mock Get-CimInstance -ParameterFilter { $ClassName -eq 'Win32_PnPSignedDriver' } -MockWith {
             $nic = New-MockDriver -DeviceName 'Intel(R) NIC' -DriverVersion '12.0.0.0' `
@@ -120,7 +113,6 @@ Describe 'Test-Drivers -- IsSigned=false is no longer a WARN trigger' -Tag 'chec
                 -DriverDate (Get-Date).AddMonths(-3) -IsSigned $false
             @($nic, $gpu)
         }
-        # But pnputil reports every driver has a valid SignerName -- no genuinely unsigned.
         Mock Get-DriverStoreInventory {
             @(
                 (New-DriverStoreRecord -PublishedName 'oem1.inf' `
@@ -138,8 +130,6 @@ Describe 'Test-Drivers -- IsSigned=false is no longer a WARN trigger' -Tag 'chec
 
     It 'does not flag WMI IsSigned=false as a finding' {
         $result = Invoke-DriversAsObject
-        # WMI IsSigned is noise -- SignerName from pnputil is the
-        # authoritative signal.
         $result.severity | Should -Be 'OK'
     }
 }
@@ -192,8 +182,6 @@ Describe 'Test-Drivers -- CodeIntegrity events' -Tag 'check' {
         Mock Get-VendorUpdateCli { @() }
 
         $result = Invoke-DriversAsObject
-        # A single run's reading caps at WARN; CRIT needs the cross-run repeat
-        # Invoke-TrendAnalysis checks (severity-rubric.md: prefer the lower).
         $result.severity | Should -Be 'WARN'
         $result.detail.code_integrity_event_count | Should -Be 1
         $result.detail.code_integrity_newest_event_unix | Should -BeOfType [long]

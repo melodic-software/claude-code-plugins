@@ -1,56 +1,4 @@
 #!/usr/bin/env bash
-# Collect a C4 container record from the tracked files of one repository.
-#
-# WHY. A container is an application or a data store. Directory names are not
-# that fact. Every deployable cites the project output, the host builder, a
-# Dockerfile, or a process manifest. Every store cites a config key. The raw
-# value is never stored.
-#
-# A C4 container is an application or a data store, and the container diagram
-# scopes to one software system. Basis: https://c4model.com/diagrams/container
-# and https://c4model.com/ . Verified 2026-09-28. Recheck when that page
-# changes what a container is or stops scoping the diagram to one system.
-#
-# Usage:
-#   collect-containers.sh [--repo <path>] [--out <file>] [--focal <name>]
-#       [--graph <dependency-graph.json>] [--generated-on <date>]
-#   collect-containers.sh --help
-#
-# Tracked files only (git ls-tree HEAD). Each is read from the working tree, not
-# from HEAD, so one edit to a tracked file is charted; when git status reports
-# any, the count is the dirty-tracked-files finding. --graph, when set, supplies
-# project edges for containment and is not re-derived from ProjectReference.
-# Without it the edges come from lib/dotnet-references.sh, the reader
-# map-dependencies uses. A reference whose target is missing, escapes the
-# repository, is absolute, or is a glob is not a module. Nothing is matched by
-# project name. A test project (dotnet_is_test_project) is not a deployable, and
-# the count of those that would otherwise be one is the excluded-test-projects
-# finding.
-#
-# schema_version 1, one object per line:
-#   containers: {"id": ...}
-#   modules:    {"container": ...}
-#   edges:      {"from": ...}
-#   findings:   {"kind": ...}
-# Edge kind shared-infrastructure is one edge per pair of owners of a store, and
-# cites the config keys of both. A sql store is one host, port, and database; with
-# no database named the id says "database unknown" and an edge between its
-# owners says "same server, database unknown".
-# Edge kind uses between two deployables is one edge per pair: from the deployable
-# whose own config names an http endpoint, to the deployable it resolves to. It
-# cites the config key and the fact that resolved it: a compose service whose
-# build context is the target's directory (the endpoint host is the service name,
-# and a declared port equals the endpoint's), or a launchSettings.json
-# applicationUrl on the target (localhost or 127.0.0.1 and the same port). An
-# endpoint that resolves to no deployable or to several draws no edge and is an
-# external-endpoint finding with its redacted host. A self-reference draws none.
-# technology is a runtime, framework, or image, or the literal unknown. A sql
-# store's is its URL scheme (mongodb, postgres, mysql), Azure SQL for a
-# database.windows.net host, or unknown.
-#
-# Redaction is plugins/architecture/lib/redact-connection.awk.
-# Portability: bash plus POSIX awk/sed. No jq, no python.
-#
 # Exit: 0 written; 1 unreadable path, not a git commit, or a bad graph; 2 usage.
 set -uo pipefail
 
@@ -63,9 +11,24 @@ ASSIGN_AWK="$SCRIPT_DIR/../../../lib/config-assignments.awk"
 source "$SCRIPT_DIR/../../../lib/family-records.sh"
 # shellcheck source=../../../lib/github-remote.sh
 source "$SCRIPT_DIR/../../../lib/github-remote.sh"
+# shellcheck source=../../../lib/json-escape.sh
+source "$SCRIPT_DIR/../../../lib/json-escape.sh"
+# shellcheck source=../../../lib/record-layout.sh
+source "$SCRIPT_DIR/../../../lib/record-layout.sh"
+JSTR_AWK="$(<"$SCRIPT_DIR/../../../lib/jstr.awk")"$'\n'
 
 usage() {
-  sed -n '2,${/^#/!q;p;}' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  cat <<'EOF'
+Collect a C4 container record from the tracked files of one repository.
+Usage: collect-containers.sh [--repo <path>] [--out <file>] [--focal <name>] [--graph <dependency-graph.json>] [--generated-on <date>]
+  --repo <path>          repository to read (tracked files only)
+  --out <file>           where containers.json is written (default stdout)
+  --focal <name>         the focal system's name
+  --graph <file>         dependency-graph.json supplying project edges
+  --generated-on <date>  date recorded in the record
+Writes containers.json, schema_version 1, one object per line.
+Exit: 0 written; 1 unreadable path, not a git commit, or a bad graph; 2 usage.
+EOF
 }
 
 die() {
@@ -73,19 +36,31 @@ die() {
   exit "$2"
 }
 
-JSON_ESC=""
-json_escape() {
-  local s="$1"
-  s="${s//\\/\\\\}"
-  s="${s//\"/\\\"}"
-  s="${s//$'\t'/\\t}"
-  s="${s//$'\r'/\\r}"
-  s="${s//$'\n'/\\n}"
-  JSON_ESC="$s"
+json_object() {
+  local obj="" sep="{"
+  while [[ $# -ge 2 ]]; do
+    json_escape "$2"
+    obj="$obj$sep\"$1\":\"$JSON_ESC\""
+    sep=","
+    shift 2
+  done
+  printf '%s}\n' "$obj"
+}
+
+join_lines() {
+  awk -v sep="$1" 'BEGIN { ORS="" } { if (n++) printf "%s", sep; printf "%s", $0 }'
+}
+
+append_evidence() {
+  awk -F'\t' -v id="$1" -v extra="$2" 'BEGIN { OFS="\t" }
+    $1 == id { $5 = $5 "; " extra }
+    { print }
+  ' "$deploy" >"$deploy.tmp"
+  mv "$deploy.tmp" "$deploy"
 }
 
 normalize_inside() {
-  local raw="$1" seg joined="" s
+  local raw="$1" seg joined
   local -a segs=() out=()
   raw="${raw//\\//}"
   local IFS=/
@@ -93,23 +68,17 @@ normalize_inside() {
   segs=($raw)
   for seg in "${segs[@]}"; do
     case "$seg" in
-    '' | '.') continue ;;
-    '..')
-      if [[ ${#out[@]} -eq 0 ]]; then
-        return 1
-      fi
-      unset 'out[${#out[@]}-1]'
-      ;;
-    *) out+=("$seg") ;;
+      '' | '.') continue ;;
+      '..')
+        if [[ ${#out[@]} -eq 0 ]]; then
+          return 1
+        fi
+        unset 'out[${#out[@]}-1]'
+        ;;
+      *) out+=("$seg") ;;
     esac
   done
-  for s in "${out[@]+"${out[@]}"}"; do
-    if [[ -z "$joined" ]]; then
-      joined="$s"
-    else
-      joined="$joined/$s"
-    fi
-  done
+  joined="${out[*]-}"
   [[ -n "$joined" ]] || return 1
   printf '%s' "$joined"
 }
@@ -122,18 +91,56 @@ generated_on=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --help | -h) usage; exit 0 ;;
-  --repo) [[ $# -ge 2 ]] || die "--repo needs a path" 2; repo="$2"; shift 2 ;;
-  --repo=*) repo="${1#--repo=}"; shift ;;
-  --out) [[ $# -ge 2 ]] || die "--out needs a path" 2; out_file="$2"; shift 2 ;;
-  --out=*) out_file="${1#--out=}"; shift ;;
-  --focal) [[ $# -ge 2 ]] || die "--focal needs a name" 2; focal="$2"; shift 2 ;;
-  --focal=*) focal="${1#--focal=}"; shift ;;
-  --graph) [[ $# -ge 2 ]] || die "--graph needs a path" 2; graph_file="$2"; shift 2 ;;
-  --graph=*) graph_file="${1#--graph=}"; shift ;;
-  --generated-on) [[ $# -ge 2 ]] || die "--generated-on needs a date" 2; generated_on="$2"; shift 2 ;;
-  --generated-on=*) generated_on="${1#--generated-on=}"; shift ;;
-  *) die "unknown argument: $1" 2 ;;
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    --repo)
+      [[ $# -ge 2 ]] || die "--repo needs a path" 2
+      repo="$2"
+      shift 2
+      ;;
+    --repo=*)
+      repo="${1#--repo=}"
+      shift
+      ;;
+    --out)
+      [[ $# -ge 2 ]] || die "--out needs a path" 2
+      out_file="$2"
+      shift 2
+      ;;
+    --out=*)
+      out_file="${1#--out=}"
+      shift
+      ;;
+    --focal)
+      [[ $# -ge 2 ]] || die "--focal needs a name" 2
+      focal="$2"
+      shift 2
+      ;;
+    --focal=*)
+      focal="${1#--focal=}"
+      shift
+      ;;
+    --graph)
+      [[ $# -ge 2 ]] || die "--graph needs a path" 2
+      graph_file="$2"
+      shift 2
+      ;;
+    --graph=*)
+      graph_file="${1#--graph=}"
+      shift
+      ;;
+    --generated-on)
+      [[ $# -ge 2 ]] || die "--generated-on needs a date" 2
+      generated_on="$2"
+      shift 2
+      ;;
+    --generated-on=*)
+      generated_on="${1#--generated-on=}"
+      shift
+      ;;
+    *) die "unknown argument: $1" 2 ;;
   esac
 done
 
@@ -159,23 +166,26 @@ if [[ -n "$origin" ]]; then
 fi
 [[ -n "$focal" ]] || focal="$subject"
 
-files_list="$(mktemp)"
-all_proj="$(mktemp)"
-deploy="$(mktemp)"
-refs="$(mktemp)"
-modules="$(mktemp)"
-extras="$(mktemp)"
-edges="$(mktemp)"
-hits="$(mktemp)"
-container_body="$(mktemp)"
-module_body="$(mktemp)"
-edge_body="$(mktemp)"
-excluded="$(mktemp)"
-finding_body="$(mktemp)"
-endpoints="$(mktemp)"
-listen="$(mktemp)"
-svcmap="$(mktemp)"
-trap 'rm -f "$files_list" "$all_proj" "$deploy" "$refs" "$modules" "$extras" "$edges" "$hits" "$container_body" "$module_body" "$edge_body" "$excluded" "$finding_body" "$endpoints" "$listen" "$svcmap"' EXIT
+work="$(mktemp -d)" || die "cannot create a temporary directory" 1
+trap 'rm -rf "$work"' EXIT
+files_list="$work/files"
+all_proj="$work/all_proj"
+deploy="$work/deploy"
+refs="$work/refs"
+modules="$work/modules"
+extras="$work/extras"
+edges="$work/edges"
+hits="$work/hits"
+container_body="$work/container_body"
+module_body="$work/module_body"
+edge_body="$work/edge_body"
+excluded="$work/excluded"
+finding_body="$work/finding_body"
+endpoints="$work/endpoints"
+listen="$work/listen"
+svcmap="$work/svcmap"
+touch "$all_proj" "$deploy" "$refs" "$modules" "$extras" "$edges" "$hits" "$container_body" \
+  "$module_body" "$edge_body" "$excluded" "$finding_body" "$endpoints" "$listen" "$svcmap"
 
 git -C "$root" ls-tree -r --name-only -z HEAD | tr '\0' '\n' | LC_ALL=C sort >"$files_list"
 dirty_n="$(git -C "$root" --no-optional-locks status --porcelain --untracked-files=no 2>/dev/null | awk 'END { print NR }')"
@@ -188,12 +198,16 @@ is_deployable() {
   awk -F'\t' -v id="$1" '$1 == id { found = 1 } END { exit !found }' "$deploy"
 }
 
+sdk_is() {
+  [[ "$sdk" == "$1" || "$sdk" == "$1"/* ]]
+}
+
 while IFS= read -r rel || [[ -n "$rel" ]]; do
   [[ -n "$rel" ]] || continue
   case "$rel" in
-  */obj/* | */bin/*) continue ;;
-  *.csproj | *.fsproj) ;;
-  *) continue ;;
+    */obj/* | */bin/*) continue ;;
+    *.csproj | *.fsproj | *.vbproj) ;;
+    *) continue ;;
   esac
   printf '%s\n' "$rel" >>"$all_proj"
 done <"$files_list"
@@ -247,17 +261,15 @@ while IFS= read -r rel || [[ -n "$rel" ]]; do
     }
   ' "$abs")"
   functions=0
-  if [[ "$sdk" == Microsoft.NET.Sdk.Functions || "$sdk" == Microsoft.NET.Sdk.Functions/* ]]; then
-    functions=1
-  fi
-  if awk 'BEGIN { found = 0 } /<AzureFunctionsVersion>/ { found = 1 } END { exit found ? 0 : 1 }' "$abs"; then
+  if sdk_is Microsoft.NET.Sdk.Functions || awk '/<AzureFunctionsVersion>/ { found = 1 } END { exit !found }' "$abs"; then
     functions=1
   fi
   web_builder=0
   generic_host=0
   api_marker=0
   candidate=0
-  if [[ "$functions" -eq 1 || "$sdk" == Microsoft.NET.Sdk.Web || "$sdk" == Microsoft.NET.Sdk.Web/* || "$sdk" == Microsoft.NET.Sdk.Worker || "$sdk" == Microsoft.NET.Sdk.Worker/* || "$output_type" == "exe" || "$output_type" == "winexe" ]]; then
+  if [[ "$functions" -eq 1 || "$output_type" == "exe" || "$output_type" == "winexe" ]] ||
+    sdk_is Microsoft.NET.Sdk.Web || sdk_is Microsoft.NET.Sdk.Worker; then
     candidate=1
   fi
   if [[ "$candidate" -eq 1 ]] && dotnet_is_test_project "$abs"; then
@@ -267,8 +279,8 @@ while IFS= read -r rel || [[ -n "$rel" ]]; do
   if [[ "$candidate" -eq 1 ]]; then
     while IFS= read -r src || [[ -n "$src" ]]; do
       case "$src" in
-      *.cs | *.fs | *.vb) ;;
-      *) continue ;;
+        *.cs | *.fs | *.vb) ;;
+        *) continue ;;
       esac
       if [[ -n "$dir" ]]; then
         [[ "$src" == "$dir"/* ]] || continue
@@ -289,24 +301,24 @@ while IFS= read -r rel || [[ -n "$rel" ]]; do
   kind=""
   if [[ "$functions" -eq 1 ]]; then
     kind="function"
-  elif [[ "$sdk" == Microsoft.NET.Sdk.Web || "$sdk" == Microsoft.NET.Sdk.Web/* || "$web_builder" -eq 1 ]]; then
+  elif [[ "$web_builder" -eq 1 ]] || sdk_is Microsoft.NET.Sdk.Web; then
     if [[ "$api_marker" -eq 1 ]]; then
       kind="api"
     else
       kind="web"
     fi
-  elif [[ "$sdk" == Microsoft.NET.Sdk.Worker || "$sdk" == Microsoft.NET.Sdk.Worker/* || "$generic_host" -eq 1 ]]; then
+  elif [[ "$generic_host" -eq 1 ]] || sdk_is Microsoft.NET.Sdk.Worker; then
     kind="worker"
   elif [[ "$output_type" == "exe" || "$output_type" == "winexe" ]]; then
     kind="cli"
   fi
   [[ -n "$kind" ]] || continue
   case "$kind" in
-  web | api) tech_base="ASP.NET Core" ;;
-  worker) tech_base=".NET Worker" ;;
-  function) tech_base="Azure Functions" ;;
-  cli) tech_base=".NET" ;;
-  *) tech_base="unknown" ;;
+    web | api) tech_base="ASP.NET Core" ;;
+    worker) tech_base=".NET Worker" ;;
+    function) tech_base="Azure Functions" ;;
+    cli) tech_base=".NET" ;;
+    *) tech_base="unknown" ;;
   esac
   if [[ -n "$tfm" && "$tech_base" != "unknown" ]]; then
     technology="$tech_base ($tfm)"
@@ -326,14 +338,7 @@ if [[ -n "$graph_file" ]]; then
   containment="dependency-graph.json"
   grep -q '"schema_version"[[:space:]]*:[[:space:]]*1' "$graph_file" ||
     die "graph is not schema_version 1: $graph_file" 1
-  graph_problem="$(awk '
-    function open_array(key,   rest) {
-      if (!match($0, "\"" key "\"[[:space:]]*:[[:space:]]*\\[")) return
-      rest = substr($0, RSTART + RLENGTH)
-      if (rest ~ /^[[:space:]]*\]/) { seen[key] = 1; return }
-      if (substr($0, 1, RSTART - 1) ~ /^[[:space:]]*$/ && rest ~ /^[[:space:]]*$/) { open = key; return }
-      problem = "the " key " array does not start on a line of its own"
-    }
+  graph_problem="$(awk "$RECORD_OPEN_ARRAY_AWK"'
     BEGIN { shape["edges"] = "^[[:space:]]*[{]\"from\":" }
     open != "" {
       if ($0 ~ /^[[:space:]]*\][[:space:]]*,?[[:space:]]*$/) { seen[open] = 1; open = ""; next }
@@ -348,33 +353,7 @@ if [[ -n "$graph_file" ]]; then
     }
   ' "$graph_file")"
   [[ -z "$graph_problem" ]] || die "graph is not one object per line ($graph_problem): $graph_file" 1
-  awk '
-    function jstr(line, key,    pat, i, rest, out, c, n) {
-      pat = "\"" key "\""
-      i = index(line, pat)
-      if (i == 0) return ""
-      rest = substr(line, i + length(pat))
-      if (!sub(/^[[:space:]]*:[[:space:]]*"/, "", rest)) return ""
-      out = ""
-      n = length(rest)
-      i = 1
-      while (i <= n) {
-        c = substr(rest, i, 1)
-        if (c == "\\") {
-          i++
-          c = substr(rest, i, 1)
-          if (c == "n") out = out "\n"
-          else if (c == "t") out = out "\t"
-          else out = out c
-          i++
-          continue
-        }
-        if (c == "\"") return out
-        out = out c
-        i++
-      }
-      return out
-    }
+  awk "$JSTR_AWK"'
     /^[[:space:]]*\{"from":/ {
       kind = jstr($0, "kind")
       if (kind != "project" || jstr($0, "status") == "unresolved") next
@@ -392,8 +371,8 @@ else
     while IFS=$'\t' read -r ref_kind include decl; do
       [[ "$ref_kind" == "project" && -n "$include" ]] || continue
       case "$include" in
-      *'*'* | *'?'* | /* | [A-Za-z]:*) continue ;;
-      *) ;;
+        *'*'* | *'?'* | /* | [A-Za-z]:*) continue ;;
+        *) ;;
       esac
       if [[ -n "$dir" ]]; then
         joined="$dir/${include//\\//}"
@@ -410,7 +389,8 @@ else
 fi
 
 declare -A seen_mod=()
-queue="$(mktemp)"
+queue="$work/queue"
+: >"$queue"
 while IFS=$'\t' read -r id _rest; do
   [[ -n "$id" ]] || continue
   printf '%s\t%s\n' "$id" "$id" >>"$queue"
@@ -430,19 +410,15 @@ while IFS=$'\t' read -r origin_id current || [[ -n "$origin_id" ]]; do
     printf '%s\t%s\n' "$origin_id" "$to" >>"$queue"
   done < <(awk -F'\t' -v cur="$current" '$1 == cur { printf "%s\t%s\n", $2, $3 }' "$refs")
 done <"$queue"
-rm -f "$queue"
 
 while IFS= read -r rel || [[ -n "$rel" ]]; do
   base="$(basename "$rel")"
   case "$base" in
-  Dockerfile | *.Dockerfile) ;;
-  *) continue ;;
+    Dockerfile | *.Dockerfile) ;;
+    *) continue ;;
   esac
   abs="$root/$rel"
   [[ -f "$abs" && ! -L "$abs" ]] || continue
-  # The last FROM is the image that ships. Leading --flag tokens are options, a
-  # name that is an earlier stage resolves to that stage's image, and a variable
-  # is not an image name, so the image is unknown.
   image="$(awk '
     {
       line = $0
@@ -478,11 +454,7 @@ while IFS= read -r rel || [[ -n "$rel" ]]; do
   if [[ -n "$attached" ]]; then
     extra="$rel: Dockerfile"
     [[ -n "$image" ]] && extra="$extra FROM $image"
-    awk -F'\t' -v id="$attached" -v extra="$extra" 'BEGIN { OFS="\t" }
-      $1 == id { $5 = $5 "; " extra }
-      { print }
-    ' "$deploy" >"$deploy.tmp"
-    mv "$deploy.tmp" "$deploy"
+    append_evidence "$attached" "$extra"
     continue
   fi
   image_l="$(printf '%s' "$image" | tr '[:upper:]' '[:lower:]')"
@@ -496,12 +468,12 @@ done <"$files_list"
 while IFS= read -r rel || [[ -n "$rel" ]]; do
   base="$(basename "$rel")"
   case "$base" in
-  docker-compose.yml | docker-compose.yaml | compose.yml | compose.yaml) ;;
-  *) continue ;;
+    docker-compose.yml | docker-compose.yaml | compose.yml | compose.yaml) ;;
+    *) continue ;;
   esac
   abs="$root/$rel"
   [[ -f "$abs" && ! -L "$abs" ]] || continue
-  parsed="$(mktemp)"
+  parsed="$work/parsed"
   awk '
     function flush() {
       if (name == "") return
@@ -565,8 +537,6 @@ while IFS= read -r rel || [[ -n "$rel" ]]; do
     }
     END { flush() }
   ' "$abs" >"$parsed"
-  # Unit separator, not tab: bash read collapses empty tab fields, and a service
-  # with a build and no image would slide the build into the image.
   while IFS=$'\034' read -r svc image build ports; do
     [[ -n "$svc" ]] || continue
     context="${build#./}"
@@ -582,11 +552,7 @@ while IFS= read -r rel || [[ -n "$rel" ]]; do
     if [[ "$match_n" -eq 1 ]]; then
       svc_host="$(printf '%s' "$svc" | tr '[:upper:]' '[:lower:]')"
       printf '%s\034%s\034%s\034%s\n' "$svc_host" "$matched" "$ports" "$rel: service $svc build $context" >>"$svcmap"
-      awk -F'\t' -v id="$matched" -v extra="$rel: service $svc" 'BEGIN { OFS="\t" }
-        $1 == id { $5 = $5 "; " extra }
-        { print }
-      ' "$deploy" >"$deploy.tmp"
-      mv "$deploy.tmp" "$deploy"
+      append_evidence "$matched" "$rel: service $svc"
       continue
     fi
     leaf="$(printf '%s' "$image" | tr '[:upper:]' '[:lower:]')"
@@ -594,27 +560,20 @@ while IFS= read -r rel || [[ -n "$rel" ]]; do
     leaf="${leaf%%:*}"
     leaf="${leaf##*/}"
     case "$leaf" in
-    postgres | mysql | mariadb | mssql | mongo | mongodb)
-      printf '%s\t%s\t%s\t%s\t%s\t%s\n' "store:image:$rel:$svc" "$svc" "store" "${image:-unknown}" "sql" "$rel: image ${image:-unknown}" >>"$extras"
-      ;;
-    redis)
-      printf '%s\t%s\t%s\t%s\t%s\t%s\n' "store:image:$rel:$svc" "$svc" "store" "${image:-unknown}" "cache" "$rel: image ${image:-unknown}" >>"$extras"
-      ;;
-    elasticsearch | opensearch)
-      printf '%s\t%s\t%s\t%s\t%s\t%s\n' "store:image:$rel:$svc" "$svc" "store" "${image:-unknown}" "search" "$rel: image ${image:-unknown}" >>"$extras"
-      ;;
-    rabbitmq | nats | kafka)
-      printf '%s\t%s\t%s\t%s\t%s\t%s\n' "store:image:$rel:$svc" "$svc" "store" "${image:-unknown}" "broker" "$rel: image ${image:-unknown}" >>"$extras"
-      ;;
-    "")
-      printf '%s\t%s\t%s\t%s\t%s\t%s\n' "manifest:$rel:$svc" "$svc" "process" "unknown" "-" "$rel: service $svc" >>"$extras"
-      ;;
-    *)
-      printf '%s\t%s\t%s\t%s\t%s\t%s\n' "manifest:$rel:$svc" "$svc" "process" "$image" "-" "$rel: image $image" >>"$extras"
-      ;;
+      postgres | mysql | mariadb | mssql | mongo | mongodb) store_kind="sql" ;;
+      redis) store_kind="cache" ;;
+      elasticsearch | opensearch) store_kind="search" ;;
+      rabbitmq | nats | kafka) store_kind="broker" ;;
+      *) store_kind="" ;;
     esac
+    if [[ -n "$store_kind" ]]; then
+      printf '%s\t%s\t%s\t%s\t%s\t%s\n' "store:image:$rel:$svc" "$svc" "store" "${image:-unknown}" "$store_kind" "$rel: image ${image:-unknown}" >>"$extras"
+    elif [[ -z "$leaf" ]]; then
+      printf '%s\t%s\t%s\t%s\t%s\t%s\n' "manifest:$rel:$svc" "$svc" "process" "unknown" "-" "$rel: service $svc" >>"$extras"
+    else
+      printf '%s\t%s\t%s\t%s\t%s\t%s\n' "manifest:$rel:$svc" "$svc" "process" "$image" "-" "$rel: image $image" >>"$extras"
+    fi
   done <"$parsed"
-  rm -f "$parsed"
 done <"$files_list"
 
 while IFS= read -r rel || [[ -n "$rel" ]]; do
@@ -624,10 +583,10 @@ while IFS= read -r rel || [[ -n "$rel" ]]; do
   base="$(basename "$rel")"
   is_family_record "$base" && continue
   case "$base" in
-  package.json | package-lock.json | npm-shrinkwrap.json)
-    continue
-    ;;
-  *) ;;
+    package.json | package-lock.json | npm-shrinkwrap.json)
+      continue
+      ;;
+    *) ;;
   esac
   bytes="$(wc -c <"$abs" | tr -d ' ')"
   [[ "$bytes" -le 524288 ]] || continue
@@ -678,10 +637,7 @@ while IFS= read -r rel || [[ -n "$rel" ]]; do
     ' >>"$hits"
 done <"$files_list"
 
-if [[ -s "$hits" ]]; then
-  LC_ALL=C sort -u "$hits" >"$hits.sorted"
-  mv "$hits.sorted" "$hits"
-fi
+LC_ALL=C sort -u -o "$hits" "$hits"
 
 bind_deployable() {
   local file="$1" best="" best_len=-1 id dir len
@@ -705,53 +661,45 @@ bind_deployable() {
 store_technology() {
   local kind="$1" host="$2" scheme="$3"
   case "$kind" in
-  sql)
-    case "$host" in
-    *.database.windows.net) printf 'Azure SQL' ;;
-    *) printf '%s' "${scheme:-unknown}" ;;
-    esac
-    ;;
-  broker)
-    case "$host" in
-    *.servicebus.windows.net) printf 'Azure Service Bus' ;;
-    *) printf 'message broker' ;;
-    esac
-    ;;
-  cache)
-    case "$host" in
-    *redis*) printf 'Redis' ;;
-    *) printf 'cache' ;;
-    esac
-    ;;
-  storage) printf 'Azure Blob Storage' ;;
-  search)
-    case "$host" in
-    *.search.windows.net) printf 'Azure AI Search' ;;
-    *.es.amazonaws.com | *.aoss.amazonaws.com) printf 'OpenSearch' ;;
-    *.elastic-cloud.com | *.found.io) printf 'Elasticsearch' ;;
+    sql)
+      case "$host" in
+        *.database.windows.net) printf 'Azure SQL' ;;
+        *) printf '%s' "${scheme:-unknown}" ;;
+      esac
+      ;;
+    broker)
+      case "$host" in
+        *.servicebus.windows.net) printf 'Azure Service Bus' ;;
+        *) printf 'message broker' ;;
+      esac
+      ;;
+    cache)
+      case "$host" in
+        *redis*) printf 'Redis' ;;
+        *) printf 'cache' ;;
+      esac
+      ;;
+    storage) printf 'Azure Blob Storage' ;;
+    search)
+      case "$host" in
+        *.search.windows.net) printf 'Azure AI Search' ;;
+        *.es.amazonaws.com | *.aoss.amazonaws.com) printf 'OpenSearch' ;;
+        *.elastic-cloud.com | *.found.io) printf 'Elasticsearch' ;;
+        *) printf 'unknown' ;;
+      esac
+      ;;
     *) printf 'unknown' ;;
-    esac
-    ;;
-  *) printf 'unknown' ;;
   esac
 }
 
-# Unit separator, not tab: bash read collapses empty tab fields, and a blank
-# port would slide the file path into the port.
-if [[ -s "$hits" ]]; then
-  while IFS=$'\034' read -r skind host port file key db scheme; do
-    [[ -n "$host" ]] || continue
-    owner="$(bind_deployable "$file")"
-    sid="store:${skind}:${host}:${port}"
-    [[ "$skind" == sql ]] && sid="$sid:${db:-database unknown}"
-    printf '%s\036%s\036%s\036%s\036%s\036%s\036%s\036%s\n' "$sid" "$skind" "$host" "$owner" "$file: $key" "$scheme" "$port" "$db"
-  done < <(awk -F'\t' '{ printf "%s\034%s\034%s\034%s\034%s\034%s\034%s\n", $1, $2, $3, $4, $5, $6, $7 }' "$hits") >"$hits.grouped"
-else
-  : >"$hits.grouped"
-fi
+while IFS=$'\034' read -r skind host port file key db scheme; do
+  [[ -n "$host" ]] || continue
+  owner="$(bind_deployable "$file")"
+  sid="store:${skind}:${host}:${port}"
+  [[ "$skind" == sql ]] && sid="$sid:${db:-database unknown}"
+  printf '%s\036%s\036%s\036%s\036%s\036%s\036%s\036%s\n' "$sid" "$skind" "$host" "$owner" "$file: $key" "$scheme" "$port" "$db"
+done < <(awk -F'\t' '{ printf "%s\034%s\034%s\034%s\034%s\034%s\034%s\n", $1, $2, $3, $4, $5, $6, $7 }' "$hits") >"$hits.grouped"
 
-# Every pair of owners of one store is one shared-infrastructure edge, and each
-# cites the config keys of both owners.
 if [[ -s "$hits.grouped" ]]; then
   while IFS= read -r sid; do
     [[ -n "$sid" ]] || continue
@@ -765,7 +713,7 @@ if [[ -s "$hits.grouped" ]]; then
       [[ -z "$db" ]] || name="$host/$db"
     fi
     tech="$(store_technology "$skind" "$host" "$scheme")"
-    cites="$(awk -F'\036' -v sid="$sid" '$1 == sid { print $5 }' "$hits.grouped" | LC_ALL=C sort -u | awk 'BEGIN { ORS="" } { if (n++) printf "; "; printf "%s", $0 }')"
+    cites="$(awk -F'\036' -v sid="$sid" '$1 == sid { print $5 }' "$hits.grouped" | LC_ALL=C sort -u | join_lines "; ")"
     printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$sid" "$name" "store" "$tech" "$skind" "$cites" >>"$extras"
     awk -F'\036' -v sid="$sid" '$1 == sid && $4 != "" { printf "%s\t%s\tuses\t-\t%s\n", $4, sid, $5 }' "$hits.grouped" |
       LC_ALL=C sort -u >>"$edges"
@@ -792,14 +740,7 @@ if [[ -s "$hits.grouped" ]]; then
     ' "$hits.grouped" >>"$edges"
   done < <(awk -F'\036' '{ print $1 }' "$hits.grouped" | LC_ALL=C sort -u)
 fi
-rm -f "$hits.grouped"
 
-# An endpoint a deployable's own config names is an edge to another deployable
-# only through a cited fact: a compose service whose build context is that
-# deployable's directory (host equals the service name, and a declared port equals
-# the endpoint's), or a launchSettings applicationUrl on that deployable (loopback
-# host and the same port). Nothing is matched by a name's resemblance. An endpoint
-# that resolves to no deployable or to several draws no edge and is a finding.
 if [[ -s "$listen" ]]; then
   while IFS=$'\t' read -r _host lport lfile lkey; do
     parent="${lfile%Properties/launchSettings.json}"
@@ -811,7 +752,7 @@ if [[ -s "$listen" ]]; then
   done <"$listen"
 fi
 if [[ -s "$endpoints" ]]; then
-  ep_edges="$(mktemp)"
+  ep_edges="$work/ep_edges"
   while IFS=$'\034' read -r host port file key scheme; do
     owner="$(bind_deployable "$file")"
     [[ -n "$owner" ]] || continue
@@ -823,7 +764,7 @@ if [[ -s "$endpoints" ]]; then
           for (i = 1; i <= n; i++) if (p[i] == (port == "" ? (scheme == "https" ? 443 : 80) : port)) ok = 1
           if (ok) printf "%s\t%s\n", $2, $4
         }' "$svcmap"
-      if [[ ( "$host" == localhost || "$host" == 127.0.0.1 ) && -s "$listen.map" ]]; then
+      if [[ ("$host" == localhost || "$host" == 127.0.0.1) && -s "$listen.map" ]]; then
         awk -F'\t' -v port="$port" 'port != "" && $2 == port { printf "%s\t%s\n", $1, $3 }' "$listen.map"
       fi
     )"
@@ -854,80 +795,32 @@ if [[ -s "$endpoints" ]]; then
       }
     ' >>"$edges"
   fi
-  rm -f "$ep_edges"
 fi
-rm -f "$listen.map"
-
-emit_container() {
-  local id="$1" name="$2" kind="$3" technology="$4" store_kind="$5" evidence="$6" summary="$7"
-  json_escape "$id"
-  local obj="{\"id\":\"$JSON_ESC\""
-  json_escape "$name"
-  obj="$obj,\"name\":\"$JSON_ESC\""
-  json_escape "$kind"
-  obj="$obj,\"kind\":\"$JSON_ESC\""
-  json_escape "$technology"
-  obj="$obj,\"technology\":\"$JSON_ESC\""
-  json_escape "$store_kind"
-  obj="$obj,\"store_kind\":\"$JSON_ESC\""
-  json_escape "$summary"
-  obj="$obj,\"summary\":\"$JSON_ESC\""
-  json_escape "$evidence"
-  obj="$obj,\"evidence\":\"$JSON_ESC\"}"
-  printf '%s\n' "$obj"
-}
 
 while IFS=$'\t' read -r id name kind technology evidence _dir; do
   [[ -n "$id" ]] || continue
-  summary="$(awk -F'\t' -v id="$id" '$1 == id { print $2 }' "$modules" | LC_ALL=C sort -u | awk 'BEGIN { ORS="" } { if (n++) printf ", "; printf "%s", $0 }')"
-  if [[ -n "$summary" ]]; then
-    summary="Contains: $summary"
-  fi
-  emit_container "$id" "$name" "$kind" "$technology" "" "$evidence" "$summary"
+  summary="$(awk -F'\t' -v id="$id" '$1 == id { print $2 }' "$modules" | LC_ALL=C sort -u | join_lines ", ")"
+  [[ -z "$summary" ]] || summary="Contains: $summary"
+  json_object id "$id" name "$name" kind "$kind" technology "$technology" store_kind "" summary "$summary" evidence "$evidence"
 done <"$deploy" >>"$container_body"
 
 while IFS=$'\t' read -r id name kind technology store_kind evidence; do
   [[ -n "$id" ]] || continue
   [[ "$store_kind" == "-" ]] && store_kind=""
-  emit_container "$id" "$name" "$kind" "$technology" "$store_kind" "$evidence" ""
+  json_object id "$id" name "$name" kind "$kind" technology "$technology" store_kind "$store_kind" summary "" evidence "$evidence"
 done <"$extras" >>"$container_body"
 
-if [[ -s "$container_body" ]]; then
-  LC_ALL=C sort -u "$container_body" >"$container_body.sorted"
-  mv "$container_body.sorted" "$container_body"
-fi
+LC_ALL=C sort -u -o "$container_body" "$container_body"
 
-if [[ -s "$modules" ]]; then
-  LC_ALL=C sort -u "$modules" | while IFS=$'\t' read -r container name path evidence; do
-    json_escape "$container"
-    obj="{\"container\":\"$JSON_ESC\""
-    json_escape "$name"
-    obj="$obj,\"name\":\"$JSON_ESC\""
-    json_escape "$path"
-    obj="$obj,\"path\":\"$JSON_ESC\""
-    json_escape "$evidence"
-    obj="$obj,\"evidence\":\"$JSON_ESC\"}"
-    printf '%s\n' "$obj"
-  done >"$module_body"
-fi
+LC_ALL=C sort -u "$modules" | while IFS=$'\t' read -r container name path evidence; do
+  json_object container "$container" name "$name" path "$path" evidence "$evidence"
+done >"$module_body"
 
-if [[ -s "$edges" ]]; then
-  LC_ALL=C sort -u "$edges" | while IFS=$'\t' read -r from to kind via evidence; do
-    [[ -n "$from" && -n "$to" ]] || continue
-    [[ "$via" == "-" ]] && via=""
-    json_escape "$from"
-    obj="{\"from\":\"$JSON_ESC\""
-    json_escape "$to"
-    obj="$obj,\"to\":\"$JSON_ESC\""
-    json_escape "$kind"
-    obj="$obj,\"kind\":\"$JSON_ESC\""
-    json_escape "$via"
-    obj="$obj,\"via\":\"$JSON_ESC\""
-    json_escape "$evidence"
-    obj="$obj,\"evidence\":\"$JSON_ESC\"}"
-    printf '%s\n' "$obj"
-  done >"$edge_body"
-fi
+LC_ALL=C sort -u "$edges" | while IFS=$'\t' read -r from to kind via evidence; do
+  [[ -n "$from" && -n "$to" ]] || continue
+  [[ "$via" == "-" ]] && via=""
+  json_object from "$from" to "$to" kind "$kind" via "$via" evidence "$evidence"
+done >"$edge_body"
 
 if [[ "$dirty_n" -gt 0 ]]; then
   printf 'collect-containers.sh: %d tracked file(s) differ from HEAD; their contents are read from the working tree\n' "$dirty_n" >&2
@@ -935,8 +828,20 @@ if [[ "$dirty_n" -gt 0 ]]; then
 fi
 excluded_n="$(awk 'END { print NR }' "$excluded")"
 if [[ "$excluded_n" -gt 0 ]]; then
-  json_escape "$(LC_ALL=C sort "$excluded" | awk 'BEGIN { ORS="" } { if (n++) printf "; "; printf "%s", $0 }')"
+  json_escape "$(LC_ALL=C sort "$excluded" | join_lines "; ")"
   printf '{"kind":"excluded-test-projects","count":%d,"evidence":"not charted as deployables: %s"}\n' "$excluded_n" "$JSON_ESC" >>"$finding_body"
+fi
+uncharted="$work/uncharted"
+{
+  cut -f1 "$deploy"
+  cut -f3 "$modules"
+  cat "$excluded"
+} | LC_ALL=C sort -u >"$work/charted"
+LC_ALL=C sort -u "$all_proj" | LC_ALL=C comm -23 - "$work/charted" >"$uncharted"
+uncharted_n="$(awk 'END { print NR }' "$uncharted")"
+if [[ "$uncharted_n" -gt 0 ]]; then
+  json_escape "$(join_lines "; " <"$uncharted")"
+  printf '{"kind":"uncharted-projects","count":%d,"evidence":"listed but charted as no deployable, module or excluded test project: %s"}\n' "$uncharted_n" "$JSON_ESC" >>"$finding_body"
 fi
 
 emit_lines() {

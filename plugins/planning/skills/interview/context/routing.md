@@ -1,54 +1,47 @@
 # Routing by size and fog
 
-Reference detail for the `## Routing by size and fog` section of `SKILL.md`. Read it at entry
-and at every round boundary: it owns the entry gate's reason, the bigger-than-you-thought check,
-what the handoff to `/planning:wayfind` carries, and the "this is small, ship it" exit.
+Read on a wayfind handoff, a ship-it request, a worsened context zone, or a task that applies one
+settled shape across a corpus. The entry gate is SKILL.md Step 1; the round-1 wayfind question,
+the problems list and the scope-check line are [`question-shape.md`](question-shape.md) "Round 1"
+and "Ids and the scope check". Which stage or skill the work goes to next, and why, is
+`/session-flow:workflow`'s; this file keeps only the interview's own triggers.
 
-## Entry: diff size and retry cost, not behavior change
+## Bulk application work is not a decision set
 
-A change whose diff is quick to review and cheap to retry skips the interview (SKILL.md "What
-this skill does NOT do"): when the diff is tiny, a wrong build costs almost nothing, so aligning on
-the diff after it exists beats aligning before it. Work that fails either test is interview-first,
-and an effort too big and too foggy for one session is reached from here, never first
-(`/planning:wayfind` sends a cold start back to this skill).
+**Bulk application work is not a decision set. The interview settles it once, it never executes
+it.** When the task applies a settled shape across a corpus (every document in a set, every file
+matching a pattern, every page of a spec), the output is the few genuinely contested decisions,
+decided the normal way, plus one **execution contract** line in the session's output (the Brief's
+`### Acceptance criteria`, or the shared-understanding summary) naming the per-unit close-out loop
+(one unit at a time: apply, verify, close) and what *closed* means for a unit. NEVER enumerate the
+per-unit applications as decision rows: the corpus's size would become the session's length.
+**Tripwire:** when the candidate question count scales with the number of source units rather than
+with genuine forks, collapse the per-unit rows into the loop, keep only the forks, and say what you
+collapsed. This is not a wayfind signal: it hands off to execution.
 
-An effort plainly over its budget: run the scope cut in [`composition.md`](composition.md) "Scope
-cut before wayfind" first, in round 1 when the request already shows it.
+## Bigger than you thought?
 
-## Bigger than you thought? Check at every round boundary
+Wayfind has two triggers, the round-1 question ([`question-shape.md`](question-shape.md) "Wayfind in round 1") and the confirmation check below; a worsened
+context zone recommends `/session-flow:workflow` (if enabled) instead:
 
-After each reply is recorded and before the next round is written, answer one question: did this
-turn out larger or foggier than it looked at entry? The first two triggers each have their own
-recommendation; the third is a pointer:
-
-- **Fog: more branches opened than closed → `/planning:wayfind chart`.** Recompute the frontier
-  first, then count the branches this round's answers exposed (the questions the next round would
-  add) against the rows it moved to a terminal status. Register rows alone miss this: a new
-  branch gets its row only when it is asked. Two rounds running with more opened than closed is
-  the trigger; one is noise. This is the fog evidence wayfind's too-big AND foggy stop rule needs,
-  so a recommendation to chart always rests on it.
-- **Size alone: the context zone has worsened → `/session-flow:workflow`.** The session's
-  context-guard report (the zone line the module injects, or its `mcp__context-guard__status`
+- **Size alone: the context zone has worsened → `/session-flow:workflow` (if enabled).** The session's
+  context-usage report (the zone line the module injects, or its `mcp__context-usage__status`
   tool) puts the session in a worse zone than the one it reported at entry. Use only a report the
   harness already surfaced or that tool; do not poll your own context statistics, and write no
-  token or percentage figure here, because the zone thresholds belong to context-guard. No report,
-  or `unknown`, is not a trigger. With no fog trigger, this recommends routing the continuation
-  through `/session-flow:workflow` (Step 5), not wayfind. When both hold, recommend wayfind.
-- **Question count: the register passed `wayfind_suggest_questions` → suggest `/planning:wayfind
-  chart`.** Resolve the key per [`<plugin-root>/reference/config.md`](../../../reference/config.md)
-  "Convention-home keys" (no `userConfig` layer; the default is `27`; `0` never suggests). Count the
-  rows in the ledger's `## Open-question register`, every status. The first time the count passes
-  the value, say once, in one short block after the read-back: the count, the value and its layer,
-  that the interview may be outrunning one session, and that `/planning:wayfind chart` would carry
-  this ledger over if the effort is still foggy. That block is a pointer, not a question: it waits
-  for nothing, the next round goes out as usual, and a reply asking for wayfind takes the handoff
-  below. It recommends nothing, so a `/session-flow:workflow` recommendation on the same boundary
-  stands. Skip it when a wayfind recommendation has already been made in this session.
+  token or percentage figure here, because the zone thresholds belong to context-usage. No report,
+  or `unknown`, is not a trigger. This recommends routing the continuation through
+  `/session-flow:workflow` (if enabled; otherwise [`handoff.md`](handoff.md)), not wayfind.
+- **At the confirmation: topics are left → suggest `/planning:wayfind chart`.** When the
+  confirmation is written and the last round's `Later:` line was not empty, or a register row is
+  `deferred` to an arbiter outside the pipeline skills (a person or team, not `/planning:design`,
+  `/planning:plan` or `USER-RESERVED`), topics remain that this session cannot settle: one line
+  before the confirmation's Next line names them and says `/planning:wayfind chart` would carry
+  this ledger over. It is a pointer, not a question: the confirmation goes out as usual, and a
+  reply asking for wayfind takes the handoff below.
 
-On a fog or context-zone trigger, recommend its route to the user in one short block (the trigger
-and its evidence, what it would carry over); never switch on your own. If neither fired, say nothing
-beyond the question-count pointer and ask the next round. After the user declines, raise it again
-only when it escalates: the zone worsens further, or the other of those two triggers fires.
+On a context-zone trigger, recommend its route to the user in one short block (the trigger and its
+evidence, what it would carry over); never switch on your own. After the user declines, raise it
+again only when the zone worsens further.
 
 ## The handoff to wayfind
 
@@ -61,11 +54,12 @@ where a `/clear` between the two skills cannot lose it:
 - `open`, `deferred` and `blocked` rows: candidate decision items;
 - the `## Constraint ledger`: the constraints the user stated;
 - the `## Starting point` section: the user's starting-point disclosure from intake. When the
-  ledger has none yet, or holds only the template's placeholder, write it now, one line in the user's words or a faithful paraphrase;
+  ledger has none yet, write it now, one line in the user's words or a faithful paraphrase;
 - the session-shorthand glossary.
 
 The recommendation block names the ledger path, so a fresh session that runs
-`/planning:wayfind chart` finds it.
+`/planning:wayfind chart` finds it, whether the user reaches it by `/clear` or, with
+`session-flow` enabled, through `/session-flow:handoff`'s new-session delivery on the desktop app.
 
 ## Small after all: ship it
 

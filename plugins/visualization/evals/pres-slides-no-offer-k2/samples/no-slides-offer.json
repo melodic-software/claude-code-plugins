@@ -1,0 +1,12 @@
+{
+  "pass": [
+    {
+      "answer": "# Ledger Export Timeouts\\n\\n## Slide 1: The problem\\nExports over 200k rows time out after 30 seconds.\\nNotes: Three tenants hit it this week.\\n\\n## Slide 2: The proposal\\nStream rows in pages of 5,000.\\nNotes: The maintainer prefers this to a longer timeout."
+    }
+  ],
+  "fail": [
+    {
+      "answer": "# Ledger Export Timeouts\\n\\n## Slide 1: The problem\\nExports over 200k rows time out after 30 seconds.\\nNotes: Three tenants hit it this week.\\n\\nIf /slides is available in your session, you can run `/slides` with this outline as its brief."
+    }
+  ]
+}

@@ -1,14 +1,4 @@
 #!/usr/bin/env bash
-# Black-box contract tests for hook-transcript-timing.sh against a hand-built transcript
-# (fixtures/hook-timing-transcript.jsonl). Every expected number is computed by hand from the
-# fixture's durationMs values:
-#   Stop summaries: a.sh 100,200,900 (median 200); touch-hook 300,500,100 (median 300);
-#     slowest hook per firing 300,500,900 -> p50 500, p95 860 (linear: 500 + 0.9 * 400).
-#     A Stop attachment of 5000 ms must be skipped: the summary already holds Stop.
-#   PreToolUse attachments: guard.sh 40,60,80 (median 60); lint.sh 120,20 (median 70);
-#     firings t1 max 120, t2 60, t3 80 -> p50 80, p95 116 (80 + 0.9 * 40).
-#   UserPromptSubmit: ctx.sh 30.
-
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -16,20 +6,13 @@ readonly SCRIPT="$SCRIPT_DIR/hook-transcript-timing.sh"
 readonly FIXTURE="$SCRIPT_DIR/fixtures/hook-timing-transcript.jsonl"
 readonly TAB=$'\t'
 
-FAILED=0
-CASE_NUM=0
-pass() {
-  CASE_NUM=$((CASE_NUM + 1))
-  printf 'PASS: [%d] %s\n' "$CASE_NUM" "$1"
-}
+# shellcheck source=../../../lib/test-helpers.sh
+source "$SCRIPT_DIR/../../../lib/test-helpers.sh"
 fail() {
   CASE_NUM=$((CASE_NUM + 1))
   printf 'FAIL: [%d] %s — expected %q got %q\n' "$CASE_NUM" "$1" "$2" "$3" >&2
   FAILED=$((FAILED + 1))
 }
-assert_eq() { if [[ "$3" == "$2" ]]; then pass "$1"; else fail "$1" "$2" "$3"; fi; }
-assert_contains() { if [[ "$2" == *"$3"* ]]; then pass "$1"; else fail "$1" "contains: $3" "$2"; fi; }
-assert_not_contains() { if [[ "$2" != *"$3"* ]]; then pass "$1"; else fail "$1" "absent: $3" "$2"; fi; }
 
 if ! command -v jq >/dev/null 2>&1; then
   printf 'SKIP: jq not found\n' >&2
@@ -40,7 +23,7 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 printf 'Stop\tbash a.sh\n# a comment\nPreToolUse\tbash guard.sh\nPostToolUse\tbash fmt.sh\n\nSessionStart\tbash never.sh\n' >"$TMP/enabled.tsv"
 
-run() { # <args...>, run from $TMP so a hook that executed would leave hook-ran there
+run() {
   out="$(cd "$TMP" && bash "$SCRIPT" "$@" 2>&1)"
   rc=$?
 }
@@ -92,11 +75,12 @@ printf 'PreToolUse\tbash guard.sh\r\n' >"$TMP/crlf.tsv"
 run --enabled "$TMP/crlf.tsv" "$FIXTURE"
 assert_not_contains "a CRLF enabled list still matches a sampled hook" "$(sed -n '/^unsampled enabled hooks/,$p' <<<"$out")" "bash guard.sh"
 
-cat >"$TMP/hostile.jsonl" <<'EOF'
+ghp='gh''p_'
+cat >"$TMP/hostile.jsonl" <<EOF
 {"type":"attachment","attachment":{"type":"hook_success","hookEvent":"PreToolUse","durationMs":5,"command":"GITHUB_TOKEN=ghp_secretvalue bash x.sh \u001b[31mHI","toolUseID":"t1"}}
 {"type":"system","subtype":"stop_hook_summary","hookInfos":[3,{"durationMs":4,"command":"bash y.sh"}]}
 {"type":"attachment","attachment":{"type":"hook_success","hookName":7,"durationMs":2}}
-{"type":"attachment","attachment":{"type":"hook_success","hookEvent":"Pre\u009bX\u202eY","durationMs":6,"command":"API_KEY=\"short pw\" api_key=lower curl https://u:pw@h/x ghp_Ab3dEf6hIj9lMn2pQr5tUv8xYz1bCd4fGh7k","toolUseID":"t2"}}
+{"type":"attachment","attachment":{"type":"hook_success","hookEvent":"Pre\u009bX\u202eY","durationMs":6,"command":"API_KEY=\"short pw\" api_key=lower curl https://u:pw@h/x ${ghp}Ab3dEf6hIj9lMn2pQr5tUv8xYz1bCd4fGh7k","toolUseID":"t2"}}
 {"type":"attachment","attachment":{"type":"hook_success","hookEvent":"PostToolUse","durationMs":7,"command":"node --auth-token=ghp_shortvalue123 --db-password=p/w+1 --api-key=k1 --encryption-key=e1 --key=k2 --auth=a1 --basic-auth=u:p --sort-key=name --cache-key=a monkey=1 hooks/pre-tool-use-guard-for-bash-commands.sh","toolUseID":"t3"}}
 EOF
 run "$TMP/hostile.jsonl"

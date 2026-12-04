@@ -3,6 +3,236 @@
 All notable changes to the `overengineering` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.6] - 2026-12-03
+
+### Changed
+
+- `/overengineering:audit`, `/overengineering:delta` and `reference/target-scope.md` state the no-target default directly (the run covers this checkout) instead of describing it against an earlier version of the skill.
+
+## [2.0.5] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+
+## [2.0.4] - 2026-11-30
+
+### Fixed
+
+- Bare placeholders such as `<path>` and `<n>` in the plugin's markdown sit in code spans, so they show when the file renders instead of being parsed as raw HTML and dropped.
+
+## [2.0.3] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [2.0.2] - 2026-11-28
+
+### Changed
+
+- References to the standards concern file name `docs/conventions/standards.yaml` (standards contract 2.0.0), in place of `.claude/standards.yaml`.
+
+## [2.0.1] - 2026-11-28
+
+### Changed
+
+- Trimmed frontmatter descriptions for `/overengineering:audit` (393 -> 350 chars), `/overengineering:justify` (468 -> 349 chars), and `/overengineering:realign` (379 -> 325 chars; total 1240 -> 1024 chars, -216 chars) while preserving read-only vs mutating posture, protected-class caps, rollback ladder, and sibling exclusions.
+
+## [2.0.0] - 2026-11-28
+
+### Removed
+
+- **Dropped legacy `.claude/` and `~/.claude/` dual-reads.** `/overengineering:audit`, `/overengineering:delta`, and `/overengineering:realign` now read only `<home>/overengineering.yaml` and `<home>/overengineering.local.yaml` and no longer read `~/.claude/overengineering.md`, `.claude/overengineering.md`, or `.claude/overengineering.local.md`.
+
+## [1.0.3] - 2026-11-28
+
+### Changed
+
+- Shared `view-settings.mjs` and `view-registry.mjs` synced where this plugin carries them (ADR 0133 `branding` resolver, schema, validation, asset embedding and WCAG 2.1 contrast floor; #19213, #19214); no other change to this plugin.
+
+## [1.0.2] - 2026-11-28
+
+### Changed
+
+- Align skill `## Next`, `## Related`, `## See also`, exclusion headings (`## What this skill does not do`), and description skill tokens with the successor-routing rule.
+
+## [1.0.1] - 2026-11-26
+
+### Changed
+
+- Comments outside the necessary posture are removed from this plugin's shared library copies, synced from their canonical sources; no behavior change.
+
+## [1.0.0] - 2026-11-26
+
+### Changed
+
+- **The shared view resolver takes `--producer`, not `--lane`.** "Lane" now means only a worker
+  that serves one pipeline stage, so a skill or plugin registered with the resolver is a producer:
+  run `view-settings.mjs resolve --producer <id>` (`--lane` is gone, with no alias). The registry
+  exports `PRODUCERS` and `producerOf`, `resolveMedium` takes `producer`, and the view builder's
+  `render` takes a producer id.
+
+## [0.13.6] - 2026-11-26
+
+### Changed
+
+- Shared library copies synced with comments removed; no behavior change.
+
+## [0.13.5] - 2026-11-25
+
+### Changed
+
+- `/overengineering:justify` planned mode resolves the standards index through the org layer too, when the repository names a `standards_repository`.
+
+## [0.13.4] - 2026-11-24
+
+### Changed
+
+- Skill bodies mark each mention of another plugin's skill "(if enabled)", so a profile that switches that plugin off leaves no dead reference.
+
+## [0.13.3] - 2026-11-23
+
+### Changed
+
+- add a `## Related` section to audit, delta and justify
+
+  Each lists its context-dependent links after `## Next`, one condition per
+  line, as the committed skill-link table says.
+
+## [0.13.2] - 2026-11-23
+
+### Fixed
+
+- The shared config resolver reads the personal override (`<home>/<plugin>.local.*`) from the repository's main checkout when it runs in a linked worktree that has no personal file of its own, so personal settings no longer drop in worktrees.
+- The rendered-views medium resolver checks a personal publishing medium's trust (untracked, gitignored, no symlink) on the file the value was read from, so a value from the main checkout is checked in the main checkout.
+
+## [0.13.1] - 2026-11-23
+
+### Changed
+
+- `/overengineering:audit`, `/overengineering:delta`, `/overengineering:justify`, `/overengineering:realign` gather their repository context as separate Bash calls sent in parallel in one message, one turn instead of one per command, with the rule text generated from `docs/conventions/gather-block/block.md`.
+
+## [0.13.0] - 2026-11-22
+
+### Changed
+
+- **Config moves to the convention home.** The team file is now `<home>/overengineering.yaml`
+  (default `docs/conventions/overengineering.yaml`), plain YAML validated by the new
+  `schemas/overengineering.schema.json`. The personal override is `<home>/overengineering.local.yaml`.
+  There is no user-global file and still no `userConfig` option, because every key describes one
+  repository. Realign writes suppression entries to the team file, and the audit leaves every config
+  file out of its scan set.
+
+### Deprecated
+
+- **The old `~/.claude/overengineering.md`, `.claude/overengineering.md` and
+  `.claude/overengineering.local.md` are read only during a dual-read window.** While one exists it
+  still supplies its layer until the new file for that layer exists, so no setting is dropped. Every
+  run prints one warning per old file naming where to move it. A later release removes these reads.
+
+## [0.12.1] - 2026-11-21
+
+### Changed
+
+- Carries a generated copy of the config-cascade contract's config locations page at `reference/config-locations.md`, the one list of where plugin config lives.
+
+## [0.12.0] - 2026-11-20
+
+### Added
+
+- `audit` and `delta` accept the target-scope contract's forms (`--repo`, `--repos-from`,
+  `--owner`, `--fleet`, `--skip`) and run once per selected repository, merging the results into
+  one report. Each repository keeps its own findings artifact and spine baseline. A gate copied
+  into several repositories' CI shows up as one row in the merged report, and its candidate fix
+  is a shared workflow. With no target form, both skills behave as before.
+- The plugin ships `reference/target-scope.md`, a generated copy of the target-scope contract.
+
+## [0.11.8] - 2026-11-19
+
+### Changed
+
+- `audit` drops the recheck trigger from its pointer to the enforcement ladder's Guardrail
+  criterion. The skill reads that section live and stores nothing from it, so the pointer needs no
+  trigger.
+
+## [0.11.7] - 2026-11-18
+
+### Fixed
+
+- The Kohavi et al. case-studies citation links the paper's live copy on exp-platform.com; the
+  ai.stanford.edu host no longer answers.
+
+## [0.11.6] - 2026-11-18
+
+### Changed
+
+- The audit's delegated-run artifact write states the neutral-filename-then-rename route as our decision, in place of an unrecorded claim about which harnesses refuse a report-shaped filename ([#16878](https://github.com/melodic-software/claude-code-plugins/issues/16878)).
+
+## [0.11.5] - 2026-11-17
+
+### Changed
+
+- The shared config cascade copy now exports its `fileState` and `escapes` path guards, so a script that reads other repository files can refuse a symlink or a path outside the checkout the same way. Nothing that already used the cascade changes.
+
+## [0.11.4] - 2026-11-16
+
+### Changed
+
+- Optional calls to another plugin's skills are gated on that plugin being enabled, so a plugin that is installed but switched off takes the documented fallback, per the seam-phrasing contract.
+
+## [0.11.3] - 2026-11-15
+
+### Changed
+
+- The audit and delta skills and their context files use plain emphasis instead of capital
+  letters, and the scrutiny method drops a history aside.
+
+## [0.11.2] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [0.11.1] - 2026-11-12
+
+### Changed
+
+- Synced the shared library copies this plugin carries; their pointer records no longer carry an as-of date or recheck trigger.
+
+## [0.11.0] - 2026-11-11
+
+### Changed
+
+- `delta`'s `## Queued for the human` section ends with a draft work item when the queue is not
+  empty, for a human or the triage lane to file with `/work-items:track add`.
+
+### Removed
+
+- The `delta` skill's `queue_route` setting. A cycle no longer files or updates a work item through
+  `work-items:track`, whose `add` action accepts no other skill's steps as authorization to file.
+  A `queue_route` key left in config is ignored.
+
+## [0.10.8] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [0.10.7] - 2026-11-09
+
+### Changed
+
+- Internal simplification of the shared view helpers this plugin carries, no behavior change.
+
+- Simplified the shared yaml-subset parser copies; behavior is unchanged.
+
+## [0.10.6] - 2026-11-09
+
+### Changed
+
+- Simplified the shared setup-apply.mjs, spawn_noise.py and state-key.sh library copies; behavior is unchanged.
+
 ## [0.10.5] - 2026-11-04
 
 ### Changed
@@ -33,7 +263,7 @@ All notable changes to the `overengineering` plugin are documented here. Format 
 
 ### Fixed
 
-- **The retired `~/.claude/rendered-views.md` notice no longer points at a `medium` option this plugin does not ship.** The shared medium resolver adds "; per user, the <plugin> plugin's medium option also works" only for a lane whose plugin ships a `medium` userConfig option, which each lane registration in `lib/view-registry.mjs` now records as `hasMediumOption`. The audit's retired-file eval no longer expects the clause.
+- **The retired `~/.claude/rendered-views.md` notice no longer points at a `medium` option this plugin does not ship.** The shared medium resolver adds "; per user, the `<plugin>` plugin's medium option also works" only for a lane whose plugin ships a `medium` userConfig option, which each lane registration in `lib/view-registry.mjs` now records as `hasMediumOption`. The audit's retired-file eval no longer expects the clause.
 
 ## [0.10.0] - 2026-11-04
 

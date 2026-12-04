@@ -3,6 +3,456 @@
 All notable changes to the `autonomy` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [6.0.7] - 2026-12-04
+
+### Changed
+
+- Sync `hooks/hook-stdin.sh` to restore `readonly HOOK_STDIN_READ_TIMEOUT_MIN_MICROS=10` after removing `lib/hook-utils.sh` coexistence (#20855).
+
+## [6.0.6] - 2026-12-04
+
+### Changed
+
+- Replace the monolithic `hooks/hook-utils.sh` copy with the focused `hook-git.sh`, `hook-json.sh`, `hook-output.sh`, `hook-stdin.sh`, and `hook-telemetry.sh` shared modules in `hooks/lane-stop-gate.sh` (#20855). No runtime behavior change.
+
+## [6.0.5] - 2026-12-03
+
+### Changed
+
+- The shared hook library's git command-word resolver now treats `git.exe`, `git.cmd`, a variable bound to git and any unbound expansion at the command position as git. This plugin's hooks do not call it, so their behavior is unchanged.
+
+## [6.0.4] - 2026-12-03
+
+### Changed
+
+- Shared `exec-bash.mjs` synced where this plugin carries it (it gains the `--skip-unless-batch-writes` flag for `PostToolBatch` rows); no other change to this plugin.
+
+## [6.0.3] - 2026-12-02
+
+### Changed
+
+- On Windows the shared `exec-bash.mjs` launcher's `--bps-seed` no longer starts jq: it turns shfmt's parse into the guards' list form in node. The list is the one `hook-utils.sh`'s jq program produces, checked command by command against the guard suites' commands; a library whose jq program differs from the one ported gets no seed and parses in bash as before (#20556).
+
+## [6.0.2] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+- Removed an autonomy setup test fixture no test read.
+
+## [6.0.1] - 2026-12-02
+
+### Changed
+
+- The admission policy states that a repo-local surface may only tighten admission, such as turning back on a hold that guards against the consumer's own actors, and never lifts a hold on untrusted provenance or an outside actor's content.
+
+## [6.0.0] - 2026-12-01
+
+### Removed
+
+- **Breaking:** the hook library's `HOOK_TELEMETRY_SINK` values `@session-telemetry` and `@harness-ops` no longer
+  resolve to session-telemetry's launcher, since session-telemetry is removed from the marketplace;
+  like any value starting with `@`, they now skip the event. Wire a sink by its path instead.
+
+## [5.2.23] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+- The shfmt-parse refusal now tells a real timeout (status 142) from a lost exit status (254) or a signal death, and names the status and elapsed ms. The verdict is unchanged.
+
+## [5.2.22] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [5.2.21] - 2026-11-28
+
+### Changed
+
+- The shared hook library's physical-path cache answers a lookup in the order its paths were primed from the next slot, and rules out an uncached path with one string match, so a plugins sync read no longer rescans the cache for every catalog entry; results are unchanged.
+
+## [5.2.20] - 2026-11-28
+
+### Changed
+
+- Trimmed `/autonomy:setup` user-invoked frontmatter description (511 -> 138 chars) to a one-line summary without trigger phrasing.
+
+### Fixed
+
+- Updated the retired `code.claude.com/docs/en/slack#access-and-permissions` pointer in `trigger-adapters.md` to link the live Slack retirement page and Claude Tag migration guide.
+
+## [5.2.19] - 2026-11-26
+
+### Changed
+
+- Comments outside the necessary posture are removed from this plugin's shared library copies, synced from their canonical sources; no behavior change.
+
+## [5.2.18] - 2026-11-26
+
+### Changed
+
+- Shared library copies synced with comments removed; no behavior change.
+
+## [5.2.17] - 2026-11-26
+
+### Changed
+
+- **The `drift-delta-sweep` routine runs three checks.** Its definition and the routines catalog
+  call the instruction-placement delta, the enforcement-surface delta and the repository drift
+  audit "checks", since "lane" now means only a worker that serves one pipeline stage. What the
+  sweep runs is unchanged.
+
+## [5.2.16] - 2026-11-24
+
+### Changed
+
+- The README describes the trigger-dispatch contract's stamping as work-class stamping from the
+  security surface's classification rules, matching `reference/trigger-dispatch.md`.
+
+## [5.2.15] - 2026-11-23
+
+### Changed
+
+- add a `## Next` section to `/autonomy:setup`: `check` after `apply`, then the work loop
+
+## [5.2.14] - 2026-11-22
+
+### Changed
+
+- The toolchain prerequisite probe reads ecosystem records from `docs/conventions/ecosystems/`, else the legacy `.claude/ecosystems/`, and names the directory it read in its provenance, plus each legacy file a same-named `docs/conventions/ecosystems/` file shadows.
+
+## [5.2.13] - 2026-11-22
+
+### Changed
+
+- **The lane-stop-gate arm record now lasts 31 days, up from 7.** Before this change, a lane that ran past day 7 lost its arm record, and every later stop went through without the gate. One constant, `GATE_ARM_TTL_DAYS` in `hooks/lane-stop-gate-lib.sh`, now sets the lifetime for both the gate's TTL check and the arm helper's cleanup sweep, so the two can no longer drift apart (#17834).
+
+## [5.2.12] - 2026-11-21
+
+### Changed
+
+- the shared prerequisites checker gains a latest-release mode
+
+## [5.2.11] - 2026-11-21
+
+### Fixed
+
+- setup's Windows surfaces record now matches Claude Code 2.1.328: when the sandbox cannot start
+  and `sandbox.failIfUnavailable` is not `true`, the next sandboxed Bash command is refused with a
+  message that the sandbox is off for the session. The record used to say commands run
+  unsandboxed. Setup still records no boundary there (#17915).
+
+## [5.2.10] - 2026-11-20
+
+### Fixed
+
+- setup's Windows surfaces record reads what `sandbox.failIfUnavailable` does at startup, locally and in Anthropic-hosted sessions, from its settings reference section instead of restating it, after Claude Code 2.1.325 added a hosted-session exception (#16035).
+
+## [5.2.9] - 2026-11-20
+
+### Added
+
+- `/autonomy:setup`'s guardrail slice now has a study of a container as the `L2` substrate for local lanes (`skills/setup/context/container-surfaces.md`), read at its detect step for a container candidate. It measures the reference dev container against each `L2` clause and finds four gaps: egress open past the allowlist on ports 22 and 53 and to the host subnet, a read-write workspace bind, lane tokens readable inside, and a container definition the lane can edit. It lists the acceptance tests any container picked must pass, drawn from the sandcastle upstream record's rows. It picks no instance.
+
+## [5.2.8] - 2026-11-19
+
+### Changed
+
+- The shared `hook-utils.sh`: `hook::git_untrusted_env` prints one stderr line when `GIT_CONFIG_COUNT` is not a number. This plugin's hooks do not call it.
+
+## [5.2.7] - 2026-11-18
+
+### Changed
+
+- The shared `hook-utils.sh` adds `hook::git_untrusted_env`, which passes the overrides `hook::git_untrusted` uses to a child process through `GIT_CONFIG_COUNT`, appended after any pairs the caller set. Both read one override list. This plugin's hooks do not call it.
+
+## [5.2.6] - 2026-11-18
+
+### Changed
+
+- **Owner exemptions for local lanes in the isolation ladder.** `reference/guardrails/isolation-ladder.md` says what an owner exemption from the `L2` floor for local lanes records (paths, grant date, end condition, what stays required), that the floor applies again when it ends, and that the `L2` level, the unattended floor, the CI-lane section and the fail-closed rule each exempt a covered local path only while its exemption holds. It also states this marketplace's exemption: granted by the owner on 2026-11-18 for five local paths, ending when the repository has no open issues and no open pull requests.
+
+## [5.2.5] - 2026-11-18
+
+### Security
+
+- `hook-utils.sh`'s repository-root lookups and `lane-stop-gate.sh`'s branch read pass the overrides `hook::git_untrusted` uses, so those calls run with the repository's `core.fsmonitor`, git hooks and pager turned off, as the ignore check already does.
+
+## [5.2.4] - 2026-11-18
+
+### Security
+
+- The shared hook::file_is_gitignored check runs git with core.fsmonitor and core.hooksPath turned off on the command line, through the new hook::git_untrusted helper, so a repository whose config names a command cannot make it run.
+
+## [5.2.3] - 2026-11-18
+
+### Changed
+
+- `reference/routines.md`, the `setup` skill and its trigger-adapters template no longer restate upstream behavior: what a cloud session loads from a repository's settings, which skills reach a cloud run, which settings scopes supply plugin options, and how a repository role maps to the permission value the label kick checks. Each passage now states this plugin's rule with its reason and points at the upstream section; the dated cloud-session record in `routines.md` is replaced by that pointer (#16844).
+
+## [5.2.2] - 2026-11-17
+
+### Added
+
+- The routines catalog has a `formal-verification-upkeep` row: a report, a work item and one pull request confined to the formal-area folder and the paths its sync file lists, deferred until a consumer records repeated manual runs of `/formal-verification:specify refresh`. A class parameter states how it differs from `formal-logic-modeling`.
+
+## [5.2.1] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker's `when` also counts a config git tracks anywhere in the project directory's repository, from one `git ls-files` per run, so a repository whose only config sits in a subdirectory gets its probe line. A `config_any` item may now be a path from the repository root with `*`, `?` and `**` wildcards; `..`, `.` and absolute paths are rejected. When git is missing, fails or runs past two seconds, the entry counts as needed.
+
+## [5.2.0] - 2026-11-17
+
+### Added
+
+- **Pipeline slots in `autonomy:setup`.** Discovery gains a fourth step for the four slots an autonomous agent pipeline needs: runner, git host, ticket tracker and observability. Each slot reads the discovery that already owns it (substrate, role homes, the work-items tracker binding, the telemetry slice), lists option classes with no preference, and hands wiring to that owner. A new `context/pipeline-slots.md` holds the table, the option classes and a live price-research step: prices are fetched from the vendor's page at run time and shown, cited, in the reply only, never stored. Two evals cover the slot flow and the price rule.
+- **WSL and local-lane rungs in the isolation ladder.** `reference/guardrails/isolation-ladder.md` records that default WSL adds no isolation (`L0`), WSL2 with the per-command sandbox is `L1`, what `/etc/wsl.conf` interop and automount keys narrow without raising a level, local lanes as unattended with no exemption yet (a known gap), and guidance for a machine where only Windows is allowed.
+
+### Changed
+
+- The bundled prerequisites checker honors an entry's optional `when` (`config_any`: file names, or a file and a pattern its text must match): the SessionStart probe stays silent about the entry unless one of those configs sits in the project directory or above it, and `check` reports it INFO there.
+
+## [5.1.0] - 2026-11-16
+
+### Added
+
+- **A `whole-map-live-verification` routine class.** `reference/routines.md` lists it under Code quality / knowledge (`AGT`, `R + WI`, `repo`, `C1`) with status `join: proven recurring manual pattern`. Its Class parameters bullet says the pass is `/testing:run-e2e map`, starts by hand, and takes any cadence the consumer picks. No leaf under `routines/` is written until a consumer records a manual run.
+
+## [5.0.18] - 2026-11-16
+
+### Changed
+
+- The isolation ladder's credential condition for CI lanes no longer says the token is revoked
+  when the job ends: the job revokes it where it can, and the one-hour expiry is the bound.
+
+## [5.0.17] - 2026-11-16
+
+### Changed
+
+- The bundled prerequisites stubs' node notice names the plugin whose hook printed it, and names a check skill of another plugin with the condition that that plugin is enabled.
+
+- The shared hook library resolves `HOOK_TELEMETRY_SINK=@session-telemetry`, and `@harness-ops`, to the session-telemetry launcher.
+
+## [5.0.16] - 2026-11-16
+
+### Changed
+
+- The drift delta sweep records a lane as not run when its plugin is not enabled, and its report names enabling the plugin as the remedy, after installing it when it is not installed.
+
+## [5.0.15] - 2026-11-16
+
+### Changed
+
+- Optional calls to another plugin's skills are gated on that plugin being enabled, so a plugin that is installed but switched off takes the documented fallback, per the seam-phrasing contract.
+
+## [5.0.14] - 2026-11-15
+
+### Changed
+
+- Remove history, provenance and migration-relative wording and as-of dates on plain pointers from skill and reference text, lower-case emphasis markers, and correct stale facts.
+
+## [5.0.13] - 2026-11-15
+
+### Changed
+
+- Restore the earlier skill wording a prompt audit cut without eval evidence, pending eval evidence of no loss.
+
+## [5.0.12] - 2026-11-15
+
+### Changed
+
+- Reference docs and the setup skill drop capital-letter emphasis, issue numbers, version labels
+  and dated edit notes; the pipeline reminder's clause count reads eight.
+- The cloud-session provenance record binds committed skills only, since the cloud environments
+  page says a cloud session does not install repository-enabled plugins, and the schedule
+  trigger's limits point at GitHub's schedule docs instead of restating them.
+
+## [5.0.11] - 2026-11-15
+
+### Changed
+
+- The recheck trigger for the rule that no agent estimates the two human-attested fields is an
+  eval in the repository showing a model's estimates match human-attested bands. A model release
+  that claims calibrated estimates no longer fires it.
+
+## [5.0.10] - 2026-11-15
+
+### Changed
+
+- `reference/return-accounting.md` states the never-estimate constraint's recheck trigger as an
+  observable event: a model release whose notes or docs claim calibrated effort estimates, or an
+  eval in this repository showing a model's estimates match human-attested effort bands. The
+  setup eval's expected output follows it. The constraint itself is unchanged.
+
+## [5.0.9] - 2026-11-15
+
+### Changed
+
+- The guardrail and routine references call the C1 to C5 classes work classes, the glossary's term, in place of risk classes.
+
+## [5.0.8] - 2026-11-14
+
+### Fixed
+
+- The shared hook library's command reader now says, when shfmt rejects text a guard lifted out of the command and named with `HOOK_BPS_SPAN`, which guard refused, that shfmt's `line:col` counts from the start of that text rather than the command, and the text's first 60 characters. Its own second readings (a backtick's unescaped text, a joined here-doc body) name themselves the same way. A refusal of the command itself reads as before.
+
+## [5.0.7] - 2026-11-13
+
+### Changed
+
+- References to the rate-limit windows plugin use its new name, rate-limits: the `/rate-limits:setup` command, the `mcp__rate-limits__status` tool and the `~/.claude/rate-limits/` directory.
+
+## [5.0.6] - 2026-11-13
+
+### Changed
+
+- The vendored prerequisites checker's usage and schema errors give `EXAMPLE_ENABLED` as the sample option name, one that names no plugin.
+
+## [5.0.5] - 2026-11-13
+
+### Changed
+
+- References to the context-window plugin use its new name, context-usage: the `/context-usage` commands, the `mcp__context-usage__status` tool and the `~/.claude/context-usage/` directory.
+
+## [5.0.4] - 2026-11-12
+
+### Changed
+
+- Corrected in place: the released entries [0.11.7] now name the spell-check plugin `spelling`, its current name.
+
+## [5.0.3] - 2026-11-12
+
+### Changed
+
+- Internal restructuring, no behavior change.
+
+## [5.0.2] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [5.0.1] - 2026-11-12
+
+### Changed
+
+- Synced the shared library copies this plugin carries; their pointer records no longer carry an as-of date or recheck trigger.
+
+## [5.0.0] - 2026-11-12
+
+### Changed
+
+- The prerequisite-resolution reference and the backlog-readiness, duplicate-detection, issue-triage and pr-queue-tending routines name only the YAML binding.
+
+### Removed
+
+- The prerequisite resolver (`skills/setup/scripts/resolve-prerequisites.mjs`) no longer reads a repo-root `.work-item-tracker.json`. The tracker need is present only when `docs/conventions/work-items.yaml` sets a `tracker` mapping; otherwise it is absent, and routines that need the tracker resolve `unsupported`. The absent detail names `/work-items:setup apply` as the fix, and names the JSON file when one is present.
+
+## [4.1.24] - 2026-11-11
+
+### Changed
+
+- The README options reference lists its upstream documentation as pointers only, with no as-of date or recheck trigger.
+
+## [4.1.23] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [4.1.22] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [4.1.21] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [4.1.20] - 2026-11-11
+
+### Changed
+
+- The `setup` skill's trigger adapters no longer restate GitHub, routines and Slack
+  documentation: each keeps the skill's own trigger rule and links the exact upstream sections to
+  read live, with an as-of date and a recheck trigger naming what would make the rule wrong. No
+  behavior change.
+
+## [4.1.19] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [4.1.18] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [4.1.17] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [4.1.16] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+- Internal simplification, no behavior change.
+
+- Internal simplification, no behavior change.
+
+## [4.1.15] - 2026-11-09
+
+### Changed
+
+- The autonomous-pipeline reminder now says the repository's Worker and Merge lane prompts carry its recovery clause, deliberate-block sentence included, alongside the end-of-turn clause.
+
+## [4.1.14] - 2026-11-09
+
+### Changed
+
+- The autonomous-pipeline reminder adds a clause that stops recovery at anything put in the run's way on purpose (a protected path, a refused permission, a safety control): the run does not route around it, reports what blocked it, and reaches the goal by another permitted path. The README cites the Claude Fable 5.2 guide section it rests on.
+
+## [4.1.13] - 2026-11-09
+
+### Changed
+
+- Simplified the shared yaml-subset parser copies; behavior is unchanged.
+
+- Internal simplification of the shared hook test sink helper, no behavior change.
+
+- Simplified the internals of the hook launcher; its behavior is unchanged.
+
+## [4.1.12] - 2026-11-09
+
+### Changed
+
+- **Shared `hook-utils.sh` synced; no change to this plugin's hooks.** The builtin JSON field readers share one key-depth check, and three helpers drop redundant steps.
+
+## [4.1.11] - 2026-11-09
+
+### Changed
+
+- The work-classes guardrail no longer says the trust hold reads a legacy label name.
+
+## [4.1.10] - 2026-11-09
+
+### Changed
+
+- Shared `hook-utils.sh` synced where this plugin carries it (#14227): `HOOK_TELEMETRY_SINK=@harness-ops` sends this plugin's hook telemetry to the harness-ops reference sink, and any other value starting with `@` is reserved and skipped. No other change to this plugin.
+
 ## [4.1.9] - 2026-11-06
 
 ### Fixed
@@ -2228,7 +2678,7 @@ merged work-package PRs (#333, #343, #356, #372, #377, #600, #676).
   session whose project directory is the user's home admitted everything under the OS temp root,
   including Claude Code's own per-session scratchpad, which lives there. Hooks that lint, rewrite, or
   autocorrect then ran on throwaway files that are not project content and carry no project config to
-  opt out with; the reported case was `typos-format` autocorrecting a shell variable in a scratch
+  opt out with; the reported case was `spelling` autocorrecting a shell variable in a scratch
   script and silently breaking it. The guard now rejects a file inside the OS temp tree when the
   project root is outside it. The exemption is deliberate, and this repository's own hook suites
   depend on it: when the project root itself lives under temp, as it does for the `mktemp -d`

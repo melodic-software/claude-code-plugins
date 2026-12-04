@@ -1,5 +1,5 @@
 ---
-description: "C4 component view of the modules inside one deployable, one directed arrow per internal build reference, each citing its declaration. Use when 'component diagram', 'what is inside this service', 'module dependencies', 'which way do the arrows point', 'layering of this deployable'. Skip for which repositories exist (map-landscape), all deployables (map-containers), or module-design friction (improve)."
+description: "C4 component view of a deployable's modules: one arrow per internal build reference, citing its declaration. Use for 'component diagram', 'what is inside this service', 'module dependencies', arrow direction, or layering. Not for repos (/architecture:map-landscape), deployables (/architecture:map-containers), module design (/architecture:improve)."
 argument-hint: "[container] [--group-by directory|namespace|layer] [--layers <list>] [--dialect likec4|c4-plantuml]"
 user-invocable: true
 disable-model-invocation: false
@@ -8,6 +8,8 @@ metadata:
   workflow-stage: explore
   summary: Chart the modules inside one deployable as a C4 component view
 ---
+
+# Map components
 
 ## Repository context
 
@@ -26,15 +28,9 @@ landscape of repositories is `/architecture:map-landscape`.
 
 Read `${CLAUDE_PLUGIN_ROOT}/reference/config.md` first. Run
 `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh" --root "${CLAUDE_PROJECT_DIR}"`
-and follow the exit code. Exit 0 means read `<home>/architecture/README.md` for
-`architecture_dir` and the optional `component_layers`. Exit 1, 2, and 3 mean
-there is no declared home.
-
-`--out <dir>` wins for this run alone. Then a declared topic-doc value. Then
-one question. `architecture_dir` has no default: an undeclared, unconfirmed
-home, including every non-interactive run, stops and points at
-`/architecture:setup`. `component_layers` has no default. Absent,
-`--group-by layer` cannot run.
+and resolve `architecture_dir` and the optional `component_layers` per `${CLAUDE_PLUGIN_ROOT}/reference/config.md`
+"Where the config lives" and "Resolution order, per key"; never parse the root instruction file
+yourself. `component_layers` has no default. Absent, `--group-by layer` cannot run.
 
 This skill does not read `landscape_dialect` and does not add a dialect key.
 The diagram dialect is `diagram_dialect.system` from the authoring-formats
@@ -51,7 +47,7 @@ not a task list:
    `<root>/<home>/authoring-formats/README.md` to the resolver.
 4. Layer order is one layer deep: an explicit `--dialect` argument, then the team convention doc.
    There is no personal override.
-5. `diagram_dialect.system` has NO default. Allowed values are `likec4` and `c4-plantuml`. When it
+5. `diagram_dialect.system` has no default. Allowed values are `likec4` and `c4-plantuml`. When it
    is unset, write `components.md` with the prose and tables and draw no diagram block.
 6. Degrade soft, and say so. No pointer, no doc, no key, or an unrecognized value (mermaid
    included, which the convention refuses) each resolve to emitting no view. The resolver names
@@ -106,8 +102,8 @@ reached by following internal edges. A test project (the node's `test` field) is
 not a deployable: its references are not counted toward a project's indegree, so
 `Api.Tests` referencing `Api` leaves `Api` a root, and it is never listed as a
 choice. A stray manifest is not a deployable either: a project no internal edge
-touches, in an ecosystem that no linked project and no .NET project shares (a
-tooling `package.json`, a requirements file beside a .NET tree). It is not a
+touches, in an ecosystem that no linked project and no .NET project shares (a <!-- portability-ok: R6 kept-adapter operation - render-components.sh grouping rules -->
+tooling `package.json`, a requirements file beside a .NET tree). It is not a <!-- portability-ok: R6 kept-adapter operation - render-components.sh grouping rules -->
 choice, it is not counted as outside the container, and the report says how many
 were set aside. `--container` charts one anyway. A Node workspace root draws no
 edge to its members and shares their ecosystem, so it is not set aside: a plain Node
@@ -124,7 +120,7 @@ all of them.
 `--group-by` is `directory` (the default), `namespace`, or `layer`.
 
 - `directory` groups by the parent of the project's own directory, one level up:
-  `src/Api/Api.csproj` and `src/Domain/Domain.csproj` both group under `src`.
+  `src/Api/Api.csproj` and `src/Domain/Domain.csproj` both group under `src`. <!-- portability-ok: R6 kept-adapter operation - render-components.sh grouping rules -->
   A project directly under the root, or one folder down, groups under `.`.
 - `namespace` groups by the containing namespace: the node's `namespace` field
   (`RootNamespace`, else `AssemblyName`, from the project file), else the project
@@ -209,7 +205,7 @@ deployable's node id>`, never hand-written; the shared medium resolver decides t
 plugin's `medium` option `${user_config.medium}`, or `""` when that reads empty or unsubstituted (never put
 a `${user_config.*}` string in a shell command), and its report line is printed. Procedure: [`${CLAUDE_PLUGIN_ROOT}/reference/rendered-view.md`](${CLAUDE_PLUGIN_ROOT}/reference/rendered-view.md).
 
-## What this skill does NOT do
+## What this skill does not do
 
 - Class-level or code-rung diagrams, behavior, or deployment. Those are other
   rungs.
@@ -228,7 +224,12 @@ a `${user_config.*}` string in a shell command), and its report line is printed.
 - Friction in an existing module's interface: `/architecture:improve`.
 - The view opens a new boundary or contract to decide: `/planning:design module`.
 - The question is which systems the repository sits among: `/architecture:map-landscape`.
-- The view settles a decision worth keeping: `/architecture:record-decision`.
+- The view settles a decision worth keeping: `/architecture:adr`.
+
+## Related
+
+- Chart every deployable in repository: /architecture:map-containers.
+- Regenerate underlying project graph: /architecture:map-dependencies.
 
 ## Gotchas
 
@@ -240,36 +241,28 @@ a `${user_config.*}` string in a shell command), and its report line is printed.
   Mermaid stays out, and `render-components.sh` has no mermaid C4 path. The decision, its pointer
   and its recheck trigger live in the convention's
   [record](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/authoring-formats/README.md#why-mermaid-is-not-offered-for-the-system-key).
-- **A component diagram is one container.** Claim: the C4 component diagram
-  scopes to a single container, and its primary elements are the components
-  inside that container. The model is notation-independent. Basis:
-  <https://c4model.com/diagrams/component> and <https://c4model.com/>. As of:
-  2026-09-29. Recheck when that component-diagram page states
-  a scope other than a single container, or primary elements other than the
-  components inside it.
-- **C4-PlantUML component syntax: read against the README, never run.** Claim: the `plantuml`
-  block uses `!include <C4/C4_Component>`, `Container_Boundary(alias, label, ?tags, ?link, ?descr)`
-  for the container, `Boundary(alias, label, ?type, ...)` per group, `Component(alias, label,
-  ?techn, ?descr, ...)`, and `Rel(from, to, label, ?techn, ?descr, ?sprite, ?tags, ?link)`. A layer
-  violation is `AddRelTag("layer-violation", $textColor, $lineColor)` plus `$tags` on that `Rel`,
-  because `UpdateRelStyle(textColor, lineColor)` restyles every relationship. Basis:
-  <https://github.com/plantuml-stdlib/C4-PlantUML/blob/master/README.md>, which shows the stdlib
-  include only for `C4_Container` and says the released `C4_...` files ship in the stdlib, so the
-  `C4_Component` stdlib name is inferred. As of: 2026-09-29. Recheck when that README changes
-  those signatures or the include path, or when a host with Java can run PlantUML over a rendered
-  block. No PlantUML run has parsed this output.
-- **LikeC4 component syntax: parsed by the CLI.** Claim: the `likec4` block is a `specification`
-  with `softwareSystem`, `container`, `boundary`, and `component` element kinds, a `model` nesting
-  boundaries and components in the container, relationships by dotted full name with a
-  `style { color red }` body, and a `views` block holding `view components of <container>` with
-  `title` and `include *`; an aggregated view puts one component per group directly in the
-  container. Basis: <https://likec4.dev/dsl/specification/>, <https://likec4.dev/dsl/model/>,
-  <https://likec4.dev/dsl/views/>, and <https://likec4.dev/dsl/styling/>, plus `likec4@1.59.4
-  validate` exiting 0 on the golden blocks in `${CLAUDE_PLUGIN_ROOT}/lib/likec4-golden/`
+- **A component diagram is one container.** Its elements are the components inside that one
+  container. Pointer: when deciding a component view's scope or elements, fetch
+  [C4 component diagram § Scope](https://c4model.com/diagrams/component#scope) and
+  [§ Primary elements](https://c4model.com/diagrams/component#primary-elements) live.
+- **C4-PlantUML component syntax: read against the README, never run.** The renderer writes the
+  macros; a layer violation is a tagged `Rel` (`AddRelTag` plus `$tags`), never an
+  `UpdateRelStyle` call. The `C4_Component` include name is our inference from the README's
+  container example. No PlantUML run has parsed this output. Pointer: when checking the macros
+  or the include the renderer writes, fetch
+  [C4-PlantUML README § Component diagram](https://github.com/plantuml-stdlib/C4-PlantUML/blob/master/README.md#component-diagram)
+  and
+  [§ Including the C4-PlantUML library](https://github.com/plantuml-stdlib/C4-PlantUML/blob/master/README.md#including-the-c4-plantuml-library)
+  live.
+- **LikeC4 component syntax: parsed by the CLI.** The record is a probe: `likec4@1.59.4
+  validate` exits 0 on the golden blocks in `${CLAUDE_PLUGIN_ROOT}/lib/likec4-golden/`
   (`components.c4`, `components-aggregated.c4`), which `render-components.test.sh` diffs
-  against. As of: 2026-09-29. Recheck
-  when any of those pages changes that syntax or a newer `likec4` release ships: set
-  `LIKEC4_VALIDATE=1` when running the test to re-run the CLI.
+  against. Pointer: when checking the syntax the renderer writes, fetch
+  [LikeC4 specification § Element kind](https://likec4.dev/dsl/specification/#element-kind),
+  [model § Element](https://likec4.dev/dsl/model/#element),
+  [views § Scoped views](https://likec4.dev/dsl/views/#scoped-views) and
+  [styling § Relationship](https://likec4.dev/dsl/styling/#relationship) live. As of: 2026-11-10. Recheck trigger: any of those sections changes that syntax, or a newer `likec4`
+  release ships: set `LIKEC4_VALIDATE=1` when running the test to re-run the CLI.
 - **The record is one object per line.** A node line starts with `{"id":`. An
   edge line starts with `{"from":`. Any other layout exits 1 and writes
   nothing. Regenerate the graph; do not pretty-print it.

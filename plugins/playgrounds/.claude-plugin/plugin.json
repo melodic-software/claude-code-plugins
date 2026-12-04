@@ -5,7 +5,7 @@
     "name": "Melodic Software",
     "email": "info@melodicsoftware.com"
   },
-  "version": "0.2.7",
+  "version": "0.3.0",
   "license": "MIT",
   "keywords": [
     "playground",
@@ -17,6 +17,15 @@
   ],
   "metadata": {
     "category": "presentation"
+  },
+  "userConfig": {
+    "medium": {
+      "type": "string",
+      "title": "Preferred delivery medium",
+      "description": "Where /playgrounds:use delivers the playground. auto (default): a local browser, else an Artifact offer, else a file send or the path; terminal or file: never offers to publish (a playground is an HTML file); artifact or hosted: offers the Artifact first, since it never publishes unasked.",
+      "default": "auto",
+      "options": ["auto", "terminal", "file", "artifact", "hosted"]
+    }
   },
   "dependencies": [
     {

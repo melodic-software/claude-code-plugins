@@ -12,6 +12,16 @@ Read this at the judgment step. **Each judge dispatch names the one rubric it ap
 copy rubric. The other rubric's section is context; its criteria are never graded. Judges apply
 the rubric blind; unanimity renders the verdict and any split routes to the human.
 
+## Contents
+
+- [What these rubrics are for, and what they are not](#what-these-rubrics-are-for-and-what-they-are-not)
+- [Copy rubric: order of evaluation](#copy-rubric-order-of-evaluation)
+- [Copy rubric: carve-outs](#copy-rubric-carve-outs)
+- [Copy rubric: the four criteria](#copy-rubric-the-four-criteria)
+- [Tier mapping](#tier-mapping)
+- [Restated-fact rubric](#restated-fact-rubric)
+- [Org rules this rubric applies, as stamped records](#org-rules-this-rubric-applies-as-stamped-records)
+
 ## What these rubrics are for, and what they are not
 
 Both decide one question: **does this passage carry drift risk that a pointer would remove?** A
@@ -61,8 +71,15 @@ drift is handled by its sync path, not by this audit.
 
 A passage carrying a whole stamped record, a pointer to the source, an as-of date, and a recheck
 trigger beside the decision it records, is already the sanctioned end state a copy is converted
-into. It is not a copy to be found. Text inside the record that matches the source is still judged
-like any other passage.
+into when it stores a number or string copied or measured from upstream (a default, limit,
+version gate, price, error string, measured figure or pinned SHA). It is not a copy to be found. Text inside the record that matches the source
+is still judged like any other passage.
+
+A link is never a carve-out. A pointer record (the decision and a pointer, storing no upstream
+value) restates nothing from its source, so this carve-out has nothing to decline in it; the only
+thing waived for it is the stamp, and its missing as-of date or trigger is not a finding. Text
+beside a link that matches or paraphrases the source is judged by the criteria whether or not the
+link is there.
 
 **Conforming is the whole test.** A dated sentence with no trigger is not carved out; it is a
 `rule-trigger-less-stamp` candidate where the repository has enabled that check, and a plain
@@ -105,7 +122,7 @@ breadcrumb or nomination already names the sibling repo as the source.
 
 Sibling-org repos are external at audit time unless the passage cites that sibling as its source.
 **Pointer:** none; this is `judgment`, and no audited pass or upstream source shows the carve-out
-behavior yet. **As of:** 2026-09-28. **Recheck trigger:** a consumer policy file declares same-org
+behavior yet. **Recheck trigger:** a consumer policy file declares same-org
 siblings owned, or a golden case is added that turns on this boundary.
 
 ### 5. Distilled-product architectures
@@ -153,7 +170,7 @@ without a quote is not a grade; if the text you would need to quote is not in fr
 grade UNKNOWN and say what you would need. UNKNOWN is not a FAIL and not a PASS. It stops the
 verdict and routes to the human.
 
-**Polarity, stated once because it is easy to invert: PASS always means the criterion SUPPORTS
+**Polarity, stated once because it is easy to invert: PASS always means the criterion supports
 the finding.** All four criteria point the same way, so all four PASS is what makes a verdict
 STAND. A criterion that clears the candidate is a FAIL. This reads backwards for C3 and C4,
 where the exculpatory answer is the intuitive "yes", adequately attributed and genuinely
@@ -223,7 +240,7 @@ numbers bound the evidence; they do not render the verdict.
 
 ### C3-attribution-adequacy
 
-**Is the attribution already present INADEQUATE to discharge the obligation?**
+**Is the attribution already present inadequate to discharge the obligation?**
 
 Adequate attribution answers three things for a reader who wants to check: *what* is being
 attributed, *to where*, and *as of when* if the claim is time-bound. A bare link at the bottom of
@@ -242,7 +259,7 @@ that honest. Quote the attribution you are grading, whichever way you grade it.
 
 ### C4-transformative-use
 
-**Is the use NON-transformative, meaning the local text adds nothing the source does not carry?**
+**Is the use non-transformative, meaning the local text adds nothing the source does not carry?**
 
 Selection, synthesis across sources, application to this repository's own context, worked
 examples the source lacks: these make a passage this repository's own even where it began from
@@ -400,13 +417,16 @@ content to carry a recheck trigger. *Pointer:* `melodic-software/standards`,
 2026-10-01. *Recheck trigger:* any revision of that org standard, or of the upstream-drift
 convention's Boundary section that cites it.
 
-**A conforming record's parts.** This rubric treats a record as conforming when it carries a
-pointer to the source (a specific URL or probe), an as-of date, and a recheck trigger, the
-observable event that obliges re-derivation, beside the decision it records. A date alone does not
-qualify as a trigger. *Pointer:* `docs/contracts/upstream-drift/README.md` "Required parts" and
-"The observability bar" in the marketplace repository. *As of:* 2026-10-01. *Recheck trigger:* any
-change to that convention's required parts, or the org standard broadening the accepted trigger
-forms in a way this repository adopts.
+**A conforming record's parts.** This rubric treats a record that stores a number or string
+copied or measured from upstream (a default, limit, version gate, price, error string, measured
+figure or pinned SHA) as conforming when it carries a pointer to the source (a specific URL or probe), an as-of date, and a
+recheck trigger, the observable event that obliges re-derivation, beside the decision it records.
+A date alone does not qualify as a trigger. A pointer that stores no such number or string needs
+no stamp, a probe record of behavior or a "no docs page covers X" note included, but
+it conforms only when the passage restates nothing from the source: text that matches or
+paraphrases the source is judged by the criteria whether or not a link sits beside it.
+*Pointer:* `docs/contracts/upstream-drift/README.md` "Required parts" and "The observability bar"
+in the marketplace repository.
 
 **A date is never authority.** This rubric reads a dated stamp as the last time the record was
 derived from its source, never as standing authority: what obliges re-derivation is the trigger,

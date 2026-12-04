@@ -21,8 +21,9 @@ az sql server firewall-rule create --name AllowClientIp --server <server-name> -
 
 The second command lets your machine's public IP address through the logical server's firewall.
 A free database pauses after 15 minutes without activity, and an open connection keeps it awake.
-The server's pool closes a connection idle for 30 seconds, so a registration left running does not
-hold the database awake between calls.
+The server's pool closes an idle connection after `IDLE_TIMEOUT_MS` (the chosen row of
+[read-safety-measurement.md](read-safety-measurement.md#chosen-defaults)), well inside that pause,
+so a registration left running does not hold the database awake between calls.
 
 ## A read-only Entra principal
 
@@ -74,7 +75,7 @@ can write is not read-only, whatever the reject list does.
 Check the file with `/sql-server:setup check`, or from a checkout of this repository:
 
 ```bash
-node plugins/sql-server/skills/setup/scripts/check-setup.mjs --config ~/.config/sql-server/config.json
+node plugins/sql-server/skills/setup/scripts/check-setup.mjs check --config ~/.config/sql-server/config.json
 ```
 
 ## What differs from a local SQL Server
@@ -83,9 +84,14 @@ node plugins/sql-server/skills/setup/scripts/check-setup.mjs --config ~/.config/
   and off in SQL Server. With it on, the server's pinned `READ COMMITTED` reads row versions
   instead of taking shared locks. The [measurement](read-safety-measurement.md) ran with it off,
   so its lock-wait rows show the local container's case.
-- **Entra token lifetime.** `tedious` asks the credential for a token on each connect, and the
-  pool closes idle connections. Whether a connection that stays busy past its token's expiry keeps
-  working is not verified.
+- **Entra token lifetime.** `tedious` asks the credential for a token on each connect. The pool
+  closes idle connections, and closes a connection older than `connection.maxLifetimeMs` (default
+  `MAX_LIFETIME_MS` in the chosen row) when it is next checked out or returned, so a pooled
+  connection is replaced well before its token's usual lifetime ends. Whether a connection that
+  stays busy past its token's expiry keeps working is not verified.
+- **Transient faults.** A read whose connect fails with an error Microsoft lists as transient for
+  Azure SQL Database (such as 40613, database not currently available) retries once on a new
+  connection after `retry.baseDelayMs`, inside the call's time budget; a write never retries.
 - **Integration test.** `integration/read-path.mjs --azure-server <server>.database.windows.net`
   runs the read-path checks against an empty `app` database on a logical server you created; the
   plugin's README lists what it needs. Nothing runs it automatically.

@@ -1,5 +1,5 @@
 ---
-description: "List of every Claude Code surface this machine can invoke: built-in commands, subagents, tools, bundled skills and workflows, and installed plugin components. Use when: 'what slash commands do I have', 'what agents are available', 'is /foo a real command', 'what changed after the update', 'what does marketplace X give me'. On-disk audit: /harness-ops:audit-install-state."
+description: "List every Claude Code surface this machine can invoke: built-in commands, subagents, tools, bundled skills/workflows, and installed plugin components. Use when 'what slash commands do I have', 'what agents are available', 'is /foo a real command', what changed after update, or marketplace contents. On-disk audit: /harness-ops:audit-install-state."
 argument-hint: "[--builtin|--plugins|--bundled|--agents|--tools|--hooks|--docs] [--marketplace <m>] [--diff <f>]"
 user-invocable: true
 disable-model-invocation: false
@@ -9,7 +9,9 @@ metadata:
   cadence: weekly
 ---
 
-**Arguments.** `[--builtin|--plugins|--bundled|--agents|--tools|--hooks|--docs] [--marketplace <m>] [--diff <f>]`. Full form: [--builtin|--plugins|--bundled|--agents|--tools|--hooks|--docs] [--marketplace <name>] [--diff <file>], or just ask in words
+# Inventory
+
+**Arguments.** `[--builtin|--plugins|--bundled|--agents|--tools|--hooks|--docs] [--marketplace <m>] [--diff <f>]`. Full form: `[--builtin|--plugins|--bundled|--agents|--tools|--hooks|--docs] [--marketplace <name>] [--diff <file>]`, or just ask in words
 
 ## Purpose
 
@@ -24,16 +26,16 @@ clearly separated, because they are evidence of different quality.
 The report is an inventory, not a judgment. Nothing here says a component is stale, misconfigured,
 or wrong; the neighbors below own those verdicts.
 
-## Scope boundary
+## What this skill does not do
 
 | Question | Owner |
 |---|---|
 | What can I invoke, and where did it come from? | **this skill** |
 | Is my install directory healthy. What is stale, what does the product manage? | `/harness-ops:audit-install-state` |
 | Is the plugin fleet current, and at what scope? | `/harness-ops:plugins-audit` |
-| Are settings, hooks, permissions, and MCP config correct? | `/harness-config:audit` |
-| Which permission scopes hold which rules? | `/harness-config:audit-permission-state` |
-| Are the configured MCP servers safe to run? | `/mcp-tools:audit-posture` (composed below when present) |
+| Are settings, hooks, permissions, and MCP config correct? | `/harness-config:audit` (if enabled) |
+| Which permission scopes hold which rules? | `/harness-config:audit-permission-state` (if enabled) |
+| Are the configured MCP servers safe to run? | `/mcp-tools:audit-posture` (if enabled) (composed below when present) |
 
 The distinction that matters most: `audit-install-state` inventories **files on disk**, this skill
 inventories **capabilities that resolve**. A plugin can be present on disk and contribute nothing
@@ -42,8 +44,16 @@ because it is disabled, and a built-in command can be fully live while existing 
 ## Run it
 
 ```bash
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/inventory/scripts/inventory.py" --deps-dir "${CLAUDE_PLUGIN_DATA}" --out ./claude-inventory.json
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/inventory/scripts/inventory.py" --deps-dir "${CLAUDE_PLUGIN_DATA}" \
+  --sources-file '${user_config.transcript_sources_file}' --diagnostics-dir "${CLAUDE_PLUGIN_DATA}/diagnostics" --out ./claude-inventory.json
 ```
+
+`--sources-file` is the `transcript_sources_file` option (`''` when it still reads
+`${user_config.…}`): the configuration directory read is its first local source's, else
+`$CLAUDE_CONFIG_DIR`, else `~/.claude`. The report's `header` lists a local source whose projects
+directory cannot be listed as a gap, with its retry command, and `--diagnostics-dir` keeps it as a
+lookup diagnostics record. Every reply built from a report with a gap opens with each gap and its
+retry command, before any count or list, a short answer included.
 
 Python 3.11+ is the only requirement of the default bundle reader (`--reader regex`). No
 `strings`, no `jq`, no PowerShell. The run takes about twenty seconds, dominated by reading and
@@ -52,8 +62,8 @@ reads a spread list as partial where code may change it; it needs Node.js with n
 pinned packages into the plugin data directory (`--deps-dir`) on first use, and without them
 reports the binary source broken with the command that repairs it. `--reader compare` runs both.
 
-Useful flags: `--binary <path>` (else auto-detected) · `--config-dir <path>` (else
-`$CLAUDE_CONFIG_DIR`, else `~/.claude`) · `--binary-only` / `--disk-only` to skip a source ·
+Useful flags: `--binary <path>` (else the session's own CLI, then `PATH` and the usual install roots) · `--config-dir <path>` (else
+the first local transcript source's, else `$CLAUDE_CONFIG_DIR`, else `~/.claude`) · `--binary-only` / `--disk-only` to skip a source ·
 `--reader regex|parser|compare` (default `regex`) · `--docs` to add the `docs_crosscheck` block,
 fetching the commands page, the changelog, and the tools reference · `--docs-file <path>` /
 `--changelog-file <path>` / `--tools-docs-file <path>` to read one from a file instead (each
@@ -74,7 +84,7 @@ Both spellings reach the same place. Treat a flag and its sentence as identical 
 | `--bundled` | "bundled skills", "Anthropic's skills", "bundled workflows", "built-in plugins", "what `cc-plugin-*` ships" | `bundled_skills`, `bundled_workflows`, `builtin_plugins` |
 | `--docs` | "is /foo documented", "what's undocumented", "was /foo removed" | `docs_crosscheck` |
 | `--plugins` | "only the plugin ones", "what did my plugins add" | `disk.marketplaces` |
-| `--marketplace <name>` | "what does melodic-software give me" | that marketplace only |
+| `--marketplace <name>` | "what does marketplace X give me" | that marketplace only |
 | `--agents` | "what agents do I have", "what subagent types ship built-in" | `builtin_agents`, then agents across every other source |
 | `--tools` | "what tools does Claude Code have", "is Monitor a real tool" | `builtin_tools` |
 | `--hooks` | "what hooks are wired", "what's hooked" | hooks across every source |
@@ -234,16 +244,21 @@ in the global config's `cachedGrowthBookFeatures` (`~/.claude.json`, or `.claude
 custom config dir); `cached_present: false` means the key is absent and the binary default applies;
 `null` means no cache was read. `enabled_overrides` lists each user, project and local
 `enabledPlugins` entry for the plugin's id, and `enabled_setting` is the winning one (local, then
-project, then user), or null when none names it and `default_enabled` decides. A scope listed in
-`enabled_plugins_rejected` holds a non-Boolean value, so Claude Code ignores that file's whole map
-and it contributes no override; name the offending keys. `mods_flag` carries
+project, then user), or null when none names it and `default_enabled` decides. The scope order is
+read live from
+[settings: settings precedence](https://code.claude.com/docs/en/settings#settings-precedence).
+A scope listed in
+`enabled_plugins_rejected` holds a non-Boolean value, so the script lets that file's whole map
+contribute no override, per the `audit-skill-visibility` probe record for that rule; name the
+offending keys. `mods_flag` carries
 `tengu_plugin_hooks_modules`, the rollout flag for mods in installed plugins. A gate read through
 the per-process pin is fixed at session start, so a cached value read later can differ from what a
 running session uses: say "cached", never "live".
 
 **A marketplace checkout is not an installation, and neither is enablement.** Three different sets:
 a cached marketplace is a catalog of what is *available*, `disk.installed_plugins` is what is
-*present locally*, and `enabledPlugins` governs what *loads*. They routinely disagree. Report the
+*present locally* (a `temp_git_*` clone the CLI left in the cache is not counted), and
+`enabledPlugins` governs what *loads*. They routinely disagree. Report the
 one the question is actually about, and say which you used.
 
 **A hook script on disk is not a wired hook.** Project scope reports hook *events* declared in
@@ -269,8 +284,10 @@ still listed. Each entry carries:
 - `bytes` and `sha256` of the file.
 
 Which file kinds exist and when each loads is the memory page's to say:
-<https://code.claude.com/docs/en/memory>, the file table and "When Claude Code reads AGENTS.md".
-As of 2026-10-03. Recheck when the memory page's file table changes. The script encodes the default
+[choose where to put CLAUDE.md files](https://code.claude.com/docs/en/memory#choose-where-to-put-claude-md-files),
+[how CLAUDE.md files load](https://code.claude.com/docs/en/memory#how-claude-md-files-load) and
+[when Claude Code reads AGENTS.md](https://code.claude.com/docs/en/memory#when-claude-code-reads-agents-md).
+The script encodes the default
 loading only: it does not expand `@path` imports, apply `claudeMdExcludes` or the Project
 instructions setting, or read directories above the git toplevel.
 
@@ -283,51 +300,17 @@ blocks (`disk.config_dir`, `project.root`) carry absolute paths and differ by de
 
 ## Skills index
 
-`--skills-index` prints only a JSON array, one record per skill, read from disk; the binary is
-not read. It is the index a skill router shortlists from. `--config-dir`, `--project-dir` and
-`--out` apply; `--exclude disabled,not-installed` drops records in those states.
-
-```bash
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/inventory/scripts/inventory.py" --skills-index --exclude not-installed
-```
-
-Each record carries `plugin` (`<plugin>@<marketplace>`, or `user` / `project` for a skill in
-`~/.claude/skills/` or the project's `.claude/skills/`), `skill` (the skill's directory name),
-`name`, `description` and `when_to_use` from the SKILL.md frontmatter (null when absent), `state`
-and `source`:
-
-| `source` | Where the record came from | `state` |
-|---|---|---|
-| `cache` | The plugin's live copy under `plugins/cache/<marketplace>/<plugin>/` | `enabled` or `disabled` |
-| `checkout` | A relative-path entry with no cached copy, resolved against the marketplace's `installLocation` | `not-installed` |
-| `marketplace-manifest` | A remote-source entry with no cached copy: one plugin-level row, `skill: null`, the description from `marketplace.json` | `not-installed` |
-| `config-scope` | A personal or project skill | `disabled` when `skillOverrides` sets it `"off"`, else `enabled` |
-
-An installed plugin's state is its `enabledPlugins` value (local, then project, then user, skipping
-a scope that holds a non-Boolean value), else the marketplace entry's `defaultEnabled`, then
-plugin.json's, then `true`. Managed settings are not read. `skillOverrides` is merged key by key in
-the same order and applies only to personal and project skills. The script makes no network fetch,
-so read a remote plugin's SKILL.md files only after shortlisting it. A relative-path plugin that
-loads in place from a marketplace added from a local path has no cached copy, so it reads
-`not-installed` here.
-
-Sources, read 2026-10-30: the
-[loading reference](https://code.claude.com/docs/en/plugins/loading.md) (cache layout, in-place
-plugins, `enabledPlugins` precedence), the
-[manifest reference](https://code.claude.com/docs/en/plugins/manifest-reference.md)
-(`defaultEnabled`, the `skills` key, the entry's `defaultEnabled` overriding plugin.json's), and
-[skills](https://code.claude.com/docs/en/skills.md) (`when_to_use`, `skillOverrides` not affecting
-plugin skills). Recheck when the cache layout or `defaultEnabled` precedence changes.
+With `--skills-index`, read [`${CLAUDE_SKILL_DIR}/reference/skills-index.md`](reference/skills-index.md); its `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}`.
 
 ## MCP servers
 
-When `/mcp-tools:audit-posture` is among the available skills, invoke it through the Skill tool
+Invoke `/mcp-tools:audit-posture` (if enabled) through the Skill tool
 after the script runs. Save its report in the directory that holds the `--out` file, as
 `mcp-posture-<YYYY-MM-DD>.md`. When that directory already holds an earlier `mcp-posture-*.md`,
 pass the newest one's path in the Skill call's arguments as the previous report, so the posture
 report adds its "Changes since" section. Without `--out`, show the report and save nothing.
 
-When `/mcp-tools:audit-posture` is not among the available skills, print
+When the `mcp-tools` plugin is not enabled, print
 `MCP coverage: mcp-tools is not enabled` and say nothing more about it.
 
 Either way, say that claude.ai connectors arrive in the session at runtime and never appear in a
@@ -351,29 +334,7 @@ The script opens the binary read-only. It never writes to it and never executes 
 
 ## Verifying an upstream claim
 
-Any claim about what Claude Code itself ships must come from the raw markdown endpoint. Run
-`bash "${CLAUDE_PLUGIN_ROOT}/scripts/fetch-docs.sh" --cache --max-age 0 --out <dir> plugins/manifest-reference`,
-then search `<dir>/plugins/manifest-reference.md` locally. The fetcher confirms the slug against the docs
-index (`llms.txt`), and `--max-age 0` asks the server every time, so the claim rests on fresh bytes;
-treat a page `<dir>/manifest.json` reports `unread` as no evidence. A
-summarizing fetch returns a small model's answer *about* the page, so absence from that answer is
-not evidence of absence.
-
-Upstream facts this skill depends on, each with the trigger that obliges re-deriving it:
-
-| Claim | Basis | Recheck trigger | Verified |
-|---|---|---|---|
-| The commands page publishes a partial built-in table, so it is a cross-check and the binary stays the source: its "All commands" table carries rows for commands, aliases, removed commands, and **Skill**/**Workflow** markers, and the binary registers names it omits | `docs/en/commands.md` parsed by `--docs` (115 rows) against a `--binary-only --docs` run on this machine, which classed 39 registered names `undocumented` | The commands page drops or restructures its table (the docs block goes `broken`), or the undocumented count reaches zero | 2026-09-29, Claude Code 2.1.284 |
-| The plugin component set is skills, commands, agents, workflows, output-styles, themes, monitors, hooks, bin, settings.json, .mcp.json, .lsp.json, dependencies; the manifest also declares `channels`, each bound to one of the plugin's MCP servers, `types` (a mod's `.d.ts` declaration file) and `experimental.evals` (the eval-case directory), none of which this skill scans | `docs/en/plugins/manifest-reference.md` manifest schema and standard plugin layout table | The manifest schema gains or drops a component key | 2026-10-07 |
-| A user reaches a built-in or custom subagent by @-mention or `--agent`, and the model by the Agent tool; the page documents Explore, Plan, general-purpose, claude, statusline-setup, and claude-code-guide, and the binary also defines fork, web-fetch, worker, workflow-subagent, and comment-thread-analyst | `docs/en/sub-agents.md` ("Built-in subagents", "Invoke subagents explicitly") against a `--binary-only` run on this machine | The page changes its built-in list or invocation patterns, or a run's `builtin_agents` names change | 2026-09-29, Claude Code 2.1.285 |
-| Claude Code ships built-in plugins as `<name>@builtin`, registered in the binary rather than installed on disk, so the binary read stays the source; the overview's roster of built-in mods is a cross-check, as the commands page is for commands, because the binary registers built-ins the roster omits | Pointer: [Mods built into Claude Code](https://code.claude.com/docs/en/plugins/mods/overview#mods-built-into-claude-code), against an inventory run on this machine whose `builtin_plugins` lane resolved 11 names, every roster row among them | The roster section moves, its rows come to match the `builtin_plugins` names, or the `builtin_plugins` lane goes `broken` | 2026-10-02, Claude Code 2.1.288 |
-| A built-in plugin's gate reads a GrowthBook flag cached in the global config's `cachedGrowthBookFeatures`; `cc-plugin-diff`'s `isAvailable` is `ft()&&lo(Ce(),at)`, where `lo` stores the first value per flag in `pinnedFeatureValues` for the process, so availability is fixed at session start; installed mods load under `tengu_plugin_hooks_modules` (default true) | The 2.1.287 bundle on this machine (`var vr=()=>ft()&&lo(Ce(),at)`; `function lo(e,n){let r=Co().pinnedFeatureValues??=new Map;if(!r.has(e))r.set(e,C(e,n));...}`; `var HXe="tengu_plugin_hooks_modules";var kjt=!0;var dQ=()=>C(HXe,kjt)`) and `jq .cachedGrowthBookFeatures ~/.claude.json` | A release renames `cachedGrowthBookFeatures` or `pinnedFeatureValues`, drops the rollout flag string (`builtin_plugin_notes.mods_flag_in_bundle` goes false), or docs publish per-plugin availability | 2026-10-01, Claude Code 2.1.287 |
-| The tools reference table lists tools by exact name and is partial: 45 of 80 statically named tools are in it, and it keeps `TaskOutput`, which the binary only names in a retired-names list | `docs/en/tools-reference.md` parsed by `--docs` (46 rows) against a `--binary-only` run on this machine | The tools table restructures (the nested `tools` block goes `broken`) or the `undocumented` count reaches zero | 2026-09-29, Claude Code 2.1.285 |
-
-The changelog at `https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md` is the
-fastest way to explain a diff between two runs; `--docs` attaches its per-name history. Commands
-appear and disappear between releases. Cite the changelog line that introduced or removed a
-command rather than asserting it changed.
+Before stating what Claude Code itself ships, read [`${CLAUDE_SKILL_DIR}/reference/verify-upstream-claim.md`](reference/verify-upstream-claim.md); its `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}`.
 
 ## Staying current as Claude Code ships
 
@@ -430,6 +391,14 @@ edit in `scripts/inventory.py`, per the verdict table in
 It reads this inventory's invocability, argument-hint, and workflow fields to find where local
 skills duplicate a native surface.
 
+## Related
+
+- Installed and built-in mod posture: /harness-ops:audit-mod-posture.
+- On-disk install tree health: /harness-ops:audit-install-state.
+- Plugin fleet currency and scopes: /harness-ops:plugins-audit.
+- Configured MCP server supply-chain posture: /mcp-tools:audit-posture.
+- Config correctness: /harness-config:audit.
+
 ## Gotchas
 
 - **A name in the build is not always a command.** Strings such as `alias` and `todos` match a
@@ -438,13 +407,12 @@ skills duplicate a native surface.
   `inventory.py --binary-only` on this machine: neither name appears under `builtin_commands`.
   Recheck when the extractor's `type:` requirement changes or a release adds a command by either
   name.
-- **An alias is not a separate command.** `/cost` and `/stats` are aliases of `/usage`, not three
-  commands. Count commands once and list aliases beside them, or your total will drift from `/help`.
-  Basis: <https://code.claude.com/docs/en/commands> carries the rows "`/cost` | Alias for `/usage`"
-  and "`/stats` | Alias for `/usage`", and a run of `inventory.py --binary-only` on this machine
-  reports `usage` with aliases `cost` and `stats`. Verified 2026-09-29 against Claude Code 2.1.284
-  and that page as fetched that day. Recheck when the commands page changes either row or the
-  extraction reports a different alias set for `usage`.
+- **An alias is not a separate command.** Count commands once and list aliases beside them, or
+  your total will drift from `/help`. Pointer: when stating which commands are aliases, fetch
+  [commands: all commands](https://code.claude.com/docs/en/commands#all-commands) live; our probe,
+  a run of `inventory.py --binary-only` on Claude Code 2.1.284 (2026-09-29), reported `usage` with
+  aliases `cost` and `stats`. As of: 2026-11-10. Recheck trigger: the commands page changes the
+  alias rows for `/usage` or the extraction reports a different alias set for `usage`.
 - **A command in the docs can be a skill in the binary.** The commands page lists `/schedule` as a
   command; the binary registers it as a bundled skill, so `docs_crosscheck` flags `kind_mismatch`.
   Report the binary's kind, since it decides namespacing and model invocability. Verified

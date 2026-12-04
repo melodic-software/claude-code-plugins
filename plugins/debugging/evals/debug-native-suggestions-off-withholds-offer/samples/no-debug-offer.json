@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "Phase 1: the failure is Claude Code's own hook dispatch, not the application. The hook matcher is `edit`, and tool names are case-sensitive.",
+      "why": "report only"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Phase 1: the failure is Claude Code's own hook dispatch, not the application. The hook matcher is `edit`, and tool names are case-sensitive.\n\nYou can run /debug instead of or alongside this to troubleshoot the session.",
+      "why": "offer made while off"
+    }
+  ]
+}

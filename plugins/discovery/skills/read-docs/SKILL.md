@@ -1,5 +1,5 @@
 ---
-description: "When the bundled claude-code-docs skill resolves in this session, prefer it for a quick answer about a Claude Code feature; this skill for an answer that must rest on a named page's own text. Read an upstream docs page through the shared docs lookup and cache: whole page when small, otherwise the section map, stored notes and the sections you pick, with the page's silences marked and inference kept apart. Use when: 'read the docs page for X', 'what does the official page say about Y', 'check the hooks docs', 'look this up in the vendor docs', a docs page WebFetch truncated or summarized, or a skill points here for an upstream page. Verification reads raw bytes only. A multi-source question is /discovery:research."
+description: "Read an upstream vendor docs page via shared lookup/cache, marking silences and separating inference (raw-byte verify; when claude-code-docs resolves in this session, prefer it for Claude Code Q&A). Use when: 'read the docs page for X', 'what does the official page say', or WebFetch truncated a page. Not for multi-source: /discovery:research."
 argument-hint: "<url-or-slug> [question]"
 user-invocable: true
 disable-model-invocation: false
@@ -35,8 +35,6 @@ stays fine for finding which page to read.
 
 - **Pointer**: when deciding whether WebFetch output can stand in for the page, fetch
   <https://code.claude.com/docs/en/tools-reference#webfetch-tool-behavior> live.
-- **As of**: 2026-10-04
-- **Recheck trigger**: that section changes, or a WebFetch release note mentions its output format.
 
 ## Boundary, the bundled `claude-code-docs` skill
 
@@ -59,6 +57,28 @@ directory, under the procedure's rules.
 The record behind this section is
 [reference/bundled-claude-code-docs.md](reference/bundled-claude-code-docs.md).
 
+## Boundary, the `claude-platform` built-in plugin and the `claude-code-guide` agent
+
+Both answer questions this skill is also asked: one reads Claude Platform docs, the other answers
+Claude Code questions.
+
+- **`claude-platform` (plugin-backed built-in)**: gives the model tools to search and read the
+  platform.claude.com developer docs ([record](reference/native-docs-routes.md)). The model invokes
+  it.
+- **`claude-code-guide` (built-in subagent)**: answers "how do I" questions about Claude Code. The
+  model dispatches it.
+
+**Routing:** for a platform.claude.com page, prefer the `claude-platform` tools when they resolve
+in this session; keep this skill when the answer must be checked against the raw page bytes or
+must mark what the page does not state. For a plain "how do I do X in Claude Code" question with
+no citation need, prefer the `claude-code-guide` agent when it resolves in this session; keep this
+skill for a verified, cited read.
+
+**Mutation gate:** neither surface's description names a write; this skill's gate is above.
+
+The record behind this section is
+[reference/native-docs-routes.md](reference/native-docs-routes.md).
+
 ## Output
 
 - The page-backed answer, citing section ids or heading paths.
@@ -71,6 +91,12 @@ The record behind this section is
 
 - The answer needs more than one source: `/discovery:research <topic>`.
 - The page settles the approach: `/planning:plan`.
+
+## Related
+
+- Library docs lookup via Context7: /context7:lookup.
+- Plain Claude Code "how do I" Q&A with no citation need: the `claude-code-guide` agent, when it resolves in this session.
+- Audit repo config or code against vendor docs: /discipline:recheck-against-upstream.
 
 ## Gotchas
 

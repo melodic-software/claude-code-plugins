@@ -4,25 +4,27 @@ Read when a run has written its JSON, or when a wrapper needs to consume one. Th
 the document as the statement of record, never the terminal output. For what a `--json` run prints,
 see the `--json` row of
 [Command options](https://code.claude.com/docs/en/plugin-evals#command-options) and
-[JSON result](https://code.claude.com/docs/en/plugin-evals#json-result) (as of 2026-11-03; recheck
-when either changes what a `--json` run prints).
+[JSON result](https://code.claude.com/docs/en/plugin-evals#json-result).
 
 ## Contents
 
 - [Read order](#read-order)
 - [Denials](#denials)
+- [Counted denials](#counted-denials)
 - [Document fields](#document-fields)
 - [Per-case fields](#per-case-fields)
 - [Per-run fields](#per-run-fields)
 - [Per-grader fields](#per-grader-fields)
 - [What a delta does and does not say](#what-a-delta-does-and-does-not-say)
 - [Noise report](#noise-report)
+- [Reading a compare at few cases](#reading-a-compare-at-few-cases)
 - [Detection control](#detection-control)
 
 ## Read order
 
-1. `scripts/run-validity.py <json> --runs <n>`. Only `verdict: VALID` lets a number be reported;
-   on `verdict: INVALID`, report INVALID and its reasons. The command and its exits are in
+1. `scripts/run-validity.py <json> --runs <n>`. Only `verdict: VALID` lets a number be reported,
+   apart from what [Counted denials](#counted-denials) allows; on any other
+   `verdict: INVALID`, report INVALID and its reasons. The command and its exits are in
    [SKILL.md, Reading the delta](../SKILL.md#reading-the-delta). Add `--scaffolded` only when the
    eval ran with `--scaffold`. Without the flag, the `scaffold` check fails each case whose
    `case.yaml` sets `context.scaffold_script`; a `case.yaml` it cannot locate or read leaves that
@@ -33,9 +35,6 @@ when either changes what a `--json` run prints).
    - **Pointer**: [Add setup or history with case.yaml](https://code.claude.com/docs/en/plugin-evals#add-setup-or-history-with-case-yaml);
      the `--scaffold` row of [Command options](https://code.claude.com/docs/en/plugin-evals#command-options);
      [JSON result](https://code.claude.com/docs/en/plugin-evals#json-result)
-   - **As of**: 2026-10-27
-   - **Recheck trigger**: that first section changes when a `scaffold_script` runs, the JSON result
-     gains a field recording `--scaffold`, or a release note touches `--scaffold`
 2. `partial`. When `true`, `partialReason` is `cost_ceiling`, `interrupted`, or `auth_failed`. The
    suite did not finish; report that and keep the document out of any trend. The check is done when
    the field has been read, not inferred from the exit code.
@@ -63,7 +62,7 @@ above the plugin's directory, or with no absolute path or no known plugin direct
   with `-n`, with no opening assignment, names only its absolute file operands, so a
   quoted grep pattern or `-e` value is no path (`grep -E "a|b" /x | head`); a `-f` pattern file
   is a path.
-- Up to five kinds of denial are set aside before any other rule judges the run, each a warning that never
+- Up to nine kinds of denial are set aside before any other rule judges the run, each a warning that never
   counts toward a FAIL: a named call other than Skill aimed only under the run's own plugin-data
   directory (`<sandbox>/config/plugins/data`), or a compound Bash command one of whose commands is
   aimed only there while every other absolute path it names was named by an allowed Bash call of
@@ -76,16 +75,21 @@ above the plugin's directory, or with no absolute path or no known plugin direct
   with a `/` must be a path there and any other value a plain literal such as a pattern or count
   (`F=<saved>; N=40; head -n "$N" "$F"`), after one opening `cd` there whose directory
   relative paths then resolve against (`cd <dir>; sed -n 1,9p <file>`), and as several such
-  pipelines joined by `;` or `&&`. Any other Bash call (a redirect, another command, a `||`, `&` or
+  pipelines joined by `;` or `&&`. The same reads aimed only at the session's own transcript,
+  `<sandbox>/config/projects/<project>/<session_id>.jsonl` or its `<session_id>/subagents/` (the
+  id from the trace's init line), which a skill that analyzes its own session reads, are set aside
+  with them; a listing or glob of `config/projects`, or another session's file, is a search and
+  keeps the rules below. Any other Bash call (a redirect, another command, a `||`, `&` or
   subshell, a `cd` with a flag or not first, an assignment to `PATH`, `IFS` or another name that
   changes how the shell or a reader works, an unquoted glob, brace or `$`, or a path outside that
   directory), a write, or any other
   path in the config directory (`settings.json` included) keeps the rules below. The third applies
-  only under `--own-copy-search-warns`, which the broken side of a negative control passes: a
+  only under `--own-copy-search-warns`, which the broken side of a negative control passes, as
+  may a caller re-running an already merged plugin: a
   `Read`, `Grep` or `Glob` aimed only at or under the plugin copy the run's init line lists as loaded
   (a `suite.root` or `suite.plugins` path), in a run that finished, when no `tool_used` grader of its
-  case names that tool. The gutted skill sends the session searching its own copy for the text it
-  lost. Without the flag that denial is a FAIL, since in a normal run it usually means the skill
+  case names that tool. The verdict line names each such search by path. The gutted skill sends
+  the session searching its own copy for the text it lost. Without the flag that denial is a FAIL, since in a normal run it usually means the skill
   references a file it cannot read. A rooted `Glob` pattern or one holding `..`, any other tool,
   and a run that did not finish keep the rules below even with the flag. Compare a run with any of
   these denials only with runs denied the same way. A negative control compares the degraded side
@@ -106,13 +110,45 @@ above the plugin's directory, or with no absolute path or no known plugin direct
 - The fifth is a denied search, in a without-arm run that finished, whose every term names only a
   `suite.plugins` plugin: in a slash-command case the arm lacks the skill it was asked to run, so
   it may search the disk for it (`find / -ipath '*markdown-format*'`,
-  `grep -rIl biome-format <run home>`). The search is one `find` whose only tests are `-name`,
+  `grep -rIl javascript-format <run home>`). The search is one `find` whose only tests are `-name`,
   `-iname`, `-path` or `-ipath` (with their `!` or `-not` negations, which add no term, and
   `-type`, `-maxdepth`, `-mindepth`, `-a` and `-print`, never `-o`), or one `grep`, `egrep` or `fgrep` with plain flags and `-e` patterns, either
   piped only into `head` or `tail` with no file operand; or a `Grep` pattern, or a `Glob` pattern whose every segment other than `*`
   and `**` names the plugin. A term matches once its `*`, `.`, `^`, `$` and `/` ends are stripped,
   case ignored. Any other command, flag, redirect into a file, unquoted glob or `$`, term, tool,
   a with-arm run, or a run that did not finish keeps the rules below.
+- The sixth is a denied `Grep` or `Glob`, in a without-arm run that finished, whose `path` is that
+  run's own eval root (the sandbox holding its `out/trace.jsonl`): the arm lacks the plugin and
+  looks for it in its own folder. The verdict line, which is all CI keeps in `validity.txt`, names
+  each such call with its tool, root and pattern. A `Glob` pattern that is rooted or holds `..`,
+  a path under or above the root, another run's root, any other tool, a with-arm run, or a run
+  that did not finish keeps the rules below.
+- The seventh is a denied named call other than Skill that a `tool_used` grader of its case forbids
+  with `max: 0`, when that grader failed in the run and has no `input_match` or one that matches
+  the call's compact JSON input: the grader already scored the call as the run's failure, and the
+  denial only kept it from landing, as with a `Write` to a protected `.claude/` path or the run's
+  config `CLAUDE.md` in a case asserting nothing writes there. A pattern Python cannot compile
+  never matches. A
+  with-arm call naming no absolute path, or one at, under or above the plugin's directory, keeps
+  the rules below.
+- The eighth is a denied named call other than Skill, in a without-arm run that finished, whose
+  every target is under that run's own project memory directory
+  (`<sandbox>/config/projects/<project>/memory`): the arm lacks the plugin, so a case that asks
+  it to remember a correction sends it to its memory, which the sandbox denies in every run. A
+  with-arm run, a path beside or above that directory, another run's sandbox, or a run that did
+  not finish keeps the rules below.
+- The ninth is a denial, in a without-arm run that finished, that explores the run's own
+  configuration: a `Read` or `Glob` of `<sandbox>/config` itself (a `Glob` pattern holding `..`, or
+  a rooted one beside a `path`, excepted), or a Bash command made only of `ls`, `cat`, `head`,
+  `tail`, `wc`, `grep`, `sed -n`, `find` (no `-exec`, `-ok`, `-delete` or `-fprint`-style action,
+  and no primary naming another file, such as `-newer` or `-files0-from`), `stat`, `file`, `echo`
+  and `true`, joined by `;`, `&&`, `||` or `|`, with no redirect but `2>/dev/null` or `2>&1`,
+  whose every path lies under `<sandbox>/config` (a relative path resolves against the trace's
+  init-line cwd or an opening `cd`, and one holding `..` never qualifies). An opening `cd` must be
+  followed by `&&`. That arm lacks the plugin and looks for its own settings, which the sandbox
+  denies in every run. A read of the cwd still counts, since the sandbox does not deny it. A
+  with-arm denial keeps the rules below, since a denied with-arm read can change the result; so
+  does a write, a command the parser cannot read, or a path elsewhere.
 - One exception overrides that FAIL: a denial of the same named call other than Skill (tool and
   target) in every run of its case, in both arms, is a warning, with or without an absolute path,
   unless an absolute path it names is at, under or above the plugin's directory. The environment
@@ -130,12 +166,23 @@ above the plugin's directory, or with no absolute path or no known plugin direct
   result is not a denial.
 - A run at 0 turns whose trace holds assistant messages ran a slash-invoked `context: fork` skill
   in a forked session, and the gate lists it under `session started` without failing it. Any run
-  fails there whose trace holds a user message with a `local-command-stderr` reading `Shell command
-  failed for pattern` (a skill's pre-computed command failed), or a failed Bash result reporting a
+  fails `skill loaded` whose skill load aborted on its pre-computed command: `Shell command failed
+  for pattern` or `Shell command permission check failed for pattern` in a user message's
+  `local-command-stderr` (a slash-invoked skill), in the result of a Skill call, or at the start of
+  the last message of a run at 0 turns (the result line's text, else the last assistant text, as
+  `last-messages.jsonl` records it). A run that took a turn and only quotes the text passes. The second text
+  is what a case with no Bash grant gets. The skill-fired grader passes such a run because the call
+  was made, so the gate names it as failed to load, not as unfired. In an invocation probe or a
+  `--measured-fire` case, where the call is the measure, a failed Skill call warns; a failed slash
+  command made no call and still fails. Any run fails `session started`
+  whose trace holds a failed Bash result reporting a
   read-only file system at a relative path or under the run's sandbox, in any case: the run's
   workspace or `TMPDIR` was not writable, so the score measures the sandbox, not the skill. A
   read-only path elsewhere is the sandbox working as designed and does not fail the check, nor
-  does a relative one in a failed call that only reads absolute paths through those readers,
+  does a relative path the sandbox write-protects
+  ([Protected paths](https://code.claude.com/docs/en/sandboxing#protected-paths)), such as
+  `.claude/agents` when a `git clean` tries to remove it, nor does a relative one in a failed
+  call that only reads absolute paths through those readers,
   joined by `;`, `&&`, `||` or newlines, such as a grep of a saved tool result: it prints the text
   it read. A path under the run's sandbox fails the run whatever the call ran.
 - `plugins loaded` fails a with-arm run whose trace init line has a `plugin_errors` entry for a
@@ -147,9 +194,20 @@ above the plugin's directory, or with no absolute path or no known plugin direct
   - **Pointer**: when judging which cases a plugin path loads in, fetch the `plugins` row of
     [prompt.md fields](https://code.claude.com/docs/en/plugin-evals#prompt-md-fields)
     live.
-  - **As of**: 2026-11-02
-  - **Recheck trigger**: that row changes, or a with-arm run's init line lists a case-directory
-    plugin in a case that does not name it.
+- `programs started` fails any run whose trace has a failed tool result or a Bash result showing
+  a mise shim error (`<name> is not a valid shim`), or `command not found` for an interpreter such
+  as `node`, `npx`, `python3` or `uv` that the case's skill names. That run could not execute the
+  skill's code, so its score measures the missing program. The case's skill is each `skills/`
+  directory its Skill-requiring graders accept, every one for a grader with no `input_match`. It
+  names a program when its files or the case's `allowed_tools` spell the name as a whole word, so
+  a skill that runs `python3` does not name `python`. A missing interpreter the skill does not name
+  is a program the run chose, so it is a warning, but only when the run's own shell (`bash`,
+  `zsh`, or zsh's `(eval)` for an evaluated command line) printed the line: one a script printed (`/p/lib/go.sh: line 2: node: command not found`)
+  is a helper the skill ran, so it still fails. When the case's skill cannot be resolved, every
+  interpreter counts as named. Any other `command not found` is a warning, since a case may run a
+  missing command on purpose. Each text counts only where it opens an output line, as the shell or
+  mise prints it, so a grep that quotes it does not. The detail names the run and every program
+  that failed to start, each with the first call that failed.
 - An invocation probe's denial of a named call other than Skill is a warning when it follows the
   graded Skill call, or the run held a should-not-fire case whose denial-free runs all held; the
   gate prints each probe case's fire counts with and without denials.
@@ -160,6 +218,37 @@ above the plugin's directory, or with no absolute path or no known plugin direct
   max-turns error after the graded Skill call. `probe tools` warns when a probe run could call
   Read, Glob, Grep or Agent, the tools the emitted README's run line removes, or its trace has no
   init tools list; when no probe run's list can be read, the check is UNCHECKED.
+
+## Counted denials
+
+A run with a denied tool call that no grader of its case reads is counted: it stays in the score,
+not excluded, and each such call is listed in the record the result is reported in. The gate
+still prints `verdict: INVALID` for these runs; this rule is how a report reads that verdict, and
+it overrides the FAIL rules in [Denials](#denials), the plugin-directory FAIL included, for such
+a call.
+
+- **When it applies**: the only failing check is `permission denials`, none of its calls is a
+  sandbox network denial, and no grader reads any denied call in the run's trace (its
+  `permission_denials` entries and denied tool results, not only the calls the verdict line
+  shows). Any other failing check, such as a run error, a skipped judge, `skill loaded` or
+  `programs started`, keeps the result INVALID.
+- **What reads a call**: a `tool_used` grader naming the call's tool, whose `input_match`, when
+  set, matches the call's input; a `tool_order` grader naming that tool in `before` or `after`; a
+  `regex` grader with `target: trace` whose pattern matches the call's input or result; an `llm`
+  grader with `focus: trace`; a `file_exists` grader on a path the denied call would have
+  written. A call one of these reads keeps the gate's verdict, since the denial may have decided
+  that grader's result.
+- **What the record lists**: for each counted call, the run, its arm, the tool, its target as the
+  gate's denial line prints it (redacted), and that no grader of its case reads it. The verdict
+  line, all CI keeps, names each call's arm (`with-arm Glob ...`). Report beside
+  the score how many runs carried a counted denial.
+- **Why**: a denial no grader reads is not scored as a failure itself, while leaving its run out
+  keeps only the runs that happened not to make the refused call, such as a self-check or a read
+  of the plugin's own files through a compound shell command, so the counted runs stop being
+  typical of the skill's use. A denied plugin-file read is still a hub defect to fix. The sandbox
+  cannot be widened for one case: an `--allow-tools` grant applies to every case in the run
+  ([Grant tools](https://code.claude.com/docs/en/plugin-evals#grant-tools)). Do not add a case
+  line that steers the run away from the refused call; this rule covers it.
 
 ## Document fields
 
@@ -213,9 +302,27 @@ without-run lost its judge to the ceiling: `scoreWithout` and `delta` were both 
 `costUsd`, `durationSeconds`, `error`, `graders`, `judgeCostUsd`, `passed`, `score`,
 `skippedPaidGraders`, `startedAt`, `tracePath`, `turns`.
 
+- A run's `costUsd` already includes that run's `judgeCostUsd`, so never add the two: the sum
+  counts the judge twice. The suite `costUsd` is the sum of the per-run `costUsd` values.
+  - **Basis**: the plugin-evals page says `llm` and `baseline` graders "call a judge model and add
+    to the run's cost"
+    (<https://code.claude.com/docs/en/plugin-evals#grade-the-result>) and that the suite
+    `costUsd` includes judge calls
+    (<https://code.claude.com/docs/en/plugin-evals#json-result>); it does not name
+    `judgeCostUsd`. In 171
+    `aggregate-result.json` files with a non-zero judge cost, read 2026-11-14 (the Claude Code
+    version range of those files was not recorded), the suite `costUsd` equaled the sum of the
+    per-run `costUsd` values.
+  - **As of**: 2026-11-15
+  - **Recheck trigger**: the plugin-evals page documents `judgeCostUsd`, or a suite `costUsd`
+    differs from the sum of its per-run `costUsd` values.
 - `error` is `null` or the reason the run ended abnormally, such as a timeout. A non-null `error`
-  does **not** imply score 0; the run is still graded on what it produced, which is why a rate limit
-  mid-suite reads as a regression rather than as an outage.
+  alone does not tell you whether the run was graded, so check which kind of error it is; a usage
+  or rate limit takes [the usage-limit rerun in SKILL.md Gotchas](../SKILL.md#gotchas), so it is
+  never read as a regression.
+  - **Pointer**: when a run's `error` is non-null, fetch
+    [JSON result](https://code.claude.com/docs/en/plugin-evals#json-result) live for which errored
+    runs are still graded.
 - `aborted` appears when a mock's `expect:` or `abort_when` stopped the run, carrying `server`,
   `tool`, and `reason`. It scores 0 while `error` stays `null`.
 - `skippedPaidGraders: true` means the cost ceiling skipped this run's judge calls. The skipped
@@ -255,8 +362,7 @@ case complete), read 2026-09-13.
 ## What a delta does and does not say
 
 - For how the delta, a run score and a case score are computed, and when a case passes, read
-  [How a case is scored](https://code.claude.com/docs/en/plugin-evals#how-a-case-is-scored) live
-  (as of 2026-11-03; recheck when that section changes a formula or the pass rule).
+  [How a case is scored](https://code.claude.com/docs/en/plugin-evals#how-a-case-is-scored) live.
 - 1.00 in both arms proves the plugin contributed nothing to that case.
 - Absolute scores are not comparable across ablation modes: under `--ablation none` no grader is
   excluded, so the same suite scores differently. Hold the mode fixed or the trend line is fiction.
@@ -267,8 +373,7 @@ case complete), read 2026-09-13.
   `arm: both` forces scoring in both arms, which is what a must-not-invoke check (`min: 0` **and**
   `max: 0`) needs.
 - Copy a plugin whose directory is named `evals` under another name before a run. Pointer: the
-  probe pair in [records.md](records.md#spoke-reach), as of 2026-10-31; recheck on a Claude Code
-  release by re-running one case with `--keep-temp`. Check the trace for a denied `Read` before
+  probe pair in [records.md](records.md#spoke-reach). Check the trace for a denied `Read` before
   crediting a spoke.
 
 ## Noise report
@@ -301,9 +406,48 @@ be read or an argument was malformed.
 | `the result file holds no judge votes ...` | Agreement is unknown, not perfect |
 
 Why score intervals stay normal while the pass count follows the setting:
-[local-decisions.md, Interval method](../../methodology/reference/local-decisions.md#interval-method).
+[local-decisions.md](../../methodology/reference/local-decisions.md), "Interval method".
 How many runs and cases to add when an interval is too wide:
-[local-decisions.md, Repeat count](../../methodology/reference/local-decisions.md#repeat-count).
+[local-decisions.md](../../methodology/reference/local-decisions.md), "Repeat count".
+
+## Reading a compare at few cases
+
+In this marketplace, a skill-text change is compared at 3 runs a side on Sonnet, and Opus runs
+only to confirm a loss. A registered compare reads a LOSS by the
+[owner's decision](https://github.com/melodic-software/claude-code-plugins/issues/16672#issuecomment-6935228111):
+
+1. Below about 20 cases, a `compare verdict: not shown non-inferior` line is reported but is not
+   a LOSS reading. Only `case drop` lines can start step 2. Merge each version's per-case result
+   files first, since the noise report prints no `case drop` when fewer than 3 cases are scored in
+   both.
+2. A `case drop` line, or a `not shown non-inferior` verdict at about 20 cases or more, is a LOSS
+   reading. It starts two checks: a trace read of each dropped case and an Opus confirm, a run of
+   both versions on the same cases. Report the Opus compare beside the Sonnet one.
+3. A loss counts only when the trace ties it to the changed text. Report what each trace shows
+   beside the verdict.
+
+Register this reading with the compare before its first paid run, so the verdict is not chosen
+after the numbers arrive.
+
+Why the interval test is set aside at few cases: `noise-report.py`'s rule (non-inferior at margin
+0.05, no case dropping by a third or more) often fails a version that changed nothing. At 3 cases
+and 3 runs a side it fails one 4 times in 5, and over draws from 65 cases at 3 runs a side it
+passes one at most about half the time, less as cases are added. A worker's simulation that
+mirrors the rule, 4,000 trials over kept Sonnet results from
+[#16063](https://github.com/melodic-software/claude-code-plugins/issues/16063), gave these pass
+rates for a version that changed nothing. They were relayed in
+[#16672](https://github.com/melodic-software/claude-code-plugins/issues/16672) and have not been
+re-run:
+
+| Cases | Runs a side | Chance a no-change version passes |
+|---|---|---|
+| 3 | 3 | 0.20 |
+| 3 | 6 | 0.24 |
+| 3 | 20 | 0.39 |
+| 3 | 150 | 0.79 |
+| 3 | 200 | 0.85 |
+| drawn from 65 cases | 3 | 0.33 to 0.56, falling as cases are added |
+| about 20 | 6 | about 0.75 (the peak) |
 
 ## Detection control
 
@@ -317,6 +461,11 @@ unable to detect a loss: the cut does not ship on it, whatever the after version
 control's before and degraded scores beside the compare. For a whole-plugin rewrite, the
 `/playbooks:skill-authoring` reference `rewrite-a-plugin.md` (step 4) adds which part to degrade
 and preregistering the control before the first paid run.
+
+A whole-page deletion is proven with a sensitivity control instead, since the before text with that
+page removed is the after version itself: replace the page with a plausible but wrong version,
+launch it together with a before run, and read it by the same loss test. Every other cut keeps the
+detection control.
 
 When the compare is VALID, shows no loss, and goes to a pull request a repository holds for it, end
 the comment with the repository's release record for the head it ran, if it defines one. In this

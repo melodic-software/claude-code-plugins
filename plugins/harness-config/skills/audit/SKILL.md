@@ -1,5 +1,5 @@
 ---
-description: "When the bundled update-config skill resolves in this session, prefer it to make a requested settings change; this skill to audit what is configured. Audit settings.json, settings.local.json, .mcp.json, hooks, plugins, permissions and env vars for correctness, security, and drift against current official docs. Use when: 'audit settings', 'check config', 'check for config drift', after a Claude Code update; pass --fix to apply auto-correctable findings with confirmation."
+description: "If update-config resolves in this session, prefer it to change settings; this skill audits settings.json, settings.local.json, .mcp.json, hooks, plugins, permissions, env vars (correctness, security, drift vs official docs; --fix confirms auto-fix). Use when: 'audit settings', 'check config', 'check for config drift', after Claude Code update."
 argument-hint: "[--fix] [permissions|mcp|hooks|plugins|issues|effort-pins|all]"
 user-invocable: true
 disable-model-invocation: false
@@ -8,6 +8,8 @@ metadata:
   workflow-stage: anytime
   summary: Audit settings, hooks, permissions, and MCP config for drift against current official docs
 ---
+
+# Audit
 
 **Arguments.** `[--fix] [permissions|mcp|hooks|plugins|issues|effort-pins|all]`. default: all
 
@@ -77,9 +79,9 @@ A row the engine marks `skip` or `not-inspectable` is exactly that in the report
 | `.claude/settings.local.json` | the engine (structure and the four model and effort keys only) | Treated as secret-bearing; a project may deny-list it for the Read tool, though the baseline does not require that. **Never echo secret values** |
 | `.mcp.json` | the engine, or `jq` | Project-level MCP server definitions |
 | `~/.claude/settings.json` | the engine, or the Read tool | User-level defaults (optional; checked when it exists) |
-| start-directory `.claude/settings.local.json` | `check-structure.sh` (structure only) | Only when the session's start directory is not the repository root AND a copy is there. A pre-v2.1.211 Claude Code wrote the file to the start directory and the current one still reads what it left; the repository-root copy wins on a shared key, but **permission rules from both files stay in effect**. The dated record for that boundary is `audit-permission-state/reference/criteria.md` §Scopes |
-| `managed-settings.json` + `managed-settings.d/` | `check-structure.sh` (structure only) | Machine-scope managed policy, the highest-precedence layer. OS-specific path resolved by the script (macOS `/Library/Application Support/ClaudeCode/`, Linux/WSL `/etc/claude-code/`, Windows `%ProgramFiles%\ClaudeCode\`). Findings on it are report-only routing; managed policy is the administrator's, never edited by `--fix` |
-| managed policy outside the filesystem | not read | The Windows `HKLM`/`HKCU\SOFTWARE\Policies\ClaudeCode` policy keys and the macOS `com.anthropic.claudecode` managed-preferences domain. `check-structure.sh` names them so an absent `managed-settings.json` is never read as "no managed policy deployed", but it does not read them |
+| start-directory `.claude/settings.local.json` | `check-structure.sh` (structure only) | Only when the session's start directory is not the repository root AND a copy is there. We treat it as live beside the repository-root copy; how the two combine, and the version boundary behind the copy, are the dated record in `audit-permission-state/reference/criteria.md` §Scopes |
+| `managed-settings.json` + `managed-settings.d/` | `check-structure.sh` (structure only) | Machine-scope managed policy, the highest-precedence layer. OS-specific path resolved by the script (Pointer: for each OS's location, fetch [managed settings: where each mechanism stores the policy](https://code.claude.com/docs/en/managed-settings#where-each-mechanism-stores-the-policy) live). Findings on it are report-only routing; managed policy is the administrator's, never edited by `--fix` |
+| managed policy outside the filesystem | not read | The OS-level policy stores (Windows registry policy keys, the macOS managed-preferences domain) listed at the same pointer. `check-structure.sh` names them so an absent `managed-settings.json` is never read as "no managed policy deployed", but it does not read them |
 | `docs/conventions/harness-config.yaml` (`suppressions`, the team layer of three cascade layers) | the engine | The consumer's suppression record, keyed by `finding_id`, in the convention home the repository binds (default `docs/conventions`). A finding it carries is reported as suppressed with its reason and the layer and file that supplied it; only the team layer suppresses, a personal-only entry is reported as not applied, and a malformed entry is reported and never suppresses. `suppressions.layers` in the engine's output names each file read |
 
 ### Reading settings.local.json safely
@@ -114,8 +116,14 @@ consuming repo binds, default `.work/`):
 mkdir -p .work/harness-config-audit
 bash "${CLAUDE_PLUGIN_ROOT}/skills/audit/scripts/audit-engine.sh" --table \
   --out .work/harness-config-audit/findings.json \
+  --user-suppressions '<option file>' \
   [--docs-dir <dir of pages already fetched>] [--debug-log <file>]
 ```
+
+`<option file>` is this plugin's `audit_pass_suppressions_file` option,
+`${user_config.audit_pass_suppressions_file}`; pass `''` when that reads empty or as an
+unsubstituted placeholder. Read the option value from this text; never put a `${user_config.*}`
+string in a shell command. Pass the same `--user-suppressions` value on every later engine run.
 
 The engine records the installed Claude Code version itself (`claude --version`, carried as
 `claude_version`); version-gated rows are evaluated against it, and Phase 3.2 compares issue-fix
@@ -145,9 +153,10 @@ A large configuration takes a minute or two (106 seconds for 83 plugins and 259 
 Each category writes an `audit-engine: <category>` line to stderr as it starts; `SETTINGS_AUDIT_ENGINE_PROGRESS=0` turns them off.
 
 Pass `--debug-log` when you know where this session's debug log is; otherwise the engine looks in the documented locations
-(`CLAUDE_CODE_DEBUG_LOGS_DIR`, a file path despite its name, then the newest file under
-`<user dir>/debug/`). A log it found rather than was given settles the row only when the log
-names this project.
+(the debug-log variable first, then the newest file under `<user dir>/debug/`; Pointer: for that
+variable and what it names, fetch
+[environment variables: variables](https://code.claude.com/docs/en/env-vars#variables) live). A
+log it found rather than was given settles the row only when the log names this project.
 
 ### 1.0 Hook inventory
 
@@ -155,8 +164,10 @@ The engine runs `scripts/check-hook-coverage.sh` itself and carries its result i
 `hook_inventory`. That script enumerates settings-declared hooks **and** the hooks shipped by every
 enabled plugin, read from the directory the session actually loads (a `directory` marketplace's
 checkout first, the installed-plugin registry otherwise), plus the levers (`disableAllHooks`,
-`allowManagedHooksOnly`, `strictPluginOnlyCustomization` when it is `true` or names `"hooks"`) that
-switch hooks off, the mod-plane keys reported apart from them (`D/mod-plane`), and any
+`allowManagedHooksOnly`, `strictPluginOnlyCustomization` in the forms that cover hooks; Pointer:
+for those forms, fetch
+[settings reference: strictPluginOnlyCustomization](https://code.claude.com/docs/en/settings-reference#strictpluginonlycustomization)
+live) that switch hooks off, the mod-plane keys reported apart from them (`D/mod-plane`), and any
 divergence between the loaded directory and the registry's cache snapshot.
 
 **Read the inventory state, not just the rows.** `complete` means every enabled plugin resolved.
@@ -215,13 +226,12 @@ The engine already read `settings-reference` and `env-vars` in Phase 1 and decid
 rest on them. This phase covers the pages and questions it does not: the pages the citation check
 names, model configuration, permission syntax, and known issues.
 
-**Read every page in this phase verbatim, not through a summarizer.** These pages are long, with
-`settings-reference` and `env-vars` running to hundreds of KB, and a summarizing fetch truncates,
-then reports the rows past the cutoff as *absent*. So for each page,
+**Read every page in this phase verbatim, not through a summarizer.** A cut read can make a row
+that is present look absent. So for each page,
 run `bash "${CLAUDE_PLUGIN_ROOT}/scripts/fetch-docs.sh" --cache --max-age 0 --out <dir> <page>...` to fetch
 fresh bytes into one directory and grep the files, per the
 [fetch route](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/upstream-drift/README.md#reading-the-basis-the-fetch-route).
-**A truncated read supports NO finding.** Say so and move on, in either direction: neither "the key is
+**A truncated read supports no finding.** Say so and move on, in either direction: neither "the key is
 gone" nor "the key is unchanged" is reportable from a read that may have been cut.
 
 The fetcher writes `<dir>/manifest.json` beside the pages: per page `url`, `retrieved`, `sha256`,
@@ -268,9 +278,6 @@ The script never rewrites the baseline itself.
 - **Pointer**: for the levels, per-model defaults and level guidance the check reads, see
   [Adjust effort level](https://code.claude.com/docs/en/model-config#adjust-effort-level) and
   [Choose an effort level](https://code.claude.com/docs/en/model-config#choose-an-effort-level).
-- **As of**: 2026-10-10
-- **Recheck trigger**: the check reports `table status=unparsed`, or either section is renamed or
-  moved.
 
 ### 3.1 Official docs check
 
@@ -287,10 +294,9 @@ the `$schema` guidance. Compare against both:
 For each issue in [known-issues.md](reference/known-issues.md), check live status by the first
 route that works, and never let a route that does not work block the run:
 
-1. The REST endpoint, `gh api repos/anthropics/claude-code/issues/<number>`, which some sessions
-   serve where GraphQL is refused.
-2. The consuming environment's own issue-tracking skill when one is installed
-   (`/harness-ops:known-issues` in this marketplace).
+1. The REST endpoint, `gh api repos/anthropics/claude-code/issues/<number>`.
+2. The consuming environment's own issue-tracking skill when one is enabled
+   (`/harness-ops:known-issues` (if enabled) in this marketplace).
 3. Neither reachable: report the issue as **unverified since its last-verified date**, taken from
    that column of the table, so the report states how old the recorded state is instead of an
    unqualified "unverified".
@@ -305,7 +311,7 @@ engine's row is a `skip` because the installed version was unreadable.
 
 Any category H finding requires a fetch of
 [code.claude.com/docs/en/model-config](https://code.claude.com/docs/en/model-config) confirming the
-behavior the finding rests on. Do NOT report a category H finding from this checklist's wording
+behavior the finding rests on. Do not report a category H finding from this checklist's wording
 alone: the fallback-chain cap and the allowlist wildcard rule are upstream-owned and move with the
 harness. The accepted `effortLevel` values the engine already reads from `settings-reference`.
 
@@ -354,7 +360,7 @@ session posture; the skill never infers posture from the environment.
 
 ### Interactive checkpoint
 
-**If `--fix` flag is set:** Present findings table, then ask user which items to fix. Do NOT proceed without their response.
+**If `--fix` flag is set:** Present findings table, then ask user which items to fix. Do not proceed without their response.
 
 **If report-only (no `--fix`):** Present findings table and summary. Note which items could be auto-fixed.
 
@@ -364,48 +370,7 @@ session posture; the skill never infers posture from the environment.
 
 ## Phase 5: Fix (only with `--fix` flag)
 
-For each user-approved fix:
-
-1. Make the edit. Route each approved edit to `settings.json` or `settings.local.json`
-   through the built-in `update-config` skill when it resolves in this session, and write directly
-   when it does not (`.mcp.json` is outside its scope; edit it directly); the one exception is orphan-`false` plugin removal, which goes through `scripts/fix-plugin-drift.sh --yes` so its lower-precedence-scope
-   check still runs. In auto mode a settings edit needs the `[Self-Modification]` handshake: the
-   classifier asks, and the user's explicit approval of that fix is the consent. Done when the
-   target file carries the change and nothing else in it moved.
-2. Validate with `jq . <file> >/dev/null` after each edit. Done when jq exits 0; on a parse error,
-   revert that edit before touching the next one.
-3. Report what changed, as the file, the key, and the before and after values. Done when every
-   applied fix has a line in the report.
-
-After all fixes:
-
-- Re-run the engine and present the before/after `summary` (findings by severity, rule counts,
-  server counts)
-- Verify all config files are still valid JSON
-
-### Refusals in auto mode
-
-Two operations are refused in auto mode. Writing the team-layer suppression record is refused as
-`[Instruction Poisoning]`; re-running `scripts/audit-engine.sh` for the after-fix summary, as
-`[Self-Modification]`. Never retry around a refusal. Hand the operator the fallback: they apply the
-suppression edit themselves, or run the engine and paste its output back. Report the before/after comparison from what they return.
-
-Claim: auto mode refuses those two operations under those two category names. Basis: an empirical `harness-config:audit@0.48.2`
-`--fix` auto-mode run on Claude Code 2.1.283, recorded in [melodic-software/.github PR #153](https://github.com/melodic-software/.github/pull/153)
-when the team record lived under `.claude/`. As of 2026-09-27. Recheck when a release changes auto-mode classifier
-categories, either refusal stops firing, or an auto-mode run first writes `harness-config.yaml`.
-
-### Fixes the skill can apply
-
-Auto-fixable (add `$schema`, **move** deny rules from local to project, plugin orphan-`false`
-removal via `scripts/fix-plugin-drift.sh --yes`, which never adds a key) vs judgment-required (**adding** a baseline deny
-rule, new settings from docs, permission restructure, MCP config, orphan-`true` removal, heuristic
-rename), with the full matrix in [context/procedures.md](context/procedures.md) "Phase 5, fixes the skill can
-apply". Adding and moving a deny rule are graded apart on purpose: moving one is #8961 placement, while
-adding one has to be checked against hook coverage that may already hold and against an ask-gate the
-addition would suppress.
-
----
+Only with `--fix`: read [context/fix.md](context/fix.md) before the first edit; its `<skill-dir>` is `${CLAUDE_SKILL_DIR}`. Never retry around a refusal.
 
 ## Required permission patterns
 
@@ -423,10 +388,9 @@ resolved). Without a manifest the narrowing stays the model's reading of the gua
 
 Report the secret-file Read denies with their scope, not as protection: a `Read(...)` deny covers the
 built-in file tools and the Bash file commands Claude Code recognizes, but not a subprocess that opens
-the path itself. "Scope of a Read deny" in
-[reference/required-permissions.md](reference/required-permissions.md) carries the covered /
-not-covered split, the ranked remedies, and the platform limit. Carry it into the finding rather than
-implying the file is unreachable.
+the path itself. "Scope of a Read deny" in [reference/required-permissions.md](reference/required-permissions.md)
+carries the covered / not-covered split, the ranked remedies, and the platform limit. Carry it into the
+finding rather than implying the file is unreachable.
 
 CC settings schema, MCP server shape, hook event names, and permission glob syntax are upstream
 invariants resolved against their own official pages when a check needs them, rather than asserted
@@ -436,36 +400,33 @@ as fixed patterns here.
 
 Both skills handle `settings.json` files, so a request about settings can mean either.
 
-- **`update-config` (bundled skill)**: edits the matching `settings.json` or `settings.local.json` for a described change: hooks for
-  automated behaviors, permissions, environment variables, and hook troubleshooting. The model and
-  the person can both invoke it.
+- **`update-config` (bundled skill)**: edits the matching `settings.json` or `settings.local.json`
+  for a described change: hooks for automated behaviors, permissions, environment variables, and
+  hook troubleshooting. The model and the person can both invoke it.
 - **This skill (marketplace plugin).** Audits the configuration that exists for correctness,
   security, and drift against current official docs, across settings, MCP, hooks, plugins, and
   permissions. It reports only, unless `--fix` is passed.
 
-**Routing.** When the bundled `update-config` skill resolves in this session, prefer it for making
-a settings change the person requested; prefer this skill for auditing what is configured. A
-request such as "allow npm commands" or "add a hook that runs when Claude stops" is a change, not
-an audit.
+**Routing.** When the bundled `update-config` skill resolves in this session, prefer it for making a settings
+change the person requested; prefer this skill for auditing what is configured. A request such as "allow
+npm commands" or "add a hook that runs when Claude stops" is a change, not an audit.
 
 **Mutation gate.** `update-config` writes settings files as its job. This skill writes only in
 Phase 5, under `--fix`, one confirmed fix at a time; Phase 5 routes each such settings edit through
 `update-config`, and outside `--fix` this skill never chains into it on its own behalf.
 
-**Availability is never assumed.** Bundled skills are gated by settings such as
-`disableBundledSkills` and vary by version and host; this section states what to do when the
-surface resolves, never that it is present. The four-part records live in
-[reference/native-update-config.md](reference/native-update-config.md).
+**Availability is never assumed.** Settings, version and host decide whether the surface resolves;
+this section states what to do when the surface resolves, never that it is present. The four-part
+records live in [reference/native-update-config.md](reference/native-update-config.md).
 
 ## Spoke paths
 
 The `context/` files write this skill's directory as `<skill-dir>`, which is `${CLAUDE_SKILL_DIR}`.
-Put that path in place of the placeholder before running a command or writing it into a brief. Those
-files arrive through the Read tool as plain bytes, so a `${…}` token in them would reach the Bash
-tool unsubstituted, and the Bash tool's environment has no `CLAUDE_SKILL_DIR` to expand it from.
-Basis: the plugins reference,
-<https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves>, verified
-2026-10-07; recheck when that table adds supporting files to where a `${…}` reference resolves.
+Put that path in place of the placeholder before running a command or writing it into a brief, so
+no command depends on a `${…}` token in a file this skill reads at run time.
+
+- **Pointer**: when deciding where a `${…}` token resolves, fetch
+  <https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves> live.
 
 ## Next
 
@@ -474,6 +435,10 @@ Basis: the plugins reference,
 - The configuration is correct and the question is now what automation is missing:
   `/harness-config:audit-automation-gaps`.
 - Several audit skills need one reconciled, resumable pass: `/harness-config:audit-pass`.
+
+## Related
+
+- Audit CLAUDE.md, rules, and auto-memory: /harness-memory:audit.
 
 ## Post-Audit
 

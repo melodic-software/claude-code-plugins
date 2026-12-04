@@ -3,6 +3,447 @@
 All notable changes to the `explainer-video` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.0.4] - 2026-12-04
+
+### Changed
+
+- Replace the monolithic `hooks/hook-utils.sh` copy with the focused `hook-output.sh`, `hook-json.sh`, and `hook-telemetry.sh` shared modules in `hooks/install-python-deps.sh` (#20855). No runtime behavior change.
+
+## [3.0.3] - 2026-12-03
+
+### Changed
+
+- The shared hook library's git command-word resolver now treats `git.exe`, `git.cmd`, a variable bound to git and any unbound expansion at the command position as git. This plugin's hooks do not call it, so their behavior is unchanged.
+
+## [3.0.2] - 2026-12-03
+
+### Changed
+
+- Shared `exec-bash.mjs` synced where this plugin carries it (it gains the `--skip-unless-batch-writes` flag for `PostToolBatch` rows); no other change to this plugin.
+
+## [3.0.1] - 2026-12-02
+
+### Changed
+
+- On Windows the shared `exec-bash.mjs` launcher's `--bps-seed` no longer starts jq: it turns shfmt's parse into the guards' list form in node. The list is the one `hook-utils.sh`'s jq program produces, checked command by command against the guard suites' commands; a library whose jq program differs from the one ported gets no seed and parses in bash as before (#20556).
+
+## [3.0.0] - 2026-12-01
+
+### Removed
+
+- **Breaking:** the hook library's `HOOK_TELEMETRY_SINK` values `@session-telemetry` and `@harness-ops` no longer
+  resolve to session-telemetry's launcher, since session-telemetry is removed from the marketplace;
+  like any value starting with `@`, they now skip the event. Wire a sink by its path instead.
+
+## [2.6.9] - 2026-11-30
+
+### Fixed
+
+- Bare placeholders such as `<path>` and `<n>` in the plugin's markdown sit in code spans, so they show when the file renders instead of being parsed as raw HTML and dropped.
+
+## [2.6.8] - 2026-11-29
+
+### Changed
+
+- Shared `resolve-convention-home.sh` and `merge-readiness.sh` synced where this plugin carries them: a gitleaks reason comment sits directly above the lines it explains again, and a narrating comment is gone; no other change to this plugin.
+
+## [2.6.7] - 2026-11-29
+
+### Changed
+
+- The convention-home reader no longer starts a subshell per line of `AGENTS.md` or `CLAUDE.md`, so resolving the home takes a fraction of the time on Windows. Its output and exit codes are unchanged.
+
+## [2.6.6] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+- The shfmt-parse refusal now tells a real timeout (status 142) from a lost exit status (254) or a signal death, and names the status and elapsed ms. The verdict is unchanged.
+
+## [2.6.5] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [2.6.4] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [2.6.3] - 2026-11-28
+
+### Changed
+
+- Trimmed `/explainer-video:produce` frontmatter description (903 -> 349 chars, -554 / -61.4%) while preserving narrated/silent ManimCE video production, fresh-context QC, `storyboard.json` 4K stills/chapters/contact-sheet mode, and `/animation:produce` exclusion.
+
+## [2.6.2] - 2026-11-28
+
+### Changed
+
+- The shared hook library's physical-path cache answers a lookup in the order its paths were primed from the next slot, and rules out an uncached path with one string match, so a plugins sync read no longer rescans the cache for every catalog entry; results are unchanged.
+
+## [2.6.1] - 2026-11-28
+
+### Changed
+
+- Align skill `## Next`, `## Related`, `## See also`, exclusion headings (`## What this skill does not do`), and description skill tokens with the successor-routing rule.
+
+## [2.6.0] - 2026-11-27
+
+### Added
+
+- `install_python_deps_enabled` option (boolean, default `false`) in `plugin.json` and `schemas/explainer-video.schema.json` controls the SessionStart `install-python-deps` hook across the plugin default, user layer (`CLAUDE_PLUGIN_OPTION_INSTALL_PYTHON_DEPS_ENABLED`), and repository layer (`docs/conventions/explainer-video.yaml`) through `lib/hook-enabled.sh`.
+
+### Changed
+
+- The SessionStart `install-python-deps` hook now defaults to off per the hook-enablement convention because it installs packages over the network without an explicit request; running `/explainer-video:produce` without the packages prints the one-line install command.
+
+## [2.5.19] - 2026-11-27
+
+### Changed
+
+- The shared redactor copy (`redact.py`) gains a published-output redactor for fleet identifiers; this plugin's own redaction is unchanged.
+- The shared redactor copy (`redact.py`) can leave report field names its caller lists unredacted; this plugin lists none, so its redaction is unchanged.
+
+### Fixed
+
+- Redacting a secret at the end of a line no longer joins the next line onto the redacted one.
+- A secret whose gitleaks rule marks only part of it, such as a base64 JWT, a Teams webhook URL or a Kubernetes Secret's later data values, is redacted whole; only line breaks and a trailing quote, space or semicolon are kept.
+
+## [2.5.18] - 2026-11-26
+
+### Changed
+
+- Comments outside the necessary posture are removed from this plugin's shared library copies, synced from their canonical sources; no behavior change.
+
+## [2.5.17] - 2026-11-26
+
+### Changed
+
+- Shared `media_captions.py` synced where this plugin carries it, with trailing and inline comments outside the necessary posture removed; no behavior change.
+
+## [2.5.16] - 2026-11-26
+
+### Changed
+
+- Shared library copies synced with comments removed; no behavior change.
+
+## [2.5.15] - 2026-11-25
+
+### Changed
+
+- Shared `yaml-subset.awk`, `host.html` and `frames.css` synced where this plugin carries them (comment-only removal); no other change to this plugin.
+
+## [2.5.14] - 2026-11-25
+
+### Fixed
+
+- `scripts/redact.py` now redacts the whole value of a bare `sk-ant-oat02-` OAuth token, the same
+  way it redacts `sk-ant-oat01-`. Claude Code 2.1.332 lets `CLAUDE_CODE_OAUTH_TOKEN` start with
+  either prefix
+  ([#18984](https://github.com/melodic-software/claude-code-plugins/issues/18984)).
+
+## [2.5.13] - 2026-11-24
+
+### Changed
+
+- Skill bodies mark each mention of another plugin's skill "(if enabled)", so a profile that switches that plugin off leaves no dead reference.
+
+## [2.5.12] - 2026-11-21
+
+### Changed
+
+- the shared prerequisites checker gains a latest-release mode
+
+## [2.5.11] - 2026-11-19
+
+### Changed
+
+- The shared `hook-utils.sh`: `hook::git_untrusted_env` prints one stderr line when `GIT_CONFIG_COUNT` is not a number. This plugin's hooks do not call it.
+
+## [2.5.10] - 2026-11-18
+
+### Changed
+
+- The shared `hook-utils.sh` adds `hook::git_untrusted_env`, which passes the overrides `hook::git_untrusted` uses to a child process through `GIT_CONFIG_COUNT`, appended after any pairs the caller set. Both read one override list. This plugin's hooks do not call it.
+
+## [2.5.9] - 2026-11-18
+
+### Changed
+
+- Update `playwright` from 1.65.1 to 1.65.2, the version `lib/media-render` pins.
+
+## [2.5.8] - 2026-11-18
+
+### Security
+
+- `hook-utils.sh`'s repository-root lookups (`hook::in_git_working_tree`, `hook::repo_root_to`) pass the overrides `hook::git_untrusted` uses, so those git calls run with the repository's `core.fsmonitor`, git hooks and pager turned off, as its ignore check already does.
+
+## [2.5.7] - 2026-11-18
+
+### Security
+
+- The shared hook::file_is_gitignored check runs git with core.fsmonitor and core.hooksPath turned off on the command line, through the new hook::git_untrusted helper, so a repository whose config names a command cannot make it run.
+
+## [2.5.6] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker's `when` also counts a config git tracks anywhere in the project directory's repository, from one `git ls-files` per run, so a repository whose only config sits in a subdirectory gets its probe line. A `config_any` item may now be a path from the repository root with `*`, `?` and `**` wildcards; `..`, `.` and absolute paths are rejected. When git is missing, fails or runs past two seconds, the entry counts as needed.
+
+## [2.5.5] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker honors an entry's optional `when` (`config_any`: file names, or a file and a pattern its text must match): the SessionStart probe stays silent about the entry unless one of those configs sits in the project directory or above it, and `check` reports it INFO there.
+
+## [2.5.4] - 2026-11-16
+
+### Changed
+
+- The shared hook library resolves `HOOK_TELEMETRY_SINK=@session-telemetry`, and `@harness-ops`, to the session-telemetry launcher.
+
+- The bundled prerequisites stubs' node notice names the plugin whose hook printed it, and names a check skill of another plugin with the condition that that plugin is enabled.
+
+## [2.5.3] - 2026-11-16
+
+### Changed
+
+- Optional calls to another plugin's skills are gated on that plugin being enabled, so a plugin that is installed but switched off takes the documented fallback, per the seam-phrasing contract.
+
+## [2.5.2] - 2026-11-15
+
+### Changed
+
+- The produce skill runs the stills script by its plugin-root path, like every other script it calls.
+
+## [2.5.1] - 2026-11-15
+
+### Fixed
+
+- A long storyboard title, such as a pull request title near 100 characters, fits the title
+  frame: titles over 60 characters set smaller, and over 100 smaller again, instead of failing the
+  frame fit check.
+- A moment that needs more than one frame spreads its entries evenly over its frames, so a list or
+  code hunk one entry over a frame no longer leaves a lone entry on a continuation frame.
+
+## [2.5.0] - 2026-11-14
+
+### Added
+
+- The stills renderer reports each narrated moment held in silence more than 3 seconds past its
+  paragraph, because its frames need longer to read: a `SILENT:` line and a `silent_holds` entry
+  in `manifest.json`. It is a report, not a defect; the exit code is unchanged.
+
+## [2.4.2] - 2026-11-14
+
+### Fixed
+
+- A code line that wraps at a space no longer fails the frame fit check: the space at the wrap
+  point used to hang past the content area's right edge.
+- A flow diagram keeps its nodes and arrows on one row, wrapping text inside each node with
+  balanced lines, instead of wrapping a node onto a second row after a dangling arrow.
+
+## [2.4.1] - 2026-11-14
+
+### Fixed
+
+- continue long lists onto new frames and fail frames that overflow
+
+  A stills moment whose list does not fit one frame (also-changed files,
+  code-hunk lines, risk-map rows) now continues onto as many frames as it
+  needs, each labeled "continued, part N of M", all held during that
+  moment's narration paragraph and sharing its time by entry count. The
+  storyboard contract is unchanged.
+
+  After capture, each frame is fit-checked in the capture browser: any box
+  or line of text outside the content area (cut off, in the caption band,
+  or over the header) is a defect listed in manifest.json, and the render
+  exits 1. The check runs on the final frames, so it catches an overflow
+  even when pagination is wrong.
+
+  The bundled frame stylesheet is scaled so the smallest text is at least
+  14 px tall in an 888 px wide player, also-changed paths wrap instead of
+  running off the frame, before-after lines balance their wraps, and a
+  screenshot fits the area above the caption band.
+
+- hold every stills frame long enough to read
+
+  Each frame now has a reading minimum: its visible words at the caption
+  reading rate (captions.seconds_per_word), never under the captions-only
+  hold's floor (captions_only_hold.min_seconds, 3 s). When a moment's
+  frames need more time than its narration paragraph, the moment holds on
+  past the paragraph with silence padded into the audio, so later words,
+  captions and chapters shift with it and nothing is sped up or cut. A
+  frame held under its minimum is a defect in manifest.json and the render
+  exits 1.
+
+## [2.4.0] - 2026-11-14
+
+### Added
+
+- The stills renderer's `diagram` moment takes an optional `layout`: `flow` (the default) joins its nodes with arrows as before, while `stack` (layers, top first) and `group` (side by side, under an optional `center` heading) draw no arrows, so a hub, a set of layers or a comparison is no longer shown as a sequence.
+
+## [2.3.0] - 2026-11-14
+
+### Added
+
+- `stills.py --scan-pattern <regex>` (repeatable) adds a pattern the storyboard scan refuses, on top of its floor; a pattern that does not compile fails the scan (exit 4). The produce skill passes the caller's patterns to the renderer and the narration.
+
+## [2.2.0] - 2026-11-14
+
+### Changed
+
+- The stills renderer's delivery now goes to the same fresh-context frame judge as a manim render, given the contact sheets and the narration script, when the `verification` level is `standard` or `strict`.
+
+## [2.1.4] - 2026-11-14
+
+### Changed
+
+- Shared `media_encode.py` synced where this plugin carries it; no other change to this plugin.
+
+## [2.1.3] - 2026-11-14
+
+### Changed
+
+- Shared `media_encode.py` synced where this plugin carries it; no other change to this plugin.
+
+### Security
+
+- `stills.py` binds every file `manifest.json` lists to its final bytes: the video, each chapter
+  part and each contact sheet carry a `sha256`, and each screenshot entry is now
+  `{path, sha256, sidecar, sidecar_sha256}`, with the image and the sidecar text the scan read
+  copied into the output folder, so an uploader can refuse any file whose bytes changed after the
+  scan.
+
+## [2.1.2] - 2026-11-14
+
+### Changed
+
+- Shared `media_encode.py` synced where this plugin carries it; no other change to this plugin.
+
+## [2.1.1] - 2026-11-14
+
+### Changed
+
+- The verification level reader now reads the team file through `lib/default-branch-file.sh`; levels and messages are unchanged.
+- `lib/default-branch-file.sh` reads the last fetched copy of the default branch when the fetch fails, and says it may be stale, instead of exiting 2; the stills settings still never come from the working tree.
+
+### Fixed
+
+- `/explainer-video:produce`'s Related section names only what each related skill does today; it no longer describes
+  `/education:illustrate` or the reviewer-media skill as callers of the stills renderer.
+
+## [2.1.0] - 2026-11-14
+
+### Added
+
+- A stills renderer: `/explainer-video:produce` turns a `storyboard.json` into one narrated video of held
+  3840x2160 frames with burned captions, chapters, a contact sheet and a `manifest.json`, checked against a luma
+  SSIM floor of 0.999 per frame and scanned for secrets and machine data before anything renders. New settings:
+  `stitcher` and `frame_stylesheet` (read from the default branch only), `upload_limit_mb`. Playwright for Python joins the requirements;
+  its Chromium downloads on the first stills render.
+- A shared media library (`media_*.py`, `media_templates/`) vendored from `lib/media-render`: frame capture through
+  Playwright for Python, frame templates, storyboard timeline, captions, encode profiles, loudness, verification,
+  upload-size splitting, contact sheets and a secret and machine-data scan.
+
+### Changed
+
+- `render.py` muxes, normalizes loudness and builds captions through the shared library; output is unchanged.
+
+## [2.0.1] - 2026-11-14
+
+### Fixed
+
+- The shared hook library's command reader now says, when shfmt rejects text a guard lifted out of the command and named with `HOOK_BPS_SPAN`, which guard refused, that shfmt's `line:col` counts from the start of that text rather than the command, and the text's first 60 characters. Its own second readings (a backtick's unescaped text, a joined here-doc body) name themselves the same way. A refusal of the command itself reads as before.
+
+## [2.0.0] - 2026-11-13
+
+### Changed
+
+- **Breaking:** the `verification` level now defaults to `light` when the default branch sets no `verification` key or cannot be read: verifier dispatches are skipped and the skip line is written. An invalid value or a team file that does not parse still resolves `standard`, naming the error. Set `verification: standard` (or `strict`), or `verification_skills.<skill>`, in the team file on the default branch to raise it.
+
+## [1.1.13] - 2026-11-13
+
+### Security
+
+- The locked Python set pins `soupsieve` 4.0, up from 2.10, which fixes a polynomial-time denial of service in the descendant combinator (GHSA-mmhr-3c5m-f64f).
+
+## [1.1.12] - 2026-11-13
+
+### Changed
+
+- The vendored prerequisites checker's usage and schema errors give `EXAMPLE_ENABLED` as the sample option name, one that names no plugin.
+
+## [1.1.11] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [1.1.10] - 2026-11-12
+
+### Changed
+
+- Synced the shared library copies this plugin carries; their pointer records no longer carry an as-of date or recheck trigger.
+
+## [1.1.9] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [1.1.8] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [1.1.7] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [1.1.6] - 2026-11-11
+
+### Changed
+
+- `produce`'s caption-timing pointer links the BBC guidelines' section 4.1 anchor.
+
+No behavior change.
+
+## [1.1.5] - 2026-11-09
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [1.1.4] - 2026-11-09
+
+### Changed
+
+- Simplified the shared yaml-subset parser copies; behavior is unchanged.
+
+- Simplified the internals of the hook launcher; its behavior is unchanged.
+
+## [1.1.3] - 2026-11-09
+
+### Changed
+
+- Simplified the shared resolve-convention-home.sh, resolve-convention-pattern.sh and rewrite-guard.sh copies; behavior is unchanged.
+
+- **Shared `hook-utils.sh` synced; no change to this plugin's hooks.** The builtin JSON field readers share one key-depth check, and three helpers drop redundant steps.
+
+## [1.1.2] - 2026-11-09
+
+### Changed
+
+- Shared `hook-utils.sh` synced where this plugin carries it (#14227): `HOOK_TELEMETRY_SINK=@harness-ops` sends this plugin's hook telemetry to the harness-ops reference sink, and any other value starting with `@` is reserved and skipped. No other change to this plugin.
+
 ## [1.1.1] - 2026-11-06
 
 ### Changed

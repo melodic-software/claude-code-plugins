@@ -2,13 +2,16 @@
 
 - Status: accepted
 - Date: 2026-10-12
-- Amends: [ADR 0053](0053-run-each-pipeline-activity-as-a-model-job-and-a-scripted-report-job.md),
-  point 1, for callers that pass `trusted-base: default-tip`
+- Amends: [ADR 0148](0148-adopt-composable-ci-workflows-factory-architecture.md) Decision 6
+  (formerly ADR 0053 point 1), for callers that pass `trusted-base: default-tip`
+- Superseded in part by `.github/workflows/pr-refine.yml` and
+  `.github/workflows/work-resolve-issue.yml`, which also pass `trusted-base: default-tip`:
+  Decision 3's "no other caller passes the input".
 
 ## Context
 
 A write activity reads its config, actions and trusted-actor list from the PR's base SHA, which
-must be on the default branch (ADR 0053 point 1; `check-trusted-base`). A PR in merge conflict
+must be on the default branch ([ADR 0148](0148-adopt-composable-ci-workflows-factory-architecture.md) Decision 6, formerly ADR 0053 point 1; `check-trusted-base`). A PR in merge conflict
 keeps a stale base SHA: on pr-pipeline-sandbox, a dispatch for a conflicting PR whose `base.sha`
 was still an old main commit failed with `lane pr-refine has 0 slots for activity
 test-workflow-push`, because that commit's config lacked the probe's activity (run
@@ -29,10 +32,12 @@ The write runner takes a caller input `trusted-base`, `pr-base` by default or `d
 2. That one SHA is the `base-sha` output, the source of config, actions and trusted actors, and
    the merge's second parent
    ([ADR 0068](0068-push-a-lane-merge-as-an-api-made-two-parent-commit-signed-by-the-app.md)).
-   Basis: [`pr-run-activity-write.yml:118,222-233,448`](../../.github/workflows/pr-run-activity-write.yml).
+   Basis: `pr-run-activity-write.yml`,
+   job `run`: its `base-sha` output and the `Assert the base is on the default branch` step.
 3. Both pr-unblock jobs pass `trusted-base: default-tip`; no other caller passes the input, so
    every other lane keeps the `pr-base` default. Basis:
-   [`pr-unblock.yml:57,81`](../../.github/workflows/pr-unblock.yml); `pr-run-activity.md:61`.
+   `pr-unblock-resolve-conflicts.yml`, the `trusted-base: default-tip`
+   input of each job that calls a runner; `pr-run-activity.md:61`.
 
 ## Alternatives considered
 
@@ -56,10 +61,11 @@ The write runner takes a caller input `trusted-base`, `pr-base` by default or `d
   the `pr-unblock-<n>` group and gates the PR's head as it is when it starts. A PR whose mergeable
   state stays `UNKNOWN`, or that falls past the per-run cap, waits for the next push to `main`,
   the dispatcher's half-hourly tick (ADR 0071) or a hand run of the dispatcher. Basis:
-  [`dispatch.mjs:48-57,60-110`](../../.github/scripts/pr-unblock/dispatch.mjs);
-  `pr-unblock.yml:31-33`;
-  [`check-trusted-trigger.mjs:349-353`](../../.github/actions/check-trusted-trigger/check-trusted-trigger.mjs);
-  the check run is posted only by the report job (`pr-run-activity-write.yml:1088-1089`,
+  [`dispatch.mjs`](../../.github/scripts/pr-unblock/dispatch.mjs), `DEFAULTS` and
+  `dispatchConflicting`;
+  `pr-unblock-resolve-conflicts.yml`, the workflow `concurrency` group and each job's `queue: max`;
+  [`check-trusted-trigger.mjs:316-320`](../../.github/actions/check-trusted-trigger/check-trusted-trigger.mjs);
+  the check run is posted only by the report job (`pr-run-activity-write.yml` job `report`,
   [`report-check-run.mjs:101`](../../.github/actions/report-check-run/report-check-run.mjs)).
 - The caller file is lane-power, and the broker checks it against the tip (`workflow-modified`).
   Basis: ADR 0058 point 3.

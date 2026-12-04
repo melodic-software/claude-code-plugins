@@ -1,5 +1,5 @@
 ---
-description: "Author an unattended PowerShell script for work that is fully scriptable but not agent-launchable: the human is only the privilege or policy boundary (UAC, an elevated shell, or a run the repo reserves for the operator). The agent authors the script and never launches the real run. The human launches it once. The script writes cutover.result/1 JSON the agent reads back. Use when: 'run this elevated', 'I have to launch it', 'UAC', 'operator must apply', 'unattended cutover', 'scriptable but I cannot run it'. Don't use it for a dashboard click, a 2FA code, or anything the agent can already run itself."
+description: "Author an unattended PowerShell script for scriptable work blocked by privilege/policy boundary (UAC, elevated shell, operator-only): agent authors, never launches real run; human runs once; script writes cutover.result/1 JSON. Use when: 'run this elevated', 'I have to launch it', 'operator must apply'. Not for dashboard/2FA or agent-runnable work."
 argument-hint: "<scriptable procedure a human must launch>"
 user-invocable: true
 disable-model-invocation: false
@@ -181,7 +181,10 @@ mode.
 ### 3. Hand off
 
 Do not launch the script. Print the `# STAGES` block and get explicit approval
-first: the agent runs nothing before the human has seen the stages. Check that
+first: the agent runs nothing before the human has seen the stages.
+A request that waives confirming the stages in step 1 does not waive this approval: end the turn
+on that question, and give the launch instructions only after the yes.
+Check that
 every effect sits inside a helper's block, because `-Test` runs a bare native
 command. After approval the agent's own entry is `pwsh -File <script> -Test`,
 which changes nothing when every effect is inside a helper: read
@@ -224,53 +227,42 @@ real run, read `result-latest.json`. Do not ask them to paste the transcript.
   pass `-TolerateTakeExit` and prove the state with `Wait-ForState`.
 - `wsl.exe` writes its listings (`--list`, `--status`) as UTF-16, which a
   PowerShell capture decodes as text with embedded NULs, so a `-contains
-  'Ubuntu'` guard never matches and reads `absent`. `WSL_UTF8=1` makes it emit
-  UTF-8 (WSL 0.64.0 and later); wrap the call in `Invoke-NativeUtf8`. Verified
-  2026-09-29 against the 0.64.0 release notes
+  'Ubuntu'` guard never matches and reads `absent`. Wrap the call in
+  `Invoke-NativeUtf8`, which sets `WSL_UTF8=1`. Which WSL releases honor it and
+  which values: pointer to the 0.64.0 release notes
   (<https://github.com/microsoft/WSL/releases/tag/0.64.0>), `WslClient.cpp` in
-  `microsoft/WSL` (reads `WSL_UTF8`; only the value `1` enables UTF-8), and
-  Microsoft's `diagnostics/collect-wsl-logs.ps1` (sets it beside
-  `[Console]::OutputEncoding`). The Microsoft Learn WSL pages do not mention
-  it. Recheck when a WSL release note changes or drops `WSL_UTF8`, or the Learn
-  basic-commands page documents a different switch for `wsl.exe` output
-  encoding.
-- The store rung calls `Get-Secret -AsPlainText` with no `-Vault`, so it searches
-  every registered vault, the default vault first and remote ones included, on any
-  platform where the module and a vault are present. Nothing gates it to Windows. A
-  locked SecretStore whose `Interaction` is `Prompt` asks for its password in an
-  interactive session, so `-WhatIf` and `-Test` can prompt for it too; with
-  `Interaction` set to `None` the read fails and the rung is skipped.
-  `-AsPlainText` converts only a `String` or `SecureString`, so a `PSCredential`,
-  hashtable or `byte[]` secret is skipped with a warning and the ladder goes on
-  to the hidden prompt. SecretStore encrypts with .NET Core cryptographic APIs,
-  not DPAPI. Verified 2026-09-29 against the SecretManagement
-  [overview](https://learn.microsoft.com/en-us/powershell/utility-modules/secretmanagement/overview)
-  (SecretStore "uses .NET Core cryptographic APIs to encrypt file contents" and
-  "works on all platforms that support PowerShell 7"; the modules are "feature
-  complete" with the repository archived, at SecretManagement 1.1.2 and
-  SecretStore 1.0.6),
-  [Get-Secret](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.secretmanagement/get-secret?view=ps-modules)
-  (with no vault named, "all registered vaults are searched"; `-AsPlainText` "has
-  no effect" on a secret that is not a `String` or `SecureString`) and
-  [Set-SecretStoreConfiguration](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.secretstore/set-secretstoreconfiguration?view=ps-modules)
-  (`-Interaction`). Recheck when the PowerShell Gallery lists a release of either
-  module after those versions, or the overview page drops its "feature complete"
-  notice.
-- The native store rungs can block an unattended run. The Keychain can raise an
-  access dialog for an item the calling app is not trusted for or in a locked
-  keychain, and `pass` runs `gpg`, which asks for a passphrase through pinentry
-  when the agent has none cached. Before an unattended run, unlock the keychain
+  `microsoft/WSL`, and Microsoft's `diagnostics/collect-wsl-logs.ps1`; the
+  Microsoft Learn WSL pages do not cover it. As of 2026-11-10. Recheck when a
+  WSL release note changes or drops `WSL_UTF8`, or the Learn basic-commands
+  page documents a different switch for `wsl.exe` output encoding.
+- The store rung calls `Get-Secret -AsPlainText` with no `-Vault`, so it reads
+  whichever vaults the human registered, on any platform where the module is
+  present. Nothing gates it to Windows. It uses only a string: any other secret
+  type is skipped with a warning and the ladder goes on. `-WhatIf` and `-Test`
+  run the store rung too, so a locked vault that asks for its password blocks
+  them as it blocks a real run; a read that fails is caught and the ladder goes
+  on.
+  - **Pointer**: when a store read prompts, fails or picks an unexpected vault,
+    fetch Get-Secret
+    [`-Vault`](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.secretmanagement/get-secret?view=ps-modules#-vault)
+    and
+    [`-AsPlainText`](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.secretmanagement/get-secret?view=ps-modules#-asplaintext),
+    and Set-SecretStoreConfiguration
+    [`-Interaction`](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.secretstore/set-secretstoreconfiguration?view=ps-modules#-interaction)
+    live; for which platforms SecretStore supports, fetch the SecretManagement
+    [overview](https://learn.microsoft.com/en-us/powershell/utility-modules/secretmanagement/overview)
+    live.
+- The native store rungs can block an unattended run on an unlock or passphrase
+  prompt. Before an unattended run, unlock the keychain
   (`security unlock-keychain`) or add the calling app to the item's trusted
   applications, and start `gpg-agent` with the passphrase cached (for example by
-  running `pass show <name>` once). `pass show` prints the whole file; the rung
-  takes the first line. Verified 2026-09-30 against the Apple
-  [`security` man page](https://keith.github.io/xcode-man-pages/security.1.html)
-  (`find-generic-password`: `-s` matches the service string, `-w` displays the
-  password only; `unlock-keychain`) and the passwordstore.org
-  [pass man page](https://git.zx2c4.com/password-store/plain/man/pass.1) (`show`
-  decrypts and prints the named password; `gpg-agent` is recommended so batch
-  decryption needs less intervention). Recheck when either man page changes
-  those flags or commands.
+  running `pass show <name>` once). The rung takes the first line of what
+  `pass show` prints.
+  - **Pointer**: when a Keychain or `pass` read prompts or fails, fetch the Apple
+    [`security` man page](https://keith.github.io/xcode-man-pages/security.1.html)
+    (`find-generic-password`, `unlock-keychain`) and the passwordstore.org
+    [pass man page](https://git.zx2c4.com/password-store/plain/man/pass.1)
+    (`show`) live.
 - A secret resolved at runtime stays in the human's process. Do not ask for
   the value in chat.
 - `Confirm-Irreversible` is the consent prompt. Do not skip it because the

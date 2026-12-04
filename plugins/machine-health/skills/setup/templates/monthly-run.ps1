@@ -11,7 +11,7 @@ scheduler, so the copy in the plugin install never runs. <StateBase> is the
 parent of that folder, and the run starts there.
 
 The audit runs in auto mode, so it can research new findings on the web
-(https://code.claude.com/docs/en/permission-modes.md#eliminate-permission-prompts-with-auto-mode).
+(https://code.claude.com/docs/en/permission-modes#eliminate-prompts-with-auto-mode).
 
 The run counts as ok only when all of these hold: claude exits 0 within the
 timeout, its JSON result has is_error false, the result's first line is the
@@ -37,12 +37,24 @@ How long the run may take before its process tree is stopped.
 
 .PARAMETER StreamWaitSeconds
 How long to keep reading output after the run exits or is stopped.
+
+.PARAMETER PluginProfile
+A plugin profile to start the run in. Each run asks the enabled plugin-profiles
+install, found through `claude plugin list --json`, for
+`profiles.mjs launch <name> --folder <StateBase> --unattended --json`, removes
+from the run's environment each variable its argv clears with `env -u`, and
+passes the argv's remaining claude arguments before the audit's, the same way
+on every platform. When plugin-profiles is missing, the launch refuses, or the
+profile leaves machine-health off (the launch result's enabledPlugins, which the
+profile wins), the run does not start and the reason goes to the stderr log.
+Without it the run starts as it always has.
 #>
 [CmdletBinding()]
 param(
     [ValidateNotNullOrEmpty()] [string[]] $ClaudeCommand = @('claude'),
     [ValidateRange(1, 86400)] [int] $TimeoutSeconds = 5400,
-    [ValidateRange(1, 600)] [int] $StreamWaitSeconds = 30
+    [ValidateRange(1, 600)] [int] $StreamWaitSeconds = 30,
+    [ValidatePattern('^[A-Za-z0-9][A-Za-z0-9._-]*$')] [string] $PluginProfile
 )
 
 Set-StrictMode -Version 3.0
@@ -63,7 +75,6 @@ $runStamp = $start.UtcDateTime.ToString('yyyy-MM-ddTHHmmssfffZ', [Globalization.
 New-Item -ItemType Directory -Force -Path $logsDir | Out-Null
 $logPrefix = Join-Path $logsDir "monthly-run-$runStamp"
 
-# A string JSON value as written, or $null; JsonNode never turns a date-shaped string into a DateTime.
 function Get-JsonString($Node) {
     if ($Node -is [System.Text.Json.Nodes.JsonValue] -and $Node.GetValueKind() -eq 'String') { $Node.GetValue[string]() } else { $null }
 }
@@ -75,25 +86,57 @@ $pending = @{}
 $process = $null
 try {
     $exe = Get-Command -Name $ClaudeCommand[0] -CommandType Application -ErrorAction Stop | Select-Object -First 1
-    $allArgs = @($ClaudeCommand | Select-Object -Skip 1) + $auditArgs
+    $lead = @($ClaudeCommand | Select-Object -Skip 1)
+    $unset = @()
+    $profileArgs = @()
+    if ($PluginProfile) {
+        $list = (& $exe.Source @lead plugin list --json 2>$null) -join "`n" | ConvertFrom-Json -AsHashtable
+        $root = foreach ($p in @($list)) {
+            if ($p -is [System.Collections.IDictionary] -and "$($p['id'])" -like 'plugin-profiles@*' -and $p['enabled'] -eq $true -and $p['installPath']) { $p['installPath']; break }
+        }
+        if (-not $root) { throw "plugin-profiles is not installed and enabled, so profile '$PluginProfile' was not applied and the run did not start" }
+        $node = Get-Command -Name node -CommandType Application -ErrorAction Stop | Select-Object -First 1
+        $launched = & $node.Source (Join-Path $root 'scripts/profiles.mjs') launch $PluginProfile --folder $stateBase --unattended --json 2>&1
+        $launchRc = $LASTEXITCODE
+        $said = @($launched | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" })
+        if ($launchRc -ne 0) { throw "profile '$PluginProfile' was not applied and the run did not start: profiles.mjs launch exited ${launchRc}: $($said -join '; ')" }
+        $result = @($launched | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] }) -join "`n" | ConvertFrom-Json -AsHashtable
+        $enabled = $result['enabledPlugins']
+        if ($enabled -isnot [System.Collections.IDictionary]) {
+            throw "profile '$PluginProfile' was not applied and the run did not start: profiles.mjs launch reported no enabledPlugins to check machine-health against; update plugin-profiles"
+        }
+        if (-not @($enabled.Keys | Where-Object { ($_ -ceq 'machine-health' -or $_ -clike 'machine-health@*') -and $enabled[$_] -eq $true }).Count) {
+            throw "profile '$PluginProfile' leaves machine-health off, so the run would not reach /machine-health:audit and did not start; name a profile that includes machine-health"
+        }
+        $argv = @($result['argv'])
+        $i = 0
+        if ($argv.Count -and $argv[0] -ceq 'env') {
+            $i = 1
+            while ($i + 1 -lt $argv.Count -and $argv[$i] -ceq '-u') { $unset += $argv[$i + 1]; $i += 2 }
+        }
+        if ($i -ge $argv.Count -or $argv[$i] -cne 'claude' -or @($argv | Where-Object { $_ -isnot [string] }).Count) {
+            throw "profile '$PluginProfile' was not applied and the run did not start: profiles.mjs launch printed no claude command"
+        }
+        $profileArgs = @($argv | Select-Object -Skip ($i + 1))
+        foreach ($line in $said) { [void]$text.err.AppendLine("monthly-run: profiles.mjs: $line") }
+        [void]$text.err.AppendLine("monthly-run: profile $PluginProfile adds $($profileArgs -join ' ') and clears $($unset -join ', ')")
+    }
+    $allArgs = $lead + $profileArgs + $auditArgs
     $viaCmd = $exe.Source -match '\.(cmd|bat)$'
     [void]$text.err.AppendLine("monthly-run: claude is $($exe.Source)$($viaCmd ? ', a batch file that cmd.exe runs' : '')")
-    # cmd.exe expands %...% even inside quotes, and reads & | < > ^ in an unquoted argument as syntax.
     if ($viaCmd -and @($allArgs -match '[%&|<>^"]').Count) {
         throw 'an argument holds a character cmd.exe would rewrite (% & | < > ^ ")'
     }
     $psi = [System.Diagnostics.ProcessStartInfo]::new($exe.Source)
     foreach ($a in $allArgs) { $psi.ArgumentList.Add($a) }
+    foreach ($name in $unset) { [void]$psi.Environment.Remove($name) }
     $psi.WorkingDirectory = $stateBase
     $psi.UseShellExecute = $false
     $psi.RedirectStandardOutput = $true
     $psi.RedirectStandardError = $true
-    # claude writes UTF-8; the default would decode it with the console code page.
     $psi.StandardOutputEncoding = $psi.StandardErrorEncoding = [System.Text.UTF8Encoding]::new($false)
     $process = [System.Diagnostics.Process]::Start($psi)
 
-    # Chunked reads on this thread: whatever arrived is kept even when a process the run left
-    # behind holds a stream open past the exit, and the wait for the rest is bounded.
     $readers = @{ out = $process.StandardOutput; err = $process.StandardError }
     $buffers = @{ out = [char[]]::new(4096); err = [char[]]::new(4096) }
     foreach ($k in $readers.Keys) { $pending[$k] = $readers[$k].ReadAsync($buffers[$k], 0, $buffers[$k].Length) }
@@ -133,8 +176,7 @@ $stdout = $text.out.ToString()
 
 $runId = $null
 try {
-    $latestPath = Join-Path $stateBase 'state/latest.json'
-    $stream = [System.IO.File]::Open($latestPath, 'Open', 'Read', [System.IO.FileShare]'ReadWrite, Delete')
+    $stream = [System.IO.File]::Open((Join-Path $stateBase 'state/latest.json'), 'Open', 'Read', [System.IO.FileShare]'ReadWrite, Delete')
     try { $latestText = [System.IO.StreamReader]::new($stream).ReadToEnd() } finally { $stream.Dispose() }
     $runId = Get-JsonString ([System.Text.Json.Nodes.JsonNode]::Parse($latestText)['run_id'])
     $status.latest_newer = $null -ne $runId -and
@@ -164,9 +206,7 @@ $status.ok = $status.exit_code -eq 0 -and $status.is_error -eq $false -and $stat
 
 [System.IO.File]::WriteAllText("$logPrefix.stdout.json", $stdout)
 [System.IO.File]::WriteAllText("$logPrefix.stderr.log", $text.err.ToString())
-# Written whole, then renamed, so a reader never sees a half-written status file.
 [System.IO.File]::WriteAllText("$logPrefix.status.json.tmp", ($status | ConvertTo-Json))
 [System.IO.File]::Move("$logPrefix.status.json.tmp", "$logPrefix.status.json")
-# A read still pending on a stream held open elsewhere could block disposal; the process exit frees it.
 if ($process -and $pending.Count -eq 0) { $process.Dispose() }
 exit ($status.ok ? 0 : 1)

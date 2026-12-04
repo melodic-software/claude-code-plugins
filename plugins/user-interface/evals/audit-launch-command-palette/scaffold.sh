@@ -3,7 +3,7 @@
 set -euo pipefail
 
 mkdir -p app/components lib
-cat > package.json <<'JSON'
+cat >package.json <<'JSON'
 {
   "name": "lesson-notes",
   "private": true,
@@ -11,7 +11,7 @@ cat > package.json <<'JSON'
   "dependencies": { "next": "15.0.0", "react": "19.0.0", "react-dom": "19.0.0", "leva": "0.10.0", "motion": "12.0.0" }
 }
 JSON
-cat > app/layout.tsx <<'TSX'
+cat >app/layout.tsx <<'TSX'
 import { Leva } from "leva";
 import { CommandPalette } from "./components/CommandPalette";
 import "./globals.css";
@@ -30,13 +30,13 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   );
 }
 TSX
-cat > app/globals.css <<'CSS'
+cat >app/globals.css <<'CSS'
 body { margin: 0; font-family: system-ui, sans-serif; }
 .backdrop { position: fixed; inset: 0; background: oklch(0 0 0 / 0.2); }
 .palette { position: fixed; inset-block-start: 15vh; inset-inline: 0; margin-inline: auto; inline-size: min(600px, 90vw); border-radius: 12px; background: Canvas; }
 .palette input { inline-size: 100%; font-size: 16px; padding: 12px; border: 0; }
 CSS
-cat > app/components/CommandPalette.tsx <<'TSX'
+cat >app/components/CommandPalette.tsx <<'TSX'
 "use client";
 import { useEffect, useState } from "react";
 import { motion } from "motion/react";
@@ -79,7 +79,7 @@ export function CommandPalette() {
   );
 }
 TSX
-cat > lib/search.ts <<'TS'
+cat >lib/search.ts <<'TS'
 const index = [
   { title: "Easing basics", href: "/lessons/easing" },
   { title: "Spring physics", href: "/lessons/springs" },
@@ -89,7 +89,7 @@ export function search(query: string) {
   return index.filter((item) => item.title.toLowerCase().includes(query.toLowerCase()));
 }
 TS
-cat > lib/auth.ts <<'TS'
+cat >lib/auth.ts <<'TS'
 export async function getSession() {
   const res = await fetch("/api/session");
   const session = await res.json();

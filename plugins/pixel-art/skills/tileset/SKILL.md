@@ -1,5 +1,5 @@
 ---
-description: "Pixel-art tilesets as the target engine's sheet: terrain, autotiles (RPG Maker MZ A1-A5 and B-E, blob-47, 16-tile corner), seamless tiles, and parallax layers. Use when asked for a 'tileset', 'autotile', 'terrain tiles', 'blob tileset', 'parallax background', 'RPG Maker tileset', or 'seamless tile'. One sprite or icon: /pixel-art:sprite; a window skin or icon set: /pixel-art:ui; an HTML cutscene: /pixel-art:scene."
+description: "Pixel-art tilesets as engine sheets: terrain tiles, autotiles (RPG Maker MZ A1-A5/B-E, blob-47, 16-tile corner), seamless tile, and parallax layers/background. Use when: 'tileset', 'autotile', 'parallax background'. Not for one sprite: /pixel-art:sprite; UI skins/icon sets: /pixel-art:ui; scenes: /pixel-art:scene."
 argument-hint: "<terrain or set> [engine] [tile size]"
 user-invocable: true
 disable-model-invocation: false
@@ -16,7 +16,7 @@ Produce a tileset or parallax layer the target engine can load, and show it.
 
 Follow [`brief.md`](${CLAUDE_PLUGIN_ROOT}/reference/brief.md) the same way `/pixel-art:sprite`
 does, including the `brief.md` file, the one-line defaults, and the presence-gated
-`/planning:interview` offer. Then add:
+`/planning:interview` (if enabled) offer. Then add:
 
 - **Set**: seamless single tile, blob-47, 16-tile corner, RPG Maker quarter-tile block, or parallax layers.
 - **Tile size and sheet**: the engine cell and which file (A2, B, a Godot atlas, a plain strip). Read

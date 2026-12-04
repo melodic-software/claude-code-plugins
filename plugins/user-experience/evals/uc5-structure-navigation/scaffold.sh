@@ -3,10 +3,10 @@
 set -euo pipefail
 
 mkdir -p docs src
-cat > package.json <<'JSON'
+cat >package.json <<'JSON'
 { "name": "crewroster", "private": true, "dependencies": { "react": "^19.0.0", "react-router-dom": "^7.0.0" } }
 JSON
-cat > docs/about.md <<'MD'
+cat >docs/about.md <<'MD'
 # Crewroster
 
 Crewroster schedules nurses and medical assistants across a group of outpatient clinics.
@@ -17,7 +17,7 @@ Two kinds of users:
 
 Every page sits in one flat sidebar, in the order the pages were built.
 MD
-cat > src/routes.tsx <<'TSX'
+cat >src/routes.tsx <<'TSX'
 export const routes = [
   { path: '/dashboard', page: 'Dashboard' },
   { path: '/schedule/week', page: 'WeekSchedule' },

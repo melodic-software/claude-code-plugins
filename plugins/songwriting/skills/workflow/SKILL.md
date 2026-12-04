@@ -1,9 +1,11 @@
 ---
-description: "Start-here situation router for songwriting with Pat Pattison's methods: blank page, idea/seed, stuck fragment, co-write, diagnose-only pass or daily habit, with step-by-step coaching, Pat's response filter applied to AI-generated material, and going-deeper resources (Coursera / Berklee / columns / podcasts). Use when: 'I want to write a new song', 'I have nothing, just want to write', 'I have an image but no title', 'this fragment is stuck', 'walk me through writing this', 'guide me', 'where do I start', 'review the rhyme list this AI gave me', 'how do I go deeper'. Craft-specific requests route to the concern skills."
+description: "Start-here router for songwriting with Pat Pattison's methods: blank page, idea/seed, stuck fragment, co-write, diagnose-only pass, daily habit, step-by-step coaching, AI response filter, and deeper resources. Use when: 'I want to write a new song', 'this fragment is stuck', 'where do I start'. Craft-specific requests route to concern skills."
 argument-hint: "[workflow|coach|brainstorm|idea|fragment|filter|beyond-books] [args]"
 user-invocable: true
 disable-model-invocation: false
 ---
+
+# Workflow
 
 **Arguments.** `[workflow|coach|brainstorm|idea|fragment|filter|beyond-books] [args]`. e.g., /songwriting:workflow, /songwriting:workflow coach, /songwriting:workflow brainstorm Full actions in body
 
@@ -12,7 +14,7 @@ disable-model-invocation: false
 Every craft output in this plugin runs the applicable section of
 [response-filter](../../context/pat-pattison/research/response-filter.md) before emission, the gate
 that activates the discipline. When this skill coaches or produces material directly, run **§4
-Coaching posture** (and the output-type section for anything emitted). NAME each box's pass / fail /
+Coaching posture** (and the output-type section for anything emitted). Name each box's pass / fail /
 skip-with-reason (aloud or in reasoning); correct before emission. Skips are valid; silent skips
 are not.
 
@@ -52,7 +54,7 @@ the plugin-root `../../README.md` "Method content and the author seam".
 | scansion, meter, prosody, phrasing, stability, lyric-melody fit | `/songwriting:meter-prosody` |
 | form, song forms, hook, repetition, verse, bridge, box model | `/songwriting:song-form` |
 | co-write protocol, Title Game, titles, high-volume line/section dumps | `/songwriting:co-write` |
-| diagnose a draft, demo review, pre-lock audit, variations, rewrite | `/songwriting:diagnose` |
+| diagnose a draft, demo review, pre-lock audit, variations, rewrite | `/songwriting:revise` |
 | daily practice curriculum, numbered exercises | `/songwriting:practice` |
 | Suno v5.5 prompt formatting (separate capability) | `/songwriting:suno` |
 
@@ -99,22 +101,22 @@ dive. Every scenario routes through
 
 ## Handlers
 
-- If the user describes a SITUATION (not a craft term), route via `workflow` to the matching
+- If the user describes a situation (not a craft term), route via `workflow` to the matching
   scenario, then hand the deep dive to the concern skill that owns it.
-- If the user names a CRAFT TERM, route straight to the concern skill (table above). Do not
+- If the user names a craft term, route straight to the concern skill (table above). Do not
   re-explain here.
-- If the user wants step-by-step guidance, run `coach`: ask ONE question, wait, apply Pat's tool,
+- If the user wants step-by-step guidance, run `coach`: ask one question, wait, apply Pat's tool,
   surface the next choice point. Never list-and-leave; never monologue 14 steps.
-- If the user gives a draft, that is diagnosis. Invoke `/songwriting:diagnose` via the Skill tool (`demo` for any
+- If the user gives a draft, that is diagnosis. Invoke `/songwriting:revise` via the Skill tool (`demo` for any
   stage, `diagnose` for near-complete).
 - If the user pastes an incomplete fragment / idea / half-song, route to `fragment` or `idea` here.
 - If a session is heading toward line emission and no writer voiceprint exists, building one is
   the first step, not a polish step. See
   [voiceprint](../../context/pat-pattison/research/voiceprint.md).
-- When this skill emits or coaches on candidate LINES directly (rather than routing), show them as
+- When this skill emits or coaches on candidate lines directly (rather than routing), show them as
   full section blocks in context. Changed lines marked `►`, one labeled block per variation, 3-4
   per chat menu, deeper analysis in the song's `variations/` file. See [variations](../../context/pat-pattison/research/variations.md) "Presenting the candidates: chat vs file".
-- Coaching stops generating when execution keeps missing: after the writer rejects the EXECUTION in
+- Coaching stops generating when execution keeps missing: after the writer rejects the execution in
   one slot twice, hand the concept back instead of a third batch (`/songwriting:co-write` Handlers
   specifies what that handoff contains). Two misses in the same slot say the brief is wrong, not
   that the next batch will land.
@@ -127,6 +129,18 @@ Write generated files to the paths in
 defines one. Before loading any bundled `templates/<name>.md`, check
 `${CLAUDE_PROJECT_DIR}/songwriting/templates/pat-pattison/<name>.md` first: a project-level
 override wins over the bundled skill default, first match, per that file's "Template override".
+
+## Related
+
+- Rhyme choice and worksheets: /songwriting:rhyme.
+- Sensory object writing, cliches, and POV: /songwriting:object-writing.
+- Metaphor generation and diagnosis: /songwriting:metaphor.
+- Scansion, prosody, and melody fit: /songwriting:meter-prosody.
+- Song structure, hooks, and bridges: /songwriting:song-form.
+- Co-write rules, titles, and line dumps: /songwriting:co-write.
+- Draft diagnosis, audit, and rewrites: /songwriting:revise.
+- Daily practice curriculum: /songwriting:practice.
+- Suno v5.5 prompt formatting: /songwriting:suno.
 
 ## What this plugin does not do
 

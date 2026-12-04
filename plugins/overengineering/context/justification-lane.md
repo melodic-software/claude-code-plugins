@@ -15,6 +15,21 @@ Status: **shipping**. The skill that binds it is `/overengineering:justify`.
 Pointers into sibling files name the file and the section's prose title. Follow the title, not a
 line number, and read the section rather than a summary of it here.
 
+## Contents
+
+- [1. Routing precedence, before anything else](#1-routing-precedence-before-anything-else)
+- [2. Item inventory, what counts as one item](#2-item-inventory-what-counts-as-one-item)
+- [3. Layer vocabulary and discovery probes](#3-layer-vocabulary-and-discovery-probes)
+- [4. Routing table](#4-routing-table)
+- [5. Evidence sources, mapped onto the §2 tiers](#5-evidence-sources-mapped-onto-the-2-tiers)
+- [6. Protected-class defaults, extending §7](#6-protected-class-defaults-extending-7)
+- [7. Preflight additions](#7-preflight-additions)
+- [8. The two gates, answered separately](#8-the-two-gates-answered-separately)
+- [9. Basis assignment](#9-basis-assignment)
+- [10. No target, the fallback ladder](#10-no-target-the-fallback-ladder)
+- [11. Boundary against existing owners](#11-boundary-against-existing-owners)
+- [12. Known limits, each of them chosen](#12-known-limits-each-of-them-chosen)
+
 ## 1. Routing precedence, before anything else
 
 **Test this first, on every target.** The enforcement lane's discovery probes are in
@@ -300,9 +315,9 @@ remedy.
 | Ranking candidates across several dimensions at once | `improvement:find` |
 | The scrutiny posture itself | `discipline:reason-dont-recite`, `discipline:recheck-against-upstream`, `discipline:scrutinize-dont-coast` |
 
-**Non-sibling routes are presence-gated.** Where the named skill is not installed, say so inline,
+**Non-sibling routes are presence-gated.** Where the named skill is not enabled, say so inline,
 state what it would have owned, and record the fallback in `Routed-to`. A route to a surface that
-does not exist is a dropped finding wearing a handoff.
+does not exist is a dropped finding that only looks like a handoff.
 
 **The §10 boundary, restated.** The remedy is refactor or remove, decided by the operator after the
 report. This lane never proposes an addition, and a finding whose recommendation is "build something

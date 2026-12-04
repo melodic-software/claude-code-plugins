@@ -84,10 +84,8 @@ Pat's own scansion of that verse is reproduced under
   This chapter argues *in* its figures: every scansion, all three Paradigms, the
   4/4 bar settings, and the Structural Pentad worksheets, one blank
   (`image_rsrc309.jpg`) plus three filled in for Common Meter, Paradigm Two, and
-  Paradigm Three, exist only as page scans. Earlier revisions of this file
-  recorded "no linked page-scan images" for this chapter, and that one false
-  line is why the too-cold definition and the "When I got home" scansion below
-  both survived a full pass uncorrected.
+  Paradigm Three, exist only as page scans, so a read of the text layer alone
+  misses them.
 - *Writing Better Lyrics*, Chapter 14: `image_rsrcAU7.jpg`, `image_rsrcAU8.jpg`,
   `image_rsrcAU9.jpg`, `image_rsrcAUA.jpg`, `image_rsrcAUB.jpg`.
 - *Writing Better Lyrics*, Chapter 15: no linked page-scan images.
@@ -259,7 +257,7 @@ I asked you to throw the ball, not him.
 Pat's frame around those three: these are the only times unstressed
 one-syllable words are stressed to show their importance.
 
-Grey areas are normal, especially in strings of one-syllable words. Start with
+Gray areas are normal, especially in strings of one-syllable words. Start with
 the obvious meaning carriers, then fit weaker syllables around them.
 
 ## Scansion
@@ -270,29 +268,29 @@ force a pattern onto the phrase.
 Pat works his example in two stages, and the staging is the teaching. The first
 figure marks only "home / house / dark" and the two weak syllables between them,
 leaving "When I got" bare: "Some parts are totally clear. Start with those."
-The second figure fills the grey area in with the most likely reading:
+The second figure fills the gray area in with the most likely reading:
 
 ```text
 When I got home the house was dark.
 u    u  u   /   u    /    u   /
 ```
 
-Three stresses, not four. "When," "I," and "got" are all grey-area syllables
+Three stresses, not four. "When," "I," and "got" are all gray-area syllables
 that could take stress under contrast, "got" if the lights came up a moment
 later, "I" if someone else had been expected home, but the natural reading
 leaves all three unstressed and gives the weight to "home," "house," and "dark."
 
 That asymmetry is Pat's, stated outright:
 
-<!-- ai-slop-ignore-start: verbatim quote from Pat Pattison, Essential Guide to Lyric Form and Structure (1991) -->
+<!-- ai-slop-ignore-start: quote from Pat Pattison, Essential Guide to Lyric Form and Structure (1991), American spelling -->
 > Although it may not be perfectly clear what the first three syllables are, it
 > is very clear what they are not. They are not the most important syllables in
-> the phrase — typical for words in grey areas. There would be no problem setting
+> the phrase — typical for words in gray areas. There would be no problem setting
 > this phrase to music — just save the important places in the measures for the
 > most important words.
 <!-- ai-slop-ignore-end -->
 
-What the grey syllables *are* stays arguable, and
+What the gray syllables *are* stays arguable, and
 what they are *not* does not. They are not the most important syllables in the
 phrase. Start from the syllables that are unarguable and let the rest settle
 around them. Save musically strong positions for the weight-bearing words.
@@ -392,13 +390,13 @@ position refuses to give it, and "Oh" does not.
 Pattern-matching checklist:
 
 - Match stress to stress.
-- Match grey areas with similar grey areas.
+- Match gray areas with similar gray areas.
 - Put important words in important positions.
 - Keep connector words from stealing strong beats.
 
 Those four are Chapter 3's Exercise 13 instruction restated: scan ten given
 phrases, then write your own phrases to match the stress patterns of the
-originals; where you run into grey areas, create grey areas of your own to match
+originals; where you run into gray areas, create gray areas of your own to match
 them; and put your most important words in the same position as the most
 important words in the example. Two of its ten phrases, to show the range Pat
 asks a writer to match:
@@ -593,7 +591,7 @@ go ahead, you already know where you should end up!" What you expect, and get,
 is `The lamb was sure to go`. "If it had ended any other way you would have been
 surprised."
 
-The imbalance between four and three is the entire engine of the form, and the
+The 4/3 length mismatch is what makes the closing phrase feel expected, and the
 "whitest snow" edit is the cheapest way to hear it.
 
 That contrast is also the bridge to Paradigm 2 below, which is simply what a
@@ -684,8 +682,8 @@ content. Do not turn on a spotlight for decoration.
 
 ## Common-meter spotlighting
 
-In *Writing Better Lyrics* (2009), Chapter 15, Pattison turns common meter into a controlled
-spotlight machine. Begin with a stable abab / 4-3-4-3 pattern, let the listener
+In *Writing Better Lyrics* (2009), Chapter 15, Pattison uses common meter to spotlight
+a chosen line. Begin with a stable abab / 4-3-4-3 pattern, let the listener
 expect the fourth line to rhyme with line two and carry three stresses, then
 alter one variable at a time. His demonstration stanza, which the whole chapter
 then manipulates one move at a time:
@@ -1397,7 +1395,7 @@ where the natural language contradicts the intended form.
 1. Divide words into syllables.
 2. Mark conventional stress in multi-syllable words.
 3. Mark meaning-carrier stress in one-syllable words.
-4. Identify grey areas without forcing them.
+4. Identify gray areas without forcing them.
 5. Scan the first verse naturally.
 6. Match stress pattern and importance pattern in later verses.
 7. Decide whether the section should be through-written or fragmented.
@@ -1524,8 +1522,8 @@ Closure:   closed twice — internally at line two, then again at line four
 Stability: stable but blocky
 ```
 
-Useful when the section wants to feel even, declarative, or chant-like.
-Avoid when through-written motion is needed.
+This file's guidance, not Chapter 3's: useful when the section wants to feel
+even, declarative, or chant-like. Avoid when through-written motion is needed.
 
 ## Paradigm Three: 4/3/4/4 deceptive closure
 
@@ -1591,12 +1589,10 @@ One consequence follows once the structure is set in bars: Paradigm Two
 "defines a four-bar unit as the primary unit of the structure rather than, like
 Common Meter, showing the four-bar unit as a subdivision of an eight-bar unit."
 
-Chapter 3 assigns neither paradigm a mood, a section type, or a "best for" use;
-the paradigms are characterized only by the Pentad. Earlier revisions of this
-file carried "Length perception," "Default mood," and "Best for" rows here,
-plus a "Teaching move" directing a writer to set the same idea in both. None
-of that is in the chapter, and Exercises 14 and 15 in fact ask for three systems
-of *different* content in each paradigm. Removed rather than re-sourced.
+Chapter 3 assigns neither paradigm a mood, a section type, a "best for" use, or
+a length perception; the paradigms are characterized only by the Pentad. Nor
+does it ask a writer to set the same idea in both: Exercises 14 and 15 ask for
+three systems of *different* content in each paradigm.
 
 ## Duple-to-triple and triple-to-duple physics
 
@@ -1635,7 +1631,7 @@ is the standing error here:
   music, and they lose their emotion on the way.
 - **Too cold**: the **important positions filled with the wrong words**. Nothing
   trips; the section simply stops being worth listening to. Pat's marked example
-  shows two flavors of this, and the file used to claim only the first. In its
+  shows two flavors of this. In its
   lines two and four the scansion is exactly the model's, syllable for syllable,
   and the lines are still dead because connectives and hedges stand where the
   model had meaning carriers. In its lines one and three the strong position
@@ -1710,7 +1706,7 @@ by one row.
 1. **Transcribe the sung line from the recording, not from the lyric sheet.** A
    lyric sheet records the words; only the recording records where the weight
    fell.
-2. **Scan it by importance.** Mark the meaning carriers first and let the grey
+2. **Scan it by importance.** Mark the meaning carriers first and let the gray
    areas settle around them, per [scansion](#scansion) above. Road signs, the
    prepositions, articles, conjunctions, auxiliaries, and pronouns, are unstressed
    unless the singer pushes them, which is step 6.
@@ -1750,9 +1746,9 @@ by one row.
    silently.** Writer-derived (Sofía sessions, 2026-08-12). One syllable over or
    under costs exactly one merged or split note, available because a diphthong
    already takes two notes and a single vowel takes one, per the quote above.
-   Naming the price is the rule. In production the 14-syllable variant of a
-   13-syllable slot was surfaced to the writer as a choice about whether the
-   added specificity was worth the extra note; it was not absorbed as tolerance.
+   Naming the price is the rule: surface a 14-syllable variant of a 13-syllable
+   slot to the writer as a choice about whether the added specificity is worth
+   the extra note, never absorb it as tolerance.
    Anything past one note is a melody change, which is one of Pat's options in
    [lyric-melodic roadmaps](lyric-melodic-roadmaps.md), not a fit.
 8. **The sung original is the floor, not the ideal.** If the recording itself
@@ -1945,12 +1941,10 @@ surfaces:
 - **Rhyme structure**: the same properties measured against the rhyme scheme.
 - **Musical structure**: named, but not broken down or worked through.
 
-Pat's word for the third surface is *musical*, and it stops there. Earlier
-revisions of this file split it into "melodic structure" and "harmonic
-structure (chord pattern stability per pentad property)"; that split is not in
-the source, and the per-surface criteria it implied were never Pat's. Pat does
-not break the musical surface down here, and no file in this plugin should
-supply per-domain melodic or harmonic stability criteria on his authority. The
+Pat's word for the third surface is *musical*, and it stops there: he does not
+split it into melodic and harmonic structure or break it down here, and no file
+in this plugin should supply per-domain melodic or harmonic stability criteria
+on his authority. The
 adjacent song-wide frame is [stable / unstable](stable-unstable-meta.md), but it
 works from the five elements of structure, not from a musical-domain table.
 

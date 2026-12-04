@@ -1,11 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { cuesInMediaTime, watchingInVideoTime } from "../lib/time-range.js";
 import { orchestrateWatching } from "./orchestrate-watching.js";
 
-/**
- * Fake deduplicator following the real one's contract: a bare path carries no
- * time, a frame keeps its time fields; nothing is marked duplicate.
- */
 function passThroughDedup() {
   return vi.fn(async (inputs) => {
     const unique = inputs.map((input) =>
@@ -50,6 +47,7 @@ describe("orchestrateWatching", () => {
         framesDir: "/tmp/frames",
         contactSheetsDir: "/tmp/sheets",
         cues: [{ startSec: 10, endSec: 20, text: "Let me show you this code demo" }],
+        maxFrameGapSec: 120,
       },
       {
         extractSceneFrames,
@@ -90,8 +88,6 @@ describe("orchestrateWatching", () => {
       frameCount: paths.length,
     }));
     const probeVideoDuration = vi.fn(async () => ({ durationSec: 120, formatName: "mp4" }));
-    // 73s is deliberately off the ordinal grid (duration/frameCount) so a
-    // fabricated timestamp could never coincidentally equal it.
     const extractAnchorFrames = vi.fn(async () => [
       { path: "/tmp/anchor_0073.png", file: "anchor_0073.png", timestampSec: 73, isInterval: false },
     ]);
@@ -171,13 +167,6 @@ describe("orchestrateWatching", () => {
     expect(byFile["anchor_0073.png"].timestampSource).toBe("anchor");
   });
 
-  /**
-   * Scene frames at 0s and 200s of a 300s video plus one untimed frame, which
-   * keeps the scene yield high enough that no stratified pass runs, and no cues,
-   * so no densification or cue anchors are planned.
-   *
-   * @param {{ maxFrameGapSec?: number }} [options]
-   */
   async function watchSparseScenes(options = {}) {
     const extractAnchorFrames = vi.fn(async (_videoPath, _dir, timestampsSec) =>
       timestampsSec.map((t) => ({
@@ -224,6 +213,7 @@ describe("orchestrateWatching", () => {
   it("extracts a frame inside a gap between scene frames longer than the maximum gap", async () => {
     const { state, requested } = await watchSparseScenes();
 
+    expect(state.coveragePlan.maxFrameGapSec).toBe(6);
     expect(state.coveragePlan.forceStratifiedPass).toBe(false);
     expect(requested.some((t) => t > 0 && t < 200)).toBe(true);
     const filled = state.uniqueFrames.find(
@@ -233,9 +223,6 @@ describe("orchestrateWatching", () => {
   });
 
   it("never counts an untimed frame as coverage of a gap", async () => {
-    // Timed frames at 0s and 100s of 300s leave 100-300s uncovered. The two
-    // untimed frames (null time, and no time field) have no place on the
-    // timeline, so they must not hide that gap.
     const extractAnchorFrames = vi.fn(async (_videoPath, _dir, timestampsSec) =>
       timestampsSec.map((t) => ({
         path: `/tmp/anchor_${t}.png`,
@@ -279,9 +266,6 @@ describe("orchestrateWatching", () => {
   });
 
   it("does not refill a static stretch whose frames dedup dropped", async () => {
-    // Timed scene frames every 50s across 300s, all of one unchanged slide: the
-    // deduplicator keeps only the first. The screen was seen every 50s, so no
-    // gap-fill extraction may follow the anchor pass.
     const keepFirstDedup = vi.fn(async (inputs) => {
       const frames = inputs.map((input) => ({ ...input }));
       const unique = frames.slice(0, 1);
@@ -300,6 +284,7 @@ describe("orchestrateWatching", () => {
         framesDir: "/tmp/frames",
         contactSheetsDir: "/tmp/sheets",
         cues: [],
+        maxFrameGapSec: 60,
       },
       {
         extractSceneFrames: vi.fn(async () => ({
@@ -332,5 +317,63 @@ describe("orchestrateWatching", () => {
 
     expect(state.coveragePlan.maxFrameGapSec).toBe(250);
     expect(requested).toEqual([]);
+  });
+
+  it("keeps a ranged run's gap-fill frames inside the range in full-video time", async () => {
+    const range = { fromSec: 3600, toSec: 4800 };
+    const fullVideoCues = [
+      { startSec: 100, endSec: 110, text: "Before the range: look at this slide" },
+      { startSec: 4000, endSec: 4010, text: "Inside the range: look at this slide" },
+      { startSec: 7000, endSec: 7010, text: "After the range: look at this slide" },
+    ];
+    let pass = 0;
+    const extractAnchorFrames = vi.fn(async (_videoPath, _dir, timestampsSec) => {
+      pass += 1;
+      return timestampsSec.map((t) => ({
+        path: `/tmp/pass${pass}_${t}.png`,
+        file: `pass${pass}_${t}.png`,
+        timestampSec: t,
+      }));
+    });
+
+    const mediaState = await orchestrateWatching(
+      {
+        videoPath: "/tmp/ranged.mp4",
+        framesDir: "/tmp/frames",
+        contactSheetsDir: "/tmp/sheets",
+        cues: cuesInMediaTime(fullVideoCues, range),
+        maxFrameGapSec: 10,
+      },
+      {
+        extractSceneFrames: vi.fn(async () => ({
+          method: "scene-detection",
+          count: 2,
+          sceneCount: 2,
+          frames: [0, 1200].map((t) => ({
+            path: `/tmp/scene_${t}.png`,
+            file: `scene_${t}.png`,
+            timestampSec: t,
+          })),
+        })),
+        deduplicateFrames: passThroughDedup(),
+        createContactSheet: vi.fn(async (paths, outputPath) => ({
+          outputPath,
+          inputPaths: paths,
+          frameCount: paths.length,
+        })),
+        probeVideoDuration: vi.fn(async () => ({ durationSec: 1200, formatName: "mp4" })),
+        extractAnchorFrames,
+        log: { info: vi.fn(), warn: vi.fn() },
+      },
+    );
+    const state = watchingInVideoTime(mediaState, { offsetSec: range.fromSec, offsetErrorSec: 0 });
+
+    expect(extractAnchorFrames).toHaveBeenCalledTimes(2);
+    const fillFrames = state.uniqueFrames.filter((frame) => frame.file.startsWith("pass2_"));
+    expect(fillFrames.length).toBeGreaterThan(0);
+    for (const frame of fillFrames) {
+      expect(frame.timestampSec).toBeGreaterThanOrEqual(range.fromSec);
+      expect(frame.timestampSec).toBeLessThanOrEqual(range.toSec);
+    }
   });
 });

@@ -5,6 +5,110 @@ All notable changes to the `x` plugin.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.31] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+
+## [0.4.30] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [0.4.29] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [0.4.28] - 2026-11-28
+
+### Changed
+
+- Trimmed `x:read` frontmatter description (691 -> 347 chars, -344 / -49.8%) to fit under the 350-char listing target while preserving converters, verbatim fetched-text URL rule, triggers, and private, protected, or deleted post exclusions.
+
+## [0.4.27] - 2026-11-26
+
+### Changed
+
+- Shared library copies synced with comments removed; no behavior change.
+
+## [0.4.26] - 2026-11-21
+
+### Changed
+
+- the shared prerequisites checker gains a latest-release mode
+
+## [0.4.25] - 2026-11-17
+
+### Changed
+
+- The read skill points at its failure-modes reference for the observed argv breakout, the over-cap curl exit and the xtomd response schema instead of restating them, and states its indefinite-logging assumption as a decision citing the plugin's acceptance review.
+- The failure-modes reference names the probe and the record behind each observation, and the 3xx observation gives its as-of date and recheck trigger. The exit-63 eval case cites the failure-modes reference for the over-cap case.
+
+## [0.4.24] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker's `when` also counts a config git tracks anywhere in the project directory's repository, from one `git ls-files` per run, so a repository whose only config sits in a subdirectory gets its probe line. A `config_any` item may now be a path from the repository root with `*`, `?` and `**` wildcards; `..`, `.` and absolute paths are rejected. When git is missing, fails or runs past two seconds, the entry counts as needed.
+
+## [0.4.23] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker honors an entry's optional `when` (`config_any`: file names, or a file and a pattern its text must match): the SessionStart probe stays silent about the entry unless one of those configs sits in the project directory or above it, and `check` reports it INFO there.
+
+## [0.4.22] - 2026-11-16
+
+### Changed
+
+- The bundled prerequisites stubs' node notice names the plugin whose hook printed it, and names a check skill of another plugin with the condition that that plugin is enabled.
+
+## [0.4.21] - 2026-11-15
+
+### Changed
+
+- The read skill points at its gotchas for the observed xtomd GET response, and the gotchas say when to recheck them.
+- Eval case descriptions cite the read skill by section name instead of line numbers.
+
+## [0.4.20] - 2026-11-13
+
+### Changed
+
+- The vendored prerequisites checker's usage and schema errors give `EXAMPLE_ENABLED` as the sample option name, one that names no plugin.
+
+## [0.4.19] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [0.4.18] - 2026-11-12
+
+### Changed
+
+- Synced the shared library copies this plugin carries; their pointer records no longer carry an as-of date or recheck trigger.
+
+## [0.4.17] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [0.4.16] - 2026-11-11
+
+### Changed
+
+- The read skill and its failure-modes reference point at curl's `-q` and `--max-filesize` entries and PowerShell's quote-passing section instead of quoting them. No behavior change.
+
+## [0.4.15] - 2026-11-08
+
+### Changed
+
+- The README links the marketplace's plugin-acceptance security review records, `docs/adr/0093-record-plugin-acceptance-security-reviews.md`, where this plugin's trust decision lives.
+
 ## [0.4.14] - 2026-11-05
 
 ### Fixed

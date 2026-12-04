@@ -10,6 +10,7 @@ by `test_guards.py`.
 from __future__ import annotations
 
 import argparse
+import os
 import pathlib
 import shlex
 import subprocess
@@ -22,9 +23,11 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_checks as checks
 import babysit_lease as leases
+import babysit_merge_policy as merge_policy
 import babysit_state as state
 import manage_feedback_ledger as ledger
 
+BASH = merge_policy.resolve_bash(os.environ, sys.platform, os.path.isfile) or "bash"
 HEAD = "a" * 40
 OLDER = "b" * 40
 LEDGER_CLI = (
@@ -55,8 +58,6 @@ class RecordAdvisoryRoundTests(unittest.TestCase):
         )
 
     def test_each_round_gets_the_next_monotonic_sequence(self) -> None:
-        # The ledger serializes with sorted keys, so the persisted sequence is
-        # the only write order a post-rollover reader can reconstruct.
         entry: dict[str, object] = {}
         record(entry, OLDER, ["c"])
         record(entry, HEAD, ["c"])
@@ -65,8 +66,6 @@ class RecordAdvisoryRoundTests(unittest.TestCase):
         self.assertEqual(rounds[HEAD]["sequence"], 2)
 
     def test_the_sequence_continues_past_pre_sequence_rounds(self) -> None:
-        # A legacy round without a sequence neither blocks recording nor
-        # collides with the new numbering.
         entry: dict[str, object] = {
             "advisory_fix_rounds": {
                 "count": 1,
@@ -83,8 +82,6 @@ class RecordAdvisoryRoundTests(unittest.TestCase):
         self.assertIn("non_convergence_tripwire", result)
 
     def test_the_recorded_round_arms_the_tripwire_at_record_time(self) -> None:
-        # The worker recording round N learns immediately that N-1 was also
-        # all-(c) -- it does not have to wait for the next snapshot to find out.
         entry: dict[str, object] = {}
         record(entry, OLDER, ["c"])
         result = record(entry, HEAD, ["c", "c"])
@@ -127,7 +124,6 @@ class RecordRerunTests(unittest.TestCase):
         rerun(mutation_ledger, BUILD)
         with self.assertRaisesRegex(ledger.FlakeCapReached, "flake cap"):
             rerun(mutation_ledger, BUILD)
-        # A different check at the same head still has its own rerun.
         self.assertEqual(rerun(mutation_ledger, LINT_CI)["count_after"], 1)
 
     def test_a_dry_run_records_nothing(self) -> None:
@@ -212,14 +208,17 @@ class RecordRerunCommandTests(unittest.TestCase):
         )
 
     def shell(self, check_id: str) -> subprocess.CompletedProcess[str]:
+        def arg(path: str | pathlib.Path) -> str:
+            return shlex.quote(pathlib.Path(path).as_posix())
+
         command = (
-            f"{shlex.quote(sys.executable)} {shlex.quote(str(LEDGER_CLI))} "
+            f"{arg(sys.executable)} {arg(LEDGER_CLI)} "
             f"record-rerun --pr {KEY} --expected-head-sha {HEAD} "
             f"--check-id {check_id} --lease-token {TOKEN} "
-            f"--state-dir {shlex.quote(str(self.state_dir))} --apply"
+            f"--state-dir {arg(self.state_dir)} --apply"
         )
         return subprocess.run(
-            ["bash", "-c", command],
+            [BASH, "-c", command],
             cwd=self.cwd,
             capture_output=True,
             text=True,

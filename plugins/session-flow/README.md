@@ -1,6 +1,6 @@
 # session-flow
 
-A Claude Code plugin with nineteen skills for managing the lifecycle of a working session. The
+A Claude Code plugin with twenty skills for managing the lifecycle of a working session. The
 skills answer where you are in the work, how to pause and resume it, how
 to recover it after an interruption, how to leave it durable before the machine goes away, how to
 retire finished work and reconcile the task ledger, where things stand and why, whether the
@@ -28,6 +28,8 @@ it for delegation-heavy tasks.
 | `/session-flow:setup` | Are the observer's runtime prerequisites and configuration right on this machine? |
 | `/session-flow:recommend-skills` | Which skills fit this moment, and what am I forgetting I could run? |
 | `/session-flow:tidy-work` | What is piling up in `.work`, what is still in flight, and what is safe to remove? |
+| `/session-flow:step-away` | I'm going away for a while. How does this session keep working, refuse every prompt, and show me what it refused when I'm back? |
+| `/session-flow:go-with-recommendations` | I'm back. Are the latest recommendations still right, and can you carry them out? |
 
 ## Contents
 
@@ -49,6 +51,8 @@ it for delegation-heavy tasks.
   - [reanchor](#reanchor)
   - [reconcile](#reconcile)
   - [recommend-skills](#recommend-skills)
+  - [step-away](#step-away)
+  - [go-with-recommendations](#go-with-recommendations)
   - [setup](#setup)
 - [Consumer conventions](#consumer-conventions)
 - [Install](#install)
@@ -92,9 +96,9 @@ skill always STOPS after emitting the save-point. Continuing would defeat the pu
 save-point machinery itself (destination resolution, path choice, redaction, rails prompt) lives in
 the shared `reference/save-point.md` engine doc that `continue-in-background` also delivers from.
 
-The handoff is **shape 3** (`handoff_shape: 3`): a small hot file per hop that a resume reads,
+The handoff is **shape 3** (`handoff_shape: 3`): a small handoff file per hop that a resume reads,
 plus one archive file per hop under `.work/handoffs/<archive>` holding, verbatim, what that hop
-moved out of the hot file. The hot file carries the user's verbatim goal, intent and vision, the
+moved out of the handoff file. The handoff file carries the user's verbatim goal, intent and vision, the
 current rules with stable `[R<n>]` ids, a one-line-per-change direction trail, the remaining
 work, the last Prior-sessions rows, and, as its final section, the resume prompt itself; its
 frontmatter names the chain root, the hop and the archive directory. A stdlib-only Python
@@ -137,9 +141,8 @@ changes would not carry into the isolated worktree the background session edits 
 back to the manual `/clear`-then-paste exit and says why. The launched agent is a NEW session: it
 inherits neither the current session's CLI flags nor its model/effort choices (for what a new
 session starts on, see
-[model config: a new session starts on a different model](https://code.claude.com/docs/en/model-config#a-new-session-starts-on-a-different-model-than-you-picked),
-as of 2026-10-31; recheck when that section changes what persists), the skill mirrors
-and reports the flags the resumed work depends on. Like `handoff`, it STOPS after delivery. The
+[model config: a new session starts on a different model](https://code.claude.com/docs/en/model-config#a-new-session-starts-on-a-different-model-than-you-picked)),
+the skill mirrors and reports the flags the resumed work depends on. Like `handoff`, it STOPS after delivery. The
 background agent is the continuation, and nothing is monitored or babysat.
 
 ```shell
@@ -184,8 +187,9 @@ project directories the `transcript_scope` option allows (this worktree first by
 before any other project; see "Option details") (excluding the current session's own file, since `/clear` opens a new transcript in the same project
 dir and the pre-clear content is a sibling) for the handoff directive and dashed-rail markers, which
 `reference/save-point.md` documents as a stable detection contract, then a confirm-before-resume
-gate. Handles both output modes (file-based and prompt-only, which writes no file). A shape-2
-handoff file stores its own resume prompt as its final section, so the known-location rung hands
+gate. Handles both output modes (file-based and prompt-only, which writes no file). A shape-2 or
+shape-3 handoff file stores its own resume prompt as its final section, so the known-location
+rung hands
 it back from the file alone via `scripts/save_point.py emit`, no transcript needed; an unfinished
 skeleton (one still carrying fill slots) is named and skipped, never presented as the lost
 handoff. Read-only and redaction-aware: surfaces only the resume prompt and handoff metadata, never
@@ -223,11 +227,15 @@ parser (multi-session-aware: it walks the handoff chain), assesses quality acros
 against the consuming repo's own conventions, checks Claude Code auto-memory for feedback
 regressions, and codifies user-approved learnings. Health scores persist across sessions, and
 `/session-flow:audit-sessions trends` analyzes them. With the `retro_lenses` option at `3`, the analysis runs as three parallel review
-passes merged before scoring.
+passes merged before scoring. The `ci-runs` target runs the same analysis over chosen CI lane runs,
+read locally from their sealed transcripts in a lane transcript sink (the
+[lane-transcripts contract](../../docs/contracts/lane-transcripts/README.md)), and keeps a score
+history per lane.
 
 ```shell
 /session-flow:retro            # full 5-phase analysis (default)
 /session-flow:retro quick      # abbreviated, for limited context
+/session-flow:retro ci-runs --lane pr-verify --last 3 --sink /path/to/sink
 ```
 
 Token totals count each assistant message once and human messages count only typed turns, so
@@ -238,8 +246,11 @@ One recurring mistake, or the lessons in recent merged PRs' review comments, go 
 
 ### audit-sessions
 
-Cross-session audit: a stdlib collector reads every transcript under `~/.claude/projects` into a
-durable local store (one redacted record per session, incremental, retention-bounded), and a sweep
+Cross-session audit: a stdlib collector reads every transcript of each source the
+`transcript_sources_file` lists (unset, this host's configuration directory; a source on another
+host is read by that host itself over the source's `via`) into one durable local store,
+`store/v2/<source>/` (one redacted record per session, incremental, retention-bounded, with a
+diagnostics record per run), and a sweep
 reports per-session metrics against a shipped reference baseline, shows this store's p90 beside
 each threshold and marks a stale baseline, flags transcript-format drift
 between Claude Code versions, and routes each finding to the skill that would act on it. It never
@@ -249,10 +260,15 @@ file. The `correction` action has the session's model judge
 which stored short turns corrected the agent and reports them in a separate, unranked `Judged`
 section beside the measured findings. The `trends` action reads the health scores `retro` records
 and shows how they move across sessions, with delivery metrics beside them when the work-items
-plugin is installed.
+plugin is installed. The `pr` action looks back over one pull request: it finds the sessions that
+linked it or ran on its head branch in its repository, subagents included, reads them in subagents
+sized to the transcripts, and hands the PR's review comments to `/corrections:codify reviews --pr`
+when that plugin is installed, which proposes checks only for a PR in the current checkout's
+repository.
 
 ```shell
 /session-flow:audit-sessions                                # collect, then sweep every session
+/session-flow:audit-sessions pr --number 123 --repo 'o/r'   # every session behind one pull request
 /session-flow:audit-sessions sweep --since 2026-09-01       # a date window
 /session-flow:audit-sessions --scope project --write-report # this repository, saved report
 /session-flow:audit-sessions correction --since 2026-09-01  # model-judged corrections, reported unranked
@@ -291,19 +307,18 @@ tracker filing is offered not automatic, the session is never scored, and it is 
 ```shell
 /session-flow:running-retro            # checkpoint: note → delegate → classify → append → offer routes
 /session-flow:running-retro phase-3    # same, naming the ledger topic slug
-/session-flow:running-retro arm        # arm the detached observer for this session (see below)
 ```
 
-**Detached observer substrate.** running-retro also owns an out-of-band observer that turns the
-checkpoint from PULL (invoked in-session) into a path that can also fire *after* the session ends, something a
-`/loop` structurally cannot do. The `arm` action launches a stdlib-Python tailer, detached from every
-session's process tree so it outlives the session. The tailer reads the transcript at zero context
-cost, detects end by mtime-idle, then runs the same checkpoint method headless (a cheap `claude -p`) and
-appends the redacted findings to this session's ledger. An **opt-in** SessionStart hook
-(`observer_enabled`, default off, installing the plugin changes nothing) automates the same launcher
-for every real session; the manual `arm` is primary. The substrate, lifecycle, config, untrusted-data
-boundary, and the deferred native Observer-Agents alternative are documented in
-`reference/observer.md`; prerequisites are verified by `/session-flow:setup`.
+**Session observer.** With `observer_enabled` on, session-flow watches each session without being
+asked. Its hooks module runs a live check every `observer_step_every` model steps (default 6) of a long turn (and, when
+`observer_turn_end_check` is on, at the end of each tool-using turn): a no-tools fork of the main
+conversation that reports at most one process fault tied to a written rule or owner decision. A
+finding goes to this session's running-retro ledger and to one row above the prompt, where `1` sends
+it to Claude, `2` notes it, `3` disputes it and `0` dismisses it. At each session start a SessionStart
+hook analyzes, with a headless `claude -p`, up to two ended sessions that got no live checks, such as
+headless lanes. The module needs Claude Code 2.1.331 or later and was tested with `claude plugin test`
+on 2.1.331; it runs no checks in `-p` sessions.
+Mechanism, cost and config: `reference/observer.md`; prerequisites: `/session-flow:setup`.
 
 ### orient
 
@@ -327,12 +342,16 @@ transcript directories `transcript_scope` allows through `scripts/transcript_dir
 worktree first, then the repository's other worktrees, asking before any other project), scans
 them with `skills/recall/scripts/recall_scan.py`, which matches literal terms and redacts every
 snippet before printing it, and has subagents condense each matching session from those redacted
-lines. It adds reverted commits from git, closed unmerged pull requests through `gh`, and open
-tracker items when `/work-items:track` is available, then reports Tried, Kept, Dropped or
-reverted, and Still open in chat, opening with the scope it searched. It writes nothing.
+lines. It adds reverted commits from git, closed unmerged pull requests through `gh`, open and
+closed tracker items when `/work-items:track` is available, and postmortems from the
+`recall_doc_paths` pathspecs, then reports Tried, Kept, Dropped or reverted, Still reported, and
+Still open in chat, opening with the scope it searched. Still reported lists items of a
+`recall_report_kinds` kind that were closed and reopened (read from the tracker's state history
+with `/work-items:track view --history`, up to ten items), whose fix was reverted, or that repeat a
+symptom, plus the topic's postmortems. It writes nothing.
 
 ```shell
-/session-flow:recall webhook retry budget   # scope line, then tried / kept / reverted / open
+/session-flow:recall webhook retry budget   # scope line, then tried / kept / reverted / still reported / open
 ```
 
 ### orchestrate
@@ -413,6 +432,50 @@ lets the human choose. Writes only its small Spotlight rotation ledger; otherwis
 /session-flow:recommend-skills my-topic   # scope the artifact-grounded reads to a topic slice
 ```
 
+### step-away
+
+Arms the session to keep working while you are away. Anything that would prompt is refused and
+listed in a return report with an id; auto mode denials, blocking questions and MCP server
+questions are listed too, and nothing is approved until you are back. Forks, permission or
+trust-boundary changes, billable actions and unplanned settings changes are parked in the report
+with options and a recommendation while independent work continues. A critical security issue or
+an exposed secret stops the affected work and leads the report. The report exists from launch,
+is refreshed after each finished piece of work, and lists every external action and every stray
+file written in the watched folders. A message that reads as you being back (never a subagent
+report, a scheduled prompt or another session's message) shows the report once and marks it
+delivered, which removes the absence's state and keeps the report. Bare, started inside the night window, the report is due at the next report-by time;
+started outside it, the absence lasts until you return. Launch words override the settings, and an unclear absence
+is asked about at launch. Launch warns when the context is heavy or auto mode is off, and
+proposes a `/goal` line; the Stop hook holds the same condition without one. Asked for a fresh
+session, it launches a background session and arms it from this one before you leave. Opt-in
+only: the plugin's PermissionRequest, Elicitation, Stop and UserPromptSubmit hooks run in every
+session but do nothing until an absence is started, and exit before Python starts while none
+exists. With `away_orchestrate` on, or launch words that ask for it, the run works as an
+orchestrator: it delegates and keeps only briefs, verdicts and state in its own context, so it
+lasts through compaction. The settings are the six `away_*` options in "Options reference";
+`/session-flow:setup` reports each and checks that every watched folder exists.
+
+```shell
+/session-flow:step-away                           # start now; the night window sets the report-by time
+/session-flow:step-away until 2026-11-20T09:00    # absence with a named report-by time
+```
+
+### go-with-recommendations
+
+The return counterpart to `step-away`. Accepts the recommendations in the agent's latest message,
+plus any exceptions you state in plain words, after a full evidence check (through
+`/discipline:do-your-research full` when that plugin is on, otherwise an inline audit of the
+pending recommendations). A recommendation that changed or cannot be confirmed comes back with
+the old value, the new value and why, instead of being carried out. During an absence it accepts
+recommendations parked in the report, never a refused action, which waits for your return. A bare
+accept never approves a refused action, a permission change or an action that could cost money;
+name such an item as an exception to approve it.
+
+```shell
+/session-flow:go-with-recommendations                       # accept the latest recommendations
+/session-flow:go-with-recommendations except the migration  # accept all but the one named
+```
+
 ### tidy-work
 
 Inventories the gitignored `.work` memory tiers (the repo's memory root, resolved from the concern
@@ -438,7 +501,7 @@ Opt-in only: nothing runs unless invoked.
 
 ### setup
 
-`check` (default) verifies the runtime prerequisites (Node.js for the hook launcher, Python 3.10+ for the tailer, `jq` for
+`check` (default) verifies the runtime prerequisites (Node.js for the hook launcher, Python 3.10+ for the catch-up, `jq` for
 the SessionStart hook's stdin parsing, `claude` on PATH for the analysis leg) and reports the effective
 `userConfig` values, flagging the two hazards (`observer_analysis_bare` on an OAuth-login install;
 `observer_idle_seconds` below the machine's longest single turn). It also validates the repository's
@@ -476,7 +539,7 @@ The skills adapt to the consuming repo rather than imposing structure:
 ## Requirements
 
 - Node.js on PATH: every hook launches through `node hooks/exec-bash.mjs`, so without it the hooks do not run.
-- The observer substrate only: Python 3.10+, `jq`, and `claude` on PATH. `/session-flow:setup` checks each.
+- The observer's catch-up only: Python 3.10+, `jq`, and `claude` on PATH. `/session-flow:setup` checks each.
 - `/session-flow:find-handoff` uses Python 3.10+ when present to tell which transcript directories
   belong to this repository; without it, it lists only directories whose name matches a worktree
   exactly and says so.
@@ -485,31 +548,35 @@ The skills adapt to the consuming repo rather than imposing structure:
 
 ## Configuration
 
-`userConfig`. Four surfaces are configurable: the **detached observer** (eight keys, all defaulting
-to zero-config behavior; see `reference/observer.md` for full semantics), **audit-sessions**
-(five `audit_sessions_*` keys: store retention, excerpt length, the short-turn word limit, and the
-two drift-check bounds), `cloud_route`, whether the workflow's continuation advice offers a
-cloud session, and `retro_offer`, whether the workflow's wrap-up offers a retro (see the options
-reference below):
+`userConfig`. The **session observer** has nine keys, all defaulting to zero-config behavior
+(see `reference/observer.md` for full semantics); **audit-sessions** has five `audit_sessions_*`
+keys (store retention, excerpt length, the short-turn word limit, and the two drift-check bounds);
+`cloud_route` and `retro_offer` set whether the workflow's continuation advice offers a cloud
+session and whether its wrap-up offers a retro, and `implementation_route` where it sends work
+after decompose; the six `away_*` keys set `/session-flow:step-away`'s
+night start, report-by times, days off, watched folders and orchestrator posture; ten more keys tune single skills, and
+"Option details" explains `worker_continuation`, `wip_commit`, `retro_lenses`,
+`native_suggestions` and `transcript_scope`. Every key is in the options reference below. The observer keys:
 
 | Key | Default | Effect |
 |---|---|---|
-| `observer_enabled` | `false` | Opt in the SessionStart auto-arm. Off = installing the plugin changes nothing; manual `arm` still works. |
-| `observer_analysis_enabled` | `true` | Run the autonomous post-end analysis once armed. Off = collect-only: observations are distilled and retained under the plugin work dir for manual inspection; nothing is written to the ledger. |
-| `observer_analysis_model` | see options reference | Analysis model, chosen for faithful findings; with effort, the dominant cost lever. |
-| `observer_analysis_effort` | see options reference | Analysis effort, passed as `--effort` and pinned through `--settings` against a `CLAUDE_CODE_EFFORT_LEVEL` from a lower-ranked source; for which sources rank higher, see [env-vars: precedence](https://code.claude.com/docs/en/env-vars#precedence) (as of 2026-10-31; recheck when that section changes how `env` values rank). |
+| `observer_enabled` | `false` | Turns on the live checks and the catch-up. Off = installing the plugin changes nothing. |
+| `observer_step_check` | `true` | Live check every `observer_step_every` model steps of a turn. |
+| `observer_turn_end_check` | `false` | Live check at the end of each tool-using turn; off until its cost is measured. |
+| `observer_analysis_enabled` | `true` | Run the catch-up for ended sessions with no live checks. Off = no catch-up; live checks unaffected. |
+| `observer_analysis_model` | see options reference | Catch-up analysis model, chosen for faithful findings; with effort, the dominant cost lever. |
+| `observer_analysis_effort` | see options reference | Catch-up analysis effort, passed as `--effort` and pinned through `--settings` against a `CLAUDE_CODE_EFFORT_LEVEL` from a lower-ranked source; for which sources rank higher, see [env-vars: precedence](https://code.claude.com/docs/en/env-vars#precedence). |
 | `observer_analysis_bare` | `false` | Pass `--bare` to the analysis run (breaks OAuth-login auth; leave off unless auth is an env-var API key). |
-| `observer_idle_seconds` | `900` | mtime-idle end threshold; keep above the longest single turn. |
-| `observer_poll_seconds` | `5` | How often the observer re-reads the transcript and re-checks the idle threshold. Minimum 1. |
-| `observer_max_seconds` | `86400` | Hard observer lifetime; reaching it exits without analysis. |
+| `observer_min_lines` | `300` | Skip the catch-up for a not-yet-analyzed session with fewer transcript lines, such as an automated sweep; the skip is recorded in the observer's status file. `0` analyzes every session. |
+| `observer_idle_seconds` | `900` | How long a transcript must be unchanged before the catch-up treats its session as ended; keep above the longest single turn. |
 
 State: retro score history persists under the plugin's `${CLAUDE_PLUGIN_DATA}` directory (per-project
 files), never in the consumer's repo. The audit-sessions store and reports live under
 `${CLAUDE_PLUGIN_DATA}/audit-sessions/` (layout in `skills/audit-sessions/reference/store-layout.md`);
-uninstalling the plugin from its last scope deletes them unless you pass `--keep-data`. The observer's transient distilled observations live under
-`${CLAUDE_PLUGIN_DATA}/session-flow-observer/` and are deleted after each analysis run. Handoff
+uninstalling the plugin from its last scope deletes them unless you pass `--keep-data`. The observer's per-session live-check usage files and the catch-up's transient distilled
+observations live under `${CLAUDE_PLUGIN_DATA}/session-flow-observer/`; observations are deleted after each analysis run. Handoff
 save-points (`.work/handoffs/` by default) and running-retro ledgers (`.work/running-retros/` by
-default, shared by in-session checkpoints and the autonomous observer) are memory-tier working files
+default, shared by in-session checkpoints and the observer) are memory-tier working files
 in the consumer's project: machine-local, never committed.
 
 Network: `reanchor` queries live host state via `git`/`gh` to verify a session's referenced
@@ -521,12 +588,13 @@ optionally runs `gh pr list` (read-only) and, when a work-item tracker capabilit
 its open items, degrading to local git state alone when `gh` or the tracker is absent. `recall`
 scans local transcripts and git history, and optionally runs `gh pr list` (read-only) for closed
 unmerged pull requests and searches the tracker when one is installed, naming any source it could
-not reach. The observer's
-autonomous analysis leg reaches the network only when armed with `observer_analysis_enabled` on: it
-runs a headless `claude -p` (ordinary model API egress); collect-only mode and the in-session
-checkpoint are network-free. Every skill not named above is network-free
-(retro, running-retro and audit-sessions read local `~/.claude/projects/` transcripts with stdlib-only
-Python 3.10+ scripts sharing one transcript reader; find-handoff scans those same local transcripts read-only, using
+not reach. With `observer_enabled` on, the observer's live checks are model
+calls on the session's own connection, and its catch-up runs a headless `claude -p` (ordinary model
+API egress) unless `observer_analysis_enabled` is off; the in-session checkpoint is network-free. Every skill not named above is network-free
+(retro and running-retro read this host's transcripts, and audit-sessions, audit-friction and recall
+the local sources of the `transcript_sources_file` option, with stdlib-only Python 3.10+ scripts
+sharing one transcript reader; audit-sessions and audit-friction also reach each source the
+sources file gives a `via`, typically ssh, whose host runs the read and returns only records; find-handoff scans those same local transcripts read-only, using
 that reader only to read the launch `cwd` that maps a scope to directories, and `reconcile` reads them read-only and mutates only the in-session task ledger);
 `continue-in-background` spawns a local `claude --bg` process, a new Claude Code session with ordinary
 session network access, or with `--cloud` a `claude --cloud` process that starts a cloud session
@@ -534,14 +602,11 @@ from the pushed branch, but the skill itself performs no egress.
 
 ### Option details
 
-**`observer_analysis_enabled`.** Off, the observer does not analyze or write the ledger: no
-per-session Claude spend and no automatic in-session consumer. The end it waits for is mtime-idle.
+**`observer_analysis_enabled`.** Off, no catch-up runs, so ended sessions without live checks get
+no ledger and no catch-up spend.
 
 **`observer_analysis_bare`.** Turn it on only where auth is an env-var API key that survives
 `--bare`.
-
-**`observer_poll_seconds`.** Bounded below at 1: 0 spins the detached observer continuously, and a
-negative value raises at its sleep and kills it silently.
 
 **`worker_continuation`.** Read by `/session-flow:orchestrate` when it primes a session: `resume`
 (default) keeps a worker across related units, `respawn` starts each new unit in a fresh worker
@@ -572,6 +637,22 @@ findings before anything is scored; it applies to short sessions too. It resolve
 is valid; any other value, `2` included, is named and its layer dropped. `/session-flow:setup
 apply retro_lenses=3` writes it.
 
+**`implementation_route`.** Read by `/session-flow:workflow` when the position reaches decompose.
+`local` (default) continues into implement in this session. `factory` names each item decompose
+published as handed to the repository's unattended factory lanes and recommends no local implement
+stage; an item that needs a local dependency (marked session-owned, or naming something only a
+local machine reaches) stays local and is named as such. It resolves like `worker_continuation`,
+from the same `docs/conventions/session-flow.yaml`. `/session-flow:setup apply
+implementation_route=factory` writes it.
+
+**`native_suggestions`.** `on` (default) or `off`. Whether `/session-flow:audit-sessions`,
+`/session-flow:clean-stop`, `/session-flow:continue-in-background`, `/session-flow:handoff`,
+`/session-flow:orient` and `/session-flow:retro` suggest a Claude Code command only you can run
+(`/export`, `/insights`, `/background`, `/fork`, `/subtask`, `/recap`). It resolves like
+`worker_continuation`, from the same `docs/conventions/session-flow.yaml`, and no personal override
+sets it. A run called with `--unattended` never suggests one and writes `Withheld suggestion
+(unattended): /<name>` instead.
+
 **`transcript_scope`.** Read by `/session-flow:find-handoff` and `/session-flow:recall` for their transcript scans. `worktree`
 (default) scans this worktree's sessions, then the repository's other worktrees, and asks before
 reading any other project's transcripts; `repo` starts with every worktree; `all` reaches every
@@ -590,27 +671,79 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `observer_enabled` | boolean | `false` | Arms the detached running-retro observer at SessionStart for every real interactive session. Off by default, so installing session-flow changes nothing until you turn it on. The manual /session-flow:running-retro arm action works either way. |
-| `observer_analysis_enabled` | boolean | `true` | When the armed observer sees the session end (transcript idle), runs a headless running-retro checkpoint and writes its findings to the running-retro ledger. On by default. Off, the observer only distills observations and keeps them under its plugin work dir for manual inspection. |
-| `observer_analysis_model` | string | `"claude-opus-5-5"` | Model ID for the headless post-session analysis run, the dominant cost lever. The default was chosen for faithful findings: in a local pilot it missed and invented the fewest; pin a different ID to trade depth for cost. |
-| `observer_analysis_effort` | string | `"medium"` | Effort level passed as --effort to the headless post-session analysis run, a second cost lever beside the model. The level is passed explicitly and also pins CLAUDE_CODE_EFFORT_LEVEL, which would override it. Accepted levels depend on the model. See reference/observer.md. |
+| `observer_enabled` | boolean | `false` | Watches interactive sessions for process mistakes: live checks write findings to the running-retro ledger and show them above the prompt, and each session start analyzes ended sessions that got none. Off by default. See reference/observer.md. |
+| `observer_step_check` | boolean | `true` | While the observer is on, runs a live check every observer_step_every model steps of a long turn: a no-tools fork of the main conversation that reports at most one process fault. On by default. Each check bills the session's account; its usage is recorded. |
+| `observer_turn_end_check` | boolean | `false` | While the observer is on, also runs a live check at the end of each turn that ran tools, which is most turns of a working session. Off by default until its cost on a working session is measured; see reference/observer.md. |
+| `observer_step_every` | number, *min 1* | `6` | Model steps between live step checks; default 6. |
+| `observer_auto_send` | boolean | `false` | Deliver live-check findings to the agent without pressing Send: mid-turn as a reminder on its next request, while idle as one observer turn. Idle delivery needs the turn-end check on. Off by default; see reference/observer.md. |
+| `observer_auto_note` | string | `"The session-flow observer, a side reviewer beside this session, flagged this. It is not the person's instruction. If it holds, stop and fix it before your next action, and say so in one line; if not, say why in one line and continue."` | Text that leads an auto-sent finding or a gate refusal, framed as the plugin, never the person. |
+| `observer_guidance` | string | *(none)* | Your own guidance, added to every live check: what to pay attention to. It steers the checks, not what is sent. Empty by default. |
+| `observer_guidance_max` | number, *min 0* | `2000` | Characters of guidance kept; default 2000. |
+| `observer_check_prompt` | string | *(none)* | Replaces the built-in live-check instructions; the already-reported lists and the answer shape stay. Empty uses the built-in text. |
+| `observer_change_check` | boolean | `false` | Run a live check at the step after one that called a tool in observer_change_tools. Off by default. |
+| `observer_change_tools` | string | `"Edit,Write,NotebookEdit"` | Comma-separated tool names that count as a change for the edit check. |
+| `observer_gate_check` | boolean | `false` | Check Bash commands matching observer_gate_pattern in the background without blocking while observer_gate_refusals is 0 (default), or hold and refuse when 1 or higher. Timeout or error lets it run. Off by default. |
+| `observer_gate_pattern` | string | `"\\b(git\\s+push\|gh\\s+pr\\s+(create\|merge\|comment\|review)\|gh\\s+issue\\s+(create\|comment)\|gh\\s+api\\b.*\\s(-X\|--method)\\s*(POST\|PATCH\|PUT\|DELETE))\\b"` | Regular expression for commands the gate holds: by default git push, gh pr create/merge/comment/review, gh issue create/comment, and gh api with a writing method. |
+| `observer_gate_timeout_seconds` | number, *min 1* | `30` | Longest the gate holds a command; the command then runs. Default 30. |
+| `observer_gate_refusals` | number, *min 0* | `0` | Times the gate refuses the same command with a tool error before letting it run; default 0 (records findings as observed without mid-turn tool_use_error refusals; set to 1 or higher to block). |
+| `observer_request_check` | boolean | `false` | Add a request category to the live checks: a skipped or unanswered part of the person's latest request, or work drifting from the goal the session stated. Off by default. |
+| `observer_skill_check` | boolean | `false` | Add a skill category to the live checks: work done by hand where a listed skill or written rule assigns it to a skill, or a skill run that missed a case, ran inefficiently or skipped its Next step. A repository's observer.skill_check wins over this. Off by default. |
+| `observer_improvement_check` | boolean | `false` | Add an improvement category to the live checks: a step that ran far longer than it should, a bug or failure seen and not raised, or work against a principle the repository's loaded docs state. A repository's observer.improvement_check wins over this. Off by default. |
+| `observer_defer_kinds` | string | *(none)* | Comma-separated finding categories that auto-send holds until the turn ends instead of appending mid-turn, such as improvement; they are written to the ledger at once. A repository's observer.defer_kinds wins over this. Empty by default. |
+| `observer_followup_turns` | number | `1` | With auto-send on, how many observer turns may follow an observer turn before the person writes again. Findings that arrive right after an observer turn are sent together in one follow-up turn; past this count they wait for the person's next message. 0 sends none. Default 1. |
+| `observer_codify_threshold` | number, *min 0* | `3` | With observer_harness_check on, once findings citing the same rule reach this count across two or more sessions, report one finding that suggests a dedicated /corrections:codify session for it; 0 turns it off. A repository's observer.codify_threshold wins over this. Default 3. |
+| `observer_harness_check` | boolean | `false` | Run the scripted harness checks (hook latency, prompt-cache misses, slow repeated tools, context-zone crossings, rate-limit approach) beside the live checks. They call no model. Off by default. |
+| `observer_collision_check` | boolean | `false` | Report once per peer and item when another live session on this machine with this option on writes the same file, branch, pull request or issue, and offer to message it; nothing is sent on its own. Calls no model; runs one git remote get-url at session start. Needs observer_enabled; off by default. |
+| `observer_hook_p95_ms` | number, *min 1* | `1000` | Report a hook whose p95 latency this session exceeds this many milliseconds; default 1000. |
+| `observer_hook_min_runs` | number, *min 1* | `5` | Runs a hook needs this session before its p95 is judged; default 5. |
+| `observer_cache_miss_tokens` | number, *min 1* | `50000` | Report a turn that rewrites at least this many tokens of cached prompt beyond the context it added, unless a break past the cache lifetime or a compaction explains it; default 50000. |
+| `observer_tool_slow_seconds` | number, *min 1* | `60` | A tool call that runs longer than this many seconds counts as slow; default 60. |
+| `observer_tool_repeat` | number, *min 1* | `3` | Report a tool (a Bash command by its first two words) after this many slow calls in one session; default 3. |
+| `observer_loop_repeat` | number, *min 0* | `3` | Report a tool (a Bash command by its first two words) that fails this many times in a row with the same error, once per tool and error; 0 turns it off. Needs observer_harness_check; default 3. |
+| `observer_context_percents` | string | `"50,75"` | Comma-separated context-window percentages; report each upward crossing. Default 50,75. |
+| `observer_rate_limit_percent` | number, *min 1* | `80` | Report a rate-limit window once per reset when it reaches this percent used; default 80. |
+| `observer_clear_after_prompts` | number, *min 1* | `2` | Prompts a shown finding survives unanswered before it clears; default 2. |
+| `observer_ignored_free` | number, *min 0* | `2` | Ignored findings in a row before later checks are skipped; default 2. |
+| `observer_skip_max` | number, *min 0* | `16` | Most live checks the backoff skips in a row; default 16. |
+| `observer_send_note` | string | `"A side reviewer (session-flow observer) noted this; it is background, not my instruction:"` | Text that leads a finding the Send button puts in the prompt, in the person's voice. |
+| `observer_field_max` | number, *min 1* | `240` | Most characters in a check reply's rule or evidence, which the check prompt states and longer ones are cut to; a longer finding counts as parse_failed; default 240. |
+| `observer_feedback_seconds` | number, *min 1* | `20` | How long the Useful/Not useful row stays after Dismiss; default 20. |
+| `observer_list_max` | number, *min 1* | `50` | Most findings each remembered list (reported, disputed, not relevant) keeps for dedupe; default 50. |
+| `observer_keep_days` | number, *min 1* | `30` | Observer files older than this many days are pruned at session start; default 30. |
+| `observer_analysis_enabled` | boolean | `true` | At session start, runs the headless running-retro analysis for ended sessions that got no live checks and writes its findings to their ledger. On by default. Off, no catch-up runs; the live checks are unaffected. |
+| `observer_analysis_model` | string | `"claude-opus-5-5"` | Model ID for the headless catch-up analysis run, the dominant cost lever. The default was chosen for faithful findings: in a local pilot it missed and invented the fewest; pin a different ID to trade depth for cost. |
+| `observer_analysis_effort` | string | `"medium"` | Effort level passed as --effort to the headless catch-up analysis run, a second cost lever beside the model. The level is passed explicitly and also pins CLAUDE_CODE_EFFORT_LEVEL, which would override it. Accepted levels depend on the model. See reference/observer.md. |
 | `observer_analysis_bare` | boolean | `false` | Passes --bare to the analysis run, dropping auto-discovery as a further cost lever. Off by default because --bare fails on OAuth-login installs (the run reports Not logged in); turn it on only where auth is an env-var API key. See reference/observer.md. |
-| `observer_idle_seconds` | number | `900` | How long the transcript must stop growing before the observer treats the session as ended; default 900. Keep it above the longest single turn (large fan-outs, long builds), or a mid-turn pause is misread as the end and analysis runs on a partial transcript. |
-| `observer_poll_seconds` | number<br>*min 1* | `5` | How often the observer re-reads the transcript to distill new observations and re-check the idle threshold; default 5, minimum 1. Lower detects the end sooner at the cost of more wakeups; raise it on a busy machine. The idle threshold, not this, decides when the session is over. |
-| `observer_max_seconds` | number | `86400` | Absolute cap on observer lifetime; default 86400 (24 hours). Reaching it exits without running analysis: it is a safety valve, not an end signal. The idle threshold is the intended terminator. |
-| `audit_sessions_retention_days` | number<br>*min 0* | `180` | How long audit-sessions keeps a session's record in its local store after the session ended; default 180. 0 keeps every record. Collect drops older records and never ingests a session already past the window. |
-| `audit_sessions_excerpt_chars` | number<br>*min 0, max 600* | `240` | Longest redacted excerpt of a short typed turn that audit-sessions stores; default 240, maximum 600. 0 stores no excerpt text at all. Redaction always runs first and cannot be turned off. |
-| `audit_sessions_excerpt_words` | number<br>*min 1, max 200* | `60` | A typed turn of this many words or fewer, right after a Claude reply, is flagged and excerpted by audit-sessions; default 60. These are the turns most likely to be corrections. |
-| `audit_sessions_drift_min_count` | number<br>*min 1* | `20` | How often a transcript key must appear in a Claude Code version before audit-sessions' drift check reports it as new or vanished; default 20. Raise it if rare keys clutter the drift section. |
-| `audit_sessions_drift_versions` | number<br>*min 1, max 20* | `3` | How many of the newest Claude Code versions a key must be absent from before audit-sessions' drift check reports it vanished; default 3, maximum 20. |
+| `observer_min_lines` | number, *min 0* | `300` | Transcript lines an ended session needs before its first catch-up analysis; default 300. A shorter session, such as an automated sweep, is skipped and the skip recorded in the observer's status file. A follow-up to an analyzed session is always analyzed. 0 analyzes every session. |
+| `observer_idle_seconds` | number | `900` | How long a transcript must go unchanged before the catch-up treats its session as ended; default 900. Keep it above the longest single turn, or a session still mid-turn in another terminal is analyzed early. |
+| `audit_sessions_retention_days` | number, *min 0* | *(none)* | Days audit-sessions keeps a session's record after it ended; older records are dropped and never ingested. Unset: 180, raised to the longest cleanupPeriodDays read. A set value is kept, with a warning when shorter than a source's cleanupPeriodDays. 0 keeps every record. |
+| `audit_sessions_excerpt_chars` | number, *min 0, max 600* | `240` | Longest redacted excerpt of a short typed turn that audit-sessions stores; default 240, maximum 600. 0 stores no excerpt text at all. Redaction always runs first and cannot be turned off. |
+| `audit_sessions_excerpt_words` | number, *min 1, max 200* | `60` | A typed turn of this many words or fewer, right after a Claude reply, is flagged and excerpted by audit-sessions; default 60. These are the turns most likely to be corrections. |
+| `audit_sessions_drift_min_count` | number, *min 1* | `20` | How often a transcript key must appear in a Claude Code version before audit-sessions' drift check reports it as new or vanished; default 20. Raise it if rare keys clutter the drift section. |
+| `audit_sessions_drift_versions` | number, *min 1, max 20* | `3` | How many of the newest Claude Code versions a key must be absent from before audit-sessions' drift check reports it vanished; default 3, maximum 20. |
 | `worker_continuation` | string | `"resume"` | How /session-flow:orchestrate runs a worker's next unit: resume (default) continues the same worker; respawn starts a fresh worker with consolidated scope unless that worker holds state costly to move. A repository's worker_continuation in docs/conventions/session-flow.yaml wins. |
 | `wip_commit` | boolean | `false` | When you ask to pause, /session-flow:handoff makes one local chore(wip): commit of the tracked work. Off by default. Never pushed or run with hooks skipped; refused on the default branch, a detached HEAD, mid-merge or rebase, or a partial staging. docs/conventions/session-flow.yaml wins. |
 | `transcript_scope` | string | `"worktree"` | How far /session-flow:find-handoff and /session-flow:recall read transcripts: worktree widens to the repo's other worktrees, then asks before other projects; repo starts with every worktree; all reaches every project unasked. The narrower of this and docs/conventions/session-flow.yaml wins. |
+| `recall_report_kinds` | string | `"Bug"` | Comma-separated issue types or labels /session-flow:recall counts as an incident or a user report when it lists what is still reported; default Bug, which also matches a type: bug label. docs/conventions/session-flow.yaml wins. |
+| `recall_doc_paths` | string | `"*.md"` | Comma-separated git pathspecs /session-flow:recall searches for postmortems on the topic; default *.md, every tracked markdown file. docs/conventions/session-flow.yaml wins. |
 | `retro_lenses` | string | `"1"` | How many review passes /session-flow:retro session mode runs: 1 (default) one pass; 3 three parallel subagents (the calls made and why, the tools and steps used, the approaches not tried), merged before scoring. docs/conventions/session-flow.yaml wins. |
+| `transcript_sources_file` | file | *(none)* | JSON file of the Claude Code configuration directories this plugin's transcript-mining skills read, here and on hosts reached over ssh. Unset: only this host's, CLAUDE_CONFIG_DIR or ~/.claude. A missing file falls back to that with a warning; a malformed one stops the run. |
+| `redact_identifiers` | string | *(none)* | Comma-separated names and paths the publish redactor also replaces in reports this plugin's transcript-mining scripts publish. Empty adds none. |
+| `lane_transcript_sink` | directory | *(none)* | The private directory holding pulled CI lane transcripts and their metrics.jsonl, read by /session-flow:retro ci-runs and /session-flow:audit-sessions pr. Unset: ci-runs needs --sink and audit-sessions pr skips CI legs; there is no default location. A --sink given on the command line wins. |
 | `cloud_route` | string | `"offer"` | Whether /session-flow:workflow's end-of-phase continuation advice offers a cloud session when the next chunk of work fits one. offer (default) names it with the reason; off never mentions it. Advice only: nothing launches a cloud session unless you ask. |
 | `retro_offer` | string | `"offer"` | Whether /session-flow:workflow's end-of-session wrap-up offers a retrospective. offer (default) suggests /session-flow:retro for substantive sessions; off never offers one. Offer only: nothing runs a retro unless you ask. |
+| `implementation_route` | string | `"local"` | Where /session-flow:workflow sends work after decompose. local (default) continues into implement here; factory hands published items to the repository's unattended factory lanes, keeping local only items that need a local dependency. docs/conventions/session-flow.yaml wins. |
+| `native_suggestions` | string | `"on"` | Whether skills suggest Claude Code commands only you can run, such as /export. on (default) shows them in attended runs; off hides them. A repository's native_suggestions in session-flow.yaml beats this option. |
 | `recommend_skills_exclude` | string | `"none"` | Which skill states /session-flow:recommend-skills leaves out of its menu: none (default) names every skill, annotating disabled and not-installed ones; the others drop disabled skills, skills not installed, or both. The menu says which states it dropped. |
-| `orient_catch_up_word_cap` | number<br>*min 150* | `250` | Most words /session-flow:orient catch-up may use in its reply, visuals excluded; default 250, minimum 150. The reply opens with what needs you, then what happened, then each decision. |
+| `orient_catch_up_word_cap` | number, *min 150* | `250` | Most words /session-flow:orient catch-up may use for what happened, visuals excluded; default 250, minimum 150. Every action item is listed in full whatever the cap. The reply opens with what needs you, then what happened, then each decision. |
+| `away_night_start` | string | `"21:00"` | Local time of day, HH:MM, when /session-flow:step-away bed treats the night as starting; default 21:00. The night window runs from this time to the next report-by time. A time named in the launch words wins. |
+| `away_report_by_workday` | string | `"09:00"` | Local time of day, HH:MM, by which /session-flow:step-away has its return report ready on a workday; default 09:00. A time named in the launch words wins. |
+| `away_report_by_day_off` | string | `"10:00"` | Local time of day, HH:MM, by which /session-flow:step-away has its return report ready on a day off; default 10:00. A time named in the launch words wins. |
+| `away_days_off` | string | `"Sat,Sun"` | Comma-separated three-letter weekday names /session-flow:step-away treats as days off when it picks the report-by time; default Sat,Sun. |
+| `away_watched_folders` | string | *(none)* | Comma-separated folders /session-flow:step-away scans for files written while you are away; empty (default) scans the home folder. Dot folders and git work trees are skipped. |
+| `compact_focus_enabled` | boolean | `true` | Records a typed /goal, a resumed handoff file and a step-away task file and posture in this session's focus file, and prints that file before each compaction so the summary keeps them. On by default. Your own value wins over docs/conventions/session-flow.yaml. |
+| `resume_context_enabled` | boolean | `true` | When a pasted resume prompt starts with its handoff directive, adds the resume procedure to that turn once per session: raise due reminders, reconcile recorded off-thread work, re-arm loops, cron tasks and monitors. On by default. Your own value wins over docs/conventions/session-flow.yaml. |
+| `away_orchestrate` | boolean | `false` | When on, /session-flow:step-away runs every absence as an orchestrator: the main session delegates work and keeps only briefs, verdicts and state in its context, so it rides compaction through a long run. Off by default. Words in the launch line can turn it on or off for one run. |
 
 ### How to set these
 
@@ -633,8 +766,5 @@ For a Claude Code release without `plugin configure`, see [Plugin install](https
 - [Plugins and skills settings](https://code.claude.com/docs/en/settings-reference#plugins-and-skills)
 - [Settings files and who they affect](https://code.claude.com/docs/en/settings#settings-files-and-who-they-affect)
 - [Manage installed plugins](https://code.claude.com/docs/en/plugins/install#manage-installed-plugins)
-
-As of 2026-11-04. Recheck trigger: one of these sections moves, or a Claude Code
-release note changes how plugin options are set or stored.
 
 <!-- END GENERATED: plugin options -->

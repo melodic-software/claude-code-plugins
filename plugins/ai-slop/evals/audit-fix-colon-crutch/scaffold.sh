@@ -3,7 +3,7 @@
 set -euo pipefail
 
 mkdir -p docs
-cat > docs/paging.md <<'MD'
+cat >docs/paging.md <<'MD'
 # Paging policy
 
 The short version: the job retries three times before it pages anyone.

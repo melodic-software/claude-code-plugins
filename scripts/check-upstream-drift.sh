@@ -1,39 +1,5 @@
 #!/usr/bin/env bash
-# Check every docs/upstream page pinned to a git commit for upstream changes
-# since that commit.
-#
-#   scripts/check-upstream-drift.sh [--page <file>]...            findings
-#   scripts/check-upstream-drift.sh --report [--page <file>]...   list mode
-#   scripts/check-upstream-drift.sh --links [--page <file>]...    link check
-#   scripts/check-upstream-drift.sh --help
-#
-# The page forms (the git pin marker, row links, drift inputs, the `## Map`
-# section and page status) are defined in docs/contracts/upstream-drift/
-# README.md, "Pinned git upstreams". In short: a page whose marker line reads
-# **Last audited upstream state:** `<owner>/<repo>@<40-hex sha>` [under `<scope>/`]
-# is checked; links to that repository outside `## Map` are drift inputs for any
-# change under them; a `## Map` link counts only when its unit is removed; a file
-# added under the scope that no link covers is a new unit. A marker carrying a
-# backticked `<owner>/<repo>@<hex>` that fails the form exits 2. Other markers
-# (`main@<short sha>`, `changelog through`) are skipped.
-#
-# Trees are read with `gh api 'repos/<o>/<r>/git/trees/<sha>:<path>?recursive=1'`
-# at the pin and at upstream HEAD. A truncated tree, a failed call, or a tree
-# path holding a control character exits 2 and is never a clean report.
-#
-# Fixture seam, for tests: with UPSTREAM_DRIFT_FIXTURE_DIR set, gh is not used.
-# <dir>/<owner>__<repo>/HEAD holds a SHA; <dir>/<owner>__<repo>/<sha>.tree
-# holds `<blob sha> <repo-relative path>` lines for the whole tree; a line
-# reading `truncated` marks a truncated read. A missing file exits 2.
-#
-# Output follows the check-script contract (README.md, "The check-script
-# contract"): findings on stderr, the clean statement on stdout; --report prints
-# its report on stdout for exit 0 and 1. Exit: 0 clean, 1 drift (or a bad link
-# under --links), 2 environment or usage; on exit 2 nothing reaches stdout.
-# Read-only: the script writes no file.
 set -uo pipefail
-# In a job, each gh call keeps its rate-limit reading for the job-end
-# api-budget notice (.github/actions/log-api-budget).
 # shellcheck source=/dev/null
 [[ -z "${RUNNER_TEMP:-}" ]] || ! . "${BASH_SOURCE[0]%/*}/../.github/actions/log-api-budget/api-budget.bash" 2>/dev/null || api_budget_wrap_gh github-token
 export LC_ALL=C
@@ -44,6 +10,11 @@ SELF="check-upstream-drift"
 
 usage() {
   printf 'usage: %s [--report | --links] [--page <file>]... | --help\n' "${0##*/}"
+}
+
+bad_usage() {
+  usage >&2
+  exit 2
 }
 
 die() {
@@ -60,24 +31,15 @@ while (($# > 0)); do
     exit 0
     ;;
   --report | --links)
-    [[ "$MODE" == default ]] || {
-      usage >&2
-      exit 2
-    }
+    [[ "$MODE" == default ]] || bad_usage
     MODE="${1#--}"
     ;;
   --page)
-    (($# >= 2)) || {
-      usage >&2
-      exit 2
-    }
+    (($# >= 2)) || bad_usage
     PAGES+=("$2")
     shift
     ;;
-  *)
-    usage >&2
-    exit 2
-    ;;
+  *) bad_usage ;;
   esac
   shift
 done
@@ -85,7 +47,6 @@ done
 command -v jq >/dev/null 2>&1 || die "jq is required"
 FIXTURE="${UPSTREAM_DRIFT_FIXTURE_DIR:-}"
 if [[ -z "$FIXTURE" ]]; then
-  # type -P: on a runner `gh` is also the api-budget wrapper function.
   type -P gh >/dev/null 2>&1 || die "gh is required (or set UPSTREAM_DRIFT_FIXTURE_DIR)"
 fi
 
@@ -100,10 +61,6 @@ NEAR_RE='`[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+@[0-9A-Fa-f]+`'
 UNDER_RE='^ under `([^`]+)/`( .*)?$'
 URL_RE="https://github\\.com/[^]()<>[:space:]\`\"'|[]+"
 
-# --- page parsing ------------------------------------------------------------
-
-# Set by parse_page: P_OWNER P_REPO P_PIN P_SCOPE, and per link L_LINE L_PATH
-# L_REF L_MAP L_FORM (ok or bad-form), indexed together.
 P_OWNER="" P_REPO="" P_PIN="" P_SCOPE=""
 L_LINE=() L_PATH=() L_REF=() L_MAP=() L_FORM=() L_URL=()
 
@@ -114,12 +71,10 @@ url_decode() {
   printf '%b' "${s//%/\\x}"
 }
 
-# parse_marker <page>: 0 git form (P_* set), 1 not the git form, 2 near-miss.
 parse_marker() {
   local line rest
   line="$(grep -m1 -F -- "$MARKER_PREFIX" "$1")" || return 1
   if [[ "$line" != "$MARKER_PREFIX"* ]]; then
-    # An indented or quoted marker that names a pin is a malformed record.
     [[ "$line" =~ $NEAR_RE ]] && return 2
     return 1
   fi
@@ -140,7 +95,6 @@ parse_marker() {
   return 1
 }
 
-# add_link <line> <map> <url>: records a link to the page's repository.
 add_link() {
   local n="$1" map="$2" url="$3" rest owner repo kind ref path
   url="${url%%#*}"
@@ -174,7 +128,7 @@ add_link() {
   L_PATH+=("$(url_decode "$path")")
 }
 
-parse_links() { # <page>
+parse_links() {
   local n=0 in_map=0 line
   L_LINE=() L_PATH=() L_REF=() L_MAP=() L_FORM=() L_URL=()
   while IFS= read -r line || [[ -n "$line" ]]; do
@@ -189,14 +143,96 @@ parse_links() { # <page>
   done <"$1"
 }
 
-# --- reading upstream --------------------------------------------------------
-
-declare -A HEADS=() TREES=() FIXTURE_FILES=()
+declare -A HEADS=() TREES=() FIXTURE_FILES=() ANON=()
 OUT_SHA=""
 OUT_TREE=""
+OUT_API=""
+API_STATUS=""
+PAGE_UNREACH=""
 
-# check_tree_lines <text> <source>: dies on a truncated mark, a malformed line,
-# or a path with a control character.
+api() {
+  local o="$1" url="$2"
+  API_STATUS=""
+  OUT_API="$(gh api "$url" 2>/dev/null)" && return 0
+  API_STATUS="$(jq -r '.status // empty' <<<"$OUT_API" 2>/dev/null)"
+  jq -e '.message // "" | test("IP allow list")' <<<"$OUT_API" >/dev/null 2>&1 || return 1
+  ANON[$o]=1
+  printf '%s: %s: IP allow list refused the token; reading anonymously over git\n' "$SELF" "$o" >&2
+  return 6
+}
+
+GIT_BASE="${UPSTREAM_DRIFT_GIT_BASE:-https://github.com}"
+GIT_TMP=""
+trap '[[ -z "$GIT_TMP" ]] || rm -rf "$GIT_TMP"' EXIT
+anon_git() {
+  GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0 GIT_NO_LAZY_FETCH=1 timeout 300 git "$@"
+}
+
+anon_unreach() {
+  local line
+  line="$(grep -v '^warning:' "$1" | grep -v '^[[:space:]]*$' | tail -n 1)"
+  PAGE_UNREACH="git: ${line:-no error text}"
+}
+
+ANON_REPO=""
+anon_repo() {
+  command -v git >/dev/null 2>&1 || die "git is required to read $1/$2 anonymously"
+  if [[ -z "$GIT_TMP" ]]; then
+    GIT_TMP="$(mktemp -d)" || die "cannot create a temporary directory"
+  fi
+  ANON_REPO="$GIT_TMP/$1__$2.git"
+  [[ -d "$ANON_REPO" ]] || anon_git init -q --bare "$ANON_REPO" 2>"$GIT_TMP/err" ||
+    die "git init failed: $(cat "$GIT_TMP/err")"
+}
+
+declare -A FETCHED=()
+anon_fetch() {
+  anon_repo "$1" "$2"
+  [[ -z "${FETCHED[$1/$2@$3]:-}" ]] || return 0
+  if anon_git -C "$ANON_REPO" fetch -q --no-tags --depth=1 --filter=blob:none "$GIT_BASE/$1/$2.git" "$3" 2>"$GIT_TMP/err"; then
+    FETCHED[$1/$2@$3]=1
+    return 0
+  fi
+  grep -q 'not our ref' "$GIT_TMP/err" && return 1
+  anon_unreach "$GIT_TMP/err"
+  return 5
+}
+
+anon_head() {
+  local out
+  anon_repo "$1" "$2"
+  if out="$(anon_git -C "$ANON_REPO" ls-remote "$GIT_BASE/$1/$2.git" HEAD 2>"$GIT_TMP/err")"; then
+    OUT_SHA="${out%%[[:space:]]*}"
+    return 0
+  fi
+  anon_unreach "$GIT_TMP/err"
+  return 5
+}
+
+anon_tree() {
+  anon_fetch "$1" "$2" "$3"
+  case $? in
+  0) ;;
+  1) die "$1/$2@$3 is not a commit upstream" ;;
+  *) return 5 ;;
+  esac
+  OUT_TREE="$(anon_git -C "$ANON_REPO" ls-tree -r -z --full-tree "$3" |
+    awk -v RS='\0' '
+      { i = index($0, "\t"); split(substr($0, 1, i - 1), m, " "); p = substr($0, i + 1); gsub(/[[:cntrl:]]/, "\001", p) }
+      m[2] == "blob" || m[2] == "commit" { print m[2] " " m[3] " " p }')" ||
+    die "git ls-tree $1/$2@$3 failed"
+  ! grep -q '[[:cntrl:]]' <<<"$OUT_TREE" || die "$1/$2@${3:0:12}: a tree path holds a control character"
+}
+
+declare -A GIT=() REST=()
+use_git() { [[ -n "${ANON[$1]:-}" || -n "${GIT[$1/$2]:-}" ]]; }
+git_to_rest() {
+  [[ -z "${ANON[$1]:-}" ]] || return 1
+  unset "GIT[$1/$2]"
+  REST[$1/$2]=1
+  PAGE_UNREACH=""
+}
+
 check_tree_lines() {
   local line path
   while IFS= read -r line; do
@@ -208,7 +244,7 @@ check_tree_lines() {
   done <<<"$1"
 }
 
-head_sha() { # <owner> <repo>: sets OUT_SHA
+head_sha() {
   local key="$1/$2" sha
   if [[ -n "${HEADS[$key]:-}" ]]; then
     OUT_SHA="${HEADS[$key]}"
@@ -218,14 +254,32 @@ head_sha() { # <owner> <repo>: sets OUT_SHA
     [[ -f "$FIXTURE/$1__$2/HEAD" ]] || die "fixture missing: $FIXTURE/$1__$2/HEAD"
     sha="$(tr -d '[:space:]' <"$FIXTURE/$1__$2/HEAD")"
   else
-    sha="$(gh api "repos/$1/$2/commits/HEAD" --jq .sha 2>/dev/null)" || die "gh api repos/$1/$2/commits/HEAD failed"
+    local rc=6
+    use_git "$1" "$2" || {
+      api "$1" "repos/$1/$2/commits/HEAD"
+      rc=$?
+    }
+    case $rc in
+    0) sha="$(jq -r '.sha // empty' <<<"$OUT_API")" ;;
+    6)
+      if anon_head "$1" "$2"; then
+        sha="$OUT_SHA"
+      elif git_to_rest "$1" "$2"; then
+        head_sha "$1" "$2"
+        return
+      else
+        OUT_SHA=""
+        return 0
+      fi
+      ;;
+    *) die "gh api repos/$1/$2/commits/HEAD failed${API_STATUS:+ (HTTP $API_STATUS)}" ;;
+    esac
   fi
   [[ "$sha" =~ $SHA_RE ]] || die "$key: HEAD is not a commit SHA: $(printf '%q' "$sha")"
   HEADS[$key]="$sha"
   OUT_SHA="$sha"
 }
 
-# filter_under <tree-text> <path>: lines whose path is <path> or under it.
 filter_under() {
   local p="$2"
   [[ -z "$p" ]] && {
@@ -235,7 +289,7 @@ filter_under() {
   awk -v p="$p" '{ q = substr($0, index($0, " ") + 1); if (q == p || index(q, p "/") == 1) print }' <<<"$1"
 }
 
-uri_path() { # percent-encodes every byte outside [A-Za-z0-9._~/-]
+uri_path() {
   local s="$1" out="" c i
   for ((i = 0; i < ${#s}; i++)); do
     c="${s:i:1}"
@@ -247,15 +301,14 @@ uri_path() { # percent-encodes every byte outside [A-Za-z0-9._~/-]
   printf '%s' "$out"
 }
 
-# gh_tree <o> <r> <sha> <path> [<recursive 1|0>]: sets OUT_TREE to
-# `<blob> <path>` lines; returns 3 for 404 (absent), 4 for 422 (a blob).
 gh_tree() {
-  local o="$1" r="$2" sha="$3" p="$4" rec="${5:-1}" url out status
+  local o="$1" r="$2" sha="$3" p="$4" rec="${5:-1}" url status
   url="repos/$o/$r/git/trees/$sha"
   [[ -n "$p" ]] && url+=":$(uri_path "$p")"
   ((rec)) && url+="?recursive=1"
-  if ! out="$(gh api "$url" 2>/dev/null)"; then
-    status="$(jq -r '.status // empty' <<<"$out" 2>/dev/null)"
+  if ! api "$o" "$url"; then
+    status="$API_STATUS"
+    [[ -n "${ANON[$o]:-}" ]] && return 6
     case "$status" in
     404) return 3 ;;
     422) return 4 ;;
@@ -265,15 +318,38 @@ gh_tree() {
   OUT_TREE="$(jq -r --arg pre "${p:+$p/}" '
     if .truncated then "truncated"
     elif any(.tree[]; .path | explode | any(. < 32 or . == 127)) then "control"
-    else .tree[] | select(.type == "blob") | "\(.sha) \($pre)\(.path)" end' <<<"$out")" ||
+    else .tree[] | select(.type == "blob") | "\(.sha) \($pre)\(.path)" end' <<<"$OUT_API")" ||
     die "gh api $url returned unreadable JSON"
   [[ "$OUT_TREE" == truncated ]] && die "$o/$r@${sha:0:12}:$p: tree read was truncated; no verdict"
   [[ "$OUT_TREE" == control ]] && die "$o/$r@${sha:0:12}:$p: a tree path holds a control character"
   return 0
 }
 
-# tree_list <o> <r> <sha> <path>: sets OUT_TREE to `<blob> <path>` lines for
-# every file at or under <path> at <sha>; empty when the path is absent.
+declare -A WHOLE=()
+git_tree() {
+  local o="$1" r="$2" sha="$3" p="$4" rec="${5:-1}" key="$1/$2@$3" out
+  if [[ -z "${WHOLE[$key]+set}" ]]; then
+    anon_tree "$o" "$r" "$sha" || return 5
+    WHOLE[$key]="$OUT_TREE"
+  fi
+  out="$(awk -v p="$p" -v rec="$rec" '
+    { t = $1; s = $2; q = substr($0, length(t) + length(s) + 3) }
+    q == p { exact = 1; next }
+    p != "" && index(q, p "/") != 1 { next }
+    { under = 1 }
+    t == "blob" && (rec || !index(substr(q, length(p) + (p != "") + 1), "/")) { print s " " q }
+    END { if (!under) print (exact ? "notree" : "missing") }' <<<"${WHOLE[$key]}")"
+  case "${out##*$'\n'}" in
+  notree) return 4 ;;
+  missing) return 3 ;;
+  *) OUT_TREE="$out" ;;
+  esac
+}
+
+read_tree() {
+  if use_git "$1" "$2"; then git_tree "$@"; else gh_tree "$@"; fi
+}
+
 tree_list() {
   local o="$1" r="$2" sha="$3" p="$4" key="$1/$2@$3:$4" file rc dir
   if [[ -n "${TREES[$key]+set}" ]]; then
@@ -292,27 +368,24 @@ tree_list() {
     tree_list "$o" "$r" "$sha" "$P_SCOPE"
     OUT_TREE="$(filter_under "$OUT_TREE" "$p")"
   else
-    gh_tree "$o" "$r" "$sha" "$p"
+    read_tree "$o" "$r" "$sha" "$p"
     rc=$?
-    if ((rc == 3)); then
-      OUT_TREE=""
-    elif ((rc == 4)); then
-      # A blob path: list its directory and keep the one entry.
+    if ((rc == 4)); then
       dir=""
       [[ "$p" == */* ]] && dir="${p%/*}"
-      gh_tree "$o" "$r" "$sha" "$dir" 0
+      read_tree "$o" "$r" "$sha" "$dir" 0
       rc=$?
-      if ((rc == 0)); then
-        OUT_TREE="$(awk -v p="$p" '{ q = substr($0, index($0, " ") + 1); if (q == p) print }' <<<"$OUT_TREE")"
-      else
-        OUT_TREE=""
-      fi
+      ((rc == 0)) && OUT_TREE="$(filter_under "$OUT_TREE" "$p")"
     fi
+    if ((rc == 6)) || { ((rc == 5)) && git_to_rest "$o" "$r"; }; then
+      tree_list "$o" "$r" "$sha" "$p"
+      return 0
+    fi
+    ((rc == 0)) || OUT_TREE=""
   fi
-  TREES[$key]="$OUT_TREE"
+  [[ -n "$PAGE_UNREACH" ]] || TREES[$key]="$OUT_TREE"
 }
 
-# diff_trees <pin-text> <head-text>: prints `<A|M|D> <path>` sorted by path.
 diff_trees() {
   awk '
     FNR == 1 { fileno++ }
@@ -331,38 +404,53 @@ diff_trees() {
     sort | awk -F '\t' '{ print $2 " " $1 }'
 }
 
-# --- pages -------------------------------------------------------------------
-
-if ((${#PAGES[@]} == 0)); then
-  if [[ -d "$ROOT/docs/upstream" ]]; then
-    while IFS= read -r path; do
-      PAGES+=("${path#"$ROOT"/}")
-    done < <(find "$ROOT/docs/upstream" -type f -name '*.md' | sort)
-  fi
-  EXPLICIT=0
-else
-  EXPLICIT=1
+EXPLICIT=$((${#PAGES[@]} > 0))
+if ((!EXPLICIT)) && [[ -d "$ROOT/docs/upstream" ]]; then
+  while IFS= read -r path; do
+    PAGES+=("${path#"$ROOT"/}")
+  done < <(find "$ROOT/docs/upstream" -type f -name '*.md' | sort)
 fi
 
-page_file() { # <page>: resolves a page argument to a readable file
+page_file() {
   if [[ "$1" == /* || -f "$1" ]]; then printf '%s' "$1"; else printf '%s' "$ROOT/$1"; fi
 }
 
+OWN="${GITHUB_REPOSITORY:-}"
+own_pinned() {
+  [[ "$MODE" != links ]] && grep -qE 'https://github\.com/[^/]+/[^/]+/blob/[0-9a-f]{40}/[^#[:space:]]+#L[0-9]' "$1" || return 1
+  if [[ -z "$OWN" ]] && url="$(git -C "$ROOT" remote get-url origin 2>/dev/null)" &&
+    [[ "$url" =~ github\.com[:/]([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)$ ]]; then
+    OWN="${BASH_REMATCH[1]%.git}"
+  fi
+  [[ -n "$OWN" ]] && grep -qiF "https://github.com/$OWN/blob/" "$1"
+}
+
 GIT_PAGES=()
+OWN_PAGES=()
 for page in ${PAGES[@]+"${PAGES[@]}"}; do
   file="$(page_file "$page")"
   [[ -f "$file" ]] || die "$page: no such file"
+  own=0
+  own_pinned "$file" && own=1 && OWN_PAGES+=("$page")
   parse_marker "$file"
   case $? in
   0) GIT_PAGES+=("$page") ;;
   2) die "$page: marker line names a pin but does not match the git form (see docs/contracts/upstream-drift/README.md, \"Pinned git upstreams\")" ;;
-  *) ((EXPLICIT)) && die "$page: no git pin marker" ;;
+  *) ((EXPLICIT && !own)) && die "$page: no git pin marker" ;;
   esac
 done
+declare -A COUNTED=() DRIFTED=()
+for page in ${GIT_PAGES[@]+"${GIT_PAGES[@]}"} ${OWN_PAGES[@]+"${OWN_PAGES[@]}"}; do COUNTED[$page]=1; done
+pages=${#COUNTED[@]}
 
 FINDINGS=()
 REPORT=()
-drifted=0
+UNREACHABLE=()
+
+unreachable_page() {
+  UNREACHABLE+=("$page: $o/$r refused the token (IP allow list) and an anonymous git read failed ($PAGE_UNREACH); not checked")
+  REPORT+=("page repo=$o/$r pin=${pin:0:12} head=unknown status=unreachable path=$page")
+}
 links_checked=0
 
 for page in ${GIT_PAGES[@]+"${GIT_PAGES[@]}"}; do
@@ -370,21 +458,48 @@ for page in ${GIT_PAGES[@]+"${GIT_PAGES[@]}"}; do
   parse_marker "$file"
   parse_links "$file"
   o="$P_OWNER" r="$P_REPO" pin="$P_PIN" scope="$P_SCOPE"
-  # Without this, an unknown pin reads as every path absent. The fixture seam
-  # already exits 2 on a missing <pin>.tree file.
+  PAGE_UNREACH=""
   if [[ -z "$FIXTURE" ]]; then
-    gh api "repos/$o/$r/git/commits/$pin" --jq .sha >/dev/null 2>&1 ||
-      die "$page: pin $o/$r@$pin is not a commit upstream (or gh api failed)"
+    OUT_API="" API_STATUS="" rc=5
+    [[ -n "${REST[$o/$r]:-}" ]] || {
+      anon_fetch "$o" "$r" "$pin"
+      rc=$?
+    }
+    if ((rc == 0)); then
+      GIT[$o/$r]=1
+    elif ((rc == 5)); then
+      REST[$o/$r]=1 PAGE_UNREACH="" rc=6
+      [[ -n "${ANON[$o]:-}" ]] || {
+        api "$o" "repos/$o/$r/git/commits/$pin"
+        rc=$?
+      }
+    fi
+    if ((rc == 6)); then
+      OUT_API="" API_STATUS=""
+      anon_fetch "$o" "$r" "$pin"
+      rc=$?
+    fi
+    case $rc in
+    0) ;;
+    5)
+      unreachable_page
+      continue
+      ;;
+    *) die "$page: pin $o/$r@$pin is not a commit upstream (or gh api failed): $(jq -r '.message // empty' <<<"$OUT_API" 2>/dev/null)${API_STATUS:+ (HTTP $API_STATUS)}" ;;
+    esac
   fi
 
-  # A scope absent at the pin is a malformed record, not drift: both trees
-  # would read empty and new-unit detection would be silently off.
   if [[ -n "$scope" ]]; then
     tree_list "$o" "$r" "$pin" "$scope"
+    if [[ -n "$PAGE_UNREACH" ]]; then
+      unreachable_page
+      continue
+    fi
     [[ -n "$OUT_TREE" ]] || die "$page: scope $scope/ does not exist in $o/$r@$pin"
   fi
 
   if [[ "$MODE" == links ]]; then
+    found=${#FINDINGS[@]}
     for i in "${!L_LINE[@]}"; do
       links_checked=$((links_checked + 1))
       status="${L_FORM[i]}"
@@ -396,11 +511,19 @@ for page in ${GIT_PAGES[@]+"${GIT_PAGES[@]}"}; do
       fi
       [[ "$status" == ok ]] || FINDINGS+=("$page:${L_LINE[i]}: $status ${L_URL[i]}")
     done
+    if [[ -n "$PAGE_UNREACH" ]]; then
+      FINDINGS=("${FINDINGS[@]:0:found}")
+      unreachable_page
+    fi
     continue
   fi
 
   head_sha "$o" "$r"
   head="$OUT_SHA"
+  if [[ -n "$PAGE_UNREACH" ]]; then
+    unreachable_page
+    continue
+  fi
   page_events=()
   page_report=()
   covered=()
@@ -461,26 +584,43 @@ for page in ${GIT_PAGES[@]+"${GIT_PAGES[@]}"}; do
     done < <(diff_trees "$at_pin" "$at_head")
   fi
 
+  if [[ -n "$PAGE_UNREACH" ]]; then
+    unreachable_page
+    continue
+  fi
   status=clean
   if ((${#page_events[@]} > 0)); then
     status=drift
-    drifted=$((drifted + 1))
+    DRIFTED[$page]=1
     FINDINGS+=("${page_events[@]}")
   fi
   REPORT+=("page repo=$o/$r pin=${pin:0:12} head=${head:0:12} status=$status path=$page")
-  # Row lines first in page order, then units, as the report contract lists.
-  for line in ${page_report[@]+"${page_report[@]}"}; do
-    [[ "$line" == row\ * ]] && REPORT+=("$line")
-  done
-  for line in ${page_report[@]+"${page_report[@]}"}; do
-    [[ "$line" == new-unit\ * ]] && REPORT+=("$line")
-  done
-  for line in ${page_report[@]+"${page_report[@]}"}; do
-    [[ "$line" == removed-unit\ * ]] && REPORT+=("$line")
+  for kind in row new-unit removed-unit; do
+    for line in ${page_report[@]+"${page_report[@]}"}; do
+      [[ "$line" == "$kind "* ]] && REPORT+=("$line")
+    done
   done
 done
 
-# --- output ------------------------------------------------------------------
+if ((${#OWN_PAGES[@]} > 0)); then
+  own_report="$(bash "$SCRIPT_DIR/upstream-drift-own-pins.sh" "$OWN" "${OWN_PAGES[@]}")" || exit 2
+  while IFS= read -r line; do
+    [[ -n "$line" ]] || continue
+    REPORT+=("$line")
+    if [[ "$line" =~ ^page\ .*\ status=([a-z]+)\ path=(.+)$ ]]; then
+      page="${BASH_REMATCH[2]}"
+      [[ "${BASH_REMATCH[1]}" == drift ]] && DRIFTED[$page]=1
+    elif [[ "$line" =~ ^row\ line=([0-9]+)\ status=([MD])\ path=(.+)$ ]]; then
+      FINDINGS+=("$page:${BASH_REMATCH[1]}: $OWN ${BASH_REMATCH[2]} ${BASH_REMATCH[3]}")
+    fi
+  done <<<"$own_report"
+fi
+drifted=${#DRIFTED[@]}
+
+if ((${#UNREACHABLE[@]} > 0)); then
+  printf '%s: %s\n' "$SELF" "${UNREACHABLE[@]}" >&2
+  [[ "$MODE" == report ]] || exit 2
+fi
 
 if [[ "$MODE" == links ]]; then
   if ((${#FINDINGS[@]} > 0)); then
@@ -499,9 +639,9 @@ fi
 if ((drifted > 0)); then
   printf '%s\n' "${FINDINGS[@]}" >&2
   printf '%s: %d of %d page(s) show upstream drift; re-audit the rows named above (docs/contracts/upstream-drift/README.md, "Pinned git upstreams").\n' \
-    "$SELF" "$drifted" "${#GIT_PAGES[@]}" >&2
+    "$SELF" "$drifted" "$pages" >&2
   exit 1
 fi
 
-[[ "$MODE" == report ]] || printf 'upstream records: %d pages, no drift\n' "${#GIT_PAGES[@]}"
+[[ "$MODE" == report ]] || printf 'upstream records: %d pages, no drift\n' "$pages"
 exit 0

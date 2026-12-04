@@ -1,12 +1,8 @@
 # test-scope: plugins/planning/surface/tests/fixtures/*.json
 # test-scope: plugins/planning/surface/schema/*.schema.json plugins/planning/shared/schema/question-shape.schema.json plugins/planning/.claude-plugin/plugin.json
 # test-scope: plugins/planning/shared/schema/event.schema.json
-"""Tests for round.py V1: schema validation, refusals and warnings, affects, apply, archive,
-status --latency, the sidecar lock and the rebuild check.
-
-Every test drives round.py through its CLI (`sys.executable round.py ...`) in a temporary data dir.
-Only `TestRebuild` needs a server; it starts one through `ensure-running --port 0` and stops it.
-"""
+# test-scope: plugins/planning/skills/interview/templates/checklist.md
+# test-scope: plugins/planning/scripts/check-round-codes.sh
 
 from __future__ import annotations
 
@@ -22,6 +18,11 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+
+for _var in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG"):
+    os.environ.pop(_var, None)
+os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
+os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
 
 HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
@@ -65,7 +66,6 @@ STOCK_RESTATE = {
 
 
 def with_restates(data):
-    """`data` (a round file or an ops file) with STOCK_RESTATE on every add-round that adds questions and names no `restate`."""
     if not isinstance(data, dict):
         return data
     if data.get("questions") and "restate" not in data:
@@ -85,7 +85,6 @@ def with_restates(data):
 
 
 def base_doc():
-    """A v2.1-shaped questions.json: no schemaVersion, two groups, three questions."""
     return {
         "meta": {"title": "Test interview"},
         "rev": 3,
@@ -338,7 +337,10 @@ class TestRefusals(DirCase):
         self.assertIn("Q4 alternative (a) repeats or contains the recommendation", out)
 
     def test_add_alternative_with_recommended_marker_is_refused(self):
-        alts = [{"key": "a", "text": "Yes (Recommended)"}, {"key": "b", "text": "Later"}]
+        alts = [
+            {"key": "a", "text": "Yes (Recommended)"},
+            {"key": "b", "text": "Later"},
+        ]
         out = self.assert_refused(
             "add", "--file", self.file("q.json", question("Q4", alternatives=alts))
         )
@@ -358,7 +360,10 @@ class TestRefusals(DirCase):
         self.assertNotIn("Q4", {x["id"] for x in self.doc()["questions"]})
 
     def test_apply_with_a_restating_alternative_writes_nothing(self):
-        dup = question("Q4", alternatives=[{"key": "a", "text": "Yes"}, {"key": "b", "text": "Later"}])
+        dup = question(
+            "Q4",
+            alternatives=[{"key": "a", "text": "Yes"}, {"key": "b", "text": "Later"}],
+        )
         ops = {"ops": [{"op": "add", "question": dup}]}
         out = self.assert_refused("apply", "--file", self.file("a.json", ops))
         self.assertIn("Q4 alternative (a) repeats or contains the recommendation", out)
@@ -373,14 +378,20 @@ class TestRefusals(DirCase):
         q = question(
             "Q4",
             recommendation="No.",
-            alternatives=[{"key": "a", "text": "Not yet"}, {"key": "b", "text": "Later"}],
+            alternatives=[
+                {"key": "a", "text": "Not yet"},
+                {"key": "b", "text": "Later"},
+            ],
         )
         rc, out, err = self.rp("add", "--file", self.file("q.json", q))
         self.assertEqual(rc, 0, out + err)
         q = question(
             "Q5",
             recommendation="Yes.",
-            alternatives=[{"key": "a", "text": "Yes, but only for X"}, {"key": "b", "text": "Later"}],
+            alternatives=[
+                {"key": "a", "text": "Yes, but only for X"},
+                {"key": "b", "text": "Later"},
+            ],
         )
         out = self.assert_refused("add", "--file", self.file("q.json", q))
         self.assertIn("Q5 alternative (a)", out)
@@ -389,7 +400,10 @@ class TestRefusals(DirCase):
         q = question(
             "Q4",
             recommendation="Withheld: whether we ship now depends on the load test.",
-            alternatives=[{"key": "a", "text": "Ship now"}, {"key": "b", "text": "Later"}],
+            alternatives=[
+                {"key": "a", "text": "Ship now"},
+                {"key": "b", "text": "Later"},
+            ],
         )
         rc, out, err = self.rp("add", "--file", self.file("q.json", q))
         self.assertEqual(rc, 0, out + err)
@@ -458,7 +472,9 @@ class TestRefusals(DirCase):
     TABLE = "| AC | Criterion |\n|---|---|\n| AC1 | builds reuse the cache |"
     VISUAL_WARNING = "recommendation refers to a table or visual"
 
-    def test_add_warns_on_a_recommendation_that_points_at_a_table_it_does_not_carry(self):
+    def test_add_warns_on_a_recommendation_that_points_at_a_table_it_does_not_carry(
+        self,
+    ):
         q = question(
             "Q4",
             recommendation="Adopt the ten criteria in the table as written.",
@@ -751,7 +767,13 @@ class TestAffects(DirCase):
                 },
             ]
         )
-        rec = {"id": "Q1", "rec": "New.", "affects": "none", "seq": 1, "keepAlternatives": True}
+        rec = {
+            "id": "Q1",
+            "rec": "New.",
+            "affects": "none",
+            "seq": 1,
+            "keepAlternatives": True,
+        }
         for name in ("reply", "revise"):
             out = self.op_refused(name, **rec)
             self.assertIn("refused", out)
@@ -773,7 +795,12 @@ class TestAffects(DirCase):
         self.assertEqual(rc, 0, out + err)
         self.write_events([*events, {**accept, "seq": 3, "at": at}])
         out = self.op_refused(
-            "revise", id="Q1", rec="Newer.", affects="none", seq=1, keepAlternatives=True
+            "revise",
+            id="Q1",
+            rec="Newer.",
+            affects="none",
+            seq=1,
+            keepAlternatives=True,
         )
         self.assertIn("#3", out)
 
@@ -806,7 +833,9 @@ class TestContextField(DirCase):
         q = question("Q4", context="The cache is shared by every job today.")
         rc, out, err = self.rp("add", "--file", self.file("q.json", q))
         self.assertEqual(rc, 0, out + err)
-        self.assertEqual(self.q("Q4")["context"], "The cache is shared by every job today.")
+        self.assertEqual(
+            self.q("Q4")["context"], "The cache is shared by every job today."
+        )
         self.assertIn(f"Q4 {self.WARNING}", err)
 
     def test_referenced_context_is_quiet(self):
@@ -824,17 +853,25 @@ class TestContextField(DirCase):
         self.assertIn("Q4 context links a repo file by branch", err)
 
     def test_revise_context_records_the_change(self):
-        rc, out, err = self.op("revise", id="Q1", context="Jobs share it ([ci](https://example.com/ci#cache)).")
+        rc, out, err = self.op(
+            "revise",
+            id="Q1",
+            context="Jobs share it ([ci](https://example.com/ci#cache)).",
+        )
         self.assertEqual(rc, 0, out + err)
         q = self.q("Q1")
-        self.assertEqual(q["context"], "Jobs share it ([ci](https://example.com/ci#cache)).")
+        self.assertEqual(
+            q["context"], "Jobs share it ([ci](https://example.com/ci#cache))."
+        )
         self.assertIn("context", q["history"][-1]["changed"])
         rc, out, err = self.op("revise", id="Q1", context="Jobs share it.")
         self.assertEqual(rc, 0, out + err)
         self.assertIn(f"Q1 {self.WARNING}", err)
 
     def test_context_over_the_shared_cap_is_refused(self):
-        self.assert_refused("add", "--file", self.file("q.json", question("Q4", context="x" * 4001)))
+        self.assert_refused(
+            "add", "--file", self.file("q.json", question("Q4", context="x" * 4001))
+        )
 
 
 class TestSharedQuestionShape(DirCase):
@@ -847,14 +884,36 @@ class TestSharedQuestionShape(DirCase):
         rc, out, err = self.op("revise", id="Q1", short="x" * 80)
         self.assertEqual(rc, 0, out + err)
         for args in (
-            ("apply", "--file", self.file("r.json", {"ops": [{"op": "revise", "id": "Q1", "short": "x" * 81}]})),
-            ("apply", "--file", self.file("a.json", {"ops": [{"op": "add", "question": question("Q4", short="x" * 81)}]})),
+            (
+                "apply",
+                "--file",
+                self.file(
+                    "r.json", {"ops": [{"op": "revise", "id": "Q1", "short": "x" * 81}]}
+                ),
+            ),
+            (
+                "apply",
+                "--file",
+                self.file(
+                    "a.json",
+                    {
+                        "ops": [
+                            {"op": "add", "question": question("Q4", short="x" * 81)}
+                        ]
+                    },
+                ),
+            ),
         ):
             with self.subTest(args=args[:2]):
-                self.assertIn("allows at most 80 characters, has 81", self.assert_refused(*args))
+                self.assertIn(
+                    "allows at most 80 characters, has 81", self.assert_refused(*args)
+                )
 
     def test_an_alternative_keeps_its_tradeoff(self):
-        alts = [{"key": "a", "text": "No", "tradeoff": "Two writers"}, {"key": "b", "text": "Later"}]
+        alts = [
+            {"key": "a", "text": "No", "tradeoff": "Two writers"},
+            {"key": "b", "text": "Later"},
+        ]
         rc, out, err = self.apply(
             {"op": "revise", "id": "Q1", "alternatives": alts},
             {"op": "add", "question": question("Q4", alternatives=alts)},
@@ -864,13 +923,18 @@ class TestSharedQuestionShape(DirCase):
             self.assertEqual(self.q(qid)["alternatives"], alts)
 
     def test_a_tradeoff_over_the_line_cap_is_refused(self):
-        alts = [{"key": "a", "text": "No", "tradeoff": "x" * 501}, {"key": "b", "text": "Later"}]
+        alts = [
+            {"key": "a", "text": "No", "tradeoff": "x" * 501},
+            {"key": "b", "text": "Later"},
+        ]
         for op in (
             {"op": "revise", "id": "Q1", "alternatives": alts},
             {"op": "add", "question": question("Q4", alternatives=alts)},
         ):
             with self.subTest(op=op["op"]):
-                out = self.assert_refused("apply", "--file", self.file("ops.json", {"ops": [op]}))
+                out = self.assert_refused(
+                    "apply", "--file", self.file("ops.json", {"ops": [op]})
+                )
                 self.assertRegex(out, "the cap is 500|allows at most 500")
 
 
@@ -888,8 +952,25 @@ class TestStoredLongShort(DirCase):
 
     def test_an_answer_and_a_revise_of_other_fields_are_accepted(self):
         for args in (
-            ("apply", "--file", self.file("t.json", {"ops": [{"op": "record-terminal", "id": "Q1", "decision": "accept"}]})),
-            ("apply", "--file", self.ops_file("revise", {"id": "Q1", "title": "New title?", "facts": "New facts."})),
+            (
+                "apply",
+                "--file",
+                self.file(
+                    "t.json",
+                    {
+                        "ops": [
+                            {"op": "record-terminal", "id": "Q1", "decision": "accept"}
+                        ]
+                    },
+                ),
+            ),
+            (
+                "apply",
+                "--file",
+                self.ops_file(
+                    "revise", {"id": "Q1", "title": "New title?", "facts": "New facts."}
+                ),
+            ),
         ):
             with self.subTest(args=args[:2]):
                 rc, out, err = self.rp(*args)
@@ -899,11 +980,17 @@ class TestStoredLongShort(DirCase):
 
     def test_setting_a_long_short_is_refused(self):
         for args in (
-            ("apply", "--file", self.ops_file("revise", {"id": "Q2", "short": self.LONG})),
+            (
+                "apply",
+                "--file",
+                self.ops_file("revise", {"id": "Q2", "short": self.LONG}),
+            ),
             ("add", "--file", self.file("q.json", question("Q4", short=self.LONG))),
         ):
             with self.subTest(args=args[:2]):
-                self.assertIn("allows at most 80 characters, has 90", self.assert_refused(*args))
+                self.assertIn(
+                    "allows at most 80 characters, has 90", self.assert_refused(*args)
+                )
 
 
 class TestRecAlternativeCollision(DirCase):
@@ -924,7 +1011,11 @@ class TestRecAlternativeCollision(DirCase):
 
     def test_revise_rec_with_alt_that_removes_the_collision_saves(self):
         rc, out, err = self.op(
-            "revise", id="Q1", rec="No", affects="none", alternatives=["a:Yes", "b:Later"]
+            "revise",
+            id="Q1",
+            rec="No",
+            affects="none",
+            alternatives=["a:Yes", "b:Later"],
         )
         self.assertEqual(rc, 0, out + err)
         self.assertEqual(self.q("Q1")["recommendation"], "No")
@@ -1045,7 +1136,9 @@ class TestRegroup(DirCase):
 
     def test_unknown_group_or_a_no_op_move_is_refused(self):
         self.assertIn("unknown group", self.op_refused("revise", id="Q1", group="g9"))
-        self.assertIn("nothing to revise", self.op_refused("revise", id="Q1", group="g1"))
+        self.assertIn(
+            "nothing to revise", self.op_refused("revise", id="Q1", group="g1")
+        )
 
     def test_group_order_reorders_the_groups(self):
         rc, out, err = self.rp("group-order", "g2", "g1")
@@ -1220,7 +1313,9 @@ class TestDeclaredDepends(DirCase):
         self.assertNotIn("dependsOn", err)
         self.assertEqual(self.q("Q4")["dependsOn"], [])
         q = question("Q5", short="S", title="T?", recommendation="Yes.")
-        rc, out, err = self.rp("add", "--file", self.file("q5.json", q), "--depends", "none")
+        rc, out, err = self.rp(
+            "add", "--file", self.file("q5.json", q), "--depends", "none"
+        )
         self.assertEqual(rc, 0, out + err)
         self.assertNotIn("dependsOn", err)
         self.assertEqual(self.q("Q5")["dependsOn"], [])
@@ -1236,7 +1331,16 @@ class TestDeclaredDepends(DirCase):
     def test_a_decided_or_earlier_round_prerequisite_does_not_warn(self):
         at = "2026-10-01T00:00:00Z"
         self.write_events(
-            [{"seq": 1, "id": "Q3", "kind": "accept", "alt": None, "text": "", "at": at}]
+            [
+                {
+                    "seq": 1,
+                    "id": "Q3",
+                    "kind": "accept",
+                    "alt": None,
+                    "text": "",
+                    "at": at,
+                }
+            ]
         )
         rc, out, err = self.add(question("Q4", round=1, dependsOn=["Q3"]))
         self.assertEqual(rc, 0, out + err)
@@ -1299,14 +1403,26 @@ class TestRecChangeStampsPageSeq(DirCase):
 
     def test_revise_and_reply_with_rec_stamp_the_seq_and_other_changes_do_not(self):
         rc, out, err = self.op(
-            "revise", id="Q1", rec="New.", affects="Q3", force=True, keepAlternatives=True
+            "revise",
+            id="Q1",
+            rec="New.",
+            affects="Q3",
+            force=True,
+            keepAlternatives=True,
         )
         self.assertEqual(rc, 0, out + err)
         rc, out, err = self.op(
-            "reply", id="Q1", rec="Newer.", affects="none", force=True, keepAlternatives=True
+            "reply",
+            id="Q1",
+            rec="Newer.",
+            affects="none",
+            force=True,
+            keepAlternatives=True,
         )
         self.assertEqual(rc, 0, out + err)
-        rc, out, err = self.op("revise", id="Q1", title="Renamed?", affects="Q3", force=True)
+        rc, out, err = self.op(
+            "revise", id="Q1", title="Renamed?", affects="Q3", force=True
+        )
         self.assertEqual(rc, 0, out + err)
         lines = self.q("Q1")["history"][-3:]
         self.assertEqual([h.get("pageSeq") for h in lines], [4, 4, None])
@@ -1325,7 +1441,14 @@ class TestReconfirm(DirCase):
         at = "2026-09-24T10:00:00Z"
         self.write_events(
             [
-                {"seq": 1, "id": "Q1", "kind": "accept", "alt": None, "text": "", "at": at},
+                {
+                    "seq": 1,
+                    "id": "Q1",
+                    "kind": "accept",
+                    "alt": None,
+                    "text": "",
+                    "at": at,
+                },
                 {"seq": 2, "id": "Q1", "kind": "alt", "alt": "a", "text": "", "at": at},
             ]
         )
@@ -1339,7 +1462,9 @@ class TestReconfirm(DirCase):
         self.assertEqual(self.upstream_changed(), [{"id": "Q2", "changedBy": ["Q1"]}])
         rc, out, err = self.rp("status")
         self.assertIn("upstream changed: Q2 (Q1 changed); revise or reconfirm it", out)
-        ops = {"ops": [{"op": "reconfirm", "ids": ["Q2"], "why": "It holds either way."}]}
+        ops = {
+            "ops": [{"op": "reconfirm", "ids": ["Q2"], "why": "It holds either way."}]
+        }
         rc, out, err = self.rp("apply", "--file", self.file("ops.json", ops))
         self.assertEqual(rc, 0, out + err)
         line = self.q("Q2")["history"][-1]
@@ -1399,7 +1524,9 @@ class TestSupersedeRepoint(DirCase):
 
     def add(self, *extra):
         q = question("Q6", short="S", title="T?", recommendation="Yes.")
-        return self.rp("add", "--file", self.file("q6.json", q), "--supersedes", "Q1", *extra)
+        return self.rp(
+            "add", "--file", self.file("q6.json", q), "--supersedes", "Q1", *extra
+        )
 
     def test_without_the_flag_it_only_names_the_dependents(self):
         rc, out, err = self.add()
@@ -1461,7 +1588,9 @@ class TestMassSupersede(DirCase):
 
     def test_superseding_three_questions_one_for_one_warns_naming_revise(self):
         rnd = {"questions": self.replacements("Q1", "Q2", "Q3")}
-        rc, out, err = self.rp("add-round", "--file", self.file("r.json", rnd), "--round", "2")
+        rc, out, err = self.rp(
+            "add-round", "--file", self.file("r.json", rnd), "--round", "2"
+        )
         self.assertEqual(rc, 0, out + err)
         self.assertIn("supersedes 3 questions one for one", err)
         self.assertIn("Q1 by RQ1, Q2 by RQ2, Q3 by RQ3", err)
@@ -1469,14 +1598,21 @@ class TestMassSupersede(DirCase):
         self.assertEqual(self.q("Q3")["supersededBy"], "RQ3")
 
     def test_the_apply_add_ops_of_one_write_count_together(self):
-        ops = {"ops": [{"op": "add", "question": q} for q in self.replacements("Q1", "Q2", "Q3")]}
+        ops = {
+            "ops": [
+                {"op": "add", "question": q}
+                for q in self.replacements("Q1", "Q2", "Q3")
+            ]
+        }
         rc, out, err = self.rp("apply", "--file", self.file("ops.json", ops))
         self.assertEqual(rc, 0, out + err)
         self.assertIn("revise <id>", err)
 
     def test_two_supersedes_do_not_warn(self):
         rnd = {"questions": self.replacements("Q1", "Q2")}
-        rc, out, err = self.rp("add-round", "--file", self.file("r.json", rnd), "--round", "2")
+        rc, out, err = self.rp(
+            "add-round", "--file", self.file("r.json", rnd), "--round", "2"
+        )
         self.assertEqual(rc, 0, out + err)
         self.assertNotIn("one for one", out + err)
 
@@ -1489,7 +1625,9 @@ class TestSupersedeShortAndDuplicateId(DirCase):
         new = question("Q6", supersedes="Q1", short=f"  {short.upper()} ")
         before = self.doc()
         rc, out, err = self.rp(
-            "apply", "--file", self.file("ops.json", {"ops": [{"op": "add", "question": new}]})
+            "apply",
+            "--file",
+            self.file("ops.json", {"ops": [{"op": "add", "question": new}]}),
         )
         self.assertNotEqual(rc, 0, out + err)
         self.assertIn("reuses its short title", out + err)
@@ -1630,7 +1768,10 @@ class TestStatusLive(DirCase):
         doc["questions"] += [
             question("Q4", group="g1", round=1, supersededBy="Q2"),
             question(
-                "Q5", group="g1", round=1, archived={"why": "Off path.", "at": "2026-09-24T10:00:00Z"}
+                "Q5",
+                group="g1",
+                round=1,
+                archived={"why": "Off path.", "at": "2026-09-24T10:00:00Z"},
             ),
         ]
         self.write_doc(doc)
@@ -1666,7 +1807,7 @@ class TestStatusLive(DirCase):
         )
         ledger = self.tmp / "ledger.md"
 
-        def counts():  # (answered per status --json, Q1's export-ledger status)
+        def counts():
             rc, out, err = self.rp("status", "--json")
             self.assertEqual(rc, 0, out + err)
             answered = sum(g["answered"] for g in json.loads(out)["groups"])
@@ -1681,7 +1822,9 @@ class TestStatusLive(DirCase):
 
         self.assertEqual(counts(), (1, "answered"))
         q = question("Q6", short="S", title="T?", recommendation="Yes.")
-        rc, out, err = self.rp("add", "--file", self.file("q6.json", q), "--supersedes", "Q1")
+        rc, out, err = self.rp(
+            "add", "--file", self.file("q6.json", q), "--supersedes", "Q1"
+        )
         self.assertEqual(rc, 0, out + err)
         self.assertEqual(counts(), (0, "withdrawn"))
 
@@ -1703,7 +1846,9 @@ class TestStatusLive(DirCase):
         )
         rc, out, err = self.rp("status")
         self.assertEqual(rc, 0, out + err)
-        self.assertIn('  Q1 Short Q1 accepted, to confirm: ["No network"]', out.splitlines())
+        self.assertIn(
+            '  Q1 Short Q1 accepted, to confirm: ["No network"]', out.splitlines()
+        )
 
     def test_a_hedged_row_is_named_and_an_own_answer_is_not(self):
         doc = base_doc()
@@ -2137,6 +2282,17 @@ class TestClaudeActivity(DirCase):
         self.assertIn(waits.encode("utf-8"), p.stdout)
         self.assertEqual(self.q("Q3")["waitsOn"], waits)
 
+    def test_set_style_writes_meta_style_and_takes_only_a_known_style(self):
+        self.assertNotIn("style", self.doc()["meta"])
+        self.apply({"op": "set-style", "style": "lightning"})
+        self.assertEqual(self.doc()["meta"]["style"], "lightning")
+        for bad in ({"style": "fast"}, {}, {"style": "lightning", "id": "Q1"}):
+            with self.subTest(op=bad):
+                self.refused({"op": "set-style", **bad})
+        self.assertEqual(self.doc()["meta"]["style"], "lightning")
+        self.apply({"op": "set-style", "style": "standard"})
+        self.assertEqual(self.doc()["meta"]["style"], "standard")
+
     def test_set_status_needs_text_or_clear_not_both(self):
         for extra in (
             {},
@@ -2227,10 +2383,16 @@ class TestClaudeActivity(DirCase):
         self.assertNotIn("glossary", self.doc())
         self.apply({"op": "glossary", "term": "the lane", "definition": "One CI job."})
         (entry,) = self.doc()["glossary"]
-        self.assertEqual((entry["term"], entry["definition"]), ("the lane", "One CI job."))
+        self.assertEqual(
+            (entry["term"], entry["definition"]), ("the lane", "One CI job.")
+        )
         self.assertTrue(entry["at"])
         self.apply(
-            {"op": "glossary", "term": "the lane", "definition": "One CI job and its checks."},
+            {
+                "op": "glossary",
+                "term": "the lane",
+                "definition": "One CI job and its checks.",
+            },
             {"op": "glossary", "term": "G12", "definition": "The shorthand gap."},
         )
         self.assertEqual(
@@ -2351,7 +2513,9 @@ class TestClaudeActivity(DirCase):
             ]
         )
         rc, out, err = self.rp("status")
-        self.assertIn("First group: 1 of 2 live answered; open: Q2 Short Q2", out.splitlines())
+        self.assertIn(
+            "First group: 1 of 2 live answered; open: Q2 Short Q2", out.splitlines()
+        )
 
     def test_a_terminal_answer_before_the_set_aside_does_not_count(self):
         doc = base_doc()
@@ -2372,7 +2536,9 @@ class TestClaudeActivity(DirCase):
         }
         self.write_doc(doc)
         rc, out, err = self.rp("status")
-        self.assertIn("First group: 1 of 2 live answered; open: Q1 Short Q1", out.splitlines())
+        self.assertIn(
+            "First group: 1 of 2 live answered; open: Q1 Short Q1", out.splitlines()
+        )
         doc["questions"][0]["terminal"]["updatedAt"] = "2026-09-25T10:00:01Z"
         self.write_doc(doc)
         rc, out, err = self.rp("status")
@@ -2400,7 +2566,9 @@ class TestClaudeActivity(DirCase):
         same_second = {**own, "seq": 2, "kind": "accept", "at": q["setAsideAt"]}
         self.write_events([own, same_second])
         rc, out, err = self.rp("status")
-        self.assertIn("First group: 1 of 2 live answered; open: Q2 Short Q2", out.splitlines())
+        self.assertIn(
+            "First group: 1 of 2 live answered; open: Q2 Short Q2", out.splitlines()
+        )
 
     def test_a_terminal_answer_in_the_second_of_a_hold_counts_after_it(self):
         self.apply({"op": "wait", "id": "Q1", "by": "user", "waitsOn": "x"})
@@ -2412,7 +2580,9 @@ class TestClaudeActivity(DirCase):
         q["terminal"]["updatedAt"] = q["setAsideAt"]
         self.write_doc(doc)
         rc, out, err = self.rp("status")
-        self.assertIn("First group: 1 of 2 live answered; open: Q2 Short Q2", out.splitlines())
+        self.assertIn(
+            "First group: 1 of 2 live answered; open: Q2 Short Q2", out.splitlines()
+        )
 
     def test_wait_by_claude_drops_a_user_hold(self):
         self.apply({"op": "wait", "id": "Q3", "by": "user", "waitsOn": "x"})
@@ -2508,14 +2678,18 @@ class TestClaudeActivity(DirCase):
             {"op": "record-terminal", "id": "Q1", "decision": "accept"},
         )
         rc, out, err = self.rp("status")
-        self.assertIn("First group: 1 of 2 live answered; open: Q2 Short Q2", out.splitlines())
+        self.assertIn(
+            "First group: 1 of 2 live answered; open: Q2 Short Q2", out.splitlines()
+        )
         self.apply(
             {"op": "record-terminal", "id": "Q2", "decision": "accept"},
             {"op": "wait", "id": "Q2", "by": "user", "waitsOn": "y"},
             {"op": "wait", "id": "Q2", "clear": True},
         )
         rc, out, err = self.rp("status")
-        self.assertIn("First group: 1 of 2 live answered; open: Q2 Short Q2", out.splitlines())
+        self.assertIn(
+            "First group: 1 of 2 live answered; open: Q2 Short Q2", out.splitlines()
+        )
 
     def test_same_text_entries_in_one_second_get_distinct_seqs(self):
         self.apply(
@@ -2589,14 +2763,23 @@ class TestClaudeActivity(DirCase):
         self.apply(
             {
                 "op": "restate",
-                "sections": {"goal": "Ship it.", "planningOwned": "- file layout"},
+                "sections": {
+                    "goal": "Ship it.",
+                    "planningOwned": "- file layout",
+                    "adrVerdicts": "- Q1 storage: no ADR",
+                },
             }
         )
         r = self.doc()["restatement"]
         self.assertEqual(r["rev"], 1)
         self.assertTrue(r["at"])
         self.assertEqual(
-            r["sections"], {"goal": "Ship it.", "planningOwned": "- file layout"}
+            r["sections"],
+            {
+                "goal": "Ship it.",
+                "planningOwned": "- file layout",
+                "adrVerdicts": "- Q1 storage: no ADR",
+            },
         )
         [e] = self.entries()
         self.assertEqual(e["text"], "Restated the shared understanding")
@@ -2677,7 +2860,10 @@ class TestClaudeActivity(DirCase):
         ):
             with self.subTest(line=line):
                 out = self.refused(
-                    {"op": "restate", "sections": {"acceptance": f"- AC1: it ships\n{line}"}}
+                    {
+                        "op": "restate",
+                        "sections": {"acceptance": f"- AC1: it ships\n{line}"},
+                    }
                 )
                 self.assertIn("acceptance line asks the user something", out)
 
@@ -2885,7 +3071,10 @@ class TestRecordTerminalOffPath(DirCase):
 
     def test_archived_is_refused(self):
         doc = base_doc()
-        doc["questions"][2]["archived"] = {"why": "Off path.", "at": "2026-09-24T10:00:00Z"}
+        doc["questions"][2]["archived"] = {
+            "why": "Off path.",
+            "at": "2026-09-24T10:00:00Z",
+        }
         self.write_doc(doc)
         out = self.op_refused("record-terminal", id="Q3", decision="accept")
         self.assertIn("refused: Q3 is archived", out)
@@ -2900,7 +3089,9 @@ class TestRecordTerminalHedged(DirCase):
         self.assertNotIn("terminal", self.q("Q1"))
 
     def test_a_hedged_answer_is_recorded_and_validates(self):
-        rc, out, err = self.op("record-terminal", id="Q1", decision="hedged", text="if cheap")
+        rc, out, err = self.op(
+            "record-terminal", id="Q1", decision="hedged", text="if cheap"
+        )
         self.assertEqual(rc, 0, out + err)
         t = self.q("Q1")["terminal"]
         self.assertEqual((t["decision"], t["text"]), ("hedged", "if cheap"))
@@ -3044,7 +3235,9 @@ class TestReviseSetsAsideOwn(DirCase):
             self.assertEqual(rc, 0, out + err)
             q = self.q("Q1")
             self.assertEqual(q["setAsideSeq"], 1)
-            self.assertEqual(q["asideRecommendation"]["text"], "Yes. It keeps things simple.")
+            self.assertEqual(
+                q["asideRecommendation"]["text"], "Yes. It keeps things simple."
+            )
             self.assertEqual(q["asideRecommendation"]["seq"], 1)
             self.assertIsNone(self.latest())
             self.assertIn(self.OPEN, self.status())
@@ -3097,7 +3290,9 @@ class TestReviseSetsAsideOwn(DirCase):
     def test_a_terminal_own_record_after_the_revision_counts(self):
         self.answer("own", "what are the patterns?")
         self.assertEqual(self.op("revise", id="Q1", **self.REC, seq=1)[0], 0)
-        rc, out, err = self.op("record-terminal", id="Q1", decision="own", text="the patterns")
+        rc, out, err = self.op(
+            "record-terminal", id="Q1", decision="own", text="the patterns"
+        )
         self.assertEqual(rc, 0, out + err)
         self.assertEqual(self.latest()["decision"], "own")
         self.assertEqual(self.latest()["text"], "the patterns")
@@ -3189,7 +3384,9 @@ class TestPropose(DirCase):
     }
 
     def apply_ops(self, *ops):
-        rc, out, err = self.rp("apply", "--file", self.file("ops.json", {"ops": list(ops)}))
+        rc, out, err = self.rp(
+            "apply", "--file", self.file("ops.json", {"ops": list(ops)})
+        )
         self.assertEqual(rc, 0, out + err)
         return out + err
 
@@ -3216,12 +3413,16 @@ class TestPropose(DirCase):
 
     def refused(self, *ops):
         before = self.raw()
-        rc, out, err = self.rp("apply", "--file", self.file("ops.json", {"ops": list(ops)}))
+        rc, out, err = self.rp(
+            "apply", "--file", self.file("ops.json", {"ops": list(ops)})
+        )
         self.assertEqual(rc, 1, out + err)
         self.assertEqual(self.raw(), before, "a refused op changed questions.json")
         return out + err
 
-    def test_propose_adds_a_proposed_question_with_no_recommendation_and_no_register_row(self):
+    def test_propose_adds_a_proposed_question_with_no_recommendation_and_no_register_row(
+        self,
+    ):
         self.apply_ops(self.PROPOSE)
         q = self.q("Q4")
         self.assertEqual(self.state("Q4"), "proposed")
@@ -3235,7 +3436,9 @@ class TestPropose(DirCase):
         rc, out, err = self.rp("status", "--json")
         self.assertEqual(rc, 0, out + err)
         g1 = json.loads(out)["groups"][0]
-        self.assertEqual((g1["proposed"], g1["open"], g1["live"]), (["Q4"], ["Q1", "Q2"], 2))
+        self.assertEqual(
+            (g1["proposed"], g1["open"], g1["live"]), (["Q4"], ["Q1", "Q2"], 2)
+        )
 
     def test_an_accepted_proposal_writes_its_row(self):
         self.apply_ops(self.PROPOSE)
@@ -3344,6 +3547,17 @@ import round as r
 with r.sidecar_lock(Path(sys.argv[2])):
     print("locked", flush=True)
     time.sleep(float(sys.argv[3]))
+"""
+
+
+LEDGER_LOCK_HOLDER = """
+import sys, time
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+import round as r
+with r.ledger_lock(Path(sys.argv[2])):
+    print("locked", flush=True)
+    time.sleep(3)
 """
 
 
@@ -3533,7 +3747,9 @@ class TestRestartsAnOldServer(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
         self.dir = self.tmp / "data"
         self.dir.mkdir()
-        (self.dir / "questions.json").write_text(json.dumps(base_doc()), encoding="utf-8")
+        (self.dir / "questions.json").write_text(
+            json.dumps(base_doc()), encoding="utf-8"
+        )
         old = self.tmp / "old" / "surface"
         old.mkdir(parents=True)
         for f in HERE.glob("*.py"):
@@ -3546,7 +3762,14 @@ class TestRestartsAnOldServer(unittest.TestCase):
         )
         self.addCleanup(run_round, self.dir, "stop")
         self.old = subprocess.Popen(
-            [sys.executable, str(old / "interview_server.py"), "--dir", str(self.dir), "--nonce", "old"],
+            [
+                sys.executable,
+                str(old / "interview_server.py"),
+                "--dir",
+                str(self.dir),
+                "--nonce",
+                "old",
+            ],
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
@@ -3565,7 +3788,9 @@ class TestRestartsAnOldServer(unittest.TestCase):
                 self.s = s
                 break
             time.sleep(0.05)
-        self.assertEqual(self.s.get("pluginVersion"), "0.0.0-old", "the old server did not start")
+        self.assertEqual(
+            self.s.get("pluginVersion"), "0.0.0-old", "the old server did not start"
+        )
 
     def test_ensure_running_starts_the_installed_version_in_its_place(self):
         installed = json.loads(
@@ -3574,10 +3799,13 @@ class TestRestartsAnOldServer(unittest.TestCase):
         rc, out, err = run_round(self.dir, "ensure-running")
         self.assertEqual(rc, 0, out + err)
         self.assertIn(
-            f"restarted the page server: it runs 0.0.0-old, this plugin is {installed}", err
+            f"restarted the page server: it runs 0.0.0-old, this plugin is {installed}",
+            err,
         )
         self.assertIsNotNone(self.old.wait(timeout=10))
-        s = json.loads((self.dir / ".interview-session.json").read_text(encoding="utf-8"))
+        s = json.loads(
+            (self.dir / ".interview-session.json").read_text(encoding="utf-8")
+        )
         self.assertNotEqual(s["pid"], self.s["pid"])
         if os.name == "posix":
             self.assertEqual(s["port"], self.s["port"])
@@ -3593,9 +3821,9 @@ class TestRestartsAnOldServer(unittest.TestCase):
         self.assertEqual(rc, 0, out + err)
         self.assertNotIn("restarted", err)
         self.assertEqual(
-            json.loads((self.dir / ".interview-session.json").read_text(encoding="utf-8"))[
-                "pid"
-            ],
+            json.loads(
+                (self.dir / ".interview-session.json").read_text(encoding="utf-8")
+            )["pid"],
             s["pid"],
         )
 
@@ -3691,7 +3919,9 @@ class TestMeta(DirCase):
         ops = {"ops": [{"op": "meta", "set": {"repo": "o/r", "commit": sha}}]}
         rc, out, err = self.rp("apply", "--file", self.file("ops.json", ops))
         self.assertEqual(rc, 0, out + err)
-        self.assertEqual((self.doc()["meta"]["repo"], self.doc()["meta"]["commit"]), ("o/r", sha))
+        self.assertEqual(
+            (self.doc()["meta"]["repo"], self.doc()["meta"]["commit"]), ("o/r", sha)
+        )
         spec = {"meta": {"commit": ""}, "questions": [question("Q4", group="g1")]}
         rc, out, err = self.rp("add-round", "--file", self.file("r.json", spec))
         self.assertEqual(rc, 0, out + err)
@@ -3990,6 +4220,28 @@ class TestDoctor(DirCase):
         self.assertNotIn("missing:", out)
         self.assertNotIn("note:", out)
 
+    def test_a_constraint_free_ledger_copied_from_the_template_exits_zero(self):
+        doc = self.doc()
+        for q in doc["questions"]:
+            q["facts"] = "Checked against: none\n\nWhat the code does."
+        doc["meta"]["pluginVersion"] = self.running()
+        self.write_doc(doc)
+        template = (
+            HERE.parent / "skills" / "interview" / "templates" / "checklist.md"
+        ).read_text(encoding="utf-8")
+        copied = template[template.index("Planning version:") :]
+        copied = re.sub(
+            r"^Planning version: .*$",
+            f"Planning version: {self.running()}",
+            copied,
+            count=1,
+            flags=re.M,
+        )
+        self.assertNotRegex(copied, r"(?m)^- C\d+ \|", "the copy records no constraint")
+        rc, out, err = self.rp("doctor", "--ledger", self.ledger(copied))
+        self.assertEqual(rc, 0, out + err)
+        self.assertNotIn("missing:", out)
+
     def test_an_answered_question_is_not_checked(self):
         doc = self.doc()
         for q in doc["questions"]:
@@ -4022,7 +4274,7 @@ class TestEndWatcher(DirCase):
         proc = subprocess.Popen(argv)
         self.addCleanup(proc.wait)
         self.addCleanup(proc.kill)
-        time.sleep(0.3)  # bash must exec its script before a command line is read
+        time.sleep(0.3)
         return proc
 
     def test_ends_a_watch_sh_for_this_data_dir(self):
@@ -4159,7 +4411,6 @@ class TestRoundTooling(DirCase):
 
     def test_a_failed_sync_after_the_write_keeps_the_round_and_names_the_recovery(self):
         ledger = self.ledger()
-        # A directory where sync-ledger writes its temp file: the pre-check passes, the write fails.
         (self.tmp / f".{ledger.name}.sync").mkdir()
         rc, out, err = self.rp(
             "add-round",
@@ -4176,7 +4427,6 @@ class TestRoundTooling(DirCase):
         self.assertIn("round 2 posted; register not synced (", err)
         recover = f"--dir {shlex.quote(str(self.dir))} sync-ledger --ledger {shlex.quote(str(ledger))}"
         self.assertIn(f"run: round.sh {recover}", err)
-        # Once the cause is gone, the named command writes the round's row.
         (self.tmp / f".{ledger.name}.sync").rmdir()
         rc, out, err = self.rp("sync-ledger", "--ledger", str(ledger))
         self.assertEqual(rc, 0, out + err)
@@ -4256,8 +4506,6 @@ class TestRoundTooling(DirCase):
             self.assertEqual(ledger.read_text(encoding="utf-8"), text)
 
     def test_questions_in_one_file_date_against_the_round_before_the_write(self):
-        # The page's newest round is 1; Q4 opens round 2 and Q5 is a round 1 question in the
-        # same file, so neither was asked after a later round was posted.
         rc, out, err = self.rp(
             "add-round",
             "--file",
@@ -4282,7 +4530,6 @@ class TestRoundTooling(DirCase):
         self.assertEqual(rc, 0, out + err)
         row = "- Q5 | open | round 1 (sweep) (added in round 2) | Question Q5? |"
         self.assertIn(row, ledger.read_text(encoding="utf-8").splitlines())
-        # A second sync leaves the note it wrote alone.
         rc, out, err = self.rp("sync-ledger", "--ledger", str(ledger))
         self.assertEqual(rc, 0, out + err)
         self.assertIn(row, ledger.read_text(encoding="utf-8").splitlines())
@@ -4366,6 +4613,101 @@ class TestGappedLedgerIds(DirCase):
         self.assertEqual(ids, ["Q1", "Q2", "Q300", "Q500", "Q501"])
         self.assertIn("- Q501 | open | round 2 | Question Q501? |", rows)
         self.assertFalse([r for r in rows if "[Q" in r], rows)
+
+
+class TestNextId(DirCase):
+    """next-id prints the ids after the highest the ledger, and the data dir when given, holds."""
+
+    REGISTER = "# Interview ledger\n\n## Open-question register\n\n"
+
+    def ledger(self, rows):
+        path = self.tmp / "interview-checklist.md"
+        path.write_bytes((self.REGISTER + rows).encode("utf-8"))
+        return str(path)
+
+    def next_id(self, *args):
+        p = subprocess.run(
+            [sys.executable, str(ROUND), "next-id", *args],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        return p.returncode, p.stdout, p.stderr
+
+    def test_a_stray_high_id_is_never_filled_below(self):
+        ledger = self.ledger(
+            "- Q1 | open | round 1 | One? |\n"
+            "- Q2 | open | round 1 | Two? |\n"
+            "- Q600 | open | round 1 | Stray? |\n"
+        )
+        rc, out, err = self.next_id("--ledger", ledger)
+        self.assertEqual(rc, 0, out + err)
+        self.assertEqual(out, "Q601\n")
+
+    def test_count_prints_one_id_per_line(self):
+        ledger = self.ledger(
+            "- Q1 | open | round 1 | One? |\n- Q2 | open | round 1 | Two? |\n"
+        )
+        rc, out, err = self.next_id("--ledger", ledger, "--count", "3")
+        self.assertEqual(rc, 0, out + err)
+        self.assertEqual(out, "Q3\nQ4\nQ5\n")
+
+    def test_a_declared_gap_is_never_reused(self):
+        ledger = self.ledger(
+            "- Q1 | open | round 1 | One? |\n"
+            "- gap | Q2-Q9 | the shared session's ids ran ahead\n"
+        )
+        rc, out, err = self.next_id("--ledger", ledger)
+        self.assertEqual(rc, 0, out + err)
+        self.assertEqual(out, "Q10\n")
+
+    def test_the_data_dir_counts_its_page_ids_and_their_export_numbers(self):
+        doc = base_doc()
+        doc["questions"].append(question("J1", group="g2", round=1))
+        self.write_doc(doc)
+        ledger = self.ledger(
+            "- Q1 | open | round 1 | One? |\n- Q2 | open | round 1 | Two? |\n"
+        )
+        rc, out, err = self.next_id("--ledger", ledger, "--dir", str(self.dir))
+        self.assertEqual(rc, 0, out + err)
+        self.assertEqual(out, "Q5\n")
+
+    def test_a_renumbered_row_lead_is_never_reused(self):
+        ledger = self.ledger(
+            "- Q1 | answered | round 1 | Seven? | [Q7] free-text: first\n"
+            "- Q2 | answered | round 1 | Jay? | [J1] free-text: second\n"
+        )
+        rc, out, err = self.next_id("--ledger", ledger)
+        self.assertEqual(rc, 0, out + err)
+        self.assertEqual(out, "Q8\n")
+
+    def test_a_pending_proposal_id_is_never_reused(self):
+        doc = base_doc()
+        doc["questions"].append(question("Q9", group="g2", round=1, proposed=True))
+        self.write_doc(doc)
+        ledger = self.ledger(
+            "- Q1 | open | round 1 | One? |\n- Q2 | open | round 1 | Two? |\n"
+        )
+        rc, out, err = self.next_id("--ledger", ledger, "--dir", str(self.dir))
+        self.assertEqual(rc, 0, out + err)
+        self.assertEqual(out, "Q10\n")
+
+    def test_a_file_with_no_register_heading_is_refused(self):
+        path = self.tmp / "notes.md"
+        path.write_bytes(b"# Notes\n\n- Q1 | open | round 1 | One? |\n")
+        rc, out, err = self.next_id("--ledger", str(path))
+        self.assertNotEqual(rc, 0, out + err)
+        self.assertEqual(out, "")
+        self.assertIn("open-question register heading", err)
+
+    def test_a_count_below_one_is_refused(self):
+        ledger = self.ledger("- Q1 | open | round 1 | One? |\n")
+        rc, out, err = self.next_id("--ledger", ledger, "--count", "0")
+        self.assertNotEqual(rc, 0, out + err)
+        self.assertEqual(out, "")
+        self.assertIn("--count", err)
+        rc, out, err = self.next_id("--ledger", ledger, "--count", "1")
+        self.assertEqual((rc, out), (0, "Q2\n"), err)
 
 
 class TestSupersedeResolve(DirCase):
@@ -4565,7 +4907,11 @@ class TestSupersedeResolve(DirCase):
             + exporters.encode({"answer": "accepted: SQS", "note": "n; m"}, None)
             + "\n- Q2 | answered | round 1 | Which store? | "
             + exporters.encode(
-                {"proposal": "SQLite", "was": "accepted: Postgres", "answer": "accepted: SQLite"},
+                {
+                    "proposal": "SQLite",
+                    "was": "accepted: Postgres",
+                    "answer": "accepted: SQLite",
+                },
                 None,
             )
             + "\n\n## Deferred questions\n\nNone.\n",
@@ -4606,7 +4952,8 @@ class TestSupersedeResolve(DirCase):
             "# Interview ledger\n\n## Open-question register\n\n"
             "- Q1 | answered | round 1 | Which queue? | "
             + exporters.encode(
-                {"answer": "accepted: SQS", "note": "n; m"}, [(True, "A; b"), (False, "C")]
+                {"answer": "accepted: SQS", "note": "n; m"},
+                [(True, "A; b"), (False, "C")],
             )
             + "\n\n## Deferred questions\n\nNone.\n",
             encoding="utf-8",
@@ -4683,12 +5030,214 @@ class TestSupersedeResolve(DirCase):
             )
             self.assertEqual(p.returncode, 1, (args, p.stdout, p.stderr))
         rc, out, err = self.cmd(
-            "supersede", "Q1", "--proposes-file", str(self.tmp / "missing.txt"),
-            "--ledger", str(self.ledger),
+            "supersede",
+            "Q1",
+            "--proposes-file",
+            str(self.tmp / "missing.txt"),
+            "--ledger",
+            str(self.ledger),
         )
         self.assertEqual(rc, 1, out + err)
         self.assertIn("refused: cannot read proposal file", err)
         self.assertEqual(self.ledger.read_bytes(), self.LEDGER.encode("utf-8"))
+
+
+class TestReopen(DirCase):
+    """reopen sets an answered row back to open under its own number, moves its answer and the
+    fact to `## Reopened answers`, and flags every row built on it; --rechecked clears the flag."""
+
+    HEAD = "# Interview ledger\n\n## Open-question register\n\n"
+    ROWS = [
+        "- Q1 | answered | round 1 | Which store? | accepted: Postgres; kind:: discovery",
+        "- Q2 | answered | round 1 | Which schema? | answer:: accepted: one table; "
+        "depends:: Q1, Q4",
+        "- Q3 | answered | round 2 | Which index? | free-text: btree; depends:: Q2",
+        "- Q4 | answered | round 2 | Which cache? | accepted: none; depends:: Q3; recheck:: Q5",
+        "- Q5 | answered | round 2 | Which log? | stdout",
+    ]
+    TAIL = "\n## Notes\n\nkept as written\n"
+
+    def setUp(self):
+        super().setUp()
+        self.ledger = self.tmp / "ledger.md"
+        self.write("\n".join(self.ROWS) + "\n")
+
+    def write(self, rows, eol="\n"):
+        text = self.HEAD + rows + self.TAIL
+        self.ledger.write_bytes(text.replace("\n", eol).encode("utf-8"))
+
+    def cmd(self, *args):
+        p = subprocess.run(
+            [sys.executable, str(ROUND), "reopen", "--ledger", str(self.ledger), *args],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        return p.returncode, p.stdout, p.stderr
+
+    def fact(self, text):
+        path = self.tmp / f"fact-{len(list(self.tmp.iterdir()))}.txt"
+        path.write_text(text, encoding="utf-8")
+        return str(path)
+
+    def reopen(self, qid, rnd, fact):
+        rc, out, err = self.cmd(
+            qid, "--round", str(rnd), "--fact-file", self.fact(fact)
+        )
+        self.assertEqual(rc, 0, out + err)
+        return out
+
+    def text(self):
+        return self.ledger.read_bytes().decode("utf-8")
+
+    def test_a_reopen_flags_every_row_built_on_it_three_deep(self):
+        out = self.reopen("Q1", 3, "the host has no Postgres (ops.md:3)\n")
+        self.assertEqual(
+            self.text(),
+            self.HEAD
+            + "- Q1 | open | round 1 | Which store? | kind:: discovery; reopened:: round 3\n"
+            "- Q2 | answered | round 1 | Which schema? | answer:: accepted: one table; "
+            "depends:: Q1, Q4; recheck:: Q1\n"
+            "- Q3 | answered | round 2 | Which index? | free-text: btree; depends:: Q2; "
+            "recheck:: Q1\n"
+            "- Q4 | answered | round 2 | Which cache? | accepted: none; depends:: Q3; "
+            "recheck:: Q5, Q1\n"
+            "- Q5 | answered | round 2 | Which log? | stdout\n"
+            "\n## Reopened answers\n\n"
+            "- Q1 | round 3 | was: accepted: Postgres | fact: the host has no Postgres "
+            "(ops.md:3)\n" + self.TAIL,
+        )
+        self.assertEqual(re.findall(r"^marked (Q\d+)$", out, re.M), ["Q2", "Q3", "Q4"])
+
+    def test_rechecked_clears_only_the_named_rows(self):
+        self.reopen("Q1", 3, "the host has no Postgres")
+        rc, out, err = self.cmd("--rechecked", "Q2", "Q3")
+        self.assertEqual(rc, 0, out + err)
+        rows = [
+            x for x in self.text().splitlines() if re.match(r"^- Q[234] \| answered", x)
+        ]
+        self.assertEqual(
+            rows,
+            [
+                "- Q2 | answered | round 1 | Which schema? | answer:: accepted: one table; "
+                "depends:: Q1, Q4",
+                "- Q3 | answered | round 2 | Which index? | free-text: btree; depends:: Q2",
+                "- Q4 | answered | round 2 | Which cache? | accepted: none; depends:: Q3; "
+                "recheck:: Q5, Q1",
+            ],
+        )
+        before = self.text()
+        rc, out, err = self.cmd("--rechecked", "Q2")
+        self.assertNotEqual(rc, 0, out + err)
+        self.assertIn("refused: Q2 carries no recheck::", err)
+        self.assertEqual(self.text(), before)
+
+    def test_a_second_reopen_adds_to_the_reopened_answers_section(self):
+        self.reopen("Q1", 3, "the host has no Postgres")
+        self.cmd("--rechecked", "Q2", "Q3", "Q4")
+        out = self.reopen("Q4", 4, "a cache is required")
+        self.assertEqual(re.findall(r"^marked (Q\d+)$", out, re.M), ["Q2", "Q3"])
+        section = self.text().split("## Reopened answers\n\n")[1].split("\n\n")[0]
+        self.assertEqual(
+            section.splitlines(),
+            [
+                "- Q1 | round 3 | was: accepted: Postgres | fact: the host has no Postgres",
+                "- Q4 | round 4 | was: accepted: none | fact: a cache is required",
+            ],
+        )
+        self.assertIn(
+            "- Q4 | open | round 2 | Which cache? | depends:: Q3; reopened:: round 4\n",
+            self.text(),
+        )
+
+    def test_only_an_answered_row_reopens(self):
+        self.reopen("Q1", 3, "the host has no Postgres")
+        before = self.text()
+        rc, out, err = self.cmd("Q1", "--round", "4", "--fact-file", self.fact("again"))
+        self.assertNotEqual(rc, 0, out + err)
+        self.assertIn("refused: Q1 is open", err)
+        rc, out, err = self.cmd("Q5", "--round", "4", "--fact-file", self.fact("  \n"))
+        self.assertNotEqual(rc, 0, out + err)
+        self.assertIn("fact", err)
+        self.assertEqual(self.text(), before)
+
+    def gate(self):
+        p = subprocess.run(
+            [
+                shutil.which("bash"),
+                str(HERE.parent / "scripts" / "check-open-questions.sh"),
+                "--ledger",
+                str(self.ledger),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        return p.returncode, p.stdout
+
+    def test_reopen_and_rechecked_keep_a_rows_stale_mark(self):
+        self.write(
+            "- Q1 | answered | round 1 | Which store? | accepted: Postgres; stale:: C1\n"
+            "- Q2 | answered | round 1 | Which schema? | accepted: one table; depends:: Q1; "
+            "stale:: C2\n"
+        )
+        self.reopen("Q1", 3, "the host has no Postgres")
+        rows = [
+            x
+            for x in self.text().splitlines()
+            if re.match(r"^- Q[12] \| (open|answered) ", x)
+        ]
+        self.assertEqual(
+            rows,
+            [
+                "- Q1 | open | round 1 | Which store? | reopened:: round 3; stale:: C1",
+                "- Q2 | answered | round 1 | Which schema? | accepted: one table; depends:: Q1; "
+                "recheck:: Q1; stale:: C2",
+            ],
+        )
+        rc, out, err = self.cmd("--rechecked", "Q2")
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn(
+            "- Q2 | answered | round 1 | Which schema? | accepted: one table; depends:: Q1; "
+            "stale:: C2\n",
+            self.text(),
+        )
+        rc, verdict = self.gate()
+        self.assertEqual(rc, 1, verdict)
+        self.assertIn("stale=2", verdict)
+
+    def test_a_new_section_goes_after_the_registers_deferred_questions(self):
+        self.TAIL = "\n### Deferred questions\n\n- none\n" + TestReopen.TAIL
+        self.write("\n".join(self.ROWS) + "\n")
+        self.reopen("Q5", 2, "logs go to a file")
+        self.assertIn(
+            "### Deferred questions\n\n- none\n\n## Reopened answers\n\n- Q5 | round 2 | was: "
+            "stdout | fact: logs go to a file\n\n## Notes",
+            self.text(),
+        )
+
+    def test_a_reopen_lists_its_entry_under_the_sections_own_text(self):
+        intro = "\n## Reopened answers\n\nOne line per reopened answer.\n"
+        self.TAIL = intro + TestReopen.TAIL
+        self.write("\n".join(self.ROWS) + "\n")
+        self.reopen("Q5", 2, "logs go to a file")
+        self.assertIn(
+            "One line per reopened answer.\n\n- Q5 | round 2 | was: stdout | fact: logs go to "
+            "a file\n\n## Notes",
+            self.text(),
+        )
+        self.assertEqual(self.text().count("## Reopened answers"), 1)
+
+    def test_a_reopen_keeps_crlf_line_endings(self):
+        self.write("\n".join(self.ROWS) + "\n", eol="\r\n")
+        self.reopen("Q5", 2, "logs go to a file")
+        data = self.ledger.read_bytes()
+        self.assertNotIn(b"\n", data.replace(b"\r\n", b""))
+        self.assertIn(
+            b"\r\n## Reopened answers\r\n\r\n- Q5 | round 2 | was: stdout | fact: logs go to "
+            b"a file\r\n\r\n## Notes",
+            data,
+        )
 
 
 class TestLedgerCheck(DirCase):
@@ -4710,7 +5259,6 @@ class TestLedgerCheck(DirCase):
     def drift_one_row(self):
         text = self.ledger.read_text(encoding="utf-8")
         row = next(x for x in text.splitlines() if x.startswith("- Q2 |"))
-        # Keep the status, round and title cells; the resolution cell is the last.
         edited = "|".join(row.split("|")[:4]) + "| edited in the ledger"
         self.ledger.write_text(text.replace(row, edited), encoding="utf-8")
 
@@ -4795,7 +5343,9 @@ class TestLedgerCheck(DirCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         log = self.activity()
         self.assertEqual(log[0], "Applied one op")
-        self.assertTrue(any(x.startswith("Ledger out of sync") and "Q2" in x for x in log), log)
+        self.assertTrue(
+            any(x.startswith("Ledger out of sync") and "Q2" in x for x in log), log
+        )
 
     def test_wake_with_a_matching_ledger_logs_no_drift(self):
         r = self.wake(ops={"ops": [{"op": "activity", "text": "Applied one op"}]})
@@ -4834,9 +5384,7 @@ class TestConfirmationRecap(DirCase):
             }
             for i in range(1, self.LIVE + 1)
         ]
-        rc, out, err = self.rp(
-            "apply", "--file", self.file("ops.json", {"ops": ops})
-        )
+        rc, out, err = self.rp("apply", "--file", self.file("ops.json", {"ops": ops}))
         self.assertEqual(rc, 0, out + err)
 
     def recap(self):
@@ -4879,7 +5427,21 @@ class TestConfirmationRecap(DirCase):
 
 class TestRecapFromTheLedger(unittest.TestCase):
     """export-ledger --recap --ledger reads the ledger alone with no data dir (the terminal lane),
-    saves its rows beside the ledger, and --changed lists only the rows changed since."""
+    saves the rows as the first recap showed them beside the ledger, and lists the rows changed
+    since that first recap under Changed after you first saw it.
+
+    ROWS by hand: Q2 has no answer, so it goes under Needs your eye; Q1 and Q3 are answered, so
+    they go under Decided, each named by its title (no topic:: tag) and its Q<N>; withdrawn Q4 is
+    left out."""
+
+    FULL = [
+        "**Needs your eye**",
+        "- Q2 Which runner image: no answer yet",
+        "",
+        "**Decided**",
+        "- Share the cache: share it (Q1)",
+        "- Keep the lock file: keep it (Q3)",
+    ]
 
     ROWS = [
         "- Q1 | answered | round 1 | Share the cache? | answer:: accepted: share it",
@@ -4896,7 +5458,11 @@ class TestRecapFromTheLedger(unittest.TestCase):
         self.write_ledger(self.ROWS)
 
     def write_ledger(self, rows):
-        text = "# Interview ledger\n\n## Open-question register\n\n" + "\n".join(rows) + "\n"
+        text = (
+            "# Interview ledger\n\n## Open-question register\n\n"
+            + "\n".join(rows)
+            + "\n"
+        )
         self.ledger.write_text(text, encoding="utf-8")
 
     def recap(self, *extra):
@@ -4922,56 +5488,89 @@ class TestRecapFromTheLedger(unittest.TestCase):
 
     def test_the_recap_reads_the_ledger_alone_and_saves_its_rows(self):
         lines, _ = self.recap()
-        self.assertEqual(
-            lines,
-            [
-                "Q1 answered: Share the cache? (accepted: share it)",
-                "Q2 open: Which runner image? ()",
-                "Q3 answered: Keep the lock file? (keep it)",
-                "Withdrawn (1): Q4",
-            ],
-        )
+        self.assertEqual(lines, self.FULL)
         rows = json.loads(self.state.read_text(encoding="utf-8"))["rows"]
         self.assertEqual(sorted(rows), ["Q1", "Q2", "Q3", "Q4"])
         self.assertEqual(rows["Q3"], "answered: Keep the lock file? (keep it)")
 
+    def test_the_facts_count_line_names_the_ledger_path(self):
+        self.ledger.write_text(
+            self.ledger.read_text(encoding="utf-8")
+            + "\n## Self-answered facts\n\n"
+            + "- F1 | answered-from-evidence | runner image | slim | ci.md:3\n",
+            encoding="utf-8",
+        )
+        lines, _ = self.recap()
+        self.assertEqual(
+            lines[-1], f"- Self-answered facts: 1, listed in {self.ledger}"
+        )
+
     def test_a_missing_data_dir_reads_the_ledger_alone_too(self):
         lines, _ = self.recap("--dir", str(self.tmp / "no-such-dir"))
-        self.assertEqual(lines[0], "Q1 answered: Share the cache? (accepted: share it)")
+        self.assertEqual(lines, self.FULL)
 
     def test_changed_lists_every_row_until_a_recap_is_saved(self):
         lines, _ = self.recap("--changed")
-        self.assertEqual(len(lines), 4)
-        self.assertFalse(any(x.startswith("Unchanged") for x in lines), lines)
+        self.assertEqual(lines, self.FULL)
 
-    def test_changed_lists_only_the_changed_rows_and_counts_the_rest(self):
+    def test_changed_lists_the_rows_changed_since_the_first_recap(self):
         self.recap()
         rows = list(self.ROWS)
         rows[1] = "- Q2 | answered | round 1 | Which runner image? | the slim image"
         rows.append("- Q5 | open | round 3 | Cache the test data? |")
         self.write_ledger(rows)
+        want = [
+            "**Needs your eye**",
+            "- Q5 Cache the test data: no answer yet",
+            "",
+            "**Decided**",
+            "- Share the cache: share it (Q1)",
+            "- Keep the lock file: keep it (Q3)",
+            "",
+            "**Changed after you first saw it**",
+            "- Q2 Which runner image: the slim image (changed from no answer yet)",
+        ]
         lines, _ = self.recap("--changed")
-        self.assertEqual(
-            lines,
+        self.assertEqual(lines, want)
+        lines, _ = self.recap("--changed")
+        self.assertEqual(lines, want, "a second recap still compares against the first")
+        lines, _ = self.recap()
+        self.assertEqual(lines, want, "the recap lists changes without --changed too")
+
+    def test_a_recap_over_the_restate_cap_is_refused_and_saves_nothing(self):
+        long = "x" * 21000
+        self.write_ledger([f"- Q1 | answered | round 1 | Share the cache? | {long}"])
+        p = subprocess.run(
             [
-                "Q2 answered: Which runner image? (the slim image)",
-                "Q5 open: Cache the test data? ()",
-                "Unchanged since the last recap (3): 2 answered, 1 withdrawn",
+                sys.executable,
+                str(ROUND),
+                "export-ledger",
+                "--recap",
+                "--ledger",
+                str(self.ledger),
+                "--out",
+                str(self.tmp / "recap.md"),
             ],
+            capture_output=True,
+            text=True,
+            timeout=60,
         )
-        lines, _ = self.recap("--changed")
-        self.assertEqual(
-            lines, ["Unchanged since the last recap (5): 3 answered, 1 open, 1 withdrawn"]
+        self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
+        self.assertIn("refused: the compact recap is", p.stderr)
+        self.assertFalse(
+            self.state.exists(), "an unshown recap became the first one seen"
         )
 
     def test_an_unreadable_saved_recap_warns_and_lists_every_row(self):
         self.state.write_text("not json", encoding="utf-8")
         lines, err = self.recap("--changed")
-        self.assertEqual(len(lines), 4)
+        self.assertEqual(lines, self.FULL)
         self.assertIn("cannot read the last recap", err)
 
     def test_a_ledger_with_no_register_is_refused(self):
-        self.ledger.write_text("# Interview ledger\n\nNo register here.\n", encoding="utf-8")
+        self.ledger.write_text(
+            "# Interview ledger\n\nNo register here.\n", encoding="utf-8"
+        )
         out_path = self.tmp / "recap.md"
         p = subprocess.run(
             [
@@ -5042,14 +5641,14 @@ class TestCliHygiene(DirCase):
         self.assertEqual(data["rev"], 3)
         self.assertEqual([g["id"] for g in data["groups"]], ["g1", "g2"])
         g1 = data["groups"][0]
-        self.assertEqual(
-            (g1["total"], g1["closed"], g1["open"]), (2, 0, ["Q1", "Q2"])
-        )
+        self.assertEqual((g1["total"], g1["closed"], g1["open"]), (2, 0, ["Q1", "Q2"]))
         self.assertEqual(data["unhandled"], [])
         for key in ("pageSeq", "handledSeq", "roundDrift", "meta"):
             self.assertIn(key, data)
         rc, text, _ = self.rp("status")
-        self.assertIn("First group: 0 of 2 live answered; open: Q1 Short Q1, Q2 Short Q2", text)
+        self.assertIn(
+            "First group: 0 of 2 live answered; open: Q1 Short Q1, Q2 Short Q2", text
+        )
         self.assertFalse(text.lstrip().startswith("{"))
 
     def test_status_json_gives_the_raw_wait(self):
@@ -5115,7 +5714,6 @@ class TestCliHygiene(DirCase):
         fake.mkdir()
         for name in ("python3", "python"):
             stub = fake / name
-            # Runs the trivial probe, but reports Python 2 to a version check.
             stub.write_text(
                 '#!/bin/sh\ncase "$2" in *version_info*) exit 1;; esac\nexit 0\n',
                 encoding="utf-8",
@@ -5261,7 +5859,11 @@ class TestRoundRestate(DirCase):
     """G7: a round with questions opens with a restate, as R1 requires `commits`."""
 
     def spec(self, **restate):
-        body = {"text": "Q1 is settled. Q4 is open. The round turns on Q4.", "decided": ["Q1"], "open": ["Q4"]}
+        body = {
+            "text": "Q1 is settled. Q4 is open. The round turns on Q4.",
+            "decided": ["Q1"],
+            "open": ["Q4"],
+        }
         body.update(restate)
         return {"questions": [question("Q4", round=2)], "restate": body}
 
@@ -5324,7 +5926,11 @@ class TestSweepRound(DirCase):
         q = question("Q4", round=2, dependsOn=[], reconciles=["Q1"], **extra)
         body = {
             "questions": [q],
-            "restate": {"text": "Q1 is settled. Q4 is open. The round turns on Q4.", "decided": ["Q1"], "open": ["Q4"]},
+            "restate": {
+                "text": "Q1 is settled. Q4 is open. The round turns on Q4.",
+                "decided": ["Q1"],
+                "open": ["Q4"],
+            },
         }
         body["meta"] = {"kind": "sweep"} if meta is None else meta
         return body
@@ -5369,7 +5975,9 @@ class TestSweepRound(DirCase):
     def test_apply_refuses_an_unknown_reconciles_id(self):
         spec = self.spec()
         spec["questions"][0]["reconciles"] = ["Q42"]
-        out = self.assert_refused("apply", "--file", self.post({"ops": [{"op": "add-round", **spec}]}))
+        out = self.assert_refused(
+            "apply", "--file", self.post({"ops": [{"op": "add-round", **spec}]})
+        )
         self.assertIn("Q42", out)
 
     def test_reconciles_must_be_a_list_of_ids(self):
@@ -5379,18 +5987,26 @@ class TestSweepRound(DirCase):
         self.assertIn("reconciles", out)
 
     def test_an_unknown_kind_is_refused(self):
-        out = self.assert_refused("add-round", "--file", self.post(self.spec(meta={"kind": "audit"})))
+        out = self.assert_refused(
+            "add-round", "--file", self.post(self.spec(meta={"kind": "audit"}))
+        )
         self.assertIn("meta.kind", out)
 
     def test_a_kind_on_a_round_without_questions_is_refused(self):
         out = self.assert_refused(
-            "add-round", "--file", self.post({"meta": {"kind": "sweep"}, "groups": [{"id": "g3", "title": "T"}]})
+            "add-round",
+            "--file",
+            self.post(
+                {"meta": {"kind": "sweep"}, "groups": [{"id": "g3", "title": "T"}]}
+            ),
         )
         self.assertIn("meta.kind", out)
 
     def test_reconciles_may_not_name_a_question_of_the_same_write(self):
         spec = self.spec()
-        spec["questions"].append(question("Q5", round=2, dependsOn=[], reconciles=["Q4"]))
+        spec["questions"].append(
+            question("Q5", round=2, dependsOn=[], reconciles=["Q4"])
+        )
         out = self.assert_refused("add-round", "--file", self.post(spec))
         self.assertIn("Q5 reconciles Q4", out)
 
@@ -5398,7 +6014,11 @@ class TestSweepRound(DirCase):
         self.rp("add-round", "--file", self.post(self.spec()))
         more = {
             "questions": [question("Q5", round=2, stage="interview", dependsOn=[])],
-            "restate": {"text": "Q4 is open. Q5 joins it.", "decided": [], "open": ["Q4", "Q5"]},
+            "restate": {
+                "text": "Q4 is open. Q5 joins it.",
+                "decided": [],
+                "open": ["Q4", "Q5"],
+            },
         }
         rc, out, err = self.rp("add-round", "--file", self.post(more))
         self.assertEqual(rc, 0, out + err)
@@ -5450,7 +6070,16 @@ class TestConstraintRecheck(DirCase):
 
     def answer_q1(self):
         self.write_events(
-            [{"seq": 1, "id": "Q1", "kind": "accept", "alt": None, "text": "", "at": self.AT}]
+            [
+                {
+                    "seq": 1,
+                    "id": "Q1",
+                    "kind": "accept",
+                    "alt": None,
+                    "text": "",
+                    "at": self.AT,
+                }
+            ]
         )
 
     def test_a_new_constraint_marks_open_and_answered_questions(self):
@@ -5458,8 +6087,6 @@ class TestConstraintRecheck(DirCase):
         self.assertEqual(self.status(), {})
         self.new_constraint()
         self.assertEqual(self.status(), {"Q1": ["C2"], "Q2": ["C2"]})
-        # Both wait on Claude: only a revise or reconfirm clears the mark, so an answered
-        # question must not read stale, which asks the user to pick again.
         self.assertEqual(self.state("Q1"), "upstream-changed")
         self.assertEqual(self.state("Q2"), "upstream-changed")
 
@@ -5553,6 +6180,1565 @@ class TestConstraintRecheck(DirCase):
         rows = [line for line in text.splitlines() if line.startswith("- Q")]
         self.assertTrue(all(line.endswith("stale:: C2") for line in rows), rows)
         self.assertNotIn("stale::", " ".join(row[4] for row in parse_register(text)))
+
+
+ROUND_FULL = FIXTURES / "round-file" / "round-full.md"
+
+
+def run_bytes(*args):
+    p = subprocess.run(
+        [sys.executable, str(ROUND), *args], capture_output=True, timeout=60
+    )
+    return p.returncode, p.stdout, p.stderr.decode("utf-8", "replace")
+
+
+HEADER = [
+    "**Round 3.** The retry budget is three tries, and a failed retry pages no one.",
+    "Scope check: 9 of 27 questions registered; round 2 added 4, settled 3; round 1 added 3, settled 3",
+    "Later: alert routing, the on-call rota",
+    "Held: Q12 (queue choice) until the queue lookup returns",
+]
+Q10_KEPT = [
+    "➡️ My recommendation: **yes, one entry per failed retry**. The log already takes one write per job, so a retry entry fits it (verified, `src/retry.ts:12`).",
+    "Departs from: Q4 (one write per job) because a retry adds a second write to a failed job.",
+    "Flips if: the audit log starts dropping batched writes in production.",
+    "Commits you to:",
+    "- one log entry per failed retry",
+    "- keeping the retry count in the entry",
+]
+STANDARD_DROPPED = [
+    "> One write per job. Extra writes are batched and may be dropped under load.",
+    "> Batches flush every five seconds.",
+    "Origin: drafted from the audit guide",
+    "Basis: verified, `src/retry.ts:12` and the audit guide's Writes section",
+    "Checked against: the no-new-store constraint",
+]
+STANDARD_ALT_A = "- (a) Log only the final failure. The log stays short, but the retry history is lost."
+ROUND_NEW = FIXTURES / "round-file" / "round-new.md"
+NEW_HEADER = [
+    "Round 4",
+    "Scope check: 12 questions asked so far",
+    "Open: the queue choice, waiting on the queue lookup",
+    "Next round (over the cap of 4): alert routing",
+    "Later: the on-call rota",
+]
+NEW_Q14_ANSWER = [
+    "➡️ My recommendation: **yes, one entry per failed retry**",
+    "- Why: the log already takes one write per job.",
+    "- Gains: the retry history stays in the log.",
+    "- Costs: a second write for each failed job.",
+    "- Evidence: the worker writes once per attempt today.",
+    "- Flips if: the audit log starts dropping batched writes.",
+]
+NEW_Q15_ANSWER = [
+    "No recommendation: no reader has been named, so any answer would be a guess.",
+    "Your answer settles: whether the entries need a dashboard.",
+]
+NEW_CLOSING = "You can answer in any order. Is there something else that would change these recommendations?"
+NEW_STANDARD = [
+    *NEW_HEADER,
+    "",
+    "❓ Q14 (audit log): **Should a failed retry write to the audit log?**",
+    "",
+    "Context:",
+    "1. Each retry runs in its own worker (retry.ts:12)",
+    "2. Your answer to Q4, one write per job, still holds (ledger)",
+    "3. The guide batches extra writes (audit-guide.md:80-100)",
+    "",
+    "Source: [Audit log guide, Writes](https://example.com/audit#writes)",
+    "",
+    *NEW_Q14_ANSWER,
+    "",
+    "Alternatives:",
+    "- (a) Log only the final failure. The log stays short, but the retry history is lost.",
+    "- (b) Log nothing for retries.",
+    "",
+    "---",
+    "",
+    "❓ Q15 (readers): **Who reads the retry entries?**",
+    "",
+    "Context:",
+    "1. No reader is named yet (team wiki)",
+    "",
+    *NEW_Q15_ANSWER,
+    "",
+    "---",
+    "",
+    NEW_CLOSING,
+]
+
+
+class TestRoundShow(unittest.TestCase):
+    """show prints a saved round at a detail level, per the plan's "What each level prints" table."""
+
+    def show(self, level, path=ROUND_FULL):
+        rc, out, err = run_bytes("show", "--level", level, str(path))
+        self.assertEqual(rc, 0, err)
+        return out
+
+    def test_full_prints_the_file_byte_for_byte(self):
+        self.assertEqual(self.show("full"), ROUND_FULL.read_bytes())
+
+    def test_standard_drops_the_evidence_lines_and_the_quote_body(self):
+        lines = ROUND_FULL.read_text(encoding="utf-8").splitlines()
+        want = [line for line in lines if line not in STANDARD_DROPPED]
+        at = want.index("- (a) Log only the final failure.")
+        want[at : at + 2] = [STANDARD_ALT_A]
+        self.assertEqual(self.show("standard").decode("utf-8").splitlines(), want)
+
+    def test_standard_keeps_the_source_link(self):
+        out = self.show("standard").decode("utf-8").splitlines()
+        self.assertIn(
+            "Source: [Audit log guide, Writes](https://example.com/audit#writes)", out
+        )
+
+    def test_no_level_hides_a_flips_if_or_commits_you_to_line(self):
+        lines = ROUND_FULL.read_text(encoding="utf-8").splitlines()
+        at = lines.index("Commits you to:")
+        must = [x for x in lines if x.startswith("Flips if:")] + lines[at : at + 3]
+        self.assertEqual(len(must), 5)
+        for level in ("full", "standard"):
+            with self.subTest(level=level):
+                out = self.show(level).decode("utf-8").splitlines()
+                for line in must:
+                    self.assertIn(line, out)
+
+    def test_crlf_line_endings_are_kept(self):
+        with tempfile.TemporaryDirectory(prefix="iv-show-") as tmp:
+            path = Path(tmp) / "round-3.md"
+            path.write_bytes(ROUND_FULL.read_bytes().replace(b"\n", b"\r\n"))
+            self.assertEqual(self.show("full", path), path.read_bytes())
+            out = self.show("standard", path)
+            lf = self.show("standard").decode("utf-8").splitlines()
+            self.assertEqual(out, ("\r\n".join(lf) + "\r\n").encode("utf-8"))
+
+    def test_a_context_bullet_that_starts_with_a_label_word_is_not_a_label(self):
+        bullets = [
+            "- Basis: no reader survey exists yet.",
+            "- My recommendation: none until a reader is named.",
+        ]
+        anchor = "- No reader is named yet.\n"
+        with tempfile.TemporaryDirectory(prefix="iv-show-") as tmp:
+            path = Path(tmp) / "round-3.md"
+            text = ROUND_FULL.read_text(encoding="utf-8")
+            path.write_bytes(
+                text.replace(
+                    anchor, anchor + "".join(b + "\n" for b in bullets)
+                ).encode("utf-8")
+            )
+            out = self.show("standard", path).decode("utf-8").splitlines()
+        at = out.index("- No reader is named yet.")
+        self.assertEqual(out[at + 1 : at + 3], bullets)
+
+    def show_variant(self, level, *edits):
+        """show at `level` of the fixture with each (anchor line, added lines) inserted."""
+        text = ROUND_FULL.read_text(encoding="utf-8")
+        for anchor, added in edits:
+            self.assertIn(anchor + "\n", text)
+            text = text.replace(
+                anchor + "\n", anchor + "\n" + "".join(x + "\n" for x in added), 1
+            )
+        with tempfile.TemporaryDirectory(prefix="iv-show-") as tmp:
+            path = Path(tmp) / "round-3.md"
+            path.write_bytes(text.encode("utf-8"))
+            return self.show(level, path).decode("utf-8").splitlines()
+
+    def test_a_protected_line_under_a_dropped_field_is_kept(self):
+        protected = [
+            "*Flips if:* the guide changes its batching rule.",
+            "- Commits you to: no second store",
+            "Departs from: Q4 (one write per job), once more.",
+            "Withheld: until the queue lookup returns.",
+            "**Discovery** first: who reads the entries.",
+        ]
+        edits = (
+            (
+                "Basis: verified, `src/retry.ts:12` and the audit guide's Writes section",
+                protected[:1],
+            ),
+            ("- The store depends on the queue lookup.", protected[1:]),
+        )
+        for level in ("full", "standard"):
+            with self.subTest(level=level):
+                out = self.show_variant(level, *edits)
+                for line in protected:
+                    self.assertIn(line, out)
+
+    def test_a_second_view_line_under_a_dropped_field_is_dropped(self):
+        basis = (
+            "Basis: verified, `src/retry.ts:12` and the audit guide's Writes section"
+        )
+        second = "second view: log both failures."
+        departs = "Departs from: Q4 (one write per job), once more."
+        out = self.show_variant("standard", (basis, [second, departs]))
+        self.assertNotIn(second, out)
+        self.assertIn(departs, out)
+
+    def test_a_source_with_no_link_prints_nothing_at_standard(self):
+        out = self.show_variant(
+            "standard",
+            (
+                "- No reader is named yet.",
+                ["", "Source: the team wiki, quoted", "> No reader yet."],
+            ),
+        )
+        self.assertNotIn("Source: the team wiki, quoted", out)
+        self.assertNotIn("> No reader yet.", out)
+        self.assertIn("- No reader is named yet.", out)
+
+    def test_inline_alternatives_are_kept_as_written(self):
+        inline = "Alternatives: (a) a dashboard; (b) a weekly email."
+        anchor = (
+            "Discovery: who reads the entries settles whether they need a dashboard."
+        )
+        for level in ("standard",):
+            with self.subTest(level=level):
+                out = self.show_variant(level, (anchor, ["", inline]))
+                self.assertIn(inline, out)
+
+    def test_an_unknown_level_is_refused(self):
+        rc, out, err = run_bytes("show", "--level", "brief", str(ROUND_FULL))
+        self.assertNotEqual(rc, 0)
+        self.assertEqual(out, b"")
+        self.assertIn("--level", err)
+
+    def test_standard_of_the_new_layout_keeps_the_bullets_under_a_dropped_basis(self):
+        self.assertEqual(
+            self.show("standard", ROUND_NEW).decode("utf-8").splitlines(), NEW_STANDARD
+        )
+
+    def test_minimal_reads_as_lightning(self):
+        self.assertEqual(self.show("minimal"), self.show("lightning"))
+
+
+def register(rows):
+    """A ledger whose register holds `rows`, each (n, status, round, title)."""
+    return "# Interview ledger\n\n## Open-question register\n\n" + "".join(
+        f"- Q{n} | {status} | round {rnd} | {title} | x\n"
+        for n, status, rnd, title in rows
+    )
+
+
+def round_text(n, asked, held=None):
+    """Round n's saved file: the questions in `asked` ((n, title) pairs) and, unless `held` is
+    None, a held-back block of (title, waits) entries."""
+    head = f"Round {n}\nScope check: 1 questions asked so far\n"
+    if held is not None:
+        entries = ", ".join(json.dumps({"title": t, "waits": w}) for t, w in held)
+        head += f"```held-back\n[{entries}]\n```\n"
+    body = "".join(
+        f"\n❓ Q{q}: **{title}**\n\n➡️ My recommendation: **yes**\n"
+        for q, title in asked
+    )
+    return head + body
+
+
+def answered(first, last, rnd):
+    return [(n, "answered", rnd, f"Question {n}?") for n in range(first, last + 1)]
+
+
+EXPOSING_LEDGER = register(
+    answered(1, 8, 1)[:4]
+    + answered(5, 8, 2)
+    + [
+        (9, "answered", 3, "Which log format?"),
+        (10, "answered", 3, "Who reads the log?"),
+    ]
+    + answered(11, 12, 3)
+)
+EXPOSING_ROUNDS = {
+    1: round_text(1, [(n, f"Question {n}?") for n in range(1, 5)], []),
+    2: round_text(
+        2,
+        [(n, f"Question {n}?") for n in range(5, 9)],
+        [("Which log format?", "next"), ("Who reads the log?", "next")],
+    ),
+    3: round_text(
+        3,
+        [
+            (9, "Which log format?"),
+            (10, "Who reads the log?"),
+            (11, "Question 11?"),
+            (12, "Question 12?"),
+        ],
+        [
+            ("How long is the log kept?", "next"),
+            ("Who may delete it?", "next"),
+            ("replay controls", "later"),
+        ],
+    ),
+}
+
+
+LIGHTNING = [
+    "**Round 3.** The retry budget is three tries, and a failed retry pages no one.",
+    "Scope check: 9 of 27 questions registered; round 2 added 4, settled 3; round 1 added 3, settled 3",
+    "Later: alert routing, the on-call rota",
+    "Held: Q12 (queue choice) until the queue lookup returns",
+    "",
+    "❓ Q10: **Should a failed retry write to the audit log?**",
+    "➡️ **yes, one entry per failed retry** - The log already takes one write per job, so a "
+    "retry entry fits it (verified, `src/retry.ts:12`) (or: a Log only the final failure, "
+    "b Log nothing for retries)",
+    "   Flips if: the audit log starts dropping batched writes in production.",
+    "   Departs from: Q4 (one write per job) because a retry adds a second write to a failed job.",
+    "   - one log entry per failed retry",
+    "   - keeping the retry count in the entry",
+    "",
+    "❓ Q11: **Who reads the retry entries?**",
+    "Discovery: who reads the entries settles whether they need a dashboard.",
+    "",
+    "❓ Q13: **Which store holds the entries?**",
+    "Withheld: the queue lookup has not returned, so no store can be recommended yet.",
+    "   Flips if: the lookup finds the queue already persists jobs.",
+    "",
+    'say "more Q<N>" for the full block.',
+    "You can answer in any order. Is there something else that would change these recommendations?",
+]
+
+
+class TestRoundShowLightning(unittest.TestCase):
+    """show --level lightning prints each question as a condensed entry from the full blocks."""
+
+    def show(self, path=ROUND_FULL):
+        rc, out, err = run_bytes("show", "--level", "lightning", str(path))
+        self.assertEqual(rc, 0, err)
+        return out.decode("utf-8").splitlines()
+
+    def test_lightning_prints_condensed_entries(self):
+        self.assertEqual(self.show(), LIGHTNING)
+
+    def test_lightning_keeps_every_warning_and_commitment_line(self):
+        out = self.show()
+        for line in (
+            "   Flips if: the audit log starts dropping batched writes in production.",
+            "   Departs from: Q4 (one write per job) because a retry adds a second write to a failed job.",
+            "   - keeping the retry count in the entry",
+            "Withheld: the queue lookup has not returned, so no store can be recommended yet.",
+        ):
+            self.assertIn(line, out)
+
+    def test_lightning_labels_one_line_gains_and_costs_alternatives(self):
+        text = ROUND_FULL.read_text(encoding="utf-8").replace(
+            "- (a) Log only the final failure.\n"
+            "  The log stays short, but the retry history is lost.\n"
+            "- (b) Log nothing for retries.",
+            "- (a) Log only the final failure: gains a short log; costs the retry history "
+            "(judgment; origin: new (ours))\n"
+            "- (b) Log nothing for retries: gains no writes; costs every retry trace "
+            "(judgment; origin: new (ours))",
+        )
+        self.assertIn("costs the retry history", text)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "round-3.md"
+            path.write_text(text, encoding="utf-8")
+            out = self.show(path)
+        self.assertEqual(out, LIGHTNING)
+
+    def test_lightning_drops_context_and_full_alternatives(self):
+        out = self.show()
+        self.assertNotIn("Context:", out)
+        self.assertNotIn("Alternatives:", out)
+        self.assertNotIn("---", out)
+
+    def test_lightning_leaves_the_round_file_untouched(self):
+        before = ROUND_FULL.read_bytes()
+        self.show()
+        self.assertEqual(ROUND_FULL.read_bytes(), before)
+
+    def show_edited(self, old, new, *links):
+        text = ROUND_FULL.read_text(encoding="utf-8")
+        self.assertIn(old, text)
+        with tempfile.TemporaryDirectory(prefix="iv-lightning-") as tmp:
+            path = Path(tmp) / "round-3.md"
+            path.write_bytes(text.replace(old, new, 1).encode("utf-8"))
+            rc, out, err = run_bytes("show", "--level", "lightning", *links, str(path))
+        self.assertEqual(rc, 0, err)
+        return out.decode("utf-8").splitlines()
+
+    def test_lightning_keeps_a_wrapped_warning_whole(self):
+        flips = "Flips if: the audit log starts dropping batched writes in production."
+        out = self.show_edited(flips, flips + "\nor a retry storm fills the disk.")
+        self.assertIn(
+            "   Flips if: the audit log starts dropping batched writes in production. "
+            "or a retry storm fills the disk.",
+            out,
+        )
+
+    def test_lightning_keeps_every_protected_line(self):
+        protected = [
+            "*Flips if:* the guide changes its batching rule.",
+            "- Commits you to: no second store",
+            "Departs from: Q4 (one write per job), once more.",
+            "Withheld: until the queue lookup returns.",
+            "**Discovery** first: who reads the entries.",
+        ]
+        basis = (
+            "Basis: verified, `src/retry.ts:12` and the audit guide's Writes section\n"
+        )
+        store = "- The store depends on the queue lookup.\n"
+        text = ROUND_FULL.read_text(encoding="utf-8")
+        text = text.replace(basis, basis + "".join(x + "\n" for x in protected[:1]), 1)
+        text = text.replace(store, store + "".join(x + "\n" for x in protected[1:]), 1)
+        out = self.show_edited(ROUND_FULL.read_text(encoding="utf-8"), text)
+        hint = out.index('say "more Q<N>" for the full block.')
+        shown = [x.strip() for x in out[:hint]]
+        for line in protected + [
+            "Withheld: the queue lookup has not returned, so no store can be recommended yet."
+        ]:
+            self.assertIn(line, shown)
+
+    def test_lightning_shows_no_second_view_line(self):
+        basis = (
+            "Basis: verified, `src/retry.ts:12` and the audit guide's Writes section\n"
+        )
+        out = self.show_edited(basis, basis + "second view: log both failures.\n")
+        shown = "\n".join(out)
+        self.assertNotIn("second view", shown.lower())
+        self.assertIn(
+            "   Departs from: Q4 (one write per job) because a retry adds a second write "
+            "to a failed job.",
+            out,
+        )
+
+    def test_lightning_prints_a_commitment_written_on_its_label_line(self):
+        out = self.show_edited(
+            "Withheld: the queue lookup has not returned, so no store can be recommended yet.\n",
+            "Withheld: the queue lookup has not returned, so no store can be recommended yet.\n"
+            "Commits you to: no second store\n",
+        )
+        self.assertIn("   no second store", out)
+
+    def test_lightning_links_a_citation_before_the_alternatives(self):
+        out = self.show_edited(
+            "(verified, `src/retry.ts:12`).", "(src/retry.ts:12).", "--links", "plain"
+        )
+        self.assertIn(
+            "retry entry fits it (retry.ts:12) (or: a Log only the final failure, "
+            "b Log nothing for retries)",
+            "\n".join(out),
+        )
+
+
+class TestScopeCheck(unittest.TestCase):
+    """scope-check prints the round header's Scope check: line and writes nothing; no round prints
+    a wayfind suggestion."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="iv-scope-"))
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.ledger = self.tmp / "interview-checklist.md"
+        self.ledger.write_bytes(EXPOSING_LEDGER.encode("utf-8"))
+
+    def run_ok(self, *args):
+        rc, out, err = run_bytes(*args)
+        self.assertEqual(rc, 0, err)
+        return out.decode("utf-8").replace("\r\n", "\n")
+
+    def unchanged(self):
+        self.assertEqual(self.ledger.read_bytes(), EXPOSING_LEDGER.encode("utf-8"))
+
+    def test_prints_only_the_scope_check_line_and_writes_nothing(self):
+        out = self.run_ok("scope-check", "--ledger", str(self.ledger), "--round", "4")
+        self.assertEqual(out, "Scope check: 12 questions asked so far\n")
+        self.unchanged()
+
+    def test_next_id_with_round_prints_the_ids_then_the_line_counting_them(self):
+        out = self.run_ok(
+            "next-id", "--ledger", str(self.ledger), "--count", "2", "--round", "4"
+        )
+        self.assertEqual(out, "Q13\nQ14\nScope check: 14 questions asked so far\n")
+        self.unchanged()
+
+    def test_next_id_without_round_leaves_the_ledger_alone(self):
+        self.assertEqual(
+            self.run_ok("next-id", "--ledger", str(self.ledger), "--count", "1"),
+            "Q13\n",
+        )
+        self.unchanged()
+
+    def test_a_round_below_one_is_refused(self):
+        rc, out, err = run_bytes(
+            "scope-check", "--ledger", str(self.ledger), "--round", "0"
+        )
+        self.assertNotEqual(rc, 0)
+        self.assertEqual(out, b"")
+        self.assertIn("--round", err)
+        self.unchanged()
+
+    def test_removed_options_are_refused(self):
+        for cmd in ("next-id", "scope-check"):
+            for flag, value in (("--limit", "12"), ("--rounds-dir", str(self.tmp))):
+                with self.subTest(cmd=cmd, flag=flag):
+                    rc, out, err = run_bytes(
+                        cmd, "--ledger", str(self.ledger), "--round", "4", flag, value
+                    )
+                    self.assertNotEqual(rc, 0)
+                    self.assertEqual(out, b"")
+                    self.assertIn(flag, err)
+
+
+class TestHeldBackHeader(unittest.TestCase):
+    """show prints a round file's held-back list as the header's `Next round (over the cap of
+    <n>):` and `Later:` lines at every level, <n> being the round's question count; a file
+    without the list prints as before."""
+
+    def show(self, level, text):
+        with tempfile.TemporaryDirectory(prefix="iv-held-") as tmp:
+            path = Path(tmp) / "round-3.md"
+            path.write_bytes(text.encode("utf-8"))
+            rc, out, err = run_bytes("show", "--level", level, str(path))
+        self.assertEqual(rc, 0, err)
+        return out.decode("utf-8")
+
+    def test_the_list_prints_as_the_next_round_and_later_lines(self):
+        text = EXPOSING_ROUNDS[3]
+        for level in ("full", "standard"):
+            with self.subTest(level=level):
+                self.assertTrue(
+                    self.show(level, text).startswith(
+                        "Round 3\nScope check: 1 questions asked so far\n"
+                        "Next round (over the cap of 4): How long is the log kept?, Who may delete it?\n"
+                        "Later: replay controls\n\n❓ Q9:"
+                    )
+                )
+
+    def test_an_empty_list_prints_no_line(self):
+        out = self.show("full", EXPOSING_ROUNDS[1])
+        self.assertTrue(
+            out.startswith("Round 1\nScope check: 1 questions asked so far\n\n❓ Q1:"),
+            out,
+        )
+
+    def test_a_list_with_an_unknown_key_is_refused(self):
+        text = 'Round 3\n```held-back\n[{"title": "x", "waits": "next", "id": "Q9"}]\n```\n'
+        with tempfile.TemporaryDirectory(prefix="iv-held-") as tmp:
+            path = Path(tmp) / "round-3.md"
+            path.write_bytes(text.encode("utf-8"))
+            rc, out, err = run_bytes("show", "--level", "full", str(path))
+        self.assertNotEqual(rc, 0)
+        self.assertEqual(out, b"")
+        self.assertIn("held-back", err)
+
+
+def git_repo(path):
+    subprocess.run(
+        ["git", "init", "-q", str(path)], check=True, capture_output=True, timeout=60
+    )
+    return path
+
+
+class TestCitationLinks(unittest.TestCase):
+    """show --links rewrites a citation label `(path:line)` at a line's end: plain prints the
+    file name, vscode a vscode:// link (the WSL remote form when WSL_DISTRO_NAME is set), file a
+    file:// link with no line. Paths resolve against the round file's repository top, else its
+    folder."""
+
+    ROUND = (
+        "Round 2\n"
+        "Scope check: 3 questions asked so far\n"
+        "\n"
+        "❓ Q3 (retries): **Should a retry page anyone?**\n"
+        "\n"
+        "Context:\n"
+        "1. Each retry runs alone (src/retry.ts:12)\n"
+        "2. The guide batches writes (docs/guide.md:80-100)\n"
+        "3. Two places in one file (src/retry.ts:12, 40-44)\n"
+        "4. A label mid-line (src/retry.ts:7) is left as written\n"
+        "5. A link already in place ([guide](https://example.com/a:80))\n"
+        "```text\n"
+        "(src/fenced.ts:3)\n"
+        "```\n"
+        "\n"
+        "➡️ My recommendation: **no**\n"
+    )
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="iv-links-")).resolve()
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.env = {k: v for k, v in os.environ.items() if k != "WSL_DISTRO_NAME"}
+
+    def write_round(self, folder):
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / "round-2.md"
+        path.write_bytes(self.ROUND.encode("utf-8"))
+        return path
+
+    def show(self, path, *links, env=None):
+        p = subprocess.run(
+            [sys.executable, str(ROUND), "show", "--level", "full", *links, str(path)],
+            capture_output=True,
+            timeout=60,
+            env=env or self.env,
+        )
+        self.assertEqual(p.returncode, 0, p.stderr.decode("utf-8", "replace"))
+        return p.stdout.decode("utf-8").splitlines()
+
+    def context(self, lines):
+        at = lines.index("Context:")
+        return lines[at + 1 : at + 9]
+
+    def test_plain_is_the_default_and_prints_the_file_name(self):
+        path = self.write_round(self.tmp / "loose")
+        want = [
+            "1. Each retry runs alone (retry.ts:12)",
+            "2. The guide batches writes (guide.md:80-100)",
+            "3. Two places in one file (retry.ts:12, 40-44)",
+            "4. A label mid-line (src/retry.ts:7) is left as written",
+            "5. A link already in place ([guide](https://example.com/a:80))",
+            "```text",
+            "(src/fenced.ts:3)",
+            "```",
+        ]
+        self.assertEqual(self.context(self.show(path)), want)
+        self.assertEqual(self.context(self.show(path, "--links", "plain")), want)
+
+    def test_vscode_links_resolve_against_the_repository_top(self):
+        repo = git_repo(self.tmp / "repo")
+        path = self.write_round(repo / ".work" / "topic")
+        top = repo.as_posix().lstrip("/")
+        self.assertEqual(
+            self.context(self.show(path, "--links", "vscode"))[:3],
+            [
+                f"1. Each retry runs alone ([retry.ts:12](vscode://file/{top}/src/retry.ts:12))",
+                f"2. The guide batches writes ([guide.md:80-100](vscode://file/{top}/docs/guide.md:80))",
+                f"3. Two places in one file ([retry.ts:12, 40-44](vscode://file/{top}/src/retry.ts:12))",
+            ],
+        )
+
+    def test_a_round_outside_any_repository_resolves_against_its_folder(self):
+        folder = self.tmp / "loose"
+        path = self.write_round(folder)
+        env = {**self.env, "GIT_CEILING_DIRECTORIES": str(self.tmp)}
+        base = folder.as_posix().lstrip("/")
+        self.assertEqual(
+            self.context(self.show(path, "--links", "vscode", env=env))[0],
+            f"1. Each retry runs alone ([retry.ts:12](vscode://file/{base}/src/retry.ts:12))",
+        )
+
+    def test_inside_wsl_vscode_links_take_the_remote_form(self):
+        repo = git_repo(self.tmp / "repo")
+        path = self.write_round(repo / ".work")
+        top = repo.as_posix().lstrip("/")
+        env = {**self.env, "WSL_DISTRO_NAME": "Ubuntu-24.04"}
+        self.assertEqual(
+            self.context(self.show(path, "--links", "vscode", env=env))[0],
+            "1. Each retry runs alone ([retry.ts:12]"
+            f"(vscode://vscode-remote/wsl+Ubuntu-24.04/{top}/src/retry.ts:12))",
+        )
+
+    def test_file_links_carry_no_line(self):
+        repo = git_repo(self.tmp / "repo")
+        path = self.write_round(repo / ".work")
+        top = repo.as_posix().lstrip("/")
+        self.assertEqual(
+            self.context(self.show(path, "--links", "file"))[:2],
+            [
+                f"1. Each retry runs alone ([retry.ts:12](file:///{top}/src/retry.ts))",
+                f"2. The guide batches writes ([guide.md:80-100](file:///{top}/docs/guide.md))",
+            ],
+        )
+
+    def test_an_unknown_link_form_is_refused(self):
+        path = self.write_round(self.tmp / "loose")
+        p = subprocess.run(
+            [
+                sys.executable,
+                str(ROUND),
+                "show",
+                "--level",
+                "full",
+                "--links",
+                "html",
+                str(path),
+            ],
+            capture_output=True,
+            timeout=60,
+        )
+        self.assertNotEqual(p.returncode, 0)
+        self.assertEqual(p.stdout, b"")
+        self.assertIn(b"--links", p.stderr)
+
+
+class TestAddRoundCap(DirCase):
+    """add-round --cap N refuses a round of more than N questions and writes nothing."""
+
+    def spec(self, n):
+        return self.file(
+            "capped-round.json",
+            {
+                "questions": [
+                    question(f"Q{k}", round=2, dependsOn=[]) for k in range(4, 4 + n)
+                ]
+            },
+        )
+
+    def test_a_round_over_the_cap_is_refused_naming_the_count_and_the_cap(self):
+        out = self.assert_refused("add-round", "--file", self.spec(3), "--cap", "2")
+        self.assertIn("3 questions", out)
+        self.assertIn("cap is 2", out)
+
+    def test_check_refuses_it_too(self):
+        out = self.assert_refused(
+            "add-round", "--file", self.spec(3), "--cap", "2", "--check"
+        )
+        self.assertIn("cap is 2", out)
+
+    def test_a_round_at_the_cap_is_posted(self):
+        rc, out, err = self.rp("add-round", "--file", self.spec(2), "--cap", "2")
+        self.assertEqual(rc, 0, out + err)
+        self.assertEqual(sum(q.get("round") == 2 for q in self.doc()["questions"]), 2)
+
+    def test_a_cap_below_one_is_refused(self):
+        out = self.assert_refused("add-round", "--file", self.spec(1), "--cap", "0")
+        self.assertIn("--cap must be 1 or more", out)
+
+
+class TestRestateDecided(DirCase):
+    """The page restate needs text, decided and open (G7); decided may be empty."""
+
+    def test_a_restate_with_an_empty_decided_list_is_posted(self):
+        spec = {
+            "questions": [question("Q4", round=2, dependsOn=[])],
+            "restate": {
+                "text": "Q4 is open. The round turns on it.",
+                "decided": [],
+                "open": ["Q4"],
+            },
+        }
+        path = self.tmp / "restate.json"
+        path.write_text(json.dumps(spec), encoding="utf-8")
+        rc, out, err = self.rp("add-round", "--file", str(path))
+        self.assertEqual(rc, 0, out + err)
+        (entry,) = self.doc()["rounds"]
+        self.assertEqual(entry["restate"]["decided"], [])
+        self.assertEqual(entry["restate"]["open"], ["Q4"])
+        rc, out, err = self.rp("validate")
+        self.assertEqual(rc, 0, out + err)
+
+    def test_a_restate_with_no_decided_key_is_refused(self):
+        spec = {
+            "questions": [question("Q4", round=2, dependsOn=[])],
+            "restate": {"text": "Q4 is open. The round turns on it.", "open": ["Q4"]},
+        }
+        path = self.tmp / "restate.json"
+        path.write_text(json.dumps(spec), encoding="utf-8")
+        out = self.assert_refused("add-round", "--file", str(path))
+        self.assertIn("restate decided is a list of question ids (G7)", out)
+        self.assertNotIn("rounds", self.doc())
+
+    def test_open_is_still_required(self):
+        spec = {
+            "questions": [question("Q4", round=2, dependsOn=[])],
+            "restate": {"text": "Q4 is open.", "decided": []},
+        }
+        path = self.tmp / "restate.json"
+        path.write_text(json.dumps(spec), encoding="utf-8")
+        out = self.assert_refused("add-round", "--file", str(path))
+        self.assertIn("open", out)
+
+
+class TestMeasures(unittest.TestCase):
+    """measures prints rounds, median lines per shown round, reopened rows and those reopened
+    after a lookup."""
+
+    FACTS = {
+        "Q1": "/discovery:research found the queue already persists jobs",
+        "Q2": "two lookups found the host has no Redis",
+        "Q3": "we looked up the vendor page: batches flush every five seconds",
+        "Q4": "the user said the budget is four tries, per docs/build:3",
+        "Q5": "the user changed their mind",
+    }
+
+    @classmethod
+    def setUpClass(cls):
+        """One ledger whose `## Reopened answers` entries `reopen` itself wrote."""
+        cls.base = Path(tempfile.mkdtemp(prefix="iv-measures-base-"))
+        cls.addClassCleanup(shutil.rmtree, cls.base, ignore_errors=True)
+        ledger = cls.base / "interview-checklist.md"
+        ledger.write_bytes(
+            (
+                "# Interview ledger\n\n## Open-question register\n\n"
+                + "".join(
+                    f"- Q{n} | answered | round 1 | Q {n}? | yes\n" for n in range(1, 6)
+                )
+            ).encode("utf-8")
+        )
+        for qid, fact in cls.FACTS.items():
+            fact_file = cls.base / f"fact-{qid}.txt"
+            fact_file.write_bytes(fact.encode("utf-8"))
+            rc, out, err = run_bytes(
+                "reopen",
+                "--ledger",
+                str(ledger),
+                qid,
+                "--round",
+                "3",
+                "--fact-file",
+                str(fact_file),
+            )
+            assert rc == 0, err
+        cls.ledger_bytes = ledger.read_bytes()
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="iv-measures-"))
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.rounds = self.tmp / "slice"
+        self.rounds.mkdir()
+        self.ledger = self.rounds / "interview-checklist.md"
+        self.ledger.write_bytes(self.ledger_bytes)
+
+    def round_of(self, n, count):
+        text = "".join(f"line {k}\n" for k in range(count))
+        (self.rounds / f"round-{n}.md").write_bytes(text.encode("utf-8"))
+
+    def test_the_reopen_writer_and_the_measures_reader_agree(self):
+        self.assertEqual(
+            self.measures("full"), "rounds=0 median_lines=0 reopened=5 after_lookup=3\n"
+        )
+
+    def test_an_even_count_median_is_the_mean_of_the_middle_two(self):
+        self.round_of(1, 4)
+        self.round_of(2, 6)
+        self.assertEqual(
+            self.measures("full"), "rounds=2 median_lines=5 reopened=5 after_lookup=3\n"
+        )
+        self.round_of(2, 7)
+        self.assertEqual(
+            self.measures("full"),
+            "rounds=2 median_lines=5.5 reopened=5 after_lookup=3\n",
+        )
+
+    def measures(self, level):
+        rc, out, err = run_bytes(
+            "measures",
+            "--ledger",
+            str(self.ledger),
+            "--rounds-dir",
+            str(self.rounds),
+            "--level",
+            level,
+        )
+        self.assertEqual(rc, 0, err)
+        return out.decode("utf-8").replace("\r\n", "\n")
+
+    def test_rounds_median_lines_and_reopened_rows(self):
+        for n, count in ((1, 4), (2, 10), (3, 7)):
+            self.round_of(n, count)
+        (self.rounds / "round-notes.md").write_bytes(b"not a round\n")
+        self.assertEqual(
+            self.measures("full"),
+            "rounds=3 median_lines=7 reopened=5 after_lookup=3\n",
+        )
+
+    def test_median_lines_count_the_round_at_the_shown_level(self):
+        (self.rounds / "round-3.md").write_bytes(ROUND_FULL.read_bytes())
+        self.assertEqual(
+            self.measures("full"),
+            "rounds=1 median_lines=57 reopened=5 after_lookup=3\n",
+        )
+
+
+class LedgerCase(unittest.TestCase):
+    """A temp dir holding a ledger with a register, and a runner for one round.py subcommand."""
+
+    HEAD = "# Interview ledger\n\n## Open-question register\n\n"
+    TAIL = "\n## Notes\n\nkept as written\n"
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="iv-ledger-"))
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.ledger = self.tmp / "interview-checklist.md"
+
+    def write(self, rows):
+        body = "".join(r + "\n" for r in rows)
+        self.ledger.write_text(self.HEAD + body + self.TAIL, encoding="utf-8")
+
+    def file(self, name, text):
+        path = self.tmp / name
+        path.write_text(text, encoding="utf-8")
+        return str(path)
+
+    def run_cmd(self, *args):
+        p = subprocess.run(
+            [sys.executable, str(ROUND), *args],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=60,
+        )
+        return p.returncode, p.stdout, p.stderr
+
+    def text(self):
+        return self.ledger.read_text(encoding="utf-8")
+
+    def rows(self):
+        return [line for line in self.text().splitlines() if line.startswith("- Q")]
+
+
+class TestInit(LedgerCase):
+    """init creates a topic's ledger claimed by this session, and refuses another session's
+    claim without writing, so two sessions never write one ledger."""
+
+    def init(self, session, *extra):
+        return self.run_cmd(
+            "init", "--ledger", str(self.ledger), "--session", session, *extra
+        )
+
+    def owner(self):
+        lines = self.text().splitlines()
+        return lines[lines.index("## Owner session") + 2]
+
+    def test_creates_the_ledger_with_the_claim_and_the_gated_sections(self):
+        rc, out, err = self.init("s-one")
+        self.assertEqual(rc, 0, out + err)
+        text = self.text()
+        for heading in (
+            "## Steps",
+            "## Constraint ledger",
+            "## Open-question register",
+        ):
+            self.assertIn("\n" + heading + "\n", text)
+        self.assertRegex(
+            self.owner(), r"^- \S.* \| s-one \| \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$"
+        )
+        self.assertNotIn("- Q1", text)
+        surface = self.tmp / "interview-surface"
+        rc, out, err = self.run_cmd(
+            "--dir", str(surface), "doctor", "--ledger", str(self.ledger)
+        )
+        self.assertEqual(rc, 0, out + err)
+
+    def test_a_session_id_the_owner_line_cannot_hold_is_refused(self):
+        for bad in ("s one", "s|one"):
+            rc, out, err = self.init(bad)
+            self.assertEqual(rc, 2, out + err)
+        self.assertFalse(self.ledger.exists())
+
+    def test_creates_a_missing_topic_folder(self):
+        ledger = self.tmp / "new-topic" / "interview-checklist.md"
+        rc, out, err = self.run_cmd(
+            "init", "--ledger", str(ledger), "--session", "s-one"
+        )
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("## Owner session", ledger.read_text(encoding="utf-8"))
+
+    def test_creation_and_refusal_leave_no_temp_file(self):
+        self.init("s-one")
+        self.init("s-two")
+        self.assertEqual(
+            sorted(
+                p.name for p in self.ledger.parent.iterdir() if p.name.endswith(".tmp")
+            ),
+            [],
+        )
+
+    def test_the_same_session_resumes_without_writing(self):
+        self.init("s-one")
+        before = self.ledger.read_bytes()
+        rc, out, err = self.init("s-one")
+        self.assertEqual(rc, 0, out + err)
+        self.assertEqual(self.ledger.read_bytes(), before)
+
+    def test_claiming_an_existing_ledger_waits_on_its_lock(self):
+        self.ledger.write_text("# Interview ledger\n\n## Steps\n", encoding="utf-8")
+        before = self.ledger.read_bytes()
+        holder = subprocess.Popen(
+            [sys.executable, "-c", LEDGER_LOCK_HOLDER, str(HERE), str(self.ledger)],
+            stdout=subprocess.PIPE,
+            text=True,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        self.addCleanup(holder.wait, 30)
+        self.addCleanup(holder.stdout.close)
+        self.assertEqual(holder.stdout.readline().strip(), "locked")
+        p = subprocess.run(
+            [
+                sys.executable,
+                str(ROUND),
+                "init",
+                "--ledger",
+                str(self.ledger),
+                "--session",
+                "s-two",
+            ],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=60,
+            env={**os.environ, "ROUND_LOCK_TIMEOUT": "1"},
+        )
+        self.assertEqual(p.returncode, 2, p.stdout + p.stderr)
+        self.assertIn(".lock", p.stderr)
+        self.assertNotIn("owner=", p.stdout)
+        self.assertEqual(self.ledger.read_bytes(), before)
+
+    def test_an_unreadable_ledger_exits_2_not_as_another_owner(self):
+        self.ledger.mkdir()
+        rc, out, err = self.init("s-two")
+        self.assertEqual(rc, 2, out + err)
+        self.assertNotIn("owner=", out)
+
+    def test_a_filesystem_without_hard_links_still_creates_the_ledger_once(self):
+        from unittest import mock
+
+        import round as r
+
+        with mock.patch.object(r.os, "link", side_effect=PermissionError("no links")):
+            self.assertTrue(r.create_whole(self.ledger, "# Interview ledger\n"))
+            self.assertFalse(r.create_whole(self.ledger, "# other\n"))
+        self.assertEqual(self.text(), "# Interview ledger\n")
+        self.assertEqual(
+            sorted(p.name for p in self.tmp.iterdir()),
+            [".interview-checklist.md.lock", "interview-checklist.md"],
+        )
+
+    def test_the_fallback_create_waits_on_the_ledger_lock(self):
+        from unittest import mock
+
+        import round as r
+
+        holder = subprocess.Popen(
+            [sys.executable, "-c", LEDGER_LOCK_HOLDER, str(HERE), str(self.ledger)],
+            stdout=subprocess.PIPE,
+            text=True,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        self.addCleanup(holder.wait, 30)
+        self.addCleanup(holder.stdout.close)
+        self.assertEqual(holder.stdout.readline().strip(), "locked")
+        with (
+            mock.patch.dict(os.environ, {"ROUND_LOCK_TIMEOUT": "1"}),
+            mock.patch.object(r.os, "link", side_effect=PermissionError("no links")),
+            self.assertRaises(SystemExit),
+        ):
+            r.create_whole(self.ledger, "# Interview ledger\n")
+        self.assertFalse(self.ledger.exists())
+
+    def test_a_failed_fallback_write_leaves_no_ledger(self):
+        from unittest import mock
+
+        import round as r
+
+        with (
+            mock.patch.object(r.os, "link", side_effect=PermissionError("no links")),
+            mock.patch.object(r.os, "fsync", side_effect=OSError(28, "No space left")),
+            self.assertRaises(OSError),
+        ):
+            r.create_whole(self.ledger, "# Interview ledger\n")
+        self.assertFalse(self.ledger.exists())
+
+    def test_init_creates_the_ledger_when_a_failed_create_removed_it(self):
+        from argparse import Namespace
+        from unittest import mock
+
+        import round as r
+
+        real = r.create_whole
+        with mock.patch.object(r, "create_whole") as cw:
+            cw.side_effect = lambda p, t: cw.call_count > 1 and real(p, t)
+            r.cmd_init(
+                None,
+                Namespace(ledger=str(self.ledger), session="s-two", takeover=False),
+            )
+        self.assertIn("| s-two |", self.text())
+
+    def test_a_dangling_symlink_ledger_exits_2_instead_of_retrying(self):
+        try:
+            self.ledger.symlink_to(self.tmp / "missing.md")
+        except OSError:
+            self.skipTest("symlinks unavailable")
+        rc, out, err = self.init("s-two")
+        self.assertEqual(rc, 2, out + err)
+
+    def test_a_symlinked_lock_file_is_refused_and_its_target_left_unchanged(self):
+        target = self.tmp / "elsewhere.lock"
+        target.write_text("keep", encoding="utf-8")
+        try:
+            (self.ledger.parent / f".{self.ledger.name}.lock").symlink_to(target)
+        except OSError:
+            self.skipTest("symlinks unavailable")
+        self.init("s-one")
+        rc, out, err = self.init("s-two")
+        self.assertEqual(rc, 2, out + err)
+        self.assertIn("is a symlink", err)
+        self.assertEqual(target.read_text(encoding="utf-8"), "keep")
+
+    def test_a_symlinked_ledger_is_refused_and_its_target_left_unchanged(self):
+        target = self.tmp / "elsewhere.md"
+        target.write_text("# Interview ledger\n", encoding="utf-8")
+        try:
+            self.ledger.symlink_to(target)
+        except OSError:
+            self.skipTest("symlinks unavailable")
+        rc, out, err = self.init("s-two")
+        self.assertEqual(rc, 2, out + err)
+        self.assertIn("is a symlink", err)
+        self.assertEqual(target.read_text(encoding="utf-8"), "# Interview ledger\n")
+        self.assertTrue(self.ledger.is_symlink())
+
+    def test_another_session_is_refused_and_the_file_is_unchanged(self):
+        self.init("s-one")
+        before = self.ledger.read_bytes()
+        rc, out, err = self.init("s-two")
+        self.assertEqual(rc, 1)
+        self.assertRegex(out, r"^owner=\S.*\|s-one\|\S+ same-host=yes age-min=0$")
+        self.assertEqual(self.ledger.read_bytes(), before)
+
+    def test_another_host_reads_same_host_no(self):
+        self.write(["- Q1 | open | round 1 | Which store? | topic:: store"])
+        text = self.text().replace(
+            "# Interview ledger\n",
+            "# Interview ledger\n\n## Owner session\n\n- far-host | s-far | 2026-12-01T10:00:00Z\n",
+        )
+        self.ledger.write_text(text, encoding="utf-8")
+        rc, out, err = self.init("s-two")
+        self.assertEqual(rc, 1)
+        self.assertIn("owner=far-host|s-far|2026-12-01T10:00:00Z same-host=no", out)
+
+    def test_takeover_replaces_the_claim_and_names_the_previous_owner(self):
+        self.init("s-one")
+        rc, out, err = self.init("s-two", "--takeover")
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("| s-two |", self.owner())
+        self.assertIn("previous owner", out)
+        self.assertIn("| s-one |", out)
+        self.assertEqual(self.text().count("## Owner session"), 1)
+
+    def test_an_unclaimed_ledger_is_claimed_keeping_its_rows(self):
+        self.write(["- Q1 | open | round 1 | Which store? | topic:: store"])
+        rc, out, err = self.init("s-two")
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("| s-two |", self.owner())
+        self.assertEqual(
+            self.rows(), ["- Q1 | open | round 1 | Which store? | topic:: store"]
+        )
+        self.assertTrue(self.text().endswith(self.TAIL))
+        lines = self.text().splitlines()
+        self.assertEqual(lines[:3], ["# Interview ledger", "", "## Owner session"])
+
+    def test_two_racing_inits_leave_one_owner(self):
+        procs = [
+            subprocess.Popen(
+                [
+                    sys.executable,
+                    str(ROUND),
+                    "init",
+                    "--ledger",
+                    str(self.ledger),
+                    "--session",
+                    s,
+                ],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+            )
+            for s in ("s-a", "s-b")
+        ]
+        codes = sorted(p.wait(timeout=60) for p in procs)
+        for proc in procs:
+            proc.stdout.close()
+            proc.stderr.close()
+        self.assertEqual(codes, [0, 1])
+        self.assertEqual(self.text().count("## Owner session"), 1)
+
+
+ROUND_TWO = """Round 2
+Scope check: 6 questions asked so far
+
+❓ Q3 (retry ceiling): **How many retries before a job fails?**
+
+Context:
+1. Jobs fail on the first network error today (src/jobs.ts:40)
+
+➡️ My recommendation: **Three retries**
+- Why: matches the sender's limit
+
+Commits you to:
+- Q4: backoff: doubling from one second
+
+Alternatives:
+- (a) One retry: gains speed; costs flaky failures (judgment; origin: new (ours))
+
+---
+
+❓ Q5 (users): **Who reads the failure report?**
+
+No recommendation: only you know who reads it
+Your answer settles: where the report goes
+
+Decided (say Q<N> to reopen):
+- Q6, log format: JSON lines (the collector parses JSON only, collector.md:12)
+"""
+
+
+class TestRegister(LedgerCase):
+    """register appends one row per new question, commitment part and decided line of a saved
+    round file, in the shapes the gate grades."""
+
+    def setUp(self):
+        super().setUp()
+        self.write(
+            [
+                "- Q1 | answered | round 1 | Which store? | accepted: Postgres; topic:: store",
+                "- Q2 | answered | round 1 | Which schema? | accepted: one table; topic:: schema",
+            ]
+        )
+        self.round = self.file("round-2.md", ROUND_TWO)
+
+    def register(self, *extra):
+        return self.run_cmd(
+            "register", "--ledger", str(self.ledger), "--round", "2", *extra, self.round
+        )
+
+    def test_appends_question_part_and_decided_rows(self):
+        rc, out, err = self.register()
+        self.assertEqual(rc, 0, out + err)
+        self.assertEqual(
+            self.rows()[2:],
+            [
+                "- Q3 | open | round 2 | How many retries before a job fails? | "
+                "topic:: retry ceiling",
+                "- Q4 | open | round 2 | (part of Q3) backoff | topic:: retry ceiling",
+                "- Q5 | open | round 2 | Who reads the failure report? | "
+                "kind:: discovery; topic:: users",
+                "- Q6 | answered | round 2 | log format | JSON lines (the collector parses "
+                "JSON only, collector.md:12); decided-by: agent; topic:: log format",
+            ],
+        )
+        self.assertTrue(self.text().endswith(self.TAIL))
+        self.assertIn("registered=6 open=3", out)
+
+    def test_a_decided_row_is_answered_by_the_agent_in_its_round(self):
+        self.register()
+        decided = [r for r in self.rows() if "decided-by" in r]
+        self.assertEqual(len(decided), 1)
+        self.assertRegex(
+            decided[0],
+            r"^- Q[0-9]+ \| answered \| round [0-9]+ \| .*decided-by: agent; topic:: ",
+        )
+
+    def test_a_re_asked_question_keeps_its_row(self):
+        self.register()
+        before = self.text()
+        rc, out, err = self.register()
+        self.assertEqual(rc, 0, out + err)
+        self.assertEqual(self.text(), before)
+        self.assertIn("already registered: Q3, Q4, Q5, Q6", out)
+
+    def test_check_prints_rows_and_writes_nothing(self):
+        before = self.text()
+        rc, out, err = self.register("--check")
+        self.assertEqual(rc, 0, out + err)
+        self.assertEqual(self.text(), before)
+        self.assertIn("- Q3 | open | round 2 |", out)
+
+    def test_a_gap_below_the_new_ids_is_refused(self):
+        self.write(
+            [
+                "- Q1 | answered | round 1 | Which store? | accepted: Postgres; topic:: store"
+            ]
+        )
+        before = self.text()
+        rc, out, err = self.register()
+        self.assertNotEqual(rc, 0)
+        self.assertIn("Q2", err)
+        self.assertEqual(self.text(), before)
+
+    def test_ids_above_an_empty_register_name_the_gap_line(self):
+        self.write([])
+        before = self.text()
+        rc, out, err = self.register()
+        self.assertNotEqual(rc, 0)
+        self.assertIn("- gap | Q1-Q2 |", err)
+        self.assertEqual(self.text(), before)
+        self.write(["- gap | Q1-Q2 | round 1 ran before this ledger"])
+        rc, out, err = self.register()
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("registered=4", out)
+
+    def test_a_question_without_a_topic_is_refused(self):
+        self.file("round-2.md", ROUND_TWO.replace("Q5 (users):", "Q5:"))
+        rc, out, err = self.register()
+        self.assertNotEqual(rc, 0)
+        self.assertIn("Q5", err)
+        self.assertIn("topic", err)
+
+    def test_a_pipe_in_a_title_becomes_a_slash(self):
+        self.file(
+            "round-2.md",
+            ROUND_TWO.replace(
+                "**How many retries before a job fails?**",
+                "**Retry A | B before a job fails?**",
+            ),
+        )
+        rc, out, err = self.register()
+        self.assertEqual(rc, 0, out + err)
+        import exporters
+
+        rows = exporters.parse_register(self.text())
+        self.assertEqual(rows[2][3], "Retry A / B before a job fails?")
+        self.assertEqual(rows[2][4], "topic:: retry ceiling")
+
+
+class TestAnswer(LedgerCase):
+    """answer applies one reply's row changes from a file in one write, keeping each tag tail."""
+
+    def setUp(self):
+        super().setUp()
+        self.write(
+            [
+                "- Q1 | open | round 1 | Which store? | kind:: discovery; topic:: store",
+                "- Q2 | open | round 1 | Which schema? | topic:: schema",
+                "- Q3 | open | round 1 | Which cache? | topic:: cache",
+            ]
+        )
+
+    def answer(self, rows):
+        path = self.file("answers.json", json.dumps({"rows": rows}))
+        return self.run_cmd("answer", "--ledger", str(self.ledger), "--file", path)
+
+    def test_answers_keep_the_tag_tail(self):
+        rc, out, err = self.answer(
+            [
+                {"q": "Q1", "status": "answered", "answer": "free-text: Postgres 16"},
+                {"q": "Q2", "status": "discussing"},
+                {
+                    "q": "Q3",
+                    "status": "withdrawn",
+                    "answer": "pruned by Q1 = Postgres 16",
+                },
+            ]
+        )
+        self.assertEqual(rc, 0, out + err)
+        self.assertEqual(
+            self.rows(),
+            [
+                "- Q1 | answered | round 1 | Which store? | free-text: Postgres 16; "
+                "kind:: discovery; topic:: store",
+                "- Q2 | discussing | round 1 | Which schema? | topic:: schema",
+                "- Q3 | withdrawn | round 1 | Which cache? | pruned by Q1 = Postgres 16; "
+                "topic:: cache",
+            ],
+        )
+
+    def test_a_bad_row_refuses_the_whole_file(self):
+        before = self.text()
+        for rows in (
+            [
+                {"q": "Q1", "status": "answered", "answer": "x"},
+                {"q": "Q9", "status": "open"},
+            ],
+            [{"q": "Q1", "status": "maybe", "answer": "x"}],
+            [{"q": "Q1", "status": "answered", "answer": "  "}],
+            [{"q": "Q1", "status": "answered", "answer": "two\nlines"}],
+        ):
+            rc, out, err = self.answer(rows)
+            self.assertNotEqual(rc, 0, rows)
+            self.assertEqual(self.text(), before, rows)
+
+
+class TestFmt(LedgerCase):
+    """fmt fixes only the round-check failures a script can decide: emphasis, the header's Scope
+    check line, and a bare Q<N> the ledger names; everything else is left as written."""
+
+    CHECK = HERE.parent / "scripts" / "check-round-codes.sh"
+
+    def setUp(self):
+        super().setUp()
+        self.write(
+            [
+                "- Q1 | answered | round 1 | Which store? | accepted: Postgres; topic:: store",
+                "- Q2 | answered | round 1 | Which schema? | accepted: one table; topic:: schema",
+            ]
+        )
+
+    def fmt(self, path):
+        return self.run_cmd("fmt", "--ledger", str(self.ledger), "--round", "2", path)
+
+    def check(self, path):
+        p = subprocess.run(
+            [
+                shutil.which("bash") or "bash",
+                str(self.CHECK),
+                "--ledger",
+                str(self.ledger),
+                path,
+            ],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=60,
+        )
+        return p.returncode, p.stdout
+
+    def test_fixes_scope_check_emphasis_and_a_bare_q_code(self):
+        broken = ROUND_TWO.replace(
+            "Scope check: 6 questions asked so far\n", ""
+        ).replace(
+            "1. Jobs fail on the first network error today",
+            "1. Since Q1 settled it, jobs *always* fail on the first network error today",
+        )
+        path = self.file("round-2.md", broken)
+        rc, out = self.check(path)
+        self.assertEqual(rc, 1, out)
+        rc, out, err = self.fmt(path)
+        self.assertEqual(rc, 0, out + err)
+        fixed = Path(path).read_text(encoding="utf-8")
+        self.assertIn("Round 2\nScope check: 6 questions asked so far\n", fixed)
+        self.assertIn("jobs always fail", fixed)
+        self.assertIn("Since Q1 (store) settled it", fixed)
+        self.assertRegex(out, r"fixed=3$")
+        rc, out = self.check(path)
+        self.assertEqual(rc, 0, out)
+
+    def test_a_bare_q_code_after_a_named_one_on_its_line_is_the_one_fixed(self):
+        broken = ROUND_TWO.replace(
+            "1. Jobs fail on the first network error today",
+            "1. The store (Q1) holds, and Q1 decides it: jobs fail on the first network error today",
+        )
+        path = self.file("round-2.md", broken)
+        rc, out = self.check(path)
+        self.assertEqual(rc, 1, out)
+        rc, out, err = self.fmt(path)
+        self.assertEqual(rc, 0, out + err)
+        fixed = Path(path).read_text(encoding="utf-8")
+        self.assertIn("The store (Q1) holds, and Q1 (store) decides it", fixed)
+        rc, out = self.check(path)
+        self.assertEqual(rc, 0, out)
+
+    def test_a_word_shaped_like_an_id_but_not_a_code_still_names_the_id(self):
+        broken = ROUND_TWO.replace(
+            "1. Jobs fail on the first network error today",
+            "1. Q1: S3 bucket holds, and Q1 decides it: jobs fail on the first network error today",
+        )
+        path = self.file("round-2.md", broken)
+        rc, out, err = self.fmt(path)
+        self.assertEqual(rc, 0, out + err)
+        fixed = Path(path).read_text(encoding="utf-8")
+        self.assertIn("Q1: S3 bucket holds, and Q1 (store) decides it", fixed)
+        rc, out = self.check(path)
+        self.assertEqual(rc, 0, out)
+
+    def test_a_topic_that_is_a_shorthand_term_is_never_inserted_twice(self):
+        from round import name_first_bare
+
+        codes = ({"Q1"}, {"store"})
+        line = "Q1 decides and Q1 again"
+        once = name_first_bare(line, "Q1", "store", codes)
+        self.assertEqual(once, line)
+        self.assertEqual(name_first_bare(once, "Q1", "store", codes), line)
+
+    def test_a_second_scope_check_line_is_dropped(self):
+        path = self.file(
+            "round-2.md",
+            ROUND_TWO.replace(
+                "Scope check: 6 questions asked so far\n",
+                "Scope check: 6 questions asked so far\nScope check: 5 questions asked so far\n",
+            ),
+        )
+        rc, out, err = self.fmt(path)
+        self.assertEqual(rc, 0, out + err)
+        self.assertEqual(Path(path).read_text(encoding="utf-8"), ROUND_TWO)
+
+    def test_a_clean_round_is_left_byte_identical(self):
+        path = self.file("round-2.md", ROUND_TWO)
+        rc, out, err = self.fmt(path)
+        self.assertEqual(rc, 0, out + err)
+        self.assertEqual(Path(path).read_text(encoding="utf-8"), ROUND_TWO)
+        self.assertRegex(out, r"fixed=0$")
+
+    def test_round_pacing_keeps_the_problem_line_under_the_title(self):
+        broken = ROUND_TWO.replace(
+            "Scope check: 6 questions asked so far\n",
+            "Problem, as I read it: retries stop on the first network error.\n",
+        )
+        path = self.file("round-2.md", broken)
+        rc, out, err = self.fmt(path)
+        self.assertEqual(rc, 0, out + err)
+        lines = Path(path).read_text(encoding="utf-8").splitlines()
+        self.assertEqual(
+            lines[1], "Problem, as I read it: retries stop on the first network error."
+        )
+        self.assertEqual(lines[2], "Scope check: 6 questions asked so far")
+
+    def test_a_marked_problem_line_stays_under_the_title(self):
+        broken = ROUND_TWO.replace(
+            "Scope check: 6 questions asked so far\n",
+            "📌 **Problem, as I read it:** retries stop on the first network error.\n",
+        )
+        path = self.file("round-2.md", broken)
+        rc, out, err = self.fmt(path)
+        self.assertEqual(rc, 0, out + err)
+        lines = Path(path).read_text(encoding="utf-8").splitlines()
+        self.assertTrue(lines[1].startswith("📌 Problem, as I read it:"), lines[:3])
+        self.assertEqual(lines[2], "Scope check: 6 questions asked so far")
+
+    def test_single_pacing_keeps_the_restate_line_under_the_title(self):
+        single = (
+            "Round 2\n"
+            "You asked about retries; this round asks one question.\n\n"
+            + ROUND_TWO.split("\n\n", 1)[1].split("\n---\n")[0]
+            + "\n"
+        )
+        path = self.file("round-2.md", single)
+        rc, out, err = self.run_cmd(
+            "fmt",
+            "--ledger",
+            str(self.ledger),
+            "--round",
+            "2",
+            "--pacing",
+            "single",
+            path,
+        )
+        self.assertEqual(rc, 0, out + err)
+        lines = Path(path).read_text(encoding="utf-8").splitlines()
+        self.assertEqual(
+            lines[1], "You asked about retries; this round asks one question."
+        )
+        self.assertTrue(lines[2].startswith("Scope check: "), lines[:4])
+        p = subprocess.run(
+            [
+                shutil.which("bash") or "bash",
+                str(self.CHECK),
+                "--ledger",
+                str(self.ledger),
+                "--pacing",
+                "single",
+                path,
+            ],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=60,
+        )
+        self.assertNotIn("single-header", p.stdout)
+        self.assertNotIn("scope-check", p.stdout)
+
+    def test_emphasis_fix_leaves_a_cited_path_alone(self):
+        path = self.file(
+            "round-2.md",
+            ROUND_TWO.replace(
+                "1. Jobs fail on the first network error today (src/jobs.ts:40)",
+                "1. Jobs *never* retry today (src/pkg/__init__.py:12, src/_gen_/a.py:3)",
+            ),
+        )
+        rc, out, err = self.fmt(path)
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn(
+            "1. Jobs never retry today (src/pkg/__init__.py:12, src/_gen_/a.py:3)",
+            Path(path).read_text(encoding="utf-8"),
+        )
+
+    def test_a_judgment_failure_is_left_for_the_author(self):
+        path = self.file(
+            "round-2.md",
+            ROUND_TWO.replace("➡️ My recommendation: **Three retries**\n", ""),
+        )
+        before = Path(path).read_text(encoding="utf-8")
+        rc, out, err = self.fmt(path)
+        self.assertEqual(rc, 0, out + err)
+        self.assertEqual(Path(path).read_text(encoding="utf-8"), before)
 
 
 if __name__ == "__main__":

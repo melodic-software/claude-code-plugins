@@ -39,16 +39,12 @@ from babysit_util import run_command
 
 SHA_RE = re.compile(r"[0-9a-f]{40}")
 BRANCH_RE = re.compile(r"[A-Za-z0-9._/-]+")
-# A fetch reads one pull request's new commits; a slow remote must not hold
-# the gate past its budget.
 FETCH_TIMEOUT_SECONDS = 60.0
+REGISTRY = "scripts/shared-copies.txt"
 
 
 def _git(root: Path, *args: str) -> str | None:
     return merge_policy._git(root, *args)
-
-
-REGISTRY = "scripts/shared-copies.txt"
 
 
 def _pairs(text: str) -> set[tuple[str, str]]:
@@ -75,9 +71,17 @@ def _names(out: str) -> list[str]:
     return sorted(p for p in out.split("\0") if p)
 
 
+def _diff_names(
+    root: Path, old: str, new: str, pathspecs: Iterable[str]
+) -> list[str] | None:
+    out = _git(
+        root, "diff", "--name-only", "--no-renames", "-z", old, new, "--",
+        *pathspecs,
+    )  # fmt: skip
+    return None if out is None else _names(out)
+
+
 def _full_history_clone(roots: Iterable[Path], tip_ref: str) -> tuple[Path, str] | None:
-    """The first clone that resolves `tip_ref` and holds its whole history
-    (not shallow or partial)."""
     for checkout in roots:
         root = merge_policy._full_history_root(checkout)
         if root is None:
@@ -113,11 +117,10 @@ def _matches_at(root: Path, rev: str, path: str, pathspecs: Sequence[str]) -> bo
     """Whether `path` exists at `rev` and git matches it to `pathspecs`, read
     as a diff from the empty tree so every pathspec form git takes counts."""
     empty = (_git(root, "hash-object", "-t", "tree", "/dev/null") or "").strip()
-    out = _git(
-        root, "diff", "--name-only", "--no-renames", "-z", empty, rev, "--",
-        *pathspecs,
-    )  # fmt: skip
-    return bool(empty) and out is not None and path in _names(out)
+    if not empty:
+        return False
+    names = _diff_names(root, empty, rev, pathspecs)
+    return names is not None and path in names
 
 
 def _blob(root: Path, rev: str, path: str) -> str:
@@ -127,8 +130,6 @@ def _blob(root: Path, rev: str, path: str) -> str:
 def _carried_sources(
     root: Path, base: str, head: str, tip: str, touched: set[str]
 ) -> list[str] | None:
-    """The canonicals the pull request carries that the base changed since
-    `base`; None when the base's changes cannot be listed."""
     added = (
         _pairs(_blob(root, head, REGISTRY)) - _pairs(_blob(root, base, REGISTRY))
         if REGISTRY in touched
@@ -137,12 +138,7 @@ def _carried_sources(
     carried = {src for src, _ in added} | {
         src for src, copy in _pairs(_blob(root, tip, REGISTRY)) if {src, copy} & touched
     }
-    if not carried:
-        return []
-    out = _git(
-        root, "diff", "--name-only", "--no-renames", "-z", base, tip, "--", *carried
-    )
-    return None if out is None else _names(out)
+    return _diff_names(root, base, tip, carried) if carried else []
 
 
 def changed_since_merge_base(
@@ -188,13 +184,7 @@ def changed_since_merge_base(
         return {"state": "unknown", "reason": "no merge base with the base tip"}
 
     def listed(pathspecs: Sequence[str]) -> list[str] | None:
-        if not pathspecs:
-            return []
-        out = _git(
-            root, "diff", "--name-only", "--no-renames", "-z", base, tip, "--",
-            *pathspecs,
-        )  # fmt: skip
-        return None if out is None else _names(out)
+        return _diff_names(root, base, tip, pathspecs) if pathspecs else []
 
     changed = listed(paths)
     if changed is None:
@@ -222,9 +212,6 @@ def changed_since_merge_base(
             }
         touched = set(_names(own))
     if scoped:
-        # The PR editing the registry itself overlaps whatever the base
-        # changed there. A registry absent or unreadable at the tip registers
-        # nothing, so the doubt falls toward enqueuing.
         skipped = [
             p
             for p in scoped

@@ -1,5 +1,5 @@
 ---
-description: "Transcript, links and repository-applicability recommendations from one public YouTube or X (Twitter) video. Use when the user gives a youtube.com, youtu.be, x.com or twitter.com video URL or asks to watch or digest a video or talk, to fetch only its transcript, to queue videos for later, or to resume a digest. Auth-walled courses go to /knowledge:course-digest."
+description: "Transcript, links, and repository recommendations from one public YouTube or X/Twitter video. Use when: 'digest this video', 'fetch only its transcript', 'queue videos for later', given a youtube.com/youtu.be/x.com/twitter.com URL, or resuming a talk digest. Not for auth-walled courses: /knowledge:course-digest."
 argument-hint: "<watch [<url>|<n>]|<url>|queue <url>...|queue list|transcript <url>|resume <slug>>"
 user-invocable: true
 disable-model-invocation: false
@@ -7,12 +7,14 @@ shell: bash
 allowed-tools: ["Bash(node ${CLAUDE_PLUGIN_ROOT}/skills/video-digest/extraction/preflight.mjs:*)", "Bash(node \"${CLAUDE_PLUGIN_ROOT}/skills/video-digest/extraction/preflight.mjs\":*)"]
 ---
 
-**Arguments.** `<watch [<url>|<n>]|<url>|queue <url>...|queue list|transcript <url>|resume <slug>>`. Full form: watch <url> [--target <repo>] | watch [--target <repo>] | watch <n> [--target <repo>] | <url> | queue <url> | queue list | transcript <url> | resume <slice-slug>
+# Video digest. YouTube and X
+
+**Arguments.** `<watch [<url>|<n>]|<url>|queue <url>...|queue list|transcript <url>|resume <slug>>`. Full form: `watch <url> [--target <repo>] [--from <h:mm:ss>] [--to <h:mm:ss>] | watch [--target <repo>] | watch <n> [--target <repo>] | <url> | queue <url> [--from <h:mm:ss>] [--to <h:mm:ss>] | queue list | transcript <url> | resume <slice-slug>`
 
 ## Pre-computed context
 
 ```!
-node "${CLAUDE_PLUGIN_ROOT}/skills/video-digest/extraction/preflight.mjs" --data-dir "${CLAUDE_PLUGIN_DATA}" --asr-python "${user_config.asr_python}"
+node "${CLAUDE_PLUGIN_ROOT}/skills/video-digest/extraction/preflight.mjs" --data-dir "${CLAUDE_PLUGIN_DATA}" --asr-python '${user_config.asr_python}'
 ```
 
 If the report above did not run or shows no readiness lines, run that command by hand before any
@@ -20,8 +22,8 @@ action.
 
 ## Configured options
 
-Claude Code substitutes these values when the skill loads. The spokes you open with Read arrive
-unsubstituted, so they refer to this table. A cell that reads as a literal `user_config` token
+The spokes refer to this table for these values. Where a `${user_config.*}` reference resolves:
+<https://code.claude.com/docs/en/plugins/manifest-reference#reference-a-saved-value>. A cell that reads as a literal `user_config` token
 rather than a value is unset: treat it as the default.
 
 | Option | Value | Default |
@@ -38,8 +40,6 @@ How each value becomes a `run.mjs` flag: `context/output-contract.md` (`library_
 holds a non-empty value that is not a literal `user_config` token, pass `--asr-python "<value>"` as
 a leading flag on every `run.mjs` invocation; otherwise omit it.
 
-# Video digest. YouTube and X
-
 Absorb a single public video (transcript + visual frames), harvest reference links, fact-check
 claims through deeper external research, and produce a prioritized repo-applicability menu.
 Supported sources: YouTube (`youtube.com`, `youtu.be`) and X/Twitter status posts (`x.com`,
@@ -48,7 +48,7 @@ Supported sources: YouTube (`youtube.com`, `youtu.be`) and X/Twitter status post
 Durable artifacts live under `.work/<watch-epic>/<video-slug>/`; the video, bulk frames, working
 contact sheets, and shallow clones stay in the OS temp directory. Where this skill says "deeper
 research," use whatever external-research capability your project provides, for example the
-discovery plugin's `/discovery:research` (with its `deep` token for a broad pass) when installed. Treat those
+discovery plugin's `/discovery:research` (if enabled) (with its `deep` token for a broad pass). Treat those
 as the reference implementation, not a hard dependency.
 
 ## Routing
@@ -71,7 +71,7 @@ Read a spoke **only when its condition holds**. These are mutually exclusive by 
 | `context/gotchas.md` | when a run failed and you need the recovery path |
 
 **Optional, agent-lane:** when an X status heads a thread whose replies carry material the digest
-needs, invoke `/x:read` via the Skill tool (if the `x` plugin is installed; otherwise say once that the `x` plugin would unroll the replies, and go on without them) to unroll the reply chain and fold it in as companion
+needs, invoke `/x:read` (if enabled) via the Skill tool (otherwise say once that the `x` plugin would unroll the replies, and go on without them) to unroll the reply chain and fold it in as companion
 source material. This is
 a per-watch judgment call, never a pipeline stage. See `reference/sources/x.md`.
 
@@ -93,10 +93,10 @@ repository). Writes stay in the slice and temp directories; subagent briefs carr
 | Action | Behavior |
 | --- | --- |
 | (empty) | Name the actions below and ask which to run. |
-| `queue <url> [url...]` | Append URLs to epic `.work/<watch-epic>/QUEUE.md`; dedupe by slice key. |
+| `queue <url> [url...]` | Append URLs to epic `.work/<watch-epic>/QUEUE.md`; dedupe by slice key, plus the range for a ranged row (`--from`/`--to`). |
 | `queue list` | Show `QUEUE.md` table + active `claims/*.json` stubs. |
 | `transcript <url>` | Captions only. No video download. Runs acquisition + transcript pipeline. |
-| `watch` | Dequeue first `pending` queue row (FIFO). Claim stub → bootstrap → full pipeline. |
+| `watch` | Dequeue the first claimable queue row (FIFO; a row awaiting captions waits for its next check). Claim stub → bootstrap → full pipeline. |
 | `watch <n>` | Dequeue queue row `#n` only (parallel path across terminals). |
 | `watch <url>` | Full pipeline: download → frame selection → vision absorption → link harvest → research agenda → repo-applicability synthesis. |
 | `<url>` | A bare URL, with no action word, means `watch <url>`. |
@@ -112,8 +112,10 @@ node "${CLAUDE_PLUGIN_ROOT}/skills/video-digest/extraction/run.mjs" --data-dir "
 ```
 
 1. **Acquire**. Captions + info JSON (`--skip-download`)
-2. **Caption ladder**. Per-source rungs; STOP and surface if exhausted, since this action
-   downloads no media for `asr` to fall back on (see the source spoke)
+2. **Caption ladder**. Per-source rungs; stop and surface if exhausted, since this action
+   downloads no media for `asr` to fall back on (see the source spoke). A live stream whose
+   captions are still in processing exits `3` instead: report its
+   `captions pending, next check at <time>` line (caption wait: the YouTube spoke)
 3. **Transcribe**. Strategy-driven: `captions` | `captions+repair` | `asr`. The source layer
    declares the per-source default; `--transcript-strategy <value>` overrides it. When the
    resolved strategy cannot run, the digest proceeds without a transcript and the reason is
@@ -145,7 +147,7 @@ Ordered phase spine. Each phase's procedure, inputs, and outputs: `context/watch
 
 **Bootstrap contract**
 
-1. **Prerequisites gate**. Run `setup-deps.mjs`; STOP if it fails (report its failure text) or the
+1. **Prerequisites gate**. Run `setup-deps.mjs`; stop if it fails (report its failure text) or the
    pre-computed context above shows MISSING, or a version below its floor, for the node
    dependencies, yt-dlp, ffmpeg, or ImageMagick (install fallbacks and the upgrade policy:
    "Prerequisites" below). When the node pipeline cannot run, a hand-run of yt-dlp, ffmpeg or
@@ -157,11 +159,11 @@ Ordered phase spine. Each phase's procedure, inputs, and outputs: `context/watch
    harvest):
 
    ```bash
-   node "${CLAUDE_PLUGIN_ROOT}/skills/video-digest/extraction/run.mjs" --data-dir "${CLAUDE_PLUGIN_DATA}" watch/run-watch.js "<url>" [--skip-research] [--target <repo>] [--max-frame-gap-sec <sec>]
+   node "${CLAUDE_PLUGIN_ROOT}/skills/video-digest/extraction/run.mjs" --data-dir "${CLAUDE_PLUGIN_DATA}" watch/run-watch.js "<url>" [--skip-research] [--target <repo>] [--max-frame-gap-sec <sec>] [--from <h:mm:ss>] [--to <h:mm:ss>]
    ```
 
    `--max-frame-gap-sec` sets the longest stretch between timed frames before a gap-fill frame is
-   extracted (default `MAX_FRAME_GAP_SEC`, `${CLAUDE_PLUGIN_ROOT}/vendor/video-digestion/TUNING.md`).
+   extracted (default set by video length, `${CLAUDE_PLUGIN_ROOT}/vendor/video-digestion/TUNING.md`).
 
 4. **Watch checklist**. Materialize via `init-watch-checklist.js`; tick `[ ]` → `[x]` only with
    verification evidence. Ordered checkboxes: `templates/watch-checklist.md`.
@@ -179,7 +181,7 @@ model in `context/watch-pipeline.md`)
   the context-cost read-count trigger
 - **Phase 7. Research stage** (default-on). Gate on `check-research-complete.js` exit 0
 - **Phase 8. Synthesis**. `recommendations/**` against one resolved `--target`; no auto-implement;
-  item 8.4 is the interview handoff, `recommendations/interview.md`, offering `/planning:interview`
+  item 8.4 is the interview handoff, `recommendations/interview.md`, offering `/planning:interview` (if enabled)
 - **Phase 9. Outcome verification**. `check-watch-outcomes.js "<slice-dir>" --write-report` must
   exit 0, then (with a corpus target configured) `watch/relayout-slice.js` before `close`, which
   removes the media it copies, then `watch/watch-state.js close <slice-dir>` closes the slice.
@@ -212,7 +214,10 @@ Reads the slice `watch.json`, identifies the next incomplete phase (`acquire` �
 and emits a copy/paste-ready continuation prompt whose paths are slice-relative. A `complete`
 slice reports `nothingToResume` and is left untouched. When the next phase is vision and a
 `tempSession` dir is gone, it exits 1: re-run `run-watch.js`, then resume. The slug must match
-`[A-Za-z0-9_-]+`. If the companion phase is unmarked, run Phase 0b first.
+`[A-Za-z0-9_-]+`. A video id, or a ranged queue row's `video-id` cell, in place of the slug resumes
+the one slice that matches; when a bare id has several ranged slices, it exits 1 and lists their
+slugs. If the companion phase is
+unmarked, run Phase 0b first.
 
 **Handoff ritual** (context pressure or session end):
 
@@ -225,6 +230,8 @@ slice reports `nothingToResume` and is left untouched. When the next phase is vi
 Slug: kebab-case the title (ASCII, lowercase, punctuation → hyphens), cap the title portion at
 **40 characters**, append `-<slice-key>` for uniqueness (e.g. `ai-coding-tips-7zZy1QTvokM`). The
 key is the source's own identifier. `reference/sources/youtube.md` / `reference/sources/x.md`.
+A ranged watch adds `-r<fromSec>-<toSec>` to the key (`end` for an open `--to`), so each range of
+one video is its own slice (`context/watch-pipeline.md`).
 Implementation: `extraction/transcript/derive-video-slug.js`.
 
 **Source is never a directory level.** It is recorded in slice metadata only, so YouTube and X
@@ -242,38 +249,42 @@ writing it into a brief. Those files arrive through the Read tool as plain bytes
 in them would reach the Bash tool unsubstituted, and the Bash tool's environment has no
 `CLAUDE_SKILL_DIR` to expand it from.
 
-Every `run.mjs` and `setup-deps.mjs` command takes the leading `--data-dir` flag shown above.
-The Bash tool's environment does not carry this plugin's `CLAUDE_PLUGIN_DATA`, and another
-plugin's SessionStart hook can put its own data directory there under that name. The scripts
-therefore take the directory from the flag, and accept an inherited value only when it names this
-plugin. Basis: the plugins reference,
-<https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves>, verified
-2026-10-07; recheck when that table adds supporting files to where a `${…}` reference resolves, or
-lists the Bash tool among the processes that receive the variables.
+Every `run.mjs` and `setup-deps.mjs` command takes the leading `--data-dir` flag shown above. The
+scripts take the plugin data directory from that flag, and accept an inherited `CLAUDE_PLUGIN_DATA`
+only when it names this plugin, since another plugin's SessionStart hook can export its own data
+directory under that name.
+
+- **Pointer**: for which processes receive the plugin variables and where a `${…}` reference
+  resolves, fetch
+  <https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves> live.
 
 ## Next
 
 /planning:interview, which takes the slice's `recommendations/interview.md`.
 
+## Related
+
+- Auth-walled online video course: /knowledge:course-digest.
+- Unrolling an X thread with companion replies: /x:read.
+- Deeper external claim verification: /discovery:research.
+
 ## Gotchas
 
 Observed failure modes. Recovery detail in `context/gotchas.md`: bot/sign-in cookie fallback,
 HTTP 429 backoff + concurrency cap, temp-session expiry (re-run `run-watch.js` before vision),
-cloud-agent media-toolchain fail-closed, video download blocked (HTTP 403 on the media stream),
+small temp filesystem (free-space check; `TMPDIR` set for the whole session), cloud-agent media-toolchain fail-closed, video download blocked (HTTP 403 on the media stream),
 phase state only in `watch.json`. Source-specific failure
 patterns live in the source spokes.
 
 ## Prerequisites
 
-The skill needs **Git Bash on Windows** (its `shell: bash` invocation fails before any command
-runs without bash) and **Node 22 or newer** (the runner reads
+The skill needs **Git Bash on Windows** (its frontmatter sets `shell: bash`) and **Node 22 or newer** (the runner reads
 `import.meta.dirname`). Pointers:
 [skills, injected commands](https://code.claude.com/docs/en/skills#how-injected-commands-run) and
-[Node `import.meta.dirname`](https://github.com/nodejs/node/blob/main/doc/api/esm.md#importmetadirname),
-as of 2026-10-10; recheck when either section changes.
+[Node `import.meta.dirname`](https://github.com/nodejs/node/blob/main/doc/api/esm.md#importmetadirname).
 
 Verify before starting (stop and route to the fix path on failure). The readiness report is
-`node "${CLAUDE_PLUGIN_ROOT}/skills/video-digest/extraction/preflight.mjs" --data-dir "${CLAUDE_PLUGIN_DATA}" --asr-python "${user_config.asr_python}"`;
+`node "${CLAUDE_PLUGIN_ROOT}/skills/video-digest/extraction/preflight.mjs" --data-dir "${CLAUDE_PLUGIN_DATA}" --asr-python '${user_config.asr_python}'`;
 run it by hand when the pre-computed context did not run. It also prints where the dependencies
 install. `--data-dir` is the relocation override: pass another directory to both `setup-deps.mjs`
 and `run.mjs` when the default is not writable.
@@ -284,10 +295,11 @@ report of every tool the plugin declares; name it beside the preflight when a pr
 1. **video-extraction deps**. `node "${CLAUDE_PLUGIN_ROOT}/skills/video-digest/extraction/setup-deps.mjs" --data-dir "${CLAUDE_PLUGIN_DATA}"`.
    Installs the pipeline's node dependencies into `${CLAUDE_PLUGIN_DATA}` (persists across plugin
    updates); idempotent. Safe to re-run, and re-run after a plugin update.
-2. **yt-dlp**, required for all actions. Floor **2026.6**. Install: `winget install yt-dlp.yt-dlp`
-   (Windows), `brew install yt-dlp` (macOS), `pip install -U "yt-dlp[default,curl-cffi]"` or
-   distro package (Linux). X acquisition in particular tracks yt-dlp closely. See
-   `reference/sources/x.md`.
+2. **yt-dlp**, required for all actions. Floor **2026.6**. Install through the platform's package
+   manager or pip with the extras below; for each route's current command, read the yt-dlp wiki's
+   [Third-party package managers](https://github.com/yt-dlp/yt-dlp/wiki/Installation#third-party-package-managers)
+   and [With pip](https://github.com/yt-dlp/yt-dlp/wiki/Installation#with-pip). X acquisition in
+   particular tracks yt-dlp closely. See `reference/sources/x.md`.
 3. **ffmpeg**, required for `watch` only (scene-detect frame extraction). Floor 7.1+.
 4. **ImageMagick 7**, required for `watch` only (contact sheets). `magick -version`
 
@@ -301,24 +313,24 @@ manager, or one of the fallbacks below.
 - **Distro package below the floor** (ffmpeg and ImageMagick on long-term-support distros often
   are): use the project's own prebuilt release from its download page, or conda-forge through
   micromamba, which installs into a user directory without root. Prefer a release build to a
-  nightly: a nightly ffmpeg prints a git revision instead of a version, so no floor check can read
-  it.
-- **yt-dlp from pip**: install the `default` and `curl-cffi` extras, not bare `yt-dlp`; a run
-  without them met the bot check where one with them did not. The skill already passes a
-  JavaScript runtime (`--js-runtimes node`). What each extra provides and which runtime YouTube
-  needs: the yt-dlp README's [Dependencies](https://github.com/yt-dlp/yt-dlp#dependencies)
-  section and the [EJS wiki page](https://github.com/yt-dlp/yt-dlp/wiki/EJS), as of 2026-10-06;
-  recheck when a yt-dlp release renames those extras or changes the JavaScript runtime it needs.
+  nightly, since the floor check reads only a release version number (builds:
+  [ffmpeg download](https://ffmpeg.org/download.html#get-packages)).
+- **yt-dlp from pip**: install the `default` and `curl-cffi` extras, not bare `yt-dlp`.
+  The skill already passes a JavaScript runtime (`--js-runtimes node`). What each extra provides
+  and which runtime YouTube needs: the yt-dlp README's [Dependencies](https://github.com/yt-dlp/yt-dlp#dependencies)
+  section and the [EJS wiki page](https://github.com/yt-dlp/yt-dlp/wiki/EJS).
 - A tool installed outside the system path must be on `PATH` for the shell that runs `run.mjs`.
 
-**Use the newest safe release.** The floors are minimums, not targets. Before a run, compare each
-tool with its latest stable release and upgrade when a newer one exists, yt-dlp above all, because
-YouTube changes break older releases quickly. Upgrade only when both hold: the release comes from
+**Floors are minimums.** When a tool meets its floor but is older than its latest stable release,
+the run continues: name the upgrade and its install route to the user, yt-dlp above all (yt-dlp's
+update step for each install route: its README's [Update](https://github.com/yt-dlp/yt-dlp#update)).
+The skill installs and upgrades no tool itself; `setup-deps.mjs` installs only the pipeline's node
+dependencies. Advise an upgrade only when both hold: the release comes from
 the project's own channel or a well-known distribution (PyPI, conda-forge, the OS package manager,
 the project's releases page) over verified TLS, checked against a published checksum where one
 exists; and its release notes and security advisories (the project's GitHub Security Advisories,
-<https://osv.dev>) show nothing open against that version. Never disable TLS verification to get a
-download through.
+<https://osv.dev>) show nothing open against that version. Never advise disabling TLS verification
+to get a download through.
 
 **No video, no watch.** When the source has a video, a `watch` needs the file itself. When
 acquisition cannot download it (an HTTP 403 on the media stream, a bot check that cookies do not
@@ -331,7 +343,8 @@ and keeps its text-only path.
 **Optional. Faster-whisper** (`large-v3`, `batch_size=8`): powers the `asr` transcript rung,
 selected automatically for caption-absent entries (a `watch` whose caption ladder is exhausted
 proceeds caption-less with the downloaded video; a failed or rate-limited caption download
-still stops) and available on request via
+still stops, and a live stream inside its caption wait exits `3` and is held, per
+`context/watch-queue.md`) and available on request via
 `--transcript-strategy asr` even when captions exist. Either way it runs under `watch` only. ASR
 needs the media file and the `transcript` action never downloads media. Detected at runtime
 through the machine's Python (the `asr_python` interpreter from the table above when set, then
@@ -368,5 +381,5 @@ drop the pin.
 | `reference/variation-matrix-backlog.json` | Manual variation smoke-test backlog (code screencast / slide talk / talking-head / mixed). Tracking only, not a graded fixture | planning manual coverage work |
 
 Driver video: `https://www.youtube.com/watch?v=7zZy1QTvokM`. Slug
-`stop-prompting-claude-use-karpathy-s-met-7zZy1QTvokM`. D9 starting defaults:
-`${CLAUDE_PLUGIN_ROOT}/vendor/video-digestion/TUNING.md`. Retune after the first host watch.
+`stop-prompting-claude-use-karpathy-s-met-7zZy1QTvokM`. Starting defaults:
+`${CLAUDE_PLUGIN_ROOT}/vendor/video-digestion/TUNING.md`.

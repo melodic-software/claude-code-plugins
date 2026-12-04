@@ -3,7 +3,7 @@
 set -euo pipefail
 
 mkdir -p docs
-cat > docs/cache.md <<'MD'
+cat >docs/cache.md <<'MD'
 # Cache helper
 
 In order to leverage the shared cache, each worker opens one connection at startup.

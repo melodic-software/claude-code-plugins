@@ -1,5 +1,5 @@
 ---
-description: "Raises one request before work starts: shows the original beside a version with a higher goal, deeper methods and wider range, fenced to a scope the user accepts, and waits. After work, deepens and redoes it with an outside check. Typed by the user who suspects they asked for, or got, less than they want; only the user knows that."
+description: "Raise a request before work (altitude, depth, range, outside check) and wait, or deepen finished work and redo it with an outside check."
 argument-hint: "[depth] [request|feedback]"
 user-invocable: true
 disable-model-invocation: true
@@ -61,12 +61,12 @@ reviewer, which `/discipline:scrutinize-dont-coast` runs.
 **Range.** Show a nouns-to-verbs step: turn the thing asked for into what it
 must do ("a website" becomes "lets an old friend recognize me and write
 back"). Bring in at least one field beyond the request's own. Rewrite any "act
-as X" into "do what X does: <the work>". Add this line verbatim: "What tool
+as X" into "do what X does: `<the work>`". Add this line verbatim: "What tool
 from another field would change what's possible here?"
 
 ## 3. Proposals, never actions
 
-- A crew of specialists: propose it as a hand-off to `/planning:plan`.
+- A crew of specialists: propose it as a hand-off to `/planning:plan` (if enabled).
 - A red team: propose it only for irreversible, shared-infrastructure or
   security work, for me to decide, and scope it to gaps that affect
   correctness or the stated requirements.
@@ -74,10 +74,10 @@ from another field would change what's possible here?"
   reduced version that works without it. Never refuse for lack of them.
 - When the raise is doing the same work faster (the session's or team's
   throughput, not the product's runtime): one line pointing at
-  `/performance:go-faster` or `/session-flow:orchestrate`, and no speed
+  `/performance:go-faster` (if enabled) or `/session-flow:orchestrate` (if enabled), and no speed
   method of your own; raise the rest as usual.
 - When the raised request leaves several open decisions: one line pointing
-  at `/planning:interview`.
+  at `/planning:interview` (if enabled).
 
 Show every skill pointer as bare text; invoke none.
 
@@ -125,19 +125,26 @@ project's own instructions still govern.
    report, run the outside check and say what it showed. A fresh-context
    review stays a proposal under section 3.
 
-## A declared species in this plugin: NOT a corrector
+## A declared species in this plugin: not a corrector
 
 The correctors re-anchor a standing discipline. This skill is a one-shot,
 user-fired raise or deepen: only the user knows they want more than they
 asked for or got, so the model never fires it, and it carries no
 `discipline-batch` tier.
-Nearest siblings, for routing: `/planning:brainstorm` when the user wants
+Nearest siblings, for routing: `/planning:brainstorm` (if enabled) when the user wants
 options rather than one raised request, and `/discipline:scrutinize-dont-coast`
 when the question is whether finished work is sound.
 
 ## Next
 
 `/planning:interview`, when the raised request leaves several open decisions; it locks them into a brief.
+
+## Related
+
+- Need divergent options rather than one raised request: /planning:brainstorm.
+- Check whether finished work is sound: /discipline:scrutinize-dont-coast.
+- Goal is session or team throughput: /performance:go-faster.
+- Crew of specialists proposed: /planning:plan.
 
 ## Gotchas
 
@@ -147,23 +154,16 @@ when the question is whether finished work is sound.
   <https://arxiv.org/abs/2510.20270> (impossible-task results by prompt
   variant) and
   <https://code.claude.com/docs/en/best-practices#give-claude-a-check-to-run>.
-  As of 2026-10-30. Recheck when that docs section or the paper is revised.
 - **Scope any red team to correctness and the stated requirements.** Topic:
   padded adversarial findings. Pointer:
   <https://code.claude.com/docs/en/best-practices#review-against-your-spec>.
-  As of 2026-10-30. Recheck when that section drops or changes its scoping
-  callout.
 - **Ask for a specialist's work, never a persona.** Topic: expert-persona
   prompting and accuracy. Pointers: <https://arxiv.org/abs/2512.05858> and
-  <https://arxiv.org/abs/2508.19764>. As of 2026-10-16. Recheck when either paper
-  is revised or a study of persona prompts in coding agents appears.
+  <https://arxiv.org/abs/2508.19764>.
 - **Every raised request carries the scope fence.** Topic: vendor guidance
   on overeager scope. Pointer:
-  <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices#overeagerness>.
-  As of 2026-10-16. Recheck when that section changes, including when the
-  models it names are no longer current.
+  <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2#say-who-owns-the-code>.
 - **A hard target never outranks the specification.** The abort line always
   travels with it. Topic: impossible tasks and specification-first prompts.
   Pointers:
   <https://arxiv.org/abs/2510.20270> and <https://arxiv.org/abs/2610.04793>.
-  As of 2026-10-16. Recheck when either paper is revised or replicated.

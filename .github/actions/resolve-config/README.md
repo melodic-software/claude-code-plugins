@@ -7,23 +7,13 @@ effort, turn budget) and the App token grant. The config's contract is the
 
 ## Inputs
 
-| Input | Default | Meaning |
-|---|---|---|
-| `lane` | empty | The lane, its workflow's file stem; required unless `model-route` is set |
-| `activity` | empty | The activity to select from the lane's slots |
-| `model-route` | empty | A run that is no lane activity (`verify-pr`, `review-code`, `review-security`, `triage-issue`, `summarize-reuse`, `adjudicate-feedback`, and `resolve-issue` for the upkeep and release intake model jobs): resolve only its models profile. Set it or `lane`, not both |
-| `base-path` | `.base` | The base-SHA checkout; every config, schema and vocabulary read is under it |
-| `config-path` | `docs/conventions/pr-pipeline.yaml` | The config, relative to `base-path`; for test callers only |
-| `output-path` | required | Where the `ResolvedConfig` JSON file is written |
-| `event-name`, `event-path` | the run's event | Decide an `events` predicate |
-| `pr-number` | empty | `check-trusted-trigger`'s `pr-number` output |
-| `head-sha` | empty | The gated head SHA; a `mergeable` predicate needs it |
-| `prepare-supported` | `false` | `true` only from a runner that performs a leaf's `prepare` step |
-| `applied-by-supported` | empty | The `applied-by` keys this runner hands on, comma- or space-separated; `pr-run-activity-read.yml` passes `patch` |
-| `github-token` | `${{ github.token }}` | Read-only; used only when a predicate needs the PR's labels, draft state, mergeability or changed files |
+[`action.yml`](action.yml) declares each input with its default and description.
+`pr-run-activity-read.yml` passes `applied-by-supported: patch`.
 
-It reads, all under `base-path`: the config, `docs/conventions/pr-pipeline/pr-pipeline.schema.json`
-and `.github/standards/github-actions-conventions/vocabulary.json`. The lane rules
+It reads the config and `docs/conventions/pr-pipeline/pr-pipeline.schema.json` under `base-path`,
+and the vocabulary and the trusted-actor list from `components/github-actions-conventions/` and
+`components/trusted-actors/` under `standards-path`; a path that resolves outside its checkout is
+an error. Without `standards-path` the vocabulary is missing, so it rejects the config. The lane rules
 ([`lane-rules.json`](lane-rules.json)), per-leaf rules ([`activity-rules.json`](activity-rules.json))
 effect grants ([`effect-grants.json`](effect-grants.json)) and patch rules
 ([`patch-rules.json`](patch-rules.json), validated by
@@ -33,14 +23,13 @@ own base checkout.
 ## Central lane grants
 
 [`lane-grants.json`](lane-grants.json) holds one row per repository the lanes token broker admits,
-keyed by repository id ([ADR 0085](../../../docs/adr/0085-run-org-lanes-from-ci-workflows-under-one-lanes-app-with-central-grants.md)
+keyed by repository id ([ADR 0148](../../../docs/adr/0148-adopt-composable-ci-workflows-factory-architecture.md) Decision 6, formerly ADR 0085
 Decision 2): `repository` (a label for readers; the id is the key), `lanes` (each lane the
 repository may run, mapping each activity to its effect, which `effect-grants.json` turns into
-permissions), `trusted-actors` (actors trusted in that repository beyond the trusted-actor list,
-in its `actors` entry shape) and `ci-workflows-commits` (the ci-workflows commits whose lane
-reusables may mint). A repository with no row, or a lane or activity missing from its row, gets no
+permissions) and `trusted-actors` (actors trusted in that repository beyond the trusted-actor
+list, in its `actors` entry shape). A repository with no row, or a lane or activity missing from its row, gets no
 token. Today's rows reproduce what each repository's own configuration grants; this action does
-not read the file, and the broker reads it only after its one-time change (ADR 0085 Decision 7).
+not read the file; per [ADR 0129](../../../docs/adr/0129-reference-first-party-actions-at-main-and-vendor-actions-by-major-tag.md), the deployed broker does not read `lane-grants.json` either (it mirrors repository config only), and the planned cutover was dropped in favor of `repo_property_lanes_broker` per [ADR 0148](../../../docs/adr/0148-adopt-composable-ci-workflows-factory-architecture.md) Decision 1 (Decision 6 holds the retained transitional invariant).
 No lane patch can change it or the trusted-actor list: every [patch rules](patch-rules.json) row
 refuses both (`lane-grants`).
 
@@ -73,7 +62,7 @@ The step fails and writes no file when:
 10. A composite contains itself, directly or through another (`activity-cycle`), or holds a
     composite, which would put a leaf more than two layers below its lane (`activity-depth`).
 11. A leaf sets `prepare` with an effect its mode does not take: `ci-context` needs `read`,
-    `apply-patch` `mutate-branch`, the others an effect other than `read` (`invalid-prepare`).
+    `apply-patch` `mutate-branch`; the others need `applied-by.patch` (`invalid-prepare`).
 12. The selected leaf applies and sets `prepare`, and `prepare-supported` is not `true`: the
     runner would run the skill without its prepare step. The action checks this; `resolveGrant`
     does not.
@@ -83,7 +72,7 @@ The step fails and writes no file when:
 14. The patch rules or their schema are missing, fail the schema, or a row does not refuse the
     universal set, commits with the base as a parent with an `allow` other than exactly
     `[merge-result]`, or a patch-producing activity's prepare mode has no row (`patch-rules`). The
-    action checks this right after `loadConfig` (rejections 1-11, 13 and 16) and before it gathers
+    action checks this right after `loadConfig` (rejections 1-11, 13, 16 and 17) and before it gathers
     any fact or resolves a slot, for every lane; rejections 12 and 15 come after the slot
     resolves. `loadConfig` and `resolveGrant` do not check the patch rules, so the token broker
     never reads these files.
@@ -92,6 +81,10 @@ The step fails and writes no file when:
 16. `models.default-profile` or a route names a profile `models.profiles` does not define
     (`undefined-profile`), or a route key is neither a skill activity nor a run route
     (`verify-pr`, `review-code`, `review-security`, `triage-issue`, `summarize-reuse`, `adjudicate-feedback`; `undefined-route`), so a mistyped route cannot quietly take the default.
+17. A skill leaf's `effect` is not `read` (`skill-not-read`), in any lane or none: a skill runs
+    only in the read runner, which holds no write token, and a script activity applies or publishes
+    what it hands on. The schema refuses it first; the reader repeats the check so it holds whatever
+    schema it is given.
 
 It also fails when a predicate it decides cannot be decided: `pulls/{n}/files` lists 3000 files or
 fewer than the PR's `changed_files`, a predicate needs the PR and there is no `pr-number`, or a
@@ -117,20 +110,21 @@ instead), and with `models.issue-status` set the trusted Work status is folded i
 The file at `output-path` holds `version`, `source` (`base-path`, `config-path`), `lane` (name,
 stage, enabled, and every slot resolved), `selected` (the requested activity's slot, or null),
 `loop`, `review-threads`, `limits` and `merge`. A slot whose activity sets `applied-by` carries it. Every default is applied: `scope` `diff`, `enabled` true, `loop` 2 and 3,
-`review-threads.reviewer-ids` `[]`,
+`review-threads.reviewer-ids` `[]` (`review-threads.lane-cleared` passes through only when set),
 the `limits` ([README, Limits](../../../docs/conventions/pr-pipeline/README.md#limits)),
 `merge.rung` `off`, `stack-landing` `manual`. A skill slot carries `models`: its profile name and
 that profile's `model`, `effort` (null when unset), `subagent-model` (`inherit` when unset) and
 `max-turns`, from its activity's route, else `models.default-profile`, else, with no `models`
 block, the built-in `standard` profile (model `opus`, 75 turns); a model outside `haiku`,
-`sonnet` and `opus` resolves to `opus`. That excludes the frontier aliases `fable` and `best` on
-purpose: the lanes run no frontier model until the owner sets a Fable allowance for them, and the
-schema refuses both on a profile (`pr-pipeline.schema.json`, `model` and `subagent-model`), so
+`sonnet` and `opus` resolves to `opus`. That excludes `fable` and `best` on purpose (`best` names
+Fable on Claude Code before v2.1.321): the lanes run no frontier model until
+the owner sets a Fable allowance for them, and the schema refuses both on a profile (`pr-pipeline.schema.json`, `model` and `subagent-model`), so
 this rule catches a config that reached the resolver unchecked. The upstream alias list is
 [model-config, Model aliases](https://code.claude.com/docs/en/model-config#model-aliases), as of
-2026-10-31; recheck when an alias is added or retired. At input `model-rung` 1 the
+2026-11-09; recheck when an alias is added or retired. At input `model-rung` 1 the
 profile's `escalate-to` replaces that profile, one rung at most; a script slot carries `models`
-null. A skill slot with input `issue`, in a config with `models.issue-dimensions`, also carries
+null. A skill slot with input `issue`, in a config with `models.issue-dimensions`, unless its
+`applied-by` names `triage-verdict` (the triage that sets those dimensions), also carries
 `issue-dimensions` and `timeout-minutes`, and its `max-turns` is the dimensions' turn cap; its
 Complexity's `complexity-profiles` entry, when there is one, replaces the route's profile. The
 issue's field values are read over REST (`issue-field-values`, which needs `issues: read`) and
@@ -142,18 +136,23 @@ known; an option no entry maps fails the step (`unmapped-dimension`); an applyin
 ([README, Models](../../../docs/conventions/pr-pipeline/README.md#models)). `dimensions.mjs`
 reads them; beside it, `issue-status.mjs` collapses an issue's labels to its
 `models.issue-status` state and reads its Work status field under the same setter rule plus
-`bot-setters` for every state but agent-ready, failing on an option no entry maps
-(`unmapped-status`); no slot uses it yet. `resolve-config.mjs`'s `fieldEvents` reads an issue's
+the bot setters (`statusBotSetters`: the listed `bot-setters` entries when the config sets them,
+else github-actions[bot] and the trusted list's `melodic-` bots but the lanes App) for every state
+but agent-ready, failing on an option no entry maps
+(`unmapped-status`); a slot's `labels` and `labels-absent` predicates read it on an `issues` event, as above. `resolve-config.mjs`'s `fieldEvents` reads an issue's
 field events with actor, time and values, and `fieldSetters` folds them to each field's latest
 setter. `write-status.mjs` holds the state writer (`statusWriter`, whose `set` and
 `leaveAgentReady` throw `StatusWriteError`). `read-status.mjs` hands the
 status-label readers outside resolve (the WIP cap, born-triaged, intake re-entry, the triage
-sweep, work-unblock) the issue's labels as that field decides them: a trusted field state replaces
-the queue labels, hold labels and agent-ready stay. An unset field leaves the labels, and so does
-an unset `models.issue-status`; a failed read, a read past the reader's limit, or a config that
-cannot be loaded throws `StatusReadError`. Its `statusEvents` adds the field's changes to the REST events as label events,
-and `resolve-config.mjs`'s `issuesByStatus` lists open issues by trusted field state, or by label
-where the field is unset. A slot's `applies-when` replaces its activity's. `merge.diff-check.denied-paths` resolves
+sweep, work-unblock) the issue's labels as that field decides them: every mapped status label,
+holds and agent-ready included, is dropped, and a trusted field state adds its own first label.
+An unset field adds none, and an unset `models.issue-status` leaves the labels as they are; a
+failed read, a read past the reader's limit, or a config that cannot be loaded throws
+`StatusReadError`. Its `statusEvents` adds the field's changes to the REST events as label events
+and drops the REST events of mapped status labels from `field-events-since` on, and
+`resolve-config.mjs`'s `issuesByStatus` lists open issues by trusted field state, an unset field
+listing as `needs-triage`, the floor; an issue whose field value and newest event still disagree is left out,
+named in the result's `held` and a `::notice::`. A slot's `applies-when` replaces its activity's. `merge.diff-check.denied-paths` resolves
 to the config's own list, with nothing added.
 
 The lane's slots are its leaves: each composite is replaced by its children, depth first in list
@@ -218,9 +217,10 @@ decides no `applies-when` predicate, so it takes no facts. `applies-when` is not
 control: it decides whether a slot runs, never what its token may do. Like `resolve()`, it throws
 a `Rejection` whose `code` names the failure. `files.activityRules` is required: a caller that
 passes none is rejected with `activity-rules`. The broker passes only the files its
-`binding.mjs` lists, so a file `loadConfig` comes to need must join that list, and the
-`test_files` list of azure-iac's `scripts/deploy/fetch-resolve-config.sh`, in an azure-iac change
-deployed before this one merges. The broker loads `resolve.mjs` and the sibling modules it imports
+`binding.mjs` reads (`TRUST_FILES` from the caller's main, the vocabulary and trusted-actors list
+from standards main), so a file `loadConfig` comes to need must join that list, and the files
+azure-iac's `src/lanes-token-broker/test/helpers.mjs` serves, in an azure-iac change deployed
+before this one merges. The broker loads `resolve.mjs` and the sibling modules it imports
 from this repository's `main`, whichever repository calls, beside its own `ajv` and `yaml`;
 [`broker-vendoring.test.mjs`](broker-vendoring.test.mjs) checks the lists, the import walk and the
 packages against a copy of the broker's.
@@ -235,6 +235,8 @@ A job that uses this action:
 - Leaves it without `continue-on-error`. An invalid config fails red; it is never a skip and never
   `proceed=false`.
 - Passes `config-path` only from a test caller, never from a production dispatch input.
+- Passes `standards-path` only from a `download-standards` step that ran before any head code:
+  head code shares `$RUNNER_TEMP`, where that checkout sits.
 - Reads `args` from the file at `output-path`, never from a step output.
 
 ## Tests

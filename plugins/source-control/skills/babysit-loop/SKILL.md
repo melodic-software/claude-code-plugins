@@ -1,5 +1,5 @@
 ---
-description: "Run one repository's pull-request queue as the merge lane of the loop-lane topology: a self-paced standing or drain loop invoking /source-control:babysit-prs each cycle at the resolved autonomy tier, with grace windows, do-not-merge respect, escalation, and lane telemetry. Merge authority is human-only until the target repo's tracked config adopts the lane; the body owns the rung rules and the single paired-argument exception. Use when asked to run or stand up the babysit loop or merge lane for a repository, or to drain its PR queue. Required argument: OWNER/REPO. Launch via /loop. Sibling skills: /source-control:babysit-prs (single-pass mechanic), /source-control:pull-request (single-PR lifecycle)."
+description: "Run one project's PR queue as a standing or drain merge lane via /loop (needs OWNER/REPO), invoking /source-control:babysit-prs each cycle (human approval until adopted). Use for 'babysit loop', 'merge lane', or draining a queue. Not for single sweeps (run once) or one PR: /source-control:pull-request."
 argument-hint: "<owner/repo> [safe|worker|autopilot] [--drain] [--strip-do-not-merge]"
 user-invocable: true
 disable-model-invocation: false
@@ -9,7 +9,9 @@ metadata:
   cadence: continuous
 ---
 
-**Arguments.** `<owner/repo> [safe|worker|autopilot] [--drain] [--strip-do-not-merge]`. Full form: <owner/repo> [safe|worker|autopilot] [--drain] [--strip-do-not-merge] [--<dimension> <value>] · repo is required; default: standing mode at the configured tier
+# Babysit loop
+
+**Arguments.** `<owner/repo> [safe|worker|autopilot] [--drain] [--strip-do-not-merge]`. Full form: `<owner/repo> [safe|worker|autopilot] [--drain] [--strip-do-not-merge] [--<dimension> <value>]` · repo is required; default: standing mode at the configured tier
 
 ## Variables
 
@@ -17,9 +19,7 @@ Arguments: `$ARGUMENTS`
 
 ## Purpose
 
-Wrap the single-pass `/source-control:babysit-prs` mechanic in a self-paced loop over one
-repository's pull-request queue. This skill is the **merge lane** (babysit lane) of the loop-lane
-three-session topology: it advances PRs and owns merges within the autonomy ladder. It never
+Wrap the single-pass `/source-control:babysit-prs` mechanic in a self-paced loop over one repository's pull-request queue. This skill is the **merge lane** (babysit lane) of the loop-lane three-session topology: it advances PRs and owns merges within the autonomy ladder. It never
 claims backlog items or authors work-item PRs (the worker lane's authority) and never decides
 operator-owned questions (the attended queue's).
 
@@ -28,8 +28,10 @@ operator-owned questions (the attended queue's).
 Every shared cross-lane concern (topology, the autonomy merge ladder, the escalation contract,
 capability tiers, stop shapes, telemetry and durable loop state, the no-progress detector's counter
 semantics, the headless-config floor, the subagent discipline preamble) is owned by the loop-lane convention,
-[`docs/contracts/loop-lane/README.md`](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/loop-lane/README.md),
-and held here **by citation**; "per the convention" means that file.
+[`docs/contracts/loop-lane/README.md`](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/loop-lane/README.md)
+(the hub and every linked `<5 KB` spoke, such as `topology-autonomy-ladder-policy.md`,
+`capability-tiers.md`, `capability-aliases-windows.md`, `invariants-cycle-budget.md`),
+and held here **by citation**; "per the convention" means that README hub and every spoke it links.
 Three of its rules bite hardest here and are never re-derived locally: the C5 untrusted-provenance
 hold bounds every rung including the explicit-`autopilot` exception, capability tiers resolve by model alias and never
 a hard-coded model ID, and a cycle-budget hit restarts the session rather than ending the loop
@@ -66,7 +68,7 @@ Everything else resolves in order:
 1. **Invocation arguments**, the tier keyword (babysit-prs vocabulary) and any per-dimension or
    loop-knob override mirroring the seam keys (e.g. `--drain`, `--grace-window-minutes 45`, `--merge human-only`).
 2. **The layered config seam**, the `babysit_loop_*` keys in the source-control config
-   cascade (user-global → team-tracked → personal override, merged per key; `babysit_loop_trusted_internal_bot_logins` binds only from the target repo's tracked default branch, never an argument or another layer). The team-tracked value of every `babysit_loop_*` key comes from `docs/conventions/source-control.yaml` only. Key table, defaults, and layering semantics:
+   cascade (team-tracked → personal override `docs/conventions/source-control.local.yaml`, merged per key; `babysit_loop_trusted_internal_bot_logins` binds only from the target repo's tracked default branch, never an argument or another layer). The team-tracked value of every `babysit_loop_*` key comes from `docs/conventions/source-control.yaml` only. Key table, defaults, and layering semantics:
    [`${CLAUDE_PLUGIN_ROOT}/reference/config-resolution.md`](../../reference/config-resolution.md).
 3. **Tier defaults**, the resolved tier's own dimension values (`safe` when nothing resolves a tier).
 
@@ -82,11 +84,11 @@ config-resolution reference cited above owns the full token mechanics: why the r
 token, `c3-this-run` being invalid in every config layer, and `babysit_default_tier` never
 supplying this lane's tier ("The one named exception", "No config layer or key ever
 supplies the exception's tokens").
-**And that team-tracked layer is the TARGET repository's, never the caller's.** `<owner/repo>` may
+**And that team-tracked layer is the target repository's, never the caller's.** `<owner/repo>` may
 name a repository other than the current checkout (or the lane may launch from a neutral
 directory), and the config resolver's ambient team layer reads the current git root. So for every
 policy key that can raise behavior (above all the merge rung and its tracked-adoption activation),
-whenever the current checkout is not the target, the lane reads the TARGET repository's tracked
+whenever the current checkout is not the target, the lane reads the target repository's tracked
 `docs/conventions/source-control.yaml` from its default branch (the
 forge's contents read; provider reference: [GitHub](../../reference/providers/github/README.md)).
 For the stop mode, tier, merge rung and grace window, run
@@ -124,8 +126,8 @@ the `c2-mechanical` rung merges a gate-proven PR once that rung's promotion cell
 no work-class label is read, and only the untrusted-provenance hold names a class. Higher rungs
 (`c3-autonomous`, `full-autonomy`) are further tracked-seam flips, recorded and human-ratified, per
 the convention's autonomy ladder. The rung composes with the tier, never overrides it: a merge
-happens only when the resolved babysit-prs tier is merge-capable AND its deterministic gate proves
-the PR ready AND the effective rung's promotion cells are effective-promoted. The cycle's deterministic pre-partition
+happens only when the resolved babysit-prs tier is merge-capable and its deterministic gate proves
+the PR ready and the effective rung's promotion cells are effective-promoted. The cycle's deterministic pre-partition
 (Cycle shape, step 3) enforces the rung: merge-capable invocations only ever receive rung-eligible
 PR refs, never by standing instructions the invoked skill is trusted to honor.
 
@@ -154,12 +156,12 @@ the lane-telemetry contract below. Seam keys and defaults in the config referenc
 ## Stop modes
 
 **Standing (default).** The lane keeps watching indefinitely; idle cycles back the wakeup delay off
-toward the one-hour `ScheduleWakeup` ceiling. The `/loop` seven-day expiry bounds a standing lane per
-the convention: `loop_started_at` in durable state makes the approaching expiry visible, and an expiry hit is handled exactly like a budget hit (restart-request + clean stop).
+toward the `ScheduleWakeup` ceiling. The `/loop` expiry (30 days for a loop created on Claude Code
+2.1.330 or later, 7 days for an older one) bounds a standing lane per the convention: `loop_started_at` in durable state makes the approaching expiry visible, and an expiry hit is handled exactly like a budget hit (restart-request + clean stop).
 
-Both harness bounds are verified 2026-09-06 against Claude Code 2.1.263. The one-hour ceiling comes from the [tools reference](https://code.claude.com/docs/en/tools-reference), where `ScheduleWakeup` picks the next self-paced iteration "between one minute and one hour out". The seven-day expiry comes from [Run prompts on a schedule](https://code.claude.com/docs/en/scheduled-tasks#seven-day-expiry): "Recurring tasks automatically expire 7 days after creation. The task fires one final time, then deletes itself." Recheck when either page names a different bound, or when a release note names `ScheduleWakeup` or scheduled-task expiry.
+- **Pointer**: when the wakeup ceiling or the loop expiry matters, fetch [Let Claude choose the interval](https://code.claude.com/docs/en/scheduled-tasks#let-claude-choose-the-interval), [Seven-day expiry](https://code.claude.com/docs/en/scheduled-tasks#seven-day-expiry) and the [2.1.330 changelog entry](https://code.claude.com/docs/en/changelog#2-1-330) live; the changelog entry governs where the two disagree on the figure.
 
-**Drain (`--drain`).** The lane stops when the cycle-start snapshot shows **0 open PRs AND 0 open
+**Drain (`--drain`).** The lane stops when the cycle-start snapshot shows **0 open PRs and 0 open
 issues** in the target repository. This deliberately outlives the worker lane's exit (all issues
 closed or PR'd), so the merge lane merges the tail. Lane-infrastructure issues never gate
 the drain: the per-lane telemetry tracking issues (the `Lane telemetry: <lane>` title contract,
@@ -177,7 +179,7 @@ step may mutate at the resolved autonomy tier, and where the escalation and no-p
 attach. The stop modes above decide whether a cycle runs; that file decides what one is.
 Every cycle runs the post-merge check (`babysit-postmerge.sh`, cycle-shape step 1) before any merge; anything but exit 0 means no merge that cycle (exit 5: an auto-merge is not yet verified).
 
-**Unattended merges.** Where the target's `pr-pipeline.yaml` sets `merge.authority: local-babysit` and a `merge.agent-identity`, the only merge route is the gate's `--unattended --merge --expected-head <pin>` under that identity (never `--auto`); its code enforces the post-merge check, the promotion gate below (keyed by the effective rung, never a work class) and the rest, and its only class-named check is the untrusted-provenance hold ([babysit-prs safety](../babysit-prs/reference/safety.md#unattended-merge-path)). The options below go in managed settings the lane user cannot write; a user settings file sits under a directory the lane user owns, so it serves only an attended lane ([deployment requirements](reference/promotion-evidence-bootstrap.md#deployment-requirements-by-host)); `--merge human-only` still keeps every merge off. **Every lane write runs under `merge.agent-identity`:** where the target names one, launch the lane with the identity's installation token as its only GitHub credential. Cycle-shape's identity gate, first in every cycle, reads the config from the target's default branch and runs the merge gate's identity and credential rules and `lane-push.sh --check` before any write; a refusal or an unreadable config stops the lane, writing nothing. Every lane push then goes through `lane-push.sh`, which builds the https URL itself and pushes only as the identity; the lane never runs a bare `git push`. The contract and its residuals are the convention's ("Lane write identity", §1).
+**Unattended merges.** Where the target's `pr-pipeline.yaml` sets `merge.authority: local-babysit` and a `merge.agent-identity`, the only merge route is the gate's `--unattended --merge --expected-head <pin>` under that identity (never `--auto`); its code enforces the post-merge check, the promotion gate below (keyed by the effective rung, never a work class) and the rest, and its only class-named check is the untrusted-provenance hold ([babysit-prs safety](../babysit-prs/reference/safety.md), "Unattended Merge Path"). The options below go in managed settings the lane user cannot write; a user settings file sits under a directory the lane user owns, so it serves only an attended lane ([deployment requirements](reference/promotion-evidence-bootstrap.md#deployment-requirements-by-host)); `--merge human-only` still keeps every merge off. **Every lane write runs under `merge.agent-identity`:** where the target names one, launch the lane with the identity's installation token as its only GitHub credential. Cycle-shape's identity gate, first in every cycle, reads the config from the target's default branch and runs the merge gate's identity and credential rules and `lane-push.sh --check` before any write; a refusal or an unreadable config stops the lane, writing nothing. Every lane push then goes through `lane-push.sh`, which builds the https URL itself and pushes only as the identity; the lane never runs a bare `git push`. The contract and its residuals are the convention's ("Lane write identity", §1).
 
 **Promotion-evidence gate (trusted seam, fail-closed).** This condition stays here, not in that
 file, because it decides whether anything merges. A PR is merge-eligible when the
@@ -186,7 +188,7 @@ effective rung is merge-capable **and** the cells that rung needs are **effectiv
 (the merge gate's `RUNG_CELLS`). No work-class label decides it; a C5 PR (untrusted provenance) is
 never eligible. Before the partition, resolve each cell through the trusted seam. Unqualified evidence
 fail-closes to effective-unpromoted, so operators keep `--merge human-only` on launch lines;
-lifting that is the owner's call after Phase 3 of the plan. Report each bound-to-effective pair,
+lifting that is the owner's call. Report each bound-to-effective pair,
 the resolution source, and any fail-closed reason at cycle start. The operator-supplied surfaces
 the seam needs are in [reference/promotion-evidence-bootstrap.md](reference/promotion-evidence-bootstrap.md); a
 report-only lane-start preflight names each missing one. With a compliant bootstrap, cycle-shape
@@ -217,17 +219,17 @@ from the operator's managed and user settings itself.
 
 ## do-not-merge
 
-A do-not-merge label, or a PR body that says "do not merge" or has a line starting `Hold:`, is respected by default in every tier and at every rung: the PR is reported, never merged, and the label is never removed.
+A do-not-merge label is respected by default in every tier and at every rung: the PR is reported, never merged, and the label is never removed.
 Stripping it happens only behind the explicit `--strip-do-not-merge` invocation flag: a per-invocation direct order, never a config key, never persisted.
 
 ## Escalation
 
 Escalation is the convention's contract
-([`docs/contracts/loop-lane/README.md`](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/loop-lane/README.md)
-§2), held by
+([`docs/contracts/loop-lane/README.md`](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/loop-lane/README.md),
+`escalation.md` and `escalation-record-write-contract.md`), held by
 citation: a tracker item carrying the human-gated role label, resolved from the `config.role_labels`
-map of the consumer's tracker binding (the `tracker` mapping of `docs/conventions/work-items.yaml`,
-else the legacy JSON binding), never compared as a literal (when no binding is
+map of the consumer's tracker binding (the `tracker` mapping of `docs/conventions/work-items.yaml`),
+never compared as a literal (when no binding is
 present, the canonical `needs-human` default applies with a loud notice), plus a machine-marked
 escalation comment whose first line is
 `<!-- work-items:escalation lane=babysit-loop kind=escalated -->`. That marker grammar is the
@@ -235,52 +237,9 @@ attended queue's escalated-view data contract; the sentinel names the contract o
 (as the `harness-ops:lane-telemetry` sentinel below does), so babysit escalations surface in the same
 attention view as worker escalations. The same step writes the contract's escalation record; its
 write shape, suppression, and the seam it feeds are §2's, and three things a lane executor must
-not get wrong are restated here.
-**Immediately before posting that comment**, create
-`.claude/lane-escalations/<UTC-stamp>-<item>-babysit-loop.json` (stamp `YYYYMMDDTHHMMSSZ`,
-`lane` `babysit-loop`, `kind` `escalated`) with the **Write tool**: only a Write call fires the
-`PostToolUse` event the notification hook keys on; a shell redirect emits only a `Bash` event the
-seam's `Write` matcher never sees. **record-before-marker is load-bearing**: a stop between
-the two non-atomic writes then costs the tracker comment, which the next cycle re-files, while the
-reverse order strands a standing marker that suppresses the record forever and silently loses the
-notification. The record path is relative to **this session's checkout**, so when
-`<owner/repo>` names another repository the notification reaches the *launching* project's endpoint
-and the target's tracked hook is never consulted (§2 owns why): **launching from the target
-repository's own checkout is required, not preferred, whenever that repository's endpoint is the
-one that must hear.** Launch a background lane from inside an isolated linked worktree to keep
-the record; the convention's
-[Background-job launch mode](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/loop-lane/README.md)
-paragraph owns why. Telemetry is the report surface, never the escalation channel.
+not get wrong are restated in the file below.
 
-Verification record for the launch advice. Claim: a background session launched inside a linked git
-worktree keeps the record Write in place. Basis: Claude Code skips its pre-edit move into an
-isolated worktree when "the session is already inside a linked git worktree, whether Claude created
-it under `.claude/worktrees/` or you created it with `git worktree add` somewhere else"
-(<https://code.claude.com/docs/en/agent-view#how-file-edits-are-isolated>), and a `claude --bg`
-probe from such a worktree wrote the record there (the work-loop skill's "Background-job launch
-mode" verification record carries the probe). As of 2026-09-29. Recheck trigger: that docs section
-changes its skip rules, or a Claude Code release note changes background-session isolation.
-
-A non-convergence, round-cap, or pause-the-loop escalation has one extra precondition: first read
-the actual content of every unresolved review thread
-(`babysit-prs/reference/safety.md`, "Verify Before Escalating Non-Convergence"). Routing it
-through this contract does not exempt it. Round count and thread count are never sufficient grounds.
-
-**Pre-escalation resolution attempt, explicit-`autopilot` only.** When, and only when, this
-invocation's own argument line typed both the literal `autopilot` tier argument and
-`--merge c3-this-run` (the widening pair above), a merge-eligible (C1-C4) PR blocked on a
-**machine-escalated** `needs-human` item, an open machine-authored finding, or a
-contradictory/unresolved **bot** review thread draws one fresh, context-independent
-**frontier-tier** subagent dispatch, run under the PR's worker lease, before it escalates. A floored dimension
-**withholds that dispatch outright** (flooring rule above); the PR escalates override-constrained.
-**Four blocker classes it never touches**: operator-*parked* items, human blocking feedback (both
-already withheld at step 3), merge conflicts (the dedicated merge-only conflict worker), and C5
-PRs (excluded at the rung partition). An unresolved *or uncertain* blocker escalates exactly as it
-would without the exception; this widens *who tries first*, never what the gate requires.
-[reference/pre-escalation-dispatch.md](reference/pre-escalation-dispatch.md) owns the full
-contract: blocker-class rationales, lease and independence requirements, the code-change worker
-lifecycle, the dimension-override gate, and the re-partition a landed resolution forces before any
-merge-capable invocation.
+Before writing any escalation, a PR's or the no-progress detector's `Lane stall` issue, read [reference/escalation.md](reference/escalation.md).
 
 ## No-progress detector
 
@@ -295,12 +254,12 @@ The telemetry home is a **per-lane tracking issue in the target repository**, re
 config; default: the open issue titled `Lane telemetry: babysit-loop` (exact match) authored by
 the lane's write identity (the login the upsert script resolves), created with the forge's issue
 creation when none is left (announce the creation). Anyone can open an issue with that title, so
-skip an exact-title match by any other author and name it in the cycle report. Maintain exactly ONE
+skip an exact-title match by any other author and name it in the cycle report. Maintain exactly one
 status comment on it **per lane instance**, sentinel-identified and edited in place (the
 `harness-ops` lane-telemetry contract; one writer identity owns a marker).
 [reference/telemetry-upsert.md](reference/telemetry-upsert.md) owns the upsert itself:
 lane-instance resolution and validation, the singleton lookup, the POST/PATCH, the creation-race
-reconcile, and the instance-collision check.
+reconcile, and the instance-collision check, which runs [reference/lane-instance-collision-check.md](reference/lane-instance-collision-check.md).
 
 The comment carries the human-readable cycle report plus a machine-readable **durable loop state**
 block, re-read at every cycle start:
@@ -318,7 +277,8 @@ block, re-read at every cycle start:
 `cycle`, `backoff_level`, `no_progress_streak` and `demotion_events` are the loop's durable counters;
 `demotion_events` totals the demotion issues this instance's post-merge check filed (cycle-shape
 step 1), and a block without it reads as 0;
-`loop_started_at` makes the approaching seven-day expiry visible; `restart_request` is where a
+`loop_started_at` makes the approaching `/loop` expiry visible (30 days for a loop created on
+2.1.330 or later, 7 days for an older one); `restart_request` is where a
 budget or expiry hit records the relaunch ask; `guard_mode` is recorded every cycle. Every counter
 is **per-instance**: the marker partitions the block, so each measures *this* instance's experience,
 not an average of two lanes'. The four instance fields carry the collision check that
@@ -327,15 +287,14 @@ partition depends on; it and the `instance:` cycle-report line are the reference
 `effort` is the level that ran, which can differ from the launch `--effort`: at each cycle start
 run `printenv CLAUDE_EFFORT` through Bash and record its output, or `"unset"` when it prints
 nothing. Pointer: for the `CLAUDE_EFFORT` variable, see the `effort` row of
-[Common input fields](https://code.claude.com/docs/en/hooks#common-input-fields). As of:
-2026-10-02. Recheck trigger: that row stops naming the variable.
+[Common input fields](https://code.claude.com/docs/en/hooks#common-input-fields).
 
 `latched_account` is the fingerprint of the account that tripped the pause, recorded with
 `paused_until` at pause entry (never the address; this comment is public). It is `null` or absent
 when the lane is not paused or the tripping snapshot could not attribute the account.
 [reference/paused-wait.md](reference/paused-wait.md) owns the format.
 
-`usage_sample` copies the **same** two window percentages the rate-limit guard step below already
+`usage_sample` copies the **same** two window percentages the rate-limits floor step below already
 read at this cycle's **start**, never a second reading, so `at` is when the lane read the snapshot
 file, not the snapshot's own `captured_at` (which the staleness rule lets lag it) and never the
 report time. `at` is always written, so a cycle that could not observe stays distinguishable from
@@ -345,21 +304,20 @@ rejected as unknown, never the rejected value, never a stale reading carried for
 fabricated one. `five_hour_delta_pct` and `seven_day_delta_pct` are per window, since an account may
 report only some windows: `null` when that window's reading is unavailable on either side, on a
 first cycle, and when the current reading is **lower** than the previous one (a rollover). Pointer:
-for which windows exist, the `windows` keys `mcp__rate-limit-guard__status` returns. As of:
-2026-10-30. Recheck trigger: the guard changes which windows it carries. Everything else, the single
-permitted readback, each delta covering the interval *preceding* its reporting cycle, and the three
-properties bounding what the data supports, is the convention's (§4, "Per-cycle usage sample"), held
-by citation.
+for which windows exist, the `windows` keys `mcp__rate-limits__status` returns. Everything
+else, the single permitted readback, each delta covering the interval *preceding* its reporting
+cycle, and the three properties bounding what the data supports, is the convention's (§4,
+"Per-cycle usage sample"), held by citation.
 
-## Rate-limit guard floor (inlined)
+## Rate-limits floor (inlined)
 
 This lane consumes the shared subscription rate-limit windows. The operable floor below is inlined
 **verbatim** per the convention's inline-floor rule (byte-identical across lanes and to the reader
-contract's floor); provenance is the `rate-limit-guard` plugin's reader contract
-(`plugins/rate-limit-guard/reference/reader-contract.md` in the marketplace repository). Cited for
+contract's floor); provenance is the `rate-limits` plugin's reader contract
+(`plugins/rate-limits/reference/reader-contract.md` in the marketplace repository). Cited for
 provenance only, since an installed plugin cannot read a sibling plugin's files at runtime.
 
-- **Snapshot file (fixed path):** `~/.claude/rate-limit-guard/rate-limits.json`
+- **Snapshot file (fixed path):** `~/.claude/rate-limits/rate-limits.json`
 - **Pause threshold (fixed):** pausing is **opt-in**: only a lane whose session environment sets
   `LOOP_LANE_RATE_LIMIT_PAUSE=1` pauses (read it at lane start with
   `printenv LOOP_LANE_RATE_LIMIT_PAUSE`), and it pauses when **either** window reports
@@ -379,7 +337,7 @@ provenance only, since an installed plugin cannot read a sibling plugin's files 
   lowers its model, effort, or review depth: it keeps working and reports the window, its
   `used_percentage` and `resets_at`, and the operator's options: continue, switch accounts (a
   human action a lane never performs or scripts;
-  https://github.com/melodic-software/claude-code-account-rotation), or opt in to pausing.
+  the link is the rate-limits `account_switch_url` option), or opt in to pausing.
 - **Account switch:** while paused, a consumer **MUST** read `.oauthAccount.emailAddress` directly
   from `${CLAUDE_CONFIG_DIR:-$HOME}/.claude.json`, never via the snapshot file: it names an account only as of
   a session's last API response, and a paused lane's Monitor ticks never write it, so after a switch it
@@ -404,7 +362,7 @@ Two further reader-contract rules apply alongside the floor (outside the byte-au
   `used_percentage` or `resets_at` makes only **that window** unknown: keep applying the floor to
   every still-plausible window, and drop to reactive-only only when no window is plausible. Never
   throttle proactively on untrusted data and never fabricate a pause. In reactive-only mode,
-  additionally read `~/.claude/rate-limit-guard/stop-events.jsonl` (reader contract, "Detection
+  additionally read `~/.claude/rate-limits/stop-events.jsonl` (reader contract, "Detection
   records") on mode entry and again before each new work claim; the recency baseline is the lane's
   own start time, advanced by each resume attempt. Records newer than it are live signal, older
   ones history that never justifies a new pause on its own.
@@ -416,7 +374,7 @@ A trip of an opted-in lane (the floor's **Pause threshold**) also latches `rate_
 at the idle ceiling and starts no new mutating work; clear it on a fresh healthy snapshot after the
 pause end, or on an account switch that resumes the lane. A lane not opted in clears
 `rate_limit_latch`, `paused_until`, and `latched_account` together at cycle start when its block
-carries them (left by the former default-on pause).
+carries them.
 
 While paused, apply the floor's **Account switch** bullet at pause entry, on every wake, and on every
 Monitor tick. The steps, the `latched_account` fingerprint written at pause entry, and the telemetry
@@ -432,9 +390,9 @@ the dispatching context does. Every other blocker worker, the pre-escalation res
 runs the regular per-PR worker lifecycle and lands its own commit and refspec push (Escalation
 above). A plugin version-bump collision (`.claude-plugin/plugin.json`, `CHANGELOG.md`), whether the
 conflict worker or the inline freshness merge meets it, is resolved by `${CLAUDE_PLUGIN_ROOT}/scripts/resolve-version-bump-conflict.sh`, per
-`/source-control:pull-request`'s base-merge step ([Plugin version-bump collisions](../pull-request/reference/ready-for-review.md#plugin-version-bump-collisions)); for a plugin listed in the repository's `fragment-plugins.txt` (under `scripts/`), the resolution is main's `plugin.json` and `CHANGELOG.md` with the PR's entry moved into a changelog fragment, per the same rule. This loop adds two lane rules, per the convention: the subagent runs at the **frontier
+`/source-control:pull-request`'s base-merge step ([ready-for-review](../pull-request/reference/ready-for-review.md), "Plugin version-bump collisions"); for a plugin listed in the repository's `fragment-plugins.txt` (under `scripts/`), the resolution is main's `plugin.json` and `CHANGELOG.md` with the PR's entry moved into a changelog fragment, per the same rule. This loop adds two lane rules, per the convention: the subagent runs at the **frontier
 capability tier** (order-defined, resolved at runtime by model alias only, never a hard-coded
-model ID), and every dispatch prompt carries the subagent discipline preamble: when the `discipline` plugin is enabled, invoke its sweep skill, which resolves its own membership (never a hand-copied list, which drifts from the plugin owning it); when absent, inline the equivalent standing instructions (verify claims against authoritative sources, prefer installed skills, re-check against active conventions).
+model ID), and every dispatch prompt carries the subagent discipline preamble: when the `discipline` plugin is enabled, invoke its sweep skill, which resolves its own membership (never a hand-copied list, which drifts from the plugin owning it); when it is not enabled, inline the equivalent standing instructions (verify claims against authoritative sources, prefer installed skills, re-check against active conventions).
 
 The explicit-`autopilot` pre-escalation dispatch (Escalation, above) adds
 **context independence**, per the convention's §3: the dispatched subagent must share no
@@ -445,12 +403,13 @@ re-invocation of the subagent that already commented on the blocker, never quali
 ## Pacing and session budget
 
 Launch via `/loop` with the interval omitted (self-paced). At the end of every cycle that does not
-stop, schedule the next with `ScheduleWakeup`, whose delay clamps to `[60, 3600]` seconds. When the
+stop, schedule the next with `ScheduleWakeup` (the delay range a self-paced loop allows: [let Claude choose the interval](https://code.claude.com/docs/en/scheduled-tasks#let-claude-choose-the-interval)). When the
 babysit-prs engine snapshot supplies `recommended_cadence`, map it per the cadence table in the
 babysit-prs [loop reference](../babysit-prs/reference/loop.md) §5.3, which owns the
-seconds. Idle backs off toward the 3600s ceiling (standing mode's one-hour wakeups), and a genuine
+seconds. Idle backs off toward that range's ceiling (standing mode's one-hour wakeups), and a genuine
 daily-scale cadence belongs to `/schedule`, not a single-session `/loop` (same section). On a
-cycle-budget or seven-day-expiry hit, write a restart-request into the telemetry state block and
+cycle-budget or `/loop` expiry hit (30 days for a loop created on 2.1.330 or later, 7 days for an
+older one), write a restart-request into the telemetry state block and
 stop the loop cleanly: the budget restarts the session, never ends the loop, and every budget hit
 is a manual-restart state, per the convention. A forge rate-limit error ends the cycle's forge work; wake no earlier than the [API budget](../../reference/providers/github/README.md#api-budget) reset, never retry.
 
@@ -458,14 +417,18 @@ is a manual-restart state, per the convention. A forge rate-limit error ends the
 
 The `reference/` files write `<plugin-root>` for `${CLAUDE_PLUGIN_ROOT}` and `<plugin-data>` (the
 upsert's `--body-dir`) for `${CLAUDE_PLUGIN_DATA}`. Substitute those paths before running a command
-or writing it into a brief. Those files arrive through the Read tool as plain bytes, so a `${…}`
-token in them would reach the Bash tool unsubstituted, with no such variable to expand. Basis: the plugins reference,
-<https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves>, verified
-2026-10-07; recheck when that table adds supporting files to where a `${…}` reference resolves.
+or writing it into a brief: we never rely on a `${…}` token in a file read from disk being
+expanded later. Where each plugin variable resolves: the plugins reference,
+<https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves>.
 
 ## Next
 
-`/work-items:attend-queue` for the escalations this lane raised and the human queue they join.
+`/work-items:attend-queue` for the escalations this lane raised and the attended queue they join.
+
+## Related
+
+- Single-pass fleet PR sweep without a loop: /source-control:babysit-prs.
+- Single-PR lifecycle: /source-control:pull-request.
 
 ## Gotchas
 
@@ -493,7 +456,7 @@ token in them would reach the Bash tool unsubstituted, with no such variable to 
 - **The grace window is an overlay, not a substitute.** Excluding recently-active PRs at cycle
   level does not relax babysit-prs's expected-head pins or HEAD assertions inside the cycle; both disciplines hold at once.
 - **Drain counts issues, not just PRs.** 0 open PRs alone never exits a drain: the worker lane
-  may still be authoring; only 0 open PRs AND 0 open non-excluded issues (or the drain-terminal
+  may still be authoring; only 0 open PRs and 0 open non-excluded issues (or the drain-terminal
   state) ends the loop.
 - **Drain issue-author provenance.** Apply the `work-classes.md` issue-author `C5` test to every non-excluded open issue in the drain snapshot (telemetry and cordoned issues are the excluded ones); failures are human-gated for the terminal exit.
 - **An open telemetry issue is the lane operating, not backlog.** Never work, close, or wait on a `Lane telemetry: <lane>` issue, and never count one against the drain exit.

@@ -1,5 +1,5 @@
 ---
-description: "Re-anchors actually using the session's skills: maps the task to the listing, invokes the fitting skill instead of reinventing it, names skills when delegating, and audits for one that should have fired. Use when: 'use your skills', 'you have a skill for that', 'did you check your skills', 'there's a skill for this', 'you reinvented that', 'you skipped the skill', 'invoke your skills', or at conversation start to set the posture that available skills get used."
+description: "Re-anchor using available session skills: check and map the task to the skill listing, invoke the fitting skill instead of reinventing it, name skill when delegating, and audit for a skill that should have fired. Use when 'use your skills', 'you have a skill for that', 'you skipped the skill', did you check your skills, or set skill-use posture."
 user-invocable: true
 disable-model-invocation: false
 metadata:
@@ -20,22 +20,16 @@ skills already available.
 
 ## The discipline this re-anchors
 
-A skill listing is loaded into context so the model knows what is available:
-every **model-invocable** skill's name (always) and its description (subject to
-the listing budget), with the full body loading only when the skill is invoked
-([Skills docs](https://code.claude.com/docs/en/skills), fetched 2026-08-10;
-recheck when that page stops describing the listing as name-plus-description
-with the body loaded on invocation, or when a release note changes what the
-skill listing carries).
-A **manual-only** skill never reaches the model's listing; which frontmatter
-makes a skill manual-only, and which only hides it from the `/` menu while
-leaving it model-visible:
-[Control who invokes a skill](https://code.claude.com/docs/en/skills#control-who-invokes-a-skill),
-as of 2026-10-14; recheck when that section changes which flag removes a skill
-from the model's listing. This corrector therefore audits only what the model
-could actually have reached: a **model-visible** skill that sat in the listing
+A skill listing is loaded into context so the model knows which
+**model-invocable** skills are available; what the listing carries for each
+skill, and when the full body loads:
+[Control who invokes a skill](https://code.claude.com/docs/en/skills#control-who-invokes-a-skill).
+This corrector audits only a **model-visible** skill that sat in the listing
 and went unused, its procedure reinvented or skipped instead of invoked. It
-does not fault the model for not auto-firing a manual-only skill.
+does not fault the model for not auto-firing a **manual-only** skill, which is
+the user's to invoke; which frontmatter makes a skill manual-only, and which
+only hides it from the `/` menu while leaving it model-visible:
+[Control who invokes a skill](https://code.claude.com/docs/en/skills#control-who-invokes-a-skill).
 
 The discipline, at each of the three surfaces where skills apply:
 
@@ -58,13 +52,10 @@ The discipline, at each of the three surfaces where skills apply:
     <https://code.claude.com/docs/en/sub-agents#preload-skills-into-subagents>
     live; for what a non-fork subagent's context holds at startup, fetch
     <https://code.claude.com/docs/en/sub-agents#what-loads-at-startup> live.
-  - **As of**: 2026-10-11
-  - **Recheck trigger**: either section changes which skills a subagent can
-    preload or invoke, or what a non-fork subagent receives at startup.
 
 ## Audit. What to look for
 
-Name concrete, located findings (per the method doc's step 2, self-audit; on load-bearing work a fresh-context subagent confirms a clean result):
+Name concrete, located findings (per the method doc's step 2, self-audit; on load-bearing work a fresh-context subagent, or a review skill that runs in its own context, confirms a clean result, a declared delta: either one audits the work without this context's reasoning. Running the change's code or tests is this audit's own work and re-reading it inline is self-audit, so neither confirms):
 
 - a multi-step or specialized task carried by hand where a skill in the
   listing already owns that exact procedure;
@@ -81,6 +72,11 @@ work rather than merely noting it existed; re-issue the delegation prompt with
 the relevant skills named; and where a subagent should always carry a
 discipline, recommend the `skills:` preload.
 
+Resolve the verification level once with
+`bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin discipline --skill use-your-skills --file docs/conventions/discipline.yaml`
+and report its line ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)):
+The method doc's steps 2-4 say what `light` and `off` skip and the line the reply then carries. `light` and `off` also skip the review skill that would stand in for one.
+
 ## Out of scope. Routed, not owned
 
 This skill corrects session behavior: *what should have fired and didn't*. It
@@ -89,16 +85,16 @@ those:
 
 - **A skill's description quality** (key use case first, natural trigger
   keywords, within the per-entry character cap) is skill-authoring QA. Route
-  to `/skill-quality:check`, invoked via the Skill tool (degrade to prose
-  guidance when not installed).
-- **The listing budget across all installed skills.** On overflow,
-  descriptions are dropped, so a real skill can silently lose its triggering
-  keywords (how the budget is set and what gets dropped:
-  [Skill descriptions are cut short](https://code.claude.com/docs/en/skills#skill-descriptions-are-cut-short),
-  as of 2026-10-13; recheck when that section changes the budget or the drop
-  order). That machine-level overflow is a configuration concern; route to
-  `/harness-config:audit`, invoked via the Skill tool (degrade to prose).
-  `/doctor` estimates the listing's cost.
+  to `/skill-quality:check` (if enabled), invoked via the Skill tool (degrade to prose
+  guidance when the `skill-quality` plugin is not enabled).
+- **The listing budget across all installed skills.** A real skill whose
+  trigger keywords are missing from the listing may be a budget problem, not a
+  description problem (how the budget is set and what it cuts:
+  [Skill descriptions are cut short](https://code.claude.com/docs/en/skills#skill-descriptions-are-cut-short)).
+  That machine-level budget problem is a configuration concern; route to
+  `/harness-config:audit` (if enabled), invoked via the Skill tool (degrade to prose).
+  `/doctor` estimates the listing's cost
+  ([skills: check your setup with /doctor](https://code.claude.com/docs/en/skills#check-your-setup-with-%2Fdoctor)).
 - **Deterministic per-prompt routing.** A `UserPromptSubmit` hook that injects a
   task-to-skill mapping on every message is an always-on mechanism with a
   per-prompt token cost, owned by a hooks-capable plugin, not by this corrector.
@@ -109,7 +105,7 @@ The dividing line: if a skill was in the listing and simply went unused, that
 is this skill. If a skill could not surface because its description was thin or
 the listing overflowed its budget, that is the routed territory above.
 
-## What this skill does NOT do
+## What this skill does not do
 
 - **Does not force-invoke an ill-fitting skill.** The goal is to use the skill
   that *fits*, not to fire one for its own sake; "no skill fits, proceeding
@@ -117,6 +113,12 @@ the listing overflowed its budget, that is the routed territory above.
 - **Does not mutate config or frontmatter at runtime.** The subagent `skills:`
   preload and hook options are recommendations routed to the user, not changes
   the skill makes.
+
+## Related
+
+- Skill description quality or frontmatter QA: /skill-quality:check.
+- Machine-level skill listing budget: /harness-config:audit.
+- Ranked skill menu for the current task: /session-flow:recommend-skills.
 
 ## Gotchas
 
@@ -127,5 +129,5 @@ the listing overflowed its budget, that is the routed territory above.
   just do the work without the discipline the parent took for granted. The fix
   lives in the *delegation prompt* (name the skills) or the *agent definition*
   (`skills:` preload), not in the subagent's own run.
-- Invoking a skill IS the re-anchor. Reading its description and then
+- Invoking a skill is the re-anchor. Reading its description and then
   improvising the procedure anyway is the exact drift this corrects.

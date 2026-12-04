@@ -17,10 +17,76 @@
       "default": "auto",
       "description": "Which venue reviews a pull request, read at its base branch and honored only when that base is the default branch. auto reads each review lane's CI health and runs a local review only where CI does not cover the lane; local runs every local review step; ci skips the local review steps and leaves the review to the CI lanes; both runs the local steps and still counts the CI lanes. An unknown value falls back to auto."
     },
+    "pr_body_preview": {
+      "enum": ["post", "preview"],
+      "default": "post",
+      "description": "What /source-control:pull-request does with a PR body it is about to post, at create or when it edits one. post posts it; preview prints the body text and waits for a yes, in attended sessions only, while unattended runs always post. An unknown value falls back to post."
+    },
+    "pr_body_refresh": {
+      "type": "boolean",
+      "default": true,
+      "description": "When true, a /source-control:pull-request run, or a pr-unblock address-feedback round, that pushes a change making an open pull request's body stale (what changed, verification, the Left out: line) rewrites those sections in place, so the body describes the current head. false leaves the body as it was."
+    },
+    "native_suggestions": {
+      "enum": ["on", "off"],
+      "default": "on",
+      "description": "Whether skills suggest Claude Code commands only the person can run (on, the default) or hide them (off). Wins over the native_suggestions userConfig option; the personal override wins over it. Unattended runs never suggest them."
+    },
+    "pr_body_format_gate": {
+      "type": "boolean",
+      "default": true,
+      "description": "Whether the guardrails plugin's block-body-format-violation hook refuses a pull request body that breaks the format this repository declares (pr_body_required_sections, and the opener rule where linkage_gate_uses_pattern matches a workflow). false turns that refusal off; a repository that declares no format is never judged."
+    },
+    "issue_body_required_sections": {
+      "description": "The issue-body format: each issue kind this repository accepts, named by a lowercase id, mapped to the headings that kind requires. The guardrails plugin's block-body-format-violation hook refuses a gh issue create or GitHub MCP issue create whose body completes no declared kind: a required heading (## or ###) missing, empty, or answered _No response_. none declares no format; unset declares none either. A closed value: the winning layer's mapping is taken whole.",
+      "oneOf": [
+        { "enum": ["none"] },
+        {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": { "pattern": "^[a-z0-9][a-z0-9-]*$" },
+          "additionalProperties": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": { "type": "string", "minLength": 1 }
+          }
+        }
+      ]
+    },
+    "issue_body_format_gate": {
+      "type": "boolean",
+      "default": true,
+      "description": "Whether the guardrails plugin's block-body-format-violation hook refuses an issue body that completes no kind issue_body_required_sections declares. false turns that refusal off; a repository that declares no issue format is never judged."
+    },
+    "evidence_inline_max_captures": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 999,
+      "default": 4,
+      "description": "The most captures, Before and After counted together, that a change with at most two acceptance criteria may have and still show them inline as a Before/After table in the /source-control:pull-request evidence comment. A larger change, or one with no capture, keeps one collapsed section per acceptance criterion. 0 keeps every change in collapsed sections. Read at the pull request's base branch and honored only when that base is the default branch; an invalid value falls back to 4."
+    },
+    "evidence_record_fields": {
+      "type": "boolean",
+      "default": false,
+      "description": "When true, the /source-control:pull-request evidence comment carries a record block: who ran the verification, when, and the issues it found with their resolution. Read at the pull request's base branch and honored only when that base is the default branch; an invalid value falls back to false."
+    },
+    "evidence_ocr_mpdecimate_hi": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9999,
+      "default": 256,
+      "description": "The ffmpeg mpdecimate hi threshold at which the /source-control:pull-request evidence step samples a video's frames before reading their text with OCR and leak-scanning it; mpdecimate drops a frame that differs too little from the last kept one. Lower keeps more frames, catching dimmer text at more OCR cost. Read at the pull request's base branch and honored only when that base is the default branch; an invalid value falls back to 256."
+    },
     "sync_stale_base": {
       "type": "boolean",
       "default": false,
       "description": "When true, push-branch.sh merges the pull request's base into a branch that is behind it on overlapping paths just before it pushes, using the repository's scripts/check-stale-base-overlap.sh as the overlap rule when the checkout has one. A merge, never a rebase; a conflict aborts it and pushes nothing (exit 4). --sync-stale-base and --no-sync-stale-base override it for one push."
+    },
+    "pr_update_method": {
+      "enum": ["auto", "merge", "rebase"],
+      "default": "auto",
+      "description": "How a pull request branch takes its base, read at the pull request's base branch and honored only when that base is the default branch. auto applies the shared criteria; merge or rebase replaces the method on the rows plugins/source-control/scripts/branch-update-method.sh marks forceable. Team level only. An unknown value falls back to auto."
     },
     "dialect": {
       "type": "string",
@@ -183,9 +249,68 @@
       "default": "dossier/",
       "description": "The prefix of an owning work item's dossier branch, <prefix><key>-<slug>, where <key> is the bound tracker adapter's branch_ref for the item. The branch holds the item's docs, exploration notes and draft plan. One dossier per owning item: a parent or spec container gets its own, and a child item adds its own only when it needs one. Unset means dossier/."
     },
+    "linkage_gate_uses_pattern": {
+      "type": "string",
+      "description": "A POSIX ERE matched against each .github/workflows/*.yml and *.yaml file; the PR-body linkage hooks (pr-body-linkage-gate, pr-linkage-mcp-gate) run only in a repository where one matches, usually the uses: line of the step that checks PR bodies in CI. Wins over the userConfig value of the same name. Unset or empty gates no repository; a pattern bash cannot compile gates none and says so."
+    },
+    "runner_policy_paths": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "description": "Repository-relative files that record the approved runner labels. /source-control:babysit-prs routes a wrong organization-owned runs-on label to them. Unset: the repository's own CI documentation."
+    },
+    "trusted_actors_source": {
+      "enum": ["repository", "standards"],
+      "default": "repository",
+      "description": "Where /source-control:babysit-prs, the pr-merge lane gate and the pull-request ready check read the trusted-actors list. standards reads components/trusted-actors/trusted-actors.json from the repository standards_repository names, at the one commit its main names when the process first reads it. repository, or unset, reads the repository's own .github/standards copy. Any other value, or standards without a valid standards_repository, reads neither list and no Dependabot policy, so the lane adopts nothing. Setting standards widens which pull requests the babysit lane adopts and merges unattended in that repository: set it only where the repository's owner has approved that through their own approval process."
+    },
+    "standards_repository": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$",
+      "description": "owner/repo of the standards repository. Set, /source-control:babysit-prs and the pr-merge lane gate read the Dependabot policy (components/dependabot-policy/policy.json) from it, at the one commit its main names when the process first reads it, whatever trusted_actors_source says. Unset, no Dependabot policy is read (never the repository's own .github/standards copy), so the lane merges no Dependabot update. Set but not an owner/repo pair, the policy read fails and the lane merges no Dependabot update. The trusted-actors list comes from it only with trusted_actors_source: standards, for the source-control readers above and for the guardrails merge guard and the review loosened-check reader; that value requires it. Unset or invalid with standards: the source-control readers adopt nothing, the merge guard runs unchecked with a warning, and the review reader gives no reason."
+    },
+    "org_settings_repo": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$",
+      "description": "owner/repo of the repository that manages organization settings as code (runner pools, branch protection, rulesets). /source-control:babysit-prs names it when it escalates an organization-settings finding. Unset: the escalation names the setting and its owner without a repository."
+    },
+    "review_lane_producer_repo": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$",
+      "description": "owner/repo of the repository whose reusable workflows the CI review lanes call. /source-control:babysit-prs reads the lanes' job names there when a rollup's lane check name does not match the gate's. Unset: read the caller workflows in the repository itself."
+    },
+    "worktree_branch_naming": {
+      "enum": ["verbatim", "conventional-commits"],
+      "default": "verbatim",
+      "description": "How the source-control worktree helper, the WorktreeCreate hook included, names a new worktree's branch from the worktree name. verbatim uses the name itself. conventional-commits derives <type>/<description>: only a slash marks a type, and a first segment that is a Conventional Commits type, an alias of one (feature, bugfix, hotfix, documentation, doc, tests, performance), or a worktree_branch_extra_prefixes entry is the type, matched in any case; any other name goes whole under worktree_branch_default_type. Each part is made ref-safe. An unknown value keeps the name verbatim."
+    },
+    "worktree_branch_default_type": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "default": "chore",
+      "description": "The type a conventional-commits branch takes when the worktree name names none, as in chore/agent-<id> for an isolated Agent spawn. One lowercase segment; an invalid value uses chore."
+    },
+    "worktree_branch_extra_prefixes": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
+      "description": "First segments beyond the Conventional Commits types that a conventional-commits branch keeps as its type, such as claude, codex or dependabot, written as listed. One lowercase segment each; an invalid entry is skipped."
+    },
+    "worktree_regenerable_folders": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^(?!\\.\\.?$)[A-Za-z0-9._-]+$" },
+      "description": "Folder names, matched at any depth, whose files never hold a worktree in the daily worktree reap, beyond the plugin's generic regenerable and build-output names. Read from the default branch. An entry with any other character, or . or .., is skipped."
+    },
+    "worktree_review_publish_mode": {
+      "enum": ["held", "ready"],
+      "default": "held",
+      "description": "How the worktree review lane publishes a judged-publish worktree's unlanded commits in this repository. held opens a draft PR labeled do-not-merge, and keeps the worktree with reason label-missing when the repository has no such label. ready files one issue for the change and opens a ready PR whose body's first line closes it, keeping the worktree with reason issue-failed when the issue cannot be filed; when the repository's pull-request ready-flow gates (pre_ready verify, code-review, security-review) are not all off or covered by CI review, it falls back to held. Read from the default branch. An unknown value uses held and is logged."
+    },
     "pre_ready": {
       "type": "array",
-      "maxItems": 5,
+      "maxItems": 6,
       "allOf": [
         {
           "contains": {
@@ -226,15 +351,24 @@
           },
           "minContains": 0,
           "maxContains": 1
+        },
+        {
+          "contains": {
+            "properties": { "step": { "const": "evidence" } },
+            "required": ["step"]
+          },
+          "minContains": 0,
+          "maxContains": 1
         }
       ],
-      "description": "Which pre-flip steps /source-control:pull-request ready runs, read at the pull request's base branch and honored only when that base is the base repository's default branch. A list of {step, enabled} mappings rather than a mapping keyed by step, so the shared YAML-subset reader reads each item by index. A step the list leaves out runs. The hold checks, the push and the flip are not steps here and always run. Each step appears at most once (the allOf maxContains entries); the reader runs every step when one repeats, names an unknown step, or the list does not parse.",
+      "description": "Which configurable steps /source-control:pull-request ready runs, read at the pull request's base branch and honored only when that base is the base repository's default branch. A list of {step, enabled} mappings rather than a mapping keyed by step, so the shared YAML-subset reader reads each item by index. A step the list leaves out runs. The hold checks, the push and the flip are not steps here and always run. Each step appears at most once (the allOf maxContains entries); the reader runs every step when one repeats, names an unknown step, or the list does not parse.",
       "default": [
         { "step": "base-merge", "enabled": true },
         { "step": "plan-evidence", "enabled": true },
         { "step": "code-review", "enabled": true },
         { "step": "security-review", "enabled": true },
-        { "step": "verify", "enabled": true }
+        { "step": "verify", "enabled": true },
+        { "step": "evidence", "enabled": true }
       ],
       "items": {
         "type": "object",
@@ -247,15 +381,78 @@
               "plan-evidence",
               "code-review",
               "security-review",
-              "verify"
+              "verify",
+              "evidence"
             ],
-            "description": "base-merge: merge the base into the head. plan-evidence: gather the review evidence a plan's Review: value asks for. code-review and security-review: the fresh-context reviews of the pull request's diff. verify: the verify gate on the merged head."
+            "description": "base-merge: update the branch from its base, by the method the shared branch update decision chooses. plan-evidence: gather the review evidence a plan's Review: value asks for. code-review and security-review: the fresh-context reviews of the pull request's diff. verify: the verify gate on the updated head. evidence: after the flip, post the evidence comment for a confirmed head that has an evidence file."
           },
           "enabled": {
             "type": "boolean",
             "description": "false skips the step and reports it as disabled by pre_ready at the base branch, never as passing."
           }
         }
+      }
+    },
+    "prep_audits": {
+      "type": "array",
+      "maxItems": 5,
+      "allOf": [
+        {
+          "contains": { "properties": { "class": { "const": "markdown" } }, "required": ["class"] },
+          "minContains": 0,
+          "maxContains": 1
+        },
+        {
+          "contains": { "properties": { "class": { "const": "renames" } }, "required": ["class"] },
+          "minContains": 0,
+          "maxContains": 1
+        },
+        {
+          "contains": { "properties": { "class": { "const": "skills" } }, "required": ["class"] },
+          "minContains": 0,
+          "maxContains": 1
+        },
+        {
+          "contains": { "properties": { "class": { "const": "rules" } }, "required": ["class"] },
+          "minContains": 0,
+          "maxContains": 1
+        },
+        {
+          "contains": { "properties": { "class": { "const": "tests" } }, "required": ["class"] },
+          "minContains": 0,
+          "maxContains": 1
+        }
+      ],
+      "description": "Which audit /source-control:pull-request prep runs for each change class, read at the default branch and honored only when the pull request targets it. A list of {class, enabled, skill} mappings, shaped like pre_ready. A class the list leaves out runs its default audit. Each class appears at most once; the reader runs every default audit when one repeats, names an unknown class, or the list does not parse.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["class", "enabled"],
+        "properties": {
+          "class": {
+            "enum": ["markdown", "renames", "skills", "rules", "tests"],
+            "description": "markdown: the prose audits over changed .md files. renames: the rename-reference audit. skills: the skill check over changed skills and agents. rules: the check over changed .claude/rules files. tests: the judge pass over changed tests, which can be turned off but not replaced."
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "false runs no audit for the class and reports it as off by prep_audits at the default branch, never as passing."
+          },
+          "skill": {
+            "type": "string",
+            "pattern": "^/[a-z0-9]+(-[a-z0-9]+)*(:[a-z0-9]+(-[a-z0-9]+)*)?$",
+            "description": "A skill run in place of the class's default audit, with the class's changed files as its arguments. A skill name only: no arguments and no shell command."
+          }
+        },
+        "allOf": [
+          {
+            "if": { "properties": { "class": { "const": "tests" } }, "required": ["class"] },
+            "then": { "not": { "required": ["skill"] } }
+          },
+          {
+            "if": { "properties": { "enabled": { "const": false } }, "required": ["enabled"] },
+            "then": { "not": { "required": ["skill"] } }
+          }
+        ]
       }
     }
   }

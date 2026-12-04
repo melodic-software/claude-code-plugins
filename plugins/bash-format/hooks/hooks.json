@@ -1,5 +1,5 @@
 {
-  "description": "Formats shell scripts with shfmt once per batch of tool calls, optionally checks the uncommitted changes when a turn ends; harness-ops reports a missing shfmt or shellcheck or a drifted git-hook entry at session start, from this plugin's prerequisites.json.",
+  "description": "Formats shell scripts with the shfmt adapter once per batch of tool calls; harness-ops reports a missing adapter tool or a drifted git-hook entry at session start, from this plugin's prerequisites.json.",
   "hooks": {
     "PostToolBatch": [
       {
@@ -11,32 +11,11 @@
               "${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs",
               "--run-if-unset-or-true",
               "BASH_FORMAT_ENABLED",
-              "--skip-unless-stdin-contains",
-              "sh\"",
+              "--skip-unless-batch-writes",
+              "\\.(sh|bash)$",
               "${CLAUDE_PLUGIN_ROOT}/hooks/bash-format.sh"
             ],
             "timeout": 15
-          }
-        ]
-      }
-    ],
-    "Stop": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node",
-            "args": [
-              "${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs",
-              "--run-if-unset-or-true",
-              "BASH_FORMAT_ENABLED",
-              "--require-true",
-              "BASH_FORMAT_END_OF_TURN",
-              "${CLAUDE_PLUGIN_ROOT}/hooks/bash-format.sh",
-              "--end-of-turn"
-            ],
-            "timeout": 30,
-            "statusMessage": "Checking shell scripts in uncommitted changes..."
           }
         ]
       }

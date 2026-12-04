@@ -3,6 +3,145 @@
 All notable changes to the `gaming` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.10.41] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+
+## [0.10.40] - 2026-11-30
+
+### Fixed
+
+- Bare placeholders such as `<path>` and `<n>` in the plugin's markdown sit in code spans, so they show when the file renders instead of being parsed as raw HTML and dropped.
+
+## [0.10.39] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [0.10.38] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [0.10.37] - 2026-11-28
+
+### Changed
+
+- Trimmed frontmatter descriptions across both `gaming` skills (1,312 -> 476 chars, -836 / -63.7%): `dlss5` (693 -> 336) and `setup` (619 -> 140, `disable-model-invocation: true`), while preserving all eight mod actions, Windows-only scope, typed anti-cheat acknowledgement gate, byte-exact removal, and setup provisioning checks.
+
+## [0.10.36] - 2026-11-27
+
+### Fixed
+
+- The DLSS 5 fork reference no longer lists dlss5.net among the lookalike packages. It is a
+  compatibility guide that hosts no mod or DLL download, not one of the byte-identical repos.
+
+## [0.10.35] - 2026-11-26
+
+### Changed
+
+- Shared library copies synced with comments removed; no behavior change.
+
+## [0.10.34] - 2026-11-21
+
+### Changed
+
+- the shared prerequisites checker gains a latest-release mode
+
+## [0.10.33] - 2026-11-21
+
+### Fixed
+
+- The Cyberpunk 2077 preset note and the candidate-selection reference spell grays in American English.
+
+## [0.10.32] - 2026-11-18
+
+### Changed
+
+- The DLSS 5 and setup skills and the DLSS 5 anti-cheat and fork references point at the upstream
+  page for what they used to restate about option substitution, Steam's anti-cheat field, GitHub's
+  latest release and the forks' own notes. The AreWeAntiCheatYet record no longer carries an entry
+  count. The rules and gates are unchanged.
+
+## [0.10.31] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker's `when` also counts a config git tracks anywhere in the project directory's repository, from one `git ls-files` per run, so a repository whose only config sits in a subdirectory gets its probe line. A `config_any` item may now be a path from the repository root with `*`, `?` and `**` wildcards; `..`, `.` and absolute paths are rejected. When git is missing, fails or runs past two seconds, the entry counts as needed.
+
+## [0.10.30] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker honors an entry's optional `when` (`config_any`: file names, or a file and a pattern its text must match): the SessionStart probe stays silent about the entry unless one of those configs sits in the project directory or above it, and `check` reports it INFO there.
+
+## [0.10.29] - 2026-11-16
+
+### Changed
+
+- The bundled prerequisites stubs' node notice names the plugin whose hook printed it, and names a check skill of another plugin with the condition that that plugin is enabled.
+
+## [0.10.28] - 2026-11-15
+
+### Changed
+
+- The DLSS 5 references date the fork-activity claim and agree with the skill on where `refetch` records its results.
+- The setup skill's instructions drop capital-letter emphasis.
+
+## [0.10.27] - 2026-11-13
+
+### Changed
+
+- The vendored prerequisites checker's usage and schema errors give `EXAMPLE_ENABLED` as the sample option name, one that names no plugin.
+
+## [0.10.26] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [0.10.25] - 2026-11-12
+
+### Changed
+
+- Synced the shared library copies this plugin carries; their pointer records no longer carry an as-of date or recheck trigger.
+
+## [0.10.24] - 2026-11-11
+
+### Changed
+
+- The README options reference lists its upstream documentation as pointers only, with no as-of date or recheck trigger.
+
+## [0.10.23] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [0.10.22] - 2026-11-11
+
+### Changed
+
+- `setup` points at the plugin manifest reference for where option values are stored, and its
+  RTX 50 verification record states the gate with a refreshed as-of date. The anti-cheat posture
+  note now covers all six launcher rows. No behavior change.
+
+## [0.10.21] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [0.10.20] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
 ## [0.10.19] - 2026-11-03
 
 ### Changed

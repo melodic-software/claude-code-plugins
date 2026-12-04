@@ -3,10 +3,10 @@
 set -euo pipefail
 
 mkdir -p docs app/signup app/verify-email app/onboarding/pantry app/recipes/new
-cat > package.json <<'JSON'
+cat >package.json <<'JSON'
 { "name": "larder", "private": true, "dependencies": { "next": "^15.0.0", "react": "^19.0.0" } }
 JSON
-cat > docs/PRD.md <<'MD'
+cat >docs/PRD.md <<'MD'
 # Larder: product requirements
 
 Larder lets home cooks save recipes and plan meals from what is already in their pantry.
@@ -25,22 +25,22 @@ A new user has succeeded once they save their first recipe.
 ## Open questions
 - Should pantry setup come before or after the first recipe?
 MD
-cat > app/signup/page.tsx <<'TSX'
+cat >app/signup/page.tsx <<'TSX'
 export default function SignupPage() {
   return <form>{/* email, password, continue with Google */}</form>;
 }
 TSX
-cat > app/verify-email/page.tsx <<'TSX'
+cat >app/verify-email/page.tsx <<'TSX'
 export default function VerifyEmailPage() {
   return <p>{/* check your inbox; resend link */}</p>;
 }
 TSX
-cat > app/onboarding/pantry/page.tsx <<'TSX'
+cat >app/onboarding/pantry/page.tsx <<'TSX'
 export default function PantrySetupPage() {
   return <section>{/* staple checklist; skip for now */}</section>;
 }
 TSX
-cat > app/recipes/new/page.tsx <<'TSX'
+cat >app/recipes/new/page.tsx <<'TSX'
 export default function NewRecipePage() {
   return <form>{/* paste a URL or type the recipe; save */}</form>;
 }

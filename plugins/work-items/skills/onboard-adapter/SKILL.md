@@ -1,5 +1,5 @@
 ---
-description: "Generate a consumer-owned adapter for a tracker this plugin does not ship: interview for the provider's shape, probe the real instance, write the adapter and conformance binding into the consumer repo, then verify. Use when: 'add support for TRACKER', 'onboard a tracker', 'write a work-item adapter', 'generate a tracker adapter', 'my tracker is not supported', 'bring my own tracker'. Shipped providers (github, local-markdown, jira, gitea, linear) and provider switches: '/work-items:setup'."
+description: "Generate a consumer-owned tracker adapter for an unsupported tracker: interview provider shape, probe live instance, write adapter/conformance binding in consumer repo, verify. Use to add support or bring your own tracker ('onboard a tracker', 'write a work-item adapter', 'my tracker is not supported'). Not for shipped trackers: /work-items:setup."
 argument-hint: "[provider-name]"
 user-invocable: true
 # Model-invoked (fleet default); no exception class applies. Generation is gated by the
@@ -11,6 +11,8 @@ metadata:
   category: work-items
   # No `summary`: cheatsheet-only key, and this skill is excluded there as infra setup.
 ---
+
+# Onboard adapter
 
 ## Purpose
 
@@ -26,7 +28,7 @@ the repo and also re-points a repo at a different provider. Not for fixing an ex
 ## The split
 
 Deterministic work is scripted; judgment is not
-(`/discipline:script-the-deterministic-work` if enabled):
+(`/discipline:script-the-deterministic-work` (if enabled)):
 
 | Judgment, you, in this flow | Mechanical, `scripts/generate-adapter.sh` |
 |---|---|
@@ -39,8 +41,8 @@ The interview fills it; the generator consumes it: reach a good spec, then run o
 
 ## Step 1. Interview
 
-Lock the spec's fields before writing anything. Chain to `/planning:interview`, invoked via the
-Skill tool (if installed), when the answers are not already obvious; otherwise ask directly. Ask in this
+Lock the spec's fields before writing anything. Chain to `/planning:interview` (if enabled), invoked via the
+Skill tool, when the answers are not already obvious; otherwise ask directly. Ask in this
 order, because later answers depend on earlier ones:
 
 1. **Provider identity.** The short name (lowercase, the directory and ID prefix) and the
@@ -174,9 +176,9 @@ them, that is a finding to raise, not a guard to delete.
   state, assignees, labels, type, blocked_by_count, blocked_by_wont_do_count, parent_id,
   url, created_at, milestone`. A mapping that plans to carry spec text through the seam is designing against a
   field that does not exist.
-- **`blocked_by_count` counts OPEN blockers, plus any closed as won't-do.** Counting every
-  closed one is the bug that keeps an item off the frontier forever. GitHub's own
-  `totalCount` gets this wrong, which is why the bundled adapter counts nodes itself.
+- **`blocked_by_count` counts open blockers, plus any closed as won't-do.** Counting every
+  closed one is the bug that keeps an item off the frontier forever, which is why the
+  bundled adapter counts the blocker nodes itself rather than taking a provider's count.
   Reading a close reason is optional: when the provider records one, a blocker closed as
   not planned or duplicate still blocks and counts in `blocked_by_wont_do_count`; when it
   records none, closed means resolved and `blocked_by_wont_do_count` is `0`

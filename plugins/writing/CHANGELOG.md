@@ -5,6 +5,118 @@ All notable changes to the `writing` plugin are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.1] - 2026-12-03
+
+### Fixed
+
+- With `native_suggestions` off, the skill leaves the suggestion out without any note that it was skipped or why.
+
+## [0.5.0] - 2026-12-02
+
+### Added
+
+- A bare `/writing:be-concise` now ends by suggesting `/output-style` for a standing terse baseline, leaving the style to the person; the skill never runs the command itself. A run called with `--unattended` writes `Withheld suggestion (unattended): /output-style` instead.
+- A `native_suggestions` setting (`on` or `off`, default `on`), as a plugin option and a `writing.yaml` key, turns that suggestion off. The option's `/config` picker needs Claude Code v2.1.271 or later.
+
+## [0.4.11] - 2026-11-29
+
+### Changed
+
+- Shared `resolve-convention-home.sh` and `merge-readiness.sh` synced where this plugin carries them: a gitleaks reason comment sits directly above the lines it explains again, and a narrating comment is gone; no other change to this plugin.
+
+## [0.4.10] - 2026-11-29
+
+### Changed
+
+- The convention-home reader no longer starts a subshell per line of `AGENTS.md` or `CLAUDE.md`, so resolving the home takes a fraction of the time on Windows. Its output and exit codes are unchanged.
+
+## [0.4.9] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [0.4.8] - 2026-11-28
+
+### Changed
+
+- Trimmed `be-concise` skill frontmatter description (990 -> 419 chars, saving 571 chars) while preserving standing posture and target word-count modes, safety guarantees, triggers, and all four cross-plugin `Not for` exclusions.
+
+## [0.4.7] - 2026-11-28
+
+### Changed
+
+- Align skill `## Next`, `## Related`, `## See also`, exclusion headings (`## What this skill does not do`), and description skill tokens with the successor-routing rule.
+
+## [0.4.6] - 2026-11-26
+
+### Changed
+
+- Comments outside the necessary posture are removed from this plugin's shared library copies, synced from their canonical sources; no behavior change.
+
+## [0.4.5] - 2026-11-26
+
+### Changed
+
+- Shared library copies synced with comments removed; no behavior change.
+
+## [0.4.4] - 2026-11-25
+
+### Changed
+
+- Shared `yaml-subset.awk`, `host.html` and `frames.css` synced where this plugin carries them (comment-only removal); no other change to this plugin.
+
+## [0.4.3] - 2026-11-18
+
+### Changed
+
+- `be-concise` sources no longer restate their upstream pages: the Inverted Pyramid, F-shaped
+  pattern, Google style guide, ACUS, DOE and kernel entries now say how the doctrine uses each
+  source and point to it live, the licensing entry states our quoting rule, and the doctrine's
+  Concise output style line says this skill's floor governs where the two differ.
+
+## [0.4.2] - 2026-11-15
+
+### Changed
+
+- The be-concise doctrine points at the `ai-slop` catalog entries for the bold-text boundaries instead of quoting them.
+
+## [0.4.1] - 2026-11-14
+
+### Changed
+
+- The verification level reader now reads the team file through the shared default-branch reader, `lib/default-branch-file.sh`, which this plugin now carries; levels and messages are unchanged.
+
+## [0.4.0] - 2026-11-13
+
+### Changed
+
+- **Breaking:** the `verification` level now defaults to `light` when the default branch sets no `verification` key or cannot be read: verifier dispatches are skipped and the skip line is written. An invalid value or a team file that does not parse still resolves `standard`, naming the error. Set `verification: standard` (or `strict`), or `verification_skills.<skill>`, in the team file on the default branch to raise it.
+
+## [0.3.4] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [0.3.3] - 2026-11-11
+
+### Changed
+
+- `be-concise`'s doctrine cites the reading-share and usability figures through their records in `sources.md` instead of repeating the percentages. No behavior change.
+
+## [0.3.2] - 2026-11-09
+
+### Changed
+
+- Simplified the shared yaml-subset parser copies; behavior is unchanged.
+
+## [0.3.1] - 2026-11-09
+
+### Changed
+
+- Simplified the shared resolve-convention-home.sh, resolve-convention-pattern.sh and rewrite-guard.sh copies; behavior is unchanged.
+
 ## [0.3.0] - 2026-11-06
 
 ### Added

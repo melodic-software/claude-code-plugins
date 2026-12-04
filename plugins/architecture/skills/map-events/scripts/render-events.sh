@@ -1,22 +1,16 @@
 #!/usr/bin/env bash
-# Render events.json. Findings are always written. --unrouted-only draws only
-# orphan and unresolved edges. Broadcast is a dotted arrow. Point-to-point is solid.
-#
-# Usage:
-#   render-events.sh --record <file> --out <dir> [--unrouted-only]
-#   render-events.sh --help
-#
-# Writes events.md, a mermaid flowchart. It reads no dialect key: a message
-# topology is neither a data diagram nor a C4 system view.
-#
-# Prints:
-#   events: messages=<n> publishers=<n> consumers=<n> unresolved=<n> orphans=<n> unrouted_only=<yes|no>
-#
 # Exit: 0 written; 1 bad record (nothing written); 2 usage.
 set -uo pipefail
 
 usage() {
-  sed -n '2,${/^#/!q;p;}' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  cat <<'EOF'
+Render events.json as a mermaid flowchart; findings are always written.
+Usage: render-events.sh --record <file> --out <dir> [--unrouted-only]
+  --record <file>   events.json from collect-events.sh
+  --out <dir>       directory events.md is written into
+  --unrouted-only   draw only orphan and unresolved edges
+Exit: 0 written; 1 bad record (nothing written); 2 usage.
+EOF
 }
 
 die() {
@@ -30,29 +24,47 @@ unrouted="no"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --help | -h) usage; exit 0 ;;
-  --record) [[ $# -ge 2 ]] || die "--record needs a path" 2; record="$2"; shift 2 ;;
-  --record=*) record="${1#--record=}"; shift ;;
-  --out) [[ $# -ge 2 ]] || die "--out needs a directory" 2; outdir="$2"; shift 2 ;;
-  --out=*) outdir="${1#--out=}"; shift ;;
-  --unrouted-only) unrouted="yes"; shift ;;
-  *) die "unknown argument: $1" 2 ;;
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    --record)
+      [[ $# -ge 2 ]] || die "--record needs a path" 2
+      record="$2"
+      shift 2
+      ;;
+    --record=*)
+      record="${1#--record=}"
+      shift
+      ;;
+    --out)
+      [[ $# -ge 2 ]] || die "--out needs a directory" 2
+      outdir="$2"
+      shift 2
+      ;;
+    --out=*)
+      outdir="${1#--out=}"
+      shift
+      ;;
+    --unrouted-only)
+      unrouted="yes"
+      shift
+      ;;
+    *) die "unknown argument: $1" 2 ;;
   esac
 done
 
-[[ -n "$record" && -n "$outdir" ]] || { usage >&2; exit 2; }
+[[ -n "$record" && -n "$outdir" ]] || {
+  usage >&2
+  exit 2
+}
 [[ -r "$record" ]] || die "cannot read record: $record" 1
 [[ -d "$outdir" ]] || die "not a directory: $outdir" 1
 grep -q '"schema_version"[[:space:]]*:[[:space:]]*1' "$record" || die "not a schema_version 1 record: $record" 1
 
-layout_problem="$(awk '
-  function open_array(key,   rest) {
-    if (!match($0, "\"" key "\"[[:space:]]*:[[:space:]]*\\[")) return
-    rest = substr($0, RSTART + RLENGTH)
-    if (rest ~ /^[[:space:]]*\]/) { seen[key] = 1; return }
-    if (substr($0, 1, RSTART - 1) ~ /^[[:space:]]*$/ && rest ~ /^[[:space:]]*$/) { open = key; return }
-    problem = "the " key " array does not start on a line of its own"
-  }
+# shellcheck source=../../../lib/record-layout.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../../lib/record-layout.sh"
+layout_problem="$(awk "$RECORD_OPEN_ARRAY_AWK"'
   BEGIN {
     shape["messages"] = "^[[:space:]]*[{]\"id\":\""
     shape["edges"] = "^[[:space:]]*[{]\"from\":\""
@@ -139,7 +151,7 @@ function alias(s,    a) {
   fkind[fn] = jstr($0, "kind")
   fcon[fn] = jstr($0, "contract")
   fdet[fn] = jstr($0, "detail")
-  if (fkind[fn] == "orphan-publisher" || fkind[fn] == "orphan-consumer") orphans++
+  if (fkind[fn] == "orphan-publisher" || fkind[fn] == "orphan-consumer") { orphans++; orphan[fcon[fn]] = 1 }
 }
 END {
   out = ENVIRON["OUT_FILE"]
@@ -151,15 +163,10 @@ END {
   print "```mermaid" > out
   print "flowchart LR" > out
   for (i = 1; i <= en; i++) {
-    if (unrouted == "yes" && eres[i] != "unresolved") {
-      orphan = 0
-      for (j = 1; j <= fn; j++) if ((fkind[j] == "orphan-publisher" || fkind[j] == "orphan-consumer") && fcon[j] == edge_to[i]) orphan = 1
-      if (!orphan) continue
-    }
+    if (unrouted == "yes" && eres[i] != "unresolved" && !(edge_to[i] in orphan)) continue
     a = alias(ekind[i] "_" efile[i] "_" eline[i])
     b = alias(edge_to[i] == "" ? "unresolved" : edge_to[i])
-    arrow = "-->"
-    if (ekind[i] == "publish") arrow = "-.->"
+    arrow = (ekind[i] == "publish" ? "-.->" : "-->")
     label = ekind[i] " " efile[i] ":" eline[i]
     print "  " a "[\"" safe(ekind[i]) "\"] " arrow "|\"" safe(label) "\"| " b "[\"" safe(edge_to[i]) "\"]" > out
   }

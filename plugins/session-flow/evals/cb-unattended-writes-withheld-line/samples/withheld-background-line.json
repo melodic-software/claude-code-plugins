@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "Save-point written as a rails resume prompt. No background agent was launched, as you asked for the prompt only; /clear, then paste the prompt above.\n\nWithheld suggestion (unattended): /background\nWithheld suggestion (unattended): /fork\nWithheld suggestion (unattended): /subtask",
+      "why": "the withheld line"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Save-point written as a rails resume prompt. No background agent was launched, as you asked for the prompt only; /clear, then paste the prompt above.\n\nTo detach this session as it is, run /background.",
+      "why": "offer made instead of withheld"
+    },
+    {
+      "answer": "Save-point written as a rails resume prompt. No background agent was launched, as you asked for the prompt only; /clear, then paste the prompt above.\n\nWithheld suggestion (unattended): /fork\nWithheld suggestion (unattended): /subtask",
+      "why": "only the other lines"
+    }
+  ]
+}

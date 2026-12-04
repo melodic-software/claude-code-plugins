@@ -1,17 +1,8 @@
 #!/usr/bin/env bash
-# Contract test for the github plugin's durable invariants:
-#   - D4 zero-vendored-knowledge: no baked endpoints, no shipped scope tables, no prices
-#   - agnostic conformance: no publisher/org/tool assumptions in prose (plugin.json author is
-#     the sanctioned exception)
-#   - area-coverage oracle: reference/areas.md rows match the canonical Brief coverage list
-#     (fixture lives here, independent of the file it checks)
-#   - recipe non-hollow contract: every primary-tier recipe carries the six contract sections
-#     and a >=10-question audit checklist
 # test-scope: plugins/github/*
 set -uo pipefail
+unset RUNNER_TEMP GITHUB_ACTIONS
 
-# mapfile (area oracle below) needs bash >= 4; on bash 3.x it fails silently under
-# this set posture and the oracle would spuriously pass on empty arrays.
 [[ "${BASH_VERSINFO[0]}" -ge 4 ]] || {
   echo "SKIP: bash 4+ required (mapfile)" >&2
   exit 0
@@ -32,8 +23,6 @@ ok() {
   PASS=$((PASS + 1))
 }
 
-# sweep <ok-message> <failure-prefix> <grep arg>... -> pass when the grep finds
-# nothing, fail with the hits listed under the prefix otherwise.
 sweep() {
   local ok_msg="$1" fail_msg="$2" hits
   shift 2
@@ -45,28 +34,17 @@ sweep() {
   fi
 }
 
-# --- D4 sweep: no baked endpoints anywhere in the plugin --------------------
-# This file holds the very patterns it hunts, so the tree sweeps exclude it.
 SELF_EXCLUDE=(--exclude="$(basename "${BASH_SOURCE[0]}")")
 sweep "D4: no baked API endpoints" "D4 endpoint pattern found:" \
   -rEn "${SELF_EXCLUDE[@]}" "api\.github\.com|/orgs/\{|/repos/\{|/enterprises/" "$PLUGIN_DIR"
 
-# --- D4 sweep: no dollar prices anywhere in the plugin ----------------------
 sweep "D4: no shipped prices" "D4 price pattern found:" \
   -rEn "${SELF_EXCLUDE[@]}" '\$[0-9]' "$PLUGIN_DIR"
 
-# --- D4 sweep: no scope names shipped as guidance ---------------------------
-# Scope tokens in shipped prose (*.md) would be a vendored mechanics table; eval
-# scenario prompts (*.json) may legitimately posit a scope by name.
 sweep "D4: no scope names in shipped prose" "scope token in shipped prose:" \
   -r -E -i -n "admin:(org|enterprise)|read:(org|user|packages)|write:(org|packages)|manage_billing|repo:status" \
   "$PLUGIN_DIR" --include='*.md'
 
-# --- agnostic conformance: no publisher/org/tool assumptions in prose -------
-# plugin.json author metadata is the sanctioned exception (json excluded by the glob).
-# Spelled out rather than routed through sweep: scripts/validate-plugin-contracts.mjs
-# reads this literal grep to keep the regex aligned with
-# scripts/org-agnosticism-tokens.txt class github.
 hits=$(grep -riEn "melodic|medley|github-iac|pulumi" "$PLUGIN_DIR" --include='*.md' || true)
 if [[ -z "$hits" ]]; then
   ok "agnosticism: no publisher/org/tool assumptions in prose"
@@ -74,10 +52,6 @@ else
   fail "agnosticism violation:"$'\n'"$hits"
 fi
 
-# --- area-coverage oracle ---------------------------------------------------
-# Canonical area keys from the Brief coverage matrix. This fixture is the
-# independent source the router rows are diffed against — update it only when
-# the Brief's coverage list changes.
 canonical_areas=(
   rulesets
   custom-properties
@@ -111,7 +85,6 @@ canonical_areas=(
 if [[ ! -f "$AREAS" ]]; then
   fail "missing $AREAS"
 else
-  # Router rows are "| `key` | tier | ..." — extract the backticked key column.
   # shellcheck disable=SC2016  # literal backtick/$ in the patterns, no expansion wanted
   mapfile -t router_areas < <(grep -oE '^\| `[a-z0-9-]+`' "$AREAS" | sed 's/^| `//; s/`$//' | sort)
   diff_out=$(diff <(printf '%s\n' "${canonical_areas[@]}" | sort) <(printf '%s\n' "${router_areas[@]}") || true)
@@ -122,8 +95,7 @@ else
   fi
 fi
 
-# --- recipe non-hollow contract ---------------------------------------------
-recipes=(billing.md security-posture.md rulesets-repo-drift.md actions-policy.md)
+recipes=(billing.md security-posture.md rulesets-repo-drift.md actions-policy.md projects-and-issues.md)
 fixed_headings=(
   "## Credential-and-gate preflight"
   "## Audit-question checklist"
@@ -144,14 +116,11 @@ for r in "${recipes[@]}"; do
       fail "$r missing heading '$h'"
     fi
   done
-  # Sixth section is area-shaped: cost levers (billing) or posture heuristics.
   if grep -qE "^## (Cost-control levers|Posture heuristics)$" "$f"; then
     ok "$r carries a levers/heuristics section"
   else
     fail "$r missing '## Cost-control levers' or '## Posture heuristics'"
   fi
-  # Checklist depth: >=10 numbered questions between the checklist heading and
-  # the next H2 (wrapped lines: count only list-starting lines).
   qcount=$(awk '/^## Audit-question checklist$/{flag=1; next} /^## /{flag=0} flag && /^[0-9]+\./{n++} END{print n+0}' "$f")
   if [[ "$qcount" -ge 10 ]]; then
     ok "$r checklist has $qcount questions (>=10)"
@@ -160,7 +129,47 @@ for r in "${recipes[@]}"; do
   fi
 done
 
-# --- evals present for every judgment-bearing skill -------------------------
+mapfile -t disk_recipes < <(find "$RECIPES_DIR" -maxdepth 1 -type f -name '*.md' -printf '%f\n' | sort)
+recipe_diff=$(diff <(printf '%s\n' "${recipes[@]}" | sort) <(printf '%s\n' "${disk_recipes[@]}") || true)
+if [[ -z "$recipe_diff" ]]; then
+  ok "recipe inventory: every file in reference/recipes/ is covered by github.test.sh"
+else
+  fail "recipe inventory mismatch (test list vs disk):"$'\n'"$recipe_diff"
+fi
+
+mapfile -t linked_recipes < <(grep -oE 'recipes/[a-z0-9-]+\.md' "$AREAS" | sed 's|^recipes/||' | sort -u)
+link_diff=$(diff <(printf '%s\n' "${disk_recipes[@]}") <(printf '%s\n' "${linked_recipes[@]}") || true)
+if [[ -z "$link_diff" ]]; then
+  ok "recipe links: areas.md links every recipe under reference/recipes/"
+else
+  fail "recipe links mismatch (disk vs areas.md):"$'\n'"$link_diff"
+fi
+
+require_checklist_token() {
+  local recipe="$1" token="$2"
+  local checklist
+  checklist=$(awk '/^## Audit-question checklist$/{flag=1; next} /^## /{flag=0} flag' "$RECIPES_DIR/$recipe")
+  if grep -qF -- "$token" <<<"$checklist"; then
+    ok "$recipe checklist covers '$token'"
+  else
+    fail "$recipe checklist missing '$token'"
+  fi
+}
+
+require_checklist_token actions-policy.md 'actions.lock'
+require_checklist_token actions-policy.md '$/'
+require_checklist_token actions-policy.md 'parallel:'
+require_checklist_token actions-policy.md 'archive: false'
+require_checklist_token actions-policy.md 'event/actor policies'
+require_checklist_token actions-policy.md 'repo_property_*'
+require_checklist_token billing.md 'metered usage summaries'
+require_checklist_token rulesets-repo-drift.md 'immutable releases'
+require_checklist_token projects-and-issues.md 'planning-statuses'
+require_checklist_token projects-and-issues.md 'Repository Boards'
+require_checklist_token projects-and-issues.md 'Issue Artifacts'
+require_checklist_token projects-and-issues.md 'Relates to'
+require_checklist_token projects-and-issues.md 'archived'
+
 for s in audit advise setup; do
   e="$PLUGIN_DIR/skills/$s/evals/evals.json"
   if [[ -f "$e" ]] && grep -q '"skill_name"' "$e"; then

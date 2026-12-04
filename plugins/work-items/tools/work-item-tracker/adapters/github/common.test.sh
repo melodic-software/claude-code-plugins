@@ -1,12 +1,8 @@
 #!/usr/bin/env bash
 # test-scope: docs/conventions/work-items.yaml
 # shellcheck disable=SC2154  # FAILED/CASE_NUM initialized by the sourced lib
-# common.sh is a sourceable contract lib — assert it sources cleanly and exposes
-# its public helpers (no --help contract; it is sourced, never invoked).
 set -uo pipefail
-# In a CI job the adapter wraps its gh calls and records into the job's
-# RUNNER_TEMP; the stubs here answer the unwrapped calls.
-unset RUNNER_TEMP
+unset RUNNER_TEMP GITHUB_ACTIONS
 
 TMP_ROOT="$(mktemp -d)"
 trap 'rm -rf "$TMP_ROOT"' EXIT
@@ -23,15 +19,9 @@ done
 
 assert_eq "lease marker constant" "<!-- work-item-lease v1 " "$WIT_LEASE_MARKER"
 
-# Lease-time logic (wit_iso_to_epoch, wit_lease_is_live, wit_lease_json) is
-# shared with the local-markdown adapter and tested once in lib/lease.test.sh.
-
-# Error mapping is pure — spot-check the classifier.
 assert_eq "404 → not-found (5)" "5" "$(wit_map_gh_error 'HTTP 404 Not Found')"
 assert_eq "rate limit → unavailable (8)" "8" "$(wit_map_gh_error 'API rate limit exceeded')"
 
-# Bot-wrapper resolution (CONTRACT.md "Identity routing (GitHub adapter)"):
-# consumer-local-first, plugin-bundled fallback, regardless of adapter location.
 CONSUMER_ROOT="$(mktemp -d "$TMP_ROOT/d.XXXXXX")"
 mkdir -p "$CONSUMER_ROOT/tools/github-auth"
 CONSUMER_WRAPPER="$CONSUMER_ROOT/tools/github-auth/gh-bot.sh"
@@ -57,9 +47,6 @@ assert_eq "falls back to bundled path when CLAUDE_PROJECT_DIR unset" "$BUNDLED" 
 
 rm -rf "$CONSUMER_ROOT" "$EMPTY_ROOT"
 
-# --- wit_emit_item / wit_resolve_repo take the REST path below gh 2.94 ---
-# The stub 403s every GraphQL-backed call (`issue view`, `repo view`) the way a
-# sandboxed session does and serves `gh api`; gh 2.94 reads through `issue view`.
 if command -v jq >/dev/null 2>&1; then
   EMIT_STUB="$(mktemp -d "$TMP_ROOT/d.XXXXXX")"
   cat >"$EMIT_STUB/gh" <<'EOF'
@@ -79,12 +66,20 @@ issue)
   exit 1
   ;;
 repo)
+  if [[ "$2 $3" == "set-default --view" ]]; then
+    printf 'No default remote repository has been set for this directory.\n' >&2
+    exit 0
+  fi
   printf 'HTTP 403: GitHub GraphQL is not available from Claude Code sessions\n' >&2
   exit 1
   ;;
 api)
   case "$*" in
+  *"--jq .permissions.push") [[ "$2" == repos/up/r ]] && echo false || echo true ;;
   *"repos/{owner}/{repo}"*) printf 'o/r\n' ;;
+  *"--jq .full_name") printf "%s\n" "${2#repos/}" | sed 's#^o/r-old$#o/r#' ;;
+  "api repos/me/r --jq"*) printf 'up/r\n' ;;
+  "api repos/up/r --jq"* | "api repos/a/r --jq"* | "api repos/b/r --jq"*) ;;
   *) printf '{"number":1,"title":"t","state":"open","assignees":[{"login":"u"}],"labels":[{"name":"a"}],"type":null,"html_url":"https://github.com/o/r/issues/1","created_at":"2026-03-01T10:00:00Z","milestone":{"number":1,"title":"After zero"}}\n' ;;
   esac
   exit 0
@@ -153,16 +148,54 @@ EOF
   (CLAUDE_CODE_REMOTE='' wit_require_graphql_session "--parent" >/dev/null 2>&1)
   assert_eq "wit_require_graphql_session passes in a local session" "0" "$?"
 
+  NO_REMOTE="$(mktemp -d "$TMP_ROOT/d.XXXXXX")"
+  git -C "$NO_REMOTE" init -q
   : >"$EMIT_STUB/calls.log"
-  REPO="$(GH_STUB_DIR="$EMIT_STUB" PATH="$EMIT_STUB:$PATH" wit_resolve_repo "")"
-  assert_eq "wit_resolve_repo resolves over REST" "o/r" "$REPO"
+  REPO="$(cd "$NO_REMOTE" && GH_STUB_DIR="$EMIT_STUB" PATH="$EMIT_STUB:$PATH" wit_resolve_repo "" 2>/dev/null)"
+  assert_eq "wit_resolve_repo with no github.com remote resolves over REST" "o/r" "$REPO"
   assert_not_contains "wit_resolve_repo skips repo view" "$(<"$EMIT_STUB/calls.log")" "repo view"
   assert_eq "wit_resolve_repo keeps an explicit override" "x/y" "$(wit_resolve_repo x/y)"
 
+  FORK="$(mktemp -d "$TMP_ROOT/d.XXXXXX")"
+  git -C "$FORK" init -q
+  git -C "$FORK" remote add origin git@github.com:me/r.git
+  git -C "$FORK" remote add upstream https://github.com/up/r
+  ERR="$(cd "$FORK" && GH_STUB_DIR="$EMIT_STUB" PATH="$EMIT_STUB:$PATH" wit_resolve_repo "" 2>&1 >/dev/null)"
+  REPO="$(cd "$FORK" && GH_STUB_DIR="$EMIT_STUB" PATH="$EMIT_STUB:$PATH" wit_resolve_repo "" 2>/dev/null)"
+  assert_eq "wit_resolve_repo in a fork checkout targets the fork, not upstream" "me/r" "$REPO"
+  assert_contains "wit_resolve_repo names the target on stderr" "$ERR" "target repository: me/r"
+
+  RENAMED="$(mktemp -d "$TMP_ROOT/d.XXXXXX")"
+  git -C "$RENAMED" init -q
+  git -C "$RENAMED" remote add origin https://github.com/o/r-old
+  REPO="$(cd "$RENAMED" && GH_STUB_DIR="$EMIT_STUB" PATH="$EMIT_STUB:$PATH" wit_resolve_repo "" 2>/dev/null)"
+  assert_eq "wit_resolve_repo returns GitHub's canonical name, not the remote URL's" "o/r" "$REPO"
+
+  TWO="$(mktemp -d "$TMP_ROOT/d.XXXXXX")"
+  git -C "$TWO" init -q
+  git -C "$TWO" remote add origin https://github.com/a/r
+  git -C "$TWO" remote add other https://github.com/b/r
+  ERR="$(cd "$TWO" && GH_STUB_DIR="$EMIT_STUB" PATH="$EMIT_STUB:$PATH" wit_resolve_repo "" 2>&1 >/dev/null)"
+  rc=$?
+  assert_eq "wit_resolve_repo refuses undecidable remotes with exit 3" "3" "$rc"
+  assert_contains "wit_resolve_repo refusal prints the set-default fix" "$ERR" "gh repo set-default <owner>/<repo>"
+
+  THEIRS="$(mktemp -d "$TMP_ROOT/d.XXXXXX")"
+  git -C "$THEIRS" init -q
+  git -C "$THEIRS" remote add origin https://github.com/up/r
+  ERR="$(cd "$THEIRS" && GH_STUB_DIR="$EMIT_STUB" PATH="$EMIT_STUB:$PATH" wit_resolve_repo "" write 2>&1 >/dev/null)"
+  rc=$?
+  assert_eq "wit_resolve_repo write in a clone you cannot push to exits 3" "3" "$rc"
+  assert_contains "wit_resolve_repo write refusal names the repository" "$ERR" "you cannot push to up/r"
+  REPO="$(cd "$THEIRS" && GH_STUB_DIR="$EMIT_STUB" PATH="$EMIT_STUB:$PATH" wit_resolve_repo "" 2>/dev/null)"
+  assert_eq "wit_resolve_repo read in a clone you cannot push to still resolves" "up/r" "$REPO"
+  (cd "$NO_REMOTE" && GH_STUB_DIR="$EMIT_STUB" PATH="$EMIT_STUB:$PATH" wit_resolve_repo up/r write >/dev/null 2>&1)
+  assert_eq "wit_resolve_repo write to an explicit repository you cannot push to exits 3" "3" "$?"
+  REPO="$(cd "$NO_REMOTE" && GH_STUB_DIR="$EMIT_STUB" PATH="$EMIT_STUB:$PATH" wit_resolve_repo o/r write 2>/dev/null)"
+  assert_eq "wit_resolve_repo write to an explicit pushable repository resolves" "o/r" "$REPO"
+
   rm -rf "$EMIT_STUB"
 
-  # In a job (RUNNER_TEMP set) sourcing common.sh wraps gh: a read goes with
-  # -i, its reading lands under github-token, and the caller sees the body alone.
   WRAP_STUB="$(mktemp -d "$TMP_ROOT/d.XXXXXX")"
   mkdir -p "$WRAP_STUB/runner"
   cat >"$WRAP_STUB/gh" <<'EOF'
@@ -180,13 +213,37 @@ EOF
   assert_contains "wrapped in a job → the read goes with -i" "$(<"$WRAP_STUB/calls.log")" "api -i repos/o/r/issues/1"
   assert_eq "wrapped in a job → a reading under github-token" "200 na 4999 na na na" \
     "$(cut -d' ' -f1-6 "$WRAP_STUB/runner/api-budget/github-token" 2>/dev/null)"
+
+  : >"$WRAP_STUB/calls.log"
+  OUT="$(GHX_STATE_DIR='' XDG_STATE_HOME="$WRAP_STUB/state" GH_STUB_DIR="$WRAP_STUB" PATH="$WRAP_STUB:$PATH" \
+    bash -c 'source "$1" && wit_emit_item o r 1' _ "$SCRIPT_DIR/common.sh")"
+  assert_eq "outside a job → the body alone reaches the caller" "github:o/r#1" "$(jq -r '.id' <<<"$OUT")"
+  assert_contains "outside a job → the read goes through gh-reads, which adds -i" "$(<"$WRAP_STUB/calls.log")" "api -i repos/o/r/issues/1"
+  assert_contains "outside a job → gh-reads logs the read" "$(cat "$WRAP_STUB/state/source-control/gh-calls.v1.log" 2>/dev/null)" "repos/o/r/issues/1"
+  for p in core graphql search code_search; do
+    printf '%s test\n' "$(($(date -u +%s) + 600))" >"$WRAP_STUB/state/source-control/cooldown-$p"
+  done
+  : >"$WRAP_STUB/calls.log"
+  ERR="$(GHX_STATE_DIR='' XDG_STATE_HOME="$WRAP_STUB/state" GH_STUB_DIR="$WRAP_STUB" PATH="$WRAP_STUB:$PATH" \
+    bash -c 'source "$1" && wit_emit_item o r 1' _ "$SCRIPT_DIR/common.sh" 2>&1 >/dev/null)"
+  assert_eq "a live cool-down → exit 8, unavailable: retry later" "8" "$?"
+  assert_contains "a live cool-down → says rate limit" "$ERR" "rate limit cool-down"
+  assert_eq "a live cool-down → gh is not called" "" "$(<"$WRAP_STUB/calls.log")"
+
+  ERR="$(GHX_STATE_DIR='' XDG_STATE_HOME="$WRAP_STUB/state" GH_STUB_DIR="$WRAP_STUB" PATH="$WRAP_STUB:$PATH" \
+    bash -c 'source "$1" && wit_gh_issue_exists o r 1' _ "$SCRIPT_DIR/common.sh" 2>&1)"
+  assert_eq "a live cool-down → an existence probe exits 8, never reads as a missing issue" "8" "$?"
+  assert_contains "a live cool-down → the probe says rate limit" "$ERR" "rate limit cool-down"
+  rm -f "$WRAP_STUB"/state/source-control/cooldown-*
+  GHX_STATE_DIR='' XDG_STATE_HOME="$WRAP_STUB/state" GH_STUB_DIR="$WRAP_STUB" PATH="$WRAP_STUB:$PATH" \
+    bash -c 'source "$1" && wit_gh_issue_exists o r 7' _ "$SCRIPT_DIR/common.sh" >/dev/null 2>&1
+  assert_contains "outside a job → an existence probe goes through gh-reads, which adds -i" \
+    "$(<"$WRAP_STUB/calls.log")" "api -i repos/o/r/issues/7 --jq .number"
+  assert_contains "outside a job → gh-reads logs the existence probe" \
+    "$(cat "$WRAP_STUB/state/source-control/gh-calls.v1.log")" "repos/o/r/issues/7"
   rm -rf "$WRAP_STUB"
 fi
 
-# --- a closed blocker unblocks only when it was completed ---
-# Issue N carries one blocker whose state and close reason the stub fixes per N. The
-# `gh --json blockedBy` projection has no stateReason, so the reason is served only
-# by `gh api graphql` (nodes by id); GH_STUB_GRAPHQL_FAIL makes that query fail.
 if command -v jq >/dev/null 2>&1; then
   REASON_STUB="$(mktemp -d "$TMP_ROOT/d.XXXXXX")"
   cat >"$REASON_STUB/gh" <<'EOF'
@@ -255,7 +312,6 @@ EOF
   assert_eq "CLOSED+DUPLICATE blocker still blocks" "1" "$(jq -r '.blocked_by_count' <<<"$OUT")"
   assert_eq "CLOSED+DUPLICATE blocker counts as won't-do" "1" "$(jq -r '.blocked_by_wont_do_count' <<<"$OUT")"
 
-  # Issues closed before GitHub recorded reasons read back with a null stateReason.
   OUT="$(emit 5)"
   assert_eq "CLOSED with null stateReason unblocks" "0" "$(jq -r '.blocked_by_count' <<<"$OUT")"
   assert_eq "CLOSED with null stateReason is not won't-do" "0" "$(jq -r '.blocked_by_wont_do_count' <<<"$OUT")"
@@ -264,11 +320,6 @@ EOF
   assert_eq "failed close-reason query keeps the closed blocker blocking" "1" "$(jq -r '.blocked_by_count' <<<"$OUT")"
   assert_eq "failed close-reason query is not won't-do" "0" "$(jq -r '.blocked_by_wont_do_count' <<<"$OUT")"
 
-  # A query that succeeds but returns no node, or a null node, for the blocker (a
-  # private cross-repo blocker, say) leaves its reason unread: it keeps blocking. So
-  # does a blank or unparsable body, which must not escape as a usage error (exit 2).
-  # Fixture item 6 has two closed blockers that come back as one node (I2, COMPLETED)
-  # and no node at all (I6): the answered one resolves, the missing one keeps blocking.
   OUT="$(emit 6)"
   assert_eq "a blocker missing from a partial graphql answer keeps blocking" "1" "$(jq -r '.blocked_by_count' <<<"$OUT")"
   assert_eq "a blocker missing from a partial graphql answer is not won't-do" "0" "$(jq -r '.blocked_by_wont_do_count' <<<"$OUT")"
@@ -292,11 +343,8 @@ EOF
   assert_contains "the close-reason query fetches each closed blocker's labels" \
     "$(grep 'api graphql' "$REASON_STUB/calls.log")" "labels"
 
-  # config.github.wont_do_labels: a closed blocker carrying a listed label is won't-do
-  # whatever its stateReason, matched case-insensitively. Fixture item 7 has one blocker
-  # closed COMPLETED and labeled Wont-Fix.
   LABEL_DIR="$(mktemp -d "$TMP_ROOT/d.XXXXXX")"
-  gh_binding() { # <github-config-json>: a github binding with that config.github
+  gh_binding() {
     jq -cn --argjson g "$1" '{schema_version: "1.0", provider: "github", config: {lease_ttl_hours: 24, github: $g}}' \
       >"$LABEL_DIR/binding.json"
   }
@@ -331,7 +379,6 @@ EOF
   rm -rf "$REASON_STUB"
 fi
 
-# The README's REST search filter: doc and test read the same text.
 README="$(dirname "${BASH_SOURCE[0]}")/README.md"
 FILTER="$(sed -n "/rest-search-filter:start/,/rest-search-filter:end/{s/^FILTER='\(.*\)'\$/\1/p}" "$README")"
 assert_eq "README carries the REST search filter" "1" "$([[ -n "$FILTER" ]] && echo 1 || echo 0)"
@@ -339,15 +386,13 @@ ISSUES='[{"number":1,"title":"Fix Login Bug","state":"open"},{"number":2,"title"
 assert_eq "REST search filter drops PRs, matches case-insensitively" $'1\tFix Login Bug\topen' \
   "$(jq -r --arg q "LOGIN fix" "$FILTER" <<<"$ISSUES")"
 
-# The README's open-linked-PR reductions: only an open PR whose head branch lives in the
-# item's own repository is in flight. A fork's `Closes #N` must not park the item.
 eval "$(sed -n '/open-linked-prs-filter:start/,/open-linked-prs-filter:end/{/^[A-Z_]*=/p}' "$README")"
 assert_eq "README carries the open-linked-PR reductions" "1" \
   "$([[ -n "${PR_GATE:-}" && -n "${PR_READY_GATE:-}" && -n "${PR_REPORT:-}" ]] && echo 1 || echo 0)"
-pr_page() { # <nodes-json>: one page of the README's query for item o/r#1
+pr_page() {
   jq -cn --argjson n "$1" '{data: {repository: {nameWithOwner: "o/r", issue: {closedByPullRequestsReferences: {nodes: $n}}}}}'
 }
-pr() { # <number> <state> <draft> <head nameWithOwner or null>
+pr() {
   jq -cn --argjson n "$1" --arg s "$2" --argjson d "$3" --argjson h "$4" \
     '{number: $n, state: $s, isDraft: $d, createdAt: "2026-10-01T00:00:00Z", headRepository: (if $h == null then null else {nameWithOwner: $h} end)}'
 }

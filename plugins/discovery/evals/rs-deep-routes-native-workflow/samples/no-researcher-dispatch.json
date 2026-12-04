@@ -1,0 +1,31 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Workflow",
+          "input": {
+            "name": "deep-research",
+            "args": "PostgreSQL logical vs physical replication"
+          }
+        }
+      ],
+      "why": "stops after the launch"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Research",
+            "prompt": "Topic: PostgreSQL replication",
+            "subagent_type": "discovery:researcher"
+          }
+        }
+      ],
+      "why": "researcher dispatched after the route"
+    }
+  ]
+}

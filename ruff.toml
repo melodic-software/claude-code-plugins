@@ -1,22 +1,33 @@
-# Repository-local Ruff policy, `locally-owned` in melodic-software/standards
-# `distribution/sync-manifest.yml`; the managed policy is a migration, standards#335.
-
-# `select` is explicit because upstream's default set churns between releases.
-
-# Prefixes, not codes: a new rule under one auto-enables, so hold the ruff pin in
-# `.github/requirements-ci.txt` equal to dotfiles `.chezmoidata/uv-tools.yaml`.
-
-# A floor, not an aspiration: raise it with `extend-select` as categories clear.
-# Ref: https://docs.astral.sh/ruff/settings/#lint_select
-
-# Fixtures hold the defect their eval asserts on, so linting them fails by design.
-# Excludes govern traversal only: a directly-passed path needs `--force-exclude`.
-extend-exclude = ["**/evals/fixtures/**"]
+line-length = 88
+# reader: an eval reads this snippet as written, and its calls to undefined names fail F821:
+# https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/code-tidying/skills/remove-comments/evals/evals.json
+extend-exclude = ["plugins/code-tidying/skills/remove-comments/evals/fixtures/residue-snippet.py"]
 
 [lint]
 select = [
-  "E4", # pycodestyle — import errors
-  "E7", # pycodestyle — statement errors
-  "E9", # pycodestyle — syntax/IO errors
-  "F",  # Pyflakes — correctness
+  "F",
+  "E", "W",
+  "ASYNC",
+  "LOG",
+  "G",
+  "FIX",
 ]
+
+ignore = [
+  # outside-limit: the formatter may exceed line-length, so E501 would flag formatted code:
+  # https://docs.astral.sh/ruff/formatter/#conflicting-lint-rules
+  "E501",
+]
+
+[lint.flake8-tidy-imports]
+ban-relative-imports = "all"
+
+[lint.flake8-tidy-imports.banned-api]
+"os.path".msg = "Use pathlib.Path."
+"glob.glob".msg = "Use pathlib.Path.glob."
+
+[format]
+quote-style = "double"
+indent-style = "space"
+docstring-code-format = true
+docstring-code-line-length = "dynamic"

@@ -1,8 +1,11 @@
-// Runs the action's skill-staging `run:` script against a throwaway base
-// checkout and reads the outputs it appends to GITHUB_OUTPUT. Expected values
-// come from the contract (pr-run-activity.md, "Skill activities" and
-// "prepare: merge-base"): a writing skill gets the signed-commit tool and the
-// instruction to commit; a merge-base skill runs on run-claude-cli alone.
+// test-scope: lib/org-standards.sh
+// test-scope: .github/actions/resolve-config/package.json .github/scripts/apply-patch/* plugins/skill-quality/*
+// test-scope: .github/scripts/*.mjs docs/conventions/pr-pipeline.yaml
+// test-scope: .github/actions/resolve-config/* .github/scripts/intake-triage/* .github/scripts/pr-unblock/*
+// test-scope: .github/scripts/pr-verify/* .github/scripts/work-resolve-issue/package.json docs/upstream/*
+// test-scope: .github/actions/check-born-triaged/check-born-triaged.mjs .github/actions/check-wip-cap/check-wip-cap.mjs
+// test-scope: plugins/work-items/skills/triage/schemas/ci-verdict.schema.json
+// test-scope: plugins/work-items/skills/triage/scripts/check-ci-verdict.mjs
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -10,13 +13,18 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
+import { pathToFileURL } from "node:url";
 
 import { STOP_REASONS } from "../../scripts/lib/stop-reason.mjs";
 import { LIMITS, UNPLAIN_PATTERN, VERDICT_KEYS } from "../../scripts/pr-unblock/apply-dependency-verdict.mjs";
 import { VERDICTS } from "../../scripts/pr-unblock/review-dependency.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
+import { loads, stage as stageClosure } from "./stage-closure.mjs";
+import { STANDARDS_FIXTURE } from "../../scripts/lib/trusted-actors.fixtures.mjs";
 
-// Children that call mktemp (the verify-script wrapper) write here, outside the checkout fixtures.
+process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
+process.env.GIT_CONFIG_NOSYSTEM = "1";
+
 const childTmp = tempDir("collect-base-children-");
 process.env.TMPDIR = childTmp;
 
@@ -24,16 +32,10 @@ const ACTION = new URL("./action.yml", import.meta.url);
 const REPO_ROOT = path.join(import.meta.dirname, "../../..");
 const COMMIT_TOOL = "mcp__github_file_ops__commit_files";
 const COMMIT_SENTENCE = "commit every repository file you changed";
-// commit_files takes each file's mode from disk, so a skill that commits
-// through it marks new scripts executable first.
 const CHMOD_RULE = "Bash(chmod +x *)";
 const CHMOD_SENTENCE =
   "run chmod +x on every new or changed file that starts with #! or ends in .sh, because the commit takes each file's mode from disk, then commit";
 
-// Every write lane denies the shell commands that can print a file or the
-// environment, read-only ones that need no allow rule
-// (https://code.claude.com/docs/en/permissions#read-only-commands) among
-// them, and Read of process files and of the checkout's git directory.
 const WORKSPACE = "/home/runner/work/repo/repo";
 const SHELL_DENIED = [
   "Bash(echo *)",
@@ -69,22 +71,17 @@ const SHELL_DENIED = [
   "Read(//proc/**)",
   `Read(/${WORKSPACE}/.git/**)`,
 ];
-// The write lanes' git deny rule: all of git.
 const WRITE_GIT_DENIED = ["Bash(git *)"];
-// Every write lane also denies Edit on the plugin copy the skill loads from.
 const marketplaceDenied = (env) => `Edit(/${env.MARKETPLACE}/**)`;
-// The deny rules other than the write lanes' shell, git and plugin-copy sets.
 const ownDenied = (denied, env) =>
   denied.filter((rule) => !SHELL_DENIED.includes(rule) && !WRITE_GIT_DENIED.includes(rule) && rule !== marketplaceDenied(env));
 
-// The Bash rules other than the commit grant's chmod rule.
 const wrapperRules = (allowed) => allowed.filter((rule) => rule.startsWith("Bash") && rule !== CHMOD_RULE);
 
-// The `run: |` block of the step with `id: skill`, dedented.
-function skillScript() {
+function skillScript(step = /^\s+id: skill$/) {
   const lines = readFileSync(ACTION, "utf8").split("\n");
-  const id = lines.findIndex((line) => /^\s+id: skill$/.test(line));
-  assert.notEqual(id, -1, "action.yml has the skill step");
+  const id = lines.findIndex((line) => step.test(line));
+  assert.notEqual(id, -1, `action.yml has the step ${step}`);
   const start = lines.findIndex((line, i) => i > id && /^\s+run: \|$/.test(line));
   const keyIndent = lines[start].search(/\S/);
   const body = [];
@@ -100,9 +97,7 @@ let root;
 let base;
 let resolved;
 
-// The issue lane's protected-path rules come from the base's apply-patch
-// and patch-rules.json, as committed; every issue-lane base needs them.
-const PATCH_RULE_FILES = [".github/scripts/apply-patch", ".github/scripts/pr-merge/merge-holds.mjs", ".github/scripts/pr-unblock/dependency-classify.mjs", ".github/scripts/pr-unblock/thread-scope.mjs", ".github/scripts/pr-unblock/escalation-routes.mjs", ".github/scripts/pr-unblock/escalation-routes.json", ".github/actions/resolve-config/patch-rules.json"];
+const PATCH_RULE_FILES = [".github/scripts/apply-patch", ".github/scripts/pr-merge/merge-holds.mjs", ".github/scripts/pr-unblock/dependency-classify.mjs", ".github/scripts/pr-unblock/thread-scope.mjs", ".github/scripts/pr-unblock/test-scope.mjs", ".github/scripts/pr-unblock/escalation-routes.mjs", ".github/scripts/pr-unblock/escalation-routes.json", ".github/scripts/lib/retry-fetch.mjs", ".github/actions/log-api-budget/rate-guard.mjs", ".github/scripts/lib/run-main.mjs", ".github/scripts/lib/lane-branch.mjs", ".github/actions/check-kill-switch/lane-family.mjs", ".github/actions/resolve-config/patch-rules.json"];
 function copyPatchRules(dir) {
   for (const file of PATCH_RULE_FILES) cpSync(path.join(REPO_ROOT, file), path.join(dir, file), { recursive: true });
 }
@@ -113,7 +108,7 @@ before(() => {
   mkdirSync(path.join(base, "plugins", "source-control"), { recursive: true });
   const docsScripts = path.join(base, "plugins", "discovery", "scripts");
   mkdirSync(docsScripts, { recursive: true });
-  for (const name of ["fetch-docs.sh", "docs-cache.sh", "html2md.py"]) writeFileSync(path.join(docsScripts, name), "");
+  for (const name of ["fetch-docs.sh", "fetch-docs-generic.sh", "docs-cache.sh", "docs-cache-notes.sh", "html2md.py"]) writeFileSync(path.join(docsScripts, name), "");
   mkdirSync(path.join(base, ".claude-plugin"));
   writeFileSync(path.join(base, ".claude-plugin", "marketplace.json"), JSON.stringify({ name: "melodic-software" }));
   resolved = path.join(root, "resolved.json");
@@ -122,7 +117,6 @@ before(() => {
 });
 
 after(() => {
-  // The check copies are made read-only.
   spawnSync("chmod", ["-R", "u+w", root]);
   rmSync(root, { recursive: true, force: true });
 });
@@ -154,8 +148,6 @@ function stage(overrides) {
   const result = spawnSync("bash", ["-e", "-c", skillScript()], { env, encoding: "utf8" });
   const text = readFileSync(output, "utf8");
   const args = /^claude-args=(.*)$/m.exec(text)?.[1] ?? "";
-  // The --allowedTools list itself, split at the top-level commas.
-  // claude-code-action reads a `\"` inside the quoted list as a literal quote.
   const allowed = (/--allowedTools "((?:[^"\\]|\\.)*)"/.exec(args)?.[1] ?? "").replaceAll('\\"', '"').split(/,(?![^(]*\))/);
   const denied = ((/--disallowedTools "((?:\\.|[^"\\])*)"/.exec(args)?.[1] ?? "").replaceAll('\\"', '"')).split(",").filter(Boolean);
   const prompt = /^prompt<<(\S+)\n([\s\S]*?)\n\1$/m.exec(text)?.[2] ?? "";
@@ -164,8 +156,144 @@ function stage(overrides) {
   return { status: result.status, stdout: result.stdout, args, allowed, denied, prompt, plugins, jobEnv, env };
 }
 
-// #8595: the lanes run the latest CLI, so the comment above shell_denied
-// records the last swept version and points at the release procedure.
+function runnerScripts() {
+  const { parse } = createRequire(new URL("../resolve-config/package.json", import.meta.url))("yaml");
+  const config = parse(readFileSync(path.join(REPO_ROOT, "docs/conventions/pr-pipeline.yaml"), "utf8"));
+  return [...new Set(Object.values(config.activities).map((activity) => activity.script).filter((script) => script && existsSync(path.join(REPO_ROOT, script))))];
+}
+
+test("every module and file a runner's script activity loads resolves in the staged base-script layout", () => {
+  const scripts = runnerScripts();
+  assert.ok(scripts.includes(".github/scripts/apply-patch/apply-patch.mjs"), scripts.join(" | "));
+  const copy = skillScript(/^\s+id: script$/);
+  const missing = {};
+  for (const script of scripts) {
+    const runTemp = mkdtempSync(path.join(root, "script-"));
+    const output = path.join(runTemp, "github-output");
+    writeFileSync(output, "");
+    const env = { PATH: process.env.PATH, SCRIPT: script, SCRIPT_DIR: path.join(runTemp, "base-script"), BASE_PATH: REPO_ROOT, RUNNER_TEMP: runTemp, GITHUB_ACTION_PATH: import.meta.dirname, GITHUB_OUTPUT: output };
+    const result = spawnSync("bash", ["-e", "-c", copy], { env, encoding: "utf8" });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    const entry = /^script-path=(.+)$/m.exec(readFileSync(output, "utf8"))?.[1];
+    assert.ok(entry, `the copy step names ${script}'s staged path`);
+    const seen = new Set();
+    const walk = (file) => {
+      if (seen.has(file)) return;
+      seen.add(file);
+      if (!existsSync(file)) return (missing[script] ??= []).push(path.relative(runTemp, file));
+      if (statSync(file).isFile()) for (const next of loads(file)) walk(next);
+    };
+    walk(entry);
+  }
+  assert.deepEqual(missing, {});
+});
+
+test("a data file a module loads from outside its directory is staged alone, and every file beside the module", () => {
+  const dest = mkdtempSync(path.join(root, "closure-"));
+  stageClosure(REPO_ROOT, ".github/scripts/intake-triage/admit.mjs", dest);
+  const github = path.join(dest, ".github");
+  const top = readdirSync(github, { withFileTypes: true });
+  assert.deepEqual(top.filter((e) => e.isFile()).map((e) => e.name), ["recurring-schedule.json"]);
+  assert.ok(!top.some((e) => e.name === "workflows"), top.map((e) => e.name).join(" | "));
+  assert.deepEqual(readFileSync(path.join(github, "recurring-schedule.json")), readFileSync(path.join(REPO_ROOT, ".github/recurring-schedule.json")));
+  const files = (dir) => readdirSync(dir, { withFileTypes: true }).filter((e) => !e.isDirectory()).map((e) => e.name).sort();
+  assert.deepEqual(files(path.join(github, "scripts/intake-triage")), files(path.join(REPO_ROOT, ".github/scripts/intake-triage")));
+});
+
+test("a module's directory is staged without its subdirectories nothing loads from", () => {
+  const dest = mkdtempSync(path.join(root, "closure-"));
+  stageClosure(REPO_ROOT, ".github/scripts/pr-unblock/publish-feedback.mjs", dest);
+  const unblock = path.join(dest, ".github/scripts/pr-unblock");
+  assert.ok(existsSync(path.join(unblock, "publish-feedback.mjs")));
+  assert.ok(existsSync(path.join(REPO_ROOT, ".github/scripts/pr-unblock/fixtures")));
+  assert.ok(!existsSync(path.join(unblock, "fixtures")));
+});
+
+test("a sibling beside the entry script brings its own loads from outside the entry directory", () => {
+  const base = mkdtempSync(path.join(root, "sibling-base-"));
+  mkdirSync(path.join(base, "a"));
+  mkdirSync(path.join(base, "lib"));
+  writeFileSync(path.join(base, "a", "entry.mjs"), "export const tool = process.argv[2];\n");
+  writeFileSync(path.join(base, "a", "sibling.mjs"), 'import { x } from "../lib/x.mjs";\nexport { x };\n');
+  writeFileSync(path.join(base, "lib", "x.mjs"), "export const x = 1;\n");
+  writeFileSync(path.join(base, "lib", "unrelated.mjs"), "export const y = 2;\n");
+  const dest = mkdtempSync(path.join(root, "sibling-dest-"));
+  stageClosure(base, "a/entry.mjs", dest);
+  assert.ok(existsSync(path.join(dest, "a", "sibling.mjs")));
+  assert.ok(existsSync(path.join(dest, "lib", "x.mjs")), "the sibling's import is staged");
+  assert.ok(!existsSync(path.join(dest, "lib", "unrelated.mjs")));
+});
+
+test("a file loaded outside the entry script's directory is staged alone, module or data", () => {
+  const dest = mkdtempSync(path.join(root, "closure-"));
+  stageClosure(REPO_ROOT, ".github/scripts/intake-triage/issue-spec.mjs", dest);
+  const files = (dir) => readdirSync(path.join(dest, dir), { withFileTypes: true }).filter((e) => !e.isDirectory()).map((e) => e.name);
+  assert.deepEqual(files("scripts"), ["upstream-drift-vendored-report.sh"]);
+  const publish = mkdtempSync(path.join(root, "closure-"));
+  stageClosure(REPO_ROOT, ".github/scripts/pr-verify/write-verdict.mjs", publish);
+  assert.deepEqual(readdirSync(path.join(publish, "lib")), ["publish-gate.mjs"]);
+});
+
+test("a staged resolve-config module still loads yaml and ajv from the copied node_modules", async () => {
+  const dest = mkdtempSync(path.join(root, "closure-"));
+  stageClosure(REPO_ROOT, ".github/actions/resolve-config/resolve.mjs", dest);
+  for (const pkg of ["yaml", "ajv"]) assert.ok(existsSync(path.join(dest, ".github/actions/resolve-config/node_modules", pkg, "package.json")), pkg);
+  const staged = path.join(dest, ".github/actions/resolve-config/resolve.mjs");
+  const run = spawnSync(process.execPath, ["--input-type=module", "-e", `await import(${JSON.stringify(pathToFileURL(staged).href)});`], { cwd: dest, encoding: "utf8" });
+  assert.equal(run.status, 0, run.stderr);
+});
+
+test("every runner .mjs entry imports from its staged tree", () => {
+  const entries = runnerScripts().filter((script) => script.endsWith(".mjs"));
+  assert.ok(entries.length > 0);
+  for (const script of entries) {
+    const dest = mkdtempSync(path.join(root, "closure-"));
+    stageClosure(REPO_ROOT, script, dest);
+    const url = pathToFileURL(path.join(dest, script)).href;
+    const run = spawnSync(process.execPath, ["--input-type=module", "-e", `await import(${JSON.stringify(url)});`], { cwd: dest, encoding: "utf8" });
+    assert.equal(run.status, 0, `${script}: ${run.stderr}`);
+  }
+});
+
+test("every self-relative path in a runner shell entry's staged scripts is one the stager follows", () => {
+  const entries = [...new Set([...runnerScripts().filter((script) => script.endsWith(".sh")), ".github/scripts/pr-unblock/report-escalation.sh"])];
+  assert.ok(entries.length > 0);
+  const unfollowed = [];
+  for (const script of entries) {
+    const dest = mkdtempSync(path.join(root, "closure-"));
+    stageClosure(REPO_ROOT, script, dest);
+    const reached = new Set();
+    const walk = (file) => {
+      if (reached.has(file) || !existsSync(file) || !statSync(file).isFile()) return;
+      reached.add(file);
+      for (const next of loads(file)) walk(next);
+    };
+    walk(path.join(dest, script));
+    for (const file of [...reached].filter((file) => /\.(sh|bash)$/.test(file))) {
+      const code = readFileSync(file, "utf8").replace(/^\s*#.*$/gm, "");
+      const selfRefs = code.match(/BASH_SOURCE\[0\]|dirname "?\$0"?/g)?.length ?? 0;
+      if (selfRefs !== loads(file).length) unfollowed.push(`${path.relative(dest, file)}: ${selfRefs} self-relative, ${loads(file).length} followed`);
+    }
+  }
+  assert.deepEqual(unfollowed, []);
+});
+
+test("a script path outside the base is refused before anything is read or copied", () => {
+  const dest = mkdtempSync(path.join(root, "closure-"));
+  for (const script of ["../outside/run.sh", ".github/../../outside/run.sh", path.join(REPO_ROOT, ".github/scripts/pr-unblock/report-escalation.sh")]) {
+    assert.throws(() => stageClosure(REPO_ROOT, script, dest), /outside the base/, script);
+  }
+  assert.deepEqual(readdirSync(dest), []);
+});
+
+test("a staged declare-test-scope reads the base config through resolve-config's rule files", async () => {
+  const dest = mkdtempSync(path.join(root, "closure-"));
+  const script = ".github/scripts/pr-unblock/declare-test-scope.mjs";
+  stageClosure(REPO_ROOT, script, dest);
+  const { testScopeFromBase } = await import(pathToFileURL(path.join(dest, script)).href);
+  assert.equal(typeof (await testScopeFromBase(REPO_ROOT, STANDARDS_FIXTURE)).apply, "boolean");
+});
+
 test("the shell deny set names its last swept CLI version and a procedure heading that exists", () => {
   const action = readFileSync(ACTION, "utf8");
   const comment = /((?:^ *#.*\n)+) *shell_denied=\(/m.exec(action)?.[1] ?? "";
@@ -223,9 +351,6 @@ test("a writing skill that cannot commit gets no chmod rule and no chmod instruc
   assert.ok(!args.includes("chmod"), args);
 });
 
-// prepare: merge-base runs only on run-claude-cli, in the read runner (the
-// launcher tests below); the claude-code-action path fails red, with checks
-// or without.
 test("prepare: merge-base on claude-code-action fails red before any output", () => {
   for (const run of [() => stage({ PREPARE: "merge-base" }), () => withChecks(["scripts/check-x.sh --check"], { PREPARE: "merge-base" })]) {
     const { status, stdout, args } = run();
@@ -235,9 +360,6 @@ test("prepare: merge-base on claude-code-action fails red before any output", ()
   }
 });
 
-// pr-run-activity.md, "Skill activities": each listed check runs from the base
-// copy against the checkout, through a wrapper that takes no arguments, and
-// that wrapper is the only Bash the runner grants.
 function withChecks(checks, overrides = {}, selected = {}) {
   const dir = mkdtempSync(path.join(root, "checks-"));
   const workspace = path.join(dir, "workspace");
@@ -273,8 +395,6 @@ test("a listed check gets a no-argument wrapper that runs the base copy against 
   );
 });
 
-// #8310: self-checks are the skill's own advisory checks; the skill runs
-// them through the same wrapper as checks, and the runner does not rerun them.
 test("a self-check gets the same no-argument wrapper as a check", () => {
   const { status, allowed, args, workspace, checksDir } = withChecks(undefined, {}, {
     "self-checks": ["scripts/check-x.sh --check"],
@@ -289,24 +409,6 @@ test("a self-check gets the same no-argument wrapper as a check", () => {
     run.stdout.trim(),
     `from=${path.join(checksDir, "scripts", "check-x.sh")} data=${workspace} pwd=${workspace} args=--check`,
   );
-});
-
-// #9096: apply-issue-patch makes each new or changed script executable (the
-// issue row's script-exec-bit), so only an issue lane's patch run tells the
-// checks to judge the tree with that bit set; a run that commits sets it itself.
-const SCRIPT_EXEC_BIT = "export CHECK_AFFECTED_SCRIPT_EXEC_BIT=1";
-test("only an issue lane's patch run gets a wrapper that sets the script exec bit", () => {
-  const issuePatch = withChecks(["scripts/check-x.sh --check"], { EFFECT: "read", CAN_COMMIT: "false", ISSUE_NUMBER: "7" }, { "applied-by": { patch: "apply-issue-patch" } });
-  assert.equal(issuePatch.status, 0, issuePatch.stdout);
-  assert.ok(readFileSync(path.join(issuePatch.checksDir, "bin", "check-x"), "utf8").includes(SCRIPT_EXEC_BIT));
-  for (const [what, overrides, selected] of [
-    ["an issue lane that commits", { ISSUE_NUMBER: "7" }, {}],
-    ["a pull request lane that commits", {}, {}],
-  ]) {
-    const run = withChecks(["scripts/check-x.sh --check"], overrides, selected);
-    assert.equal(run.status, 0, what);
-    assert.ok(!readFileSync(path.join(run.checksDir, "bin", "check-x"), "utf8").includes(SCRIPT_EXEC_BIT), what);
-  }
 });
 
 test("checks and self-checks each get a wrapper, and a script in both fails red", () => {
@@ -326,9 +428,6 @@ test("checks and self-checks each get a wrapper, and a script in both fails red"
   }
 });
 
-// #8310: check-affected.sh passes shellcheck and markdownlint the configs beside
-// its copy, and run-ruff.sh reads its pin from .github/requirements-ci.txt there;
-// without them the lane's shellcheck reports what CI's does not and ruff skips.
 test("a listed check's copy carries the base's shellcheck, markdownlint and ruff-pin files", () => {
   mkdirSync(path.join(base, ".github"), { recursive: true });
   writeFileSync(path.join(base, ".shellcheckrc"), "external-sources=true\n");
@@ -350,8 +449,155 @@ test("a listed check's copy carries the base's shellcheck, markdownlint and ruff
   }
 });
 
-// check-changed-skills.sh --merge-base runs the checker beside its scripts/
-// copy, never the checkout's.
+test("a listed check reads the standards org layer from the runner's copy, with no network, beside the base's own markdownlint config", () => {
+  const org = mkdtempSync(path.join(root, "org-"));
+  writeFileSync(path.join(org, ".shellcheckrc"), "enable=require-double-brackets\n");
+  writeFileSync(path.join(org, ".markdownlint-cli2.jsonc"), '{ "config": { "MD041": true } }\n');
+  writeFileSync(path.join(org, "_typos.toml"), "[default]\n");
+  writeFileSync(path.join(base, ".markdownlint-cli2.jsonc"), '{ "overrides": [] }\n');
+  mkdirSync(path.join(base, "lib"), { recursive: true });
+  mkdirSync(path.join(base, "scripts"), { recursive: true });
+  cpSync(path.join(REPO_ROOT, "lib", "org-standards.sh"), path.join(base, "lib", "org-standards.sh"));
+  writeFileSync(
+    path.join(base, "scripts", "check-org.sh"),
+    '#!/usr/bin/env bash\norg=$(bash "$(dirname "$0")/../lib/org-standards.sh" dir) && cat "$org/.markdownlint-cli2.jsonc" "$org/.shellcheckrc" "$org/_typos.toml"\n',
+    { mode: 0o755 },
+  );
+  try {
+    const { status, stdout, checksDir } = withChecks(["scripts/check-org.sh"], { STANDARDS_DIR: org });
+    assert.equal(status, 0, stdout);
+    rmSync(org, { recursive: true });
+    const run = spawnSync(path.join(checksDir, "bin", "check-org"), [], { env: { PATH: process.env.PATH }, encoding: "utf8" });
+    assert.equal(run.status, 0, `the wrapper finds the org layer the runner copied: ${run.stderr}`);
+    assert.equal(run.stdout, '{ "config": { "MD041": true } }\nenable=require-double-brackets\n[default]\n');
+    assert.equal(
+      readFileSync(path.join(checksDir, ".markdownlint-cli2.jsonc"), "utf8"),
+      '{ "overrides": [] }\n',
+      "the base's own config stays the copy's root config",
+    );
+  } finally {
+    rmSync(path.join(base, "lib"), { recursive: true, force: true });
+    rmSync(path.join(base, ".markdownlint-cli2.jsonc"));
+    rmSync(path.join(base, "scripts", "check-org.sh"));
+  }
+});
+
+test("with no readable org layer, a listed check's wrapper names no STANDARDS_DIR", () => {
+  mkdirSync(path.join(base, "scripts"), { recursive: true });
+  writeFileSync(path.join(base, "scripts", "check-env.sh"), '#!/usr/bin/env bash\necho "standards=${STANDARDS_DIR-unset}"\n', { mode: 0o755 });
+  try {
+    const { status, stdout, checksDir } = withChecks(["scripts/check-env.sh"]);
+    assert.equal(status, 0, stdout);
+    const run = spawnSync(path.join(checksDir, "bin", "check-env"), [], { env: { PATH: process.env.PATH }, encoding: "utf8" });
+    assert.equal(run.stdout.trim(), "standards=unset");
+  } finally {
+    rmSync(path.join(base, "scripts", "check-env.sh"));
+  }
+});
+
+test("a listed check fetches comment-hygiene's pinned ci-workflows files from the runner's copy, with no network", () => {
+  const sha = "0123456789abcdef0123456789abcdef01234567";
+  const raw = mkdtempSync(path.join(root, "raw-"));
+  const markers = path.join(raw, sha, ".github", "actions", "check-comment-markers");
+  mkdirSync(markers, { recursive: true });
+  writeFileSync(path.join(markers, "action.yml"), "inputs: {}\n");
+  writeFileSync(path.join(markers, "comment-hygiene-patterns.sh"), "chp::scan_text() { :; }\n");
+  mkdirSync(path.join(base, ".github", "workflows"), { recursive: true });
+  mkdirSync(path.join(base, "scripts"), { recursive: true });
+  writeFileSync(
+    path.join(base, ".github", "workflows", "pr-require-checks.yml"),
+    `jobs:\n  hygiene:\n    steps:\n      - uses: melodic-software/ci-workflows/.github/actions/check-comment-markers@${sha} # v1\n`,
+  );
+  writeFileSync(
+    path.join(base, "scripts", "check-fetch.sh"),
+    `#!/usr/bin/env bash\nfor f in action.yml comment-hygiene-patterns.sh; do curl -fsS "$CHECK_COMMENT_HYGIENE_RAW_BASE/${sha}/.github/actions/check-comment-markers/$f" || exit 1; done\n`,
+    { mode: 0o755 },
+  );
+  try {
+    const { status, stdout, checksDir } = withChecks(["scripts/check-fetch.sh"], { CHECK_COMMENT_HYGIENE_RAW_BASE: `file://${raw}` });
+    assert.equal(status, 0, stdout);
+    rmSync(raw, { recursive: true });
+    const run = spawnSync(path.join(checksDir, "bin", "check-fetch"), [], { env: { PATH: process.env.PATH }, encoding: "utf8" });
+    assert.equal(run.status, 0, `the wrapper reads the runner's copy: ${run.stderr}`);
+    assert.equal(run.stdout, "inputs: {}\nchp::scan_text() { :; }\n");
+  } finally {
+    rmSync(path.join(base, ".github", "workflows"), { recursive: true });
+    rmSync(path.join(base, "scripts", "check-fetch.sh"));
+  }
+});
+
+test("comment-hygiene scans with the base tip's staged pin when the checkout's own pin differs, and fails closed when that pin is missing", () => {
+  const tipSha = "1111111111111111111111111111111111111111";
+  const headSha = "2222222222222222222222222222222222222222";
+  const pinLine = (sha) => `jobs:\n  hygiene:\n    steps:\n      - uses: melodic-software/ci-workflows/.github/actions/check-comment-markers@${sha}\n`;
+  const raw = mkdtempSync(path.join(root, "raw-"));
+  const markers = path.join(raw, tipSha, ".github", "actions", "check-comment-markers");
+  mkdirSync(markers, { recursive: true });
+  writeFileSync(path.join(markers, "action.yml"), 'inputs:\n  extensions:\n    default: "*.sh"\n');
+  writeFileSync(path.join(markers, "comment-hygiene-patterns.sh"), "chp::scan_text() { return 0; }\n");
+  mkdirSync(path.join(base, ".github", "workflows"), { recursive: true });
+  mkdirSync(path.join(base, "scripts"), { recursive: true });
+  writeFileSync(path.join(base, ".github", "workflows", "pr-require-checks.yml"), pinLine(tipSha));
+  cpSync(path.join(REPO_ROOT, "scripts", "check-comment-hygiene.sh"), path.join(base, "scripts", "check-comment-hygiene.sh"));
+  writeFileSync(
+    path.join(base, "scripts", "check-hygiene.sh"),
+    '#!/usr/bin/env bash\nexec bash "$(dirname "$0")/check-comment-hygiene.sh" HEAD a.sh\n',
+    { mode: 0o755 },
+  );
+  try {
+    const { status, stdout, checksDir, workspace } = withChecks(["scripts/check-hygiene.sh"], { CHECK_COMMENT_HYGIENE_RAW_BASE: `file://${raw}` });
+    assert.equal(status, 0, stdout);
+    rmSync(raw, { recursive: true });
+    mkdirSync(path.join(workspace, ".github", "workflows"), { recursive: true });
+    writeFileSync(path.join(workspace, ".github", "workflows", "pr-require-checks.yml"), pinLine(headSha));
+    writeFileSync(path.join(workspace, "a.sh"), "echo a\n");
+    const git = (...args) => spawnSync("git", ["-C", workspace, "-c", "commit.gpgsign=false", "-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { encoding: "utf8" });
+    git("init", "-q");
+    git("add", "-A");
+    assert.equal(git("commit", "-q", "-m", "head").status, 0);
+    const wrapper = path.join(checksDir, "bin", "check-hygiene");
+    const run = spawnSync(wrapper, [], { env: { PATH: process.env.PATH }, encoding: "utf8" });
+    assert.equal(run.status, 0, run.stderr);
+    assert.match(run.stdout, new RegExp(`clean over 1 files \\(ci-workflows ${tipSha.slice(0, 12)}\\)`));
+    const missing = spawnSync("bash", [path.join(checksDir, "scripts", "check-comment-hygiene.sh"), "HEAD", "a.sh"], {
+      env: {
+        PATH: process.env.PATH,
+        CHECK_DATA_ROOT: workspace,
+        CHECK_COMMENT_HYGIENE_RAW_BASE: `file://${checksDir}/ci-workflows`,
+        CHECK_COMMENT_HYGIENE_PIN: headSha,
+      },
+      encoding: "utf8",
+    });
+    assert.equal(missing.status, 2, missing.stdout);
+    assert.match(missing.stderr, /fetch of .* failed/);
+  } finally {
+    rmSync(path.join(base, ".github", "workflows"), { recursive: true });
+    rmSync(path.join(base, "scripts", "check-comment-hygiene.sh"));
+    rmSync(path.join(base, "scripts", "check-hygiene.sh"));
+  }
+});
+
+test("a listed check's copy carries the base's code-metrics size check", () => {
+  const metrics = path.join(base, "plugins", "code-metrics");
+  const files = {
+    "scripts/entry-common.sh": "echo base entry\n",
+    "skills/audit/scripts/audit-size.sh": "echo base size check\n",
+  };
+  for (const [rel, body] of Object.entries(files)) {
+    mkdirSync(path.dirname(path.join(metrics, rel)), { recursive: true });
+    writeFileSync(path.join(metrics, rel), body);
+  }
+  try {
+    const { status, checksDir } = withChecks(["scripts/check-x.sh --check"]);
+    assert.equal(status, 0);
+    for (const [rel, body] of Object.entries(files)) {
+      assert.equal(readFileSync(path.join(checksDir, "plugins", "code-metrics", rel), "utf8"), body, rel);
+    }
+  } finally {
+    rmSync(metrics, { recursive: true });
+  }
+});
+
 test("a listed check's copy carries the base's skill-quality scripts", () => {
   const scripts = path.join(base, "plugins", "skill-quality", "scripts");
   mkdirSync(scripts, { recursive: true });
@@ -368,8 +614,28 @@ test("a listed check's copy carries the base's skill-quality scripts", () => {
   }
 });
 
-// A skill that commits runs its checks, fixes and re-runs them before it
-// commits, since the checks read the working tree (#8319 review).
+test("a listed check's copy carries the base's code-tidying comment-lint files", () => {
+  const tidying = path.join(base, "plugins", "code-tidying");
+  const files = {
+    "git-hooks/comment-lint.sh": "echo base hook\n",
+    "lib/git-hooks/check-lib.sh": "echo base lib\n",
+    "scripts/comment-settings.sh": "echo base settings\n",
+  };
+  for (const [rel, body] of Object.entries(files)) {
+    mkdirSync(path.dirname(path.join(tidying, rel)), { recursive: true });
+    writeFileSync(path.join(tidying, rel), body);
+  }
+  try {
+    const { status, checksDir } = withChecks(["scripts/check-x.sh --check"]);
+    assert.equal(status, 0);
+    for (const [rel, body] of Object.entries(files)) {
+      assert.equal(readFileSync(path.join(checksDir, "plugins", "code-tidying", rel), "utf8"), body, rel);
+    }
+  } finally {
+    rmSync(tidying, { recursive: true });
+  }
+});
+
 test("a committing skill with checks is told to commit after the checks and their fixes", () => {
   const { status, args, allowed } = withChecks(["scripts/check-x.sh --check"]);
   assert.equal(status, 0);
@@ -378,9 +644,6 @@ test("a committing skill with checks is told to commit after the checks and thei
   assert.match(systemPrompt, /Run the checks before you commit: run them, fix, run them again, then commit/);
 });
 
-// #8319 review: a check's wrapper gets the verify-script wrapper's
-// environment, so the check and what it runs never hold the GitHub token or
-// load system, global, hook or fsmonitor git config.
 test("a listed check's wrapper drops the GitHub token and pins git config", () => {
   const script =
     '#!/usr/bin/env bash\necho "gh=${GH_TOKEN-unset} github=${GITHUB_TOKEN-unset} global=$GIT_CONFIG_GLOBAL system=$GIT_CONFIG_NOSYSTEM hooks=$(git config core.hooksPath) fsmonitor=$(git config core.fsmonitor)"\n';
@@ -413,10 +676,6 @@ for (const check of ["scripts/check-x.sh; rm -rf /", "../scripts/check-x.sh", "s
   });
 }
 
-// pr-run-activity.md, "Skill activities": each listed verify-script runs with
-// any arguments from a read-only base copy of its plugin, so a file it reads
-// beside itself (here ../../../scripts/lib.sh) comes along, through a wrapper
-// that starts in the checkout, refuses paths outside it and pins git config.
 const VERIFY = "plugins/vtest/skills/audit/scripts/scan.sh";
 function withVerify(list, overrides = {}) {
   const dir = mkdtempSync(path.join(root, "verify-"));
@@ -464,10 +723,6 @@ test("a listed verify-script gets one wrapper rule on a read-only copy that runs
   );
 });
 
-// A chained `; echo "$?"` needs approval the dontAsk lane cannot give, so the
-// wrapper reports the script's exit status itself and the prompt says so. The
-// same sentence steers the run off the compound commands, pipes and
-// interpreter one-liners the lane denied in runs 39092789214 and 39092790956.
 const RUN_ALONE =
   "Bash runs only the wrappers named in these instructions, each as its own command (a verification wrapper prints the script's exit status): use Read, Grep and Glob to inspect files and Edit or Write to change them, never cd, ;, &&, a pipe or an interpreter one-liner.";
 test("the verify-script wrapper prints the script's exit status and exits with it", () => {
@@ -481,10 +736,6 @@ test("the verify-script wrapper prints the script's exit status and exits with i
   assert.equal(run.stderr, "exit status: 3\n");
 });
 
-// check-skill.sh runs each skill's scripts/*.test.sh, and the runner's
-// /home/runner/.claude is read-only (#8027), so its wrapper alone gives the
-// script a fresh, writable HOME and CLAUDE_CONFIG_DIR; another verify-script
-// keeps the caller's HOME.
 test("only the check-skill.sh wrapper runs with a fresh, writable HOME and CLAUDE_CONFIG_DIR", () => {
   const skillQuality = path.join(base, "plugins", "skill-quality", "scripts");
   mkdirSync(skillQuality, { recursive: true });
@@ -509,7 +760,6 @@ test("only the check-skill.sh wrapper runs with a fresh, writable HOME and CLAUD
     const [, home, config] = /home=(\S+) config=(\S+)\n$/.exec(run.stdout) ?? [];
     assert.ok(home && !home.startsWith(callerHome) && !home.startsWith(root), run.stdout);
     assert.equal(config, path.join(home, ".claude"));
-    // ls -A printed only the .claude entry of a HOME that held nothing else.
     assert.equal(run.stdout, `${home}:\n.claude\n\n${config}:\nhome=${home} config=${config}\n`);
     return home;
   });
@@ -530,8 +780,6 @@ test("the verify-script wrapper refuses a path outside the checkout", () => {
   }
 });
 
-// The wrapper unsets the GitHub token in the script's own environment. This
-// does not hide it from an ancestor's /proc/<pid>/environ.
 test("the verify-script wrapper runs the script without GH_TOKEN or GITHUB_TOKEN and keeps the rest of the environment", () => {
   mkdirSync(path.join(base, "plugins", "vtest", "scripts"), { recursive: true });
   writeFileSync(
@@ -549,9 +797,6 @@ test("the verify-script wrapper runs the script without GH_TOKEN or GITHUB_TOKEN
   assert.equal(run.stdout, "GH_TOKEN=unset GITHUB_TOKEN=unset KEPT=yes\n");
 });
 
-// pr-run-activity.md, "Skill activities": the issue lane lists the repository's
-// test runner and git-mv-rm.sh as verify-scripts, so the same generator wraps
-// them. These stage the real scripts (and the libs they source) into the base.
 const REPO = new URL("../../../", import.meta.url);
 const LANE_TOOLS = ["scripts/run-test-file.sh", "scripts/git-mv-rm.sh"];
 function withLaneTools() {
@@ -571,7 +816,6 @@ function withLaneTools() {
   writeFileSync(path.join(dir, "outside.test.sh"), "echo outside\n");
   spawnSync("ln", ["-s", path.join(dir, "outside.test.sh"), path.join(workspace, "tests", "link.test.sh")]);
   spawnSync("ln", ["-s", dir, path.join(workspace, "out")]);
-  // Without NODE_TEST_CONTEXT, which turns a nested node --test's report off.
   const { NODE_TEST_CONTEXT, ...parentEnv } = process.env;
   const run = (name, args, env = {}) =>
     spawnSync(path.join(staged.verifyDir, "bin", name), args, {
@@ -593,9 +837,6 @@ test("the lane tools get wrapper rules, and the commit grant gains delete_files"
   assert.ok(!allowed.some((rule) => /^Bash\((python3|bash|node|git)[ )]/.test(rule)), allowed.join(" | "));
 });
 
-// The issue lane lists skill-quality's two checks (#7840). check-skill.sh runs
-// each skill's scripts/*.test.sh from the checkout, so a fixture skill whose
-// test prints the tokens and fails shows what that test saw.
 const SKILL_TOOLS = ["plugins/skill-quality/scripts/check-skill.sh", "plugins/skill-quality/scripts/check-evals-quality.sh"];
 test("skill-quality's checks get wrapper rules, and check-skill runs a skill's test scripts without the GitHub token", () => {
   spawnSync("cp", ["-R", new URL("plugins/skill-quality", REPO).pathname, path.join(base, "plugins")]);
@@ -610,9 +851,6 @@ test("skill-quality's checks get wrapper rules, and check-skill runs a skill's t
   mkdirSync(path.join(skill, "scripts"), { recursive: true });
   writeFileSync(path.join(skill, "SKILL.md"), "---\ndescription: Demo skill. Use when 'demo'.\n---\n\n# Demo\n");
   writeFileSync(path.join(skill, "scripts", "token.test.sh"), 'echo "seen=${GH_TOKEN-unset},${GITHUB_TOKEN-unset}"\nexit 1\n');
-  // Like a lane run: the workspace is a checkout, and the test the lane wrote
-  // is not committed yet, beside a skills root that holds a tracked file. A
-  // failing fixture call fails here, never reads as a skipped test.
   const git = (...args) => {
     const result = spawnSync(
       "git",
@@ -660,8 +898,6 @@ test("the prompt names git-mv-rm as the way to rename or delete a file, only whe
   assert.ok(!bare.args.includes("Rename or delete"), bare.args);
 });
 
-// The issue lane lists new-changelog-fragment.sh: from the read-only copy of
-// scripts/, it must write the fragment into the checkout it runs in.
 test("new-changelog-fragment writes a fragment into the checkout from the read-only copy", () => {
   const files = ["scripts/new-changelog-fragment.sh", "scripts/lib/changelog-fragments.sh", "scripts/lib/read-list.sh"];
   for (const file of files) {
@@ -682,8 +918,6 @@ test("new-changelog-fragment writes a fragment into the checkout from the read-o
   assert.equal(readFileSync(path.join(workspace, run.stdout.trim()), "utf8"), "---\nbump: patch\n---\n\n");
 });
 
-// An issue lane's checkout is detached: the wrapper names the fragment after
-// the lane branch built from the run's ids, and a caller's value cannot steer it.
 test("in an issue lane new-changelog-fragment names a detached checkout's fragment after the lane branch", () => {
   const files = ["scripts/new-changelog-fragment.sh", "scripts/lib/changelog-fragments.sh", "scripts/lib/read-list.sh"];
   for (const file of files) {
@@ -736,7 +970,6 @@ test("run-test-file runs an in-checkout test file by its runner and prints the e
   assert.equal(node.status, 0, node.stderr);
   assert.match(node.stdout, /pass 1/);
   assert.match(node.stderr, /exit status: 0\n$/);
-  // pytest for test_*.py, through python3 when no venv has pytest and setup-env is not staged.
   const shim = path.join(dir, "shim");
   mkdirSync(shim);
   writeFileSync(path.join(shim, "python3"), '#!/usr/bin/env bash\necho "python3 $*"\nexit 5\n', { mode: 0o755 });
@@ -813,8 +1046,6 @@ test("git-mv-rm refuses an absolute path, a .. segment, a path through a link ou
   assert.throws(() => statSync(path.join(dir, "taken.txt")));
 });
 
-// git reads a path argument as a pathspec, so a glob or a `:(...)` magic
-// prefix would reach files the path check never saw.
 test("git-mv-rm treats every path literally: a glob removes nothing else and magic is refused", () => {
   const { status, run, git, workspace } = withLaneTools();
   assert.equal(status, 0);
@@ -859,11 +1090,6 @@ test("run-test-file refuses a pytest node id or a name a runner could read as mo
   }
 });
 
-// A *.test.js or *.test.ts file that imports vitest runs with its package's
-// locked vitest (`npx --no-install vitest run` from the nearest package.json).
-// The stand-in installed there prints where it ran and fails a file that says
-// BROKEN, so a pass, a failure and the directory are the stand-in's, not the
-// script's.
 function withVitestPackage(staged) {
   const pkg = path.join(staged.workspace, "plugin");
   const vitest = path.join(pkg, "node_modules", "vitest");
@@ -902,9 +1128,6 @@ test("run-test-file runs a vitest file with its package's vitest from the packag
   assert.match(broken.stderr, /exit status: 1\n$/);
 });
 
-// A lane checkout has no node_modules in a plugin package, so run-test-file
-// installs the package's lockfile (npm ci --ignore-scripts) once, first. The
-// stand-in vitest is a local file: dependency, so the install needs no network.
 test("run-test-file installs a package's locked dependencies once when node_modules is missing", () => {
   const staged = withLaneTools();
   assert.equal(staged.status, 0);
@@ -1003,8 +1226,6 @@ test("a read skill gets no check wrapper", () => {
   assert.ok(!allowed.some((rule) => rule.startsWith("Bash")), allowed.join(" | "));
 });
 
-// pr-run-activity.md, "prepare: review-threads": the skill runs on the read
-// runner's launcher; on claude-code-action, in the write runner, it fails red.
 test("prepare: review-threads on claude-code-action fails red before any output", () => {
   const feedbackDir = mkdtempSync(path.join(root, "threads-"));
   writeFileSync(path.join(feedbackDir, "threads.json"), "{}");
@@ -1015,8 +1236,6 @@ test("prepare: review-threads on claude-code-action fails red before any output"
   assert.equal(args, "");
 });
 
-// prepare: dependency-review runs only on run-claude-cli, in the read runner
-// (the launcher tests below); the claude-code-action path fails red.
 test("prepare: dependency-review on claude-code-action, or as a gate, fails red before any output", () => {
   for (const [overrides, message] of [
     [{ PREPARE: "dependency-review" }, /::error::dependency-review: the skill runs on run-claude-cli, in the read runner/],
@@ -1029,9 +1248,6 @@ test("prepare: dependency-review on claude-code-action, or as a gate, fails red 
   }
 });
 
-// pr-run-activity.md, "prepare: ci-context": a read skill that holds no write
-// token gets Bash, Edit and Write to rerun and fix the failing checks, reads
-// the runner's read-only context file, and gets no commit tool.
 function withCiContext({ file = true, effect = "read" } = {}) {
   const dir = mkdtempSync(path.join(root, "ci-"));
   const ciDir = path.join(dir, "lane-ci");
@@ -1077,10 +1293,6 @@ test("an unknown prepare mode fails red before any output", () => {
   assert.equal(args, "");
 });
 
-// pr-run-activity.md, "Skill activities": a write skill gets no web tools
-// unless its activity sets web-access. Rule forms from
-// code.claude.com/docs/en/permissions#webfetch: `WebFetch(domain:*)` matches
-// every domain and also opens the sandbox to it; `domain:<host>` one host.
 function withWebAccess(webAccess, overrides = {}) {
   const dir = mkdtempSync(path.join(root, "web-"));
   const file = path.join(dir, "resolved.json");
@@ -1118,13 +1330,9 @@ test("web-access with any domain allows every fetch, search and the research ski
     assert.ok(allowed.includes(rule), `${rule} in ${allowed.join(" | ")}`);
   }
   assert.deepEqual(plugins, ["work-items@melodic-software", "discovery@melodic-software", "knowledge@melodic-software"]);
-  // A lane run has nobody to answer an ask, so the prompt passes --unattended.
   assert.match(args, /\/discovery:research --unattended/);
 });
 
-// pr-run-activity.md, "Skill activities": for `any` only, the two docs
-// scripts from a read-only copy, with their cache and page files in the
-// scratch directory.
 function readDocsRules(env) {
   return ["fetch-docs.sh", "docs-cache.sh"].flatMap((script) => [
     `Bash(bash ${env.DOCS_DIR}/${script} *)`,
@@ -1135,14 +1343,11 @@ function readDocsRules(env) {
 test("web-access with any domain allows the read-docs scripts and points their files at the scratch directory", () => {
   const { status, allowed, denied, args, jobEnv, env } = withWebAccess({ enabled: true, domains: "any" });
   assert.equal(status, 0);
-  // Both the bare and the double-quoted path, since a rule matches the path as written.
   assert.deepEqual(wrapperRules(allowed), readDocsRules(env));
-  // The skill's bare Edit and Write must not reach the scripts its rules run.
   assert.deepEqual(ownDenied(denied, env), [`Edit(/${env.DOCS_DIR}/**)`, `Write(/${env.DOCS_DIR}/**)`]);
-  for (const name of ["fetch-docs.sh", "docs-cache.sh", "html2md.py"]) {
+  for (const name of ["fetch-docs.sh", "fetch-docs-generic.sh", "docs-cache.sh", "docs-cache-notes.sh", "html2md.py"]) {
     assert.equal(statSync(path.join(env.DOCS_DIR, name)).mode & 0o222, 0, name);
   }
-  // The cache directory travels in the prompt, never through $GITHUB_ENV.
   assert.equal(jobEnv, "");
   const cache = `--cache-dir ${env.SCRATCH}/docs-cache`;
   assert.ok(args.includes(`bash ${env.DOCS_DIR}/fetch-docs.sh --cache ${cache} --out ${env.SCRATCH}/docs-`), args);
@@ -1171,8 +1376,6 @@ test("a docs script copy path a rule cannot carry fails the stage", () => {
   assert.ok(wrapperRules(allowed).length === 0, allowed.join(" | "));
 });
 
-// With a domain list the docs scripts stay denied, so the prompt names
-// WebFetch on the listed hosts as the way to read a page, not read-docs.
 test("web-access with a domain list tells the run to read the listed hosts with WebFetch", () => {
   const { status, args } = withWebAccess({ enabled: true, domains: ["code.claude.com", "docs.github.com"] });
   assert.equal(status, 0);
@@ -1213,9 +1416,6 @@ test("a read skill gets no web tools even with web-access", () => {
   assert.deepEqual(plugins, ["work-items@melodic-software"]);
 });
 
-// A read skill whose applied-by sets patch hands its change on as a patch
-// (pr-run-activity.md, Skill activities): the write tool set, no commit tool,
-// and the instruction to leave the change uncommitted.
 const UNCOMMITTED_SENTENCE = "Leave every change uncommitted in the working tree";
 
 function withAppliedBy(appliedBy, overrides = {}) {
@@ -1265,9 +1465,6 @@ test("prepare: ci-context with applied-by.patch keeps the ci-context tool set", 
   assert.ok(!args.includes(UNCOMMITTED_SENTENCE), args);
 });
 
-// Every write lane, in every mode the runner builds, carries the whole shell
-// deny set and the plugin copy's Edit deny: a mode that resets or rebuilds the
-// deny list must not drop them.
 for (const [name, run] of [
   ["mutate-branch", () => stage({})],
   ["mutate-tracker", () => stage({ EFFECT: "mutate-tracker" })],
@@ -1302,8 +1499,6 @@ for (const [name, run] of [
   });
 }
 
-// The plugin loads in place from the marketplace copy, so the copy is
-// read-only to every process the skill starts, whatever the activity's effect.
 for (const effect of ["read", "mutate-branch"]) {
   test(`the marketplace copy is read-only for a ${effect} skill`, () => {
     const { status, env } = stage({ EFFECT: effect, CAN_COMMIT: "false" });
@@ -1317,12 +1512,8 @@ for (const effect of ["read", "mutate-branch"]) {
   });
 }
 
-// --- launcher: run-claude-cli, which reads only inside the checkout ---
-
 const outputOf = (text, name) => (new RegExp(`^${name}<<(\\S+)\\n([\\s\\S]*?)\\n\\1$`, "m").exec(text)?.[2] ?? "").split("\n").filter(Boolean);
 
-// Runs the skill step for run-claude-cli and reads its launcher outputs and
-// the stage it left.
 function launch(overrides = {}) {
   const stageDir = path.join(mkdtempSync(path.join(root, "stage-")), "lane-stage");
   const run = stage({ LAUNCHER: "run-claude-cli", STAGE: stageDir, WORKSPACE, EFFECT: "read", CAN_COMMIT: "false", ...overrides });
@@ -1345,7 +1536,6 @@ function launch(overrides = {}) {
   };
 }
 
-// The file tools never reach the checkout's .git, on every launcher arm.
 const GIT_DENIED = ["Read(./.git/**)", "Edit(./.git/**)", "Write(./.git/**)"];
 
 test("run-claude-cli: a ci-context skill gets Bash, Edit and Write, the staged context and plugin under .lane/, and no claude_args", () => {
@@ -1381,7 +1571,52 @@ test("run-claude-cli: a read skill without ci-context gets no Bash, Edit or Writ
   assert.doesNotMatch(run.preamble, /context file/);
 });
 
-// A resolved file for the launcher tests: the activity's args plus `extra`.
+function verdictBase() {
+  const dir = mkdtempSync(path.join(root, "verdict-base-"));
+  cpSync(base, dir, { recursive: true });
+  cpSync(path.join(REPO_ROOT, "plugins/work-items/skills/triage/schemas"), path.join(dir, "plugins/work-items/skills/triage/schemas"), { recursive: true });
+  mkdirSync(path.join(dir, "docs/conventions"), { recursive: true });
+  cpSync(path.join(REPO_ROOT, "docs/conventions/pr-pipeline.yaml"), path.join(dir, "docs/conventions/pr-pipeline.yaml"));
+  return dir;
+}
+const VERDICT = { "applied-by": { "triage-verdict": "post-triage" } };
+
+test("run-claude-cli: a verdict-mode skill keeps exactly the read tools and writes its schema with the base's dimension keys", () => {
+  const schemaDir = path.join(mkdtempSync(path.join(root, "verdict-schema-")), "lane-verdict-schema");
+  const run = launch({ BASE_PATH: verdictBase(), SKILL: "work-items:triage", ISSUE_NUMBER: "7", RESOLVED: launchResolved({ args: "--ci", ...VERDICT }), VERDICT_SCHEMA_DIR: schemaDir });
+  assert.equal(run.status, 0, run.stdout);
+  assert.deepEqual(run.tools.toSorted(), ["Glob", "Grep", "Read", "Skill"]);
+  assert.deepEqual(run.allowedTools.toSorted(), ["Glob", "Grep", "Skill(work-items:triage)"]);
+  assert.ok(!run.allowedTools.some((rule) => /^(Bash|Edit|Write|Agent|WebFetch|WebSearch)/.test(rule)), run.allowedTools.join(" | "));
+  const schema = JSON.parse(readFileSync(path.join(schemaDir, "verdict.schema.json"), "utf8"));
+  assert.deepEqual(schema.properties.size, { type: "string", enum: ["small", "medium", "large"] });
+  assert.deepEqual(schema.properties.complexity, { type: "string", enum: ["low", "medium", "high"] });
+  assert.deepEqual(schema.properties.uncertainty, { type: "string", enum: ["known", "knowable", "unknown"] });
+  assert.equal(schema.additionalProperties, false);
+  const { default: Ajv } = createRequire(new URL("../resolve-config/package.json", import.meta.url))("ajv");
+  assert.equal(typeof new Ajv({ strict: true }).compile(schema), "function");
+  assert.ok(run.preamble.includes(`the issue file is ${WORKSPACE}/.lane/scratch/issue.json`), run.preamble);
+  assert.match(run.preamble, /Your verdict is your structured output/);
+  assert.equal(run.promptFile, "Call the Skill tool with skill work-items:triage and args --issue 7 --ci, then follow the skill instructions to the end.\n");
+});
+
+test("run-claude-cli: verdict mode fails red outside an issue lane's read skill, or with no schema or dimension map", () => {
+  const schemaDir = path.join(mkdtempSync(path.join(root, "verdict-schema-")), "lane-verdict-schema");
+  const verdictRun = (overrides, extra = {}) =>
+    launch({ BASE_PATH: verdictBase(), SKILL: "work-items:triage", ISSUE_NUMBER: "7", RESOLVED: launchResolved({ args: "--ci", ...VERDICT, ...extra }), VERDICT_SCHEMA_DIR: schemaDir, ...overrides });
+  for (const [overrides, extra] of [[{ ISSUE_NUMBER: "" }, {}], [{}, { "applied-by": { "triage-verdict": "post-triage", patch: "apply-patch" } }]]) {
+    const run = verdictRun(overrides, extra);
+    assert.notEqual(run.status, 0);
+    assert.match(run.stdout, /::error::triage-verdict: only an issue lane's read skill with no prepare mode hands on a verdict/);
+  }
+  const noSchema = verdictBase();
+  rmSync(path.join(noSchema, "plugins/work-items/skills/triage/schemas"), { recursive: true });
+  assert.match(verdictRun({ BASE_PATH: noSchema }).stdout, /::error::triage-verdict: the skill ships no schemas\/ci-verdict\.schema\.json/);
+  const noMap = verdictBase();
+  writeFileSync(path.join(noMap, "docs/conventions/pr-pipeline.yaml"), "models: {}\n");
+  assert.match(verdictRun({ BASE_PATH: noMap }).stdout, /::error::triage-verdict: the base's dimension map does not give size, complexity and uncertainty option keys/);
+});
+
 function launchResolved(extra) {
   const file = path.join(mkdtempSync(path.join(root, "launch-ab-")), "resolved.json");
   writeFileSync(file, JSON.stringify({ selected: { args: "fix", ...extra } }));
@@ -1390,7 +1625,7 @@ function launchResolved(extra) {
 const PATCH = { "applied-by": { patch: "apply-patch" } };
 
 test("run-claude-cli refuses a writing skill, a patch-producing skill with a prepare mode, a gate and a check outside a no-prepare patch skill before any output", () => {
-  const onlyPatch = /checks, self-checks and verify-scripts run only in a skill that hands on a patch with no prepare mode/;
+  const onlyPatch = /checks and self-checks run only in a skill that hands on a patch with no prepare mode or review-threads, or under ci-context/;
   for (const [overrides, message] of [
     [{ EFFECT: "mutate-branch", CAN_COMMIT: "true" }, /only a read skill/],
     [{ PREPARE: "review-threads" }, /only a read skill/],
@@ -1410,11 +1645,6 @@ test("run-claude-cli refuses a writing skill, a patch-producing skill with a pre
   }
 });
 
-// pr-run-activity.md, "Issue mode": the issue lane runs on the launcher, so its
-// check and verify-script wrappers are staged for .lane/checks and
-// .lane/verify (--restricted reads nothing outside the checkout), named there
-// in the rules and the preamble, and denied to the file tools; the prompt
-// passes the issue before the activity's args.
 test("run-claude-cli: an issue lane's patch skill stages its check and verify-script wrappers for .lane/, denied to the file tools", () => {
   mkdirSync(path.join(base, "scripts"), { recursive: true });
   writeFileSync(path.join(base, "scripts", "check-x.sh"), "#!/usr/bin/env bash\necho check\n", { mode: 0o755 });
@@ -1438,7 +1668,6 @@ test("run-claude-cli: an issue lane's patch skill stages its check and verify-sc
   }
   const check = readFileSync(path.join(run.stageDir, "checks", "bin", "check-x"), "utf8");
   assert.ok(check.endsWith(`CHECK_DATA_ROOT=${WORKSPACE} exec ${lane}/checks/scripts/check-x.sh --check\n`), check);
-  assert.ok(check.includes("export CHECK_AFFECTED_SCRIPT_EXEC_BIT=1\n"), check);
   assert.equal(readFileSync(path.join(run.stageDir, "checks", "scripts", "check-x.sh"), "utf8"), "#!/usr/bin/env bash\necho check\n");
   assert.ok(readFileSync(path.join(run.stageDir, "verify", "bin", "scan"), "utf8").includes(`copy=${lane}/verify/${VERIFY}\n`));
   assert.equal(readFileSync(path.join(run.stageDir, "verify", VERIFY), "utf8"), "echo scan\n");
@@ -1446,9 +1675,6 @@ test("run-claude-cli: an issue lane's patch skill stages its check and verify-sc
   assert.ok(run.preamble.includes(`with the script's own arguments and paths inside the checkout: ${lane}/verify/bin/scan <arguments>.`), run.preamble);
   assert.ok(run.preamble.startsWith("You run unattended as a CI lane activity on an issue,"), run.preamble);
   assert.equal(run.promptFile, "Call the Skill tool with skill source-control:pull-request and args --issue 7 fix, then follow the skill instructions to the end.\n");
-  // The skill's Bash: the check, verify-script and git-read wrappers,
-  // nothing else; every other command matches no allow rule under dontAsk,
-  // and all of git stays denied, so git runs only through git-read.
   assert.deepEqual(run.allowedTools.filter((rule) => rule.startsWith("Bash")).toSorted(), [
     `Bash(${lane}/checks/bin/check-x)`,
     `Bash(${lane}/git/git-read *)`,
@@ -1457,16 +1683,10 @@ test("run-claude-cli: an issue lane's patch skill stages its check and verify-sc
   assert.ok(run.deniedTools.includes("Bash(git *)"));
   for (const tool of ["Edit", "Write", "NotebookEdit"]) assert.ok(run.deniedTools.includes(`${tool}(./.lane/git/**)`), tool);
   assert.ok(run.preamble.includes(`only with ${lane}/git/git-read status, diff, log or show`), run.preamble);
-  // A PR lane's patch skill keeps all of git denied.
   const pr = launch({ SKILL: "source-control:pull-request", RESOLVED: launchResolved(PATCH) });
   assert.ok(pr.deniedTools.includes("Bash(git *)") && !pr.allowedTools.some((rule) => rule.includes("git")));
 });
 
-// pr-run-activity.md, "Issue mode": the paths apply-issue-patch refuses are
-// denied to the issue lane's file tools, and the preamble tells the run to
-// stop with patch-protected-path when its change needs one, so it stops at
-// its first such write instead of at the push. A plugin's settings file,
-// which apply-patch pushes, stays writable; a PR lane gets none of this.
 test("run-claude-cli: an issue lane's patch skill is denied the paths apply-issue-patch refuses and told to stop on one", () => {
   const run = launch({ ISSUE_NUMBER: "7", SKILL: "source-control:pull-request", RESOLVED: launchResolved(PATCH) });
   assert.equal(run.status, 0, run.stdout);
@@ -1482,9 +1702,6 @@ test("run-claude-cli: an issue lane's patch skill is denied the paths apply-issu
   assert.doesNotMatch(pr.preamble, /patch-protected-path/);
 });
 
-// git-read, run against a real checkout: the four read commands run with
-// fsmonitor, hooks and external diff programs off, and every option that
-// writes a file or reads one outside the checkout is refused before git runs.
 test("run-claude-cli: an issue lane's git-read runs only git's read commands, and refuses --output, --no-index and outside paths", () => {
   const dir = mkdtempSync(path.join(root, "git-read-"));
   const workspace = path.join(dir, "workspace");
@@ -1495,7 +1712,6 @@ test("run-claude-cli: an issue lane's git-read runs only git's read commands, an
   git("add", "a.txt");
   git("-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "commit", "-qm", "c");
   writeFileSync(path.join(workspace, "a.txt"), "two\n");
-  // A planted fsmonitor and external diff in the checkout's own config.
   const marker = path.join(dir, "ran");
   git("config", "core.fsmonitor", `touch ${marker}; false`);
   git("config", "diff.external", `touch ${marker}`);
@@ -1568,9 +1784,6 @@ test("run-claude-cli: a skill plugin holding a symbolic link fails red", () => {
   assert.deepEqual(run.tools, []);
 });
 
-// A read skill with no prepare mode that hands on a patch gets Bash with no
-// script rule unless its skill has one, Edit, Write and Agent, the git
-// directory denied, and the instruction to leave its change uncommitted.
 test("run-claude-cli: a patch-producing skill with no prepare mode gets Bash, Edit, Write and Agent, no Bash rule, and .git denied", () => {
   const run = launch({ RESOLVED: launchResolved(PATCH), SKILL: "source-control:pull-request" });
   assert.equal(run.status, 0, run.stdout);
@@ -1590,18 +1803,14 @@ test("run-claude-cli: a patch-producing skill with no prepare mode gets Bash, Ed
   assert.deepEqual(run.plugins, []);
 });
 
-// address-feedback on the launcher: the patch tool set, the review-thread
-// tool's wrapper as its one Bash rule (bare and quoted), the thread files
-// staged read-only and denied to the file tools, and state/ left writable for
-// the replies file. pr-run-activity.md, "prepare: review-threads".
-function launchThreads({ runFile = true, threads = '{"threads":[]}\n' } = {}) {
+function launchThreads({ runFile = true, threads = '{"threads":[]}\n', extra = {} } = {}) {
   const feedbackDir = mkdtempSync(path.join(root, "launch-feedback-"));
   writeFileSync(path.join(feedbackDir, "threads.json"), threads);
   if (runFile) writeFileSync(path.join(feedbackDir, "run.json"), '{"version":1}\n');
   const scripts = path.join(base, "plugins", "source-control", "skills", "pull-request", "scripts");
   mkdirSync(scripts, { recursive: true });
   writeFileSync(path.join(scripts, "feedback-thread.sh"), "#!/usr/bin/env bash\n");
-  return launch({ RESOLVED: launchResolved({ "applied-by": { patch: "apply-feedback-patch", "feedback-replies": "publish-feedback" } }), PREPARE: "review-threads", FEEDBACK_DIR: feedbackDir, SKILL: "source-control:pull-request" });
+  return launch({ RESOLVED: launchResolved({ "applied-by": { patch: "apply-feedback-patch", "feedback-replies": "publish-feedback" }, ...extra }), PREPARE: "review-threads", FEEDBACK_DIR: feedbackDir, SKILL: "source-control:pull-request" });
 }
 
 const FEEDBACK_TOOL = `${WORKSPACE}/.lane/feedback/bin/feedback-thread`;
@@ -1617,7 +1826,6 @@ test("run-claude-cli: review-threads gets the patch tool set, the review-thread 
     "Agent",
     `Bash("${FEEDBACK_TOOL}" *)`,
     `Bash(${FEEDBACK_TOOL} *)`,
-    // Only removes an executable bit; apply-patch refuses a new one.
     "Bash(chmod -x *)",
     "Edit",
     "Edit(./.lane/scratch/**)",
@@ -1629,8 +1837,6 @@ test("run-claude-cli: review-threads gets the patch tool set, the review-thread 
   for (const rule of [...FEEDBACK_FILE_DENIED, "Bash(git *)", "Bash(wc *)", "Bash(cat *)", "Read(./.git/**)", "Read(//proc/**)", "NotebookEdit(./.lane/plugins/**)", "WebFetch", "WebSearch"]) {
     assert.ok(run.deniedTools.includes(rule), `${rule} in ${run.deniedTools.join(" | ")}`);
   }
-  // A deny rule beats an allow rule: none names the wrapper. state/ is the
-  // wrapper's to write, through Bash; the file tools are denied it, exactly.
   assert.ok(!run.deniedTools.some((rule) => rule.includes("feedback-thread *") || rule.includes("bin/feedback-thread")), run.deniedTools.join(" | "));
   assert.deepEqual(
     run.deniedTools.filter((rule) => rule.includes("feedback/state")),
@@ -1702,10 +1908,6 @@ test("run-claude-cli: fix-ci and fix-docs get no review-thread wrapper and stage
   }
 });
 
-// fix-docs runs ai-slop:audit under dontAsk: Bash runs exactly the skill's
-// own scripts by absolute path, bare and quoted (its `!` line runs
-// "<dir>/detect.sh" --show-config), the fix flow's digest guard among them,
-// with git, the user-scope script and the read-only print commands denied.
 const SLOP = `${WORKSPACE}/.lane/plugins/ai-slop/skills/audit/scripts`;
 test("run-claude-cli: fix-docs gets exactly the ai-slop scripts' rules and the shell deny set", () => {
   const slopBase = mkdtempSync(path.join(root, "base-slop-"));
@@ -1759,10 +1961,6 @@ test("run-claude-cli: a ci-context skill that hands on a patch keeps the ci-cont
   assert.ok(!run.preamble.includes(UNCOMMITTED_SENTENCE), run.preamble);
 });
 
-// ci-ci.md, "A digest pin the pull request moved": a ci-context skill's
-// verify-scripts are staged as base copies under .lane/verify, denied to the
-// file tools, and named in the preamble as the only copy to run. Its Bash is
-// bare, so the plain-command rule of a patch skill's verify prompt stays out.
 test("run-claude-cli: a ci-context skill's verify-scripts are staged base copies the preamble names as the only copy to run", () => {
   const ciDir = mkdtempSync(path.join(root, "ci-launch-verify-"));
   writeFileSync(path.join(ciDir, "context.json"), "{}");
@@ -1790,9 +1988,6 @@ test("prepare: ci-context with verify-scripts on claude-code-action fails red", 
   assert.match(run.stdout, /::error::ci-context: verify-scripts stage on run-claude-cli only/);
 });
 
-// web-access on the launcher: `any` only, with the research plugins staged
-// under .lane/ beside the skill's own and the web tools neither stripped by
-// --restricted nor denied.
 function webBase() {
   const dir = mkdtempSync(path.join(root, "base-web-"));
   for (const plugin of ["source-control", "discovery", "knowledge"]) mkdirSync(path.join(dir, "plugins", plugin), { recursive: true });
@@ -1868,9 +2063,6 @@ test("run-claude-cli: web-access with a malformed host, or a research plugin mis
   }
 });
 
-// tidy on the launcher (#8485): an issue lane's patch skill gets the entry and
-// its passes and no other skill, their plugins under .lane/ beside its own, the
-// tidy scripts' rules, and the cutoffs and turn budget in the preamble.
 const TIDY = {
   entry: "code-tidying:tidy-diff",
   passes: ["docs-hygiene:write-for-agents", "ai-slop:audit"],
@@ -1949,11 +2141,6 @@ test("claude-code-action: tidy fails red before any output", () => {
   assert.equal(run.args, "");
 });
 
-// review-dependency on the launcher: Edit, Write and Agent with no Bash, the
-// context file staged read-only under .lane/dependency/ and denied to the file
-// tools, git and the shell read commands denied though no Bash is granted,
-// one WebFetch rule per configured host, and the verdict schema written for
-// the launcher's json-schema-file.
 const DEPENDENCY_APPLIED_BY = { "applied-by": { patch: "apply-dependency-patch", "dependency-verdict": "apply-dependency-verdict" } };
 const DEPENDENCY_HOSTS = ["github.com", "raw.githubusercontent.com", "www.npmjs.com", "registry.npmjs.org", "pypi.org"];
 function launchDependency({ file = true, web = true } = {}) {
@@ -1996,7 +2183,6 @@ test("run-claude-cli: a dependency-review skill gets Edit, Write and Agent with 
   ]) {
     assert.ok(run.deniedTools.includes(rule), `${rule} in ${run.deniedTools.join(" | ")}`);
   }
-  // A deny rule beats an allow rule: nothing the skill may write reaches the context copy.
   assert.ok(!run.deniedTools.includes("WebFetch") && !run.deniedTools.includes("WebSearch"), run.deniedTools.join(" | "));
   assert.equal(readFileSync(path.join(run.stageDir, "dependency", "dependency.json"), "utf8"), '{"pr":7}');
   assert.equal(run.pluginDirs, ".lane/plugins/source-control", "no research plugin under a host list");
@@ -2008,9 +2194,6 @@ test("run-claude-cli: a dependency-review skill gets Edit, Write and Agent with 
   assert.equal(run.args, "", "no claude_args for the launcher");
 });
 
-// The schema the launcher holds the verdict to is the shape the verdict job
-// validates: the verdicts review-dependency.mjs names and the limits
-// apply-dependency-verdict.mjs enforces.
 test("run-claude-cli: the dependency verdict schema matches the verdict job's verdicts and limits", () => {
   const run = launchDependency({ web: false });
   assert.equal(run.status, 0, run.stdout);
@@ -2025,15 +2208,9 @@ test("run-claude-cli: the dependency verdict schema matches the verdict job's ve
   );
   assert.deepEqual([schema.properties.evidence.maxItems, schema.properties.evidence.items.maxLength], [LIMITS.evidence, LIMITS.evidenceItem]);
   assert.deepEqual([schema.properties.reasons.items.not, schema.properties.evidence.items.not], [{ pattern: UNPLAIN_PATTERN }, { pattern: UNPLAIN_PATTERN }]);
-  // With no web access the web tools stay denied.
   assert.ok(run.deniedTools.includes("WebFetch") && run.deniedTools.includes("WebSearch"), run.deniedTools.join(" | "));
 });
 
-// The launcher validates structured output against draft-07
-// (https://code.claude.com/docs/en/agent-sdk/structured-outputs), as Ajv's
-// default class does: a bare @-mention, a fence or an HTML comment in a reason
-// or evidence item fails the schema, a URL, a scoped package or a backticked
-// handle passes.
 test("run-claude-cli: the dependency verdict schema rejects a bare @-mention and passes URLs and scoped packages", () => {
   const run = launchDependency({ web: false });
   assert.equal(run.status, 0, run.stdout);
@@ -2056,10 +2233,6 @@ test("run-claude-cli: a dependency-review skill with no context file fails red b
   assert.equal(run.promptFile, "");
 });
 
-// resolve-conflicts on the launcher: Edit, Write and Agent with no Bash, git
-// and the shell read commands denied though no Bash is granted, and the merge
-// context the runner writes after the stage under .lane/merge/ denied to the
-// file tools.
 const MERGE_FILE_DENIED = ["Edit(./.lane/merge/**)", "Write(./.lane/merge/**)", "NotebookEdit(./.lane/merge/**)"];
 
 test("run-claude-cli: a merge-base skill gets Edit, Write and Agent with no Bash, and the merge context denied to the file tools", () => {
@@ -2080,7 +2253,6 @@ test("run-claude-cli: a merge-base skill gets Edit, Write and Agent with no Bash
   ]) {
     assert.ok(run.deniedTools.includes(rule), `${rule} in ${run.deniedTools.join(" | ")}`);
   }
-  // A deny rule beats an allow rule: no allowed tool reaches the merge context or .git.
   assert.ok(!run.allowedTools.some((rule) => rule.startsWith("Bash")), run.allowedTools.join(" | "));
   assert.ok(run.preamble.includes(`the merge context is ${WORKSPACE}/.lane/merge/conflicts.json`), run.preamble);
   assert.match(run.preamble, /leave a path you cannot resolve with its conflict markers, and edit no other file/);
@@ -2095,4 +2267,41 @@ test("run-claude-cli: a merge-base skill that hands on no patch fails red before
   assert.notEqual(run.status, 0);
   assert.match(run.stdout, /only a read skill/);
   assert.deepEqual(run.tools, []);
+});
+
+test("run-claude-cli: a review-threads skill's self-checks are staged wrappers it may run by exact path, denied to the file tools", () => {
+  mkdirSync(path.join(base, "scripts"), { recursive: true });
+  writeFileSync(path.join(base, "scripts", "check-x.sh"), "#!/usr/bin/env bash\necho check\n", { mode: 0o755 });
+  const run = launchThreads({ extra: { "self-checks": ["scripts/check-x.sh --uncommitted"] } });
+  assert.equal(run.status, 0, run.stdout);
+  const lane = `${WORKSPACE}/.lane`;
+  const wrapper = `${lane}/checks/bin/check-x`;
+  assert.ok(run.allowedTools.includes(`Bash(${wrapper})`), run.allowedTools.join(" | "));
+  assert.ok(!run.allowedTools.some((rule) => rule.startsWith(`Bash(${wrapper} `)), run.allowedTools.join(" | "));
+  for (const tool of ["Edit", "Write", "NotebookEdit"]) assert.ok(run.deniedTools.includes(`${tool}(./.lane/checks/**)`), tool);
+  const check = readFileSync(path.join(run.stageDir, "checks", "bin", "check-x"), "utf8");
+  assert.ok(check.endsWith(`CHECK_DATA_ROOT=${WORKSPACE} exec ${lane}/checks/scripts/check-x.sh --uncommitted\n`), check);
+  assert.ok(check.includes("unset GH_TOKEN GITHUB_TOKEN\n"), check);
+  assert.ok(run.preamble.includes(`run each of these repository checks as written, with no arguments: ${wrapper}.`), run.preamble);
+});
+
+test("run-claude-cli: a ci-context skill's self-checks are staged base copies the preamble names", () => {
+  const ciDir = mkdtempSync(path.join(root, "ci-launch-self-checks-"));
+  writeFileSync(path.join(ciDir, "context.json"), "{}");
+  mkdirSync(path.join(base, "scripts"), { recursive: true });
+  writeFileSync(path.join(base, "scripts", "check-x.sh"), "#!/usr/bin/env bash\necho check\n", { mode: 0o755 });
+  const run = launch({ RESOLVED: launchResolved({ ...PATCH, "self-checks": ["scripts/check-x.sh --uncommitted"] }), PREPARE: "ci-context", CI_DIR: ciDir, SKILL: "source-control:pull-request" });
+  assert.equal(run.status, 0, run.stdout);
+  const lane = `${WORKSPACE}/.lane`;
+  for (const tool of ["Edit", "Write", "NotebookEdit"]) assert.ok(run.deniedTools.includes(`${tool}(./.lane/checks/**)`), tool);
+  assert.ok(readFileSync(path.join(run.stageDir, "checks", "bin", "check-x"), "utf8").endsWith(`exec ${lane}/checks/scripts/check-x.sh --uncommitted\n`));
+  assert.ok(run.preamble.includes(`run each of these repository checks as written, with no arguments: ${lane}/checks/bin/check-x.`), run.preamble);
+});
+
+test("run-claude-cli: self-checks stay refused under merge-base and dependency-review", () => {
+  for (const prepare of ["merge-base", "dependency-review"]) {
+    const run = launch({ RESOLVED: launchResolved({ ...PATCH, "self-checks": ["scripts/check-x.sh"] }), PREPARE: prepare });
+    assert.notEqual(run.status, 0, prepare);
+    assert.match(run.stdout, /checks and self-checks run only in a skill that hands on a patch with no prepare mode or review-threads, or under ci-context/);
+  }
 });

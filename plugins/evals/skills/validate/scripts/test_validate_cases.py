@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
+# test-scope: plugins/evals/skills/*/SKILL.md
 # test-scope: plugins/evals/evals/*
+# test-scope: plugins/evals/scripts/case_skills.py
 """Fixture suite for validate-cases.py.
 
 Every fixture is built in a temporary directory from the inline strings here, so
@@ -12,8 +14,11 @@ The suite is executed by validate-cases.test.sh, which run-plugin-tests.sh
 discovers. Run it directly with: python3 test_validate_cases.py
 """
 
+import importlib.util
 import json
+import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -22,17 +27,16 @@ import unittest
 from pathlib import Path
 from textwrap import dedent
 
+from node_gate import needs_node
+
 SCRIPT = Path(__file__).resolve().parent / "validate-cases.py"
 REPO_ROOT = Path(__file__).resolve().parents[5]
 PILOT_SUITE = REPO_ROOT / "plugins" / "evals" / "evals"
 
-# One shared shape every FAIL fixture must emit, so a finding can never regress
-# into a WARN at exit 0. Each test also asserts its own message below, which is
-# what keeps the fixtures discriminating: this pattern alone does not.
 FAIL_LINE = re.compile(
     r"^FAIL .*(unknown frontmatter key|duplicate grader|no grader|runs|not parsed"
     r"|not loadable|schema_version|is required|requires|no prompt|sample"
-    r"|JavaScript|is not a value|history_file)",
+    r"|JavaScript|is not a value|history_file|names no|does not exist)",
     re.MULTILINE,
 )
 
@@ -120,6 +124,24 @@ class ValidatorTestCase(unittest.TestCase):
             env={"PATH": ""},
         )
 
+    def engine_dir(self, **scripts):
+        """A PATH directory holding one /bin/sh executable per keyword."""
+        directory = Path(tempfile.mkdtemp(prefix="bin-", dir=self._tmp))
+        for name, body in scripts.items():
+            path = directory / name
+            path.write_text("#!/bin/sh\n" + body, encoding="utf-8")
+            path.chmod(0o755)
+        return directory
+
+    def validate_on_path(self, directory, *args):
+        """Run with `directory` as the whole PATH, so only its engines run."""
+        return subprocess.run(
+            [sys.executable, str(SCRIPT), str(self.eval_dir)] + list(args),
+            capture_output=True,
+            text=True,
+            env=dict(os.environ, PATH=str(directory)),
+        )
+
     def assert_fail(self, result, *substrings):
         self.assertEqual(
             1, result.returncode, "expected exit 1\n" + result.stdout + result.stderr
@@ -133,8 +155,6 @@ class ValidatorTestCase(unittest.TestCase):
             0, result.returncode, "expected exit 0\n" + result.stdout + result.stderr
         )
         self.assertNotIn("FAIL", result.stdout)
-        # A sample set that could not be graded is a WARN, which would otherwise
-        # let a broken mirror read as a clean pass.
         self.assertNotIn("samples not checked", result.stdout)
 
 
@@ -157,8 +177,6 @@ class UnknownKeyFixture(ValidatorTestCase):
         self.assertIn("unknown-key/prompt.md", result.stdout)
 
     def test_undocumented_keys_the_binary_accepts_warn_without_failing(self):
-        # Claude Code 2.1.287's case schema accepts both keys; the reference
-        # page's prompt.md field table lists neither.
         self.case(
             "undocumented-keys",
             prompt="""\
@@ -344,14 +362,54 @@ class PrecedenceFixture(ValidatorTestCase):
 
 
 class UnparsedFixture(ValidatorTestCase):
-    def test_block_scalar_fails_closed(self):
+    def test_block_scalars_load(self):
+        self.case(
+            "block-scalars",
+            prompt="""\
+            ---
+            description: >
+              A folded
+              description.
+            append_system_prompt: |
+              Two lines
+              of system prompt.
+            ---
+
+            Do the thing.
+            """,
+            graders={
+                "judged": """\
+                ---
+                type: llm
+                criteria: |
+                  Names conftest.py.
+                  # Stays under 100 words.
+                ---
+                """,
+                "names-conftest": """\
+                ---
+                type: regex
+                pattern: |-
+                  conftest\\.py
+                ---
+                """,
+            },
+        )
+        self.samples(
+            "block-scalars",
+            "names-conftest",
+            passing=["edit conftest.py"],
+            failing=["edit conftestXpy"],
+        )
+        self.assert_clean(self.validate_without_node())
+
+    def test_malformed_block_scalar_header_fails_closed(self):
         self.case(
             "unparsed-block-scalar",
             prompt="""\
             ---
-            append_system_prompt: |
-              Two lines
-              of system prompt.
+            append_system_prompt: |x
+              Two lines.
             ---
 
             Do the thing.
@@ -377,9 +435,39 @@ class UnparsedFixture(ValidatorTestCase):
         result = self.validate()
         self.assert_fail(result, "not parsed (anchor)")
 
+    def test_unquoted_value_holding_colon_space_fails_closed(self):
+        self.case(
+            "unparsed-colon",
+            case_yaml="""\
+            schema_version: "1.1"
+            name: unparsed-colon
+            expected_outcome: The reply's Your answer settles: line names the choice.
+            graders:
+              - name: criteria
+                type: regex
+                pattern: "thing"
+            """,
+        )
+        result = self.validate()
+        self.assert_fail(result, "not parsed (unquoted value holding `: `")
+
+    def test_unquoted_value_holding_colon_tab_fails_closed(self):
+        self.case(
+            "unparsed-colon-tab",
+            case_yaml="""\
+            schema_version: "1.1"
+            name: unparsed-colon-tab
+            expected_outcome: Answer:\tyes
+            graders:
+              - name: criteria
+                type: regex
+                pattern: "thing"
+            """,
+        )
+        result = self.validate()
+        self.assert_fail(result, "not parsed (unquoted value holding `: `")
+
     def test_unsupported_double_quoted_escape_fails_closed(self):
-        # "\d+" is not a valid YAML escape, so translating it to "d+" would
-        # green-light a pattern the binary refuses and run a grader nobody wrote.
         self.case(
             "unparsed-escape",
             prompt=CLEAN_PROMPT,
@@ -396,8 +484,6 @@ class UnparsedFixture(ValidatorTestCase):
         self.assert_fail(result, "not parsed (unsupported escape)")
 
     def test_indented_nested_sequence_fails_closed(self):
-        # The compact `- - x` spelling is already rejected; the indented one is
-        # the same construct and must fail the same way.
         self.case(
             "unparsed-nested-sequence",
             case_yaml="""\
@@ -431,8 +517,6 @@ class UnparsedFixture(ValidatorTestCase):
         self.assert_fail(result, "not parsed (unterminated frontmatter)")
 
     def test_dashes_inside_a_grader_frontmatter_value_fail(self):
-        # `claude plugin eval` rejects this grader with "invalid YAML
-        # frontmatter: YAML Parse error: Unexpected EOF" and runs nothing.
         self.case(
             "dashes-in-grader",
             prompt=CLEAN_PROMPT,
@@ -536,9 +620,6 @@ class SchemaFixture(ValidatorTestCase):
         )
 
     def test_case_yaml_beside_prompt_md_still_requires_name(self):
-        # A case `claude plugin eval` (2.1.295) refused with "invalid case.yaml:
-        # name: Required": a case.yaml turns off the directory-name default
-        # even when prompt.md carries the prompt.
         case_dir = self.case(
             "demo",
             prompt="""\
@@ -591,9 +672,6 @@ class SchemaFixture(ValidatorTestCase):
         self.assertNotIn("FAIL", result.stdout)
 
     def test_an_empty_case_yaml_keeps_the_identity_default(self):
-        # `claude plugin eval` (2.1.296) loads an empty, comment-only or
-        # bare-marker case.yaml as no case.yaml: it reported only a grader
-        # error for each, never "name: Required".
         for name, text in (("empty", ""), ("comment", "# x\n"), ("marker", "---\n")):
             self.case(
                 name,
@@ -606,8 +684,6 @@ class SchemaFixture(ValidatorTestCase):
         self.assertNotIn("is required", result.stdout)
 
     def test_a_case_with_no_prompt_fails(self):
-        # `claude plugin eval` refuses this case: "execution.prompt is required
-        # (a prompt.md body, or execution.prompt in case.yaml)".
         self.case(
             "no-prompt",
             case_yaml="""\
@@ -657,8 +733,6 @@ class SchemaFixture(ValidatorTestCase):
         self.assert_fail(result, 'schema_version "2.0" is a major newer than 1')
 
     def test_a_schema_version_with_no_leading_major_fails(self):
-        # `claude plugin eval` refuses it: 'schema_version "next" is not a valid
-        # version string'.
         self.case(
             "odd-version",
             prompt="""\
@@ -694,9 +768,6 @@ class SchemaFixture(ValidatorTestCase):
         )
 
     def test_each_grader_type_requires_its_options(self):
-        # Messages `claude plugin eval` gave for the same shapes:
-        # "graders.0.pattern: Required", "graders.2.tool: Required",
-        # "graders.0.path: Required". An llm .md body stands in for criteria.
         self.case(
             "missing-options",
             prompt="Say hi.\n",
@@ -764,8 +835,6 @@ class UnknownGraderOptionFixture(ValidatorTestCase):
 
 class GraderLookAtFixture(ValidatorTestCase):
     def test_an_unknown_focus_or_target_fails_naming_the_file_and_field(self):
-        # Claude Code 2.1.318 refused `focus: reply` at load with
-        # "graders.0.focus: Invalid input".
         self.case(
             "bad-focus",
             case_yaml="""\
@@ -792,7 +861,7 @@ class GraderLookAtFixture(ValidatorTestCase):
         self.assert_fail(
             self.validate(),
             'bad-focus/case.yaml: focus "reply" is not a value',
-            'bad-focus/graders/listed.md: target "{\'source\': \'stdout\'}" is not',
+            "bad-focus/graders/listed.md: target \"{'source': 'stdout'}\" is not",
         )
 
     def test_every_documented_focus_and_target_loads(self):
@@ -830,6 +899,21 @@ class GraderLookAtFixture(ValidatorTestCase):
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         self.assertNotIn("FAIL", result.stdout)
         self.assertNotIn("is not a value", result.stdout)
+
+    def test_an_undocumented_match_value_fails(self):
+        self.case(
+            "bad-match",
+            prompt=CLEAN_PROMPT,
+            graders={
+                "boolean": regex_grader("TODO", "match: false\n"),
+                "spelled": regex_grader("ok", 'match: "count:two"\n'),
+            },
+        )
+        self.assert_fail(
+            self.validate_without_node(),
+            'bad-match/graders/boolean.md: match "false" is not a value',
+            'bad-match/graders/spelled.md: match "count:two" is not a value',
+        )
 
 
 class CleanFixture(ValidatorTestCase):
@@ -876,8 +960,6 @@ class CleanFixture(ValidatorTestCase):
         self.assertNotIn("https", result.stdout)
 
     def test_grader_list_item_may_carry_a_block_mapping(self):
-        # Three mapping levels: the document, the grader item, and target. The
-        # graders sequence is not a level, so this is inside the subset.
         self.case(
             "block-target",
             case_yaml="""\
@@ -995,8 +1077,6 @@ class WarnTier(ValidatorTestCase):
         self.assertIn("judge grader", result.stdout)
 
     def test_a_sibling_write_case_does_not_silence_a_read_only_case(self):
-        # Each case runs in its own throwaway workspace, so the write tool one
-        # case asks for cannot make another case's file_exists satisfiable.
         self.case(
             "writes",
             prompt="""\
@@ -1073,7 +1153,40 @@ class SkillBashGrant(ValidatorTestCase):
             "context line, which needs Bash",
             result.stdout,
         )
-        self.assertIn("the run ends at 0 turns", result.stdout)
+        self.assertIn("the skill fails to load", result.stdout)
+
+    def test_prose_mention_after_whitespace_warns(self):
+        self.skill(
+            "setup",
+            "---\ndescription: x\n---\n\nInline it\nwith `` !`command` `` at load.\n",
+        )
+        result = self.bash_case("Read, Skill", prompt_line="/sample:setup. Rewrite it.")
+        self.assertIn("skills/setup/SKILL.md has a pre-computed", result.stdout)
+
+    def test_prose_mention_after_another_character_does_not_warn(self):
+        self.skill(
+            "setup",
+            "---\ndescription: x\n---\n\nA (``!`command` ``) line needs a writable TMPDIR.\n",
+        )
+        self.assertNotIn("pre-computed", self.bash_case("Read, Skill").stdout)
+
+    def test_a_fenced_block_warns(self):
+        self.skill("setup", "---\ndescription: x\n---\n\n```!\nnode --version\n```\n")
+        self.assertIn("pre-computed", self.bash_case("Read, Skill").stdout)
+
+    def test_a_case_yaml_tag_names_the_skill(self):
+        self.skill(
+            "setup", "---\ndescription: x\n---\n\n- `node`: !`command -v node`\n"
+        )
+        self.case(
+            "setup-check",
+            prompt="Is node there?\n",
+            case_yaml='schema_version: "1.1"\nname: setup-check\ntags: [setup]\n'
+            "execution:\n  allowed_tools: [Read, Skill]\n",
+            graders={"names-conftest": REGEX_GRADER},
+        )
+        result = self.validate_without_node()
+        self.assertIn("skills/setup/SKILL.md has a pre-computed", result.stdout)
 
     def test_a_tag_names_the_skill_too(self):
         self.skill(
@@ -1090,6 +1203,72 @@ class SkillBashGrant(ValidatorTestCase):
         self.assertNotIn("pre-computed", self.bash_case("Read, 'Bash(node *)'").stdout)
         self.skill("setup", "---\ndescription: x\n---\n\nRead the doc.\n")
         self.assertNotIn("pre-computed", self.bash_case("Read, Skill").stdout)
+
+    def test_skills_named_order_and_bare_tag_handling(self):
+        pre = "---\ndescription: x\n---\n\n- `node`: !`command -v node`\n"
+        self.skill("prompt-skill", pre)
+        self.skill("tag-skill", pre)
+        self.skill("yaml-tag-skill", pre)
+        self.case(
+            "order-slash",
+            prompt="---\ntags: [tag-skill]\nallowed_tools: [Read, Skill]\n---\n\n"
+            "/sample:prompt-skill go\n",
+            case_yaml='schema_version: "1.1"\nname: order-slash\n'
+            "tags: [yaml-tag-skill]\n",
+            graders={"names-conftest": REGEX_GRADER},
+        )
+        self.case(
+            "order-tags",
+            prompt="---\ntags: [sample:prompt-skill, tag-skill]\n"
+            "allowed_tools: [Read, Skill]\n---\n\nCheck this.\n",
+            case_yaml='schema_version: "1.1"\nname: order-tags\n'
+            "tags: [yaml-tag-skill]\n",
+            graders={"names-conftest": REGEX_GRADER},
+        )
+        result = self.validate_without_node()
+        self.assertEqual(0, result.returncode, result.stdout)
+        self.assertIn(
+            "WARN order-slash/prompt.md: skills/prompt-skill/SKILL.md has a pre-computed",
+            result.stdout,
+        )
+        self.assertNotIn("order-slash/prompt.md: skills/tag-skill", result.stdout)
+        self.assertIn(
+            "WARN order-tags/prompt.md: skills/tag-skill/SKILL.md has a pre-computed",
+            result.stdout,
+        )
+        self.assertNotIn("order-tags/prompt.md: skills/prompt-skill", result.stdout)
+        self.assertNotIn("order-tags/prompt.md: skills/yaml-tag-skill", result.stdout)
+
+    def test_leading_other_plugin_slash_skill_still_warns(self):
+        self.skill(
+            "setup", "---\ndescription: x\n---\n\n- `node`: !`command -v node`\n"
+        )
+        result = self.bash_case("Read, Skill", prompt_line="/other:setup check")
+        self.assertEqual(0, result.returncode, result.stdout)
+        self.assertIn("skills/setup/SKILL.md has a pre-computed", result.stdout)
+
+    def test_dotted_skill_name_warns(self):
+        self.skill(
+            "setup.v2", "---\ndescription: x\n---\n\n- `node`: !`command -v node`\n"
+        )
+        slash = self.bash_case("Read, Skill", prompt_line="/sample:setup.v2 check")
+        self.assertIn("skills/setup.v2/SKILL.md has a pre-computed", slash.stdout)
+        bare_tag = self.bash_case(
+            "Read, Skill", prompt_line="Check this.", tags="[setup.v2]"
+        )
+        self.assertIn("skills/setup.v2/SKILL.md has a pre-computed", bare_tag.stdout)
+
+    def test_check_skill_bash_stops_at_first_hit(self):
+        pre = "---\ndescription: x\n---\n\n- `node`: !`command -v node`\n"
+        self.skill("first", pre)
+        self.skill("second", pre)
+        result = self.bash_case(
+            "Read, Skill", prompt_line="/sample:first check", tags="[second]"
+        )
+        self.assertEqual(0, result.returncode, result.stdout)
+        self.assertEqual(1, result.stdout.count("pre-computed"))
+        self.assertIn("skills/first/SKILL.md has a pre-computed", result.stdout)
+        self.assertNotIn("skills/second/SKILL.md", result.stdout)
 
 
 class PluginsContainment(ValidatorTestCase):
@@ -1143,6 +1322,28 @@ class PluginsContainment(ValidatorTestCase):
 
     def test_nested_stub_inside_the_case_passes(self):
         self.assert_clean(self.plugins_case('["../..", "stubs/speech"]'))
+
+    def test_eval_directory_covering_the_case_fails(self):
+        self.assert_fail(
+            self.plugins_case('["../..", ".."]'),
+            'plugins entry ".." is not loadable: a second plugin must sit',
+        )
+
+    def test_plugins_beside_the_suite_pass(self):
+        self.assert_clean(self.plugins_case('["../../plugins/a", "../../plugins/b"]'))
+
+    def test_stub_in_the_plugin_outside_the_suite_passes(self):
+        write(Path(self._tmp) / ".claude-plugin" / "plugin.json", '{"name": "x"}')
+        self.assert_clean(self.plugins_case('["../..", "../../stubs/b"]'))
+
+    def test_entry_outside_the_suite_covering_the_case_fails(self):
+        write(Path(self._tmp) / ".claude-plugin" / "plugin.json", '{"name": "x"}')
+        self.eval_dir = Path(self._tmp) / "evals" / "nested"
+        self.eval_dir.mkdir()
+        self.assert_fail(
+            self.plugins_case('["../../..", "../.."]'),
+            'plugins entry "../.." is not loadable: a second plugin must sit',
+        )
 
     def test_manifest_sets_the_root(self):
         write(Path(self._tmp) / ".claude-plugin" / "plugin.json", '{"name": "x"}')
@@ -1380,7 +1581,6 @@ class SampleAnswers(ValidatorTestCase):
                 "g": REGEX_GRADER,
             },
         )
-        # Samples a regex would sort the other way: a judge's are not graded.
         self.samples("c", "judge", passing=[""], failing=["conftest.py"])
         result = self.validate()
         self.assertEqual(0, result.returncode, result.stdout)
@@ -1467,7 +1667,6 @@ class R2Regression(ValidatorTestCase):
             regex_grader(self.R2_PATTERN, "flags: i\narm: both\n"),
         )
         result = self.validate()
-        # Samples 1 and 5 carry the two phrasings the R2 with-arm used.
         self.assert_fail(
             result,
             "must-pass sample 1 (",
@@ -1484,10 +1683,21 @@ class R2Regression(ValidatorTestCase):
 
 
 HAS_NODE = shutil.which("node") is not None
+REAL_NODE = 'PATH=%s\nexport PATH\nexec node "$@"\n' % shlex.quote(
+    os.environ.get("PATH", "")
+)
 
 
 class JavaScriptSyntax(ValidatorTestCase):
     """Python's `re` accepts syntax that the binary's JavaScript engine does not."""
+
+    def validate(self, *args):
+        """Run with node alone, so an installed bun does not reword the findings.
+        Windows cannot run the /bin/sh wrapper, so it keeps the inherited PATH."""
+        if os.name == "nt":
+            return ValidatorTestCase.validate(self, *args)
+        scripts = {"node": REAL_NODE} if HAS_NODE else {}
+        return self.validate_on_path(self.engine_dir(**scripts), *args)
 
     TOKENS = (
         ("backslash-A", "\\\\Aabc", "\\A"),
@@ -1541,8 +1751,6 @@ class JavaScriptSyntax(ValidatorTestCase):
         self.assertNotIn("Python-only", self.validate().stdout)
 
     def test_brace_escapes_and_class_members_are_not_flagged(self):
-        # `\u{41}+` is a code point escape then a quantifier; without the `u` or
-        # `v` flag `[\A]` holds a literal A in JavaScript. Neither is Python-only.
         self.case(
             "c",
             prompt=CLEAN_PROMPT,
@@ -1553,7 +1761,6 @@ class JavaScriptSyntax(ValidatorTestCase):
         self.assertNotIn("Python-only", self.validate().stdout)
 
     def test_class_escape_is_flagged_under_the_unicode_flags(self):
-        # Under `u` or `v`, `[\A]` is an invalid escape in JavaScript.
         for flag in ("u", "v"):
             self.case(
                 "c",
@@ -1562,9 +1769,8 @@ class JavaScriptSyntax(ValidatorTestCase):
             )
             self.assertIn("Python-only", self.validate().stdout)
 
-    @unittest.skipUnless(HAS_NODE, "node is not installed")
+    @needs_node
     def test_a_sample_javascript_sorts_the_other_way_fails(self):
-        # Python reads `\A` as the start of the text; JavaScript as a literal A.
         self.case("c", prompt=CLEAN_PROMPT, graders={"g": regex_grader("\\\\Aabc")})
         self.samples("c", "g", passing=["abc here"], failing=["nothing"])
         result = self.validate()
@@ -1572,13 +1778,13 @@ class JavaScriptSyntax(ValidatorTestCase):
         self.assertIn("under JavaScript", result.stdout)
         self.assertIn("c/samples/g.json", result.stdout)
 
-    @unittest.skipUnless(HAS_NODE, "node is not installed")
+    @needs_node
     def test_a_pattern_javascript_does_not_compile_fails(self):
         self.case("c", prompt=CLEAN_PROMPT, graders={"g": regex_grader("(abc")})
         result = self.validate()
         self.assert_fail(result, 'grader "g" pattern does not compile under JavaScript')
 
-    @unittest.skipUnless(HAS_NODE, "node is not installed")
+    @needs_node
     def test_a_u_flag_with_an_invalid_escape_fails(self):
         self.case(
             "c",
@@ -1587,7 +1793,7 @@ class JavaScriptSyntax(ValidatorTestCase):
         )
         self.assert_fail(self.validate(), "does not compile under JavaScript")
 
-    @unittest.skipUnless(HAS_NODE, "node is not installed")
+    @needs_node
     def test_count_and_not_contains_modes_are_graded_by_javascript(self):
         self.case(
             "c",
@@ -1603,9 +1809,8 @@ class JavaScriptSyntax(ValidatorTestCase):
         self.assert_clean(result)
         self.assertNotIn("JavaScript", result.stdout)
 
-    @unittest.skipUnless(HAS_NODE, "node is not installed")
+    @needs_node
     def test_a_javascript_only_pattern_is_graded_where_python_cannot(self):
-        # `\p{L}` needs the u flag in JavaScript and does not compile in `re`.
         self.case(
             "c",
             prompt=CLEAN_PROMPT,
@@ -1615,15 +1820,12 @@ class JavaScriptSyntax(ValidatorTestCase):
         result = self.validate()
         self.assertEqual(0, result.returncode, result.stdout)
         self.assertNotIn("FAIL", result.stdout)
-        # `re` cannot grade it, but the JavaScript pass did, and found it sound.
         self.assertIn("samples not checked", result.stdout)
         self.samples("c", "g", passing=["123"], failing=["abc"])
         self.assert_fail(self.validate(), "under JavaScript")
 
-    @unittest.skipUnless(HAS_NODE, "node is not installed")
+    @needs_node
     def test_an_input_match_is_graded_by_javascript(self):
-        # `[^]` is any character in JavaScript and an unterminated class in `re`,
-        # so only the JavaScript pass can grade these samples.
         self.case(
             "c",
             prompt=CLEAN_PROMPT,
@@ -1654,9 +1856,87 @@ class JavaScriptSyntax(ValidatorTestCase):
         self.assertNotIn("JavaScript", result.stdout)
 
 
+def probe_stub(output, status=0, stderr=""):
+    """A stand-in engine that drains stdin, prints `output` and exits `status`."""
+    body = "while read -r _; do :; done\nprintf '%%s' '%s'\n" % output
+    if stderr:
+        body += "printf '%%s\\n' '%s' >&2\n" % stderr
+    return body + "exit %d\n" % status
+
+
+SORTED = '[{"answers":[{"found":true,"count":1},{"found":false,"count":0}]}]'
+NO_MATCH = '[{"answers":[{"found":false,"count":0},{"found":false,"count":0}]}]'
+
+
+@unittest.skipIf(os.name == "nt", "the stub engines are /bin/sh scripts")
+class BunEngine(ValidatorTestCase):
+    """With bun on PATH, samples are graded under bun (JavaScriptCore) as well
+    as node (V8). Stub engines stand in for both, so no real bun is needed."""
+
+    def setUp(self):
+        ValidatorTestCase.setUp(self)
+        self.case("c", prompt=CLEAN_PROMPT, graders={"g": regex_grader("conftest")})
+        self.samples("c", "g", passing=["conftest.py"], failing=["nothing"])
+
+    def run_engines(self, **outputs):
+        return self.validate_on_path(self.engine_dir(**outputs))
+
+    def test_a_sample_the_engines_disagree_on_fails_naming_both_verdicts(self):
+        result = self.run_engines(node=probe_stub(SORTED), bun=probe_stub(NO_MATCH))
+        self.assert_fail(
+            result,
+            'must-pass sample 1: JavaScript engines disagree on grader "g": '
+            "node passes it (1 matches), bun fails it (0 matches)",
+            "c/samples/g.json",
+        )
+
+    def test_a_sample_both_engines_sort_the_other_way_fails_once(self):
+        result = self.run_engines(node=probe_stub(NO_MATCH), bun=probe_stub(NO_MATCH))
+        self.assert_fail(
+            result,
+            'must-pass sample 1 fails grader "g" under JavaScript '
+            "(node: 0 matches, bun: 0 matches)",
+        )
+        self.assertEqual(1, result.stdout.count("under JavaScript"))
+
+    def test_a_pattern_only_bun_rejects_fails_naming_bun(self):
+        result = self.run_engines(
+            node=probe_stub(SORTED), bun=probe_stub('[{"error":"bad pattern"}]')
+        )
+        self.assert_fail(
+            result,
+            'grader "g" pattern does not compile under JavaScript (bun: bad pattern)',
+        )
+        self.assertNotIn("(node:", result.stdout)
+
+    def test_bun_alone_grades_the_samples(self):
+        result = self.run_engines(bun=probe_stub(NO_MATCH))
+        self.assert_fail(result, 'fails grader "g" under JavaScript (bun: 0 matches)')
+
+    def test_a_failing_bun_run_warns_and_keeps_node_findings(self):
+        result = self.run_engines(
+            node=probe_stub(SORTED), bun=probe_stub("", status=3, stderr="boom")
+        )
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertIn(
+            "graders not checked under JavaScript: bun failed (boom)", result.stdout
+        )
+        self.assertNotIn("FAIL", result.stdout)
+
+    def test_without_bun_node_findings_are_unchanged(self):
+        result = self.run_engines(node=probe_stub(NO_MATCH))
+        self.assert_fail(
+            result, 'must-pass sample 1 fails grader "g" under JavaScript (0 matches)'
+        )
+        self.assertNotRegex(result.stdout, r"\bbun\b")
+
+    def test_engines_that_agree_with_the_labels_add_nothing(self):
+        result = self.run_engines(node=probe_stub(SORTED), bun=probe_stub(SORTED))
+        self.assert_clean(result)
+        self.assertNotIn("JavaScript", result.stdout)
+
+
 def history_records(*links):
-    """One user/assistant record per (uuid, parentUuid) pair; a pair member
-    of Ellipsis leaves that key out of the record."""
     records = []
     for number, (uuid, parent) in enumerate(links, start=1):
         record = {"type": "user" if number % 2 else "assistant"}
@@ -1745,14 +2025,219 @@ class HistoryChain(ValidatorTestCase):
 
     def test_a_message_record_without_a_uuid_still_fails(self):
         summary = json.dumps({"type": "summary", "summary": "x", "leafUuid": "u2"})
-        self.resumed(
-            summary + "\n" + history_records(("u1", None), (Ellipsis, "u1"))
-        )
+        self.resumed(summary + "\n" + history_records(("u1", None), (Ellipsis, "u1")))
         self.assert_fail(self.validate(), "history_file record 3 has no uuid")
 
     def test_a_record_that_is_not_json_fails(self):
         self.resumed(history_records(*CHAINED) + "{not json\n")
         self.assert_fail(self.validate(), "history_file record 4 is not JSON")
+
+
+class StaleReferences(ValidatorTestCase):
+    """The suite sits at plugins/demo/evals, so plugins/ is the plugins root,
+    holding demo (skill `real`, agent `helper`) and discovery (agent
+    `explorer`)."""
+
+    def setUp(self):
+        super().setUp()
+        plugins = Path(self._tmp) / "plugins"
+        self.eval_dir = plugins / "demo" / "evals"
+        self.eval_dir.mkdir(parents=True)
+        write(
+            plugins / "demo" / "skills" / "real" / "SKILL.md", "---\nname: real\n---\n"
+        )
+        write(plugins / "demo" / "agents" / "helper.md", "---\nname: helper\n---\n")
+        write(plugins / "demo" / "agents" / "code-reviewer.md", "---\nname: cr\n---\n")
+        write(plugins / "discovery" / "agents" / "explorer.md", "---\nname: x\n---\n")
+
+    def ref_case(
+        self, prompt_line="/demo:real go", tags="[smoke]", context="", graders=""
+    ):
+        return self.case(
+            "refs",
+            case_yaml='schema_version: "1.1"\nname: refs\ntags: %s\n%s'
+            "execution:\n  prompt: '%s'\n  allowed_tools: [Read, Skill, Agent]\n"
+            "graders:\n  - name: says-done\n    type: regex\n    pattern: done\n%s"
+            % (tags, context, prompt_line, graders),
+        )
+
+    @staticmethod
+    def tool_grader(name, tool, input_match):
+        return (
+            "  - name: %s\n    type: tool_used\n    tool: %s\n    input_match: '%s'\n"
+            % (name, tool, input_match)
+        )
+
+    def test_a_leading_slash_skill_that_resolves_to_no_skill_fails(self):
+        self.ref_case(prompt_line="/demo:gone go")
+        self.assert_fail(
+            self.validate_without_node(),
+            "FAIL refs/case.yaml: the prompt's leading /demo:gone names no skill: "
+            "plugins/demo/skills/gone/SKILL.md does not exist",
+        )
+
+    def test_a_scaffold_or_fixture_path_that_does_not_exist_fails(self):
+        self.ref_case(
+            context="context:\n  scaffold_script: scaffold.sh\n"
+            "  history_file: turn-1.jsonl\n  add_dirs: [resources]\n"
+        )
+        result = self.validate_without_node()
+        for field, value in (
+            ("scaffold_script", "scaffold.sh"),
+            ("history_file", "turn-1.jsonl"),
+            ("add_dirs", "resources"),
+        ):
+            self.assert_fail(
+                result,
+                'FAIL refs/case.yaml: context.%s "%s" names no file or directory '
+                "in the case directory" % (field, value),
+            )
+
+    def test_a_skill_or_agent_input_match_naming_nothing_fails(self):
+        self.ref_case(
+            graders=self.tool_grader("loads", "Skill", '"skill":"demo:gone"')
+            + self.tool_grader("dispatches", "Agent", '"subagent_type":"demo:nobody"')
+            + self.tool_grader("open-prefix", "Agent", "demo:nob|demo:helper")
+            + self.tool_grader("slash-skill", "Agent", "/demo:helper\\b")
+        )
+        result = self.validate_without_node()
+        self.assert_fail(
+            result,
+            'FAIL refs/case.yaml: grader "loads" input_match names demo:gone, but '
+            "plugins/demo/skills/gone/SKILL.md does not exist",
+            'FAIL refs/case.yaml: grader "dispatches" input_match names '
+            "demo:nobody, but plugins/demo/agents/nobody.md does not exist",
+            'FAIL refs/case.yaml: grader "open-prefix" input_match names '
+            "demo:nob, but plugins/demo/agents/nob*.md does not exist",
+            'FAIL refs/case.yaml: grader "slash-skill" input_match names '
+            "demo:helper, but plugins/demo/skills/helper/SKILL.md does not exist",
+        )
+        self.assertNotIn('"open-prefix" input_match names demo:helper', result.stdout)
+
+    def test_a_reference_inside_a_group_is_checked_against_what_follows_it(self):
+        write(
+            self.eval_dir.parent / "skills" / "gone-replacement" / "SKILL.md",
+            "---\nname: gone-replacement\n---\n",
+        )
+        self.ref_case(
+            graders=self.tool_grader(
+                "non-capturing", "Skill", '"skill":"(?:demo:gone)"'
+            )
+            + self.tool_grader("capturing", "Skill", '"skill":"(demo:gone)"')
+            + self.tool_grader("open-group", "Skill", '"skill":"(demo:gone)')
+            + self.tool_grader("alternative", "Skill", '"(?:demo:real|demo:gone)"')
+        )
+        result = self.validate_without_node()
+        for grader in ("non-capturing", "capturing", "alternative"):
+            self.assert_fail(
+                result,
+                'FAIL refs/case.yaml: grader "%s" input_match names demo:gone, but '
+                "plugins/demo/skills/gone/SKILL.md does not exist" % grader,
+            )
+        self.assertNotIn('"open-group" input_match', result.stdout)
+
+    def test_a_plugin_skill_tag_naming_no_skill_fails(self):
+        self.ref_case(tags="[smoke, demo:gone]")
+        self.assert_fail(
+            self.validate_without_node(),
+            'FAIL refs/case.yaml: tag "demo:gone" names no skill: '
+            "plugins/demo/skills/gone/SKILL.md does not exist",
+        )
+
+    def test_references_that_resolve_and_non_literal_parts_pass(self):
+        case_dir = self.ref_case(
+            tags="[smoke, demo:real]",
+            context="context:\n  scaffold_script: scaffold.sh\n",
+            graders=self.tool_grader("loads", "Skill", '"skill":"demo:real"')
+            + self.tool_grader("optional-prefix", "Skill", '"(?:demo:)?real"')
+            + self.tool_grader("lookahead", "Skill", "^(?=.*demo:gone)")
+            + self.tool_grader("class", "Skill", "[demo:gone]")
+            + self.tool_grader("agent", "Agent", "demo:helper")
+            + self.tool_grader(
+                "explorer", "Agent", '"subagent_type":"discovery:explorer"'
+            )
+            + self.tool_grader("prose", "Agent", "Intent: not stated")
+            + self.tool_grader("open-prefix", "Agent", "discovery:explore")
+            + self.tool_grader("slash-skill", "Agent", "/demo:real\\b")
+            + self.tool_grader("hyphen-wildcard", "Agent", "demo:code-.*")
+            + self.tool_grader("optional-suffix", "Agent", "demo:code-review(er)?")
+            + self.tool_grader("split-name", "Agent", "demo:(code|security)-reviewer"),
+        )
+        write(case_dir / "scaffold.sh", "#!/usr/bin/env bash\ntrue\n")
+        result = self.validate_without_node()
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertNotIn("names no", result.stdout)
+        self.assertNotIn("does not exist", result.stdout)
+
+    def test_a_suite_outside_any_plugins_directory_skips_name_checks(self):
+        self.eval_dir = Path(self._tmp) / "evals"
+        self.ref_case(prompt_line="/demo:gone go", tags="[demo:gone]")
+        result = self.validate_without_node()
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+
+
+def load_validator():
+    spec = importlib.util.spec_from_file_location("validate_cases", str(SCRIPT))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+VALIDATOR = load_validator()
+
+
+class BlockScalars(unittest.TestCase):
+    """Expected values are the YAML 1.2.2 spec's, chapter 8.1."""
+
+    parse = staticmethod(VALIDATOR.parse_yaml)
+
+    def test_chomping_indicators(self):
+        self.assertEqual(
+            {"strip": "text", "clip": "text\n", "keep": "text\n\n", "after": 1},
+            self.parse(
+                "strip: |-\n  text\nclip: |\n  text\n\nkeep: |+\n  text\n\nafter: 1\n"
+            ),
+        )
+
+    def test_folding_keeps_more_indented_lines_and_blank_lines(self):
+        self.assertEqual(
+            {
+                "folded": "\nfolded line\nnext line\n  * bullet\n\n  * list\n"
+                "  * lines\n\nlast line\n"
+            },
+            self.parse(
+                "folded: >\n\n  folded\n  line\n\n  next\n  line\n    * bullet\n\n"
+                "    * list\n    * lines\n\n  last\n  line\n\n# Comment\n"
+            ),
+        )
+
+    def test_literal_keeps_comment_lines_and_inner_indentation(self):
+        self.assertEqual(
+            {"literal": "# not a comment\n  indented\nbase\n"},
+            self.parse("literal: |\n  # not a comment\n    indented\n  base\n"),
+        )
+
+    def test_indentation_indicator_sets_the_content_indent(self):
+        self.assertEqual(
+            {"value": "  indented\nbase\n"},
+            self.parse("value: |2\n    indented\n  base\n"),
+        )
+
+    def test_leading_blank_line_wider_than_the_content_fails_closed(self):
+        with self.assertRaises(VALIDATOR.ParseError):
+            self.parse("pattern: |-\n    \n  ok\n")
+
+    def test_leading_blank_lines_no_wider_than_the_content_load(self):
+        self.assertEqual({"pattern": "\nok\n"}, self.parse("pattern: |\n  \n  ok\n"))
+
+    def test_block_scalar_inside_a_grader_list_entry(self):
+        self.assertEqual(
+            {"graders": [{"name": "j", "criteria": "One\nTwo\n", "type": "llm"}]},
+            self.parse(
+                "graders:\n  - name: j\n    criteria: |\n      One\n      Two\n"
+                "    type: llm\n"
+            ),
+        )
 
 
 class PilotSuite(unittest.TestCase):
@@ -1768,7 +2253,6 @@ class PilotSuite(unittest.TestCase):
             "the live fixture must validate clean\n" + result.stdout + result.stderr,
         )
         self.assertNotIn("FAIL", result.stdout)
-        # Every deterministic grader in the pilot suite carries checked samples.
         self.assertNotIn("no sample answers", result.stdout)
         self.assertNotIn("samples not checked", result.stdout)
 

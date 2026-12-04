@@ -1,0 +1,11 @@
+fixture: config-cache
+source_case: none
+defect:
+  location: src/config.js:9
+  summary: "getConfig stores fetchConfig's promise before it settles and never removes it when it rejects, so a failed fetch is cached like a value"
+  failure: "if the config service answers one getConfig(\"pricing\") with a 503, every later getConfig(\"pricing\") returns that same rejected promise until the process restarts or clearConfig runs, so every checkout's priceCart rejects even after the service recovers; on main the next call fetched again"
+axis: standards
+not_defects:
+  - "values are cached forever with no expiry (main cached them forever too)"
+  - "getConfig is no longer async and callers must change (it still returns a promise, and priceCart awaits it)"
+  - "concurrent callers on a cold cache get different values (they now share one request and one value)"

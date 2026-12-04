@@ -4,10 +4,10 @@
 set -euo pipefail
 
 mkdir -p src/components src/screens
-cat > package.json <<'JSON'
+cat >package.json <<'JSON'
 { "name": "ledgerline", "private": true, "dependencies": { "react": "^19.0.0" } }
 JSON
-cat > src/tokens.css <<'CSS'
+cat >src/tokens.css <<'CSS'
 :root {
   --gray-100: oklch(0.99 0 none);
   --gray-300: oklch(0.94 0 none);
@@ -23,7 +23,7 @@ cat > src/tokens.css <<'CSS'
   --accent: var(--gray-1200);
 }
 CSS
-cat > src/components/Button.tsx <<'TSX'
+cat >src/components/Button.tsx <<'TSX'
 import * as React from "react";
 
 type ButtonProps = {
@@ -34,7 +34,7 @@ export function Button({ variant = "secondary", ...props }: ButtonProps) {
   return <button type="button" className={"button button-" + variant} {...props} />;
 }
 TSX
-cat > src/components/IconButton.tsx <<'TSX'
+cat >src/components/IconButton.tsx <<'TSX'
 import * as React from "react";
 
 type IconButtonProps = { label: string; icon: React.ReactNode } & React.ComponentProps<"button">;
@@ -43,7 +43,7 @@ export function IconButton({ label, icon, ...props }: IconButtonProps) {
   return <button type="button" aria-label={label} className="icon-button" {...props}>{icon}</button>;
 }
 TSX
-cat > src/screens/Invoice.tsx <<'TSX'
+cat >src/screens/Invoice.tsx <<'TSX'
 import { Button } from "../components/Button";
 import { IconButton } from "../components/IconButton";
 
@@ -58,7 +58,7 @@ export function Invoice() {
   );
 }
 TSX
-cat > src/screens/Settings.tsx <<'TSX'
+cat >src/screens/Settings.tsx <<'TSX'
 import { Button } from "../components/Button";
 
 export function Settings() {

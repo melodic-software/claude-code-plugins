@@ -274,7 +274,6 @@ def covers(src: tuple, claim: tuple) -> bool:
         return False
     parts = [v for v in (src[2], src[3], claim[2], claim[3]) if v is not None]
     width = max(len(v) for v in parts) + 1
-    # An open (+) high bound is an empty prefix: every version.
     return pad(src[2], width, 0) <= pad(claim[2], width, 0) and pad(
         claim[3] or (), width, INF
     ) <= pad(src[3] or (), width, INF)
@@ -309,8 +308,6 @@ def grade(slice_dir: Path, expected: str | None) -> tuple[int, str]:
     index = slice_dir / "RESEARCH.md"
     if not index.is_file():
         raise Ungradeable(f"no index: {index}")
-    # fnmatchcase, not glob: pathlib's glob is case-insensitive on Windows and
-    # would take the lowercase research-checklist.md ledger for a sidecar.
     sidecars = sorted(
         p
         for p in slice_dir.iterdir()
@@ -342,10 +339,10 @@ def grade(slice_dir: Path, expected: str | None) -> tuple[int, str]:
                     f"{here}: applies_to missing or unparsable: {claim.get('applies_to')}"
                 )
             is_gap = claim.get("confidence") in GAP_CONFIDENCE
-            roles = [s.get("role") for s in claim["sources"]]
-            if not is_gap and roles.count("primary") != 1:
+            primaries = sum(s.get("role") == "primary" for s in claim["sources"])
+            if not is_gap and primaries != 1:
                 violations.append(
-                    f"{here}: expected exactly one primary source, found {roles.count('primary')}"
+                    f"{here}: expected exactly one primary source, found {primaries}"
                 )
             for s_no, src in enumerate(claim["sources"], start=1):
                 n_sources += 1

@@ -49,8 +49,7 @@ You name the target skill when you invoke `/knowledge:distill`, so output
 lands somewhere you chose (`.claude/skills/<target>/` under the session's git top-level, per [`reference/work-root.md`](reference/work-root.md)): either an existing skill it extends or a new one it creates. Cross-session state
 (the file plan, page map, and a checklist) persists under `${CLAUDE_PLUGIN_DATA}`; for how long
 that directory is kept, see
-[Environment variables](https://code.claude.com/docs/en/plugins/manifest-reference#environment-variables)
-(as of 2026-10-11; recheck when that section changes when the directory is kept or deleted).
+[Environment variables](https://code.claude.com/docs/en/plugins/manifest-reference#environment-variables).
 
 ## Usage caution. Copyright
 
@@ -84,8 +83,7 @@ the rest of the knowledge stack.
 
 - A PDF or EPUB you have the right to read. EPUB requires unzipping and text
   extraction first. For what the Read tool needs to read a PDF, see
-  [Tools reference: Read tool behavior](https://code.claude.com/docs/en/tools-reference#read-tool-behavior)
-  (as of 2026-11-03; recheck when that section changes how Read handles a PDF).
+  [Tools reference: Read tool behavior](https://code.claude.com/docs/en/tools-reference#read-tool-behavior).
   A web corpus needs public https pages or an export you supply.
 - **`gh` signed in** for `distill`'s visibility check on a GitHub remote, and
   for `absorb-upstream` to read a repository URL through the GitHub API.
@@ -114,6 +112,7 @@ defaults keep every pipeline working):
 | Option | Type | Default | Purpose |
 |---|---|---|---|
 | `library_dir` | directory | `.` (working-tree root) | Directory where the plugin's ingestion pipelines land synthesized artifacts; a relative value resolves against the root of the working tree the session is in, its worktree when it has entered one. Portable non-project roots: an absolute path, a leading `~` (home-relative), or an env-var reference `${NAME}` / `%NAME%` (e.g. `${KNOWLEDGE_CORPUS_DIR}`) so a machine-varying root never needs a literal machine path in the stored value. Expanded by `scripts/work-root.mjs`, the one rule every knowledge skill resolves its root through ([`reference/work-root.md`](reference/work-root.md)), failing loud on an unset variable. `distill` is unaffected. It writes to the target skill you name at invocation. `video-digest` relocates its work root here and supports one re-layout (`watch/relayout-slice.js`, run before `close` to keep media). Other project artifacts conventions are not applied automatically. |
+| `private_record_root` | directory | (none) | `absorb-upstream`: the private checkout a record goes to when its source is not public and the destination is. Unset, the skill asks for that path. |
 | `yt_dlp_js_runtimes` | string | `node` | `video-digest`: JavaScript runtime yt-dlp uses for YouTube signature deciphering. Set to `off` to omit the flag entirely. |
 | `yt_dlp_cookies_file` | string | (empty) | `video-digest`: path to a Netscape cookies.txt for authenticated acquisition. Never commit cookie files. |
 | `yt_dlp_cookies_from_browser` | string | (empty) | `video-digest`: browser to pull YouTube cookies from (`chrome`, `firefox`, `edge`, …), forcing one instead of the automatic fallback. A cookies file wins over this. |
@@ -126,8 +125,7 @@ plugin's ingestion pipelines read to find where artifacts land. The `video-diges
 options above tune yt-dlp authentication and throttling; **course-platform
 credentials are intentionally not** `userConfig`. They stay in shell env vars.
 For where Claude Code stores a `sensitive` option, see
-[Plugin manifest reference: Where values are stored](https://code.claude.com/docs/en/plugins/manifest-reference#where-values-are-stored)
-(as of 2026-11-03; recheck when that section changes where sensitive values go).
+[Plugin manifest reference: Where values are stored](https://code.claude.com/docs/en/plugins/manifest-reference#where-values-are-stored).
 
 ### Option details
 
@@ -147,11 +145,13 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
 | `library_dir` | directory | `"."` | Where synthesized knowledge artifacts land. The default, ., is the session's working-tree root (its worktree, once entered); relative values resolve there. video-digest moves its work root here, with watch/relayout-slice.js before close; other artifacts conventions are not auto-applied. |
+| `private_record_root` | directory | *(none)* | Checkout of the private repository where absorb-upstream writes a record whose source is not public when the destination is. Unset: absorb-upstream asks for that checkout's path. |
 | `yt_dlp_js_runtimes` | string | `"node"` | JavaScript runtime yt-dlp uses for YouTube signature deciphering in video-digest. Default 'node'; any other value selects that runtime. Set to 'off' to omit the --js-runtimes flag entirely. |
 | `yt_dlp_cookies_file` | string | *(none)* | Path to a Netscape-format cookies.txt for authenticated video acquisition (YouTube bot checks; the three login-required X cases). Empty by default (unauthenticated; YouTube adds an automatic browser-cookie fallback on a bot check, and X never iterates browser profiles). Never commit cookie files. |
 | `yt_dlp_cookies_from_browser` | string | *(none)* | Browser to pull cookies from (e.g. chrome, firefox, edge), forcing one instead of the automatic platform-ordered fallback. YouTube only, since the X adapter is cookies-file-only. Empty by default. A cookies file, when set, wins over this. |
-| `max_concurrent_acquires` | number<br>*min 1, max 3* | `1` | Cap on concurrent yt-dlp acquisition runs during a video-digest batch, 1 to 3. Default 1; raising it increases HTTP 429 throttling risk. |
+| `max_concurrent_acquires` | number, *min 1, max 3* | `1` | Cap on concurrent yt-dlp acquisition runs during a video-digest batch, 1 to 3. Default 1; raising it increases HTTP 429 throttling risk. |
 | `asr_python` | string | *(none)* | Path to the Python interpreter that imports faster_whisper, probed before python, python3 and py on PATH (video-digest's optional ASR rung). Use it when the default Python refuses pip install --user. Empty by default. Nothing is installed. |
+| `branding` | string | *(none)* | Palette, type and logo overrides for rendered HTML pages as one JSON object matching branding in docs/conventions/rendered-views.yaml. Empty (default): shipped look. Repository team and personal override files win; invalid values are reported and ignored. |
 
 ### How to set these
 
@@ -174,9 +174,6 @@ For a Claude Code release without `plugin configure`, see [Plugin install](https
 - [Plugins and skills settings](https://code.claude.com/docs/en/settings-reference#plugins-and-skills)
 - [Settings files and who they affect](https://code.claude.com/docs/en/settings#settings-files-and-who-they-affect)
 - [Manage installed plugins](https://code.claude.com/docs/en/plugins/install#manage-installed-plugins)
-
-As of 2026-11-04. Recheck trigger: one of these sections moves, or a Claude Code
-release note changes how plugin options are set or stored.
 
 <!-- END GENERATED: plugin options -->
 

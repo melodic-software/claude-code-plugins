@@ -9,9 +9,8 @@ Marketing pages earn more animation budget than product UI (a visitor sees a lan
 a hundred times a day), but the budget is still small, and most sites overspend it. The pages that
 convert are fast, readable, and honest: content in the DOM, fonts that don't shift, motion that maps
 to what the user is doing. Restraint is the house style here: skip the scroll theatrics, ship the
-page pre-rendered, and spend your effort on the details visitors feel but never name. They get one
-visit to make their case, so the failures here are different from product UI: the link preview with
-no image, the page that performs at the visitor instead of answering them, the blog that's fetched
+page pre-rendered. A page gets one visit to make its case, so the failures here are different from
+product UI: the link preview with no image, the page that performs at the visitor instead of answering them, the blog that's fetched
 from the CMS on every request.
 
 When implementing anything below, match the project's existing styling system (Tailwind, plain CSS,
@@ -20,7 +19,7 @@ examples use Next.js/React, but the principles are framework-agnostic).
 
 **Visual direction.** When the project has no look of its own for the page (no tokens, no brand, no
 existing screens to match), the aesthetic direction (type pairing, palette, the hero's composition)
-goes to `/frontend-design:frontend-design` when it is installed; `/user-interface:design` routes it
+goes to `/frontend-design:frontend-design` when it is enabled; `/user-interface:design` routes it
 there. Without it, the rules in this file and the sibling concerns still stand on their own. Making
 a marketing or brand surface look designed rather than generated is the `generic-defaults` concern,
 with the shared rule in `../../principles.md`; this file does not restate it.
@@ -165,8 +164,6 @@ twitter: { card: "summary_large_image" },
 
 - **Pointer**: Meta for Developers, Images in link shares, "Requirements",
   <https://developers.facebook.com/docs/sharing/webmasters/images#requirements>
-- **As of**: 2026-10-29
-- **Recheck trigger**: the page changes its recommended link-share image size.
 
 If no OG image exists in the repo, report it for a person to supply: it can't be invented. Blog
 posts and docs pages get per-page images when the project already has a generator; otherwise the
@@ -218,14 +215,14 @@ default `name` / `short_name`.
 
 ## 5. Heroes don't shift or overflow
 
-The hero is the LCP element and the first thing that can go wrong. Check it at 375px wide, where a
-long word in a large size overflows the viewport. The rules underneath belong to their own concerns,
-one home each: preloaded fonts to `layout-stability`, the hero image's preload to `web-performance`
-and its dimensions to `layout-stability`, the hero's
+The hero is the LCP element and the first thing that can go wrong. Check it at
+`touch.check_width_px` wide, where a long word in a large size overflows the viewport. The rules
+underneath belong to their own concerns, one home each: preloaded fonts to `layout-stability`, the
+hero image's preload to `web-performance` and its dimensions to `layout-stability`, the hero's
 `min-height` in small-viewport units to `touch`, and the balanced headline to `typography`.
 
-**Audit: Important.** A hero that overflows the viewport at 375px wide, or shifts on load for a
-reason no other concern grades.
+**Audit: Important.** A hero that overflows the viewport at `touch.check_width_px` wide, or shifts
+on load for a reason no other concern grades.
 
 ## 6. Header navigation
 
@@ -246,10 +243,10 @@ menu's links in the tab order, focusable but unseen.
 The CSS that shows and hides it is `/user-interface:write-css` recipe
 `enter-and-exit-transitions-from-display-none`.
 
-- **Pointer**: MDN, HTML `hidden` global attribute, "Description",
+- **Pointer**: when checking what `hidden` does to the closed submenu, or how CSS can override it,
+  fetch MDN, HTML `hidden` global attribute, "Description",
   <https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Global_attributes/hidden#description>
-- **As of**: 2026-10-29
-- **Recheck trigger**: the page changes how browsers treat an element in the hidden state.
+  live.
 
 Hunt for: `{isOpen && <Submenu />}` in the marketing header; submenus opened by `onMouseEnter` only,
 with no click or focus path.
@@ -377,17 +374,17 @@ and an accessible name:
 ```
 
 A decorative one, which adds nothing the surrounding text does not say, is hidden from assistive
-tech instead, and holds no focusable element (`aria-hidden` hides every descendant):
+tech instead, and holds no focusable element, so a keyboard user never lands on something a screen
+reader does not announce:
 
 ```jsx
 <div aria-hidden="true" className="illustration" />
 ```
 
-- **Pointer**: MDN, `aria-hidden`, "Description",
+- **Pointer**: when hiding an illustration that has children, fetch MDN, `aria-hidden`,
+  "Description",
   <https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA/Reference/Attributes/aria-hidden#description>
-- **As of**: 2026-10-29
-- **Recheck trigger**: the page changes its guidance on decorative content or on focusable
-  descendants.
+  live.
 
 **Audit: Important.** A code-built illustration that carries information with no `role="img"` and
 accessible name, or a decorative one left exposed to assistive tech.

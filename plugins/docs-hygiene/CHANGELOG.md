@@ -1,5 +1,586 @@
 # Changelog: docs-hygiene plugin
 
+## [5.0.21] - 2026-12-03
+
+### Changed
+
+- `reference/target-scope.md` states the no-target default directly: a bare run, or a run given one path, covers that path, else the skill's default, which for most skills is this checkout.
+
+- `audit-encapsulation` now says directly that `.claude/skills/` is scanned only with `--include-skills`, in place of a "behave as before" sentence.
+- `audit-derivability` drops a pull-request link from its pre-computed-context pointer and the dated sweep pointer from its output schema.
+- The plugin README links `context/derivability-route-followups.md`, the open follow-ups from the 2026-08-15 derivability sweep, so the file has a reader outside the skill body.
+
+## [5.0.20] - 2026-12-02
+
+### Changed
+
+- `/docs-hygiene:audit-encapsulation`, `/docs-hygiene:extract-ssot`, `/docs-hygiene:write-for-agents` and `/docs-hygiene:write-for-humans`: the "Why this skill exists" section is now "Scope", with its motivation narration cut.
+- `/docs-hygiene:setup apply`: the defaults, diff, convention-home offer and verify steps now live in the shared `reference/setup-apply.md`, which the skill follows.
+- `/docs-hygiene:audit-noise`: the persist-findings adapter cites the detector-findings contract for the destination instead of restating it.
+- The bundled detector-findings contract names `/harness-config:audit-instructions` checks I31-I33 instead of linking that skill's private criteria file.
+- `/docs-hygiene:audit-encapsulation`: the detector flags a heading-anchor cite into any file of another skill, not only `SKILL.md#`, and a `file:line` cited as evidence in an ADR or upstream record counts as KIND-1 meta-prose.
+
+### Fixed
+
+- `/docs-hygiene:audit-noise`: the table branch of the `enum-list` shape needs a slash-command token at a word start, so a table row that names a repository path (`plugins/x/y.md`) no longer reports `enum-list`.
+- `/docs-hygiene:audit-noise`: the repo-wide audit's default corpus leaves out every `fixtures/` directory, `testdata/` and `__fixtures__/`, not only `evals/fixtures/`.
+- `/docs-hygiene:compress` audit: flavor-token density counts only prose outside fenced code, blockquotes, inline code and one-line quoted spans, so a file whose flavor words sit in quotations is no longer classified COMPRESS.
+- `/docs-hygiene:compress`: target-validation gate 5 skips any path with an `evals/` segment (eval prompts, graders and fixtures) in an enumerated target set, and the repo-wide sweep's default top 10 takes only COMPRESS rows that pass that gate.
+
+## [5.0.19] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+- MD041 (first line a title) is off for the plugin's eval cases or test inputs in their folder's markdownlint config, with the reason beside the entry.
+
+## [5.0.18] - 2026-12-02
+
+### Changed
+
+- `write-for-agents` routes a repository with no CLAUDE.md or AGENTS.md, or a CLAUDE.md from scratch, to the built-in `/init` command when it resolves in the session, then trims what `/init` wrote; its description and a new `## Boundary` section carry the route, with records in `reference/native-init.md`.
+
+## [5.0.17] - 2026-12-02
+
+### Fixed
+
+- `compress` batch fan-out passes the semantic-diff labeler the original as a snapshot file path instead of `git show` output, since the read-only labeler has no shell.
+
+- `audit-progressive-disclosure`: `detect.sh` expands `${CLAUDE_PLUGIN_ROOT}`, `${CLAUDE_SKILL_DIR}` and `${CLAUDE_PROJECT_DIR}` in pointers, reporting one whose root it cannot find as unresolved, and tries a backtick path against the skill, plugin and repository roots before reporting it unresolved or its spoke orphaned; markdown links still resolve from their own folder. `${CLAUDE_PLUGIN_DATA}` paths and `CHANGELOG.md` files are no longer counted.
+
+## [5.0.16] - 2026-12-01
+
+### Fixed
+
+- `compress` runs its semantic-diff pass through the read-only `compare-labeler` agent instead of `general-purpose`, which can edit, matching what its compare action already required.
+
+## [5.0.15] - 2026-11-30
+
+### Fixed
+
+- The README options table shows an option's bounds after a comma (`number, *min 1*`) instead of after a raw `<br>` tag, so the generated table carries no inline HTML.
+
+## [5.0.14] - 2026-11-30
+
+### Fixed
+
+- Bare placeholders such as `<path>` and `<n>` in the plugin's markdown sit in code spans, so they show when the file renders instead of being parsed as raw HTML and dropped.
+
+## [5.0.13] - 2026-11-29
+
+### Changed
+
+- Shared `resolve-convention-home.sh` and `merge-readiness.sh` synced where this plugin carries them: a gitleaks reason comment sits directly above the lines it explains again, and a narrating comment is gone; no other change to this plugin.
+
+## [5.0.12] - 2026-11-29
+
+### Fixed
+
+- `/docs-hygiene:write-for-humans` says when the style-guide search is done (pasted input still gets it) and what "right after the term" excludes for a gloss.
+- `/docs-hygiene:extract-ssot` keeps a refused new shared file out of the plan instead of drafting it as an alternative.
+- The `write-for-agents`, `extract-ssot` and `audit-encapsulation` descriptions name more of the requests they serve: a pasted file whose reply is the rewritten file, a rule pasted into several files, a proposed shared file, and publishing plugins as separate installs.
+
+## [5.0.11] - 2026-11-29
+
+### Changed
+
+- The convention-home reader no longer starts a subshell per line of `AGENTS.md` or `CLAUDE.md`, so resolving the home takes a fraction of the time on Windows. Its output and exit codes are unchanged.
+
+## [5.0.10] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [5.0.9] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+- Seven skill descriptions (`/docs-hygiene:write-for-agents`, `write-for-humans`, `audit-encapsulation`, `audit-progressive-disclosure`, `extract-ssot`, `audit-derivability`, `audit-noise`) keep their existing text and add one closing "Load it ..." sentence that names, in plain words, the job the skill should be loaded for.
+- `/docs-hygiene:write-for-humans` adds a finished-draft check that each term's gloss sits right after its first use, in the same sentence.
+- `/docs-hygiene:write-for-agents`'s description ends "Load it before any trim or edit, even pasted, or a rule agents ignore."
+- `/docs-hygiene:write-for-humans` adds an after-writing step for when no AI-tell check is available: reread the draft and rewrite announcing openers, "isn't X, it's Y" contrasts, fragment runs and "from X to Y" sweeps as plain statements.
+- `/docs-hygiene:rename-references` states that a small tree or a bare-token search excuses no form of the pattern library.
+- The `control-self-explaining-error-cut` eval case is tagged `contrast`, not `control`: it requires the skill call, which the validity gate skips for `control` cases.
+
+## [5.0.8] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt; no behavior change.
+
+## [5.0.7] - 2026-11-28
+
+### Changed
+
+- References to the standards concern file name `docs/conventions/standards.yaml` (standards contract 2.0.0), in place of `.claude/standards.yaml`.
+
+## [5.0.6] - 2026-11-28
+
+### Fixed
+
+- `compress` now runs the repository's markdown lint command when a helper it calls is compiled or otherwise unreadable: an unreadable helper is not a write signal, and the copy plus the status and hash check around the run catch any write it makes.
+- The `compress-lint-run-changes-target` eval case accepts a reply that reports the lint run modified or appended to `onboarding.md`, not only one that says it changed it.
+
+## [5.0.5] - 2026-11-28
+
+### Changed
+
+- Trimmed all 10 skill frontmatter descriptions (`audit-derivability`: 500 -> 346, `audit-encapsulation`: 438 -> 350, `audit-noise`: 498 -> 339, `audit-progressive-disclosure`: 498 -> 348, `compress`: 697 -> 343, `extract-ssot`: 436 -> 350, `rename-references`: 465 -> 342, `setup`: 461 -> 145, `write-for-agents`: 602 -> 344, `write-for-humans`: 497 -> 335; total 5,092 -> 3,242 chars, saving 1,850 chars) with zero SKILL.md body changes.
+
+## [5.0.4] - 2026-11-28
+
+### Fixed
+
+- **`/docs-hygiene:compress compare` reads the labeler prompt by its full path.** The step now names `${CLAUDE_SKILL_DIR}/context/compare-prompt.md` and forbids searching the plugin's install directory for it; a session that could not find the relative path searched there, was denied, and wrote the labeler's brief itself.
+
+## [5.0.3] - 2026-11-28
+
+### Changed
+
+- Align skill `## Next`, `## Related`, `## See also`, exclusion headings (`## What this skill does not do`), and description skill tokens with the successor-routing rule.
+
+## [5.0.2] - 2026-11-27
+
+### Fixed
+
+- **`/docs-hygiene:compress` runs each lint-gate step as its own plain command.** Each copy, status read, hash, lint run, restore and delete is a separate Bash call, with no command chains, shell functions or multi-line scripts and no `cd` (a `--repo` pass runs its lint command from the worktree it edited with `env -C <repository root>`), so a permission system that refuses compound calls no longer leaves the lint gate unrun. Each pre-lint copy is kept until the check after that lint run and any restore it calls for are done. The lint baseline is now named as the step before the snapshot and the first edit, and compress never probes for a linter the repository's command does not name ([#19128](https://github.com/melodic-software/claude-code-plugins/pull/19128) post-merge suite).
+
+## [5.0.1] - 2026-11-27
+
+### Changed
+
+- Synced shared `reference/detector-findings.md` with `portability-ok` annotations from `docs/contracts/detector-findings/README.md` and annotated surviving ecosystem specifics under ADR 0101 (#17746); no behavior change.
+
+## [5.0.0] - 2026-11-27
+
+### Changed
+
+- **Breaking:** `/docs-hygiene:compress` no longer runs `markdownlint-cli2` from `PATH` or `node_modules/.bin`, and no longer stops when it is absent. It finds your repository's own markdown lint command through the plugin's new copy of the ecosystem resolution steps (`reference/ecosystem-resolution.md`) and runs it scoped to each edited file, passing the file when the command lints only the paths it is given. It runs the same command once before the edit and blocks a ship only on a new failure of the file: one that names it, counted per file and rule, never matched by line number, or, when the file was passed to a command that lints only its arguments, any new failure message, named or not, or an exit status that was 0 before the edit and non-zero after it. `lint=PASS` means the edit added no new failure; a target that already failed before the edit is named as such. It runs only a command that reads: one that can write files (a `--fix` or `--write` flag, a fix or write option in the linter's config file, or a recorded `fix-cmd`) is never run, and the target reports `lint=unresolved`. Just before each lint run, the baseline included, it copies every target to a temporary file, deleted when the run ends, and before and after the run it records `git status --porcelain -uall` and the hashes of the files that output reports plus every target, recording a missing or non-regular path as absent; if any file changed, tracked or untracked, a target included, it restores each changed target from that copy, never runs the lint command again in that run, reports every target `lint=unresolved`, names the changed files and keeps compressing. A failure in another file that was already there before the edit no longer reverts a compression. A new one counts against the target: when a whole-tree run names another file whose failure count for a rule rose since the run before the edit, and no other target was edited since that run, it reverts the target and reports `lint=FAIL`; with another target edited since, the target reports `lint=unresolved` and the file is named. A command it cannot scope passes every target when it exits 0 after the edit, and marks the target `lint=unresolved` when it fails without naming a file, unless the run before the edit exited 0 and no other target was edited since, in which case it reverts the target and reports `lint=FAIL`. When none resolves, it skips the lint step, marks each target `lint=unresolved` and ships after every other check. The summary field is now `lint=PASS|FAIL|unresolved`, not `markdownlint=PASS|FAIL`. To keep the lint gate, record the command in `docs/conventions/ecosystems/<ecosystem>.yaml` (`/toolchain:setup apply <ecosystem>`), state it in your instructions, or declare it as a manifest script ([#17773](https://github.com/melodic-software/claude-code-plugins/issues/17773)).
+- **`compress`, `audit-derivability` and `rename-references` no longer name tools from one ecosystem.** The code-file extension examples, the named cross-vendor advisor plugin, the `package.json` / `pyproject.toml` / `Cargo.toml` manifest examples in the container-mode ladder and Form 14, and the Python / C# / JS rename examples are gone; the rules now state them in general terms ([#17773](https://github.com/melodic-software/claude-code-plugins/issues/17773)).
+
+### Removed
+
+- **`/docs-hygiene:setup` no longer checks `markdownlint-cli2`.** It validates the `compress_articles` setting only ([#17773](https://github.com/melodic-software/claude-code-plugins/issues/17773)).
+
+## [4.4.9] - 2026-11-26
+
+### Changed
+
+- Comments outside the necessary posture are removed from this plugin's shared library copies, synced from their canonical sources; no behavior change.
+
+## [4.4.8] - 2026-11-26
+
+### Changed
+
+- `write-for-agents`: the "After writing" section becomes `## Next`, one target per result (`/docs-hygiene:extract-ssot`, `/domain-driven-design:ubiquitous-language curate`, `/docs-hygiene:audit-noise`); `/docs-hygiene:audit-derivability` moves to `## Related`.
+
+## [4.4.7] - 2026-11-26
+
+### Changed
+
+- Shared library copies synced with comments removed; no behavior change.
+
+## [4.4.6] - 2026-11-26
+
+### Changed
+
+- `/docs-hygiene:audit-derivability` keeps its rule that a spot-test never runs in a `fork` subagent, and its Sources section now points at the subagent and skills docs for what a fork and a `context: fork` skill start with, instead of the body describing either.
+
+## [4.4.5] - 2026-11-25
+
+### Changed
+
+- Shared `yaml-subset.awk`, `host.html` and `frames.css` synced where this plugin carries them (comment-only removal); no other change to this plugin.
+
+- Shared detector-findings contract synced where this plugin carries it: it registers `code-tidying/remove-comments/rule-glossary-candidate`; no other change to this plugin.
+
+## [4.4.4] - 2026-11-25
+
+### Changed
+
+- The detector-findings reference links the organization's `REVIEW.md` on melodic-software/standards main as the live severity-crosswalk instance.
+
+## [4.4.3] - 2026-11-25
+
+### Changed
+
+- The issue house style also reads `issue-tracker.md` from the org layer, the standards repository `standards_repository` names, when the repository has none of its own.
+
+## [4.4.2] - 2026-11-24
+
+### Changed
+
+- Skill bodies mark each mention of another plugin's skill "(if enabled)", so a profile that switches that plugin off leaves no dead reference.
+
+## [4.4.1] - 2026-11-24
+
+### Changed
+
+- Every docs-hygiene skill except `setup` now carries a `## Related` section that lists the skills
+  to reach for in nearby situations, one condition per line. In `/docs-hygiene:audit-derivability`
+  it replaces the old `## Next` section, whose links were alternatives for different situations,
+  not one skill that comes next.
+
+## [4.4.0] - 2026-11-23
+
+### Changed
+
+- `audit-derivability` gains a `## Next` naming `/docs-hygiene:audit-noise`, `/docs-hygiene:extract-ssot` and `/work-items:track add` by verdict.
+
+## [4.3.2] - 2026-11-23
+
+### Changed
+
+- `/docs-hygiene:audit-noise`, `/docs-hygiene:audit-progressive-disclosure`, `/docs-hygiene:compress`, `/docs-hygiene:rename-references` gather their repository context as separate Bash calls sent in parallel in one message, one turn instead of one per command, with the rule text generated from `docs/conventions/gather-block/block.md`.
+- `/docs-hygiene:audit-derivability` no longer gather repository context that no step read.
+
+## [4.3.1] - 2026-11-23
+
+### Changed
+
+- The audit scripts take their option-value guard from the shared `lib/opt-value.sh`; what they accept and print is unchanged.
+
+## [4.3.0] - 2026-11-22
+
+### Changed
+
+- When `/domain-driven-design:ubiquitous-language` is available, `/docs-hygiene:rename-references` matches a glossary-driven rename's term inside identifiers the way the ubiquitous-language glossary contract counts a term, so `addLearner` is found for `learner`; such a hit is never Certain. Ordinary renames keep the `\b` anchor. Its `## Next` lists `/docs-naming:audit-file-names` for a whole-tree casing check and `/toolchain:check` when the sweep edited code or config.
+
+## [4.2.9] - 2026-11-22
+
+### Changed
+
+- References to the architecture plugin's decision-record skill name `/architecture:adr`.
+
+## [4.2.8] - 2026-11-22
+
+### Fixed
+
+- `rename-references` audit survey describes a line-break Grep pattern run without `multiline` as reported back as a rejected pattern, not a silent loss of the form, and points at the Claude Code changelog for what Grep reports. The instruction to set `multiline: true` for Form 7 and Form 14's Setext alternative is unchanged ([#17832](https://github.com/melodic-software/claude-code-plugins/issues/17832)).
+
+## [4.2.7] - 2026-11-21
+
+### Changed
+
+- `write-for-agents` counts context load as attention as well as tokens, and adds a placement rule: a procedure with a predictable trigger goes behind a pointer that names it, while triage keyed to an error symptom stays on the always-loaded surface.
+- `compare-labeler` sets `omitClaudeMd: true`: the compare prompt carries the labels and output format, so it starts without the CLAUDE.md files.
+
+## [4.2.6] - 2026-11-21
+
+### Changed
+
+- the shared prerequisites checker gains a latest-release mode
+
+## [4.2.5] - 2026-11-21
+
+### Changed
+
+- **`/docs-hygiene:extract-ssot` ships no bundled markdown lint command.** Its execution checklist now runs the consuming repository's own markdown linter instead of `npx markdownlint-cli2`. The skill also drops the Roslyn and ts-morph refactor tools, the bash, Python, MSBuild and JSON dedup examples, the `&dotnet-build-defaults` anchor example and an unsourced GitHub Copilot truncation limit. The rules around them are unchanged ([#17774](https://github.com/melodic-software/claude-code-plugins/issues/17774)).
+
+- **Four docs-hygiene skills and the plugin contract drop tool and harness examples.** `/docs-hygiene:write-for-humans` no longer names Vale, markdownlint or textlint as example prose linters. `/docs-hygiene:audit-encapsulation` drops the TypeScript, .NET and Python visibility examples. `/docs-hygiene:audit-progressive-disclosure`'s pointer-quality criteria drop the `fetch.py` execute-versus-read example. `/docs-hygiene:write-for-agents` drops its table of instruction files for other agent harnesses and the vendor links under it. The plugin contract no longer names `markdownlint-cli2`. The rules around them are unchanged; each consumer's own tools apply instead ([#17777](https://github.com/melodic-software/claude-code-plugins/issues/17777)).
+
+## [4.2.4] - 2026-11-19
+
+### Changed
+
+- `audit-derivability`'s recheck trigger for a proven rubric routes it to the shared standards repository, without naming one organization's.
+
+## [4.2.3] - 2026-11-19
+
+### Changed
+
+- The inlined rate-limit floor no longer links one organization's account-rotation repository: switching accounts names the rate-limits `account_switch_url` option, matching the reader contract.
+
+## [4.2.2] - 2026-11-19
+
+### Changed
+
+- The `compress_articles` record in the config reference quotes caveman's **Remove** list, so it is a stored value and gets back its as-of date, 2026-11-06.
+- `/docs-hygiene:audit-derivability`'s Sources pointer for which subagents skip launch-loaded files no longer carries a recheck trigger, and the matching row is gone from its Recheck triggers table.
+
+## [4.2.1] - 2026-11-19
+
+### Changed
+
+- **`reference/target-scope.md` regenerated.** The contract's adopters are now listed one file per
+  adopting plugin in the repository's `docs/contracts/target-scope/adopters/`, and a new copy's
+  `scripts/shared-copies.txt` line goes at its alphabetical place, so two adopter pull requests no
+  longer edit the same lines. The target forms and every other section are unchanged.
+
+## [4.2.0] - 2026-11-19
+
+### Changed
+
+- For a rule that must hold every time, `/docs-hygiene:write-for-agents` now names the call `/corrections:codify "<the rule>"` for the user and, when that skill is available, leaves the choice of mechanism to it. Without it, the skill proposes the strongest mechanism that can decide the rule and says the proposal is unproven. It no longer names a hook, deny rule, CI check or permission policy itself.
+
+## [4.1.1] - 2026-11-19
+
+### Fixed
+
+- `/docs-hygiene:audit-noise --persist-findings` reads the detector-findings contract from the copy
+  bundled at `reference/detector-findings.md` instead of fetching it from the publisher's
+  repository, so persisting works offline.
+
+## [4.1.0] - 2026-11-19
+
+### Added
+
+- `audit-derivability`, `audit-encapsulation`, `audit-noise`, `audit-progressive-disclosure`,
+  `compress`, `extract-ssot` and `rename-references` accept the target-scope forms (`--repo`,
+  `--repos-from`, `--owner`, `--fleet`, `--skip`, or the same request in words) and run once per
+  repository. Each repository keeps its own settings, findings files, ledgers and pull requests.
+  A run with no target form works as before.
+- `reference/target-scope.md`, a generated copy of the target-scope contract, and a "Several
+  repositories" section in `context/clean-tree-fallback.md` with the rules all seven skills share.
+
+## [4.0.12] - 2026-11-17
+
+### Changed
+
+- `write-for-agents`: the other-ecosystem table lists names and paths only, with a pointer to each vendor's docs for how it loads them. Paths that had moved upstream are current again: Windsurf reads `.devin/`, Junie prefers `.junie/AGENTS.md`, and Cline also reads `.cline/rules/` ([#16860](https://github.com/melodic-software/claude-code-plugins/issues/16860)).
+- `extract-ssot` orchestrated mode keeps its worker cap of 2 and the reason for it, without restating the upstream window lengths or which auth types expose window data ([#16860](https://github.com/melodic-software/claude-code-plugins/issues/16860)).
+
+## [4.0.11] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker's `when` also counts a config git tracks anywhere in the project directory's repository, from one `git ls-files` per run, so a repository whose only config sits in a subdirectory gets its probe line. A `config_any` item may now be a path from the repository root with `*`, `?` and `**` wildcards; `..`, `.` and absolute paths are rejected. When git is missing, fails or runs past two seconds, the entry counts as needed.
+
+## [4.0.10] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker honors an entry's optional `when` (`config_any`: file names, or a file and a pattern its text must match): the SessionStart probe stays silent about the entry unless one of those configs sits in the project directory or above it, and `check` reports it INFO there.
+
+## [4.0.9] - 2026-11-16
+
+### Changed
+
+- The bundled prerequisites stubs' node notice names the plugin whose hook printed it, and names a check skill of another plugin with the condition that that plugin is enabled.
+
+## [4.0.8] - 2026-11-16
+
+### Changed
+
+- Optional calls to another plugin's skills are gated on that plugin being enabled, so a plugin that is installed but switched off takes the documented fallback, per the seam-phrasing contract.
+
+## [4.0.7] - 2026-11-15
+
+### Changed
+
+- Remove history, provenance and migration-relative wording and as-of dates on plain pointers from skill and reference text, lower-case emphasis markers, and correct stale facts.
+
+## [4.0.6] - 2026-11-15
+
+### Changed
+
+- Restore the earlier skill wording a prompt audit cut without eval evidence, pending eval evidence of no loss.
+
+## [4.0.5] - 2026-11-15
+
+### Changed
+
+- The audit, compress, extract-ssot, rename-references and write-for-agents instructions drop capital-letter emphasis and settle points where two files disagreed, such as when the semantic-diff pass runs and whether extract-ssot commits its own waves.
+- extract-ssot's identify survey and verify Gate 1 both leave generated blocks and the candidate SSOT's own file out of reproduction counts.
+- Stale line-number citations, undated measured figures and restated tool behavior are replaced with current values or pointers to the live source.
+
+## [4.0.4] - 2026-11-15
+
+### Changed
+
+- The plugin reconfiguration reference opening is reworded: setup skills cite it rather than restate it, and its version record lives only there.
+
+## [4.0.3] - 2026-11-14
+
+### Changed
+
+- The shipped copy of the plugin-reconfiguration convention, `reference/plugin-reconfiguration.md`, now says the install `--config` rerun takes the scope `claude plugin list` reports for the plugin, with a `project` or `local` rerun run from the project that install lives in, and passes `user` only when the working directory is the home directory and the list labels the plugin both `user` and `project`.
+
+## [4.0.2] - 2026-11-14
+
+### Changed
+
+- The verification level reader now reads the team file through the shared default-branch reader, `lib/default-branch-file.sh`, which this plugin now carries; levels and messages are unchanged.
+
+## [4.0.1] - 2026-11-14
+
+### Changed
+
+- The shipped copy of the plugin-reconfiguration convention, `reference/plugin-reconfiguration.md`, now opens its routes section by saying a reply prints the preferred `claude plugin configure` command in full first and the install `--config` fallback after it, whatever the working directory. Its scope caveat now says `claude plugin configure` has no scope flag and finds only an install visible from the working directory.
+
+## [4.0.0] - 2026-11-13
+
+### Changed
+
+- **Breaking:** `/docs-hygiene:extract-ssot` now reads the `verification` level, and under the default `light` (and `off`) skips the adversarial-review round for a `WARN-borderline` cluster, recording `verification: skipped (<level>)` in the working notes. Set `verification: standard` (or `verification_skills.extract-ssot`) in `docs/conventions/docs-hygiene.yaml` on the default branch to keep the round.
+
+## [3.0.0] - 2026-11-13
+
+### Changed
+
+- **Breaking:** the `verification` level now defaults to `light` when the default branch sets no `verification` key or cannot be read: verifier dispatches are skipped and the skip line is written. An invalid value or a team file that does not parse still resolves `standard`, naming the error. Set `verification: standard` (or `strict`), or `verification_skills.<skill>`, in the team file on the default branch to raise it.
+
+## [2.10.13] - 2026-11-13
+
+### Changed
+
+- References to the rate-limit windows plugin use its new name, rate-limits: the `rate-limits@melodic-software` id, the `/rate-limits:setup` command, the `mcp__rate-limits__status` tool and the `~/.claude/rate-limits/` directory.
+- Corrected in place: the released entries [0.26.9], [0.26.7], [0.26.5], [0.21.38], [0.21.25], [0.21.22], [0.14.0], [0.12.1] now name the rate-limit windows plugin by its current name, `rate-limits`.
+
+## [2.10.12] - 2026-11-13
+
+### Changed
+
+- The vendored prerequisites checker's usage and schema errors give `EXAMPLE_ENABLED` as the sample option name, one that names no plugin.
+
+## [2.10.11] - 2026-11-13
+
+### Changed
+
+- Corrected in place: the released entries [0.9.0], [0.9.1] now name the context-usage plugin by its current name.
+- References to the context-window plugin use its new name, context-usage: the `/context-usage` commands, the `mcp__context-usage__status` tool and the `~/.claude/context-usage/` directory.
+- Corrected in place: [0.9.0]'s hyphen-superstring example now renames `usage`, so it still shows the miss it describes.
+
+## [2.10.10] - 2026-11-12
+
+### Changed
+
+- References to the spell-check plugin use its new name, `spelling`.
+
+## [2.10.9] - 2026-11-12
+
+### Changed
+
+- Internal restructuring, no behavior change.
+
+## [2.10.8] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [2.10.7] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [2.10.6] - 2026-11-11
+
+### Changed
+
+- `/docs-hygiene:audit-derivability` treats a pointer as its own drift control and never asks for an as-of date or recheck trigger on one, a `convert-to-pointer` result included; a recorded recheck trigger stays drift control for a cache.
+- The README options reference lists its upstream documentation as pointers only, with no as-of date or recheck trigger.
+
+## [2.10.5] - 2026-11-11
+
+### Changed
+
+- The setup skill's reconfiguration guidance keeps its decisions (reconfigure through the native configure flow, never uninstall to reconfigure, recheck in a fresh session) and now points at the plugin-reconfiguration convention's "The routes" and "Caveats" sections and the plugin CLI reference's `plugin configure` section instead of restating the headless command, its version floor and failure signals, and drops any claim that option values are fixed at session start or skill load, which the docs do not state.
+- The plugin now ships a generated copy of the plugin-reconfiguration convention at `reference/plugin-reconfiguration.md`, and its skills link that copy by relative path, so an agent without network access can read the routes and caveats the skills point at.
+- The setup skill tells the agent to read the convention's routes and caveats sections and print what they give (the fallback route, its behavior on an already-installed plugin and the scope to pass), leaving out the verified-version record, rather than only naming the sections.
+
+## [2.10.4] - 2026-11-11
+
+### Changed
+
+- `write-for-agents` states each rule in plain words with its scope and reason, with no all-caps and no `IMPORTANT`, `MUST`, `NEVER`, `ALWAYS` or `CRITICAL` markers; a plain firm word stays when the sentence gives scope and reason. A rule that must hold every time goes to a hook, deny rule or CI check, and bold is structure only: a list-item label or a defined term at first use. Recorded in ADR 0098.
+
+## [2.10.3] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [2.10.2] - 2026-11-11
+
+### Changed
+
+- The `audit-derivability`, `audit-noise` and `compress` skills now cite the gather-block convention record, "The pre-compute block runs as one shell
+  invocation", instead of restating how the harness runs the pre-compute block. No behavior
+  change.
+
+## [2.10.1] - 2026-11-11
+
+### Changed
+
+- Skill bodies point at the live upstream sections for command output limits, subagent nesting,
+  caveman's backup location, compaction, the SkillsBench benchmark and plugin reconfiguration
+  instead of restating them. The negation-rule source and the table-of-contents anchors now
+  resolve, the rename sweep is no longer counted as 10 forms, and the extraction trigger matches
+  its record. No behavior change.
+
+## [2.10.0] - 2026-11-10
+
+### Changed
+
+- `rename-references`: a glossary-driven rename reports hits by layer. Code and identifiers are renamed in one reviewed change; docs and ADR text are updated while ADR file names and numbers stay unchanged; user-facing copy is report only; stored values and migrations are never edited and are named as a decision, a phased migration or a mapping recorded as an ADR.
+
+- `/docs-hygiene:rename-references` glossary-driven renames cover a verb moved into an entity's `Actions:` line: a hit is in scope only where the verb names that operation on that entity, the verb used on anything else is Excluded, and a hit that does not show the entity is Ambiguous.
+
+## [2.9.2] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [2.9.1] - 2026-11-10
+
+### Changed
+
+- `write-for-humans`: the 20-word limit on instruction sentences is a target, not a hard cap; a sentence may run over when splitting it would cut one action or its condition into fragments. The reason is recorded in `reference/sources.md` with a pointer to the Fable 5.2 prompting guide.
+
+- `/docs-hygiene:write-for-agents` routes glossary edits to `/domain-driven-design:ubiquitous-language curate`, the renamed glossary skill.
+
+- `/docs-hygiene:rename-references`: a rename that comes from a domain glossary change sweeps code names too, as its own reviewed change; stored values (persisted enum values, schema fields) are listed for a data migration and never edited in place; user-facing copy and error messages are reported, never rewritten.
+
+## [2.9.0] - 2026-11-09
+
+### Added
+
+- **`setup --check` validates list keys.** A list key and its items are checked against the schema (type, length, required keys, allowed keys, patterns, key names) instead of being reported unchecked; a list key using a keyword the checker does not implement stays reported as unchecked. List keys are never written from the command line.
+
+## [2.8.5] - 2026-11-09
+
+### Changed
+
+- Simplified the shared yaml-subset parser copies; behavior is unchanged.
+
+## [2.8.4] - 2026-11-09
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [2.8.3] - 2026-11-09
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [2.8.2] - 2026-11-09
+
+### Changed
+
+- Simplified the shared resolve-convention-home.sh, resolve-convention-pattern.sh and rewrite-guard.sh copies; behavior is unchanged.
+
+- Simplified the shared setup-apply.mjs, spawn_noise.py and state-key.sh library copies; behavior is unchanged.
+
+## [2.8.1] - 2026-11-08
+
+### Fixed
+
+- `rename-references` Form 3 and Form 14 examples cite `docs/catalog.md` lines that hold the plugin link and the `Testing` heading, in place of root `README.md` lines that no longer do.
+
+## [2.8.0] - 2026-11-08
+
+### Changed
+
+- `/docs-hygiene:audit-encapsulation file-issues` reads the repository's house style before filing and applies it.
+
 ## [2.7.1] - 2026-11-06
 
 ### Fixed
@@ -507,7 +1088,7 @@
 
 ### Changed
 
-- **extract-ssot's orchestrated mode inlines rate-limit-guard's updated operable floor and drops a stale snapshot claim.** The Account switch bullet no longer says a headless-only machine never refreshes the snapshot file; it says the file names an account only as of a session's last API response and a paused lane's Monitor ticks never write it. The reactive-only note no longer says the snapshot carries no account identifier: it carries one when the writer could attribute the reading.
+- **extract-ssot's orchestrated mode inlines rate-limits's updated operable floor and drops a stale snapshot claim.** The Account switch bullet no longer says a headless-only machine never refreshes the snapshot file; it says the file names an account only as of a session's last API response and a paused lane's Monitor ticks never write it. The reactive-only note no longer says the snapshot carries no account identifier: it carries one when the writer could attribute the reading.
 
 ## [0.26.8] - 2026-10-04
 
@@ -523,7 +1104,7 @@
 
 ### Changed
 
-- **`extract-ssot`'s orchestrated mode calls `rate-limits.json` the snapshot file, not the tee file**, matching rate-limit-guard's reader contract. The inlined floor's first bullet is now `Snapshot file (fixed path)`; the path and values are unchanged.
+- **`extract-ssot`'s orchestrated mode calls `rate-limits.json` the snapshot file, not the tee file**, matching rate-limits's reader contract. The inlined floor's first bullet is now `Snapshot file (fixed path)`; the path and values are unchanged.
 
 ## [0.26.6] - 2026-10-04
 
@@ -535,7 +1116,7 @@
 
 ### Changed
 
-- **The inlined loop-lane rate-limit floor pauses at 95%, not 90%.** Orchestrated `extract-ssot` runs now pause when either window reports `used_percentage >= 95` and re-check an account switch against 95, matching rate-limit-guard 0.14.0's reader contract.
+- **The inlined loop-lane rate-limit floor pauses at 95%, not 90%.** Orchestrated `extract-ssot` runs now pause when either window reports `used_percentage >= 95` and re-check an account switch against 95, matching rate-limits 0.14.0's reader contract.
 
 ## [0.26.4] - 2026-10-03
 
@@ -1192,7 +1773,7 @@
 
 ### Changed
 
-- **`extract-ssot`:** the inlined rate-limit-guard "Operable floor" block in
+- **`extract-ssot`:** the inlined rate-limits "Operable floor" block in
   `context/orchestrated-mode.md` now states that the tee file carries an `account.email` field when
   the writer could attribute the observation, replacing the claim that it carries no
   account-identifier field. Synced from the reader contract that owns the block;
@@ -1476,7 +2057,7 @@
 ### Added
 
 - **`extract-ssot`'s orchestrated-mode floor copy is now gated, not just correct.** 0.21.22
-  reconciled this file's inlined `rate-limit-guard` operable floor by hand. It is now one of the six
+  reconciled this file's inlined `rate-limits` operable floor by hand. It is now one of the six
   registered copies the marketplace repo's `loop-lane-floor-drift-gate` lane holds against the
   reader contract that owns them, so the next floor change fails CI here rather than leaving this
   copy behind. The lane also scans every tracked file for the floor and fails on a carrier its
@@ -1562,7 +2143,7 @@
   rather than restating the number as a fact. No behavior changes. Found by the whole-repo
   extract-ssot sweep.
 
-- **Rate-limit-guard inline floor restored to byte-identity.** The loop-lane convention requires the
+- **Rate-limits inline floor restored to byte-identity.** The loop-lane convention requires the
   floor's values identical across the three consuming lanes; hashing those three plus the reader
   contract they cite and this plugin's orchestrated-mode consumer found two distinct texts. The
   drift traces to two de-slop shards, which made the same two substitutions and so produced one
@@ -2586,7 +3167,7 @@ Four defects in the bucket design above, surfaced by automated review of the shi
 - **extract-ssot: orchestrated whole-repo mode (`context/orchestrated-mode.md`).** Defaults for
   multi-agent batches at whole-repo scale: single-survey inventory, worker tiering, a static
   conservative concurrency ceiling (default 2, because subscription rate-limit windows are
-  shared and usually unobservable), the verbatim-inlined rate-limit-guard operable floor with
+  shared and usually unobservable), the verbatim-inlined rate-limits operable floor with
   between-dispatch checks when the guard's snapshot is present, and wave-committed cadence.
   `actions/batch.md` Step 6 and the identify pre-flight now route through it.
 - **extract-ssot:** eval 7 covers the bare confirm-scope gate (no auto-dispatch; prescribed
@@ -2678,7 +3259,7 @@ Four defects in the bucket design above, surfaced by automated review of the shi
   scope, now asks ONE confirmation before the repo-wide run, presenting prescribed defaults (scope: entire
   tracked repo; mode: detect + classify only; worker fan-out: off, capped at 2–3 concurrent workers
   when the user opts in and no rate-limit telemetry is readable, with pacing resolved from the
-  `rate-limit-guard` plugin's reader contract when its snapshot is present). The new `sweep`
+  `rate-limits` plugin's reader contract when its snapshot is present). The new `sweep`
   argument is the explicit opt-in that skips the confirmation and runs the repo-wide detect
   immediately. Eval cases 7–8 pin both behaviors.
 
@@ -2890,7 +3471,7 @@ Four defects in the bucket design above, surfaced by automated review of the shi
 ### Fixed
 
 - **Form 1's trailing boundary excludes a hyphen.** `\b` treats a hyphen as a word boundary, so
-  `\B/<old>\b` matched `/context-guard` when renaming `context`, and Form 1 is Certain and sits
+  `\B/<old>\b` matched `/context-usage` when renaming `context`, and Form 1 is Certain and sits
   on container mode's Certain allowlist, so an unrelated command went through the default
   auto-apply path and was rewritten. Slash-command and container names are kebab-case, so this
   fires constantly rather than rarely. Now uses the same consumed `([^\w-]|$)` terminator as
@@ -3083,8 +3664,8 @@ Four defects in the bucket design above, surfaced by automated review of the shi
   correction mechanism when evidence picks the wrong mode, but they appeared in no flag contract,
   and unknown flags are rejected, so the documented override could not be honored.
 - **Forms 13 and 15 no longer match inside a hyphenated superstring.** Container IDs are
-  kebab-case, but a word boundary counts a hyphen as a boundary, so renaming `guard` matched
-  `context-guard@marketplace`, and renaming `context` matched `/plugin configure context-guard`.
+  kebab-case, but a word boundary counts a hyphen as a boundary, so renaming `usage` matched
+  `context-usage@marketplace`, and renaming `context` matched `/plugin configure context-usage`.
   On Certain-rated forms that silently auto-rewrites a DIFFERENT plugin's identifier. Both ends
   of both forms now exclude an adjacent `-`. Verified against a marketplace where 32 plugin names
   are hyphenated.

@@ -22,8 +22,10 @@ Install base, first match wins:
   <checkout>/.work/harness-ops
                          when this file runs from a git checkout of the
                          marketplace, whose .work/ is gitignored
-  <config dir>/plugins/data/harness-ops-melodic-software
-                         where Claude Code puts this plugin's data directory
+  <config dir>/plugins/data/<plugin data id>
+                         where Claude Code puts this plugin's data directory:
+                         harness-ops-<marketplace> for an install in the plugin
+                         cache, harness-ops-inline anywhere else (plugin_data_id)
 
 Anything that stops the reader (no node, no npm, a failed install, a helper
 that does not load) raises ReaderBroken carrying the exact command that
@@ -54,7 +56,7 @@ HELPER = JS_DIR / "parser_helper.cjs"
 MANIFESTS = ("package.json", "package-lock.json")
 REQUIRED_PACKAGES = ("acorn", "eslint-scope")
 COMPONENT = "inventory-parser"
-PLUGIN_DATA_ID = "harness-ops-melodic-software"
+PLUGIN_ROOT = Path(__file__).resolve().parents[3]
 NPM_CI_ARGS = ("ci", "--ignore-scripts", "--no-audit", "--no-fund")
 NPM_TIMEOUT_SECONDS = 600
 STALE_PARTIAL_SECONDS = 2 * NPM_TIMEOUT_SECONDS
@@ -76,6 +78,24 @@ def lock_key() -> str:
     return hashlib.sha256((JS_DIR / "package-lock.json").read_bytes()).hexdigest()[:12]
 
 
+def plugin_data_id(plugin_root: str | Path) -> str:
+    """This plugin's data directory name, as Claude Code names it.
+
+    The plugin id `<name>@<marketplace>` with every character outside
+    A-Za-z0-9_- replaced by `-`. The marketplace comes from an install at
+    <config>/plugins/cache/<marketplace>/<name>/<version>, the layout
+    lib/plugin-options.mjs resolveInstall reads; anywhere else is a
+    --plugin-dir session, whose plugin id ends in @inline.
+    """
+    parts = str(plugin_root).replace("\\", "/").split("/")
+    tail = parts[-4:]
+    cached = (
+        len(parts) > 4 and parts[-5] == "plugins" and tail[0] == "cache" and all(tail)
+    )
+    marketplace = tail[1] if cached else "inline"
+    return re.sub(r"[^A-Za-z0-9_-]", "-", f"harness-ops@{marketplace}")
+
+
 def checkout_root() -> Path | None:
     """The marketplace checkout this file runs from, when its .work/ is ignored."""
     root = Path(__file__).resolve().parents[5]
@@ -95,8 +115,6 @@ def deps_base(explicit: str | None) -> tuple[Path, str]:
     if explicit:
         return Path(explicit), "--deps-dir"
     env = os.environ.get("CLAUDE_PLUGIN_DATA")
-    # Exact plugin match. startswith("harness-ops") also accepts a lookalike
-    # such as harness-opsx-foo.
     if env:
         name = Path(env).name
         if name == "harness-ops" or name.startswith("harness-ops-"):
@@ -106,7 +124,10 @@ def deps_base(explicit: str | None) -> tuple[Path, str]:
         return root / ".work" / "harness-ops", "checkout .work/"
     config = os.environ.get("CLAUDE_CONFIG_DIR")
     base = Path(config) if config else Path.home() / ".claude"
-    return base / "plugins" / "data" / PLUGIN_DATA_ID, "plugin data directory"
+    return (
+        base / "plugins" / "data" / plugin_data_id(PLUGIN_ROOT),
+        "plugin data directory",
+    )
 
 
 def install_dir(base: Path) -> Path:
@@ -121,7 +142,6 @@ _PS_SINGLE_QUOTES = re.compile("['‘’‚‛]")
 
 
 def _ps_q(path: Path) -> str:
-    # PowerShell reads all four curly forms as single quotes; doubling escapes each.
     return "'" + _PS_SINGLE_QUOTES.sub(lambda m: m[0] * 2, str(path)) + "'"
 
 
@@ -134,22 +154,23 @@ def install_command(target: Path, platform: str = sys.platform) -> str:
     child script block so its `$ErrorActionPreference = 'Stop'` does not stay
     set in the session the user pastes it into.
     """
-    flags = " ".join(NPM_CI_ARGS[1:])
+    verb, *rest = NPM_CI_ARGS
+    flags = " ".join(rest)
     if platform == "win32":
-        q = _ps_q
-        sources = ", ".join(q(JS_DIR / m) for m in MANIFESTS)
+        dest = _ps_q(target)
+        sources = ", ".join(_ps_q(JS_DIR / m) for m in MANIFESTS)
         return (
             "& { $ErrorActionPreference = 'Stop'; "
-            f"Remove-Item -LiteralPath {q(target)} -Recurse -Force -ErrorAction SilentlyContinue; "
-            f"New-Item -ItemType Directory -Force -Path {q(target)} | Out-Null; "
-            f"Copy-Item -LiteralPath {sources} -Destination {q(target)}; "
-            f"npm.cmd {NPM_CI_ARGS[0]} --prefix {q(target)} {flags} }}"
+            f"Remove-Item -LiteralPath {dest} -Recurse -Force -ErrorAction SilentlyContinue; "
+            f"New-Item -ItemType Directory -Force -Path {dest} | Out-Null; "
+            f"Copy-Item -LiteralPath {sources} -Destination {dest}; "
+            f"npm.cmd {verb} --prefix {dest} {flags} }}"
         )
-    q = _q
-    sources = " ".join(q(JS_DIR / m) for m in MANIFESTS)
+    dest = _q(target)
+    sources = " ".join(_q(JS_DIR / m) for m in MANIFESTS)
     return (
-        f"rm -rf {q(target)} && mkdir -p {q(target)} && cp {sources} {q(target)}/ "
-        f"&& npm {NPM_CI_ARGS[0]} --prefix {q(target)} {' '.join(NPM_CI_ARGS[1:])}"
+        f"rm -rf {dest} && mkdir -p {dest} && cp {sources} {dest}/ "
+        f"&& npm {verb} --prefix {dest} {flags}"
     )
 
 
@@ -226,6 +247,14 @@ def ensure_installed(target: Path) -> bool:
             raise ReaderBroken(f"cannot move the install into {target}", command)
         return False
     return True
+
+
+def _unsafe(res: dict[str, Any], lo: int) -> dict[str, Any]:
+    if res.get("unreadable"):
+        reason, at = "the module holds a character outside the BMP", None
+    else:
+        reason, at = res["reason"], res.get("at")
+    return {"safe": False, "reason": reason, "at": None if at is None else at + lo}
 
 
 class ParserReader:
@@ -319,24 +348,13 @@ class ParserReader:
         if "offset" in fields:
             fields["offset"] -= lo
         res = self._send("flow", src, lo, hi, start=fields)
-        if res.get("unreadable"):
-            answer = {
-                "safe": False,
-                "reason": "the module holds a character outside the BMP",
-                "at": None,
-            }
-        elif res["safe"]:
+        if res.get("unreadable") or not res["safe"]:
+            answer = _unsafe(res, lo)
+        else:
             answer = {
                 "safe": True,
                 "exits": [tuple(hop) for hop in res["exits"]],
                 "trusted": res.get("trusted", []),
-            }
-        else:
-            at = res.get("at")
-            answer = {
-                "safe": False,
-                "reason": res["reason"],
-                "at": None if at is None else at + lo,
             }
         self._answers[key] = answer
         return answer
@@ -522,24 +540,13 @@ class ParserReader:
         res = self._send(
             "namespace", src, lo, hi, file=file, name=name, loaders=list(loaders)
         )
-        if res.get("unreadable"):
-            answer: dict[str, Any] = {
-                "safe": False,
-                "reason": "the module holds a character outside the BMP",
-                "at": None,
-            }
-        elif res["safe"]:
+        if res.get("unreadable") or not res["safe"]:
+            answer = _unsafe(res, lo)
+        else:
             answer = {
                 "safe": True,
                 "trusted": res["trusted"],
                 "thenable": res["thenable"],
-            }
-        else:
-            at = res.get("at")
-            answer = {
-                "safe": False,
-                "reason": res["reason"],
-                "at": None if at is None else at + lo,
             }
         self._answers[key] = answer
         return answer

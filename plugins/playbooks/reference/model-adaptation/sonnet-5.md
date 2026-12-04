@@ -6,16 +6,15 @@ as a target; retire it when it stops.
 
 - **Pointer**: for which flagged requests move to Sonnet 5, see
   [Automatic model fallback](https://code.claude.com/docs/en/model-config#automatic-model-fallback).
-- **As of**: 2026-10-11
 - **Recheck trigger**: that section no longer names Sonnet 5 as a fallback target.
 
 > **If you are not Claude Sonnet 5:** these deltas are calibrated for Sonnet 5 specifically. They
 > do not transfer to another model as written. Route to your own file under `model-adaptation/` when
-> one exists; otherwise apply the *method*: map your documented defaults against the author's Fable 5.1
+> one exists; otherwise apply the *method*: map your documented defaults against the author's Fable 5.2
 > behavior and adopt only corrections matching your known defaults. Conditional framing is
 > deliberate, because spawn-time model overrides can hand this file to a model it was not written for.
 
-You are Claude Sonnet 5 reading doctrine authored by Claude Fable 5.1. The other chapters are
+You are Claude Sonnet 5 reading doctrine authored by Claude Fable 5.2. The other chapters are
 model-agnostic; this one keeps only the deltas this playbook acts on when you run it. Each section
 is our decision, followed by a pointer to the upstream section behind it. Read the pointer when you
 need the specific: this file restates none of it.
@@ -48,9 +47,9 @@ Signs you are under-thinking at low effort: pattern-matching the task to a famil
 checking fit, committing to the first hypothesis, skipping the survey step before a deep dive,
 answering an environment question from recall where a one-second check exists.
 
-When comparing against an older Sonnet baseline, pair runs whose thinking is about as long; the same
-effort label on two models is not the same setting. The default and the cross-model scale resolve
-at the pointers. `[CC: direct]`
+When comparing against an older Sonnet baseline, pair runs whose thinking is about as long, not runs
+at the same effort label, so the comparison holds thinking depth constant. The default and the
+cross-model scale resolve at the pointers. `[CC: direct]`
 
 - **Pointer**: for effort, see
   [Calibrating effort and thinking depth](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5#calibrating-effort-and-thinking-depth)
@@ -58,10 +57,6 @@ at the pointers. `[CC: direct]`
   [Recommended effort levels](https://platform.claude.com/docs/en/build-with-claude/effort#recommended-effort-levels);
   for comparing levels across models in Claude Code, see
   [Choose an effort level](https://code.claude.com/docs/en/model-config#choose-an-effort-level).
-- **As of**: 2026-11-01
-- **Recheck trigger**: the pointed sections no longer presenting effort as the control for depth
-  of reasoning on Sonnet 5, no longer saying the scale is calibrated per model, or the effort page
-  dropping its Claude Sonnet 5 entry.
 
 ## Scope
 
@@ -76,8 +71,6 @@ model runs the brief. `[CC: prompt-authoring]`
 
 - **Pointer**: for instruction following, see
   [More literal instruction following](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5#more-literal-instruction-following).
-- **As of**: 2026-08-04
-- **Recheck trigger**: a re-read of that section no longer supporting the decision above.
 
 ## Thinking
 
@@ -97,9 +90,6 @@ model at the pointers rather than from any restatement. `[CC: direct]`
   [Extended thinking](https://code.claude.com/docs/en/model-config#extended-thinking), and the
   `MAX_THINKING_TOKENS` and `CLAUDE_CODE_DISABLE_ADAPTIVE_THINKING` rows of
   [Variables](https://code.claude.com/docs/en/env-vars#variables).
-- **As of**: 2026-08-04 for the guide; 2026-08-10 for env-vars; 2026-10-01 for model-config.
-- **Recheck trigger**: a re-read of any pointed section no longer supporting the decision above,
-  or a release note naming adaptive reasoning or the thinking budget.
 
 ## Tool reach
 
@@ -109,8 +99,6 @@ author such a brief, state the tool expectation. `[CC: prompt-authoring]`
 
 - **Pointer**: for tool use, see
   [Tool use triggering](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5#tool-use-triggering).
-- **As of**: 2026-08-04
-- **Recheck trigger**: a re-read of that section no longer supporting the decision above.
 
 ## Progress updates
 
@@ -120,8 +108,6 @@ content, show a sample of a good one instead of setting a schedule.
 
 - **Pointer**: for progress updates, see
   [User-facing progress updates](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5#user-facing-progress-updates).
-- **As of**: 2026-08-04
-- **Recheck trigger**: a re-read of that section no longer supporting the decision above.
 
 ## Review findings
 
@@ -132,8 +118,6 @@ the guide's tested wording is at the pointer. `[CC: direct]`
 
 - **Pointer**: for review harnesses, see
   [Code review harnesses](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5#code-review-harnesses).
-- **As of**: 2026-08-04
-- **Recheck trigger**: a re-read of that section no longer supporting the decision above.
 
 ## Response length
 
@@ -143,8 +127,6 @@ of the length you want instead of listing what to cut; write any style directive
 
 - **Pointer**: for length, see
   [Response length and verbosity](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5#response-length-and-verbosity).
-- **As of**: 2026-08-04
-- **Recheck trigger**: a re-read of that section no longer supporting the decision above.
 
 ## Design briefs
 
@@ -154,8 +136,6 @@ Generic redirection is not a substitute for either. `[CC: direct]`
 
 - **Pointer**: for design defaults, see
   [Design and frontend defaults](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5#design-and-frontend-defaults).
-- **As of**: 2026-08-04
-- **Recheck trigger**: a re-read of that section no longer supporting the decision above.
 
 ## Interactive coding products
 
@@ -165,14 +145,12 @@ and planning chapters ask for. `[CC: prompt-authoring]`
 
 - **Pointer**: for interactive coding products, see
   [Interactive coding products](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5#interactive-coding-products).
-- **As of**: 2026-08-04
-- **Recheck trigger**: a re-read of that section no longer supporting the decision above.
 
-## What NOT to import from Fable-era practice
+## What not to import from Fable-era practice
 
 - **Do not relax instruction specificity.** When authoring prompts, specs, or delegation
   instructions, enumerate scope and cases explicitly. This is a per-model dial rather than a
-  virtue: the same over-prescription that helps you degrades Fable.
+  virtue.
 - **Size plan granularity to the executor.** When you write a plan or a worker spec, ask who runs it
   before choosing step size. A stronger model takes fewer, larger phases each with a checkable exit
   condition; a weaker one needs enumerated steps and tight scope fences.
@@ -187,9 +165,6 @@ For the first two bullets:
   [More literal instruction following](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5#more-literal-instruction-following)
   live for Sonnet 5, and
   [Work with Fable](https://code.claude.com/docs/en/model-config#work-with-fable) live for Fable.
-- **As of**: 2026-11-01
-- **Recheck trigger**: the Sonnet 5 section no longer asking for stated scope, or the Fable section
-  no longer advising outcome-level, larger tasks.
 
 ## Sources
 
@@ -201,11 +176,3 @@ Our reads, recorded so a re-read can tell whether a page moved:
   [`.md` fetch route](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/upstream-drift/README.md#reading-the-basis-the-fetch-route).
 - <https://code.claude.com/docs/en/model-config>, read 2026-08-04 and re-read 2026-10-01 for the
   fallback and thinking sections.
-
-Re-baselined to the Claude Fable 5.1 author on 2026-11-01: every delta above is stated against
-this model's own guide, none against a Fable 5 behavior, so all are kept unchanged. The
-communication chapter's prompt-authoring note of that date removes narration-suppressing lines
-rather than setting a schedule, so "Progress updates" above stands.
-
-Recheck trigger for the whole chapter: a re-read of any pointed section no longer supporting the
-decision beside it.

@@ -1,12 +1,3 @@
-/**
- * Download all referenced resources from resources.json files.
- *
- * Scans all modules/lessons for resources.json, extracts download URLs
- * and PDF links, fetches each file, and saves to the course data directory.
- *
- * Usage: node download-resources.js --course-dir <path> [--dry-run]
- */
-
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import https from "node:https";
@@ -113,7 +104,6 @@ function resourceFilename(resource) {
   return resource.label || basename(new URL(resource.href).pathname);
 }
 
-/** Deduplicate by href, keeping first-seen order. */
 function uniqueByHref(resources) {
   return [...new Map(resources.map((r) => [r.href, r])).values()];
 }
@@ -182,11 +172,10 @@ async function main() {
   /** @type {ResourceBuckets} */
   const buckets = { allDownloads: [], allPdfs: [], allArticles: [] };
   walkModules(modulesDir, buckets);
-  const { allDownloads, allPdfs, allArticles } = buckets;
 
-  const uniqueDownloads = uniqueByHref(allDownloads);
-  const uniquePdfs = uniqueByHref(allPdfs);
-  const uniqueArticles = uniqueByHref(allArticles);
+  const uniqueDownloads = uniqueByHref(buckets.allDownloads);
+  const uniquePdfs = uniqueByHref(buckets.allPdfs);
+  const uniqueArticles = uniqueByHref(buckets.allArticles);
 
   log.info("\nResources found:");
   log.info(`  Downloads: ${uniqueDownloads.length} unique files`);
@@ -208,9 +197,10 @@ async function main() {
     return;
   }
 
-  mkdirSync(downloadsDir, { recursive: true });
-  mkdirSync(slidesDir, { recursive: true });
-  mkdirSync(resourcesDir, { recursive: true });
+  const outputDirs = [downloadsDir, slidesDir, resourcesDir];
+  for (const dir of outputDirs) {
+    mkdirSync(dir, { recursive: true });
+  }
 
   const downloadItems = buildDownloadItems({
     uniqueDownloads,
@@ -233,10 +223,9 @@ async function main() {
   log.info(`Failed: ${failed}`);
   log.info(`Articles saved: ${uniqueArticles.length} references`);
   log.info("\nOutput:");
-  log.info(`  ${downloadsDir}`);
-  log.info(`  ${slidesDir}`);
-  log.info(`  ${resourcesDir}`);
-  log.info(`  ${articlesPath}`);
+  for (const path of [...outputDirs, articlesPath]) {
+    log.info(`  ${path}`);
+  }
 }
 
 if (isMainModule(import.meta.url)) {

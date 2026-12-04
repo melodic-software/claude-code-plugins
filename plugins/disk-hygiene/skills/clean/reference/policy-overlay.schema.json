@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "policy-overlay.schema.json",
   "title": "disk-hygiene policy overlay",
-  "description": "A standing policy file (~/.claude/disk-hygiene.json, <project>/.claude/disk-hygiene.json) or an explicit --policy file. Layers apply in that order and only add: an overlay can disable or add hints, add protected path globs, and, at version 2, add rules. No overlay can weaken a hard guard. The one exception to only-add is the version 2 elevation opt-in. The engine loader (load_policy, apply_policy_overlay) enforces the constraints this schema cannot express: hint ids and classes in a rule must exist in the merged hint set, additional hint ids must not collide with an existing id, and a project file may set elevation only to never.",
+  "description": "A standing policy file (the JSON file the policy_file option names, then <home>/disk-hygiene.yaml and <home>/disk-hygiene.local.yaml in the project, YAML with the same keys) or an explicit --policy file. Layers apply in that order and only add: an overlay can disable or add hints, add protected path globs, and, at version 2, add rules. No overlay can weaken a hard guard. The one exception to only-add is the version 2 elevation opt-in. The engine loader (load_policy, apply_policy_overlay) enforces the constraints this schema cannot express: hint ids and classes in a rule must exist in the merged hint set, additional hint ids must not collide with an existing id, and a repository file may set elevation only to never.",
   "oneOf": [
     { "$ref": "#/$defs/overlayV1" },
     { "$ref": "#/$defs/overlayV2" }
@@ -32,6 +32,11 @@
           "description": "Globs whose matches are protected from deletion.",
           "type": "array",
           "items": { "$ref": "#/$defs/protectionGlob" }
+        },
+        "additional_inventory_bounded_stores": {
+          "description": "Known-large stores the inventory sums under an entry budget instead of listing entry by entry, appended to the baseline list. A relative glob is read against the home directory, an absolute one against the whole path; '*' matches one path segment. Each match is one bounded row reported as not fully inventoried.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/protectionGlob" }
         }
       }
     },
@@ -46,13 +51,16 @@
         "additional_protected_path_globs": {
           "$ref": "#/$defs/overlayV1/properties/additional_protected_path_globs"
         },
+        "additional_inventory_bounded_stores": {
+          "$ref": "#/$defs/overlayV1/properties/additional_inventory_bounded_stores"
+        },
         "rules": {
           "description": "Rules that decide what a hinted entry is preselected for. Rules match on hint id or on hint class. Later layers append; when two rules match the same entry, the rule from the later layer wins.",
           "type": "array",
           "items": { "$ref": "#/$defs/rule" }
         },
         "elevation": {
-          "description": "Whether the clean skill may offer a UAC-elevated re-check and removal for approved-tier paths that handoff-verify reports contested with needs-elevation as the only reason. Windows only; never sudo. Defaults to never. The last layer that sets it wins, and only the user-global file or an explicit --policy may set uac-prompt.",
+          "description": "Whether the clean skill may offer a UAC-elevated re-check and removal for approved-tier paths that handoff-verify reports contested with needs-elevation as the only reason. Windows only; never sudo. Defaults to never. The last layer that sets it wins, and only the policy_file file or an explicit --policy may set uac-prompt.",
           "enum": ["never", "uac-prompt"],
           "default": "never"
         }
@@ -81,8 +89,37 @@
           "type": "array",
           "minItems": 1,
           "items": { "enum": ["file", "directory", "link", "other"] }
+        },
+        "requires": {
+          "description": "Facts the matched entry must also show, or the hint is dropped and the entry records unmet_hint_conditions. Each fails closed: a fact that cannot be read is unmet. zero_bytes: a file of size 0, or a directory tree holding only directories, all walked. absent_siblings: bare names that must not exist beside the entry. absent_children: bare names that must not exist inside the directory entry. unreferenced: none of home_files (relative to the home directory; missing files are fine, unreadable ones are not) may contain text.",
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": false,
+          "properties": {
+            "zero_bytes": { "const": true },
+            "absent_siblings": { "$ref": "#/$defs/bareNames" },
+            "absent_children": { "$ref": "#/$defs/bareNames" },
+            "unreferenced": {
+              "type": "object",
+              "required": ["text", "home_files"],
+              "additionalProperties": false,
+              "properties": {
+                "text": { "$ref": "#/$defs/nonEmptyString" },
+                "home_files": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": { "$ref": "#/$defs/nonEmptyString" }
+                }
+              }
+            }
+          }
         }
       }
+    },
+    "bareNames": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string", "minLength": 1, "pattern": "^[^/\\\\]+$" }
     },
     "protectionGlob": {
       "oneOf": [

@@ -9,18 +9,18 @@ Contract enforced here (encoded as code, not convention):
 
 - Owner must be in the caller-supplied `--allowed-owners` allowlist; an empty or
   missing allowlist hard-refuses (fail closed) rather than merging anything.
-- Default action is READ-ONLY: report merge readiness plus every branch rule and
+- Default action is read-only: report merge readiness plus every branch rule and
   check that governs the merge, and the exact blockers, so the caller can react.
-- A merge only happens with `--merge` AND only when every readiness gate passes.
+- A merge only happens with `--merge` and only when every readiness gate passes.
 - A `--merge` run held on a failed AI review check re-runs that check's
   workflow run when its check run carries a failure annotation the review
-  evidence binds a re-run after and the gate re-runs (`class=rate-limit` or
-  the lane's publish failure on GitHub's API rate limit, five hours after the
-  failure; the lane's `install-failed` failure at once), or that an outage lost
+  evidence binds a re-run after and the gate re-runs (a `rate-limit` lane-outcome record,
+  five hours after the failure; the lane's publish failure on GitHub's API
+  rate limit, one hour after; the lane's `install-failed` failure at once), or that an outage lost
   (cancelled, timed out) before its lane posted on the head, at once; once per
   run on the pinned live head. No other failure class is re-run, and the
   re-run never counts as a pass: auto-merge still arms only on SUCCESS.
-- Merges use the repository's allowed method (squash preferred) and NEVER pass
+- Merges use the repository's allowed method (squash preferred) and never pass
   `--admin` or `bypass_rules`. This helper cannot bypass branch protection,
   resolve or reply to review threads, force-push, or change settings.
 - A ready PR on the default branch merges through the async merge API with the
@@ -45,17 +45,17 @@ Contract enforced here (encoded as code, not convention):
 - A PR authored by a dependency manager (Dependabot/Renovate-class) is held --
   never merged -- unless `--allow-dependency` is passed, or the pr-merge lane
   (`--authority pr-merge`) reads it as a mergeable Dependabot pull request.
-- A PR on an unprotected base (zero required reviews AND zero required contexts)
+- A PR on an unprotected base (zero required reviews and zero required contexts)
   is held unless `--allow-unprotected` is passed: on such a base `CLEAN` proves
   nothing. A configured self login is exempt only when that base is the
   repository's default branch -- the solo-owner repo the exemption exists for.
-  A self-authored PR onto an unprotected NON-default base (a stack layer, or any
+  A self-authored PR onto an unprotected non-default base (a stack layer, or any
   feature-onto-feature merge) is held: the default branch's required checks never
   governed it. `--stacked-prs` replaces that hold for a native stack layer only.
 - A head behind its base is held on a base that requires neither up-to-date
   branches nor a merge queue, where GitHub reports a behind head `CLEAN`. One
   base compare per otherwise-ready PR proves it; an unreadable compare holds.
-- A merge is held while a configured review bot still owes the LIVE head a
+- A merge is held while a configured review bot still owes the live head a
   review (`--review-bot-logins` with `--review-settle-minutes`, both or
   neither). A reviewer that re-reviews on push posts minutes after the head
   moves, and GitHub reports the PR mergeable throughout that window, so the
@@ -82,7 +82,7 @@ Contract enforced here (encoded as code, not convention):
   wiring order: identity, the `gh auth status` credential chokepoint, the kill
   switch, the post-merge check (`babysit_postmerge`), demotion and cap, in
   flight, promotion evidence, eligibility, the review evidence and the diff
-  score (`babysit_merge_policy`, `babysit_review_evidence`, `babysit_risk`).
+  score (`babysit_merge_policy`, `babysit_review_evidence`, `diff_risk`).
   Any refusal is the blocker `unattended merge refused: <reason>` and the
   report's `unattended` block says which. With `--merge`, a stop refusal
   dequeues the identity's queued entries, a held identity entry leaves the
@@ -94,11 +94,13 @@ Contract enforced here (encoded as code, not convention):
   `<!-- babysit-merge-verify-escalation -->` comment, a Dependabot update held
   under `merge.dependabot.majors: hold` gets the same label and one upserted
   `<!-- babysit-merge-dependabot-major -->` comment, and a ready pull request whose
-  score does not hold it (`babysit_risk.holds`) is
+  score does not hold it (`diff_risk.holds`), and that is not a native stack
+  layer (held, with no pin and no enqueue), is
   enqueued at its pinned head after a second kill-switch read, an armed
   auto-merge disarm (`disablePullRequestAutoMerge`) and a pin comment, unless
   the base changed a `merge.check-inputs` path since its merge base, when its
-  branch is updated from the base (`update-branch`) instead, or, for a
+  branch is updated from the base (`update-branch`) instead, unless the shared
+  branch update decision holds it, or, for a
   shared-copy canonical it carries, it gets the human-gated role label and one
   upserted `<!-- babysit-merge-shared-copy-escalation -->` comment; a later run that reads the queued entry back as merged at that head
   dispatches the full run. It refuses `--allow-dependency`, `--auto`,
@@ -113,8 +115,7 @@ Contract enforced here (encoded as code, not convention):
   promotion evidence is read, the kill switch is the workflow's own check
   passed as `--lane-kill-switch proceed` (missing or any other value stops),
   the rung cap is the workflow's `--lane-rung-cap` (empty is no cap),
-  only merges the identity enqueued are judged after the fact, a person whose
-  newest comment says "do not merge" holds it until a later comment of theirs, and while
+  only merges the identity enqueued are judged after the fact, and while
   `merge.report-only` is true `--merge` runs as a check that writes nothing.
   A Dependabot pull request there is its own class (`babysit_dependabot`):
   tier `auto` (every update non-major), or tier `review` with the review
@@ -145,6 +146,7 @@ import functools
 import json
 import os
 import re
+import sys
 import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
@@ -155,11 +157,12 @@ from urllib.parse import quote
 
 import babysit_check_inputs as check_inputs
 import babysit_dependabot as dependabot
+import babysit_lane_binding as lane_binding
 import babysit_merge_policy as merge_policy
+import babysit_merge_settings as merge_settings
 import babysit_postmerge as postmerge
 import babysit_review_evidence as review_evidence
-import babysit_evidence_comment as evidence_comment
-import babysit_risk
+import diff_risk
 import babysit_run_cache as run_cache
 import babysit_verify_evidence as verify_evidence
 import babysit_whole_review as whole_review
@@ -182,12 +185,13 @@ from babysit_classify import (
     normalize_self_logins,
 )
 from babysit_feedback import latest_reviews_by_author
-from babysit_risk import LaneEvidence
+from diff_risk import LaneEvidence
 from babysit_gh import (
     GraphQLUnavailableError,
     gh_json_graphql,
     collect_lane_runs,
     collect_main_review_counts,
+    collect_main_review_pending,
     main_review_critical,
     main_review_stop,
     collect_main_reviews,
@@ -203,6 +207,7 @@ from babysit_gh import (
     gh_capture,
     gh_http_status,
     gh_json,
+    lane_binding_checker,
     normalized_rest_author,
     parse_repo_number,
     pull_request_commits_once,
@@ -220,6 +225,7 @@ from babysit_util import (
     DeadlineReached,
     configure_stdio,
     deadline_after,
+    dig,
     is_json_array,
     is_json_object,
     json_array,
@@ -231,26 +237,9 @@ from babysit_util import (
     split_owner,
 )
 
-# A plain human "do not merge" veto that is neither a formal CHANGES_REQUESTED
-# review nor the configured label: the shared blocking-text predicate does not
-# carry a do-not-merge pattern, so the tier's "no human blocking comment"
-# criterion matches it here. Bounded to the merge-veto sense (do/don't/do-not
-# merge) so ordinary prose does not false-block. "the do-not-merge label"
-# (backticks allowed) names the label and vetoes nothing; any other
-# do-not-merge vetoes, a comma list included (it fails closed).
-HUMAN_MERGE_VETO_RE = re.compile(
-    r"\bdo(?:n['’]?t| not)[\s-]*merge\b"
-    r"|\bdo-not(?!-merge\b)[\s-]*merge\b"
-    r"|(?<!the )(?<!the `)\bdo-not-merge\b"
-    r"|(?<=the )do-not-merge\b(?!\s*labels?\b)"
-    r"|(?<=the `)do-not-merge\b(?!`\s*labels?\b)",
-    re.I,
-)
-
-BODY_MERGE_HOLD_RE = merge_policy.BODY_MERGE_HOLD_RE
 MERGE_HOLD_LABELS = merge_policy.MERGE_HOLD_LABELS
-# Where this process's gate processes share the resolved human-gated label.
 HUMAN_GATED_SECTION = "human-gated-label"
+HOLD_LABELS_SECTION = "merge-hold-labels"
 
 
 def human_gated_label(repo: str) -> str:
@@ -268,29 +257,42 @@ def human_gated_label(repo: str) -> str:
     return label
 
 
-def merge_hold_label(labels: Iterable[Any], *, human_gated: str | None) -> str | None:
-    """The first hold label among `labels`, matched case-insensitively. An
-    autonomous merge passes the resolved `human_gated` label, which holds it
-    too: autonomous sessions must not resolve what carries it. An attended
-    merge, the person that label asks for, passes None."""
+def hold_labels(repo: str) -> tuple[str, ...]:
+    """The merge-hold labels for `repo`: `MERGE_HOLD_LABELS` and the tracker
+    binding's `config.merge_hold_labels` (`merge_policy.merge_hold_labels`).
+    Shared across a run's gate processes like `human_gated_label`; a failed
+    read other than a 404 raises `PostMergeReadError` and is never shared."""
+    cached = run_cache.get(HOLD_LABELS_SECTION, repo, run_cache.MAX_AGE)
+    if isinstance(cached, list):
+        return merge_policy.merge_hold_labels(cached)
+    owner, name = repo.split("/", 1)
+    labels = postmerge._merge_hold_labels(owner, name)
+    run_cache.put(HOLD_LABELS_SECTION, repo, list(labels))
+    return labels
+
+
+def merge_hold_label(
+    labels: Iterable[Any],
+    *,
+    human_gated: str | None,
+    holds: Iterable[str] = MERGE_HOLD_LABELS,
+) -> str | None:
+    """The first of `holds` (`hold_labels`) among `labels`, matched
+    case-insensitively. An autonomous merge passes the resolved `human_gated`
+    label, which holds it too: autonomous sessions must not resolve what
+    carries it. An attended merge, the person that label asks for, passes
+    None."""
     names = {str(name).casefold() for name in labels}
-    holds = (*MERGE_HOLD_LABELS, *((human_gated,) if human_gated else ()))
+    holds = (*holds, *((human_gated,) if human_gated else ()))
     return next((label for label in holds if label.casefold() in names), None)
 
 
 EXPECTED_HEAD_RE = re.compile(rf"^[0-9a-fA-F]{{{MIN_HEAD_SHA_PREFIX_LENGTH},64}}$")
 
-# GitHub's own fixed enum contract. MergeStateStatus values meaning "mergeable,
-# all commit status passing": CLEAN on github.com, HAS_HOOKS when the repo has
-# pre-receive hooks (GHES) -- GitHub returns one OR the other, so both are ready.
+# GitHub reports a mergeable PR with passing status as CLEAN, or as HAS_HOOKS with pre-receive hooks:
+# https://docs.github.com/en/graphql/reference/pulls
 READY_MERGE_STATES = {"CLEAN", "HAS_HOOKS"}
 
-# The commit status pr-merge posts on a head it left unarmed
-# (.github/scripts/pr-merge/enable-auto-merge.mjs UNARMED_CONTEXT). It reports
-# an earlier refusal and is no input to this one: counted, it fails the gate's
-# failing-checks rule and holds `mergeStateStatus` at UNSTABLE, so the PR stays
-# refused after the refusal's cause clears and the run that would post the
-# passing status never arms it.
 UNARMED_STATUS_CONTEXT = "pr-merge/unarmed"
 
 
@@ -301,25 +303,9 @@ def is_unarmed_status(check: dict[str, Any]) -> bool:
     )
 
 
-# The two AI review lanes `--auto` waits for. `ci-status` is the only required
-# check and does not wait on these separate workflows, so auto-merge armed
-# before both pass on the live head could merge ahead of their review. Each
-# lane maps to the job segments its check may carry (`review /
-# claude-review-status`). A name holding ` / ` must match the whole check
-# name: the security job is named `security-review`, generic enough that
-# another workflow's job could carry it, so it counts only under its own
-# caller prefix. `pr-review-security / security-review` is the current caller,
-# `security-review / security-review` the previous one, and
-# `claude-security-review-status` the job of a pin that predates the fold. Old
-# and new callers run side by side while repos migrate. Every matching check
-# must succeed.
-AI_REVIEW_CHECKS = {
-    "claude-review-status": ("claude-review-status",),
-    "claude-security-review-status": (
-        "claude-security-review-status",
-        "security-review / security-review",
-        "pr-review-security / security-review",
-    ),
+AI_REVIEW_CHECKS: dict[str, tuple[str, ...]] = {
+    f"{lane}-status": merge
+    for lane, (_, _, merge) in merge_settings.load().review_lane_checks.items()
 }
 
 
@@ -329,38 +315,35 @@ def is_ai_review_check(check_name: str, names: tuple[str, ...]) -> bool:
     return any(full == n if " / " in n else segment == n for n in names)
 
 
-# An AI review check that failed on the Claude usage limit carries a
-# `class=rate-limit` annotation on its check run (ci-workflows
-# `.github/actions/report-lane-outcome`); one whose review post hit GitHub's
-# API rate limit, or whose runner isolation or CLI install failed, carries the
-# lane's publish failure line. Under `--merge` the gate re-runs that check's
-# workflow run instead of holding on it until a person re-runs it, on exactly
-# the classes `review_evidence.GATE_RERUN_CLASSES` names, so the re-run's
-# attempt binds (`review_evidence.rerun_binds` accepts more: a rejected
-# credential or a kill-switch stop, which the gate leaves to a person).
-# A rate limit is re-run once it has reset. "Reset" is conservative: the
-# shortest plan limit is a five-hour session window
-# (https://support.claude.com/en/articles/11145838, checked 2026-10-09), so
-# five hours after the failure that window has reset whenever it started. A
-# weekly limit outlasts it; the re-run then fails again and stays failed,
-# since a run is re-run at most once. A failed install is re-run at once: a
-# slow package mirror is not a window to wait out. So is a run an outage lost
-# (`review_evidence.LOST`), once nothing shows its lane posted on the head. Any
-# class the gate re-runs that is not listed here waits.
 RATE_LIMIT_RERUN_DELAY = timedelta(hours=5)
+PUBLISH_RATE_LIMIT_RERUN_DELAY = timedelta(hours=1)
+PUBLISH_RATE_LIMIT = "publish-rate-limit"
 NO_WAIT_RERUN_CLASSES = frozenset(
     {review_evidence.INSTALL_FAILED, review_evidence.LOST}
 )
-# The rollup states of a check whose run an outage lost.
 LOST_CHECK_STATES = frozenset(c.upper() for c in review_evidence.LOST_CONCLUSIONS)
-# The opening of the report reason for a lost run whose lane already posted
-# (babysit_merge_skip.STABLE_RERUNS keys on it).
 LEFT_TO_A_PERSON = "left to a person: "
 ACTIONS_JOB_URL_RE = re.compile(r"/actions/runs/\d+/job/(\d+)")
 
 
 def _now() -> datetime:
     return datetime.now(UTC)
+
+
+def rerun_delay(classes: frozenset[str]) -> timedelta:
+    """The wait after a failure before the gate re-runs it: the longest delay
+    of any class present, none for a class that waits for nothing."""
+    return max(
+        (
+            timedelta(0)
+            if cls in NO_WAIT_RERUN_CLASSES
+            else PUBLISH_RATE_LIMIT_RERUN_DELAY
+            if cls == PUBLISH_RATE_LIMIT
+            else RATE_LIMIT_RERUN_DELAY
+            for cls in classes
+        ),
+        default=timedelta(0),
+    )
 
 
 def job_backs_check(job: dict[str, Any], job_id: str, check: dict[str, Any]) -> bool:
@@ -426,26 +409,14 @@ def rerun_rate_limited_review(
         if completed is None:
             report["reason"] = "job completion time unreadable"
             return report
-        annotations = json_array(
-            gh_json(
-                [
-                    "api",
-                    f"repos/{repo}/check-runs/{job_id}/annotations?per_page=100",
-                ]
-            )
+        annotations = fetch_paginated_api(
+            f"repos/{repo}/check-runs/{job_id}/annotations?per_page=100",
+            f"job {job_id} annotations",
         )
     except (RuntimeError, ValueError, json.JSONDecodeError) as exc:
         report["reason"] = f"could not read the job: {type(exc).__name__}: {exc}"
         return report
-    segment = str(job.get("name") or "").rsplit(" / ", 1)[-1]
-    lane = next(
-        (
-            lane
-            for lane, (_, suffix) in review_evidence.LANES.items()
-            if suffix == segment
-        ),
-        "",
-    )
+    lane = review_evidence.lane_of_job(job.get("name"))
     if lost:
         classes = frozenset({review_evidence.LOST})
         if not lane:
@@ -461,28 +432,26 @@ def rerun_rate_limited_review(
             return report
     else:
         classes = review_evidence.rerun_classes(lane, {"annotations": annotations})
-    # A class left to a person (a rejected credential) refuses even beside one
-    # the gate re-runs: the re-run would spend the one allowed attempt.
     if not classes or not classes <= review_evidence.GATE_RERUN_CLASSES:
-        # babysit_merge_skip.STABLE_RERUNS keys on this reason's opening.
         report["reason"] = (
             "failure class is not one the gate re-runs ("
             + ", ".join(sorted(review_evidence.GATE_RERUN_CLASSES))
             + "); never re-run"
         )
         return report
-    due = completed + (
-        timedelta(0) if classes <= NO_WAIT_RERUN_CLASSES else RATE_LIMIT_RERUN_DELAY
-    )
+    delay = rerun_delay(classes)
+    due = completed + delay
     if _now() < due:
+        window = (
+            "GitHub's API rate limit"
+            if delay == PUBLISH_RATE_LIMIT_RERUN_DELAY
+            else "the usage limit"
+        )
         report["reason"] = (
-            "waiting for the usage limit to reset; re-run due at "
+            f"waiting for {window} to reset; re-run due at "
             + due.isoformat().replace("+00:00", "Z")
         )
         return report
-    # The binding takes attempt 2 only after an attempt 1 that concluded
-    # failure, or for a lost run one an outage lost before its lane posted
-    # (review_evidence.rerun_binds), so the re-run must too.
     try:
         first = json_object(
             gh_json(["api", f"repos/{repo}/actions/runs/{run_id}/attempts/1"])
@@ -491,8 +460,6 @@ def rerun_rate_limited_review(
         report["reason"] = f"could not read the attempt: {type(exc).__name__}: {exc}"
         return report
     conclusion = first.get("conclusion")
-    # A lane job can finish while a sibling job keeps its run open; the gate
-    # reads the attempt again until it concludes.
     if conclusion is None:
         report["reason"] = "attempt 1 has not concluded yet"
         return report
@@ -521,8 +488,6 @@ def rerun_rate_limited_review(
                 f"could not read the comments: {type(exc).__name__}: {exc}"
             )
             return report
-        # The binding reads the lane's review threads too; a re-run whose
-        # lane opened one is left unbound for a person.
         if review_evidence.lane_posted(
             lane, head, first.get("run_started_at"), None, comments, ()
         ):
@@ -570,26 +535,14 @@ def rerun_rate_limited_reviews(
 
 
 def _pr_number(ref: Any) -> int | None:
-    """The number in a report's `pr` (`owner/repo#n`), or None."""
     match = re.fullmatch(r"[^#\s]+#(\d+)", ref) if isinstance(ref, str) else None
     return int(match.group(1)) if match else None
 
 
-# The async merge API (`PUT .../pulls/{n}/merge-async`) answers with a request
-# UUID and runs the merge in the background; the gate polls it to a terminal
-# status for at most this long, at the API budget's 60-second wait cadence
-# (reference/providers/github/README.md#api-budget). A request still pending
-# past the bound is left to GitHub: the next run's PUT returns 409 with the
-# same UUID and polls again.
-ASYNC_MERGE_POLL_TIMEOUT_SECONDS = 60.0
-ASYNC_MERGE_POLL_INTERVAL_SECONDS = 60.0
+ASYNC_MERGE_POLL_TIMEOUT_SECONDS = 90.0
+ASYNC_MERGE_POLL_INTERVAL_SECONDS = 90.0
 ASYNC_TERMINAL_STATUSES = frozenset({"merged", "enqueued", "failed"})
 ASYNC_UUID_RE = re.compile(r"[0-9A-Za-z-]{1,64}")
-# A `gh pr merge` the queue base took can read back as neither queued, armed,
-# nor merged for a moment. The run reads the GraphQL-only queue state once,
-# per the API budget; a result unseen is recorded unconfirmed. Later runs, at
-# least one loop wake apart, hold it while it stays unseen, and the
-# QUEUE_UNCONFIRMED_LATER_READS-th such run calls it dequeued.
 QUEUE_UNCONFIRMED_LATER_READS = 2
 
 
@@ -646,14 +599,14 @@ class AutopilotMergeTierConfig:
 
     @property
     def automation_actor_config(self) -> FeedbackConfig:
-        """Classify every configured pipeline identity as a bot for the veto and
-        ratification scans.
+        """Classify every configured pipeline identity as a bot for the
+        blocking-comment and ratification scans.
 
         A lane or approver account GitHub misreports as a `User` (no `[bot]`
         suffix) passes the structural `is_bot` fallback in
         `find_distinct_bot_approval` but would otherwise read as a human here: a
         configured identity is *always* automation for these scans -- never a
-        human merge veto, never a maintainer ratifying its own decision-default
+        human blocking comment, never a maintainer ratifying its own decision-default
         marker (the #450 attribution-drift hazard the ratification design
         excludes).
         """
@@ -676,15 +629,12 @@ def unresolved_threads(repo: str, number: int) -> list[dict[str, object]] | None
     """
 
     def project(thread: dict[str, Any]) -> dict[str, object]:
-        comments = thread.get("comments")
-        first = comments[0] if isinstance(comments, list) and comments else {}
-        first_object = first if is_json_object(first) else {}
-        author = first_object.get("author")
-        author_object = author if is_json_object(author) else {}
+        comments = json_array(thread.get("comments"))
+        first = json_object(comments[0] if comments else None)
         return {
-            "author": author_object.get("login"),
-            "path": first_object.get("path"),
-            "url": first_object.get("url"),
+            "author": dig(first, "author", "login"),
+            "path": first.get("path"),
+            "url": first.get("url"),
             "isOutdated": thread.get("isOutdated", False),
         }
 
@@ -718,9 +668,7 @@ def repository_default_branch(repo: str) -> str | None:
         data = gh_json(["api", f"repos/{repo}", "--jq", "{name: .default_branch}"])
     except (RuntimeError, json.JSONDecodeError):
         return None
-    if not is_json_object(data):
-        return None
-    name = data.get("name")
+    name = json_object(data).get("name")
     if not name:
         return None
     run_cache.put(merge_policy.DEFAULT_BRANCH_SECTION, repo, str(name))
@@ -728,12 +676,7 @@ def repository_default_branch(repo: str) -> str | None:
 
 
 RULES_SECTION = "branch-rules"
-# Whether this gate run may take the default branch and the base's rules
-# from the run cache: the `--unattended` path only, whose enqueue reads them
-# again (`main`). Every attended path reads them fresh.
 SHARE_BASE_READS = False
-# The rules this process took from the run cache, by the branch read, as
-# summarized; `unattended_enqueue` reads each again before an enqueue.
 SHARED_RULES: dict[str, dict[str, object]] = {}
 
 
@@ -768,11 +711,6 @@ def branch_rules(repo: str, branch: str, *, shared: bool = True) -> dict[str, ob
         "requireUpToDate": False,
     }
     try:
-        # `{branch}` is one path parameter. Percent-encode it, including `/`,
-        # so a base such as release/1.x stays a single segment. quote(..., safe="")
-        # matches Go's url.PathEscape, which go-github uses for this endpoint
-        # (github.com/google/go-github repos_rules.go, ListRulesForBranch).
-        # gh 2.99.0 forwards that path unchanged.
         key = f"{repo}|{branch}"
         rules = (
             run_cache.get(RULES_SECTION, key, run_cache.MAX_AGE)
@@ -787,7 +725,6 @@ def branch_rules(repo: str, branch: str, *, shared: bool = True) -> dict[str, ob
             if is_json_array(rules):
                 run_cache.put(RULES_SECTION, key, rules)
     except (RuntimeError, json.JSONDecodeError) as exc:
-        # Rules are advisory context; a read failure must never fail the run.
         summary["error"] = f"could not read branch rules: {exc}"
         return summary
     required_contexts: set[str] = set()
@@ -797,12 +734,8 @@ def branch_rules(repo: str, branch: str, *, shared: bool = True) -> dict[str, ob
         if not is_json_object(rule):
             continue
         rtype = rule.get("type")
-        raw_params = rule.get("parameters")
-        params = raw_params if is_json_object(raw_params) else {}
+        params = json_object(rule.get("parameters"))
         if rtype == "required_status_checks":
-            # A context-less entry is dropped rather than carried: it names no
-            # check to reconcile, and a None would sort-crash the union and
-            # surface downstream as a literal "None" required context.
             rule_contexts = [
                 str(c["context"])
                 for c in json_array(params.get("required_status_checks"))
@@ -817,12 +750,6 @@ def branch_rules(repo: str, branch: str, *, shared: bool = True) -> dict[str, ob
             ):
                 summary["requireUpToDate"] = True
         elif rtype == "pull_request":
-            # Absence and unreadability are different facts. No key means the
-            # rule requires no reviews, which is 0. A key holding anything this
-            # code cannot read as a count -- null, "", 0.0, [], {} -- means a
-            # requirement IS stated and its size is unknown, so it counts as
-            # one: a falsy non-int must not collapse to 0, which would be the
-            # single fail-OPEN step in a fold that may only ever over-report.
             if "required_approving_review_count" not in params:
                 count = 0
             else:
@@ -846,11 +773,6 @@ def branch_rules(repo: str, branch: str, *, shared: bool = True) -> dict[str, ob
     return summary
 
 
-# Distinct remedies per verification reason: `unsigned`, `no_user`, and
-# `unknown_key` are different problems fixed in different places, so they must
-# never collapse into one message. `no_user` in particular is the trap #2162
-# keeps producing -- the signature itself is VALID, and nothing else in the
-# loop says why GitHub still reports verified:false.
 SIGNATURE_REMEDIES = {
     "unsigned": (
         "the commit carries no signature -- configure commit signing on the "
@@ -957,46 +879,37 @@ def find_distinct_bot_approval(
         if str(review.get("state") or "") != "APPROVED":
             continue
         review_author = review.get("author")
-        login = (
-            review_author.get("login")
-            if is_json_object(review_author)
-            else review_author
-        )
-        typename = (
-            review_author.get("__typename") if is_json_object(review_author) else None
-        )
+        if is_json_object(review_author):
+            login = review_author.get("login")
+            typename = review_author.get("__typename")
+        else:
+            login, typename = review_author, None
         login_norm = normalize_login_set([login])
         if login_norm & author_norm:
-            continue  # same identity as the PR author -- not a distinct approver
+            continue
         if not is_bot(login, typename, approver_bot_logins):
             continue
-        # A bot, but it must be the configured approver identity: `is_bot` accepts
-        # any `[bot]`/Bot-typed login, so without this an arbitrary installed
-        # App's approval would authorize a tier merge past the configured boundary.
         if not (login_norm & approver_norm):
             continue
-        commit = review.get("commit")
-        commit_oid = commit.get("oid") if is_json_object(commit) else None
+        commit_oid = dig(review, "commit", "oid")
         if not (head and commit_oid and str(commit_oid) == str(head)):
-            continue  # approval is on a superseded commit -- head moved since review
+            continue
         match = review
     return match
 
 
 DECISION_DEFAULT_MARKER_RE = re.compile(r"decision[ -]defaulted", re.I)
-# GitHub author associations that identify a maintainer able to exercise the
-# "veto before merge" window: the operators the ratification signal must come
-# from. COLLABORATOR is deliberately excluded -- it is granted per-repo push
-# access, not the maintainer role that owns the veto.
 RATIFYING_ASSOCIATIONS = frozenset({"OWNER", "MEMBER"})
-# A maintainer clears the veto only with an explicit ratification signal -- a
-# small, closed, whole-word token set -- not merely any later comment (an
-# unrelated "thanks" must not ratify). Matching is strict/fail-closed: a comment
-# without a signal (or carrying a withheld-approval negation) does not clear, so
-# an ambiguous maintainer comment over-holds to the human list. Keep this set in
-# sync with the contract documented in reference/safety.md.
 RATIFICATION_SIGNAL_RE = re.compile(
     r"\b(?:ratif(?:y|ied)|approved?|confirmed?)\b", re.I
+)
+DECISION_REVOKE_RE = re.compile(
+    r"\bdo(?:n['’]?t| not)[\s-]*merge\b"
+    r"|\bdo-not(?!-merge\b)[\s-]*merge\b"
+    r"|(?<!the )(?<!the `)\bdo-not-merge\b"
+    r"|(?<=the )do-not-merge\b(?!\s*labels?\b)"
+    r"|(?<=the `)do-not-merge\b(?!`\s*labels?\b)",
+    re.I,
 )
 
 
@@ -1013,7 +926,7 @@ def _decision_default_ratified(
     approved", "do not merge") re-holds the PR for the human list. A comment is
     decisive when it carries either an explicit ratification signal
     (`RATIFICATION_SIGNAL_RE`) or an explicit revocation signal reusing the shared
-    veto vocabulary (`NON_APPROVAL_RE`, or `HUMAN_MERGE_VETO_RE`). Revocation is
+    veto vocabulary (`NON_APPROVAL_RE`, or `DECISION_REVOKE_RE`). Revocation is
     tested first, so a comment mixing both reads as a revoke (fail closed). An
     unrelated later comment ("thanks", a status question) is non-decisive and
     leaves any prior decisive signal standing.
@@ -1038,7 +951,7 @@ def _decision_default_ratified(
         if association not in RATIFYING_ASSOCIATIONS:
             continue
         body = str(comment.get("body") or "")
-        if NON_APPROVAL_RE.search(body) or HUMAN_MERGE_VETO_RE.search(body):
+        if NON_APPROVAL_RE.search(body) or DECISION_REVOKE_RE.search(body):
             latest_revoke = max(latest_revoke, created_at)
         elif RATIFICATION_SIGNAL_RE.search(body):
             latest_ratify = max(latest_ratify, created_at)
@@ -1052,12 +965,8 @@ def _ref_repo(ref: dict[str, Any]) -> str | None:
     repository, so the veto scan must read comments from it rather than assuming
     the PR's repo (where a same-numbered issue could carry no marker).
     """
-    repository = ref.get("repository")
-    if not is_json_object(repository):
-        return None
-    name = repository.get("name")
-    owner = repository.get("owner")
-    login = owner.get("login") if is_json_object(owner) else None
+    name = dig(ref, "repository", "name")
+    login = dig(ref, "repository", "owner", "login")
     return f"{login}/{name}" if login and name else None
 
 
@@ -1080,10 +989,6 @@ def evaluate_decision_default_veto(
     blockers: list[str] = []
     held: list[str] = []
     for ref in closing_issues:
-        # Untyped either way: a linked-issue ref arrives as a raw number or as an
-        # object whose "number" key may be absent. The int() below, guarded by
-        # its own except, is the validation -- annotating the declared type here
-        # keeps that the single place the shape is decided.
         number: Any
         if is_json_object(ref):
             number = ref.get("number")
@@ -1129,14 +1034,9 @@ def _human_comments(
     reviews: list[dict[str, Any]],
     review_comments: list[dict[str, Any]] | None,
     actor_config: FeedbackConfig,
-) -> list[tuple[str, str, str]]:
-    """(login, time, body, association) of every human-authored issue comment, review
-    summary and inline review comment on the pull request."""
+) -> list[tuple[str, str]]:
     corpus: list[dict[str, Any]] = list(fetch_issue_comments(repo, number))
     corpus.extend(reviews)
-    # Inline review-thread comments are neither issue comments nor review
-    # summaries; a human veto left inline whose thread is later resolved would
-    # otherwise escape both the base unresolved-thread gate and this scan.
     if review_comments is None:
         review_comments = fetch_pull_request_review_comments(repo, number)
     corpus.extend(
@@ -1154,15 +1054,7 @@ def _human_comments(
             continue
         login = item.get("author")
         login = login.get("login") if is_json_object(login) else login
-        at = item.get("submittedAt") or item.get("createdAt") or ""
-        found.append(
-            (
-                str(login or "unknown"),
-                str(at),
-                str(item.get("body") or ""),
-                str(item.get("authorAssociation") or "").upper(),
-            )
-        )
+        found.append((str(login or "unknown"), str(item.get("body") or "")))
     return found
 
 
@@ -1175,60 +1067,19 @@ def human_blocking_logins(
 ) -> list[str]:
     """The logins of the people with any blocking comment, sorted (the tier).
 
-    A human "do not merge"/blocking comment that is not a formal
-    CHANGES_REQUESTED and not an unresolved inline thread (both gated by the
-    base gate) still halts the tier: the shared blocking-text and severity
-    predicates and `HUMAN_MERGE_VETO_RE` run over every human comment.
+    A human blocking comment that is not a formal CHANGES_REQUESTED and not an
+    unresolved inline thread (both gated by the base gate) still halts the
+    tier: the shared blocking-text and severity predicates run over every
+    human comment.
     """
     return sorted(
         {
             login
-            for login, _, body, _ in _human_comments(
+            for login, body in _human_comments(
                 repo, number, reviews, review_comments, actor_config
             )
-            if has_blocking_text(body)
-            or has_blocking_severity(body)
-            or HUMAN_MERGE_VETO_RE.search(body)
+            if has_blocking_text(body) or has_blocking_severity(body)
         }
-    )
-
-
-def vetoing_logins(items: Iterable[tuple[str, str, str]]) -> list[str]:
-    """The logins, sorted, whose newest (login, time, body) item with text
-    says "do not merge"."""
-    newest: dict[str, tuple[str, str]] = {}
-    for login, at, body in items:
-        if body.strip() and (login not in newest or at >= newest[login][0]):
-            newest[login] = (at, body)
-    return sorted(
-        login for login, (_, body) in newest.items() if HUMAN_MERGE_VETO_RE.search(body)
-    )
-
-
-def human_veto_logins(
-    repo: str,
-    number: int,
-    reviews: list[dict[str, Any]],
-    review_comments: list[dict[str, Any]] | None,
-    actor_config: FeedbackConfig,
-) -> list[str]:
-    """The people whose newest comment on the pull request says "do not
-    merge" (`HUMAN_MERGE_VETO_RE` only), sorted (the pr-merge lane).
-
-    Each person's newest comment, review or inline comment with text decides,
-    so the same person lifts their hold with any later comment that does not
-    say it, such as "go ahead", or by editing the veto away. An item with no
-    text never lifts it: GitHub records an inline-only review, and an Approve
-    with no text, as a review summary with an empty body. Only an OWNER,
-    MEMBER or COLLABORATOR counts: on a public repository anyone else's
-    comment holds nothing.
-    """
-    return vetoing_logins(
-        (login, at, body)
-        for login, at, body, association in _human_comments(
-            repo, number, reviews, review_comments, actor_config
-        )
-        if association in merge_policy.BLOCKER_ASSOCIATIONS
     )
 
 
@@ -1280,10 +1131,6 @@ def evaluate_autopilot_tier(
 
     if reviews is None:
         reviews = fetch_pull_request_reviews(repo, number)
-    # Collapse to each actor's latest decisive review before accepting a tier
-    # approval: a bot that approved and then submitted CHANGES_REQUESTED (or had
-    # its approval dismissed) on the same head must no longer count as the
-    # approver, even when another approval keeps the base reviewDecision APPROVED.
     decisive_reviews = latest_reviews_by_author(
         {"reviews": reviews}, decisive_only=True
     )
@@ -1293,11 +1140,6 @@ def evaluate_autopilot_tier(
     if approval is not None and approval_reports_blocking(
         str(approval.get("body") or "")
     ):
-        # The latest distinct-bot approval ratifies the live head but its own body
-        # raises a structured high-severity finding. An approve-with-blocking-
-        # findings verdict is not a clean tier approval, so it counts as no
-        # approval (not a human blocker) -- a since-superseded earlier clean
-        # approval must not be honored past the latest blocking verdict. See #621.
         blockers.append(
             "distinct-bot approving review reports blocking findings in its body "
             "(CRITICAL/IMPORTANT or a P0-P3 severity marker) -- an "
@@ -1311,11 +1153,6 @@ def evaluate_autopilot_tier(
             "(need author != approver via bot identity, approval unchanged since head)"
         )
 
-    # A configured approver/lane account GitHub misreports as a `User` classifies
-    # as a bot here, so its clean review body ("no blocking issues") does not
-    # self-block the very approval `find_distinct_bot_approval` accepted -- the
-    # "a bot's blocking-looking prose is not a human stop" rule extends to
-    # configured bots that lack a `[bot]` suffix.
     human_blocking = human_blocking_logins(
         repo, number, reviews, review_comments, tier.automation_actor_config
     )
@@ -1341,16 +1178,8 @@ def evaluate_autopilot_tier(
         "blockingLabels": blocking_labels,
         "distinctBotApproval": (
             {
-                "author": (
-                    approval.get("author", {}).get("login")
-                    if is_json_object(approval.get("author"))
-                    else None
-                ),
-                "commit": (
-                    approval.get("commit", {}).get("oid")
-                    if is_json_object(approval.get("commit"))
-                    else None
-                ),
+                "author": dig(approval, "author", "login"),
+                "commit": dig(approval, "commit", "oid"),
             }
             if approval
             else None
@@ -1379,15 +1208,7 @@ def head_committed_at(repo: str, head_sha: str) -> datetime | None:
         data = gh_json(["api", f"repos/{repo}/commits/{head_sha}"])
     except (RuntimeError, json.JSONDecodeError):
         return None
-    if not is_json_object(data):
-        return None
-    commit = data.get("commit")
-    if not is_json_object(commit):
-        return None
-    committer = commit.get("committer")
-    if not is_json_object(committer):
-        return None
-    return parse_github_timestamp(str(committer.get("date") or ""))
+    return parse_github_timestamp(str(dig(data, "commit", "committer", "date") or ""))
 
 
 def latest_check_activity(status_rollup: Any) -> datetime | None:
@@ -1493,10 +1314,6 @@ def evaluate_review_settle(
         "headAgeSource": None,
         "state": "unknown",
     }
-    # An absent head is already a blocker upstream (the expected-head pin, which
-    # the wrapper makes mandatory), so adding a second blocker for one condition
-    # would only obscure it. This is the sole fail-open branch here, and it is
-    # unreachable through the wrapper.
     if not head:
         result["state"] = "no-head"
         return [], result
@@ -1550,14 +1367,68 @@ def pull_request_stack(repo: str, number: int) -> dict[str, Any] | None:
     guessing which of the two it is.
     """
     data = gh_json(["api", f"repos/{repo}/pulls/{number}", "--jq", "{stack: .stack}"])
-    stack = data.get("stack") if is_json_object(data) else None
+    stack = dig(data, "stack")
     return stack if is_json_object(stack) else None
+
+
+BRANCH_UPDATE_METHOD = (
+    Path(__file__).resolve().parents[3] / "scripts" / "branch-update-method.sh"
+)
+
+
+def branch_update_decision(repo: str, number: int, head_sha: str) -> dict[str, Any]:
+    """The shared decision on how this behind branch takes its base.
+
+    Each caller has already decided an update is due, taken a dependency
+    manager's head aside and never rewrites a head, so only the stack read
+    varies. No usable answer, or a method no caller acts on, is a `hold`.
+    """
+    try:
+        native_stack = "yes" if pull_request_stack(repo, number) else "no"
+    except (RuntimeError, json.JSONDecodeError):
+        native_stack = "unknown"
+    signals = {
+        "head_sha": head_sha,
+        "setting": "auto",
+        "setting_level": "default",
+        "behind": "yes",
+        "conflict": "unknown",
+        "up_to_date_required": "unknown",
+        "base_change_needed": "yes",
+        "native_stack": native_stack,
+        "managed_head": "no",
+        "rewrite": "blocked",
+        "other_authors": "unknown",
+        "dependents": "unknown",
+        "base_merged": "unknown",
+        "human_review": "unknown",
+        "landing": "unknown",
+    }
+    try:
+        platform = "win32" if os.name == "nt" else sys.platform
+        bash = merge_policy.resolve_bash(os.environ, platform, os.path.isfile)
+        if bash is None:
+            raise RuntimeError("no usable bash found")
+        proc = run_command(
+            [bash, "-c", 'printf %s "$1" | "$BASH" "$0"']
+            + [str(BRANCH_UPDATE_METHOD), json.dumps(signals)],
+            allowed_executables=(bash,),
+            check=False,
+        )
+        if proc.returncode != 0:
+            raise RuntimeError(f"exit {proc.returncode}: {proc.stderr.strip()}")
+        decision = json_object(json.loads(proc.stdout))
+        if decision.get("method") not in ("none", "merge", "delegate", "hold"):
+            raise RuntimeError(f"unexpected method {decision.get('method')!r}")
+    except (RuntimeError, ValueError, OSError) as exc:
+        return {"method": "hold", "reason": f"no branch update decision ({exc})"}
+    return decision
 
 
 def stack_members(repo: str, stack_number: int) -> list[dict[str, Any]]:
     """The stack's pull requests, bottom to top, as GitHub lists them."""
     data = gh_json(["api", f"repos/{repo}/stacks/{stack_number}"])
-    members = data.get("pull_requests") if is_json_object(data) else None
+    members = dig(data, "pull_requests")
     if not is_json_array(members) or not all(is_json_object(m) for m in members):
         raise RuntimeError(f"unexpected stack payload for {repo} stack {stack_number}")
     return cast(list[dict[str, Any]], members)
@@ -1580,7 +1451,7 @@ def evaluate_stack_layers(
     the head the stack listing reported, so a push between listing and
     evaluation reads as a moved head.
     """
-    trunk = str(json_object(stack.get("base")).get("ref") or "")
+    trunk = str(dig(stack, "base", "ref") or "")
     stack_number = stack.get("number")
     record: dict[str, Any] = {
         "member": True,
@@ -1622,8 +1493,6 @@ def evaluate_stack_layers(
                 "baseRef": layer.get("baseRef"),
                 "ready": layer.get("ready"),
                 "blockers": layer.get("blockers"),
-                # What `rerun_rate_limited_reviews` needs to re-run this
-                # layer's rate-limited AI reviews.
                 "state": layer.get("state"),
                 "isDraft": layer.get("isDraft"),
                 "headMatches": layer.get("headMatches"),
@@ -1631,8 +1500,6 @@ def evaluate_stack_layers(
             }
         )
         blockers.extend(f"{label}: {b}" for b in layer.get("blockers") or [])
-        # A layer's AI-review holds bind wherever the top layer's do (`--auto`):
-        # they live outside `blockers`, so they are carried separately.
         record["aiReviewHolds"].extend(
             f"{label}: {hold}" for hold in layer.get("aiReviewHolds") or []
         )
@@ -1666,10 +1533,6 @@ def evaluate(
     unattended: merge_policy.UnattendedPolicy | None = None,
 ) -> dict[str, Any]:
     owner = split_owner(repo)
-    # `closingIssuesReferences` is requested only when the autopilot merge tier
-    # is configured, because only the tier reads it. The field is GraphQL-only,
-    # so asking for it on the default gate path made every run of the base gate
-    # depend on a surface it never consumed.
     view_fields = [
         "state",
         "isDraft",
@@ -1687,8 +1550,6 @@ def evaluate(
     ]
     if tier is not None:
         view_fields.append("closingIssuesReferences")
-    # `run_json=gh_json` keeps this module's own gh seam in the path (the one
-    # every gate test stubs) while the REST re-source lives once, in `babysit_gh`.
     pr, graphql_available = view_pr_fields(repo, number, view_fields, run_json=gh_json)
     threads = unresolved_threads(repo, number)
     checks = classify_checks(pr.get("statusCheckRollup"))
@@ -1705,10 +1566,6 @@ def evaluate(
     checks_by_key: dict[tuple[str, str, str], dict[str, Any]] = {
         check_identity_key(check): check for check in checks["checks"]
     }
-    # Stack membership is read only under `stacked` (the opt-in), so the default
-    # gate makes no request it did not make before. A layer above the bottom is
-    # governed by the stack's trunk, not its literal base: GitHub determines a
-    # stack's merge requirements from the bottom layer's base branch.
     base_ref = str(pr.get("baseRefName") or "")
     stack: dict[str, Any] | None = None
     stack_error: str | None = None
@@ -1717,11 +1574,12 @@ def evaluate(
             stack = pull_request_stack(repo, number)
         except (RuntimeError, json.JSONDecodeError) as exc:
             stack_error = str(exc)
-    trunk = str(json_object(json_object(stack).get("base")).get("ref") or "")
+    trunk = str(dig(stack, "base", "ref") or "")
     stack_mode = bool(stack and trunk and base_ref and base_ref != trunk)
     landing_base = rules_base or (trunk if stack_mode else base_ref)
     rules = branch_rules(repo, landing_base or "main")
     head = pr.get("headRefOid")
+    head_sha = str(head) if head else None
     head_matches = (
         None
         if not expected_head
@@ -1733,14 +1591,9 @@ def evaluate(
         for label in cast(list[Any], pr.get("labels") or [])
         if is_json_object(label) and label.get("name")
     ]
-    author = pr.get("author")
-    author_login = author.get("login") if is_json_object(author) else None
+    author_login = dig(pr, "author", "login")
 
-    # Reconcile each required status-check context against the deduped rollup.
-    required_contexts = rules.get("requiredContexts")
-    required_context_list = (
-        required_contexts if is_json_array(required_contexts) else []
-    )
+    required_context_list = json_array(rules.get("requiredContexts"))
     required_check_status: list[dict[str, object]] = []
     for raw_context in required_context_list:
         ctx = str(raw_context)
@@ -1767,14 +1620,9 @@ def evaluate(
     base_is_unprotected = not required_reviews and not required_context_list
     unmet = [r for r in required_check_status if not r["satisfied"]]
     unmet_required = [r["context"] for r in unmet]
-    # A required context that is pending or not yet reported is still running.
     unmet_only_running = all(r["category"] in (None, "pending") for r in unmet)
 
     blockers: list[str] = []
-    # Blockers that only mean "a check is still running". `--auto` may arm over
-    # them and nothing else: GitHub's auto-merge waits out a running required
-    # check, the AI review checks are gated separately below, and any other
-    # running check is advisory and does not hold a merge.
     waiting: list[str] = []
     if owner not in allowed:
         blockers.append(f"owner {owner!r} out of scope")
@@ -1782,14 +1630,6 @@ def evaluate(
         blockers.append(merge_policy.not_open_refusal(pr.get("state")))
     if pr.get("isDraft"):
         blockers.append("PR is a draft -- mark ready first")
-    if BODY_MERGE_HOLD_RE.search(str(pr.get("body") or "")):
-        blockers.append(
-            "PR body holds the merge (do not merge, or a Hold: line) -- a human "
-            "hold, report it and leave it"
-        )
-    # Autonomous: the unattended policy or the autopilot merge tier, both
-    # merging with no person present; only an attended merge lifts the
-    # human-gated hold.
     autonomous = unattended is not None or tier is not None
     try:
         human_gated = human_gated_label(repo) if autonomous else None
@@ -1799,7 +1639,15 @@ def evaluate(
             f"the human-gated role label is unreadable ({exc}) -- an autonomous "
             "merge cannot tell which label holds it"
         )
-    if held_by := merge_hold_label(labels, human_gated=human_gated):
+    try:
+        holds = hold_labels(repo)
+    except postmerge.PostMergeReadError as exc:
+        holds = MERGE_HOLD_LABELS
+        blockers.append(
+            f"the tracker binding's merge_hold_labels are unreadable ({exc}) -- "
+            "the merge cannot tell which labels hold it"
+        )
+    if held_by := merge_hold_label(labels, human_gated=human_gated, holds=holds):
         blockers.append(
             f"PR carries the {held_by!r} label -- a human hold, report it and leave it"
         )
@@ -1807,9 +1655,6 @@ def evaluate(
         blockers.append(
             f"mergeable={pr.get('mergeable')} (conflict or still computing)"
         )
-    # UNSTABLE is a non-required check not passing. When the only failing check
-    # is the unarmed status, that status is the cause, so the state counts as
-    # ready; a running check still holds through the pending-checks rule.
     unstable_from_unarmed_only = (
         pr.get("mergeStateStatus") == "UNSTABLE" and unarmed_failing and not failing
     )
@@ -1834,13 +1679,6 @@ def evaluate(
             f"reviewDecision={review_decision or 'none'}"
         )
     if threads is None:
-        # Readiness is UNPROVEN, not clean: review-thread resolution is served
-        # only over GraphQL, and sandboxed sessions (Claude Code on the web and
-        # remote execution) refuse GraphQL; the pointer record sits beside
-        # `GRAPHQL_UNAVAILABLE_MARKERS` in babysit_gh.py. Every other input above was
-        # re-sourced over REST; this one has no REST equivalent, and
-        # `reference/safety.md` forbids substituting a lesser signal for a gate
-        # verdict, so the gate holds instead of approximating one.
         blockers.append(
             "unresolved review threads could not be read: GitHub's GraphQL API "
             "is not served to this session, and thread resolution has no REST "
@@ -1877,18 +1715,12 @@ def evaluate(
             "support for stacks is not relied on yet; merge the stack by hand"
         )
     elif merge_queue_required and not stack_mode and not rules_base:
-        # The async API enqueues a PR on the default branch. Any other base keeps
-        # the prior hold: an unconfirmed stack layer there could enqueue the
-        # layers below it with them.
         default_branch = repository_default_branch(repo)
         if not default_branch or base_ref != default_branch:
             blockers.append(
                 "base branch requires a merge queue and is not the default branch "
                 "-- a direct merge is not allowed; add to the queue by hand"
             )
-    # Enforced in this read-only pass, not only at merge time: the wrapper's
-    # documented purpose is reporting readiness so the caller can react, and a
-    # signature hold discovered only under --merge defeats that.
     signature_result: dict[str, Any] = {
         "required": bool(rules.get("requireSignatures")),
         "checked": False,
@@ -1896,15 +1728,13 @@ def evaluate(
     }
     if rules.get("requireSignatures"):
         signature_blockers, signature_result = evaluate_required_signatures(
-            repo, number, str(head) if head else None
+            repo, number, head_sha
         )
         blockers.extend(signature_blockers)
     if head_matches is False:
         blockers.append(
             f"head moved: live={str(head)[:12] if head else None} expected={expected_head}"
         )
-    # A dependency-manager PR is held in every tier unless explicitly allowed:
-    # its update should be reviewed, not auto-merged on a green gate alone.
     if (
         is_dependency_author(str(author_login or ""), extra_dependency_manager_logins)
         and not allow_dependency
@@ -1913,8 +1743,6 @@ def evaluate(
             f"author {author_login!r} is a dependency manager "
             "-- held (pass --allow-dependency to override)"
         )
-    # On an unprotected base, CLEAN proves nothing (no required checks/reviews).
-    # A non-self author's PR there is held unless explicitly allowed.
     author_is_self = is_self_login(author_login, self_logins)
     if base_is_unprotected and not author_is_self and not allow_unprotected:
         blockers.append(
@@ -1924,9 +1752,6 @@ def evaluate(
         )
 
     closing_issues = cast(list[Any], pr.get("closingIssuesReferences") or [])
-    # Fetch the review corpus at most once per run, and only when something
-    # needs it: the settle hold and the tier both read it, and an unconfigured
-    # gate must make no request it did not make before.
     reviews: list[dict[str, Any]] | None = None
     review_comments: list[dict[str, Any]] | None = None
     settle_result: dict[str, Any] = {"enabled": False}
@@ -1935,7 +1760,7 @@ def evaluate(
         review_comments = fetch_pull_request_review_comments(repo, number)
         settle_blockers, settle_result = evaluate_review_settle(
             repo,
-            str(head) if head else None,
+            head_sha,
             settle,
             fetch_review_evidence(
                 repo,
@@ -1953,7 +1778,7 @@ def evaluate(
         tier_blockers, tier_result = evaluate_autopilot_tier(
             repo,
             number,
-            str(head) if head else None,
+            head_sha,
             author_login,
             labels,
             closing_issues,
@@ -1963,49 +1788,6 @@ def evaluate(
         )
         blockers.extend(tier_blockers)
 
-    # The pr-merge lane enqueues with no person present, so a person whose
-    # newest comment says "do not merge" holds it before the enqueue. The tier,
-    # when configured, already ran its wider scan.
-    if (
-        tier is None
-        and unattended is not None
-        and (unattended.inputs or {}).get("authority") == merge_policy.PR_MERGE
-    ):
-        if reviews is None:
-            reviews = fetch_pull_request_reviews(repo, number)
-        identity = unattended.agent_identity
-        vetoes = human_veto_logins(
-            repo,
-            number,
-            reviews,
-            review_comments,
-            FeedbackConfig(
-                extra_bot_logins=frozenset({identity}) if identity else frozenset()
-            ),
-        )
-        if vetoes:
-            blockers.append(
-                "human merge veto from "
-                + ", ".join(vetoes)
-                + " -- their newest comment says do not merge; a later comment "
-                "from them lifts it"
-            )
-
-    # The self-login exemption from the unprotected-base hold above exists for a
-    # repository whose DEFAULT branch carries no rules -- a solo owner merging
-    # their own work, where holding every PR would make the gate useless. It must
-    # not extend to a base that is not the default branch: there, "unprotected"
-    # means the required checks that govern the default branch were never
-    # evaluated for this merge at all, and the PR lands on an integration branch
-    # instead of passing the gate. A stacked pull request is exactly that shape
-    # (self-authored, base = the layer below), but so is any feature-onto-feature
-    # merge. Under `stacked`, a native stack layer is judged against its trunk
-    # instead, where the landing base is what this hold compares.
-    #
-    # Evaluated last, after the settle and tier blockers, so `not blockers` is the
-    # COMPLETE set: the lookup below is a network call, and a PR already held for
-    # any other reason cannot be made ready by this hold, so the fleet loop must
-    # never pay that call per cycle for a PR it already knows is ineligible.
     if (
         not blockers
         and base_is_unprotected
@@ -2021,12 +1803,6 @@ def evaluate(
                 "governed this merge -- held (pass --allow-unprotected to override)"
             )
 
-    # CLEAN proves an up-to-date head only where the base requires one: under
-    # loose required checks GitHub merges a behind head, and a squash of it can
-    # drop base commits. A merge queue tests the PR against the latest base
-    # itself, so a queue base needs no compare. Evaluated after every other
-    # hold but a running check, for the per-cycle cost reason above, and before
-    # `--auto` arms over those running checks.
     freshness: dict[str, Any] = {"checked": False, "compare": None, "behind": None}
     if (
         not merge_queue_required
@@ -2049,8 +1825,6 @@ def evaluate(
                 "before merging"
             )
 
-    # The layers below a stack layer land with it, so each runs the full gate --
-    # only once this PR is otherwise ready, for the same per-cycle cost reason.
     stack_result: dict[str, Any] = {
         "enabled": stacked,
         "member": stack is not None,
@@ -2080,18 +1854,10 @@ def evaluate(
         stack_result["enabled"] = True
         blockers.extend(layer_blockers)
 
-    # Absent, the unattended policy leaves the gate and its report unchanged.
-    # Present and refusing, it is one more hold, added last: the
-    # unprotected-base, freshness and stack checks above run only while no
-    # hold stands, so an earlier refusal would hide the holds a plain check
-    # reports. That costs their network reads on an otherwise-ready PR.
     if unattended is not None and unattended.reason is not None:
         blockers.append(f"{UNATTENDED_REFUSED}{unattended.reason}")
 
     ready = not blockers
-    # `--auto` needs both AI review checks at SUCCESS in the rollup, which is the
-    # live head's. A draft skips both lanes, so neither an absent nor a SKIPPED
-    # check (which the check buckets count as success) passes.
     ai_review_holds = [
         f"AI review check {lane!r} has not succeeded on the live head"
         for lane, names in AI_REVIEW_CHECKS.items()
@@ -2115,8 +1881,6 @@ def evaluate(
     ]
     ai_review_holds += stack_result.get("aiReviewHolds") or []
     auto_blockers = [b for b in blockers if b not in waiting] + ai_review_holds
-    # GitHub auto-merge is armed only over a plain direct merge; a queue or a
-    # stack is merged through the async API once the PR is fully ready.
     if not ready and merge_queue_required:
         auto_blockers.append(MERGE_QUEUE_AUTO_HOLD)
     if not ready and stack_mode:
@@ -2141,7 +1905,7 @@ def evaluate(
         "mergeStateStatus": pr.get("mergeStateStatus"),
         "reviewDecision": review_decision,
         "headRefOid": head,
-        "labels": labels,  # surfaced for agent reasoning; only the hold labels are hardcoded
+        "labels": labels,
         "expectedHead": expected_head,
         "headMatches": head_matches,
         "effectiveRules": rules,
@@ -2149,8 +1913,6 @@ def evaluate(
         "requiredSignatures": signature_result,
         "requiredChecks": required_check_status,
         "graphqlAvailable": graphql_available,
-        # None, never 0, when thread resolution could not be read: a count of
-        # zero is a claim this run cannot make.
         "unresolvedThreadCount": None if threads is None else len(threads),
         "unresolvedThreads": threads,
         "threadResolutionProven": threads is not None,
@@ -2168,16 +1930,17 @@ def evaluate(
 
 
 def allowed_method(repo: str, requested: str | None) -> str:
-    data = gh_json(
-        [
-            "repo",
-            "view",
-            repo,
-            "--json",
-            "squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed",
-        ]
+    data = json_object(
+        gh_json(
+            [
+                "repo",
+                "view",
+                repo,
+                "--json",
+                "squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed",
+            ]
+        )
     )
-    data = data if is_json_object(data) else {}
     allowed = {
         "squash": bool(data.get("squashMergeAllowed")),
         "merge": bool(data.get("mergeCommitAllowed")),
@@ -2198,7 +1961,7 @@ def _async_payload(text: str) -> dict[str, Any]:
         data = json.loads(text) if text.strip() else None
     except json.JSONDecodeError:
         return {}
-    return data if is_json_object(data) else {}
+    return json_object(data)
 
 
 def request_async_merge(
@@ -2290,7 +2053,9 @@ def read_async_merge(repo: str, number: int, uuid: str) -> dict[str, Any]:
             "corrupt": True,
         }
     try:
-        payload = gh_json(["api", f"repos/{repo}/pulls/{number}/merge-async/{uuid}"])
+        payload = json_object(
+            gh_json(["api", f"repos/{repo}/pulls/{number}/merge-async/{uuid}"])
+        )
     except (RuntimeError, json.JSONDecodeError) as exc:
         return {
             "status": "",
@@ -2298,7 +2063,6 @@ def read_async_merge(repo: str, number: int, uuid: str) -> dict[str, Any]:
             "readError": True,
             "expired": gh_http_status(str(exc)) == 404,
         }
-    payload = payload if is_json_object(payload) else {}
     return {
         "status": str(payload.get("status") or ""),
         "message": str(json_object(payload.get("details")).get("message") or ""),
@@ -2314,17 +2078,18 @@ def pull_request_landed(repo: str, number: int) -> dict[str, Any]:
     merged with no head: the head a merge landed cannot then be confirmed.
     """
     try:
-        data = gh_json(
-            [
-                "api",
-                f"repos/{repo}/pulls/{number}",
-                "--jq",
-                "{merged: .merged, head: .head.sha}",
-            ]
+        data = json_object(
+            gh_json(
+                [
+                    "api",
+                    f"repos/{repo}/pulls/{number}",
+                    "--jq",
+                    "{merged: .merged, head: .head.sha}",
+                ]
+            )
         )
     except (RuntimeError, json.JSONDecodeError):
-        data = None
-    data = data if is_json_object(data) else {}
+        data = {}
     merged, head = data.get("merged"), data.get("head")
     head = head if isinstance(head, str) and head else None
     if not isinstance(merged, bool) or (merged and head is None):
@@ -2338,7 +2103,7 @@ MERGE_QUEUE_QUERY = (
     "mergeQueueEntry{state position} autoMergeRequest{enabledAt} "
     f"timelineItems(last:{merge_policy.MAX_QUEUE_EJECTIONS_LIMIT},itemTypes:["
     "REMOVED_FROM_MERGE_QUEUE_EVENT,PULL_REQUEST_COMMIT,HEAD_REF_FORCE_PUSHED_EVENT])"
-    "{nodes{__typename ... on RemovedFromMergeQueueEvent{reason}}} "
+    "{nodes{__typename ... on RemovedFromMergeQueueEvent{reason createdAt}}} "
     "queueEvents:timelineItems(last:3,itemTypes:[ADDED_TO_MERGE_QUEUE_EVENT,"
     "REMOVED_FROM_MERGE_QUEUE_EVENT,PULL_REQUEST_COMMIT,HEAD_REF_FORCE_PUSHED_EVENT])"
     "{nodes{__typename ... on RemovedFromMergeQueueEvent{reason createdAt} "
@@ -2346,7 +2111,6 @@ MERGE_QUEUE_QUERY = (
     "actor{__typename ... on User{databaseId} ... on Bot{databaseId}} "
     "enqueuer{login databaseId}}}}}}}"
 )
-# A head change: a pushed commit or a force push.
 HEAD_CHANGES = ("PullRequestCommit", "HeadRefForcePushedEvent")
 ADDED = "AddedToMergeQueueEvent"
 REMOVED = "RemovedFromMergeQueueEvent"
@@ -2380,10 +2144,16 @@ def _ejected_enqueue(pr: dict[str, Any]) -> dict[str, Any] | None:
 
 
 def _failed_ejections(pr: dict[str, Any]) -> int | None:
-    """The merge queue's removals of the pull request for failed checks since
-    its newest head change, read from the timeline items (oldest first), or
-    None when they cannot be read: a malformed item, or a full window with no
-    head change in it, whose older removals the read did not reach.
+    removals = _failed_removals(pr)
+    return None if removals is None else len(removals)
+
+
+def _failed_removals(pr: dict[str, Any]) -> list[str] | None:
+    """The times of the merge queue's removals of the pull request for failed
+    checks since its newest head change, oldest first ("" for a removal with
+    no time), read from the timeline items (oldest first), or None when they
+    cannot be read: a malformed item, or a full window with no head change in
+    it, whose older removals the read did not reach.
 
     The timeline places a commit by its date, not its push (UNVERIFIED: no
     GitHub page or schema field states either; `PullRequestCommit` carries no
@@ -2394,24 +2164,25 @@ def _failed_ejections(pr: dict[str, Any]) -> int | None:
     nodes = json_object(pr.get("timelineItems")).get("nodes")
     if not is_json_array(nodes):
         return None
-    count = 0
-    for node in reversed(nodes):
-        kind = json_object(node).get("__typename")
+    times: list[str] = []
+    for node in map(json_object, reversed(nodes)):
+        kind = node.get("__typename")
         if kind in HEAD_CHANGES:
-            return count
-        if kind != "RemovedFromMergeQueueEvent":
+            return times[::-1]
+        if kind != REMOVED:
             return None
-        count += json_object(node).get("reason") == "failed_checks"
-    return count if len(nodes) < merge_policy.MAX_QUEUE_EJECTIONS_LIMIT else None
+        if node.get("reason") == "failed_checks":
+            at = node.get("createdAt")
+            times.append(at if isinstance(at, str) else "")
+    if len(nodes) >= merge_policy.MAX_QUEUE_EJECTIONS_LIMIT:
+        return None
+    return times[::-1]
 
 
 def _last_removal_reason(pr: dict[str, Any]) -> str | None:
-    """The reason of the queue's newest removal of the pull request, or None
-    when a head change is newer than every removal or none can be read."""
     nodes = json_object(pr.get("timelineItems")).get("nodes")
-    for node in reversed(nodes if is_json_array(nodes) else []):
-        node = json_object(node)
-        if node.get("__typename") != "RemovedFromMergeQueueEvent":
+    for node in map(json_object, reversed(json_array(nodes))):
+        if node.get("__typename") != REMOVED:
             return None
         reason = node.get("reason")
         return reason if isinstance(reason, str) and reason else None
@@ -2443,11 +2214,7 @@ def read_merge_queue(repo: str, number: int) -> dict[str, Any]:
         )
     except (RuntimeError, json.JSONDecodeError) as exc:
         return {"readError": f"could not read the merge queue: {exc}"}
-    pr = json_object(
-        json_object(json_object(json_object(data).get("data")).get("repository")).get(
-            "pullRequest"
-        )
-    )
+    pr = json_object(dig(data, "data", "repository", "pullRequest"))
     flags = (pr.get("merged"), pr.get("isInMergeQueue"), pr.get("isMergeQueueEnabled"))
     if not all(isinstance(flag, bool) for flag in flags):
         return {"readError": "the merge queue read returned no pull request state"}
@@ -2462,6 +2229,7 @@ def read_merge_queue(repo: str, number: int) -> dict[str, Any]:
         "state": entry.get("state") if entry else None,
         "position": entry.get("position") if entry else None,
         "failedEjections": _failed_ejections(pr),
+        "failedRemovals": _failed_removals(pr),
         "lastRemovalReason": _last_removal_reason(pr),
         "ejectedEnqueue": _ejected_enqueue(pr),
     }
@@ -2567,9 +2335,8 @@ def enqueue_pull_request(repo: str, number: int, *, sha: str) -> dict[str, Any]:
         for error in payload.get("errors") or []
         if is_json_object(error)
     ]
+    error_text = "; ".join(e for e in errors if e)
     if is_json_object(entry):
-        # An entry is a live enqueue even beside errors: reported enqueued so
-        # it is recorded and checked against the merge.max-in-flight cap.
         record["status"] = "enqueued"
         record["success"] = True
         record["mergeQueue"] = {
@@ -2577,14 +2344,15 @@ def enqueue_pull_request(repo: str, number: int, *, sha: str) -> dict[str, Any]:
             "position": entry.get("position"),
         }
         if errors:
-            record["message"] = "; ".join(e for e in errors if e)
+            record["message"] = error_text
         return record
+    stderr = proc.stderr.strip()
     record["status"] = "failed" if errors else None
-    record["message"] = "; ".join(e for e in errors if e) or (
-        proc.stderr.strip() or "enqueuePullRequest returned no merge queue entry"
+    record["message"] = (
+        error_text or stderr or "enqueuePullRequest returned no merge queue entry"
     )
-    if proc.stderr.strip():
-        record["stderr"] = proc.stderr.strip()
+    if stderr:
+        record["stderr"] = stderr
     return record
 
 
@@ -2626,9 +2394,6 @@ def async_merge(
     accepted = request["ok"] or request["httpStatus"] == 409
     if not accepted:
         return record
-    # A 409 names a request this run did not send, possibly another actor's.
-    # Options it states must be this run's; options it omits leave the
-    # read-back below to confirm the head that merged.
     expected = {"expected_head_sha": sha, "merge_action": merge_action}
     if request["httpStatus"] == 409 and any(
         request["options"].get(key, value) != value for key, value in expected.items()
@@ -2649,7 +2414,6 @@ def async_merge(
     if status == "merged":
         landed = pull_request_landed(repo, number)
         verified = landed["merged"]
-        # None (the read failed) is surfaced as unconfirmed, never as a merge.
         record["verifiedMerged"] = verified
         record["mergedHead"] = landed["head"]
         record["success"] = verified is True and landed["head"] == sha
@@ -2681,7 +2445,6 @@ def async_merge(
 def _open_lower_layers(
     repo: str, number: int, stack_number: Any
 ) -> list[tuple[int, str]]:
-    """`(number, head sha)` of every open, unmerged layer below this PR, read now."""
     members = stack_members(repo, int(stack_number))
     numbers = [member.get("number") for member in members]
     if number not in numbers:
@@ -2946,8 +2709,6 @@ def _record_pending(
     pin: str,
     result: dict[str, Any],
 ) -> None:
-    """Keep a request that is still live on GitHub, or a PR it put in the merge
-    queue; forget a finished one."""
     key = f"{repo}#{number}"
     live = (
         bool(record.get("uuid")) and record.get("status") not in ASYNC_TERMINAL_STATUSES
@@ -2960,11 +2721,10 @@ def _record_pending(
             "uuid": record["uuid"],
             "head": pin,
             "mergeAction": record.get("mergeAction"),
-            "requestedAt": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+            "requestedAt": _requested_at(),
         }
         stack = json_object(result.get("stack"))
         if stack.get("landsLowerLayers"):
-            # The heads a later run checks the landed layers against.
             entry["stack"] = {
                 "number": stack.get("number"),
                 "layers": [
@@ -2975,12 +2735,16 @@ def _record_pending(
     _write_pending(path, key, entry, result)
 
 
+def _requested_at() -> str:
+    return datetime.now(UTC).isoformat().replace("+00:00", "Z")
+
+
 def _queued_entry(pin: str, *, unconfirmed: bool = False) -> dict[str, Any]:
     entry: dict[str, Any] = {
         "queued": True,
         "head": pin,
         "mergeAction": "merge_queue",
-        "requestedAt": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+        "requestedAt": _requested_at(),
     }
     if unconfirmed:
         entry["unconfirmed"] = True
@@ -3006,10 +2770,6 @@ def _queue_position(queue: dict[str, Any]) -> str:
     return f"{where}, state {queue.get('state') or 'unknown'}"
 
 
-# A queue push the signed-commit rule refuses is removed as
-# `branch_protection_failure`. One known cause: GitHub wraps the body into the
-# squash message, and a message line starting with `committer ` breaks
-# the commit's signature (#7279, #7360). Requeuing rebuilds the same message.
 SQUASH_SIGNATURE_CAUSE = (
     "if the base requires signed commits, the likely cause is a body line that "
     "GitHub's 72-character wrap starts with 'committer ', which breaks the squash "
@@ -3088,12 +2848,7 @@ def queued_entry_hold(
     return None, None
 
 
-# --- The unattended path ------------------------------------------------------------------------
-
 RISK_MARKER = whole_review.RISK_MARKER
-# Appended to the reasons comment when its refusal persisted: the rewrite
-# stamps the comment beside the label it explains, which the head-moved
-# clear (clear-escalations.mjs) needs to pair them.
 RISK_ESCALATION_LINE = (
     "This refusal has stood unchanged at this head, so a person is needed: "
     "the pr-merge lane added the human-gated label."
@@ -3101,14 +2856,9 @@ RISK_ESCALATION_LINE = (
 VERIFY_ESCALATION_MARKER = "<!-- babysit-merge-verify-escalation -->"
 QUEUE_EJECTION_MARKER = "<!-- babysit-merge-queue-ejections -->"
 MAJOR_ESCALATION_MARKER = "<!-- babysit-merge-dependabot-major -->"
-# Cleared by clear-escalations.mjs once the head moves, like the verify one.
 SHARED_COPY_ESCALATION_MARKER = "<!-- babysit-merge-shared-copy-escalation -->"
-# The attended queue's escalation marker (work-items reference
-# escalation-marker.md): first line of the held-major comment, so
-# /work-items:attend-queue lists the pull request as escalated.
 ATTEND_QUEUE_MARKER = "<!-- work-items:escalation lane=pr-merge kind=escalated -->"
 UNATTENDED_REFUSED = "unattended merge refused: "
-# Refusals that stop the path: the identity's own queued entries leave the queue.
 STOP_REFUSALS = (
     "kill-switch:",
     "post-merge:",
@@ -3116,7 +2866,6 @@ STOP_REFUSALS = (
     merge_policy.DEFAULT_BRANCH_UNREADABLE,
     merge_policy.AUTHORITY_DIFFERS,
 )
-# The run-cache section of queued entries a gate process judged and kept.
 SWEEP = "queue-sweep"
 UNATTENDED_QUEUE_QUERY = (
     "query($o:String!,$r:String!,$b:String!){repository(owner:$o,name:$r){"
@@ -3128,8 +2877,6 @@ _CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f  ]")
 
 
 def _checkout() -> Path:
-    """The checkout the lane runs in, which the promotion evidence must sit
-    outside; the working directory when it is not a git checkout."""
     try:
         proc = run_command(
             ["git", "rev-parse", "--show-toplevel"],
@@ -3154,7 +2901,7 @@ def _lane_evidence(
     self_logins: frozenset[str],
     permission: Callable[[str], str | None],
     changed_paths: Sequence[str] | None,
-    floor: babysit_risk.Floor,
+    floor: diff_risk.Floor,
 ) -> tuple[tuple[LaneEvidence, ...], list[dict[str, Any]]]:
     """Each lane's evidence for the pull request's head, and its comments.
     `changed_paths` is `bind()`'s: None when the changed files are unproven.
@@ -3186,14 +2933,11 @@ def _lane_evidence(
             f"repos/{repo}/pulls/{number}/commits?per_page=100", f"#{number} commits"
         ),
     )
-    # The commits list is capped: a longer head has pushers no list names.
     total = pr.get("commits")
     if not isinstance(total, int) or isinstance(total, bool) or total > len(commits):
         raise HeadPusherUnproven(
             f"head-pusher-unproven:commits-listed:{len(commits)}-of:{total}"
         )
-    # A commit whose author or committer email no account claims names no
-    # login to exclude, so whoever pushed it is not proven non-human.
     unlinked = [
         str(item.get("sha") or "?")[:12]
         for item in commits
@@ -3227,12 +2971,10 @@ def _lane_evidence(
         )
     except GraphQLUnavailableError:
         threads = None
+    _attach_lane_bindings(_lane_checker(repo, number, read_env), comments, threads)
     head_sha = str(head.get("sha"))
     head_file = _head_file(repo, head_sha)
     base_sha = json_object(pr.get("base")).get("sha")
-    # A lane-source pull request binds the code lane on a main-run review
-    # alone (`bind()`), so only the security lane's runs, which its carried
-    # blocking count reads, are listed.
     main = review_evidence.needs_main_review(changed_paths, head_file, base_sha, floor)
     runs = collect_lane_runs(
         repo,
@@ -3273,7 +3015,7 @@ def _lane_evidence(
         threads,
         is_human=human,
         changed_paths=changed_paths,
-        base_changed=any(e.get("event") == "base_ref_changed" for e in timeline),
+        retargeted_at=_retargeted_at(timeline),
         head_file=head_file,
         base_sha=base_sha,
         main_reviews=main_reviews,
@@ -3281,6 +3023,21 @@ def _lane_evidence(
         floor=floor,
     )
     return lanes, comments
+
+
+def _retargeted_at(timeline: Sequence[Mapping[str, Any]]) -> str | None:
+    """The `created_at` of the newest `base_ref_changed` event, or None when
+    the pull request was never retargeted. An event without a readable time
+    gives "", which `bind()` reads as unbound evidence."""
+    times = [
+        e.get("created_at") for e in timeline if e.get("event") == "base_ref_changed"
+    ]
+    if not times:
+        return None
+    try:
+        return max(times, key=datetime.fromisoformat)
+    except (TypeError, ValueError):
+        return ""
 
 
 def _main_reviews(
@@ -3294,15 +3051,8 @@ def _main_reviews(
     pull_request_heads: Sequence[str] = (),
     *,
     main: bool | None = None,
-    floor: babysit_risk.Floor,
+    floor: diff_risk.Floor,
 ) -> tuple[list[dict[str, Any]] | None, dict[str, Any] | None]:
-    """The main-run reviews `bind()` reads for a pull request that changes a
-    lane source, with the context it checks them against (the head's tree,
-    read from the commit, the default branch, and per lane the most CRITICAL
-    findings the record job's check runs carry on any head of the pull
-    request: its commits and the heads force pushes replaced), or
-    (None, None) when the pull request changes none, so no read is spent.
-    `main` is the caller's `needs_main_review` answer, computed when None."""
     if main is None:
         main = review_evidence.needs_main_review(
             changed_paths, head_file, base_sha, floor
@@ -3330,10 +3080,6 @@ def _main_reviews(
     checks = {
         lane: review_evidence.main_review_check(lane) for lane in review_evidence.LANES
     }
-    # The security lane's CRITICAL carries from every head of the pull
-    # request. The code lane binds only beside its record on the head, and
-    # `_main_lane` never reads its carried count but for None, so its other
-    # heads cost no read.
     every = [head_sha, *pull_request_heads, *_force_pushed_heads(repo, number)]
     counts = collect_main_review_counts(
         repo,
@@ -3351,8 +3097,6 @@ def _main_reviews(
         "tree": tree,
         "branch": branch,
         "carried_critical": main_review_critical(counts, checks),
-        # The record job's counts on this head: a verdict binds only beside
-        # one that matches it, so a run cancelled before `record` binds none.
         "head_records": {
             lane: [
                 list(c)
@@ -3361,24 +3105,28 @@ def _main_reviews(
             ]
             for lane in checks
         },
-        # The designed stops the record job posted on this head (a diff the
-        # review cannot read whole): they name why no verdict binds.
         "head_stops": {
             lane: sorted(
                 {s for c in on_head.get(lane, ()) if (s := main_review_stop(c))}
             )
             for lane in checks
         },
+        **collect_main_review_pending(
+            repo,
+            head_sha,
+            review_evidence.MAIN_REVIEW_WORKFLOW,
+            review_evidence.REQUIRE_CHECKS_WORKFLOW,
+            read_env,
+        ),
     }
 
 
 _FORCE_PUSHES_QUERY = (
     "query($o:String!,$r:String!,$n:Int!,$c:String){repository(owner:$o,name:$r){"
     "pullRequest(number:$n){timelineItems(first:100,after:$c,itemTypes:[HEAD_REF_FORCE_PUSHED_EVENT])"
-    "{totalCount pageInfo{hasNextPage endCursor}"
+    "{pageInfo{hasNextPage endCursor}"
     "nodes{... on HeadRefForcePushedEvent{beforeCommit{oid}}}}}}}"
 )
-# A pull request rebased more often than this is past what the gate reads.
 _FORCE_PUSH_PAGES = 10
 
 
@@ -3386,11 +3134,12 @@ def _force_pushed_heads(repo: str, number: int) -> list[str]:
     """The heads force pushes replaced, which the commits list no longer
     names but whose recorded counts still hold, read a page of 100 at a time
     up to _FORCE_PUSH_PAGES. Any doubt raises, so the evidence is unbound
-    rather than missing a count."""
+    rather than missing a count. The listing is whole when its last page says
+    `hasNextPage: false`: the connection's totalCount counts every timeline
+    item, not only the itemTypes asked for, so no count checks it."""
     owner, name = repo.split("/", 1)
     nodes: list[Any] = []
     cursor = None
-    total = None
     for _ in range(_FORCE_PUSH_PAGES):
         args = [
             "api",
@@ -3408,37 +3157,31 @@ def _force_pushed_heads(repo: str, number: int) -> list[str]:
             args += ["-f", f"c={cursor}"]
         data = gh_json_graphql(args, label=f"#{number} force pushes")
         items = json_object(
-            json_object(
-                json_object(
-                    json_object(json_object(data).get("data")).get("repository")
-                ).get("pullRequest")
-            ).get("timelineItems")
+            dig(data, "data", "repository", "pullRequest", "timelineItems")
         )
         page = items.get("nodes")
         info = json_object(items.get("pageInfo"))
         if not is_json_array(page):
             raise RuntimeError(f"#{number} force pushes: unread")
-        total = items.get("totalCount")
         nodes.extend(page)
-        if info.get("hasNextPage") is not True:
+        more = info.get("hasNextPage")
+        if more is False:
             break
         cursor = info.get("endCursor")
-        if not isinstance(cursor, str) or not cursor:
-            raise RuntimeError(f"#{number} force pushes: unread")
+        if more is not True or not isinstance(cursor, str) or not cursor:
+            raise RuntimeError(f"#{number} force pushes: unread or incomplete")
     else:
         raise RuntimeError(f"#{number} force pushes: past {_FORCE_PUSH_PAGES} pages")
-    if total != len(nodes):
-        raise RuntimeError(f"#{number} force pushes: unread or incomplete")
     heads = []
     for node in nodes:
-        oid = json_object(json_object(node).get("beforeCommit")).get("oid")
-        # GitHub leaves beforeCommit null when the old commit is gone.
+        if not isinstance(node, dict) or "beforeCommit" not in node:
+            raise RuntimeError(f"#{number} force pushes: unread")
+        oid = json_object(node["beforeCommit"]).get("oid")
         if oid is not None:
             heads.append(str(oid))
     return heads
 
 
-# The review lanes' comment authors: `review_evidence.bind()` reads only theirs.
 _LANE_AUTHORS = review_evidence.LANE_AUTHORS
 _EDITS_QUERY = (
     "query($ids:[ID!]!){nodes(ids:$ids){... on IssueComment"
@@ -3494,6 +3237,49 @@ def _attach_edits(comments: Any, label: str) -> None:
                 }
 
 
+_LANE_WORKFLOWS = {lane: path for lane, (path, _) in review_evidence.LANES.items()}
+
+
+def _lane_checker(
+    repo: str, number: int, read_env: Mapping[str, str] | None
+) -> lane_binding.Check:
+    """One pull request's lane-binding checker, reading with `read_env`: the
+    lane token holds no Actions permission."""
+    return lane_binding_checker(repo, number, _LANE_WORKFLOWS, read_env)
+
+
+def _attach_lane_bindings(
+    check: lane_binding.Check, comments: Any, threads: Any
+) -> None:
+    """Give each github-actions[bot] issue comment, and each thread's first
+    comment, that ends in a lane footer and carries a binding the checker's
+    verdict (`babysit_lane_binding.VERDICT`), which `bind()` reads. A
+    comment with no binding is left for `bind()`'s legacy rule and costs no
+    read. A failed read raises."""
+    for comment in comments if is_json_array(comments) else ():
+        if (
+            is_json_object(comment)
+            and json_object(comment.get("user")).get("login")
+            in review_evidence.ACTIONS_LOGINS
+            and lane_binding.binding_of(comment.get("body")) is not None
+        ):
+            comment[lane_binding.VERDICT] = check(
+                lane_binding.issue_comment_view(comment)
+            )
+    for thread in threads if is_json_array(threads) else ():
+        first = json_array(json_object(thread).get("comments"))[:1]
+        for comment in first:
+            if (
+                is_json_object(comment)
+                and json_object(comment.get("author")).get("login")
+                in review_evidence.ACTIONS_LOGINS
+                and lane_binding.binding_of(comment.get("body")) is not None
+            ):
+                comment[lane_binding.VERDICT] = check(
+                    lane_binding.review_comment_view(comment)
+                )
+
+
 class HeadFileUnproven(RuntimeError):
     """A verdict about one path (`_head_file`): it 404s at the head and the
     comparison does not prove it removed. Another path may still read."""
@@ -3536,27 +3322,26 @@ def _head_file(repo: str, head: str) -> Callable[[str, str], str | None]:
             ]
         )
         if proc.returncode == 0:
-            text: str | None = proc.stdout
-        elif gh_http_status(proc.stderr or "") != 404:
+            return proc.stdout
+        if gh_http_status(proc.stderr or "") != 404:
             raise RuntimeError(f"head-file-unread:{path}")
-        else:
-            files = json_object(
-                gh_json(["api", f"repos/{repo}/compare/{original}...{head}"])
-            ).get("files")
-            # The comparison lists at most 300 files; a full page may hide one.
-            if (
-                not is_json_array(files)
-                or len(files) >= 300
-                or not any(
-                    is_json_object(item)
-                    and item.get("filename") == path
-                    and item.get("status") == "removed"
-                    for item in files
-                )
-            ):
-                raise HeadFileUnproven(f"head-file-unproven:{path}")
-            text = None
-        return text
+        files = json_object(
+            gh_json(["api", f"repos/{repo}/compare/{original}...{head}"])
+        ).get("files")
+        # The comparison lists at most 300 files; a full page may hide one:
+        # https://docs.github.com/en/rest/commits/commits#compare-two-commits
+        if (
+            not is_json_array(files)
+            or len(files) >= 300
+            or not any(
+                is_json_object(item)
+                and item.get("filename") == path
+                and item.get("status") == "removed"
+                for item in files
+            )
+        ):
+            raise HeadFileUnproven(f"head-file-unproven:{path}")
+        return None
 
     return read
 
@@ -3569,44 +3354,36 @@ def score_unattended(
 ) -> merge_policy.UnattendedPolicy:
     """Bind the review evidence and score the diff (Design T2, T6) for an
     eligible pull request on a live path; an ineligible one is not scored
-    (T3). A score that holds (`babysit_risk.holds`) refuses the merge as
+    (T3). A score that holds (`diff_risk.holds`) refuses the merge as
     `risk:<score>`."""
     inputs = dict(policy.inputs or {})
     eligible = inputs.get("eligibility")
     if not policy.enabled or eligible is None or not eligible.eligible:
         return policy
-    if eligible.dependabot is not None:
-        # The Dependabot class is not scored: `ci-status` is its gate, and a
-        # workflow pin bump sits on a HIGH path by definition.
-        details = {
-            **(policy.details or {}),
-            "headSha": json_object(inputs["pr"].get("head")).get("sha"),
-            "risk": {"score": None, "reason": "not-scored:dependabot"},
-        }
-        return replace(policy, details=details)
-    pr, config = inputs["pr"], inputs["config"]
+    pr = inputs["pr"]
     details = {
         **(policy.details or {}),
         "headSha": json_object(pr.get("head")).get("sha"),
     }
-    # The pr-merge lane also needs a passing verifier verdict at the head,
-    # judged first: a refusal stands whatever the diff scores, so its lane
-    # evidence and changed files are not read and its reasons comment waits
-    # for a run the verifier passes. A refusal makes this pull request's own
-    # queued entry leave too.
+    if eligible.dependabot is not None:
+        details["risk"] = {"score": None, "reason": "not-scored:dependabot"}
+        return replace(policy, details=details)
+    config = inputs["config"]
+    exempt = (
+        None if config is None else verify_evidence.verdict_exemption(repo, pr, config)
+    )
+    if exempt is not None:
+        details["verify"] = {"detail": exempt.detail}
+        if exempt.kind == verify_evidence.SYNCED_COPY:
+            details["risk"] = {"score": None, "reason": "not-scored:synced-copy"}
+            return replace(policy, details=details)
     reader: verify_evidence.Reader | None = None
     if (
-        inputs.get("authority") == merge_policy.PR_MERGE
+        exempt is None
+        and inputs.get("authority") == merge_policy.PR_MERGE
         and config.require_verifier_verdict
     ):
-        reader = verify_evidence.Reader(
-            repo,
-            str(inputs["branch"]),
-            max_fails=config.max_verify_fails,
-            agent_identity=config.agent_identity,
-        )
-        # Provisional: an allow is judged again on a listing of this gate
-        # run's own below, once nothing else refuses.
+        reader = verify_evidence.configured_reader(repo, str(inputs["branch"]), config)
         verdict = reader.evidence(number, str(details["headSha"]), pr, provisional=True)
         details["verify"] = verdict.report()
         inputs["verify_reader"] = reader
@@ -3618,6 +3395,7 @@ def score_unattended(
         files, complete = merge_policy.changed_files(repo, pr)
     except merge_policy.PolicyReadError:
         files, complete = (), False
+    paths = [p for f in files for p in (f.path, f.previous_path) if p]
     comments: list[dict[str, Any]] | None = None
     try:
         lanes, comments = _lane_evidence(
@@ -3627,13 +3405,10 @@ def score_unattended(
             inputs["identity"],
             self_logins,
             inputs["permission"],
-            [p for f in files for p in (f.path, f.previous_path) if p]
-            if complete
-            else None,
+            paths if complete else None,
             config.floor,
         )
     except HeadPusherUnproven as exc:
-        # Fail closed: refused, and its own queued entry leaves.
         inputs["own_refusal"] = inputs.get("own_refusal") or str(exc)
         return replace(policy, reason=policy.reason or str(exc), inputs=inputs)
     except (RuntimeError, ValueError, json.JSONDecodeError):
@@ -3641,28 +3416,22 @@ def score_unattended(
             LaneEvidence(lane, False, "evidence-missing", None)
             for lane in review_evidence.LANES
         )
-    # An adopted pull request's trusted author: the denied paths and manifest review hold only
-    # paths someone else's commits touched, a lane's fix among them. A
-    # model-driven App's own lines count only under `MODEL_APP_OWN` (Q14 (c)).
     own = (
         merge_policy.own_paths(
             repo,
             pr,
-            frozenset(p for f in files for p in (f.path, f.previous_path) if p),
+            frozenset(paths),
             None if eligible.body_is_intent else merge_policy.MODEL_APP_OWN,
             floor=config.floor,
         )
         if eligible.adoption
         else frozenset()
     )
-    # A trusted person's own gate-path lines on a head the verifier reader
-    # passed above clear on a clean security review (owner direction
-    # 2026-10-27); with no reader run, nothing does.
     reviewed = (
         merge_policy.author_reviewed_paths(
             repo,
             pr,
-            frozenset(p for f in files for p in (f.path, f.previous_path) if p),
+            frozenset(paths),
             inputs.get("trusted_humans") or (),
             reader is not None,
             config.floor,
@@ -3670,23 +3439,14 @@ def score_unattended(
         if complete
         else frozenset()
     )
-    # The manifest review compares base and head text; the cost hold reads a
-    # workflow's head text for its model legs.
     files = merge_policy.with_contents(repo, pr, files)
-    # The pr-merge lane's switches (owner decisions Q624 and Q15); the local
-    # lane keeps the manifest review, both caps and every path hold.
     lane_switches = (
-        {
-            "high_floor": config.high_path_floor,
-            "path_holds": config.path_holds,
-            "max_changed_files": config.max_changed_files,
-            "lines_optional": True,
-        }
+        {"max_changed_files": config.max_changed_files, "lines_optional": True}
         if inputs.get("authority") == merge_policy.PR_MERGE
         else {}
     )
     private = json_object(json_object(pr.get("base")).get("repo")).get("private")
-    risk_input = babysit_risk.RiskInput(
+    risk_input = diff_risk.RiskInput(
         files=files,
         files_complete=complete,
         files_capped=merge_policy.files_capped(pr),
@@ -3699,11 +3459,12 @@ def score_unattended(
         pulumi_dirs=merge_policy.pulumi_dirs_at(repo, pr),
         base_sha=json_object(pr.get("base")).get("sha"),
         floor_rows=config.floor_paths,
+        high_floor=config.high_path_floor,
+        path_holds=config.path_holds,
         **lane_switches,
     )
-    risk = babysit_risk.score(risk_input)
-    if any(r.code == babysit_risk.COST_CODE for r in risk.reasons):
-        # Read only for a cost hold: an owner decision the body cites clears it.
+    risk = diff_risk.score(risk_input)
+    if any(r.code == diff_risk.COST_CODE for r in risk.reasons):
         decision = merge_policy.cost_decision(
             repo,
             pr,
@@ -3714,7 +3475,7 @@ def score_unattended(
         )
         if decision:
             details["costDecision"] = decision
-            risk = babysit_risk.score(replace(risk_input, cost_decision=decision))
+            risk = diff_risk.score(replace(risk_input, cost_decision=decision))
     details |= {
         "risk": {
             "score": risk.score.name,
@@ -3722,8 +3483,6 @@ def score_unattended(
                 {"code": r.code, "severity": r.severity.name, "detail": r.detail}
                 for r in risk.reasons
             ],
-            # The path holds merge.diff-check.path-holds turned off, counted
-            # by the rollup.
             "pathHoldsSkipped": [
                 {"code": r.code, "detail": r.detail} for r in risk.skipped
             ],
@@ -3738,17 +3497,12 @@ def score_unattended(
             for lane in lanes
         ],
     }
-    # Every other gate passed and only findings a clean whole review of the
-    # head would close hold it (babysit_whole_review.py).
     details["wholeReviewWanted"] = whole_review.wanted(policy.reason, risk, lanes)
     inputs.update(risk=risk, comments=comments)
     reason = policy.reason or (
-        f"risk:{risk.score.name}" if babysit_risk.holds(risk) else None
+        f"risk:{risk.score.name}" if diff_risk.holds(risk) else None
     )
     if reader is not None and reason is None and reader.saved:
-        # The run's saved listing lacks anything uploaded since; allow only
-        # on a listing of this gate run's own. A candidate refused already is
-        # not enqueued, so it does not page the listing again.
         reader.refresh()
         verdict = reader.evidence(number, str(details["headSha"]), pr)
         details["verify"] = verdict.report()
@@ -3799,17 +3553,22 @@ def assess_unattended(
             window_start=window_start,
         )
 
-    # The label an adopted owner pull request holds on; unreadable adopts none.
     human_gated = None
+    holds: tuple[str, ...] | None = None
     if authority == merge_policy.PR_MERGE:
         try:
             human_gated = human_gated_label(repo)
+        except postmerge.PostMergeReadError:
+            pass
+        try:
+            holds = hold_labels(repo)
         except postmerge.PostMergeReadError:
             pass
     policy = merge_policy.assess(
         repo,
         number,
         human_gated=human_gated,
+        hold_labels=holds,
         self_logins=self_logins,
         post_merge=post_merge,
         promotion=promotion,
@@ -3830,15 +3589,15 @@ def _first_line(text: Any) -> str:
     return str(text or "").split("\n", 1)[0].rstrip("\r")
 
 
-def _floor_held(risk: babysit_risk.RiskResult) -> bool:
+def _floor_held(risk: diff_risk.RiskResult) -> bool:
     """Whether the HIGH floor or a trust gate holds the pull request: a
     `high-path:` reason for a floor or configured path, or a `trust-gate:`
     one. An unsafe path scores HIGH with the floor off, so it is not a floor
     hold."""
     return any(
-        r.severity is babysit_risk.Risk.HIGH
-        and r.code.startswith(("high-", babysit_risk.TRUST_GATE_PREFIX))
-        and r.code != babysit_risk.UNSAFE_PATH_CODE
+        r.severity is diff_risk.Risk.HIGH
+        and r.code.startswith(("high-", diff_risk.TRUST_GATE_PREFIX))
+        and r.code != diff_risk.UNSAFE_PATH_CODE
         for r in risk.reasons
     )
 
@@ -3855,14 +3614,14 @@ def _normalized(text: Any) -> str:
     return "\n".join(line.rstrip() for line in lines).rstrip()
 
 
-def risk_comment_body(risk: babysit_risk.RiskResult, head: str) -> str:
+def risk_comment_body(risk: diff_risk.RiskResult, head: str) -> str:
     """The reasons comment: a function of the score, the reasons and the head
     only, so an unchanged assessment renders the same body."""
     wait = (
         "A floor path holds it: a human merges it in person, never an agent or a lane."
         if _floor_held(risk)
         else "This pull request waits for one."
-        if babysit_risk.person_reasons(babysit_risk.holding(risk))
+        if diff_risk.person_reasons(diff_risk.holding(risk))
         else "The lanes clear its holding reasons (a size reason holds nothing); "
         "pr-merge judges it again each run."
     )
@@ -3896,7 +3655,6 @@ def risk_cleared_body(head: str) -> str:
 def _newest_marker_comment(
     comments: list[dict[str, Any]], identity: str, marker: str
 ) -> dict[str, Any] | None:
-    """The identity's newest comment whose first or second line is `marker`."""
     mine = [
         c
         for c in comments
@@ -3915,9 +3673,6 @@ def _newest_marker_comment(
 
 
 def _stood_unchanged(comment: dict[str, Any], body: str, minutes: int) -> bool:
-    """Whether `comment` already reads `body` (the same score, reasons and
-    head) and has for at least `minutes`, timed from its last change: a
-    rewrite of its reasons restarts the time."""
     if _normalized(comment.get("body")) != _normalized(body):
         return False
     changed = parse_github_timestamp(
@@ -4022,6 +3777,25 @@ def shared_copy_escalation_body(
     )
 
 
+def _inputs_head(inputs: Mapping[str, Any]) -> str:
+    return str(json_object(json_object(inputs.get("pr")).get("head")).get("sha"))
+
+
+def _issue_comments(
+    repo: str, number: int, comments: list[dict[str, Any]] | None
+) -> list[dict[str, Any]]:
+    if comments is not None:
+        return comments
+    return fetch_paginated_api(
+        f"repos/{repo}/issues/{number}/comments?per_page=100", f"#{number} comments"
+    )
+
+
+def _verdict_read_env() -> dict[str, str] | None:
+    token = os.environ.get(verify_evidence.TOKEN_ENV)
+    return {"GH_TOKEN": token} if token else None
+
+
 def escalate_verify(
     repo: str,
     number: int,
@@ -4030,8 +3804,7 @@ def escalate_verify(
     inputs: Mapping[str, Any],
 ) -> dict[str, Any]:
     """`escalate` for a needs-human verifier refusal."""
-    head = str(json_object(json_object(inputs.get("pr")).get("head")).get("sha"))
-    body = verify_escalation_body(refusal, head)
+    body = verify_escalation_body(refusal, _inputs_head(inputs))
     return escalate(repo, number, identity, body, VERIFY_ESCALATION_MARKER, inputs)
 
 
@@ -4048,8 +3821,9 @@ def close_capped(
     label hold it open, and the issue's hold labels
     (`merge_policy.issue_hold_labels`) or Work status
     (`config.issue_status`) keep it so. Any hold the gate reads on
-    a queued entry (`merge_policy.entry_hold`: a hold label, a body hold, a
-    member's veto; an unreadable one holds) keeps it open first,
+    a queued entry (`merge_policy.entry_hold`: a hold label, or off the
+    pr-merge lane a member's blocking comment; an unreadable one holds) keeps
+    it open first,
     as enable-auto-merge.mjs decide() does. An unreadable human-gated label
     raises `PostMergeReadError`: a default could miss the mapped one."""
     if hold := merge_policy.entry_hold(
@@ -4062,13 +3836,18 @@ def close_capped(
         authority=inputs.get("authority"),
     ):
         return {"closed": False, "reason": f"held: {hold}"}
-    head = str(json_object(json_object(inputs.get("pr")).get("head")).get("sha"))
+    head = _inputs_head(inputs)
     label = human_gated_label(repo)
-    reader = verify_evidence.Reader(
-        repo,
-        branch,
-        max_fails=config.max_verify_fails,
-        agent_identity=identity,
+    owner, _, name = repo.partition("/")
+    admission = postmerge._role_label(
+        owner,
+        name,
+        strict=True,
+        role=merge_policy.ADMISSION_ROLE,
+        default=verify_evidence.AGENT_READY,
+    )
+    reader = verify_evidence.configured_reader(
+        repo, branch, config, agent_identity=identity
     )
     return verify_evidence.capped_close(
         reader,
@@ -4078,6 +3857,9 @@ def close_capped(
         holds=("do-not-merge", label),
         issue_holds=merge_policy.issue_hold_labels(config, label),
         **({"issue_status": config.issue_status} if config.issue_status else {}),
+        **(
+            {"admission": admission} if admission != verify_evidence.AGENT_READY else {}
+        ),
     )
 
 
@@ -4100,12 +3882,7 @@ def escalate(
     (`_lifted_by_person`): it stays off, as `lifted`, until the comment
     changes (a new head or reason). Raises `RuntimeError` on a failed write."""
     pr = json_object(inputs.get("pr"))
-    # Read once here, so the lift check reuses what the upsert read.
-    comments = inputs.get("comments")
-    if comments is None:
-        comments = fetch_paginated_api(
-            f"repos/{repo}/issues/{number}/comments?per_page=100", f"#{number} comments"
-        )
+    comments = _issue_comments(repo, number, inputs.get("comments"))
     comment = upsert_marker_comment(
         repo, number, identity, body, comments, marker=marker, post_changed=True
     )
@@ -4158,7 +3935,6 @@ def _lifted_by_person(
     reader's token when one is set; any failure, unreadable list or default
     branch, or unparsable time is no lift, so the label goes on. The second
     value names a read that failed, empty otherwise."""
-    token = os.environ.get(verify_evidence.TOKEN_ENV)
     try:
         prior = _newest_marker_comment(comments, identity, marker) or {}
         escalated = parse_github_timestamp(
@@ -4169,7 +3945,7 @@ def _lifted_by_person(
         timeline = fetch_paginated_api(
             f"repos/{repo}/issues/{number}/timeline?per_page=100",
             f"#{number} timeline",
-            env_overrides={"GH_TOKEN": token} if token else None,
+            env_overrides=_verdict_read_env(),
         )
         removals = [
             (at, event)
@@ -4185,11 +3961,8 @@ def _lifted_by_person(
         default = repository_default_branch(repo)
         if not default:
             return False, "default branch unread"
-        # At its tip SHA, so no tag of the same name stands in for it; one
-        # that does not resolve raises, which is no lift.
         owner, _, name = repo.partition("/")
         tip = merge_policy.base_tip(owner, name, default)
-        # The newest removal decides; a tie keeps the later timeline item.
         at, event = max(enumerate(removals), key=lambda r: (r[1][0], r[0]))[1]
         actor = json_object(event.get("actor"))
         return (
@@ -4209,32 +3982,418 @@ def _lifted_by_person(
         return False, f"{type(exc).__name__}: {exc}"
 
 
-def _failed_merge_group_runs(repo: str, branch: str, number: int) -> list[str] | None:
-    """The links of the pull request's failed merge_group runs among the
-    repository's newest 100, newest first, or None when they cannot be read.
-    Read under the verdict reader's Actions token when one is set."""
-    token = os.environ.get(verify_evidence.TOKEN_ENV)
-    proc = gh_capture(
-        [
-            "api",
-            f"repos/{repo}/actions/runs?event=merge_group&status=failure&per_page=100",
-        ],
-        env_overrides={"GH_TOKEN": token} if token else None,
-    )
+MERGE_GROUP_FAILURES_SECTION = "merge-group-failures-paged"
+INFRA_ENTRY_SECTION = "infra-queue-entry"
+MAIN_RUNS_SECTION = "main-workflow-runs"
+MERGE_GROUP_RUN_FIELDS = (
+    "id",
+    "run_attempt",
+    "status",
+    "head_branch",
+    "head_sha",
+    "html_url",
+    "created_at",
+    "updated_at",
+    "workflow_id",
+)
+MERGE_GROUP_FAILURE_PAGES = 5
+
+
+def _verdict_read(path: str) -> Any:
+    proc = gh_capture(["api", path], env_overrides=_verdict_read_env())
     if proc.returncode != 0:
-        return None
-    try:
-        runs = json_object(json.loads(proc.stdout)).get("workflow_runs")
-    except ValueError:
-        return None
-    if not is_json_array(runs):
-        return None
+        raise RuntimeError(f"gh api {path}: {proc.stderr.strip()}")
+    return json.loads(proc.stdout)
+
+
+def _merge_group_failures(
+    repo: str, branch: str, number: int, since: datetime | None = None
+) -> list[dict[str, Any]] | None:
+    """The pull request's failed merge_group runs among the repository's
+    newest 100, newest first, or None when they cannot be read. With `since`,
+    further pages (up to `MERGE_GROUP_FAILURE_PAGES`) are read until one
+    holds a run created before it. The listing is shared through the run
+    cache for `run_cache.MAX_AGE`."""
+    listing = json_object(
+        run_cache.get(MERGE_GROUP_FAILURES_SECTION, repo, run_cache.MAX_AGE)
+    )
+    runs, pages, done = listing.get("runs"), listing.get("pages"), listing.get("done")
+    if not is_json_array(runs) or type(pages) is not int:
+        runs, pages, done = [], 0, False
+
+    def reached() -> bool:
+        oldest = (
+            parse_github_timestamp(str(json_object(runs[-1]).get("created_at") or ""))
+            if runs
+            else None
+        )
+        return oldest is not None and since is not None and oldest < since
+
+    read = False
+    while (
+        not done
+        and pages < MERGE_GROUP_FAILURE_PAGES
+        and (pages == 0 or (since is not None and not reached()))
+    ):
+        try:
+            page = json_object(
+                _verdict_read(
+                    "repos/"
+                    f"{repo}/actions/runs?event=merge_group&status=failure&per_page=100"
+                    + (f"&page={pages + 1}" if pages else "")
+                )
+            ).get("workflow_runs")
+        except (RuntimeError, ValueError):
+            return None
+        if not is_json_array(page):
+            return None
+        runs = runs + [
+            {field: json_object(run).get(field) for field in MERGE_GROUP_RUN_FIELDS}
+            for run in page
+        ]
+        pages, done, read = pages + 1, len(page) < 100, True
+    if read:
+        run_cache.put(
+            MERGE_GROUP_FAILURES_SECTION,
+            repo,
+            {"runs": runs, "pages": pages, "done": done},
+        )
     prefix = f"gh-readonly-queue/{branch}/pr-{number}-"
     return [
-        str(run.get("html_url"))
+        run
         for run in map(json_object, runs)
-        if str(run.get("head_branch") or "").startswith(prefix) and run.get("html_url")
+        if str(run.get("head_branch") or "").startswith(prefix)
     ]
+
+
+def _failed_merge_group_runs(repo: str, branch: str, number: int) -> list[str] | None:
+    runs = _merge_group_failures(repo, branch, number)
+    if runs is None:
+        return None
+    return [str(run["html_url"]) for run in runs if run.get("html_url")]
+
+
+REMOVAL_RUN_WINDOW = timedelta(minutes=2)
+SERVER_ERROR_HOLD = (
+    r"\bHTTP 5\d\d with a Retry-After(?:: no call to it before"
+    r"|; no call to it before|, which holds ')"
+)
+RATE_LIMIT_ANNOTATION_RE = re.compile(
+    r"rate limited past rate-limit-wait-seconds"
+    r"|\bGitHub's (?:[\w-]+ )?API rate limit (?:holds until|blocks)\b"
+    r"|\bhit GitHub's (?:[\w-]+ )?API rate limit\b"
+    rf"|{SERVER_ERROR_HOLD}"
+)
+HOLD_RESET_RE = re.compile(
+    rf"rate.limit|floor share|{SERVER_ERROR_HOLD}", re.IGNORECASE
+)
+GENERIC_FAILURE_RE = re.compile(
+    r"Process completed with exit code \d+\.|.*; re-run this run\.", re.DOTALL
+)
+CONSEQUENCE_RE = re.compile(
+    r"#\d+: pr-verify has not passed this head; .*"
+    r"|Cannot verify the merge group's managed files \(\d+ problem\(s\) above\)\."
+    r"|The queued pull request could not be resolved; refusing to pass the .*"
+)
+HYGIENE_HEADLINE_RE = re.compile(
+    r"Hygiene check \S+ finished with outcome: \w+\. (?:Last lines of its "
+    r"output:|This gate runs as a composite action;[^\n]*:)\s*"
+)
+LINE_WRAPPER_RE = re.compile(r"^(?:::error::|[\w-]*[./][\w./-]*:(?:\d+:)? )+")
+PRODUCER_LINE_RE = re.compile(
+    r"gh: |could not read [^:;]+: |'gh api [^']*' |(?:GET|POST|PUT|PATCH|DELETE) https://\S+ "
+    r"|#\d+: |The (?:self-hosted )?runner\b"
+)
+INFRA_CAUSE_LINES = {
+    "rate-limit": re.compile(
+        rf"{RATE_LIMIT_ANNOTATION_RE.pattern}|\bAPI rate limit exceeded\b"
+    ),
+    "read-floor": re.compile(r"\b(?:read|stop)-floor share\b"),
+    "verify-unreadable": re.compile(r"\bverify:unreadable\b"),
+    "kill-switch": re.compile(r"\bthe lanes kill switch is on\b"),
+    "lost-runner": re.compile(
+        r"lost communication with the server|runner has received a shutdown signal",
+        re.IGNORECASE,
+    ),
+}
+MAIN_RED = "main-red"
+MAIN_RED_WINDOW = timedelta(hours=3)
+ISO_STAMP_RE = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ")
+DEFAULT_RESET = timedelta(hours=1)
+PASSING_JOB_CONCLUSIONS = frozenset({"success", "skipped", "neutral"})
+
+
+def _diagnostic_lines(message: str) -> list[str]:
+    """A failure annotation's lines, each judged alone: one annotation can
+    quote a check's output, a real failure beside an infra line. Wrappers
+    (`HYGIENE_HEADLINE_RE`, `LINE_WRAPPER_RE`) are dropped."""
+    body = message[m.end() :] if (m := HYGIENE_HEADLINE_RE.match(message)) else message
+    lines = [
+        LINE_WRAPPER_RE.sub("", line.strip(), count=1) for line in body.splitlines()
+    ]
+    return [line for line in lines if line] or [message]
+
+
+def _annotation_lines(repo: str, check_run: Any) -> list[str]:
+    annotations = fetch_paginated_api(
+        f"repos/{repo}/check-runs/{check_run}/annotations?per_page=100",
+        f"check run {check_run} annotations",
+        env_overrides=_verdict_read_env(),
+    )
+    return [
+        line
+        for a in map(json_object, annotations)
+        if a.get("annotation_level") == "failure"
+        for line in _diagnostic_lines(str(a.get("message") or ""))
+    ]
+
+
+def _failure_line(message: str, gate: bool = True) -> dict[str, Any]:
+    """One diagnostic line: the infra causes it names, whether it is a
+    generic or consequence line, and the reset times a hold line names.
+    Outside the gate, whose lines are the gate's own, a cause line must
+    start as a producer writes it (`PRODUCER_LINE_RE`) or with the cause, so
+    a test's output quoting a cause names none."""
+    shaped = gate or bool(PRODUCER_LINE_RE.match(message))
+    return {
+        "text": message,
+        "causes": [
+            c
+            for c, rx in INFRA_CAUSE_LINES.items()
+            if (m := rx.search(message)) and (shaped or m.start() == 0)
+        ],
+        "generic": bool(GENERIC_FAILURE_RE.fullmatch(message)),
+        "consequence": bool(CONSEQUENCE_RE.fullmatch(message)),
+        "stamps": ISO_STAMP_RE.findall(message)
+        if HOLD_RESET_RE.search(message)
+        else [],
+    }
+
+
+def _attempt_jobs(repo: str, run: dict[str, Any]) -> list[dict[str, Any]] | None:
+    jobs = json_object(
+        _verdict_read(
+            f"repos/{repo}/actions/runs/{run.get('id')}/attempts/"
+            f"{run.get('run_attempt') or 1}/jobs?per_page=100"
+        )
+    )
+    listed = json_array(jobs.get("jobs"))
+    return listed if jobs.get("total_count") == len(listed) else None
+
+
+def _entry_jobs(repo: str, run: dict[str, Any]) -> list[dict[str, Any]] | None:
+    """Each failed job of a failed merge_group run attempt, with its failure
+    lines (`_failure_line`, read from every annotation page; None only in an
+    older run-cache entry), or None
+    when the jobs cannot be listed whole. The gate's alias mirrors the gate,
+    so its lines are not read. A completed attempt cannot change, so its
+    answer is kept for the run."""
+    key = f"{repo}/{run.get('id')}/{run.get('run_attempt') or 1}"
+    cached = run_cache.get(INFRA_ENTRY_SECTION, key, None)
+    if is_json_object(cached):
+        return cached.get("jobs")
+    listed = _attempt_jobs(repo, run)
+    found: list[dict[str, Any]] | None = None
+    if listed is not None:
+        found = []
+        for job in map(json_object, listed):
+            name = job.get("name")
+            if (
+                job.get("conclusion") in PASSING_JOB_CONCLUSIONS
+                or name == merge_policy.GATE_ALIAS
+            ):
+                continue
+            lines = _annotation_lines(repo, job.get("id"))
+            gate = name == merge_policy.GATE_CHECK
+            found.append(
+                {
+                    "name": name,
+                    "lines": [_failure_line(line, gate) for line in lines],
+                }
+            )
+    if run.get("status") == "completed":
+        run_cache.put(INFRA_ENTRY_SECTION, key, {"jobs": found})
+    return found
+
+
+def _job_causes(
+    job: dict[str, Any], causes: tuple[str, ...]
+) -> dict[str, list[str]] | None:
+    lines = job.get("lines")
+    if not is_json_array(lines):
+        return None
+    named: dict[str, list[str]] = {}
+    for line in map(json_object, lines):
+        hit = set(json_array(line.get("causes"))) & set(causes)
+        for cause in hit:
+            named.setdefault(cause, []).extend(
+                str(s) for s in json_array(line.get("stamps"))
+            )
+        if not (hit or line.get("generic") or line.get("consequence")):
+            return None
+    if not named and not (
+        job.get("name") == merge_policy.GATE_CHECK
+        and all(json_object(line).get("generic") for line in lines)
+    ):
+        return None
+    return named
+
+
+def _red_on_main(
+    repo: str, branch: str, run: dict[str, Any], job: dict[str, Any], removed: datetime
+) -> bool:
+    own = job.get("lines")
+    if not is_json_array(own):
+        return False
+    wanted = {
+        str(line.get("text"))
+        for line in map(json_object, own)
+        if not (line.get("generic") or line.get("consequence"))
+    }
+    workflow = run.get("workflow_id")
+    if not workflow:
+        return False
+    key = f"{repo}/{workflow}/{branch}"
+    runs = run_cache.get(MAIN_RUNS_SECTION, key, run_cache.MAX_AGE)
+    if not is_json_array(runs):
+        runs = json_array(
+            json_object(
+                _verdict_read(
+                    f"repos/{repo}/actions/workflows/{workflow}/runs?branch={branch}"
+                    "&status=completed&per_page=100"
+                )
+            ).get("workflow_runs")
+        )
+        runs = [
+            {
+                f: json_object(r).get(f)
+                for f in ("id", "run_attempt", "status", "conclusion", "created_at")
+            }
+            for r in runs
+        ]
+        run_cache.put(MAIN_RUNS_SECTION, key, runs)
+    at_the_time = [
+        (created, r)
+        for r in map(json_object, runs)
+        if (created := parse_github_timestamp(str(r.get("created_at") or "")))
+        and removed - MAIN_RED_WINDOW <= created <= removed
+    ]
+    if not at_the_time:
+        return False
+    main = max(at_the_time, key=lambda pair: pair[0])[1]
+    if main.get("conclusion") != "failure":
+        return False
+    for j in map(json_object, _attempt_jobs(repo, main) or []):
+        if (
+            j.get("name") == job.get("name")
+            and j.get("conclusion") not in PASSING_JOB_CONCLUSIONS
+        ):
+            lines = _annotation_lines(repo, j.get("id"))
+            if wanted and wanted <= set(lines):
+                return True
+    return False
+
+
+def _infra_removal(
+    repo: str,
+    branch: str,
+    runs: list[dict[str, Any]],
+    at: str,
+    causes: tuple[str, ...],
+) -> list[str] | None:
+    """The infra `causes` the merge queue's removal at `at` is excused for,
+    sorted, or None when it counts. The removal is charged to the one queue
+    entry (merge-group commit) whose failed run among `runs` ended within
+    `REMOVAL_RUN_WINDOW` of it. Each failed job of that entry's failed runs
+    must have failed on `causes` alone (`_job_causes`), or, with `MAIN_RED`
+    among them, be a job other than the gate that main failed at the time
+    too (`_red_on_main`): on main the gate fails whenever any job does.
+    Every cause excuses it only once its reset passed: the latest its lines
+    name, or `DEFAULT_RESET` after the removal when they name none. Any
+    doubt counts it."""
+    removed = parse_github_timestamp(at)
+    if removed is None:
+        return None
+    near: set[Any] = set()
+    for run in runs:
+        created = parse_github_timestamp(str(run.get("created_at") or ""))
+        ended = parse_github_timestamp(str(run.get("updated_at") or ""))
+        if (
+            created
+            and ended
+            and created <= removed
+            and abs(ended - removed) <= REMOVAL_RUN_WINDOW
+        ):
+            near.add(run.get("head_sha"))
+    if len(near) != 1 or not next(iter(near)):
+        return None
+    found: dict[str, list[str]] = {}
+    for run in (r for r in runs if r.get("head_sha") in near):
+        jobs = _entry_jobs(repo, run)
+        if jobs is None:
+            return None
+        for job in map(json_object, jobs):
+            name = str(job.get("name"))
+            named = _job_causes(job, causes)
+            if named is None and not (
+                MAIN_RED in causes
+                and name != merge_policy.GATE_CHECK
+                and _red_on_main(repo, branch, run, job, removed)
+            ):
+                return None
+            for cause, stamps in ({MAIN_RED: []} if named is None else named).items():
+                found.setdefault(cause, []).extend(stamps)
+    if not found:
+        return None
+    resets = [
+        max(
+            filter(None, map(parse_github_timestamp, stamps)),
+            default=removed + DEFAULT_RESET,
+        )
+        for stamps in found.values()
+    ]
+    if _now() < max(resets):
+        return None
+    return sorted(found)
+
+
+def infra_removals(
+    repo: str,
+    branch: str,
+    number: int,
+    removals: list[str],
+    limit: int,
+    causes: tuple[str, ...] = merge_policy.QUEUE_EJECTION_INFRA_CAUSES,
+) -> list[dict[str, Any]]:
+    """The head's failed-check `removals` (`_failed_removals`) an infra cause
+    among `causes` excuses (`_infra_removal`), newest first, each as
+    `{"at", "causes"}`, stopping once `limit` others make the gate's refusal
+    certain. Any read that fails counts the removal."""
+    if not causes:
+        return []
+    oldest = [t for t in map(parse_github_timestamp, removals) if t]
+    try:
+        runs = _merge_group_failures(
+            repo, branch, number, min(oldest) - timedelta(hours=1) if oldest else None
+        )
+    except Exception:  # noqa: BLE001 -- any failure counts every removal
+        return []
+    if not runs:
+        return []
+    excused: list[dict[str, Any]] = []
+    counted = 0
+    for at in reversed(removals):
+        if counted >= limit:
+            break
+        try:
+            hit = _infra_removal(repo, branch, runs, at, causes)
+        except Exception:  # noqa: BLE001 -- any failure counts the removal
+            hit = None
+        if hit is None:
+            counted += 1
+        else:
+            excused.append({"at": at, "causes": hit})
+    return excused
 
 
 def queue_ejection_refusal(ejections: int | None, limit: int, head: str) -> str | None:
@@ -4254,12 +4413,36 @@ def queue_ejection_refusal(ejections: int | None, limit: int, head: str) -> str 
 
 
 def queue_ejection_hold(
-    repo: str, branch: str, number: int, head: str, ejections: int | None, limit: int
+    repo: str,
+    branch: str,
+    number: int,
+    head: str,
+    ejections: int | None,
+    limit: int,
+    removals: list[str] | None = None,
+    *,
+    causes: tuple[str, ...] = merge_policy.QUEUE_EJECTION_INFRA_CAUSES,
+    excluded: list[dict[str, Any]] | None = None,
 ) -> tuple[str | None, str | None, str | None]:
     """The gate's refusal of `head` (`queue_ejection_refusal`), its marked
     comment body at the cap (`queue_ejection_body`, naming the failing
     merge_group runs), and the error when the runs read raised, which leaves
-    no body. The unattended enqueue and `evidence --lane-queue` both use it."""
+    no body. At the cap, a removal among `removals` (`_failed_removals`) an
+    infra cause among `causes` excuses is not counted (`infra_removals`);
+    each is appended to `excluded` and logged, so they can be counted.
+    The unattended enqueue and `evidence --lane-queue` both use it."""
+    if ejections is not None and ejections >= limit and removals:
+        excused = infra_removals(repo, branch, number, removals, limit, causes)
+        ejections -= len(excused)
+        for item in excused:
+            print(
+                f"::notice title=queue-ejection::#{number} removal at {item['at']} "
+                f"not counted toward merge.max-queue-ejections: infra "
+                f"({', '.join(item['causes'])})",
+                file=sys.stderr,
+            )
+        if excluded is not None:
+            excluded += excused
     refusal = queue_ejection_refusal(ejections, limit, head)
     if refusal is None or ejections is None:
         return refusal, None, None
@@ -4290,8 +4473,6 @@ def queue_ejection_body(head: str, count: int, runs: list[str] | None) -> str:
 
 
 def _queued_verify_hold(verifier: verify_evidence.Reader, number: int) -> str | None:
-    """One queued entry's verifier hold. An unexpected error refuses that
-    entry, so it leaves the queue and the sweep goes on to the next."""
     try:
         return verifier.queued_hold(number)
     except Exception:  # noqa: BLE001 -- any crash refuses this entry alone
@@ -4303,10 +4484,6 @@ def _sweep_key(repo: str, branch: str, identity: str, number: int) -> str:
 
 
 def _kept_recently(repo: str, branch: str, identity: str, number: int) -> bool:
-    """Whether a gate process of this run kept the queued entry on reads
-    taken at most `run_cache.MAX_AGE` ago, dated by its oldest input (a
-    shared permission, trusted list or verdict listing included): the bound
-    every judgment of an entry already keeps."""
     stamp = run_cache.get(SWEEP, _sweep_key(repo, branch, identity, number), None)
     try:
         at = datetime.fromisoformat(stamp)
@@ -4330,7 +4507,7 @@ def unattended_writes(
     (`risk:<score>`). Then the reasons comment for an eligible
     pull request its score holds, on a path not stopped, escalated (`escalate`)
     when a holding reason is one only a person clears
-    (`babysit_risk.person_reasons`) and the comment read before this run
+    (`diff_risk.person_reasons`) and the comment read before this run
     already says the same and has for `merge.risk-escalation-minutes`
     (`_stood_unchanged`), the comment first rewritten to end with
     `RISK_ESCALATION_LINE` (once); once the score no longer holds it, a refusal
@@ -4346,34 +4523,22 @@ def unattended_writes(
         return report
     stopped = (policy.reason or "").startswith(STOP_REFUSALS)
     risk = inputs.get("risk")
+    config = inputs.get("config")
     try:
         if stopped:
             numbers = None
         else:
             queued, _ = postmerge.identity_queue(repo, branch, identity)
-            # In the pr-merge lane a queued entry also leaves without a
-            # passing verifier verdict at its head now; a lanes App entry
-            # whose verdict cannot be read stays for the merge queue's own
-            # reader (`verify_evidence.QUEUE_READS`).
-            config = inputs.get("config")
             verifier = inputs.get("verify_reader") or (
-                verify_evidence.Reader(
-                    repo,
-                    branch,
-                    max_fails=config.max_verify_fails,
-                    agent_identity=config.agent_identity,
-                )
+                verify_evidence.configured_reader(repo, branch, config)
                 if inputs.get("authority") == merge_policy.PR_MERGE
                 and config is not None
                 and config.require_verifier_verdict
                 else None
             )
-            # When each kept entry's reads began (`_kept_recently`).
             kept_at: dict[int, datetime] = {}
 
             def judge(n: int) -> str | None:
-                # Dated by its oldest input: a shared permission, trusted
-                # list or verdict listing may predate the judgment.
                 with run_cache.track() as taken:
                     began = run_cache.now()
                     hold = merge_policy.entry_hold(
@@ -4389,9 +4554,6 @@ def unattended_writes(
                         else None
                     )
                 if hold == verify_evidence.QUEUE_READS:
-                    # A lanes App entry whose verdict this run could not read:
-                    # the merge queue's own reader refuses it fail-closed, so
-                    # it stays, neither dequeued nor counted as kept.
                     return None
                 kept_at[n] = min([began, *taken])
                 return hold
@@ -4402,12 +4564,9 @@ def unattended_writes(
                 if (n == number or not _kept_recently(repo, branch, identity, n))
                 and (hold := judge(n))
             }
-            # This run's own read of a queued entry also counts: the pull
-            # request it just found ineligible, unpromoted for its rung, on
-            # another base or held by its score leaves the queue.
             own = inputs.get("own_refusal") or (
                 f"risk:{risk.score.name}"
-                if risk is not None and babysit_risk.holds(risk)
+                if risk is not None and diff_risk.holds(risk)
                 else None
             )
             if number in queued and own:
@@ -4421,8 +4580,6 @@ def unattended_writes(
                 report["errors"].append(
                     f"{unknown} queue entries have an unknown enqueuer"
                 )
-        # Only an entry this process judged and kept, never its own (which
-        # its gate judges in full) or one it skipped.
         for n, at in kept_at.items() if numbers is not None else ():
             if n != number and n not in numbers:
                 run_cache.put(
@@ -4430,26 +4587,13 @@ def unattended_writes(
                 )
     except (postmerge.PostMergeReadError, postmerge.PostMergeWriteError) as exc:
         report["errors"].append(f"dequeue: {exc}")
-    # A stopped path (demoted, capped off, switched off) merges nothing, so a
-    # reasons comment would only say so on every pull request. Nor does one
-    # whose author App merges it itself (`adoption.self-merging-apps`): the
-    # score holds only this lane's merge, so a comment or label is noise.
-    config = inputs.get("config")
     author = json_object(json_object(inputs.get("pr")).get("user")).get("id")
     quiet = stopped or (config is not None and author in config.self_merging_apps)
-    if not quiet and risk is not None and babysit_risk.holds(risk):
+    if not quiet and risk is not None and diff_risk.holds(risk):
         head = str(json_object(inputs["pr"].get("head")).get("sha"))
         body = risk_comment_body(risk, head)
         try:
-            comments = inputs.get("comments")
-            if comments is None:
-                comments = fetch_paginated_api(
-                    f"repos/{repo}/issues/{number}/comments?per_page=100",
-                    f"#{number} comments",
-                )
-            # An earlier run's reasons comment saying the same thing at this
-            # head for long enough means the refusal persisted: escalate it.
-            # A shorter stand may be a review still running at the head.
+            comments = _issue_comments(repo, number, inputs.get("comments"))
             minutes = (
                 config.risk_escalation_minutes
                 if config is not None
@@ -4461,12 +4605,7 @@ def unattended_writes(
             )
             escalated = f"{body}\n\n{RISK_ESCALATION_LINE}"
             text = _normalized((prior or {}).get("body"))
-            # An escalated comment at this head stays escalated when its
-            # reasons change, so the label never stands beside a comment that
-            # no longer says why. Only a reason a person clears escalates
-            # (babysit_risk.person_reasons, owner rule 2026-10-26); the lanes
-            # clear the rest, so their comment stays the record.
-            person = babysit_risk.person_reasons(babysit_risk.holding(risk))
+            person = diff_risk.person_reasons(diff_risk.holding(risk))
             if (
                 person
                 and prior is not None
@@ -4489,24 +4628,21 @@ def unattended_writes(
                 report["riskComment"] = upsert_marker_comment(
                     repo, number, identity, body, comments
                 )
-            # Recorded first, so a failed write never toggles twice at a head.
             if report["wholeReview"] == {"toggle": True}:
                 node_id = str(json_object(inputs.get("pr")).get("node_id") or "")
                 report["wholeReview"] = whole_review.toggle(
-                    node_id, human_gated=human_gated_label(repo)
+                    node_id,
+                    human_gated=human_gated_label(repo),
+                    holds=hold_labels(repo),
                 )
         except (RuntimeError, ValueError, json.JSONDecodeError) as exc:
             report["errors"].append(f"reasons comment: {exc}")
         if report.get("wholeReview") is None:
             report.pop("wholeReview", None)
-    # A score that no longer holds ends the refusal at this head: the identity's refusal
-    # comment naming it says so once, from comments already read. An
-    # escalated one stays beside the label it explains.
     elif not quiet and risk is not None and inputs.get("comments") is not None:
         head = str(json_object(inputs["pr"].get("head")).get("sha"))
         prior = _newest_marker_comment(inputs["comments"], identity, RISK_MARKER)
         text = _normalized((prior or {}).get("body"))
-        # Every whole-review record stays, so the cap counts across heads.
         cleared = whole_review.with_records(
             risk_cleared_body(head), whole_review.record_lines(text)
         )
@@ -4522,8 +4658,6 @@ def unattended_writes(
                 )
             except RuntimeError as exc:
                 report["errors"].append(f"reasons comment: {exc}")
-    # A verifier refusal that needs a human gets the durable escalation
-    # signal; report-only never reaches here.
     verify = json_object((policy.details or {}).get("verify"))
     if not stopped and verify.get("needsHuman") is True:
         try:
@@ -4536,9 +4670,6 @@ def unattended_writes(
             )
         except (RuntimeError, ValueError, json.JSONDecodeError) as exc:
             report["errors"].append(f"escalation: {exc}")
-    # A lanes App pull request the verifier refuses for good closes for a
-    # fresh attempt at its issue (`verify_evidence.capped_close`, which judges
-    # it again and leaves a held one alone); no person's label.
     if (
         not stopped
         and verify.get("refusal") in verify_evidence.VERIFY_FINAL
@@ -4555,20 +4686,19 @@ def unattended_writes(
             postmerge.PostMergeReadError,
         ) as exc:
             report["errors"].append(f"capped close: {exc}")
-    # A held major Dependabot update gets the same signal, so it reaches the
-    # human queue, whatever refusal tops it (an `in-flight:` one included).
     held = f"{merge_policy.MAJOR_HELD}:"
     eligibility = str(
         json_object((policy.details or {}).get("eligibility")).get("reason") or ""
     )
     if not stopped and eligibility.startswith(held):
-        head = str(json_object(json_object(inputs.get("pr")).get("head")).get("sha"))
         try:
             report["majorEscalation"] = escalate(
                 repo,
                 number,
                 identity,
-                major_escalation_body(eligibility.removeprefix(held), head),
+                major_escalation_body(
+                    eligibility.removeprefix(held), _inputs_head(inputs)
+                ),
                 MAJOR_ESCALATION_MARKER,
                 inputs,
             )
@@ -4584,13 +4714,6 @@ def _whole_review_record(
     head: str,
     prior: dict[str, Any] | None,
 ) -> tuple[str, dict[str, Any] | None]:
-    """The reasons comment body with every whole-review record line the
-    prior comment holds, and the request: `{"toggle": True}` when this run
-    records a new one. A pull request the agent identity opened or the lane
-    adopted (`Eligibility.adoption`), scored `wholeReviewWanted`, whose
-    comment is not escalated, with no record at this head and fewer than
-    `MAX_TOGGLES` in all (record lines and the identity's conversions to
-    draft on the timeline), is recorded when this sweep's limits allow it."""
     text = _normalized((prior or {}).get("body"))
     kept = whole_review.with_records(body, whole_review.record_lines(text))
     inputs = policy.inputs or {}
@@ -4620,23 +4743,15 @@ def _whole_review_record(
 def _identity_queue_entries(
     repo: str, branch: str, identity: str
 ) -> list[dict[str, Any]] | None:
-    """The identity's merge-queue entries, earliest-enqueued first, or None
-    when the queue cannot be read whole."""
     owner, name = repo.split("/", 1)
     try:
         data = gh_json(
             ["api", "graphql", "-f", f"query={UNATTENDED_QUEUE_QUERY}"]
-            # `-f`: a raw string; `-F` would read `@path` and coerce
-            # `true`, `null` or digits.
             + ["-f", f"o={owner}", "-f", f"r={name}", "-f", f"b={branch}"]
         )
     except (RuntimeError, json.JSONDecodeError):
         return None
-    queue = json_object(
-        json_object(json_object(json_object(data).get("data")).get("repository")).get(
-            "mergeQueue"
-        )
-    )
+    queue = json_object(dig(data, "data", "repository", "mergeQueue"))
     entries = json_object(queue.get("entries"))
     nodes = [json_object(n) for n in json_array(entries.get("nodes"))]
     if entries.get("totalCount") != len(nodes):
@@ -4692,12 +4807,7 @@ def request_dependabot_rebase(
             "the base tip is unreadable, so nothing was asked",
         )
     try:
-        comments = inputs.get("comments")
-        if comments is None:
-            comments = fetch_paginated_api(
-                f"repos/{repo}/issues/{number}/comments?per_page=100",
-                f"#{number} comments",
-            )
+        comments = _issue_comments(repo, number, inputs.get("comments"))
         commits = fetch_paginated_api(
             f"repos/{repo}/pulls/{number}/commits?per_page=100", f"#{number} commits"
         )
@@ -4730,6 +4840,20 @@ def request_dependabot_rebase(
     return hold, f"{why}; the new head is enqueued once its checks pass"
 
 
+def _emit(result: dict[str, Any], code: int) -> int:
+    """Print the gate's JSON report on stdout and return its exit code."""
+    print(json.dumps(result, indent=2))
+    return code
+
+
+def _refuse_merge(result: dict[str, Any], reason: str) -> int:
+    """Report the merge as not attempted, held on `reason` (exit 10)."""
+    result["ready"] = False
+    result["blockers"].append(reason)
+    result["merge"] = {"attempted": False, "reason": reason}
+    return _emit(result, 10)
+
+
 def unattended_enqueue(
     repo: str,
     number: int,
@@ -4742,10 +4866,8 @@ def unattended_enqueue(
 
     Only a merge-queue base; an armed auto-merge is disarmed and refused; the
     kill switch and the opt-in label are read again; the pin comment is
-    posted before the enqueue and the enqueue goes nowhere without it; under
-    a passing verifier verdict the evidence comment follows the pin when the
-    head has a capture artifact (`babysit_evidence_comment`); after the
-    enqueue the queue is
+    posted before the enqueue and the enqueue goes nowhere without it; after
+    the enqueue the queue is
     re-read and, when the identity entries enqueued earlier and the unverified
     lane merges already fill `merge.max-in-flight`, this one dequeues itself.
     In the pr-merge lane the kill switch "read again" is the value the
@@ -4761,8 +4883,7 @@ def unattended_enqueue(
         result["ready"] = False
         result["blockers"].append(f"{UNATTENDED_REFUSED}{reason}")
         result["merge"] = result.get("merge") or {"attempted": False, "reason": reason}
-        print(json.dumps(result, indent=2))
-        return 10
+        return _emit(result, 10)
 
     scored = str((inputs["pr"].get("head") or {}).get("sha") or "")
     if not merge_policy.SHA_RE.match(pin) or pin != scored:
@@ -4778,17 +4899,28 @@ def unattended_enqueue(
         return hold("auto-merge is armed on this pull request; disarmed, not enqueued")
     if queue["inQueue"] or queue["merged"]:
         return hold("the pull request is already queued or merged")
-    # A head the queue keeps ejecting for failed checks fails again on the
-    # same commits; only a push (which resets the count) can change that.
+    if is_json_object(json_object(inputs["pr"]).get("stack")):
+        return hold(
+            "native-stack-layer: GitHub refuses an unattended enqueue of a stack "
+            "layer; a person enqueues it"
+        )
     ejections = queue.get("failedEjections")
     step["failedEjections"] = ejections
+    step["excludedRemovals"] = []
     ejected, body, error = queue_ejection_hold(
-        repo, branch, number, pin, ejections, inputs["config"].max_queue_ejections
+        repo,
+        branch,
+        number,
+        pin,
+        ejections,
+        inputs["config"].max_queue_ejections,
+        queue.get("failedRemovals"),
+        causes=inputs["config"].queue_ejection_infra_causes,
+        excluded=step["excludedRemovals"],
     )
     if error is not None:
         step["ejectionComment"] = error
     if body is not None:
-        # One marked comment, so fix-ci or a person sees why the lane stopped.
         try:
             step["ejectionComment"] = upsert_marker_comment(
                 repo,
@@ -4817,16 +4949,9 @@ def unattended_enqueue(
         except (postmerge.PostMergeReadError, postmerge.PostMergeWriteError) as exc:
             step["dequeueError"] = str(exc)
         return hold(f"kill-switch:{kill.reason}")
-    # The opt-in, like the kill switch, is read again here: for the local
-    # lane a removal (or a removal and a non-human re-add) since the
-    # eligibility read refuses; for the pr-merge lane a changed closing issue,
-    # or a hold label on it.
     eligible = inputs.get("eligibility")
     eligible_dependabot = getattr(eligible, "dependabot", None)
     if eligible_dependabot is not None:
-        # The Dependabot class is read again whole: a human blocking comment
-        # or a `ci-status` rerun since the first read refuses. Its default
-        # branch head inputs are read at the head now, never a shared read.
         try:
             _, main_sha = merge_policy._default_branch_head(repo, branch)
         except merge_policy.PolicyReadError as exc:
@@ -4860,9 +4985,6 @@ def unattended_enqueue(
     step["optIn"] = opt_in
     if opt_in:
         return hold(f"ineligible:{opt_in}")
-    # An enqueue never rests on a read shared within the run: a default
-    # branch, its head's merge config or base rules the gate took from the
-    # run cache are read again, and any change holds.
     if (cached_head := merge_policy.SHARED_HEAD_CONFIGS.get(repo)) is not None:
         try:
             _, head = merge_policy._default_branch_head(repo, branch)
@@ -4891,16 +5013,6 @@ def unattended_enqueue(
         for base, served in list(SHARED_RULES.items())
     ):
         return hold("the base branch's rules changed since the gate read them")
-    # A head green on an old base can fail the queue's merge with the base
-    # tip, and every entry built behind it fails too. When the base changed
-    # what the checks read since the merge base, the branch is updated from
-    # the base instead; a later run enqueues the new head once its checks
-    # pass. A Dependabot head is not written (its own rebases stop): an
-    # eligible one enqueues, any other gets one rebase request per base tip
-    # and holds (`request_dependabot_rebase`). A
-    # doubtful read or an update the API refused (4xx) enqueues as before. An
-    # update with no answer (a timeout, no status, a server error) may have
-    # landed, so the old head is held rather than pinned.
     inputs_read = check_inputs.changed_since_merge_base(
         inputs["config"].check_inputs,
         pin,
@@ -4908,10 +5020,6 @@ def unattended_enqueue(
         extra=inputs["config"].head_check_inputs,
     )
     step["checkInputs"] = inputs_read
-    # Updating merges the base's canonical but not the copies the pull request
-    # generated from its own, so the drift check fails until they are
-    # regenerated: refused, with the fix named, instead of updated.
-    # Escalated: pr-unblock's sync-shared-copies answers a lanes App PR's.
     if sources := inputs_read.get("regenerate"):
         reason = (
             f"shared-copy-sources-changed:{','.join(sources)} "
@@ -4929,18 +5037,17 @@ def unattended_enqueue(
         except (RuntimeError, ValueError, json.JSONDecodeError) as exc:
             step["escalationError"] = str(exc)
         return hold(reason)
-    # A standards-sync head is not written either: the sync App is its only
-    # writer, and a merge commit fails its managed-files guard. An unreadable
-    # label holds, since the stale head would fail the queue's merge.
     stale_update = inputs_read["state"] == "stale" and eligible_dependabot is None
+    stale = (
+        f"check-inputs-changed:{','.join(inputs_read['changed'])} changed on "
+        f"{branch} since merge base {inputs_read['mergeBase']}"
+        if stale_update
+        else ""
+    )
     pr = json_object(inputs["pr"])
     if stale_update and dependabot.is_dependabot_head(
         json_object(pr.get("head")).get("ref"), json_object(pr.get("user")).get("login")
     ):
-        stale = (
-            f"check-inputs-changed:{','.join(inputs_read['changed'])} changed on "
-            f"{branch} since merge base {inputs_read['mergeBase']}"
-        )
         held, why = request_dependabot_rebase(repo, number, branch, inputs_read, inputs)
         return hold(f"{held}:{stale}; {why}")
     skip = None
@@ -4955,10 +5062,14 @@ def unattended_enqueue(
     if skip:
         inputs_read.update(updated=False, updateSkipped=skip)
     elif stale_update:
-        stale = (
-            f"check-inputs-changed:{','.join(inputs_read['changed'])} changed on "
-            f"{branch} since merge base {inputs_read['mergeBase']}"
-        )
+        decision = branch_update_decision(repo, number, pin)
+        if decision["method"] == "hold":
+            return hold(f"{stale}; the branch update is held: {decision['reason']}")
+        if decision["method"] == "delegate":
+            held, why = request_dependabot_rebase(
+                repo, number, branch, inputs_read, inputs
+            )
+            return hold(f"{held}:{stale}; {why}")
         try:
             proc = gh_capture(
                 ["api", "-X", "PUT", f"repos/{repo}/pulls/{number}/update-branch"]
@@ -4984,8 +5095,6 @@ def unattended_enqueue(
                 "is not enqueued"
             )
         inputs_read["updated"] = False
-    # The effective rung the gate enqueued under, which the promotion-evidence
-    # publisher credits; no merge rung leaves the pin without one.
     rung = inputs.get("rung")
     pin_rung = rung if rung in postmerge.PIN_RUNGS else None
     proc = gh_capture(
@@ -4995,27 +5104,6 @@ def unattended_enqueue(
     if proc.returncode != 0:
         return hold(f"the pin comment could not be posted ({proc.stderr.strip()})")
     step["pinned"] = True
-    # The verifier passed this head: its evidence comment goes up before the
-    # enqueue. No capture, or a failed read or write, posts nothing and the
-    # enqueue goes on, since the verdict is the gate and the comment its record.
-    reader = inputs.get("verify_reader")
-    if reader is not None:
-        token = reader.actions_token
-        step["evidenceComment"] = evidence_comment.post(
-            repo,
-            number,
-            pin,
-            (lambda args: gh_json(args, {"GH_TOKEN": token})) if token else gh_json,
-            lambda body: upsert_marker_comment(
-                repo,
-                number,
-                identity,
-                body,
-                inputs.get("comments"),
-                marker=evidence_comment.MARKER,
-            ),
-            os.environ.get("GITHUB_SERVER_URL") or "https://github.com",
-        )
     result["action"] = "enqueue"
     record = async_merge(repo, number, sha=pin, merge_action="merge_queue", method=None)
     result["merge"] = record
@@ -5023,15 +5111,10 @@ def unattended_enqueue(
     if pending_path is not None:
         _record_pending(pending_path, repo, number, record, pin, result)
     if not result["enqueued"]:
-        print(json.dumps(result, indent=2))
-        return 10
+        return _emit(result, 10)
     entries = _identity_queue_entries(repo, branch, identity)
     numbers = [json_object(e.get("pullRequest")).get("number") for e in entries or []]
     step["identityEntries"] = numbers
-    # Room for queued entries: `merge.max-in-flight`, read again uncached at
-    # the default branch head, less the unverified lane merges the policy
-    # counted. A failed read keeps the lower of the base's cap and the one
-    # the assessment applied, so a cap lowered on main still holds.
     cap, source = merge_policy._run_max_in_flight(
         repo, branch, None, inputs["config"], shared=False
     )
@@ -5039,16 +5122,6 @@ def unattended_enqueue(
         cap = min(cap, inputs.get("flight_cap", cap))
     room = cap - inputs["flight"].unverified
     if entries is None or number not in numbers[: max(room, 0)]:
-        # Earlier entries (another host's) fill the room, or the order cannot
-        # be read: this entry leaves so no more than `merge.max-in-flight`
-        # unattended merges are in flight. Two hosts enqueuing at about the
-        # same time each count before seeing the other's entry; the queue
-        # order then decides, and the later entry removes itself here. An
-        # entry that lands between the gate's count and this re-read is
-        # neither queued nor unverified to it, so that window can still pass
-        # the cap (reference/safety.md). Under `merge.lane-prs: native` the
-        # lane's own pull requests are armed by enable-auto-merge.mjs and
-        # never reach this check.
         mine = next(
             (
                 e
@@ -5077,8 +5150,7 @@ def unattended_enqueue(
             f"{why}; this entry could not be dequeued and may still merge -- "
             "escalate to a human"
         )
-    print(json.dumps(result, indent=2))
-    return 0
+    return _emit(result, 0)
 
 
 def build_settle(logins: Iterable[str], minutes: str) -> ReviewSettleConfig | None:
@@ -5092,14 +5164,8 @@ def build_settle(logins: Iterable[str], minutes: str) -> ReviewSettleConfig | No
         settle_minutes = float(minutes)
     except ValueError:
         settle_minutes = float("nan")
-    # Round, then floor the RESULT at one second. Truncating a positive
-    # sub-second window to zero would pass the greater-than-zero test and then
-    # hold nothing, which is exactly the active-looking inert configuration the
-    # paired-flag rule exists to make impossible.
     settle_seconds = (
-        round(settle_minutes * 60)
-        if settle_minutes > 0 and settle_minutes != float("inf")
-        else 0
+        round(settle_minutes * 60) if 0 < settle_minutes < float("inf") else 0
     )
     if not reviewer_logins or settle_seconds < 1:
         return None
@@ -5110,24 +5176,16 @@ def build_settle(logins: Iterable[str], minutes: str) -> ReviewSettleConfig | No
 
 
 def main() -> int:
-    # One candidate per gate process: its PR commits are read once per head.
     with candidate_reads():
         return _main()
 
 
 def _main() -> int:
     configure_stdio()
-    # This gate run's own record of what it took from the run cache.
     global SHARE_BASE_READS
     SHARED_RULES.clear()
     merge_policy.SHARED_DEFAULT_BRANCHES.clear()
     merge_policy.SHARED_HEAD_CONFIGS.clear()
-    # allow_abbrev=False: the permission grants covering this gate state their
-    # conditions as the literal presence or absence of a flag in the command
-    # text -- above all "no --merge means check-only". Prefix abbreviation
-    # (argparse's default) lets `--mer` resolve to --merge while the text
-    # contains no such flag, so the written command and the resolved behavior
-    # diverge -- exactly what those conditions must be able to rule out.
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("pr", help="owner/repo#number or PR URL")
     parser.add_argument(
@@ -5368,9 +5426,6 @@ def _main() -> int:
     try:
         repo, number = parse_repo_number(args.pr)
     except ValueError as exc:
-        # The one refusal that predates a usable `pr` value: `args.pr` is the
-        # string that failed to parse, so it is reported inside the message
-        # rather than echoed as a `pr` field naming a PR nobody can resolve.
         print(json.dumps({"error": str(exc)}))
         return 2
 
@@ -5390,13 +5445,6 @@ def _main() -> int:
             inScope=False,
         )
 
-    # The review-settle hold is paired configuration, resolved before any network
-    # access. Both flags or neither: a reviewer set with no window would need this
-    # gate to invent how long that reviewer takes, and a window with no reviewer
-    # set has nothing to wait for. Either alone is a usage error rather than a
-    # silently-inert flag, so a half-configured hold can never read as an active one.
-    # The pair is `userConfig`-only, so a half-set or invalid flag is a usage
-    # error whatever the target repository declares.
     if args.review_bot_logins is not None or args.review_settle_minutes is not None:
         missing = [
             name
@@ -5427,12 +5475,6 @@ def _main() -> int:
                 2,
             )
 
-    # Build the autopilot-merge-tier config before any network access, failing
-    # closed on a partial configuration: the tier's whole point is that its sets are
-    # all supplied deliberately, so an umbrella flag with any of them empty is a
-    # refusal, never a merge on an under-specified tier. The block labels are the
-    # exception: the target repository may declare them, so their non-empty check
-    # runs once the repository's policy is read.
     tier: AutopilotMergeTierConfig | None = None
     if args.autopilot_merge_tier:
         lane = parse_csv_set(args.lane_logins)
@@ -5500,9 +5542,6 @@ def _main() -> int:
         except ValueError as exc:
             return _refuse(str(exc), 2)
 
-    # An unattended merge never takes a dependency-manager PR, arms auto-merge,
-    # merges an unvetted head or lands a stack's lower layers, so the flags that
-    # would widen it are usage errors, not ignored options.
     if args.unattended:
         widening = [
             flag
@@ -5527,13 +5566,9 @@ def _main() -> int:
         if args.merge and not args.expected_head:
             return _refuse("--unattended --merge requires --expected-head", 2)
 
-    # Any policy failure refuses: this decides who may merge, and an
-    # unreadable answer is not a permissive one.
     unattended: merge_policy.UnattendedPolicy | None = None
     report_only = False
     if args.unattended:
-        # Only lane or bot self logins reach the policy's human test: the
-        # operator's own login there would make the operator non-human.
         bot_selves = frozenset(
             token.strip()
             for token in (args.self_logins or "").split(",")
@@ -5554,12 +5589,8 @@ def _main() -> int:
                     lane_kill_switch=args.lane_kill_switch,
                     lane_rung_cap=args.lane_rung_cap,
                     shared=shared,
-                    # With no state directory there is no recorded merge
-                    # request whose read-back needs the policy of a merged
-                    # pull request, so a merged one skips the post-merge check.
                     stop_when_closed=pending_path is None,
                     postmerge_result=args.postmerge_result,
-                    # Each recompute goes back to the file for the next candidate.
                     share=(
                         None
                         if args.postmerge_result is None
@@ -5580,8 +5611,6 @@ def _main() -> int:
                     "postMergeShared": "unused:unreadable",
                 },
             )
-        # Report-only: the decision is reported and nothing is written, so
-        # `--merge` runs as a check.
         report_only = bool((unattended.details or {}).get("reportOnly"))
         if report_only:
             args.merge = False
@@ -5591,13 +5620,10 @@ def _main() -> int:
                 unattended, details={**(unattended.details or {}), "writes": writes}
             )
     elif args.merge:
-        # Resolved for the plain path so it can refuse the agent identity's token.
         try:
             unattended = merge_policy.resolve(repo, number)
         except (RuntimeError, ValueError, OSError) as exc:
             return _refuse(f"unattended merge policy unreadable: {exc}", 10)
-    # The agent identity merges only through `--unattended`; its token on the
-    # plain path would bypass every unattended check.
     identity = unattended.agent_identity if unattended is not None else None
     if args.merge and not args.unattended and identity:
         try:
@@ -5610,8 +5636,6 @@ def _main() -> int:
                 actingLogin=None,
                 agentIdentity=identity,
             )
-        # Each identity the base or the default branch head sets: a rotation
-        # leaves both able to bypass the unattended checks until it lands.
         named = [
             str(i)
             for i in (unattended.details or {}).get("agentIdentities") or [identity]
@@ -5630,10 +5654,6 @@ def _main() -> int:
                 agentIdentity=identity,
             )
 
-    # The target repository's policy, read from its default branch with the flags
-    # as the deprecated `userConfig` fallback. Unreadable policy refuses the
-    # check as well as the merge: a verdict computed without the repository's
-    # holds would read as ready when it may not be.
     try:
         policy = repo_policy.resolve(repo, repo_policy.fallback_from_args(args))
     except repo_policy.RepoConfigError as exc:
@@ -5659,8 +5679,6 @@ def _main() -> int:
                 2,
             )
     if tier is not None:
-        # Add-only: the effective labels are the flag set plus the repository's, and
-        # an empty union is an under-specified tier.
         if not policy.merge_block_labels:
             return _refuse(
                 "--autopilot-merge-tier requires non-empty block labels, from "
@@ -5670,15 +5688,9 @@ def _main() -> int:
             )
         tier = replace(tier, block_labels=policy.merge_block_labels)
 
-    # Resolve self logins only after every argument-shape refusal above: '@me'
-    # resolution is a network call, and the guard's contract is that malformed
-    # input is rejected before any network access.
     try:
         self_logins = normalize_self_logins(resolve_authors(args.self_logins))
     except RuntimeError:
-        # '@me' could not be resolved to a gh login; fail closed by keeping only
-        # the explicit non-'@me' logins -- an unresolved self identity holds own
-        # PRs on an unprotected base rather than merging on a guessed identity.
         self_logins = normalize_self_logins(
             token
             for token in (args.self_logins or "").split(",")
@@ -5696,8 +5708,6 @@ def _main() -> int:
         except (RuntimeError, OSError) as exc:
             return _refuse(f"pending merge record unreadable: {exc}", 2)
 
-    # The pr-merge lane's mergeable Dependabot pull request is the one
-    # dependency-manager PR an unattended run may merge.
     lane_dependabot = getattr(
         ((unattended.inputs or {}) if unattended else {}).get("eligibility"),
         "dependabot",
@@ -5725,7 +5735,6 @@ def _main() -> int:
                 unattended=unattended if args.unattended else None,
             )
     except (RuntimeError, ValueError, json.JSONDecodeError) as exc:
-        # Surface any gh/parse failure as JSON rather than a traceback.
         print(json.dumps({"pr": args.pr, "error": f"{type(exc).__name__}: {exc}"}))
         return 2
     except DeadlineReached:
@@ -5753,8 +5762,6 @@ def _main() -> int:
                 "inspects the record; no new request is sent"
             )
         elif prior.get("status") in (None, "pending"):
-            # Live (or unreadable) on GitHub: it can still merge whatever this run
-            # found, so no verdict here may read as settled and no new request goes.
             hold = (
                 f"an async merge request ({prior.get('uuid')}) sent at "
                 f"{prior.get('requestedAt')} is still pending on GitHub and can "
@@ -5779,13 +5786,8 @@ def _main() -> int:
             result["blockers"].insert(0, hold)
             result["autoMerge"] = {"ready": False, "blockers": [hold]}
             result["merge"] = {"attempted": False, "reason": reason or "merge pending"}
-            print(json.dumps(result, indent=2))
-            return 10
+            return _emit(result, 10)
         if prior.get("status") == "merged":
-            # The recorded request landed at every evaluated head. The gate now
-            # reads a merged (closed) PR, but that merge is this run's outcome.
-            # A refusing unattended check still reports the merge, and stays
-            # not ready on its refusal.
             refused = (
                 [b for b in result["blockers"] if b.startswith(UNATTENDED_REFUSED)]
                 if args.unattended
@@ -5799,10 +5801,6 @@ def _main() -> int:
                 "attempted": False,
                 "source": "pendingMergeRequest",
             }
-            # The read-back held: the head that landed is the pinned one. The
-            # full run the post-merge check verifies this merge with is
-            # dispatched now, under the identity, while no identity,
-            # credential, kill-switch or post-merge refusal stands.
             inputs = (unattended.inputs or {}) if unattended is not None else {}
             if (
                 args.unattended
@@ -5817,77 +5815,46 @@ def _main() -> int:
                 except postmerge.PostMergeWriteError as exc:
                     result["unattended"]["dispatched"] = False
                     result["unattended"]["dispatchError"] = str(exc)
-            print(json.dumps(result, indent=2))
-            return 10 if refused else 0
+            return _emit(result, 10 if refused else 0)
 
     if not args.merge:
-        print(json.dumps(result, indent=2))
-        return 0 if result["ready"] else 10
+        return _emit(result, 0 if result["ready"] else 10)
 
-    # TOCTOU guard: never merge whatever head happens to be live at run time. The
-    # worker/autopilot flow must pass the SHA it vetted; unpinned merges are an
-    # explicit interactive override only.
     if not args.expected_head and not args.allow_unpinned_head:
-        reason = (
+        return _refuse_merge(
+            result,
             "--merge requires --expected-head to pin the vetted head SHA "
             "(a newer push could be CLEAN yet unvetted); pass "
-            "--allow-unpinned-head to override interactively"
+            "--allow-unpinned-head to override interactively",
         )
-        result["ready"] = False
-        result["blockers"].append(reason)
-        result["merge"] = {"attempted": False, "reason": reason}
-        print(json.dumps(result, indent=2))
-        return 10
 
-    # Under --auto the AI-review holds bind a synchronous merge too.
     go = result["autoMerge"]["ready"] if args.auto else result["ready"]
     arm_auto = go and args.auto and not result["ready"]
     if not go:
         result["merge"] = {"attempted": False, "reason": "not ready"}
-        # Under --unattended a re-run is a write: only a session that passed
-        # the identity and credential chokepoint makes it.
         if not args.unattended or (
             unattended is not None and (unattended.inputs or {}).get("identity")
         ):
             result["aiReviewReruns"] = rerun_rate_limited_reviews(repo, result)
-        print(json.dumps(result, indent=2))
-        return 10
+        return _emit(result, 10)
     if arm_auto:
-        # Consumers treat `action: merge` as a performed merge; an arm is not one.
         result["action"] = "auto-merge"
     if args.unattended and unattended is not None:
-        # Ready means every required check is green and the policy refused
-        # nothing: its score does not hold it, and it is eligible, promoted and alone.
         return unattended_enqueue(repo, number, result, unattended, pending_path)
 
     try:
         method = allowed_method(repo, "squash" if arm_auto else policy.merge_method)
     except (RuntimeError, json.JSONDecodeError) as exc:
-        # A method-lookup failure is reported, not raised, so output stays JSON.
         result["error"] = f"{type(exc).__name__}: {exc}"
-        print(json.dumps(result, indent=2))
-        return 2
+        return _emit(result, 2)
 
     result["mergeMethod"] = method
-    # Atomic head pin: GitHub refuses the merge unless the head still equals the
-    # exact full SHA the gate just evaluated, closing the preflight-to-merge
-    # TOCTOU window. `--allow-unpinned-head` waives only the `--expected-head`
-    # argument, never this pin.
     pin = result.get("headRefOid")
     if not isinstance(pin, str) or not pin:
-        reason = "the gate read no head SHA to pin the merge to -- held"
-        result["ready"] = False
-        result["blockers"].append(reason)
-        result["merge"] = {"attempted": False, "reason": reason}
-        print(json.dumps(result, indent=2))
-        return 10
+        return _refuse_merge(
+            result, "the gate read no head SHA to pin the merge to -- held"
+        )
 
-    # A ready PR merges through the async merge API: REST (so it works where
-    # GraphQL is refused) and GitHub's required API for merging any stacked PR,
-    # the bottom layer included. It is used on the default branch and for a
-    # stack member; a queue base is enqueued through GraphQL instead
-    # (`enqueue_pull_request`). Any other base keeps `gh pr merge`. Auto-merge
-    # has no async form and keeps `gh pr merge`.
     if not arm_auto:
         stack = json_object(result.get("stack"))
         stack_lands = bool(stack.get("landsLowerLayers"))
@@ -5901,11 +5868,7 @@ def _main() -> int:
             if queue:
                 result["action"] = "enqueue"
             if stack_lands and (drift := stack_drift(repo, number, result)):
-                result["ready"] = False
-                result["blockers"].append(drift)
-                result["merge"] = {"attempted": False, "reason": drift}
-                print(json.dumps(result, indent=2))
-                return 10
+                return _refuse_merge(result, drift)
             record = async_merge(
                 repo,
                 number,
@@ -5920,8 +5883,6 @@ def _main() -> int:
                         "or stack merge has no other API -- held"
                     )
                 result["merge"] = record
-                # A merge read back at another head is still a merge, reported
-                # with exit 10 for a human, like a stack layer landing elsewhere.
                 result["merged"] = (
                     record["status"] == "merged"
                     and record.get("verifiedMerged") is True
@@ -5945,8 +5906,7 @@ def _main() -> int:
                         exit_code = 10
                 if pending_path is not None:
                     _record_pending(pending_path, repo, number, record, pin, result)
-                print(json.dumps(result, indent=2))
-                return exit_code
+                return _emit(result, exit_code)
             result["asyncFallback"] = (
                 "the async merge endpoint returned 404 on this host; merged with "
                 "gh pr merge instead"
@@ -5966,10 +5926,9 @@ def _main() -> int:
     }
     result["merged"] = proc.returncode == 0 and not arm_auto
     result["autoMergeEnabled"] = proc.returncode == 0 and arm_auto
-    exit_code = 0 if proc.returncode == 0 else 10
+    exit_code = 10
     if proc.returncode == 0:
-        queue = read_merge_queue(repo, number)
-        exit_code = report_queue_routing(result, queue)
+        exit_code = report_queue_routing(result, read_merge_queue(repo, number))
         unconfirmed = bool(json_object(result.get("mergeQueue")).get("unconfirmed"))
         if pending_path is not None and (result.get("enqueued") or unconfirmed):
             _write_pending(
@@ -5983,8 +5942,7 @@ def _main() -> int:
                 "; without --state-dir nothing is recorded, so a later run cannot "
                 "confirm it"
             )
-    print(json.dumps(result, indent=2))
-    return exit_code
+    return _emit(result, exit_code)
 
 
 if __name__ == "__main__":

@@ -6,7 +6,7 @@ set -euo pipefail
 
 git init -q
 mkdir -p skills/jo-park/reference
-cat > skills/jo-park/SKILL.md <<'EOF'
+cat >skills/jo-park/SKILL.md <<'EOF'
 ---
 name: jo-park
 description: "Jo Park's published essays on product launches and pacing, distilled."

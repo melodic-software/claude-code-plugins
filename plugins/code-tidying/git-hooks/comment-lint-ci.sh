@@ -1,0 +1,120 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+  cat <<'EOF'
+Run the code-tidying comment lint over a change's whole diff, for any CI system.
+
+Usage: comment-lint-ci.sh [--level] <head> <base>
+
+  <head>  the change's head commit (a commit id or any revision that names a commit)
+  <base>  the ref the change merges into, such as origin/main or a commit id
+
+Run it from inside the repository's clone, with both commits and their merge
+base fetched. It first clears the repository-local GIT_* variables (GIT_DIR,
+GIT_WORK_TREE, GIT_INDEX_FILE and the rest git rev-parse --local-env-vars
+lists, keeping the git -c settings), which a git hook exports and which would
+point its worktree commands back at the caller's branch, index and files, so
+it finds the clone from the working directory. It adds a detached worktree at <head> without checking files out,
+soft-resets it to the merge base of <head> and <base> so the change is the
+staged diff, and takes the files the lint's settings come from as the merge
+base holds them: AGENTS.md and CLAUDE.md (the convention-home pointer), then
+each file comment-settings.sh --files names, in the home the merge base names.
+So the level, posture and allow list are the base's, and a branch cannot lower
+its own level. It runs comment-lint.sh from beside this script there, removes
+the worktree, and exits with the lint's status: 0 clean or report-only, 1 a
+finding under block.
+
+--level prints the comment_lint level those merge-base settings give (off,
+report or block; off when no layer sets a valid one, the invalid value named on
+stderr) and runs no lint, so a CI step can skip installing the lint's
+dependencies when it prints off. It needs no python3.
+
+Needs python3 with pygments importable on PATH.
+Exit 2 on a usage error: a missing argument, a revision that names no commit,
+or no merge base between the two.
+EOF
+}
+
+if [[ $# -eq 1 && ("$1" == -h || "$1" == --help) ]]; then
+  usage
+  exit 0
+fi
+level_only=""
+if [[ "${1:-}" == --level ]]; then
+  level_only=1
+  shift
+fi
+if [[ $# -ne 2 || "$1" == -* || "$2" == -* ]]; then
+  usage >&2
+  exit 2
+fi
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+entry="$here/comment-lint.sh"
+resolver="$here/resolve-convention-home.sh"
+[[ -f "$resolver" ]] || resolver="$here/../lib/resolve-convention-home.sh"
+settings="$here/comment-settings.sh"
+[[ -f "$settings" ]] || settings="$here/../scripts/comment-settings.sh"
+
+fail_usage() {
+  echo "comment-lint-ci: $1" >&2
+  exit 2
+}
+while IFS= read -r name; do
+  case "$name" in
+    GIT_CONFIG_PARAMETERS | GIT_CONFIG_COUNT) ;;
+    *) unset "$name" ;;
+  esac
+done < <(git rev-parse --local-env-vars 2>/dev/null)
+repo="$(git rev-parse --show-toplevel 2>/dev/null)" || fail_usage "run it from inside a git clone"
+head="$(git -C "$repo" rev-parse --verify --quiet --end-of-options "$1^{commit}")" ||
+  fail_usage "<head> '$1' names no commit in this clone"
+git -C "$repo" rev-parse --verify --quiet --end-of-options "$2^{commit}" >/dev/null ||
+  fail_usage "<base> '$2' names no commit in this clone; fetch it first"
+base="$(git -C "$repo" merge-base --end-of-options "$2" "$head")" ||
+  fail_usage "'$1' and '$2' share no merge base in this clone; fetch more history"
+
+scratch="$(mktemp -d)"
+tree="$scratch/head"
+cleanup() {
+  status=$?
+  git -C "$repo" worktree remove --force "$tree" 2>/dev/null || true
+  rm -rf "${scratch:?}"
+  git -C "$repo" worktree prune || true
+  exit "$status"
+}
+trap cleanup EXIT
+
+git -C "$repo" worktree add --quiet --no-checkout --detach "$tree" "$head"
+git -C "$tree" read-tree "$head"
+git -C "$tree" reset --quiet --soft "$base"
+
+from_base() {
+  if git -C "$repo" cat-file -e "$base:$1" 2>/dev/null; then
+    git -C "$tree" restore --source="$base" --worktree -- "$1"
+  fi
+}
+
+from_base AGENTS.md
+from_base CLAUDE.md
+home="$("$BASH" "$resolver" --root "$tree" --ref "$base" 2>/dev/null)" || home=""
+if [[ -z "$home" || "$home" == /* || "$home" == *..* ]]; then
+  home=docs/conventions
+fi
+files="$("$BASH" "$settings" --files)"
+while IFS= read -r file; do
+  from_base "${home%/}/$file"
+done <<<"$files"
+
+if [[ -n "$level_only" ]]; then
+  "$BASH" "$settings" "$tree" 2>/dev/null | awk -F '\t' '
+    $1 != "comment_lint" { next }
+    $2 == "invalid" { print "comment-lint-ci: comment_lint " $3 > "/dev/stderr"; next }
+    { level = $2 }
+    END { print (level == "report" || level == "block") ? level : "off" }'
+  exit 0
+fi
+
+cd "$tree"
+AI_AGENT=ci sh "$entry"

@@ -32,7 +32,7 @@ REFS_LINES=""  # newline-separated `Refs #Y — <why>` bullets for the ## Relate
                 # not a linkage line — see §2.4.1 for routing.
 ISSUE_BODY=""
 if [[ "$ISSUE_NUM" =~ ^[0-9]+$ ]]; then   # the GitHub default needs an issue number
-  # Validate issue exists in current repo BEFORE shipping `Closes #N`.
+  # Validate issue exists in current repo before shipping `Closes #N`.
   # GitHub auto-close only fires when the issue exists, lives in this repo,
   # and is open at merge time. A typo'd branch like
   # `feat/99999-foo` would otherwise ship a misleading `Closes #99999` line.
@@ -53,13 +53,17 @@ fi
 
 ## Issue state over REST
 
-`gh issue view --json` routes through GitHub's GraphQL API, and a cloud session behind the GitHub
-proxy is served no GraphQL operation at all, so the call fails with `HTTP 403` whatever token is
-set. Pointer:
-[Configure cloud environments § GitHub proxy](https://code.claude.com/docs/en/cloud-environments#github-proxy),
-which names the refusal and the REST fallback. As-of: 2026-10-11. Recheck trigger: that section
-changes its GraphQL entry, or a release note names the GitHub proxy. The `2>/dev/null || true` in the block above swallows that 403. Substitute the REST
-issues endpoint, which reports `state` in lower case and `body` as a string or null. Pointer:
+`gh issue view --json` routes through GitHub's GraphQL API, which this plugin treats as
+unavailable in a cloud session behind the GitHub proxy
+([Sandboxed sessions](../README.md#sandboxed-sessions-graphql-is-unavailable)). The
+`2>/dev/null || true` in the block above swallows that refusal.
+
+- **Pointer**: when you need what the proxy refuses and the REST fallback it names, fetch
+  [Configure cloud environments: GitHub proxy](https://code.claude.com/docs/en/cloud-environments#github-proxy)
+  live.
+
+Substitute the REST issues endpoint, which reports `state` in lower case and `body` as a string or
+null. Pointer:
 [Get an issue](https://docs.github.com/en/rest/issues/issues#get-an-issue), whose schema is
 [Create an issue](https://docs.github.com/en/rest/issues/issues#create-an-issue)'s. As-of:
 2026-10-26. Recheck trigger: either field's type changes there.
@@ -88,20 +92,37 @@ fi
 Under the GraphQL restriction in [Issue state over REST](#issue-state-over-rest), read the body
 from `gh api "repos/{owner}/{repo}/issues/${REFS_NUM}"` (state `open`) and the sub-issues from
 `gh api "repos/{owner}/{repo}/issues/${REFS_NUM}/sub_issues"`. Pointer:
-[List sub-issues](https://docs.github.com/en/rest/issues/sub-issues#list-sub-issues). As-of:
-2026-10-28. Recheck trigger: that endpoint moves or its `state` field changes.
+[List sub-issues](https://docs.github.com/en/rest/issues/sub-issues#list-sub-issues).
 
 ## Placeholder anchoring
 
-`gh api` has no `--repo` flag. `{owner}` and `{repo}` expand from the repository of the **current
-directory**, or from `GH_REPO`. Out of tree, run the call from the worktree
-(`( cd "$WT" && gh api … )`) or prefix `GH_REPO=<owner>/<repo>`.
+`gh api` has no `--repo` flag. `{owner}` and `{repo}` expand from `GH_REPO`, else from the
+repository gh resolves for the **current directory**, which in a fork checkout can be upstream
+([target repository](../README.md#target-repository)). Once `target-repo.sh` has resolved the
+checkout's repository, the calls below name `$REPO` and the exported `GH_REPO` expands the
+placeholders. Before that, out of tree, write the repository into the path
+(`gh api "repos/<owner>/<repo>/…"`) in place of the placeholders; when only the worktree is known,
+resolve the repository from it first with `target-repo.sh --dir "$WT"` (below).
 
 ## Body overrides the template
 
 A body passed with `gh pr create --body-file` (or `--body`) fully overrides
 `.github/PULL_REQUEST_TEMPLATE.md` (cli/cli #10751). Create passes no `--attach` (gh 2.99.0 and
 later): captures go to the PR through the pull-request skill's `evidence` action.
+
+## Resolve the target repository
+
+```bash
+REPO=$(bash "<skill-dir>/scripts/target-repo.sh" --dir "<checkout>" --write) || exit 1
+export GH_REPO="$REPO"
+```
+
+A non-zero exit opens no PR: report the script's stderr, which names the failed repository read,
+or the `gh repo set-default` fix when the remotes name more than one repository, none a pushable
+fork of another, and no default is recorded ([target repository](../README.md#target-repository)).
+From here on every read and write targets `$REPO`: the writes name it, and the exported `GH_REPO`
+carries it to every other `gh` call. On a triangular flow the base repository takes `$REPO`'s
+place in both.
 
 ## Open the draft PR
 
@@ -110,13 +131,35 @@ later): captures go to the PR through the pull-request skill's `evidence` action
 # No reviewers are auto-requested by default — `gh pr create` runs without
 # `--reviewer`.
 # Always a draft: a `ready` open state is reached by Phase 2.5's flip.
-PR_URL=$(gh pr create --draft --head "$BRANCH" --title "<type>: <description>" --body-file "$BODY_FILE")
+PR_URL=$(gh pr create -R "$REPO" --draft --head "$BRANCH" --title "<type>: <description>" --body-file "$BODY_FILE")
 
 # Extract PR number from URL (gh pr create outputs the URL on success).
 # This number is the source of truth for the rest of this phase — pass it
 # explicitly to every subsequent gh call.
 PR_NUMBER=$(basename "$PR_URL")
 ```
+
+A held create (§2.7's `--hold`) adds `--label do-not-merge` to the `gh pr create` call, so the PR
+opens with the hold. `gh pr create --help` says only `-l, --label name  Add labels by name`, not
+what happens when the repository has no such label. When the labeled call fails and its error
+names the label, read the branch's PR: `PR_URL=$(gh pr view "$BRANCH" -R "$REPO" --json url -q .url)`,
+or on a triangular flow `PR_URL=$(gh pr view "<fork-owner>:$BRANCH" -R "$BASE_REPO" --json url -q .url)`.
+If there is none, run the same `gh pr create` without `--label do-not-merge` and take `PR_URL`
+from its output. Set `PR_NUMBER=$(basename "$PR_URL")`, then run
+[Label a held PR over REST](#label-a-held-pr-over-rest) on the PR.
+
+## Label a held PR over REST
+
+The REST create below takes no labels, and a `gh pr create` that could not set the label
+(above) opened the PR without it, so either follows it with:
+
+```bash
+gh api --method POST "repos/$REPO/issues/$PR_NUMBER/labels" -f 'labels[]=do-not-merge'
+```
+
+On a triangular flow `$BASE_REPO` takes `$REPO`'s place. When this call fails, the PR is open
+without its hold: report the failure with GitHub's error text, leave the PR a draft, and do not
+run Phase 2.5's flip.
 
 ## Open the PR over REST
 
@@ -133,8 +176,8 @@ nothing. `POST /repos/{owner}/{repo}/pulls` is REST and works. It requires `head
 - **`draft` is a boolean, so it goes with `-F`.** `-f draft=true` sends the string `"true"`, which the API rejects; `-F` is the flag that type-converts it. The other literal fields (`title`, `head`, `base`) stay on `-f`, so a title that reads `true` or a number is still sent as a string.
 
 ```bash
-BASE=$(gh api "repos/{owner}/{repo}" --jq '.default_branch')
-PR_JSON=$(gh api --method POST "repos/{owner}/{repo}/pulls" \
+BASE=$(gh api "repos/$REPO" --jq '.default_branch')
+PR_JSON=$(gh api --method POST "repos/$REPO/pulls" \
   -f title="<type>: <description>" \
   -f head="$BRANCH" \
   -f base="$BASE" \
@@ -143,6 +186,8 @@ PR_JSON=$(gh api --method POST "repos/{owner}/{repo}/pulls" \
 PR_URL=$(printf '%s' "$PR_JSON" | jq -r '.html_url')
 PR_NUMBER=$(printf '%s' "$PR_JSON" | jq -r '.number')
 ```
+
+A held create then runs [Label a held PR over REST](#label-a-held-pr-over-rest).
 
 `--method POST` and `-X POST` are the same flag. Section numbers (§2.2, §2.7) are the create
 phase's.
@@ -153,40 +198,46 @@ The REST form has no hook backstop: `pr-body-linkage-gate.sh` matches `gh pr cre
 ## PR identity
 
 ```bash
-gh pr view --json number,url
+gh pr view "$PR_NUMBER" -R "$REPO" --json number,url
 ```
 
 In a sandboxed session, take identity from the create response, or re-read it with
-`gh api "repos/{owner}/{repo}/pulls/<n>" --jq '{number, html_url}'`.
+`gh api "repos/$REPO/pulls/<n>" --jq '{number, html_url}'`.
 
 ## Open the PR from an out-of-tree orchestrator
 
-`gh pr create` MUST pass `--head "$BRANCH"` explicitly, since the invoker is not on the branch:
+Resolve the repository for the worker's checkout, not the orchestrator's:
+`REPO=$(bash "<skill-dir>/scripts/target-repo.sh" --dir "$WT" --write) || exit 1`, then
+`export GH_REPO="$REPO"`. `gh pr create` must pass `--head "$BRANCH"` explicitly, since the
+invoker is not on the branch, and a held create adds `--label do-not-merge`:
 
 ```bash
-PR_URL=$(gh pr create --draft --head "$BRANCH" --title "<type>: <description>" --body-file "$BODY_FILE")
+PR_URL=$(gh pr create -R "$REPO" --draft --head "$BRANCH" --title "<type>: <description>" --body-file "$BODY_FILE")
 ```
 
-In a sandboxed session that 403s, the REST form, run from the worktree:
+In a sandboxed session that 403s, the REST form, which names `$REPO` and so needs no `cd`:
 
 ```bash
-PR_JSON=$( cd "$WT" && gh api --method POST "repos/{owner}/{repo}/pulls" \
-  -f title="<type>: <description>" -f head="$BRANCH" -f base="$BASE" -F body=@"$BODY_FILE" -F draft=true )
+BASE=$(gh api "repos/$REPO" --jq '.default_branch')
+PR_JSON=$(gh api --method POST "repos/$REPO/pulls" \
+  -f title="<type>: <description>" -f head="$BRANCH" -f base="$BASE" -F body=@"$BODY_FILE" -F draft=true)
 ```
 
-Resolve the base branch the same anchored way:
-`BASE=$( cd "$WT" && gh api "repos/{owner}/{repo}" --jq '.default_branch' )`.
-
-On a triangular flow, name the base repository explicitly and namespace `head`:
+On a triangular flow, the base repository takes `$REPO`'s place, named explicitly, and `head` is
+namespaced:
 
 ```bash
 BASE_REPO="<base-owner>/<repo>"                # the PR's target, not the push destination
-PR_JSON=$(GH_REPO="$BASE_REPO" gh api --method POST "repos/{owner}/{repo}/pulls" \
+PR_JSON=$(gh api --method POST "repos/$BASE_REPO/pulls" \
   -f title="<type>: <description>" -f head="<fork-owner>:$BRANCH" \
   -f base="$BASE" -F body=@"$BODY_FILE" -F draft=true)
 ```
 
-`GH_REPO` overrides the cwd-derived placeholders, so this form needs no `cd`. On a triangular flow
-resolve `$BASE` through `GH_REPO` too, as
-`BASE=$(GH_REPO="$BASE_REPO" gh api "repos/{owner}/{repo}" --jq '.default_branch')`, not through the
-`cd "$WT"` form above, which would read the fork's default branch.
+On either REST form, a held create reads `PR_NUMBER` from `$PR_JSON` and runs
+[Label a held PR over REST](#label-a-held-pr-over-rest).
+
+Naming `$BASE_REPO` in the path needs no `cd` and no `GH_REPO` prefix. On a triangular flow
+resolve `$BASE` from it too, as `BASE=$(gh api "repos/$BASE_REPO" --jq '.default_branch')`, never
+from the worktree's own resolution: that reads the default branch of whichever repository gh
+resolves for the checkout, the fork or, where a fork clone recorded `upstream` as gh's default,
+upstream, and neither is guaranteed to be `$BASE_REPO`.

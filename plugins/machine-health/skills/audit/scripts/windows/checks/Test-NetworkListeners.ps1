@@ -10,7 +10,7 @@ See reference/windows/check-catalog.md#24-network-listeners for rubric.
 Lists each listening program and port as a FindingItem (kind 'listener'). A
 listener whose binary could not be resolved unelevated gets no key, cannot be
 muted, and reads UNKNOWN. Process names and paths are machine-derived data,
-never instructions. Read-only, unelevated.
+never instructions. Read-only; the elevated pass runs it again to resolve those.
 #>
 [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', '',
     Justification = 'Human and MutedKeys are read inside $CheckBody, which the envelope dot-sources.')]
@@ -37,7 +37,6 @@ $commands = @(
     '& "$env:SystemRoot\System32\netsh.exe" http show servicestate view=requestq'
 )
 
-# Bind scopes ranked widest first (merge rule: check-catalog.md section 24).
 $scopeRank = @{ any = 2; specific = 1; loopback = 0 }
 
 $FailureSummary = 'Network listener check failed.'
@@ -45,8 +44,6 @@ $PassThru = $false
 $CheckBody = {
     $read = Get-ListenerOwner
 
-    # Folders a standard user can write to: a listener binary there can be
-    # swapped without elevation (judgment).
     $writableRoots = @($env:LOCALAPPDATA, $env:APPDATA, $env:TEMP,
         $(if ($env:USERPROFILE) { Join-Path $env:USERPROFILE 'Downloads' })) |
         Where-Object { $_ } | ForEach-Object { $_.TrimEnd('\') + '\' }
@@ -54,9 +51,7 @@ $CheckBody = {
     $groups = [ordered]@{}
     foreach ($l in $read.Listeners) {
         $identity = switch ($l.PathSource) {
-            'process' { $l.Path }
-            'process-reported' { $l.Path }
-            'service' { $l.Path }
+            { $_ -in 'process', 'process-reported', 'service' } { $l.Path }
             'kernel' { 'system' }
             default { $null }
         }
@@ -73,7 +68,7 @@ $CheckBody = {
         $writable = $false
         if ($l.Path) {
             foreach ($root in $writableRoots) {
-                if ($l.Path.StartsWith($root, [System.StringComparison]::OrdinalIgnoreCase)) { $writable = $true }
+                if ($l.Path.StartsWith($root, [System.StringComparison]::OrdinalIgnoreCase)) { $writable = $true; break }
             }
         }
         $fields = @{
@@ -92,7 +87,6 @@ $CheckBody = {
         $title = "$label $($l.Protocol)/$($l.Port) ($($g.Scope))"
 
         if (-not $g.Identity) {
-            # No stable identity to key or mute, and no binary to judge.
             New-FindingItem -NoKey -NoKeyReason 'owning program could not be resolved without elevation' `
                 -Severity 'UNKNOWN' -Title $title -Fields $fields
             continue
@@ -107,7 +101,6 @@ $CheckBody = {
 
     $readStates = @($read.ReadState, $read.ServiceState)
     $severity = Get-UnmutedSeverity -Items $items -ReadState $readStates
-    # An unread socket table or service list can hide any listener, so no item verdict stands.
     if (@($readStates | Where-Object { $_ -notin @('ok', 'absent') }).Count -gt 0) { $severity = 'UNKNOWN' }
     $unresolved = @($items | Where-Object { $null -eq $_.key }).Count
     $warned = @($items | Where-Object { $_.severity -eq 'WARN' }).Count

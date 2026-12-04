@@ -3,6 +3,198 @@
 All notable changes to the `wizard` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.10.20] - 2026-11-29
+
+### Changed
+
+- Shared `resolve-convention-home.sh` and `merge-readiness.sh` synced where this plugin carries them: a gitleaks reason comment sits directly above the lines it explains again, and a narrating comment is gone; no other change to this plugin.
+
+## [0.10.19] - 2026-11-29
+
+### Changed
+
+- The convention-home reader no longer starts a subshell per line of `AGENTS.md` or `CLAUDE.md`, so resolving the home takes a fraction of the time on Windows. Its output and exit codes are unchanged.
+
+## [0.10.18] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [0.10.17] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [0.10.16] - 2026-11-28
+
+### Changed
+
+- Trimmed frontmatter `description` fields across both `wizard` skills to cut ambient listing budget by 454 chars (`1,119 -> 665`, `-40.6%`; `generate` `513 -> 315`, `unattended` `606 -> 350`) while preserving agent-never-executes / human-launches boundaries, `cutover.result/1` JSON output contract, triggers, exclusions, and full `listing-overlap` trigger-rate parity (`generate` validation FP shifts `0.00 -> 0.25`, 1 of 4 held-out negatives, due to trimming sibling competitor `unattended` `606 -> 350`).
+
+## [0.10.15] - 2026-11-26
+
+### Changed
+
+- Comments outside the necessary posture are removed from this plugin's shared library copies, synced from their canonical sources; no behavior change.
+
+## [0.10.14] - 2026-11-26
+
+### Changed
+
+- Shared library copies synced with comments removed; no behavior change.
+
+## [0.10.13] - 2026-11-25
+
+### Changed
+
+- Shared `yaml-subset.awk`, `host.html` and `frames.css` synced where this plugin carries them (comment-only removal); no other change to this plugin.
+
+## [0.10.12] - 2026-11-24
+
+### Fixed
+
+- `unattended` asks for approval of the `# STAGES` block even when the request waived confirming the stages.
+
+## [0.10.11] - 2026-11-24
+
+### Changed
+
+- Skill bodies mark each mention of another plugin's skill "(if enabled)", so a profile that switches that plugin off leaves no dead reference.
+
+## [0.10.10] - 2026-11-23
+
+### Changed
+
+- Before a configuration stage that a person would click through in a vendor dashboard, `/wizard:generate` checks the vendor's docs for a management API or CLI; when one exists, the wizard keeps only the token stage and the agent does the configuration afterwards as code.
+
+## [0.10.9] - 2026-11-21
+
+### Changed
+
+- the shared prerequisites checker gains a latest-release mode
+
+## [0.10.8] - 2026-11-19
+
+### Changed
+
+- `/wizard:generate` no longer names `.env.example` or `docker-compose*` in its planning table as where to find the values an app reads locally. It now looks in any committed template of `.env` keys, the config files the repository's README or setup docs name, and the environment variables and config files the source code reads.
+
+## [0.10.7] - 2026-11-18
+
+### Changed
+
+- `/wizard:unattended` no longer restates how `Get-Secret` searches vaults, what `-AsPlainText` converts, or when the Keychain and `gpg` prompt. It keeps what the script does (no `-Vault`, strings only, the first line of `pass show`) and the pre-run unlock steps, and points to the `Get-Secret`, SecretStore, `security` and `pass` pages for the rest.
+
+## [0.10.6] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker's `when` also counts a config git tracks anywhere in the project directory's repository, from one `git ls-files` per run, so a repository whose only config sits in a subdirectory gets its probe line. A `config_any` item may now be a path from the repository root with `*`, `?` and `**` wildcards; `..`, `.` and absolute paths are rejected. When git is missing, fails or runs past two seconds, the entry counts as needed.
+
+## [0.10.5] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker honors an entry's optional `when` (`config_any`: file names, or a file and a pattern its text must match): the SessionStart probe stays silent about the entry unless one of those configs sits in the project directory or above it, and `check` reports it INFO there.
+
+## [0.10.4] - 2026-11-16
+
+### Changed
+
+- The bundled prerequisites stubs' node notice names the plugin whose hook printed it, and names a check skill of another plugin with the condition that that plugin is enabled.
+
+## [0.10.3] - 2026-11-16
+
+### Changed
+
+- Optional calls to another plugin's skills are gated on that plugin being enabled, so a plugin that is installed but switched off takes the documented fallback, per the seam-phrasing contract.
+
+## [0.10.2] - 2026-11-15
+
+### Changed
+
+- The generate skill's approval gate is written in plain case instead of capital-letter emphasis; the gate itself is unchanged.
+
+## [0.10.1] - 2026-11-14
+
+### Changed
+
+- The verification level reader now reads the team file through the shared default-branch reader, `lib/default-branch-file.sh`, which this plugin now carries; levels and messages are unchanged.
+
+## [0.10.0] - 2026-11-13
+
+### Changed
+
+- **Breaking:** the `verification` level now defaults to `light` when the default branch sets no `verification` key or cannot be read: verifier dispatches are skipped and the skip line is written. An invalid value or a team file that does not parse still resolves `standard`, naming the error. Set `verification: standard` (or `strict`), or `verification_skills.<skill>`, in the team file on the default branch to raise it.
+
+## [0.9.0] - 2026-11-13
+
+### Added
+
+- `/wizard:generate` wizards take `--dry-run`, which prints what each stage would write, open, send or run and writes nothing; any other argument stops the wizard.
+- Each `.env` and GitHub write is read back afterwards, printing only the key name, a length or "present".
+- `prove_credential` proves a credential with one read-only call that receives the value on stdin, with all of its output discarded.
+- A failed `.env` read-back, a refused credential or a failed `attempt` command shows the one manual step that finishes the stage; a yes carries on and the closing summary lists it. A failed CI read-back is listed with the `gh` command that finishes it.
+- `record` keeps a public value, such as an account name or region, for the closing summary only; `temporary` lists a credential for deletion with where to delete it.
+- Opt-in `agent` stages: the agent may drive a visible browser in an isolated profile through `/playwright:playwright` for a non-secret configuration stage the user picks; sign-up, billing and key pages stay with the person.
+- An eval case for asking where a secret lands when the repository gives no signal.
+
+### Changed
+
+- `/wizard:generate` asks where each secret is kept (`.env`, a CI secret, or both) only when the repository gives no signal, and its fresh-context check now covers `record`, dry-run guards and credential checks.
+
+- The vendored prerequisites checker's usage and schema errors give `EXAMPLE_ENABLED` as the sample option name, one that names no plugin.
+
+## [0.8.8] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [0.8.7] - 2026-11-12
+
+### Changed
+
+- Synced the shared library copies this plugin carries; their pointer records no longer carry an as-of date or recheck trigger.
+
+## [0.8.6] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [0.8.5] - 2026-11-11
+
+### Fixed
+
+- `ask_secret` warns when an answer reaches the terminal's line limit (4,095 bytes on Linux, 1,023 on macOS; past it a pasted line is cut with no error) and offers to read the whole value from a file path. Enter keeps the pasted value; an unreadable file, or one holding more than one line, aborts. Before, a long one-line secret such as a signing key or JWT could be saved cut off with no warning.
+
+## [0.8.4] - 2026-11-11
+
+### Changed
+
+- The unattended skill's WSL, SecretStore and keychain records point at the release notes, section-anchored PowerShell pages and man pages instead of quoting them and pinning module versions. No behavior change.
+
+## [0.8.3] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [0.8.2] - 2026-11-09
+
+### Changed
+
+- Simplified the shared yaml-subset parser copies; behavior is unchanged.
+
+## [0.8.1] - 2026-11-09
+
+### Changed
+
+- Simplified the shared resolve-convention-home.sh, resolve-convention-pattern.sh and rewrite-guard.sh copies; behavior is unchanged.
+
 ## [0.8.0] - 2026-11-06
 
 ### Added

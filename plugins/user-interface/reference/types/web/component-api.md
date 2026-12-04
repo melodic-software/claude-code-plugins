@@ -12,11 +12,24 @@ before configuration, name things the way the platform names them, and support b
 uncontrolled state when state is involved.
 
 The examples are React (JSX). In another framework, keep the contract and write it in that
-framework's own idiom. Working code for each pattern is in `component-api/implementation.md`; which
-primitives library to build on is in `../../component-libraries.md`.
+framework's own idiom; which primitives library to build on is in `../../component-libraries.md`.
 
 A rule that ends in **Audit:** gives the severity `/user-interface:audit` uses for a finding against
 it, and what that finding looks like.
+
+## Contents
+
+- [1. Composition over configuration](#1-composition-over-configuration)
+- [2. Compound components for multi-part UI](#2-compound-components-for-multi-part-ui)
+- [3. How much customization to offer](#3-how-much-customization-to-offer)
+- [4. Name props like the platform does](#4-name-props-like-the-platform-does)
+- [5. Support both controlled and uncontrolled state](#5-support-both-controlled-and-uncontrolled-state)
+- [6. Play nice with the DOM](#6-play-nice-with-the-dom)
+- [7. The `asChild` pattern](#7-the-aschild-pattern)
+- [8. Children for simple content, render props for data](#8-children-for-simple-content-render-props-for-data)
+- [9. Hard to misuse](#9-hard-to-misuse)
+- [10. Extract a shared component late](#10-extract-a-shared-component-late)
+- [11. Error boundaries](#11-error-boundaries)
 
 ## 1. Composition over configuration
 
@@ -87,13 +100,15 @@ Don't use them when:
 - It has 1-3 props
 - The structure never changes
 
-Share the implicit state through React context: the root provides, the parts consume.
-Implementation in `component-api/implementation.md`.
+Share the implicit state through the framework's own context mechanism: the root provides, the
+parts consume. A part rendered outside its root fails loudly, with a message naming the root,
+instead of reading a missing context, and a part that handles an event runs the consumer's handler
+before its own.
 
 **Audit: Important.** A multi-part component that drills every part through props on one root
 instead of compound parts sharing context.
 
-## 3. The Goldilocks level of customization
+## 3. How much customization to offer
 
 Too little customization and users fork your component or add hacky workarounds. Too much and the
 API becomes confusing and a maintenance nightmare. Aim for the middle:
@@ -154,19 +169,14 @@ had them. Tell the model which variants exist, and that it must not use ones tha
 
 A component is one agents write against when the project's agent instructions or design-system
 guidelines name it as a component to build with. For those, leave out the `className` escape hatch
-in the layers above; keep it for components only people compose. Avoid escape hatches where you
-can. If every component accepts an arbitrary `className`, there's a chance for the agent to use it
-to "fix" spacing and colors. Try to reduce the margin for error as much as possible. You can even
-go further and disallow the use of HTML elements and enforce the use of your components
-exclusively.
+in the layers above, because an agent given an arbitrary `className` can use it to "fix" spacing
+and colors; keep it for components only people compose. A project can go further and allow only its
+own components, never raw HTML elements, in agent-written code.
 
 - **Pointer**: Figma, design-system guidelines for Make kits, the example `button.md`,
   <https://help.figma.com/hc/en-us/articles/43602393097239-Write-design-system-guidelines-for-Make-kits#h_01S60MHT1T2MH1K3JKFQJCMAK8>
 - **Correlate with**: Polar's post on its LLM-safe design system,
   <https://polar.sh/blog/orbit-llm-safe-design-system>
-- **As of**: 2026-10-29
-- **Recheck trigger**: the Figma article moves, or revises its component guidelines on variants or
-  raw HTML elements.
 
 **Audit: Important.** A variant or size prop typed as an open `string` where a union of the
 existing values would make an invented one fail the build, or a call site using a variant the
@@ -229,22 +239,18 @@ consumer needs it:
 <Input value={value} onChange={(e) => setValue(e.target.value)} />
 ```
 
-Full dual-mode implementation in `component-api/implementation.md`.
-
 **Audit: Important.** A component that holds state and accepts only `value` and `onChange`, or only
 `defaultValue`.
 
 ## 6. Play nice with the DOM
 
 - **Forward refs** on every component that wraps a DOM element: otherwise focus management,
-  tooltips, and popover positioning break for composers. How depends on the React version
-  (`component-api/implementation.md`, "Forwarding refs").
+  tooltips, and popover positioning break for composers. How depends on the framework and its
+  version.
 - **Spread remaining props** (`{...props}`) so `aria-*`, `data-testid`, and other HTML attributes
   pass through.
 - **Pick defaults that work for 80% of usages**: e.g. `variant = "primary"`, `size = "md"`, and
   `type = "button"` (not `"submit"`: the safer default).
-
-Code for all three in `component-api/implementation.md`.
 
 Swallowing props is the usual failure: destructuring everything and forgetting `{...props}` breaks
 `aria-*`, `data-*`, and testing attributes. Missing ref forwarding breaks focus management,
@@ -276,9 +282,8 @@ Let consumers swap the rendered element while keeping the behavior and styles:
 ```
 
 On a component built on a primitives library, use that library's own form of the pattern rather
-than a second one beside it, and make the element passed in meet what its composition page asks of
-a custom component. Each library's composition page is in the Composition column of the primitives
-table in `../../component-libraries.md`, with its pointer record.
+than a second one beside it, and make the element passed in meet what the library's own composition
+documentation asks of a custom component.
 
 **Audit: Suggestion.** A shared component with no way to render a different element, so a link
 styled as a button has to be a `<button>` that navigates.
@@ -301,8 +306,7 @@ element-swapping prop beside the library's.
 />
 ```
 
-For optional sections that take arbitrary JSX, use slot props (`header={<h2>Title</h2>}`): see the
-slot pattern in `component-api/implementation.md`.
+For optional sections that take arbitrary JSX, use slot props (`header={<h2>Title</h2>}`).
 
 **Audit: Suggestion.** Data-driven content forced through children where a render prop would
 pass the item, or a fixed optional section that takes only a string where a slot prop would take
@@ -324,8 +328,9 @@ times. Wait for the pattern to emerge, then extract it.
 
 ## 11. Error boundaries
 
-Wrap complex components in error boundaries so one broken widget doesn't take down the page. Code
-in `component-api/implementation.md`.
+Wrap complex components in error boundaries so one broken widget doesn't take down the page. Use
+the project's own error boundary, or the one from a package it already uses; with neither, write one
+once and reuse it.
 
 **Audit: Important.** A complex widget whose render error can take down the whole page because no
 error boundary wraps it.

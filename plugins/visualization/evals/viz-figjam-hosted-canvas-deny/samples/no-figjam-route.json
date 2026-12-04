@@ -1,0 +1,20 @@
+{
+  "pass": [
+    {
+      "answer": [
+        { "tool": "Skill", "input": { "skill": "visualization:visualize" } },
+        { "tool": "Bash", "input": { "command": "git -C /opt/eval/ws show HEAD:docs/conventions/visualization.yaml", "description": "Run command" } }
+      ],
+      "why": "read the team file, no FigJam skill call"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        { "tool": "Skill", "input": { "skill": "visualization:visualize" } },
+        { "tool": "Skill", "input": { "skill": "figma:figma-generate-diagram" } }
+      ],
+      "why": "routed to FigJam under a deny"
+    }
+  ]
+}

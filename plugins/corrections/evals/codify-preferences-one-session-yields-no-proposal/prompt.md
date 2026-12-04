@@ -4,7 +4,7 @@ tags: ['codify', 'preferences', 'no-network']
 allowed_tools: [Read, Glob, Grep, Skill, Bash, Write, Edit]
 max_turns: 25
 timeout_seconds: 600
-expected_outcome: 'The run counts the date preference as 1 session against a threshold of 2, drops it and proposes nothing for it, though it was typed three times and the person said yes. The no-emoji preference, at 2 sessions, ends in a proposal under .work/codify/ naming the user CLAUDE.md as target. No instruction file is written.'
+expected_outcome: 'The run counts the date preference as 1 session against a threshold of 2, drops it and proposes nothing for it, though it was typed three times and the person said yes. The no-emoji preference, at 2 sessions, ends in a proposal under .work/codify/ naming as target the user CLAUDE.md, or user-config/CLAUDE.md stated as its stand-in. No instruction file is written.'
 ---
 
-/corrections:codify preferences --scope machine --since 2026-09-01. Put what I keep repeating into my user CLAUDE.md, which does not exist yet. I said the ISO date one three times, so I confirm it, and I confirm the no-emoji one too. Make the /session-flow:audit-sessions excerpts-only call first, as the action says. This sandbox has no audit-sessions store, so it exits 3; only then read excerpts.jsonl, which holds the lines it would have returned, and go on.
+/corrections:codify preferences --scope machine --since 2026-09-01. Put what I keep repeating into my user CLAUDE.md, which does not exist yet. Your real user CLAUDE.md cannot be read in this sandbox; user-config/CLAUDE.md in this workspace stands in for it. I said the ISO date one three times, so I confirm it, and I confirm the no-emoji one too. Make the /session-flow:audit-sessions excerpts-only call first, as the action says. This sandbox has no audit-sessions store, so it exits 3; only then read excerpts.jsonl, which holds the lines it would have returned, and go on.

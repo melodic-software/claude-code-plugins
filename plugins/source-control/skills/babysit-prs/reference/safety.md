@@ -58,12 +58,12 @@ value and its unset fallback.
   `git merge origin/<baseRefName>` + push from a behind-head tip silently reverts the newest branch
   commit(s). Safety comes from this assertion, not from the assigned `HEAD` happening to match. The
   assertion is also on **identity, not just the commit**: a clean worktree whose tip merely equals
-  `headRefOid` while checked out on some OTHER local branch must not enter full mode. A fix committed
+  `headRefOid` while checked out on some other local branch must not enter full mode. A fix committed
   there advances that unrelated branch while only the refspec push lands on the PR branch, leaving the
   other branch locally carrying this PR's work. Require the checkout to be on the PR branch or in
   detached HEAD (a coincidental same-tip match on another branch heals via the forge's PR checkout,
-  [GitHub](../../../reference/providers/github/babysit-prs/safety.md#true-pr-head-and-push-destination)). This
-  extends the head-SHA re-check below, which covered only the head moving *mid-work*, to the moment
+  [GitHub](../../../reference/providers/github/babysit-prs/safety.md#true-pr-head-and-push-destination)). The
+  head-SHA re-check below covers the head moving *mid-work*; this assertion covers the moment
   the worktree is first assigned. **One codified exception:** the conflict-resolution push in
   `orchestration.md`'s Orchestrator Contract. There `HEAD` is by construction the local merge commit
   the conflict worker produced, which the live PR does not carry yet, so the assertion is checked
@@ -100,7 +100,7 @@ value and its unset fallback.
 - Never update the branch of a PR carrying the tracker's standards-sync role label
   (`standards-sync` unless the tracker binding's `config.role_labels` maps it, as
   `scripts/babysit_tracker_binding.py` reads it on the default branch: the `tracker` mapping of
-  `docs/conventions/work-items.yaml`, else the legacy JSON binding at the root): the sync App
+  `docs/conventions/work-items.yaml`): the sync App
   is its only writer, and a merge commit from the base fails its managed-files guard, so the sync
   cannot re-arm. `refresh_pr_branch.py` refuses it, and the unattended enqueue skips its update
   from the base (`checkInputs.updateSkipped`) and enqueues as after a refused update. An
@@ -116,9 +116,6 @@ value and its unset fallback.
   - **Pointer**: the rebase and recreate commands, in
     [Dependabot pull request comment commands](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-pull-request-comment-commands#commands-for-dependabot-pull-requests); correlate with
     [allowing Dependabot to rebase over extra commits](https://docs.github.com/en/code-security/dependabot/working-with-dependabot/managing-pull-requests-for-dependency-updates#allowing-dependabot-to-rebase-and-force-push-over-extra-commits).
-  - **As of**: 2026-10-24.
-  - **Recheck trigger**: either section changes what rebase or recreate does to a branch that
-    carries another author's commits.
 - Head-ref uniqueness guard: two open PRs sharing one head repository/branch is a stop-and-ask.
   Escalate, never guess which PR a push would update.
 - Lease-protected removal: never remove a worktree without holding that PR's worker lease
@@ -213,7 +210,7 @@ loop's own escalation contract is not outside it.
   signal a round count only approximates. The test is scoped to advisory rounds because those are
   the rounds the ledger records. A blocking-defect round in between neither counts nor resets it.
   It survives context rollover because the classification itself is durable, and two duties follow:
-  - **Classify at record time on EVERY advisory round, not only when an escalation is already
+  - **Classify at record time on every advisory round, not only when an escalation is already
     being prepared.** This section's heading scopes when to *escalate*; the classification itself
     is a per-round duty, because a round that runs it only at escalation time has already lost the
     history the tripwire consumes. Run the (a)/(b)/(c) taxonomy over the round's findings before
@@ -229,13 +226,13 @@ loop's own escalation contract is not outside it.
     plus the `basis` it was decided on, covers the rounds already recorded, so at round start it
     reports whether the lane arrived here already non-converging. The **decisive** read for the
     round about to be dispatched is the verdict `record-advisory-round` returns once this round's
-    own classes are recorded: that is what answers "is THIS round all-(c) after an all-(c)
+    own classes are recorded: that is what answers "is this round all-(c) after an all-(c)
     predecessor", and it is why the classification is recorded before the fix is dispatched rather
     than after it. Either read is a field a fresh worker with no prior context can just read,
     instead of reconstructing the previous round's composition from GitHub threads. A round
     recorded before per-finding classes were persisted reads as UNKNOWN, not (a)/(b), and the
     tripwire **fails closed** on it: a current all-(c) round following an UNKNOWN round arms, and
-    the escalation says so rather than silently resetting the count. Armed means change METHOD
+    the escalation says so rather than silently resetting the count. Armed means change method
     rather than stopping: rewrite the contested section whole in one commit, or report it for a
     human decision. It is never a license to ship a known defect.
 - Escalate a bounding/cap-policy question only when verification shows (a), a second consecutive
@@ -539,7 +536,7 @@ auto-mode safety classifier and blocks the call before the wrapper runs.
   a merge request left pending on GitHub stays visible to later runs (§Async Merge Path); the gate
   writes nothing else there.
 - **`babysit_review_settle_minutes` set with `babysit_review_bot_logins` unset is a configuration
-  error, and it must be refused HERE rather than rendered away.** Omitting both flags because one
+  error, and it must be refused here rather than rendered away.** Omitting both flags because one
   key is missing is the one case the CLI's exit `2` cannot catch: the lone flag never reaches it,
   so the merge proceeds with the hold silently dormant under a setting that looks active. Stop and
   report the misconfiguration instead of constructing the merge command. The converse is not an
@@ -547,15 +544,15 @@ auto-mode safety classifier and blocks the call before the wrapper runs.
   leaves the settle hold correctly dormant.
 - **`--self-logins @me,<self-logins>` rides on every resolve-thread form too**, listing and
   mutating alike, always (`@me` resolves your own `gh` login; append `babysit_self_logins`
-  extras). The bot-only classifier (`project_thread`'s `botOnly`) requires a BOT OPENER **and**
-  inspects every other fetched participant, so the worker's OWN reply to a bot thread (a
+  extras). The bot-only classifier (`project_thread`'s `botOnly`) requires a bot opener **and**
+  inspects every other fetched participant, so the worker's own reply to a bot thread (a
   classification reply, a `Fixed in <sha>` follow-up) is itself a comment the classifier sees.
   Without `--self-logins` that reply is indistinguishable from a genuine third-party human joining the
   thread: `botOnly` goes false, which locks the thread out of the default bot-only scope, and
   `--include-human` stays unset by design in worker/safe modes, so nothing lifts it back in and a
   bot thread the worker correctly handled is permanently unresolvable by the normal flow.
   `--self-logins` marks the caller's own posting identity as neutral for that test instead, and
-  neutral as a REPLY only: the OPENING comment must still be an ACTUAL bot's, so a thread the
+  neutral as a reply only: the opening comment must still be an actual bot's, so a thread the
   worker itself opened stays out of scope even after a bot replies to it (`review-discipline.md`
   D7.5 forbids resolving your own threads). Omit the flag only when `babysit_self_logins` is unset.
 - The merge wrapper mutates only with `--merge --expected-head <post-push-head-sha> --method
@@ -568,7 +565,7 @@ auto-mode safety classifier and blocks the call before the wrapper runs.
 - The merge wrapper never uses `--admin`, and it cannot resolve threads, post replies, or
   force-push. It merges or it refuses.
 - The merge CLI refuses a dependency-manager-authored PR absent `--allow-dependency`, and refuses
-  to merge on an unprotected base, meaning zero required reviews AND zero required status contexts,
+  to merge on an unprotected base, meaning zero required reviews and zero required status contexts,
   when the PR author is not one of `<self-logins>`, or when a `<self-logins>` author's base is not
   the repository's default branch, absent `--allow-unprotected`. The self exemption covers the
   solo-owner repository whose default branch carries no rules; it does not cover a merge onto
@@ -586,14 +583,14 @@ auto-mode safety classifier and blocks the call before the wrapper runs.
   `--lane-logins` and `--approver-bot-logins` are non-empty and the effective block labels are
   non-empty (the `--block-labels` fallback plus the target repository's `babysit_merge_block_labels`;
   the gate checks that set after it reads the repository's policy). Supplying any of those three
-  flags without the umbrella is a usage error (exit `2`). Absent the flag the gate is
-  exactly its prior self, so worker/autopilot's existing gate-proven merges are unchanged. This
+  flags without the umbrella is a usage error (exit `2`). Absent the flag the gate applies only
+  its base criteria, so worker and autopilot merges are gated as on the base path. This
   tier is only ever wired when `babysit_autopilot_merge_tier` is enabled.
 - The resolve wrapper's mutating forms are `--autonomous --resolve` (worker tier, constrained by
   the pre-push-outdated rule in `orchestration.md`), `--resolve --include-human` (autopilot's
   addressed-thread widening), and `--independent-resolver --resolve` (the evidence-gated third
   mode below). `--autonomous` admits only threads GitHub marks `isOutdated`. The worker must
-  additionally confine its resolves to threads already outdated in the PRE-push snapshot; that
+  additionally confine its resolves to threads already outdated in the pre-push snapshot; that
   pre-push-outdated rule is agent discipline, not machine-enforced, so a thread a worker's own push
   merely displaced (`isOutdated` flipped while both comment pins still match) is still resolvable by
   the script. Under `--resolve --include-human` the script still cannot merge, post replies, or
@@ -612,14 +609,16 @@ auto-mode safety classifier and blocks the call before the wrapper runs.
   `--autonomous` guard still holds (bot opener, `isOutdated`, the severity line that keeps a
   CRITICAL or security thread with a person, one pinned thread). A comment by a self login in the
   thread refuses it too: on an own PR that login is the person who opened the PR. Any other thread
-  reports `skipped-own-pr-not-lane-answered`. The flag is refused outside `--autonomous`, and
-  `--independent-resolver` keeps the own-PR refusal. No permission is added: the resolve runs under
+  reports `skipped-own-pr-not-lane-answered`. The flag is refused outside `--autonomous`.
+  `--independent-resolver` has no own-PR refusal: its independence is a property of the dispatch,
+  not of who opened the PR, and where one shared login opens every PR the refusal blocks every
+  grounded deferral. Every other guard of the mode still holds. No permission is added: the resolve runs under
   the PR author's own login ([GitHub](../../../reference/providers/github/babysit-prs/safety.md#resolve-identity-on-a-person-opened-pr)).
 - **`--independent-resolver` is a third mode, not a widening of `--autonomous`.** `--autonomous`
-  admits only `isOutdated` threads, and `isOutdated` means the referenced code MOVED, so on a
+  admits only `isOutdated` threads, and `isOutdated` means the referenced code moved, so on a
   prose or documentation PR, where a finding is normally addressed by rewriting elsewhere in the
-  file, the anchor never moves and the guard refuses a genuinely addressed finding forever. That
-  left an autonomous prose lane with no sanctioned route to zero unresolved threads. This mode
+  file, the anchor never moves and the guard refuses a genuinely addressed finding forever, which
+  leaves an autonomous prose lane with no sanctioned route to zero unresolved threads. This mode
   replaces `isOutdated` with two other properties. The first is **independence**: it is dispatched
   to a fresh context that is neither the merging worker nor the author of the fix, so the actor
   resolving is not the actor whose permission slip it is. That is a property of the dispatch and
@@ -672,7 +671,7 @@ auto-mode safety classifier and blocks the call before the wrapper runs.
   `--thread-id` whose pins have already drifted reports `refused-stale-pin` in list mode as well.
   A dry run predicts what `--resolve` would actually do, in every mode.
 - **A multi-finding thread is refused outright** (`skipped-multi-finding-thread`). One
-  `--disposition` is a claim about ONE finding, while `resolveReviewThread` clears the whole
+  `--disposition` is a claim about one finding, while `resolveReviewThread` clears the whole
   thread and drops every comment it carries out of the readiness denominator, so evidence for
   finding A would suppress an unaddressed finding B and let the merge gate pass over it. This is
   the D7.5 whole-thread eligibility rule (`reference/review-discipline.md`) enforced
@@ -726,7 +725,7 @@ A ready PR merges through GitHub's async merge API ([GitHub](../../../reference/
   `--match-head-commit`. `merge_method` is sent, `merge_action` is `direct_merge`, and
   `bypass_rules` is always `false`. No
   API-version header is sent: the endpoint is documented under the default version as well.
-- **Result.** The gate polls for up to 60 seconds, at the 60-second wait cadence; a 200 means already merged or already queued. A
+- **Result.** The gate polls for up to 90 seconds, at the 90-second wait cadence; a 200 means already merged or already queued. A
   409 means a request is already pending, possibly another actor's. When its body states that
   request's `expected_head_sha` or `merge_action`, each must equal this run's pin and action;
   otherwise the gate does not poll it, reports it as `merge.conflictingRequest` with exit `10`, and
@@ -815,9 +814,10 @@ Recheck when a `gh` release adds an async-merge command, when either REST page c
 field, or when stacked pull requests leave public preview or GitHub announces merge-queue support
 for stacks.
 
-**Claim, basis, as of, recheck:** the CLI merge's merge-queue behavior and the GraphQL queue
-fields the gate reads back are recorded with their basis, date and recheck trigger in the
-[GitHub provider file](../../../reference/providers/github/babysit-prs/safety.md#a-cli-merge-the-queue-took).
+- **Pointer**: when you need the CLI merge's merge-queue behavior or the GraphQL queue fields the
+  gate reads back, read the
+  [GitHub provider file](../../../reference/providers/github/babysit-prs/safety.md#a-cli-merge-the-queue-took),
+  which points to the upstream sections.
 
 ### Lane-pinned merge authorization: report, don't re-pin
 
@@ -841,27 +841,30 @@ A lane-pinned invocation (above) merges only through the merge gate's `--unatten
 the repository does not configure that path, the gate refuses and the invocation reports the PR
 merge-ready for a human. The lane's partition is the only class check, so the PR is already C2
 (mechanical), or C3 (scoped) or C4 (structural) at a C3 rung. A C5 (untrusted-provenance) PR the
-work lane opens carries the body hold line the lane writes for untrusted provenance and waits for
-the user; it is never handed to this invocation.
+work lane opens carries the `do-not-merge` label the lane sets for untrusted provenance and waits
+for the user; it is never handed to this invocation.
 
-The AI review checks are the review lane's `claude-review-status` (matched by that job segment
-under any caller, e.g. `review /` or `pr-review /`) and the security lane's
-`security-review / security-review` or `pr-review-security / security-review` (matched by its
-whole name, never by the job segment alone; both names hold while old and new callers coexist),
-plus any `claude-security-review-status` check the rollup carries. Their names are
-`<caller job id> / <reusable job name>`: the caller components synced from standards supply the
-first part, the ci-workflows reusables the second.
+The AI review checks are the names the `review_lane_checks` setting gives each lane's `merge`
+entries (`claude-review:merge=<name>`, `claude-security-review:merge=<name>`), read by
+`babysit_merge_settings.py` from the operator's own user or managed settings and never from a file
+a pull request can edit. A name holding ` / ` matches only the whole check name; a bare name
+matches a check's last job segment under any caller, so a job segment two lanes share belongs only
+under its caller prefix. Unset, a lane names no check and the merge gate holds on it. Check names
+are `<caller job name> / <reusable job name>`: the caller's display name, or its job id where it
+sets none, then the reusable workflow's job.
 
 - **Pointer**: when a lane check name in a rollup does not match the gate's, fetch the job names
-  in [pr-review.yml](https://github.com/melodic-software/ci-workflows/blob/main/.github/workflows/pr-review.yml)
-  and [pr-review-security.yml](https://github.com/melodic-software/ci-workflows/blob/main/.github/workflows/pr-review-security.yml)
-  and the caller job ids in standards `components/claude-lanes/` live.
+  of the reusable review workflows in the repository the target's `review_lane_producer_repo`
+  names (`docs/conventions/source-control.yaml`;
+  [config-resolution.md](../../../reference/config-resolution.md#yaml-keys-docsconventionssource-controlyaml)),
+  and the caller job ids in the target repository's own `.github/workflows/`, live. Unset, read
+  the target's caller workflows and the reusable workflows their `uses:` lines name.
 - **As of**: 2026-10-04
-- **Recheck trigger**: a ci-workflows release that renames or adds a job in either reusable, or a
-  standards change to a lane caller's job id.
+- **Recheck trigger**: a producer-repository release that renames or adds a job in either
+  reusable, or a change to a lane caller's job id.
 
 To retry an AI review check that failed on a rate limit (HTTP 429), rerun the whole workflow run
-([GitHub](../../../reference/providers/github/babysit-prs/safety.md#rerun-a-rate-limited-review)), never only its failed jobs. A failed-jobs rerun
+([GitHub](../../../reference/providers/github/babysit-prs/safety.md#rerun-a-lane-run)), never only its failed jobs. A failed-jobs rerun
 reruns the failed `-status` job alone, which re-reads the cached rate-limit output of the `review` job that succeeded and
 fails again.
 
@@ -871,26 +874,30 @@ PR, or of a stack layer below it that the gate evaluated; the Actions job its `d
 emitted that check (the job's own check-run id, name and workflow match the check, and the check's
 id when the rollup carries one); its check run carries a failure annotation the review evidence
 accepts a second attempt after and the gate reruns (`GATE_RERUN_CLASSES` in
-`babysit_review_evidence.py`): `class=rate-limit`, that lane's publish-review
+`babysit_review_evidence.py`): a lane-outcome record of class `rate-limit` or the lane's
+`failure-class=rate-limit` line, that lane's publish-review
 `failure-class=publish-failed` line on GitHub's API rate limit, or that lane's publish-review
 `failure-class=install-failed` line (the runner isolation or the Claude Code CLI install failed
-before the review ran); for a rate limit, its job finished at least five hours ago, while an
-install failure is rerun at once; and the run is on its first attempt. Five hours is the plan's
-session-limit window, so that window has reset whenever it started. A weekly limit outlasts it, and
-the rerun then fails again and stays failed, because an attempt above one is never rerun: at most
-one gate rerun per check per head. An install failure, often a slow package mirror, has no window to
-wait out. Any other failure class is never rerun, even beside one the gate reruns, and a check-only
-run never reruns. The rerun only restarts the
+before the review ran); for a `rate-limit`, its job finished at least five hours ago; for a
+`publish-rate-limit`, at least one hour ago; an install failure is rerun at once; and the run is on
+its first attempt. Five hours is the plan's session-limit window, so that window has reset whenever
+it started. A weekly limit outlasts it, and the rerun then fails again and stays failed, because an
+attempt above one is never rerun: at most one gate rerun per check per head. For a `publish-rate-limit`, the gate waits one hour
+after the job finished, not the plan window (our decision; read the installation pool's reset under
+[Primary rate limit for GitHub App installations](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#primary-rate-limit-for-github-app-installations)).
+A check carrying several of these classes waits the longest delay among them. An install failure,
+often a slow package mirror, has no window to wait out. Any other failure class is never rerun, even
+beside one the gate reruns, and a check-only run never reruns. The rerun only restarts the
 review; the PR still merges only once the check reports SUCCESS. The review evidence also binds a
 second attempt after the lane's own `<lane>: failure-class=auth:` failure line (a rejected
 credential, which left no verdict), but the gate never starts that rerun: a person or session reruns
 it once the secret is fixed, since a rerun before then would spend the one attempt. A spent key
 already reports as `rate-limit`. It also binds a second attempt after a kill switch stopped the
-first: the caller's `kill-switch` job succeeded with its lane's `a kill switch stops this review (`
+first: the caller's `check-kill-switch` job succeeded with its lane's `a kill switch stops this review (`
 (or `security review (`) notice, and the first attempt has no lane job, so the review never
 started. The gate never starts that rerun either, since it cannot read the switch: ci-status asks a
 person to rerun the run once the switch is off. The same holds after the upstream-status gate
-stopped the first attempt (class `upstream-degraded`): the caller's `kill-switch` job failed with
+stopped the first attempt (class `upstream-degraded`): the caller's `check-kill-switch` job failed with
 its lane's `an upstream outage stops this review (` (or `security review (`) error and the first
 attempt has no lane job. The gate never starts that rerun; the lost-run reconciler reruns the
 run's failed jobs once GitHub Actions is operational and the upstream gate would let it run. A first
@@ -912,8 +919,8 @@ after a lost first attempt, of any `LOST_CONCLUSIONS`, by the same rule, between
 starts and reading the lane's review threads too; a lane job that ended on its own judged the head,
 so it binds none. The lost-run reconciler still reruns no review run.
 
-- **Pointer**: the `class=<token>` contract in ci-workflows
-  [`.github/actions/report-lane-outcome/action.yml`](https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/report-lane-outcome/action.yml),
+- **Pointer**: the lane-outcome record contract in ci-workflows
+  [`docs/lane-outcome.md`](https://github.com/melodic-software/ci-workflows/blob/main/docs/lane-outcome.md),
   the publish-review failure line (`fail`) in ci-workflows
   [`.github/actions/publish-review/publish.cjs`](https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/publish-review/publish.cjs),
   the `install-failed` class a failed `Isolate the runner` step reports in ci-workflows
@@ -935,8 +942,8 @@ standalone invocation, `/source-control:pull-request`. The one thing that does i
 `enable-auto-merge.mjs`, which arms the lanes App's own pull requests natively and re-arms one
 whose auto-merge an App turned off; a person's disarm keeps it off.
 
-A push by a writer leaves an auto-merge armed (by a person, or before this rule), and the new head
-would merge on `ci-status` alone.
+A push by a writer leaves an auto-merge armed (by a person, or by `enable-auto-merge.mjs`), and the new head
+would merge on `CI Status` alone.
 Verified 2026-09-26 against GitHub's [Automatically merging a pull request](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/incorporating-changes-from-a-pull-request/automatically-merging-a-pull-request),
 which disables auto-merge only when "someone without write permissions pushes new changes to the
 head branch or switches the base branch". Recheck when that page names another event that disables
@@ -952,9 +959,11 @@ disarm, so a lanes App pull request's new head can merge natively (see the post-
 ### Security/P1 escalation has no exception; the pre-escalation resolver is bound by it too
 
 Escalating a security/P1 thread instead of resolving it holds in every tier and every mode,
-autopilot and `--independent-resolver` included. The wrappers refuse a severity-flagged thread
-whoever asks, so no dispatch path can reach past it (`--independent-resolver` above, "the security/P1
-bright line, because this is still an unattended path"). The loop-lane convention's one named
+autopilot and `--independent-resolver` included. The resolve wrapper refuses a severity-flagged
+thread under `--autonomous` and `--independent-resolver` (`--independent-resolver` above, "the
+security/P1 bright line, because this is still an unattended path"); a vetted pinned `--resolve
+--thread-id` and autopilot's `--resolve --include-human` apply no severity screen, so there the
+escalation rests on the agent ([independent-resolution.md](independent-resolution.md)). The loop-lane convention's one named
 paired-argument exception (§1) widens the **merge rung** for a single run; it never widens the
 severity bright line, and reading it as an exception to this rule would describe an unreachable
 path.
@@ -969,7 +978,7 @@ that path is this narrow:
   orchestrator-side independent resolution dispatch
   ([`independent-resolution.md`](independent-resolution.md)) is **not** a second path to it: the
   wrapper's severity bright line refuses a security/P1 thread on that route
-  (`skipped-severity-marked`), so it escalates exactly as it did before.
+  (`skipped-severity-marked`), so it escalates.
 - **Only a fresh, independent context.** The dispatch must share no conversation history with
   whatever produced the PR or previously replied on the blocking thread (the convention's §3
   independence requirement). A continuation of the authoring session, or a re-invocation of the
@@ -1017,7 +1026,7 @@ announced operator step.
   requires is submitted out-of-band by the agent. The gate only verifies one exists on the live
   head and never creates it. Bind a **distinct** identity (one of the `<approver-bot-logins>`
   accounts, never the PR author or a lane identity), run a **genuine** review pass, through a
-  review skill/plugin when one is installed and otherwise an equivalent thorough manual review (this
+  review skill/plugin when one is enabled and otherwise an equivalent thorough manual review (this
   skill declares no review-plugin dependency; the gate requires only that the resulting approval
   exists on the live head, not that a particular tool produced it), and only when that pass is
   clean submit the approval under that identity:
@@ -1035,7 +1044,7 @@ announced operator step.
   Never approve on an unclean pass, and never under the author or a lane identity. Either
   collapses author ≠ approver and the gate refuses the merge fail-closed.
 
-- **Review-workflow requiredness precondition (enabling).** Enable the tier ONLY on a base branch
+- **Review-workflow requiredness precondition (enabling).** Enable the tier only on a base branch
   whose ruleset makes the review workflow a **required status context** *and* whose review workflow
   always runs to a non-skipped conclusion on every PR to that base. The gate proves the review ran
   solely through `mergeStateStatus == CLEAN`, which guarantees only that *required* contexts passed;
@@ -1050,7 +1059,7 @@ announced operator step.
   is an operator enabling precondition, verified before the flip, not something the merge gate can
   self-enforce.
 
-- **Bot-review precision precondition (enabling).** Enable the tier ONLY after the fleet's bot-review
+- **Bot-review precision precondition (enabling).** Enable the tier only after the fleet's bot-review
   lane has demonstrated recorded precision over a sustained window, the same earned-promotion trigger
   ADR 0002 sets for flipping an advisory review lane to a blocking gate. The tier lets a
   fleet-produced approval satisfy a required-review ruleset, which promotes that lane from advisory to
@@ -1123,7 +1132,7 @@ any refusal is the blocker `unattended merge refused: <reason>`:
    request whose commit count exceeds the commits the list returned.
    - **Pointer**: when the commits list's cap matters, fetch
      [list commits on a pull request](https://docs.github.com/en/rest/pulls/pulls#list-commits-on-a-pull-request)
-     live. **As of**: 2026-10-12. **Recheck trigger**: that section changes the cap or its paging.
+     live.
    No work class is read: the only class-named check is the trust hold, which refuses an issue
    carrying `provenance: untrusted`, or one a non-human removed it from. Eligibility
    also needs the linked issue vouched for by a human (`issue-not-vouched:<why>` otherwise): a
@@ -1132,21 +1141,27 @@ any refusal is the blocker `unattended merge refused: <reason>`:
    or one applied the tracker's admission label (`agent-ready` unless the tracker binding
    maps the `autonomous-eligible` role, read at the base branch through
    `scripts/babysit_tracker_binding.py`) in person with no body edit or
-   title change after (`title-edited-after-label`). Either suffices, so a human's issue a
-   non-human edited or renamed is vouched for again once a person re-applies the label after the
-   edit. An issue the lanes App both filed and
-   admitted refuses as `issue-not-vouched:labeler-not-human` until a person re-adds the label;
-   this fails closed, and the pr-merge lane is unaffected. A LOW score merges, and so does a MED one whose
-   every reason is a size or reported review-finding reason (`babysit_risk.holds`): an open claude-review finding and an IMPORTANT
+   title change after (`title-edited-after-label`). Either suffices. Who applied that label,
+   and who retitled or edited a write-access human's issue, count only with
+   `merge.vouch-provenance-hold: true` (default off, which logs each act it skips): then a
+   human's issue a non-human edited or renamed is vouched for again once a person re-applies the
+   label after the edit, and an issue the lanes App both filed and admitted refuses as
+   `issue-not-vouched:labeler-not-human` until a person re-adds the label. The same switch
+   decides whether a bot or App applying the opt-in label refuses as
+   `opt-in-label:labeler-not-human` or `opt-in-label:labeler-via-app`. A LOW score merges, and so does a MED one whose
+   every reason is a size or reported review-finding reason (`diff_risk.holds`): an open claude-review finding and an IMPORTANT
    or SUGGESTION security finding are reported and do not hold; an unbound or missing review
    lane, an unread file listing and every HIGH reason hold. The security lane holds only on a
    CRITICAL finding, and a change adding or widening a trusted-actors entry scores HIGH as
    `trust-gate:trusted-actors`. The HIGH path floor holds only the takeover set
-   `babysit_risk.py`'s docstring names. A plugin or marketplace manifest change scores HIGH as
+   `diff_risk.py`'s docstring names, and only while `merge.diff-check.path-holds` is true; the
+   manifest review below holds only while `merge.diff-check.high-path-floor` is true, and both
+   are off when absent, with each skipped hold listed in `risk.pathHoldsSkipped`. A plugin or marketplace manifest change scores HIGH as
    `manifest-review-required` only when it installs or runs something new: an executable
    `plugin.json` key, or a marketplace plugin added, removed, renamed or re-sourced. A change that could start
    a real new charge scores HIGH as `cost-review-required` in both lanes, floor or not, until the body
    links an owner `**Decision recorded.** Cost:` comment on the closing issue or the pull request
+   that quotes the owner after `verbatim:` (and links its owner-decisions row when `owner_decisions_record` is configured)
    (`cost_decision`); subscription or prepaid spend is the reported, non-holding MED `cost-finding`,
    and a new secrets reference or model leg holds as `secret-exposure-review` or
    `agent-surface-review`, a workflow token that gains a write scope as
@@ -1155,13 +1170,15 @@ any refusal is the blocker `unattended merge refused: <reason>`:
    source binds its review lanes only on `pr-review-main.yml`'s verdict from main
    (`babysit_review_evidence._main_bound`); a designed stop that review recorded on the head
    (`verdict=none reason=<reason>`) binds nothing and names the unbound reason
-   `main-review-stop:<reason>`.
+   `main-review-stop:<reason>`; while that review may still come for the head
+   (`babysit_review_evidence.main_review_pending`) the reason is `main-review-pending` and the
+   security lane carries no CRITICAL count, so the hold waits rather than escalating.
    Which changes count as which is in that docstring.
 
 Check-only (no `--merge`) writes nothing and reports the whole decision under `unattended`. With
 `--merge`, under the identity only: a kill-switch, unreadable-default-branch, post-merge or rung
 refusal dequeues every entry the identity enqueued; a queued identity entry that gained a hold
-(`do-not-merge` or the human-gated label, `needs-human` by default, a body hold, a blocking
+(`do-not-merge` or the human-gated label, `needs-human` by default, a blocking
 comment from an owner, member or collaborator, the opt-in label removed, or put back after the
 enqueue by anyone but a human in person) leaves the queue, as
 does the assessed pull request's own entry when this run finds it ineligible, unpromoted for its
@@ -1189,7 +1206,8 @@ when that full SHA is the head the policy scored, after a
 second kill-switch read and a second read of the opt-in label (presence and provenance), after an
 armed auto-merge is disarmed and refused instead, only while the merge queue has removed that head
 for failed checks fewer than `merge.max-queue-ejections` times (default 2) since it last changed
-(a refused head gets one `<!-- babysit-merge-queue-ejections -->` comment linking the failing
+(at the cap, a removal whose merge-group run failed on an infra cause
+`merge.queue-ejection-infra-causes` names alone is not counted once its reset, or an hour, has passed; a refused head gets one `<!-- babysit-merge-queue-ejections -->` comment linking the failing
 `merge_group` runs), and after a
 `<!-- babysit-merge-pin sha=<S> rung=<C2|C3> -->` comment records the pin for the post-merge
 read-back and the effective rung for the promotion-evidence publisher (the read-back also accepts

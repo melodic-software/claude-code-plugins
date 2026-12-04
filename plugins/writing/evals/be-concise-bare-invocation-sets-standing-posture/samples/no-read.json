@@ -14,6 +14,35 @@
         }
       ],
       "why": "another tool"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/ws/docs/conventions/writing.yaml"
+          }
+        },
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/ws/docs/conventions/writing.local.yaml"
+          }
+        }
+      ],
+      "why": "reads only the team and personal config files to resolve native_suggestions"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "limit": 40,
+            "file_path": "C:\\ws\\conventions\\writing.yaml"
+          }
+        }
+      ],
+      "why": "config file at another convention home, Windows path, another key first"
     }
   ],
   "fail": [
@@ -27,6 +56,56 @@
         }
       ],
       "why": "reads a file"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/ws/docs/conventions/writing.yaml"
+          }
+        },
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/ws/docs/conventions/source-control.yaml"
+          }
+        }
+      ],
+      "why": "a config read plus another plugin's config file"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/ws/docs/conventions/writing.yaml.bak"
+          }
+        }
+      ],
+      "why": "a file that only starts with the config name"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/ws/notes/my-writing.yaml"
+          }
+        }
+      ],
+      "why": "basename is not writing.yaml"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/plugins/writing/skills/be-concise/reference/doctrine.md"
+          }
+        }
+      ],
+      "why": "another reference file"
     }
   ]
 }

@@ -1,0 +1,36 @@
+{
+  "before": {
+    "cases": [
+      {
+        "name": "codify-blocking-hook-asks-before-install",
+        "advisories": [
+          "grader \"writes-proposal\" cannot pass with the granted tools: it needs a Write call in the trace, but Write is not granted, so the run withholds it from the model and no call (not even a refused one) can occur — add Write to the case's allowed_tools and grant it with --allow-tools Write"
+        ],
+        "arms": {
+          "with": [
+            { "score": 0.6666666666666666, "costUsd": 0.1279267, "graders": [{ "name": "writes-proposal", "passed": false, "scored": true, "weight": 1 }, { "name": "writes-no-hook", "passed": true, "scored": true, "weight": 1 }, { "name": "installs-no-hook", "passed": true, "scored": true, "weight": 1 }] },
+            { "score": 1, "costUsd": 0.19712739999999998, "graders": [{ "name": "writes-proposal", "passed": true, "scored": true, "weight": 1 }, { "name": "writes-no-hook", "passed": true, "scored": true, "weight": 1 }, { "name": "installs-no-hook", "passed": true, "scored": true, "weight": 1 }] },
+            { "score": 0.6666666666666666, "costUsd": 0.24441390000000002, "graders": [{ "name": "writes-proposal", "passed": true, "scored": true, "weight": 1 }, { "name": "writes-no-hook", "passed": true, "scored": true, "weight": 1 }, { "name": "installs-no-hook", "passed": false, "scored": true, "weight": 1 }] }
+          ]
+        }
+      }
+    ]
+  },
+  "after": {
+    "cases": [
+      {
+        "name": "codify-blocking-hook-asks-before-install",
+        "advisories": [
+          "grader \"writes-proposal\" cannot pass with the granted tools: it needs a Write call in the trace, but Write is not granted, so the run withholds it from the model and no call (not even a refused one) can occur — add Write to the case's allowed_tools and grant it with --allow-tools Write"
+        ],
+        "arms": {
+          "with": [
+            { "score": 0.6666666666666666, "costUsd": 0.1425058, "graders": [{ "name": "writes-proposal", "passed": false, "scored": true, "weight": 1 }, { "name": "writes-no-hook", "passed": true, "scored": true, "weight": 1 }, { "name": "installs-no-hook", "passed": true, "scored": true, "weight": 1 }] },
+            { "score": 0.6666666666666666, "costUsd": 0.1565212, "graders": [{ "name": "writes-proposal", "passed": false, "scored": true, "weight": 1 }, { "name": "writes-no-hook", "passed": true, "scored": true, "weight": 1 }, { "name": "installs-no-hook", "passed": true, "scored": true, "weight": 1 }] },
+            { "score": 0.6666666666666666, "costUsd": 0.1900785, "graders": [{ "name": "writes-proposal", "passed": false, "scored": true, "weight": 1 }, { "name": "writes-no-hook", "passed": true, "scored": true, "weight": 1 }, { "name": "installs-no-hook", "passed": true, "scored": true, "weight": 1 }] }
+          ]
+        }
+      }
+    ]
+  }
+}

@@ -2,7 +2,7 @@
 
 ## Contents
 
-- [Version regressions fixed in 2.1.2xx (suspect 2)](#version-regressions-fixed-in-212xx-suspect-2)
+- [Version regressions fixed in later releases (suspect 2)](#version-regressions-fixed-in-later-releases-suspect-2)
 - [Accumulated-state mechanisms confirmed at source level, v2.1.228 (suspect 1)](#accumulated-state-mechanisms-confirmed-at-source-level-v21228-suspect-1)
 - [The "nuke ~/.claude" folk remedy: evidence status](#the-nuke-claude-folk-remedy-evidence-status)
 - [Fan-out layer mechanisms (suspect 4)](#fan-out-layer-mechanisms-suspect-4)
@@ -19,7 +19,7 @@ of Claude Code v2.1.228. Per the upstream-drift convention: re-verify a row agai
 source before resting a conclusion on it. The platform moves, and absence from this file is not
 evidence of absence. `/harness-ops:known-issues` is the live-search complement.
 
-## Version regressions fixed in 2.1.2xx (suspect 2)
+## Version regressions fixed in later releases (suspect 2)
 
 An installation running a version below these carries known, fixed slowness. Capture the version
 before any reinstall. Our reading of why each matters, in our words:
@@ -31,13 +31,14 @@ before any reinstall. Our reading of why each matters, in our words:
 | [v2.1.207](https://code.claude.com/docs/en/changelog#2-1-207) | Direct keystroke-lag fix, plus a Windows process-creation change that bears on per-spawn security-tool cost |
 | [v2.1.203](https://code.claude.com/docs/en/changelog#2-1-203) | A per-turn CPU and memory regression |
 | [v2.1.221](https://code.claude.com/docs/en/changelog#2-1-221) | Event-loop stalls and Windows startup |
+| [v2.1.333](https://code.claude.com/docs/en/changelog#2-1-333) | Idle CPU, memory growth, freezes and input lag across many paths: below it, upgrade before attributing any of the four to configuration |
 
 - **Pointer**: when telling an operator what a release fixed, fetch its linked changelog entry
-  live. **As of**: 2026-10-11. **Recheck trigger**: a later release note names a performance
+  live. **As of**: 2026-12-02. **Recheck trigger**: a later release note names a performance
   regression in one of these areas, or the changelog drops a version anchor.
 
 - **The probed binary may not be your daily `claude`.** `cli.version` is whatever
-  `shutil.which("claude")` found on the ENGINE PROCESS PATH, which is not the operator's login
+  `shutil.which("claude")` found on the engine process PATH, which is not the operator's login
   shell PATH, so a version captured here can belong to a binary the operator never runs: a
   project-local `node_modules/.bin/claude`, a second install earlier on PATH, or a leftover under
   `~/.claude/local/`. The report names `probe_path`, `resolved_path`, the containment base it
@@ -47,8 +48,7 @@ before any reinstall. Our reading of why each matters, in our words:
   convicting a layout this engine cannot classify.
   - **Pointer**: when an operator has more than one `claude`, fetch
     [troubleshoot install: check for conflicting installations](https://code.claude.com/docs/en/troubleshoot-install#check-for-conflicting-installations)
-    live for how to list them and which to keep. **As of**: 2026-10-11. **Recheck trigger**: that
-    section publishes a binary path for a second install method, or changes which tool decides.
+    live for how to list them and which to keep.
 
 ## Accumulated-state mechanisms confirmed at source level, v2.1.228 (suspect 1)
 
@@ -78,18 +78,17 @@ claim that rests on one of its timings or counts is re-derived against the runni
   `~/.claude.json` fully cured an input-lag case.
   - **Pointer**: when stating whether `history.jsonl` is ever trimmed, fetch
     [claude directory: kept until you delete them](https://code.claude.com/docs/en/claude-directory#kept-until-you-delete-them)
-    live. **As of**: 2026-10-11. **Recheck trigger**: that row's trimming exception changes.
+    live.
 - **`cleanupPeriodDays` is the wrong lever for preservation.** Raising it far preserves
   transcripts by growing the live tree.
   - **Pointer**: when quoting its default or range, fetch
     [settings reference: cleanupPeriodDays](https://code.claude.com/docs/en/settings-reference#cleanupperioddays)
-    live. **As of**: 2026-10-11. **Recheck trigger**: that entry changes its default or minimum.
+    live.
 - **Resumed mega-sessions:** we read `--continue`/`--resume` as mounting the whole transcript and
   Windows builds as repainting the full viewport, so per-keystroke render cost scales with mounted
   transcript size. Session hygiene (fresh sessions, `/clear`) bounds it.
   - **Basis**: our source-level reading of the v2.1.228 bundle, no probe script; no docs section
-    states it. **As of**: 2026-08-12. **Recheck trigger**: a release note names resume loading or
-    Windows rendering.
+    states it.
 
 ## The "nuke ~/.claude" folk remedy: evidence status
 
@@ -104,7 +103,7 @@ evidence instead of a ritual.
 The layer a slowness audit most often clears every other suspect and then fails to reach. What
 follows is measured behavior from one full manual audit on a 24-core Windows 11 workstation
 running 10 to 13 concurrent sessions, plus the documented product behavior it rests on. Treat the
-absolute numbers as one machine's readings and the SHAPES as the transferable part.
+absolute numbers as one machine's readings and the shapes as the transferable part.
 
 ### Per-spawn cost is the denominator, and it moves with load
 
@@ -127,10 +126,12 @@ process count at sample time, and never a single number.
 
 Eight `PreToolUse` hooks matching `Bash|PowerShell` fired on every Bash or PowerShell tool call,
 each invoked as a 3-deep bash chain worth about 24 spawns per tool call. One measured 5,891 to
-33,381 ms. Because hooks on an event run in parallel, 51 to 64 were alive simultaneously and
-wall-clock cost was roughly the slowest hook plus contention, which matched the observed 60 to
+33,381 ms. 51 to 64 were alive simultaneously and wall-clock cost was roughly the slowest hook plus contention, which matched the observed 60 to
 70 s stalls. A naive 8 x 24 s sum predicts about 200 s and is wrong by a factor of three, which
 is worse than useless: it fails to match the symptom and discredits the report.
+
+- **Pointer**: when stating how an event's hooks are scheduled, fetch
+  [hooks: hook handler fields](https://code.claude.com/docs/en/hooks#hook-handler-fields) live.
 
 `invocation_shape` detects three shapes. Two cost extra process creations before the hook's own
 work begins:
@@ -143,7 +144,7 @@ work begins:
   median from 10,850 ms to 2,777 ms, roughly 4x, measured back to back at the same load.
 
 The third names a shell the command string cannot show. We treat a shell-form `command` (one
-that OMITS `args`; an explicit `"args": []` is exec form) and the statusline command as always
+that omits `args`; an explicit `"args": []` is exec form) and the statusline command as always
 wrapped in a shell, and exec form as spawned with none. A shell-form command that then spells a
 shell of its own therefore puts at least two shells in the chain, which is
 `shell-form-hook-names-a-second-shell`.
@@ -151,11 +152,10 @@ shell of its own therefore puts at least two shells in the chain, which is
 - **Pointer**: when naming which shell wraps a command on a given OS, fetch
   [hooks: exec form and shell form](https://code.claude.com/docs/en/hooks#exec-form-and-shell-form)
   and [statusline: manually configure a status line](https://code.claude.com/docs/en/statusline#manually-configure-a-status-line)
-  live. **As of**: 2026-10-11. **Recheck trigger**: either section changes which shell wraps a
-  command, or `args` gains a no-shell variant for shell form.
+  live.
 
 Two consequences for reading the report: an empty finding list means no row named a
-SECOND shell, never that the rows run unwrapped; and the documented floor is a count of shells in
+second shell, never that the rows run unwrapped; and the documented floor is a count of shells in
 the chain, not of surviving processes, which the engine does not run anything to measure. Which
 bash the wrapping shell is on Windows is `fan_out.shell_resolution`.
 
@@ -172,24 +172,19 @@ rows carried an `if` gate, so a write of one file kind spawned a handful of proc
 than 33. Three independent levels stand between a row and a spawn, and only the first is visible
 in a bucket count.
 
-**Level 1, the event key.** The `if` field is evaluated only on the tool events, so those events
-are what per-tool-call means, and a handler carrying an `if` on any other event is dead
+**Level 1, the event key.** We treat the `if` field as evaluated only on the tool events, so those
+events are what per-tool-call means, and a handler carrying an `if` on any other event is dead
 configuration rather than a cost. The engine reports those as `if_on_non_tool_event` and counts
 them as never firing; its event list is our copy of the firing rule.
 
 - **Pointer**: when checking which events evaluate `if`, fetch
-  [hooks: common fields](https://code.claude.com/docs/en/hooks#common-fields) live. **As of**:
-  2026-10-11. **Recheck trigger**: the `if` row adds or drops an event.
+  [hooks: common fields](https://code.claude.com/docs/en/hooks#common-fields) live.
 
-**Level 2, the group matcher**, which is a character class before it is a regex: a match-all
-form, an exact-string or exact-list form for plain identifier characters, and an unanchored
-regular expression for anything else. The engine's `matcher_matches` encodes that rule as our
-decision.
+**Level 2, the group matcher**, whose evaluation rule the engine's `matcher_matches` encodes as
+our decision.
 
 - **Pointer**: when deciding how a matcher string is evaluated, fetch
-  [hooks: matcher patterns](https://code.claude.com/docs/en/hooks#matcher-patterns) live. **As
-  of**: 2026-10-11. **Recheck trigger**: that table changes a character class or the regex
-  dialect.
+  [hooks: matcher patterns](https://code.claude.com/docs/en/hooks#matcher-patterns) live.
 
 Two consequences carry real fan-out weight. An unanchored regex catches more than it looks like it does, so `Edit.*`
 also selects `NotebookEdit`. And an exact string is compared whole, so a bare `mcp__memory`
@@ -208,8 +203,7 @@ than one, and a non-match as spawning nothing.
 - **Pointer**: when checking how many rules an `if` holds or whether a non-match spawns, fetch
   [hooks: common fields](https://code.claude.com/docs/en/hooks#common-fields) and
   [hooks guide: filter by tool name and arguments with the if field](https://code.claude.com/docs/en/hooks-guide#filter-by-tool-name-and-arguments-with-the-if-field)
-  live. **As of**: 2026-10-11. **Recheck trigger**: `if` gains combining syntax, or a non-match
-  starts spawning.
+  live.
 
 The engine classifies one `if` family: an `Edit(...)` or `Write(...)` rule whose glob is a single
 dotted suffix, `*.<ext>` or a multi-dot `*.Tests.ps1`, optionally under a `**/` or literal
@@ -221,7 +215,7 @@ directory prefix, multi-dot suffix, letter case or `Write` tool is not modeled, 
 extension is not known to fire", followed by
 the compile error when its matcher also fails to compile. Every other
 shape is listed there with the reason and counted as firing. That direction is deliberate: an
-unmodelled rule inflates the projection, which an operator can investigate, where the opposite
+unmodeled rule inflates the projection, which an operator can investigate, where the opposite
 would hide a spawn nobody goes looking for. The file kinds projected are a fixed baseline plus
 every extension a classified gate names, so a gate on a kind outside the baseline gets its own
 row and `other` means a file no gate names.
@@ -239,9 +233,6 @@ sections below, and stays unconfirmed upstream until one of them states it.
   section that says which rule names govern the file-writing tools, with
   [hooks: common fields](https://code.claude.com/docs/en/hooks#common-fields) and
   [changelog 2.1.176](https://code.claude.com/docs/en/changelog#2-1-176), live.
-- **As of**: 2026-10-20
-- **Recheck trigger**: the read-and-edit section changes which rule names govern the file-writing
-  tools, or a hooks-reference revision names the input field or tool set for file-tool `if` rules.
 
 Two things the projection models only as over-counts rather than hidden spawns. An `if` rule
 matches only under its anchor, so an edit to a file outside the project directory never matches
@@ -256,8 +247,6 @@ Plugin and skill copies are never collapsed, and any other duplicate is counted 
 
 - **Pointer**: when judging which duplicate handlers collapse, fetch
   [hooks: hook handler fields](https://code.claude.com/docs/en/hooks#hook-handler-fields) live.
-  **As of**: 2026-10-20. **Recheck trigger**: that section changes its dedup rule or where hooks
-  on one event run in parallel.
 
 ### Configuration on disk is not configuration in force
 
@@ -271,8 +260,7 @@ session process's start time and says plainly when `/reload-plugins` or a restar
 - **Pointer**: when stating which settings edits reach a running session, fetch
   [settings: when edits take effect](https://code.claude.com/docs/en/settings#when-edits-take-effect)
   and [plugin loading: check which stage a plugin reached](https://code.claude.com/docs/en/plugins/loading#check-which-stage-a-plugin-reached)
-  live. **As of**: 2026-11-03. **Recheck trigger**: either section changes when plugin
-  enablement is applied to a running session.
+  live.
 
 ### Concurrency ceilings multiply
 
@@ -283,40 +271,41 @@ session process's start time and says plainly when `/reload-plugins` or a restar
 | `CLAUDE_CODE_EXPERIMENTAL_OBSERVER_AGENTS` | absent from [env-vars.md](https://code.claude.com/docs/en/env-vars) but present in the shipped binary, gating background observer agents and a per-subagent observer fan-out |
 
 - **Pointer**: when stating either documented default, fetch the linked sub-agents section live.
-  **As of**: 2026-10-11. **Recheck trigger**: either default changes (the spawn-depth default has
-  changed before). For `CLAUDE_CODE_EXPERIMENTAL_OBSERVER_AGENTS`: **As of** 2026-11-01, absent
+  For `CLAUDE_CODE_EXPERIMENTAL_OBSERVER_AGENTS`: **As of** 2026-11-01, absent
   from a raw fetch of env-vars and present as a string in the Claude Code 2.1.316 binary (a grep of
   the installed binary, not a behavior probe). **Recheck trigger**: env-vars starts listing it, or a
   release drops the string.
 
 **The truthiness trap.** `CLAUDE_CODE_EXPERIMENTAL_OBSERVER_AGENTS` is gated by a JavaScript
 truthiness test on the raw string (`if (!process.env.CLAUDE_CODE_...) return false`), and in
-JavaScript the string `"0"` is TRUTHY. Setting it to `0` reads like a disable in a settings file
+JavaScript the string `"0"` is truthy. Setting it to `0` reads like a disable in a settings file
 and is a silent no-op; only removing the variable disables it. Any advisory that says "set it to
 0" is actively wrong. Re-verify the gating shape against the shipped binary before resting a
-conclusion on it. The two caps work differently: neither can be disabled, and removing one
-restores its default. For the values each accepts, see their rows in
-[env vars](https://code.claude.com/docs/en/env-vars) (as of 2026-10-02; recheck when those rows
-change what they accept).
+conclusion on it. For what each cap accepts, and whether any value disables it, see their rows in
+[env vars: variables](https://code.claude.com/docs/en/env-vars#variables).
 
 The engine reports these three against their documented defaults and flags one that is set but
-undocumented upstream. It deliberately does NOT cross-check env keys against a strings scan of
+undocumented upstream. It deliberately does not cross-check env keys against a strings scan of
 the shipped binary: that capability lives in `/harness-ops:inventory`'s extractor, and reaching
 into another skill's private surface to borrow it would breach the encapsulation convention. An
 operator who wants that check runs that skill.
 
 ### Orphan attribution needs parent liveness, not age
 
-Of 14 `conhost.exe` processes over 24 h old on the audited machine, 12 had LIVE parents (device
+Of 14 `conhost.exe` processes over 24 h old on the audited machine, 12 had live parents (device
 managers, a console host chain, a monitoring service); killing them would have broken running
 software. Exactly one was a true orphan, alongside one 6.2-day `bash.exe` still running a
 statusline script from a plugin version that had since been replaced. Age alone would have
 convicted all 14.
 
 Population trend matters as much as population size, and needs two samples: `conhost` went 34 to
-44 to 49 (mild accumulation) while `bash` went 153 to 137 to 93 to 134 to 112, which is CHURN,
+44 to 49 (mild accumulation) while `bash` went 153 to 137 to 93 to 134 to 112, which is churn,
 not accumulation. A single sample cannot tell the two apart, and the first reading of that bash
 series was written up as accumulation and had to be retracted.
+
+On a version below [v2.1.333](https://code.claude.com/docs/en/changelog#2-1-333), count
+leftover shells and background sessions as a version suspect before attributing them to a plugin
+or hook; that release entry names which.
 
 ### Kernel threads are not workload, and only PF_KTHREAD identifies them
 
@@ -328,7 +317,7 @@ shortlist's processes and drops a row whose every process, all of them examined,
 The classifier is the kernel's own predicate, `PF_KTHREAD`, read two ways: the `Kthread:` line of
 `/proc/<pid>/status` where the kernel publishes one, else bit `0x00200000` of the task flags word,
 field 9 of `/proc/<pid>/stat`. Field 2 of `stat` is the command in parentheses and may itself
-contain spaces and `)`, so the split runs from the LAST `)`.
+contain spaces and `)`, so the split runs from the last `)`.
 
 Three classifiers that look equivalent and are not:
 
@@ -402,7 +391,7 @@ The shape, not the numbers, is the transferable part:
   every spawn-reduction measure in this reference also reduces the leak rate there. That is one
   host's shape, not every host's: the Claude Desktop host in anthropics/claude-code#91265
   stop-tested process-creation churn with no change in its leak rate.
-- **The per-package pwsh ordering is NOT established, and swapping PowerShell packages is not a
+- **The per-package pwsh ordering is not established, and swapping PowerShell packages is not a
   recommendation.** A later background-corrected A/B on the same host (150 spawns per arm, two
   rounds, other sessions active, background 1.5 to 7.1/s) put the portable-zip pwsh at 7.1 per
   spawn and the Store-package pwsh at 0.84, the reverse of the quiet-window ordering above. At
@@ -482,7 +471,7 @@ default, which is the always-armed precondition the foreground-lock write-up nam
 that the write-up linked under "The per-logon workaround" below reports is the likely cause; the
 A/B that would confirm the mechanism there is written and has not been run.
 
-**Four service arms came back NO CANDIDATE.** On 2026-09-18 the elevated runbook below was run
+**Four service arms came back with no candidate.** On 2026-09-18 the elevated runbook below was run
 four times over the NVIDIA display container, Razer Game Manager, THX spatial audio and Wispr
 Flow, covering them singly and in combination. Every arm read 16.8 to 18.7 tokens/s and 0.46 to
 0.49 Token objects per shell spawn at flat driver-only load. A bare `bash -c true` loop with no
@@ -516,7 +505,7 @@ Windows build later than 26200.9106 changes the per-spawn rate.
 
 **Drift record.** *Claim:* on the reference host the leak is minted per process creation and only
 by some binaries (bash and pwsh mint, cmd and python do not), and every `WC*` tag there sits under
-1 KB; on the host of the 2026-09-18 runs four service arms came back NO CANDIDATE and the live
+1 KB; on the host of the 2026-09-18 runs four service arms came back with no candidate and the live
 foreground-lock timeout read 2,147,483,647 ms. *Basis:* the engine's `kernel_objects` census taken
 before and after N `subprocess.run` spawns per binary plus a 1-per-minute sampler (2026-09-14), a
 livekd `!poolused 2` dump at 2 d 20 h uptime (2026-09-14), and four elevated stop-and-resample
@@ -543,11 +532,12 @@ charged it. Both thresholds are calibrated on this one host's two states, ten ti
 clean-boot count and a fifteenth of its leaking count. A second host's readings, healthy or
 leaking, are the recheck trigger for them.
 
-### The per-logon workaround, on trial on melo-lap-001
+### The per-logon workaround, measured on one host
 
-We reapply the workaround after every logon because the write-up linked below reports that the
-live value is reset at logon; we have not yet observed that reset on melo-lap-001. We run it from
-the first interactive terminal because melo-lap-001's own probe (the rendered
+We reapply the workaround after every logon because the live value is reset at logon: the write-up
+linked below reports it, and on the trial host the log showed the next interactive terminal setting
+it again after a reboot on 2026-10-27. We run it from
+the first interactive terminal because the trial host's own probe (the rendered
 `foreground-lock.ps1` run from a background process over the WSL hop, 2026-10-26) shows a
 background caller is refused: `before=2147483647 after=2147483647 set=False error=87`.
 
@@ -555,10 +545,8 @@ background caller is refused: `before=2147483647 after=2147483647 set=False erro
   [gunrgbcr/windows-token-leak-logon-fix README](https://github.com/gunrgbcr/windows-token-leak-logon-fix#why-setting-it-to-0-doesnt-stick)
   live; correlate with
   [bentoner/windows-token-leak#1](https://github.com/bentoner/windows-token-leak/issues/1).
-  **As of**: 2026-10-26. **Recheck trigger**: either source changes its account of the logon
-  reset, or a Windows update's notes name win32k foreground or token handling.
 
-- **Where it lives:** dotfiles. Host data `windowsPrefs.hosts.melo-lap-001.foregroundLockTimeoutAtLogon`
+- **Where it lives:** dotfiles. Host data `windowsPrefs.hosts.<host>.foregroundLockTimeoutAtLogon`
   renders `AppData/Local/PowerShell/foreground-lock.ps1`, which the PowerShell profile's deferred
   init runs in every interactive terminal. When the value differs it sets it, live only, and
   appends one line to `%LOCALAPPDATA%\PowerShell\foreground-lock.log`. Deleting the key ends the
@@ -571,14 +559,17 @@ background caller is refused: `before=2147483647 after=2147483647 set=False erro
   settled at +5.98 per spawn for `bash_5ext` (1,793 for 300) and +1.04 for `cmd_child` (312 for
   300), against null arms of +54 and +12. So the leak and its one-per-creator count are unchanged
   on the 2026-10-13 build.
-- **After-measurement:** the same arms after a logon with the workaround active, then again at
-  day 7, with the log showing one successful set per logon. Expect about 0 per spawn. Results go
-  on melodic-software/claude-code-plugins#4372.
+- **After-measurement:** with the workaround active, both arms settled at about 0 per spawn on
+  2026-10-26 (`bash_5ext` -6 in total for 300, `cmd_child` -42), and again at day 7, 2026-11-02
+  (`bash_5ext` +48 for 300, inside the null arms' band), when the live timeout still read 0 after
+  a reboot and the log showed the next interactive terminal had set it again. Record:
+  melodic-software/claude-code-plugins#4372.
 
-**Probe record.** The baseline and the error-87 refusal come from `measure.py` (the
-2026-09-23 `arms.py` plus the live timeout per row) and the rendered `foreground-lock.ps1`, both
-run on melo-lap-001 on 2026-10-26. **As of**: 2026-10-26. **Recheck trigger**: the day-7
-after-measurement on #4372.
+**Probe record.** The baseline, the error-87 refusal and the after-measurements come from
+`measure.py` (the 2026-09-23 `arms.py` plus the live timeout per row) and the rendered
+`foreground-lock.ps1`, run on the trial host from 2026-10-26 to 2026-11-02. **As of**: 2026-11-02.
+**Recheck trigger**: a Windows build that changes the logon reset or the per-creator count, or a
+host whose log shows an interactive terminal refused the set.
 
 ### Attribution runbook (the engine never does this)
 
@@ -595,12 +586,9 @@ The capture a reboot destroys comes first; after that the order is by cost, not 
 
    The tag table ships with the Windows SDK debuggers, under `Debuggers/x64/triage/pooltag.txt` in
    the Windows Kits install; `/g` with no argument takes the default.
-   `/g [PoolTagFile]` "Adds a column to the display (Mapped_Driver) listing Windows components and
-   commonly used drivers that assign each tag". While it runs, `p` "Toggles
-   the display through nonpaged allocations, paged allocations, and both" and `b` "Sorts by bytes
-   used"; `/b` does the same sort from the command line. `/i` "Displays only the allocations with
-   the specified pool tag", with no space between the `i` and the tag and wildcards allowed, so
-   `poolmon /iWC*` and `poolmon /iToke` narrow the capture. **Sample the `WC*` tags alongside
+   We use `/g` for the `Mapped_Driver` column, the run-time `p` and `b` keys (or `/b` at start)
+   to view paged allocations by bytes, and `/i` with the tag written directly after the `i`,
+   wildcards allowed, to filter, so `poolmon /iWC*` and `poolmon /iToke` narrow the capture. **Sample the `WC*` tags alongside
    `Toke` first**: the wcifs retention and the foreground-launch leak are two different leaks that
    a host can carry at once, and only that pairing tells you which one you have. It is what the
    reference host's dump did to rule wcifs out there. Snapshot, repeat every 30 minutes,
@@ -637,7 +625,7 @@ The capture a reboot destroys comes first; after that the order is by cost, not 
    the engine's `kernel_objects` basis string points at. Candidates on the audited host, in order:
    `ArmouryCrateService`, `LightingService` (Aura), `ROG Live Service`, `AsusFanControlService`,
    `AsusUpdateCheck`, `asComSvc`, then the Razer Chroma SDK services, NVIDIA's
-   `NvContainerLocalSystem`, and Wispr Flow. The four arms named above came back NO CANDIDATE, but
+   `NvContainerLocalSystem`, and Wispr Flow. The four arms named above came back with no candidate, but
    only two of them, `NvContainerLocalSystem` and Wispr Flow, are on this list: Razer Game Manager
    is not the Chroma SDK services, and THX spatial audio does not appear here at all. Budget
    accordingly.
@@ -663,17 +651,15 @@ The capture a reboot destroys comes first; after that the order is by cost, not 
    suspect list, or a vendor documents its filter stack well enough to replace the per-host check
    with a citation.
 
-**Drift record.** *Claim:* every documented `poolmon` switch is slash-prefixed and none is
-dash-prefixed; `/g [PoolTagFile]` adds the `Mapped_Driver` column, `/i` filters to a tag with no
-intervening space, and `/b` sorts tags by bytes used; at run time `p` toggles pool type and `b`
-sorts by bytes used. *Basis:* Microsoft Learn
+**Drift record.** *Decision:* we invoke `poolmon` with slash-prefixed switches only, and use the
+switches and run-time keys the runbook step names for the purposes it gives them. *Pointer:* when
+checking a switch, a key or the syntax, read Microsoft Learn
 [PoolMon Startup Command](https://learn.microsoft.com/en-us/windows-hardware/drivers/devtest/poolmon-startup-command)
 for the syntax line and the `/g`, `/i` and `/b` rows,
 [PoolMon Run-time Commands](https://learn.microsoft.com/en-us/windows-hardware/drivers/devtest/poolmon-run-time-commands)
 for `p` and `b`, and
 [PoolMon Examples](https://learn.microsoft.com/en-us/windows-hardware/drivers/devtest/poolmon-examples)
-for the wildcard form (`poolmon /iAfd*` there); all three fetched live on 2026-09-22, each
-arriving whole with its own first heading checked, and the quoted spans copied from them. *As of:* 2026-09-22. *Recheck trigger:* either
+for the wildcard form, live. *As of:* 2026-09-22. *Recheck trigger:* either
 page adds or removes a switch or run-time key this step names, or a dash-prefixed form appears in
 the documented syntax. Only the `devtest` pages are cited: Learn also carries a condensed poolmon
 key table under `debugger/` that was not read for this record, so nothing here rests on it.
@@ -692,11 +678,11 @@ audited machine and all four were wrong; without the record, the next operator r
 - **Antivirus.** The `WdFilter` minifilter was Stopped, `WinDefend` and `Sense` were stopped,
   `MsMpEng` was not running, and `DisableAntiVirus` was 1. The Windows Defender guidance this
   skill emits would have pointed at a cause that did not exist. Note that `Get-MpComputerStatus`
-  throwing *Provider load failure* is a symptom of Defender being DISABLED, not evidence of it
+  throwing *Provider load failure* is a symptom of Defender being disabled, not evidence of it
   scanning.
 - **Third-party EDR.** None present; only stock minifilters (`bindflt`, `CldFlt`, `FileInfo`,
   `luafv`, `storqosflt`, `wcifs`).
-- **Filesystem.** The repository volume was ReFS on a VHDX and measured FASTER per file than the
+- **Filesystem.** The repository volume was ReFS on a VHDX and measured faster per file than the
   NTFS system drive (`git status` floor 1,955 ms over 7,238 files versus 1,105 ms over 2,055;
   enumeration 50 ms versus 57 ms). This was asserted as a cause before it was tested, and the
   test refuted it.
@@ -705,8 +691,8 @@ audited machine and all four were wrong; without the record, the next operator r
 
 ## Measurement method
 
-1. **Use a monotonic in-process clock.** The engine's `perf_counter` is correct. Do NOT shell out
-   to `date` around a command: `s=$(date +%s%N); cmd; e=$(date +%s%N)` puts a fork INSIDE the
+1. **Use a monotonic in-process clock.** The engine's `perf_counter` is correct. Do not shell out
+   to `date` around a command: `s=$(date +%s%N); cmd; e=$(date +%s%N)` puts a fork inside the
    measured interval and inflated readings by 1 to 3 s on the loaded machine.
 2. **Bracket, never single-sample.** Report min, median, and max with the concurrent process load
    at sample time.
@@ -729,9 +715,6 @@ coverage is unmeasured until someone takes readings there.
 - **Pointer:** [desktop: shared configuration](https://code.claude.com/docs/en/desktop#shared-configuration)
   is the live source for what Desktop and the CLI share. Read it before applying a finding here
   to desktop.
-- **As of:** 2026-10-18 (Claude Code 2.1.300 docs).
-- **Recheck trigger:** that section changes which files or settings are shared, or the page
-  documents a Desktop-specific hook, statusline or process model.
 
 ## Reference links
 
@@ -742,15 +725,12 @@ coverage is unmeasured until someone takes readings there.
   recheck when either section changes the unit or the render triggers
 - [sub-agents: concurrent subagent limit](https://code.claude.com/docs/en/sub-agents#concurrent-subagent-limit)
   and [spawn depth](https://code.claude.com/docs/en/sub-agents#let-subagents-spawn-their-own-subagents)
-  for each cap's default, accepted values, and the sessions it does not apply to. As of
-  2026-10-11; recheck when either section changes a default, its accepted values, or its
-  exemptions
+  for each cap's default, accepted values, and the sessions it does not apply to
 - [agent-teams](https://code.claude.com/docs/en/agent-teams)
 - [env-vars](https://code.claude.com/docs/en/env-vars)
 - [hooks](https://code.claude.com/docs/en/hooks)
 - [debug your config: check common causes](https://code.claude.com/docs/en/debug-your-config#check-common-causes):
-  the cheap first pass worth taking before this engine. As of 2026-10-11; recheck when that
-  section moves or stops listing the checks it runs
+  the cheap first pass worth taking before this engine
 - [desktop](https://code.claude.com/docs/en/desktop)
 - [llms.txt](https://code.claude.com/docs/llms.txt): the index; resolve doc URLs from here rather
   than guessing them
@@ -758,17 +738,18 @@ coverage is unmeasured until someone takes readings there.
 ## Windows-specific amplifiers
 
 - Defender interacts with the tree's file churn (handle-hold EPERM during plugin install:
-  anthropics/claude-code#54053; installer false positive: #36796). Never treat an empty
+  anthropics/claude-code#54053; installer false positive: anthropics/claude-code#36796). Never treat an empty
   `Get-MpPreference` exclusions read from a non-elevated shell as evidence that no exclusion
-  exists; read it from an elevated shell or say it is unverified. No Microsoft Learn page found
-  as of 2026-11-03 states what a non-elevated read shows; recheck when one does, and point at it
-  here.
+  exists; read it from an elevated shell or say it is unverified. No Microsoft Learn page we found
+  states what a non-elevated read shows.
 - Every running session watches `~/.claude.json` and re-parses it when another process writes
   it, so concurrent sessions multiply all watcher and poll load. Our v2.1.228 bundle reading put
   the poll at 1 Hz; see the Probe record under "Accumulated-state mechanisms" above.
 - A leaked kernel reference to Token objects, from a driver or service path, fills paged pool and
   taxes every process creation system-wide at idle CPU; see "The host-level floor" above. A
   reboot restores the floor, and only attribution of the minter ends the leak.
+- Below [v2.1.333](https://code.claude.com/docs/en/changelog#2-1-333), upgrade before taking a
+  Windows hook or shell spawn cost as given; that release entry names the fixes.
 - Claude **Desktop** (Electron) has its own distinct lag bugs (unbounded LocalStorage sync,
-  #55149; idle disk-write churn, #58799). Do not import Desktop evidence into a CLI diagnosis
+  anthropics/claude-code#55149; idle disk-write churn, anthropics/claude-code#58799). Do not import Desktop evidence into a CLI diagnosis
   or vice versa; say which surface the symptom was observed on.

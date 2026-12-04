@@ -37,6 +37,7 @@ Describe 'Get-ElevationMatrix' -Tag 'lib' {
         @{ CheckId = 'startup-items'; Fields = @('tasks_complete') }
         @{ CheckId = 'app-last-use'; Fields = @('prefetch_state', 'bam_state') }
         @{ CheckId = 'backup-status'; Fields = @('restore_points', 'system_image') }
+        @{ CheckId = 'network-listeners'; Fields = @('unresolved_count') }
     ) {
         $entry = Get-ElevationMatrix | Where-Object { $_.CheckId -eq $CheckId }
         @($entry).Count | Should -Be 1

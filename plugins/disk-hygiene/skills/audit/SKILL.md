@@ -1,5 +1,5 @@
 ---
-description: "Read-only, audit-only scan of one directory tree for orphaned, temporary, stale-lock, failed-write, partial-download, and empty leftovers, reported as an evidence snapshot. Removes nothing; any removal is a separate /disk-hygiene:clean run, gated on the user's own answer. Use when: 'delegate a disk-hygiene audit', 'orchestrator scan of a directory for leftovers', 'subagent scan of this directory for leftovers', 'disk-hygiene audit report'. Skip when: the ask is to clean up or reclaim space (that is /disk-hygiene:clean), one repository's caches or build output (repo-hygiene), or an OS-managed root."
+description: "Read-only, audit-only scan of one directory tree for orphaned, temp, stale-lock, and empty leftovers as an evidence snapshot; removes nothing. Use when: 'delegate a disk-hygiene audit', 'subagent scan for leftovers', 'disk-hygiene audit report'. Not for cleanup: /disk-hygiene:clean, repo caches: /repo-hygiene:clean, or OS-managed roots."
 argument-hint: "[--max-depth <N>] [--sizes-only] [--policy <file>] <target-directory>"
 user-invocable: true
 disable-model-invocation: false
@@ -8,9 +8,9 @@ metadata:
   summary: Scan a directory tree for stale leftovers and report the evidence, read-only
 ---
 
-**Arguments.** `[--max-depth <N>] [--sizes-only] [--policy <file>] <target-directory>`. Full form: `[--max-depth <N>] [--sizes-only] [--quiet] [--policy <file>] [--root-children [--root-child <name>]...] <target-directory>`
-
 # Disk hygiene audit
+
+**Arguments.** `[--max-depth <N>] [--sizes-only] [--policy <file>] <target-directory>`. Full form: `[--max-depth <N>] [--sizes-only] [--quiet] [--policy <file>] [--root-children [--root-child <name>]...] <target-directory>`
 
 Scan one directory tree and report what the snapshot shows. This skill runs the engine's `scan`
 subcommand and nothing else, and it changes nothing in the target. A filename pattern is a
@@ -58,16 +58,23 @@ directory, a symlink, or a Windows reparse point.
 "<hook-python>" "${CLAUDE_PLUGIN_ROOT}/skills/clean/scripts/hygiene.py" scan \
   --target "<target>" --output "<run-dir>/snapshot.json" \
   --data-root "<data_root>" [--project-dir "<project-dir>"] \
-  [--policy "<policy.json>"] [--max-depth <N>] [--sizes-only] [--quiet] \
+  [--policy "<policy.json>"] [--user-policy "<policy_file>"] \
+  [--max-depth <N>] [--sizes-only] [--quiet] \
   [--root-children [--root-child <name>]...]
 ```
 
 `--project-dir` is optional; pass it, as a literal absolute path, when the consumer project has
-standing policy files. Pass literal values only: the guard rejects shell expansion, so never pass
+standing policy files. `--user-policy` takes the `policy_file` option's value,
+`${user_config.policy_file}`, only when it reads as a path. Pass literal values only: the guard rejects shell expansion, so never pass
 an environment-variable reference. What each flag does, including the large-target and volume-root rules, is in
 [scan-flags.md](../clean/reference/scan-flags.md). For a home directory or another large target,
 start with `--max-depth 1`, then scan the subtrees the evidence justifies. Never pass
-`--confirmed-large-scan` on your own: an unbounded walk needs a person's answer.
+`--confirmed-large-scan` on your own: an unbounded walk needs a person's answer. Size a tree with
+this scan, not a hand-written `du`, `ls -R`, `find` or `robocopy` walk. On Windows, for a tree
+the engine refuses for a reason other than its size or a protection, bound any walk per
+[bounded-walks.md](../clean/reference/bounded-walks.md). A confirmation-required status, an
+OS-managed root, and a symlink or reparse point keep their stop, ask or `--root-children` flow,
+and are never walked by hand.
 
 For a subtree worker, the brief to paste into the spawn prompt is
 [fan-out-worker-brief.md](../clean/reference/fan-out-worker-brief.md). Before spawning, replace every
@@ -107,23 +114,26 @@ and that one line. Do not start a removal run and do not propose exact paths for
 
 ## Next
 
-/disk-hygiene:clean <target-directory>
+/disk-hygiene:clean `<target-directory>`
 
 Run when the findings warrant removal and the user wants it; it takes the same target, not this snapshot.
+
+## Related
+
+- Single repository cache or build-output cleanup: /repo-hygiene:clean.
 
 ## Gotchas
 
 - The argument-free probe is not one of the calls the engine-gate adjudicates, so a session in a
   permission mode that asks may hold it for a person. That is the "waiting for a person" stop in
-  step 1, not a reason to skip the probe. **Claim:** a headless session in the default permission
-  mode denies the probe and a `--bg` session parks it, because no hook adjudicates it.
-  **Basis:** the three probe lanes on
+  step 1, not a reason to skip the probe. The three probe lanes on
   [#5516](https://github.com/melodic-software/claude-code-plugins/issues/5516) (headless default
-  denied, `--bg` default parked, headless `bypassPermissions` denied), run on Claude Code 2.1.285;
-  correlate with [Available modes](https://code.claude.com/docs/en/permission-modes#available-modes)
-  and [PreToolUse decision control](https://code.claude.com/docs/en/hooks#pretooluse-decision-control).
-  **As of:** 2026-10-11. **Recheck:** a Claude Code release changes how permission modes treat Bash
-  calls no hook adjudicates.
+  denied, `--bg` default parked, headless `bypassPermissions` denied) ran on Claude Code 2.1.285.
+  **Pointer:** when checking how a mode treats a Bash call no hook adjudicates, fetch
+  [Available modes](https://code.claude.com/docs/en/permission-modes#available-modes) and
+  [PreToolUse decision control](https://code.claude.com/docs/en/hooks#pretooluse-decision-control)
+  live. **As of:** 2026-11-10. **Recheck trigger:** a Claude Code release changes how permission
+  modes treat Bash calls no hook adjudicates.
 - Under an inline `--plugin-dir` load the probe can report `data_root` as `null` even though the
   plugin data directory exists. Stop as step 1 says; do not substitute a guessed path. **Claim:** the
   guard derives `data_root` only from the `<plugins>/cache/<marketplace>/<name>` install layout or a

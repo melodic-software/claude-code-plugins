@@ -1,13 +1,13 @@
 # Resolve plugin settings through one four-layer cascade and a bound convention home
 
-- Status: accepted; amended 2026-10-24 (the convention-home bullet on always-loaded content, see the amendment below); the D100 floor is narrowed by [ADR 0089](0089-narrow-d100-to-pull-requests-tidied-in-their-own-run.md)
+- Status: accepted; amended 2026-10-24 (the convention-home bullet on always-loaded content, see the amendment below); amended 2026-11-28 (an optional org layer, see the amendment below); the D100 floor is narrowed by the owner approval and tighten-only skip the [PR pipeline convention](../conventions/pr-pipeline/README.md#owner-pull-requests) records
 - Date: 2026-10-18
 - Supersedes: [ADR 0061](0061-adopt-a-five-layer-plugin-config-cascade-read-through-one-shared-resolver.md)
   for its layers and paths (the five-layer list, the user-global `~/docs/conventions/` layer and its
   "lower layer keeps the key" invalid-value rule);
   [ADR 0064](0064-home-plugin-customization-in-docs-conventions-yaml.md) Decisions 2 and 3 (the fixed
   `docs/conventions` root) and Decision 8 (its layer list);
-  [ADR 0015](0015-bind-the-tracker-at-repo-root-with-an-allowlisted-personal-overlay.md) in full (the
+  ADR 0015 (retired) in full (the
   tracker binding at the repo root).
 - Related: [ADR 0044](0044-default-structured-team-config-to-a-docs-convention-file-with-a-claude-fallback.md)
   (ADR 0064 Decision 2 carried its fixed root),
@@ -160,7 +160,7 @@ context". The values land with the threads that use them.
 
 ## Consequences
 
-- ADR 0061, ADR 0064 and ADR 0015 each carry a status line that links this record.
+- ADR 0061 and ADR 0064 carry a status line that links this record; ADR 0015 is retired.
 - The config-cascade contract lists the four layers, the pointer region and the `Floor direction`
   column, and its `CHANGELOG.md` records a major `contract_version` bump, because the layer set and
   precedence change.
@@ -194,3 +194,29 @@ home section, and the same wording in the
 
 The rest of the convention home section stands: topic conventions still live at the home and load on
 demand, and the user-global file layer stays retired (fix 9).
+
+## Amendment (2026-11-28): an optional org layer
+
+The owner asked on 2026-11-28 to remove the per-repository copy of the comment posture and lint
+level ("Yeah we gott afix that DRY/SSOT violation... how?",
+[#19720](https://github.com/melodic-software/claude-code-plugins/issues/19720)). A value every
+repository of the organization must share has no single source in the four layers: each team file
+holds its own copy, and the copies drift.
+
+- **The layer.** `<home>/<concern>.org.yaml`, between `userConfig` and team. A sync from
+  melodic-software/standards writes it into each repository; it is never edited in place. It is
+  validated by the concern's team schema and read at the same ref as the team file, so a CI gate
+  reads the merge base's copy.
+- **Optional, per surface.** A surface reads the file only when its row in the
+  [config-cascade contract](../contracts/config-cascade/README.md) Implementers table declares the
+  org layer and how the team file merges with it. The plugin ships no org value, so a consumer
+  without the file resolves as before.
+- **Merge.** A list concatenates org entries first, each entry once. A scalar is per-key override,
+  team over org, or a policy floor whose declared direction the team file may only tighten; a looser
+  team value is named and ignored. The personal layer and `userConfig` keep the rules their row
+  states.
+- **First reader.** `code-tidying` `comment-policy`: `comment_lint` and `comment_posture` are
+  tighten-only from the org value, the three lint lists concatenate, and the other keys are team
+  over org.
+
+The four-layer precedence above is unchanged for every surface that does not declare the org layer.

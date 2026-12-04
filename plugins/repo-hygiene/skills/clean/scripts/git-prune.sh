@@ -1,11 +1,5 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2154
-# Safe git prune operations for the clean git tier (§4.1).
-#
-# Usage:
-#   git-prune.sh [--dry-run] [--apply]
-# Default: --dry-run (print ops only). --apply runs GIT_PRUNE_OPS.
-#
 # Exit: 0 on success; 2 on usage error; 1 if not a git repo.
 set -uo pipefail
 
@@ -33,23 +27,18 @@ EOF
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --dry-run)
-    DRY_RUN=1
-    shift
-    ;;
-  --apply)
-    DRY_RUN=0
-    shift
-    ;;
-  -h | --help)
-    usage
-    exit 0
-    ;;
-  *)
-    echo "git-prune.sh: unknown arg '$1'" >&2
-    exit 2
-    ;;
+    --dry-run) DRY_RUN=1 ;;
+    --apply) DRY_RUN=0 ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "git-prune.sh: unknown arg '$1'" >&2
+      exit 2
+      ;;
   esac
+  shift
 done
 
 REPO_ROOT="$(clean_repo_root)"
@@ -63,15 +52,14 @@ cd "$REPO_ROOT" || exit 1
 for op in "${GIT_PRUNE_OPS[@]}"; do
   if [[ "$DRY_RUN" -eq 1 ]]; then
     printf 'Planned: %s\n' "$op"
+    continue
+  fi
+  printf 'Running: %s\n' "$op" >&2
+  if [[ "$op" == "git remote prune origin" ]]; then
+    clean_git_noninteractive remote prune origin ||
+      printf 'RemoteUnreachable: remote unreachable (git remote prune origin)\n'
   else
-    printf 'Running: %s\n' "$op" >&2
-    if [[ "$op" == "git remote prune origin" ]]; then
-      if ! clean_git_noninteractive remote prune origin; then
-        printf 'RemoteUnreachable: remote unreachable (git remote prune origin)\n'
-      fi
-    else
-      eval "$op"
-    fi
+    eval "$op"
   fi
 done
 

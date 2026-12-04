@@ -1,12 +1,13 @@
+// test-scope: .github/workflows/*.yml
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { readOutputs } from "../check-kill-switch/fixtures/read-outputs.mjs";
-import { GitHubError } from "../check-trusted-trigger/check-trusted-trigger.mjs";
-import { main, SIGNED_COMMITS_HOLD } from "./check-signed-commits.mjs";
+import { GitHubError } from "../../scripts/lib/github-client.mjs";
+import { checkSignedCommits, main, SIGNED_COMMITS_HOLD } from "./check-signed-commits.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -24,7 +25,7 @@ function routesFrom(api, since = B) {
     [`GET /repos/${REPOSITORY}/pulls/42`]: api.pull,
     [`GET /repos/${REPOSITORY}/git/ref/heads/feat/lane-probe`]: api.headRef,
     [`GET /repos/${REPOSITORY}/pulls/42/commits?${page1}`]: api.commits,
-    [`GET /repos/${REPOSITORY}/compare/${since}...${D}`]: api.compare,
+    [`GET /repos/${REPOSITORY}/compare/${since}...${D}?${page1}`]: api.compare,
     [`GET /repos/${REPOSITORY}/labels?${page1}`]: api.labels,
     [`POST /repos/${REPOSITORY}/issues/42/labels`]: [],
     [`POST /repos/${REPOSITORY}/issues/42/comments`]: { id: 1 },
@@ -102,8 +103,6 @@ test("an unverified commit after the recorded head is reported and escalated", a
   ]);
 });
 
-// gate-source.mjs reads this first line as a hold for the lane fixers and
-// clear-escalations.
 test("the escalation comment opens with the hold marker, unverified or could not verify", async () => {
   assert.equal(SIGNED_COMMITS_HOLD, "<!-- check-signed-commits hold -->");
   const unverified = await check();
@@ -155,8 +154,6 @@ test("a new commit with a malformed SHA counts as unverified without echoing it"
   assert.match(github.writes.at(-1).body.body, /- `<invalid-sha>`/);
 });
 
-// A PR with more commits than the API lists: pull.commits above what the
-// commit list returned (it lists at most 250).
 function overCap(api) {
   api.pull.commits = 300;
   return api;
@@ -216,6 +213,47 @@ test("a truncated comparison on a PR over 250 commits fails closed", async () =>
   assert.equal(github.writes[0].body.labels[0], "needs-human");
 });
 
+const PAGED = JSON.parse(readFileSync(path.join(HERE, "fixtures", "compare-paged.json"), "utf8"));
+
+function pagedRoutes(pages) {
+  const api = overCap(load());
+  api.pull.head.sha = PAGED.head;
+  api.headRef.object.sha = PAGED.head;
+  const routes = routesFrom(api, PAGED.base);
+  delete routes[`GET /repos/${REPOSITORY}/compare/${PAGED.base}...${D}?${page1}`];
+  pages.forEach((answer, index) => {
+    routes[`GET /repos/${REPOSITORY}/compare/${PAGED.base}...${PAGED.head}?per_page=2&page=${index + 1}`] = answer;
+  });
+  return routes;
+}
+
+const pagedCheck = async (pages) => {
+  const github = fakeGitHub(pagedRoutes(pages));
+  const result = await checkSignedCommits({ github, repository: REPOSITORY, prNumber: "42", sinceSha: PAGED.base, sleep: async () => {}, pageSize: 2 });
+  return { result, compareReads: github.reads.filter((read) => read.includes("/compare/")).length };
+};
+
+test("a captured comparison of 5 commits read 2 a page is checked in full", async () => {
+  const { result, compareReads } = await pagedCheck(PAGED.pages);
+  assert.equal(result.allVerified, true, "every commit GitHub verified on the three pages passes");
+  assert.equal(result.checkable, true);
+  assert.equal(compareReads, 3, "pages of 2 cover the 5 commits the comparison counts, with no fourth read");
+  const flipped = structuredClone(PAGED.pages);
+  flipped[2].commits[0].commit.verification.verified = false;
+  const late = await pagedCheck(flipped);
+  assert.equal(late.result.allVerified, false);
+  assert.deepEqual(late.result.unverified, [PAGED.pages[2].commits[0].sha], "an unverified commit on the last page is named");
+});
+
+test("a paged comparison that ends short of its count, or counts past the 10,000-commit bound, fails closed", async () => {
+  const short = await pagedCheck([PAGED.pages[0], PAGED.pages[1], PAGED.pages[3]]);
+  assert.equal(short.result.allVerified, false, "a third page that comes back empty leaves the lane unchecked");
+  assert.equal(short.result.checkable, false);
+  const huge = await pagedCheck([{ ...PAGED.pages[0], total_commits: 10_001 }, PAGED.pages[1]]);
+  assert.equal(huge.result.allVerified, false);
+  assert.equal(huge.compareReads, 1, "a count over the bound reads no second page");
+});
+
 test("a comparison with no commit count on a PR over 250 commits fails closed", async () => {
   const api = overCap(load());
   for (const commit of [...api.commits, ...api.compare.commits]) {
@@ -267,7 +305,7 @@ test("a recorded head GitHub does not know fails closed on a PR over 250 commits
     commit.commit.verification.verified = true;
   }
   const routes = routesFrom(api);
-  delete routes[`GET /repos/${REPOSITORY}/compare/${B}...${D}`];
+  delete routes[`GET /repos/${REPOSITORY}/compare/${B}...${D}?${page1}`];
   const { outputs } = await check({ api, routes });
   assert.equal(outputs["all-verified"], "false");
   assert.equal(outputs["since-is-ancestor"], "false");
@@ -301,8 +339,6 @@ test("a refused label write on commits found unverified still exits non-zero", a
   assert.ok(lines.some((line) => /^::error::.*escalation failed.*status 403/.test(line)));
 });
 
-// Commits that could not be verified, as when the PR's head never matches its
-// branch, with none found unverified.
 function unverifiable() {
   const api = load();
   api.headRef.object.sha = "f".repeat(40);
@@ -384,7 +420,7 @@ test("a recorded head that is not an ancestor of the current head checks every P
 test("a recorded head GitHub does not know is treated as not an ancestor", async () => {
   const api = load();
   const routes = routesFrom(api);
-  delete routes[`GET /repos/${REPOSITORY}/compare/${B}...${D}`];
+  delete routes[`GET /repos/${REPOSITORY}/compare/${B}...${D}?${page1}`];
   const { outputs } = await check({ api, routes });
   assert.equal(outputs["since-is-ancestor"], "false");
   assert.equal(outputs.unverified, D);
@@ -402,133 +438,6 @@ test("a truncated comparison falls back to every PR commit", async () => {
   api.commits[0].commit.verification.verified = false;
   const { outputs } = await check({ api });
   assert.equal(outputs.unverified, `${A} ${D}`);
-});
-
-// Each top-level job of a workflow file with its job-level permissions map,
-// whether it runs claude-code-action or this check, and the reusable workflow
-// it calls, if any. Reads the block layout these files use
-// (two-space job keys, a four-space `permissions:` key, six-space entries) and
-// throws on any line inside a permissions map it cannot read, so a new layout
-// fails the test instead of passing it unread.
-function workflowJobs(name) {
-  const lines = readFileSync(path.join(HERE, "../../workflows", name), "utf8").split("\n");
-  const jobs = new Map();
-  let job;
-  let inJobs = false;
-  let inPermissions = false;
-  for (const [index, line] of lines.entries()) {
-    if (/^\s*(?:#.*)?$/.test(line)) {
-      continue;
-    }
-    if (/^\S/.test(line)) {
-      inJobs = line === "jobs:";
-      job = undefined;
-      inPermissions = false;
-      continue;
-    }
-    const key = inJobs && /^ {2}([A-Za-z0-9_-]+):\s*$/.exec(line);
-    if (key) {
-      job = { permissions: undefined, model: false, signed: false, calls: undefined };
-      jobs.set(key[1], job);
-      inPermissions = false;
-      continue;
-    }
-    if (!job) {
-      continue;
-    }
-    if (inPermissions && !/^ {5}/.test(line)) {
-      inPermissions = false;
-    }
-    if (inPermissions) {
-      const entry = /^ {6}([a-z-]+):\s*(["']?)([a-z]+)\2\s*(?:#.*)?$/.exec(line);
-      assert.ok(entry, `${name}:${index + 1}: unreadable permissions line`);
-      job.permissions[entry[1]] = entry[3];
-      continue;
-    }
-    if (/^ {4}permissions:\s*\{\}\s*(?:#.*)?$/.test(line)) {
-      job.permissions = {};
-      continue;
-    }
-    if (/^ {4}permissions:/.test(line)) {
-      assert.match(line, /^ {4}permissions:\s*(?:#.*)?$/, `${name}:${index + 1}: inline permissions`);
-      job.permissions = {};
-      inPermissions = true;
-      continue;
-    }
-    if (/^\s+(?:-\s+)?uses:\s+["']?(?:anthropics\/claude-code-action|melodic-software\/ci-workflows\/\.github\/actions\/run-claude-cli)@/.test(line)) {
-      job.model = true;
-    }
-    if (/^\s+(?:-\s+)?uses:\s+["']?\.\/\.base\/\.github\/actions\/check-signed-commits["'\s]/.test(line)) {
-      job.signed = true;
-    }
-    const call = /^ {4}uses:\s+["']?\.\/\.github\/workflows\/([A-Za-z0-9_.-]+\.ya?ml)/.exec(line);
-    if (call) {
-      job.calls = call[1];
-    }
-  }
-  return jobs;
-}
-
-// claude-code-action passes the job's GITHUB_TOKEN to the model, and a
-// run-claude-cli job's other steps hold it, so a job that runs either holds
-// contents and pull-requests read and no issues permission.
-for (const file of ["pr-run-activity-write.yml", "pr-run-activity-read.yml"]) {
-  test(`${file}: no model job holds issues or a contents or pull-requests write`, () => {
-    const jobs = [...workflowJobs(file)];
-    const models = jobs.filter(([, job]) => job.model);
-    assert.ok(models.length > 0, "no job runs claude-code-action or run-claude-cli");
-    for (const [name, job] of models) {
-      assert.ok(job.permissions, `${name} declares no permissions map`);
-      assert.equal(job.permissions.issues, undefined, `${name} holds issues`);
-      for (const scope of ["contents", "pull-requests"]) {
-        assert.notEqual(job.permissions[scope], "write", `${name} holds ${scope}: write`);
-      }
-    }
-  });
-}
-
-// The escalation adds a label and a comment with the report job's GITHUB_TOKEN,
-// which needs issues: write (README, "Job contract").
-for (const file of ["pr-run-activity-write.yml", "pr-run-activity-read.yml"]) {
-  test(`${file}: the job that runs this check holds issues: write`, () => {
-    const signed = [...workflowJobs(file)].filter(([, job]) => job.signed);
-    assert.ok(signed.length > 0, "no job runs check-signed-commits");
-    for (const [name, job] of signed) {
-      assert.equal(job.model, false, `${name} also runs the model`);
-      assert.equal(job.permissions?.issues, "write", `${name} lacks issues: write`);
-    }
-  });
-}
-
-// A called job holds no more than its caller grants, and a caller that grants
-// less fails the whole workflow at load, so every caller grants issues: write.
-test("every job calling a runner that runs this check grants issues: write", () => {
-  const runners = new Set(["pr-run-activity-write.yml", "pr-run-activity-read.yml"]);
-  const callers = [];
-  for (const file of readdirSync(path.join(HERE, "../../workflows"))) {
-    if (!/\.ya?ml$/.test(file)) {
-      continue;
-    }
-    for (const [name, job] of workflowJobs(file)) {
-      if (runners.has(job.calls)) {
-        callers.push(`${file}:${name}`);
-        assert.equal(job.permissions?.issues, "write", `${file} job ${name} lacks issues: write`);
-      }
-    }
-  }
-  assert.ok(callers.length > 0, "no job calls either runner");
-});
-
-// The read runner's report job runs this check only on a gated head: with no
-// head the run job gated nothing, so there is no lane commit to check. The
-// write runner keeps no such gate, since an empty recorded head there checks
-// every PR commit.
-test("pr-run-activity-read.yml runs this check only when a head was gated", () => {
-  const text = readFileSync(path.join(HERE, "../../workflows/pr-run-activity-read.yml"), "utf8");
-  const step = /- name: Check the lane's commits are signed\n([\s\S]*?)\n\s+uses:/.exec(text);
-  assert.ok(step, "no signed-commits step");
-  assert.match(step[1], /&& steps\.head\.outputs\.sha != ''/);
-  assert.match(step[1], /&& steps\.head\.outputs\.forged == 'false'/);
 });
 
 test("a PR head that never matches its branch fails closed, even for a lane with no commits", async () => {

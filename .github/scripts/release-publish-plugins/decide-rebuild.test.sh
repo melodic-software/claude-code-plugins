@@ -1,14 +1,5 @@
 #!/usr/bin/env bash
 # test-scope: docs/conventions/work-items.yaml
-# Tests for decide-rebuild.sh on a throwaway origin and clone, with a stub gh
-# on PATH and a stub fragment gate on main whose exit code GATE_RC sets; the
-# gate's own cases (scripts/check-changelog-fragments.test.sh) cover what it
-# counts as current.
-# Canned gh responses follow the shapes the script reads: `gh pr list --json`
-# rows, GraphQL PullRequest.isInMergeQueue, and the REST check-runs list
-# (FAKE_RUNS, else one GitHub Actions run concluding FAKE_CI; a run with no name
-# is ci-status). FAKE_PAGE_SIZE sets the list's page size, FAKE_UNFINISHED=fail
-# fails only the read that names no check.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -30,8 +21,6 @@ check() {
   if [[ $2 == "$3" ]]; then ok "$1"; else not_ok "$1: expected [$2], got [$3]"; fi
 }
 
-# The stub gh answers the reads decide-rebuild.sh makes and applies --jq through
-# jq once per page, as gh does; only --paginate reads past the first page.
 mkdir -p "$TMP/bin"
 cat >"$TMP/bin/gh" <<'EOF'
 #!/usr/bin/env bash
@@ -56,12 +45,17 @@ case "$1 $2" in
 api\ repos/*)
   # Only the release head has checks, so a read of any other commit fails.
   if [[ $2 != */commits/$HEAD_SHA/* ]]; then exit 8; fi
+  if [[ $2 == */statuses\?* ]]; then
+    if [[ ${FAKE_STATUSES:-} == fail ]]; then exit 1; fi
+    jq -r "$jq_expr" <<<"${FAKE_STATUSES:-[]}"
+    exit 0
+  fi
   if [[ ${FAKE_RUNS:-} == fail ]]; then exit 1; fi
   if [[ ${FAKE_UNFINISHED:-} == fail && $2 != *check_name=* ]]; then exit 1; fi
   runs=${FAKE_RUNS:-"[{\"started_at\":\"2026-10-18T01:00:00Z\",\"status\":\"completed\",\"conclusion\":\"$FAKE_CI\",\"app\":{\"id\":15368}}]"}
   # Filter on app_id and check_name as the API does, when the query asks for them.
   app=$(sed -n 's/.*[?&]app_id=\([0-9]*\).*/\1/p' <<<"$2")
-  name=$(sed -n 's/.*[?&]check_name=\([^&]*\).*/\1/p' <<<"$2")
+  name=$(sed -n 's/.*[?&]check_name=\([^&]*\).*/\1/p' <<<"$2" | sed 's/%20/ /g')
   all=$(jq -c --arg app "$app" --arg name "$name" '[.[] | select(($app == "" or (.app.id | tostring) == $app) and ($name == "" or (.name // "ci-status") == $name))]' <<<"$runs")
   size=${FAKE_PAGE_SIZE:-100} page=0
   while
@@ -79,9 +73,6 @@ chmod +x "$TMP/bin/gh"
 tg() { git -C "$R" -c user.name=t -c user.email=t@t.t -c commit.gpgsign=false "$@"; }
 commit() { tg commit -q --allow-empty -m "$1"; }
 
-# new_fixture <behind>: origin with main and release/plugins one commit apart;
-# with behind=yes main gains a commit after the release head was cut. R is the
-# clone, left on main.
 new_fixture() {
   local origin="$TMP/origin.$RANDOM$RANDOM"
   git init -q --bare -b main "$origin"
@@ -95,7 +86,7 @@ new_fixture() {
   tg add -A
   commit base
   tg checkout -q -b release
-  commit release
+  GIT_COMMITTER_DATE="${2:-2026-10-18T00:00:00Z}" commit release
   HEAD_SHA=$(tg rev-parse HEAD)
   tg checkout -q main
   if [[ $1 == yes ]]; then commit 'main moves on'; fi
@@ -103,8 +94,6 @@ new_fixture() {
   MAIN_SHA=$(tg rev-parse main)
 }
 
-# run_decide [env assignments...]: sets RC, OUT (stdout) and GHOUT (the
-# GITHUB_OUTPUT lines).
 run_decide() {
   : >"$TMP/ghout"
   : >"$TMP/gh.log"
@@ -116,7 +105,6 @@ run_decide() {
   GHOUT=$(cat "$TMP/ghout")
 }
 val() { sed -n "s/^$1=//p" <<<"$GHOUT"; }
-# pr_json <mergeable> [label]: one open release pull request.
 pr_json() { printf '[{"id":"PR_n","number":7,"headRefOid":"%s","mergeable":"%s","isCrossRepository":false,"labels":[%s]}]' "$HEAD_SHA" "$1" "${2:+{\"name\":\"$2\"\}}"; }
 
 echo '# no open release pull request'
@@ -238,7 +226,6 @@ check 'current, no label: not held' '' "$(val held)"
 FAKE_PRS="$(pr_json MERGEABLE needs-issue-linkage)" run_decide GATE_RC=0
 check 'current, other label: not held' '' "$(val held)"
 
-# run <started_at|null> <conclusion> [app id]: one completed ci-status run.
 run() { printf '{"started_at":%s,"status":"completed","conclusion":"%s","app":{"id":%s}}' "$1" "$2" "${3:-15368}"; }
 t1='"2026-10-18T01:00:00Z"' t2='"2026-10-18T02:00:00Z"'
 
@@ -263,7 +250,6 @@ new_fixture yes
 FAKE_PRS="$(pr_json MERGEABLE)" run_decide GATE_RC=0 FAKE_RUNS="[$(run "$t1" failure),$(run "$t2" success)]"
 check 'later success: no rebuild' false "$(val rebuild)"
 
-# ci_status <runs>: what ci-status.sh, which the queue step also reads, prints.
 ci_status() { env PATH="$TMP/bin:$PATH" GH_LOG=/dev/null HEAD_SHA="$HEAD_SHA" GITHUB_REPOSITORY=o/r FAKE_RUNS="$1" bash "$SCRIPT_DIR/ci-status.sh" "$HEAD_SHA"; }
 echo '# ci-status.sh'
 check 'ci-status: no run is pending' pending "$(ci_status '[]')"
@@ -273,6 +259,32 @@ check 'ci-status: a later success passes' success "$(ci_status "[$(run "$t1" fai
 check 'ci-status: a tied cancel and failure is failure' failure "$(ci_status "[$(run "$t1" cancelled),$(run "$t1" failure)]")"
 check 'ci-status: a tied failure and cancel is failure' failure "$(ci_status "[$(run "$t1" failure),$(run "$t1" cancelled)]")"
 check 'ci-status: a lone cancel is cancelled' cancelled "$(ci_status "[$(run "$t1" cancelled)]")"
+
+named() { printf '{"name":"%s","started_at":%s,"status":"completed","conclusion":"%s","app":{"id":15368}}' "$1" "$2" "$3"; }
+check 'ci-status: CI Status decides, not an older ci-status' success "$(ci_status "[$(named 'CI Status' "$t1" success),$(named ci-status "$t2" failure)]")"
+check 'ci-status: a red CI Status is failure' failure "$(ci_status "[$(named 'CI Status' "$t1" failure),$(named ci-status "$t1" failure)]")"
+check 'ci-status: ci-status decides a SHA with no CI Status run' failure "$(ci_status "[$(named ci-status "$t1" failure)]")"
+CI_LOG="$TMP/ci-status.log"
+: >"$CI_LOG"
+env PATH="$TMP/bin:$PATH" GH_LOG="$CI_LOG" HEAD_SHA="$HEAD_SHA" GITHUB_REPOSITORY=o/r FAKE_RUNS="[$(named 'CI Status' "$t1" success)]" bash "$SCRIPT_DIR/ci-status.sh" "$HEAD_SHA" >/dev/null
+check 'ci-status: a SHA with a CI Status run reads it alone' '1 0' "$(grep -c 'check_name=CI%20Status&app_id=15368' "$CI_LOG") $(grep -c 'check_name=ci-status' "$CI_LOG")"
+
+pr_verify() { env PATH="$TMP/bin:$PATH" GH_LOG=/dev/null HEAD_SHA="$HEAD_SHA" GITHUB_REPOSITORY=o/r FAKE_STATUSES="$1" bash "$SCRIPT_DIR/ci-status.sh" --verify "$HEAD_SHA"; }
+status() { printf '{"context":"%s","state":"%s","creator":{"id":%s}}' "$1" "$2" "${3:-41898282}"; }
+echo '# ci-status.sh --verify'
+check 'verify: no status is empty' '' "$(pr_verify '[]')"
+check 'verify: only another context is empty' '' "$(pr_verify "[$(status ci-status success)]")"
+check 'verify: pending' pending "$(pr_verify "[$(status pr-verify pending)]")"
+check 'verify: success' success "$(pr_verify "[$(status pr-verify success)]")"
+check 'verify: failure' failure "$(pr_verify "[$(status pr-verify failure)]")"
+check 'verify: the newest status decides' failure "$(pr_verify "[$(status pr-verify failure),$(status pr-verify success)]")"
+check 'verify: another creator is ignored' failure "$(pr_verify "[$(status pr-verify success 12345),$(status pr-verify failure)]")"
+check 'verify: only another creator is empty' '' "$(pr_verify "[$(status pr-verify success 583231)]")"
+RC=$(
+  pr_verify fail >/dev/null 2>&1
+  echo $?
+)
+check 'verify: a failed read exits non-zero' 1 "$RC"
 
 echo '# gate error'
 new_fixture no
@@ -346,7 +358,6 @@ new_fixture no
 FAKE_PRS="$(pr_json MERGEABLE)" run_decide GITHUB_EVENT_NAME=push GATE_RC=0
 check 'push current: no rebuild, not deferred' 'false ' "$(val rebuild) $(val deferred)"
 
-# lane <status> [app id]: one check run of a lane, not ci-status.
 lane() { printf '{"name":"test-bash","started_at":"2026-10-18T01:00:00Z","status":"%s","conclusion":%s,"app":{"id":%s}}' "$1" "$([[ $1 == completed ]] && echo '"success"' || echo null)" "${2:-15368}"; }
 red="$(run "$t1" failure)"
 
@@ -404,8 +415,50 @@ check 'dispatch stale: rebuild' true "$(val rebuild)"
 FAKE_PRS="$(pr_json MERGEABLE)" run_decide GITHUB_EVENT_NAME=workflow_dispatch GATE_RC=1 FAKE_RUNS="[$(run "$t1" success),$(lane in_progress)]"
 check 'dispatch stale+lane running: rebuild, not deferred' 'true ' "$(val rebuild) $(val deferred)"
 
-# queue-ahead.sh, which the merge job runs before it queues the release: R gets
-# a release commit changing two files, and FAKE_QUEUE is the GraphQL response.
+built_ago() { printf '@%s +0000' "$(($(date +%s) - $1 * 60))"; }
+
+echo '# settle window: main changed a file it changes, built 30 min ago'
+new_fixture no "$(built_ago 30)"
+FAKE_PRS="$(pr_json MERGEABLE)" run_decide GATE_RC=1
+check 'settle schedule: exit 0' 0 "$RC"
+check 'settle schedule: no rebuild, deferred' 'false true' "$(val rebuild) $(val deferred)"
+check 'settle schedule: notice names the window' 1 "$(grep -c '^::notice::.*#7 .*built 30 min ago.*120 min settle window' <<<"$OUT" || true)"
+check 'settle schedule: tree back on main' "$MAIN_SHA" "$(tg rev-parse HEAD)"
+FAKE_PRS="$(pr_json MERGEABLE)" run_decide GITHUB_EVENT_NAME=workflow_run GATE_RC=1
+check 'settle workflow_run: no rebuild, deferred' 'false true' "$(val rebuild) $(val deferred)"
+FAKE_PRS="$(pr_json MERGEABLE)" run_decide GITHUB_EVENT_NAME=push GATE_RC=1
+check 'settle push, no checks running: no rebuild, deferred' 'false true' "$(val rebuild) $(val deferred)"
+
+echo '# settle window: built 119 min ago, still inside'
+new_fixture no "$(built_ago 119)"
+FAKE_PRS="$(pr_json MERGEABLE)" run_decide GATE_RC=1
+check 'settle 119 min: no rebuild, deferred' 'false true' "$(val rebuild) $(val deferred)"
+
+echo '# settle window: built 121 min ago, past it'
+new_fixture no "$(built_ago 121)"
+FAKE_PRS="$(pr_json MERGEABLE)" run_decide GATE_RC=1
+check 'settle 121 min: rebuild, not deferred' 'true ' "$(val rebuild) $(val deferred)"
+
+echo '# settle window: a dispatch rebuilds inside it'
+new_fixture no "$(built_ago 30)"
+FAKE_PRS="$(pr_json MERGEABLE)" run_decide GITHUB_EVENT_NAME=workflow_dispatch GATE_RC=1
+check 'settle dispatch: rebuild, not deferred' 'true ' "$(val rebuild) $(val deferred)"
+
+echo '# settle window: a merge conflict rebuilds inside it'
+new_fixture no "$(built_ago 30)"
+FAKE_PRS="$(pr_json CONFLICTING)" run_decide
+check 'settle conflict: rebuild, not deferred' 'true ' "$(val rebuild) $(val deferred)"
+
+echo '# settle window: ci-status failed on a base behind main rebuilds inside it'
+new_fixture yes "$(built_ago 30)"
+FAKE_PRS="$(pr_json MERGEABLE)" run_decide GATE_RC=0 FAKE_CI=failure
+check 'settle behind+failed: rebuild, not deferred' 'true ' "$(val rebuild) $(val deferred)"
+
+echo '# settle window: a current release is not deferred'
+new_fixture no "$(built_ago 30)"
+FAKE_PRS="$(pr_json MERGEABLE)" run_decide GATE_RC=0
+check 'settle current: no rebuild, not deferred' 'false ' "$(val rebuild) $(val deferred)"
+
 new_fixture no
 tg checkout -q -b release-files
 mkdir -p "$R/plugins/a/.claude-plugin"
@@ -415,13 +468,11 @@ tg add -A
 commit 'release a'
 REL_SHA=$(tg rev-parse HEAD)
 tg checkout -q main
-# entry <number> <total files> <path>...: one queued pull request.
 entry() {
   local n=$1 total=$2
   shift 2
   jq -nc --argjson n "$n" --argjson total "$total" '{pullRequest: {number: $n, files: {totalCount: $total, nodes: ($ARGS.positional | map({path: .}))}}}' --args "$@"
 }
-# queue <total entries> <entry>...: a response holding main's merge queue.
 queue() {
   local total=$1
   shift

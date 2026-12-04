@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Regression tests for lib/index-regen.sh — the shared slice-index regeneration
-# script.
-# Run directly: bash lib/index-regen.test.sh
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -33,19 +30,17 @@ assert_exit() {
 }
 assert_contains() {
   case "$2" in
-  *"$3"*) pass "$1" ;;
-  *) fail "$1" "expected to contain: [$3], actual: [$2]" ;;
+    *"$3"*) pass "$1" ;;
+    *) fail "$1" "expected to contain: [$3], actual: [$2]" ;;
   esac
 }
 assert_not_contains() {
   case "$2" in
-  *"$3"*) fail "$1" "expected NOT to contain: [$3]" ;;
-  *) pass "$1" ;;
+    *"$3"*) fail "$1" "expected NOT to contain: [$3]" ;;
+    *) pass "$1" ;;
   esac
 }
 
-# Build a slice INDEX.md with the standard frontmatter and a stale generated
-# body. $1 = slice dir; remaining args = child names for the children list.
 write_slice_index() {
   local dir="$1"
   shift
@@ -72,8 +67,6 @@ write_slice_index() {
   } >"$dir/INDEX.md"
 }
 
-# Child slice with its own INDEX.md carrying the given abstract line (written
-# raw, so callers can pass quoted or unquoted scalars).
 write_child_index() {
   local dir="$1" abstract_raw="$2"
   mkdir -p "$dir"
@@ -86,7 +79,6 @@ write_child_index() {
   } >"$dir/INDEX.md"
 }
 
-# Index-less leaf: one reserved artifact with a header abstract.
 write_leaf_artifact() {
   local dir="$1" artifact="$2" abstract_raw="$3"
   mkdir -p "$dir"
@@ -98,7 +90,6 @@ write_leaf_artifact() {
   } >"$dir/$artifact"
 }
 
-# Extract the lines strictly between the markers.
 generated_body() {
   awk -v b="$BEGIN_MARKER" -v e="$END_MARKER" '
     $0 == e { on = 0 }
@@ -111,7 +102,6 @@ run_script() {
   bash "$SCRIPT" "$@" 2>&1
 }
 
-# --- --help: side-effect-free exit 0, documents the contract -----------------
 rc=0
 OUT=$(bash "$SCRIPT" --help) || rc=$?
 assert_exit "--help exits 0" 0 "$rc"
@@ -122,7 +112,6 @@ assert_contains "--help documents exit 3" "$OUT" "size cap"
 assert_contains "--help documents the cap env var" "$OUT" "INDEX_REGEN_MAX_BYTES"
 assert_contains "--help documents the precedence chain" "$OUT" "EXPLORE.md > RESEARCH.md > INTENT.md"
 
-# --- usage errors exit 2 ------------------------------------------------------
 rc=0
 run_script >/dev/null || rc=$?
 assert_exit "no args exits 2" 2 "$rc"
@@ -130,7 +119,6 @@ rc=0
 run_script "$TEST_TMPDIR/absent-dir" >/dev/null || rc=$?
 assert_exit "nonexistent slice dir exits 2" 2 "$rc"
 
-# --- happy regen --------------------------------------------------------------
 S="$TEST_TMPDIR/happy"
 write_slice_index "$S" alpha beta
 write_child_index "$S/alpha" '"Alpha child one-liner"'
@@ -152,7 +140,6 @@ OUT=$(run_script "$S") || rc=$?
 assert_exit "idempotent second run exits 0" 0 "$rc"
 assert_contains "idempotent second run reports unchanged" "$OUT" "unchanged: $S/INDEX.md"
 
-# --- ordering follows the declared children list, not disk order -------------
 S="$TEST_TMPDIR/order"
 write_slice_index "$S" zulu alpha
 write_child_index "$S/alpha" 'Alpha abstract'
@@ -162,7 +149,6 @@ BODY=$(generated_body "$S")
 FIRST=$(printf '%s\n' "$BODY" | head -n 1)
 assert_contains "declared order wins over disk order" "$FIRST" "[zulu]"
 
-# --- verbatim abstract copy ---------------------------------------------------
 S="$TEST_TMPDIR/verbatim"
 write_slice_index "$S" kid
 # shellcheck disable=SC2016  # the backticks are literal fixture content, not an expansion
@@ -172,7 +158,6 @@ BODY=$(generated_body "$S")
 # shellcheck disable=SC2016  # asserting the literal backticks survived
 assert_contains "abstract is mirrored verbatim" "$BODY" 'Keeps  spacing, a # mark, and `ticks` verbatim'
 
-# --- zero-children slice ------------------------------------------------------
 S="$TEST_TMPDIR/zero"
 write_slice_index "$S"
 rc=0
@@ -182,7 +167,6 @@ assert_contains "zero-children parity ok" "$OUT" "parity: ok (0 declared, 0 on d
 BODY=$(generated_body "$S")
 assert_eq "zero-children body is the explicit placeholder" "(no child slices)" "$BODY"
 
-# --- index-less leaf: abstract resolves via the reserved-name precedence ------
 S="$TEST_TMPDIR/leaf"
 write_slice_index "$S" explored planned
 write_leaf_artifact "$S/explored" EXPLORE.md 'Explore-derived abstract'
@@ -193,7 +177,6 @@ assert_exit "index-less leaves regenerate cleanly" 0 "$rc"
 BODY=$(generated_body "$S")
 assert_contains "EXPLORE.md leaf links its sole artifact" "$BODY" "[explored](explored/EXPLORE.md) — Explore-derived abstract"
 assert_contains "PLAN.md leaf links its sole artifact" "$BODY" "[planned](planned/PLAN.md) — Plan-derived abstract"
-# INDEX.md outranks a co-present reserved artifact.
 S="$TEST_TMPDIR/leaf-index-wins"
 write_slice_index "$S" kid
 write_child_index "$S/kid" 'Index-borne abstract'
@@ -202,7 +185,6 @@ run_script "$S" >/dev/null
 BODY=$(generated_body "$S")
 assert_contains "INDEX.md outranks EXPLORE.md" "$BODY" "[kid](kid/INDEX.md) — Index-borne abstract"
 
-# --- multi-family leaf without an index is a parity error naming it -----------
 S="$TEST_TMPDIR/multifam"
 write_slice_index "$S" messy
 write_leaf_artifact "$S/messy" EXPLORE.md 'Explore abstract'
@@ -216,7 +198,6 @@ assert_contains "multi-family error demands an index" "$OUT" "requires an index"
 BODY=$(generated_body "$S")
 assert_eq "multi-family failure leaves the body untouched" "STALE BODY LINE" "$BODY"
 
-# --- parity orphans, both directions ------------------------------------------
 S="$TEST_TMPDIR/orphan-disk"
 write_slice_index "$S" alpha
 write_child_index "$S/alpha" 'Alpha abstract'
@@ -228,8 +209,6 @@ assert_contains "on-disk orphan is named" "$OUT" "on-disk child slice 'undeclare
 BODY=$(generated_body "$S")
 assert_eq "on-disk orphan leaves the body untouched" "STALE BODY LINE" "$BODY"
 
-# A duplicate declared name passes both membership walks (each copy finds the
-# one directory), so it needs its own parity rejection.
 S="$TEST_TMPDIR/dup-children"
 write_slice_index "$S" alpha alpha
 write_child_index "$S/alpha" 'Alpha abstract'
@@ -248,8 +227,6 @@ OUT=$(run_script "$S") || rc=$?
 assert_exit "declared-but-missing orphan exits 1" 1 "$rc"
 assert_contains "declared orphan is named" "$OUT" "declared child 'ghost' has no child-slice directory"
 
-# A declared subdir that exists but holds no index artifact is still an orphan
-# (the T5 predicate is content-derived, not name-derived).
 S="$TEST_TMPDIR/orphan-empty-dir"
 write_slice_index "$S" hollow
 mkdir -p "$S/hollow"
@@ -259,7 +236,6 @@ OUT=$(run_script "$S") || rc=$?
 assert_exit "declared dir without index artifacts exits 1" 1 "$rc"
 assert_contains "predicate failure is named" "$OUT" "declared child 'hollow'"
 
-# --- interior noun-dirs are exempt from parity --------------------------------
 S="$TEST_TMPDIR/interior"
 write_slice_index "$S" alpha
 write_child_index "$S/alpha" 'Alpha abstract'
@@ -273,7 +249,6 @@ OUT=$(run_script "$S") || rc=$?
 assert_exit "interior noun-dirs do not break parity" 0 "$rc"
 assert_contains "interior noun-dirs: parity counts only the child slice" "$OUT" "parity: ok (1 declared, 1 on disk)"
 
-# --- no INDEX.md: parity explicitly not-applicable ----------------------------
 S="$TEST_TMPDIR/no-index"
 mkdir -p "$S"
 rc=0
@@ -281,7 +256,6 @@ OUT=$(run_script "$S") || rc=$?
 assert_exit "slice without INDEX.md exits 0" 0 "$rc"
 assert_contains "parity reported not-applicable, never silently passed" "$OUT" "parity: not-applicable"
 
-# --- markers missing or duplicated exit 2 -------------------------------------
 S="$TEST_TMPDIR/no-markers"
 mkdir -p "$S"
 {
@@ -307,7 +281,6 @@ OUT=$(run_script "$S") || rc=$?
 assert_exit "duplicated markers exit 2" 2 "$rc"
 assert_contains "duplicated markers name the counts" "$OUT" "found 2 BEGIN, 2 END"
 
-# --- size cap: exit 3, pre-existing body preserved, two-lever hint ------------
 S="$TEST_TMPDIR/cap"
 write_slice_index "$S" alpha
 write_child_index "$S/alpha" 'A long enough abstract that the tiny cap below is exceeded'
@@ -320,13 +293,11 @@ assert_contains "cap hint offers the abstract lever" "$OUT" "shorten child abstr
 assert_contains "cap hint names the override env var" "$OUT" "INDEX_REGEN_MAX_BYTES"
 BODY=$(generated_body "$S")
 assert_eq "cap failure preserves the pre-existing body" "STALE BODY LINE" "$BODY"
-# An invalid cap falls back to the default instead of silently disabling.
 rc=0
 OUT=$(INDEX_REGEN_MAX_BYTES=banana bash "$SCRIPT" "$S" 2>&1) || rc=$?
 assert_exit "invalid cap value falls back to the default" 0 "$rc"
 assert_contains "invalid cap value is called out" "$OUT" "not a positive integer"
 
-# --- wrapped/multiline abstracts fail loudly ----------------------------------
 S="$TEST_TMPDIR/wrapped-own"
 mkdir -p "$S"
 {
@@ -370,11 +341,6 @@ OUT=$(run_script "$S") || rc=$?
 assert_exit "child with no abstract exits 2" 2 "$rc"
 assert_contains "missing child abstract is diagnosed" "$OUT" "no one-line abstract"
 
-# --- underscore-emphasis abstracts fail loudly (formatter oscillation) --------
-# The always-on formatter rewrites _emphasis_/__strong__ (MD049/MD050 --fix)
-# inside the generated body but never inside the source frontmatter, so a
-# mirrored underscore-emphasis abstract would oscillate between regen and
-# format forever.
 S="$TEST_TMPDIR/emphasis-child"
 write_slice_index "$S" kid
 write_child_index "$S/kid" '"An abstract with _emphasis_ in it"'
@@ -404,7 +370,6 @@ rc=0
 OUT=$(run_script "$S") || rc=$?
 assert_exit "underscore emphasis in the slice's own abstract exits 2" 2 "$rc"
 
-# Intraword underscores are not emphasis and must stay legal.
 S="$TEST_TMPDIR/emphasis-snake"
 write_slice_index "$S" kid
 write_child_index "$S/kid" '"Keeps snake_case_names and https://example.com/a_b_page intact"'
@@ -414,11 +379,6 @@ assert_exit "snake_case and underscored URLs stay legal" 0 "$rc"
 BODY=$(generated_body "$S")
 assert_contains "intraword underscores are mirrored verbatim" "$BODY" "snake_case_names and https://example.com/a_b_page"
 
-# --- formatter-corruption regression (T3) -------------------------------------
-# The always-on markdown formatter was shown to rewrite a wrapped continuation
-# line starting with '+' into a '-' list marker. The generated body must keep
-# each abstract on ONE line so no such continuation can ever exist for the
-# formatter to corrupt.
 S="$TEST_TMPDIR/plus-regression"
 write_slice_index "$S" kid
 write_child_index "$S/kid" '"Adds the new gate + keeps the old one running until the flip"'
@@ -430,8 +390,6 @@ assert_eq "generated body is exactly one line per child" 1 "$(printf '%s\n' "$BO
 assert_contains "the + survives verbatim on the single line" "$BODY" "Adds the new gate + keeps the old one running until the flip"
 FIRSTCHARS=$(printf '%s' "$BODY" | cut -c1-2)
 assert_eq "the line is a child entry, not a bare continuation" "- " "$FIRSTCHARS"
-# And an INPUT abstract already corrupted into a wrapped '+' continuation is
-# rejected rather than re-mirrored.
 S="$TEST_TMPDIR/plus-wrapped-input"
 mkdir -p "$S"
 {
@@ -447,10 +405,6 @@ rc=0
 OUT=$(run_script "$S") || rc=$?
 assert_exit "a '+'-leading wrapped continuation exits 2" 2 "$rc"
 assert_contains "the '+' continuation is diagnosed as a wrap" "$OUT" "ONE unwrapped line"
-# The already-corrupted shape: the formatter rewrote the '+' continuation into
-# a '-' list marker at column 0. This exercises the list-item-after-abstract
-# guard specifically (discriminating case: the indented-continuation tests
-# above never reach it).
 S="$TEST_TMPDIR/dash-wrapped-input"
 mkdir -p "$S"
 {

@@ -45,9 +45,10 @@ never used in its place. An invalid value never stops the run.
 | `time_units` | `true`, `false` (bare YAML booleans) | `false` | the procedure in [`../context/problem-framing.md`](../context/problem-framing.md) "Time units": whether an estimate or budget of work may be stated in hours, days or weeks | repository file over user config over default |
 | `plan_panel_rubric` | a list of 2 to 6 `{ name, text }` criteria, each `name` unique snake_case other than `draft`, `rationale`, `angle`, `judges` and `total` | `goal_fit`, `blast_radius`, `test_strategy`, `reversibility`; texts below | `/planning:plan` panel launch ([`../skills/plan/context/plan-panel.md`](../skills/plan/context/plan-panel.md)): passed as the workflow's `rubric`, the criteria judges score and the synthesizer grafts by; the workflow keeps the default for an invalid list | repository file over default |
 | `pre_confirmed_label` | a tracker label name (non-empty string) | unset | same procedure, "Pre-confirmed": the label that marks an item's stated problem confirmed in an unattended run; choose one only people with write access apply, never one a workflow or agent applies | repository file over default |
+| `unattended_finish_check` | a non-empty string naming a check | `the pull request's required checks` | `/planning:interview` Step 4, unattended: the `<check>` in the default Goal line `- Finish line: merged — checked by <check> via the pull request's checks (filled automatically: unattended)`; an item naming a release or in-use outcome gets `not settled yet` and a `blocked` USER-RESERVED row instead | repository file over default |
 | `work_size` | an object with `appetite`, `size`, `uncertainty`, each a map of level name to a quoted one-line description | appetite and size `Small`, `Medium`, `Large`; uncertainty `Known`, `Knowable`, `Unknown`; descriptions below | same procedure, "Work size": the levels the Brief's `### Work size` names | repository file over default |
 | `wayfind_research_start` | `auto`, `confirm` | `auto` (owner decision Q532, 2026-10-15) | `/planning:wayfind` chart step 6 and work step 4: `auto` starts a research item without asking when the frontier holds only research items, else asks first in an interactive session; `confirm` always asks first. An unattended session starts only research items without `needs-human` | repository file over default |
-| `wayfind_hitl_concurrency` | an integer, 1 or more | `1` (owner's Topic 10 accept list, 2026-10-15) | `/planning:wayfind` work step 4: the most `needs-human` items of one map claimed at once across sessions; research items never count | repository file over default |
+| `wayfind_hitl_concurrency` | an integer, 1 or more | `1` (owner decision Q330, 2026-11-12) | `/planning:wayfind` work step 4: the most `needs-human` items of one map one person (assignee) holds at once, across that person's sessions; other people's claims and research items never count | repository file over default |
 | `shared_session.uploads` | `true`, `false` | `false` | `/planning:interview` shared lane, at start: guests may offer files | repository file over default |
 | `shared_session.names` | `full`, `initials`, `someone` | `full` | same: what guests see of who answered and voted | repository file over default |
 | `shared_session.digest_names` | `true`, `false` | `false` | same: whether the round sent to Claude names who answered, except people a question is aimed at, who are always named | repository file over default |
@@ -59,7 +60,7 @@ never used in its place. An invalid value never stops the run.
 | `shared_session.accent` | `teal`, `indigo`, `violet`, `amber` | `teal` | retired: no effect. The page offers one theme choice, the canonical chrome's System/Light/Dark toggle, so no session or team setting sets its accent; a file that still sets the key stays valid | none |
 | `shared_session.prototype_tiers` | a list of `screenshot`, `snapshot`, `live`, each at most once; `[]` shows prototype questions as text | `[screenshot, snapshot]` | same: which prototype views guests get | repository file over default |
 | `shared_session_open_browser` | `true`, `false` | `true` | same: opens the owner's page in the browser at start | user config over default |
-| `verification`, `verification_skills.<skill>` | `off`, `light`, `standard`, `strict` | `standard` | `/planning:plan` Step 3: the plan-reviewer dispatch, through `lib/read-verification.sh` | repository file only, read from the default branch; no user option; a skill entry beats the plugin value ([verification level](../../../docs/contracts/verification-level/README.md)) |
+| `verification`, `verification_skills.<skill>` | `off`, `light`, `standard`, `strict` | `light` | `/planning:plan` Step 3: the plan-reviewer dispatch, through `lib/read-verification.sh` | repository file only, read from the default branch; no user option; a skill entry beats the plugin value ([verification level](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/verification-level/README.md)) |
 
 `phase_order` values, in phase order:
 
@@ -94,7 +95,11 @@ a comment on the item with a line that reads exactly
 `Pre-confirmed: a person confirms this item's problem`, outside any quote or fenced block. It
 counts only when the run verifies that its author is a user listed as `kind: human` on the
 repository's trusted-actor list read from the default branch (matched by numeric account id;
-`.github/standards/trusted-actors/trusted-actors.json` in this marketplace), that the comment was
+`.github/standards/trusted-actors/trusted-actors.json` in this marketplace, or
+`components/trusted-actors/trusted-actors.json` in the repository `standards_repository` names, at
+its main commit, where `docs/conventions/source-control.yaml` sets
+`trusted_actors_source: standards`), that the
+comment was
 not posted through an App, that the author has `admin` or `write` permission
 (`gh api repos/<owner>/<repo>/collaborators/<login>/permission` on GitHub), that every edit to the
 comment is the author's, and that the item's body is unedited since. A marker by an agent, an App
@@ -139,18 +144,25 @@ plan_panel_rubric:
 
 ## Convention-home keys
 
-Three interview keys and three plan keys resolve through the bound convention home and the four layers of
+Seven interview keys (`question_pacing`, `question_detail`, `ask_when`,
+`questions_per_round`, `citation_links`, `domain_docs`, `answer_audit_rounds`), `native_suggestions` and three plan keys resolve through the
+bound convention home and the four layers of
 [ADR 0075](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/adr/0075-resolve-plugin-settings-through-one-four-layer-cascade-and-a-bound-convention-home.md),
 lowest first: the default, the `userConfig` option of the same name, the team file
 `<home>/planning.yaml`, then the personal file `<home>/planning.local.yaml`.
-`answer_audit_rounds`, `wayfind_suggest_questions`, `plan_stress_test`, `plan_size_bands` and
+`answer_audit_rounds`, `domain_docs`, `plan_stress_test`, `plan_size_bands` and
 `plan_inventory_min_files` have no `userConfig` option, so they skip that layer.
 
 | Key | Values | Default | Reader |
 |---|---|---|---|
-| `question_pacing` | `round`, `single` | `round` | `/planning:interview`, first round: `round` asks the frontier as one set, `single` one question per message. A request in the session ("one at a time") overrides it for that session |
+| `question_pacing` | `round`, `single`, `auto` | `round` | `/planning:interview`, first round: `round` asks a round's ready questions as one set, `single` one question per message, `auto` picks `single` for a broad, open-ended topic and `round` otherwise. A request in the session ("one at a time") overrides it for that session |
+| `question_detail` | `full`, `standard`, `lightning` | `standard` | `/planning:interview`, every round: how much of each question `round.sh show` prints from the saved round file, which always holds the full block. `standard` drops `Origin:`, `Basis:`, `Checked against:` and the `Source:` quote's body; `lightning` prints each question as a condensed entry, raises the round cap to 8 and sends a whole round in one message, every gate and the full confirmation kept (the interview skill's `context/lightning.md`); no level hides a line the interview skill's `context/lane-terminal.md` "Detail levels" protects. `minimal` reads as `lightning`, and so does `interview_style: lightning` in a `planning.yaml` that sets no `question_detail` at the same or a higher layer. A request in the session ("full round", "lightning", "stop lightning") overrides it for that session |
+| `ask_when` | `decision`, `stop-list` | `decision` | `/planning:interview`, terminal lane, every round: `decision` asks every choice with a live alternative; `stop-list` asks only the items on the interview skill's stop list (its "Gates" section) and decides the rest from evidence, each shown as one line the user can reopen. A request in the session overrides it for that session ("ask me everything" sets `decision`, "decide what you can" sets `stop-list`). The page and shared-session lanes, the unattended path and `lock` ignore it |
+| `questions_per_round` | an integer, `1` or more | `4` | `/planning:interview`, every round in every lane: the most questions one round asks; ready questions over it go to the next round in blast-radius order. `check-round-codes.sh --cap` and `round.sh add-round --cap` take the resolved value; a shared session holds at most `8` whatever it says. A request in the session overrides it for that session |
+| `citation_links` | `plain`, `vscode`, `file` | `plain` | `/planning:interview`, every round: how `round.sh show --links` prints a file citation from the saved round file, which keeps plain labels. `plain` prints `file.md:48`; `vscode` a link that opens the line, in the WSL remote form when `WSL_DISTRO_NAME` is set; `file` a `file://` link with no line. With no Bash the plain form prints |
+| `domain_docs` | `auto`, `ask`, `off` | `auto` | `/planning:interview`, engineering sessions, Domain-aware behaviors: `auto` writes a resolved term through the glossary skill and hands each qualifying decision to `/architecture:adr` at round step 8, "Decision record"; `ask` asks before each write; `off` writes neither and records them in the register. A request in the session overrides it for that session |
 | `answer_audit_rounds` | an integer, `0` or more | `2` | `/planning:interview`, after each round's read-back: offer `/planning:audit-answers` once when this many rounds were accepted whole; `0` never offers |
-| `wayfind_suggest_questions` | an integer, `0` or more | `27` | `/planning:interview`, at each round boundary: suggest `/planning:wayfind chart` once when the ledger's register holds more than this many questions; `0` never suggests |
+| `native_suggestions` | `on`, `off` | `on` | `/planning:draft-goal-condition` and `/planning:plan`, at the run's suggest sentence (`/goal`, `/plan`): whether it suggests a Claude Code command only the person can run. An invalid value is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. A run called with `--unattended` never suggests one and writes `Withheld suggestion (unattended): /<name>` instead |
 | `plan_stress_test` | a block map of `plan`, `proposal` and `incumbent`, each `auto`, `reviewer`, `devils-advocate` or `both` | `auto` for each | `/planning:plan` Steps 3 to 4: which stress-tests run on a draft of that mode |
 | `plan_size_bands` | a block map of `trivial`, `small` and `medium`, integers rising in that order (`trivial` 1 or more) | `trivial: 1`, `small: 5`, `medium: 15` | `/planning:plan` Step 2, "Scale the plan to the task": the largest file count of each band, which sets the plan's depth |
 | `plan_inventory_min_files` | an integer, `1` or more | `10` | `/planning:plan` Step 2, "File inventory for large-scope plans": a plan or phase touching this many files or more gets a checkbox file inventory |
@@ -163,8 +175,9 @@ lowest first: the default, the `userConfig` option of the same name, the team fi
 
 Its values:
 
-- `auto`: the `plan-reviewer` agent always; `/planning:devils-advocate` in plan-review mode when
-  Step 3b's blast radius is MEDIUM or higher or a trigger matches.
+- `auto`: the `plan-reviewer` agent and `/planning:devils-advocate` in plan-review mode when Step
+  3b's blast radius is MEDIUM or higher or a trigger matches; the `plan-reviewer` agent also when the
+  user asks for a review. A LOW plan with no trigger runs neither.
 - `reviewer`: the `plan-reviewer` agent only, whatever the blast radius.
 - `devils-advocate`: `/planning:devils-advocate` only, whatever the blast radius.
 - `both`: both, whatever the blast radius.
@@ -199,14 +212,6 @@ Any other exit (2 or 3) skips both file layers, with the cause named in the one-
 root rule above applies to the two file layers, and the unset and invalid-value rules to every
 layer. Report the value and the layer that supplied it in
 one line.
-
-The `wayfind_suggest_questions` default is `judgment`, set from a measurement that did not separate
-the groups. Across 26 interview efforts in one operator's transcripts (2026-09-27 to 2026-10-28),
-first-session question counts ran 6 to 98 for the 17 efforts that spanned more than one session and
-8 to 27 for the 9 that did not (AUC 0.80). `27` is the largest single-session count, so it errs
-toward not suggesting: 10 of the 17 and none of the 9 pass it. None of the 26 invoked wayfind in the
-interview's session, so the count shows a span of sessions, not that wayfind would have helped.
-Recheck when interviews that reached wayfind can be counted.
 
 ## Probe topics
 

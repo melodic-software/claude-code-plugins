@@ -75,8 +75,6 @@ Code that tool is `AskUserQuestion`. If the tool caps options per question, spli
 questions in matrix order and ask about modes as a second question over the rows they ticked.
 
 Pointer: [AskUserQuestion tool behavior](https://code.claude.com/docs/en/tools-reference#askuserquestion-tool-behavior).
-As of 2026-10-29. Recheck when that section renames the tool or changes how a question takes
-several options.
 
 The floor is a numbered markdown table in chat with a reply grammar under it: `1, 3m, 4`, row
 numbers, `m` for mode. Never go below the floor. Asking "which ones do you want?" in prose puts
@@ -107,7 +105,7 @@ single pick it names the direction, the values, and what was rejected and why:
 Dropdown entrance: decided from the dropdown mockup
 - Direction: scale + fade, not slide
 - scale from 0.96, opacity 0 to 1
-- 180ms enter, 140ms exit, cubic-bezier(0.32, 0.72, 0, 1)
+- 180ms enter, 140ms exit, cubic-bezier(0.32, 0.72, 0, 1) (user-interface's animation.easing.out)
 - Rejected: slide-down felt heavy at 200ms and jittery below it
 ```
 

@@ -3,6 +3,216 @@
 All notable changes to the `coupling` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.1.3] - 2026-12-03
+
+### Changed
+
+- `reference/target-scope.md` states the no-target default directly: a bare run, or a run given one path, covers that path, else the skill's default, which for most skills is this checkout.
+
+## [1.1.2] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+
+## [1.1.1] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [1.1.0] - 2026-11-28
+
+### Added
+
+- Add `--min-similarity` (default `0.35`) and `--json` flags to `cross-repo-dups.py`, `--format json` to `value-sites.py`, and `--json` and `--unattended` flags to `collision-hotspots.sh`.
+
+### Changed
+
+- Stream blob reads via persistent `git cat-file --batch` processes and exclude `evals/` and test trees in `cross-repo-dups.py`.
+- Pre-filter `value-sites.py find` candidate files with `git grep` before Python line parsing while preserving full-scan fallback and parity.
+- Keep `collision-hotspots.sh` strictly read-only against `.git/objects` and `.git/refs` using a side-effect-free `merge-tree -h` capability check and a temporary bare git store with object alternates.
+
+## [1.0.2] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [1.0.1] - 2026-11-28
+
+### Changed
+
+- Trimmed `coupling` skill frontmatter description (`reduce`: 982 -> 344 chars, -638 chars) with zero body changes.
+
+## [1.0.0] - 2026-11-26
+
+### Changed
+
+- **`/coupling:reduce` splits findings into an apply step and a route step.** "Lane" now means
+  only a worker that serves one pipeline stage. The ledger field is `step: apply | route` (rename a
+  `lane:` field to `step:`, with no alias).
+
+## [0.5.9] - 2026-11-26
+
+### Changed
+
+- Shared library copies synced with comments removed; no behavior change.
+
+## [0.5.8] - 2026-11-24
+
+### Changed
+
+- Skill bodies mark each mention of another plugin's skill "(if enabled)", so a profile that switches that plugin off leaves no dead reference.
+
+## [0.5.7] - 2026-11-23
+
+### Changed
+
+- add a `## Related` section to reduce, matching the committed skill-link table
+
+  It lists the skill's context-dependent links after `## Next`, one condition
+  per line.
+
+## [0.5.6] - 2026-11-23
+
+### Changed
+
+- `/coupling:reduce` gather their repository context as separate Bash calls sent in parallel in one message, one turn instead of one per command, with the rule text generated from `docs/conventions/gather-block/block.md`.
+
+## [0.5.5] - 2026-11-21
+
+### Changed
+
+- the shared prerequisites checker gains a latest-release mode
+
+## [0.5.4] - 2026-11-19
+
+### Changed
+
+- **`reference/target-scope.md` regenerated.** The contract's adopters are now listed one file per
+  adopting plugin in the repository's `docs/contracts/target-scope/adopters/`, and a new copy's
+  `scripts/shared-copies.txt` line goes at its alphabetical place, so two adopter pull requests no
+  longer edit the same lines. The target forms and every other section are unchanged.
+
+## [0.5.3] - 2026-11-19
+
+### Changed
+
+- **`reference/target-scope.md` regenerated.** The contract's Adopters table moved to
+  `docs/contracts/target-scope/adopters.md` in the repository, so a new adopter no longer changes
+  this copy. The target forms and every other section are unchanged.
+
+## [0.5.2] - 2026-11-19
+
+### Changed
+
+- The shipped `reference/target-scope.md` copy lists `/docs-naming:audit-file-names` and
+  `/docs-naming:realign-file-names` as adopters.
+
+## [0.5.1] - 2026-11-19
+
+### Changed
+
+- The shipped `reference/target-scope.md` copy lists `/improvement:find` and
+  `/improvement:improve` as adopters.
+
+## [0.5.0] - 2026-11-18
+
+### Added
+
+- `/coupling:reduce` runs across several repositories when `--repo`, `--repos-from`, `--owner` or `--fleet` names them, per the new shared target-scope contract (`reference/target-scope.md`): one pass per repository, findings ranked on one scale, and one pull request per repository. The default stays this repository.
+- `scripts/cross-repo-dups.py` lists files copied between repositories: blobs tracked in two or more of them, and file names whose copies drifted apart, with their line similarity. Copies a sync manifest or vendoring registry declares, generated files and fixture paths are left out and counted.
+
+## [0.4.26] - 2026-11-18
+
+### Changed
+
+- `reference/pr-scope-budget.md` regenerated: its "What counts" rule says machine-generated lockfiles do not count, without naming any ecosystem's lockfile ([#16795](https://github.com/melodic-software/claude-code-plugins/issues/16795)).
+
+## [0.4.25] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker's `when` also counts a config git tracks anywhere in the project directory's repository, from one `git ls-files` per run, so a repository whose only config sits in a subdirectory gets its probe line. A `config_any` item may now be a path from the repository root with `*`, `?` and `**` wildcards; `..`, `.` and absolute paths are rejected. When git is missing, fails or runs past two seconds, the entry counts as needed.
+
+## [0.4.24] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker honors an entry's optional `when` (`config_any`: file names, or a file and a pattern its text must match): the SessionStart probe stays silent about the entry unless one of those configs sits in the project directory or above it, and `check` reports it INFO there.
+
+## [0.4.23] - 2026-11-16
+
+### Changed
+
+- The bundled prerequisites stubs' node notice names the plugin whose hook printed it, and names a check skill of another plugin with the condition that that plugin is enabled.
+
+## [0.4.22] - 2026-11-16
+
+### Changed
+
+- Optional calls to another plugin's skills are gated on that plugin being enabled, so a plugin that is installed but switched off takes the documented fallback, per the seam-phrasing contract.
+
+## [0.4.21] - 2026-11-15
+
+### Changed
+
+- The reduce skill routes any finding not shown to meet all four in-place conditions, and change
+  mode writes contract corrections under `<memory_dir>/coupling/` (`.work/` by default).
+
+## [0.4.20] - 2026-11-15
+
+### Changed
+
+- Tidied the reduce scripts: import order in derivable-list.py, an unused parameter default in value-sites.py, and a missing shellcheck disable reason in collision-hotspots.sh.
+
+## [0.4.19] - 2026-11-13
+
+### Changed
+
+- The vendored prerequisites checker's usage and schema errors give `EXAMPLE_ENABLED` as the sample option name, one that names no plugin.
+
+## [0.4.18] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [0.4.17] - 2026-11-11
+
+### Fixed
+
+- The `reduce` skill no longer says the Bash tool returns a command's complete output into context. The rule
+  stands (the pipe is the bound, so it belongs in the command); the reason now points at the Output
+  limits section of the Claude Code tools reference for what a result returns inline.
+
+## [0.4.16] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [0.4.15] - 2026-11-11
+
+### Changed
+
+- The `reduce` skill now cites the gather-block convention record, "The pre-compute block runs as one shell
+  invocation", instead of restating how the harness runs the pre-compute block. No behavior
+  change.
+
+## [0.4.14] - 2026-11-11
+
+### Changed
+
+- The reduce skill's source record links the GitHub node-limit and `git merge-tree` sections by anchor, and `remediations.md` no longer cites a wrong line range for the catalog generator's header. No behavior change.
+
+## [0.4.13] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
 ## [0.4.12] - 2026-11-04
 
 ### Changed

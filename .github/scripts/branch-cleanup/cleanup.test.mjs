@@ -1,8 +1,10 @@
-// plan() and remove() against a fake GitHub: hand-built branches, pull requests and
-// issues, with each expected verdict taken from the branch-cleanup rule
-// (docs/conventions/pr-pipeline/README.md, "Branch cleanup").
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 
 import { DELETE_REF, ZERO_OID, client, deleteBudget, plan, readList, remove } from "./cleanup.mjs";
 import { linkedIssues } from "./rules.mjs";
@@ -13,15 +15,6 @@ const NOW = "2026-10-21T12:00:00Z";
 const OLD = "2026-09-01T00:00:00Z";
 const sha = (c) => c.repeat(40);
 
-// `branches` are { name, sha, protected }; `pulls` are keyed by branch name;
-// `issues` and `comments` by number; `ahead` maps a SHA to its commits ahead
-// of main; `rules` maps a branch to its ruleset rules; `moves` maps a branch
-// to the tip a re-read returns; `movesAtDelete` maps a branch to the tip it
-// holds once the delete-time re-read is done; `openLater` names branches whose
-// open PR appears only at the delete-time re-read. The GraphQL updateRefs
-// fake refuses, as GitHub does, an update whose beforeOid is not the tip,
-// returning HTTP 200 with an errors list; `call` throws on it as the client
-// does.
 function world({ branches, pulls = {}, issues = {}, comments = {}, ahead = {}, rules = {}, moves = {}, movesAtDelete = {}, openLater = [] }) {
   const writes = [];
   const reread = new Set();
@@ -63,7 +56,6 @@ function world({ branches, pulls = {}, issues = {}, comments = {}, ahead = {}, r
     }
     throw new Error(`unexpected GET ${path}`);
   };
-  // The same answers as the client gives: a GraphQL errors list throws.
   const call = async (method, path, body) => {
     const answer = respond(method, path, body);
     if (answer?.errors) throw new Error(`POST /graphql: ${answer.errors.map((e) => e.message).join("; ")}`);
@@ -72,7 +64,6 @@ function world({ branches, pulls = {}, issues = {}, comments = {}, ahead = {}, r
   return { call, respond, writes };
 }
 
-// Both stages, the candidate list passed through JSON as the artifact carries it.
 async function run(w, { dryRun = false, config = {} } = {}) {
   const ledger = [];
   const env = { REPOSITORY: REPO, DRY_RUN: dryRun ? "true" : "false" };
@@ -83,7 +74,6 @@ async function run(w, { dryRun = false, config = {} } = {}) {
   return { ...planned, ...removed, ledger, verdict, deletes: w.writes.map((x) => deletePath(x.name)) };
 }
 
-// The real client over a stubbed fetch that answers from a world.
 function stubFetch(t, w, onWrite = () => {}) {
   t.mock.method(globalThis, "fetch", async (url, { method, body }) => {
     const path = String(url).slice("https://api.test".length);
@@ -119,8 +109,6 @@ test("a lane branch whose issue is open is kept, however old its merged PR", asy
   assert.deepEqual(r.deletes, []);
 });
 
-// Owner decision on #8958: a branch lives while its issue is open and is
-// deleted once it closes, whatever the lanes App's outcome markers say.
 const stopMarker = { user: { login: BOT }, body: "<!-- work-resolve-issue outcome=turn-cap cap=75 run=100 -->\nPartial work is on the branch." };
 
 test("a stopped lane run's branch is kept while its issue is open", async () => {
@@ -283,10 +271,6 @@ test("linkedIssues reads same-repository closing and Refs links only", () => {
   assert.deepEqual(linkedIssues(body, REPO), [1, 2, 3, 4]);
 });
 
-// The real client over a stubbed fetch, so its call budget applies (#8959
-// review: evaluation spent the whole budget and every delete then failed).
-// The plan stage gets the budget less the delete stage's share; the delete
-// stage gets that share.
 test("300 deletable branches under a 600-call budget: the run deletes the cap of 25", async (t) => {
   const branches = [];
   const pulls = {};
@@ -310,8 +294,6 @@ test("300 deletable branches under a 600-call budget: the run deletes the cap of
   for (const write of w.writes) assert.equal(write.beforeOid, branches.find((b) => b.name === write.name).sha);
 });
 
-// #8976 review: kept branches ahead of the deletable ones spent the
-// evaluation share every run, so the branches after them were never read.
 test("493 kept branches ahead of 8 deletable: successive runs reach and delete all 8", async (t) => {
   const branches = [];
   const pulls = {};
@@ -319,7 +301,6 @@ test("493 kept branches ahead of 8 deletable: successive runs reach and delete a
     const name = `feat/b-${i}`;
     const tip = i.toString(16).padStart(40, "0");
     branches.push({ name, sha: tip });
-    // A kept branch costs two reads: its pull requests and its open linked issue.
     pulls[name] = [mergedPull(i, tip, OLD, i <= 493 ? "Closes #7000" : "")];
   }
   const w = world({ branches, pulls, issues: { 7000: openIssue } });
@@ -343,10 +324,6 @@ test("493 kept branches ahead of 8 deletable: successive runs reach and delete a
   assert.equal(branches.length, 493);
 });
 
-// A branch count that divides the stride gave every run the same start, so
-// costly kept branches early in the listing hid the later ones from every run.
-// 118 branches under a 600-call budget (stride 118): the first 100 link four
-// closed issues and an open one, six reads each.
 test("118 branches when the count divides the stride: successive runs evaluate every branch", async (t) => {
   const branches = [];
   const pulls = {};
@@ -376,8 +353,6 @@ test("the delete sends one updateRefs per branch, beforeOid the listed tip and a
   assert.equal(r.deleted.length, 1);
 });
 
-// #8958 item 1: the re-read and the delete are no longer two steps a push can
-// land between.
 test("a tip that moved after the delete-time re-read is not deleted and is reported as skipped", async () => {
   const w = world({
     branches: [{ name: "feat/raced", sha: sha("2") }],
@@ -390,7 +365,6 @@ test("a tip that moved after the delete-time re-read is not deleted and is repor
   assert.equal(r.skipped.length, 1);
   assert.equal(r.skipped[0].name, "feat/raced");
   assert.match(r.skipped[0].reason, /^the tip moved to 7{40} before the delete/);
-  // The write-ahead line stays; a second line records that the branch was not deleted.
   assert.deepEqual(r.ledger, [
     { repo: REPO, branch: "feat/raced", sha: sha("2"), rule: "pr-merged", issue: null, pr: 4, deletedAt: NOW },
     { repo: REPO, branch: "feat/raced", sha: sha("2"), notDeletedAt: NOW, reason: r.skipped[0].reason },
@@ -424,4 +398,19 @@ test("the delete stage refuses a list for another repository, over the cap, or w
     assert.throws(() => readList({ repo: REPO, planned: [bad] }, ctx), /refuses/, JSON.stringify(bad));
   }
   assert.throws(() => readList({ repo: REPO, planned: [good, good] }, ctx), /refuses/);
+});
+
+test("main hands BASE_PATH and STANDARDS_DIR to branchCleanupFromBase", (t) => {
+  const base = mkdtempSync(join(tmpdir(), "cleanup-base-"));
+  t.after(() => rmSync(base, { recursive: true, force: true }));
+  mkdirSync(join(base, ".github/actions/resolve-config"), { recursive: true });
+  writeFileSync(
+    join(base, ".github/actions/resolve-config/resolve-config.mjs"),
+    "export const branchCleanupFromBase = (args) => { throw new Error(`loaded ${JSON.stringify(args)}`); };\n",
+  );
+  const run = spawnSync(process.execPath, [fileURLToPath(new URL("./cleanup.mjs", import.meta.url))], {
+    env: { BASE_PATH: base, STANDARDS_DIR: "/standards", STAGE: "plan", REPOSITORY: REPO },
+    encoding: "utf8",
+  });
+  assert.equal(run.stdout.trim(), `::error::loaded ${JSON.stringify({ BASE_PATH: base, STANDARDS_DIR: "/standards" })}`, run.stderr);
 });

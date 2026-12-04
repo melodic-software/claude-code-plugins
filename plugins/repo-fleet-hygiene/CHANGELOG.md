@@ -3,6 +3,208 @@
 All notable changes to `repo-fleet-hygiene` are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.28.50] - 2026-12-03
+
+### Changed
+
+- `worktree-root-resolve.sh` resolves each config file's path once per run, in one `realpath` call, and reads root keys from the config listing it already makes, so listing worktree roots starts a fixed number of processes however long the global git config is.
+
+## [0.28.49] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+
+## [0.28.48] - 2026-11-30
+
+### Fixed
+
+- Bare placeholders such as `<path>` and `<n>` in the plugin's markdown sit in code spans, so they show when the file renders instead of being parsed as raw HTML and dropped.
+
+## [0.28.47] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [0.28.46] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [0.28.45] - 2026-11-28
+
+### Changed
+
+- Trim skill frontmatter descriptions across `apply` (645 -> 145 chars), `audit` (616 -> 336 chars), `setup` (510 -> 141 chars), and `sync` (359 -> 146 chars, now naming the switch to the default branch), reducing total frontmatter description length from 2,130 to 768 characters (-1,362 chars).
+
+## [0.28.44] - 2026-11-27
+
+### Changed
+
+- `/repo-fleet-hygiene:audit` points at GitHub's GraphQL `Repository` reference and the "Search by branch name" section for how `headRefName` and the `head:` qualifier match a branch name, instead of stating it ([#19075](https://github.com/melodic-software/claude-code-plugins/issues/19075)).
+
+## [0.28.43] - 2026-11-26
+
+### Changed
+
+- `audit-fleet.sh`, `sync-fleet.sh`, and `setup-config.sh` share one config-resolution ladder in `scripts/fleet-discovery.sh` (`fleet_resolve_config`, `fleet_clean_project_dir`, `fleet_default_config_path`).
+
+- Synced `scripts/worktree-root-resolve.sh` from canonical `lib/worktree-root-resolve.sh` with `--all`, `worktree_root_collect_includes`, and `worktree_root_list_all` for conditional `includeIf` root enumeration.
+
+### Fixed
+
+- `sync-fleet.sh` now honors `USERPROFILE` when `HOME` is unset, strips literal `${...}` project-dir placeholders, and fails closed on malformed Git config syntax.
+- `setup-config.sh` strips literal `${...}` placeholders from `CLAUDE_PROJECT_DIR` before computing the default config path.
+
+## [0.28.42] - 2026-11-26
+
+### Changed
+
+- Shared library copies synced with comments removed; no behavior change.
+
+## [0.28.41] - 2026-11-24
+
+### Changed
+
+- Skill bodies mark each mention of another plugin's skill "(if enabled)", so a profile that switches that plugin off leaves no dead reference.
+
+## [0.28.40] - 2026-11-23
+
+### Changed
+
+- `apply` and `sync` gain a `## Related` section, and `audit` gains `## Next` and `## Related`, per the accepted skill-link table.
+
+## [0.28.39] - 2026-11-21
+
+### Changed
+
+- the shared prerequisites checker gains a latest-release mode
+
+## [0.28.38] - 2026-11-19
+
+### Changed
+
+- `worktree-root-resolve.sh` states again, in its header, the order in which it picks the git it runs. No behavior change.
+
+## [0.28.37] - 2026-11-18
+
+### Changed
+
+- The shared `worktree-root-resolve.sh` runs its git calls through `hook::git_untrusted` when a caller loaded `hook-utils.sh` and defined no `_worktree_root_git`. The fleet audit defines `_worktree_root_git`, so it behaves as before.
+
+## [0.28.36] - 2026-11-18
+
+### Changed
+
+- The audit's `official-sources.md` no longer paraphrases each linked Claude Code, Git, GitHub and coreutils page. Each entry states what the collector does and points to the page section to read live, and the Git links now go to the exact option or section.
+
+## [0.28.35] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker's `when` also counts a config git tracks anywhere in the project directory's repository, from one `git ls-files` per run, so a repository whose only config sits in a subdirectory gets its probe line. A `config_any` item may now be a path from the repository root with `*`, `?` and `**` wildcards; `..`, `.` and absolute paths are rejected. When git is missing, fails or runs past two seconds, the entry counts as needed.
+
+## [0.28.34] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker honors an entry's optional `when` (`config_any`: file names, or a file and a pattern its text must match): the SessionStart probe stays silent about the entry unless one of those configs sits in the project directory or above it, and `check` reports it INFO there.
+
+## [0.28.33] - 2026-11-16
+
+### Changed
+
+- The bundled prerequisites stubs' node notice names the plugin whose hook printed it, and names a check skill of another plugin with the condition that that plugin is enabled.
+
+## [0.28.32] - 2026-11-16
+
+### Changed
+
+- Optional calls to another plugin's skills are gated on that plugin being enabled, so a plugin that is installed but switched off takes the documented fallback, per the seam-phrasing contract.
+
+## [0.28.31] - 2026-11-15
+
+### Changed
+
+- Remove history, provenance and migration-relative wording and as-of dates on plain pointers from skill and reference text, lower-case emphasis markers, and correct stale facts.
+
+## [0.28.30] - 2026-11-15
+
+### Changed
+
+- Restore the earlier skill wording a prompt audit cut without eval evidence, pending eval evidence of no loss.
+
+## [0.28.29] - 2026-11-15
+
+### Changed
+
+- Fleet skill text and script help read in plain case instead of capital-letter emphasis; the README marks merged remote-branch reporting as shipped.
+- The sync skill points at the ghq README for which roots `ghq root --all` prints instead of restating it.
+
+## [0.28.28] - 2026-11-13
+
+### Changed
+
+- The vendored prerequisites checker's usage and schema errors give `EXAMPLE_ENABLED` as the sample option name, one that names no plugin.
+
+## [0.28.27] - 2026-11-12
+
+### Changed
+
+- Internal restructuring, no behavior change.
+
+## [0.28.26] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [0.28.25] - 2026-11-12
+
+### Changed
+
+- Synced the shared library copies this plugin carries; their pointer records no longer carry an as-of date or recheck trigger.
+
+## [0.28.24] - 2026-11-12
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [0.28.23] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [0.28.22] - 2026-11-11
+
+### Changed
+
+- `setup` now says a no-argument audit with no config follows the audit's no-scope ladder and exits 3 only when no rung resolves. The ghq README links in `audit` and `sync` point at a section that exists, and the GraphQL limits and `${CLAUDE_SKILL_DIR}` substitution notes point at the live docs sections. No behavior change.
+
+## [0.28.21] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [0.28.20] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [0.28.19] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+- Internal simplification, no behavior change.
+
 ## [0.28.18] - 2026-11-04
 
 ### Changed

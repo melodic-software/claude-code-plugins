@@ -1,18 +1,4 @@
 #!/usr/bin/env bash
-# Build the PR conversation comment that records a `ready --skip` run: one line
-# per skipped step, in run order. Comments are append-only, so the record never
-# rewrites the body or a hold in it.
-#
-# Usage:
-#   ready-skip-comment.sh --login <login> --reason <text> --step <step>...
-#
-# Pass only the steps --skip removed from what would have run, never one
-# pre_ready disabled or a built-in condition skipped. The reason is data: it is
-# rendered in a code span with backticks, `#`, `<`, `>`, `@` and control
-# characters turned into spaces, and a closing keyword or the do-not-merge
-# phrase broken with a hyphen, so it cannot link or close an issue, mention,
-# hide text or read as a hold.
-#
 # Exit 0, or 2 for a usage error (stdout empty).
 set -uo pipefail
 
@@ -24,13 +10,12 @@ die() {
   exit 2
 }
 
-# The reason as inert text for a rendered comment.
 neutralize() {
   local s="$1" re
   s="${s//[[:cntrl:]]/ }"
   s="${s//[\`#<>@]/ }"
   shopt -s nocasematch
-  re='^(.*[^[:alnum:]_]|)(close[sd]?|fix(e[sd])?|resolve[sd]?)[[:space:]:]+(.*)$'
+  re='^(.*[^[:alnum:]_])?(close[sd]?|fix(e[sd])?|resolve[sd]?)[[:space:]:]+(.*)$'
   while [[ "$s" =~ $re ]]; do s="${BASH_REMATCH[1]}${BASH_REMATCH[2]}-${BASH_REMATCH[4]}"; done
   re='^(.*)(do(n[^[:space:]]{0,3}t|[[:space:]]+not))[[:space:]]+(merge.*)$'
   while [[ "$s" =~ $re ]]; do s="${BASH_REMATCH[1]}${BASH_REMATCH[2]}-${BASH_REMATCH[4]}"; done
@@ -41,18 +26,16 @@ neutralize() {
 login="" reason="" has_reason=0 steps=()
 while (($#)); do
   case "$1" in
-  --login | --reason | --step)
-    (($# >= 2)) || die "$1 needs a value"
-    if [[ "$1" == --login ]]; then
-      login="$2"
-    elif [[ "$1" == --reason ]]; then
-      reason="$2" has_reason=1
-    else
-      steps+=("$2")
-    fi
-    shift
-    ;;
-  *) die "unexpected argument $(printf '%q' "$1")" ;;
+    --login | --reason | --step)
+      (($# >= 2)) || die "$1 needs a value"
+      case "$1" in
+        --login) login="$2" ;;
+        --reason) reason="$2" has_reason=1 ;;
+        *) steps+=("$2") ;;
+      esac
+      shift
+      ;;
+    *) die "unexpected argument $(printf '%q' "$1")" ;;
   esac
   shift
 done

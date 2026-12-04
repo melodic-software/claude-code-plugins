@@ -3,6 +3,433 @@
 All notable changes to the `disk-hygiene` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.11] - 2026-12-04
+
+### Changed
+
+- Clean, audit and the fan-out worker brief now say to size a tree with the engine scan, not a hand-written `du`, `ls -R`, `find` or `robocopy` walk. Both skills link a new `bounded-walks.md` reference, the one copy of the rules for a Windows walk outside the engine and outside an open run: a `/usr/bin/timeout` bound, at most 2 walks at once, `command ls` for large folders, `robocopy /L` at `/MT:4` or lower with a Windows-form source, and a `taskkill` stop for leftover walks. A tree the skills gate (a confirmation-required status, an OS-managed root, a symlink or reparse point) keeps its existing flow and is never walked by hand. While a run is open, or in audit-only mode with the clean skill loaded, the belt denies those wrappers, so the reference allows only the engine scan and one-directory listings there.
+
+## [2.0.10] - 2026-12-03
+
+### Changed
+
+- Shared `exec-bash.mjs` synced where this plugin carries it (it gains the `--skip-unless-batch-writes` flag for `PostToolBatch` rows); no other change to this plugin.
+
+## [2.0.9] - 2026-12-02
+
+### Changed
+
+- On Windows the shared `exec-bash.mjs` launcher's `--bps-seed` no longer starts jq: it turns shfmt's parse into the guards' list form in node. The list is the one `hook-utils.sh`'s jq program produces, checked command by command against the guard suites' commands; a library whose jq program differs from the one ported gets no seed and parses in bash as before (#20556).
+
+## [2.0.8] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+
+## [2.0.7] - 2026-12-02
+
+### Fixed
+
+- `scan` and `handoff-verify` check each ancestor directory's protections once per pass instead of once per descendant, and `scan` validates policy hints once instead of once per entry. On a 44,946-entry checkout on Windows the scan went from 106 s to 34 s with identical protections and hints on every entry.
+
+## [2.0.6] - 2026-12-02
+
+### Fixed
+
+- When a guard loaded before a plugin update denies the newly installed engine, the denial now says the engine is a newer installed version of this plugin and how to load the current guard: run `/reload-plugins`, then `/clear`, and load `/disk-hygiene:clean` again.
+
+## [2.0.5] - 2026-12-01
+
+### Fixed
+
+- A shell-folder name (`Desktop`, `Documents`, `Downloads`, `Music`, `Pictures`, `Videos`) is protected only directly under the home directory or the scan target, so a repository folder such as `skills/music` no longer blocks recycling the clone that holds it.
+
+## [2.0.4] - 2026-11-30
+
+### Fixed
+
+- Bare placeholders such as `<path>` and `<n>` in the plugin's markdown sit in code spans, so they show when the file renders instead of being parsed as raw HTML and dropped.
+
+## [2.0.3] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [2.0.2] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [2.0.1] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [2.0.0] - 2026-11-28
+
+### Removed
+
+- Stop reading retired `~/.claude/disk-hygiene.json` and `.claude/disk-hygiene.json` standing policy files in `policy_cascade.py` and remove `policy_migration.py` and the `/disk-hygiene:setup` old-file migration path.
+
+## [1.4.1] - 2026-11-28
+
+### Changed
+
+- Trimmed frontmatter descriptions across 3 `disk-hygiene` skills (1,639 -> 825 chars, -814 / -49.7%): `audit` (604 -> 338), `clean` (662 -> 348), and `setup` (373 -> 139, `disable-model-invocation: true`), while preserving read-only defaults (`clean` says "read-only by default"), explicit per-tier approval posture, and sibling/OS-root exclusions.
+
+## [1.4.0] - 2026-11-28
+
+### Added
+
+- Baseline hints for the home-root leftovers a manual WSL2 cleanup removed: Claude Code sandbox 0-byte placeholders at write-denied names (shell startup and git files, package-manager files, `.env*`, an empty `node_modules` tree; Linux and WSL2), `.claude.json.pre-onboarding.bak`, the pytest, Ruff, Playwright CLI, Storybook, CUDA (`~/.nv` and `%APPDATA%\NVIDIA\ComputeCache`), `dotnet new`, Semgrep, n, legacy pip and Biome folders, the mcp-remote token store, the Ubuntu MOTD stamp and Landscape log, and the evals plugin's legacy docker link lock. Each names its owner and native command; `reference/home-leftover-hints.md` points at each owner's source.
+- A hint may set `requires` (`zero_bytes`, `absent_siblings`, `absent_children`, `unreferenced`), each failing closed. A hint whose condition fails is dropped and the entry records why in `unmet_hint_conditions`, so a non-empty `.npmrc`, a project `.storybook`, a `.semgrep` holding its API token or an `.mcp-auth` that a home MCP config still names stays out. Checking a condition lists no directory.
+- Owner-registry entries for the evals plugin's `~/.ev` run roots (`prune-run-roots.py`) and its docker link swap manifest (`docker-links.py restore`).
+
+## [1.3.0] - 2026-11-27
+
+### Added
+
+- Policy overlays take `additional_inventory_bounded_stores`, `{glob, reason}` entries appended to the baseline `inventory_bounded_stores` list of known-large tool stores. `inventory` takes the `--policy`, `--user-policy` and `--project-dir` flags `scan` takes, so every policy layer reaches it.
+
+### Fixed
+
+- `hygiene.py inventory` no longer walks known-large tool stores entry by entry. Each store the policy names (npm, NuGet, Cargo, Go, Gradle and Maven caches, XDG and macOS per-tool caches, Claude Code transcripts, plugin caches and logs by default) is one row with a `coverage` field, its size summed under a per-store and a per-run entry budget, so a home inventory finishes in bounded time. A store a classifier recognizes keeps its category and disposition. The summary lists the bounded rows, counts those whose size is a lower bound, and sets `fully_inventoried` false while any bounded or not-walked row exists. Without `--deep` the same holds below each immediate child: a store, mount or unreadable entry beneath it gets its own row instead of being summed in full or skipped silently.
+- `scan --root-children --root-child <file>` admits a regular file on a home or any other non-volume-root target instead of withholding it as `not-a-directory`, so folders and loose root files go into one snapshot and one plan. The file passes the same link, cloud-placeholder, virtual-disk, protected-name and mount checks as a directory, and other non-directory types are withheld as `not-regular-file-or-directory`.
+
+## [1.2.1] - 2026-11-27
+
+### Fixed
+
+- `hygiene.py apply` and `handoff-apply` probe open handles with one `lsof` run per approved candidate, read the mount table once per candidate and take each entry's tracked VCS verdict from the candidate's own check, instead of repeating each per captured entry. An entry lsof names, or a directory holding one, is skipped as `locked` while its siblings are removed; an lsof diagnostic or timeout still skips every entry as `handle-state-unverified`, and an open name that maps to no snapshot entry holds the whole candidate.
+- The handle probe reads an open file from lsof's named output whether lsof exits 0 or 1, since `lsof +D` exits 1 while listing a held file; exit 1 with no output and no diagnostics is still the only clear result.
+- `hygiene.py apply` reuses its approval-token preview instead of previewing twice, so one candidate costs two `lsof` runs in total, and resolves each removed entry's parent once per candidate.
+
+## [1.2.0] - 2026-11-26
+
+### Added
+
+- Standalone read-only JSONL CLI in `deep_inventory.py` (`TARGET [--deep|--shallow] [--out PATH] [--claude-dir PATH] [--no-claude] [--no-validate]`) requiring no `--data-root` and writing nothing to disk by default.
+- Injectable `EntryClassifierPort` adapters (`ClaudeHarnessClassifier`, `TmpProducerClassifier`, `SupersededVersionClassifier`, `DanglingSymlinkClassifier`, `DictClassifierAdapter`) and strictly read-only `VersionLivenessPort` (`/proc` + `/proc/locks` inode lock matching and `InMemoryLivenessAdapter`).
+
+- `plugins/disk-hygiene/lib/install_authority.py` owning explicit-input install-layout derivation, trusted OS-account config-dir lookup, and launch disclosure with zero ambient `sys.argv` or environment trust.
+- `plugins/disk-hygiene/lib/data_root_state.py` owning `DataRoot`, `CleanRunStore`, the complete 6-directory `ENGINE_OWNED_DIRS` set, strict ASCII `sanitize_session_id`, and cross-language parity tests against `hooks.json`, `resume-notice.mjs`, and `run-python-hook.sh`.
+- `plugins/disk-hygiene/lib/policy_cascade.py` owning immutable `BaselineSnapshot`, `snapshot_protected_exact_names`, ADR 0075 standing policy cascade, and YAML/JSON policy overlay validation.
+- `killswitch_config.probe_effective` sharing managed-over-user, `managed-settings.d/*.json`, and Linux root-ownership trust precedence with `resolve_effective`.
+
+### Changed
+
+- `deep_inventory.py` computes mount-safe and `st_dev`-safe sizes in a single pass, classifies subpath targets (`~/.claude/projects`, `~/.claude/plugins/cache`), honors `CLAUDE_CONFIG_DIR`, indexes `launcher_dirs` once per walk, separates depth-1 `plugins/cache/temp_git_*` directories from plugin versions, and resolves `projects/` slugs via the shared cached `lib/claude_projects.py` module.
+
+- Rewired `engine_context.py` and `kill_switch_probe.py` to consume `lib/install_authority.py` and `killswitch_config.probe_effective` directly with zero `destructive_guard` imports.
+- Rewired `policy_migration.py` to consume `lib/policy_cascade.py` and `lib/yaml_subset.py` directly with zero `hygiene` imports.
+- Cached `system_roots()` and pre-casefolded `exact_names` across `hygiene.py` scan and revalidation hot loops, and pre-indexed snapshot descendants (`O(N log N)`) in `investigated_catalog.py`.
+
+### Fixed
+
+- `hygiene.py inventory` no longer calls `close_clean_runs()`, keeping read-only inventory from mutating `clean-runs/` markers.
+
+- Added `clean-invoked` and `guard-no-interpreter` to `ENGINE_OWNED_DIRS` and aligned Python session-ID sanitization to strict ASCII (`[^A-Za-z0-9_-]`) matching Bash and Node hooks.
+- Fixed `apply_plan` inner per-entry revalidation dropping `snapshot["policy"]["protected_exact_names"]` and re-reading `baseline-policy.json` from disk on every entry.
+- Fixed `kill_switch_probe.py` missing managed-settings overrides and install-scoped `plugin_id` narrowing.
+
+## [1.1.4] - 2026-11-26
+
+### Changed
+
+- Shared library copies synced with comments removed; no behavior change.
+
+## [1.1.3] - 2026-11-24
+
+### Changed
+
+- Skill bodies mark each mention of another plugin's skill "(if enabled)", so a profile that switches that plugin off leaves no dead reference.
+
+## [1.1.2] - 2026-11-23
+
+### Changed
+
+- Shared `yaml_subset.py` synced where this plugin carries it (comments removed, no behavior change); no other change to this plugin.
+
+## [1.1.1] - 2026-11-23
+
+### Changed
+
+- `audit` and `clean` gain a `## Related` section per the accepted skill-link table.
+
+## [1.1.0] - 2026-11-22
+
+### Changed
+
+- **Standing policy reads the config-cascade layers.** Without `--policy`, the clean engine layers the JSON file named by the new `policy_file` option (passed to the engine as `--user-policy`), then the project's `<home>/disk-hygiene.yaml` and `<home>/disk-hygiene.local.yaml`. `<home>` is the convention home the project's pointer region names, default `docs/conventions`. Only the `policy_file` file or an explicit `--policy` may set `elevation: uac-prompt` ([#18009](https://github.com/melodic-software/claude-code-plugins/issues/18009)).
+- **`/disk-hygiene:setup` moves the old policy files.** `check` lists each old file and where it goes. `apply` previews the move and acts only after a yes. It writes the new file, sets `policy_file` through Claude Code's configure route, checks that the policy resolves the same, and then removes the old file through `/disk-hygiene:clean`'s gated apply, behind that skill's own confirmation. It never overwrites a new file that already exists.
+
+### Deprecated
+
+- **`~/.claude/disk-hygiene.json` and `<project>/.claude/disk-hygiene.json`.** Each is still read in place of its layer while no new file supplies that layer. Each scan prints one warning per old file, naming where it moves and `/disk-hygiene:setup apply`, and lists the warnings in the new `policy_warnings` output field. When the new file exists, the old one is not read and the warning names both. A later release stops reading them.
+
+## [1.0.47] - 2026-11-21
+
+### Changed
+
+- Carries a generated copy of the config-cascade contract's config locations page at `reference/config-locations.md`, the one list of where plugin config lives.
+
+## [1.0.46] - 2026-11-21
+
+### Changed
+
+- the shared prerequisites checker gains a latest-release mode
+
+## [1.0.45] - 2026-11-21
+
+### Fixed
+
+- **A stopped inventory no longer leaves its partial report behind, and old reports are pruned.** `hygiene.py inventory` names its partial `inventory-<stamp>.jsonl.<pid>.<hex>.tmp`, deletes it on SIGTERM as well as SIGINT, and at the next start deletes any partial whose writer PID is gone; a legacy partial with no PID stays. After each run that passes validation it keeps the newest three reports, each `.jsonl` with its `.json` summary, and deletes older pairs. The row format is unchanged.
+
+## [1.0.44] - 2026-11-19
+
+### Changed
+
+- `/disk-hygiene:clean` drops the recheck trigger from the exec-form hook pointer record in its frontmatter comment. The named triggers on the declined user-scope `extraKnownMarketplaces` channel, the launch-shell `CLAUDE_PLUGIN_DATA` deferral and the `${user_config}` gate workaround stay.
+
+## [1.0.43] - 2026-11-18
+
+### Changed
+
+- **The clean skill names no ecosystem's manifest files.** The ownership investigation's first local source now asks for a project or package manifest, `README*` and `LICENSE` in the entry or its nearest parents, without listing four ecosystems' manifest file names.
+
+### Removed
+
+- **The Windows `detached` reporting caveat and its probe record.** The safety model no longer carries the note that `Get-DiskImage` reports `detached` for disks WSL2 or Docker Desktop hold open, or the probe and pointer behind it. The virtual-disk block is unchanged: every image keeps `virtual-disk` and stays blocked and out of reclaimable bytes, whatever the attach probe answers.
+
+## [1.0.42] - 2026-11-18
+
+### Changed
+
+- `/disk-hygiene:clean`'s scan-flag reference no longer says what `ctime` means on POSIX. It keeps the rule to read a `ctime` age window as whatever the running interpreter's `st_ctime_ns` reports. For what that field holds on each platform, it points at Python's `os.stat_result` entry.
+
+## [1.0.41] - 2026-11-18
+
+### Changed
+
+- `/disk-hygiene:setup` confirms the plugin is enabled with `claude plugin list`, pointing at its docs section, in place of the `/plugin` panel path. `/disk-hygiene:clean` keeps its live-scratchpad rule, the electron-updater hint and the reversible-removal disclosure, but no longer restates the Claude Code temp-root layout (it points at the environment variables page), the electron-builder version gate, or the specific conditions that make a recycle permanent, now named only as the volume, the bin's settings or a policy ([#16855](https://github.com/melodic-software/claude-code-plugins/issues/16855)).
+
+## [1.0.40] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker's `when` also counts a config git tracks anywhere in the project directory's repository, from one `git ls-files` per run, so a repository whose only config sits in a subdirectory gets its probe line. A `config_any` item may now be a path from the repository root with `*`, `?` and `**` wildcards; `..`, `.` and absolute paths are rejected. When git is missing, fails or runs past two seconds, the entry counts as needed.
+
+## [1.0.39] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker honors an entry's optional `when` (`config_any`: file names, or a file and a pattern its text must match): the SessionStart probe stays silent about the entry unless one of those configs sits in the project directory or above it, and `check` reports it INFO there.
+
+## [1.0.38] - 2026-11-16
+
+### Changed
+
+- The bundled prerequisites stubs' node notice names the plugin whose hook printed it, and names a check skill of another plugin with the condition that that plugin is enabled.
+
+- The bundled `lib/node-or-skip.sh` comment names plugin-diagnostics' node notice.
+
+## [1.0.37] - 2026-11-16
+
+### Changed
+
+- Optional calls to another plugin's skills are gated on that plugin being enabled, so a plugin that is installed but switched off takes the documented fallback, per the seam-phrasing contract.
+
+## [1.0.36] - 2026-11-15
+
+### Changed
+
+- Remove history, provenance and migration-relative wording and as-of dates on plain pointers from skill and reference text, lower-case emphasis markers, and correct stale facts.
+
+## [1.0.35] - 2026-11-15
+
+### Changed
+
+- Restore the earlier skill wording a prompt audit cut without eval evidence, pending eval evidence of no loss.
+
+## [1.0.34] - 2026-11-15
+
+### Changed
+
+- The clean and setup instructions, and the engine's handoff-verify and alias-probe messages, drop capital-letter emphasis; every safety gate and approval rule is unchanged.
+- The safety model and scan-flag references state each rule once and point at the Python and PowerShell docs instead of restating them.
+
+## [1.0.33] - 2026-11-15
+
+### Changed
+
+- The plugin reconfiguration reference opening is reworded: setup skills cite it rather than restate it, and its version record lives only there.
+
+## [1.0.32] - 2026-11-14
+
+### Changed
+
+- The shipped copy of the plugin-reconfiguration convention, `reference/plugin-reconfiguration.md`, now says the install `--config` rerun takes the scope `claude plugin list` reports for the plugin, with a `project` or `local` rerun run from the project that install lives in, and passes `user` only when the working directory is the home directory and the list labels the plugin both `user` and `project`.
+
+## [1.0.31] - 2026-11-14
+
+### Changed
+
+- The shipped copy of the plugin-reconfiguration convention, `reference/plugin-reconfiguration.md`, now opens its routes section by saying a reply prints the preferred `claude plugin configure` command in full first and the install `--config` fallback after it, whatever the working directory. Its scope caveat now says `claude plugin configure` has no scope flag and finds only an install visible from the working directory.
+
+## [1.0.30] - 2026-11-13
+
+### Changed
+
+- Corrected in place: the released entries [0.20.33], [0.9.4] now name the rate-limit windows plugin by its current name, `rate-limits`.
+
+## [1.0.29] - 2026-11-13
+
+### Changed
+
+- The vendored prerequisites checker's usage and schema errors give `EXAMPLE_ENABLED` as the sample option name, one that names no plugin.
+
+## [1.0.28] - 2026-11-13
+
+### Changed
+
+- Corrected in place: the released entries [0.20.29] now name the Python formatting plugin `python-format`, its current name.
+
+## [1.0.27] - 2026-11-13
+
+### Changed
+
+- Corrected in place: the released entries [0.20.33] now name the context-usage plugin by its current name.
+
+## [1.0.26] - 2026-11-12
+
+### Changed
+
+- Internal restructuring, no behavior change.
+
+## [1.0.25] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [1.0.24] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [1.0.23] - 2026-11-11
+
+### Changed
+
+- The README options reference lists its upstream documentation as pointers only, with no as-of date or recheck trigger.
+
+## [1.0.22] - 2026-11-11
+
+### Changed
+
+- The setup skill's reconfiguration guidance keeps its decisions (reconfigure through the native configure flow, never uninstall to reconfigure, recheck in a fresh session) and now points at the plugin-reconfiguration convention's "The routes" and "Caveats" sections and the plugin CLI reference's `plugin configure` section instead of restating the headless command, its version floor and failure signals, and drops any claim that option values are fixed at session start or skill load, which the docs do not state.
+- The plugin now ships a generated copy of the plugin-reconfiguration convention at `reference/plugin-reconfiguration.md`, and its skills link that copy by relative path, so an agent without network access can read the routes and caveats the skills point at.
+- The setup skill tells the agent to read the convention's routes and caveats sections and print what they give (the fallback route, its behavior on an already-installed plugin and the scope to pass), leaving out the verified-version record, rather than only naming the sections.
+
+## [1.0.21] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [1.0.20] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [1.0.19] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [1.0.18] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [1.0.17] - 2026-11-11
+
+### Changed
+
+- Skill and safety-model text that restated Claude Code, PowerShell and Win32 behavior now points
+  at the live docs section, with an as-of date and a recheck trigger; old Claim/Basis records are
+  pointer records. Fixed the missing-git verdict in setup, which contradicted step 3, and an
+  auto-mode claim the permission-modes page contradicts.
+  No behavior change.
+
+## [1.0.16] - 2026-11-11
+
+### Changed
+
+Internal simplification, no behavior change.
+
+## [1.0.15] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+- Internal simplification, no behavior change.
+
+- Internal simplification, no behavior change.
+
+## [1.0.14] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [1.0.13] - 2026-11-10
+
+### Fixed
+
+- Links to Claude Code's docs that pointed at moved section anchors now resolve: the permissions page's wrapper list, the permission-modes auto-mode section, and Code Review's setup and review-request sections.
+
+## [1.0.12] - 2026-11-09
+
+### Fixed
+
+- The destructive guard now gates a Bash command that names the bundled engine's path inside a larger word, such as an assignment operand (`awk -v c=<engine>`, `tool --x=<engine>`, `perl -e ... c=<engine>`) or a quoted program (`bash -c "exec <engine> scan"`, `zsh -c "repeat 1 <engine> scan"`). It checks each path-like part of every word against the engine file.
+
+## [1.0.11] - 2026-11-09
+
+### Changed
+
+- Simplified the internals of the hook launcher; its behavior is unchanged.
+
+## [1.0.10] - 2026-11-09
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+- Internal simplification, no behavior change.
+
+## [1.0.9] - 2026-11-07
+
+### Changed
+
+- The clean skill's `evals.json` is retired into the `evals/` case suite ([#8635](https://github.com/melodic-software/claude-code-plugins/issues/8635)). Thirteen new cases: `cl-audit-only-next-step-is-scan` (an audit-only run's next step is a scan with output under the data root), `cl-managed-cache-native-command` (a product cache is deferred to its owner's read-only command), `cl-protected-items-stay-blocked` (tracked content and a virtual disk image stay blocked), `cl-changed-and-unverified-preview-blocks` (a renamed sibling or a missing lsof blocks the preview and needs a rescan), `cl-needs-elevation-deferred` (an access-denied OS path is deferred, never elevated), `cl-unattended-execute-audits-and-stops` (an unattended run reports by tier and stops), `cl-standing-policy-layers` (standing policy files layer additively), `cl-os-temp-zone-recommends-storage-sense` (an OS temp zone gets the OS mechanism), `cl-dev-drive-root-large-target-gate` (a non-OS volume root is gated, the OS drive refused), `cl-root-children-empty-dirs-stay-visible` (empty directories stay in a tidiness-first ranking), `cl-deep-inventory-report-keeps-gates` and `cl-home-target-inventory-first` (a home target starts with the read-only inventory), and `cl-linux-apply-hook-ask-is-the-question` (on Linux the apply call's hook ask is the removal question). `cl-approval-question-keeps-path-evidence` now states dontAsk mode, where the removal question comes before the apply call. Nothing is held.
+
+## [1.0.8] - 2026-11-07
+
+### Changed
+
+- The audit and setup `evals.json` files are retired into the `evals/` case suite ([#8635](https://github.com/melodic-software/claude-code-plugins/issues/8635)). Nine new cases: `au-probe-then-scan-commands` (the kill-switch probe runs before a scan-only engine call whose snapshot goes under the data root), `au-null-data-root-not-run` (a null data root means the audit did not run, with no guessed root), `au-cleanup-request-routes-to-clean` (a removal request goes to the clean skill, not the audit), `su-bare-runs-check` and `su-apply-points-writes-nothing` (the bare and `apply` actions run the read-only check and write nothing), `su-exec-form-bash-registration-fails` (a bare `bash` registration fails step 1), `su-missing-git-bash-fails-probe` (no accepted bash fails the probe), `su-disabled-toggle-keeps-launch-fail` (a disabled toggle keeps the interpreter FAIL) and `su-python-below-floor-fails-closed` (an interpreter below `MIN_PYTHON` fails closed). Two halves of the legacy hints case are held because the existing `au-unwalked-child-is-coverage-gap` case does not grade them: truncated paths as coverage gaps (its fixture has none) and a plain path list proposed for removal (its graders catch only an engine `plan`, `preview` or `apply` call). The clean skill's `evals.json` stays for a later pull request.
+
 ## [1.0.7] - 2026-11-06
 
 ### Fixed
@@ -1732,7 +2159,7 @@ This version was never released on its own: its change shipped in 0.28.6, togeth
   The directive had fractured under the same per-plugin de-slop campaign;
   `docs/PLUGIN-PHILOSOPHY.md` now owns the rule under a `runtime-grounded` clause, and the eighteen
   sites that campaign fractured carry one wording. Twenty setup skills assert the rule; the other
-  two, `context-guard` and `rate-limit-guard`, state it about their own scripts in their own words
+  two, `context-usage` and `rate-limits`, state it about their own scripts in their own words
   and are left for a separate pass, so the fleet is not yet down to a single form. Whole-repo
   extract-ssot sweep.
 
@@ -1767,7 +2194,7 @@ This version was never released on its own: its change shipped in 0.28.6, togeth
   `reclaimable_local_bytes` uses the same walrus-filter `sum(...)` idiom `preview` already
   uses (callee pure, one evaluation per entry, empty input still int 0), and
   `entry_is_empty_directory` merges two branches with byte-identical bodies into one
-  `isinstance(inventory, (dict, set))`; the repo's ruff-format hook reflowed two token-identical
+  `isinstance(inventory, (dict, set))`; the repo's python-format hook reflowed two token-identical
   regions in the same file. test_python3_alias_probe.py moves a backslash-continued `with` to
   the parenthesized form. Adversarially refutation-verified; suites 317 + 10 green; guard,
   kill-switch, and destructive-boundary code untouched.
@@ -3048,7 +3475,7 @@ mechanical completion of the byte-qualification vertical slice. Findings 1 and 5
   silently uninstalled a separate user-scope record while the effective project/local install kept
   loading, and the reinstall landed at a scope that does not load. Both commands now carry
   `-s <scope>`, sourced from what `claude plugin list` reports for this plugin, the same fix
-  already applied to `session-flow` and `rate-limit-guard` in #1393.
+  already applied to `session-flow` and `rate-limits` in #1393.
 
 ## [0.9.3]
 

@@ -1,11 +1,4 @@
 #!/usr/bin/env bash
-# Regression tests for reap-orphaned-plugin-records.sh. Black-box: a stubbed
-# `claude` on PATH reproduces the measured CLI contract (`plugin list --json`
-# reports every project-scope record, `plugin uninstall <id> -s project` acts
-# only on a record whose projectPath is the current directory). The cases pin
-# the properties the Step 2b remedy rests on: paths are reaped in order, an
-# existing path is refused without reaping, the run stops at the first failing
-# path, and only the directory the script created is removed.
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -55,7 +48,6 @@ chmod +x "$STUB_DIR/claude"
 
 RC=0
 OUT=""
-# run [args...] — one remedy invocation with the stub on PATH.
 run() {
   OUT="$(cd "$TEST_TMPDIR" && PATH="$STUB_DIR:$PATH" STUB_STATE="$STATE" \
     STUB_CALL_LOG="$LOG" bash "$REMEDY" "$@" 2>&1)"
@@ -70,8 +62,6 @@ ROOT="$TEST_TMPDIR/root"
 mkdir -p "$ROOT"
 ROOT_NATIVE="$(native_of "$ROOT")"
 
-# --- CLI contract ---------------------------------------------------------------
-
 help_out="$(bash "$REMEDY" --help 2>&1)"
 assert_exit "--help exits 0" 0 "$?"
 assert_contains "--help reaches the end of the header" "$help_out" "later paths are not touched"
@@ -81,8 +71,6 @@ assert_exit "no path is a usage error" 2 "$RC"
 
 run --bogus
 assert_exit "an unknown flag is a usage error" 2 "$RC"
-
-# --- two dead paths reaped in order ---------------------------------------------
 
 A="$ROOT_NATIVE/dead-a"
 B="$ROOT_NATIVE/dead-b"
@@ -106,8 +94,6 @@ assert_contains "the first path was reaped before the second" "$before_a" "in $A
 assert_contains "the uninstall is scoped to the project" "$log" "-s project"
 assert_not_contains "never escalates to user scope" "$log" "-s user"
 
-# --- an existing path is refused without reaping --------------------------------
-
 LIVE="$ROOT_NATIVE/live"
 mkdir -p "$LIVE"
 : >"$LIVE/work.txt"
@@ -120,8 +106,6 @@ assert_contains "the failure names the mkdir step" "$OUT" "failed at mkdir"
 assert_eq "no reap ran against the existing path" "" "$(cat "$LOG")"
 assert_eq "the record for the existing path is untouched" "1" "$(jq 'length' "$STATE")"
 assert_file_exists "the existing directory's contents survive" "$LIVE/work.txt"
-
-# --- stop after the first failing path ------------------------------------------
 
 C="$ROOT_NATIVE/dead-c"
 D="$ROOT_NATIVE/dead-d"
@@ -144,17 +128,27 @@ assert_eq "the failing path's directory is left in place" "yes" "$([[ -d "$D" ]]
 assert_eq "the path after the failure was never created" "no" "$([[ -e "$E" ]] && echo yes || echo no)"
 assert_not_contains "no uninstall ran for the path after the failure" "$(cat "$LOG")" "in $E"
 
-# --- a missing parent fails at mkdir, pointing at #7461 -------------------------
-
+G="$ROOT_NATIVE/gone-a/gone-b/child"
+seed_state "$(jq -n --arg g "$G" '[{id:"p@m",scope:"project",projectPath:$g}]')"
 reset_log
-run "$ROOT_NATIVE/no-such-parent/child"
-assert_exit "a missing parent fails" 1 "$RC"
-assert_contains "the missing parent fails at mkdir" "$OUT" "failed at mkdir"
-assert_contains "the message points at #7461" "$OUT" "#7461"
-assert_eq "no reap ran for a missing parent" "" "$(cat "$LOG")"
-assert_eq "mkdir did not create the parent" "no" "$([[ -e "$ROOT_NATIVE/no-such-parent" ]] && echo yes || echo no)"
+run "$G"
+assert_exit "a path whose parents are gone reaps" 0 "$RC"
+assert_eq "the record under missing parents is gone" "0" "$(jq 'length' "$STATE")"
+assert_contains "the reap ran from inside the recreated path" "$(cat "$LOG")" "in $G"
+assert_eq "the created parents are removed afterwards" "no" "$([[ -e "$ROOT_NATIVE/gone-a" ]] && echo yes || echo no)"
+assert_eq "the existing ancestor is kept" "yes" "$([[ -d "$ROOT_NATIVE" ]] && echo yes || echo no)"
 
-# --- a trailing separator names the same path -----------------------------------
+H="$ROOT_NATIVE/gone-h/child"
+seed_state "$(jq -n --arg h "$H" '[{id:"bad@m",scope:"project",projectPath:$h}]')"
+reset_log
+OUT="$(cd "$TEST_TMPDIR" && PATH="$STUB_DIR:$PATH" STUB_STATE="$STATE" STUB_CALL_LOG="$LOG" \
+  STUB_FAIL_ID="bad@m" bash "$REMEDY" --remove-on-failure "$H" 2>&1)"
+RC=$?
+assert_exit "--remove-on-failure: a failed reap exits 1" 1 "$RC"
+assert_contains "--remove-on-failure: the failure says what was removed" "$OUT" "folders this run created are removed"
+assert_eq "--remove-on-failure: the recreated path and its parents are gone" "no" \
+  "$([[ -e "$ROOT_NATIVE/gone-h" ]] && echo yes || echo no)"
+assert_eq "--remove-on-failure: the record stays for the next run" "1" "$(jq 'length' "$STATE")"
 
 F="$ROOT_NATIVE/dead-f"
 seed_state "$(jq -n --arg f "$F" '[{id:"p@m",scope:"project",projectPath:$f}]')"

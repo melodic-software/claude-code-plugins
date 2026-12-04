@@ -7,7 +7,10 @@ LIB_TEST="$SCRIPT_DIR/lib/legacy-frontier-tier-signal.test.sh"
 
 FAILED=0
 pass() { printf 'PASS: %s\n' "$1"; }
-fail() { FAILED=$((FAILED + 1)); printf 'FAIL: %s\n' "$1" >&2; }
+fail() {
+  FAILED=$((FAILED + 1))
+  printf 'FAIL: %s\n' "$1" >&2
+}
 
 chmod +x "$BACKFILL" "$LIB_TEST"
 
@@ -23,7 +26,6 @@ else
   pass "apply without gh exits non-zero"
 fi
 
-# A stub gh lets check and apply reach the empty repo_args expansion instead of dying at require_gh.
 STUB_BIN="$(mktemp -d)"
 trap 'rm -rf "$STUB_BIN"' EXIT
 cat >"$STUB_BIN/gh" <<'EOF'

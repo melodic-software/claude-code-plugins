@@ -6,6 +6,57 @@ major change; additive guidance is minor; clarification is a patch. The doc ship
 unnumbered, which this file reads as **1.0**; the entry below is the first recorded change and lands
 the changelog the README said would arrive with it.
 
+## [4.0.1] - 2026-12-02
+
+Clarification: `off` shows nothing, not even a note that a suggestion was skipped or why. A
+post-merge eval of writing:be-concise found runs that withheld the offer but said so.
+
+## [4.0.0] - 2026-12-02
+
+Major: an enforceability verdict changes. Every plugin carrying a suggest sentence now declares
+`native_suggestions`, so the self-check fails, instead of advising on, a suggesting skill without
+`${user_config.native_suggestions}` or a suggesting plugin without the option. The resolution
+names the convention home `<home>` rather than a fixed `docs/conventions`, follows the plugin's
+config doc for its file layers, and states ADR 0064 Decision 7's fallback for an invalid value.
+
+## [3.7.0] - 2026-12-01
+
+Additive. A plugin carrying a suggest sentence declares a `native_suggestions` setting (`on` or
+`off`, resolved through the config cascade); the sentence gains `and native suggestions are on
+(<config pointer>)`; an unattended run writes `Withheld suggestion (unattended): /<name>` instead of
+dropping the sentence silently. The self-check reports a plugin that has not declared the setting,
+as an advisory until every adopter has.
+
+## [3.6.2] - 2026-11-11
+
+Clarification. The gating-axis and listing-limit pointers no longer carry an as-of date or recheck
+trigger, and the absence note on deferral conventions drops its date: none records an upstream
+number or string.
+
+## [3.6.1] - 2026-11-11
+
+Clarification. The Boundary reference-file example of a stored value names a measured figure
+instead of a probed behavior, per upstream-drift 6.0.0.
+
+## [3.6.0] - 2026-11-11
+
+Minor: guidance change. No required part of the description phrase, no canonical gate token and no
+enforceability verdict changes.
+
+- **Boundary reference records follow upstream-drift 5.0.0.** A record in a skill's Boundary
+  reference file, a suggest sentence's basis record, and the Boundary section's sixth property now
+  carry our decision and a section-anchored pointer; an as-of date and recheck trigger only where a
+  row keeps a stored value. The table form for a pointer row is `| Decision | Pointer |`. Overlap
+  store rows keep their recheck triggers: they are structured stored values.
+
+## [3.5.0] - 2026-11-11
+
+Minor: guidance change. No required part of the description phrase, no canonical gate token and no
+enforceability verdict changes.
+
+- **An unattended run drops the suggest sentence.** It neither suggests nor attempts a surface
+  reserved for the person, where it used to record the sentence in its output (owner decision).
+
 ## [3.4.3] - 2026-10-31
 
 Patch: clarification. No required part of the description phrase, no canonical gate token and no
@@ -221,7 +272,7 @@ internals become public invocations.
   `plugins/claude-ops/skills/audit-install-state/SKILL.md` and on the same two `review` paths. Every
   one of them reaches across a plugin boundary into a skill's private tree, and one reaches a
   `context/` file, which is private under any reading.
-  [ADR 0018](../../adr/0018-treat-the-plugin-as-the-encapsulation-boundary-for-skill-citation.md)
+  ADR 0018
   makes the plugin the encapsulation boundary for citation: plugins install independently, so a
   cited path can be genuinely absent, and `docs/**` names skills by slash invocation. The three
   sites now read `/review:quality-gate`, `/review:fanout`, and `/claude-ops:audit-install-state`.

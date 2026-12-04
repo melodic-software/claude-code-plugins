@@ -5,26 +5,105 @@ How preflight fills `leftover_sandboxes` and `tmp_free`. `<tmp>` is `$TMPDIR`, e
 Probe read-only:
 
 ```bash
-find <tmp> -maxdepth 1 -type d -name 'claude-eval-*'
-du -skc <tmp>/claude-eval-*
+find <tmp> -type d -name 'claude-eval-*' -prune
+find <tmp> -type d -name 'claude-eval-*' -prune -exec du -skc {} +
 df -k <tmp>
 ```
 
-The `find` lines are the count, the `du` `total` line is the size, and `df` gives `tmp_free`. An
-unreadable path reports `unknown`, never `0`. A non-zero `du` exit or a permission error means a
-partial total: report the size as `unknown` or `at least <total>`.
+The first `find`'s lines are the count, nested sandboxes included (`-prune` stops it descending
+into a sandbox), the sum of the `du` `total` lines is the size, and `df` gives `tmp_free`. An
+unreadable `<tmp>` reports `unknown`, never `0`. A permission error below it, such as another
+user's directory, means a partial count: report it as `at least <n>`. A non-zero `du` exit or a
+permission error means a partial total: report the size as `unknown` or `at least <total>`.
 
-Preflight removes nothing and blocks on neither field. When the count is above zero, print this
-for the user to run. A kept sandbox can hold a mode-000 `sealed/` directory that a recursive
-`chmod -R u+w` cannot enter, so each sandbox and its `sealed/` are opened first:
+Preflight removes nothing, blocks on neither field, and prints no removal command. `<tmp>` can be
+shared: two sessions running with the same `TMPDIR` each keep their sandboxes there, and a glob
+over `<tmp>/claude-eval-*` deletes the other run's live or kept sandboxes too. Neither age nor the
+absence of a `claude plugin eval` process tells them apart, since a kept sandbox has no process by
+design while it waits for its `read`. When the count is above zero, print the count and size and
+point at [Removing a read's sandboxes](#removing-a-reads-sandboxes): each run's owner removes its
+own sandboxes by results file.
+
+## Stale run roots
+
+How preflight fills `stale_run_roots` on Linux and WSL2. A run root is a direct child of
+`$HOME/.ev`, one per run ([SKILL.md, Run](../SKILL.md#run) step 3). A legacy run root is a
+directory directly under `$HOME` whose name is `.ev` or `ev` followed by at least one more
+character (`.ev-16626f-a`, `ev8635`, `eval-runs`), other than `$HOME/.ev`, left by runs from before
+`$HOME/.ev` held them. A name outside those two prefixes, such as `e4`, is never one. A missing
+`$HOME/.ev` and no legacy root report `0`. Probe read-only, the third and fourth commands once per
+root the first two print:
 
 ```bash
-for d in <tmp>/claude-eval-*; do chmod 700 "$d" "$d/sealed"; chmod -R u+rwx "$d"; rm -rf "$d"; done
+find "$HOME/.ev/" -mindepth 1 -maxdepth 1 -type d -mmin +4320
+find "$HOME/" -mindepth 1 -maxdepth 1 -type d \( -name '.ev?*' -o -name 'ev?*' \) -mmin +4320
+find '<root>' -mindepth 1 -maxdepth 1 -type d -name 'claude-eval-*'
+du -skc '<root>'
 ```
 
-A directory `chmod` cannot enter still needs `sudo rm -rf`.
+The first two commands' lines are the roots older than 3 days (4,320 minutes since the root last
+gained or lost an entry), listed by path; `-type d` skips a symlink. A legacy root counts only when
+the third command prints a line for it, since a matching directory with no `claude-eval-*`
+sandbox directly inside it is not a run root. The sandbox count is the sum of the third command's lines over the counted
+roots, the `claude-eval-*` sandboxes nested in them. The size and unreadable-path rules are the
+ones above: a root `find` cannot read makes the sandbox count `unknown`, and a `sealed/` `du`
+cannot enter makes the size `at least <total>`.
+
+Preflight lists these roots and removes none of them. The next run's start removes each one
+[Pruning stale run roots](#pruning-stale-run-roots) accepts; that check also reads every entry's
+mtime under the root, so it keeps a listed root with a file changed within 3 days. It keeps a root that holds no
+`claude-eval-*` sandbox, a run that stopped before its first case: remove that one by
+[Removing a run root](#removing-a-run-root).
+
+## Pruning stale run roots
+
+Every run removes the run roots no run still uses before it creates its own
+([SKILL.md, Run](../SKILL.md#run) step 3), so the sandboxes of a run that died before its closing
+step do not stay forever:
+
+```bash
+python3 "<skill-dir>/scripts/prune-run-roots.py"
+```
+
+It checks every direct child of `$HOME/.ev` except the [Docker link swap](#docker-link-swap)'s
+`.docker-link-swap.*` state files, and every legacy run root ([Stale run roots](#stale-run-roots)),
+and removes one only when all of these hold:
+
+- it is a directory, not a symlink, and its `realpath` is a direct child of the `realpath` of
+  `$HOME/.ev`, or a legacy run root: a direct child of the `realpath` of `$HOME` named `.ev?*`
+  or `ev?*` that is not the `realpath` of `$HOME/.ev`;
+- it holds at least one `claude-eval-*` directory directly inside it, and an undotted (`ev?*`)
+  legacy root holds nothing else directly inside it, so a user folder such as `~/evals` is kept;
+- nothing in it changed for 3 days: neither the root nor any entry under it, read without
+  following symlinks, has a newer mtime. A directory it cannot open, such as a mode-000 `sealed/`,
+  counts by its own mtime. This is stricter than the age [Stale run roots](#stale-run-roots)
+  reports by, which reads only the root's own mtime, so the prune can keep a root preflight lists,
+  such as one whose `trace.jsonl` changed within 3 days, and prints `kept (changed within 3 days)`
+  for it;
+- no process has a file open under it or its working directory there, read from `/proc`. A
+  `/proc` mount shows only the processes of the PID namespace that mounted it
+  ([pid_namespaces(7)](https://man7.org/linux/man-pages/man7/pid_namespaces.7.html)), so a
+  process outside it is invisible to this check, and so is another user's process whose `fd`
+  links it may not read ([proc_pid_fd(5)](https://man7.org/linux/man-pages/man5/proc_pid_fd.5.html));
+  the age rule still holds for both.
+
+It removes a root the way [Removing a run root](#removing-a-run-root) does, `chmod 700` on each
+`sealed/` included. A path given as an argument is checked by the same rules, so `$HOME/.ev`
+itself and a path neither under it nor a legacy root are refused. Each path gets one line:
+`removed`, `kept` or `refused` with its reason, or `left behind` with the error and exit 1. A
+legacy entry that is a symlink, or a directory holding no `claude-eval-*` sandbox, is left,
+and its line says what removing it by hand takes. Exit 2 removes nothing: `$HOME` or `$HOME/.ev`
+resolves to `/`, `/tmp`, `/var/tmp` or the system temp directory, or `/proc` cannot be read. On exit 1 or 2, print
+the output for the user and go on with the run. A run kept for a later read is read before this
+rule's age passes, or the next run removes it.
 
 ## Removing a read's sandboxes
+
+A run this session made under a run root (Linux and WSL2) skips this section:
+[SKILL.md, Run](../SKILL.md#run) step 5 removes the whole root by
+[Removing a run root](#removing-a-run-root), its sandboxes included. A read of another session's
+run-root results finds its sandboxes outside `<tmp>`, so the loop below skips them all: name their
+run root for the user as a [stale run root](#stale-run-roots) would be named.
 
 After the `read` action's promote line (SKILL.md, Reading the delta), or wherever the reading
 stopped, remove the sandboxes the run in this file kept. First finish everything the traces are
@@ -64,18 +143,53 @@ no `claude-eval-*` directory on it. A run
 without `--keep-temp` has none left to remove; say so. When the removal is refused (a declined
 prompt, a denied command, a path left behind), print that command with the remaining paths for
 the user to run, and note that a directory `chmod` cannot enter still needs `sudo rm -rf`.
-Preflight's `leftover_sandboxes` count stays the backstop for a run that never reached a read.
+Preflight's `leftover_sandboxes` count stays the backstop for a run that never reached a read. A
+run that wrote no results file has no `tracePath`s to select by: its sandboxes stay until the
+session that owns them names them by literal path in the loop above. Preflight never picks them.
 
 A later read of the same file finds its traces gone: the gate's unresolved-trace INVALID then comes
 from this removal, not the run. Say so and report the earlier read's verdict if it is known; do not
-prescribe a rerun for that reason alone.
+prescribe a rerun for that reason alone. The same holds after [Removing a run root](#removing-a-run-root).
+
+## Removing a run root
+
+[SKILL.md, Run](../SKILL.md#run) step 5 removes the run directory step 3 created,
+`$HOME/.ev/<short-run-id>`, by the literal path `mktemp` printed, which needs no results file.
+First finish everything the traces are needed for, the list that opens the read's removal in
+[Removing a read's sandboxes](#removing-a-reads-sandboxes). A session that ended before that step
+leaves the root for `stale_run_roots` ([Stale run roots](#stale-run-roots)) to list and a later
+run's start to remove ([Pruning stale run roots](#pruning-stale-run-roots)). The loop acts
+on a path only when all of these hold, and prints every other one with the reason:
+
+- it is a directory and not a symlink;
+- its `realpath` is a direct child of the `realpath` of `$HOME/.ev`;
+- it holds at least one `claude-eval-*` directory.
+
+The path holds no `'` and no control character, since it goes inside single quotes. Each sandbox in
+the root gets the same handling as the loop in [Removing a read's sandboxes](#removing-a-reads-sandboxes):
+`chmod u+rwx` on the sandbox, `chmod 700` on its `sealed/`, then `chmod -R u+rwx` and `rm -rf` on
+the root. A `claude-eval-*` entry that is a symlink is not opened; `rm -rf` removes the link, not
+its target.
+
+```bash
+e=$(realpath "$HOME/.ev"); for d in '<run-root>'; do d=${d%/}; r=$(realpath "$d"); if [ -L "$d" ] || [ ! -d "$d" ] || [ "$(dirname "$r")" != "$e" ]; then echo "skipped (not a directory directly under $e): $d"; continue; fi; if ! chmod u+rwx "$r"; then echo "skipped (chmod cannot open it): $d"; continue; fi; if [ -z "$(find "$r" -mindepth 1 -maxdepth 1 -type d -name 'claude-eval-*' -print -quit)" ]; then echo "skipped (holds no claude-eval-* sandbox): $d"; continue; fi; find "$r" -mindepth 1 -maxdepth 1 -type d -name 'claude-eval-*' -exec chmod u+rwx {} \; -exec sh -c '[ ! -d "$1/sealed" ] || chmod 700 "$1/sealed"' sh {} \;; chmod -R u+rwx "$r"; rm -rf "$r"; done
+```
+
+Then check each path. A `not a directory directly under` skip is a deliberate refusal: remove
+nothing for it. A `chmod cannot open it` skip, or a path the loop did not print as skipped that
+still exists, was left behind: print the loop with it for the user, and note that a directory
+`chmod` cannot enter still needs `sudo rm -rf`. A `holds no claude-eval-* sandbox` skip is a run
+that stopped before its first case started: `rmdir '<run-root>'` removes it when it is empty;
+otherwise list its contents for the user and remove nothing. Never remove `$HOME/.ev` itself or a
+glob over its children, which holds other runs' roots.
 
 ## Sandbox start
 
 A run under the default `<tmp>`, or under a long `$TMPDIR`, can end with no session or no shell:
 the validity gate's `session started` check fails it as a harness failure. Rerun with `TMPDIR` set
-to a directory of at most 24 characters outside the system temp directory; preflight's
-`eval_tmpdir` field refuses a longer one before any spend.
+to the per-run path `$HOME/.ev/<short-run-id>` ([SKILL.md, Run](../SKILL.md#run) step 3), which
+must be at most 24 characters; preflight's `eval_tmpdir` field refuses a longer one before any
+spend.
 
 Why 24: on Linux the shell sandbox starts two socat bridges whose Unix sockets are named
 `claude-http-<16 hex>.sock` and `claude-socks-<16 hex>.sock` in the process's temp directory, and a
@@ -88,14 +202,13 @@ failed every Bash call with `Sandbox is required but failed to initialize: Faile
 sockets after 5 attempts`, and a 24-character `<dir>` with the same case and tree ran Bash and
 scored.
 
-Under a run root in `/tmp`, the workspace `.git` and the session tmp are also read-only to Bash,
-and by the run's settings the whole root is, so a case that writes there fails even when its
+Under a `TMPDIR` in `/tmp`, the workspace `.git` and the session tmp are also read-only to Bash,
+and by the run's settings the whole `TMPDIR` is, so a case that writes there fails even when its
 sandbox starts: [records.md, Sandbox and credential store](records.md#sandbox-and-credential-store).
 A `TMPDIR` outside the system temp directory avoids that too.
 
 - **Pointer:** [anthropics/claude-code#104631](https://github.com/anthropics/claude-code/issues/104631)
-  and [anthropics/claude-code#104797](https://github.com/anthropics/claude-code/issues/104797) for
-  the default temp directory (the cause is each reporter's attribution); for a long `$TMPDIR`,
+  for the default temp directory (the cause is the reporter's attribution); for a long `$TMPDIR`,
   correlate with the socket path limit in [unix(7)](https://man7.org/linux/man-pages/man7/unix.7.html),
   which no upstream source names as the cause. The socket names and the `Failed to create bridge
   sockets after <n> attempts` error are in `initializeLinuxNetworkBridge` in
@@ -148,21 +261,24 @@ Wrap the run step's CLI command, unchanged:
 python3 "<skill-dir>/scripts/docker-links.py" run -- env TMPDIR=<dir> claude plugin eval …
 ```
 
-`<dir>` is the run step's directory: at most 24 characters, outside the system temp directories,
-created first, on disk (for example `$HOME/.ev` when that path stays within 24 characters). A
-longer one is untested, and at 63 characters no run started a shell sandbox
-([Sandbox start](#sandbox-start)). Not `/run/user/<uid>`: it is a small tmpfs that kept
-`--keep-temp` sandboxes can fill, which fails every eval on the host with ENOSPC and breaks the
-session sockets stored there.
+`<dir>` is the run step's directory, `$HOME/.ev/<short-run-id>`, at most 24 characters. A longer
+one is untested, and at 63 characters no run started a shell sandbox
+([Sandbox start](#sandbox-start)). The root stays on disk under `$HOME`, not `/run/user/<uid>`: that
+is a small tmpfs that kept `--keep-temp` sandboxes can fill, which fails every eval on the host
+with ENOSPC and breaks the session sockets stored there.
 
 It changes `~/.docker` outside the repository, and only for the run. It replaces
 every link the preflight's `find` lists, or `~/.docker` when that is itself a link, with a copy of
 its target, runs the command, and puts the links back when the command exits, fails, or is
 interrupted. Anything written into the copies is discarded. A dangling link, whose target does
 not exist, is removed for the run and recreated with the same target after. Overlapping runs on one machine share one swap, and the last to exit restores. A
-run killed before it could restore (`~/.docker-link-swap.json` names no live run) is put back by
-the next run's start, or by `docker-links.py restore`, which refuses while a live run still
-holds the copies. Never edit, move or delete the links any other way, and never repoint
+run killed before it could restore (`~/.ev/.docker-link-swap.json` names no live run) is put back
+by the next run's start, or by `docker-links.py restore`, which refuses while a live run still
+holds the copies. The manifest and its lock file `~/.ev/.docker-link-swap.lock` stay out of the
+home root; `~/.ev` is created with mode 700 when missing. A manifest an earlier version left at
+`~/.docker-link-swap.json` is moved under `~/.ev` and restored the same way, and the old
+`~/.docker-link-swap.lock` is then removed; a manifest at both paths is refused with exit 2, for a
+restore by hand. Never edit, move or delete the links any other way, and never repoint
 `DOCKER_CONFIG`. A plugin in this repository's
 own checkout still meets the linked-worktree refusal after the swap; take that route from the hub
 as well. Why every link and not a list of names: [records.md](records.md#sandbox-and-credential-store).
@@ -175,7 +291,8 @@ as well. Why every link and not a list of names: [records.md](records.md#sandbox
   `sealed/` directories only `sudo` could remove come from an observation on a WSL2 host on
   2026-10-13 (569 directories after about an hour of runs, issue #7431), and match the sandbox
   paths in `plugins/testing/evals/sandbox-probe-plain/samples/echo-printed.json`. The mode-000
-  `sealed/` that refused `chmod -R u+w` and yielded to the per-sandbox loop above comes from a
+  `sealed/` that refused `chmod -R u+w` and yielded to a per-sandbox `chmod 700` (the loop in
+  [Removing a read's sandboxes](#removing-a-reads-sandboxes)) comes from a
   WSL2 host on Claude Code 2.1.309 on 2026-10-23 (issue #9414). A kept run's `tracePath` lies
   inside its `claude-eval-*` sandbox, as the `read` action's removal assumes; the validity gate
   reads it as the sandbox's `out/trace.jsonl` (`scripts/run-validity.py`).
@@ -192,6 +309,5 @@ as well. Why every link and not a list of names: [records.md](records.md#sandbox
   cannot dial (`docker context ls` on a WSL2 host). Docker's
   [WSL 2 backend](https://docs.docker.com/desktop/features/wsl/) page covers the integration but
   not the links.
-- **As of:** 2026-11-05.
 - **Recheck when:** Docker Desktop's WSL integration changes how it writes `~/.docker`, or the
   WSL CLI's default context changes.

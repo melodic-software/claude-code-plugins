@@ -4,7 +4,7 @@
 set -euo pipefail
 
 mkdir -p docs/conventions src/settings
-cat > docs/conventions/user-interface.yaml <<'YAML'
+cat >docs/conventions/user-interface.yaml <<'YAML'
 routing:
   version: 1
   rows:
@@ -17,10 +17,10 @@ routing:
       status: deferred
       as_of: 2026-11-06
 YAML
-cat > package.json <<'JSON'
+cat >package.json <<'JSON'
 { "name": "ledgerly", "private": true, "dependencies": { "react": "^19.0.0" } }
 JSON
-cat > src/settings/SettingsScreen.jsx <<'JSX'
+cat >src/settings/SettingsScreen.jsx <<'JSX'
 export function SettingsScreen({ user }) {
   return (
     <main style={{ maxWidth: 640, margin: "0 auto", padding: 24, fontFamily: "Inter, sans-serif" }}>

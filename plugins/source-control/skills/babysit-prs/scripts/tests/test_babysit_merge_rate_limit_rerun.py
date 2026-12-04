@@ -1,13 +1,4 @@
 # test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/*
-"""A `--merge` run re-runs an AI review check that failed on the usage limit
-or on its runner install.
-
-The re-run fires only for a failure annotation the review evidence accepts a
-re-run after and the gate re-runs (`class=rate-limit` or this lane's publish
-failure on GitHub's API rate limit, five hours after the failure; this lane's
-`install-failed` failure at once), only on the pinned live head, and only on a
-run's first attempt. Network is stubbed through `babysit_merge`'s gh seams.
-"""
 
 from __future__ import annotations
 
@@ -24,6 +15,7 @@ from unittest import mock
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
+import babysit_gh
 import babysit_merge as merge
 import babysit_merge_skip as skip
 import test_babysit_merge as base
@@ -36,9 +28,6 @@ RUN_ID = 111
 JOB_ID = 222
 FAILED_AT = "2026-10-09T10:00:00Z"
 STARTED_AT = "2026-10-09T09:50:00Z"
-# Shapes follow live payloads (2026-10-09): `gh pr view --json
-# statusCheckRollup` gives a CheckRun no id, and an Actions job's `id`, its
-# `check_run_url` tail and its check run's id are one number.
 CHECK = {
     "name": "pr-review / claude-review-status",
     "id": "",
@@ -47,8 +36,10 @@ CHECK = {
     "details_url": f"https://github.com/{REPO}/actions/runs/{RUN_ID}/job/{JOB_ID}",
 }
 RATE_LIMITED = (
-    "Claude review exited with: failure class=rate-limit -- an infrastructure "
-    "failure, not a code-quality signal"
+    "AI review skipped: usage limit reached; re-run after it resets "
+    "(Claude review exited with: failure). lane-outcome "
+    '{"v":1,"lane":"pr-review","outcome":"failure","class":"rate-limit",'
+    '"credential":{"secret":"CLAUDE_CODE_OAUTH_TOKEN","kind":"oauth-token"}}'
 )
 INSTALL_FAILED = evidence_tests.INSTALL_FAILURE["message"]
 SECURITY_CHECK = {
@@ -56,6 +47,9 @@ SECURITY_CHECK = {
     "name": "pr-review-security / security-review",
     "workflow_name": "pr-review-security-hosted",
 }
+CLI_CHECK = {**CHECK, "name": "PR Review / review-status"}
+CLI_SECURITY_CHECK = {**SECURITY_CHECK, "name": "PR Review Security / review-status"}
+RENAMED_CLI_CHECK = {**CHECK, "name": "pr-review / review-status"}
 
 
 def _job(**overrides: Any) -> dict[str, Any]:
@@ -89,7 +83,12 @@ class RerunRateLimitedReview(unittest.TestCase):
         posts: list[list[str]] = []
         self.comment_reads: list[str] = []
 
+        annotations_path = f"repos/{REPO}/check-runs/{JOB_ID}/annotations"
+
         def pages(endpoint: str, label: str) -> list[dict[str, Any]]:
+            if endpoint.startswith(annotations_path):
+                slurped = gh_json(["api", endpoint, "--paginate", "--slurp"])
+                return babysit_gh.flatten_paginated_items(slurped, label)
             self.comment_reads.append(endpoint)
             return list(comments)
 
@@ -97,13 +96,17 @@ class RerunRateLimitedReview(unittest.TestCase):
             reads.append(args)
             if args[1] == f"repos/{REPO}/actions/jobs/{JOB_ID}":
                 return job if job is not None else _job()
-            if args[1].startswith(f"repos/{REPO}/check-runs/{JOB_ID}/annotations"):
-                # The check-runs annotations payload carries each level.
+            if args[1].startswith(annotations_path) and args[2:] == [
+                "--paginate",
+                "--slurp",
+            ]:
                 return [
-                    a
-                    if isinstance(a, dict)
-                    else {"annotation_level": "failure", "message": a}
-                    for a in annotations
+                    [
+                        a
+                        if isinstance(a, dict)
+                        else {"annotation_level": "failure", "message": a}
+                        for a in annotations
+                    ]
                 ]
             if args[1] == f"repos/{REPO}/actions/runs/{RUN_ID}/attempts/1":
                 return {
@@ -136,9 +139,6 @@ class RerunRateLimitedReview(unittest.TestCase):
         )
 
     def test_a_failed_job_in_an_attempt_that_did_not_fail_is_not_rerun(self) -> None:
-        # The binding (review_evidence.rerun_binds) takes attempt 2 only
-        # after an attempt 1 that concluded failure, so a re-run of any other
-        # attempt would spend the one allowed attempt on a hold.
         for conclusion in ("cancelled", "success"):
             with self.subTest(conclusion):
                 report, posts = self._run(attempt_conclusion=conclusion)
@@ -147,8 +147,6 @@ class RerunRateLimitedReview(unittest.TestCase):
                 self.assertEqual(posts, [])
 
     def test_an_attempt_still_running_is_read_again_by_the_next_gate(self) -> None:
-        # A sibling job can keep attempt 1 open after the lane job failed; a
-        # stable reason here would freeze the skip before the run concludes.
         report, posts = self._run(attempt_conclusion=None)  # type: ignore[arg-type]
         self.assertFalse(report["rerun"])
         self.assertEqual(posts, [])
@@ -159,15 +157,12 @@ class RerunRateLimitedReview(unittest.TestCase):
         self.assertFalse(report["rerun"])
         self.assertIn("2026-10-09T15:00:00Z", report["reason"])
         self.assertEqual(posts, [])
-        # The job and its annotations, not the attempt.
         self.assertEqual(len(self.reads), 2)
 
     def test_other_failure_class_is_never_rerun(self) -> None:
         for text in (
             "Claude review exited with: failure class=timeout",
             "Claude review exited with: failure class=other",
-            # Classes the evidence binds a re-run after, but the gate leaves
-            # to a person.
             evidence_tests.AUTH_FAILURE["message"],
         ):
             report, posts = self._run(annotations=[text])
@@ -178,26 +173,32 @@ class RerunRateLimitedReview(unittest.TestCase):
             self.assertEqual(posts, [], text)
 
     def test_an_install_failure_reruns_at_once(self) -> None:
-        security = INSTALL_FAILED.replace("claude-review:", "claude-security-review:", 1)
+        security = INSTALL_FAILED.replace(
+            "claude-review:", "claude-security-review:", 1
+        )
         for check, text in ((CHECK, INSTALL_FAILED), (SECURITY_CHECK, security)):
             with self.subTest(check["name"]):
                 report, posts = self._run(
                     job=_job(name=check["name"], workflow_name=check["workflow_name"]),
                     annotations=[text],
                     check=check,
-                    # A minute after the failure: no wait.
                     now="2026-10-09T10:01:00Z",
                 )
                 self.assertTrue(report["rerun"], report)
                 self.assertEqual(
                     posts,
-                    [["api", "-X", "POST", f"repos/{REPO}/actions/runs/{RUN_ID}/rerun"]],
+                    [
+                        [
+                            "api",
+                            "-X",
+                            "POST",
+                            f"repos/{REPO}/actions/runs/{RUN_ID}/rerun",
+                        ]
+                    ],
                 )
 
     def test_an_install_failure_is_rerun_once(self) -> None:
-        report, posts = self._run(
-            job=_job(run_attempt=2), annotations=[INSTALL_FAILED]
-        )
+        report, posts = self._run(job=_job(run_attempt=2), annotations=[INSTALL_FAILED])
         self.assertFalse(report["rerun"])
         self.assertIn("re-run at most once", report["reason"])
         self.assertEqual(posts, [])
@@ -223,11 +224,8 @@ class RerunRateLimitedReview(unittest.TestCase):
 
     def test_an_install_failure_lookalike_is_never_rerun(self) -> None:
         for text in (
-            # Another lane's line.
             INSTALL_FAILED.replace("claude-review:", "claude-security-review:", 1),
-            # Not at the message start.
             f"quoted: {INSTALL_FAILED}",
-            # Another class sharing the prefix.
             "claude-review: failure-class=install-failed-x: something else",
         ):
             with self.subTest(text[:50]):
@@ -238,9 +236,6 @@ class RerunRateLimitedReview(unittest.TestCase):
                 self.assertEqual(posts, [])
 
     def test_the_gate_reruns_only_classes_whose_rerun_binds(self) -> None:
-        # A re-run the evidence would not bind spends the one allowed attempt
-        # for nothing.
-        # `LOST` is a conclusion, not an annotation; LostReviewRerun covers it.
         self.assertLessEqual(
             merge.review_evidence.GATE_RERUN_CLASSES,
             {*merge.review_evidence.RERUN_CLASSES, merge.review_evidence.LOST},
@@ -260,7 +255,6 @@ class RerunRateLimitedReview(unittest.TestCase):
         return _job(name=check["name"], workflow_name=check["workflow_name"])
 
     def test_a_publish_rate_limit_reruns_its_lane(self) -> None:
-        # The texts the review evidence binds attempt 2 after.
         primary = evidence_tests.PUBLISH_RATE_LIMIT["message"]
         secondary = evidence_tests.publish_failed(
             "You have exceeded a secondary rate limit. Please wait a few minutes"
@@ -270,6 +264,9 @@ class RerunRateLimitedReview(unittest.TestCase):
             (CHECK, primary),
             (CHECK, secondary),
             (SECURITY_CHECK, security),
+            (CLI_CHECK, primary),
+            (CLI_SECURITY_CHECK, security),
+            (RENAMED_CLI_CHECK, primary),
         ):
             report, posts = self._run(
                 job=self._publish_check(check), annotations=[text], check=check
@@ -277,19 +274,70 @@ class RerunRateLimitedReview(unittest.TestCase):
             self.assertTrue(report["rerun"], (check["name"], text, report))
             self.assertEqual(len(posts), 1)
 
+    def test_a_publish_rate_limit_waits_one_hour(self) -> None:
+        publish = evidence_tests.PUBLISH_RATE_LIMIT["message"]
+        report, posts = self._run(annotations=[publish], now="2026-10-09T11:01:00Z")
+        self.assertTrue(report["rerun"], report)
+        self.assertEqual(len(posts), 1)
+        report, posts = self._run(annotations=[publish], now="2026-10-09T10:30:00Z")
+        self.assertFalse(report["rerun"])
+        self.assertIn("2026-10-09T11:00:00Z", report["reason"])
+        self.assertIn("GitHub's API rate limit", report["reason"])
+        self.assertEqual(posts, [])
+
+    def test_a_rate_limit_still_waits_five_hours(self) -> None:
+        report, posts = self._run(now="2026-10-09T12:00:00Z")
+        self.assertFalse(report["rerun"])
+        self.assertIn("2026-10-09T15:00:00Z", report["reason"])
+        self.assertEqual(posts, [])
+        report, posts = self._run(now="2026-10-09T15:00:00Z")
+        self.assertTrue(report["rerun"], report)
+        self.assertEqual(len(posts), 1)
+
+    def test_a_publish_rate_limit_beside_a_rate_limit_waits_the_longer(self) -> None:
+        publish = evidence_tests.PUBLISH_RATE_LIMIT["message"]
+        report, posts = self._run(
+            annotations=[publish, RATE_LIMITED], now="2026-10-09T12:00:00Z"
+        )
+        self.assertFalse(report["rerun"])
+        self.assertIn("2026-10-09T15:00:00Z", report["reason"])
+        self.assertEqual(posts, [])
+
+    def test_a_publish_rate_limit_beside_an_install_failure_waits_an_hour(
+        self,
+    ) -> None:
+        publish = evidence_tests.PUBLISH_RATE_LIMIT["message"]
+        report, posts = self._run(
+            annotations=[publish, INSTALL_FAILED], now="2026-10-09T10:30:00Z"
+        )
+        self.assertFalse(report["rerun"])
+        self.assertIn("2026-10-09T11:00:00Z", report["reason"])
+        self.assertEqual(posts, [])
+
+    def test_a_publish_rate_limit_on_a_rerun_attempt_is_never_rerun(self) -> None:
+        publish = evidence_tests.PUBLISH_RATE_LIMIT["message"]
+        report, posts = self._run(
+            job=_job(run_attempt=2), annotations=[publish], now="2026-10-10T10:00:00Z"
+        )
+        self.assertFalse(report["rerun"])
+        self.assertIn("re-run at most once", report["reason"])
+        self.assertEqual(posts, [])
+
     def test_a_publish_failure_the_evidence_refuses_is_never_rerun(self) -> None:
         primary = evidence_tests.PUBLISH_RATE_LIMIT["message"]
         for check, text in (
-            # Another lane's publish line.
             (SECURITY_CHECK, primary),
-            # A publish failure that is not GitHub's rate limit.
+            (CLI_SECURITY_CHECK, primary),
+            (
+                CLI_CHECK,
+                primary.replace("claude-review:", "claude-security-review:", 1),
+            ),
             (
                 CHECK,
                 evidence_tests.publish_failed("Resource not accessible by integration")[
                     "message"
                 ],
             ),
-            # The publish line not at the message start.
             (CHECK, f"quoted: {primary}"),
         ):
             report, posts = self._run(
@@ -338,8 +386,6 @@ class RerunRateLimitedReview(unittest.TestCase):
         self.assertIn("boom", report["reason"])
 
     def test_a_plain_failure_is_never_rerun(self) -> None:
-        # A failure outside the listed classes, with no annotation at all:
-        # the lane judged the head, so a re-run could trade its verdict away.
         report, posts = self._run(annotations=[])
         self.assertFalse(report["rerun"])
         self.assertTrue(report["reason"].startswith("failure class is not "), report)
@@ -382,7 +428,14 @@ class LostReviewRerun(unittest.TestCase):
                 self.assertTrue(report["rerun"], report)
                 self.assertEqual(
                     posts,
-                    [["api", "-X", "POST", f"repos/{REPO}/actions/runs/{RUN_ID}/rerun"]],
+                    [
+                        [
+                            "api",
+                            "-X",
+                            "POST",
+                            f"repos/{REPO}/actions/runs/{RUN_ID}/rerun",
+                        ]
+                    ],
                 )
                 self.assertEqual(
                     self.comment_reads, [f"repos/{REPO}/issues/7/comments?per_page=100"]
@@ -424,11 +477,25 @@ class LostReviewRerun(unittest.TestCase):
                 )
                 self.assertEqual(posts, [])
 
+    def test_a_lost_run_whose_bound_comment_is_unproven_is_left_to_a_person(
+        self,
+    ) -> None:
+        summary = {
+            "id": 2,
+            "user": {"login": "github-actions[bot]", "type": "Bot"},
+            "created_at": "2026-10-09T09:58:00Z",
+            "body": f"Review summary\n<!-- claude-lane-run id={RUN_ID} sha={HEAD} -->"
+            "\n\nclaude-lane: claude-review",
+        }
+        report, posts = self._lost(comments=[summary])
+        self.assertFalse(report["rerun"])
+        self.assertTrue(report["reason"].startswith(merge.LEFT_TO_A_PERSON), report)
+        self.assertEqual(posts, [])
+        self.assertFalse(any("artifacts" in " ".join(args) for args in self.reads))
+
     def test_a_lost_run_whose_lane_rewrote_its_marker_is_left_to_a_person(
         self,
     ) -> None:
-        # The producer edits one marker in place: created by an earlier run,
-        # rewritten since this one started, or with no readable edit time.
         rewritten = _marker(at="2026-10-09T09:00:00Z", edited="2026-10-09T09:55:00Z")
         unreadable = _marker(at="2026-10-09T09:00:00Z")
         del unreadable["updated_at"]
@@ -443,10 +510,8 @@ class LostReviewRerun(unittest.TestCase):
 
     def test_what_the_lane_posted_elsewhere_does_not_hold_the_rerun(self) -> None:
         for comments in (
-            # Before the run started: an earlier run's review.
             [_marker(at="2026-10-09T09:00:00Z")],
             [_marker(at="2026-10-09T08:00:00Z", edited="2026-10-09T09:00:00Z")],
-            # Another head, or the other lane.
             [_marker(sha=base.STALE)],
             [_marker(lane="claude-security-review")],
         ):
@@ -461,8 +526,6 @@ class LostReviewRerun(unittest.TestCase):
         self.assertEqual(posts, [])
 
     def test_a_lost_job_in_a_failed_attempt_is_not_rerun(self) -> None:
-        # The binding reads attempt 1's conclusion: a failure there goes the
-        # failure-class way and binds no lost re-run.
         report, posts = self._lost(attempt_conclusion="failure")
         self.assertFalse(report["rerun"])
         self.assertIn("'failure'", report["reason"])

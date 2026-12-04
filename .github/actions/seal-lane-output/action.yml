@@ -1,4 +1,4 @@
-name: Seal lane output
+name: Seal Lane Output
 description: >
   Seal named payload files to a committed X25519 public key (ephemeral X25519,
   HKDF-SHA256, AES-256-GCM, bound to the payload name, the run id and the
@@ -9,10 +9,10 @@ description: >
 
 inputs:
   public-key-file:
-    description: "The public key file, relative to the workspace or absolute: one line, `x25519 <key id> <base64 raw key>`."
+    description: "The public key file, relative to the workspace or absolute: one line, `x25519 <key id> <base64 raw key>`. Anything else, a placeholder included, fails the step."
     required: true
   payloads:
-    description: "One `name=path` line per payload. The name is a lower-case file name and becomes the file open-lane-output writes."
+    description: "One `name=path` line per payload. The name is a lower-case file name and becomes the file open-lane-output writes. A missing path or a symbolic link is an absent payload."
     required: true
   job-id:
     description: The producing job's key, a fixed string the opening job passes as its job-id too.

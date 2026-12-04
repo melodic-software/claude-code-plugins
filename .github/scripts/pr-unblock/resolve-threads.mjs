@@ -1,52 +1,15 @@
 #!/usr/bin/env node
-// resolve-threads.mjs: the resolve job of the pr-unblock lane's
-// address-feedback round, a script activity with no model and no head
-// checkout (checkout: base). On a PR a trusted person opened, the lanes App is
-// no writer to publish-feedback.mjs's publish-artifact token, so it replies
-// and leaves each answered thread open; this job's mutate-branch token
-// (contents: write) can resolve it. It reads the PR's threads from GitHub
-// itself, never from another job's outputs, and resolves each one judgeThread
-// rules `answered` or `outdated`:
-//
-//   - every comment is a review bot's (isReviewerComment) or the lanes App's,
-//     and none was edited by another account: a thread a person wrote or
-//     joined stays theirs;
-//   - its root is a review bot's finding that no reviewer comment rates
-//     CRITICAL (isCritical) and that adjudicate-feedback.mjs adjudicable
-//     would let an adjudicator judge, so a security finding a person decides
-//     (CRITICAL or unrated, or a listed bot's on a head the security-review
-//     lane held or has not reviewed) stays open, as does a pr-verify note,
-//     which publish-feedback.mjs's pass-only round owns;
-//   - answered: its last comment is the lanes App's resolving answer
-//     (publish-feedback.mjs isResolvingAnswer); outdated: GitHub reports it
-//     outdated and no lanes App comment on it left it open (an INCORRECT,
-//     UNCERTAIN or VALID-defer reply, an escalation, or a finding that stood).
-//
-// Each thread is re-read just before its resolve and left alone unless it
-// still holds the comments it was judged on and judgeThread, run again on
-// their bodies and edits as they are then, still resolves it. Only a PR whose author
-// is a person on the base's trusted-actors list is served; any other skips
-// not-applicable. A failed resolve is logged, the rest are tried, and the job
-// then fails so a re-run tries again.
-//
-// Environment:
-//   GH_TOKEN           the lane token (contents: write, pull-requests: read)
-//   GITHUB_REPOSITORY  owner/repo
-//   PR_NUMBER          the gated pull request
-//   APP_SENDER_ID      the lanes App bot's user id
-//   TRUSTED_ACTORS     the base's trusted-actors.json: the owners and the reviewer bot
-//   REVIEWER_IDS       the listed review bots' ids, one per line
-//   SKIP_REASON_FILE   where the runner reads the skip reason
-
 import { writeFileSync } from "node:fs";
-import { pathToFileURL } from "node:url";
 
+import { runAsScript } from "../lib/run-main.mjs";
 import {
   createGitHubApi,
   isLaneComment,
   isReviewerComment,
   isVerifierRoot,
   laneOf,
+  laneReader,
+  MARKER_AUTHOR_ID,
   need,
   ownerPull,
   positive,
@@ -55,19 +18,59 @@ import {
   securitySignals,
   securityState,
   trustedHumansFrom,
+  withLaneBinding,
 } from "./address-feedback.mjs";
 import { adjudicable, isCritical } from "./adjudicate-feedback.mjs";
 import { isResolvingAnswer } from "./publish-feedback.mjs";
 
-// The most comments one thread read holds (address-feedback.mjs THREADS_QUERY).
 const THREAD_COMMENT_CAP = 100;
-export const RESOLVES = Object.freeze(["answered", "outdated"]);
+export const RESOLVES = Object.freeze(["answered", "outdated", "cleared"]);
 
-// One thread's verdict: `answered` or `outdated` (resolve it), else why it
-// stays open. `thread` is a listThreads node, `rows` its comments' REST rows
-// in thread order, `review` the root comment's review, `security` the PR's
-// securitySignals.
-export function judgeThread({ thread, rows, review, security, reviewerId, reviewerIds = [], appId }) {
+export const LANE_CLEARED_DEFAULT = Object.freeze({
+  resolve: true,
+  "never-clear": Object.freeze(["token", "secret", "credential", "password", "private key", "signing key", "api key", "ssh key", "account", "billing", "cost", "spend"]),
+});
+
+export function laneClearedFrom(json) {
+  const value = (json ? JSON.parse(json) : null) ?? {};
+  const never = value["never-clear"] ?? LANE_CLEARED_DEFAULT["never-clear"];
+  if (typeof (value.resolve ?? true) !== "boolean" || !Array.isArray(never) || !never.every((term) => typeof term === "string" && /^[a-z][a-z -]{0,40}$/.test(term))) {
+    throw new Error("review-threads.lane-cleared is malformed");
+  }
+  return { resolve: value.resolve ?? true, neverClear: never };
+}
+
+const REVIEWED_HEAD = /^<!-- claude-lane-reviewed-head lane=(claude-review|claude-security-review) sha=([0-9a-f]{40}) -->$/;
+const nonBlank = (body) => String(body ?? "").split("\n").map((line) => line.replace(/\r$/, "")).filter((line) => line.trim() !== "");
+
+export function clearedRoots({ comments, head, repository, pr }) {
+  const newest = new Map();
+  for (const comment of comments ?? []) {
+    const lines = nonBlank(comment.body);
+    const marker = comment.user?.id === MARKER_AUTHOR_ID ? REVIEWED_HEAD.exec(lines[0] ?? "") : null;
+    if (marker) {
+      newest.set(marker[1], { sha: marker[2], lines });
+    }
+  }
+  const link = new RegExp(`^(?:[-*] )?cleared: https://github\\.com/${repository.replace(/[.]/g, "\\.")}/pull/${pr}#discussion_r([1-9][0-9]{0,19})$`);
+  const roots = new Map();
+  for (const [lane, { sha, lines }] of newest) {
+    const status = lines[1]?.startsWith("<!-- claude-lane-reviewed-base ") ? lines[2] : lines[1];
+    const read = new RegExp(`^\\*\\*${lane}\\*\\* reviewed \`${sha}\`: read (\\d+) of (\\d+) changed file\\(s\\); 0 finding\\(s\\)`).exec(status ?? "");
+    if (sha !== head || read === null || read[1] !== read[2]) {
+      continue;
+    }
+    for (const line of lines) {
+      const hit = link.exec(line);
+      if (hit) {
+        roots.set(Number(hit[1]), lane);
+      }
+    }
+  }
+  return roots;
+}
+
+export function judgeThread({ thread, rows, review, security, reviewerId, reviewerIds = [], appId, trustedHumans = new Set(), cleared = new Map(), laneCleared = { resolve: false, neverClear: [] } }) {
   if (thread.isResolved !== false) {
     return "resolved";
   }
@@ -79,14 +82,21 @@ export function judgeThread({ thread, rows, review, security, reviewerId, review
   if (isVerifierRoot(comments[0])) {
     return "verifier-note";
   }
-  const bot = (comment, i) => {
-    const edited = nodes[i].lastEditedAt != null && nodes[i].editor?.databaseId !== comment.authorId;
-    return !edited && (comment.authorId === appId || isReviewerComment(comment, { reviewerId, reviewerIds }));
-  };
+  const foreignEdit = (comment, i) => nodes[i].lastEditedAt != null && nodes[i].editor?.databaseId !== comment.authorId;
+  const reviewer = (comment) => isReviewerComment(comment, { reviewerId, reviewerIds });
+  const bot = (comment, i) => !foreignEdit(comment, i) && (comment.authorId === appId || reviewer(comment));
+  const clearedBy = cleared.get(rows[0].id);
+  if (laneCleared.resolve && clearedBy !== undefined && isLaneComment(comments[0]) && laneOf(comments[0].body) === clearedBy) {
+    const ours = (comment, i) => bot(comment, i) || (trustedHumans.has(comment.authorId) && (nodes[i].lastEditedAt == null || trustedHumans.has(nodes[i].editor?.databaseId)));
+    const terms = laneCleared.neverClear.map((term) => term.replace(/[ -]/g, "[ _-]"));
+    const never = terms.length === 0 ? null : new RegExp(`(?<![a-z0-9])(?:${terms.join("|")})`, "i");
+    if (comments.every(ours) && !comments.some((comment) => reviewer(comment) && never?.test(comment.body))) {
+      return "cleared";
+    }
+  }
   if (!comments.every(bot) || comments[0].authorId === appId) {
     return "not-bot-only";
   }
-  // Tagged as keepThreads tags them for adjudicable.
   const tagged = comments.map((comment, i) => {
     const author = comment.authorId === appId ? "lane" : "reviewer";
     const lane = isLaneComment(comment) ? laneOf(comment.body) : null;
@@ -97,19 +107,25 @@ export function judgeThread({ thread, rows, review, security, reviewerId, review
   if (tagged.some((comment) => comment.author === "reviewer" && isCritical(comment.body)) || !adjudicable(tagged)) {
     return "person-decides";
   }
-  const lane = comments.filter((comment) => comment.authorId === appId);
   if (comments.at(-1).authorId === appId && isResolvingAnswer(comments.at(-1).body)) {
     return "answered";
   }
-  if (lane.some((comment) => !isResolvingAnswer(comment.body))) {
+  if (comments.some((comment) => comment.authorId === appId && !isResolvingAnswer(comment.body))) {
     return "left-open";
   }
   return thread.isOutdated === true ? "outdated" : "current";
 }
 
+export function clearable({ thread, ...options }) {
+  const nodes = thread.comments?.nodes ?? [];
+  const rows = nodes.map((node) => ({ id: node.databaseId, user: { id: node.author?.databaseId }, body: node.body ?? "" }));
+  const shaped = { isResolved: thread.isResolved, comments: { totalCount: nodes.length, nodes: nodes.map((node) => ({ lastEditedAt: node.lastEditedAt, editor: node.editor })) } };
+  return judgeThread({ thread: shaped, rows, ...options }) === "cleared";
+}
+
 const sameIds = (a, b) => a.length === b.length && a.every((id, i) => id === b[i]);
 
-export async function resolveThreads({ api, pr, appId, reviewerId, reviewerIds = [], trustedHumans, log = () => {} }) {
+export async function resolveThreads({ api, pr, repository, appId, reviewerId, reviewerIds = [], trustedHumans, laneCleared = laneClearedFrom(""), log = () => {} }) {
   const pull = await api.getPull(pr);
   if (!ownerPull(pull, trustedHumans)) {
     log(`#${pr} was not opened by a person on the trusted-actors list; nothing is resolved`);
@@ -119,11 +135,14 @@ export async function resolveThreads({ api, pr, appId, reviewerId, reviewerIds =
   const byId = new Map(reviewComments.map((row) => [row.id, row]));
   const reviewsById = new Map(reviews.map((row) => [row.id, row]));
   const security = securitySignals(issueComments);
+  const head = pull.head?.sha;
+  const clearedAt = (comments, sha) => (laneCleared.resolve && typeof sha === "string" && typeof repository === "string" ? clearedRoots({ comments, head: sha, repository, pr }) : new Map());
+  const cleared = clearedAt(issueComments, head);
   const resolved = [];
   const failed = [];
   for (const thread of threads) {
     const rows = (thread.comments?.nodes ?? []).map((node) => byId.get(node.databaseId));
-    const judge = (t, r) => judgeThread({ thread: t, rows: r, review: reviewsById.get(rows[0]?.pull_request_review_id), security, reviewerId, reviewerIds, appId });
+    const judge = (t, r, c = cleared) => judgeThread({ thread: t, rows: r, review: reviewsById.get(rows[0]?.pull_request_review_id), security, reviewerId, reviewerIds, appId, trustedHumans, cleared: c, laneCleared });
     const verdict = judge(thread, rows);
     if (!RESOLVES.includes(verdict)) {
       if (verdict !== "resolved") {
@@ -132,13 +151,12 @@ export async function resolveThreads({ api, pr, appId, reviewerId, reviewerIds =
       continue;
     }
     try {
-      // Judged again on the re-read bodies and edits: a comment edited since
-      // the first read (say, rated CRITICAL) leaves the thread open.
       const now = await api.readThread(thread.id);
       const nodes = now.nodes ?? [];
+      const clearedNow = verdict === "cleared" ? clearedAt(await api.listIssueComments(pr), (await api.getPull(pr)).head?.sha) : cleared;
       const fresh =
         now.pr === pr && sameIds(now.commentIds, rows.map((row) => row.id)) && nodes.every((node) => typeof node.body === "string")
-          ? judge({ ...thread, isResolved: now.isResolved, isOutdated: now.isOutdated, comments: { totalCount: now.commentCount, nodes } }, rows.map((row, i) => ({ ...row, body: nodes[i].body })))
+          ? judge({ ...thread, isResolved: now.isResolved, isOutdated: now.isOutdated, comments: { totalCount: now.commentCount, nodes } }, rows.map((row, i) => ({ ...row, body: nodes[i].body })), clearedNow)
           : "changed";
       if (!RESOLVES.includes(fresh)) {
         log(`${thread.id}: left open; it changed since it was read (${fresh})`);
@@ -148,7 +166,7 @@ export async function resolveThreads({ api, pr, appId, reviewerId, reviewerIds =
         throw new Error("it does not read resolved");
       }
       resolved.push(thread.id);
-      log(`${thread.id}: resolved (${verdict})`);
+      log(fresh === "cleared" ? `${thread.id}: resolved (cleared: ${clearedNow.get(rows[0].id)} lists it cleared at ${head})` : `${thread.id}: resolved (${verdict})`);
     } catch (error) {
       failed.push(thread.id);
       log(`could not resolve ${thread.id}: ${String(error?.message ?? error).slice(0, 300)}`);
@@ -161,22 +179,27 @@ export async function resolveThreads({ api, pr, appId, reviewerId, reviewerIds =
   return { skipReason: "", resolved };
 }
 
-export async function main(env, { api, log = (line) => console.log(line) } = {}) {
+export async function main(env, { api, actions, log = (line) => console.log(line) } = {}) {
   need(env, ["GH_TOKEN", "GITHUB_REPOSITORY", "PR_NUMBER", "APP_SENDER_ID", "TRUSTED_ACTORS", "SKIP_REASON_FILE"]);
+  const pr = positive(env.PR_NUMBER, "PR_NUMBER");
   const { skipReason } = await resolveThreads({
-    api:
+    api: withLaneBinding(
       api ??
-      createGitHubApi({
-        token: env.GH_TOKEN,
-        repository: env.GITHUB_REPOSITORY,
-        apiUrl: env.GITHUB_API_URL ?? "https://api.github.com",
-        graphqlUrl: env.GITHUB_GRAPHQL_URL ?? "https://api.github.com/graphql",
-      }),
-    pr: positive(env.PR_NUMBER, "PR_NUMBER"),
+        createGitHubApi({
+          token: env.GH_TOKEN,
+          repository: env.GITHUB_REPOSITORY,
+          apiUrl: env.GITHUB_API_URL ?? "https://api.github.com",
+          graphqlUrl: env.GITHUB_GRAPHQL_URL ?? "https://api.github.com/graphql",
+        }),
+      actions ?? laneReader(env),
+    ),
+    pr,
+    repository: env.GITHUB_REPOSITORY,
     appId: positive(env.APP_SENDER_ID, "APP_SENDER_ID"),
     reviewerId: reviewerIdFrom(env.TRUSTED_ACTORS),
     reviewerIds: reviewerIdsFrom(env.REVIEWER_IDS),
     trustedHumans: trustedHumansFrom(env.TRUSTED_ACTORS),
+    laneCleared: laneClearedFrom(env.LANE_CLEARED),
     log,
   });
   if (skipReason) {
@@ -185,14 +208,4 @@ export async function main(env, { api, log = (line) => console.log(line) } = {})
   return 0;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  main(process.env).then(
-    (code) => {
-      process.exitCode = code;
-    },
-    (error) => {
-      console.log(`::error::resolve-threads failed: ${error.message}`);
-      process.exitCode = 1;
-    },
-  );
-}
+runAsScript(import.meta.url, "resolve-threads", () => main(process.env));

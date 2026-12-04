@@ -59,11 +59,9 @@ KEYS = (
     SKIP_DOWNGRADE,
     *OVERRIDE_KEYS,
 )
-# The keys a repository supplies, whose team home is `YAML_CONFIG_PATH`.
 POLICY_KEYS = (*UNION_KEYS, SKIP_DOWNGRADE, *OVERRIDE_KEYS)
 MERGE_METHODS = ("squash", "merge", "rebase")
 
-# Each key's deprecated `userConfig` value arrives as this CLI flag's parsed dest.
 FLAG_DESTS = {
     "babysit_merge_method": "method",
     "babysit_merge_block_labels": "block_labels",
@@ -77,8 +75,6 @@ FLAG_DESTS = {
     "babysit_ci_gateway_context": "ci_gateway_context",
 }
 
-# The babysit-loop keys whose team value lives in `YAML_CONFIG_PATH`, each with
-# its accepted values; None is a positive whole number.
 LOOP_KEYS: dict[str, tuple[str, ...] | None] = {
     "babysit_loop_stop_mode": ("standing", "drain"),
     "babysit_loop_tier": ("safe", "worker", "autopilot"),
@@ -92,21 +88,16 @@ LOOP_KEYS: dict[str, tuple[str, ...] | None] = {
 }
 LOOP_MERGE = "babysit_loop_merge"
 LOOP_PREFIX = "babysit_loop_"
-# A top-level `babysit_loop_*` key in the YAML: tracked adoption.
 LOOP_YAML_KEY_RE = re.compile(rf"^{LOOP_PREFIX}\w+[ \t]*:", re.M)
-# The merge rung's default depends on tracked adoption (`resolve_loop_keys`).
 LOOP_DEFAULTS = {
     "babysit_loop_stop_mode": "standing",
     "babysit_loop_tier": "safe",
     "babysit_loop_grace_window_minutes": "30",
 }
-# The layer names a resolved loop key reports, as config-resolution.md lists them.
 DEFAULT_LAYER = "default"
 
 GhRunner = Callable[[list[str]], subprocess.CompletedProcess[str]]
 RepoLayer = dict[str, str | frozenset[str]]
-# Each key's values from a YAML document, or None when the shared reader
-# rejects the document.
 YamlReader = Callable[[str, list[tuple[str, bool]]], dict[str, list[str]] | None]
 
 
@@ -122,8 +113,6 @@ class EffectiveConfig:
     approval_downgrade_logins: frozenset[str]
     skip_downgrade_logins: frozenset[str]
     review_trigger_phrase: str | None
-    # The userConfig pair, passed through raw so the merge gate's own
-    # both-or-neither refusal still sees a half-set pair.
     review_bot_logins: frozenset[str] | None
     review_settle_minutes: str | None
     review_gate_context: str | None
@@ -140,16 +129,7 @@ def _split_list(lines: list[str]) -> frozenset[str]:
     return frozenset(item for item in items if item)
 
 
-def _check_merge_method(layer: RepoLayer) -> None:
-    method = layer.get("babysit_merge_method")
-    if method is not None and method not in MERGE_METHODS:
-        raise RepoConfigError(
-            f"babysit_merge_method {method!r} is not one of {MERGE_METHODS}"
-        )
-
-
 def _yaml_writes(text: str, key: str) -> bool:
-    """Whether the YAML writes `key` at the top level, whatever its value."""
     return re.search(rf"^{key}[ \t]*:", text, re.M) is not None
 
 
@@ -176,7 +156,11 @@ def parse_yaml_policy(text: str, yaml_values: YamlReader | None = None) -> RepoL
         if not layer.get(key) and _yaml_writes(text, key):
             shape = "a list" if key in LIST_KEYS else "a scalar value"
             raise RepoConfigError(f"{key} is not {shape}")
-    _check_merge_method(layer)
+    method = layer.get("babysit_merge_method")
+    if method is not None and method not in MERGE_METHODS:
+        raise RepoConfigError(
+            f"babysit_merge_method {method!r} is not one of {MERGE_METHODS}"
+        )
     return layer
 
 
@@ -316,7 +300,8 @@ def _fetch_file(
     except (RuntimeError, ValueError, OSError) as exc:
         raise RepoConfigError(f"{owner_repo}: {path} fetch failed: {exc}") from exc
     if proc.returncode != 0:
-        if gh_http_status(proc.stderr or "") == 404:
+        stderr = proc.stderr or ""
+        if gh_http_status(stderr) == 404:
             if _contents_readable(gh_runner, owner, name):
                 return None
             raise RepoConfigError(
@@ -324,7 +309,7 @@ def _fetch_file(
                 "contents are not readable, so the file may exist but be hidden "
                 "from this token"
             )
-        detail = (proc.stderr or "").strip() or f"exit {proc.returncode}"
+        detail = stderr.strip() or f"exit {proc.returncode}"
         raise RepoConfigError(f"{owner_repo}: {path} fetch failed: {detail}")
     try:
         payload = json.loads(proc.stdout)
@@ -424,9 +409,7 @@ def _loop_value(key: str, value: str, where: str) -> str:
     allowed = LOOP_KEYS[key]
     if allowed is None:
         if not re.fullmatch(r"[1-9][0-9]*", value):
-            raise RepoConfigError(
-                f"{where}: {key} {value!r} is not a positive integer"
-            )
+            raise RepoConfigError(f"{where}: {key} {value!r} is not a positive integer")
     elif value not in allowed:
         raise RepoConfigError(f"{where}: {key} {value!r} is not one of {allowed}")
     return value
@@ -436,7 +419,6 @@ def _shared_yaml_values(
     text: str, keys: list[tuple[str, bool]]
 ) -> dict[str, list[str]] | None:
     """The keys' values through the shared YAML reader the merge gate runs."""
-    # The merge policy imports this module, so it is imported here, at call time.
     import babysit_merge_policy as policy
 
     try:
@@ -462,11 +444,13 @@ def _policy_yaml_values(
     found: dict[str, list[str]] = {}
     for key, as_list in keys:
         if as_list:
-            items = sorted(
-                (int(k[len(key) + 1 :]), v)
+            prefix = f"{key}."
+            indexed = (
+                (k.removeprefix(prefix), v)
                 for k, v in records.items()
-                if k.startswith(f"{key}.") and k[len(key) + 1 :].isdigit()
+                if k.startswith(prefix)
             )
+            items = sorted((int(i), v) for i, v in indexed if i.isdigit())
             found[key] = [v for _, v in items if v]
         else:
             found[key] = [records[key]] if records.get(key) else []
@@ -494,20 +478,16 @@ def resolve_loop_keys(
     adopted = False
     yaml_text = _fetch_file(owner_repo, YAML_CONFIG_PATH, gh_runner)
     if yaml_text is not None:
+        where = f"{owner_repo}: {YAML_CONFIG_PATH}"
         found = yaml_values(yaml_text, [(key, False) for key in LOOP_KEYS])
         if found is None:
-            raise RepoConfigError(
-                f"{owner_repo}: {YAML_CONFIG_PATH}: the shared YAML reader rejects it"
-            )
-        where = f"{owner_repo}: {YAML_CONFIG_PATH}"
+            raise RepoConfigError(f"{where}: the shared YAML reader rejects it")
         for key in LOOP_KEYS:
             items = found.get(key) or []
             if items:
                 values[key] = _loop_value(key, items[0], where)
                 sources[key] = YAML_CONFIG_PATH
-            elif re.search(rf"^{key}[ \t]*:", yaml_text, re.M):
-                # The reader prints nothing for an empty or non-scalar value,
-                # which must not fall through to the default.
+            elif _yaml_writes(yaml_text, key):
                 raise RepoConfigError(f"{where}: {key} is not a scalar value")
         adopted = bool(values or LOOP_YAML_KEY_RE.search(yaml_text))
     defaults = {

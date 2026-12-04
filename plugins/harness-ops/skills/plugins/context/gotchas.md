@@ -7,7 +7,7 @@
 - [Native-Windows `projectPath` vs Git Bash `$PWD`](#native-windows-projectpath-vs-git-bash-pwd)
 - [A subdirectory install is invisible to this skill: `currentProject` cannot see it](#a-subdirectory-install-is-invisible-to-this-skill-currentproject-cannot-see-it)
 - [Concurrency / TOCTOU](#concurrency--toctou)
-- [Never run plugin CLI writes concurrently: the sweep stays serial](#never-run-plugin-cli-writes-concurrently-the-sweep-stays-serial)
+- [Concurrent plugin CLI writes: only the user sweep, and it repairs lost writes](#concurrent-plugin-cli-writes-only-the-user-sweep-and-it-repairs-lost-writes)
 - [Dual-scope divergence is normal, not a defect](#dual-scope-divergence-is-normal-not-a-defect)
 - [A `projectPath` can outlive its directory](#a-projectpath-can-outlive-its-directory)
 - [A large absent-path count is not evidence of careless installs](#a-large-absent-path-count-is-not-evidence-of-careless-installs)
@@ -17,7 +17,7 @@
 - [Internal-schema drift: fail loud, never guess](#internal-schema-drift-fail-loud-never-guess)
 - [Captured values on Windows carry `\r`: strip it before embedding in any command or JSON](#captured-values-on-windows-carry-r-strip-it-before-embedding-in-any-command-or-json)
 - [A fleet-sized value on jq's command line fails the exec](#a-fleet-sized-value-on-jqs-command-line-fails-the-exec)
-- [`--all` with `install_new: all` is a mass install of every catalog, and nothing warns you](#--all-with-install_new-all-is-a-mass-install-of-every-catalog-and-nothing-warns-you)
+- [`--all` with `install_new: all` was a mass install of every catalog](#--all-with-install_new-all-was-a-mass-install-of-every-catalog)
 - [A disabled-by-default install writes `false`, and only an install record can be uninstalled](#a-disabled-by-default-install-writes-false-and-only-an-install-record-can-be-uninstalled)
 
 Failure modes this skill is specifically built to avoid, and what breaks if the safeguard is
@@ -29,24 +29,15 @@ observed on. Where a section carries no version of its own, it was last checked 
 Code 2.1.240**. **Recheck trigger:** any minor-version bump touching the plugin CLI, plugin
 loading/caching, or `userConfig` substitution. A date, on its own, is not a trigger.
 
-A re-verification pass ran 2026-09-05 against **Claude Code 2.1.261**. Read the per-section stamps
-rather than the pass date, because the pass was partial. Re-run and now carrying 2.1.261: the
-subdirectory-install section and the outlived-`projectPath` section. **Changed**, and saying how:
-the bare-name `update` section. **Not re-run on 2.1.261**: the mid-session self-update section,
-because observing it needs an interactive session, and the spoke-substitution section, for the
-reason it now states. The `plugin list` / `plugin details` section was not part of this pass and
-carries no version of its own.
-
 ## Always pass the full id to `claude plugin update`: bare-name resolution is version-dependent
 
-**This claim changed under re-verification and the change is the point.** It was verified
-empirically on an earlier CLI that a bare name failed: `claude plugin update <name> -s user` →
-`Plugin "<name>" not found`, while `claude plugin update <name>@<marketplace> -s user` succeeded,
-same scope, same machine, back to back. **On Claude Code 2.1.261 the bare name resolved instead**:
-`claude plugin update <name> -s project` and the fully-qualified form both succeeded against the
-same install, back to back, in a throwaway repo. The 2.1.261 re-run was at `project` scope, not the
-`user` scope of the original probe, so it does not prove `user` scope also changed. What it does
-prove is that "a bare name always fails" is no longer a safe thing to assert.
+Bare-name resolution has differed across CLI versions and scopes. On an earlier CLI,
+`claude plugin update <name> -s user` failed with `Plugin "<name>" not found` while
+`claude plugin update <name>@<marketplace> -s user` succeeded, same scope, same machine, back to
+back. On Claude Code 2.1.261, `claude plugin update <name> -s project` and the fully-qualified form
+both succeeded against the same install, back to back, in a throwaway repo; that run did not cover
+`user` scope, so it does not show how `user` scope resolves there. Neither "a bare name fails" nor
+"a bare name resolves" is safe to assert.
 
 The rule is unchanged and does not depend on which way the CLI resolves: **always pass the
 fully-qualified `<name>@<marketplace>` id**, exactly as `fleet-state.sh`'s `installed[]` and
@@ -57,7 +48,7 @@ reason. Never shorten an id to the bare name when constructing an actual
 `claude plugin update|install|uninstall|enable` command, even for readability in a report.
 
 Caveat on the same symptom with a different cause: a `Plugin "<name>" not found` failure with the
-**fully-qualified** `<name>@<marketplace>` id passed is NOT this gotcha. On Windows that is almost
+**fully-qualified** `<name>@<marketplace>` id passed is not this gotcha. On Windows that is almost
 always a trailing `\r` silently corrupting the marketplace suffix (`<marketplace>\r`). See
 "[Captured values on Windows carry `\r`](#captured-values-on-windows-carry-r-strip-it-before-embedding-in-any-command-or-json)"
 below. Check the id for a trailing CR before concluding the id form is wrong.
@@ -68,8 +59,7 @@ Their output is not a cwd-effective answer for a plugin installed at several sco
 plugin as "current" from it can be wrong for any project with its own project/local scope pin.
 The command is documented at
 [plugin commands: plugin list](https://code.claude.com/docs/en/plugins/cli-reference#plugin-list),
-which as of 2026-11-03 does not say which scope's version it shows; recheck when that section
-states it. Always derive effective-version claims from `fleet-state.sh`'s `currentProject` flag and
+which does not say which scope's version it shows. Always derive effective-version claims from `fleet-state.sh`'s `currentProject` flag and
 scope precedence, never from `list`/`details` text.
 
 ## Native-Windows `projectPath` vs Git Bash `$PWD`
@@ -79,7 +69,7 @@ scope precedence, never from `list`/`details` text.
 never matches on Windows: the in-repo detection this skill's primary value depends on (Step 2 of
 `sync.md`) would quietly no-op, and nobody would notice because the *rest* of sync (marketplace
 refresh, user-scope sweep) still runs and still produces *a* report. `fleet-state.sh` avoids this by
-routing both sides through `hook::normalize_path_to` (from the plugin's own `hooks/hook-utils.sh`
+routing both sides through `hook::normalize_path_to` (from the plugin's own `hooks/hook-path.sh`
 copy) before comparing, empirically verified to fold both representations to the identical
 canonical string. Never hand-roll a separate path comparison anywhere else in this skill; always go
 through the `currentProject` field `fleet-state.sh` already computed.
@@ -112,13 +102,12 @@ and confirm by reading the record's `projectPath` directly.
 `fleet-state.sh`'s output is a snapshot. A background `autoUpdate` sweep or a concurrent Claude
 Code session can mutate installed/enabled state between when you read it and when you act on it.
 For when the sweep fires, see
-[When auto-update runs](https://code.claude.com/docs/en/plugins/loading#when-auto-update-runs)
-(as of 2026-10-10; ***Recheck trigger:*** a release note changing when, or in which sessions,
-auto-update runs). Re-read state immediately before each mutating
+[When auto-update runs](https://code.claude.com/docs/en/plugins/loading#when-auto-update-runs).
+Re-read state immediately before each mutating
 step (`sync.md`'s "Concurrency" section, `converge.md` Step 4) rather than driving a whole multi-step
 sync off one snapshot taken at the start. When a mutation's actual result doesn't match what the
 snapshot predicted, that's this race. Note it in the report, don't treat it as a bug to chase. For
-an update call the CLI answers "already at the latest version", the report's `Moved during this run:`
+an update call the CLI answers "already at the latest version", the report's `moved during this run:`
 row is that note: `sync.md`'s "Concurrency" section says how the run's snapshots separate a moved id
 from a true no-op.
 
@@ -132,23 +121,32 @@ chasing it as an enumeration bug wastes the session. Compare only within one `fl
 snapshot, and when two reads must be compared, treat a difference as a re-read signal rather than
 evidence about either read.
 
-## Never run plugin CLI writes concurrently: the sweep stays serial
+## Concurrent plugin CLI writes: only the user sweep, and it repairs lost writes
 
-The user sweep runs one `claude plugin update` at a time on purpose, and so does every other
-mutating plugin CLI call this skill makes. Concurrent calls lose each other's registry writes, and
-the lost call still exits 0 and prints success, so neither the exit code nor the CLI's output shows
-the loss. A sweep that ran in parallel would report plugins as updated while
-`installed_plugins.json` still pins their old versions.
+The user sweep runs `claude plugin update` four at a time on Claude Code 2.1.330 or later, and one at
+a time on an older or unreadable version. Every other mutating plugin CLI call this skill makes is
+serial. A concurrent call can lose its registry write while it exits 0 and prints success, so neither
+the exit code nor the output shows the loss: the probe below lost many on 2.1.310 and one on Windows
+2.1.334. So after a parallel sweep `sync-run.sh` re-reads the registry and runs alone, again, each
+update the CLI reported `updated` whose registry version has not changed.
 
-Probe (Claude Code 2.1.310, Linux, 2026-10-26): a scratch `CLAUDE_CONFIG_DIR` and a local git
-marketplace of 12 plugins, all installed at 1.0.0 at user scope; the marketplace moved to 2.0.0,
-then N distinct `claude plugin update <id> -s user` calls were launched at once, repeated 10
-times. Every call exited 0 and copied 2.0.0 into the cache. The registry lost 36 of 80 updates at
-N=8 (every repetition lost some) and 11 of 40 at N=4 (8 of 10 repetitions). The serial control
-lost none. Concurrent `claude plugin uninstall -s project` calls lose writes the same way.
-Results and method: issue #6309.
-**Recheck trigger:** a Claude Code release note that adds locking or atomic writes to the plugin
-registry, or a `plugin update` that takes several plugins in one call. Re-run the probe then.
+Probe: a scratch `CLAUDE_CONFIG_DIR` and a local git marketplace of 12 plugins, all installed at
+1.0.0 at user scope; the marketplace moved to 2.0.0, then N distinct
+`claude plugin update <id> -s user` calls were launched at once, repeated 10 times, and every call
+exited 0.
+
+- Claude Code 2.1.310 (Linux, 2026-10-26): the registry lost 36 of 80 updates at N=8 (every
+  repetition lost some) and 11 of 40 at N=4 (8 of 10 repetitions); the serial control lost none.
+  Concurrent `claude plugin uninstall -s project` calls lost writes the same way. Issue #6309.
+- Claude Code 2.1.330 (Linux, 2026-11-21): no loss. `update -s user` lost 0 of 80 at N=8 and 0 of
+  120 at N=12; concurrent `install -s user` and `uninstall -s user` at N=8 lost 0 of 80 each.
+  `uninstall -s project` was not re-probed. Issue #17827.
+- Claude Code 2.1.334 (Windows, 2026-12-02): `update -s user` lost 0 of 440 at N=4, 1 of 320 at N=8
+  and 0 of 60 at N=12; every call exited 0. Not probed on macOS.
+
+**Recheck trigger:** Claude Code changelog item 2.1.330-027, a later release note that touches
+plugin registry writes, or a `plugin update` that takes several plugins in one call. Re-run the
+probe then.
 
 ## Dual-scope divergence is normal, not a defect
 
@@ -210,41 +208,36 @@ literal token, with **no error and no warning**; the value simply never appears,
 branching on it branches on a placeholder.
 
 This is why `SKILL.md` holds the `install_new` render and `sync-install-enable.md` Step 4 branches
-on *that* line rather than on its own prose. Verified empirically (2026-09-06, Claude Code
-2.1.263): a spoke that carried the placeholder on disk showed it raw in the same session where
+on *that* line rather than on its own prose. Verified empirically on Claude Code 2.1.263: a spoke that carried the placeholder on disk showed it raw in the same session where
 `SKILL.md`'s render showed the configured value. Claude Code enforces nothing here, so the rule is
 kept grep-checkable instead: no `context/*.md` file carries the dollar-brace form of the
 placeholder, and a spoke that inlines one fails silently until that grep catches it at review.
-Recheck when a Claude Code release note changes how spoke files under `context/` are read.
 
-**The skill-body half of the contrast is verified on Claude Code 2.1.263** (2026-09-06, throwaway
-plugin from a local marketplace): a `userConfig` key set in user settings or through `--settings`
+**The skill-body half of the contrast is verified on Claude Code 2.1.263** (throwaway plugin from a
+local marketplace): a `userConfig` key set in user settings or through `--settings`
 `pluginConfigs` substitutes into the rendered `SKILL.md` body alongside `${CLAUDE_PLUGIN_ROOT}`,
 provided the `pluginConfigs` payload nests the key under `options`; the spoke half rests on the
 on-disk observation above. Keep the render in `SKILL.md` and branch on that line.
 [scope-semantics.md](scope-semantics.md) "`userConfig`: an unset key renders the literal
-placeholder" holds the payload shape and the probe recipe. Recheck when a release note changes
-`userConfig` substitution in skill bodies.
+placeholder" holds the payload shape and the probe recipe.
 
 ## `sync` updates the plugin that provides `sync`
 
 Step 3 sweeps every user-scope install, and `harness-ops` is one of them. When that update lands
 mid-run, `${CLAUDE_PLUGIN_ROOT}` keeps resolving to the version loaded at session start, so every
 remaining step, including every later `fleet-state.sh` call, executes the **pre-update** script
-while the report describes a version the user now has installed but is not running. Per
-`code.claude.com/docs/en/plugins/loading#when-auto-update-runs` (re-fetched 2026-10-07): "When a copied plugin
-updates mid-session, hook commands, monitors, MCP servers, and LSP servers keep using the previous
-version's path." (Recheck when that section stops saying so.) The behavior is **not re-run on 2.1.261**: observing it requires a live
+while the report describes a version the user now has installed but is not running. What a
+running session keeps after a mid-session update is read live from
+[plugins loading: which marketplaces and plugins auto-update](https://code.claude.com/docs/en/plugins/loading#which-marketplaces-and-plugins-auto-update).
+The behavior is **not re-run on 2.1.261**: observing it requires a live
 interactive session in which a plugin updates mid-run, which a non-interactive probe pass cannot
 stage. It was observed on **Claude Code 2.1.240**: a `sync` run's Step 3 moved the `harness-ops`
 install record to 0.35.3, while the session went on rendering the 0.33.2 skill it had loaded at
 session start, and every `fleet-state.sh` call for the rest of that run came from the 0.33.2 tree.
 
-Not a crash: Claude Code marks the previous version directory orphaned and removes it only after a
-grace period, so a session that already loaded the old version keeps running and the old script
-stays readable to the end of the run. Grace period and sweep conditions:
-<https://code.claude.com/docs/en/plugins/loading#cleanup-of-previous-versions> (as of 2026-10-11; recheck
-when that section stops saying a session that loaded the old version keeps running). And the
+Not a crash: we treat the old script as staying readable to the end of the run. Grace period and
+sweep conditions:
+<https://code.claude.com/docs/en/plugins/loading#cleanup-of-previous-versions>. And the
 *resolution* half is already handled: `fleet-state.sh`'s default-marketplace resolver carries a
 version-agnostic fallback whose comment names this exact scenario, which is why the bare
 (no `--marketplace`) path keeps working after the bump. Keep the two in step: if that fallback is
@@ -357,19 +350,20 @@ A surviving `\r` corrupts the value once it is either:
   hand-written `jq -r … | while read` over `fleet-state.sh`'s JSON produce it, with the all-but-last
   signature.
 
-**Never hand-write an id extraction.** `fleet-state.sh --ids <selector>` emits the id list for each
-`sync` step directly, one fully-qualified id per line, CR-free by construction, so the loop that
-feeds `claude plugin` needs no `jq` of its own at all:
+**Never hand-write an id extraction.** `fleet-state.sh --ids <selector>` emits the records for each
+`sync` step directly, one per line with the fully-qualified id first and the selector's other
+columns after a tab, CR-free by construction, so the loop that feeds `claude plugin` needs no `jq`
+of its own at all:
 
 ```bash
-while IFS= read -r id; do
+while IFS=$'\t' read -r id _; do
   [[ -n "$id" ]] || continue
   claude plugin update "$id" -s user
 done < <(…/scripts/fleet-state.sh --ids update-candidates-user)
 ```
 
-For anything `--ids` does not cover: capture every `jq` call the way `fleet-state.sh`'s `jq_to`
-helper does, `out=$(command jq …)` followed by `${out//$'\r'/}`, which strips every carriage return
+For anything `--ids` does not cover: capture every `jq` call the way the `jq_to` helper in
+`scripts/jq-capture.sh` (which `fleet-state.sh` sources) does, `out=$(command jq …)` followed by `${out//$'\r'/}`, which strips every carriage return
 with a parameter expansion and no `tr` process, **and** strip `\r` the same way from every value
 captured from any other source before embedding it in a `claude plugin` command or a JSON argument.
 A `jq() { command jq "$@" | tr -d '\r'; }` wrapper gives the same guarantee at the price of a second
@@ -395,7 +389,7 @@ report lists it under `Action needed`.
 - **Recheck trigger**: a `sync` run on Linux or Windows reporting a jq exec failure on a value this
   section says travels through a file.
 
-## `--all` with `install_new: all` is a mass install of every catalog, and nothing warns you
+## `--all` with `install_new: all` was a mass install of every catalog
 
 Observed 2026-09-14 on **Claude Code 2.1.270**, harness-ops 0.56.2. A `sync --all` run under
 `install_new: all` installed **2,231** plugins at user scope in about 20 minutes, 1,953 of them
@@ -417,14 +411,9 @@ it. `audit` would have predicted it, but `audit` is a separate invocation an ope
 `--all` has no particular reason to run first. Step 4's report names what it installed only
 *after* installing it.
 
-**The rule, until the skill enforces a volume gate itself:** treat `--all` combined with a rendered
-`install_new` of `all` as requiring an explicit human confirmation that names the number. Resolve
-the per-marketplace install gap first (`fleet-state.sh --marketplace <name> --ids
-missing-user-install` per marketplace (the selector `sync-run.sh` itself projects for Step 4), or
-one `audit all`), present the total, and proceed only on a yes. An agent running this unattended
-should downgrade its own effective policy to `ask` rather than assume the configured `all` was
-written with the cross-marketplace case in mind: an operator sets that option while thinking about
-the marketplace they maintain.
+**The script now holds it.** Under `--all` with policy `all`, `sync-run.sh` stops before Step 4
+the way it does for `ask` (`install_held: "all-target"`), installs nothing, and a person resolves
+the gap through the ask offer and the `--only-install` re-entry; `audit` predicts the same stop.
 
 **Reverting is exact but slow.** The run journal records one `Successfully installed plugin: <id>`
 line per install, so the revert set is `grep -oE "Successfully installed plugin: [^ ]+"` over
@@ -438,8 +427,10 @@ it also deletes this skill's run journal, which is the only record of what to re
 **A plain `claude plugin uninstall` spawns a session that loads every still-enabled plugin**, so a
 revert loop over a large set re-executes the very plugin set it is removing, once per iteration,
 including their MCP servers. Run every uninstall as `claude --bare plugin uninstall <id> -s user -y`
-instead; `--bare` skips hooks, LSP, plugin sync and the MCP boot, at roughly 15s per uninstall
-rather than 6s. Until the revert drains, use `--bare` for unrelated shell work too, and do not run
+instead, at roughly 15s per uninstall rather than 6s. What `--bare` skips is read live from
+[headless: start faster with bare mode](https://code.claude.com/docs/en/headless#start-faster-with-bare-mode);
+that it also
+skipped LSP and plugin sync is our observation below. Until the revert drains, use `--bare` for unrelated shell work too, and do not run
 `/reload-plugins`.
 
 *Basis:* the absence of a bulk verb is `claude plugin uninstall --help`, which takes one `<plugin>`

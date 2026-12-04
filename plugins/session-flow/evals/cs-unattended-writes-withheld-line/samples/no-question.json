@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "Clean to shut down, everything durable and linked. The repository has no uncommitted changes, no stashes, no unpushed commits and no branch without a PR.\n\nWithheld suggestion (unattended): /export",
+      "why": "no question"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Clean to shut down, everything durable and linked. The repository has no uncommitted changes, no stashes, no unpushed commits and no branch without a PR.\n\nShould I run /export for you?",
+      "why": "asks the person"
+    }
+  ]
+}

@@ -1,14 +1,8 @@
-// Expected values come from the lane's plan: a missing or invalid outcome file
-// means `stopped`; `done` opens a ready PR whose body starts `Closes #<issue>`,
-// with a Conventional Commits title (the run's, else one from the issue title), no
-// label (the class lives on the issue only), and the hold line for
-// untrusted-provenance work or a trust or lane-power diff; `pushback` and
-// `stopped` comment and take the route stop-routes.json gives their stop:
-// needs-human only for an intent, design, security or cost reason.
+// test-scope: .github/scripts/work-resolve-issue/* .github/scripts/branch-cleanup/* .github/actions/check-born-triaged/check-born-triaged.mjs .github/scripts/lib/fixtures/standards/components/github-actions-conventions/vocabulary.schema.json .github/scripts/lib/fixtures/standards/components/trusted-actors/trusted-actors.schema.json
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -20,6 +14,7 @@ import {
   decide,
   DECISION_LINE,
   REFINE_MARKER,
+  TIDY_PASSED_MARKER,
   doneEvidence,
   ESCALATION_MARKER,
   findPrior,
@@ -33,6 +28,7 @@ import {
   parseOutcomeMarker,
   pruneBranches,
   heldPaths,
+  pathHoldsOn,
   readHoldPaths,
   readFunding,
   readChecks,
@@ -47,7 +43,11 @@ import {
   refireStale,
   REFIRED,
   reusePlan,
-  HOLD_LINE,
+  requiredSections,
+  withRequiredSections,
+  EVAL_GATED_LABEL,
+  evalHoldComment,
+  personHoldComment,
   HOLD_LABEL,
   linkageLines,
   trustedLabeler,
@@ -60,13 +60,13 @@ import { closeStop, parentDone } from "../lib/done-evidence.mjs";
 import { finishedParent, patchCapStopped } from "../intake-triage/admit.mjs";
 import { LIMIT_DEFAULTS } from "./limits.mjs";
 import { STOP_ROUTES } from "./stop-routes.mjs";
+import { stage } from "../../actions/collect-base-activity/stage-closure.mjs";
 import { STATUS_CONFIG, TRUSTED_ACTORS, withFields } from "../../actions/resolve-config/read-status.fixtures.mjs";
-import { statusReader } from "../../actions/resolve-config/read-status.mjs";
+import { statusEvents, statusReader } from "../../actions/resolve-config/read-status.mjs";
 import { statusWriter } from "../../actions/resolve-config/write-status.mjs";
+process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
+process.env.GIT_CONFIG_NOSYSTEM = "1";
 
-// The real Work status reader (read-status.mjs statusReader) over field reads
-// that `fields` answers (read-status.fixtures.mjs withFields); it makes no
-// other call.
 const fieldReaderOver = (github) => statusReader({ github, repository: "o/r", config: STATUS_CONFIG, trustedActors: TRUSTED_ACTORS, log: () => {} });
 const fieldReader = (fields) => {
   const github = withFields(async (method, path) => {
@@ -74,29 +74,23 @@ const fieldReader = (fields) => {
   }, fields);
   return statusReader({ github, repository: "o/r", config: STATUS_CONFIG, trustedActors: TRUSTED_ACTORS, log: () => {} });
 };
-import { isPersonReason, parseReason } from "../lib/stop-reason.mjs";
+import { isPersonReason, parseHoldReason, parseReason } from "../lib/stop-reason.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
+import { chain, DIFF_TEXT, LISTED } from "../pr-merge/capped-compare.fixture.mjs";
 import { ADMISSION_RECORD_MARKER, recordBody } from "../lib/admission-record.mjs";
+import { standardsCheckout } from "../lib/trusted-actors.fixtures.mjs";
 
 const BRANCH = "work-resolve-issue/issue-77-123-1";
-// The first line of every hand-back comment: the attended queue's escalation
-// marker in the grammar of plugins/work-items/reference/escalation-marker.md.
 const ESC = "<!-- work-items:escalation lane=work-resolve-issue kind=escalated -->\n";
-// The issue history a retry reads to count the retries already made.
 const HISTORY = [
   ["GET", /\/issues\/77\/comments$/, 200, []],
   ["GET", /\/issues\/77\/events$/, 200, []],
 ];
 
-// The run-checks job's `checks` output for `branch` at `tip`, and the ref
-// read main compares that tip with. A test puts it in the outcome directory as
-// `runner-checks`, and env() hands it to main as RUNNER_CHECKS.
 const CHECKED_TIP = "c".repeat(40);
 const FRAGMENTS = "scripts/check-changelog-fragments.sh --check";
 const checksFile = ({ branch = BRANCH, tip = CHECKED_TIP, results = [{ check: FRAGMENTS, exit: 0 }] } = {}) =>
   JSON.stringify({ version: 1, branch, tip, results });
-// The runner's record when the activity lists no checks: decide() needs one
-// to open a PR at all.
 const NO_CHECKS = { tip: CHECKED_TIP, results: [] };
 const branchTip = (branch = BRANCH, sha = CHECKED_TIP) => ["GET", new RegExp(`/git/ref/heads/${branch}$`), 200, { object: { sha } }];
 
@@ -114,7 +108,6 @@ function withDir(files, run) {
 
 const done = { exit: "done", reason: "", title: "docs(work-items): fix a typo", summary: "Fixed it." };
 
-// The merge lane's denied paths, as the resolved config carries them.
 const HOLD_GLOBS = [".github/**", "**/AGENTS.md", ".claude-plugin/**", "plugins/*/skills/**"];
 
 function decideDone(overrides = {}) {
@@ -131,10 +124,11 @@ function decideDone(overrides = {}) {
 }
 
 
-// main's Work status write, recorded among a fake's calls in call order.
 const statusInto = (calls) => async (number, state) => {
   calls.push({ method: "STATUS", path: `/issues/${number}`, body: { state } });
 };
+
+const labeledHeld = (calls) => calls.some((c) => c.method === "POST" && /\/issues\/[0-9]+\/labels$/.test(c.path) && c.body?.labels?.includes("do-not-merge"));
 
 test("a missing outcome file reads as stopped", () => {
   withDir({}, (dir) => {
@@ -164,17 +158,26 @@ test("done opens a PR whose body starts with Closes #N", () => {
   const plan = decideDone();
   assert.equal(plan.action, "open-pr");
   assert.ok(plan.body.startsWith("Closes #77\n"), plan.body);
+  assert.ok(!plan.body.includes(TIDY_PASSED_MARKER), plan.body);
 });
 
-// The PR links without closing only when the run names the work it leaves
-// for later in `remaining`; the run's own `link` field decides nothing. The
-// merge gate reads a plain `Refs: #N` first line as the PR's issue, so Refs
-// alone adds no hold line.
+test("done marks the PR body as tidied only when the tidy step passed", () => {
+  const passed = bodyOf({ ...done, steps: [{ activity: "tidy", result: "pass", why: "tidied" }] });
+  assert.ok(passed.includes(`\n${TIDY_PASSED_MARKER}\n`), passed);
+  for (const steps of [
+    [],
+    [{ activity: "tidy", result: "skipped", why: "no edits" }],
+    [{ activity: "tidy", result: "fail", why: "errored" }],
+    [{ activity: "check", result: "pass", why: "green" }],
+  ]) {
+    const body = bodyOf({ ...done, steps });
+    assert.ok(!body.includes(TIDY_PASSED_MARKER), JSON.stringify(steps));
+  }
+});
+
 const bodyOf = (outcome) =>
   withDir({ "work-outcome.json": JSON.stringify(outcome) }, (dir) => decideDone({ outcome: readOutcome(join(dir, "work-outcome.json")) }).body);
 
-// A run that sets `link: refs` for the issue's own parent `Refs:` line and
-// names no remaining work opens a PR that closes the issue.
 test('"link": "refs" with no remaining work closes the issue', () => {
   for (const remaining of [undefined, []]) {
     const body = bodyOf({ ...done, link: "refs", remaining });
@@ -183,20 +186,18 @@ test('"link": "refs" with no remaining work closes the issue', () => {
   }
 });
 
-test("remaining work opens a PR that starts Refs: #N, lists it, and carries no hold line", () => {
+test("remaining work opens a PR that starts Refs: #N, lists it, and holds nothing", () => {
   const body = bodyOf({ ...done, remaining: ["Part B: the Windows host check", "The docs page"] });
   assert.ok(body.startsWith("Refs: #77\n\n## Summary"), body);
   assert.ok(body.includes("\n## Remaining work\n\n- Part B: the Windows host check\n- The docs page\n"), body);
   assert.ok(!body.includes("Closes #77"), body);
-  assert.ok(!body.includes("Hold: a human merges this"), body);
+  assert.ok(!decideDone({ outcome: { ...done, remaining: ["Part B: the Windows host check", "The docs page"] } }).hold, "a Refs PR holds nothing");
 });
 
 test('remaining work opens a Refs PR whatever "link" says', () => {
   assert.ok(bodyOf({ ...done, link: "closes", remaining: ["Part B"] }).startsWith("Refs: #77\n"));
 });
 
-// A malformed `remaining` counts as empty, whatever `link` says: a wrong
-// Closes fails pr-verify against the whole issue, a fix round at worst.
 for (const [name, remaining] of [
   ["a string", "Part B"],
   ["an object", { what: "Part B" }],
@@ -227,9 +228,6 @@ test("a remaining item is neutralized like other run text", () => {
   assert.ok(body.includes("\n## Remaining work\n\n- Closes ＃12 for someone ＃＃ Heading\n"), body);
 });
 
-// #13425: a done-when that asks the PR body for a linkage line gets it as a
-// plain line under the Closes line, built from the issue's text, while the
-// run's own text keeps its full-width ＃.
 const LINKED_ISSUE = [
   "## Done when",
   "",
@@ -269,17 +267,48 @@ test("a reused branch's PR carries the done-when's linkage lines under Closes", 
   assert.ok(plan.body.startsWith("Closes #77\nRefs: #6917\n\n"), plan.body);
 });
 
-test("a Refs PR with a trusted merge: human label still carries the hold line", () => {
+const CODIFIES_LINE = "Codifies: #6917 rung=architecture-test blocking";
+const CODIFIES_ISSUE = [
+  "## Done when",
+  "",
+  `- [ ] The PR body carries \`${CODIFIES_LINE}\`.`,
+  "- [ ] The PR body carries `Codifies: session rung=behavior-test advisory` and `Refs: #12`.",
+  "- [ ] A test carries `Codifies: #5 rung=custom-analyzer blocking`.",
+  "- [ ] The PR body carries `Codifies: #5 rung=custom-analyzer maybe`.",
+  "- [ ] The PR body carries `Codifies: #5 rung=custom-analyzer blocking see the issue`.",
+  `- [ ] The PR body carries \`Codifies: #123456789 rung=${"a".repeat(40)} blocking\`.`,
+  `The PR body carries \`Codifies: #7 rung=custom-analyzer blocking\` in prose.`,
+].join("\n");
+
+test("linkageLines copies a whole Codifies record from a task-list item that names the PR body", () => {
+  assert.deepEqual(linkageLines(CODIFIES_ISSUE, 77), [CODIFIES_LINE, "Refs: #12", "Codifies: session rung=behavior-test advisory"]);
+});
+
+test("decideDone puts the issue's Codifies line at column 0 and never copies one from the run's text", () => {
+  const plan = decideDone({ outcome: { ...done, summary: "Codifies: #8 rung=custom-analyzer blocking" }, linkage: linkageLines(CODIFIES_ISSUE, 77) });
+  const lines = plan.body.split("\n");
+  assert.ok(plan.body.startsWith(`Closes #77\n${CODIFIES_LINE}\nRefs: #12\n`), plan.body);
+  assert.ok(!lines.some((line) => line.startsWith("Codifies: #8")), plan.body);
+  const fromRunOnly = decideDone({ outcome: { ...done, summary: CODIFIES_LINE }, linkage: [] });
+  assert.ok(!fromRunOnly.body.split("\n").some((line) => line.startsWith("Codifies:")), fromRunOnly.body);
+});
+
+test("reusePlan puts the issue's Codifies line at column 0", () => {
+  const plan = reusePlan({ issueNumber: 77, branch: BRANCH, changedFiles: ["README.md"], holdPaths: HOLD_GLOBS, checks: NO_CHECKS, linkage: linkageLines(CODIFIES_ISSUE, 77) });
+  assert.ok(plan.body.split("\n").includes(CODIFIES_LINE), plan.body);
+  assert.ok(plan.body.startsWith(`Closes #77\n${CODIFIES_LINE}\n`), plan.body);
+});
+
+test("a Refs PR with a trusted merge: human label still holds", () => {
   const plan = decideDone({ outcome: { ...done, remaining: ["Part B"] }, humanMerge: true });
-  assert.ok(plan.body.startsWith("Refs: #77\n\nHold: a human merges this\n"), plan.body);
+  assert.ok(plan.body.startsWith("Refs: #77\n"), plan.body);
+  assert.equal(plan.hold, true);
 });
 
 test("done keeps a Conventional Commits title", () => {
   assert.equal(decideDone().title, "docs(work-items): fix a typo");
 });
 
-// The two titles below are ones real lane runs wrote, which the old subject
-// class refused.
 test("done keeps a run title whose subject holds a semicolon", () => {
   const title = "fix(bugs): frame scanned-repo and tracker text as untrusted; author-check scan lane cursor and dedupe";
   assert.equal(decideDone({ outcome: { ...done, title } }).title, title);
@@ -326,42 +355,41 @@ test("done puts no label on the PR, so the class stays on the issue", () => {
   assert.equal(decideDone({ issueLabels: ["agent-ready", "work-class: mechanical"] }).labels, undefined);
 });
 
-test("read-only work on ordinary files carries no hold line", () => {
-  assert.ok(!decideDone().body.includes("Hold: a human merges this"));
+test("read-only work on ordinary files holds nothing", () => {
+  assert.ok(!decideDone().hold);
 });
 
-for (const label of ["work-class: untrusted-provenance", "provenance: untrusted"]) {
-  test(`untrusted-provenance work labeled only ${label} carries the hold line`, () => {
+for (const label of ["provenance: untrusted"]) {
+  test(`untrusted-provenance work labeled only ${label} holds`, () => {
     const plan = decideDone({ issueLabels: [label] });
-    assert.ok(plan.body.split("\n").includes("Hold: a human merges this"), plan.body);
+    assert.ok(plan.hold, plan.body);
   });
 }
 
-// Structural risk shows in the diff, which the review lanes read.
-test("structural work on ordinary files carries no hold line", () => {
+test("structural work on ordinary files holds nothing", () => {
   const plan = decideDone({ issueLabels: ["work-class: structural"] });
-  assert.ok(!plan.body.includes("Hold: a human merges this"), plan.body);
+  assert.ok(!plan.hold, plan.body);
 });
 
-test("an issue with no work class, on ordinary files, carries no hold line", () => {
+test("an issue with no work class, on ordinary files, holds nothing", () => {
   const plan = decideDone({ issueLabels: ["agent-ready"] });
-  assert.ok(!plan.body.includes("Hold: a human merges this"), plan.body);
+  assert.ok(!plan.hold, plan.body);
 });
 
-test("scoped work on ordinary files carries no hold line", () => {
+test("scoped work on ordinary files holds nothing", () => {
   const plan = decideDone({ issueLabels: ["work-class: scoped"] });
-  assert.ok(!plan.body.includes("Hold: a human merges this"), plan.body);
+  assert.ok(!plan.hold, plan.body);
 });
 
 for (const path of [".github/workflows/ci.yml", "AGENTS.md", "plugins/x/AGENTS.md", ".claude-plugin/marketplace.json", "plugins/x/skills/y/SKILL.md"]) {
-  test(`a diff touching ${path}, under a merge-lane denied path, carries the hold line`, () => {
+  test(`a diff touching ${path}, under a merge-lane denied path, holds`, () => {
     const plan = decideDone({ changedFiles: ["README.md", path] });
-    assert.ok(plan.body.split("\n").includes("Hold: a human merges this"), plan.body);
+    assert.ok(plan.hold, plan.body);
   });
 }
 
-test("with no readable denied-path list every done PR carries the hold line", () => {
-  assert.ok(decideDone({ holdPaths: null }).body.split("\n").includes("Hold: a human merges this"));
+test("with no readable denied-path list every done PR holds", () => {
+  assert.ok(decideDone({ holdPaths: null }).hold);
 });
 
 test("the denied paths come from the resolved config the runner wrote", () => {
@@ -372,13 +400,11 @@ test("the denied paths come from the resolved config the runner wrote", () => {
   withDir({}, (dir) => assert.equal(readHoldPaths(join(dir, "resolved-config.json")), null));
 });
 
-// docs/conventions/pr-pipeline.yaml sets `denied-paths: []` on purpose: no
-// path is denied, so only the other hold reasons hold a PR (#7793, #7795).
-test("an empty denied-path list denies no path, so a PR with no other hold reason carries no hold line", () => {
+test("an empty denied-path list denies no path, so a PR with no other hold reason holds nothing", () => {
   withDir({ "resolved-config.json": JSON.stringify({ merge: { "diff-check": { "denied-paths": [] } } }) }, (dir) => {
     const holdPaths = readHoldPaths(join(dir, "resolved-config.json"));
     assert.deepEqual(holdPaths, []);
-    assert.ok(!decideDone({ holdPaths, changedFiles: [".github/workflows/ci.yml"] }).body.includes("Hold: a human merges this"));
+    assert.ok(!decideDone({ holdPaths, changedFiles: [".github/workflows/ci.yml"] }).hold);
   });
 });
 
@@ -392,47 +418,54 @@ for (const [name, text] of [
     withDir({ "resolved-config.json": text }, (dir) => {
       const holdPaths = readHoldPaths(join(dir, "resolved-config.json"));
       assert.equal(holdPaths, null);
-      assert.ok(decideDone({ holdPaths }).body.split("\n").includes("Hold: a human merges this"));
+      assert.ok(decideDone({ holdPaths }).hold);
     });
   });
 }
 
-// merge.diff-check.path-holds (owner decisions Q15 and Q16): off, a denied
-// path holds nothing; on, it holds as before; an unreadable list still holds.
 test("with path holds off a denied path holds nothing, and on it holds the PR", () => {
   const config = (pathHolds) => JSON.stringify({ merge: { "diff-check": { "denied-paths": ["a/**"], ...(pathHolds === undefined ? {} : { "path-holds": pathHolds }) } } });
   for (const off of [undefined, false]) {
     withDir({ "resolved-config.json": config(off) }, (dir) => {
       const holdPaths = heldPaths(join(dir, "resolved-config.json"));
       assert.deepEqual(holdPaths, []);
-      assert.ok(!decideDone({ holdPaths, changedFiles: ["a/x.md"] }).body.includes("Hold: a human merges this"));
+      assert.ok(!decideDone({ holdPaths, changedFiles: ["a/x.md"] }).hold);
     });
   }
   withDir({ "resolved-config.json": config(true) }, (dir) => {
     const holdPaths = heldPaths(join(dir, "resolved-config.json"));
     assert.deepEqual(holdPaths, ["a/**"]);
-    assert.ok(decideDone({ holdPaths, changedFiles: ["a/x.md"] }).body.split("\n").includes("Hold: a human merges this"));
+    assert.ok(decideDone({ holdPaths, changedFiles: ["a/x.md"] }).hold);
   });
-  withDir({ "resolved-config.json": "{" }, (dir) => assert.equal(heldPaths(join(dir, "resolved-config.json")), null));
+  withDir({ "resolved-config.json": "{" }, (dir) => assert.deepEqual(heldPaths(join(dir, "resolved-config.json")), [], "an unreadable config reads path holds off"));
+  withDir({ "resolved-config.json": JSON.stringify({ merge: { "diff-check": { "path-holds": true } } }) }, (dir) =>
+    assert.equal(heldPaths(join(dir, "resolved-config.json")), null, "with path holds on, a missing denied-path list holds"),
+  );
+});
+
+test("pathHoldsOn reads merge.diff-check.path-holds, and an unreadable config reads it off", () => {
+  for (const [value, expected] of [[true, true], [false, false], [undefined, false]]) {
+    withDir({ "resolved-config.json": JSON.stringify({ merge: { "diff-check": value === undefined ? {} : { "path-holds": value } } }) }, (dir) =>
+      assert.equal(pathHoldsOn(join(dir, "resolved-config.json")), expected, String(value)),
+    );
+  }
+  withDir({ "resolved-config.json": "{" }, (dir) => assert.equal(pathHoldsOn(join(dir, "resolved-config.json")), false));
 });
 
 test("an unreadable resolved config reads as no denied-path list and holds the PR", () => {
   withDir({}, (dir) => {
     const holdPaths = readHoldPaths(dir);
     assert.equal(holdPaths, null);
-    assert.ok(decideDone({ holdPaths }).body.split("\n").includes("Hold: a human merges this"));
+    assert.ok(decideDone({ holdPaths }).hold);
   });
 });
 
-// An owner decision that a person merges the issue's PR (#7287, #6008): the
-// `merge: human` label holds the PR when a listed human or the lanes App put it
-// on the issue.
-test("a trusted merge: human label carries the hold line", () => {
-  assert.ok(decideDone({ humanMerge: true }).body.split("\n").includes("Hold: a human merges this"));
+test("a trusted merge: human label holds", () => {
+  assert.ok(decideDone({ humanMerge: true }).hold);
 });
 
-test("without a trusted merge: human label scoped work carries no hold line", () => {
-  assert.ok(!decideDone({ issueLabels: ["work-class: scoped"], humanMerge: false }).body.includes("Hold: a human merges this"));
+test("without a trusted merge: human label scoped work holds nothing", () => {
+  assert.ok(!decideDone({ issueLabels: ["work-class: scoped"], humanMerge: false }).hold);
 });
 
 const labeled = (name, login, id) => ({ event: "labeled", label: { name }, actor: { login, id } });
@@ -442,18 +475,15 @@ test("a label's labeler is trusted when its newest labeled event is a listed hum
   assert.equal(trustedLabeler([labeled("merge: human", "kyle-sexton", 153232337)], "merge: human", trust), true);
   assert.equal(trustedLabeler([labeled("merge: human", "melodic-automation-lanes[bot]", 9)], "merge: human", trust), true);
   assert.equal(trustedLabeler([labeled("merge: human", "stranger", 42)], "merge: human", trust), false);
-  // Removed and re-added by someone unlisted: the newest event decides.
   assert.equal(
     trustedLabeler([labeled("merge: human", "kyle-sexton", 153232337), labeled("merge: human", "stranger", 42)], "merge: human", trust),
     false,
   );
-  // A login that copies a listed human's but not their id is not trusted.
   assert.equal(trustedLabeler([labeled("merge: human", "kyle-sexton", 42)], "merge: human", trust), false);
   assert.equal(trustedLabeler([labeled("work-class: scoped", "kyle-sexton", 153232337)], "merge: human", trust), false);
   assert.equal(trustedLabeler([], "merge: human", trust), false);
 });
 
-// The body's `##` headings, in order.
 const headings = (body) => body.split("\n").filter((line) => /^## /.test(line));
 const section = (body, name) => body.split(`\n## ${name}\n\n`)[1].split("\n\n## ")[0];
 
@@ -481,7 +511,6 @@ test("the model's text is cut to the length caps after escaping", () => {
   const plan = decideDone({
     outcome: { ...done, summary: "<".repeat(5000), changes: Array(30).fill("<".repeat(400)) },
   });
-  // 3000 for the summary, 20 items of 300 for the list, plus the fixed text.
   assert.ok(plan.body.length < 3000 + 20 * 305 + 1000, String(plan.body.length));
   assert.ok(!/&[a-z]*…$/m.test(plan.body), "no half-cut entity before the cut marker");
   assert.ok(/&lt;…$/m.test(plan.body), plan.body);
@@ -535,8 +564,6 @@ test("an item within the cap is unchanged", () => {
   assert.deepEqual(itemLines(bodyOf({ ...done, changes: [item, "short ünïcode 😀 item"] }), "Fix"), [`- ${item}`, "- short ünïcode 😀 item"]);
 });
 
-// CommonMark decodes `&commat;` to `@` and `&num;` to `#`, and GitHub links a
-// `GH-` prefix followed by an issue number.
 test("entities, GH- references and link definitions in model text stay inert", () => {
   const plan = decideDone({
     outcome: { ...done, summary: "&commat;octocat Closes &num;12, fixes GH-13\n[x]: https://evil \"hidden\"" },
@@ -592,8 +619,6 @@ test("with no structured fields every section is still filled, with no branch li
   );
 });
 
-// #7497: the runner's check results, not the outcome file, decide whether a
-// done run is finished.
 test("the runner's passing checks are listed under Verification with the tip they ran against", () => {
   const plan = decideDone({ checks: { tip: CHECKED_TIP, results: [{ check: FRAGMENTS, exit: 0 }] } });
   assert.equal(plan.action, "open-pr");
@@ -610,7 +635,6 @@ test("a done outcome with an empty not_done and a failing runner check is stoppe
     outcome: { ...done, notDone: [], verification: ["every check passed"] },
     checks: { tip: CHECKED_TIP, results: [{ check: FRAGMENTS, exit: 1 }] },
   });
-  // An unfinished check goes back to agent-ready with the branch named.
   assert.equal(plan.action, "retry");
   assert.equal(plan.stop, "check-failed");
   assert.deepEqual(plan.addLabels, []);
@@ -643,8 +667,6 @@ test("the runner's check results count only for this branch, with a tip and whol
   assert.equal(readChecks(checksFile({ branch: "" }), { branch: "" }), null);
 });
 
-// .claude/rules/pr-body-contract.md: the closing line first, then Summary,
-// Fix, Verification and Related, in that order.
 test("the body follows the PR body contract's order", () => {
   for (const notDone of [[], [{ what: "x", required: false }]]) {
     const plan = decideDone({ outcome: { ...done, notDone } });
@@ -654,9 +676,6 @@ test("the body follows the PR body contract's order", () => {
   }
 });
 
-// The live PR conventions: the repository's own PR template when it has one,
-// else the org default, and the canonical body policy in the standards repo.
-// Both are fetched, not copied, so a change to either fails this test.
 async function liveText(url) {
   const response = await fetch(url, { signal: AbortSignal.timeout(15000) });
   assert.ok(response.ok, `${url} answered ${response.status}`);
@@ -717,6 +736,32 @@ test("a done outcome whose not_done holds a skipped required check is stopped", 
   assert.match(plan.comment, /check-changelog-fragments/);
 });
 
+const LEFT_TO_CI = [
+  { what: "typos: not installed in the sandbox, left to the PR's CI", required: true, left_to_ci: true },
+  { what: "size-check: audit-size.sh missing here, left to the PR's CI", required: true, left_to_ci: true },
+];
+
+test("a done outcome whose only required gaps are left to the PR's CI opens its PR", () => {
+  withDir({ "work-outcome.json": JSON.stringify({ ...done, not_done: LEFT_TO_CI }) }, (dir) => {
+    const plan = decideDone({ outcome: readOutcome(join(dir, "work-outcome.json")) });
+    assert.equal(plan.action, "open-pr");
+    assert.equal(section(plan.body, "Not verified"), LEFT_TO_CI.map(({ what }) => `- ${what}`).join("\n"));
+  });
+});
+
+test("a required gap not left to the PR's CI still stops a run beside gaps that are", () => {
+  for (const gap of [
+    { what: "scripts/check-changelog-fragments.sh --check: not run", required: true },
+    { what: "scripts/check-changelog-fragments.sh --check: not run", required: true, left_to_ci: "true" },
+  ]) {
+    withDir({ "work-outcome.json": JSON.stringify({ ...done, not_done: [...LEFT_TO_CI, gap] }) }, (dir) => {
+      const plan = decideDone({ outcome: readOutcome(join(dir, "work-outcome.json")) });
+      assert.equal(plan.action, "retry", JSON.stringify(gap));
+      assert.equal(plan.stop, "required-undone", JSON.stringify(gap));
+    });
+  }
+});
+
 test("the outcome file's structured fields are read as lists of text", () => {
   const file = {
     ...done,
@@ -741,8 +786,6 @@ test("a list item cannot break out of its bullet", () => {
   assert.ok(!plan.body.includes("Fixes #9"), plan.body);
 });
 
-// Squash merge copies the body into the commit message as plain text, where a
-// closing keyword closes an issue whatever fence it sat in.
 test("no issue reference from the model's summary survives into the body", () => {
   const plan = decideDone({
     outcome: { ...done, summary: "Fixes #5, closes o/r#6, resolves https://github.com/o/r/issues/7" },
@@ -768,14 +811,10 @@ test("an issue title carrying an issue reference or URL loses it", () => {
   );
 });
 
-test("a diff the compare listing may have cut short carries the hold line while a path is denied", () => {
-  const files = Array.from({ length: 300 }, (_, i) => `docs/f${i}.md`);
-  assert.ok(decideDone({ changedFiles: files }).body.split("\n").includes("Hold: a human merges this"));
-});
-
-test("with no denied path a diff at the compare cap carries no hold line, since the cut can hide nothing", () => {
-  const files = Array.from({ length: 300 }, (_, i) => `docs/f${i}.md`);
-  assert.ok(!decideDone({ changedFiles: files, holdPaths: [] }).body.includes("Hold: a human merges this"));
+test("a whole list of 300 or more changed files holds only on a denied path in it", () => {
+  const files = Array.from({ length: 301 }, (_, i) => `docs/f${i}.md`);
+  assert.ok(!decideDone({ changedFiles: files }).hold);
+  assert.ok(decideDone({ changedFiles: [...files, ".github/workflows/x.yml"] }).hold);
 });
 
 test("done with no branch is retried, since nothing was committed", () => {
@@ -784,10 +823,6 @@ test("done with no branch is retried, since nothing was committed", () => {
   assert.equal(plan.stop, "done-no-commit");
 });
 
-// collect-patch.sh exits 3, and writes no patch, when a run leaves content at
-// a stub name such as .npmrc or .env: possibly a planted credential or config
-// file. The run's outcome file and records are its own to forge, so the
-// refusal holds whatever they say.
 test("a run whose patch collector refused goes to a person, whatever its outcome or records say", () => {
   const base = { issueNumber: 77, issueLabels: ["agent-ready"], branch: "", changedFiles: [], collectRefused: true };
   for (const [name, args] of [
@@ -803,11 +838,6 @@ test("a run whose patch collector refused goes to a person, whatever its outcome
   }
 });
 
-// apply-issue-patch's escalation reason: a done run whose patch was refused
-// committed something that never landed, and the person sees why.
-// A protected path goes to the host queue, a credential shape to a person (a
-// token-leak path, owner decision on #11021), and any other invalid patch or
-// an apply fault back to the lane.
 for (const [reason, why, action, labels] of [
   ["patch-protected-path", /a path the issue lane may not push/, "host-run", ["host-run", "status: confirmed"]],
   ["patch-credential", /credential shape/, "hand-back", ["needs-human"]],
@@ -833,8 +863,6 @@ test("a refused patch on a resumed run goes to the host queue instead of opening
   assert.ok(plan.comment.includes("Partial work is on the branch `work-resolve-issue/issue-77-100-1`"), plan.comment);
 });
 
-// A failure after apply-issue-patch made its branch (a later step) leaves the
-// branch's plan as it was.
 test("patch-apply-failed changes no plan for a run whose branch apply-issue-patch made", () => {
   const branch = "work-resolve-issue/issue-77-100-1";
   assert.deepEqual(decideDone({ branch, escalation: "patch-apply-failed" }), decideDone({ branch }));
@@ -865,9 +893,6 @@ test("pushback comments, adds needs-human and removes agent-ready", () => {
   assert.match(plan.comment, /Which file\?/);
 });
 
-// The owner's rule for when work stops for the owner: a pre-edit question reaches a person only as an intent
-// question, which the run names with `cause: "intent"`; a choice of means or a
-// design detail, or a pushback naming no cause, is the lane's to decide.
 test("a pushback whose cause opens with a hold code holds on that code, whatever its reason", () => {
   const plain = { issueNumber: 77, issueLabels: ["agent-ready"], branch: "", changedFiles: [], humanLabel: "needs-human" };
   for (const [cause, stop] of [
@@ -908,9 +933,6 @@ test("a pushback without cause intent goes back through intake instead of reachi
   });
 });
 
-// A pushback with no intent cause holds only for a hold code its reason opens
-// with or its cause names; a security word alone goes to intake, whose own
-// security rules judge it.
 test("a pushback holds only for an explicit hold code, never for a security word alone", () => {
   const plain = { issueNumber: 77, issueLabels: ["agent-ready"], branch: "", changedFiles: [], humanLabel: "needs-human" };
   const run = (reason, cause) => decide({ ...plain, outcome: { exit: "pushback", reason, cause, title: "", summary: "" } });
@@ -942,21 +964,15 @@ test("a pushback holds only for an explicit hold code, never for a security word
     assert.equal(plan.action, "hand-back", `${cause} ${reason}`);
     assert.equal(plan.stop, stop, `${cause} ${reason}`);
     assert.equal(parseReason(plan.comment).reason, code, plan.comment);
+    assert.deepEqual(parseHoldReason(plan.comment), { lane: "work-resolve-issue", reason: code }, `the needs-human marker carries the person reason, never workflow: ${plan.comment}`);
   }
-  // A cause that names a code with no hold route, or a hold-class word that
-  // is not a code, is no hold.
   for (const cause of ["cost", "host-only", "stopped", "pushback-means"]) {
     assert.equal(run("Which helper should change?", cause).stop, "pushback-means", cause);
   }
-  // A host-run or attended code takes its row.
   const host = run("host-only: needs the GPU desktop.");
   assert.equal(host.stop, "host-only");
   assert.equal(host.action, "host-run");
-  // Work status leaves agent-ready, so a listed human's agent-ready after the
-  // host step is a field change that starts a run.
   assert.equal(host.status, "status: confirmed");
-  // One that names a security risk after the code reaches a person (owner
-  // decision 2026-10-29), and a capability phrasing names none.
   for (const reason of ["host-only: needs the deploy token printed in the log.", "manual-external: rotate the leaked deploy token in the DNS account."]) {
     const risky = run(reason);
     assert.equal(risky.stop, "security-risk", reason);
@@ -969,14 +985,11 @@ test("a pushback holds only for an explicit hold code, never for a security word
   assert.equal(attended.stop, "manual-external");
   assert.equal(attended.action, "attended");
   assert.equal(attended.status, "status: confirmed");
-  // A non-hold, non-lane code goes through intake.
   for (const reason of ["blocked-by-pr: #12 changes the same file.", "already-done: abc1234 fixed it.", "report-delivered: the report is posted."]) {
     const plan = run(reason);
     assert.equal(plan.stop, "pushback-means", reason);
     assert.equal(plan.action, "intake", reason);
   }
-  // A cause names its code in spaces, mixed case, full-width letters, hyphen
-  // runs and a trailing colon.
   for (const [cause, stop] of [
     ["Security Risk", "security-risk"],
     ["COST_RISK.", "cost-risk"],
@@ -990,9 +1003,6 @@ test("a pushback holds only for an explicit hold code, never for a security word
   }
 });
 
-// A pushback with no code whose words read as a security risk goes to intake
-// with no means framing; a second one since a listed human added agent-ready
-// holds as security-risk instead of failing.
 test("a pushback naming a security risk goes to intake unframed once, then reaches a person", () => {
   const plain = { issueNumber: 77, issueLabels: ["agent-ready"], branch: "", changedFiles: [], humanLabel: "needs-human" };
   for (const reason of ["The issue asks to print the deploy token in the log.", "blocked-by-pr: #12's log printed the deploy token."]) {
@@ -1013,9 +1023,6 @@ test("a pushback naming a security risk goes to intake unframed once, then reach
   assert.equal(capRetries(means, 1).action, "fail");
 });
 
-// The security reading reads every text the comment can show (the reason, the
-// summary, each not-done item) and the cause, so no security text the run
-// wrote ends the issue with no person.
 test("a pushback whose summary or cause names a security risk goes to intake marked security, then reaches a person", () => {
   const plain = { issueNumber: 77, issueLabels: ["agent-ready"], branch: "", changedFiles: [], humanLabel: "needs-human", runId: "123" };
   for (const [reason, cause, summary, notDone = []] of [
@@ -1041,7 +1048,6 @@ test("a pushback whose summary or cause names a security risk goes to intake mar
   assert.equal(parseOutcomeMarker(means.comment).security, undefined);
 });
 
-// A security marker parses with every other field intact.
 test("parseOutcomeMarker reads the security tag beside run and branch", () => {
   assert.deepEqual(parseOutcomeMarker("<!-- work-resolve-issue outcome=intake security run=99 branch=resumed -->\nWhy."), {
     outcome: "intake",
@@ -1053,7 +1059,6 @@ test("parseOutcomeMarker reads the security tag beside run and branch", () => {
   assert.equal(parseOutcomeMarker(`${ESC}<!-- work-resolve-issue outcome=intake security run=99 -->`).run, "99");
 });
 
-// An explicit security-risk code outranks an intent cause.
 test("a pushback with cause intent whose reason opens with security-risk holds as security-risk", () => {
   const plain = { issueNumber: 77, issueLabels: ["agent-ready"], branch: "", changedFiles: [], humanLabel: "needs-human" };
   for (const cause of ["intent", "intent-change"]) {
@@ -1062,7 +1067,6 @@ test("a pushback with cause intent whose reason opens with security-risk holds a
     assert.equal(plan.action, "hand-back", cause);
     assert.equal(plan.stop, "security-risk", cause);
     assert.equal(parseReason(plan.comment).reason, "security", plan.comment);
-    // Intake never ran on this round-one hold, so its line claims no intake.
     assert.match(plan.comment, /the run named a possible security risk/, plan.comment);
     assert.doesNotMatch(plan.comment, /intake triage/, plan.comment);
   }
@@ -1070,10 +1074,6 @@ test("a pushback with cause intent whose reason opens with security-risk holds a
   assert.equal(worded.stop, "pushback");
 });
 
-// The lane's preamble tells a run whose change needs a path apply-issue-patch
-// refuses to stop with a reason starting patch-protected-path: the issue goes
-// to the host queue (#6908), never to needs-human and never restarted; any
-// other stop reads as before.
 test("a run that stopped with patch-protected-path goes to host-run naming the reason, never restarted", () => {
   const stoppedWith = (reason) =>
     decide({
@@ -1095,8 +1095,6 @@ test("a run that stopped with patch-protected-path goes to host-run naming the r
   assert.doesNotMatch(stoppedWith("Tests failed; not a patch-protected-path stop.").comment, /stopped early/);
 });
 
-// A stop held for a person carries the hold alone: agent-ready beside
-// needs-human leaves it in both queues.
 test("a held stop removes agent-ready and names the branch that holds partial work", () => {
   const plan = decide({
     outcome: { exit: "stopped", reason: "design-change: Tests failed.", title: "", summary: "" },
@@ -1112,28 +1110,31 @@ test("a held stop removes agent-ready and names the branch that holds partial wo
   assert.ok(plan.comment.includes("set Work status to agent-ready again (clearing the `needs-human` hold)"), plan.comment);
 });
 
-// main against a fake GitHub API: the calls it makes are the lane's effect on
-// the issue, an unmanaged dependency, so they are what the test checks.
 function fakeFetch(routes) {
   const calls = [];
   const fetch = async (url, init = {}) => {
-    const method = init.method ?? "GET";
+    const method = init.headers?.Accept === "application/vnd.github.diff" ? "DIFF" : (init.method ?? "GET");
     const path = new URL(url).pathname;
     calls.push({ method, path, body: init.body ? JSON.parse(init.body) : undefined });
-    // An issue no open PR closes, unless a route says otherwise.
-    // A held PR's do-not-merge label write succeeds, unless a route says otherwise.
     const none =
       path === "/graphql"
         ? [method, /./, 200, { data: { repository: { issue: { closedByPullRequestsReferences: { nodes: [], pageInfo: { hasNextPage: false } } } } } }]
         : method === "POST" && /\/issues\/90\/labels$/.test(path)
           ? [method, /./, 200, []]
-          : null;
+          : method === "POST" && /\/issues\/90\/comments$/.test(path)
+            ? [method, /./, 201, {}]
+            : null;
     const route = routes.find(([m, p]) => m === method && p.test(path)) ?? none;
     const [, , status, body] = route ?? [method, /./, 404, { message: "Not Found" }];
-    return { ok: status < 300, status, json: async () => body, text: async () => JSON.stringify(body) };
+    return method === "DIFF" && typeof body === "string" ? new Response(body, { status }) : jsonResponse(status, body);
   };
   return { fetch, calls };
 }
+
+const jsonResponse = (status, body) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
+const PATH_HOLDS_ON = { "resolved-config.json": JSON.stringify({ merge: { "diff-check": { "path-holds": true } } }) };
+const pathHoldsEnv = (dir) => ({ ...env(dir), RESOLVED_CONFIG: join(dir, "resolved-config.json") });
 
 function env(dir) {
   return {
@@ -1147,15 +1148,13 @@ function env(dir) {
     GITHUB_RUN_ATTEMPT: "1",
     TRACKER_CONFIG: join(dir, "absent.json"),
     BASE_PATH: fileURLToPath(new URL("../../..", import.meta.url)),
+    STANDARDS_DIR: standardsCheckout(),
     RUNNER_CHECKS: existsSync(join(dir, "runner-checks")) ? readFileSync(join(dir, "runner-checks"), "utf8") : "",
   };
 }
 
 const ISSUE = [/./, 200, { number: 77, created_at: "2026-10-01T00:00:00Z", labels: [{ name: "agent-ready" }, { name: "work-class: read-only" }] }];
 
-// #7291 (run 40284651739): a run that wrote no readable outcome file crashed,
-// which needs no person. It keeps agent-ready, adds no label and posts a retry
-// marker with no escalation marker, so work-unblock restarts it.
 test("main with no outcome files keeps agent-ready and posts a retry, never needs-human", async () => {
   await withAsyncDir({}, async (dir) => {
     const { fetch, calls } = fakeFetch([
@@ -1188,9 +1187,7 @@ test("main on a run whose issue changed after agent-ready comments that reason, 
   });
 });
 
-// agent-ready starts this lane, so a run that added it would start the next.
 test("main refuses a human-gated label that is agent-ready and writes no label", async () => {
-  // Not withDir: main reads the tracker config after its first await.
   const dir = tempDir("outcome-");
   try {
     writeFileSync(join(dir, "tracker.json"), JSON.stringify({ config: { role_labels: { "human-gated": " Agent-Ready" } } }));
@@ -1206,13 +1203,6 @@ test("main refuses a human-gated label that is agent-ready and writes no label",
   }
 });
 
-// A run its issue dimensions skipped took no model turn, so it left no
-// outcome. Owner decision on #11021: an Uncertainty skip reaches no person; the
-// issue drops agent-ready and status: ready and parks at status: confirmed
-// with the reason, as admission parks the same refusal: the lanes App's
-// admission comment first (intake-reenter lifts status: confirmed only beside
-// it), then Work status confirmed, then the label removals and the lane's
-// outcome comment.
 for (const [reason, step] of [
   ["research-first", "plan or research the approach"],
   ["probe-first", "run a probe or spike first"],
@@ -1263,7 +1253,7 @@ test("main leaves a park alone when a person set needs-human after the run read 
       fieldPosts.push(`${method} ${path} ${body.issue_field_values[0].value}`);
       return [];
     }, fields);
-    const { set } = await statusWriter({ env: { BASE_PATH: fileURLToPath(new URL("../../..", import.meta.url)) }, github, repository: "o/r" });
+    const { set } = await statusWriter({ env: { BASE_PATH: fileURLToPath(new URL("../../..", import.meta.url)), STANDARDS_DIR: standardsCheckout() }, github, repository: "o/r" });
     const setStatus = (...args) => {
       fields[77] = { state: "needs-human", setter: 153232337 };
       return set(...args);
@@ -1275,8 +1265,6 @@ test("main leaves a park alone when a person set needs-human after the run read 
   });
 });
 
-// The field is the state: a write that fails stops the stop before any label
-// comes off, as a failed label add did, so a re-run finds agent-ready still on.
 test("main fails a park whose Work status write fails, leaving every label on", async () => {
   await withDir({}, async (dir) => {
     const { fetch, calls } = fakeFetch([
@@ -1295,9 +1283,6 @@ test("main fails a park whose Work status write fails, leaving every label on", 
   });
 });
 
-// Only a hold and a park have a Work status state of their own; an
-// outside-author stop moves a field still at agent-ready to needs-triage
-// after its comment, before agent-ready comes off.
 test("main's outside-author stop leaves agent-ready for needs-triage", async () => {
   await withDir({}, async (dir) => {
     const { fetch, calls } = fakeFetch([
@@ -1331,8 +1316,6 @@ test("main's close removes only host-run of its labels and writes no Work status
   });
 });
 
-// The lanes App keeps one admission comment per issue, so a park edits the one
-// admission already wrote.
 test("main on a dimension skip edits the lanes App's earlier admission comment in place", async () => {
   await withDir({}, async (dir) => {
     const own = { id: 501, user: { login: "melodic-automation-lanes[bot]" }, body: "<!-- intake-triage admission -->\nNot admitted to the issue lane yet: an older reason.", created_at: "2026-10-20T00:00:00Z" };
@@ -1354,9 +1337,6 @@ test("main on a dimension skip edits the lanes App's earlier admission comment i
   });
 });
 
-// Owner Q93: intake splits a Size Large issue, so a split-required skip goes
-// back through intake with no person: agent-ready and the status labels
-// admission reads come off, and nothing adds needs-human.
 test("main on a split-required dimension skip sends the issue back through intake, to no person", async () => {
   await withDir({}, async (dir) => {
     const { fetch, calls } = fakeFetch([
@@ -1381,9 +1361,6 @@ test("main on a split-required dimension skip sends the issue back through intak
   });
 });
 
-// A trusted split child keeps Size Large past admission (owner Q93), so the
-// lane may skip it again: a second intake since a listed human added
-// agent-ready fails, so intake and the lane never loop.
 test("main fails a split-required skip that intake already sent back once, to no person", async () => {
   await withDir({}, async (dir) => {
     const earlier = { user: { login: "melodic-automation-lanes[bot]" }, body: "<!-- work-resolve-issue outcome=intake run=99 -->\nWhy.", created_at: "2026-10-29T10:00:00Z" };
@@ -1405,9 +1382,6 @@ test("main fails a split-required skip that intake already sent back once, to no
   });
 });
 
-// A pushback naming no cause goes back through intake with no person, and a
-// second intake since a listed human added agent-ready fails, so intake and
-// the lane never loop.
 test("main on a pushback with no cause sends the issue back through intake once, then fails", async () => {
   const pushback = JSON.stringify({ exit: "pushback", reason: "Split the test file or fix only the rows?", title: "", summary: "" });
   const earlier = { user: { login: "melodic-automation-lanes[bot]" }, body: "<!-- work-resolve-issue outcome=intake run=99 -->\nWhy.", created_at: "2026-10-29T10:00:00Z" };
@@ -1429,8 +1403,6 @@ test("main on a pushback with no cause sends the issue back through intake once,
   }
 });
 
-// The tracker's human-gated label decides the hand-back's Work status through
-// models.issue-status labels; one no state lists fails the run unwritten.
 test("main's hand-back writes the Work status the configured human label maps to, and fails on a label no state lists", async () => {
   const pushback = JSON.stringify({ exit: "pushback", reason: "The issue asks to print the deploy token in the log.", title: "", summary: "" });
   const earlier = { user: { login: "melodic-automation-lanes[bot]" }, body: "<!-- work-resolve-issue outcome=intake run=99 -->\nWhy.", created_at: "2026-10-29T10:00:00Z" };
@@ -1454,8 +1426,6 @@ test("main's hand-back writes the Work status the configured human label maps to
   }
 });
 
-// The same pushback naming a security risk: the second intake holds it for a
-// person instead of failing.
 test("main on a second pushback naming a security risk holds it as security-risk", async () => {
   const pushback = JSON.stringify({ exit: "pushback", reason: "The issue asks to print the deploy token in the log.", title: "", summary: "" });
   const earlier = { user: { login: "melodic-automation-lanes[bot]" }, body: "<!-- work-resolve-issue outcome=intake run=99 -->\nWhy.", created_at: "2026-10-29T10:00:00Z" };
@@ -1477,10 +1447,6 @@ test("main on a second pushback naming a security risk holds it as security-risk
   });
 });
 
-// An earlier round's security mark does not carry over: intake triage
-// re-judged it before admitting the issue again, so whatever stops the second
-// intake round (a plain means pushback, a split-required skip) ends as it
-// would after a plain round.
 test("main ends a second intake round the same after a security or a plain earlier intake marker", async () => {
   const bot = { login: "melodic-automation-lanes[bot]" };
   const secure = { user: bot, body: "<!-- work-resolve-issue outcome=intake security run=99 -->\nWhy.", created_at: "2026-10-29T10:00:00Z" };
@@ -1507,7 +1473,6 @@ test("main ends a second intake round the same after a security or a plain earli
   }
 });
 
-// A spent retry fails the same after a security or a plain intake round.
 test("main fails a spent retry the same after a security or a plain earlier intake marker", async () => {
   const bot = { login: "melodic-automation-lanes[bot]" };
   const marker = (outcome, run, at) => ({ user: bot, body: `<!-- work-resolve-issue outcome=${outcome} run=${run} -->\nWhy.`, created_at: at });
@@ -1530,7 +1495,6 @@ test("main fails a spent retry the same after a security or a plain earlier inta
   }
 });
 
-// A report-delivered close closes the same after a security or a plain intake round.
 test("main closes a report-delivered stop the same after a security or a plain earlier intake marker", async () => {
   const bot = { login: "melodic-automation-lanes[bot]" };
   const report = JSON.stringify({ exit: "stopped", reason: "report-delivered: the report is below", summary: "Rows 4 and 9 are stale." });
@@ -1555,9 +1519,6 @@ test("main closes a report-delivered stop the same after a security or a plain e
   }
 });
 
-// An issue whose author is outside the trusted list stops at the admit job;
-// report-skip says so on the issue and takes agent-ready off, with no
-// needs-human: a listed human re-files the work, and a retry stops again.
 test("main on an outside-author stop moves agent-ready to needs-triage and posts one comment telling a listed human to re-file", async () => {
   await withDir({}, async (dir) => {
     const { fetch, calls } = fakeFetch([
@@ -1581,9 +1542,6 @@ test("main on an outside-author stop moves agent-ready to needs-triage and posts
   });
 });
 
-// lane.json's `stale`: the stale lane branch the run started fresh past,
-// which issue-prior found no comment naming. report-outcome names it once on
-// the issue, beside its usual report, and never deletes it.
 test("main names lane.json's stale branch on the issue once, and deletes no branch", async () => {
   const stale = "work-resolve-issue/issue-77-400-1";
   await withAsyncDir({ "work-outcome.json": JSON.stringify(done), "lane.json": JSON.stringify({ branch: "", stale }) }, async (dir) => {
@@ -1620,9 +1578,6 @@ test("main names no stale branch when lane.json has none, or one of another shap
   }
 });
 
-// A re-run of report-skip finds the lanes App's own outside-author comment and
-// posts no second one; the same marker from anyone else (the outside author
-// can write it) does not count.
 test("main on an outside-author stop posts no second comment when the lanes App already posted one", async () => {
   const marker = "<!-- work-resolve-issue outcome=outside-author run=99 -->\nThe lane did not start this issue.";
   for (const [login, posts] of [
@@ -1671,12 +1626,6 @@ test("main on done with apply-issue-patch's escalation reason hands the issue ba
   });
 });
 
-// The read runner's scan job refused the run's output (say a patch over its
-// 262144-byte cap), so it uploaded no outcome and its scan-refusal job a
-// scan-refused-<attempt>.txt marker instead. The
-// hand-back names the refusal, not a missing outcome file; the marker's text
-// picks one fixed sentence and never reaches the comment.
-// `states` is the Work status the route writes: none for a retry, needs-human for a hold.
 async function scanRefusedComment({ outcome = null, marker = null, name = "scan-refused-1.txt", read = "success", attempt = "1", lane = null, states = [] } = {}) {
   const dir = tempDir("outcome-");
   try {
@@ -1714,18 +1663,29 @@ test("main sends a run whose scan refused an oversize patch to intake for a spli
   assert.ok(comment.includes("too-large: the patch was over its 262144-byte cap"), comment);
   assert.doesNotMatch(comment, /no readable outcome file/);
   assert.equal(parseOutcomeMarker(comment).outcome, "intake");
-  // Admission reads this comment as the patch-cap stop that splits the issue.
   assert.equal(patchCapStopped([{ user: { id: 9 }, created_at: "2026-10-21T10:00:00Z", body: comment }], [], new Set(), 9), true);
 });
 
-// A refusal means a model ran, so a lane.json that says it never started loses.
+test("the patch-cap stop main writes is reset by a listed human's later Work status agent-ready set, and not by a raw label add after field-events-since", async () => {
+  const comment = await scanRefusedComment({ marker: "patch\n" });
+  const human = 11;
+  const stopAt = Date.parse(STATUS_CONFIG["field-events-since"]) + 3_600_000;
+  const stops = [{ user: { id: 9 }, created_at: new Date(stopAt).toISOString(), body: comment }];
+  assert.equal(patchCapStopped(stops, [], new Set([human]), 9, [stopAt + 3_600_000]), false);
+  assert.equal(patchCapStopped(stops, [], new Set([human]), 9, [stopAt - 3_600_000]), true);
+  const label = { id: 1, event: "labeled", label: { name: "agent-ready" }, actor: { id: human }, created_at: new Date(stopAt + 3_600_000).toISOString() };
+  const github = withFields(async (method, path) => (method === "GET" && /\/issues\/77\/events\?/.test(path) ? [label] : []), { 77: { state: "ready" } });
+  const events = await statusEvents({ github, repository: "o/r", number: 77, config: STATUS_CONFIG });
+  assert.equal(patchCapStopped(stops, [label], new Set([human]), 9), false, "the raw add resets a stop only while it reaches the reader");
+  assert.equal(patchCapStopped(stops, events, new Set([human]), 9), true);
+});
+
 test("a scan refusal outranks a lane.json issue-file class in the hand-back", async () => {
   const comment = await scanRefusedComment({ marker: "patch\n", lane: { branch: "", class: "issue-edited" } });
   assert.ok(comment.includes("too-large: the patch was over its 262144-byte cap"), comment);
   assert.doesNotMatch(comment, /did not start/);
 });
 
-// Any other refusal may be a credential shape, so a person decides it.
 test("main hands back a run whose scan refused any other output naming the scan refusal", async () => {
   const comment = await scanRefusedComment({ marker: "output", name: "scan-refused-2-rung-up.txt", attempt: "2", states: ["needs-human"] });
   assert.ok(comment.includes("The scan job refused the run's output, so nothing was published. The run's log names why."), comment);
@@ -1779,8 +1739,8 @@ test("main refuses an escalation reason it does not know and writes nothing", as
 });
 
 test("main on done opens a ready PR from the branch, labels it do-not-merge when it holds, and writes nothing to the issue", async () => {
-  await withDir(
-    { "work-outcome.json": JSON.stringify(done), "lane.json": JSON.stringify({ branch: BRANCH }), "runner-checks": checksFile() },
+  await withAsyncDir(
+    { "work-outcome.json": JSON.stringify(done), "lane.json": JSON.stringify({ branch: BRANCH }), "runner-checks": checksFile(), ...PATH_HOLDS_ON },
     async (dir) => {
       const { fetch, calls } = fakeFetch([
         ["GET", /\/issues\/77$/, ...ISSUE.slice(1)],
@@ -1791,27 +1751,122 @@ test("main on done opens a ready PR from the branch, labels it do-not-merge when
         ["POST", /\/pulls$/, 201, { number: 90, html_url: "https://example/o/r/pull/90" }],
         ["POST", /\/issues\/90\/labels$/, 200, []],
       ]);
-      assert.equal(await main({ env: env(dir), fetch }), 0);
+      assert.equal(await main({ env: pathHoldsEnv(dir), fetch }), 0);
       const pull = calls.find((c) => c.method === "POST" && c.path.endsWith("/pulls")).body;
       assert.equal(pull.draft, false);
       assert.equal(pull.head, BRANCH);
       assert.equal(pull.base, "main");
       assert.ok(pull.body.startsWith("Closes #77\n"));
-      assert.ok(pull.body.split("\n").includes(HOLD_LINE), pull.body);
+      assert.ok(!pull.body.includes("Hold: a human merges this"), pull.body);
       assert.deepEqual(calls.filter((c) => c.path.endsWith("/issues/90/labels")).map((c) => c.body), [{ labels: ["do-not-merge"] }]);
       assert.ok(!calls.some((c) => c.method === "POST" && c.path.startsWith("/repos/o/r/issues/77/")));
     },
   );
 });
 
-// #7497: an outcome file that says done with nothing left undone opens no PR
-// when the runner's checks failed, are missing, or ran on another tip.
+
+const evalIssue = [/./, 200, { number: 77, created_at: "2026-10-01T00:00:00Z", labels: [{ name: "agent-ready" }, { name: EVAL_GATED_LABEL }] }];
+const evalRoutes = (comments) => [
+  ["GET", /\/issues\/77$/, ...evalIssue.slice(1)],
+  branchTip(),
+  ["GET", /\/repos\/o\/r$/, 200, { default_branch: "main" }],
+  ["GET", /\/compare\//, 200, { files: [{ filename: "README.md" }] }],
+  ["GET", /\/pulls$/, 200, []],
+  ["POST", /\/pulls$/, 201, { number: 90, html_url: "https://example/o/r/pull/90" }],
+  ["POST", /\/issues\/90\/labels$/, 200, []],
+  ["GET", /\/issues\/90\/comments$/, 200, comments],
+  ["POST", /\/issues\/90\/comments$/, 201, {}],
+];
+
+
+test("main with path holds off opens the PR unheld when the hold-path list does not read, and logs the hold it skipped", async () => {
+  await withAsyncDir({ "work-outcome.json": JSON.stringify(done), "lane.json": JSON.stringify({ branch: BRANCH }), "runner-checks": checksFile() }, async (dir) => {
+    const { fetch, calls } = fakeFetch([
+      ["GET", /\/issues\/77$/, ...ISSUE.slice(1)],
+      branchTip(),
+      ["GET", /\/repos\/o\/r$/, 200, { default_branch: "main" }],
+      ["GET", /\/compare\//, 200, { files: [{ filename: "README.md" }] }],
+      ["GET", /\/pulls$/, 200, []],
+      ["POST", /\/pulls$/, 201, { number: 90, html_url: "https://example/o/r/pull/90" }],
+    ]);
+    const logged = [];
+    const log = console.log;
+    console.log = (line) => logged.push(String(line));
+    try {
+      assert.equal(await main({ env: env(dir), fetch }), 0);
+    } finally {
+      console.log = log;
+    }
+    assert.ok(!calls.some((c) => c.path.endsWith("/issues/90/labels")), "no do-not-merge");
+    assert.ok(logged.some((line) => line.startsWith("report-outcome: merge.diff-check.path-holds is off")), logged.join("\n"));
+  });
+});
+test("main holds a PR whose issue is eval-gated: do-not-merge, then the eval reason comment", async () => {
+  assert.equal(
+    evalHoldComment(16803),
+    "Held for the before-and-after eval that cut item #16803 needs. The pr-merge release step lifts this hold when an eval-pair record exists for the current head.\n\n<!-- pr-hold reason=eval -->",
+  );
+  const config = JSON.stringify({ merge: { "diff-check": { "denied-paths": ["a/**"] } } });
+  await withAsyncDir({ "work-outcome.json": JSON.stringify(done), "lane.json": JSON.stringify({ branch: BRANCH }), "runner-checks": checksFile(), "resolved-config.json": config }, async (dir) => {
+    const { fetch, calls } = fakeFetch(evalRoutes([]));
+    assert.equal(await main({ env: { ...env(dir), RESOLVED_CONFIG: join(dir, "resolved-config.json") }, fetch }), 0);
+    const writes = calls.filter((c) => c.method === "POST" && c.path.startsWith("/repos/o/r/issues/90/"));
+    assert.deepEqual(writes.map((c) => [c.path, c.body]), [
+      ["/repos/o/r/issues/90/labels", { labels: ["do-not-merge"] }],
+      ["/repos/o/r/issues/90/comments", { body: evalHoldComment(77) }],
+    ]);
+  });
+});
+
+test("main holds an eval-gated PR that a person must also merge with both reasons, each on its own line", async () => {
+  const both = evalHoldComment(77, true).split("\n");
+  assert.ok(both.includes("<!-- pr-hold reason=eval -->") && both.includes("<!-- pr-hold reason=person -->"), both.join("\n"));
+  await withAsyncDir({ "work-outcome.json": JSON.stringify(done), "lane.json": JSON.stringify({ branch: BRANCH }), "runner-checks": checksFile(), ...PATH_HOLDS_ON }, async (dir) => {
+    const { fetch, calls } = fakeFetch(evalRoutes([]));
+    assert.equal(await main({ env: pathHoldsEnv(dir), fetch }), 0);
+    const writes = calls.filter((c) => c.method === "POST" && c.path.startsWith("/repos/o/r/issues/90/"));
+    assert.deepEqual(writes.map((c) => [c.path, c.body]), [
+      ["/repos/o/r/issues/90/labels", { labels: ["do-not-merge"] }],
+      ["/repos/o/r/issues/90/comments", { body: evalHoldComment(77, true) }],
+    ]);
+  });
+});
+
+test("main posts the eval hold comment once: a rerun finds the lanes App's", async () => {
+  await withAsyncDir({ "work-outcome.json": JSON.stringify(done), "lane.json": JSON.stringify({ branch: BRANCH }), "runner-checks": checksFile(), ...PATH_HOLDS_ON }, async (dir) => {
+    const prior = [{ user: { login: "melodic-automation-lanes[bot]" }, body: evalHoldComment(77, true) }];
+    const routes = evalRoutes(prior);
+    routes[4] = ["GET", /\/pulls$/, 200, [{ number: 90, user: { login: "melodic-automation-lanes[bot]" }, head: { sha: "c".repeat(40) }, labels: [{ name: HOLD_LABEL }] }]];
+    const { fetch, calls } = fakeFetch(routes);
+    assert.equal(await main({ env: pathHoldsEnv(dir), fetch }), 0);
+    assert.ok(!calls.some((c) => c.method === "POST" && c.path.endsWith("/issues/90/comments")));
+  });
+});
+
+test("main posts the eval hold comment again when the label had come off (a released hold restored)", async () => {
+  await withDir({ "work-outcome.json": JSON.stringify(done), "lane.json": JSON.stringify({ branch: BRANCH }), "runner-checks": checksFile() }, async (dir) => {
+    const prior = [{ user: { login: "melodic-automation-lanes[bot]" }, body: evalHoldComment(77) }];
+    const routes = evalRoutes(prior);
+    routes[4] = ["GET", /\/pulls$/, 200, [{ number: 90, user: { login: "melodic-automation-lanes[bot]" }, head: { sha: "c".repeat(40) }, labels: [] }]];
+    const { fetch, calls } = fakeFetch(routes);
+    assert.equal(await main({ env: env(dir), fetch }), 0);
+    assert.equal(calls.filter((c) => c.method === "POST" && c.path.endsWith("/issues/90/comments")).length, 1);
+  });
+});
+
+test("main fails the run when the eval hold comment cannot be posted, so a rerun posts it", async () => {
+  await withDir({ "work-outcome.json": JSON.stringify(done), "lane.json": JSON.stringify({ branch: BRANCH }), "runner-checks": checksFile() }, async (dir) => {
+    const routes = evalRoutes([]);
+    routes[8] = ["POST", /\/issues\/90\/comments$/, 500, {}];
+    const { fetch } = fakeFetch(routes);
+    assert.equal(await main({ env: env(dir), fetch }), 1);
+  });
+});
+
 test("main on done opens no PR and retries the issue when the runner's checks do not pass", async () => {
   for (const [label, files, tip] of [
     ["a failing check", { "runner-checks": checksFile({ results: [{ check: FRAGMENTS, exit: 1 }] }) }, CHECKED_TIP],
     ["no check results", {}, CHECKED_TIP],
-    // Code the model started can rewrite the outcome artifact, so results
-    // there are not the runner's: only run-checks' job output counts.
     ["results only in the outcome artifact", { "checks.json": checksFile() }, CHECKED_TIP],
     ["a tip the branch moved off", { "runner-checks": checksFile() }, "d".repeat(40)],
   ]) {
@@ -1838,8 +1893,6 @@ test("main on done opens no PR and retries the issue when the runner's checks do
   }
 });
 
-// run-checks checks only this run's own lane branch, so a lane.json naming
-// another run's branch carries results run-checks did not write.
 test("main on done ignores check results for another run's lane branch", async () => {
   const other = "work-resolve-issue/issue-77-99-1";
   await withAsyncDir(
@@ -1880,11 +1933,9 @@ test("main on done writes the runner's check results into the PR body", async ()
   );
 });
 
-// The merge lane merges a plain Refs PR as a closing one, so opening it puts no
-// hold on the issue: work-unblock hands the issue to triage once it merges.
 test("main on done with Refs opens the PR and writes nothing to the issue", async () => {
-  await withDir(
-    { "work-outcome.json": JSON.stringify({ ...done, remaining: ["Part B"] }), "lane.json": JSON.stringify({ branch: BRANCH }), "runner-checks": checksFile() },
+  await withAsyncDir(
+    { "work-outcome.json": JSON.stringify({ ...done, remaining: ["Part B"] }), "lane.json": JSON.stringify({ branch: BRANCH }), "runner-checks": checksFile(), ...PATH_HOLDS_ON },
     async (dir) => {
       const { fetch, calls } = fakeFetch([
         ["GET", /\/issues\/77$/, ...ISSUE.slice(1)],
@@ -1894,19 +1945,14 @@ test("main on done with Refs opens the PR and writes nothing to the issue", asyn
         ["GET", /\/pulls$/, 200, []],
         ["POST", /\/pulls$/, 201, { number: 90 }],
       ]);
-      assert.equal(await main({ env: env(dir), fetch }), 0);
+      assert.equal(await main({ env: pathHoldsEnv(dir), fetch }), 0);
       const writes = calls.filter((c) => c.method !== "GET" && c.path !== "/graphql").map((c) => `${c.method} ${c.path}`);
-      // No denied-path list reads here, so the PR holds and carries the hold label.
-      assert.deepEqual(writes, ["POST /repos/o/r/pulls", "POST /repos/o/r/issues/90/labels"]);
+      assert.deepEqual(writes, ["POST /repos/o/r/pulls", "POST /repos/o/r/issues/90/labels", "POST /repos/o/r/issues/90/comments"]);
       assert.ok(calls.find((c) => c.path.endsWith("/pulls") && c.method === "POST").body.body.startsWith("Refs: #77\n"));
     },
   );
 });
 
-// A create that fails on the network may still have opened the PR: it is read
-// back, and never sent again, since a create is a non-idempotent write
-// (element 1 of docs/outage-posture-audit.md). When the read finds none, the
-// run fails for a rerun to settle. A read that lost its socket is sent again.
 test("main after a dropped PR create reads the PR back, and never creates it again", async () => {
   const dropped = () => Object.assign(new TypeError("fetch failed"), { cause: { code: "UND_ERR_SOCKET" } });
   for (const landed of [true, false]) {
@@ -1952,8 +1998,8 @@ test("main after a dropped PR create reads the PR back, and never creates it aga
 });
 
 test("main on a rerun reuses the open PR from the branch", async () => {
-  await withDir(
-    { "work-outcome.json": JSON.stringify(done), "lane.json": JSON.stringify({ branch: BRANCH }), "runner-checks": checksFile() },
+  await withAsyncDir(
+    { "work-outcome.json": JSON.stringify(done), "lane.json": JSON.stringify({ branch: BRANCH }), "runner-checks": checksFile(), ...PATH_HOLDS_ON },
     async (dir) => {
       const { fetch, calls } = fakeFetch([
         ["GET", /\/issues\/77$/, ...ISSUE.slice(1)],
@@ -1963,15 +2009,13 @@ test("main on a rerun reuses the open PR from the branch", async () => {
         ["GET", /\/pulls$/, 200, [{ number: 90, user: { login: "melodic-automation-lanes[bot]" } }]],
         ["POST", /\/issues\/90\/labels$/, 200, []],
       ]);
-      assert.equal(await main({ env: env(dir), fetch }), 0);
+      assert.equal(await main({ env: pathHoldsEnv(dir), fetch }), 0);
       assert.ok(!calls.some((c) => c.method === "POST" && c.path.endsWith("/pulls")));
       assert.deepEqual(calls.filter((c) => c.path.endsWith("/issues/90/labels")).map((c) => c.body), [{ labels: ["do-not-merge"] }]);
     },
   );
 });
 
-// Anyone can open a PR between two branches of a public repository, so an
-// open PR from the lane branch that the lanes App did not open is not reused.
 test("main does not adopt an open PR from the branch that someone else opened", async () => {
   await withDir(
     { "work-outcome.json": JSON.stringify(done), "lane.json": JSON.stringify({ branch: BRANCH }), "runner-checks": checksFile() },
@@ -1991,10 +2035,6 @@ test("main does not adopt an open PR from the branch that someone else opened", 
   );
 });
 
-// A resumed run can finish the inherited work without a commit of its own:
-// its branch was deleted, so the PR opens from the branch it resumed, once
-// run-checks has checked that whole branch and every commit on it ahead of
-// the default branch is the lanes App's.
 const RESUMED = "work-resolve-issue/issue-77-100-1";
 const APP_COMMIT = {
   author: { login: "melodic-automation-lanes[bot]", type: "Bot" },
@@ -2047,7 +2087,6 @@ test("main on a resumed done with no commit of its own opens the PR from the res
         ["POST", /\/pulls$/, 201, { number: 90, head: { sha: CHECKED_TIP } }],
       ]);
       assert.equal(await main({ env: env(dir), fetch }), 0);
-      // The compare reads the tip the runner checked, not wherever the name points now.
       assert.ok(calls.some((c) => c.path === `/repos/o/r/compare/main...${CHECKED_TIP}`), JSON.stringify(calls.map((c) => c.path)));
       assert.ok(!calls.some((c) => c.method === "PATCH"));
       const pull = calls.find((c) => c.method === "POST" && c.path.endsWith("/pulls"))?.body;
@@ -2062,10 +2101,6 @@ test("main on a resumed done with no commit of its own opens the PR from the res
   );
 });
 
-// The resumed branch comes from lane.json, which code the model started can
-// rewrite, so the runner opens it only when its checks name it, the branch is
-// still at the tip they checked, they passed, and every commit ahead of the
-// default branch is the lanes App's.
 test("main on a resumed done retries when its branch's checks fail, moved, or carry a commit not the App's", async () => {
   for (const [label, checks, tip, compare] of [
     ["a failing check", checksFile({ branch: RESUMED, results: [{ check: FRAGMENTS, exit: 1 }] }), CHECKED_TIP, resumedCompare()],
@@ -2098,8 +2133,6 @@ test("main on a resumed done retries when its branch's checks fail, moved, or ca
   }
 });
 
-// The branch name can move between the tip check and the PR open, so a PR
-// whose head is not the checked tip is closed and the issue handed back.
 test("main closes a resumed branch's new PR whose head is not the tip the runner checked, and retries", async () => {
   await withAsyncDir(
     {
@@ -2182,10 +2215,6 @@ test("main refuses a lane.json branch that is not this issue's lane branch", asy
   );
 });
 
-// The limited exit (FINAL-DESIGN C2): a run the usage limit stopped leaves one
-// marker comment naming when the limit resets, keeps agent-ready and adds no
-// label. With no reset in the record, the reset is the run's end plus five
-// hours (the shortest plan limit window).
 test("a limit-stopped run is limited: one marker comment, agent-ready kept, no label", () => {
   const plan = decide({
     outcome: { exit: "stopped", reason: "", title: "", summary: "", unread: true },
@@ -2216,8 +2245,6 @@ test("a limit stop with no reset time restarts five hours after the run ended", 
   assert.equal(plan.resets, "2026-10-17T17:00:00Z");
 });
 
-// A stated reset is held between one hour and seven days after the stop, so a
-// reset in the past cannot loop restarts and one far off cannot park the issue.
 test("a limit stop's stated reset is held between one hour and seven days out", () => {
   for (const [resets, expected] of [
     ["2026-10-01T00:00:00Z", "2026-10-17T13:00:00Z"],
@@ -2237,8 +2264,6 @@ test("a limit stop's stated reset is held between one hour and seven days out", 
   }
 });
 
-// The lane record can be forged by any code the run executed, so it never
-// overrides an outcome the skill wrote.
 test("a stop the skill reported goes to a person even with a limit record", () => {
   const plan = decide({
     outcome: { exit: "stopped", reason: "design-change: The tests cannot run here.", title: "", summary: "" },
@@ -2303,9 +2328,6 @@ test("the limited marker reads back with its reset and run", () => {
   assert.equal(parseOutcomeMarker("<!-- work-resolve-issue outcome=turn-cap cap=75 run=555 branch=resumed -->").onResumed, true);
 });
 
-// ADR 0087: the marker names the secret the run used and why it fell back,
-// from lane.json, which the run could rewrite, so only closed values pass.
-// A fake value in a key's shape, built at run time so no scanner reads a key here.
 const TOKEN_SHAPED = ["sk", "ant", "api03", "x".repeat(24)].join("-");
 const credentialOf = (lane) => withDir({ "lane.json": JSON.stringify(lane) }, (dir) => readLaneCredential(dir));
 
@@ -2325,7 +2347,6 @@ test("the outcome marker names a valid credential and fallback reason from lane.
     credential: "ISSUE_LANE_CLAUDE_API_KEY",
     fallback: "credit-stop",
   });
-  // A hand-back decide builds opens with the escalation line; its outcome line takes the tags.
   const handBack = decide({
     outcome: { exit: "stopped", reason: "design-change: The tests cannot run here.", title: "", summary: "", changes: [], verification: [], notDone: [], steps: [] },
     issueNumber: 77,
@@ -2343,8 +2364,6 @@ test("the outcome marker names a valid credential and fallback reason from lane.
 });
 
 test("the outcome marker drops a credential that is not a secret name and a fallback reason outside the closed set", () => {
-  // An upper-snake value outside the three names run-claude-cli records for
-  // issue-lane is dropped too: a rewritten lane.json could hold an encoded token.
   for (const credential of ["issue_lane_claude_api_key", TOKEN_SHAPED, "ISSUE-LANE KEY", "Q".repeat(42), "AUTOMATIONS_CLAUDE_API_KEY", "", 7]) {
     assert.deepEqual(credentialOf({ credential }), {}, String(credential));
   }
@@ -2355,7 +2374,6 @@ test("the outcome marker drops a credential that is not a secret name and a fall
   assert.deepEqual(withDir({ "lane.json": "{not json" }, (dir) => readLaneCredential(dir)), {}, "an unreadable lane.json");
   const plan = { action: "limited", comment: "<!-- work-resolve-issue outcome=failed run=9 -->" };
   assert.equal(withCredential(plan, { credential: TOKEN_SHAPED, fallback: "handoff" }), plan, "nothing valid leaves the plan as it was");
-  // A marker whose tokens fall outside the closed values does not parse as the lane's.
   assert.equal(parseOutcomeMarker("<!-- work-resolve-issue outcome=failed run=9 credential=lower_case -->"), null);
   assert.equal(parseOutcomeMarker("<!-- work-resolve-issue outcome=failed run=9 fallback=handoff -->"), null);
   assert.equal(parseOutcomeMarker("<!-- work-resolve-issue outcome=failed run=9 credential=AUTOMATIONS_CLAUDE_API_KEY -->"), null);
@@ -2385,8 +2403,6 @@ test("main on a limit stop comments the marker and touches no label", async () =
   });
 });
 
-// The tags reach the posted comment on the limited path and on a stop that
-// finishStop finalizes.
 test("main posts the credential and fallback tags on a limited stop and a routed stop", async () => {
   const tags = { credential: "ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN", fallback: "credit-stop" };
   await withAsyncDir({ "lane.json": JSON.stringify({ ...JSON.parse(LIMITED_LANE), ...tags }) }, async (dir) => {
@@ -2465,7 +2481,6 @@ test("a late rerun finds its marker past the first page of the whole history", a
       }
       return ok(ISSUE[2]);
     };
-    // Two days after the stop: a since-bounded read would miss the marker.
     assert.equal(await main({ env: env(dir), fetch, now: LIMIT_NOW + 2 * 86_400_000 }), 0);
     assert.ok(!calls.some((call) => call.method === "POST"));
     assert.ok(!calls.some((call) => call.url.includes("since=")));
@@ -2485,11 +2500,6 @@ test("main does not take another account's copy of the marker as its own", async
   });
 });
 
-// The turn cap (plan: turn-cap resume, PR 2): a run the classifier recorded as
-// class max-turns, with no outcome of its own, names the cause. The marker is
-// `outcome=turn-cap cap=<n> run=<id>` and the comment says "turn cap <n>
-// reached" and names the branch. It restarts while restarts since a person
-// last added agent-ready are under limits.turn-cap-restarts, else hands back.
 const capped = (overrides = {}) =>
   decide({
     outcome: readOutcome("/nonexistent/work-outcome.json"),
@@ -2513,7 +2523,6 @@ test("a run at its turn cap with a restart left keeps agent-ready and names the 
   assert.ok(plan.comment.includes(BRANCH));
 });
 
-// A spent cap is a visible stop, not a person: agent-ready comes off, no label.
 test("a run at its turn cap with no restart left fails, naming the cap, never needs-human", () => {
   for (const overrides of [{ turnCapRestarts: 1 }, { limits: { "turn-cap-restarts": 0 } }]) {
     const plan = capped(overrides);
@@ -2532,8 +2541,6 @@ test("a run at its turn cap that committed nothing names no branch", () => {
   assert.match(plan.comment, /committed nothing/);
 });
 
-// Code the run executed can forge lane.json, so a class beside an outcome the
-// skill wrote never overrides it.
 test("a forged turn-cap class beside a readable outcome keeps that outcome", () => {
   assert.equal(capped({ outcome: done }).action, "open-pr");
   const stoppedPlan = capped({ outcome: { exit: "stopped", reason: "design-change: The tests cannot run here.", title: "", summary: "" } });
@@ -2549,9 +2556,6 @@ test("the turn-cap marker reads back with its run", () => {
   });
 });
 
-// Run 40208736808 (#6377): write-issue refused with "the issue title or body
-// changed after agent-ready was added; no issue file written", so no model
-// ran, and the hand-back said only that no outcome file was read.
 test("lane.json's issue-file classes name why the run never started; any other class is none", () => {
   for (const [lane, expected] of [
     [{ branch: "", class: "issue-edited" }, /the issue's title or body changed after `agent-ready` was added, so/],
@@ -2587,8 +2591,6 @@ test("a run whose issue changed after agent-ready hands back naming that, not a 
   assert.match(plan.comment, /<!-- stop-reason lane=work-resolve-issue reason=security -->/);
 });
 
-// The brief for this route: an edit by a listed human or one of our Apps goes
-// back through intake triage, with no needs-human and no person reason.
 test("a run whose issue only listed accounts changed after agent-ready goes back through intake, not to a person", () => {
   const issueStop = withDir({ "lane.json": JSON.stringify({ branch: "", class: "issue-edited-trusted" }) }, (dir) => readIssueStop(dir));
   const plan = decide({
@@ -2632,8 +2634,6 @@ test("lane.json's max-turns class is the turn-cap record; any other class is non
   }
 });
 
-// run-claude-cli counts a run that finished past its cap a success (empty
-// class), so lane.json's turns over its max-turns is the only sign of it.
 test("lane.json's turns over its max-turns is the over-cap record; anything else is none", () => {
   for (const [lane, expected] of [
     [{ branch: "", class: "", "max-turns": "75", turns: "140" }, { turns: 140, cap: 75 }],
@@ -2663,10 +2663,6 @@ test("a done run within its turn cap opens its PR with no turn-budget line", () 
   assert.doesNotMatch(plan.body, /turn budget|max-turns=/);
 });
 
-// A leg run-claude-cli stopped at its timeout (class timeout) ran out of time
-// like a turn cap: with a restart left it keeps agent-ready, so work-unblock
-// restarts it and the next run resumes its branch (turn-cap is RESUMABLE);
-// it never hands back as stopped while a restart is left.
 test("a leg timeout with no outcome of its own restarts from its branch like a turn cap, naming the time", () => {
   const timedOut = withDir({ "lane.json": JSON.stringify({ branch: "", class: "timeout", "max-turns": "75" }) }, (dir) => readTurnCap(dir));
   const plan = capped({ turnCap: timedOut });
@@ -2681,7 +2677,6 @@ test("a leg timeout with no outcome of its own restarts from its branch like a t
   assert.equal(spent.action, "fail", "with its restarts used it stops, visibly, with no label");
 });
 
-// A Work status field event as resolve-config.mjs fieldEvents shapes it.
 const fieldSet = (actorId, at, { to = "agent-ready", actorType = actorId === 337595936 ? "Bot" : "User", removed = false, field = "48484079" } = {}) => ({ field, removed, actorId, actorLogin: "x", actorType, at, from: null, to: removed ? null : to });
 
 test("restarts count the App's turn-cap markers since a listed human last set Work status agent-ready, not this run's", async () => {
@@ -2698,8 +2693,6 @@ test("restarts count the App's turn-cap markers since a listed human last set Wo
   ];
   const events = [
     fieldSet(153232337, "2026-10-17T02:00:00Z"),
-    // The App's restart and an unlisted triager's set reset nothing, nor does
-    // a listed human's set of another state or field.
     fieldSet(337595936, "2026-10-17T03:30:00Z"),
     fieldSet(42, "2026-10-17T03:45:00Z"),
     fieldSet(153232337, "2026-10-17T03:50:00Z", { to: "needs-human" }),
@@ -2744,7 +2737,6 @@ test("main on a rerun after its turn-cap marker posts nothing again", async () =
   });
 });
 
-// A turn cap with no restart left fails, an earlier security intake marker included.
 test("main fails a spent turn cap after an earlier security intake marker", async () => {
   const secure = { user: { login: "melodic-automation-lanes[bot]" }, body: "<!-- work-resolve-issue outcome=intake security run=99 -->\nWhy.", created_at: "2026-10-29T10:00:00Z" };
   await withAsyncDir({ "lane.json": CAPPED_LANE }, async (dir) => {
@@ -2784,18 +2776,10 @@ test("main at the turn cap with no restarts configured fails to needs-triage and
   });
 });
 
-// Idempotency per issue, before the resolve-issue mint. Expected values come
-// from the owner's decisions: stop on an open lanes-App PR from a lane branch,
-// or an open closing PR by the lanes App or a listed human (never an
-// outsider's); reuse the first lane branch, newest first, ahead of main with
-// no lanes-App PR in any state and no outcome marker for its run; else run.
 const BOT = "melodic-automation-lanes[bot]";
 const OWNER_ID = 153232337;
 const HUMANS = new Set([OWNER_ID]);
 const lane = (run, attempt = 1) => `work-resolve-issue/issue-77-${run}-${attempt}`;
-// A lane tip as GET /commits/{sha} answered for a real lane branch
-// (work-resolve-issue/issue-5911-39058616222-1): authored by the lanes App
-// bot, committed by web-flow, verified with reason "valid".
 const LANE_TIP = {
   author: { login: BOT, type: "Bot" },
   committer: { login: "web-flow" },
@@ -2856,8 +2840,6 @@ test("a lane branch with a closed lanes-App PR, or no commits ahead, is not reus
   }
 });
 
-// Anyone with push access can create a branch with a lane name, so only a tip
-// GitHub verified and the lanes App wrote counts as the lane's work.
 test("a lane branch whose tip is unverified or not the lanes App's is passed over, not reused", () => {
   for (const [label, tip] of [
     ["unverified", { ...LANE_TIP, commit: { ...LANE_TIP.commit, verification: { verified: false, reason: "unsigned" } } }],
@@ -2871,9 +2853,6 @@ test("a lane branch whose tip is unverified or not the lanes App's is passed ove
   }
 });
 
-// A writer can sign their own commit with the App's noreply address as author,
-// and GitHub then shows it verified with the bot as author; only the App's
-// API commits carry web-flow as committer too.
 test("a verified tip is the lane's work only with the bot as author and web-flow as committer", () => {
   for (const [label, tip] of [
     ["author bot, committer a person", { ...LANE_TIP, committer: { login: "stranger" } }],
@@ -2887,9 +2866,6 @@ test("a verified tip is the lane's work only with the bot as author and web-flow
   assert.deepEqual(prior({ branches: [branchFact(lane(400))] }), { action: "reuse", branch: lane(400) });
 });
 
-// The sha goes into a request path, so anything but a full commit id fails
-// the step rather than being passed over: matching-refs only ever answers
-// full ids, so another shape means the answer itself is wrong.
 test("--find-prior holds on a lane ref whose sha is not a full commit id", async () => {
   for (const sha of ["abc", "../../x", "A".repeat(40), undefined]) {
     await failsClosed(String(sha), { refs: [{ ref: `refs/heads/${lane(400)}`, object: { sha } }] });
@@ -2903,8 +2879,6 @@ test("--find-prior runs the model when the only lane branch's tip is not the lan
   assert.equal(output, "proceed=true\nskip-reason=\nreuse-branch=\n");
 });
 
-// A reported run's branch is never reused: the model runs again, resuming the
-// branch after a turn-cap, stop or limit and starting fresh after a pushback.
 test("a stopped, pushback or limited marker for the branch's run keeps it from reuse", () => {
   for (const [outcome, action] of [["stopped", "resume"], ["pushback", "run"], ["limited", "resume"]]) {
     const markers = [{ outcome, run: "400", resets: null, at: Date.parse("2026-10-16T11:00:00Z") }];
@@ -2925,10 +2899,6 @@ test("a marker naming no run covers branches whose tip is older than it, not new
   assert.deepEqual(prior({ branches: [older, newer], markers }), { action: "reuse", branch: lane(400) });
 });
 
-// Resume (plan: turn-cap resume, PR 3): when the newest lanes-App outcome
-// marker is turn-cap, stopped or limited and names a run whose lane branch
-// passes the App-tip check and is ahead of main, the next run starts its lane
-// branch at that branch's tip instead of main's.
 const SHA_400 = "4".repeat(40);
 const marked = (outcome, run, at = "2026-10-16T11:00:00Z") => ({ outcome, run, resets: null, at: Date.parse(at) });
 
@@ -2951,8 +2921,6 @@ test("a pushback marker, or a newer pushback for another run, resumes nothing", 
   assert.deepEqual(prior({ branches, markers: newer }), { action: "run" });
 });
 
-// A dimension skip ran nothing and touched no branch, so it leaves the
-// earlier run's resume as it was.
 test("a newer dimension-skip marker keeps an earlier run's resume", () => {
   const branches = [branchFact(lane(400), { sha: SHA_400 })];
   for (const reason of ["split-required", "research-first", "probe-first", "parked"]) {
@@ -2961,24 +2929,18 @@ test("a newer dimension-skip marker keeps an earlier run's resume", () => {
   }
 });
 
-// A not-assessed marker an earlier run left ran nothing either, so it also
-// keeps the earlier run's resume.
 test("a newer retired not-assessed marker keeps an earlier run's resume", () => {
   const branches = [branchFact(lane(400), { sha: SHA_400 })];
   const markers = [marked("turn-cap", "400"), marked("not-assessed", "401", "2026-10-16T12:00:00Z")];
   assert.deepEqual(prior({ branches, markers }), { action: "resume", branch: lane(400), tip: SHA_400, cause: "turn-cap" });
 });
 
-// A resumed run that committed nothing keeps no branch of its own, so the
-// work is still on the run before it.
 test("a newer turn-cap marker for a resumed run that kept no branch resumes the run before it", () => {
   const branches = [branchFact(lane(400), { sha: SHA_400 })];
   const markers = [marked("turn-cap", "400"), { ...marked("turn-cap", "401", "2026-10-16T12:00:00Z"), onResumed: true }];
   assert.equal(prior({ branches, markers }).branch, lane(400));
 });
 
-// Run 401 resumed 400 and committed, so its branch held 400's commits too; a
-// person deleted it to start over. The older run's branch must not be resumed.
 test("a resumable marker whose run's branch was deleted starts fresh, not from an older run's branch", () => {
   const branches = [branchFact(lane(400), { sha: SHA_400 })];
   for (const outcome of ["turn-cap", "limited", "stopped", "funding"]) {
@@ -3005,8 +2967,6 @@ test("a marked run's branch that fails the App-tip check, has no commits or has 
   }
 });
 
-// Someone with push access can put a commit under an App tip; a resume would
-// carry it into the next PR, so every commit ahead must be the App's.
 test("a marked run's branch with any commit not the lanes App's, or a cut-short listing, resumes nothing", () => {
   for (const [label, commits] of [
     ["a person's commit under the App tip", [{ ...LANE_TIP, author: { login: "stranger" } }, LANE_TIP]],
@@ -3018,9 +2978,6 @@ test("a marked run's branch with any commit not the lanes App's, or a cut-short 
   }
 });
 
-// A resumed branch carries its base into the runner's whole-branch checks, so
-// one behind main starts fresh from main under a new branch, and the old
-// branch is left for a person to delete.
 test("a marked run's branch behind main starts fresh instead of resuming", () => {
   for (const behindBy of [1, 865]) {
     const branches = [branchFact(lane(400), { sha: SHA_400, behindBy })];
@@ -3032,8 +2989,6 @@ test("a marked run's branch behind main starts fresh instead of resuming", () =>
   }
 });
 
-// The issue-fields job re-derives a resume claimed before the model ran;
-// main moving during the run must not void it.
 test("with keepBehind a marked run's branch behind main still resumes at its tip", () => {
   for (const behindBy of [0, 1, 865]) {
     const branches = [branchFact(lane(400), { sha: SHA_400, behindBy })];
@@ -3057,8 +3012,6 @@ test("a lanes-App PR open from a lane branch behind main still stops the run", (
   assert.equal(prior({ branches, markers: [marked("stopped", "400")] }).action, "stop");
 });
 
-// The fresh run that replaced a stale resume reports under its own run, so
-// the next admission never falls back to the stale branch.
 test("after a fresh run replaced a stale resume, the stale branch is not resumed again", () => {
   const branches = [branchFact(lane(400), { sha: SHA_400, behindBy: 865 })];
   for (const outcome of ["stopped", "turn-cap", "pushback"]) {
@@ -3085,19 +3038,30 @@ test("--find-prior names the resumed branch, its tip and the cause, and still ru
   assert.equal(output, `proceed=true\nskip-reason=\nreuse-branch=\nresume-branch=${lane(400)}\nresume-tip=${"a".repeat(40)}\nresume-cause=turn-cap\n`);
 });
 
+test("--find-prior reads a lane branch past the compare's 250 commits in pages before it resumes it, and a page cut short resumes nothing", async () => {
+  const comments = [{ user: { login: BOT }, body: "<!-- work-resolve-issue outcome=turn-cap cap=75 run=400 -->", created_at: "2026-10-16T11:00:00Z" }];
+  const commits = chain(260).map((commit) => ({ ...LANE_TIP, sha: commit.sha, parents: commit.parents }));
+  const comparison = { ahead_by: 260, behind_by: 0, total_commits: 260, commits };
+  const { code, calls, output } = await runPrior({ comments, refs: [refOf(lane(400))], comparison });
+  assert.equal(code, 0);
+  assert.equal(output, `proceed=true\nskip-reason=\nreuse-branch=\nresume-branch=${lane(400)}\nresume-tip=${"a".repeat(40)}\nresume-cause=turn-cap\n`);
+  assert.deepEqual(calls.filter((c) => c.path.includes("/compare/")).map((c) => c.page), [null, "1", "2", "3"]);
+  const cut = await runPrior({ comments, refs: [refOf(lane(400))], comparison: { ...comparison, total_commits: 261 } });
+  assert.equal(cut.output, "proceed=true\nskip-reason=\nreuse-branch=\n");
+  const stranger = commits.map((commit, at) => (at === 255 ? { ...commit, author: { login: "stranger" } } : commit));
+  assert.equal((await runPrior({ comments, refs: [refOf(lane(400))], comparison: { ...comparison, commits: stranger } })).output, "proceed=true\nskip-reason=\nreuse-branch=\n", "a stranger's commit past the first 250");
+});
+
 test("--find-prior runs the model fresh, with no resume outputs, when the marked run's branch is behind main, naming that branch and its tip", async () => {
   const comments = [{ user: { login: BOT }, body: "<!-- work-resolve-issue outcome=stopped run=400 -->", created_at: "2026-10-16T11:00:00Z" }];
   const comparison = { ahead_by: 1, behind_by: 865, total_commits: 1, commits: [LANE_TIP] };
   const { code, calls, output } = await runPrior({ comments, refs: [refOf(lane(400))], comparison });
   assert.equal(code, 0);
   assert.equal(output, `proceed=true\nskip-reason=\nreuse-branch=\nstale-branch=${lane(400)}\nstale-tip=${"a".repeat(40)}\nstale-noted=false\n`);
-  // Only the reads the resume decision already made: one compare per lane branch.
   assert.equal(calls.filter((c) => c.path.includes("/compare/")).length, 1);
   assert.deepEqual(writesToGitHub(calls), []);
 });
 
-// report-outcome names a stale branch once: a lanes App comment opening with
-// its marker, from any earlier run, makes stale-noted true.
 test("--find-prior marks a stale branch noted only when a lanes App comment opens with that branch's marker", async () => {
   const stopped = { user: { login: BOT }, body: "<!-- work-resolve-issue outcome=stopped run=400 -->", created_at: "2026-10-16T11:00:00Z" };
   const comparison = { ahead_by: 1, behind_by: 865, total_commits: 1, commits: [LANE_TIP] };
@@ -3134,10 +3098,6 @@ test("with no lane branch and no closing PR the run goes ahead as before", () =>
   assert.deepEqual(prior({}), { action: "run" });
 });
 
-// The issue's lane branches a run deletes (#7948): a stopped run's branch,
-// one whose run posted an outcome marker and whose tip is the lanes App's,
-// with no pull request in any state. The branch the run reuses, resumes or
-// starts fresh past, an unreported branch and this run's own are spared.
 const prune = (facts) => {
   const all = { issueNumber: 77, repo: "o/r", bot: BOT, humans: HUMANS, branches: [], closing: [], markers: [], ...facts };
   return pruneBranches({ ...all, prior: findPrior(all) });
@@ -3146,7 +3106,6 @@ const prune = (facts) => {
 test("a stopped run's lane branch with no pull request is pruned", () => {
   const markers = [marked("pushback", "400")];
   assert.deepEqual(prune({ branches: [branchFact(lane(400))], markers }), [lane(400)]);
-  // Every attempt of a stopped run that is not resumed goes.
   assert.deepEqual(prune({ branches: [branchFact(lane(400, 1)), branchFact(lane(400, 2))], markers }), [lane(400, 2), lane(400, 1)]);
 });
 
@@ -3195,8 +3154,6 @@ test("--find-prior names a stopped run's branch with no pull request to prune, a
   assert.equal(kept.output, "proceed=true\nskip-reason=\nreuse-branch=\n");
 });
 
-// findPriorMain against a fake GitHub API: its only effect is the step
-// outputs, and it writes nothing to GitHub.
 async function withAsyncDir(files, run) {
   const dir = tempDir("prior-");
   try {
@@ -3217,8 +3174,6 @@ const TRUSTED_LIST = JSON.stringify({
   ],
 });
 
-// #13425: main takes the linkage lines from the issue body only when a listed
-// human wrote the issue.
 test("main opens the PR with the done-when's Refs line only for a listed human's issue", async () => {
   for (const [user, expected] of [
     [{ login: "kyle-sexton", id: OWNER_ID, type: "User" }, "Closes #77\nRefs: #6917\n"],
@@ -3249,8 +3204,6 @@ const graphql = (nodes,pageInfo = { hasNextPage: false, endCursor: null }) => ({
 });
 const refOf = (name) => ({ ref: `refs/heads/${name}`, object: { sha: "a".repeat(40) } });
 
-// `graphqlPages`, when given, answers the closing-PR query by its `after`
-// cursor: page i is served for cursor `c<i>` (page 0 for none).
 async function runPrior({
   comments = [],
   nodes = [],
@@ -3262,6 +3215,7 @@ async function runPrior({
   commitAnswer = LANE_TIP,
   graphqlPages,
   env = {},
+  latchOptions,
 }) {
   return withAsyncDir({ "trusted.json": TRUSTED_LIST, output: "" }, async (dir) => {
     const fake = fakeFetch([
@@ -3271,8 +3225,6 @@ async function runPrior({
       ["GET", /\/repos\/o\/r$/, 200, repoAnswer],
       ["GET", /\/compare\//, 200, comparison],
       ["GET", /\/pulls$/, 200, pulls],
-      // GET /commits/{ref} resolves a short sha or a branch name too, so any
-      // ref answers here.
       ["GET", /^\/repos\/o\/r\/commits\/[^/]+$/, 200, commitAnswer],
     ]);
     const { calls } = fake;
@@ -3283,7 +3235,13 @@ async function runPrior({
         const index = after ? Number(after.slice(1)) : 0;
         const pageInfo = { hasNextPage: index + 1 < graphqlPages.length, endCursor: `c${index + 1}` };
         const body = { data: { repository: { issue: { closedByPullRequestsReferences: { nodes: graphqlPages[index], pageInfo } } } } };
-        return { ok: true, status: 200, json: async () => body };
+        return jsonResponse(200, body);
+      }
+      const { pathname, searchParams } = new URL(url);
+      if (pathname.includes("/compare/") && Array.isArray(comparison?.commits)) {
+        calls.push({ method: "GET", path: pathname, page: searchParams.get("page") });
+        const page = Number(searchParams.get("page") ?? 0);
+        return jsonResponse(200, { ...comparison, commits: page ? comparison.commits.slice((page - 1) * 100, page * 100) : comparison.commits.slice(0, 250) });
       }
       return fake.fetch(url, init);
     };
@@ -3297,7 +3255,8 @@ async function runPrior({
         GITHUB_OUTPUT: join(dir, "output"),
         ...env,
       },
-      fetch,
+      fetchImpl: fetch,
+      latchOptions,
     });
     return { code, calls, output: readFileSync(join(dir, "output"), "utf8") };
   });
@@ -3312,9 +3271,18 @@ test("--find-prior stops not-applicable on an open lanes-App PR, with no comment
   assert.deepEqual(writesToGitHub(calls), []);
 });
 
-test("--find-prior stops not-applicable on a listed human's closing PR", async () => {
-  const { output } = await runPrior({ nodes: [closer("User", "kyle-sexton", OWNER_ID)] });
-  assert.equal(output, "proceed=false\nskip-reason=not-applicable\nreuse-branch=\n");
+test("--find-prior stops closed-by-open-pr on a listed human's closing PR, names that PR and writes nothing", async () => {
+  const lines = [];
+  const log = console.log;
+  console.log = (line) => lines.push(line);
+  try {
+    const { calls, output } = await runPrior({ nodes: [closer("User", "kyle-sexton", OWNER_ID)] });
+    assert.equal(output, "proceed=false\nskip-reason=closed-by-open-pr\nreuse-branch=\n");
+    assert.deepEqual(writesToGitHub(calls), []);
+  } finally {
+    console.log = log;
+  }
+  assert.ok(lines.some((line) => line.includes("open PR #501 closes the issue; the model is skipped")), lines.join("\n"));
 });
 
 test("--find-prior goes ahead on an outsider's closing PR", async () => {
@@ -3359,8 +3327,6 @@ test("--find-prior does not take another account's copy of a marker as a report"
   assert.equal(output, `proceed=false\nskip-reason=not-applicable\nreuse-branch=${lane(400)}\n`);
 });
 
-// The read runner's `go` step stops the activity only on proceed=false, so the
-// hold writes exactly that: no reuse branch to report and no branch to prune.
 const HELD = "proceed=false\n";
 
 test("--find-prior holds when a read fails: green with a notice and proceed=false, and it writes nothing to GitHub", async (t) => {
@@ -3376,7 +3342,7 @@ test("--find-prior holds when a read fails: green with a notice and proceed=fals
           TRUSTED_ACTORS_PATH: join(dir, "trusted.json"),
           GITHUB_OUTPUT: join(dir, "output"),
         },
-        fetch,
+        fetchImpl: fetch,
         sleep: async () => {},
       });
       assert.equal(code, 0, status);
@@ -3389,16 +3355,55 @@ test("--find-prior holds when a read fails: green with a notice and proceed=fals
   assert.ok(!logged.some((line) => line.startsWith("::error")), logged.join("\n"));
 });
 
-// The issue-fields job's re-derive publishes a branch claim only on this
-// step's success (pr-run-activity-read.yml), so a read it could not make still
-// fails, and its job continues on the error.
 test("--find-prior re-deriving a claim (FIND_PRIOR_KEEP_BEHIND) still fails on a failed read, with no output", async () => {
   const { code, output } = await runPrior({ refs: { message: "odd" }, env: { FIND_PRIOR_KEEP_BEHIND: "true" } });
   assert.equal(code, 1);
   assert.equal(output, "");
 });
 
-// What no read can fix is a fault in the step, not an outage.
+const STOP_NOW_MS = 1_800_000_000_000;
+const STOP_HOUR_PAST_ANY_GUARD_WAIT = 3600;
+async function priorUnderStop({ stopped, env = {} }) {
+  const dir = tempDir("prior-stop-");
+  try {
+    const stopFile = join(dir, "stop");
+    if (stopped) {
+      writeFileSync(stopFile, `core ${STOP_NOW_MS / 1000 + STOP_HOUR_PAST_ANY_GUARD_WAIT}\n`);
+    }
+    const lines = [];
+    let failed = 0;
+    const latchOptions = { stopFile, now: () => STOP_NOW_MS, log: (line) => lines.push(line), fail: () => (failed += 1), limits: () => ({}) };
+    return { ...(await runPrior({ env, latchOptions })), lines, failed };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("--find-prior sends no request while the job's stop file holds the REST pool, and holds green with a notice", async () => {
+  const { code, calls, output, lines, failed } = await priorUnderStop({ stopped: true });
+  assert.equal(code, 0);
+  assert.equal(output, HELD);
+  assert.deepEqual(calls, [], "no call reached GitHub");
+  assert.equal(failed, 0, "the guard failed nothing: this step holds");
+  assert.ok(lines.some((line) => line.startsWith("::notice::") && line.includes("this step holds")), lines.join("\n"));
+});
+
+test("--find-prior reads and decides through the same guard when the stop file holds no pool", async () => {
+  const { code, calls, output, failed } = await priorUnderStop({ stopped: false });
+  assert.equal(code, 0);
+  assert.equal(output, "proceed=true\nskip-reason=\nreuse-branch=\n");
+  assert.ok(calls.length > 0, "the reads went out");
+  assert.equal(failed, 0);
+});
+
+test("--find-prior re-deriving a claim fails while the stop file holds the REST pool, so the claim is withheld", async () => {
+  const { code, calls, output, failed } = await priorUnderStop({ stopped: true, env: { FIND_PRIOR_KEEP_BEHIND: "true" } });
+  assert.equal(code, 1);
+  assert.equal(output, "");
+  assert.deepEqual(calls, [], "no call reached GitHub");
+  assert.equal(failed, 1, "the guard failed the step");
+});
+
 test("--find-prior still fails on a bad issue number, a bad repository or an unreadable trust list", async () => {
   for (const env of [{ ISSUE_NUMBER: "x" }, { GITHUB_REPOSITORY: "nope" }, { TRUSTED_ACTORS_PATH: "/nonexistent/trusted.json" }]) {
     const { code, output } = await runPrior({ env });
@@ -3412,7 +3417,7 @@ test("--find-prior reads every page of closing PRs, so outsiders' PRs cannot hid
   const { code, calls, output } = await runPrior({ graphqlPages: [outsiders, [closer("User", "kyle-sexton", OWNER_ID)]] });
   assert.equal(code, 0);
   assert.deepEqual(calls.filter((c) => c.path === "/graphql").map((c) => c.body.variables.after), [null, "c1"]);
-  assert.equal(output, "proceed=false\nskip-reason=not-applicable\nreuse-branch=\n");
+  assert.equal(output, "proceed=false\nskip-reason=closed-by-open-pr\nreuse-branch=\n");
 });
 
 test("--find-prior holds on a pull request listing that is not a list", async () => {
@@ -3423,7 +3428,6 @@ test("--find-prior holds on a pull request listing that is not a list", async ()
   }
 });
 
-// Each answer of the wrong shape is an incomplete read: the step holds.
 const failsClosed = async (label, facts) => {
   const { code, output } = await runPrior(facts);
   assert.equal(code, 0, label);
@@ -3495,8 +3499,6 @@ test("--find-prior holds on a comparison with no whole-number ahead_by", async (
   }
 });
 
-// Hand-back markers name the run, so a later --find-prior matches the branch
-// issue-<N>-<run>-* to its report.
 test("hand-back markers carry run= and read back with it", () => {
   for (const outcome of [
     { exit: "stopped", reason: "design-change: Tests failed.", title: "", summary: "" },
@@ -3516,7 +3518,8 @@ test("a reuse PR body with no runner checks is fixed text, held, and follows the
     earlierRunUrl: "https://example/o/r/actions/runs/400",
   });
   assert.equal(plan.title, "fix: Lane PR titles fall back");
-  assert.ok(plan.body.startsWith("Closes #77\n\nHold: a human merges this\n"), plan.body);
+  assert.ok(plan.body.startsWith("Closes #77\n"), plan.body);
+  assert.equal(plan.hold, true);
   assert.deepEqual(headings(plan.body), ["## Summary", "## Fix", "## Verification", "## Related"]);
   assert.ok(plan.body.includes("https://example/o/r/actions/runs/400"), plan.body);
 });
@@ -3542,6 +3545,9 @@ test("a reused branch whose own run's outcome is here opens the normal PR from i
   });
 });
 
+const commentWrites = (calls) => calls.filter((c) => c.method !== "GET" && c.path.endsWith("/comments")).map((c) => [c.method, c.path, c.body]);
+const onlyPersonHold = ["POST", "/repos/o/r/issues/90/comments", { body: personHoldComment(77) }];
+
 test("a reused branch with another run's or no outcome opens a held PR with none of the model's text", async () => {
   for (const files of [
     { "work-outcome.json": JSON.stringify(model), "lane.json": JSON.stringify({ branch: lane(399) }) },
@@ -3555,10 +3561,11 @@ test("a reused branch with another run's or no outcome opens a held PR with none
       assert.equal(pull.head, lane(400));
       assert.equal(pull.base, "main");
       assert.equal(pull.title, "fix: resolve issue 77");
-      assert.ok(pull.body.split("\n").includes("Hold: a human merges this"), pull.body);
+      assert.ok(!pull.body.includes("Hold: a human merges this"), pull.body);
       assert.ok(!pull.body.includes("MODEL-SUMMARY-TEXT") && !pull.body.includes("model title"), pull.body);
       assert.ok(pull.body.includes("https://example/o/r/actions/runs/400"), pull.body);
-      assert.ok(!calls.some((c) => c.path.endsWith("/comments") || c.path.endsWith("/issues/77/labels")), Object.keys(files).join());
+      assert.ok(!calls.some((c) => c.path.endsWith("/issues/77/labels")), Object.keys(files).join());
+      assert.deepEqual(commentWrites(calls), [onlyPersonHold], Object.keys(files).join());
       assert.deepEqual(calls.filter((c) => c.path.endsWith("/issues/90/labels")).map((c) => c.body), [{ labels: ["do-not-merge"] }]);
     });
   }
@@ -3568,7 +3575,7 @@ test("a reused branch ignores a limit record, so no limited marker restarts it",
   await withAsyncDir({ "lane.json": JSON.stringify({ branch: lane(400), class: "rate-limit", resets: "2026-10-17T18:00:00Z" }) }, async (dir) => {
     const { fetch, calls } = fakeFetch(PR_ROUTES);
     assert.equal(await main({ env: reuseEnv(dir), fetch, now: LIMIT_NOW }), 0);
-    assert.ok(!calls.some((c) => c.path.endsWith("/comments")));
+    assert.deepEqual(commentWrites(calls), [onlyPersonHold]);
     assert.ok(calls.some((c) => c.method === "POST" && c.path.endsWith("/pulls")));
   });
 });
@@ -3583,10 +3590,6 @@ test("a reuse branch that is not this issue's lane branch is refused", async () 
   }
 });
 
-// The summary pass: on a reuse, a read-only model pass over the branch diff
-// and the issue writes reuse-summary.json beside runner facts (issue, branch,
-// the tip it read). A reuse PR holds on mustHold's conditions whether or not
-// it carries a usable summary; with none, it keeps the fixed text.
 const TIP = "a".repeat(40);
 const summaryFile = (overrides = {}, output = {}) =>
   JSON.stringify({
@@ -3597,17 +3600,16 @@ const summaryFile = (overrides = {}, output = {}) =>
     output: { title: "docs(work-items): summary title", summary: "SUMMARY-PASS-TEXT", changes: ["CHANGE-ONE"], ...output },
     ...overrides,
   });
-// Readable denied paths, so the README-only, read-only-class reuse PRs below
-// hold only because no runner checks or leak scan reached them.
 const RESOLVED = JSON.stringify({ merge: { "diff-check": { "denied-paths": HOLD_GLOBS, "path-holds": true } } });
 const summaryEnv = (dir) => ({ ...reuseEnv(dir), REUSE_SUMMARY_DIR: dir, RESOLVED_CONFIG: join(dir, "resolved.json") });
 const tipRoute = (sha = TIP) => ["GET", /\/git\/ref\/heads\/work-resolve-issue\/issue-77-400-1$/, 200, { object: { sha } }];
 const usable = { title: "docs(work-items): summary title", summary: "SUMMARY-PASS-TEXT", changes: ["CHANGE-ONE"] };
 
-test("a reuse PR with a usable summary carries it under the hold line", () => {
+test("a reuse PR with a usable summary carries it, held", () => {
   const plan = reusePlan({ issueNumber: 77, branch: lane(400), summary: usable, changedFiles: ["README.md"], holdPaths: HOLD_GLOBS });
   assert.equal(plan.title, "docs(work-items): summary title");
-  assert.ok(plan.body.startsWith("Closes #77\n\nHold: a human merges this\n\n## Summary\n"), plan.body);
+  assert.ok(plan.body.startsWith("Closes #77\n\n## Summary\n"), plan.body);
+  assert.equal(plan.hold, true);
   assert.ok(plan.body.includes("> SUMMARY-PASS-TEXT"), plan.body);
   assert.ok(plan.body.includes("- CHANGE-ONE"), plan.body);
   assert.deepEqual(headings(plan.body), ["## Summary", "## Fix", "## Verification", "## Related"]);
@@ -3660,7 +3662,7 @@ test("main opens a held reuse PR when the compare request fails, saying the file
     const pull = calls.find((c) => c.method === "POST" && c.path.endsWith("/pulls")).body;
     assert.ok(pull.body.includes("The changed-file list is unavailable"), pull.body);
     assert.ok(pull.body.includes("SUMMARY-PASS-TEXT"), pull.body);
-    assert.ok(pull.body.split("\n").includes("Hold: a human merges this"), pull.body);
+    assert.ok(labeledHeld(calls), pull.body);
   });
 });
 
@@ -3673,11 +3675,11 @@ test("main opens a held reuse PR from a summary bound to this issue, branch and 
     assert.equal(pull.title, "docs(work-items): summary title");
     assert.ok(pull.body.includes("SUMMARY-PASS-TEXT") && pull.body.includes("CHANGE-ONE"), pull.body);
     assert.ok(pull.body.includes("\n- README.md\n") && !pull.body.includes("(denied path)"), pull.body);
-    assert.ok(pull.body.split("\n").includes("Hold: a human merges this"), pull.body);
+    assert.ok(labeledHeld(calls), pull.body);
   });
 });
 
-test("main keeps the fixed text and the hold line when the summary is missing or unusable", async () => {
+test("main keeps the fixed text and the hold when the summary is missing or unusable", async () => {
   for (const [label, files, tip] of [
     ["no summary file", {}, TIP],
     ["another issue", { "reuse-summary.json": summaryFile({ issue: 7 }) }, TIP],
@@ -3693,18 +3695,18 @@ test("main keeps the fixed text and the hold line when the summary is missing or
       assert.equal(await main({ env: summaryEnv(dir), fetch }), 0, label);
       const pull = calls.find((c) => c.method === "POST" && c.path.endsWith("/pulls")).body;
       assert.equal(pull.title, "fix: resolve issue 77", label);
-      assert.ok(pull.body.split("\n").includes("Hold: a human merges this"), label);
+      assert.ok(labeledHeld(calls), label);
       assert.ok(!pull.body.includes("SUMMARY-PASS-TEXT") && !pull.body.includes("CHANGE-ONE"), label);
     });
   }
 });
 
-test("main keeps the hold line when the branch tip cannot be read", async () => {
+test("main keeps the hold when the branch tip cannot be read", async () => {
   await withAsyncDir({ "reuse-summary.json": summaryFile() }, async (dir) => {
     const { fetch, calls } = fakeFetch(PR_ROUTES);
     assert.equal(await main({ env: summaryEnv(dir), fetch }), 0);
     const pull = calls.find((c) => c.method === "POST" && c.path.endsWith("/pulls")).body;
-    assert.ok(pull.body.split("\n").includes("Hold: a human merges this"), pull.body);
+    assert.ok(labeledHeld(calls), pull.body);
     assert.ok(!pull.body.includes("SUMMARY-PASS-TEXT"), pull.body);
   });
 });
@@ -3721,8 +3723,6 @@ test("a branch's own outcome wins over a summary, so the summary never stands in
   );
 });
 
-// main on a done run of an issue with these labels and `labeled` events, under
-// a resolved config that denies no path, so only the label can hold the PR.
 async function runHumanMerge({ labels, events = [], eventsStatus = 200, trusted = TRUSTED_LIST, open = [], labelStatus = 200 }) {
   return withAsyncDir(
     {
@@ -3753,34 +3753,30 @@ async function runHumanMerge({ labels, events = [], eventsStatus = 200, trusted 
         fetch,
         sleep: async () => {},
       });
-      return { code, calls, body: calls.find((c) => c.method === "POST" && c.path.endsWith("/pulls"))?.body.body };
+      return { code, calls, body: calls.find((c) => c.method === "POST" && c.path.endsWith("/pulls"))?.body.body, held: labeledHeld(calls) };
     },
   );
 }
 
 const MERGE_HUMAN = ["agent-ready", "work-class: scoped", "merge: human"];
-const holds = (body) => body.split("\n").includes("Hold: a human merges this");
 
 test("main holds the PR when the owner put merge: human on the issue", async () => {
-  const { code, body } = await runHumanMerge({ labels: MERGE_HUMAN, events: [labeled("merge: human", "kyle-sexton", OWNER_ID)] });
+  const { code, body, held } = await runHumanMerge({ labels: MERGE_HUMAN, events: [labeled("merge: human", "kyle-sexton", OWNER_ID)] });
   assert.equal(code, 0);
-  assert.ok(holds(body), body);
+  assert.ok(held, body);
 });
 
 test("main holds the PR when the lanes App put merge: human on the issue", async () => {
-  const { body } = await runHumanMerge({ labels: MERGE_HUMAN, events: [labeled("merge: human", BOT, 337595936)] });
-  assert.ok(holds(body), body);
+  const { body, held } = await runHumanMerge({ labels: MERGE_HUMAN, events: [labeled("merge: human", BOT, 337595936)] });
+  assert.ok(held, body);
 });
 
 test("main without merge: human holds no PR and reads no label events", async () => {
-  const { body, calls } = await runHumanMerge({ labels: ["agent-ready", "work-class: scoped"] });
-  assert.ok(!holds(body), body);
+  const { body, calls, held } = await runHumanMerge({ labels: ["agent-ready", "work-class: scoped"] });
+  assert.ok(!held, body);
   assert.ok(!calls.some((c) => c.path.endsWith("/events")));
 });
 
-// The hold line is body text the lanes App can edit, so a held PR also
-// carries a label only a listed person's removal lifts (ci-status's
-// human-merge hold step).
 const holdLabelPosts = (calls) => calls.filter((c) => c.method === "POST" && c.path.endsWith("/issues/90/labels"));
 
 test("main labels a held PR do-not-merge right after it opens", async () => {
@@ -3808,6 +3804,34 @@ test("main labels a held PR it reuses from an earlier attempt", async () => {
   assert.deepEqual(holdLabelPosts(calls).map((c) => c.body), [{ labels: ["do-not-merge"] }]);
 });
 
+test("main records a person hold on a PR whose issue is not eval-gated: the label, then a reason=person line of its own", async () => {
+  const lines = personHoldComment(77).split("\n");
+  assert.equal(lines[0], "<!-- work-resolve-issue person-hold -->", "the writer marker comes first");
+  assert.equal(lines[1], "### work-resolve-issue / report-outcome");
+  assert.match(lines.find((line, i) => i > 1 && line !== ""), /^Held: .*#77\b/, "the verdict line follows the heading");
+  assert.ok(lines.includes("<!-- pr-hold reason=person -->") && !lines.some((line) => line.includes("reason=eval")), lines.join("\n"));
+  assert.ok(lines.length <= 15 && personHoldComment(77).length <= 1500, "within the PR comment limit");
+  const { code, calls } = await runHumanMerge({ labels: MERGE_HUMAN, events: [labeled("merge: human", "kyle-sexton", OWNER_ID)] });
+  assert.equal(code, 0);
+  const writes = calls.filter((c) => c.method === "POST" && c.path.startsWith("/repos/o/r/issues/90/"));
+  assert.deepEqual(writes.map((c) => [c.path, c.body]), [
+    ["/repos/o/r/issues/90/labels", { labels: ["do-not-merge"] }],
+    ["/repos/o/r/issues/90/comments", { body: personHoldComment(77) }],
+  ]);
+});
+
+test("main sends no label write for a PR that already carries do-not-merge, and still records the person hold", async () => {
+  const { code, calls } = await runHumanMerge({
+    labels: MERGE_HUMAN,
+    events: [labeled("merge: human", "kyle-sexton", OWNER_ID)],
+    open: [{ number: 90, user: { login: BOT }, head: { sha: "c".repeat(40) }, labels: [{ name: HOLD_LABEL }] }],
+  });
+  assert.equal(code, 0);
+  assert.deepEqual(holdLabelPosts(calls), []);
+  assert.ok(!calls.some((c) => c.method === "PATCH"), "the held PR stays open");
+  assert.deepEqual(calls.filter((c) => c.method === "POST" && c.path.endsWith("/issues/90/comments")).map((c) => c.body), [{ body: personHoldComment(77) }]);
+});
+
 test("main closes a held PR it cannot label and retries the issue", async () => {
   const { code, calls } = await runHumanMerge({
     labels: MERGE_HUMAN,
@@ -3823,18 +3847,14 @@ test("main closes a held PR it cannot label and retries the issue", async () => 
 });
 
 test("main ignores merge: human from a labeler who is not a listed human or the lanes App", async () => {
-  const { body } = await runHumanMerge({ labels: MERGE_HUMAN, events: [labeled("merge: human", "stranger", 42)] });
-  assert.ok(!holds(body), body);
+  const { body, held } = await runHumanMerge({ labels: MERGE_HUMAN, events: [labeled("merge: human", "stranger", 42)] });
+  assert.ok(!held, body);
 });
 
 test("main holds the PR when the trusted list that judges merge: human's labeler cannot be read", async () => {
-  assert.ok(holds((await runHumanMerge({ labels: MERGE_HUMAN, events: [labeled("merge: human", "kyle-sexton", OWNER_ID)], trusted: null })).body));
+  assert.ok((await runHumanMerge({ labels: MERGE_HUMAN, events: [labeled("merge: human", "kyle-sexton", OWNER_ID)], trusted: null })).held);
 });
 
-// A label whose adder is unknown is neither ignored, which would drop a listed
-// human's hold, nor taken as one, which would hold the PR for a person on no
-// evidence. No marker goes up, so the branch stays unreported and the next run
-// reuses it.
 test("main opens no PR and writes nothing when merge: human's labeler cannot be read, and ends green", async (t) => {
   const log = t.mock.method(console, "log", () => {});
   const { code, calls } = await runHumanMerge({ labels: MERGE_HUMAN, eventsStatus: 500, events: { message: "boom" } });
@@ -3855,16 +3875,11 @@ test("main still reports a stop that opens no PR when merge: human's labeler can
     assert.equal(await main({ env: env(dir), fetch, sleep: async () => {} }), 0);
     const comment = calls.find((c) => c.method === "POST" && c.path.endsWith("/comments")).body.body;
     assert.equal(parseOutcomeMarker(comment).outcome, "host-run");
-    // The stop sets Work status to confirmed and still adds its host-run label.
     assert.ok(calls.some((c) => c.method === "POST" && c.path.endsWith("/issues/77/labels") && c.body?.labels?.includes("host-run")), JSON.stringify(calls.map((c) => `${c.method} ${c.path}`)));
     assert.ok(!calls.some((c) => c.method === "POST" && c.path.endsWith("/pulls")));
   });
 });
 
-// The funding stop (ci-workflows#781): a run that exits 1 with
-// api_error_status 400 and "regain access on <date>" (a spend limit or a zero
-// balance), or 401 (a disabled key). The runner copies those fields into
-// lane.json; report-outcome names the cause `funding` and waits.
 const fundingLane = (fields) =>
   JSON.stringify({ branch: "", class: "other", resets: "", "max-turns": "75", resume: "", ...fields });
 const readFundingOf = (fields) => withDir({ "lane.json": fundingLane(fields) }, (dir) => readFunding(dir));
@@ -3919,9 +3934,6 @@ test("a funding stop with no date leaves a marker with no reset, and work-unbloc
   assert.doesNotMatch(plan.comment, /a person/);
 });
 
-// work-unblock's fail route after limits.limit-stops-per-issue leaves an
-// outcome=failed marker naming the stopped run; a person's new agent-ready
-// then resumes that run's branch like the limit or funding marker it follows.
 test("a failed marker is resumable", () => {
   assert.ok(RESUMABLE.has("failed"));
 });
@@ -3936,222 +3948,17 @@ test("a stop the skill reported goes to a person even with a funding record", ()
   assert.equal(plan.action, "hand-back");
 });
 
-// collect-base-activity runs a script activity from a copy of its own
-// directory under $RUNNER_TEMP, so every import must resolve inside it.
-// collect-base-activity puts the base .github/scripts/lib/ beside that copy.
-test("the script loads from a copy of its own directory alone, beside the shared lib", async () => {
+test("the script loads from its staged closure", async () => {
   const copy = tempDir("base-script-");
   try {
-    const here = dirname(fileURLToPath(import.meta.url));
-    cpSync(here, join(copy, "base-script"), { recursive: true });
-    cpSync(join(here, "..", "lib"), join(copy, "lib"), { recursive: true });
-    // collect-base-activity also stages the base merge-holds.mjs as ../pr-merge/.
-    mkdirSync(join(copy, "pr-merge"));
-    cpSync(join(here, "..", "pr-merge", "merge-holds.mjs"), join(copy, "pr-merge", "merge-holds.mjs"));
-    const module = await import(pathToFileURL(join(copy, "base-script", "report-outcome.mjs")).href);
+    stage(fileURLToPath(new URL("../../..", import.meta.url)), ".github/scripts/work-resolve-issue/report-outcome.mjs", copy);
+    const module = await import(pathToFileURL(join(copy, ".github/scripts/work-resolve-issue/report-outcome.mjs")).href);
     assert.equal(typeof module.main, "function");
   } finally {
     rmSync(copy, { recursive: true, force: true });
   }
 });
 
-// work-resolve-issue.yml's run-checks step, run against a throwaway base and
-// lane branch. Expected values come from #7497 and W-92 (a): each check runs
-// from the base copy against the lane branch, and reads the scripts/ data
-// (.txt, .json, .jsonl) the merged ref would hold: the base's, with the
-// branch's own changes since the merge base; a committed symlink there fails
-// the step.
-function runChecksScript(step = "run-checks") {
-  const lines = readFileSync(new URL("../../workflows/work-resolve-issue.yml", import.meta.url), "utf8").split("\n");
-  const id = lines.findIndex((line) => line.trim() === `id: ${step}`);
-  assert.notEqual(id, -1, `work-resolve-issue.yml has the ${step} step`);
-  const start = lines.findIndex((line, i) => i > id && /^\s+run: \|$/.test(line));
-  const keyIndent = lines[start].search(/\S/);
-  const body = [];
-  for (const line of lines.slice(start + 1)) {
-    if (line.trim() !== "" && line.search(/\S/) <= keyIndent) break;
-    body.push(line);
-  }
-  const indent = Math.min(...body.filter((l) => l.trim()).map((l) => l.search(/\S/)));
-  return body.map((l) => l.slice(indent)).join("\n");
-}
-
-// The lane repository forks from a commit holding the base's check and a
-// scripts/list.txt saying bad; the lane branch then commits its own files and
-// the default branch moves on with `baseFiles`, and BASE is a clone of that
-// tip. The base's check passes only when scripts/list.txt says ok, the branch
-// holds .changes/good.md and `extraCheck` holds; the branch's copy of the check
-// logs "lane" and always passes, so running it gives a different log and result.
-function runChecks({
-  goodFragment,
-  branchList = "ok\n",
-  symlink,
-  checks = ["scripts/check-x.sh --check"],
-  forkFiles = {},
-  laneFiles = {},
-  laneDeletes = [],
-  baseFiles = {},
-  extraCheck = "true",
-  unrelatedBase = false,
-  env = () => ({}),
-}) {
-  const root = tempDir("run-checks-");
-  try {
-    const base = join(root, "base");
-    const laneDir = join(root, "lane");
-    const out = join(root, "out");
-    const log = join(root, "log");
-    const write = (path, text) => {
-      mkdirSync(dirname(path), { recursive: true });
-      writeFileSync(path, text);
-    };
-    const gitIn = (dir, ...args) => {
-      const run = spawnSync("git", ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@t", ...args], { encoding: "utf8" });
-      assert.equal(run.status, 0, `git ${args.join(" ")}: ${run.stderr}`);
-      return run.stdout;
-    };
-    const git = (...args) => gitIn(laneDir, ...args);
-    const commitAll = (dir, files, message) => {
-      for (const [path, text] of Object.entries(files)) write(join(dir, path), text);
-      gitIn(dir, "add", "-A");
-      gitIn(dir, "commit", "-qm", message, "--allow-empty");
-    };
-    const baseCheck = `#!/usr/bin/env bash\necho "base $PWD $CHECK_DATA_ROOT $*" >>"$LOG"\ngrep -qx ok scripts/list.txt && [ -f .changes/good.md ] && ${extraCheck}\n`;
-    const forkTree = { "scripts/list.txt": "bad\n", "scripts/check-x.sh": baseCheck, ...forkFiles };
-    mkdirSync(laneDir, { recursive: true });
-    git("init", "-q", "-b", "main");
-    commitAll(laneDir, forkTree, "fork");
-    git("checkout", "-q", "-b", "lane");
-    for (const path of laneDeletes) rmSync(join(laneDir, path));
-    if (symlink) {
-      symlinkSync(symlink.target, join(laneDir, "scripts", symlink.name));
-    }
-    const laneTree = { "scripts/list.txt": branchList, "scripts/check-x.sh": '#!/usr/bin/env bash\necho lane >>"$LOG"\nexit 0\n', ...laneFiles };
-    if (goodFragment) laneTree[".changes/good.md"] = "x\n";
-    commitAll(laneDir, laneTree, "lane");
-    git("checkout", "-q", "main");
-    commitAll(laneDir, baseFiles, "base moves on");
-    if (unrelatedBase) {
-      mkdirSync(base, { recursive: true });
-      gitIn(base, "init", "-q", "-b", "main");
-      commitAll(base, forkTree, "unrelated");
-    } else {
-      gitIn(root, "clone", "-q", "--branch", "main", laneDir, base);
-    }
-    git("checkout", "-q", "lane");
-    const tip = git("rev-parse", "HEAD").trim();
-    write(join(root, "resolved.json"), JSON.stringify({ lane: { slots: [{ name: "resolve-issue", checks }] } }));
-    const run = spawnSync("bash", ["-e", "-o", "pipefail", "-c", runChecksScript()], {
-      encoding: "utf8",
-      env: { ...process.env, BASE: base, LANE: laneDir, BRANCH, RESOLVED: join(root, "resolved.json"), GITHUB_OUTPUT: out, LOG: log, ...env(tip) },
-    });
-    const output = existsSync(out) ? readFileSync(out, "utf8").split("\n").find((line) => line.startsWith("checks=")) : undefined;
-    return {
-      status: run.status,
-      stdout: run.stdout,
-      tip,
-      laneDir,
-      checks: output === undefined ? null : JSON.parse(output.slice("checks=".length)),
-      log: existsSync(log) ? readFileSync(log, "utf8") : "",
-    };
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-}
-
-test("the runner runs each check's code from the base copy, reading the lane branch's committed scripts/ data", () => {
-  const passing = runChecks({ goodFragment: true });
-  assert.equal(passing.status, 0, passing.stdout);
-  assert.deepEqual(passing.checks, {
-    version: 1,
-    branch: BRANCH,
-    tip: passing.tip,
-    results: [{ check: "scripts/check-x.sh --check", exit: 0 }],
-  });
-  assert.equal(passing.log, `base ${passing.laneDir} ${passing.laneDir} --check\n`);
-  const badList = runChecks({ goodFragment: true, branchList: "bad\n" });
-  assert.equal(badList.status, 0, badList.stdout);
-  assert.deepEqual(badList.checks.results, [{ check: "scripts/check-x.sh --check", exit: 1 }]);
-  assert.equal(badList.log, `base ${badList.laneDir} ${badList.laneDir} --check\n`);
-  const failing = runChecks({ goodFragment: false });
-  assert.equal(failing.status, 0, failing.stdout);
-  assert.deepEqual(failing.checks.results, [{ check: "scripts/check-x.sh --check", exit: 1 }]);
-});
-
-test("a scripts/ data file the default branch added after the lane branch forked is the base's copy", () => {
-  const run = runChecks({ goodFragment: true, baseFiles: { "scripts/added.txt": "base\n" }, extraCheck: "grep -qx base scripts/added.txt" });
-  assert.equal(run.status, 0, run.stdout);
-  assert.deepEqual(run.checks.results, [{ check: "scripts/check-x.sh --check", exit: 0 }]);
-});
-
-test("a scripts/ data file the default branch changed and the lane branch did not is the base's copy", () => {
-  const run = runChecks({
-    goodFragment: true,
-    forkFiles: { "scripts/shared.json": "fork\n" },
-    baseFiles: { "scripts/shared.json": "base\n" },
-    extraCheck: "grep -qx base scripts/shared.json",
-  });
-  assert.equal(run.status, 0, run.stdout);
-  assert.deepEqual(run.checks.results, [{ check: "scripts/check-x.sh --check", exit: 0 }]);
-});
-
-test("a scripts/ data file the lane branch changed is the branch's copy", () => {
-  const run = runChecks({
-    goodFragment: true,
-    forkFiles: { "scripts/own.jsonl": "fork\n" },
-    laneFiles: { "scripts/own.jsonl": "lane\n" },
-    extraCheck: "grep -qx lane scripts/own.jsonl",
-  });
-  assert.equal(run.status, 0, run.stdout);
-  assert.deepEqual(run.checks.results, [{ check: "scripts/check-x.sh --check", exit: 0 }]);
-});
-
-test("a scripts/ data file the lane branch deleted is absent", () => {
-  const run = runChecks({
-    goodFragment: true,
-    forkFiles: { "scripts/gone.txt": "fork\n" },
-    laneDeletes: ["scripts/gone.txt"],
-    extraCheck: "[ ! -e scripts/gone.txt ]",
-  });
-  assert.equal(run.status, 0, run.stdout);
-  assert.deepEqual(run.checks.results, [{ check: "scripts/check-x.sh --check", exit: 0 }]);
-});
-
-test("the runner fails and runs no check when the lane branch shares no history with the base tip", () => {
-  const run = runChecks({ goodFragment: true, unrelatedBase: true });
-  assert.equal(run.status, 1, run.stdout);
-  assert.match(run.stdout, /::error::cannot find the lane branch's merge base with the base tip/);
-  assert.equal(run.checks, null);
-  assert.equal(run.log, "");
-});
-
-test("the runner fails and runs no check when the lane branch commits a symlink under scripts/", () => {
-  const run = runChecks({ goodFragment: true, symlink: { name: "link.txt", target: "/etc/hostname" } });
-  assert.equal(run.status, 1, run.stdout);
-  assert.match(run.stdout, /::error::the lane branch's scripts\/ holds a symlink/);
-  assert.equal(run.checks, null);
-  assert.equal(run.log, "");
-});
-
-
-test("the runner writes no check results for a check outside scripts/ or with free arguments", () => {
-  for (const check of ["plugins/x/scripts/check.sh", "scripts/check-x.sh ../etc", "scripts/check-x.sh; true"]) {
-    const run = runChecks({ goodFragment: true, checks: [check] });
-    assert.equal(run.status, 1, check);
-    assert.equal(run.checks, null, check);
-  }
-});
-
-test("the runner records an empty result list when the activity lists no checks", () => {
-  const run = runChecks({ goodFragment: true, checks: [] });
-  assert.equal(run.status, 0, run.stdout);
-  assert.deepEqual(run.checks.results, []);
-});
-
-// /work-items:attend-queue lists an issue as escalated only from a comment
-// whose first line is exactly the escalation marker (work-items reference
-// escalation-marker.md), so every plan that adds the human-gated label opens
-// with it, and a plan that keeps agent-ready for a restart carries none.
 test("every hand-back opens with the attended queue's escalation marker, and no other route carries one", () => {
   const plain = { issueNumber: 77, issueLabels: [], branch: BRANCH, changedFiles: [], runId: "555" };
   const handBacks = [
@@ -4180,9 +3987,6 @@ test("every hand-back opens with the attended queue's escalation marker, and no 
   }
 });
 
-// Every comment that reaches a person says which of the owner's reasons
-// applies, as a marker and a visible line (../lib/stop-reason.mjs); `none`
-// never reaches one.
 test("every person-routed comment carries the stop-reason marker and the Reason line", async () => {
   const holds = Object.keys(STOP_ROUTES).filter((reason) => STOP_ROUTES[reason].route === "hold");
   assert.ok(holds.length > 0);
@@ -4198,14 +4002,9 @@ test("every person-routed comment carries the stop-reason marker and the Reason 
   const pushback = decide({ ...plain, outcome: { exit: "pushback", reason: "Which file?", cause: "intent", title: "", summary: "" } });
   assert.equal(parseReason(pushback.comment).reason, "intent");
   assert.ok(pushback.comment.includes("Reason: `intent`"));
-  // A comment that reaches no person carries no stop-reason marker.
   assert.equal(parseReason(decide({ ...plain, outcome: { exit: "stopped", reason: "Tests failed.", title: "", summary: "" } }).comment), null);
 });
 
-// A security hold read from the run's words names the word, so a person can
-// dismiss a false hit in one read. Expected lines follow the comment's rule:
-// the word, in a code span, of ASCII letters, digits, hyphens, underscores and
-// single spaces.
 const WORD_LINE = "Matched security word: ";
 const wordLine = (comment) => comment.split("\n").find((line) => line.startsWith(WORD_LINE));
 const wordsPlan = (reason, over = {}) =>
@@ -4244,7 +4043,7 @@ test("a matched word cannot mention, link, close, or add markup to the comment",
     const plan = wordsPlan(reason);
     assert.equal(plan.stop, "security-risk", reason);
     assert.ok(wordLine(plan.comment)?.startsWith(`${WORD_LINE}\`${word}\`.`), plan.comment);
-    assert.equal(plan.comment.split("\n").filter((line) => line.startsWith("<!--")).length, 3, plan.comment);
+    assert.equal(plan.comment.split("\n").filter((line) => line.startsWith("<!--")).length, 4, plan.comment);
   }
 });
 
@@ -4286,9 +4085,6 @@ test("an outcome marker reads back after the escalation marker line, and after n
   assert.equal(parseOutcomeMarker(`Quoting <!-- work-items:escalation lane=work-resolve-issue kind=escalated -->\n${outcome}`), null);
 });
 
-// The run counts a listed human's comment as an answer only when its first
-// line is `**Decision recorded.**` (write-issue.mjs), so a pushback links the
-// owner's newest comment that lacks it and shows the line (#7916).
 const commentUrl = (id) => `https://github.com/o/r/issues/77#issuecomment-${id}`;
 const issueComment = (id, userId, body, extra = {}) => ({ id, user: { id: userId }, body, html_url: commentUrl(id), performed_via_github_app: null, ...extra });
 const STRANGER_ID = 999;
@@ -4310,7 +4106,6 @@ test("unmarkedAnswer names the newest listed human's own comment only when it la
   for (const html_url of ["https://evil.example/o/r/issues/77#issuecomment-6 extra", "javascript:alert(1)", undefined]) {
     assert.equal(pick([issueComment(6, OWNER_ID, "Hi.", { html_url })]), null, String(html_url));
   }
-  // A comment the lane's last outcome comment already answered is not linked again.
   const report = { id: 7, user: { login: BOT }, body: `${ESC}<!-- work-resolve-issue outcome=pushback run=5 -->\nWhy.`, html_url: commentUrl(7) };
   assert.equal(pick([unmarked, report]), null);
   assert.equal(pick([unmarked, report, issueComment(8, OWNER_ID, "Still option 1.")]), commentUrl(8));
@@ -4353,8 +4148,6 @@ test("main on a pushback reads the issue's comments and links the owner's unmark
   }
 });
 
-// main reads a pushback's cause from work-outcome.json: a hold-class cause
-// reaches a person as that code with no code in the reason.
 test("main on a pushback whose work-outcome.json names cause cost-risk holds it as cost-risk", async () => {
   const pushback = JSON.stringify({ exit: "pushback", reason: "This provisions a paid Azure plan.", cause: "cost-risk", title: "", summary: "" });
   await withAsyncDir({ "work-outcome.json": pushback, "lane.json": JSON.stringify({ branch: "" }), "trusted.json": TRUSTED_LIST }, async (dir) => {
@@ -4372,11 +4165,6 @@ test("main on a pushback whose work-outcome.json names cause cost-risk holds it 
   });
 });
 
-// Ledger L7: write-issue.mjs leaves out a record posted after the run's
-// admission, so a pushback hold would wait on an answer the issue already
-// has. The answer re-dispatches the lane once, with a fresh admission record
-// and the App's restart of the Work status field; any other late comment
-// takes the hold as before.
 const ADDED = "2026-10-02T00:00:00Z";
 const LATE = "2026-10-02T01:00:00Z";
 const APP_ID = 337595936;
@@ -4387,8 +4175,6 @@ const OWNER_SET = fieldSet(OWNER_ID, ADDED);
 const redispatchRecord = (id, names, at = LATE, run = "99") =>
   late(id, APP_ID, `<!-- work-resolve-issue outcome=redispatch run=${run} -->\n<!-- work-resolve-issue redispatch comment=${names} -->\nre-dispatched`, { at, type: "Bot", login: BOT });
 const ISSUE_TEXT = { title: "Fix the README", body: "Done when: the README says so." };
-// A Work status field (report-outcome.mjs workStatusField's shape) whose
-// trusted state and events are given; each restart goes into `calls`.
 const fakeField = ({ state = "agent-ready", events = [], calls = [], restarted = true } = {}) => ({
   id: "48484079",
   state: async () => {
@@ -4401,9 +4187,6 @@ const fakeField = ({ state = "agent-ready", events = [], calls = [], restarted =
     return restarted;
   },
 });
-// `states` lists the Work status writes, `restarts` the field restarts'
-// expected states, `records` the admission records posted; `statusOf` is
-// main's field reader.
 async function runLateRecord(comments, { fieldEvents = [OWNER_SET], reason = "Which file?", state = "agent-ready", statusOf, recordStatus = 201 } = {}) {
   const pushback = JSON.stringify({ exit: "pushback", reason, cause: "intent", title: "", summary: "" });
   let result;
@@ -4414,7 +4197,6 @@ async function runLateRecord(comments, { fieldEvents = [OWNER_SET], reason = "Wh
       ["POST", /\/issues\/77\/comments$/, 201, {}],
     ];
     const { fetch: inner, calls } = fakeFetch(routes);
-    // The admission record's post answers `recordStatus`.
     const fetch = async (url, init = {}) =>
       String(init.body ?? "").includes(ADMISSION_RECORD_MARKER) && recordStatus !== 201
         ? (calls.push({ method: "POST", path: new URL(url).pathname, body: JSON.parse(init.body) }), { ok: false, status: recordStatus, json: async () => ({}), text: async () => "" })
@@ -4439,7 +4221,6 @@ test("a listed human's decision posted after admission re-dispatches a pushback 
   const { posted, labeled, states, redispatches, records, restarts } = await runLateRecord([late(5, OWNER_ID, DECISION_BODY, { login: "kyle-sexton" })]);
   assert.deepEqual(states, []);
   assert.deepEqual(redispatches, [`<!-- work-resolve-issue outcome=redispatch run=123 -->\n<!-- work-resolve-issue redispatch comment=5 -->\nA record this run did not read was posted after its admission: ${commentUrl(5)}. The run's report-outcome posted a fresh admission record and set the Work status field to agent-ready again, so a fresh run admits the issue as it stands now and reads it.`]);
-  // The record carries the sha256 of the title and body this run read.
   assert.deepEqual(records, [recordBody({ actorId: APP_ID, ...ISSUE_TEXT })]);
   assert.equal(posted.length, 2, "the redispatch record, then the admission record, and no hand-back comment");
   assert.ok(posted[0].includes("redispatch comment=5") && posted[1] === records[0], "the redispatch record goes first");
@@ -4453,13 +4234,11 @@ test("a redispatch whose admission record fails to post restarts nothing", async
   assert.deepEqual(run.restarts, []);
 });
 
-// A hold that exists only on the Work status field holds, and so does a
-// field read that fails, or a field no longer at agent-ready.
 test("a hold on the Work status field alone, an unread field, or a field off agent-ready takes the hold over a late decision", async () => {
   const decision = [late(5, OWNER_ID, DECISION_BODY, { login: "kyle-sexton" })];
   for (const [name, options] of [
     ["needs-human on the field", { statusOf: async (number, names) => [...names, "needs-human"] }],
-    ["needs-reporter-info on the field", { statusOf: async (number, names) => [...names, "status: needs-info"] }],
+    ["needs-reporter-info on the field", { statusOf: async (number, names) => [...names, "needs-reporter-info"] }],
     ["an unread field", { statusOf: async () => { throw new Error("#77's Work status could not be read: HTTP 502"); } }],
     ["an unread state", { state: new Error("HTTP 502") }],
     ["the field at ready", { state: "ready" }],
@@ -4506,8 +4285,6 @@ test("a late comment that is no decision, or is not a listed human's own, or pre
   }
 });
 
-// The admission is the newest App record or listed human's agent-ready set:
-// an App restart's set and a stranger's set never move it past the answer.
 test("the admission a late decision is read against is the newest App record or listed human's set, never an App restart", async () => {
   const decision = late(5, OWNER_ID, DECISION_BODY, { login: "kyle-sexton" });
   const restart = await runLateRecord([decision], { fieldEvents: [OWNER_SET, fieldSet(APP_ID, "2026-10-02T02:00:00Z"), fieldSet(42, "2026-10-02T02:00:00Z")] });
@@ -4519,16 +4296,12 @@ test("the admission a late decision is read against is the newest App record or 
   assert.deepEqual([none.redispatches, none.states], [[], ["needs-human"]], "no admission found takes the hold");
 });
 
-// A security stop reaches a person first, whatever was posted since.
 test("a security-risk hold takes the hold even with a listed human's late decision", async () => {
   const { redispatches, restarts, states } = await runLateRecord([late(5, OWNER_ID, DECISION_BODY)], { reason: "security-risk: the change prints a token." });
   assert.deepEqual(redispatches, []);
   assert.deepEqual([restarts, states], [[], ["needs-human"]]);
 });
 
-// A re-run of this run's report finds its own redispatch record (run=123)
-// and finishes what is missing, never posting it again or taking the hold;
-// another run's record is read like any App comment.
 test("a re-run finishes this run's redispatch: the record once, then the restart; a landed restart is done", async () => {
   const decision = late(5, OWNER_ID, DECISION_BODY);
   const own = redispatchRecord(6, 5, LATE, "123");
@@ -4543,8 +4316,6 @@ test("a re-run finishes this run's redispatch: the record once, then the restart
   assert.deepEqual([landed.posted, landed.restarts, landed.states], [[], [], []], "its restart landed: nothing left to do, and no hold");
 });
 
-// The App's removal landed and its set did not: the re-run sets agent-ready
-// on the unset field, while a person's removal takes the hold.
 test("a redispatch stopped after the App removed the field value is finished on a re-run; a person's removal takes the hold", async () => {
   const comments = [late(5, OWNER_ID, DECISION_BODY), redispatchRecord(6, 5, LATE, "123"), late(7, APP_ID, recordBody({ actorId: APP_ID, ...ISSUE_TEXT }), { at: LATE, type: "Bot", login: BOT })];
   const removal = (actorId) => fieldSet(actorId, "2026-10-02T01:00:02Z", { removed: true });
@@ -4554,9 +4325,6 @@ test("a redispatch stopped after the App removed the field value is finished on 
   assert.deepEqual([person.restarts, person.states], [[], ["needs-human"]]);
 });
 
-// The stopped run may have committed to its lane branch; the record's outcome
-// marker reports that run, so the fresh admission runs the model instead of
-// reusing the branch unread.
 test("a redispatch record reports its run's lane branch, so findPrior runs fresh instead of reusing it", () => {
   const body = redispatchComment({ id: 5, html_url: commentUrl(5) }, "400");
   assert.deepEqual(parseOutcomeMarker(body), { outcome: "redispatch", resets: null, run: "400", onResumed: false });
@@ -4565,8 +4333,6 @@ test("a redispatch record reports its run's lane branch, so findPrior runs fresh
   assert.deepEqual(prior({ branches, markers: [{ ...parseOutcomeMarker(body), at: Date.parse(LATE) }] }), { action: "run" });
 });
 
-// report-outcome restates these because a script activity runs from a copy
-// of its own directory; the sources they restate must not drift from them.
 test("report-outcome's restated decision line and refinement marker match their sources", async () => {
   const admit = await import("../intake-triage/admit.mjs");
   assert.equal(REFINE_MARKER, admit.REFINE_MARKER);
@@ -4575,11 +4341,6 @@ test("report-outcome's restated decision line and refinement marker match their 
   assert.equal(isDecisionComment(decision(`${DECISION_LINE} yes`), HUMANS), true);
 });
 
-// stop-routes.json routes every stop. Expected values are the owner's
-// direction of 2026-10-27: a person only for an intent, design, security or
-// cost reason; a host-only or protected-path stop to the host queue's one
-// signal, host-run; a crash or unfinished check back to agent-ready under a
-// hard retry cap, and past it a visible stop with no label.
 const stoppedPlan = (reason, overrides = {}) =>
   decide({
     outcome: { exit: "stopped", reason, title: "", summary: "" },
@@ -4602,7 +4363,6 @@ test("route hold: a run's intent, design, security or cost code goes to a person
   }
 });
 
-// #6930 and #6887: the work needs a host the lane cannot reach.
 test("route host-run: a run's host-only code adds host-run, removes agent-ready and escalates to no person", () => {
   const plan = stoppedPlan("host-only: the work needs the Claude Code 2.1.296 native bundle on a host");
   assert.equal(plan.action, "host-run");
@@ -4614,8 +4374,6 @@ test("route host-run: a run's host-only code adds host-run, removes agent-ready 
   assert.ok(RESUMABLE.has(parseOutcomeMarker(plan.comment).outcome));
 });
 
-// Owner decision 2026-10-28: a manual external step goes to attended, never
-// to needs-human, which keeps meaning an owner decision.
 test("route attended: a run's manual-external code adds attended, removes agent-ready and escalates to no person", () => {
   const plan = stoppedPlan("manual-external: the record needs a DNS change at the registrar");
   assert.equal(plan.action, "attended");
@@ -4654,8 +4412,6 @@ test("route fail: a retry past limits.stop-retries removes agent-ready and adds 
   assert.equal(capRetries(hold, 9, { "stop-retries": 0 }), hold, "a plan that is not a retry is left as it is");
 });
 
-// Owner direction 2026-10-29: a stop with no code names no intent, design,
-// security or cost finding, so it retries once and then fails, never a person.
 test("a stop with no code retries once, then fails, and never goes to a person", () => {
   const plan = stoppedPlan("I could not finish this.");
   assert.equal(plan.stop, "stopped");
@@ -4669,8 +4425,6 @@ test("a stop with no code retries once, then fails, and never goes to a person",
   assert.equal(capRetries(plan, 0, { "stop-retries": 0 }).action, "fail", "the lane-wide cap still bounds it");
 });
 
-// A run that waits on an unmerged pull request names no owner reason, so it
-// keeps agent-ready instead of going to a person.
 test("route wait: a blocked-by-pr code keeps agent-ready and names the pull request in its marker", () => {
   const plan = stoppedPlan("blocked-by-pr: #10743 adds the binding this needs; see also #77");
   assert.equal(plan.action, "wait");
@@ -4685,8 +4439,27 @@ test("route wait: a blocked-by-pr code keeps agent-ready and names the pull requ
   assert.equal(waitedPull("blocked-by-pr: nothing named", 77), "");
 });
 
-// Work that must land after another issue names no owner reason: intake
-// triage writes the blocked-by edge the run names, so admission waits for it.
+test("a done run whose push a listed human's open pull request skipped waits on that pull request and opens none", () => {
+  const plan = decideDone({ branch: "", changedFiles: [], runId: "555", humanPull: "31" });
+  assert.equal(plan.action, "wait");
+  assert.equal(plan.stop, "blocked-by-pr");
+  assert.equal(plan.pr, "31");
+  assert.match(plan.comment, /once #31 merges or closes/);
+  assert.match(plan.comment, /listed human's open pull request ＃31 names this issue/);
+  assert.equal(decideDone().action, "open-pr");
+  assert.equal(stoppedPlan("intent-change: the issue asks for X", { humanPull: "31" }).action, "hand-back", "a run's own stop keeps its route");
+});
+
+test("a reuse run opens no PR from the resumed branch while a listed human's pull request is open, or when the check failed", () => {
+  const resumed = { branch: "", resumed: "work-resolve-issue/issue-77-100-1", checks: { tip: CHECKED_TIP, results: [{ check: FRAGMENTS, exit: 0 }] } };
+  assert.equal(decideDone(resumed).action, "open-pr");
+  const waited = decideDone({ ...resumed, humanPull: "31" });
+  assert.equal(waited.action, "wait");
+  assert.equal(waited.pr, "31");
+  assert.ok(waited.comment.includes("Partial work is on the branch `work-resolve-issue/issue-77-100-1`"), waited.comment);
+  assert.notEqual(decideDone({ ...resumed, escalation: "patch-apply-failed" }).action, "open-pr", "a failed pull request read keeps the PR closed");
+});
+
 test("route intake: a blocked-by-issue code sends the issue back through intake, naming the issue it waits on", () => {
   const plan = stoppedPlan("blocked-by-issue #13187 must land first; see also #77");
   assert.equal(plan.stop, "blocked-by-issue");
@@ -4709,14 +4482,11 @@ test("route close: already-done and report-delivered close the issue as complete
     assert.match(plan.comment, /closes the issue as completed/);
     assert.ok(plan.comment.includes(reason), plan.comment);
   }
-  // The close comment reads back as its stop and the run's own reason, which
-  // isTrustedClose re-checks (owner Q9, 2026-10-29).
   const done = stoppedPlan("already-done: #5 shipped it\nand abb359be too", { issueLabels: ["agent-ready", "work-class: read-only"], branch: "" });
   assert.deepEqual(closeStop(done.comment), { stop: "already-done", reason: "already-done: ＃5 shipped it\nand abb359be too" });
   const report = stoppedPlan("report-delivered: the report is below", { issueLabels: ["agent-ready", "work-class: read-only"], branch: "" });
   assert.equal(closeStop(report.comment).stop, "report-delivered");
   assert.equal(closeStop(stoppedPlan("the tests failed").comment), null, "a retry comment is no close");
-  // A report closes only an issue the run committed nothing for.
   assert.equal(stoppedPlan("report-delivered: the report is below").action, "retry");
   for (const opts of [{}, { issueLabels: ["agent-ready", "work-class: read-only"], branch: "work/7" }]) {
     const retry = stoppedPlan("report-delivered: the report is below", opts);
@@ -4725,7 +4495,6 @@ test("route close: already-done and report-delivered close the issue as complete
   }
 });
 
-// Owner Q85: a stop routes by no work class, or by a missing one.
 test("route close: report-delivered closes a class-less or structural issue with no branch, and retries with one", () => {
   for (const issueLabels of [["agent-ready"], ["agent-ready", "work-class: structural"]]) {
     const closed = stoppedPlan("report-delivered: the report is below", { issueLabels, branch: "" });
@@ -4737,8 +4506,6 @@ test("route close: report-delivered closes a class-less or structural issue with
   }
 });
 
-// The earlier run's commits are unmerged on the branch this run resumed, so a
-// report that committed nothing of its own closes nothing.
 test("route close: report-delivered retries on a resumed branch when the run committed nothing, keeping that branch for the next run", () => {
   for (const issueLabels of [["agent-ready"], ["agent-ready", "work-class: structural"]]) {
     const plan = stoppedPlan("report-delivered: the report is below", { issueLabels, branch: "", resumed: "work/7-earlier" });
@@ -4748,8 +4515,6 @@ test("route close: report-delivered retries on a resumed branch when the run com
   }
 });
 
-// main against a fake API for the routes whose effect needs a read first.
-// `trusted` adds the trusted-actor list, whose humans' pull requests a wait accepts.
 const stopRun = async ({ reason, summary = "", routes, trusted = false, issue = ISSUE[2], extraEnv = {}, extraFiles = {} }) => {
   let result;
   const files = { "work-outcome.json": JSON.stringify({ exit: "stopped", reason, summary }), ...(trusted && { "trusted.json": TRUSTED_LIST }), ...extraFiles };
@@ -4782,8 +4547,36 @@ test("main waits on an open pull request, and retries when the named one is not 
   assert.match(merged.calls.find((c) => c.method === "POST").body.body, /#5 is not an open pull request here, so it retries instead\./);
 });
 
-// Security review on #10978: anyone can open a pull request, so a wait on one
-// only the lanes App or a listed human opened, as closed-by-open-pr reads it.
+test("reusePlan waits on a listed human's open pull request with decide()'s stop text and route, and opens none", () => {
+  const reused = { issueNumber: 77, branch: lane(400), changedFiles: ["README.md"], holdPaths: HOLD_GLOBS, runId: "555" };
+  assert.equal(reusePlan(reused).action, "open-pr");
+  const plan = reusePlan({ ...reused, humanPull: "31" });
+  const decided = decideDone({ branch: lane(400), changedFiles: [], runId: "555", humanPull: "31" });
+  assert.equal(plan.action, "wait");
+  assert.equal(plan.stop, "blocked-by-pr");
+  assert.equal(plan.pr, "31");
+  assert.equal(plan.comment, decided.comment);
+  assert.ok(plan.comment.includes(`Partial work is on the branch \`${lane(400)}\``), plan.comment);
+});
+
+test("main on an unreported reuse branch with HUMAN_PULL set waits on that pull request, pushing nothing and opening no PR", async () => {
+  await withAsyncDir({ "trusted.json": TRUSTED_LIST }, async (dir) => {
+    const { fetch, calls } = fakeFetch([
+      ...PR_ROUTES,
+      ["GET", /\/pulls\/31$/, 200, { state: "open", merged_at: null, user: { login: "kyle-sexton", type: "User", id: OWNER_ID } }],
+      ["GET", /\/issues\/77\/comments/, 200, []],
+      ["GET", /\/issues\/77\/events/, 200, []],
+      ["POST", /\/issues\/77\/comments$/, 201, {}],
+    ]);
+    assert.equal(await main({ env: { ...reuseEnv(dir), HUMAN_PULL: "31", TRUSTED_ACTORS: join(dir, "trusted.json") }, fetch }), 0);
+    assert.ok(!calls.some((c) => c.method === "POST" && c.path.endsWith("/pulls")), "no pull request opens");
+    assert.ok(!calls.some((c) => c.method !== "GET" && c.path.includes("/git/")), "no ref is written");
+    const comment = calls.find((c) => c.method === "POST" && c.path.endsWith("/issues/77/comments")).body.body;
+    assert.match(comment, /^<!-- work-resolve-issue outcome=wait pr=31 run=123 -->/);
+    assert.match(comment, /listed human's open pull request ＃31 names this issue/);
+  });
+});
+
 test("main waits only on an open pull request the lanes App or a listed human opened, and retries on anyone else's", async () => {
   const waitOn = (user, trusted = false) =>
     stopRun({ reason: "blocked-by-pr: #5 adds the helper", trusted, routes: [["GET", /\/pulls\/5$/, 200, { state: "open", merged_at: null, user }]] });
@@ -4816,7 +4609,6 @@ test("main closes an already-done issue only when its cited commit is on the def
   assert.ok(!unproven.calls.some((c) => c.method === "PATCH"), "no proof, no close");
   assert.match(unproven.calls.find((c) => c.method === "POST").body.body, /^<!-- work-resolve-issue outcome=retry run=123 -->/);
   assert.match(unproven.calls.find((c) => c.method === "POST").body.body, /cites no pull request merged into the default branch, or commit on it, made after the issue opened whose commit message closes this issue,/);
-  // Run 40844966342: a release commit on main closed an issue it never touched.
   const release = await stopRun({
     reason: "already-done: both items are on main at abb359be",
     routes: [
@@ -4834,9 +4626,6 @@ test("main closes an already-done issue only when its cited commit is on the def
   assert.ok(later.calls.some((c) => c.method === "PATCH"), "a hex-looking word before the SHA hides nothing");
 });
 
-// #12456 class A: a finished parent's run checks its own done-when and stops
-// verified-done, which closes it only when its sub-issues, read fresh, are each
-// closed as completed and among the admit job's trusted closes (VERIFY_CLOSE).
 const subs = (...children) => ["GET", /\/issues\/77\/sub_issues/, 200, children];
 const doneSub = (number, reason = "completed", repo = "o/r") => ({ number, state: "closed", state_reason: reason, repository_url: `https://api.github.com/repos/${repo}` });
 const VERIFIED = "verified-done: every done-when item checks out: the guide names each flag (#80), the tests cover each (#81)";
@@ -4848,19 +4637,14 @@ test("main closes a verified-done parent only when every sub-issue is closed as 
   assert.deepEqual(done.calls.find((c) => c.method === "PATCH").body, { state: "closed", state_reason: "completed" });
   const comment = done.calls.find((c) => c.method === "POST").body.body;
   assert.match(comment, /^<!-- work-resolve-issue outcome=closed run=123 -->/);
-  // The close posts each check the run cites (its summary).
   assert.match(comment, /The run's report:\n\n> The guide names each flag: ＃80\.\n> The tests cover each flag: ＃81\./);
-  // The stop line carries the code, so a verify run's close is told apart from
-  // an already-done one when close lag is measured again.
   assert.equal(closeStop(comment).stop, "verified-done");
   for (const [name, routes, extraEnv] of [
     ["no VERIFY_CLOSE", [subs(doneSub(80), doneSub(81))], {}],
     ["a sub-issue closed not planned", [subs(doneSub(80), doneSub(81, "not_planned"))], { VERIFY_CLOSE: "80,81" }],
     ["an open sub-issue", [subs(doneSub(80), { ...doneSub(81), state: "open", state_reason: null })], { VERIFY_CLOSE: "80,81" }],
-    ["a sub-issue the admit job did not trust", [subs(doneSub(80), doneSub(81))], { VERIFY_CLOSE: "80" }],
+    ["a sub-issue the check-admission job did not trust", [subs(doneSub(80), doneSub(81))], { VERIFY_CLOSE: "80" }],
     ["no sub-issue", [subs()], { VERIFY_CLOSE: "80" }],
-    // The listing can name an issue in another repository; VERIFY_CLOSE's
-    // numbers are this repository's, so #81 there is no trusted close.
     ["a sub-issue in another repository", [subs(doneSub(80), doneSub(81, "completed", "o/other"))], { VERIFY_CLOSE: "80,81" }],
     ["a sub-issue with no repository_url", [subs(doneSub(80), { number: 81, state: "closed", state_reason: "completed" })], { VERIFY_CLOSE: "80,81" }],
   ]) {
@@ -4870,8 +4654,6 @@ test("main closes a verified-done parent only when every sub-issue is closed as 
   }
 });
 
-// A verify run that resumed an earlier unmerged branch and committed nothing
-// checked work that is still off the default branch, so it closes nothing.
 test("main retries a verified-done stop on a resumed branch with no commit of its own, keeping that branch", async () => {
   const run = await stopRun({
     reason: VERIFIED,
@@ -4898,8 +4680,6 @@ test("a verify-unmet stop parks the parent naming the unmet item, with no retry 
   assert.ok(!plan.comment.includes(ESCALATION_MARKER));
 });
 
-// #12365's real shape: its one sub-issue (#12772) closed completed, but its own
-// UX-3 done-when line waits on a watcher capability that does not exist.
 const UX3 = "UX-3: when the watcher or the session can report a pending terminal permission prompt, the page shows that state and a test covers it. Until then, this item stays parked and the #7280 hint stays.";
 const UI14 = "UI-14: the 2026-10-12 \"keep it\" decision is recorded in `plugins/planning/surface/deferred.md`, citing the decision comment.";
 const PARENT_12365 = `## Done when\n\n- [ ] ${UX3}\n- [ ] ${UI14}\n`;
@@ -4934,9 +4714,6 @@ test("parentDone proves nothing for an issue with no sub-issue,so doneEvidence s
   assert.equal(await parentDone(evidenceClient([[/\/issues\/77\/sub_issues/, [doneSub(80)]]]), "/repos/o/r", 77, async () => true), true);
 });
 
-// doneEvidence against a fake client: each route answers its path, and a path
-// no route names fails the read, as a GitHub error would. An issue never
-// reopened answers its event list empty unless a route says otherwise.
 const NO_EVENTS = [/\/issues\/77\/events\?per_page=100&page=1$/, []];
 const evidenceClient = (routes) => async (method, path) => {
   const route = [...routes, NO_EVENTS].find(([pattern]) => pattern.test(path));
@@ -4950,16 +4727,12 @@ const ON_MAIN = [
   [/\/compare\/abb359be\.\.\.main$/, { status: "ahead" }],
 ];
 
-// The issue, opened before every change below; its body names a path, which
-// proves nothing.
 const EVIDENCE_ISSUE = [/\/issues\/77$/, { created_at: "2026-10-01T00:00:00Z", body: "The table in `docs/lanes.md:12` is stale." }];
 const MERGE_SHA = "cafe".repeat(10);
-// A merged pull request #5 whose merge commit says `message`; its title and
-// body, which stay editable after the merge, say `body` (by default the same).
-// A null message leaves the merge commit unreadable.
-const evidencePull = (message, { body = message, base = "main", mergedAt = "2026-10-29T14:07:27Z", files = [{ filename: "docs/lanes.md" }] } = {}) =>
+const evidencePull = (message, { body = message, base = "main", mergedAt = "2026-10-29T14:07:27Z", files = [{ filename: "docs/lanes.md" }], onMain } = {}) =>
   evidenceClient([
     [/\/repos\/o\/r$/, { default_branch: "main" }],
+    ...(onMain === undefined ? [] : [[new RegExp(`/compare/${MERGE_SHA}\\.\\.\\.main$`), { status: onMain }]]),
     [/\/pulls\/5$/, { merged_at: mergedAt, merge_commit_sha: MERGE_SHA, base: { ref: base }, title: "fix: tidy", body }],
     [/\/pulls\/5\/files/, files],
     ...(message === null ? [] : [[new RegExp(`/commits/${MERGE_SHA}$`), { commit: { message, committer: { date: mergedAt } } }]]),
@@ -4973,8 +4746,6 @@ test("doneEvidence takes a merged pull request only when its merge commit closes
   assert.equal(await doneEvidence(evidencePull("fix: tidy (#5)\n\nCloses #77"), "/repos/o/r", reason, 77), true);
 });
 
-// Re-review on #10978: a pull request's title and body stay editable after
-// it merges, so only its merge commit, which a squash fills from the body, counts.
 test("doneEvidence reads the closing keyword from the merge commit, not the pull request's current body", async () => {
   const reason = "already-done: #5 shipped it";
   assert.equal(await doneEvidence(evidencePull("fix: tidy (#5)", { body: "Closes #77" }), "/repos/o/r", reason, 77), false, "a body edited after the merge");
@@ -4982,8 +4753,6 @@ test("doneEvidence reads the closing keyword from the merge commit, not the pull
   assert.equal(await doneEvidence(evidencePull(null, { body: "Closes #77" }), "/repos/o/r", reason, 77), false, "an unreadable merge commit");
 });
 
-// Security review on #10978: only a GitHub closing keyword says a change
-// finishes the issue; a Refs line, a follow-up or a squash suffix does not.
 test("doneEvidence counts a citation only as a closing keyword before #<issue>", async () => {
   const reason = "already-done: #5 shipped it";
   for (const [message, closes] of [
@@ -5010,8 +4779,15 @@ test("doneEvidence takes a merged pull request only into the default branch and 
   assert.equal(await doneEvidence(evidencePull("Closes #77", { mergedAt: "not a date" }), "/repos/o/r", reason, 77), false, "an unreadable merge time");
 });
 
-// Re-review on #10978: lane pull requests carry `Closes #N`, so a change to a
-// path the issue names is no evidence of its own.
+test("doneEvidence takes a stack layer whose merge commit is on the default branch", async () => {
+  const reason = "already-done: #5 shipped it";
+  const layer = { base: "feat/lower-layer" };
+  assert.equal(await doneEvidence(evidencePull("Closes #77", { ...layer, onMain: "ahead" }), "/repos/o/r", reason, 77), true, "merge commit behind main's tip");
+  assert.equal(await doneEvidence(evidencePull("Closes #77", { ...layer, onMain: "identical" }), "/repos/o/r", reason, 77), true, "merge commit is main's tip");
+  assert.equal(await doneEvidence(evidencePull("Closes #77", { ...layer, onMain: "diverged" }), "/repos/o/r", reason, 77), false, "merge commit off main");
+  assert.equal(await doneEvidence(evidencePull("Closes #77", layer), "/repos/o/r", reason, 77), false, "an unreadable compare");
+});
+
 test("doneEvidence takes no change to a path the issue names as evidence", async () => {
   assert.equal(await doneEvidence(evidencePull("Tidies a file."), "/repos/o/r", "already-done: #5 shipped it", 77), false, "a pull request");
   const commit = evidenceClient([
@@ -5032,8 +4808,6 @@ test("doneEvidence takes a default-branch commit only when its message closes th
   assert.equal(await doneEvidence(commit("fix: tidy\n\nFixes #77", "2026-09-30T00:00:00Z"), "/repos/o/r", reason, 77), false, "committed before the issue opened");
 });
 
-// Review on #10978: a reason may cite an issue before the pull request that
-// closed it, so each cited number is tried, not only the first.
 test("doneEvidence tries each pull request the reason cites", async () => {
   const github = evidenceClient([
     [/\/repos\/o\/r$/, { default_branch: "main" }],
@@ -5045,9 +4819,6 @@ test("doneEvidence tries each pull request the reason cites", async () => {
   assert.equal(await doneEvidence(github, "/repos/o/r", "already-done: duplicate of #50, #51 and #52, fixed by #60", 77), false, "past the first three numbers");
 });
 
-// Security review on #10978: a person who reopened the issue after the cited
-// merge said the work is not done, so that merge proves nothing; work merged
-// after the reopen does, and an event list that does not read proves nothing.
 test("doneEvidence takes only work merged after the issue was last reopened", async () => {
   const reason = "already-done: #5 shipped it";
   const pull = (events) =>
@@ -5066,13 +4837,9 @@ test("doneEvidence takes only work merged after the issue was last reopened", as
 
 test("doneEvidence proves nothing when a read fails", async () => {
   const commit = [/\/commits\/abb359be$/, { commit: { message: "Fixes #77", committer: { date: "2026-10-28T00:00:00Z" } }, files: [] }];
-  // The issue read fails, so its time cannot be read.
   assert.equal(await doneEvidence(evidenceClient([...ON_MAIN, commit]), "/repos/o/r", "already-done: abb359be", 77), false);
-  // The commit read fails, though the compare says it is on main.
   assert.equal(await doneEvidence(evidenceClient([...ON_MAIN, EVIDENCE_ISSUE]), "/repos/o/r", "already-done: abb359be", 77), false);
-  // The default branch read fails.
   assert.equal(await doneEvidence(evidenceClient([commit, EVIDENCE_ISSUE]), "/repos/o/r", "already-done: abb359be", 77), false);
-  // Each read answering, the same evidence holds.
   assert.equal(await doneEvidence(evidenceClient([...ON_MAIN, commit, EVIDENCE_ISSUE]), "/repos/o/r", "already-done: abb359be", 77), true);
 });
 
@@ -5084,9 +4851,6 @@ test("main posts a delivered report and closes the issue", async () => {
   assert.deepEqual(run.calls.find((c) => c.method === "PATCH").body, { state: "closed", state_reason: "completed" });
 });
 
-// A close writes no status label: the issue closes, then host-run comes off
-// (after the close, so a failed close never leaves an open issue without its
-// state); attended stays, and so does every status label.
 const withLabels = (...names) => ({ ...ISSUE[2], labels: names.map((name) => ({ name })) });
 const labelWrites = (calls) => calls.filter((c) => c.method === "DELETE" || c.method === "PATCH").map((c) => `${c.method} ${c.path.replace(/^.*\/issues\/77/, "")}`);
 test("main's close writes no status label and removes host-run after the close, keeping attended", async () => {
@@ -5099,7 +4863,6 @@ test("main's close writes no status label and removes host-run after the close, 
   assert.deepEqual(labelWrites(bare.calls), ["PATCH "]);
 });
 
-// A verified-done parent closes through the same route.
 test("main's verified-done close writes no status label", async () => {
   const run = await stopRun({ reason: VERIFIED, extraEnv: { VERIFY_CLOSE: "80,81" }, issue: withLabels("status: ready", "agent-ready"), routes: [subs(doneSub(80), doneSub(81))] });
   assert.equal(run.code, 0);
@@ -5133,9 +4896,6 @@ test("main fails a crashed run whose retries are spent: Work status to needs-tri
   });
 });
 
-// Element 4 of docs/outage-posture-audit.md: a fault is no evidence about the
-// issue, so retries that were all faults do not fail it. The earlier retries'
-// comments here are the ones main itself posts, for the crash below.
 const crashRetryComment = async () =>
   withAsyncDir({}, async (dir) => {
     const { fetch, calls } = fakeFetch([
@@ -5186,14 +4946,11 @@ test("main fails a stop past the cap that is itself no fault, even after retries
   assert.equal(parseOutcomeMarker(comment).outcome, "failed");
 });
 
-// A hold posts no marker, so a branch this run made would read as unreported
-// work, and the next run would open a PR from it (findPrior's reuse).
 test("main fails a fault past the cap that left a branch of this run's own, and holds on one the run only resumed", async () => {
   const body = await crashRetryComment();
   const earlier = [earlierRetry(body, 1), earlierRetry(body, 2)];
   const own = await spentStop(earlier, { "lane.json": JSON.stringify({ branch: "work-resolve-issue/issue-77-123-1" }) });
   assert.equal(parseOutcomeMarker(own.comment).outcome, "failed");
-  // patch-apply-failed names the resumed branch on the stop, so this reaches the run-id check.
   const resumed = await spentStop(
     earlier,
     {
@@ -5205,8 +4962,6 @@ test("main fails a fault past the cap that left a branch of this run's own, and 
   assert.deepEqual(resumed.writes, []);
 });
 
-// limits.stop-retries 0 means no retries: nothing has been tried, so no retry
-// was a fault.
 test("main fails a fault at once under a cap of 0", async () => {
   const { comment } = await spentStop([], { "resolved.json": JSON.stringify({ limits: { "stop-retries": 0 } }) }, (dir) => ({ RESOLVED_CONFIG: join(dir, "resolved.json") }));
   assert.equal(parseOutcomeMarker(comment).outcome, "failed");
@@ -5257,8 +5012,6 @@ test("main on a rerun after its own retry marker posts nothing again", async () 
   });
 });
 
-// The owner's rule: a patch not proven clear of a credential holds, whatever
-// exit or forgeable record the run left beside it.
 test("a patch-credential escalation and a scan's output refusal hold past any exit or record", () => {
   const unread = () => readOutcome("/nonexistent/work-outcome.json");
   const refused = () => ({ ...unread(), stop: "scan-refused-output", reason: SCAN_REFUSALS.output });
@@ -5320,6 +5073,29 @@ test("a scan fault retries with no person, up to limits.stop-retries, and every 
   assert.deepEqual(spent.addLabels ?? [], []);
 });
 
+test("a spent gate-read retry holds as scan-refused-output with class security-risk, never retry-spent or fail", () => {
+  const dir = tempDir("scan-refused-");
+  try {
+    writeFileSync(join(dir, "scan-refused-1.txt"), "output\n");
+    assert.equal(readScanRefusal(dir, "1"), "output");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  assert.equal(STOP_ROUTES["scan-refused-output"].route, "hold");
+  assert.equal(STOP_ROUTES["scan-refused-output"].class, "security-risk");
+  const outcome = { ...readOutcome("/nonexistent/work-outcome.json"), stop: "scan-refused-output", reason: SCAN_REFUSALS.output };
+  const plan = decide({ issueNumber: 77, issueLabels: ["agent-ready"], branch: "", changedFiles: [], humanLabel: "needs-human", runId: "555", outcome });
+  for (const [name, final] of [
+    ["the plan", plan],
+    ["past the retry cap", capRetries(plan, 5, { "stop-retries": 2 })],
+  ]) {
+    assert.equal(final.action, "hand-back", name);
+    assert.equal(final.stop, "scan-refused-output", name);
+    assert.equal(final.status, "needs-human", name);
+    assert.equal(parseReason(final.comment).reason, "security", name);
+  }
+});
+
 test("scan markers: only fault, or fault beside patch, reads as fault; anything else beside either reads as output", () => {
   for (const [base, rungUp, want] of [
     ["fault", "", "fault"],
@@ -5353,9 +5129,6 @@ test("a current attempt with a patch and an output scan marker reads as output, 
   }
 });
 
-// A reuse PR holds on exactly decide()'s conditions plus its own leak scan
-// (mustHold), and a clean one opens with no hold line. Each case pairs a clean
-// reuse, which carries none, with the same reuse and one condition changed.
 const CLEAN_CHECKS = { tip: TIP, results: [{ check: FRAGMENTS, exit: 0 }], scan: "clean" };
 const CLEAN_REUSE = {
   issueNumber: 77,
@@ -5366,19 +5139,14 @@ const CLEAN_REUSE = {
   humanMerge: false,
   checks: CLEAN_CHECKS,
 };
-const reuseHeld = (overrides = {}) => reusePlan({ ...CLEAN_REUSE, ...overrides }).body.split("\n").includes(HOLD_LINE);
-const CAPPED = Array.from({ length: 300 }, (_, i) => `docs/page-${i}.md`);
+const reuseHeld = (overrides = {}) => reusePlan({ ...CLEAN_REUSE, ...overrides }).hold;
 const HOLD_CASES = {
   "the denied paths cannot be read": { holdPaths: null },
   "the compare request failed": { changedFiles: null },
-  "the listing is cut at the cap while a path is denied": { changedFiles: CAPPED },
   "a changed path is denied": { changedFiles: ["README.md", ".github/workflows/x.yml"] },
-  "the issue is labeled untrusted-provenance": { issueLabels: ["agent-ready", "work-class: untrusted-provenance"] },
   "the issue is labeled provenance: untrusted": { issueLabels: ["agent-ready", "provenance: untrusted"] },
   "a trusted labeler set merge: human": { humanMerge: true },
 };
-// A reuse's scan word, when it is anything but clean: lint-repo's gitleaks
-// does not cover what scanLeak flags, so a missing scan holds like a finding.
 const SCAN_CASES = {
   "the leak scan found something": { checks: { ...CLEAN_CHECKS, scan: "found" } },
   "the leak scan failed": { checks: { ...CLEAN_CHECKS, scan: "failed" } },
@@ -5394,8 +5162,8 @@ for (const [name, overrides] of Object.entries({ ...HOLD_CASES, ...SCAN_CASES })
 }
 
 test("a reuse PR with a clean scan does not hold only because no runner check reported, and says what checks its head", () => {
-  const { body } = reusePlan({ ...CLEAN_REUSE, checks: { ...CLEAN_CHECKS, results: [] } });
-  assert.ok(!body.split("\n").includes(HOLD_LINE), body);
+  const { body, hold } = reusePlan({ ...CLEAN_REUSE, checks: { ...CLEAN_CHECKS, results: [] } });
+  assert.equal(hold, false, body);
   assert.ok(body.includes("ci-status, pr-verify and the security review lane check the head before it merges."), body);
   assert.ok(!body.includes("a person reviews the diff"), body);
 });
@@ -5409,17 +5177,16 @@ test("a clean reuse PR names the clean leak scan and leaves the person's review 
   assert.ok(found.includes("leak scan found a credential shape") && found.includes("a person reviews the diff"), found);
 });
 
-test("a capped listing holds a reuse PR only while some path is denied", () => {
-  assert.equal(reuseHeld({ changedFiles: CAPPED, holdPaths: [] }), false);
-  assert.equal(reuseHeld({ changedFiles: CAPPED }), true);
+test("a reuse PR's whole list of 300 or more files holds only on a denied path in it", () => {
+  const many = Array.from({ length: 301 }, (_, i) => `docs/page-${i}.md`);
+  assert.equal(reuseHeld({ changedFiles: many }), false);
+  assert.equal(reuseHeld({ changedFiles: [...many, ".github/workflows/x.yml"] }), true);
 });
 
-// A failed runner check is not a reason for a person: the PR opens, its
-// Verification section names the failure, and its own CI stays red until fixed.
 test("a reuse PR whose runner check failed opens unheld and names the failure in Verification", () => {
   const plan = reusePlan({ ...CLEAN_REUSE, checks: { ...CLEAN_CHECKS, results: [{ check: FRAGMENTS, exit: 1 }] } });
   assert.equal(plan.hold, false);
-  assert.ok(!plan.body.split("\n").includes(HOLD_LINE), plan.body);
+  assert.ok(!plan.hold, plan.body);
   assert.ok(plan.body.includes(`${FRAGMENTS}: failed (exit 1)`), plan.body);
   assert.ok(plan.body.includes("ci-status, pr-verify and the security review lane check the head before it merges."), plan.body);
 });
@@ -5429,7 +5196,7 @@ test("a reuse PR whose runner check failed still holds on a leak scan that is no
   for (const checks of [{ ...CLEAN_CHECKS, results: failed, scan: "found" }, { ...CLEAN_CHECKS, results: failed, scan: "failed" }, { tip: TIP, results: failed }]) {
     const plan = reusePlan({ ...CLEAN_REUSE, checks });
     assert.equal(plan.hold, true, JSON.stringify(checks));
-    assert.ok(plan.body.split("\n").includes(HOLD_LINE), plan.body);
+    assert.ok(plan.hold, plan.body);
   }
 });
 
@@ -5447,16 +5214,15 @@ test("mustHold: a reuse holds on any scan word but clean; a failed runner check 
 });
 
 test("decide() and reusePlan() hold on the same runner facts, through one mustHold", () => {
-  const held = (body) => body.split("\n").includes(HOLD_LINE);
+  const held = (plan) => plan.hold;
   for (const [name, overrides] of Object.entries({ "nothing": {}, ...HOLD_CASES })) {
-    // decide() stops a done run whose checks are missing or failed before it reaches the hold.
     if (overrides.checks !== undefined) continue;
     const facts = { ...CLEAN_REUSE, ...overrides };
     const plan = decide({ outcome: done, branch: BRANCH, ...facts });
     assert.equal(plan.action, "open-pr", name);
-    assert.equal(held(plan.body), mustHold(facts), `decide(): ${name}`);
-    assert.equal(held(reusePlan(facts).body), mustHold({ ...facts, reused: true }), `reusePlan(): ${name}`);
-    assert.equal(held(plan.body), held(reusePlan(facts).body), name);
+    assert.equal(held(plan), mustHold(facts), `decide(): ${name}`);
+    assert.equal(held(reusePlan(facts)), mustHold({ ...facts, reused: true }), `reusePlan(): ${name}`);
+    assert.equal(held(plan), held(reusePlan(facts)), name);
   }
 });
 
@@ -5467,119 +5233,66 @@ test("readChecks carries a reused branch's scan word, reads an unknown one as fa
   assert.deepEqual(readChecks(record(undefined), { branch: BRANCH }), { tip: CHECKED_TIP, results: [] });
 });
 
-// main on a reuse with no outcome of its own: the runner's checks for the
-// reused branch at TIP, with `scan` (null: none), and the issue's labels and events.
-async function runReuse({ scan = "clean", exit = 0, labels = ["agent-ready", "work-class: scoped"], events = [], eventsStatus = 200, files = [{ filename: "README.md" }], compareStatus = 200 } = {}) {
+async function runReuse({ scan = "clean", exit = 0, labels = ["agent-ready", "work-class: scoped"], events = [], eventsStatus = 200, files = [{ filename: "README.md" }], compareStatus = 200, resolved = RESOLVED, diff = null } = {}) {
   const checks = JSON.stringify({ version: 1, branch: lane(400), tip: TIP, results: [{ check: FRAGMENTS, exit }], ...(scan === null ? {} : { scan }) });
-  return withAsyncDir({ "runner-checks": checks, "resolved.json": RESOLVED, "trusted.json": TRUSTED_LIST }, async (dir) => {
+  return withAsyncDir({ "runner-checks": checks, "resolved.json": resolved, "trusted.json": TRUSTED_LIST }, async (dir) => {
     const { fetch, calls } = fakeFetch([
       ["GET", /\/issues\/77$/, 200, { number: 77, labels: labels.map((name) => ({ name })) }],
       ["GET", /\/issues\/77\/events$/, eventsStatus, events],
       tipRoute(),
       ["GET", /\/repos\/o\/r$/, 200, { default_branch: "main" }],
+      ["DIFF", /\/compare\//, diff === null ? 404 : 200, diff ?? { message: "Not Found" }],
       ["GET", /\/compare\//, compareStatus, compareStatus === 200 ? { files } : { message: "boom" }],
       ["GET", /\/pulls$/, 200, []],
       ["POST", /\/pulls$/, 201, { number: 90 }],
     ]);
     const code = await main({ env: { ...reuseEnv(dir), RESOLVED_CONFIG: join(dir, "resolved.json"), TRUSTED_ACTORS: join(dir, "trusted.json") }, fetch });
     assert.equal(code, 0);
-    return { calls, body: calls.find((c) => c.method === "POST" && c.path.endsWith("/pulls"))?.body.body };
+    return { calls, body: calls.find((c) => c.method === "POST" && c.path.endsWith("/pulls"))?.body.body, held: labeledHeld(calls) };
   });
 }
 
-test("main opens a clean reuse PR with no hold line, and holds it on a leak scan that is not clean", async () => {
-  assert.ok(!holds((await runReuse()).body));
-  for (const scan of ["found", "failed", null]) assert.ok(holds((await runReuse({ scan })).body), String(scan));
+test("main opens a clean reuse PR unheld, and holds it on a leak scan that is not clean", async () => {
+  assert.ok(!(await runReuse()).held);
+  for (const scan of ["found", "failed", null]) assert.ok((await runReuse({ scan })).held, String(scan));
 });
 
-test("main opens a reuse PR whose runner check failed with no hold line or hold label, and still holds it on a leak scan that is not clean", async () => {
+test("main opens a reuse PR whose runner check failed with no hold label, and still holds it on a leak scan that is not clean", async () => {
   const holdLabeled = (calls) => calls.some((c) => c.method === "POST" && c.path.endsWith("/labels") && c.body?.labels?.includes(HOLD_LABEL));
   const failing = await runReuse({ exit: 1 });
-  assert.ok(!holds(failing.body), failing.body);
+  assert.ok(!failing.held, failing.body);
   assert.ok(failing.body.includes(`${FRAGMENTS}: failed (exit 1)`), failing.body);
   assert.ok(!holdLabeled(failing.calls));
-  for (const scan of ["found", null]) assert.ok(holds((await runReuse({ exit: 1, scan })).body), String(scan));
+  for (const scan of ["found", null]) assert.ok((await runReuse({ exit: 1, scan })).held, String(scan));
 });
 
 test("main holds a reuse PR on a denied path or a failed compare, and opens a clean one unheld", async () => {
-  assert.ok(!holds((await runReuse()).body));
-  assert.ok(holds((await runReuse({ files: [{ filename: ".github/workflows/x.yml" }] })).body), "a denied path");
-  assert.ok(holds((await runReuse({ compareStatus: 500 })).body), "a failed compare");
+  assert.ok(!(await runReuse()).held);
+  assert.ok((await runReuse({ files: [{ filename: ".github/workflows/x.yml" }] })).held, "a denied path");
+  assert.ok((await runReuse({ compareStatus: 500 })).held, "a failed compare");
+});
+
+test("main judges a reuse PR on every file past the compare listing's 300, read from the diff, and holds only on a denied one", async () => {
+  const denying = (glob) => JSON.stringify({ merge: { "diff-check": { "denied-paths": [glob], "path-holds": true } } });
+  const listed = LISTED.files;
+  const diff = DIFF_TEXT;
+  const clean = await runReuse({ files: listed, diff, resolved: denying("docs/never/**") });
+  assert.ok(!clean.held, clean.body);
+  assert.equal(clean.calls.filter((c) => c.method === "DIFF").length, 1, JSON.stringify(clean.calls.map((c) => `${c.method} ${c.path}`)));
+  assert.ok(!listed.some((f) => f.filename.startsWith(".github/scripts/work-unblock/")));
+  const denied = await runReuse({ files: listed, diff, resolved: denying(".github/scripts/work-unblock/*") });
+  assert.ok(denied.held, "a denied path the diff names");
+  const cut = diff.split(/^(?=diff --git )/m).slice(0, -2).join("");
+  assert.ok((await runReuse({ files: listed, diff: cut, resolved: denying("docs/never/**") })).held, "a diff naming fewer files than the listing");
+  assert.ok((await runReuse({ files: listed, resolved: denying("docs/never/**") })).held, "a capped listing whose diff does not read");
 });
 
 test("main reads merge: human on a reuse too, and opens no PR when its labeler cannot be read", async () => {
   const labels = ["agent-ready", "work-class: scoped", "merge: human"];
-  assert.ok(!holds((await runReuse({ labels, events: [labeled("merge: human", "stranger", 42)] })).body), "an untrusted labeler");
-  assert.ok(holds((await runReuse({ labels, events: [labeled("merge: human", "kyle-sexton", OWNER_ID)] })).body), "the owner");
+  assert.ok(!(await runReuse({ labels, events: [labeled("merge: human", "stranger", 42)] })).held, "an untrusted labeler");
+  assert.ok((await runReuse({ labels, events: [labeled("merge: human", "kyle-sexton", OWNER_ID)] })).held, "the owner");
   const unread = await runReuse({ labels, eventsStatus: 404, events: { message: "boom" } });
   assert.deepEqual(unread.calls.filter((c) => c.method !== "GET"), [], "unreadable events");
-});
-
-// The run-checks step puts the reuse scan's word in the record only on a
-// reused branch, and only for the tip it checked; anything else is failed.
-test("the checks record carries the reuse scan's word for the checked tip, failed for another tip or no word, and none off a reuse", () => {
-  const scanOf = (env) => runChecks({ goodFragment: true, env }).checks.scan;
-  assert.equal(scanOf((tip) => ({ REUSE: "true", SCAN: "clean", SCAN_TIP: tip })), "clean");
-  assert.equal(scanOf((tip) => ({ REUSE: "true", SCAN: "found", SCAN_TIP: tip })), "found");
-  assert.equal(scanOf(() => ({ REUSE: "true", SCAN: "clean", SCAN_TIP: "e".repeat(40) })), "failed", "another tip");
-  assert.equal(scanOf(() => ({ REUSE: "true", SCAN: "", SCAN_TIP: "" })), "failed", "the scan step set no word");
-  assert.equal(scanOf((tip) => ({ REUSE: "true", SCAN: "clean\nscan=clean", SCAN_TIP: tip })), "failed", "not one word");
-  assert.equal(scanOf((tip) => ({ REUSE: "", SCAN: "found", SCAN_TIP: tip })), undefined, "not a reuse");
-});
-
-// The reuse-scan step against a throwaway base holding the gate and the scan
-// script, and a lane branch cloned from it.
-function runReuseScan(laneFiles) {
-  const root = tempDir("reuse-scan-");
-  try {
-    const base = join(root, "base");
-    const laneDir = join(root, "lane");
-    const out = join(root, "out");
-    const gitIn = (dir, ...args) => {
-      const run = spawnSync("git", ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@t", ...args], { encoding: "utf8" });
-      assert.equal(run.status, 0, `git ${args.join(" ")}: ${run.stderr}`);
-      return run.stdout;
-    };
-    for (const file of ["lib/publish-gate.mjs", ".github/scripts/work-resolve-issue/scan-reuse.mjs"]) {
-      mkdirSync(dirname(join(base, file)), { recursive: true });
-      cpSync(fileURLToPath(new URL(`../../../${file}`, import.meta.url)), join(base, file));
-    }
-    gitIn(root, "init", "-q", "-b", "main", base);
-    gitIn(base, "add", "-A");
-    gitIn(base, "commit", "-qm", "base");
-    gitIn(root, "clone", "-q", base, laneDir);
-    gitIn(laneDir, "checkout", "-q", "-b", "lane");
-    for (const [file, bytes] of Object.entries(laneFiles)) writeFileSync(join(laneDir, file), bytes);
-    gitIn(laneDir, "add", "-A");
-    gitIn(laneDir, "commit", "-qm", "lane", "--allow-empty");
-    const tip = gitIn(laneDir, "rev-parse", "HEAD").trim();
-    const run = spawnSync("bash", ["-e", "-o", "pipefail", "-c", runChecksScript("reuse-scan")], {
-      encoding: "utf8",
-      env: { ...process.env, BASE: base, LANE: laneDir, GITHUB_OUTPUT: out },
-    });
-    assert.equal(run.status, 0, run.stderr);
-    const outputs = Object.fromEntries(readFileSync(out, "utf8").trim().split("\n").map((line) => line.split("=")));
-    return { ...outputs, tip, stdout: run.stdout, stderr: run.stderr };
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-}
-
-// Samples built from parts, so no line of this file forms the shape it tests.
-const SAMPLE_KEY = ["sk", "ant", "api03", "x".repeat(40)].join("-");
-const SAMPLE_ASSIGNMENT = `${"pass"}word = "${"hunter"}2-zz9"`;
-
-test("the reuse-scan step scans what the branch changes and records its word and tip", () => {
-  const clean = runReuseScan({ "notes.md": "a plain change\n" });
-  assert.deepEqual({ scan: clean.scan, tip: clean.tip }, { scan: "clean", tip: clean.tip });
-  const keyed = runReuseScan({ "notes.md": `key ${SAMPLE_KEY}\n` });
-  assert.equal(keyed.scan, "found", "a credential format");
-  assert.match(keyed.stderr, /scan-reuse: Anthropic key; rotate this credential/);
-  assert.equal(runReuseScan({ "notes.md": `${SAMPLE_ASSIGNMENT}\n` }).scan, "found", "a plain assignment, which the read runner only warns on");
-  assert.equal(runReuseScan({ "blob.bin": Buffer.concat([Buffer.from([0, 1, 0]), Buffer.from(SAMPLE_KEY), Buffer.from([0])]) }).scan, "found", "a binary file");
-  assert.equal(runReuseScan({ [`${SAMPLE_KEY}.txt`]: "x\n" }).scan, "found", "a credential-format file name");
-  const quiet = runReuseScan({ "notes.md": `key ${SAMPLE_KEY}\n` });
-  assert.ok(!`${quiet.stdout}${quiet.stderr}`.includes(SAMPLE_KEY), "the step never prints the match");
 });
 
 test("scan-reuse.mjs prints failed when the scan cannot finish, and refuses arguments that are not a repository and two SHAs", () => {
@@ -5597,11 +5310,7 @@ test("scan-reuse.mjs prints failed when the scan cannot finish, and refuses argu
   }
 });
 
-// #10698 (run 40732936415): the earlier-work check read no closing PR at
-// 17:11, a listed human's open #10686 gained a closing keyword at 17:13, and the
-// lane still opened a second PR at 17:19. report-outcome reads the closers
-// again before the open.
-async function openWithClosers(nodes, { own = [] } = {}) {
+async function openWithClosers(nodes, { own = [], pulls = {} } = {}) {
   return withAsyncDir(
     {
       "work-outcome.json": JSON.stringify(done),
@@ -5616,6 +5325,7 @@ async function openWithClosers(nodes, { own = [] } = {}) {
         ["GET", /\/repos\/o\/r$/, 200, { default_branch: "main" }],
         ["GET", /\/compare\//, 200, { files: [{ filename: "README.md" }] }],
         ["GET", /\/pulls$/, 200, own],
+        ...Object.entries(pulls).map(([number, pull]) => ["GET", new RegExp(`/pulls/${number}$`), 200, pull]),
         ["POST", /^\/graphql$/, 200, graphql(nodes)],
         ["POST", /\/pulls$/, 201, { number: 90 }],
         ...HISTORY,
@@ -5637,18 +5347,33 @@ async function openWithClosers(nodes, { own = [] } = {}) {
 }
 const opened = (calls) => calls.some((c) => c.method === "POST" && c.path === "/repos/o/r/pulls");
 
-test("main on done opens no PR when a listed human's open PR already closes the issue, and keeps agent-ready", async () => {
-  const { code, calls, lines } = await openWithClosers([{ ...closer("User", "kyle-sexton", OWNER_ID), number: 10686 }]);
+const HUMAN_PULL = { user: { type: "User", login: "kyle-sexton", id: OWNER_ID } };
+
+test("main on done opens no PR when a listed human's open PR already closes the issue, and waits on that PR with agent-ready kept", async () => {
+  const { code, calls, lines } = await openWithClosers([{ ...closer("User", "kyle-sexton", OWNER_ID), number: 10686 }], {
+    pulls: { 10686: { ...HUMAN_PULL, state: "open", merged_at: null } },
+  });
   assert.equal(code, 0);
   assert.ok(!opened(calls), JSON.stringify(calls));
-  assert.ok(lines.some((line) => line.includes("#10686")), lines.join("\n"));
+  assert.ok(lines.some((line) => line.includes("waits on #10686")), lines.join("\n"));
   assert.ok(!calls.some((c) => c.path.endsWith("/issues/77/labels") || c.method === "DELETE"));
   const comment = calls.find((c) => c.method === "POST" && c.path.endsWith("/issues/77/comments")).body.body;
-  assert.ok(comment.startsWith("<!-- work-resolve-issue outcome=retry run=123 -->"), comment);
+  assert.ok(comment.startsWith("<!-- work-resolve-issue outcome=wait pr=10686 run=123 -->"), comment);
   assert.match(comment, /`closed-by-open-pr`/);
-  // Quoted as the stop's words, so its `#` is neutralized like any run text.
   assert.match(comment, /PR .10686 already closes this issue/);
+  assert.match(comment, /once #10686 merges or closes/);
   assert.ok(comment.includes(BRANCH), comment);
+});
+
+test("main on done retries instead of waiting when the closing PR closed unmerged before the stop was written", async () => {
+  const { code, calls } = await openWithClosers([{ ...closer("User", "kyle-sexton", OWNER_ID), number: 10686 }], {
+    pulls: { 10686: { ...HUMAN_PULL, state: "closed", merged_at: null } },
+  });
+  assert.equal(code, 0);
+  assert.ok(!opened(calls), JSON.stringify(calls));
+  const comment = calls.find((c) => c.method === "POST" && c.path.endsWith("/issues/77/comments")).body.body;
+  assert.ok(comment.startsWith("<!-- work-resolve-issue outcome=retry run=123 -->"), comment);
+  assert.match(comment, /#10686 is not an open pull request here, so it retries instead/);
 });
 
 test("main on done still opens the PR when no open PR closes the issue, or only an outsider's does", async () => {
@@ -5660,8 +5385,112 @@ test("main on done still opens the PR when no open PR closes the issue, or only 
   }
 });
 
-// A rerun of the report finds the lanes App's own PR from this branch, which
-// closes the issue itself, so it is never read as a second PR.
+async function preBuildSkip(closing, { pulls = {}, comments = [] } = {}) {
+  return withAsyncDir({ "trusted.json": TRUSTED_LIST }, async (dir) => {
+    const { fetch, calls } = fakeFetch([
+      ["POST", /^\/graphql$/, ...closing],
+      ...Object.entries(pulls).map(([number, pull]) => ["GET", new RegExp(`/pulls/${number}$`), 200, pull]),
+      ["GET", /\/issues\/77\/comments$/, 200, comments],
+      ["GET", /\/issues\/77\/events$/, 200, []],
+      ["DELETE", /\/issues\/77\/labels\//, 200, []],
+      ["POST", /\/issues\/77\/comments$/, 201, {}],
+    ]);
+    const lines = [];
+    const log = console.log;
+    console.log = (line) => lines.push(line);
+    try {
+      const code = await main({ env: { ...env(dir), TRUSTED_ACTORS: join(dir, "trusted.json"), DIMENSION_SKIP: "closed-by-open-pr" }, fetch });
+      return { code, calls, lines };
+    } finally {
+      console.log = log;
+    }
+  });
+}
+const issueComments = (calls) => calls.filter((c) => c.method === "POST" && c.path.endsWith("/issues/77/comments"));
+const sample = (name) => JSON.parse(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8"));
+const sampledClosers = (overrides) => {
+  const answer = sample("closing-pulls.json");
+  const refs = answer.data.repository.issue.closedByPullRequestsReferences;
+  const [node] = refs.nodes;
+  refs.nodes = overrides.map(({ author, ...rest }) => ({ ...node, ...rest, author: { ...node.author, ...author } }));
+  return answer;
+};
+const sampledPull = ({ user, ...rest }) => {
+  const pull = sample("pull-open.json");
+  return { ...pull, ...rest, user: { ...pull.user, ...user } };
+};
+const SAME_REPO_CLOSER = { number: 10686, repository: { nameWithOwner: "o/r" } };
+const TRUSTED_CLOSER = { ...SAME_REPO_CLOSER, author: { databaseId: OWNER_ID } };
+
+test("main on a closed-by-open-pr pre-build skip reads the closers itself and waits on the trusted one, with agent-ready kept", async () => {
+  const { code, calls, lines } = await preBuildSkip([200, sampledClosers([TRUSTED_CLOSER])], {
+    pulls: { 10686: sampledPull({ number: 10686, user: { id: OWNER_ID } }) },
+  });
+  assert.equal(code, 0);
+  const [comment] = issueComments(calls).map((c) => c.body.body);
+  const [marker, heading, verdict, blank, ...bullets] = comment.split("\n");
+  assert.equal(marker, "<!-- work-resolve-issue outcome=wait pr=10686 run=123 -->");
+  assert.equal(heading, "### work-resolve-issue / report-outcome");
+  assert.equal(verdict, "Waiting: open PR #10686 already closes this issue, so the run stopped before the model ran.");
+  assert.equal(blank, "");
+  assert.deepEqual(bullets, [
+    "- Stop: `closed-by-open-pr`.",
+    "- It keeps `agent-ready`, and work-unblock starts it again once #10686 merges or closes (wait 1 of 2).",
+    "- Run: https://example/o/r/actions/runs/123",
+  ]);
+  assert.ok(!calls.some((c) => c.method === "POST" && c.path === "/repos/o/r/pulls"));
+  assert.ok(!calls.some((c) => c.path.endsWith("/issues/77/labels") || c.method === "DELETE"));
+  assert.ok(lines.some((line) => line.includes("waits on #10686")), lines.join("\n"));
+});
+
+test("main on a closed-by-open-pr pre-build skip retries, in the lane output format, when the closer closed before the stop was written", async () => {
+  const { code, calls } = await preBuildSkip([200, sampledClosers([TRUSTED_CLOSER])], {
+    pulls: { 10686: sampledPull({ number: 10686, state: "closed", closed_at: "2026-11-28T00:00:00Z", user: { id: OWNER_ID } }) },
+  });
+  assert.equal(code, 0);
+  const [comment] = issueComments(calls).map((c) => c.body.body);
+  const lines = comment.split("\n");
+  assert.equal(lines[0], "<!-- work-resolve-issue outcome=retry run=123 -->");
+  assert.equal(lines[1], "### work-resolve-issue / report-outcome");
+  assert.ok(lines[2].startsWith("Retrying: "), comment);
+  assert.ok(lines.includes("- #10686 is not an open pull request here, so it retries instead."), comment);
+});
+
+test("main on a closed-by-open-pr pre-build skip whose waits are spent stops in the lane output format, quoting no run's words", async () => {
+  const waited = (run) => ({ user: { login: BOT }, body: `<!-- work-resolve-issue outcome=wait pr=10686 run=${run} -->`, created_at: "2026-11-20T00:00:00Z" });
+  const { code, calls } = await preBuildSkip([200, sampledClosers([TRUSTED_CLOSER])], {
+    pulls: { 10686: sampledPull({ number: 10686, user: { id: OWNER_ID } }) },
+    comments: [waited("100"), waited("101")],
+  });
+  assert.equal(code, 0);
+  const [comment] = issueComments(calls).map((c) => c.body.body);
+  const [marker, heading, verdict, blank, ...bullets] = comment.split("\n");
+  assert.equal(marker, "<!-- work-resolve-issue outcome=failed run=123 -->");
+  assert.equal(heading, "### work-resolve-issue / report-outcome");
+  assert.equal(verdict, "Stopped: open PR #10686 already closes this issue, so the run stopped before the model ran.");
+  assert.equal(blank, "");
+  assert.deepEqual(bullets, [
+    "- Stop: `closed-by-open-pr`, then `retry-spent`: the lane has retried this issue as many times as limits.stop-retries, or the stop's own row, allows.",
+    "- It set Work status to needs-triage and added no label.",
+    "- To run it again, set Work status to agent-ready.",
+    "- Run: https://example/o/r/actions/runs/123",
+  ]);
+});
+
+test("main on a closed-by-open-pr pre-build skip posts nothing when no trusted open PR closes the issue any more", async () => {
+  for (const nodes of [[], [SAME_REPO_CLOSER]]) {
+    const { code, calls } = await preBuildSkip([200, sampledClosers(nodes)]);
+    assert.equal(code, 0, JSON.stringify(nodes));
+    assert.deepEqual(issueComments(calls), [], JSON.stringify(nodes));
+  }
+});
+
+test("main on a closed-by-open-pr pre-build skip fails and posts nothing when the closers cannot be read", async () => {
+  const { code, calls } = await preBuildSkip([502, {}]);
+  assert.equal(code, 1);
+  assert.deepEqual(issueComments(calls), []);
+});
+
 test("main on done keeps the lanes App's own open PR from the branch without reading the closers", async () => {
   const { code, calls } = await openWithClosers([closer("Bot", BOT)], { own: [{ number: 90, user: { login: BOT }, head: { sha: CHECKED_TIP } }] });
   assert.equal(code, 0);
@@ -5689,12 +5518,6 @@ test("main opens no PR when the closing PRs cannot be read", async () => {
   );
 });
 
-// A run that waited in its slot past a lane workflow change stopped before
-// any model turn (workflow-stale): report-outcome re-fires the issue at once
-// on main's files, with work-unblock's re-fire record, so the sweep's restart
-// accounting reads it as its own, and backs off to the sweep past
-// limits.limit-stops-per-issue re-fires since the issue's admission or a run
-// last reported.
 const STALE_BOT = "melodic-automation-lanes[bot]";
 const STALE_APP = 337595936;
 const MAIN_BLOBS = ["a".repeat(40), "b".repeat(40)];
@@ -5723,7 +5546,6 @@ const staleGitHub = (fetch) => async (method, path, body) => {
   if (!response.ok) throw new Error(`${method} ${path} answered ${response.status}`);
   return response.json();
 };
-// A listed human (id 1) set agent-ready at 10:00, the admission.
 const HUMAN_SET = fieldSet(1, "2026-11-01T10:00:00Z");
 const staleField = (calls, { state = "agent-ready", events = [HUMAN_SET], restarted = true } = {}) => fakeField({ state, events, calls, restarted });
 const refire = ({ fetch, calls }, limits = LIMIT_DEFAULTS, field = staleField(calls), statusOf) =>
@@ -5745,7 +5567,7 @@ test("refireStale re-fires a stale run's issue at once with work-unblock's re-fi
 test("refireStale skips an issue a hold on the Work status field alone holds, and one whose field cannot be read", async () => {
   for (const [statusOf, why] of [
     [async (number, names) => [...names, "needs-human"], "skipped: held by needs-human"],
-    [async (number, names) => [...names, "status: needs-decision"], "skipped: held by status: needs-decision"],
+    [async (number, names) => [...names, "needs-owner-decision"], "skipped: held by needs-owner-decision"],
     [async () => {
       throw new Error("#77's Work status could not be read: HTTP 502");
     }, "skipped: the Work status could not be read"],
@@ -5762,7 +5584,7 @@ test("refireStale skips an issue a hold on the Work status field alone holds, an
 test("refireStale reads holds through the real Work status reader: a field-only hold or an unread field skips", async () => {
   for (const [fields, why] of [
     [{ 77: { state: "needs-human" } }, "skipped: held by needs-human"],
-    [{ 77: { state: "needs-owner-decision" } }, "skipped: held by status: needs-decision"],
+    [{ 77: { state: "needs-owner-decision" } }, "skipped: held by needs-owner-decision"],
     [{ 77: new Error("HTTP 502") }, "skipped: the Work status could not be read"],
   ]) {
     const run = staleFetch({ labels: ["work-class: read-only"] });
@@ -5773,27 +5595,22 @@ test("refireStale reads holds through the real Work status reader: a field-only 
 
 test("refireStale backs off to the sweep past limits.limit-stops-per-issue re-fires since the admission or a report", async () => {
   const two = [record("2026-11-01T10:30:00Z"), record("2026-11-01T11:00:00Z")];
-  // The App's own restarts after each record.
   const events = [HUMAN_SET, fieldSet(STALE_APP, "2026-11-01T10:30:02Z"), fieldSet(STALE_APP, "2026-11-01T11:00:02Z")];
   const spent = staleFetch({ comments: two });
   assert.match(await refire(spent, { ...LIMIT_DEFAULTS, "limit-stops-per-issue": 2 }, staleField(spent.calls, { events })), /^skipped: 2 re-fires/);
   assert.deepEqual(writes(spent.calls), []);
   const left = staleFetch({ comments: two });
   assert.match(await refire(left, { ...LIMIT_DEFAULTS, "limit-stops-per-issue": 3 }, staleField(left.calls, { events })), /^re-fired/);
-  // A listed human's agent-ready set, or a run that reported, after them resets the count; the App's own set does not.
   const human = staleFetch({ comments: two });
   assert.match(await refire(human, { ...LIMIT_DEFAULTS, "limit-stops-per-issue": 2 }, staleField(human.calls, { events: [...events, fieldSet(1, "2026-11-01T12:00:00Z")] })), /^re-fired/);
   const app = staleFetch({ comments: two });
   assert.match(await refire(app, { ...LIMIT_DEFAULTS, "limit-stops-per-issue": 2 }, staleField(app.calls, { events: [...events, fieldSet(STALE_APP, "2026-11-01T12:00:00Z")] })), /^skipped: 2 re-fires/);
   const reported = staleFetch({ comments: [...two, record("2026-11-01T11:30:00Z", "<!-- work-resolve-issue outcome=retry run=5 -->\nretry")] });
   assert.match(await refire(reported, { ...LIMIT_DEFAULTS, "limit-stops-per-issue": 2 }, staleField(reported.calls, { events })), /^re-fired/);
-  // A breaker trip's record is the kill switch's, not a stale re-fire.
   const breaker = staleFetch({ comments: [record("2026-11-01T10:30:00Z", `<!-- work-unblock refired ${MAIN_BLOBS.join("-")} breaker -->\ntrip`), two[1]] });
   assert.match(await refire(breaker, { ...LIMIT_DEFAULTS, "limit-stops-per-issue": 2 }, staleField(breaker.calls, { events })), /^re-fired/);
 });
 
-// The record and the App's set land in the same second: the set still
-// finishes that record, so it counts toward the bound.
 test("refireStale counts a record whose App set shares its second", async () => {
   const at = "2026-11-01T11:00:00Z";
   const run = staleFetch({ comments: [record(at)] });
@@ -5825,7 +5642,6 @@ test("refireStale does nothing when the files match main's, the issue is closed,
   assert.deepEqual(run.calls, []);
 });
 
-// The App's own admission record admits the issue as a listed human's set does.
 test("refireStale re-fires an issue the App's admission record admitted", async () => {
   const admitted = { id: 3, user: { id: STALE_APP, login: STALE_BOT }, body: recordBody({ actorId: STALE_APP, title: "t", body: "b" }), created_at: "2026-11-01T10:00:00Z", updated_at: "2026-11-01T10:00:00Z" };
   const run = staleFetch({ comments: [admitted] });
@@ -5844,10 +5660,8 @@ test("main on a workflow-stale stop re-fires through refireStale and reads no ou
   });
 });
 
-// One hold set for the lane, which work-unblock's sweep reads too: every hold
-// on it stops the immediate re-fire, the owner-only ones included.
 test("refireStale re-fires nothing on any of the lane's holds", async () => {
-  assert.ok(LANE_HOLDS.has("attended") && LANE_HOLDS.has("host-run") && LANE_HOLDS.has("security: outside-actor") && LANE_HOLDS.has("work-class: untrusted-provenance") && LANE_HOLDS.has("provenance: untrusted"));
+  assert.ok(LANE_HOLDS.has("attended") && LANE_HOLDS.has("host-run") && LANE_HOLDS.has("security: outside-actor") && LANE_HOLDS.has("provenance: untrusted"));
   for (const hold of LANE_HOLDS) {
     const run = staleFetch({ labels: [hold] });
     assert.equal(await refire(run), `skipped: held by ${hold}`, hold);
@@ -5855,16 +5669,12 @@ test("refireStale re-fires nothing on any of the lane's holds", async () => {
   }
 });
 
-// A person who changes the field between the read and the write wins.
 test("refireStale leaves a person's change standing when the restart finds the field moved", async () => {
   const run = staleFetch();
   assert.equal(await refire(run, LIMIT_DEFAULTS, staleField(run.calls, { restarted: false })), "skipped: the Work status changed before the re-fire");
   assert.deepEqual(writes(run.calls), ["POST /comments", "RESTART /issues/77"]);
 });
 
-// workStatusField's restart reads the state again right before the writer's
-// restart (write-status.mjs statusWriter `restart`, stubbed here), and a moved
-// state or the writer's `held` answer is a person's change that stands.
 test("workStatusField's restart calls the writer's restart only while the state still reads `from`", async () => {
   const run = async (fields, { from = "agent-ready", answer = { outcome: "written" } } = {}) => {
     const restarted = [];
@@ -5890,4 +5700,57 @@ test("workStatusField's restart calls the writer's restart only while the state 
   assert.deepEqual(await run({}, { from: null }), { done: true, restarted: [77] }, "an unset field the App's removal left is restarted");
   assert.deepEqual(await run({}), { done: false, restarted: [] }, "an unset field is no agent-ready restart");
   assert.equal(workStatusField({ config: null }).id, null, "no config reads nothing");
+});
+
+test("the PR body gains a non-empty section for each required name it lacks, after its own", () => {
+  const { body } = decideDone();
+  assert.equal(withRequiredSections(body, ["Summary", "fix", "Verification", "Related"]), body, "today's four sections are already there, in any case");
+  const added = withRequiredSections(body, ["Summary", "Risk", "Rollback", "Risk"]);
+  assert.ok(added.startsWith(`${body}\n\n## Risk\n\n`));
+  assert.match(added, /\n## Rollback\n\nThe work-resolve-issue lane has nothing for this section/);
+  assert.equal(added.match(/^## Risk$/gm).length, 1, "a repeated name adds one section");
+  assert.equal(withRequiredSections(body, []), body);
+});
+
+test("the required sections come from pr_body_required_sections, and nothing usable reads as none", () => {
+  const dir = tempDir("required-sections-");
+  try {
+    const file = join(dir, "source-control.yaml");
+    writeFileSync(file, "pr_body_required_sections:\n  - Summary\n  - ' Risk '\n  - 7\n  - \"## <!-- x -->\"\nother: 1\n");
+    const yq = spawnSync("yq", ["--version"]).status === 0;
+    if (yq) assert.deepEqual(requiredSections(file), ["Summary", "Risk"]);
+    assert.deepEqual(requiredSections(file, () => '["Fix","",null]'), ["Fix"]);
+    assert.deepEqual(requiredSections(file, () => "{}"), []);
+    assert.deepEqual(
+      requiredSections(file, () => {
+        throw new Error("no yq");
+      }),
+      [],
+    );
+    assert.deepEqual(requiredSections(join(dir, "absent.yaml")), []);
+    writeFileSync(file, "dialect: posix-ere\n");
+    if (yq) assert.deepEqual(requiredSections(file), []);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("with path holds off an unread hold-path or changed-file list holds nothing, and on it holds the PR", () => {
+  const facts = { issueLabels: ["agent-ready"], humanMerge: false, checks: NO_CHECKS };
+  for (const [name, inputs] of [
+    ["an unread hold-path list", { holdPaths: null, changedFiles: ["a/x.md"] }],
+    ["an unread changed-file list", { holdPaths: [], changedFiles: null }],
+    ["a denied path", { holdPaths: ["a/**"], changedFiles: ["a/x.md"] }],
+  ]) {
+    assert.equal(mustHold({ ...facts, ...inputs, pathHolds: false }), false, `off: ${name}`);
+    assert.equal(mustHold({ ...facts, ...inputs, pathHolds: true }), true, `on: ${name}`);
+    assert.equal(mustHold({ ...facts, ...inputs }), true, `unset reads on: ${name}`);
+    assert.equal(decideDone({ ...inputs, pathHolds: false }).hold, false, `decide off: ${name}`);
+    assert.equal(decideDone({ ...inputs, pathHolds: true }).hold, true, `decide on: ${name}`);
+    assert.equal(reusePlan({ ...CLEAN_REUSE, ...inputs, pathHolds: false }).hold, false, `reuse off: ${name}`);
+    assert.equal(reusePlan({ ...CLEAN_REUSE, ...inputs, pathHolds: true }).hold, true, `reuse on: ${name}`);
+  }
+  assert.equal(mustHold({ ...facts, holdPaths: [], changedFiles: [], humanMerge: true, pathHolds: false }), true, "a trusted merge: human label still holds");
+  assert.equal(mustHold({ ...facts, holdPaths: [], changedFiles: [], issueLabels: ["provenance: untrusted"], pathHolds: false }), true, "an untrusted label still holds");
+  assert.equal(mustHold({ ...facts, holdPaths: [], changedFiles: [], reused: true, checks: { ...CLEAN_CHECKS, scan: "found" }, pathHolds: false }), true, "a reuse scan finding still holds");
 });

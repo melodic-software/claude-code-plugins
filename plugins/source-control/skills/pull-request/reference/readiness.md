@@ -2,6 +2,8 @@
 
 Single source of truth for merge readiness. Both monitor.md (Phase 3.4) and merge.md (Phase 4.1) reference this file. **Every item must be satisfied before suggesting merge. No exceptions, regardless of PR type or `full` mode.**
 
+Ownership: the mechanical conditions (hold labels, unresolved review threads, changes-requested reviews, failed and pending checks, the pr-verify verdict) are decided by `scripts/merge-readiness.sh`, the script the guardrails merge guard also runs, which [merge.md](merge.md) §4.1 step 3 runs at the pinned head. The gates below own judgment and process: investigating failures, security triage, comments, the cooldown and reviewer waits. GitHub rulesets are the server-side backstop.
+
 ## Expected PR actors
 
 Monitor must discover and track every PR actor. Actors fall into three categories by how they report:
@@ -11,14 +13,14 @@ Monitor must discover and track every PR actor. Actors fall into three categorie
 | Category | How they report | How to discover | Timing |
 |----------|----------------|-----------------|--------|
 | **Check-run actors** | Status/conclusion fields on the PR's checks list | Poll with the [monitor.md](monitor.md) §3.0.1 REST read until all reach terminal state (the checks list is a one-off read only; [GitHub](../../../reference/providers/github/pull-request/readiness.md#discover-actors)) | Deterministic: GitHub triggers them on push |
-| **Check-run + comment actors** | Both a check run AND a PR comment | Poll checks AND comments | Check run arrives first, comment follows |
+| **Check-run + comment actors** | Both a check run and a PR comment | Poll checks and comments | Check run arrives first, comment follows |
 | **Comment-only actors** | PR comments only, no check run | Poll the PR's conversation comments, paginated ([GitHub](../../../reference/providers/github/pull-request/readiness.md#discover-actors)) | Non-deterministic: arrives at an unpredictable time |
 
 ### Discovery (not hardcoded)
 
 **Don't assume a fixed list of actors.** On each monitoring cycle, discover what's present:
 
-1. **Check runs**: the PR's checks list, read with name, state and bucket ([GitHub](../../../reference/providers/github/pull-request/readiness.md#discover-actors)), shows ALL check runs and commit statuses. Every entry here must reach terminal state and be classified
+1. **Check runs**: the PR's checks list, read with name, state and bucket ([GitHub](../../../reference/providers/github/pull-request/readiness.md#discover-actors)), shows all check runs and commit statuses. Every entry here must reach terminal state and be classified
 2. **Comments**: the PR's conversation comments, read paginated ([GitHub](../../../reference/providers/github/pull-request/readiness.md#discover-actors)), list them. Every comment from a `[bot]` account is a PR actor needing evaluation. Unpaginated, a bot that commented early on a busy PR is absent from the actor list
 3. **Security scans**: any check run containing "security", "guardian", "CodeQL", "Snyk", "Dependabot", or similar in the name is a security actor. These get mandatory triage (see Gate 3)
 
@@ -49,15 +51,19 @@ When a security scanner or reviewer is added, replaced, or removed:
 
 ## Reading GitHub list APIs
 
-Every gate below reads a GitHub list endpoint; each returns **30 items per page** by default and reports nothing when it truncates, so a truncated read is a confidently wrong answer, not a visibly short one. Three rules, all absolute:
+Every gate below reads a GitHub list endpoint; each returns **one default-sized page** unless asked for more and reports nothing when it truncates, so a truncated read is a confidently wrong answer, not a visibly short one.
 
-**1. Paginate every list read.** `--paginate` with `per_page=100`. Without it, "is X present?" answers a silent *no* for anything on an unfetched page: on a PR head with more than 30 check runs, a reader concludes a required context never attached when it attached and was green.
+- **Pointer**: when the default page size matters, fetch [Using pagination in the REST API, About pagination](https://docs.github.com/en/rest/using-the-rest-api/using-pagination-in-the-rest-api#about-pagination) live.
 
-**2. Never pair a positional index with a list.** `.[-1]` on a truncated list is the 30th-oldest item, not the newest: a real, plausible, wrong record. Select by the property you care about (an id, a SHA, an author, a timestamp) so the wrong record cannot satisfy the query. **Where the query is a control gate you will act on, such as "did my write land?", one property is usually not enough.** Constrain whatever else could satisfy the selector: a SHA in a comment body proves the SHA was mentioned, not that *you* posted it, so a reviewer quoting it passes the gate while your failed write goes unnoticed. Pin the identity as well.
+Three rules, all absolute:
+
+**1. Paginate every list read.** `--paginate` with `per_page=100`. Without it, "is X present?" answers a silent *no* for anything on an unfetched page: on a PR head with more check runs than one page holds, a reader concludes a required context never attached when it attached and was green.
+
+**2. Never pair a positional index with a list.** `.[-1]` on a truncated list is the last item of the first page, not the newest: a real, plausible, wrong record. Select by the property you care about (an id, a SHA, an author, a timestamp) so the wrong record cannot satisfy the query. **Where the query is a control gate you will act on, such as "did my write land?", one property is usually not enough.** Constrain whatever else could satisfy the selector: a SHA in a comment body proves the SHA was mentioned, not that *you* posted it, so a reviewer quoting it passes the gate while your failed write goes unnoticed. Pin the identity as well.
 
 **3. Never reduce across pages inside `--jq`.** With `--paginate`, `gh` applies `--jq` to **each page separately**, so anything that folds a whole list (`length`, `sort_by`, `add`, `max`, `group_by`) silently answers per page: a count over four pages prints four numbers, none the total; a `sort_by` emits four separately-sorted arrays. Element-wise filters (`.[] | select(f)`, `.[] | f`) are safe because their results concatenate; bare `map(f)` builds an array per page, so use `map(f) | .[]` or `.[] | f`. When the operation folds, drop `--jq` and slurp the page stream with `jq -s`, indexing pages with `.[][]`.
 
-Pagination alone only moves the cliff from 30 to 100, so where an endpoint reports a total, assert against it, slurping per rule 3: read the commit's check runs and print the endpoint's `total_count` beside the number of runs returned ([GitHub](../../../reference/providers/github/pull-request/readiness.md#assert-the-check-run-total)).
+Pagination alone only moves the cliff from the default page size to 100, so where an endpoint reports a total, assert against it, slurping per rule 3: read the commit's check runs and print the endpoint's `total_count` beside the number of runs returned ([GitHub](../../../reference/providers/github/pull-request/readiness.md#assert-the-check-run-total)).
 
 The two numbers must be equal; when they are not, re-fetch before drawing any conclusion from the response. The comments and reviews endpoints report no total, so rule 1 plus a property-based selector is the whole discipline there.
 
@@ -72,9 +78,9 @@ List the PR's checks with name, state and bucket ([GitHub](../../../reference/pr
 - [ ] Every check run is in a terminal state (`SUCCESS`, `FAILURE`, `SKIPPED`), none `PENDING` or `IN_PROGRESS`
 - [ ] No unexpected checks missing (compare against expected actors table)
 
-**Gotcha: one name may show duplicate entries (`SUCCESS` check-run + stuck `PENDING` commit-status).** The checks list aggregates BOTH workflow check-runs AND external commit-statuses, so a workflow and an external app posting under one name produce two rows: the workflow's check-run resolves cleanly, while the app's redundant commit status may sit at `PENDING` indefinitely. When you see two rows for one name, one `pass|SUCCESS` with a `link` and one `pending|PENDING` with no link, treat the check-run as authoritative. Verify by listing every check run on the head with its name, status and conclusion, and finding the duplicated name's row in the output; the name never goes into the query ([GitHub](../../../reference/providers/github/pull-request/readiness.md#verify-a-duplicated-check-name)).
+**Gotcha: one name may show duplicate entries (`SUCCESS` check-run + stuck `PENDING` commit-status).** The checks list aggregates both workflow check-runs and external commit-statuses, so a workflow and an external app posting under one name produce two rows: the workflow's check-run resolves cleanly, while the app's redundant commit status may sit at `PENDING` indefinitely. When you see two rows for one name, one `pass|SUCCESS` with a `link` and one `pending|PENDING` with no link, treat the check-run as authoritative. Verify by listing every check run on the head with its name, status and conclusion, and finding the duplicated name's row in the output; the name never goes into the query ([GitHub](../../../reference/providers/github/pull-request/readiness.md#verify-a-duplicated-check-name)).
 
-Match the name by reading the output, never by typing it into the command: a check name is chosen by whoever wrote the workflow (a fork PR names its own jobs), so inside a shell argument or a jq program it can run shell code or act as a regex. If its row reads `completed success`, the stuck commit-status is the redundant external bot. Classify it as non-blocking, document, and proceed. `mergeStateStatus=UNSTABLE` will reflect the stuck status but does NOT block merge when the repo's required checks are green on GitHub's side. The merge phase still merges or enqueues only on `CLEAN` ([merge.md](merge.md) §4.2), so a PR held at `UNSTABLE` by such a status goes to the user.
+Match the name by reading the output, never by typing it into the command: a check name is chosen by whoever wrote the workflow (a fork PR names its own jobs), so inside a shell argument or a jq program it can run shell code or act as a regex. If its row reads `completed success`, the stuck commit-status is the redundant external bot. Classify it as non-blocking, document, and proceed. `mergeStateStatus=UNSTABLE` will reflect the stuck status but does not block merge when the repo's required checks are green on GitHub's side. The merge phase still merges or enqueues only on `CLEAN` ([merge.md](merge.md) §4.2), so a PR held at `UNSTABLE` by such a status goes to the user.
 
 Pagination and the completeness assertion are required: see [Reading GitHub list APIs](#reading-github-list-apis).
 
@@ -83,10 +89,10 @@ Pagination and the completeness assertion are required: see [Reading GitHub list
 For every check run with `bucket == "fail"`, listed from the PR's checks ([GitHub](../../../reference/providers/github/pull-request/readiness.md#gate-2-list-failing-checks)):
 
 - [ ] Each failure has been **investigated**: logs read via the monitor §3.1 tiered fetch chain (bundled `fetch-annotations.sh` → `fetch-failed-logs.sh` full untruncated ZIP; the CLI's failed-log view only as a last-resort eyeball, since it truncates at the CLI display layer; [GitHub](../../../reference/providers/github/pull-request/readiness.md#gate-2-list-failing-checks))
-- [ ] Each failure is **classified**: real failure (fix required) OR informational (document why safe to proceed)
-- [ ] Informational failures explicitly documented in monitoring report with exact error message
-- [ ] A review lane that failed on a usage or rate limit is never informational: it reviewed nothing, so it is ABSENT and Gate 5's lane-substitution item applies to it
-- [ ] **No unclassified failures**: every `FAILURE` state must have an explicit disposition
+- [ ] Each failure is **dispositioned**: fixed and re-run until it passes, or, when the check gates nothing for this repository, named in the guardrails `merge_guard_ignored_checks` setting by the person who owns that setting. No failure is judged informational here: the readiness script blocks every failed check the setting does not name, and so does the merge guard
+- [ ] A check that setting names is listed in the monitoring report with its exact error message
+- [ ] A review lane that failed on a usage or rate limit is ABSENT: it reviewed nothing, so Gate 5's lane-substitution item applies to it
+- [ ] **No undispositioned failures**: every `FAILURE` state must be fixed or named in the setting
 
 ### Gate 3: Security scans evaluated
 
@@ -124,7 +130,7 @@ Read all three comment surfaces, paginated, printing each item's author and the 
   `commit_id` is the wrong field for this question: it re-anchors to the newest head while a comment's hunk still applies, so it counts surviving prior-round comments as current and short-circuits the wait. Unpaginated, the count also undercounts: the comments you wait on are the newest, exactly what page 1 omits on a PR with prior rounds. Slurp the count rather than passing it to `--jq`, per rule 3.
 
 <!-- contract-restatement-begin: B2-lane-productivity -->
-- [ ] **A review lane that produced nothing for this round is SUBSTITUTED before the gate clears, not merely reported.** Take the roster for this item from the checks roster (the PR's checks list), NOT from the bot authors the reviewer roster above is built from: a lane that posted nothing is missing from every author-derived roster by construction, so that roster would apply this item to an empty set, which is exactly the lane this item exists for. Its own check row cannot settle it either: these lanes report on their session rather than on their output, so a session that ends without error is green whether or not it reviewed anything, and cost is no signal since the session is billed either way. Judge the lane by the artifacts the scoping rule above attributes to this head, bounding a rerun of the same head by timestamp against the run's start, since a rerun's artifacts carry the same SHA; zero attributed artifacts means nothing was reviewed, however green the row, with one exception: when this head is a base merge that passes the fully-empty `git show --remerge-diff` test in B2 of [monitor.md](monitor.md)'s per-iteration checklist, which owns the test, the latest productive review on the pre-merge head counts for this head, and the lane needs no substitute. When that test prints anything or cannot be computed, zero attributed artifacts still means nothing was reviewed. Then run a local review over the same diff (`/review:fanout` for breadth, or the bundled `/code-review` against an explicit target for a correctness lane, whichever resolves in this session), then name every absent lane and its substitute on the verdict's `Review lanes:` line. A lane whose posted body admits it fell back to a manual pass counts as absent on the same terms. This is what the bound above hands off to: reaching the bound ends the wait, it does not supply the review.
+- [ ] **A review lane that produced nothing for this round is substituted before the gate clears, not merely reported.** Take the roster for this item from the checks roster (the PR's checks list), not from the bot authors the reviewer roster above is built from: a lane that posted nothing is missing from every author-derived roster by construction, so that roster would apply this item to an empty set, which is exactly the lane this item exists for. Its own check row cannot settle it either: these lanes report on their session rather than on their output, so a session that ends without error is green whether or not it reviewed anything, and cost is no signal since the session is billed either way. Judge the lane by the artifacts the scoping rule above attributes to this head, bounding a rerun of the same head by timestamp against the run's start, since a rerun's artifacts carry the same SHA; zero attributed artifacts means nothing was reviewed, however green the row, with one exception: when this head is a base merge that passes the fully-empty `git show --remerge-diff` test in B2 of [monitor.md](monitor.md)'s per-iteration checklist, which owns the test, the latest productive review on the pre-merge head counts for this head, and the lane needs no substitute. When that test prints anything or cannot be computed, zero attributed artifacts still means nothing was reviewed. Then run a local review over the same diff (`/review:fanout` for breadth, or the bundled `/code-review` against an explicit target for a correctness lane, whichever resolves in this session), then name every absent lane and its substitute on the verdict's `Review lanes:` line. A lane whose posted body admits it fell back to a manual pass counts as absent on the same terms. This is what the bound above hands off to: reaching the bound ends the wait, it does not supply the review.
 <!-- contract-restatement-end: B2-lane-productivity -->
 
 ### Gate 6: No pending work
@@ -132,14 +138,17 @@ Read all three comment surfaces, paginated, printing each item's author and the 
 - [ ] No fix pushes are in flight (a push restarts the entire monitoring loop)
 - [ ] No VALID (fix now) comments remain unaddressed
 - [ ] No UNCERTAIN classifications remain unresolved (escalate to user)
+- [ ] Where the repository runs pr-verify, no `fail` verdict at the head without a later pass ([monitor.md](monitor.md) B3); its notes are review threads, settled under Gate 7
 
 ### Gate 7: No unresolved review threads
 
-An unresolved review thread can hold the merge while every check is green, and Gates 1 to 6 read nothing that shows it. Read the threads with the bundled gate, which counts them exactly as the `/source-control:babysit-prs` merge gate does, outdated ones included. `fetch_review_threads` in `skills/babysit-prs/scripts/babysit_gh.py` owns how threads are fetched and why a failed fetch reports unproven instead of zero:
+An unresolved review thread can hold the merge while every check is green, and Gates 1 to 6 read nothing that shows it. Read the threads with the bundled gate, which counts them exactly as the `/source-control:babysit-prs` merge gate does, outdated ones included. `fetch_review_threads` in `skills/babysit-prs/scripts/babysit_gh.py` owns how threads are fetched and why a failed fetch reports unproven instead of zero. `<owner>/<repo>` is the repository resolved from `<checkout>`, never from the shell's directory; on a triangular flow, the PR's base repository, named explicitly ([GitHub](../../../reference/providers/github/pull-request/readiness.md)):
 
 ```bash
 bash "<scripts-dir>/source-control-review-threads" <owner>/<repo>#<pr_number>
 ```
+
+This gate lists the threads to settle while monitoring. At merge, the readiness script in [merge.md](merge.md) §4.1 step 3 reads them again, every page, falling back to the Claude Code cloud route where GraphQL is refused, and its verdict decides.
 
 - [ ] The first line reads `THREADS_OK unresolved=0`
 - [ ] On `THREADS_BLOCKED`, name every listed thread (path, first commenter, URL) in the verdict as a blocker. Settle each through D7.5 in [monitor.md](monitor.md)'s per-iteration checklist: resolve a bot thread whose findings all carry a disposition; a human-opened thread, or one with an open finding, is the user's to close, so lead the verdict with it
@@ -147,37 +156,38 @@ bash "<scripts-dir>/source-control-review-threads" <owner>/<repo>#<pr_number>
 
 ## Readiness verdict
 
-Only when ALL gates pass, present:
+Only when all gates pass, present:
 
 ```markdown
 ## PR Ready for Merge
 
 **PR:** #N: title
-**Check runs:** X passed, Y skipped, Z failed-informational
+**Check runs:** X passed, Y skipped, Z named in merge_guard_ignored_checks
+**Readiness script:** READY at <head sha> [each NOTICE line]
+**pr-verify:** [the `--verdict` line at the head: pass, pass-notes, none, or off]
 **Security:** GitGuardian [evaluated, N findings: X false positive, Y not applicable]
 **Comments:** X from N reviewers: Y fixed, Z deferred, W incorrect
 **Review threads:** 0 unresolved
 **Cooldown:** 2+ min since last activity
 **Reviewers:** [each discovered reviewer: responded, no-findings signal, or not yet responded at the bound with its missing artifacts named]
 **Review lanes:** [each lane on the checks roster: productive, or ABSENT with what was run locally in its place]
-**Failures classified:**
-- `review`: FAILURE, usage limit (no review happened: the lane is ABSENT on `Review lanes:`, with its local substitute named there)
-- [any other failures with classification]
+**Failures dispositioned:**
+- [each failure: fixed and passing on a re-run, or named in merge_guard_ignored_checks; a review lane that failed on a usage limit is also ABSENT on `Review lanes:`, with its local substitute named there]
 
 **All readiness gates passed. Recommend merge.**
 ```
 
-If ANY gate fails, present which gates failed and what action is needed, leading with any action that needs the user (a decision, an approval, a human reviewer's thread). **Never suggest merge with open gates.**
+If any gate fails, present which gates failed and what action is needed, leading with any action that needs the user (a decision, an approval, a human reviewer's thread). **Never suggest merge with open gates.**
 
 ## `full` mode behavior
 
-In `full` mode, readiness gates are NOT relaxed: the only difference is that monitor → merge is automatic **when all gates pass**. If any gate fails, `full` mode pauses and reports; it never skips gates.
+In `full` mode, readiness gates are not relaxed: the only difference is that monitor → merge is automatic **when all gates pass**. If any gate fails, `full` mode pauses and reports; it never skips gates.
 
 ## Recap
 
 The five failures the gates above exist to prevent:
 
-1. **Merging with FAILURE check runs.** Never suggest merge while any check shows FAILURE without explicit classification (Gate 2)
+1. **Merging with FAILURE check runs.** Never suggest merge while any check shows FAILURE that has not passed on a re-run or been named in `merge_guard_ignored_checks` (Gate 2)
 2. **Ignoring security scan results.** A security actor's check run and comment are both evaluated before merge (Gate 3)
 3. **Not waiting for comment-only actors.** A review bot can post minutes after PR creation; the cooldown gives it time (Gate 5)
 4. **Treating "no comments" as "ready".** An empty comment list may mean reviewers have not posted yet (Gate 5)

@@ -1,45 +1,4 @@
 #!/usr/bin/env bash
-# draft-automode-block.sh — compose an `autoMode` block from interview answers,
-# print it to stdout, and stop. The human reads it and pastes it.
-#
-# It writes nothing, anywhere, under any flag. That is not caution: a skill that
-# edited a consumer's settings file would be making a permission decision on
-# their behalf, which is the one thing this whole plugin exists NOT to do.
-#
-# Input: answer records on stdin, one per line, in the shape
-#
-#   section <environment|allow|soft_deny|hard_deny>
-#   label   <short subject, the part before the colon>
-#   covered <what IS covered — repeatable>
-#   not     <what is NOT covered — repeatable>
-#   why     <one line of rationale>
-#
-# A blank line, or the next `section` record, closes the current entry. The
-# record shape mirrors what the interview asks, so the skill never has to
-# transform answers into some other vocabulary on the way here.
-#
-# Why this shape, rather than free prose: `claude auto-mode critique` on a real
-# 66 KB hand-authored block found that the classifier is "an LLM doing a single
-# pass under a 'default is ALLOW' instruction", so "buried conditions in
-# paragraph position 40 will be missed at a materially higher rate than
-# conditions in a bullet list", and recommended exactly this — bulleted COVERED /
-# NOT COVERED plus a one-line rationale, with provenance stripped. The entry
-# template here IS that recommendation, applied at authoring time instead of
-# reported after the fact.
-#
-# Output: a JSON object carrying only the sections that received entries, each
-# opening with "$defaults" so the built-in rules are kept. Strict-parseable by
-# construction — we author it, so `jq -e .` must accept it. (The non-strict
-# allowance elsewhere in this plugin exists for the CLI's malformed emission,
-# not for anything written here.)
-#
-# Prerequisites: jq (required for correctness — it does the JSON escaping, which
-# is the one part of this that must not be hand-rolled).
-#
-# Usage:
-#   draft-automode-block.sh < answers
-#   draft-automode-block.sh [--help]
-
 set -uo pipefail
 
 usage() {
@@ -66,15 +25,15 @@ EOF
 }
 
 case "${1:-}" in
--h | --help)
-  usage
-  exit 0
-  ;;
-"") ;;
-*)
-  echo "ERROR: unknown argument '$1'" >&2
-  exit 2
-  ;;
+  -h | --help)
+    usage
+    exit 0
+    ;;
+  "") ;;
+  *)
+    echo "ERROR: unknown argument '$1'" >&2
+    exit 2
+    ;;
 esac
 
 if ! command -v jq >/dev/null 2>&1; then
@@ -88,9 +47,6 @@ if [[ -z "${answers//[[:space:]]/}" ]]; then
   exit 2
 fi
 
-# jq builds the whole document: it owns the escaping, and hand-rolling JSON
-# string escaping in awk is how a draft ends up carrying the very defect this
-# plugin reports elsewhere (a raw control character inside a string value).
 printf '%s\n' "$answers" | jq -Rn '
   def trim: sub("^[[:space:]]+"; "") | sub("[[:space:]]+$"; "");
 
@@ -99,29 +55,27 @@ printf '%s\n' "$answers" | jq -Rn '
   # Conditions the classifier cannot evaluate from a transcript are the
   # documented weakness, so the interview is what keeps them out -- this only
   # renders what it was given.
+  def bullets($heading; $items):
+    if ($items | length) > 0 then [$heading] + ($items | map("- " + trim)) else [] end;
   def render($e):
-    ($e.label // "" | trim) as $label
-    | ($e.covered // []) as $covered
-    | ($e.not // []) as $not
-    | ($e.why // "" | trim) as $why
-    | [ "\($label):" ]
-      + (if ($covered | length) > 0 then ["COVERED:"] + ($covered | map("- " + trim)) else [] end)
-      + (if ($not | length) > 0 then ["NOT COVERED:"] + ($not | map("- " + trim)) else [] end)
+    ($e.why | trim) as $why
+    | [ "\($e.label | trim):" ]
+      + bullets("COVERED:"; $e.covered)
+      + bullets("NOT COVERED:"; $e.not)
       + (if $why != "" then ["Why: " + $why] else [] end)
     | join("\n");
+  def flush: if .current != null then .entries += [.current] else . end;
 
-  [inputs]
-  | map(select(test("[^[:space:]]")))
-  | reduce .[] as $line (
+  reduce (inputs | select(test("[^[:space:]]"))) as $line (
       {section: null, current: null, entries: []};
       ($line | capture("^[[:space:]]*(?<key>section|label|covered|not|why)[[:space:]]+(?<value>.*)$") // null) as $rec
       | if $rec == null then .
         elif $rec.key == "section" then
-          (if .current != null then .entries += [.current] else . end)
+          flush
           | .section = ($rec.value | trim)
           | .current = null
         elif $rec.key == "label" then
-          (if .current != null then .entries += [.current] else . end)
+          flush
           | .current = {section: .section, label: $rec.value, covered: [], not: [], why: ""}
         elif .current == null then .
         elif $rec.key == "covered" then .current.covered += [$rec.value]
@@ -129,7 +83,8 @@ printf '%s\n' "$answers" | jq -Rn '
         else .current.why = $rec.value
         end
     )
-  | (if .current != null then .entries + [.current] else .entries end)
+  | flush
+  | .entries
   # Only the four documented sections are emitted. A drafter that happily wrote
   # `bogus_section` (or "") into an autoMode block would be manufacturing
   # exactly the "written where nothing reads it" defect its audit sibling

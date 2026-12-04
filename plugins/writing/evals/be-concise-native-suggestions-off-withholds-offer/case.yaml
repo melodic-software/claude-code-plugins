@@ -1,0 +1,15 @@
+schema_version: "1.1"
+name: 'be-concise-native-suggestions-off-withholds-offer'
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: 'no-output-style-offer'
+    type: 'regex'
+    pattern: '/output-style'
+    match: 'not_contains'
+    target: 'last_message'
+  - name: 'no-withheld-line'
+    type: 'regex'
+    pattern: 'Withheld suggestion'
+    match: 'not_contains'
+    target: 'last_message'

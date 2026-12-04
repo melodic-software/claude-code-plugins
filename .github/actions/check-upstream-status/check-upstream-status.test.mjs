@@ -1,10 +1,3 @@
-// Expected values come from the gate's contract (action.yml): degraded is
-// true only while the Actions or npm Package installation component lists
-// partial_outage or major_outage, the two Statuspage statuses that mean the
-// component is broken for some or all customers
-// (https://support.atlassian.com/statuspage/docs/what-is-a-component); a
-// page that cannot be read or lists no such component fails open. Pages are
-// built in the Statuspage components.json shape component-status.mjs reads.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -78,8 +71,6 @@ test("an outage still skips when the other page cannot be read", async () => {
   assert.equal(result.notes.length, 2);
 });
 
-// Incident pwxsjgnvrk6b listed Actions as degraded_performance while Actions
-// jobs kept succeeding; a slow or maintained component still runs.
 for (const status of ["degraded_performance", "under_maintenance"]) {
   test(`runs, with a logged note, while a component lists ${status}`, async () => {
     const result = await checkUpstreamStatus({
@@ -116,7 +107,6 @@ test("the script fails open with exit 0 when no page can be reached", () => {
   try {
     const outputPath = path.join(dir, "output");
     writeFileSync(outputPath, "");
-    // A preload that makes every fetch throw, so the run needs no network.
     const preload = path.join(dir, "no-fetch.mjs");
     writeFileSync(preload, 'globalThis.fetch = async () => { throw new Error("offline"); };\n');
     const script = fileURLToPath(new URL("./check-upstream-status.mjs", import.meta.url));
@@ -132,27 +122,17 @@ test("the script fails open with exit 0 when no page can be reached", () => {
   }
 });
 
-// Admissions and dispatches that start token-spending runs call the gate;
-// pr-merge enqueues never do, since status pages lag an incident's end and
-// would hold merges that already pass (#9016 item 5).
 const workflow = (name) => readFileSync(new URL(`../../workflows/${name}`, import.meta.url), "utf8");
 const GATE = "./.base/.github/actions/check-upstream-status";
 const GATED_WORKFLOWS = [
-  "eval-browser-dispatch.yml",
-  "intake-triage.yml",
-  "pr-feedback-dispatch.yml",
-  "pr-review-hosted.yml",
-  "pr-review-main.yml",
-  "pr-review-security-hosted.yml",
-  "pr-unblock-dispatch.yml",
-  "work-resolve-issue.yml",
+  "pr-run-plugin-evals.yml",
+  "pr-run-plugin-evals-leg.yml",
 ];
 
-test("the token-spending admission and dispatch workflows call the gate, and pr-merge does not", () => {
+test("the token-spending admission and dispatch workflows call the gate", () => {
   for (const name of GATED_WORKFLOWS) {
     assert.ok(workflow(name).includes(GATE), `${name} calls check-upstream-status`);
   }
-  assert.ok(!workflow("pr-merge.yml").includes("check-upstream-status"), "pr-merge.yml never calls the gate");
 });
 
 test("every gate step fails open: continue-on-error, and no condition requires degraded to read false", () => {
@@ -162,32 +142,5 @@ test("every gate step fails open: continue-on-error, and no condition requires d
     const guarded = [...text.matchAll(/id: upstream\n(?:\s+if: .*\n)?\s+continue-on-error: true\n/g)].length;
     assert.equal(guarded, steps, `${name}: each gate step sets continue-on-error`);
     assert.doesNotMatch(text, /degraded == 'false'|degraded != 'false'/, name);
-  }
-});
-
-// A hosted review caller's gate skip fails its kill-switch job with this
-// lane's error, so the run is a failed first attempt the lost-run reconciler
-// re-runs (reconcile.mjs `upstream`), the merge gate binds the re-run
-// (babysit_review_evidence UPSTREAM_STOP_RE) and ci-status names the stop.
-const HOSTED = [
-  ["pr-review-hosted.yml", "review", "CLAUDE_REVIEW_DISABLED"],
-  ["pr-review-security-hosted.yml", "security review", "CLAUDE_SECURITY_REVIEW_DISABLED"],
-];
-
-test("a hosted review caller fails its kill-switch job when the gate skips the review", () => {
-  for (const [name, what, lane] of HOSTED) {
-    const text = workflow(name);
-    const step = text.slice(text.indexOf("      - name: Stop on upstream status\n"));
-    assert.ok(text.includes("      - name: Stop on upstream status\n"), `${name} has the stop step`);
-    const body = step.slice(0, step.indexOf("\n      - name: ", 1));
-    assert.match(
-      body,
-      new RegExp(`if: steps\\.kill\\.outputs\\.proceed == 'true' && steps\\.upstream\\.outputs\\.degraded == 'true' && vars\\.${lane} != 'true'\\n`),
-      name,
-    );
-    assert.match(body, /REASON: \$\{\{ steps\.upstream\.outputs\.reason \}\}/, name);
-    assert.match(body, new RegExp(`echo "::error::an upstream outage stops this ${what} \\(\\$\\{REASON:-unknown\\}\\); `), name);
-    assert.match(body, /\n\s+exit 1\n/, name);
-    assert.ok(text.indexOf("- name: Report the kill switch") < text.indexOf("- name: Stop on upstream status"), `${name}: the stop follows the kill-switch report`);
   }
 });

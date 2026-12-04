@@ -1,38 +1,21 @@
 #!/usr/bin/env bash
-# Chart async message topology from committed C# call sites and registrations.
-#
-# WHY. A publisher and its consumer share no build reference. The edge exists
-# only when both cite a resolved contract type. A publish that cannot be
-# resolved is listed, never dropped, or an orphan-consumer finding would be wrong.
-#
-# Usage:
-#   collect-events.sh --repo <path> --out <file> [--generated-on <date>]
-#   collect-events.sh --help
-#
-# The shipped adapter is C# in the MassTransit shape: Publish<T> or
-# Publish(new T(..)) (broadcast), Send<T> or Send(new T(..)) (point-to-point),
-# IConsumer<T> (consumer of T). AddConsumer<C> and ConfigureConsumer<C> register
-# consumer class C; inside a ReceiveEndpoint("q", ..) call (its own line or block)
-# they give C's consume edges queue q. Publish and send edges carry no queue.
-# A message is a type some publish, send, or consume names. Other types are not.
-# A publish or send whose type does not resolve is an unresolved edge and finding.
-# Identity is the namespace-qualified type. A short or dotted name resolves through
-# the file's namespace and using directives, a short name also through a unique
-# repo match. A name matching no declared type is unresolved, never an orphan.
-# fanout_threshold is 3, a limit of this plugin, not of the broker.
-#
-# schema_version 1. Message lines start with {"id":. Edge lines start with
-# {"from":. Finding lines start with {"kind":.
-#
-# Portability: bash plus POSIX awk. No jq, no python.
 # Exit: 0 written; 1 no commit or unreadable path; 2 usage.
 set -uo pipefail
 
 # shellcheck source=../../../lib/github-remote.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../../lib/github-remote.sh"
+# shellcheck source=../../../lib/json-escape.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../../lib/json-escape.sh"
 
 usage() {
-  sed -n '2,${/^#/!q;p;}' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  cat <<'EOF'
+Chart async message topology from committed C# call sites and registrations.
+Usage: collect-events.sh --repo <path> --out <file> [--generated-on <date>]
+  --repo <path>          repository to read
+  --out <file>           where events.json is written
+  --generated-on <date>  date recorded in the record
+Exit: 0 written; 1 no commit or unreadable path; 2 usage.
+EOF
 }
 
 die() {
@@ -40,15 +23,9 @@ die() {
   exit "$2"
 }
 
-JSON_ESC=""
-json_escape() {
-  local s="$1"
-  s="${s//\\/\\\\}"
-  s="${s//\"/\\\"}"
-  s="${s//$'\t'/\\t}"
-  s="${s//$'\r'/\\r}"
-  s="${s//$'\n'/\\n}"
-  JSON_ESC="$s"
+add_str() {
+  json_escape "$2"
+  obj="${obj:+$obj,}\"$1\":\"$JSON_ESC\""
 }
 
 repo=""
@@ -57,14 +34,38 @@ generated_on=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --help | -h) usage; exit 0 ;;
-  --repo) [[ $# -ge 2 ]] || die "--repo needs a path" 2; repo="$2"; shift 2 ;;
-  --repo=*) repo="${1#--repo=}"; shift ;;
-  --out) [[ $# -ge 2 ]] || die "--out needs a path" 2; out_file="$2"; shift 2 ;;
-  --out=*) out_file="${1#--out=}"; shift ;;
-  --generated-on) [[ $# -ge 2 ]] || die "--generated-on needs a date" 2; generated_on="$2"; shift 2 ;;
-  --generated-on=*) generated_on="${1#--generated-on=}"; shift ;;
-  *) die "unknown argument: $1" 2 ;;
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    --repo)
+      [[ $# -ge 2 ]] || die "--repo needs a path" 2
+      repo="$2"
+      shift 2
+      ;;
+    --repo=*)
+      repo="${1#--repo=}"
+      shift
+      ;;
+    --out)
+      [[ $# -ge 2 ]] || die "--out needs a path" 2
+      out_file="$2"
+      shift 2
+      ;;
+    --out=*)
+      out_file="${1#--out=}"
+      shift
+      ;;
+    --generated-on)
+      [[ $# -ge 2 ]] || die "--generated-on needs a date" 2
+      generated_on="$2"
+      shift 2
+      ;;
+    --generated-on=*)
+      generated_on="${1#--generated-on=}"
+      shift
+      ;;
+    *) die "unknown argument: $1" 2 ;;
   esac
 done
 
@@ -77,10 +78,8 @@ git -C "$root" rev-parse --verify HEAD >/dev/null 2>&1 || die "no commit to read
 
 subject="$(basename "$root")"
 origin="$(git -C "$root" remote get-url origin 2>/dev/null || true)"
-if [[ -n "$origin" ]]; then
-  if resolved="$(github_repo_name "$origin")"; then
-    subject="$resolved"
-  fi
+if [[ -n "$origin" ]] && resolved="$(github_repo_name "$origin")"; then
+  subject="$resolved"
 fi
 
 raw="$(mktemp)"
@@ -93,9 +92,9 @@ trap 'rm -f "$raw" "$types" "$edges_tsv" "$msg_body" "$edge_body" "$find_body"' 
 
 while IFS= read -r rel || [[ -n "$rel" ]]; do
   case "$rel" in
-  *$'\t'*) continue ;;
-  *.cs) ;;
-  *) continue ;;
+    *$'\t'*) continue ;;
+    *.cs) ;;
+    *) continue ;;
   esac
   [[ -f "$root/$rel" && ! -L "$root/$rel" ]] || continue
   awk -v rel="$rel" '
@@ -125,7 +124,7 @@ while IFS= read -r rel || [[ -n "$rel" ]]; do
       for (n = ns; n != ""; ) { s = s n ","; if (!sub(/\.[^.]*$/, "", n)) n = "" }
       return s usings
     }
-    BEGIN { ns = ""; queue = "-"; qd = 0; cls = "-"; usings = "" }
+    BEGIN { ns = ""; queue = "-"; qd = 0; cls = "-"; usings = ""; nkeys = split("IConsumer,Publish,Send,AddConsumer,ConfigureConsumer", keys, ",") }
     {
       line = strip($0)
       sub(/\r$/, "", line)
@@ -161,8 +160,7 @@ while IFS= read -r rel || [[ -n "$rel" ]]; do
         if (match(rest, /[^"]*/)) queue = substr(rest, RSTART, RLENGTH)
         qd = depth(call)
       }
-      n = split("IConsumer,Publish,Send,AddConsumer,ConfigureConsumer", keys, ",")
-      for (k = 1; k <= n; k++) {
+      for (k = 1; k <= nkeys; k++) {
         s = line
         while ((i = index(s, keys[k] "<")) > 0) {
           arg = typearg(substr(s, i), keys[k])
@@ -195,12 +193,6 @@ done < <(git -C "$root" ls-tree -r --name-only -z HEAD | tr '\0' '\n') >"$raw"
 
 awk -F'\t' '$1 == "T" { print }' "$raw" >"$types"
 
-# Resolve type names against the declared types. A dotted name is tried as written,
-# then under each enclosing namespace and each using; `global::` allows only the
-# first. A short name binds to the one match in scope (namespace, parents, usings;
-# the global namespace always), else to the one match in the repo. A name that
-# matches no declared type stays unresolved.
-# Pass 1 reads types, pass 2 registrations, pass 3 edges.
 awk -F'\t' '
   function qualify(arg, sc,    g, n, i, c, pick, inscope, t) {
     if (arg == "" || arg == "-") return "-"
@@ -230,40 +222,30 @@ awk -F'\t' '
   }
 ' pass=1 "$types" pass=2 "$raw" pass=3 "$raw" >"$edges_tsv"
 
-# A message is a declared type some edge names, cited at its first declaration.
 awk -F'\t' '
   FILENAME == ARGV[1] { if ($2 != "-") used[$2] = 1; next }
   ($2 in used) && !($2 in seen) { seen[$2] = 1; printf "%s\t%s\t%s\t%s\n", $2, $3, $5, $6 }
 ' "$edges_tsv" "$types" | LC_ALL=C sort | while IFS=$'\t' read -r id name file line; do
-  json_escape "$id"
-  obj="{\"id\":\"$JSON_ESC\""
-  json_escape "$name"
-  obj="$obj,\"name\":\"$JSON_ESC\""
-  json_escape "$file"
-  obj="$obj,\"file\":\"$JSON_ESC\",\"line\":$line}"
-  printf '%s\n' "$obj"
+  obj=""
+  add_str id "$id"
+  add_str name "$name"
+  add_str file "$file"
+  printf '{%s,"line":%s}\n' "$obj" "$line"
 done >"$msg_body"
 
 while IFS=$'\t' read -r kind contract file line queue resolution rawarg; do
-  json_escape "$file"
-  obj="{\"from\":\"$JSON_ESC\""
-  json_escape "$contract"
-  obj="$obj,\"to\":\"$JSON_ESC\""
-  json_escape "$kind"
-  obj="$obj,\"kind\":\"$JSON_ESC\""
-  json_escape "$resolution"
-  obj="$obj,\"resolution\":\"$JSON_ESC\""
-  json_escape "$file"
-  obj="$obj,\"file\":\"$JSON_ESC\",\"line\":$line"
-  json_escape "$queue"
-  obj="$obj,\"queue\":\"$JSON_ESC\""
-  json_escape "$rawarg"
-  obj="$obj,\"raw\":\"$JSON_ESC\"}"
-  printf '%s\n' "$obj"
+  obj=""
+  add_str from "$file"
+  add_str to "$contract"
+  add_str kind "$kind"
+  add_str resolution "$resolution"
+  add_str file "$file"
+  obj="$obj,\"line\":$line"
+  add_str queue "$queue"
+  add_str raw "$rawarg"
+  printf '{%s}\n' "$obj"
 done <"$edges_tsv" >"$edge_body"
 
-# Findings. Orphans compare resolved contracts only. An unresolved edge is its
-# own finding and satisfies nothing.
 awk -F'\t' '
   $6 == "unresolved" { print "unresolved\t-\tunresolved " $1 " " $7 " " $3 ":" $4; next }
   $1 == "publish" || $1 == "send" { pub[$2] = 1 }
@@ -275,13 +257,11 @@ awk -F'\t' '
     for (k in q) if (q[k] > 1) { split(k, p, SUBSEP); print "competing\t" p[1] "\t" q[k] " consumers on queue " p[2] }
   }
 ' "$edges_tsv" | LC_ALL=C sort | while IFS=$'\t' read -r kind contract detail; do
-  json_escape "$kind"
-  obj="{\"kind\":\"$JSON_ESC\""
-  json_escape "$contract"
-  obj="$obj,\"contract\":\"$JSON_ESC\""
-  json_escape "$detail"
-  obj="$obj,\"detail\":\"$JSON_ESC\"}"
-  printf '%s\n' "$obj"
+  obj=""
+  add_str kind "$kind"
+  add_str contract "$contract"
+  add_str detail "$detail"
+  printf '{%s}\n' "$obj"
 done >"$find_body"
 
 emit_lines() {

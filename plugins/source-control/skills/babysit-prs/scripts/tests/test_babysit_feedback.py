@@ -1,11 +1,3 @@
-"""Actor typing and bot/human feedback classification.
-
-Ports the feedback-classification coverage onto `babysit_feedback`: structural
-bot typing with the empty-config fallback, the dependency-manager author test,
-and `collect_feedback`'s blocking/material/human bucketing including
-head-scoped dispositions and negated-severity redaction.
-"""
-
 from __future__ import annotations
 
 import pathlib
@@ -29,8 +21,13 @@ def _pr(comments: list[dict[str, object]], **over: object) -> dict[str, object]:
 
 class DependencyAuthorTests(unittest.TestCase):
     def test_dependency_managers_are_recognized(self) -> None:
-        for login in ("dependabot[bot]", "app/dependabot", "renovate",
-                      "renovate-bot", "dependabot-preview[bot]"):
+        for login in (
+            "dependabot[bot]",
+            "app/dependabot",
+            "renovate",
+            "renovate-bot",
+            "dependabot-preview[bot]",
+        ):
             with self.subTest(login=login):
                 self.assertTrue(fb.is_dependency_author(login))
 
@@ -40,21 +37,17 @@ class DependencyAuthorTests(unittest.TestCase):
                 self.assertFalse(fb.is_dependency_author(login))
 
     def test_extra_logins_are_recognized(self) -> None:
-        # A non-dependabot/renovate dependency bot an operator runs keeps the
-        # same hold-merge protection once named. Matching is normalization-
-        # insensitive on both sides (casefold, strip `app/` and `[bot]`).
         extra = frozenset({"MyDepBot"})
         for login in ("mydepbot", "MyDepBot[bot]", "app/mydepbot"):
             with self.subTest(login=login):
                 self.assertTrue(fb.is_dependency_author(login, extra))
 
     def test_extra_login_config_form_is_normalized(self) -> None:
-        # The configured entry itself may carry `app/` / `[bot]`; it still matches
-        # the normalized incoming login.
-        self.assertTrue(fb.is_dependency_author("mydepbot", frozenset({"app/MyDepBot[bot]"})))
+        self.assertTrue(
+            fb.is_dependency_author("mydepbot", frozenset({"app/MyDepBot[bot]"}))
+        )
 
     def test_unconfigured_extra_matches_builtin_set_only(self) -> None:
-        # Empty extra (the shipped default) never widens the built-in set.
         self.assertFalse(fb.is_dependency_author("mydepbot"))
         self.assertFalse(fb.is_dependency_author("mydepbot", frozenset()))
         self.assertTrue(fb.is_dependency_author("dependabot", frozenset()))
@@ -90,61 +83,87 @@ class ActorKindTests(unittest.TestCase):
 
 class CollectFeedbackTests(unittest.TestCase):
     def test_bot_approval_absence_is_not_blocking(self) -> None:
-        pr = _pr([
-            {"id": 1, "author": {"login": "bugbot[bot]", "__typename": "Bot"},
-             "body": "No P1 issues found. Approved."}
-        ])
+        pr = _pr(
+            [
+                {
+                    "id": 1,
+                    "author": {"login": "bugbot[bot]", "__typename": "Bot"},
+                    "body": "No P1 issues found. Approved.",
+                }
+            ]
+        )
         result = fb.collect_feedback(pr)
         self.assertEqual(result["blocking"], [])
         self.assertEqual(result["material"], [])
         self.assertEqual(len(result["ignored"]), 1)
 
     def test_bot_execution_error_is_material_not_blocking(self) -> None:
-        pr = _pr([
-            {"id": 2, "author": {"login": "bugbot[bot]", "__typename": "Bot"},
-             "body": "The reviewer encountered an error and could not finish."}
-        ])
+        pr = _pr(
+            [
+                {
+                    "id": 2,
+                    "author": {"login": "bugbot[bot]", "__typename": "Bot"},
+                    "body": "The reviewer encountered an error and could not finish.",
+                }
+            ]
+        )
         result = fb.collect_feedback(pr)
         self.assertEqual(result["blocking"], [])
         self.assertEqual(len(result["material"]), 1)
 
     def test_explicit_severity_is_blocking(self) -> None:
-        pr = _pr([
-            {"id": 3, "author": {"login": "bugbot[bot]", "__typename": "Bot"},
-             "body": "P1: this is a blocking regression that must fix."}
-        ])
+        pr = _pr(
+            [
+                {
+                    "id": 3,
+                    "author": {"login": "bugbot[bot]", "__typename": "Bot"},
+                    "body": "P1: this is a blocking regression that must fix.",
+                }
+            ]
+        )
         result = fb.collect_feedback(pr)
         self.assertEqual(len(result["blocking"]), 1)
         self.assertEqual(result["material"], [])
 
     def test_explicit_blocker_wins_over_execution_error_phrase(self) -> None:
-        pr = _pr([
-            {"id": 4, "author": {"login": "bugbot[bot]", "__typename": "Bot"},
-             "body": "P1 vulnerability found; the tool also could not finish."}
-        ])
+        pr = _pr(
+            [
+                {
+                    "id": 4,
+                    "author": {"login": "bugbot[bot]", "__typename": "Bot"},
+                    "body": "P1 vulnerability found; the tool also could not finish.",
+                }
+            ]
+        )
         result = fb.collect_feedback(pr)
         self.assertEqual(len(result["blocking"]), 1)
         self.assertEqual(result["material"], [])
 
     def test_negated_severity_is_not_blocking(self) -> None:
-        pr = _pr([
-            {"id": 5, "author": {"login": "bugbot[bot]", "__typename": "Bot"},
-             "body": "Found no P1 issues in this change."}
-        ])
+        pr = _pr(
+            [
+                {
+                    "id": 5,
+                    "author": {"login": "bugbot[bot]", "__typename": "Bot"},
+                    "body": "Found no P1 issues in this change.",
+                }
+            ]
+        )
         result = fb.collect_feedback(pr)
         self.assertEqual(result["blocking"], [])
 
     def test_bot_approval_with_descriptive_blocking_prose_is_ignored(self) -> None:
-        # #499: an Approve verdict whose body uses the word "blocking" only
-        # descriptively ("blocking criteria"/"blocking checks") and carries no
-        # severity marker must be fully non-blocking, matching the readiness
-        # gate's findings=0 — not routed to blocking or even material.
-        pr = _pr([
-            {"id": 20, "author": {"login": "claude", "__typename": "Bot"},
-             "body": "Verdict: Approve. No blocking issues. Checked the REVIEW.md "
-                     "blocking criteria; all six blocking checks are inapplicable. "
-                     "\U0001F7E1 Nit: worth noting, not worth a change."}
-        ])
+        pr = _pr(
+            [
+                {
+                    "id": 20,
+                    "author": {"login": "claude", "__typename": "Bot"},
+                    "body": "Verdict: Approve. No blocking issues. Checked the REVIEW.md "
+                    "blocking criteria; all six blocking checks are inapplicable. "
+                    "\U0001f7e1 Nit: worth noting, not worth a change.",
+                }
+            ]
+        )
         result = fb.collect_feedback(pr)
         self.assertEqual(result["blocking"], [])
         self.assertEqual(result["material"], [])
@@ -152,11 +171,12 @@ class CollectFeedbackTests(unittest.TestCase):
         self.assertEqual(result["ignored"][0]["downgrade"], "approval_verdict")
 
     def test_configured_login_surfaces_clean_approval_as_material(self) -> None:
-        # An opt-in `approval_downgrade_logins` login routes the same clean
-        # approval to the more-conservative material bucket instead of ignored.
-        comment = {"id": 21, "author": {"login": "claude", "__typename": "Bot"},
-                   "body": "Verdict: Approve. Checked every blocking criterion; "
-                           "all blocking checks are inapplicable."}
+        comment = {
+            "id": 21,
+            "author": {"login": "claude", "__typename": "Bot"},
+            "body": "Verdict: Approve. Checked every blocking criterion; "
+            "all blocking checks are inapplicable.",
+        }
         config = fb.FeedbackConfig(approval_downgrade_logins=frozenset({"claude"}))
         result = fb.collect_feedback(_pr([comment]), config=config)
         self.assertEqual(result["blocking"], [])
@@ -164,70 +184,110 @@ class CollectFeedbackTests(unittest.TestCase):
         self.assertEqual(result["material"][0]["downgrade"], "approval_verdict")
 
     def test_approval_verdict_with_critical_marker_stays_blocking(self) -> None:
-        pr = _pr([
-            {"id": 22, "author": {"login": "claude", "__typename": "Bot"},
-             "body": "Verdict: Approve overall. \U0001F534 CRITICAL: hardcoded "
-                     "secret; must fix before merge."}
-        ])
+        pr = _pr(
+            [
+                {
+                    "id": 22,
+                    "author": {"login": "claude", "__typename": "Bot"},
+                    "body": "Verdict: Approve overall. \U0001f534 CRITICAL: hardcoded "
+                    "secret; must fix before merge.",
+                }
+            ]
+        )
         result = fb.collect_feedback(pr)
         self.assertEqual(len(result["blocking"]), 1)
         self.assertEqual(result["material"], [])
 
     def test_request_changes_verdict_is_blocking(self) -> None:
-        pr = _pr([
-            {"id": 23, "author": {"login": "claude", "__typename": "Bot"},
-             "body": "Verdict: Request changes. The endpoint skips the tenant "
-                     "scope check."}
-        ])
+        pr = _pr(
+            [
+                {
+                    "id": 23,
+                    "author": {"login": "claude", "__typename": "Bot"},
+                    "body": "Verdict: Request changes. The endpoint skips the tenant "
+                    "scope check.",
+                }
+            ]
+        )
         result = fb.collect_feedback(pr)
         self.assertEqual(len(result["blocking"]), 1)
 
     def test_disposition_only_applies_at_matching_head(self) -> None:
-        comment = {"id": 6, "author": {"login": "bugbot[bot]", "__typename": "Bot"},
-                   "body": "P1 must fix regression."}
+        comment = {
+            "id": 6,
+            "author": {"login": "bugbot[bot]", "__typename": "Bot"},
+            "body": "P1 must fix regression.",
+        }
         dispositions = {"comment:6": {"head_sha": HEAD, "reason": "triaged stale"}}
         at_head = fb.collect_feedback(_pr([comment]), None, dispositions)
         self.assertEqual(at_head["blocking"], [])
         self.assertEqual(len(at_head["material"]), 1)
         self.assertEqual(at_head["material"][0]["disposed_reason"], "triaged stale")
 
-        moved = fb.collect_feedback(_pr([comment], headRefOid="b" * 40), None,
-                                    dispositions)
+        moved = fb.collect_feedback(
+            _pr([comment], headRefOid="b" * 40), None, dispositions
+        )
         self.assertEqual(len(moved["blocking"]), 1)
         self.assertEqual(moved["material"], [])
 
     def test_distinct_ids_are_not_collapsed(self) -> None:
-        pr = _pr([
-            {"id": 7, "author": {"login": "bugbot[bot]", "__typename": "Bot"},
-             "body": "P1 must fix issue A"},
-            {"id": 8, "author": {"login": "bugbot[bot]", "__typename": "Bot"},
-             "body": "P1 must fix issue B"},
-        ])
+        pr = _pr(
+            [
+                {
+                    "id": 7,
+                    "author": {"login": "bugbot[bot]", "__typename": "Bot"},
+                    "body": "P1 must fix issue A",
+                },
+                {
+                    "id": 8,
+                    "author": {"login": "bugbot[bot]", "__typename": "Bot"},
+                    "body": "P1 must fix issue B",
+                },
+            ]
+        )
         result = fb.collect_feedback(pr)
         self.assertEqual(len(result["blocking"]), 2)
 
     def test_human_changes_requested_review_is_human_blocking(self) -> None:
-        pr = _pr([], latestReviews=[
-            {"id": 9, "author": {"login": "reviewer", "__typename": "User"},
-             "state": "CHANGES_REQUESTED", "submittedAt": "2026-01-01T00:00:00Z"}
-        ])
+        pr = _pr(
+            [],
+            latestReviews=[
+                {
+                    "id": 9,
+                    "author": {"login": "reviewer", "__typename": "User"},
+                    "state": "CHANGES_REQUESTED",
+                    "submittedAt": "2026-01-01T00:00:00Z",
+                }
+            ],
+        )
         result = fb.collect_feedback(pr)
         self.assertEqual(len(result["human_blocking"]), 1)
         self.assertEqual(result["blocking"], [])
 
     def test_ordinary_human_comment_is_notify_only(self) -> None:
-        pr = _pr([
-            {"id": 10, "author": {"login": "reviewer", "__typename": "User"},
-             "body": "Looks nice, thanks for the change."}
-        ])
+        pr = _pr(
+            [
+                {
+                    "id": 10,
+                    "author": {"login": "reviewer", "__typename": "User"},
+                    "body": "Looks nice, thanks for the change.",
+                }
+            ]
+        )
         result = fb.collect_feedback(pr)
         self.assertEqual(result["human_blocking"], [])
         self.assertEqual(len(result["human"]), 1)
 
     def test_unresolved_inline_comment_is_human_blocking(self) -> None:
         pr = _pr([])
-        inline = [{"id": 11, "author": {"login": "reviewer", "__typename": "User"},
-                   "body": "consider renaming", "path": "src/x.py"}]
+        inline = [
+            {
+                "id": 11,
+                "author": {"login": "reviewer", "__typename": "User"},
+                "body": "consider renaming",
+                "path": "src/x.py",
+            }
+        ]
         result = fb.collect_feedback(pr, inline)
         self.assertEqual(len(result["human_blocking"]), 1)
 
@@ -237,10 +297,18 @@ class ReviewSupersessionTests(unittest.TestCase):
         pr = {
             "latestReviews": [],
             "reviews": [
-                {"id": 1, "author": {"login": "rev", "__typename": "User"},
-                 "state": "CHANGES_REQUESTED", "submittedAt": "2026-01-01T00:00:00Z"},
-                {"id": 2, "author": {"login": "rev", "__typename": "User"},
-                 "state": "APPROVED", "submittedAt": "2026-01-02T00:00:00Z"},
+                {
+                    "id": 1,
+                    "author": {"login": "rev", "__typename": "User"},
+                    "state": "CHANGES_REQUESTED",
+                    "submittedAt": "2026-01-01T00:00:00Z",
+                },
+                {
+                    "id": 2,
+                    "author": {"login": "rev", "__typename": "User"},
+                    "state": "APPROVED",
+                    "submittedAt": "2026-01-02T00:00:00Z",
+                },
             ],
         }
         latest = fb.latest_reviews_by_author(pr)
@@ -253,10 +321,18 @@ class ReviewSupersessionTests(unittest.TestCase):
         pr = {
             "latestReviews": [],
             "reviews": [
-                {"id": 1, "author": {"login": "Rev", "__typename": "User"},
-                 "state": "CHANGES_REQUESTED", "submittedAt": "2026-01-01T00:00:00Z"},
-                {"id": 2, "author": {"login": "rev", "__typename": "User"},
-                 "state": "APPROVED", "submittedAt": "2026-01-02T00:00:00Z"},
+                {
+                    "id": 1,
+                    "author": {"login": "Rev", "__typename": "User"},
+                    "state": "CHANGES_REQUESTED",
+                    "submittedAt": "2026-01-01T00:00:00Z",
+                },
+                {
+                    "id": 2,
+                    "author": {"login": "rev", "__typename": "User"},
+                    "state": "APPROVED",
+                    "submittedAt": "2026-01-02T00:00:00Z",
+                },
             ],
         }
         latest = fb.latest_reviews_by_author(pr)
@@ -267,10 +343,18 @@ class ReviewSupersessionTests(unittest.TestCase):
         pr = {
             "latestReviews": [],
             "reviews": [
-                {"id": 1, "author": {"login": "rev", "__typename": "User"},
-                 "state": "CHANGES_REQUESTED", "submittedAt": "2026-01-01T00:00:00Z"},
-                {"id": 2, "author": {"login": "rev", "__typename": "User"},
-                 "state": "COMMENTED", "submittedAt": "2026-01-02T00:00:00Z"},
+                {
+                    "id": 1,
+                    "author": {"login": "rev", "__typename": "User"},
+                    "state": "CHANGES_REQUESTED",
+                    "submittedAt": "2026-01-01T00:00:00Z",
+                },
+                {
+                    "id": 2,
+                    "author": {"login": "rev", "__typename": "User"},
+                    "state": "COMMENTED",
+                    "submittedAt": "2026-01-02T00:00:00Z",
+                },
             ],
         }
         decisive = fb.latest_reviews_by_author(pr, decisive_only=True)
@@ -298,9 +382,9 @@ class StaleLatestReviewsRegressionTests(unittest.TestCase):
                     "id": "",
                     "state": "COMMENTED",
                     "submittedAt": "2026-07-20T15:57:46Z",
-                    "body": "### \U0001F4A1 Codex Review\n\nHere are some "
-                            "automated review suggestions for this pull "
-                            "request.",
+                    "body": "### \U0001f4a1 Codex Review\n\nHere are some "
+                    "automated review suggestions for this pull "
+                    "request.",
                     "commit": {"oid": ""},
                 }
             ],
@@ -310,8 +394,8 @@ class StaleLatestReviewsRegressionTests(unittest.TestCase):
                 "id": 4735979958,
                 "user": {"login": "chatgpt-codex-connector[bot]", "type": "Bot"},
                 "state": "COMMENTED",
-                "body": "### \U0001F4A1 Codex Review\n\nHere are some "
-                        "automated review suggestions for this pull request.",
+                "body": "### \U0001f4a1 Codex Review\n\nHere are some "
+                "automated review suggestions for this pull request.",
                 "submitted_at": "2026-07-20T15:57:46Z",
                 "commit_id": "e03985e90c20e36553ee464ee4ab4bf4e214d082",
             }
@@ -323,8 +407,10 @@ class StaleLatestReviewsRegressionTests(unittest.TestCase):
         self.assertEqual(result["human"], [])
         self.assertEqual(result["human_blocking"], [])
         self.assertFalse(
-            any(item["author"] == "chatgpt-codex-connector"
-                for item in (*result["human"], *result["human_blocking"]))
+            any(
+                item["author"] == "chatgpt-codex-connector"
+                for item in (*result["human"], *result["human_blocking"])
+            )
         )
 
 
@@ -333,7 +419,9 @@ class DowngradeHeuristicTests(unittest.TestCase):
         self.assertTrue(fb.has_blocking_text("P1 regression must fix"))
         self.assertFalse(fb.has_blocking_text("no P1 issues, no blocking findings"))
 
-    def test_approval_downgrade_requires_clear_verdict_without_required_fix(self) -> None:
+    def test_approval_downgrade_requires_clear_verdict_without_required_fix(
+        self,
+    ) -> None:
         self.assertTrue(fb.approval_downgrade("Approved; no blocking issues."))
         self.assertFalse(fb.approval_downgrade("Approved, but P1 must fix remains."))
         self.assertFalse(fb.approval_downgrade("Not approving this change yet."))
@@ -341,7 +429,6 @@ class DowngradeHeuristicTests(unittest.TestCase):
     def test_approval_downgrade_rejects_critical_or_important_marker(self) -> None:
         self.assertFalse(fb.approval_downgrade("Approve, but CRITICAL: fix this."))
         self.assertFalse(fb.approval_downgrade("Approve. IMPORTANT: revisit."))
-        # Lowercase severity words are ordinary prose, not markers.
         self.assertTrue(
             fb.approval_downgrade("Approve; it is important to note the nit.")
         )
@@ -353,19 +440,13 @@ class DowngradeHeuristicTests(unittest.TestCase):
         self.assertFalse(fb.has_blocking_severity("SUGGESTION: rename the var"))
 
     def test_negated_severity_marker_is_not_blocking(self) -> None:
-        # A clean approval stating the absence of high-severity findings uses the
-        # same structured vocabulary in its verdict; it must not re-introduce a
-        # false blocker (the mirror of no-P1/P2 redaction for CRITICAL/IMPORTANT).
-        self.assertFalse(
-            fb.has_blocking_severity("No CRITICAL or IMPORTANT findings.")
-        )
+        self.assertFalse(fb.has_blocking_severity("No CRITICAL or IMPORTANT findings."))
         self.assertFalse(fb.has_blocking_severity("No CRITICAL issues found."))
         self.assertTrue(
             fb.approval_downgrade(
                 "Verdict: Approve. No CRITICAL or IMPORTANT findings."
             )
         )
-        # A live marker without a negator still blocks.
         self.assertTrue(fb.has_blocking_severity("CRITICAL: null deref remains"))
 
     def test_skip_downgrade_only_when_review_could_not_run(self) -> None:
@@ -375,9 +456,6 @@ class DowngradeHeuristicTests(unittest.TestCase):
         self.assertFalse(fb.skip_downgrade("Not approving; P1 regression found."))
 
     def test_skip_downgrade_rejects_live_severity_marker(self) -> None:
-        # A skip comment carrying a genuine CRITICAL/IMPORTANT marker has no
-        # imperative blocking text, so has_blocking_text alone would let it
-        # downgrade; the severity guard keeps the live finding blocking.
         self.assertFalse(
             fb.skip_downgrade(
                 "bugbot skipped: usage limit reached. Not approving. "
@@ -390,7 +468,6 @@ class DowngradeHeuristicTests(unittest.TestCase):
                 "IMPORTANT: unbounded retry loop."
             )
         )
-        # A negated severity conclusion still downgrades -- it is not a finding.
         self.assertTrue(
             fb.skip_downgrade(
                 "bugbot skipped: usage limit reached. Not approving. "

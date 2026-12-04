@@ -1,5 +1,1622 @@
 # Changelog: session-flow plugin
 
+## [11.0.0] - 2026-12-03
+
+### Added
+
+- `save_point.py amend` takes the `fill` keys `goal-new`, `trail-new`, `rules-new` and `preferences-new`, each adding its lines below the section's last line, so one new rule no longer needs a full `sections` rewrite of Current rules.
+- The `continue-in-background --cloud` launch report says that user-level settings with their hooks and permission rules, user-only plugins and MCP servers, and the user `~/.claude/CLAUDE.md` stay behind, while the repository's `CLAUDE.md`, its `.claude/settings.json` hooks and permission rules in a session with one repository, and server-managed settings apply.
+
+- Add opt-in `--relay` sibling handoff auto-launch to `/session-flow:handoff`, `save_point.py emit --relay`, and `save_point.py launch --relay`, writing `<handoff>.prompt.txt` and passing a one-line pointer prompt (`Read <prompt-file> and resume from that handoff.`) so interactive sibling sessions keep a TTY and stay under Windows `ENAMETOOLONG` limits (honored only from the user's own `/session-flow:handoff` invocation).
+
+### Changed
+
+- `validate` no longer warns on a GitHub reference paired with a terminal state (`closed`, `merged`, `reverted`), which does not go stale; a negated one ("not merged", "hasn't been merged") and live states such as "open" still warn.
+
+- **Breaking:** `observer_gate_refusals` now defaults to `0` so `observer_gate_check` records gate findings as `outcome: "observed"` (with `finding` and `category`) without emitting mid-turn `<tool_use_error>` refusals during normal tool execution. Set `observer_gate_refusals: 1` (or higher) to restore mid-turn blocking refusals.
+- Update `/session-flow:workflow` worker relay guidance (`continuation.md`) to bound delegated subagents with explicit `maxTurns` and `autoCompactWindow` frontmatter because `context-usage` zone lines reach only the main conversation.
+
+### Fixed
+
+- check score history with Glob and Read, not shell probes
+
+  trends runs chained cd, pwd -W and ls of the plugin data directory into
+  one Bash call, which the eval sandbox denies. Slug discovery now runs
+  `pwd -W 2>/dev/null || pwd` on its own, score files are found with Glob
+  or Read, and the ~/.claude/projects fallback applies only when other
+  project score files exist; lane files are loaded either way.
+
+## [10.21.7] - 2026-12-03
+
+### Changed
+
+- `audit-friction` states a search scope for every agent brief: search transcripts with the skill's own scripts or Grep rooted at one session directory, never a recursive `grep` over a transcript folder; search plugin sources with Grep or Glob rooted at one installed plugin version, never the whole plugin cache; and bound any shell walk with `timeout` below the Bash tool's own. It points at #20533 for the report behind the rule. Investigator subagents running `grep -r` over transcript folders had left grep processes with no parent on a Windows host.
+
+## [10.21.6] - 2026-12-03
+
+### Fixed
+
+- Retry transient `EAGAIN` when probing the abstract-socket host lock and raise the listener backlog to `min(SOMAXCONN, 128)` so concurrent readers report the lock holder PID reliably instead of `None`.
+
+## [10.21.5] - 2026-12-03
+
+### Changed
+
+- The step-away hooks (permission prompt, MCP question, turn end, prompt submit) start only node for a session with no away state whenever `CLAUDE_PLUGIN_DATA` names the session-flow data directory: a new `hooks/away-gate.mjs` reads the session id and exits when `<plugin data>/away/<session>/state.json` is missing, instead of starting bash and Python on every prompt and turn end whenever any session was away. An away session's decisions are unchanged: the gate passes its payload byte for byte to the same `exec-bash.mjs` and `run-away-hook.sh` row.
+
+- Shared `exec-bash.mjs` synced where this plugin carries it (it gains the `--skip-unless-batch-writes` flag for `PostToolBatch` rows); no other change to this plugin.
+
+### Fixed
+
+- With `native_suggestions` off, the skill leaves the suggestion out without any note that it was skipped or why.
+
+## [10.21.4] - 2026-12-02
+
+### Changed
+
+- On Windows the shared `exec-bash.mjs` launcher's `--bps-seed` no longer starts jq: it turns shfmt's parse into the guards' list form in node. The list is the one `hook-utils.sh`'s jq program produces, checked command by command against the guard suites' commands; a library whose jq program differs from the one ported gets no seed and parses in bash as before (#20556).
+
+## [10.21.3] - 2026-12-02
+
+### Changed
+
+- `/session-flow:setup apply`: the defaults, diff, convention-home offer and verify steps now live in the shared `reference/setup-apply.md`, which the skill follows.
+- Long reference files gain a `## Contents` block linking each section.
+- Links into another skill's files drop the heading anchor and name the section in prose, so a heading rename in that skill breaks no link.
+
+## [10.21.2] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+- MD041 (first line a title) is off for the plugin's eval cases or test inputs in their folder's markdownlint config, with the reason beside the entry.
+
+- `/session-flow:handoff` names its full-path checklist by its full skill-folder path, so it is read from the skill's own `reference/` folder instead of a `reference/` folder under the plugin root, which does not exist.
+
+## [10.21.1] - 2026-12-02
+
+### Fixed
+
+- `audit-sessions`, `clean-stop`, `continue-in-background`, `handoff`, `orient` and `retro`: a `native_suggestions` value other than `on` or `off` now falls back to a valid higher layer, otherwise `on`, never to a lower layer's value. `/session-flow:setup apply` now recommends a `native_suggestions` value.
+
+## [10.21.0] - 2026-12-02
+
+### Added
+
+- A `native_suggestions` setting (`on` or `off`, default `on`), as a plugin option and a `session-flow.yaml` key, turns off the lines in `/session-flow:audit-sessions`, `/session-flow:clean-stop`, `/session-flow:continue-in-background`, `/session-flow:handoff`, `/session-flow:orient` and `/session-flow:retro` that suggest running `/export`, `/insights`, `/background`, `/fork`, `/subtask` or `/recap`. A run called with `--unattended` writes `Withheld suggestion (unattended): /<name>` instead of the suggestion.
+
+### Fixed
+
+- `/session-flow:clean-stop` no longer prunes a worktree that `git worktree list --porcelain` reports `locked` by another session: a lock whose reason does not name this session is another session's claim, and the worktree becomes a named item in the verdict instead.
+
+## [10.20.1] - 2026-12-02
+
+### Fixed
+
+- `/session-flow:handoff` never tells the user to quit and relaunch Claude Code after a plugin update: a skill loaded before `/reload-plugins` keeps its hooks only until `/clear`, so the existing restore step already loads the new version.
+
+## [10.20.0] - 2026-12-01
+
+### Changed
+
+- The observer's hook latency check reads hook timing from the session's own transcript, in the
+  same tail read as the account check, instead of session-telemetry's per-session hook log. It
+  works with session-telemetry off. A hook is named by its event and the label the transcript
+  records; Stop hooks are timed on every firing, other events on the firings the transcript
+  samples.
+
+### Removed
+
+- The `observer_hook_log_dir` option. A value already set is ignored.
+
+## [10.19.0] - 2026-12-01
+
+### Added
+
+- `/session-flow:handoff` records the Claude account at handoff: `save_point.py new` writes `- Claude account at handoff: orgId <id>` as the first line of a shape 3 or later file's `## Environment to re-establish`, read from `claude auth status --json`, or `orgId unknown (<reason>)` when the read fails. Only the `orgId` is recorded, never the email.
+- `/session-flow:keep-going` compares that recorded `orgId` with the active account's through the bundled `compare-account.py`, which prints both sides with their sources and `unchanged`, `changed` or `unknown` as JSON, so a resume after a usage limit can tell whether the account changed.
+
+### Changed
+
+- `/session-flow:audit-friction` step 7 now hands allowlist fixes for read-only command prompts to the bundled `fewer-permission-prompts` skill when it resolves, instead of drafting those allow rules into the user-run script; every other blocked settings edit stays in the script. A `## Boundary` section and `reference/native-surfaces.md` hold the decision and its live pointers.
+
+## [10.18.0] - 2026-12-01
+
+### Added
+
+- `/session-flow:audit-sessions` collect now keeps a permission log per session, `store/v2/<source>/permissions/<session-id>.json` (`permission-log/v1`), so friction stays countable after Claude Code deletes the transcript and the store prunes the record. It holds one compact row per denied call or answered permission prompt, with no per-session cap: time, side (`main`, `subagent` or `workflow`), tool, the call's command line or path redacted and cut to 80 characters, the decision's `source`, `reasonType` and `reasonCode`, the denial kind and the classifier's bracketed category. It stores no typed text. The log is kept 365 days, or the record retention when that is longer. The collector digest changes, so the next collect re-reads every session once and writes the log for each one still in the window.
+
+## [10.17.9] - 2026-12-01
+
+### Changed
+
+- While open questions wait for the user's reply, a returned result that changes one re-sends that question alone, in full, marked changed; the others are not re-sent until the reply, after which each unanswered question is restated in full.
+
+### Fixed
+
+- `/session-flow:audit-friction` no longer counts a refusal no person saw as the person declining. Claude Code marks a call refused in a session with no prompt to show (a headless or `dontAsk` run) `toolDenialKind: user-rejected` with decision source `config`; the collector now keys it `denied/rule/<reasonCode>` (such as `bashMiss:no-rule-match`), or `denied/hook` for a `hook:` reason code, instead of `denied/user-rejected`, and the `cause` hint reads `rule-unmatched` instead of `person-declined`. A rule denial with no `reasonType` now carries its `reasonCode` as its reason. The collector digest changes, so the next collect re-reads every session once.
+
+## [10.17.8] - 2026-12-01
+
+### Fixed
+
+- The live observer's gate check now sees the other tool calls in the message that made the held command. Its fork reads the transcript as the main thread last sent it, which ends before that message, so a Read or a log write made beside a `git push` or `gh pr merge` was invisible and the check refused commands a sibling call had already satisfied. The gate prompt now lists the calls that message made before the held command, each marked `ok`, `pending` or `failed` (refused or errored), and tells the check to count only an `ok` one as a step the command needs.
+
+## [10.17.7] - 2026-12-01
+
+### Fixed
+
+- `/session-flow:audit-sessions` collect now reads Workflow-agent transcripts (`<session>/subagents/workflows/wf_*/agent-*.jsonl`) through `transcript_reader.iter_workflow_agents`, which supersedes the 1.8.0 note that this plugin does not call it. Their tokens, models, tools, denials and friction events count on side `sub`. Each friction event also carries `workflow`, the `wf_*` directory name, so `/session-flow:audit-friction` rows and classes now include the permission prompts and gate denials these agents met. The new `subagents.workflow_agents` field counts them. They add no `subagents.dispatches` row, and `subagents.count` still counts subagent files only. The fingerprint gains `wf_count`, `wf_size` and `wf_mtime_ns`, so adding or changing a Workflow agent re-reads its session. The collector digest changes, so the next collect re-reads every session once.
+
+## [10.17.6] - 2026-11-30
+
+### Fixed
+
+- The resume eval harness no longer writes plugin install records into the real plugin list. It moves the base snapshot's `enabledPlugins` map out of the snapshot's project settings and into each run's `--settings` file, so every run loads the same plugins and no session start records an install. A root built before this change is refused with a message to use a fresh `--root`.
+
+## [10.17.5] - 2026-11-30
+
+### Fixed
+
+- The README options table shows an option's bounds after a comma (`number, *min 1*`) instead of after a raw `<br>` tag, so the generated table carries no inline HTML.
+
+## [10.17.4] - 2026-11-30
+
+### Fixed
+
+- Bare placeholders such as `<path>` and `<n>` in the plugin's markdown sit in code spans, so they show when the file renders instead of being parsed as raw HTML and dropped.
+
+## [10.17.3] - 2026-11-30
+
+### Fixed
+
+- The generated options table puts bare placeholders such as `<path>` in code spans and escapes `$`, so they show when the README renders instead of being read as raw HTML or math.
+
+## [10.17.2] - 2026-11-29
+
+### Changed
+
+- Shared `resolve-convention-home.sh` and `merge-readiness.sh` synced where this plugin carries them: a gitleaks reason comment sits directly above the lines it explains again, and a narrating comment is gone.
+- Lint and editorconfig exclusions under this plugin carry a linked reason, and too-broad ones are narrowed to the files that need them.
+
+## [10.17.1] - 2026-11-29
+
+### Fixed
+
+- `/session-flow:retro` takes its session data directory from `EVAL_RETRO_SESSION_DATA_DIR` when
+  that is set, skipping the transcript-source resolver, the session-file lookup and the docs fetch
+  for a missing transcript or `memory/` folder. The six session-mode retro eval cases set it to a
+  workspace directory, so a run no longer reaches for the sandbox's own config directory. Unset,
+  the skill resolves paths as before.
+
+## [10.17.0] - 2026-11-29
+
+### Added
+
+- Observer collision check, behind the new `observer_collision_check` option (off by default; needs `observer_enabled`). Each interactive session records the files it writes, the branches it pushes and the pull requests and issues it writes to under its own `peer:<session id>` key in the shared mod store, and reports once per peer and item when another live session on this machine has touched the same one. The finding names the other session and offers to message it with `SendMessage` or `$.session.send`; nothing is sent on its own. It calls no model, runs one `git remote get-url` at session start so a pull request or issue gets one `owner/repo#number` key however a command names it, and sees only sessions that run session-flow with the option on.
+
+## [10.16.1] - 2026-11-29
+
+### Fixed
+
+- Observer harness checks: a cache rewrite that follows an account (organization) switch is recorded with the cause `account-switch` and no longer shown as a prefix-change cache miss. At each main-thread turn's end the observer reads only the transcript's new lines for its latest `credential_org` entry and compares the organization id in memory; the id is never recorded, and an unreadable transcript leaves the cause a prefix change.
+
+## [10.16.0] - 2026-11-29
+
+### Added
+
+- The shared chat surface resolver, `lib/chat-surface.sh`, which prints `terminal`, `desktop`, `web` or `mobile` for the session (override with the `CHAT_SURFACE` environment variable), and the shared phone formatting rules in `reference/chat-surface/mobile.md`.
+
+## [10.15.7] - 2026-11-29
+
+### Fixed
+
+- `audit-sessions`: editing only comments, docstrings or formatting in the collector's inputs no longer changes `collector_digest`, so it no longer forces a full re-read of every transcript. The digest now hashes a normalized form of each input: a Python file's AST without docstrings, the gitleaks rules JSON re-serialized with sorted keys, and `lib/state-key.sh` without blank and comment-only lines. A code change to any input still changes the digest, and `--force` still re-reads every session. Every stored digest changes once with this release, so the next collect on each machine re-reads every transcript one more time. Upgrading the Python that runs collect can change the AST dump and so the digest, costing one more re-read.
+
+## [10.15.6] - 2026-11-29
+
+### Changed
+
+- The convention-home reader no longer starts a subshell per line of `AGENTS.md` or `CLAUDE.md`, so resolving the home takes a fraction of the time on Windows. Its output and exit codes are unchanged.
+
+### Fixed
+
+- Friction mining: a tool call the session-flow observer refused is keyed `denied/observer` instead of `denied/rule`, and `/session-flow:audit-friction` names its cause `observer` instead of `rule-unmatched`.
+- Friction mining: a reply that says nothing is waiting on the person ("Nothing is waiting on you") no longer counts as a hand-off.
+- The collector's digest changes with this release, so the next collect re-reads every transcript once.
+
+## [10.15.5] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [10.15.4] - 2026-11-29
+
+### Changed
+
+- `/session-flow:audit-sessions` runs collect in the background: a full re-read over 4 sources took about 20 minutes.
+
+## [10.15.3] - 2026-11-28
+
+### Changed
+
+- Synced shared `docs-cache.sh` (drift, heading-change, and unquoted warnings; `read --index`; `summary put --model/--session`; `max_notes_per_key` cap and expired-note GC) and `docs-lookup-procedure.md` where this plugin carries them ([#19786](https://github.com/melodic-software/claude-code-plugins/issues/19786)).
+
+## [10.15.2] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [10.15.1] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+- Print `deliverable` or `not deliverable` on the last line of `save_point.py validate`, add one-line remedies for `OVER-CAP`, missing predecessor archives, and bad retire refs, default empty `Open questions` to `None.` with a `WARN`, and instruct the handoff skill to stop on `deliverable` or after one unchanged repeat of a `FAIL`.
+
+## [10.15.0] - 2026-11-28
+
+### Added
+
+- Observer auto-send: findings that arrive right after an observer turn are held until no check is in flight, then sent together, with any deferred findings, in one follow-up observer turn; `observer_followup_turns` (default 1, 0 keeps the old rule) caps those turns until the person writes again, after which a finding waits for the person's next message as before.
+
+### Fixed
+
+- Observer harness checks: after `/clear` the first turn of the new session is no longer scored as a cache miss against the previous session, and harness rows go to the new session's usage file.
+- Observer harness checks: a gap between two steps of one turn past the cache lifetime counts as idle, so a long tool run no longer reports a prefix-change cache miss.
+- Observer harness checks: a resumed session reads its context zone, rate-limit resets and shown cache-miss causes back from its usage rows, and rate-limit resets carry across `/clear`, so the same window or crossing is not shown again.
+- Observer: every answer row (`sent`, `noted`, `disputed`, `dismissed`, `ignored`, `resolved`, `auto_sent` and the answers after Dismiss) and each `shown` check row carry the finding's `category` and an 8-hex `key`, so answers can be counted per kind.
+- Observer: dedicated-session commands (codify, hook latency, cache miss, `fix: session`) start in the git top level of the project directory instead of the session's working directory.
+
+## [10.14.4] - 2026-11-28
+
+### Fixed
+
+- Observer: when the repository's `session-flow.yaml` does not parse or the default branch cannot be read, session start writes a `team_unread` usage row with the reader's note, which bare `/observer` counts, instead of dropping the note ([#19737](https://github.com/melodic-software/claude-code-plugins/issues/19737)).
+
+## [10.14.3] - 2026-11-28
+
+### Changed
+
+- The enforcement ladder copy is 3.5.0: a classify step opens the guardrail criterion, `action-guard` covers a check when the agent's turn ends, a model-judged hook is the blocking form of `automated-review`, and a loaded and ignored rule with no rung above is strengthened in place; no other change to this plugin.
+
+### Fixed
+
+- Observer: the cache-miss finding's rule names `observer_cache_miss_tokens` after its text, so the host's secret redactor no longer reads `observer_cache_miss_tokens: a ...` as a key and value and writes `[REDACTED] turn rewrites` into the band and the running-retro ledger.
+
+## [10.14.2] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt; no behavior change.
+
+## [10.14.1] - 2026-11-28
+
+### Changed
+
+- Trimmed frontmatter descriptions across 5 over-target `session-flow` skills (total 2174 -> 1111 chars, -1063 chars): `/session-flow:audit-sessions` (394 -> 340), `/session-flow:retro` (366 -> 340), `/session-flow:go-with-recommendations` (378 -> 145), `/session-flow:setup` (507 -> 142), and `/session-flow:tidy-work` (529 -> 144) while preserving evidence re-grounding, read-only/confirmation gates, opt-in `.work` hygiene, and sibling exclusions.
+
+### Fixed
+
+- A live check's `rule` or `evidence` longer than `observer_field_max` is now cut to that cap, ending in `…`, instead of failing the parse as `field_too_long:rule` or `field_too_long:evidence`; the check prompt now states the cap for both. A finding over the cap still counts as `parse_failed` with `field_too_long:finding`.
+
+## [10.14.0] - 2026-11-27
+
+### Added
+
+- `session_record.py` (`collect.py`) records per-subagent dispatch rows under `subagents.dispatches` (`agent_type`, `date`, `turns`, `last_stop_reason`, `hit_max_turns`, `resumed_after_turn`, `resumed_after_max_turns`) within `session-record/v2`; existing and carried-over records without `subagents.dispatches` remain readable and `collector_digest` triggers one-time re-ingest for present transcripts.
+- `scripts/dispatches.py` (`audit-sessions.dispatches/v1`) reads per-dispatch turn rows from the audit-sessions store across every collected source, reporting store gaps, stale sources and stored records lacking per-dispatch rows in `data.header` (exit 0 pass, 2 error, 3 no store).
+
+## [10.13.0] - 2026-11-27
+
+### Added
+
+- `observer_skill_check` and `observer_improvement_check` (off by default) add `skill` and `improvement` categories to the live checks: work done by hand where a skill or written rule assigns it to a skill, or a skill run that missed a case, ran inefficiently or skipped its `## Next`; and a step that ran far too long, a failure not raised, or work against a principle the repository's docs state.
+- A repository's `docs/conventions/session-flow.yaml` takes an `observer` map (`skill_check`, `improvement_check`, `defer_kinds`, `codify_threshold`) that wins over the matching user options, and its `session-flow.md` an `## Observer guidance` section added to every check; both are read from the default branch only.
+- `observer_defer_kinds` (empty by default) holds the listed categories found mid-turn until the turn ends, then sends them in one observer turn; with `observer_gate_check` on, a gate finding of such a category lets the command run and records `deferred`.
+- A live finding may end with `fix: session` (a dedicated session with a ready command, never auto-sent) or `fix: issue`; a missing line means here.
+- With `observer_harness_check` on, a rule cited by `observer_codify_threshold` (default 3) shown findings across two or more sessions raises one finding suggesting a dedicated `/corrections:codify` session. `shown` usage rows now carry the redacted `rule`.
+
+## [10.12.1] - 2026-11-27
+
+### Fixed
+
+- `/session-flow:go-with-recommendations` now states that running it is the same accept as typing "go with recommendations", with any exceptions typed after it, so a record or a side reviewer reads the command and the typed phrase alike.
+
+## [10.12.0] - 2026-11-27
+
+### Added
+
+- `observer_request_check` (off by default) adds a `request` category to the live checks: a skipped or unanswered part of the person's latest request, or work drifting from the goal the session stated.
+- With `observer_harness_check` on, a scripted loop check reports a tool (a Bash command by its first two words) that fails `observer_loop_repeat` times in a row with the same error text (digits masked), once per tool and error; `0` turns it off. It calls no model.
+- Observer usage rows record the finding's `category` on a `shown` check row and a `refused` gate row, and `held` on a `stale` row, saying whether the late reply carried a finding.
+
+## [10.11.0] - 2026-11-27
+
+### Added
+
+- A `transcript_sources_file` option names a JSON file of transcript sources: Claude Code configuration directories on this host and on hosts reached over ssh. Unset, only this host's configuration directory is read. `scripts/transcript_sources.py check FILE` validates a file, exiting 2 with the file named when it is malformed.
+
+### Changed
+
+- `/session-flow:audit-sessions` collects every source the `transcript_sources_file` lists, each read by its own host, into one store partitioned by source (`store/v2/<source>/`). Each record carries the source name and the reading host's host, platform, configuration directory and Claude Code version, and a status that marks a session whose transcript is gone. A source that cannot be read becomes a named gap with the command that re-collects it, and each run writes a diagnostics record. Prompts in `history.jsonl` whose session has no transcript are kept, pasted text restored, for the excerpt reader only.
+- `collect.py collect` takes `--sources-file` and `--source <name>` in place of `--projects-root`, and waits for another local collector's lock instead of reading beside it.
+- `/session-flow:audit-friction`'s `--source <dir>` collects into the one store as its own source instead of a separate store.
+- The old store is carried over: sessions whose transcripts remain are rebuilt into the new store, and old records whose transcript is gone are kept, marked carried-over. Once a host's own collect has done both with no gap, the old store moves to a quarantine folder that nothing reads and that is deleted after the store retention. Another host's old store is only read. `collect.py migrate --dry-run` reports what would be carried over and quarantined.
+- `collect.py collect` and `migrate` without `--retention-days` now apply the `audit_sessions_retention_days` default (180 days), raised to the longest `cleanupPeriodDays` of the sources read; before, an unset `--retention-days` was 0 and kept every record. A value you pass, 180 included, is kept and warns when it is below a source's `cleanupPeriodDays`. With no readable default in plugin.json, an unset value is an error. A source that cannot be read is judged by the `cleanupPeriodDays` it last reported.
+- `/session-flow:audit-sessions` markdown reports (`sweep.py --format md` and the written report), `/session-flow:audit-friction` markdown (`friction.py --format md`) and `/session-flow:recall` snippets and file paths now pass through a publish redactor over the `transcript_sources_file` sources: host names, ssh destinations, source names and configuration directories become stable per-run `<host-N>` placeholders, and usernames, IP addresses, emails, home paths and secrets typed ones. A new `redact_identifiers` option adds comma-separated names and paths to replace with `<identifier>`. Each script takes `--sources-file` and `--redact-identifiers`; a sources file that is missing or unusable, or secret rules that do not load, stop the output with exit 2 and nothing published. Stored records are unchanged.
+- The `/session-flow:audit-sessions`, `/session-flow:audit-friction`, `/session-flow:recall` and `/session-flow:find-handoff` reports open with a header naming each collection gap with the command that retries it, and each source that has gone past half its `cleanupPeriodDays` without a collection free of gaps. The JSON keeps each retry command as it runs; the markdown shows hosts by placeholder.
+- `/session-flow:recall` lists the projects directories of every local source in the `transcript_sources_file`, holds the per-host reader lock for its scan (another reader holding it past `lock_timeout_s` is a gap, exit 1, nothing read), and also searches the prompts the store kept from `history.jsonl` whose session has no transcript. Its publish redactor failing closed exits 2, as before.
+- `scripts/transcript_dirs.sh` takes `--sources-file` and lists every local source's projects directory; `/session-flow:retro` finds the session's transcript the same way.
+- `/session-flow:audit-friction` no longer probes for the other platform's projects tree, and `AUDIT_FRICTION_SIBLING_GLOBS` is gone: list that configuration directory in the `transcript_sources_file` instead, and the header names it while it is uncollected.
+- `sweep.py --excerpts` and `--correction-candidates` pass every string through the publish redactor, so `/corrections:codify preferences` quotes only redacted text. `scripts/publish.py` also runs as a command that redacts its input, which `/session-flow:retro` uses before a codified learning lands in a shared file.
+- `/session-flow:audit-sessions` passes `--retention-days` only when `audit_sessions_retention_days` is set, so an unset option keeps the 180-day default raised to the longest source `cleanupPeriodDays`.
+- `collect.py` takes `--lock-name` for the per-host reader lock; the test-only environment variable that renamed it is gone.
+- A `transcript_sources_file` path, and a local source's `config_dir` in it, starting with `~` are read from the home directory; a missing sources file prints its warning once per run.
+
+### Fixed
+
+- Redacting a secret at the end of a line no longer joins the next line onto the redacted one.
+- An unset `audit_sessions_retention_days` option now applies its documented floor: 180 days raised to the longest `cleanupPeriodDays` of the sources read. A declared default had made the option always read as set.
+- `/session-flow:recall` prints a history-only prompt only when its project is one of the scanned directories; a prompt from another project needs `--scope all`, which the skill passes only at the `all` scope.
+- `/session-flow:audit-sessions` churn findings show a file edited outside the session's working directory at its own path, instead of joining its redacted `~/` form onto the working directory.
+- `/session-flow:audit-sessions` published reports keep its metric names and drift canary keys, such as `cache.missed_input_tokens`, instead of replacing them with `<redacted:generic-api-key>`; a secret beside them is still redacted.
+- A secret whose gitleaks rule marks only part of it, such as a base64 JWT, a Teams webhook URL or a Kubernetes Secret's later data values, is redacted whole; only line breaks and a trailing quote, space or semicolon are kept.
+- `/session-flow:recall` matches a history-only prompt from a project under a home directory to its scanned directory again: the session store now keeps each prompt's project slug beside its redacted project. A home-directory prompt stored earlier is matched once the next collect rewrites it.
+
+## [10.10.2] - 2026-11-27
+
+### Changed
+
+- The shared transcript reader drops its record-type label comments.
+
+## [10.10.1] - 2026-11-26
+
+### Changed
+
+- Comments outside the necessary posture are removed from this plugin's shared library copies, synced from their canonical sources; no behavior change.
+
+## [10.10.0] - 2026-11-26
+
+### Added
+
+- **The handoff prints a mobile form on the Claude mobile app.** `save_point.py emit --format mobile` wraps the prompt prose to fit a phone, keeps the path, session and next-step lines whole, and drops the terminal-only `claude --resume` note. Each surface's panel and checklist rules now live in the handoff's own `reference/surface/<surface>.md`, read only on that surface.
+
+## [10.9.0] - 2026-11-26
+
+### Added
+
+- `tidy_work.py` classifies `git-clone` directories (without walking `.git/objects`), `recovery-archive` files and directories (`.bundle`, `.tar`, `.tar.gz`, `.tgz`, `.zip`), all 11 active skill concern directories, and custom `extra_concern_dirs` from `<convention_home>/session-flow.yaml` or repeatable `--extra-concern-dir`.
+- `tidy_work.py` adds `--scope {all,repo,home}` and parses repo-qualified frontmatter, headers, and `owner--repo` slugs in `~/.work/running-retros/`.
+- `plugin_paths.py` owns shared `git_toplevel`, `default_memory_dir`, `is_self_ignored` (accepting `*` or `**` uniformly across `tidy_work.py`, `save_point.py`, and `observer.py`), and `validate_memory_root`; `save_point.py` exposes public `handoff_chain_meta`, removing all private `save_point._*` imports from `tidy_work.py`.
+
+### Changed
+
+- The shared `session-attended.env`, `session-attended.sh` and `session-attended.mjs` copies gain a reader for `CLAUDE_CODE_EXECPATH`, which the fleet peer list uses; the attended predicate and session-flow's behavior do not change.
+
+- `transcript_dirs.sh` delegates project directory resolution to one invocation of the shared Python 3.10-compatible `lib/claude_projects.py` resolver while keeping the pure-Bash exact-match fallback and `gap:` notice when Python 3.10+ is absent.
+
+## [10.8.0] - 2026-11-26
+
+### Added
+
+- Observer `parse_failed` usage rows, check and gate, record why the reply was rejected (`reason`: `no_finding`, `no_rule`, `bad_category` or `field_too_long:<field>`) and, when the reply had a finding, the `lengths` of its finding, rule and evidence; the reply text is never recorded.
+
+### Changed
+
+- Shared `enforcement-ladder.md` copy synced where this plugin carries it: citations of retired ADRs repointed or unlinked; no other change to this plugin.
+
+## [10.7.2] - 2026-11-26
+
+### Changed
+
+- `/session-flow:audit-sessions` and `/session-flow:recall` point at the Bash timeout limits, the `cleanupPeriodDays` setting and the plugin reference's saved-value section for the timeout ceiling, transcript retention and `${user_config.*}` substitution, instead of stating them ([#19075](https://github.com/melodic-software/claude-code-plugins/issues/19075)).
+
+## [10.7.1] - 2026-11-26
+
+### Changed
+
+- Shared library copies synced with comments removed; no behavior change.
+
+### Fixed
+
+- `reference/observer.md` now documents the harness checks: what each of the five checks reads and when it reports, how a finding names its fix, and the nine `observer_*` options that tune them.
+
+## [10.7.0] - 2026-11-26
+
+### Changed
+
+- The observer catch-up hook arms from the shared attended predicate (`hooks/session-attended.sh`) instead of `CLAUDE_CODE_ENTRYPOINT == cli`: an attended session now arms whatever its entrypoint reads, unless that value is headless, and an unattended session whose entrypoint reads `cli` no longer does.
+
+## [10.6.0] - 2026-11-26
+
+### Added
+
+- With `observer_harness_check` on, the observer runs scripted harness checks that call no model: a hook whose p95 latency this session passes `observer_hook_p95_ms` (read from session-telemetry's per-session hook log), a turn that rewrites the prompt cache with no break, compaction or model switch to explain it, a tool or Bash command that runs past `observer_tool_slow_seconds` `observer_tool_repeat` times, each crossing of `observer_context_percents`, and a rate-limit window at `observer_rate_limit_percent`. Each finding lands in the running-retro ledger and the band under a `harness` category, names its fix (here in this session, or a ready `cd <repo>` and `claude -n <name> "<prompt>"` command for a dedicated session on this platform), and `/observer` counts them beside the live checks. A dedicated-session finding is never auto-sent. Off by default.
+
+## [10.5.0] - 2026-11-26
+
+### Added
+
+- **`/session-flow:workflow` ships its stage map as data, `reference/stages.yaml`.** It holds the ladder in order, each stage's optional or conditional flag and entry skill, and the declared loop-backs and skips. The skill renders its overview from it, and a skill's own `## Next` bullet now wins over the ladder, which is the fallback when no bullet matches.
+
+- The observer can deliver its findings to the agent on its own: with `observer_auto_send` on, a finding raised mid-turn rides the agent's next model request, and one raised while idle starts a single observer turn. Two optional triggers join the live checks: `observer_change_check` checks after an editing step, and `observer_gate_check` holds outward commands such as `git push` until a check returns, refusing one on a finding and never blocking on an observer fault. Every number and text that shapes the observer's checks, notes, band, remembered findings and file retention is now an option, `observer_guidance` adds your own instructions to each check, and the check prompt names skill steps, standards, review criteria, plugin philosophy, code quality, and intent and vision. All new behavior is off by default.
+
+## [10.4.0] - 2026-11-25
+
+### Added
+
+- `implementation_route` setting (`local` or `factory`, default `local`), set per user or per repository in `docs/conventions/session-flow.yaml`. Under `factory`, `/session-flow:workflow` names the items decompose published as handed to the repository's unattended factory lanes and recommends no local implement stage; an item that needs a local dependency stays local and is named as such. `/session-flow:setup apply implementation_route=factory` writes it.
+
+### Changed
+
+- Shared `yaml-subset.awk`, `host.html` and `frames.css` synced where this plugin carries them (comment-only removal); no other change to this plugin.
+
+## [10.3.0] - 2026-11-25
+
+### Added
+
+- `/observer` shows whether the observer's live checks are on and, for this session and the last 24 hours, its checks by trigger and outcome, tokens, latency, cold-cache checks and your answers. `/observer off` pauses live checks on this machine until `/observer on`.
+- While a finding is shown, the next check clears it when the assistant has fixed it, and the ledger records it as resolved.
+- Noted now marks the ledger entry confirmed, and each answer is recorded in the usage file.
+- After Dismiss, the band offers the built-in side agent's answers once (`5` That was helpful, `6` Not relevant, `7` Couldn't understand, `8` Turn off checks for this session, `9` Close) and clears itself after 20 seconds. Not relevant keeps the next checks from reporting that finding or ones like it; Couldn't understand makes later checks write in plainer words.
+- Session start deletes observer files (usage files and the catch-up's working files) not written for 30 days.
+
+### Changed
+
+- The observer's band row: modeled on the built-in side agent's, a `◆` mark and a blank line above it, the trigger that found the finding beside its category, the finding on one line with Why (`8`) showing the rule, evidence, this session's check cost and how to pause, and buttons ordered Send, Noted, Dispute, Why, Dismiss on hotkeys `5` to `9`, clear of the built-in side agent's `1` to `4` and `0`.
+- A running-retro checkpoint no longer repeats a finding the observer already logged in the ledger.
+
+### Fixed
+
+- The observer appends to the running-retro ledger and its usage file instead of rewriting them, so a checkpoint written at the same moment is no longer lost.
+- The running-retro ledger now lives in the repository's main checkout, so findings from a session started in a linked worktree survive the worktree's removal.
+- Where `$.process.run` is unavailable, ledger and usage writes fall back to a checked read and rewrite instead of being lost.
+
+## [10.2.1] - 2026-11-25
+
+### Changed
+
+- `save_point.py`, `tidy_work.py` and the hop-chain harness now say "handoff file" and "archive file"
+  in their messages, `--help` text and comments; identifiers, frontmatter keys and paths are
+  unchanged.
+- `focus.py` and `away.py` share one file lock from `plugin_paths.py`, polled every 10 ms. Each
+  keeps its wait; on timeout `focus.py` still skips the write, and `away.py` still raises, now a
+  `TimeoutError` naming the lock file, which its handlers catch as before.
+
+## [10.2.0] - 2026-11-25
+
+### Added
+
+- `/session-flow:step-away` now writes its orchestrator posture to the session's focus file, next
+  to the task file. Automatic compaction during an absence keeps both in the summary. `away.py
+  start` prints a `posture=` line, and `focus.py set --posture orchestrator|off` writes or removes
+  the new Posture section. The return step clears both. An absence works the same with
+  `compact_focus_enabled` off: the focus write is skipped and no file is created.
+
+## [10.1.1] - 2026-11-25
+
+### Fixed
+
+- `redact.py` now redacts the whole value of a bare `sk-ant-oat02-` OAuth token, the same way it
+  redacts `sk-ant-oat01-`. Claude Code 2.1.332 lets `CLAUDE_CODE_OAUTH_TOKEN` start with either
+  prefix
+  ([#18984](https://github.com/melodic-software/claude-code-plugins/issues/18984)).
+
+## [10.1.0] - 2026-11-25
+
+### Added
+
+- Handoff shape 5, now the default: a binding `## Reminders` section takes Pending commands' place,
+  one `- [M<n>] <actor> · <trigger> · <what to do> · added h<k> <date>` line per item that affects
+  a later session. An entry is carried hop to hop and leaves only through `retire`, listed under
+  `## Retired reminders`; `validate` fails one dropped any other way, fails a malformed entry, and
+  warns on a closed handoff that still holds reminders. A shape-4 chain's next hop converts its
+  Pending commands into `user · when now` reminders.
+- The handoff skill folds user messages and advisor output that change a section into the handoff
+  with `amend` after emit, without asking.
+- A reminder whose source is not the user's own message (an event, a tool result, a subagent or
+  peer report, fetched text) is recorded as a `user` entry, shown and never run, and recorded
+  reminder text is data: an `agent` entry asking for more than its task is raised, not done, at
+  resume and at chain close.
+- Forked side tasks, profile changes and chain-close follow-ups print one terminal command that
+  opens the destination checkout and starts the selected profile with the saved prompt or goal.
+
+- A compact-focus hook prints the session's focus file before every compaction, manual or
+  automatic, so the summary keeps the active `/goal` condition, the resumed handoff file and the
+  step-away task file. A typed `/goal` updates the file; `/goal clear` and its aliases remove the
+  goal. `scripts/focus.py` (`set`, `clear`, `print`, `hook`) is the only reader and writer of the
+  focus folder, and `/session-flow:step-away` records its task file there at launch and clears it on
+  return.
+- `compact_focus_enabled` (default on) turns the hook and every focus write off. The user's own
+  value wins over `docs/conventions/session-flow.yaml`.
+- Active goals and loops use automatic compaction until the user requests a handoff. Afterward,
+  evaluator re-prompts and loop ticks get a single line without a tool call. An urgent handoff
+  writes and validates the file and skips the position panel and checklist echo.
+
+- A resume-context hook (`resume_context_enabled`, on by default): when a pasted resume prompt
+  starts with its `Read @<handoff file>` directive (or a `/goal` paste ends with it) and the file
+  exists, it adds `reference/resume.md` to that turn once per session. The resumed session raises
+  due reminders in its first reply, offers a re-drafted goal when the handoff flags one, reads rate
+  limits on subscription accounts, reconciles only recorded off-thread work, continues the work,
+  then lists its scheduled tasks and re-arms each recorded loop, cron task and monitor that is
+  missing. Any other prompt stops in the node launcher.
+- Environment to re-establish records `[loop]`, `[cron]`, `[monitor]` and `[off-thread]` entries.
+  `validate` fails an entry that lost text to redaction without `restore: manual`, and warns on a
+  loop or cron entry whose line count does not match its prompt.
+- A loop, cron or monitor entry whose `since` predates the previous handoff was carried across more
+  than one hop: `validate` warns on it, and the resumed session shows its command or prompt and
+  re-arms it only after the user confirms. With `compact_focus_enabled` off, the resume hook
+  records nothing, so each matching resume paste injects `resume.md` again.
+
+### Changed
+
+- Errors about a handoff shape newer than the script name the remedy: update session-flow.
+- The resume-eval seeder and the hop-chain budget harness build shape-5 chains, so the resume
+  cases seed in the default shape.
+
+- The resume directive also asks the session to raise its due reminders and re-establish its
+  Environment last, for a session the hook does not reach. Older directives still validate.
+- New handoff files carry surviving loops under Environment to re-establish instead of the
+  below-rail `Re-arm <i> of <n>` block; recovery still reads that block from older files.
+
+- A role chain's standing-rules file now lives at `handoffs/standing-rules/<chain-root-stem>.md`,
+  outside `archive/`, since every hop rewrites it. Hops that name the old
+  `archive/<chain-root-stem>/standing-rules.md` still validate, read and amend it there, and the
+  chain's next hop writes the new path.
+
+## [10.0.0] - 2026-11-25
+
+### Added
+
+- The session observer is now a hooks module plus a catch-up. With `observer_enabled` on, a live check runs on every 6th model step of a long turn: a no-tools fork of the main conversation that reports at most one process fault tied to a written rule or owner decision. A finding goes to this session's running-retro ledger and to one row above the prompt (`1` Send to Claude, `2` Noted, `3` Dispute, `0` Dismiss); nothing reaches the conversation unless sent. Repeats across sessions and disputed findings are suppressed, ignored findings back off, and each check's token usage is recorded in a per-session file under the plugin data folder.
+- `observer_step_check` (default on) and `observer_turn_end_check` (default off until its cost is measured) choose the live triggers.
+- At each interactive session start, a SessionStart hook analyzes up to two ended sessions that got no live checks, such as headless lanes, with the existing headless analysis.
+- The plugin now declares `engines["claude-code"]` `>=2.1.331`.
+
+### Changed
+
+- If you already turned `observer_enabled` on, this update starts the live step checks in your interactive sessions, which use your session's model usage. Set `observer_step_check` off to keep only the catch-up.
+
+### Removed
+
+- The detached transcript tailer that polled each session for up to 24 hours, with `observer_poll_seconds` and `observer_max_seconds`. `observer_idle_seconds` now sets how long a transcript must be unchanged before the catch-up treats its session as ended.
+- The `/session-flow:running-retro arm` action: the observer needs no arming.
+
+## [9.25.1] - 2026-11-25
+
+### Changed
+
+- Handoff files write history, not the present: each claim about code or state carries the date it was true and, for code, the commit (`owner/repo@<sha>`), and a changed fact is superseded by a new dated claim instead of edited. `validate` warns on a bare "currently" or "now" in Observations with no date or commit.
+
+## [9.25.0] - 2026-11-25
+
+### Added
+
+- `observer_min_lines` (default 300) skips the observer's post-session analysis for a session with fewer transcript lines, such as an automated sweep, until it has a ledger. The skip goes to the observer's status file and log, and no ledger is written. A follow-up to an analyzed session is always analyzed. `0` analyzes every session.
+- The observer records each analysis run's reported token usage, plus `duration_ms` and `total_cost_usd` when present, as a timestamped entry in its status file's `analysis_runs` list and one log line, so observer spend can be measured per session.
+
+## [9.24.2] - 2026-11-25
+
+### Changed
+
+- Skill, reference and eval text call the file a resume reads the **handoff file** and the per-hop
+  file under `handoffs/archive/<chain>/` the **archive file**, the glossary's terms. Script output,
+  file paths and identifiers are unchanged.
+
+## [9.24.1] - 2026-11-25
+
+### Fixed
+
+- `save_point.py fill` and `amend` check American spelling with one `typos` run per call instead of one per slot, so a shape-4 `fill` takes about a quarter of the time.
+- `hop_chain.py --budget` generates its chains through `save_point.main` in-process instead of a new interpreter per call, which brings the `hop_chain.test.sh` suite from about 100 s to under 20 s with the same checks.
+
+## [9.24.0] - 2026-11-24
+
+### Added
+
+- `step-away` can run an absence as an orchestrator: with the new `away_orchestrate` option on, or launch words that ask for it, the main session arms `/session-flow:orchestrate`, delegates work and keeps only briefs, verdicts and state in its own context, so it lasts through compaction. Model, effort and outside vendors come from `/multi-agent:route` when that plugin is on; delegated work follows the away rules. The Stop and UserPromptSubmit notes name the posture so it returns after compaction.
+- `step-away` reads the context zone before arming and, when it is heavy, offers a fresh session in the launch question.
+
+## [9.23.0] - 2026-11-24
+
+### Changed
+
+- A role chain (`new --standing-rules`) now keeps Decisions in force in its standing-rules file beside Current rules and Standing preferences, leaving one pointer line in the hot file; `validate` still fails a decision that leaves without a `retire` listing, and a hot file that holds them inline still validates.
+- A role chain's `- Retired entries:` lines now collect in one append-only, deduplicated `archive/<chain>/retired-index.md`, and Review before you continue holds one line naming it; `validate` fails a missing index and any earlier pointer it no longer holds. Chains without `standing_rules` are unchanged.
+
+## [9.22.13] - 2026-11-24
+
+### Changed
+
+- `/session-flow:handoff` says what it always delivers: a copy-paste resume prompt, plus a
+  durable handoff file when the work needs one, in place of "a handoff file or a resume prompt".
+
+## [9.22.12] - 2026-11-24
+
+### Changed
+
+- `/session-flow:workflow` names its usual next steps in a `## Next` section: an interview for
+  work with no locked contract, a plan for a locked one, a pull request for built work, and a
+  retro at session end.
+
+## [9.22.11] - 2026-11-24
+
+### Fixed
+
+- `continue-in-background`, `find-handoff` and `orient` read a handoff's Observations section, or each `- Moved:` pointer's hop file, before reporting that a handoff says nothing on the topic asked.
+
+## [9.22.10] - 2026-11-24
+
+### Fixed
+
+- `continue-in-background` reads an earlier handoff's section by name, following a section moved to the hop file.
+- `orient` resolves the handoffs directory from the save-point memory root, never Claude Code's auto-memory directory.
+- `find-handoff` treats a waiver in the request as no confirmation and still stops for the operator's yes.
+
+## [9.22.9] - 2026-11-24
+
+### Changed
+
+- the workflow continuation step reads its docs pointers through the shared docs cache
+
+  When the `discovery` plugin is not enabled, each Remote Control and cloud-session pointer is
+  fetched with `scripts/fetch-docs.sh --cache` per `reference/docs-lookup-procedure.md`, not
+  WebFetch.
+
+## [9.22.8] - 2026-11-24
+
+### Changed
+
+- Skill bodies mark each mention of another plugin's skill "(if enabled)", so a profile that switches that plugin off leaves no dead reference.
+
+- The enforcement ladder copy (3.4.1) says a check runs locally, at the stage the check-placement contract assigns, and in CI, in place of the undefined "edit time".
+
+## [9.22.7] - 2026-11-24
+
+### Changed
+
+- `/session-flow:retro` routes a retro of a standards or instruction file to `/corrections:codify rules <file>` and stops.
+
+- Adds an eval case for the retro route of a standards file to `/corrections:codify rules`.
+
+## [9.22.6] - 2026-11-23
+
+### Changed
+
+- The pre-implementation order says wayfind charts a map of decision items, as wayfind's vocabulary rule says.
+
+- `/session-flow:retro`'s `## Next` names `/corrections:codify` for a finding to turn into a check or instruction line, and each bullet leads with its outcome.
+
+## [9.22.5] - 2026-11-23
+
+### Changed
+
+- Skills now list their context-dependent links under `## Related`, and `find-handoff`, `orient` and `reanchor` name their successor under `## Next`, matching the committed skill-link table.
+
+## [9.22.4] - 2026-11-23
+
+### Changed
+
+- Shared `html2md.py` and `suppression-scan.py` synced where this plugin carries them: comments removed, no behavior change.
+
+## [9.22.3] - 2026-11-23
+
+### Changed
+
+- Synced shared `fetch-docs.sh` and `docs-cache.sh` with opt-in generic-profile `--expect` and `--render-fallback` support behind the `renderer` master setting (default `none`), and declared `firecrawl` as an optional CLI prerequisite.
+
+## [9.22.2] - 2026-11-23
+
+### Changed
+
+- `/session-flow:workflow` no longer gather repository context that no step read.
+
+## [9.22.1] - 2026-11-23
+
+### Changed
+
+- **The workflow navigator points at `/planning:interview` for its own rules.** The interview stage in `context/steps.md` and the ladder in `context/pre-implementation-order.md` no longer restate how the interview paces its questions or when explore, research, a PRD or a prototype runs around it; both name `/planning:interview` as the owner of those rules.
+
+## [9.22.0] - 2026-11-22
+
+### Added
+
+- `save_point.py new --standing-rules` starts a role chain on a shape-4 handoff. Its `fill` moves Current rules and Standing preferences into one gitignored `archive/<chain>/standing-rules.md` beside the chain's hop files, and the hot file keeps a pointer to each in their usual place, so the binding section order stays as it is. The resume prompt loads the standing-rules file before the hot file and tells the reader to page it when it is over one Read page. A successor hop keeps the file without the flag. `amend` edits, retires and adds rules in it, `read --section` follows the pointer, and `validate` checks the carried rules against the frozen copy in each hop file, so a rule that disappears from the standing-rules file without a retirement still fails.
+
+## [9.21.1] - 2026-11-22
+
+### Changed
+
+- `/session-flow:workflow` stage definitions name the interview's glossary-and-rename change, landed before plan and decompose when a term is added or renamed, and state that glossary and decision-record pruning are maintenance run on request or after a repo sweep's audit, not task stages.
+- The Retrospective stage adds a skill as its own stage when a `/session-flow:retro` "Missed or hard-to-find skill" finding marks it a workflow step candidate.
+
+## [9.21.0] - 2026-11-22
+
+### Added
+
+- Retro reports a "Reviewer missed it" finding, routed to `/corrections:codify`, and a "Missed or
+  hard-to-find skill" finding, routed to `/harness-ops:audit-skill-visibility` or reported as a
+  `/session-flow:workflow` step candidate.
+- Retro's `## Next` names `/session-flow:recommend-skills`.
+
+### Changed
+
+- The no-op steering-file finding also covers the repository's review-criteria files.
+- The enforcement-ladder copy is at 3.4.0: the `automated-review` rung writes to the repository's
+  review-criteria index, else `CODING_STANDARDS.md`, else a `REVIEW.md` no sync bot owns.
+
+## [9.20.2] - 2026-11-22
+
+### Changed
+
+- References to the architecture plugin's decision-record skill name `/architecture:adr`.
+
+## [9.20.1] - 2026-11-21
+
+### Changed
+
+- `workflow`: the continuation router's compact edge points at the docs on what survives compaction before the focus is written, and at the CLAUDE.md "Compact Instructions" section for a standing focus.
+
+## [9.20.0] - 2026-11-21
+
+### Changed
+
+- The continuation router (`skills/workflow/context/continuation.md`) now recommends `/compact <focus>` only within one phase, activity or task, and a handoff then `/clear` at a phase or task boundary next in sequence: the interview into design, one plan phase into the next, a finished spec or plan into execution, whatever the context zone. The "Between human stages" zone rule is removed. ADR 0116 records the decision.
+
+## [9.19.0] - 2026-11-21
+
+### Added
+
+- The resume-eval report prints each pair's paired hook-blocked rate change on its `hooks` line, and `--hook-margin` fails a pair whose interval reaches above that margin with a `hook-blocked rise:` line, kept apart from the non-delivery rate and `--nondelivery-margin`.
+
+## [9.18.1] - 2026-11-21
+
+### Changed
+
+- the shared prerequisites checker gains a latest-release mode
+
+## [9.18.0] - 2026-11-21
+
+### Added
+
+- The resume-eval grader records a reader refused by a plugin's PreToolUse hook (such as guardrails' `block-cd-prefix.sh`) as `hook-blocked`, named by the hook's plugin, event and refusal line, instead of a plain denial. The report counts hook-blocked runs, and runs in which a hook refused any call, per arm and per pair, apart from accuracy and the non-delivery rate.
+
+## [9.17.0] - 2026-11-21
+
+### Added
+
+- `save_point.py fill` and `amend` write the model's slot values in American spelling: when
+  `typos` is on PATH, each finding of `typos --locale en-us` with one correction is applied and
+  named on stderr in a `NOTE:` line. Slots that hold the owner's words, commands or a `/goal`
+  condition stay as written, and so do quoted text, code spans and blocks, blockquotes, paths,
+  flags and snake_case or camelCase identifiers in any slot. Without `typos` the values are
+  written as given; `typos` is an optional prerequisite of the handoff and step-away skills.
+- The away report gets the same correction each time the Stop hook, `refresh` or `end` rewrites
+  it, in its own sections only: the header, the script-owned blocks and quoted text stay as
+  written.
+
+## [9.16.0] - 2026-11-21
+
+### Added
+
+- `save_point.py validate` fails a handoff that reuses an id retired anywhere earlier in its
+  chain for a different rule, question or decision. Handoffs written from now on carry a
+  `checks: 3` stamp, and the check applies only to them; older files validate as before.
+- `handoff_chain.py` holds the section table of each handoff shape and one reader of a chain's hot
+  files and hop files, which `save_point.py` and `parse_transcript.py --chain-from` now share.
+- `save_point.py validate`, `emit` and the new `read` and `chain` commands read shape-4 handoffs,
+  whose binding sections stay whole in the hot file while Direction changes, Observations and
+  Suggested skills may move to the hop file.
+- `save_point.py new --shape 4` writes a shape-4 skeleton and prints its byte budget on stderr,
+  and a bare `new --previous` continues a shape-4 chain as shape 4. `fill` on a shape-4 file
+  moves whole Observations, Suggested skills and Direction changes sections to the hop file
+  behind a pointer until the hot file is under the 24,600-byte cap, then prints the verdict and
+  the resume prompt; binding content alone over the cap is written anyway with one OVER-CAP
+  line, and a file past one Read page tells the reader to page. `amend` takes shape-4 files.
+- On shapes 3 and 4 the Resumption brief (979 bytes) and the below-the-rails note (281 bytes)
+  have byte budgets. `fill` refuses the first value over a budget, naming the slot and the bytes
+  over, and writes the second for that slot; `tidy_work.py` keeps the attempt marker with its
+  handoff; `validate` then fails it naming the slot, on files stamped
+  `checks: 3`, where it used to pass an oversized brief as UNVALIDATED.
+- `save_point.py read <file> --section <name>` prints one section, following a move to the hop
+  file; `chain <file> --json` lists every hop of the chain, read from hop files where a hot file is
+  gone. `parse_transcript.py --chain-from` adds each hop's sections as `handoff_journey`.
+- `validate` fails, on files stamped `checks: 3`, an `UNVERIFIED` mark whose line does not name
+  what settles it as `(settle: <command or URL>)`; the marks `new` writes carry one.
+
+### Changed
+
+- `save_point.py new` writes shape-4 handoffs by default; `--shape 3` keeps the shape-3 layout,
+  and a bare `new --previous` continues an older chain as shape 4.
+- `save_point.py new --previous` with a missing or unreadable predecessor writes the handoff
+  anyway, names the file as `previous_handoff` with `previous_status`, and prints one WARN line;
+  it used to exit 1.
+- `tidy_work.py clean --apply` shrinks a finished shape-3 or shape-4 chain to its newest hot file
+  and its hop files; it used to remove the whole chain. Shape-2 chains leave as before.
+  `validate` then warns, instead of failing, on the newest hot file whose predecessor is gone
+  when that file is the chain's newest, is closed, and its hop file holds the predecessor's copy.
+
+## [9.15.3] - 2026-11-21
+
+### Fixed
+
+- Resume-eval case seeds now create the remote branches, tags and PR head refs their story names, so a resumed reader answers those lookups locally instead of reading the remote.
+- Resume-eval sessions now run every shell command in the Bash sandbox with no allowed network host, a strict allowlist and no unsandboxed retry, and refuse to start when the sandbox is unavailable, so a reader can read the run's local origin while any network attempt fails at the OS level. The blanket `git ls-remote` deny is narrowed to its URL and user@host forms, kept beside the sandbox with the curl, wget, WebFetch and WebSearch denies.
+
+## [9.15.2] - 2026-11-20
+
+### Fixed
+
+- name the parked marker in the step-away goal line
+
+  away.py counts an unticked task item closed when its text matches
+  \bparked\b. The /goal evaluator refused to accept that as "marked
+  parked" while away.py check exited 0, so the goal line and the
+  continue-in-background done condition now name the marker the script
+  reads: ticked done or, when unticked, the word "parked" in its text.
+
+## [9.15.1] - 2026-11-20
+
+### Changed
+
+- off-thread work: the background-output-file pointer record no longer carries a recheck trigger. It stores no copied value, so a reader fetches the MCP and environment-variable sections live.
+
+## [9.15.0] - 2026-11-20
+
+### Added
+
+- **Inherited security and design decisions carry their rationale.** A `Decisions in force` entry tagged `[security]` or `[design]` after its id ends with `buys:`, `surface:` and `cost:`. `save_point.py validate` fails a tagged entry missing any of the three and names the fix (`add buys:/surface:/cost: to D<n>`); untagged entries, and older handoffs, still pass. `/session-flow:reanchor` prints each tagged decision's three fields on resume and sends a decision back to the owner before work builds on it when its cost exceeds what it buys, or a security decision exposes no surface.
+
+## [9.14.0] - 2026-11-19
+
+### Added
+
+- arm a fresh background session for step-away before the person leaves
+
+  step-away's fresh-session step launches through continue-in-background
+  with the task file as the goal, takes the full session id that skill now
+  reads from `claude agents --json --all`, and runs `away.py start` for that
+  id from the attended session. The task file's header line names the away
+  rules and the report path, since no hook gives them to the background
+  session. A live probe of when the hooks first see the
+  state is recorded in goal-probe.md.
+
+### Fixed
+
+- `away.py refresh` finds a session's transcript by its id when no hook
+  recorded the path, so a background session armed from another session
+  still lists its external actions
+
+## [9.13.0] - 2026-11-19
+
+### Changed
+
+- step-away: during an absence the Stop hook rewrites the away report's refused-actions and external-actions blocks itself, so the session no longer runs `away.py refresh` from a Bash command, which the Bash sandbox kept from writing the state. go-with-recommendations no longer runs `refresh` during an absence either.
+- step-away: the watched-folder file scan runs only at `end` and on `refresh --files`; the first `refresh` after the report-by time no longer scans, so a report read before `end` has no files list yet.
+
+### Security
+
+- step-away: `away.py` refuses to rewrite the report when its folder resolves elsewhere than at `start` or the report is not a regular file, so a link planted by a sandboxed command cannot redirect the hook's write or copy a linked file into the report.
+
+## [9.12.0] - 2026-11-19
+
+### Added
+
+- **`handoff` and the `workflow` router offer a new session on the desktop app.** When the session has a tool that starts another session (the Claude desktop app's Code tab), the rails resume prompt becomes the brief of a fresh session the user starts, instead of `/clear` and paste. The rules (the user starts it, the session runs in this checkout because the handoff file is gitignored, the `/loop` stays armed here, the `/clear` fallback) live in `reference/sibling-session-delivery.md`, read only in that case; without such a tool nothing changes.
+- **`continue-in-background` starts a desktop session instead of `claude --bg` on the desktop app.** The started session gets the same `/goal` payload, runs in this checkout, and shows under this session in the sidebar, where a `claude --bg` agent does not appear; a refused start falls back to `claude --bg`. `--cloud` is unchanged.
+- **`orient` and `reconcile` read the desktop app's session list.** With a tool that lists the user's other sessions, they take desktop sessions' state from it and keep transcript mtime for the sessions it does not show (CLI, VS Code, cloud); `reference/desktop-session-list.md`, read only in that case.
+
+## [9.11.2] - 2026-11-19
+
+### Changed
+
+- clear a delivered absence's away state
+
+  deliver now removes the session's away state and then away/ itself
+  when it is empty, so the away hooks' shell gate exits before Python
+  again in later sessions. A report kept inside the state dir moves to
+  `<plugin data>/away-reports/` first, and deliver prints where it lasts.
+
+## [9.11.1] - 2026-11-19
+
+### Fixed
+
+- wait for the person before acting on parked items after a return
+
+  After the return report is shown and delivered, a parked Needs-you item,
+  its recommended command included, now runs only once the person accepts
+  it by naming it or through /session-flow:go-with-recommendations. Until
+  then the session answers the person and waits, ending each answer with
+  the open items and their recommendations so go-with-recommendations
+  still finds them.
+
+## [9.11.0] - 2026-11-19
+
+### Added
+
+- `/session-flow:step-away` arms a session to run while you are away: prompts are refused and listed in a return report, your decisions are parked with options and a recommendation, and the report is shown once when you are back.
+- session-flow now registers PermissionRequest, Elicitation, Stop and UserPromptSubmit hooks in every session; each does nothing unless a step-away absence is active.
+- `/session-flow:go-with-recommendations` accepts the latest recommendations after a full evidence check, returning any that changed with old, new and why.
+
+## [9.10.1] - 2026-11-19
+
+### Fixed
+
+- `save_point.py validate` no longer lets a successor drop a carried rule, decision or question
+  because its predecessor failed only on size: handoffs written from now on carry a `checks: 2`
+  stamp, and for them the predecessor downgrade applies only to content failures. Older files
+  validate as before.
+
+## [9.10.0] - 2026-11-19
+
+### Added
+
+- `/session-flow:audit-sessions resumed`: context at the tenth message of sessions resumed from a
+  handoff, as a median and sample size per session-flow plugin version, with a rise check
+  between two versions.
+
+### Fixed
+
+- `tidy_work.py clean` keeps every file of a handoff chain whose newest hot file is not closed
+  (`Next: none (closed)`), whatever its age or the state of the pull requests it names, and
+  prints one `kept open chain:` line per such chain.
+
+## [9.9.2] - 2026-11-19
+
+### Changed
+
+- **The `/export` records in `clean-stop`, `handoff` and `retro` point at the probe record instead of restating it.** Each keeps its decision, names its `export` entry in `docs/native-surfaces.md` for the headless refusal, the invocation mode and the reopen trigger, and points at the `/export` row of the commands page with no as-of date.
+- **`continue-in-background` and `workflow` say the medium effort floor is the marketplace's own, and why.** They name the "Effort floor" section of `docs/plugin-philosophy.md`, which keeps `low` for chat-like exchanges and read-only mechanical work.
+- **`keep-going` no longer states what stdin a shell's children inherit.** It keeps the reading rule: a `/dev/null` stdin cannot hang on a prompt.
+- **`retro`'s Paths section points at the sessions and memory pages** for where transcripts and auto memory are stored.
+
+## [9.9.1] - 2026-11-18
+
+### Changed
+
+- The observer reference's effort section no longer carries a record restating the docs' precedence between `CLAUDE_CODE_EFFORT_LEVEL`, `--effort` and settings files: `reference/observer.md` states, as its own rule, why the run passes `--effort`, drops the variable and pins it with `--settings`, and points to the env-vars, settings and model-config sections to read live ([#16837](https://github.com/melodic-software/claude-code-plugins/issues/16837)).
+
+## [9.9.0] - 2026-11-18
+
+### Added
+
+- fence the implement and orchestrate paste regions in the Desktop app
+
+## [9.8.0] - 2026-11-18
+
+### Added
+
+- print the handoff for markdown surfaces in Desktop and on the web
+
+## [9.7.2] - 2026-11-18
+
+### Changed
+
+- The handoff structure and save-point examples no longer name a .NET test command, the session
+  retro's durability example no longer names a browser-testing tool, and the running-retro
+  observer's state-wide-consumer rule no longer lists example commands; each now describes the
+  step without naming a tool.
+
+## [9.7.1] - 2026-11-18
+
+### Changed
+
+- The enforcement ladder copy is 3.3.1: its `compiler-setting` row and its last "Where boundary rules live" entry no longer name a language's compiler options or an architecture-test library ([#16787](https://github.com/melodic-software/claude-code-plugins/issues/16787)).
+
+## [9.7.0] - 2026-11-17
+
+### Changed
+
+- **Shape-3 handoffs carry questions and decisions off disk.** Once the predecessor holds entries in `## Open questions` or `## Decisions in force`, `save_point.py new` copies the section, as it does rules, and offers an `open-questions-new` or `decisions-new` slot for new entries. `validate` fails a carried entry whose text changed, unless it left through `retire` or ends with `Rewritten h<N>: <why>` for this hop. A decision shortened to meet the size cap no longer passes on its id alone.
+- **Old direction changes fold out of the hot file.** `new` moves Direction changes lines 3 or more hops old (`DIRECTION_HOPS_KEPT`) out of the hot file and leaves one `- Folded:` pointer line, so the trail no longer grows the hot file's fixed part hop after hop. Untagged lines never fold. The folded lines stay verbatim in the hop files, and `validate` fails a hop that drops the pointer. The 24,600-byte hot-file cap is unchanged.
+
+## [9.6.3] - 2026-11-17
+
+### Changed
+
+- The workflow's stage triggers say that what a live system holds now is no stage: the asking stage reads it through the system's CLI or MCP tool.
+
+## [9.6.2] - 2026-11-17
+
+### Changed
+
+- The bundled enforcement ladder is 3.3.0: it adds the `formatter` rung, first after
+  `compiler-setting` on the static-analysis tier, for a style rule the repository's recorded
+  format command can enforce. No rung moves or is renamed.
+
+## [9.6.1] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker's `when` also counts a config git tracks anywhere in the project directory's repository, from one `git ls-files` per run, so a repository whose only config sits in a subdirectory gets its probe line. A `config_any` item may now be a path from the repository root with `*`, `?` and `**` wildcards; `..`, `.` and absolute paths are rejected. When git is missing, fails or runs past two seconds, the entry counts as needed.
+
+## [9.6.0] - 2026-11-17
+
+### Added
+
+- `/session-flow:audit-sessions pr` also lists the CI lane runs pulled for the pull request's head branch, with each leg's metrics, when the `lane_transcript_sink` option is set.
+- `lane_legs.py --branch <name>` keeps only the lane runs whose head branch is that name.
+
+## [9.5.0] - 2026-11-17
+
+### Added
+
+- `/session-flow:retro ci-runs` runs a retrospective over chosen CI lane runs from their sealed transcripts, on the machine that holds the lane transcript sink: by run URL or id, by `--lane <stem> --last <n>`, or by a date window with `--outcome` and `--model`, with `quick` as a depth and an optional quoted view of the result treated as data. Each run resolves to its legs (key, subscription, fallback, and a review run's chunks) through the sink's `metrics.jsonl`. It reuses session mode's analysis, catalog, approval step and route to `/corrections:codify`, skips the feedback-memory regression check because a lane leg has no human turns, and keeps a score history per lane that `/session-flow:audit-sessions trends` shows beside the project's.
+- The `lane_transcript_sink` option names the sink. It has no default: unset, each `ci-runs` run needs `--sink`.
+- `scripts/lane_legs.py` resolves runs to legs, `scripts/parse_transcript.py --legs` reads sealed legs, and `scripts/lane_leg_messages.py` prints a leg's messages one per line with their index, since a gzipped transcript cannot be opened with the Read tool. The shared transcript reader reads a gzipped (or plain) JSON array of stream-json messages, giving their fields the transcript's names and marking a subagent's inline messages as sidechain records.
+
+### Changed
+
+- The bundled prerequisites checker honors an entry's optional `when` (`config_any`: file names, or a file and a pattern its text must match): the SessionStart probe stays silent about the entry unless one of those configs sits in the project directory or above it, and `check` reports it INFO there.
+
+- Removed a history-narration comment from a save_point validation test.
+
+- The transcript parser moves to `scripts/parse_transcript.py`, with its invocation in `reference/transcript-parser.md`, so `/session-flow:running-retro` no longer reads retro's private files.
+- The session collector (`collect.py`, `census.py`, `friction_scan.py`, `redact.py`), the vendored gitleaks rules and the drift canaries move to the plugin's `scripts/`, `vendor/` and `reference/`, so `/session-flow:audit-friction` no longer runs audit-sessions' private script. The collector's input list changed, so the next collect re-reads every session once.
+
+## [9.4.6] - 2026-11-17
+
+### Changed
+
+- The bundled enforcement ladder is 3.2.0: its Selection rules table gains a `/session-flow:retro`
+  row, stating the rule the retro already applies (a finding a check could decide first wires or
+  repairs an existing check; otherwise it goes to `/corrections:codify` when that skill is
+  available; without it, the strongest rung that can decide it once it meets guardrail criterion
+  items 1, 2 and 7), and an `/architecture:enforce-boundaries` row. No rung, id
+  or criterion changes.
+
+## [9.4.5] - 2026-11-16
+
+### Fixed
+
+- `/session-flow:running-retro`: the analysis subagent reads local files with the Read or Grep
+  tool, never a shell command; when the transcript is unreadable, its Subagents dir slot reads
+  `not available` and it neither reads nor lists that directory; and the presented findings give
+  each skill-fit gap an `Owner:` field or Owner column naming `<plugin>:<skill>` or
+  `no owner found`.
+
+## [9.4.4] - 2026-11-16
+
+### Fixed
+
+- `/session-flow:retro`: without the `corrections` plugin, the catalog's Hooks recommendation format
+  asks a check row for its ladder rung id and the guardrail criterion items left open as
+  requirements, and "Check first" lists item 6 as open only when the rung runs in more than one
+  place, as the enforcement ladder says.
+- `/session-flow:retro`: a finding that gets a check row gets no CLAUDE.md, `AGENTS.md` or
+  rules-file line in any form, a fallback for a withheld or declined check included, and Phase 4
+  offers none; the Hooks format names the open criterion items one by one, and its check row always
+  states the hook's four fields, a deny rule only beside the hook.
+
+## [9.4.3] - 2026-11-16
+
+### Fixed
+
+- `/session-flow:running-retro`: the checkpoint confirms the session transcript with one read of
+  the resolved file, the configuration-directory override applied, and never lists or globs for
+  it; when that read fails it passes `transcript: unreadable` and the user's account of the
+  session to the analysis subagent, which then does not look for the file, and the checkpoint
+  still writes its ledger. A request to write a
+  learning into `CLAUDE.md`, rules or memory is answered with the codify route and leaves those
+  files untouched, and the memory root's self-ignore guard links its procedure, read with the
+  Read or Grep tool. A skill-fit gap's owner comes from the transcript, the user's account or the
+  session's skill listing, never from a filesystem search for a skill file.
+- The `rr-skill-fit-names-owner` eval case loads an `implementation` stand-in, so the skill the
+  user says they bypassed is in the skill listing, and its `names-skill-and-plugin` grader
+  passes a line only when an owner cue (owner, owned by, owning, belongs to, or "are/both in")
+  sits right before `implementation:implement-dispatch` or an Owner table column holds it, so it
+  fails "on your own" and a reply that says no owner was found.
+
+## [9.4.2] - 2026-11-16
+
+### Fixed
+
+- `/session-flow:retro`: every mention of its mode files links `context/session.md` and
+  `context/quick.md` relative to the skill's own folder, and "Spoke paths" says those files sit
+  beside the skill's SKILL.md, so a run no longer looks for them under the plugin root.
+
+## [9.4.1] - 2026-11-16
+
+### Changed
+
+- The bundled prerequisites stubs' node notice names the plugin whose hook printed it, and names a check skill of another plugin with the condition that that plugin is enabled.
+
+- The bundled `lib/node-or-skip.sh` comment names plugin-diagnostics' node notice.
+
+## [9.4.0] - 2026-11-16
+
+### Added
+
+- `continue-in-background` starts the background session in the session's plugin profile when the plugin-profiles plugin is enabled, and the cloud launch report says the cloud session starts without it.
+- `save_point.py new --settings-file <file>` puts `--settings "<file>"` on the handoff's `claude --resume` line; the handoff skill passes the file plugin-profiles gives it.
+- A handoff whose next phase runs in another profile adds a line above the copy line (`save_point.py new --start-command`) telling the user to exit and start the next session with that profile's start command; the copy line itself is unchanged, so `/session-flow:find-handoff` still finds it.
+
+### Changed
+
+- The handoff's plugin profile restore entry is the "Start another session here in this profile with:" line from `/plugin-profiles:profile status`.
+
+## [9.3.1] - 2026-11-16
+
+### Changed
+
+- Optional calls to another plugin's skills are gated on that plugin being enabled, so a plugin that is installed but switched off takes the documented fallback, per the seam-phrasing contract. This covers the save-point's suggested-skills slot, `orient`'s timeline hand-off and the workflow skill's cloud-route docs read, `audit-friction`'s collaborator check and `keep-going`'s `rate-limits` reading.
+
+### Fixed
+
+- `/session-flow:retro`: the gotcha on mechanical findings puts "when the `corrections` plugin is
+  enabled" on the hand-off to `/corrections:codify`, where the condition applies.
+- `/session-flow:retro`: without the `corrections` plugin, the catalog's "Check first" step states
+  in item 2 that one occurrence of a policy-class mistake is enough to propose a check, beside a
+  repeat with the same cause.
+
+## [9.3.0] - 2026-11-15
+
+### Added
+
+- The handoff structure reference's Environment to re-establish section has a Plugin profile entry. When `/plugin-profiles:profile` is among the available skills (enabled), the handoff invokes `/plugin-profiles:profile status` and writes the restore entry it prints as given. Otherwise the save-point says nothing about plugin profiles.
+- The `ho-disabled-profile-plugin-no-entry` eval: with the plugin-profiles plugin installed but disabled, a handoff makes no plugin-profiles Skill call and writes no profile entry.
+
+### Changed
+
+- `continue-in-background` drafts a goal condition with `/planning:draft-goal-condition` when that skill is among the available skills, not when the `planning` plugin is merely installed, so a plugin that is installed but disabled takes the inline fallback.
+
+## [9.2.2] - 2026-11-15
+
+### Changed
+
+- The bundled enforcement ladder is 3.1.1: its Rungs section names the sources of the order
+  (Lauren Tan for the tiers, Simon Brown for a compiler setting above an architecture test). No
+  rung, id or rule changes.
+
+## [9.2.1] - 2026-11-15
+
+### Changed
+
+- Remove history, provenance and migration-relative wording and as-of dates on plain pointers from skill and reference text, lower-case emphasis markers, and correct stale facts.
+
+## [9.2.0] - 2026-11-15
+
+### Added
+
+- The `re-mechanical-finding-check-proposal` eval: a mistake made twice in one session that a lint rule could catch (importing a banned library) must come back from a session retro as a check routed to `/corrections:codify`, with no prose rule proposed for it.
+
+### Changed
+
+- The `retro` improvement catalog now asks of each finding, before the scope question, whether a check could decide it. When one can, the recommendation is a check proposal: with the `corrections` plugin installed it is handed to `/corrections:codify`, run only when the user picks it at Phase 4; otherwise it is written in the Hooks format against the retro's enforcement-ladder copy, and the finding gets no `CLAUDE.md` or rules-file line. Session mode's Phase 3 runs this step before it chooses a target.
+- The catalog's target sections now run strongest first: Hooks and Settings, then CLAUDE.md / Rules, then Memory. The CLAUDE.md / Rules section opens with its condition: no rung above guidance can decide the finding.
+- The catalog's "When to propose a check" no longer keeps its own recurrence count. It points at `/corrections:codify`'s `recurrence.min_occurrences` setting, keeps one occurrence for a policy-class mistake, and falls back to a repeat with the same cause when the `corrections` plugin is not installed.
+
+## [9.1.2] - 2026-11-15
+
+### Changed
+
+- The enforcement ladder copy is at 3.1.0: the "Compiler or type settings" and "Tests" rows carry the rung ids `compiler-setting` and `behavior-test`.
+
+## [9.1.1] - 2026-11-15
+
+### Changed
+
+- Restore the earlier skill wording a prompt audit cut without eval evidence, pending eval evidence of no loss.
+
+## [9.1.0] - 2026-11-15
+
+### Added
+
+- `workflow`'s stage definitions end with a Task kinds table: the stages a small fix, a bug, a feature, a refactor, a UI change and a release enter, in order, and the stages each skips, naming no skills. Default mode reads the kind's row for the stage list and its skips, and points at the marketplace's skill cheat sheet to look the sequence up with the skills that run each stage.
+- An eval case checks that "fix bug X" gets the Bug row's stages.
+
+### Changed
+
+- The quick-change and bug on-ramps, the overview's starting stage and the interview gotcha point at the Task kinds rows instead of stating an entry stage.
+
+## [9.0.10] - 2026-11-15
+
+### Changed
+
+- The plugin reconfiguration reference opening is reworded: setup skills cite it rather than restate it, and its version record lives only there.
+
+- The enforcement ladder reference now points at the Claude Code memory docs for how rule files load, instead of restating it.
+
+## [9.0.9] - 2026-11-15
+
+### Changed
+
+- Skill and reference text drops all-caps emphasis and history notes; the README counts eighteen skills, and `continue-in-background` now says the launched agent gets the `/goal` payload and cites the loop-lane convention for `--permission-mode auto`.
+- `running-retro` passes its analysis spec to the subagent by absolute path, and scheduled-task limits and `@` path forms point at the upstream docs.
+
+## [9.0.8] - 2026-11-15
+
+### Changed
+
+- The pre-PR sequence no longer says the comment pass covers only the comments a change adds; the
+  comment pass's own `comment_edit_scope` decides that.
+
+## [9.0.7] - 2026-11-15
+
+### Changed
+
+- `running-retro` no longer lists 'checkpoint this session' as a trigger, leaving 'checkpoint this' to `handoff`.
+
+## [9.0.6] - 2026-11-15
+
+### Changed
+
+- `/session-flow:workflow`'s step notes say "green commits to return to" where they said "save
+  points", which the glossary keeps for the handoff save-point.
+
+## [9.0.5] - 2026-11-15
+
+### Changed
+
+- `orchestrate` says capability tier, the glossary's term, in place of model tier.
+
+## [9.0.4] - 2026-11-14
+
+### Changed
+
+- The shipped copy of the plugin-reconfiguration convention, `reference/plugin-reconfiguration.md`, now says the install `--config` rerun takes the scope `claude plugin list` reports for the plugin, with a `project` or `local` rerun run from the project that install lives in, and passes `user` only when the working directory is the home directory and the list labels the plugin both `user` and `project`.
+
+## [9.0.3] - 2026-11-14
+
+### Fixed
+
+- `/session-flow:handoff` tells the user to type `/reload-plugins` after `/clear` and before
+  pasting the resume prompt when a plugin was installed, updated, enabled or disabled during the
+  session, and records that step under Environment to re-establish. It no longer lets a handoff
+  say that `/clear` or the resume prompt loads the updated plugin.
+
+- `/session-flow:retro session` now quotes the sentence the report writes when
+  `/docs-hygiene:write-for-agents` is not among the session's skills: each place the report
+  assesses a steering-file line says the skill was not available, not only that the yardstick was
+  not run. The no-op steering-file row now says the retro finds the line by reading the steering
+  files, with no session event behind it, and the durable-findings filter keeps it, so a session
+  where nothing went wrong still reports it.
+
+## [9.0.2] - 2026-11-14
+
+### Fixed
+
+- `/session-flow:retro session` judges each line it assesses in `CLAUDE.md`, `AGENTS.md` or a rules file against `/docs-hygiene:write-for-agents`. When that skill is not available, the report now says so whenever it assesses such a line, a no-op row or a judgment call included; before, only a finding triggered it. The `says-no-yardstick` grader of the `re-session-noop-steering-line` eval looks for this statement, and no measured run had made it.
+
+- `retro` session mode reads the score history with one Read tool call of its own and treats a missing file or a denied read as no history, instead of checking that the file exists through Bash. A `claude plugin eval` run no longer reads INVALID because the sandbox denied a chained `ls` of the plugin's data directory.
+
+## [9.0.1] - 2026-11-14
+
+### Changed
+
+- The verification level reader now reads the team file through the shared default-branch reader, `lib/default-branch-file.sh`, which this plugin now carries; levels and messages are unchanged.
+
+- `recommend-skills`' candidate ladder now describes the generated skill cheat sheet as also carrying each skill's actions and successors, read from its `argument-hint` and `## Next` section.
+
+## [9.0.0] - 2026-11-14
+
+### Changed
+
+- The bundled enforcement-ladder copy is now 3.0.0: five tiers, with a new Tier 3 Verification (`runtime-verification`, and `formal-verification` as opt-in) between static analysis and guidance, so Guidance is now tier 4 and Human only tier 5. The rung id `semgrep-rule` is renamed `syntax-pattern-rule` and is read as an alias, with a printed notice, through 3.x. `custom-analyzer` and `architecture-test` are defined by capability, and the ladder adds a Proportion section and an Order of work section.
+
+### Fixed
+
+- **`continue-in-background` drafts a completion condition without the `planning` plugin.** It calls `/planning:draft-goal-condition` only when `planning` is installed; otherwise it drafts the condition inline and says once what `planning` would add.
+
+## [8.3.0] - 2026-11-14
+
+### Changed
+
+- The shipped copy of the plugin-reconfiguration convention, `reference/plugin-reconfiguration.md`, now opens its routes section by saying a reply prints the preferred `claude plugin configure` command in full first and the install `--config` fallback after it, whatever the working directory. Its scope caveat now says `claude plugin configure` has no scope flag and finds only an install visible from the working directory.
+
+- **`audit-sessions pr` hands over that pull request's own review comments.** It now calls `/corrections:codify reviews --pr <n> --repo <owner/repo>` for an open or merged PR in any repository, in place of the last merged PRs of the current checkout. For a PR outside the current checkout's repository that action lists the lessons and proposes nothing.
+
+## [8.2.0] - 2026-11-13
+
+### Added
+
+- **audit-sessions looks back over one pull request.** The new `pr --number <n> --repo <owner/repo>` action finds every session that linked the PR or ran on its head branch in its repository, subagent transcripts included, measures them, reads them in fresh subagents sized so none overfills its context, and hands review comments to `/corrections:codify reviews` when the PR is merged, is in the current checkout's repository, and the `corrections` plugin is installed. The store now records subagents' branches and PR links apart (`branches_sub`, `prs_sub`), so the next collect re-reads every transcript once. `retro` stays single-session and names this action for a pull-request retro.
+
+### Changed
+
+- **retro states when a change may skip approval.** Phase 4 now says a change is applied without the person's approval only where an evaluation set scores the changed surface and the change does not lower its score; until then every change waits for approval.
+
+## [8.1.0] - 2026-11-13
+
+### Added
+
+- `/session-flow:recall` reports a **Still reported** section: tracker items of an incident or user-report kind that were closed and reopened, whose fix was reverted, or that repeat the same symptom, plus postmortems on the topic. Its tracker step now searches open and closed items through `/work-items:track search`, reads the state history of up to ten matches with `/work-items:track view --history`, and says when the tracker cannot report history instead of reading that as "not reopened". A reverted commit that closes an item marks that item even when the tracker cannot be read.
+- Two settings, resolved repository file over user option over default: `recall_report_kinds` (issue types or labels that count as an incident or a user report, default `Bug`) and `recall_doc_paths` (git pathspecs searched for postmortems, default `*.md`).
+- Eval case `recall-still-reports-reverted-fix`: a closed bug whose fix was reverted shows under Still reported. Eval case `recall-still-reports-reopened-bug`: a bug the tracker's state history shows closed and reopened shows under Still reported.
+
+## [8.0.0] - 2026-11-13
+
+### Changed
+
+- **Breaking:** the `verification` level now defaults to `light` when the default branch sets no `verification` key or cannot be read: verifier dispatches are skipped and the skip line is written. An invalid value or a team file that does not parse still resolves `standard`, naming the error. Set `verification: standard` (or `strict`), or `verification_skills.<skill>`, in the team file on the default branch to raise it.
+
+## [7.11.1] - 2026-11-13
+
+### Changed
+
+- References to the rate-limit windows plugin use its new name, rate-limits: the `rate-limits@melodic-software` id, the `/rate-limits:setup` command, the `mcp__rate-limits__status` tool and the `~/.claude/rate-limits/` directory.
+- Corrected in place: the released entries [0.48.7], [0.34.14], [0.23.7] now name the rate-limit windows plugin by its current name, `rate-limits`.
+
+## [7.11.0] - 2026-11-13
+
+### Added
+
+- `/session-flow:orient catch-up` ends with a one-line offer of a video of the catch-up when
+  `/explainer-video:produce` is available, and says nothing about a video when it is not.
+
+### Changed
+
+- The catch-up word cap (`orient_catch_up_word_cap`) now limits only the What happened part.
+  Every action item is listed in full, never dropped, counted, merged or replaced by a link to
+  fit the cap. A new eval case, `or-catch-up-over-cap-keeps-every-item`, covers it.
+
+## [7.10.0] - 2026-11-13
+
+### Added
+
+- `handoff` gains a tracker short form: when a tracker item (a wayfind map item, say) already holds every finding, decision and remaining action and no session state is left, the resume is two lines, `/clear, then run:` and the command with the item's URL, with no handoff file. Findings not yet on the tracker still take the full file (new `skills/handoff/reference/tracker-short-form.md`).
+
+### Changed
+
+- The vendored prerequisites checker's usage and schema errors give `EXAMPLE_ENABLED` as the sample option name, one that names no plugin.
+
+- `workflow` is the one home for route choice: new `context/pre-implementation-order.md` holds the pre-implementation order, moved in full from `docs/finding-your-unknowns.md`, and the quick-change and foggy-effort on-ramps carry the reasons that were in the interview's routing file.
+
+## [7.9.16] - 2026-11-13
+
+### Changed
+
+- Corrected in place: the released entries [0.17.19], [0.21.0], [0.23.0], [0.27.0], [0.34.14], [0.44.7], [0.48.7], [6.3.0], [7.7.0], [7.9.0] now name the context-usage plugin by its current name.
+- References to the context-window plugin use its new name, context-usage: the `/context-usage` commands, the `mcp__context-usage__status` tool and the `~/.claude/context-usage/` directory.
+- Corrected in place: [7.7.0] now says the old zone words come from a release before the zone words were renamed. The workflow continuation context says the same.
+
+## [7.9.15] - 2026-11-12
+
+### Changed
+
+- Internal restructuring, no behavior change.
+
+## [7.9.14] - 2026-11-12
+
+### Changed
+
+- Enforcement ladder copy updated to 2.1.1: policy-class names irreversible, secret-exposing and data-egress actions.
+
+## [7.9.13] - 2026-11-12
+
+### Fixed
+
+- audit-sessions: the merge-conflict command match now runs in linear time on a long run of git global options, so a crafted transcript command can no longer stall the scan.
+
+## [7.9.12] - 2026-11-12
+
+### Changed
+
+- Internal restructuring, no behavior change.
+
+## [7.9.11] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [7.9.10] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [7.9.9] - 2026-11-12
+
+### Fixed
+
+- Corrected stated facts that had gone stale or were wrong, each checked against its current source.
+
+## [7.9.8] - 2026-11-11
+
+### Changed
+
+- The README options reference lists its upstream documentation as pointers only, with no as-of date or recheck trigger.
+
+## [7.9.7] - 2026-11-11
+
+### Changed
+
+- The setup skill's reconfiguration guidance keeps its decisions (reconfigure through the native configure flow, never uninstall to reconfigure, recheck in a fresh session) and now points at the plugin-reconfiguration convention's "The routes" and "Caveats" sections and the plugin CLI reference's `plugin configure` section instead of restating the headless command, its version floor and failure signals, and drops any claim that option values are fixed at session start or skill load, which the docs do not state.
+- The plugin now ships a generated copy of the plugin-reconfiguration convention at `reference/plugin-reconfiguration.md`, and its skills link that copy by relative path, so an agent without network access can read the routes and caveats the skills point at.
+- The setup skill tells the agent to read the convention's routes and caveats sections and print what they give (the fallback route, its behavior on an already-installed plugin and the scope to pass), leaving out the verified-version record, rather than only naming the sections.
+
+## [7.9.6] - 2026-11-11
+
+### Changed
+
+- `/session-flow:workflow` continuation names the interview's documents for another person (`<memory_dir>/<topic-slug>/document-<recipient-role-slug>.md`) as files that stay where they are.
+
+## [7.9.5] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [7.9.4] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [7.9.3] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [7.9.2] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [7.9.1] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [7.9.0] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+- The workflow router reads context-usage's compaction marker beside the zone instead of as a
+  degraded zone: between human stages it suggests a handoff at zone `heavy` or on the marker.
+- The router clears rather than compacts between attended work items whose ticket, spec, plan or
+  decomposed item on disk already holds everything the next item needs.
+- After failed attempts made through file-edit tools in an attended session, the router offers
+  `/rewind` with a restore option first, with its limits; never for orchestrated work.
+- The handoff route suggests `/rename` when the user may want the session back through `/resume`.
+
+## [7.8.0] - 2026-11-11
+
+### Changed
+
+- **handoff:** a handoff that forks a side task into its own session no longer stops the current task.
+- **handoff**, **clean-stop**, **retro**, **audit-sessions**, **orient**, **continue-in-background:** under `--unattended`, suggestions of user-only built-ins are dropped instead of recorded in output.
+- **retro:** a finding that lands as instruction text names its proof in the PR: an eval case or a dated deletion watch.
+
+## [7.7.2] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [7.7.1] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [7.7.0] - 2026-11-10
+
+### Changed
+
+- The workflow router's continuation rule names the renamed context zones: a handoff between human
+  stages is suggested only at zone `heavy` (formerly `dumb`). It reads the old words, from a
+  release before the zone words were renamed, as the new ones.
+
+## [7.6.9] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [7.6.8] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [7.6.7] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [7.6.6] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+- Internal simplification, no behavior change.
+
+## [7.6.5] - 2026-11-10
+
+### Changed
+
+- Skill bodies point at the live Claude Code docs sections for upstream behavior they used to
+  restate (print-mode permission prompts, nested-session listing, built-in command records, where
+  a plugin variable expands, bare-mode credentials, subagent model resolution and nesting caps),
+  and fix five internal inconsistencies: the handoff shape `continue-in-background` validates, the
+  shapes that store a resume prompt in `find-handoff`, the "Suggested skills" section reference in
+  `recommend-skills`, the workflow router's invocability wording, and the stage-skip rule's scope
+  in the workflow checklist. No behavior change.
+
+## [7.6.4] - 2026-11-10
+
+### Changed
+
+- `/session-flow:workflow`'s design step points at the architecture-decision capability's admission test instead of restating an older copy of it.
+
+## [7.6.3] - 2026-11-10
+
+### Changed
+
+- Shared `transcript_reader.py` synced where this plugin carries it: the reader's code is simplified, and what it returns for every transcript is unchanged.
+
+## [7.6.2] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [7.6.1] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+- Internal simplification, no behavior change.
+
+## [7.6.0] - 2026-11-09
+
+### Added
+
+- **`setup --check` validates list keys.** A list key and its items are checked against the schema (type, length, required keys, allowed keys, patterns, key names) instead of being reported unchecked; a list key using a keyword the checker does not implement stays reported as unchecked. List keys are never written from the command line.
+
+## [7.5.3] - 2026-11-09
+
+### Changed
+
+- Simplified the shared yaml-subset parser copies; behavior is unchanged.
+
+- Simplified the internals of the docs fetcher script and the hook launcher; their behavior is unchanged.
+
+## [7.5.2] - 2026-11-09
+
+### Changed
+
+- Simplified the shared resolve-convention-home.sh, resolve-convention-pattern.sh and rewrite-guard.sh copies; behavior is unchanged.
+
+- Simplified the shared setup-apply.mjs, spawn_noise.py and state-key.sh library copies; behavior is unchanged.
+
+- Simplified `docs-cache.sh`: one routine now warns on a bad summary or note file, and the UTC formatter picks its format once. Outputs, exit codes and messages are unchanged.
+
+## [7.5.1] - 2026-11-07
+
+### Fixed
+
+- The save-point's loop-aware re-arm counts a self-paced `/loop` as stopped once a finished iteration made no reschedule on Claude Code 2.1.319 or later (unless `CLAUDE_CODE_LOOP_KEEPALIVE=1`), and counts Claude cancelling a fixed-interval loop as its stop (#14033).
+
+## [7.5.0] - 2026-11-07
+
+### Added
+
+- `save_point.py amend <file> --json <path>` folds a late event into a filled shape-3 hot file. The JSON object takes `sections` (replace a written section; the old body goes to this hop's file under `## Amended <UTC> <title>`), `append` (add lines to Original goal or Direction changes, archiving nothing), `retire` (the `fill` retire operation), `next` (rewrite the Resume prompt's Next: headlines, old lines archived) and `floors` (raise an id floor; a retired id raises its own). It refuses before any write: an unfilled skeleton, a no-op, a carried or unknown section, a lowered floor, removing an entry this hop added without retiring it, a FAIL the amend would add, and a file that is no longer the chain tip (it prints the successor's `amend` command). A size FAIL never blocks the write; each file keeps its line endings, and the command prints the validate verdict, then the resume prompt (#13847).
+
+- Resume-eval cases `re-writer-keeps-binding-amendment` and `re-retired-amendment` on shape-3 predecessors, and the plugin-eval case `ho-late-event-amends` (#13847).
+
+### Changed
+
+- `save_point.py new` refuses to rewrite a same-session hop file that holds `## Amended` or `## Retired …` content, and names `amend` (#13847).
+
+- `save_point.py validate` fails an Open questions or Decisions in force entry without a `[Q<n>]` / `[D<n>]` id when the predecessor already carries the `next_question_id` / `next_decision_id` floor; chains started before the floors still validate. The goal, trail, question and decision slot texts name the `retire` refs, the retire headings and the ids (#13847).
+- `/session-flow:handoff` checks each task notification, Monitor event, peer message or subagent result that lands after emit and until `/clear`, folds one that changes a section in with `save_point.py amend`, and ends the turn on the re-emitted rails. An amendment unit with a still-binding clause stays whole or is codified as `[R<n>]` first; a rule or preference leaves the hot file only when retired or promoted, never to meet the size cap. The save-point and structure references describe `amend`, the append-only hop file, the four retire headings, the ids and the retire pointer (#13847).
+
 ## [7.4.0] - 2026-11-07
 
 ### Added
@@ -166,7 +1783,7 @@
 
 - `workflow`: one stage order with the interview first. Stage 1 is now Interview (the Contract stage's work, renamed); Explore, Research and PRD become stages 2-4, conditional detours the interview calls when a question needs one. Stages 5-12 keep their numbers. The stage list, prose, checklist template, spec-first table and `retro`'s quick table all follow the new order (#12663).
 - `workflow`: the stage definitions name the level each planning stage decides: the interview decides behavior, design decides interfaces and contracts, and plan decides files and symbols (#12663).
-- `workflow`: between human stages (interview, PRD, design, plan) the continuation router suggests a handoff only at context-guard zone `dumb`; at `smart`, `acceptable` or `unknown` it compacts or continues (#12663).
+- `workflow`: between human stages (interview, PRD, design, plan) the continuation router suggests a handoff only at context-usage zone `dumb`; at `smart`, `acceptable` or `unknown` it compacts or continues (#12663).
 - `workflow` tests: `test_workflow_continuation_rule.py` fails when the continuation context loses the `dumb`-zone handoff rule line, and `test_workflow_stage_order.py` fails when the skill's at-a-glance list or stage-detection list drifts from the `steps.md` stage order or names a Contract stage.
 
 - move the handoff skill's WIP-commit mechanics and /export record out of its hub
@@ -1104,7 +2721,7 @@
 
 ### Changed
 
-- **Rate-limit and zone lookups name the guards' pull tools.** `/session-flow:orchestrate` names rate-limit-guard's mod as the snapshot writer and `mcp__rate-limit-guard__status` as a source; headroom counts as unobservable whenever no live reading is obtainable (mods off, the guard not installed, the tool's registration refused by policy, or a tool answer with no windows), no longer in every cloud or headless session. `/session-flow:workflow` and `/session-flow:keep-going` look up the zone word with `mcp__context-guard__status` or the snapshot, and `/session-flow:keep-going` reads live `rate_limits` through `mcp__rate-limit-guard__status`.
+- **Rate-limit and zone lookups name the guards' pull tools.** `/session-flow:orchestrate` names rate-limits's mod as the snapshot writer and `mcp__rate-limits__status` as a source; headroom counts as unobservable whenever no live reading is obtainable (mods off, the guard not installed, the tool's registration refused by policy, or a tool answer with no windows), no longer in every cloud or headless session. `/session-flow:workflow` and `/session-flow:keep-going` look up the zone word with `mcp__context-usage__status` or the snapshot, and `/session-flow:keep-going` reads live `rate_limits` through `mcp__rate-limits__status`.
 
 ## [0.48.6] - 2026-10-04
 
@@ -1270,7 +2887,7 @@
   the move lands before the prompt cache expires, and a same-task boundary list names which stage
   changes stay in one session. Compaction is no longer the last resort, and the workflow's
   spec-first mode row no longer says it clears between stages. New workflow evals cover each route,
-  and the router's zone examples use context-guard's own zone words.
+  and the router's zone examples use context-usage's own zone words.
 - **`handoff`, `keep-going`, spec-first and `retro` point at the continuation router.** The handoff
   skill's window-depth section becomes "Handoff or compaction: route by task", a pointer to the
   router; a handoff the model elects on its own walks the router first and writes nothing when it
@@ -2169,7 +3786,7 @@ Applied from the 2026-09 prompt-audit against Claude Fable 5.1
   The directive had fractured under the same per-plugin de-slop campaign;
   `docs/PLUGIN-PHILOSOPHY.md` now owns the rule under a `runtime-grounded` clause, and the eighteen
   sites that campaign fractured carry one wording. Twenty setup skills assert the rule; the other
-  two, `context-guard` and `rate-limit-guard`, state it about their own scripts in their own words
+  two, `context-usage` and `rate-limits`, state it about their own scripts in their own words
   and are left for a separate pass, so the fleet is not yet down to a single form. Whole-repo
   extract-ssot sweep.
 
@@ -2692,7 +4309,7 @@ Applied from the 2026-09 prompt-audit against Claude Fable 5.1
   router against the `claude-config:audit-instructions` catalog's I23: the mechanism menu lives
   only in this user-invoked skill body (the criterion's exemption names the continuation-router
   case verbatim), nothing model-injected carries a menu, operator-channel pointers stay
-  operator-side per `context-guard`'s 0.5.0 audience split, since this router consumes the zone word
+  operator-side per `context-usage`'s 0.5.0 audience split, since this router consumes the zone word
   and inlines no band values and no remaining-context count reaches the model through it, and
   autonomy initiative comes from the user's opt-in or the orchestrator, never from injected
   context or a self-estimated budget.
@@ -2850,7 +4467,7 @@ Applied from the 2026-09 prompt-audit against Claude Fable 5.1
 ### Changed
 
 - **`orchestrate`: cloud / unobservable rate-limit headroom fallback.** Imperative 7 now treats a
-  missing/stale/`rate_limits`-less `rate-limit-guard` tee (the expected cloud / remote state) as
+  missing/stale/`rate_limits`-less `rate-limits` tee (the expected cloud / remote state) as
   thin headroom by default: small concurrent-worker cap, short waves, scale only on own-session
   rate-limit errors or live sibling-automation 429s. Never invent window percentages. Gotchas and
   sources cite the reader contract's degraded-mode section; the live cloud statusline producer
@@ -2929,7 +4546,7 @@ Applied from the 2026-09 prompt-audit against Claude Fable 5.1
 
 ### Added
 
-- **The context-guard zone interface is now consumed plugin-wide (#1602).** The plugin-wide decision the
+- **The context-usage zone interface is now consumed plugin-wide (#1602).** The plugin-wide decision the
   issue tracked is made: every skill whose correctness depends on how degraded the current window is
   reads that interface, presence-gated, instead of estimating. `keep-going` gains a zone-input section
   (a degraded or evidence-degraded window routes the continuation toward `handoff` rather than
@@ -3096,7 +4713,7 @@ Applied from the 2026-09 prompt-audit against Claude Fable 5.1
   catalog's check I23 detects.
 
   Three signals now license the skill, and a self-estimated budget is not among them: **the user's
-  own report**, **an instrument that measures the window** (`context-guard`'s zone report is one),
+  own report**, **an instrument that measures the window** (`context-usage`'s zone report is one),
   and **visible decay in the responses themselves**: drift, repetition, looping. The third is
   explicitly the model's to read, because decay shows up in the output and never in a budget number.
   Nothing about the save-point engine, the arguments, the STOP gate, or the emitted artifacts
@@ -3417,7 +5034,7 @@ Applied from the 2026-09 prompt-audit against Claude Fable 5.1
   otherwise swallow it, because a background continuation always passes the work to another agent),
   and `/compact` is the deliberate last resort with the tradeoff owned
   by handoff's "Fork beats compaction when the window is deep" section (pointer, not copy). Zone
-  input is presence-gated on the `context-guard` reader contract with NO inlined band values.
+  input is presence-gated on the `context-usage` reader contract with NO inlined band values.
   The router consumes only the zone word and degrades to judgment tests when that contract is absent
   or `unknown`, honoring the evidence-degraded marker. Also documents the handoff-relay
   convention for workers: a worker at its zone boundary writes its own handoff and returns the

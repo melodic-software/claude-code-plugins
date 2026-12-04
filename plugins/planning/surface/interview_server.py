@@ -16,6 +16,7 @@ import argparse
 import hashlib
 import heapq
 import html
+import importlib.util
 import json
 import os
 import re
@@ -53,24 +54,15 @@ EMPTY_RESPONSES = {
     "history": {},
     "events": [],
 }
-# One-line free-text cap; a hedged decision's condition is one.
 LINE_CAP = 500
 DECISIONS = {"accept", "alt", "own", "defer", "hedged", "reopen"}
-# Requests to Claude that record no decision. `research` and `cancel-research` name no skill or plugin;
-# `confirm-reading` confirms Claude's read-back of the user's answer.
 REQUESTS = {"ask", "rephrase", "research", "cancel-research", "confirm-reading"}
-# Events not tied to a question; `confirm-understanding` answers the restatement, and
-# `accept-audit` lists the questions one click accepted (each also gets its own `accept`).
 FREE = {"note", "wrapup", "confirm-understanding", "accept-audit"}
-# Kinds that carry `alt`; `confirm` carries a commitment index and records no decision,
-# `confirm-understanding` carries `confirm` or `off`, `accept-audit` the round id, and
-# `proposal` the user's answer to a proposed question (PROPOSAL), recording no decision.
 WITH_ALT = {"alt", "confirm", "confirm-understanding", "accept-audit", "proposal"}
 UNDERSTANDING = ("confirm", "off")
 PROPOSAL = ("accept", "edit", "decline")
 API = 2
 MAX_BODY = 64 * 1024
-# A file visual larger than this is neither served nor inlined.
 MAX_VISUAL_FILE = 4 * 1024 * 1024
 OCTET = "application/octet-stream"
 IMAGE_TYPES = {
@@ -81,7 +73,6 @@ IMAGE_TYPES = {
     ".webp": "webp",
     ".svg": "svg+xml",
 }
-# A new-tab link (/api/visual-open) works once, within this many seconds of its mint.
 OPEN_SECONDS = 10
 PAGE_CSP = (
     "default-src 'self'; script-src 'self' 'unsafe-inline'; "
@@ -89,45 +80,46 @@ PAGE_CSP = (
     "connect-src 'self'; frame-src 'self' about:; frame-ancestors 'none'; "
     "form-action 'none'; base-uri 'none'"
 )
-# The question-shape files both interview pages load (composer, viewport fit), from the shared page's web folder.
 SHARED_WEB = HERE.parent / "shared" / "web"
+_BRANDING_PATH = HERE.parent / "lib" / "branding_helper.py"
+_BRANDING_SPEC = (
+    importlib.util.spec_from_file_location("planning_branding_helper", _BRANDING_PATH)
+    if _BRANDING_PATH.is_file()
+    else None
+)
+_BRANDING_MOD = (
+    importlib.util.module_from_spec(_BRANDING_SPEC) if _BRANDING_SPEC else None
+)
+if _BRANDING_SPEC and _BRANDING_SPEC.loader and _BRANDING_MOD is not None:
+    _BRANDING_SPEC.loader.exec_module(_BRANDING_MOD)
 QUESTION_SHAPE = {
     "/question-shape.js": ("question-shape.js", "text/javascript"),
     "/question-shape.css": ("question-shape.css", "text/css"),
 }
-# A visual may never name a runtime file: the session files and their transient temp copies
-# hold the token, so every dotfile path component, lock and temp file is refused.
 RUNTIME_SUFFIXES = (".lock", ".tmp")
 
 
 def page_build():
-    """plugin_build() of the files on disk, as attribute-safe text ("" for an unreadable part)."""
     return {k: html.escape(v or "") for k, v in plugin_build(HERE).items()}
 
 
 def runtime_path(rel):
-    """True when any part of the data-dir-relative path is a dotfile, a lock or a temp file."""
     return any(
         p.startswith(".") or p.lower().endswith(RUNTIME_SUFFIXES) for p in rel.parts
     )
 
 
-QUIET_SECONDS = 10.0  # default settleQuiet: a found event waits this long for more before the watcher wakes
-BURST_SECONDS = 30.0  # default settleBurst: never holding it longer than this in all
-NAME = "interview"  # names the session files and the token header (session_bridge)
+QUIET_SECONDS = 10.0
+BURST_SECONDS = 30.0
+NAME = "interview"
 SESSION_JSON = session_files(NAME)[0]
-# The ADR 0075 file layers: the interview_page mapping of planning's team and personal files in
-# the convention home, which the planning copy of resolve-convention-home.sh binds.
 SECTION = "interview_page"
 TEAM_FILE, PERSONAL_FILE = "planning.yaml", "planning.local.yaml"
 DEFAULT_HOME = "docs/conventions"
 HOME_SCRIPT = HERE.parent / "lib" / "resolve-convention-home.sh"
-# Retired: never read for values, only named in a one-time notice (Settings.retired_notices).
 RETIRED_FILE = Path(".claude") / "interview-surface.json"
 RETIRED_SEEN = ".retired-notices.json"
 
-# Settings, lowest layer first: plugin default, team file, personal file, user file, the data
-# dir's settings.json. No userConfig option carries these keys, so that layer is empty.
 DEFAULT_SETTINGS = {
     "port": 0,
     "openBrowser": True,
@@ -168,24 +160,17 @@ SETTING_RULES = {
     "requireDepends": ("bool",),
     "orderThreshold": ("int", 0, 1000),
 }
-TEAM_KEYS = set(DEFAULT_SETTINGS) - {"displayName"}  # a name is one person's, never the team's
-USER_ONLY = {"browserCommand"}  # read by ensure-running, never sent to the page
+TEAM_KEYS = set(DEFAULT_SETTINGS) - {"displayName"}
+USER_ONLY = {"browserCommand"}
 
 
 def setting_error(key, value):
-    """None when value is valid for key, else the reason."""
     kind, *rule = SETTING_RULES[key]
     if kind == "bool":
         ok = isinstance(value, bool)
-    elif kind == "int":
+    elif kind in ("int", "num"):
         ok = (
-            isinstance(value, int)
-            and not isinstance(value, bool)
-            and rule[0] <= value <= rule[1]
-        )
-    elif kind == "num":
-        ok = (
-            isinstance(value, (int, float))
+            isinstance(value, int if kind == "int" else (int, float))
             and not isinstance(value, bool)
             and rule[0] <= value <= rule[1]
         )
@@ -195,26 +180,14 @@ def setting_error(key, value):
         ok = isinstance(value, str) and bool(value.strip())
     if ok:
         return None
-    want = {
-        "bool": "true or false",
-        "int": f"an integer from {rule[0]} to {rule[1]}" if kind == "int" else "",
-        "num": f"a number from {rule[0]} to {rule[1]}" if kind == "num" else "",
-        "enum": " or ".join(rule[0]) if kind == "enum" else "",
-        "str": "a non-empty string",
-    }[kind]
+    if kind in ("int", "num"):
+        noun = "an integer" if kind == "int" else "a number"
+        want = f"{noun} from {rule[0]} to {rule[1]}"
+    elif kind == "enum":
+        want = " or ".join(rule[0])
+    else:
+        want = {"bool": "true or false", "str": "a non-empty string"}[kind]
     return f"{key} must be {want}, got {json.dumps(value)}"
-
-
-def token_map(value):
-    """A {light: {token: value}, dark: {...}} map with string tokens and values, or None."""
-    if not isinstance(value, dict) or not set(value) <= {"light", "dark"}:
-        return None
-    for tokens in value.values():
-        if not isinstance(tokens, dict) or not all(
-            isinstance(k, str) and isinstance(v, str) for k, v in tokens.items()
-        ):
-            return None
-    return value
 
 
 def repo_root(data_dir):
@@ -230,7 +203,6 @@ def repo_root(data_dir):
 
 
 def run_quiet(cmd):
-    """(exit code, stdout, stderr) of a short command with no window; None when it cannot run."""
     try:
         p = subprocess.run(
             cmd,
@@ -252,20 +224,32 @@ def convention_home(repo):
     the default docs/conventions. home is None, so no file layer applies, outside a git work tree,
     at a root that is $HOME or above it, or when the pointer FAILs (why then names the cause).
     """
-    top = run_quiet(["git", "-C", str(repo), "rev-parse", "--show-toplevel"]) if repo else None
+    top = (
+        run_quiet(["git", "-C", str(repo), "rev-parse", "--show-toplevel"])
+        if repo
+        else None
+    )
     if not top or top[0] != 0 or not top[1]:
         return None, None, None
     root = Path(top[1])
     got = run_quiet(["bash", str(HOME_SCRIPT), "--root", str(root)])
     if got is None:
-        return root, None, f"team and personal files skipped: {HOME_SCRIPT.name} did not run"
+        return (
+            root,
+            None,
+            f"team and personal files skipped: {HOME_SCRIPT.name} did not run",
+        )
     code, out, err = got
     if code == 0 and out:
         return root, root / out, None
     if code in (1, 4):
         home = root / DEFAULT_HOME
         if home.resolve() != root.resolve() / DEFAULT_HOME:
-            return root, None, f"team and personal files skipped: {DEFAULT_HOME} is reached through a symlink"
+            return (
+                root,
+                None,
+                f"team and personal files skipped: {DEFAULT_HOME} is reached through a symlink",
+            )
         return root, home, None
     if code == 5:
         return root, None, None
@@ -274,13 +258,14 @@ def convention_home(repo):
 
 
 def yaml_section(path, label, note):
-    """The interview_page mapping of a planning YAML file; {} when absent, noted when unusable."""
     if path is None:
         return {}
     shown = f"{label} file {path}"
     try:
         if path.is_symlink():
-            note(f"{shown} ignored: a symlink; a repository layer reads only regular files")
+            note(
+                f"{shown} ignored: a symlink; a repository layer reads only regular files"
+            )
             return {}
         doc = parse_yaml(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
@@ -313,6 +298,7 @@ class Settings:
 
     def __init__(self, repo):
         self._noted = set()
+        self.root = Path(repo) if repo else None
         self.retired_file = Path(repo) / RETIRED_FILE if repo else None
         root, home, why = convention_home(repo)
         if why:
@@ -341,8 +327,25 @@ class Settings:
             return {}
         return data
 
+    def _note_once(self, data_dir, key, digest, message):
+        record = Path(data_dir) / RETIRED_SEEN
+        try:
+            seen = json.loads(record.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            seen = {}
+        seen = seen if isinstance(seen, dict) else {}
+        if seen.get(key) == digest:
+            return
+        self.note(message)
+        try:
+            record.write_text(
+                json.dumps({**seen, key: digest}) + "\n", encoding="utf-8"
+            )
+        except OSError:
+            pass
+
     def resolve(self, data_dir, user_file=None):
-        """({key: {value, layer}}, theme token map: theme.json over user, personal, team tokens)."""
+        """({key: {value, layer}}, {}); retired themeTokens and theme.json emit a one-time notice."""
         out = {k: {"value": v, "layer": "default"} for k, v in DEFAULT_SETTINGS.items()}
         team = yaml_section(self.team_file, "team", self.note)
         personal = yaml_section(self.personal_file, "personal", self.note)
@@ -384,33 +387,47 @@ class Settings:
             )
             for k in ("settleQuiet", "settleBurst"):
                 out[k] = {"value": DEFAULT_SETTINGS[k], "layer": "default"}
-        tokens = []
         for layer, data in (("team", team), ("personal", personal), ("user", user)):
             if "themeTokens" not in data:
                 continue
-            got = token_map(data["themeTokens"])
-            if got is None:
-                self.note(
-                    f"{layer} layer: themeTokens must be {{light: {{...}}, dark: {{...}}}} of strings"
+            digest = hashlib.sha256(
+                json.dumps(data["themeTokens"], sort_keys=True, default=str).encode(
+                    "utf-8"
                 )
-            else:
-                tokens.append(got)
-        theme = self.read(Path(data_dir) / "theme.json", "theme")
-        for mode in ("light", "dark"):
-            own = theme.get(mode)
-            if own is not None and not isinstance(own, dict):
-                self.note(f"theme file: {mode} ignored (not a JSON object)")
-                theme = {k: v for k, v in theme.items() if k != mode}
-                own = None
-            merged = {k: v for t in tokens for k, v in t.get(mode, {}).items()}
-            merged.update(own or {})
-            if merged:
-                theme = {**theme, mode: merged}
-        return out, theme
+            ).hexdigest()
+            self._note_once(
+                data_dir,
+                f"themeTokens:{layer}",
+                digest,
+                f"{layer} layer: {SECTION}.themeTokens is retired and no longer read; "
+                "move overrides to branding in docs/conventions/rendered-views.yaml "
+                "(or rendered-views.local.yaml)",
+            )
+        theme_path = Path(data_dir) / "theme.json"
+        try:
+            raw_theme = (
+                theme_path.read_bytes()
+                if not theme_path.is_symlink() and theme_path.is_file()
+                else None
+            )
+        except OSError:
+            raw_theme = None
+        if raw_theme is not None:
+            self._note_once(
+                data_dir,
+                "theme.json",
+                hashlib.sha256(raw_theme).hexdigest(),
+                "theme.json is retired and no longer read; "
+                "move overrides to branding in docs/conventions/rendered-views.yaml "
+                "(or rendered-views.local.yaml)",
+            )
+        return out, {}
 
     def retired_destination(self, key):
         team = f"{self.home_shown}/{TEAM_FILE}"
-        if key in TEAM_KEYS or key == "themeTokens":
+        if key == "themeTokens":
+            return f"branding in {self.home_shown}/rendered-views.yaml"
+        if key in TEAM_KEYS:
             return f"{SECTION}.{key} in {team}"
         if key == "displayName":
             return f"{SECTION}.{key} in {self.home_shown}/{PERSONAL_FILE}"
@@ -425,7 +442,6 @@ class Settings:
         per data dir while the file's bytes are unchanged. Its values never apply."""
         path = self.retired_file
         try:
-            # Only a regular file: a symlink could point the notice at any file the user can read.
             regular = path is not None and not path.is_symlink() and path.is_file()
             raw = path.read_bytes() if regular else None
         except OSError:
@@ -446,27 +462,29 @@ class Settings:
             data = json.loads(raw.decode("utf-8"))
         except ValueError:
             data = None
-        self.note(f"{shown} is no longer read, and none of its values apply; move each one:")
+        self.note(
+            f"{shown} is no longer read, and none of its values apply; move each one:"
+        )
         if not isinstance(data, dict):
-            self.note(f"  it is not a JSON object; its keys go to {SECTION} in {self.home_shown}/{TEAM_FILE}")
+            self.note(
+                f"  it is not a JSON object; its keys go to {SECTION} in {self.home_shown}/{TEAM_FILE}"
+            )
             data = {}
         for k in data:
             self.note(f"  {k} goes to {self.retired_destination(k)}")
         try:
-            record.write_text(json.dumps({**seen, shown: digest}) + "\n", encoding="utf-8")
+            record.write_text(
+                json.dumps({**seen, shown: digest}) + "\n", encoding="utf-8"
+            )
         except OSError:
-            pass  # an unwritable record shows the notice again next time, the safe direction
+            pass
 
 
 def question_states(doc, r):
-    """Per question id: (state, revising); see derive_states."""
     return derive_states(doc, r)[0]
 
 
 def supersede_chains(doc):
-    """Per question id that supersedes another: every earlier question of its supersede chain as
-    {id, round, stage}, the chain's first question first (G6: a question re-issued twice keeps
-    its history). A cycle or an unknown id ends the walk. Never written to questions.json."""
     by_id = {
         q["id"]: q
         for q in doc.get("questions") or []
@@ -489,10 +507,6 @@ def supersede_chains(doc):
 
 
 def decision_value(e, recs):
-    """What a decision settles, compared to tell a changed answer from a repeated one: an alt's
-    key; an accept's or hedged accept's count of recommendation changes so far (accepting a
-    revised recommendation is a new answer), with a hedged condition; an own or defer text,
-    whitespace folded. An accept's note is not part of it."""
     kind, text = e["kind"], " ".join((e.get("text") or "").split())
     if kind == "alt":
         return (kind, e.get("alt"))
@@ -525,13 +539,7 @@ def unchecked_constraints(doc):
 
 
 def answer_order(questions, threshold):
-    """The recommended answering order of the open questions (on the path, and held or not
-    answered, as frontierLock reads a prerequisite), or [] while there are `threshold` or fewer.
-    Prerequisites come first (topological by dependsOn); among the questions ready next, the
-    larger blast radius (the count of transitive dependents through dependsOn) goes first, then
-    the lower id. A dependsOn cycle is broken by the same keys. Advisory: it changes no state and
-    no frontierLock check."""
-    from exporters import natural  # exporters imports this module at its top
+    from exporters import natural
 
     path = [
         q
@@ -564,7 +572,7 @@ def answer_order(questions, threshold):
     heapq.heapify(ready)
     order = []
     while waits:
-        if not ready:  # only a cycle is left: take its best-ranked question
+        if not ready:
             best = min(waits, key=rank.__getitem__)
             ready = [(rank[best], best)]
         qid = heapq.heappop(ready)[1]
@@ -643,7 +651,7 @@ def derive_states(doc, r):
         and isinstance(t.get("updatedAt"), str)
     ]
 
-    def slot(at):  # the first event at or after `at`
+    def slot(at):
         return next(
             (i for i, e in enumerate(events) if (e.get("at") or "") >= at),
             len(events),
@@ -663,13 +671,11 @@ def derive_states(doc, r):
         if isinstance(h, dict) and isinstance(h.get("pageSeq"), int)
     ]
 
-    def after(seq):  # the first event past `seq`
+    def after(seq):
         return next(
             (i for i, e in enumerate(events) if e.get("seq", 0) > seq), len(events)
         )
 
-    # Claude revised or reconfirmed the question: a line goes by its reviewSeq, and a revise line
-    # written before reviewSeq existed goes by its time, as a terminal decision does.
     reviews = [
         (
             after(h["reviewSeq"])
@@ -698,7 +704,7 @@ def derive_states(doc, r):
     for *_, e in sorted(replay, key=lambda x: x[:4]):
         qid = e["id"]
         if e["kind"] in ("rec", "review"):
-            pending.pop(qid, None)  # Claude revised or reconfirmed it
+            pending.pop(qid, None)
         if e["kind"] == "review":
             continue
         if e["kind"] == "rec":
@@ -735,7 +741,9 @@ def derive_states(doc, r):
                     if live.get(c):
                         stale.add(c)
     answers = {q["id"]: proposal_answer(q, r.get("events")) for q in qs}
-    archived = {q["id"] for q in qs if q.get("archived") or answers[q["id"]] == "decline"}
+    archived = {
+        q["id"] for q in qs if q.get("archived") or answers[q["id"]] == "decline"
+    }
     proposed = {qid for qid, a in answers.items() if a == "pending"} - archived
     stale -= archived
     pending = {c: ids for c, ids in pending.items() if c not in archived}
@@ -745,7 +753,7 @@ def derive_states(doc, r):
         pending[qid] = [*pending.get(qid, []), *missing]
         stale.discard(qid)
 
-    def upstream(qid):  # stale ancestors, nearest first, ties by id
+    def upstream(qid):
         seen, level, found = {qid}, list(deps.get(qid, [])), []
         while level:
             level = sorted(set(level) - seen)
@@ -798,7 +806,6 @@ def load_json(path, default):
 
 
 def find_visual(doc, vid):
-    """The visual with id vid: top-level visuals first, then inline visuals inside questions."""
     inline = [
         v
         for q in doc.get("questions") or []
@@ -812,7 +819,6 @@ def find_visual(doc, vid):
 
 
 def visual_format(v):
-    """The visual's format, with `kind` as its alias; the page reads a missing one as html."""
     return v.get("format") or v.get("kind") or "html"
 
 
@@ -865,7 +871,6 @@ def read_visual_file(data_dir, file):
         not isinstance(file, str)
         or not file
         or ":" in file
-        # A Windows anchor covers a root on either separator and a UNC share.
         or PureWindowsPath(file).anchor
         or ".." in file.replace("\\", "/").split("/")
     ):
@@ -923,9 +928,6 @@ def proposal_answer(q, events):
 
 
 def check_proposal(q, alt, text, events):
-    """ValueError (400) or Conflict (409) for a proposal event on q: `alt` is accept, edit or
-    decline, an edit carries the reworded question in `text` (one line), and q is a proposed
-    question no proposal event has answered yet."""
     answer = proposal_answer(q, events)
     if answer is None:
         raise ValueError("not a proposed question")
@@ -950,8 +952,6 @@ def chain_end(qs, q):
 
 
 def check_retired(qs, q):
-    """Conflict (409) for a decision on a question off the path: `superseded`, with `by` naming
-    the end of its supersededBy chain (chain_end), wins over `archived`."""
     if q.get("supersededBy"):
         raise Conflict({"error": "superseded", "by": chain_end(qs, q)})
     if q.get("archived"):
@@ -959,8 +959,6 @@ def check_retired(qs, q):
 
 
 def round_complete(doc, r, qid):
-    """True when every live question in qid's round has a decision in r (this accept included);
-    a proposed question the user has not accepted or edited is not a question yet."""
     qs = [q for q in doc.get("questions") or [] if isinstance(q, dict)]
     rnd = next((q.get("round") for q in qs if q.get("id") == qid), None)
     return not any(
@@ -1001,7 +999,6 @@ def release_user_holds(doc, r):
 
 
 def content_rev(q, events):
-    """Bumped by round.py on wording or recommendation changes, plus one per decision or undo. Replies never bump it."""
     qid = q.get("id")
     return (q.get("contentRev") or 0) + sum(
         1
@@ -1011,7 +1008,6 @@ def content_rev(q, events):
 
 
 def decision_view(event, prev_text=""):
-    """The responses[id] entry one decision event produces; a reopen without text keeps the note."""
     kind, text = event["kind"], event.get("text") or ""
     return {
         "decision": None if kind == "reopen" else kind,
@@ -1022,8 +1018,21 @@ def decision_view(event, prev_text=""):
     }
 
 
+def history_line(event):
+    line = {
+        "at": event["at"],
+        "by": "user",
+        "kind": event.get("kind"),
+        "alt": event.get("alt"),
+        "text": event.get("text") or "",
+        "seq": event["seq"],
+    }
+    if event.get("kind") == "undo":
+        line["undoSeq"] = event.get("undoSeq")
+    return line
+
+
 def fold_decisions(events):
-    """The responses[id] entry after a run of live decision events in seq order (a reopen keeps the note)."""
     view = None
     for e in events:
         view = decision_view(e, view["text"] if view else "")
@@ -1065,17 +1074,7 @@ def rebuild_responses(events):
                 prev = responses.get(qid, {}).get("text", "")
                 responses[qid] = decision_view(e, prev)
         if qid:
-            line = {
-                "at": e["at"],
-                "by": "user",
-                "kind": kind,
-                "alt": e.get("alt"),
-                "text": e.get("text") or "",
-                "seq": e["seq"],
-            }
-            if kind == "undo":
-                line["undoSeq"] = e.get("undoSeq")
-            history.setdefault(qid, []).append(line)
+            history.setdefault(qid, []).append(history_line(e))
     for lines in history.values():
         for line in lines:
             if line["seq"] in withdrawn:
@@ -1084,8 +1083,6 @@ def rebuild_responses(events):
 
 
 def check_accept_audit(msg):
-    """ValueError (400) unless msg is a well-formed accept-audit: a round id in `alt` and a
-    non-empty `items` list of {id, contentRev} pairs with no repeated id. Returns the items."""
     if not (isinstance(msg.get("alt"), str) and msg["alt"].strip()):
         raise ValueError("accept-audit needs alt: the round id")
     items = msg.get("items")
@@ -1113,7 +1110,7 @@ def open_prereqs(doc, r, q):
     """The ids in q's dependsOn still open, in dependsOn order: on the path (not archived,
     superseded or a declined proposal) and held, or with no decision that counts. Call
     release_user_holds first."""
-    from exporters import latest_decision  # exporters imports server at module top
+    from exporters import latest_decision
 
     qs = {x.get("id"): x for x in doc.get("questions") or [] if isinstance(x, dict)}
     out = []
@@ -1135,7 +1132,6 @@ def open_prereqs(doc, r, q):
 
 
 def check_out_of_order(msg):
-    """ValueError (400) unless msg's `outOfOrder`, when present, is a list of question ids."""
     ooo = msg.get("outOfOrder")
     if ooo is not None and not (
         isinstance(ooo, list) and all(isinstance(p, str) for p in ooo)
@@ -1145,11 +1141,6 @@ def check_out_of_order(msg):
 
 
 def split_accept_audit(doc, r, items):
-    """(accepted, skipped) of an accept-audit: the items the server accepts now, and an
-    {id, reason} for each it refuses. `changed` is a contentRev that no longer matches;
-    `ineligible` is an unknown, closed, superseded, held or recommendation-less question, one
-    whose state is not open (stale, upstream-changed, upstream-pending), or one with a
-    prerequisite still open (open_prereqs: an archived or superseded prerequisite is met)."""
     release_user_holds(doc, r)
     qs = {q.get("id"): q for q in doc.get("questions") or []}
     states = question_states(doc, r)
@@ -1193,7 +1184,6 @@ def check_alt(q, kind, alt):
 
 
 def check_understanding(doc, alt, text, rev):
-    """ValueError (400) or Conflict (409 stale) for a confirm-understanding event."""
     if alt not in UNDERSTANDING:
         raise ValueError("confirm-understanding needs alt: confirm or off")
     if alt == "off" and not text.strip():
@@ -1211,9 +1201,6 @@ READ_BACK = re.compile(r"^\s*Understood as:", re.I)
 
 
 def check_reading(q, response, answer_seq, read_rev):
-    """ValueError (400) or Conflict (409 stale) for a confirm-reading event: it names the answer
-    (its seq) and the read-back it confirms (readRev, the count of Claude's `Understood as:` replies
-    to that answer up to the one shown), so a reading Claude replaced after the tab drew it is refused."""
     if not isinstance(answer_seq, int) or not isinstance(read_rev, int):
         raise ValueError(
             "confirm-reading needs answerSeq and readRev: the read-back it confirms"
@@ -1231,10 +1218,6 @@ def check_reading(q, response, answer_seq, read_rev):
 
 
 def repeat_of(events, event, since_seq=None):
-    """The event a repeated Confirm duplicates, or None; the server answers a repeat with that
-    event's seq. A commitment's confirm repeats any live confirm of it after `since_seq` (the
-    question's commitsSinceSeq: a commitments revise retires earlier confirms); an understanding
-    Confirm repeats only when the newest answer to that restatement rev is a Confirm."""
     kind = event["kind"]
     if kind == "confirm":
         same = [
@@ -1273,7 +1256,8 @@ class Hub(LoopbackWatcher):
         self.session = hashlib.sha256(str(self.dir).lower().encode()).hexdigest()[:12]
         self.layers = Settings(repo_root(self.dir))
         self._last_state = None
-        self.opens = {}  # new-tab nonce: (visual id, monotonic expiry)
+        self.opens = {}
+        self._branding = None
 
     def read_log(self):
         return load_json(self.responses, EMPTY_RESPONSES)
@@ -1281,6 +1265,9 @@ class Hub(LoopbackWatcher):
     def write_log(self, log):
         log.setdefault("schemaVersion", SCHEMA_VERSION)
         save_json(self.responses, log)
+
+    def _setting(self, key):
+        return self.layers.resolve(self.dir, self.user_settings())[0][key]["value"]
 
     def settle_window(self):
         got = self.layers.resolve(self.dir, self.user_settings())[0]
@@ -1304,19 +1291,30 @@ class Hub(LoopbackWatcher):
         return got is not None and got[0] == vid and time.monotonic() < got[1]
 
     def lease_timeout(self):
-        return self.layers.resolve(self.dir, self.user_settings())[0]["leaseTimeout"][
-            "value"
-        ]
+        return self._setting("leaseTimeout")
 
     def reading_window(self):
-        return self.layers.resolve(self.dir, self.user_settings())[0]["readingWindow"][
-            "value"
-        ]
+        return self._setting("readingWindow")
 
     def frontier_lock(self):
-        return self.layers.resolve(self.dir, self.user_settings())[0]["frontierLock"][
-            "value"
-        ]
+        return self._setting("frontierLock")
+
+    def _resolve_branding(self):
+        if _BRANDING_MOD is None:
+            return {"css": "", "slot_html": "", "fonts": {}, "notices": []}
+        res = _BRANDING_MOD.resolve_branding(self.layers.root)
+        for n in res.get("notices") or ():
+            text = n.get("text") if isinstance(n, dict) else str(n)
+            if text:
+                self.layers.note(f"branding: {text}")
+        return res
+
+    def branding(self):
+        if self._branding is None:
+            with self.cond:
+                if self._branding is None:
+                    self._branding = self._resolve_branding()
+        return self._branding
 
     def user_settings(self):
         """The user settings file `round.py ensure-running --user-settings` recorded, if any."""
@@ -1340,8 +1338,6 @@ class Hub(LoopbackWatcher):
             mtime(self.layers.personal_file) if self.layers.personal_file else 0,
             mtime(Path(user)) if user else 0,
             listener["state"],
-            # The header reads Live only while a watcher waits, and a wait inside the listen
-            # grace leaves state and lease unchanged.
             listener["waiters"] > 0,
             listener["lease"] is not None,
         )
@@ -1371,7 +1367,6 @@ class Hub(LoopbackWatcher):
             release_user_holds(q, r)
             derived, changed, waits, changed_by = derive_states(q, r)
             chains = supersede_chains(q)
-            # exporters imports server at module top
             from exporters import latest_decision
 
             for x in q.get("questions") or []:
@@ -1421,7 +1416,6 @@ class Hub(LoopbackWatcher):
             "session": self.session,
             "instance": self.instance,
             "api": API,
-            # The build this process started from; the page compares it with the one stamped in it.
             **self.build,
         }, stale
 
@@ -1521,7 +1515,6 @@ class Hub(LoopbackWatcher):
                 and msg.get("contentRev") is not None
                 and msg["contentRev"] != (qs[qid].get("contentRev") or 0)
             ):
-                # A tab holding an old commitments list would otherwise confirm the new one by index.
                 raise Conflict(
                     {"error": "stale", "contentRev": qs[qid].get("contentRev") or 0}
                 )
@@ -1547,7 +1540,6 @@ class Hub(LoopbackWatcher):
                             "decision": r["responses"].get(qid),
                         }
                     )
-            # After the contentRev check, so a page holding old alternatives gets the 409 payload.
             if kind in WITH_ALT and qid and kind != "proposal":
                 check_alt(qs[qid], kind, alt)
             if kind in DECISIONS - {"reopen"}:
@@ -1555,11 +1547,9 @@ class Hub(LoopbackWatcher):
                 waits, lock = open_prereqs(doc, r, qs[qid]), self.frontier_lock()
                 if waits and lock == "hard":
                     raise Conflict({"error": "blocked", "waitsOn": waits})
-                # An upstream answer changed: the question waits on Claude's revise or reconfirm.
                 by = derive_states(doc, r)[3].get(qid) if lock != "off" else None
                 if by:
                     raise Conflict({"error": "upstream-changed", "changedBy": by})
-                # The page's Answer anyway names the open prerequisites; keep the ones still open.
                 ahead = [p for p in waits if p in (ahead or [])]
                 if ahead:
                     event["outOfOrder"] = ahead
@@ -1575,17 +1565,7 @@ class Hub(LoopbackWatcher):
             r["seq"] = seq = event["seq"]
             prev = r["responses"].get(qid, {}) if qid else {}
             if kind in DECISIONS:
-                r["responses"][qid] = {
-                    "decision": None if kind == "reopen" else kind,
-                    "alt": alt if kind == "alt" else None,
-                    "text": text
-                    if text.strip() or kind != "reopen"
-                    else prev.get("text", ""),
-                    "updatedAt": now,
-                    "seq": seq,
-                }
-            # A plain accept or confirm needs no reply, so it wakes no agent; the accept that
-            # settles its round's last question stays unhandled, so the agent learns the round is done.
+                r["responses"][qid] = decision_view(event, prev.get("text", ""))
             if not text.strip() and (
                 kind == "confirm"
                 or (kind == "accept" and not round_complete(doc, r, qid))
@@ -1593,17 +1573,7 @@ class Hub(LoopbackWatcher):
                 event["autoHandled"] = True
             r["events"].append(event)
             if qid:
-                line = {
-                    "at": now,
-                    "by": "user",
-                    "kind": kind,
-                    "alt": event["alt"],
-                    "text": text,
-                    "seq": seq,
-                }
-                if kind == "undo":
-                    line["undoSeq"] = event["undoSeq"]
-                r["history"].setdefault(qid, []).append(line)
+                r["history"].setdefault(qid, []).append(history_line(event))
             for it in event["items"] if kind == "accept-audit" else []:
                 r["seq"] += 1
                 accept = {
@@ -1618,16 +1588,7 @@ class Hub(LoopbackWatcher):
                 }
                 r["events"].append(accept)
                 r["responses"][it["id"]] = decision_view(accept)
-                r["history"].setdefault(it["id"], []).append(
-                    {
-                        "at": now,
-                        "by": "user",
-                        "kind": "accept",
-                        "alt": None,
-                        "text": "",
-                        "seq": accept["seq"],
-                    }
-                )
+                r["history"].setdefault(it["id"], []).append(history_line(accept))
             save_json(self.responses, r)
             self.cond.notify_all()
             crev = content_rev(qs[qid], r["events"]) if qid in qs else None
@@ -1693,20 +1654,25 @@ class Handler(LoopbackHandler):
     def route_get(self, url, query):
         hub = self.hub
         if url.path in ("/", "/index.html"):
-            # The page carries the build on disk now; /api/state carries the one this process
-            # started from, so a page newer than its server can tell.
             build = page_build()
+            br = hub.branding()
             html = (
                 (HERE / "index.html")
                 .read_text(encoding="utf-8")
                 .replace("%%TOKEN%%", hub.token)
                 .replace("%%PLUGIN_VERSION%%", build["pluginVersion"])
                 .replace("%%SOURCE_HASH%%", build["sourceHash"])
+                .replace("%%BRANDING_CSS%%", br["css"])
+                .replace("%%BRANDING_LOGO%%", br["slot_html"])
             )
             return self.send(200, html.encode("utf-8"), "text/html")
         if url.path in QUESTION_SHAPE:
             name, ctype = QUESTION_SHAPE[url.path]
             return self.send(200, (SHARED_WEB / name).read_bytes(), ctype)
+        font = hub.branding().get("fonts", {}).get(url.path)
+        if font is not None:
+            ctype, raw = font
+            return self.send(200, raw, ctype)
         if url.path == "/api/state":
             return self.send(200, hub.state())
         if url.path == "/api/visual-file":
@@ -1723,8 +1689,6 @@ class Handler(LoopbackHandler):
                 )
             return self.send(200, raw, OCTET)
         if url.path == "/api/visual-open":
-            # A tab navigation cannot send the token header, so a one-time nonce stands in; the
-            # sandbox CSP makes the document an opaque origin that cannot reach the page's token.
             vid = (query.get("id") or [""])[0]
             if not hub.take_open((query.get("t") or [""])[0], vid):
                 return self.send(403, {"error": "open link expired or already used"})

@@ -1,0 +1,7 @@
+# Hook tools the windows-2025 image lacks and requirements-ci.txt does not pin, for the
+# check-hook-budget-windows job in pr-require-checks.yml. typos matches the Linux typos action's
+# version; shellcheck matches the v0.11.0 the Linux runners use. Windows x64 wheel hashes.
+typos==1.52.2 \
+    --hash=sha256:2fb213ad10835bc5478db4a7609dd75f78daded00f7c983cd6c486225ccbf3c6
+shellcheck-py==0.11.0.1 \
+    --hash=sha256:784156289ecb17e91c692cd783ab5152333309588cabb10032a047331c63e759

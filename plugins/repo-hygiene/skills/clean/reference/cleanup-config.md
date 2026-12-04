@@ -25,7 +25,7 @@ Universal artifact directory globs:
 
 - `**/bin/`, `**/obj/`, `**/build/`, `**/dist/`, `**/out/`, `**/target/`, `**/TestResults/`, `**/*.binlog`
 
-No build-system clean driver (e.g. `dotnet clean`): the universal artifact globs above already remove every output such a driver would delete, so running one first is pure overhead. It runs a full MSBuild evaluation (minutes on a large solution) that also re-creates `obj/` evaluation artifacts. One walk + rm is strictly faster and equally complete.
+No build-system clean driver (e.g. `dotnet clean`): the universal artifact globs above already remove every output such a driver would delete, so running one first is pure overhead. It runs a full MSBuild evaluation (minutes on a large solution) that also re-creates `obj/` evaluation artifacts. One walk + rm is strictly faster and equally complete. <!-- portability-ok: R6 kept-adapter operation - clean-common.sh and cleanup-paths.sh -->
 
 App-specific runtime output (application logs written outside the universal artifact dirs) is **not** swept generically, because no portable path exists. A consumer whose app writes logs to a non-artifact directory reclaims them through the `tree` tier (they are untracked/ignored) or their own gitignore + tooling.
 
@@ -51,24 +51,24 @@ Script: `git-tree-reset.sh`. Operations:
 
 Removes ignored and untracked **artifacts** while preserving the same three protected classes the selective tiers honor (below) by default:
 
-- **Secrets / local config** (`.env*`, `*.local.json` / `.jsonc` / `.md`, IDE + cloud-cred + codex config): removed only with `--include-secrets` (UNRECOVERABLE; extra confirmation).
+- **Secrets / local config** (`.env*`, `*.local.json` / `.jsonc` / `.md`, IDE + cloud-cred + codex config): removed only with `--include-secrets` (unrecoverable; extra confirmation).
 - **Runtime deps** (`node_modules/`, `.venv/`, `vendor/`): removed only with `--include-deps` (rebuildable).
 - **Skill data** (`.claude/skills/*/data/`): always preserved; no flag removes it.
 
-**Why deps preserve by default: junction-proofing.** npm-workspace links (junctions on Windows, symlinks elsewhere) live under `node_modules/` and can point into tracked source. We treat such a link as a path `git clean` must never reach, so the default excludes `node_modules/`: the default path cannot reach the link, let alone follow it (`scripts/git-tree-reset.test.sh` case 4 checks that a tracked file behind one survives). What `-x` and `-e` do is in [git-clean options](https://git-scm.com/docs/git-clean#_options) (as of 2026-11-03; recheck when the `-x` or `-e` entry changes, or the page documents how `git clean` treats a link). A post-clean restore guard (`clean_restore_tracked_deletions`) recovers any tracked file deleted through such a link as a backstop (safe because `reset --hard` ran first).
+**Why deps preserve by default: junction-proofing.** npm-workspace links (junctions on Windows, symlinks elsewhere) live under `node_modules/` and can point into tracked source. We treat such a link as a path `git clean` must never reach, so the default excludes `node_modules/`: the default path cannot reach the link, let alone follow it (`scripts/git-tree-reset.test.sh` case 4 checks that a tracked file behind one survives). What `-x` and `-e` do is in [git-clean options](https://git-scm.com/docs/git-clean#_options). A post-clean restore guard (`clean_restore_tracked_deletions`) recovers any tracked file deleted through such a link as a backstop (safe because `reset --hard` ran first).
 
 Gates: blocks on default branch unless `--force-default-branch`; aborts (exit 4) when HEAD is ahead of upstream unless `--allow-unpushed` (prevents silent loss of unpushed commits). Always dry-run before `--apply`. Files git could not delete (locked / in use) are reported (`Unremovable:`), not silently left.
 
-## Protected paths: NEVER cleaned (any tier)
+## Protected paths: never cleaned (any tier)
 
 Three classes:
 
 ### Secrets / config / user data
 
 - `.azure-cli/`, `.aws/`, `.gcloud/`: cloud / CLI credential bundles
-- `.env*` (`.env`, `.env.local`, `.envrc`, `.envrc.local`, …), `**/*.local.json`, `**/*.local.jsonc`, `**/*.local.md`: local-only env / config overrides (gitignored by convention; `.env.example` IS also matched and, being tracked, is never cleaned regardless)
-- `.vscode/`, `.idea/`: IDE user config (the regenerable `.vs/` cache IS cleanable, see caches tier)
-- `**/*.csproj.user`, `**/*.suo`: .NET IDE user state (VS debug profile, sln docstates)
+- `.env*` (`.env`, `.env.local`, `.envrc`, `.envrc.local`, …), `**/*.local.json`, `**/*.local.jsonc`, `**/*.local.md`: local-only env / config overrides (gitignored by convention; `.env.example` is also matched and, being tracked, is never cleaned regardless)
+- `.vscode/`, `.idea/`: IDE user config (the regenerable `.vs/` cache is cleanable, see caches tier)
+- `**/*.csproj.user`, `**/*.suo`: .NET IDE user state (VS debug profile, sln docstates) <!-- portability-ok: R6 kept-adapter operation - clean-common.sh and cleanup-paths.sh -->
 - `.codex/config.toml`, `.codex/hooks.json`, `.codex/rules/`: Codex CLI config (only `.codex/logs/` is cleanable, see caches tier)
 
 ### Runtime dependencies (deleting breaks running tools / MCP servers / skills)
@@ -79,7 +79,7 @@ Three classes:
 
 ### Skill-owned data directories
 
-- `.claude/skills/*/data/`: user-generated synthesis (transcripts, summaries, accumulated LLM outputs). NEVER cleaned. Folder name MAY vary; the owning skill documents its data convention.
+- `.claude/skills/*/data/`: user-generated synthesis (transcripts, summaries, accumulated LLM outputs). Never cleaned. Folder name may vary; the owning skill documents its data convention.
 
 ## Extending the protected set
 

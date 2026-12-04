@@ -6,11 +6,11 @@ disable-model-invocation: false
 allowed-tools: ["Workflow(knowledge:docpage-digest-batch)"]
 ---
 
-**Arguments.** `<topic> <seed-url> [more-seed-urls...] [--epic <slug>] [--max-resources N]`. Full form: <topic> <seed-url> [more-seed-urls...] [--epic <slug>] [--max-resources N] [--granularity deep|section] [--include <glob>...] [--exclude <glob>...]
-
 # Map Corpus
 
-Turn a topic plus seed URLs into a corpus slice that PROVES what was read: every discovered URL
+**Arguments.** `<topic> <seed-url> [more-seed-urls...] [--epic <slug>] [--max-resources N]`. Full form: `<topic> <seed-url> [more-seed-urls...] [--epic <slug>] [--max-resources N] [--granularity deep|section] [--include <glob>...] [--exclude <glob>...]`
+
+Turn a topic plus seed URLs into a corpus slice that proves what was read: every discovered URL
 classified, every in-corpus resource decomposed by a deterministic script into a node manifest,
 every node carrying a relevance verdict backed by a byte-verified quote. The mapper supplies
 the layer `docpage-digest` names as its own non-goal ("Does not crawl. One page per run")
@@ -32,7 +32,7 @@ means say so and stop. There is no agent-judgment fallback for a deterministic d
 - `--epic <slug>`, the epic under the work root (default: the topic slug).
 - `--max-resources N`, the in-corpus bound declared in the link map (default 30). A breach stops
   the run and re-asks; it never silently proceeds.
-- `--granularity deep|section`. JUDGMENT granularity, never row granularity: the inventory
+- `--granularity deep|section`. Judgment granularity, never row granularity: the inventory
   always carries exactly one row per manifest node (the gate's coverage invariant). `deep`
   (default) judges each node independently; `section` lets child rows inherit their top-level
   section's verdict/rationale (via `parent_id`), each keeping its own in-node evidence quote.
@@ -105,10 +105,10 @@ Seeds come in three kinds, told apart by their normalized URL:
   (`sitemap.xml`, a markdown variant such as `sitemap.md` when the site serves one, or the
   location robots.txt declares). An origin seed where **neither rung resolves → stop loudly**:
   rung 3 (in-page link extraction) is deliberately absent. Its design is a **user-reserved**
-  decision, a presence-gated `/firecrawl:firecrawl map` seam with a documented in-skill fallback,
+  decision, a presence-gated `/firecrawl:firecrawl map` (if enabled) seam with a documented in-skill fallback,
   versus a recorded reason this skill reimplements in-page extraction (a bare unguarded
   cross-plugin reference is barred, and `dependencies` are reserved for hard requires). This stop
-  IS that decision's trigger: report it and ask, never crawl unasked. Full deferred-with-trigger
+  is that decision's trigger: report it and ask, never crawl unasked. Full deferred-with-trigger
   record: `${CLAUDE_PLUGIN_ROOT}/reference/ingest-deferred-decisions.md` §1.
 - **Repository seed** (a forge URL naming a repository and a ref), a repository whose files to
   enumerate with the `repo-tree` rung. Follow the forge's repository-tree adapter,
@@ -120,7 +120,7 @@ Seeds come in three kinds, told apart by their normalized URL:
   enumerates files itself. A repository seed is a discovery basis on its own: a corpus may have
   no origin seed.
 - **Resource seed** (non-root path, e.g. a raw repo file URL). Itself a corpus resource: a
-  link-map row with rung `seed`, no discovery at its origin. A corpus of resource seeds ONLY has no
+  link-map row with rung `seed`, no discovery at its origin. A corpus of resource seeds only has no
   discovery basis for the link-map gate: route it to direct `/knowledge:docpage-digest` runs, one
   per URL, each invoked via the Skill tool (recorded in `discovery/link-map-format.md`), or name the
   repository as a repository seed instead.
@@ -158,7 +158,7 @@ parse failure is a failed discovery to report, never a skipped file.
    bound, never quietly raising it.
 4. **Present the map for approval**: per-classification tally, the in-corpus list with reasons,
    and the declared bounds. Resource count vs `max_resources`, depth (the rungs that ran), batch size,
-   and estimated agent dispatches (0 when inline). The user approves the MAP, not raw discovery.
+   and estimated agent dispatches (0 when inline). The user approves the map, not raw discovery.
    After approval the map is frozen; any later discovery change reopens approval.
 
 Within the approved bounds the run proceeds without interruption; it stops to ask only on a
@@ -169,7 +169,7 @@ bound breach (this skill's autonomy contract).
 For each `in-corpus` row, in map order, in self-limited batches (batch size stated up front,
 default 5. Self-imposed: **this skill bounds its own spend and relies on no platform ceiling**; what
 the CLI offers is [CLI reference: CLI flags](https://code.claude.com/docs/en/cli-reference#cli-flags)'s
-to state, as of 2026-11-01, recheck when that table changes a spend or budget flag):
+to state):
 
 1. **Fetch + snapshot** to `resources/<res-slug>/source.<ext>` under `docpage-digest`'s slug and
    immutability rules (res-slug from the canonical URL; snapshots are UTF-8 text, the extractor
@@ -182,7 +182,7 @@ to state, as of 2026-11-01, recheck when that table changes a spend or budget fl
 3. **Inventory (agent judgment, pinned to script facts):** author `inventory.json`
    (`node-inventory/v1`, see `verification/inventory-format.md`). Exactly one row per manifest
    node, always: `verdict` (`relevant` | `not-relevant` | `uncertain`), one-line `rationale`,
-   and an evidence quote located by BYTE-SEARCH within the claimed node's span (never
+   and an evidence quote located by byte search within the claimed node's span (never
    decoded-text indexes. Char offsets fail the gate on any non-ASCII page). Under
    `--granularity section` child rows inherit their section's verdict/rationale, each keeping
    its own in-node quote. The evidence token is proof of reading, not decoration.
@@ -214,12 +214,12 @@ resources get digests); the parent's invariant governs each downstream run untou
    checklist takes its `verification` from the workflow result's page entry, which never says
    `verified`. An entry the workflow result lists under `deferred` or `rejected` was not run: write
    that entry's `verification` value, `unverified: not run: <reason>`, with that list's reason.
-5. Hand `mapper-handoff.md` to `/planning:interview`, invoked via the Skill tool, when installed;
+5. Hand `mapper-handoff.md` to `/planning:interview` (if enabled), invoked via the Skill tool;
    otherwise present and stop.
 
 Emit a continuation prompt when pausing mid-pipeline (slug, first unticked phase, work root).
 
-## What this skill does NOT do
+## What this skill does not do
 
 - **Does not digest.** Verdicts and evidence tokens, yes; digests are `docpage-digest`'s job.
   Renaming `docpage-digest` is deliberately out of scope here. See
@@ -232,14 +232,24 @@ Emit a continuation prompt when pausing mid-pipeline (slug, first unticked phase
   (cross-type routing and a shared ingest-slice contract are deferred:
   `${CLAUDE_PLUGIN_ROOT}/reference/ingest-deferred-decisions.md` §4–§5).
 
+## Next
+
+- Digest queued in-corpus pages: /knowledge:docpage-digest.
+- Walk mapper-handoff.md decisions after digests finish: /planning:interview.
+
+## Related
+
+- Single page or resource-seed-only list: /knowledge:docpage-digest.
+- Single public video: /knowledge:video-digest.
+- Auth-walled online course: /knowledge:course-digest.
+
 ## Gotchas
 
 - **A clean gate covers only what it printed.** Every bundled gate names the files, rows, and
   fields it exercised; silence is never a pass. All three fail loudly on unparsable or
-  unrecognized input (duplicate JSON keys included). That behavior was verified adversarially
-  BEFORE the gates became required artifacts.
+  unrecognized input (duplicate JSON keys included).
 - **Effort depends on the dispatch surface.** Which surfaces take a per-call effort setting is
-  recorded in [Effort tiers](../../../../docs/plugin-philosophy.md#effort-tiers), in its "Where
+  recorded in [Effort tiers](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/plugin-philosophy.md#effort-tiers), in its "Where
   per-task effort is set" record, which covers the Agent tool's per-spawn `effort` and Workflow;
   read it there. This skill promises neither a verification tier nor
   a spend ceiling through its fan-out; it states batch limits and actual effort.

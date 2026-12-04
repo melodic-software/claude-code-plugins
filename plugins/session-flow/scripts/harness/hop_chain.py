@@ -20,7 +20,9 @@ while calling the real `save_point.py new` / `emit` / `validate`. `--budget`
 generates a 20-hop chain through `new` with deterministic filler sized from the
 shape-1 corpus median, cumulative entries sized to the audited per-hop growth,
 and reports the size at hops 1, 5, and 20 and the median growth per hop; its
-shape-3 projection runs to the longest audited chain's 56 hops.
+shape-3 and shape-4 projections run to the longest audited chain's 56 hops,
+the shape-4 one through `save_point.py fill`, reporting per hop the size and the
+sections `fill` moved, or its OVER-CAP line.
 
 Stdlib only; Python 3.10+. Every file is opened UTF-8 and every subprocess runs
 with `text=True, encoding="utf-8"`.
@@ -64,28 +66,13 @@ RAIL_RE = re.compile("^─{10,}$")
 COPY_LINE = "`/clear`, then copy everything between the dashed lines:"
 FILL_RE = re.compile(r"<!-- FILL: ([a-z0-9-]+) .*?-->")
 HANDOFF_GLOB = "*-handoff-*.md"
-# What counts as touching the save-point surface before the skill was invoked.
-# `save_point.py new` is in scope because the skill's own file-creating call
-# carries no literal `handoffs/`. `save_point.py validate` on a predecessor
-# names the predecessor's path, so it matches here too; it is a legitimate
-# read, and `is_write_indicator` is what keeps it out of the touch branch.
 HANDOFF_TOUCH_RE = re.compile(r"handoffs[/\\]|save_point\.py\S*\s+new\b")
-# Reading the predecessor is what a resume hop does FIRST: the rails text opens
-# `Read @<...>/handoffs/<file>.md`. Only a tool that could CREATE the file is
-# evidence of a free-hand bypass, so the read-only tools are excluded here.
-# Deleting this set restores the spec's literal "ANY tool_use" wording, at the
-# cost of failing every hop after the first.
 READ_ONLY_TOOLS = frozenset({"Read", "Glob", "Grep"})
-# A shell can read or write, so for these two tools a `handoffs/` mention is a
-# touch only when the command could WRITE; otherwise it is a note and the hop passes.
 SHELL_TOOLS = frozenset({"Bash", "PowerShell"})
 CREATION_MARKER_RE = re.compile(r"save_point\.py\S*\s+new\b")
 WRITE_INDICATOR_RE = re.compile(
-    # An output redirect, but not `2>&1`, `&>`, or a `<<` heredoc opener.
     r"(?<![0-9&<])>>?"
-    # Mutating coreutils verbs.
     r"|\b(?:cp|mv|rm|touch|mkdir|tee|dd|rsync|install|ln)\b"
-    # In-place stream editors, with any flags before the -i.
     r"|\b(?:sed|perl)\s+(?:-\S+\s+)*-i"
 )
 WRITE_CMDLET_RE = re.compile(
@@ -93,15 +80,9 @@ WRITE_CMDLET_RE = re.compile(
     r"|Copy-Item|Move-Item|Remove-Item|Rename-Item)\b",
     re.IGNORECASE,
 )
-# An interpreter actually invoked, which can write anything. Anchored at a
-# command position so a bare `save_point.py ...` does not match on its `.py`
-# suffix. `python3 .../save_point.py validate` DOES match the leading
-# interpreter, though, which is why the read-only forms are exempted below.
 INTERPRETER_RE = re.compile(
     r"(?:^|[\s;|&(])(?:python3?|py|node|pwsh|powershell)(?:\.exe)?\s"
 )
-# The three read-only save_point.py subcommands. A resuming hop legitimately runs
-# `validate` over its predecessor before invoking the skill.
 READ_ONLY_SAVE_POINT_RE = re.compile(
     r"save_point\.py\S*\s+(?:validate|emit|memory-root)\b"
 )
@@ -123,9 +104,6 @@ def shell_command_text(tool_input: dict, serialized: str) -> str:
 def is_write_indicator(command: str) -> bool:
     if WRITE_INDICATOR_RE.search(command) or WRITE_CMDLET_RE.search(command):
         return True
-    # A read-only save_point.py segment with no redirect and no write verb writes
-    # nothing, whatever interpreter launched it, so it falls to the note branch.
-    # Judged per segment so a chained second interpreter call is still seen.
     return any(
         INTERPRETER_RE.search(segment) and not READ_ONLY_SAVE_POINT_RE.search(segment)
         for segment in COMMAND_SEPARATOR_RE.split(command)
@@ -134,35 +112,21 @@ def is_write_indicator(command: str) -> bool:
 
 SKILL_NAME = "session-flow:handoff"
 
-# Phase 0 baseline: the shape-1 corpus (96 files) had a median of 154 lines and
-# 3.2k tokens (chars/4). `--budget` sizes its filler so the generated hop 1
-# lands on those medians; see size_filler().
 SHAPE1_MEDIAN_LINES = 154
 SHAPE1_MEDIAN_TOKENS = 3200
 BUDGET_HOPS = 20
 BUDGET_REPORT_HOPS = (1, 5, 20)
-# The longest audited chain has 56 hops; the shape-3 projection checks the hot
-# file against its cap that far.
 SHAPE3_BUDGET_HOPS = 56
 SHAPE3_REPORT_HOPS = (1, 5, 20, 56)
 ATTESTATION_CHECK_HOPS = 9
 ATTESTATION_MARK = "Re-scan"
 CUMULATIVE_ENTRIES_PER_HOP = 2
-# The audited lane chains grow a median 6.2 to 7.0 KB per hop, 6.4 KB across the
-# five longest (.work/handoff-efficiency/audit/AUDIT.md Q1, "Growth by chain").
-# Each cumulative entry is sized so a generated hop adds that much; the band
-# check in cmd_budget holds the projection there.
 AUDITED_GROWTH_BYTES = 6400
 GROWTH_BAND = 0.10
 CUMULATIVE_ENTRY_WIDTH = 600
 BUDGET_NAMESPACE = uuid.UUID("6f9619ff-8b86-d011-b42d-00c04fc964ff")
 BUDGET_EPOCH = datetime(2026, 1, 1, 0, 0, 0, tzinfo=timezone.utc)
 
-# The child environment the spec fixes, plus the five variables the Phase 0
-# probe carried and a headless Windows child still needs (PATHEXT to resolve
-# `claude` as `claude.cmd`, HOMEDRIVE/HOMEPATH/windir/USERNAME for the native
-# tools git and PowerShell). Every other variable, `CLAUDE_*` included, is
-# dropped: an allowlist cannot leak the launching session's id or effort.
 ENV_ALLOWLIST = (
     "HOME",
     "USERPROFILE",
@@ -207,13 +171,7 @@ TSV_HEADER = (
     "reason",
 )
 
-# A file's creation stamp and a transcript record's timestamp come from two
-# different clocks; the ordering claim is "the Skill call came first", not a
-# sub-second race, so the disk comparison carries this slack.
 DISK_ORDER_GRACE_SECONDS = 2.0
-
-
-# --- small helpers ----------------------------------------------------------
 
 
 def _clear_readonly(func, path, _error):  # noqa: ANN001 - shutil callback signature
@@ -234,9 +192,6 @@ def _clear_readonly(func, path, _error):  # noqa: ANN001 - shutil callback signa
 def rmtree(path: Path) -> None:
     if not path.exists():
         return
-    # `onerror` is deprecated from 3.12 and removed in 3.14; `onexc` does not
-    # exist before 3.12 and the repo floor is 3.10, so the parameter is chosen
-    # at run time rather than pinned to either.
     if sys.version_info >= (3, 12):
         shutil.rmtree(path, onexc=_clear_readonly)
     else:
@@ -282,6 +237,30 @@ def run_save_point(
     )
 
 
+def save_point_in_process(args: list[str]) -> subprocess.CompletedProcess[str]:
+    """`run_save_point` without the interpreter: the same `save_point.main`,
+    with its stdout and stderr captured. Spawning a fresh interpreter and
+    re-importing save_point per call was most of `--budget`'s wall time across
+    its hundreds of calls. Single-threaded callers only: the capture swaps the
+    process's sys.stdout and sys.stderr."""
+    import traceback
+
+    import save_point
+
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        try:
+            code = save_point.main(args)
+        except SystemExit as exc:
+            code = exc.code if isinstance(exc.code, int) else int(exc.code is not None)
+            if isinstance(exc.code, str):
+                print(exc.code, file=sys.stderr)
+        except Exception:
+            traceback.print_exc()
+            code = 1
+    return subprocess.CompletedProcess(args, code, out.getvalue(), err.getvalue())
+
+
 def frontmatter_value(path: Path, key: str) -> str:
     with path.open(encoding="utf-8") as fh:
         if fh.readline().strip() != "---":
@@ -320,13 +299,6 @@ def parse_iso(stamp: str) -> float | None:
         return None
 
 
-# --- the skeleton filler ----------------------------------------------------
-#
-# `save_point.py new` leaves one `<!-- FILL: <name> ... -->` slot per model-written
-# section. Filling them deterministically is what lets `--budget` measure a
-# 20-hop chain and what lets `--dry-run` hand `emit` and `validate` a real file.
-
-
 DELETED_SLOTS = (
     "goal-first",
     "goal-after",
@@ -335,10 +307,6 @@ DELETED_SLOTS = (
     "rules-new",
     "preferences-new",
 )
-# Shape 3: hop 1 writes the chain's current rules, sized like a shape-2 hop 1's
-# Constraints, and later hops rewrite rules in place rather than add them (an
-# assumption: no audit measures how many rules stay current; AUDIT.md Q3 finds
-# the problem is supersession, not volume). Every hop adds one trail line.
 SHAPE3_RULES = CUMULATIVE_ENTRIES_PER_HOP
 CUMULATIVE_SLOTS = ("constraints", "side-effects", "decisions", "abandoned", "findings")
 PADDED_SLOTS = (
@@ -362,7 +330,6 @@ FILLER_WORDS = (
 
 
 def filler_line(slot: str, index: int, width: int) -> str:
-    """A deterministic filler sentence of at least `width` characters."""
     seed = FILLER_WORDS[index % len(FILLER_WORDS)]
     text = f"{slot} {index}: {seed}"
     while len(text) < width:
@@ -380,16 +347,17 @@ class FillerSize:
     width: int = 88
 
 
-def fill_skeleton(path: Path, hop: int, size: FillerSize) -> None:
-    """Replace every FILL slot in a freshly-created skeleton with deterministic
-    filler that satisfies validate_doc."""
+def fill_skeleton(
+    path: Path, hop: int, size: FillerSize, write: bool = True
+) -> dict[str, str]:
     lines = path.read_text(encoding="utf-8").split("\n")
-    # Shape 3 ids its open questions and decisions; each hop rewrites the same ids,
-    # their prior text staying in the hop file.
-    ids = {"open-questions": "Q", "decisions": "D"}
-    if frontmatter_value(path, "handoff_shape") != "3":
-        ids = {}
+    ids = (
+        {"open-questions": "Q", "decisions": "D"}
+        if frontmatter_value(path, "handoff_shape") in ("3", "4", "5")
+        else {}
+    )
     out: list[str] = []
+    values: dict[str, str] = {}
     counter = 0
     for line in lines:
         match = FILL_RE.search(line)
@@ -399,109 +367,90 @@ def fill_skeleton(path: Path, hop: int, size: FillerSize) -> None:
         slot = match.group(1)
         prefix = line[: match.start()]
         counter += 1
-        if slot in DELETED_SLOTS:
-            continue
-        if slot == "amended":
-            out.append(prefix + "None.")
-            continue
-        if slot == "drift-check":
-            out.append(
-                prefix
-                + "the first remaining action writes the next save-point, which is the goal."
-            )
+        if (
+            slot in DELETED_SLOTS
+            or slot == "reminders-new"
+            or (slot.removesuffix("-new") in ids and slot.endswith("-new"))
+        ):
             continue
         if slot == "did":
-            rest = line[match.end() :]
-            second = FILL_RE.search(rest)
             did = f"generated hop {hop} filler"
             left = f"hops after {hop} still to generate"
+            values["did"] = did
+            rest = line[match.end() :]
+            second = FILL_RE.search(rest)
             if second is not None:
+                values[second.group(1)] = left
                 out.append(
                     prefix + did + rest[: second.start()] + left + rest[second.end() :]
                 )
             else:
                 out.append(prefix + did + rest)
             continue
-        if slot == "left":
-            out.append(prefix + f"hops after {hop} still to generate")
-            continue
-        if slot == "rescan":
-            out.append(
-                prefix
-                + "the re-scan read the lossless on-disk transcript; no compaction occurred."
-            )
-            continue
-        if slot == "goal":
-            out.append(
-                "> Measure what a save-point resume prompt costs to read at hop 20."
-            )
-            continue
-        if slot == "next":
-            out.extend(
-                [
-                    f"Generate hop {hop + 1} of the measured chain.",
-                    "Report lines and chars/4 tokens for the generated file.",
-                ]
-            )
-            continue
-        if slot == "rules":
-            out.extend(
-                f"- [R{i + 1}] {filler_line(slot, counter + i, CUMULATIVE_ENTRY_WIDTH)}"
-                for i in range(SHAPE3_RULES)
-            )
-            continue
-        if slot == "preferences":
-            out.append("None. A generated chain records no standing preference.")
-            continue
-        if slot in ("trail", "trail-new"):
-            out.append(f"- [h{hop}] {filler_line(slot, counter, size.width)}")
-            continue
-        if slot in ids:
-            count, width = (
-                (CUMULATIVE_ENTRIES_PER_HOP, CUMULATIVE_ENTRY_WIDTH)
-                if slot == "decisions"
-                else (size.pad_lines, size.width)
-            )
-            out.extend(
-                f"- [{ids[slot]}{i + 1}] {filler_line(slot, counter + i, width)}"
-                for i in range(count)
-            )
-            continue
-        if slot.endswith("-new") and slot[: -len("-new")] in CUMULATIVE_SLOTS:
-            base = slot[: -len("-new")]
-            out.extend(
-                f"- [h{hop}] {filler_line(base, counter + i, CUMULATIVE_ENTRY_WIDTH)}"
-                for i in range(CUMULATIVE_ENTRIES_PER_HOP)
-            )
-            continue
-        if slot in CUMULATIVE_SLOTS:
-            out.extend(
-                f"- [h{hop}] {filler_line(slot, counter + i, CUMULATIVE_ENTRY_WIDTH)}"
-                for i in range(CUMULATIVE_ENTRIES_PER_HOP)
-            )
-            continue
-        if slot in PADDED_SLOTS:
-            out.extend(
-                filler_line(slot, counter + i, size.width)
-                for i in range(size.pad_lines)
-            )
-            continue
-        out.append(prefix + filler_line(slot, counter, size.width))
-    path.write_text("\n".join(out), encoding="utf-8", newline="\n")
+        inline, block = _slot_filler(slot, hop, size, counter, ids)
+        values[slot] = "\n".join(block)
+        out.extend([prefix + block[0], *block[1:]] if inline else block)
+    if write:
+        path.write_text("\n".join(out), encoding="utf-8", newline="\n")
+    return values
+
+
+def _slot_filler(
+    slot: str, hop: int, size: FillerSize, counter: int, ids: dict[str, str]
+) -> tuple[bool, list[str]]:
+    fixed = {
+        "amended": "None.",
+        "drift-check": "the first remaining action writes the next save-point, which is the goal.",
+        "left": f"hops after {hop} still to generate",
+        "rescan": "the re-scan read the lossless on-disk transcript; no compaction occurred.",
+        "reminders": "None. A generated chain records no reminder.",
+    }
+    if slot in fixed:
+        return True, [fixed[slot]]
+    if slot == "goal":
+        return False, [
+            "> Measure what a save-point resume prompt costs to read at hop 20."
+        ]
+    if slot == "next":
+        return False, [
+            f"Generate hop {hop + 1} of the measured chain.",
+            "Report lines and chars/4 tokens for the generated file.",
+        ]
+    if slot == "rules":
+        return False, [
+            f"- [R{i + 1}] {filler_line(slot, counter + i, CUMULATIVE_ENTRY_WIDTH)}"
+            for i in range(SHAPE3_RULES)
+        ]
+    if slot == "preferences":
+        return False, ["None. A generated chain records no standing preference."]
+    if slot in ("trail", "trail-new"):
+        return False, [f"- [h{hop}] {filler_line(slot, counter, size.width)}"]
+    if slot in ids:
+        count, width = (
+            (CUMULATIVE_ENTRIES_PER_HOP, CUMULATIVE_ENTRY_WIDTH)
+            if slot == "decisions"
+            else (size.pad_lines, size.width)
+        )
+        return False, [
+            f"- [{ids[slot]}{i + 1}] {filler_line(slot, counter + i, width)}"
+            for i in range(count)
+        ]
+    base = slot.removesuffix("-new")
+    if base in CUMULATIVE_SLOTS:
+        return False, [
+            f"- [h{hop}] {filler_line(base, counter + i, CUMULATIVE_ENTRY_WIDTH)}"
+            for i in range(CUMULATIVE_ENTRIES_PER_HOP)
+        ]
+    if slot in PADDED_SLOTS:
+        return False, [
+            filler_line(slot, counter + i, size.width) for i in range(size.pad_lines)
+        ]
+    return True, [filler_line(slot, counter, size.width)]
 
 
 def size_filler(skeleton_lines: int, skeleton_chars: int, slots: int) -> FillerSize:
-    """Size the filler so a generated hop-1 file lands on the shape-1 corpus
-    median (154 lines, 3.2k chars/4 tokens; PLAN.md Baseline).
-
-    `skeleton_lines` / `skeleton_chars` measure the skeleton with every FILL
-    line removed, `slots` counts the sections that take padded filler. The line
-    budget is split evenly across those sections; the character width is then
-    whatever makes the total land on the token median, clamped so the filler
-    stays readable prose rather than a wall or a stub.
-    """
     cumulative_lines = len(CUMULATIVE_SLOTS) * CUMULATIVE_ENTRIES_PER_HOP
-    fixed_lines = cumulative_lines + 2  # +2 = the Next: headlines
+    fixed_lines = cumulative_lines + 2
     budget = max(SHAPE1_MEDIAN_LINES - skeleton_lines - fixed_lines, slots)
     pad_lines = max(1, budget // max(slots, 1))
     filler_lines = pad_lines * slots + 2
@@ -515,18 +464,15 @@ def size_filler(skeleton_lines: int, skeleton_chars: int, slots: int) -> FillerS
 
 
 def measure_skeleton(path: Path) -> tuple[int, int, int]:
-    """Lines, characters, and padded-slot count of a skeleton, FILL lines aside."""
-    lines = path.read_text(encoding="utf-8").split("\n")
-    kept = [line for line in lines if FILL_RE.search(line) is None]
-    slots = sum(
-        1
-        for line in lines
-        if (m := FILL_RE.search(line)) is not None and m.group(1) in PADDED_SLOTS
-    )
+    kept: list[str] = []
+    slots = 0
+    for line in path.read_text(encoding="utf-8").split("\n"):
+        match = FILL_RE.search(line)
+        if match is None:
+            kept.append(line)
+        elif match.group(1) in PADDED_SLOTS:
+            slots += 1
     return len(kept), len("\n".join(kept)), max(slots, 1)
-
-
-# --- assertions -------------------------------------------------------------
 
 
 @dataclass
@@ -545,8 +491,6 @@ class HopRow:
 
     @property
     def passed(self) -> bool:
-        # A non-success subtype is a miss even when the hop still wrote a file
-        # and printed rails: an `error_max_turns` chain is not a passing chain.
         return self.subtype == "success" and all(
             self.checks.get(name) == "PASS" for name in CHECKS
         )
@@ -584,12 +528,17 @@ def transcript_paths(session_id: str, projects_root: Path) -> list[str]:
 
 
 def load_transcript(session_id: str, projects_root: Path) -> Transcript:
-    """Locate the hop's transcript by the same glob `save_point.py new` uses,
-    never a cwd slug computed here."""
     hits = transcript_paths(session_id, projects_root)
     if not hits:
         return Transcript(None, [])
     return Transcript(Path(hits[0]), list(iter_records(Path(hits[0]))))
+
+
+def _assistant_blocks(record: dict) -> list:
+    if record.get("type") != "assistant":
+        return []
+    content = (record.get("message") or {}).get("content")
+    return content if isinstance(content, list) else []
 
 
 def _tool_uses(records: list[dict]):
@@ -601,14 +550,8 @@ def _tool_uses(records: list[dict]):
     the two compared equal and the ordering check passed.
     """
     for index, record in enumerate(records):
-        if record.get("type") != "assistant":
-            continue
-        message = record.get("message") or {}
-        content = message.get("content")
-        if not isinstance(content, list):
-            continue
         ordinal = 0
-        for block in content:
+        for block in _assistant_blocks(record):
             if isinstance(block, dict) and block.get("type") == "tool_use":
                 yield (index, ordinal), record, block
                 ordinal += 1
@@ -617,12 +560,7 @@ def _tool_uses(records: list[dict]):
 def final_assistant_text(records: list[dict]) -> str:
     text = ""
     for record in records:
-        if record.get("type") != "assistant":
-            continue
-        message = record.get("message") or {}
-        content = message.get("content")
-        if not isinstance(content, list):
-            continue
+        content = _assistant_blocks(record)
         parts = [
             b.get("text") or ""
             for b in content
@@ -635,22 +573,16 @@ def final_assistant_text(records: list[dict]) -> str:
 
 @dataclass
 class SkillEvidence:
-    # Every *_index is the (record index, block ordinal) key `_tool_uses`
-    # yields, so two blocks in one assistant message still order against each
-    # other. `_record_of` renders one for a report line.
     skill_index: tuple[int, int] | None = None
     skill_timestamp: float | None = None
     touch_index: tuple[int, int] | None = None
     touch_name: str = ""
     touch_command: str = ""
-    # A shell command that named handoffs/ but could not write: evidence worth
-    # keeping in the report, not a failure.
     note_index: tuple[int, int] | None = None
     usage: dict = field(default_factory=dict)
 
 
 def _record_of(key: tuple[int, int] | None) -> int | None:
-    """The record index of an ordering key, for report lines."""
     return None if key is None else key[0]
 
 
@@ -659,9 +591,6 @@ def skill_evidence(records: list[dict]) -> SkillEvidence:
     for index, record, block in _tool_uses(records):
         block_input = block.get("input") or {}
         serialized = json.dumps(block_input, ensure_ascii=False)
-        # The Skill tool's structured input names the skill in its own `skill`
-        # key. Matching the serialized input instead would let a call to any
-        # other skill pass by merely mentioning this one in its `args`.
         if (
             evidence.skill_index is None
             and block.get("name") == "Skill"
@@ -703,15 +632,12 @@ def assess_hop(
     before: set[str],
     projects_root: Path,
 ) -> tuple[HopRow, str | None]:
-    """Score one hop. Returns the TSV row and the between-rails text the next
-    hop's prompt is built from (None when it could not be produced)."""
     row = HopRow(run=run, hop=hop, session_id=session_id, model=model)
     row.subtype = str(result.get("subtype", ""))
     row.num_turns = str(result.get("num_turns", ""))
     cost = result.get("total_cost_usd")
     row.cost_usd = f"{cost:.4f}" if isinstance(cost, (int, float)) else ""
-    for name in CHECKS:
-        row.checks[name] = "FAIL"
+    row.checks = dict.fromkeys(CHECKS, "FAIL")
 
     if row.subtype and row.subtype != "success":
         row.reasons.append(f"result subtype {row.subtype}")
@@ -739,10 +665,6 @@ def assess_hop(
             + int(usage.get("cache_read_input_tokens") or 0)
         )
 
-    # Skill ordering, on EVERY hop. A handoff file with no preceding Skill call
-    # is a FAIL row, never a vacuous pass. The comparison is on the
-    # (record, block ordinal) key, so a same-message Write-then-Skill pair is
-    # ordered rather than treated as simultaneous.
     if evidence.skill_index is None:
         row.reasons.append("no Skill tool_use naming " + SKILL_NAME)
     elif (
@@ -761,9 +683,6 @@ def assess_hop(
     else:
         row.checks["skill_order"] = "PASS"
 
-    # A read-only shell mention of handoffs/ before the Skill call is not a
-    # failure, but it is the evidence that made this classifier necessary, so
-    # it stays visible in the report.
     if evidence.note_index is not None and (
         evidence.skill_index is None or evidence.note_index < evidence.skill_index
     ):
@@ -843,9 +762,6 @@ def assess_hop(
     return row, emitted_between
 
 
-# --- the chain --------------------------------------------------------------
-
-
 @dataclass
 class HopCall:
     run: int
@@ -905,8 +821,6 @@ Four-step task. Each step appends one line to `notes.md` and commits it:
 def make_fixture(work_dir: Path, run: int, pad_tokens: int) -> Path:
     fixture = Path(tempfile.mkdtemp(prefix=f"ccp-hop-{run}-", dir=str(work_dir)))
     (fixture / ".work" / "handoffs").mkdir(parents=True, exist_ok=True)
-    # Pre-created so the hop under test is the handoff itself, not the
-    # self-ignore guard's first write.
     (fixture / ".work" / ".gitignore").write_text("*\n", encoding="utf-8", newline="\n")
     (fixture / "README.md").write_text(TASK_README, encoding="utf-8", newline="\n")
     if pad_tokens > 0:
@@ -921,9 +835,7 @@ def make_fixture(work_dir: Path, run: int, pad_tokens: int) -> Path:
         ["git", "init", "-q", "-b", "main", "."],
         ["git", "config", "user.email", "harness@example.invalid"],
         ["git", "config", "user.name", "hop-chain"],
-        # The user's global config signs commits; the child has no signer.
         ["git", "config", "commit.gpgsign", "false"],
-        # Kill the LF/CRLF warnings the model otherwise investigates.
         ["git", "config", "core.autocrlf", "false"],
         ["git", "add", "-A"],
         ["git", "commit", "-qm", "fixture: initial"],
@@ -990,9 +902,6 @@ def live_runner(cfg: argparse.Namespace):
             "-p",
             "--output-format",
             "json",
-            # Observed: `dontAsk` plus an allow list denied every mutating tool on CLI 2.1.260.
-            # The fixture is a throwaway repo, so bypass prompts and pin tools with `--tools`.
-            # `permission_prompts_args` adds the no-prompt flag only where the CLI has it.
             "--permission-mode",
             "bypassPermissions",
             *permission_prompts_args(claude),
@@ -1035,10 +944,8 @@ def live_runner(cfg: argparse.Namespace):
             )
         except subprocess.TimeoutExpired:
             kill_tree(process)
-            try:
+            with contextlib.suppress(subprocess.TimeoutExpired):
                 process.communicate(timeout=30)
-            except subprocess.TimeoutExpired:
-                pass
             return {
                 "subtype": "error_timeout",
                 "result": "",
@@ -1064,6 +971,7 @@ def execute_chain(
     session_ids: list[str] = []
     fixtures: list[Path] = []
     sessions_per_run = cfg.hops + 1
+    model = cfg.model or ""
 
     for run in range(1, cfg.runs + 1):
         fixture = make_fixture(work_dir, run, cfg.pad_context)
@@ -1086,7 +994,7 @@ def execute_chain(
                 run=run,
                 hop=hop,
                 session_id=session_id,
-                model=cfg.model or "",
+                model=model,
                 result=result,
                 fixture=fixture,
                 before=before,
@@ -1097,7 +1005,7 @@ def execute_chain(
             if not row.passed:
                 _keep_failed_transcript(session_id, projects_root, work_dir, run, hop)
             if rails_text is None:
-                rows.extend(_skipped_rows(run, hop, sessions_per_run, cfg.model or ""))
+                rows.extend(_skipped_rows(run, hop, sessions_per_run, model))
                 break
             prompt = rails_text
 
@@ -1116,8 +1024,6 @@ def execute_chain(
 def _keep_produced_files(
     fixture: Path, before: set[str], work_dir: Path, run: int, hop: int
 ) -> None:
-    """Copy each hop's handoff file out of the fixture before cleanup removes
-    the fixture. `--budget --live-hop1` reads the hop-1 copy from here."""
     handoff_dir = fixture / ".work" / "handoffs"
     keep = work_dir / "handoffs"
     keep.mkdir(parents=True, exist_ok=True)
@@ -1128,12 +1034,6 @@ def _keep_produced_files(
 def _keep_failed_transcript(
     session_id: str, projects_root: Path, work_dir: Path, run: int, hop: int
 ) -> None:
-    """Copy a failing hop's transcript out before cleanup deletes it.
-
-    A row that fails on transcript evidence is exactly the row someone needs to
-    read, and the live acceptance set lost two of them to cleanup. Cleanup of
-    `~/.claude/projects` itself is unchanged; this only takes a copy first.
-    """
     if not session_id:
         return
     hits = transcript_paths(session_id, projects_root)
@@ -1145,12 +1045,10 @@ def _keep_failed_transcript(
 
 
 def _skipped_rows(run: int, after_hop: int, sessions: int, model: str) -> list[HopRow]:
-    """A hop that produced no rails text ends its run: the later hops of that run
-    have no prompt, and are recorded as unrun failures rather than dropped."""
     rows = []
     for hop in range(after_hop + 1, sessions + 1):
         row = HopRow(run=run, hop=hop, session_id="", model=model, subtype="not_run")
-        row.checks = {name: "FAIL" for name in CHECKS}
+        row.checks = dict.fromkeys(CHECKS, "FAIL")
         row.reasons.append(f"hop {after_hop} produced no rails text; the chain stopped")
         rows.append(row)
     return rows
@@ -1175,10 +1073,8 @@ def cleanup(session_ids: list[str], projects_root: Path, fixtures: list[Path]) -
         if not session_id:
             continue
         for hit in transcript_paths(session_id, projects_root):
-            try:
+            with contextlib.suppress(OSError):
                 os.remove(hit)
-            except OSError:
-                pass
         for sibling in glob.glob(str(projects_root / "*" / session_id)):
             path = Path(sibling)
             if path.is_dir():
@@ -1207,13 +1103,15 @@ def report(outcome: ChainOutcome) -> int:
     return 0 if outcome.rows and passed == total else 1
 
 
-# --- --budget ---------------------------------------------------------------
-
-
-def generate_chain(root: Path, hops: int, shape: int = 2) -> list[Path]:
+def generate_chain(
+    root: Path, hops: int, shape: int = 2, over_caps: dict[int, str] | None = None
+) -> list[Path]:
     """Generate `hops` handoff files of `shape` through the real
     `save_point.py new`, each filled with deterministic filler, each validated
-    strictly."""
+    strictly. Shapes 4 and later fill through `save_point.py fill`, which fits the handoff file;
+    a hop whose only FAILs are OVER-CAP is kept, its first OVER-CAP line recorded
+    in `over_caps`."""
+    over_caps = {} if over_caps is None else over_caps
     repo = root / "repo"
     memory = repo / ".work"
     (memory / "handoffs").mkdir(parents=True, exist_ok=True)
@@ -1248,7 +1146,7 @@ def generate_chain(root: Path, hops: int, shape: int = 2) -> list[Path]:
             str(shape),
         ]
         args += ["--previous", str(previous)] if previous else ["--no-previous"]
-        made = run_save_point(args)
+        made = save_point_in_process(args)
         if made.returncode != 0:
             raise SystemExit(
                 f"budget: `new` failed at hop {hop}: {made.stdout}{made.stderr}"
@@ -1257,8 +1155,16 @@ def generate_chain(root: Path, hops: int, shape: int = 2) -> list[Path]:
         if hop == 1:
             lines, chars, slots = measure_skeleton(path)
             size = size_filler(lines, chars, slots)
-        fill_skeleton(path, hop, size)
-        checked = run_save_point(
+        if shape >= 4:
+            over_cap = _fill_4(path, hop, size, projects=root / "projects")
+            if over_cap:
+                over_caps[hop] = over_cap
+                files.append(path)
+                previous = path
+                continue
+        else:
+            fill_skeleton(path, hop, size)
+        checked = save_point_in_process(
             [
                 "validate",
                 str(path),
@@ -1282,13 +1188,54 @@ def generate_chain(root: Path, hops: int, shape: int = 2) -> list[Path]:
     return files
 
 
-def cmd_budget(cfg: argparse.Namespace) -> int:
+def _fill_4(path: Path, hop: int, size: FillerSize, projects: Path) -> str | None:
+    values = fill_skeleton(path, hop, size, write=False)
+    slots = path.with_suffix(".slots.json")
+    slots.write_text(json.dumps(values), encoding="utf-8", newline="\n")
+    try:
+        filled = save_point_in_process(["fill", str(path), "--slots", str(slots)])
+    finally:
+        slots.unlink()
+    if filled.returncode != 0:
+        raise SystemExit(
+            f"budget: `fill` failed at hop {hop}: {filled.stdout}{filled.stderr}"
+        )
+    checked = save_point_in_process(
+        ["validate", str(path), "--projects-root", str(projects), "--strict-transcript"]
+    )
+    if checked.returncode == 0:
+        return None
+    fails = [ln for ln in checked.stdout.splitlines() if ln.startswith("FAIL: ")]
+    if fails and all(ln.startswith("FAIL: OVER-CAP:") for ln in fails):
+        return fails[0].removeprefix("FAIL: ")
+    raise SystemExit(
+        f"budget: generated hop {hop} does not validate:\n{checked.stdout}"
+    )
+
+
+def moved_sections(path: Path) -> list[str]:
+    from handoff_fit import MOVED_PREFIX
+
+    moved = []
+    title = None
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.startswith("## "):
+            title = line[3:].strip()
+        elif line.startswith(MOVED_PREFIX) and title:
+            moved.append(title)
+    return moved
+
+
+def make_work_dir(cfg: argparse.Namespace, prefix: str) -> Path:
     work_dir = (
-        Path(cfg.work_dir)
-        if cfg.work_dir
-        else Path(tempfile.mkdtemp(prefix="hop-chain-budget-"))
+        Path(cfg.work_dir) if cfg.work_dir else Path(tempfile.mkdtemp(prefix=prefix))
     )
     work_dir.mkdir(parents=True, exist_ok=True)
+    return work_dir
+
+
+def cmd_budget(cfg: argparse.Namespace) -> int:
+    work_dir = make_work_dir(cfg, "hop-chain-budget-")
     root = work_dir / "budget"
     rmtree(root)
     try:
@@ -1320,15 +1267,33 @@ def cmd_budget(cfg: argparse.Namespace) -> int:
 
         hot = generate_chain(root / "shape3", SHAPE3_BUDGET_HOPS, shape=3)
         hot_sizes = [len(path.read_bytes()) for path in hot]
-        print(f"shape 3: {len(hot)} hot files validate strictly")
+        print(f"shape 3: {len(hot)} handoff files validate strictly")
         for hop in SHAPE3_REPORT_HOPS:
-            print(f"{hop}\t{hot_sizes[hop - 1]} bytes\tshape-3 hot file")
+            print(f"{hop}\t{hot_sizes[hop - 1]} bytes\tshape-3 handoff file")
         if max(hot_sizes) > HOT_FILE_MAX_BYTES:
             print(
-                f"budget: a projected shape-3 hot file reaches {max(hot_sizes)} bytes by hop {SHAPE3_BUDGET_HOPS}, over the {HOT_FILE_MAX_BYTES}-byte cap",
+                f"budget: a projected shape-3 handoff file reaches {max(hot_sizes)} bytes by hop {SHAPE3_BUDGET_HOPS}, over the {HOT_FILE_MAX_BYTES}-byte cap",
                 file=sys.stderr,
             )
             return 1
+        over_caps: dict[int, str] = {}
+        fourth = generate_chain(
+            root / "shape4", SHAPE3_BUDGET_HOPS, shape=4, over_caps=over_caps
+        )
+        print(f"shape 4: {len(fourth)} hops filled through save_point.py fill")
+        print("hop\tbytes\tmoved")
+        for hop, path in enumerate(fourth, 1):
+            if hop in over_caps:
+                print(f"{hop}\t{path.stat().st_size}\t{over_caps[hop]}")
+                continue
+            moved = ", ".join(moved_sections(path)) or "none"
+            print(f"{hop}\t{path.stat().st_size}\t{moved}")
+            if path.stat().st_size > HOT_FILE_MAX_BYTES:
+                print(
+                    f"budget: shape-4 hop {hop} is {path.stat().st_size} bytes, over the {HOT_FILE_MAX_BYTES}-byte cap with no OVER-CAP line",
+                    file=sys.stderr,
+                )
+                return 1
         if cfg.live_hop1:
             live = Path(cfg.live_hop1)
             if not live.is_file():
@@ -1352,15 +1317,6 @@ def cmd_budget(cfg: argparse.Namespace) -> int:
                 rmtree(work_dir)
 
 
-# --- --dry-run --------------------------------------------------------------
-#
-# A fake runner replaces the `claude` subprocess: it writes a synthetic
-# transcript and result JSON while calling the real save_point.py, so the
-# assertion, TSV, and cleanup paths under test are the live ones.
-
-
-# Shell tool_use blocks injected before the Skill call. A shell command naming
-# handoffs/ is a touch only when it could WRITE.
 SHELL_PROBES = {
     "shell_read_before_skill": (
         "Bash",
@@ -1389,8 +1345,6 @@ SHELL_PROBES = {
             "command": 'Set-Content -Path "{handoffs}/free-hand.md" -Value "written by hand"'
         },
     ),
-    # A resuming hop validating its predecessor before invoking the skill: it names
-    # handoffs/ AND runs an interpreter, but writes nothing, so the hop must pass.
     "save_point_validate_before_skill": (
         "Bash",
         {
@@ -1398,8 +1352,6 @@ SHELL_PROBES = {
             "description": "validate the predecessor",
         },
     ),
-    # The negative control for the exemption above: `new` creates a file, so it
-    # stays a touch.
     "save_point_new_before_skill": (
         "Bash",
         {
@@ -1435,6 +1387,10 @@ def _record(
     }
 
 
+def _tool_use(block_id: str, name: str, tool_input: dict) -> dict:
+    return {"type": "tool_use", "id": block_id, "name": name, "input": tool_input}
+
+
 def _write_jsonl(path: Path, records: list[dict]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8", newline="\n") as fh:
@@ -1443,8 +1399,6 @@ def _write_jsonl(path: Path, records: list[dict]) -> None:
 
 
 def make_fake_runner(defects: dict[int, set[str]]):
-    """Build a runner whose hop N carries the defects in `defects[N]`."""
-
     def run(call: HopCall) -> dict:
         flags = defects.get(call.hop, set())
         transcript = call.projects_root / "fake" / f"{call.session_id}.jsonl"
@@ -1469,135 +1423,52 @@ def make_fake_runner(defects: dict[int, set[str]]):
         handoff_dir = memory / "handoffs"
         previous = sorted(handoff_dir.glob(HANDOFF_GLOB))
 
-        prelude: list[dict] = [
-            _record(call.session_id, now, [{"type": "text", "text": "doing step 1"}])
-        ]
+        prelude: list[dict] = []
+
+        def step(*blocks: dict) -> None:
+            prelude.append(_record(call.session_id, now, list(blocks)))
+
+        def write_block(block_id: str, name: str) -> dict:
+            write = {
+                "file_path": (handoff_dir / name).as_posix(),
+                "content": "free-hand",
+            }
+            return _tool_use(block_id, "Write", write)
+
+        def skill_block(block_id: str) -> dict:
+            return _tool_use(
+                block_id, "Skill", {"skill": SKILL_NAME, "args": f"file hop{call.hop}"}
+            )
+
+        step({"type": "text", "text": "doing step 1"})
         if previous:
-            # What a real resume hop does first: the rails text opens
-            # `Read @<...>/handoffs/<file>.md`, before any Skill call.
-            prelude.append(
-                _record(
-                    call.session_id,
-                    now,
-                    [
-                        {
-                            "type": "tool_use",
-                            "id": "toolu_read_pred",
-                            "name": "Read",
-                            "input": {"file_path": previous[-1].as_posix()},
-                        }
-                    ],
+            step(
+                _tool_use(
+                    "toolu_read_pred", "Read", {"file_path": previous[-1].as_posix()}
                 )
             )
         handoffs = handoff_dir.as_posix()
         for probe, (tool_name, tool_input) in SHELL_PROBES.items():
-            if probe not in flags:
-                continue
-            prelude.append(
-                _record(
-                    call.session_id,
-                    now,
-                    [
-                        {
-                            "type": "tool_use",
-                            "id": f"toolu_{probe}",
-                            "name": tool_name,
-                            "input": {
-                                k: v.format(handoffs=handoffs)
-                                for k, v in tool_input.items()
-                            },
-                        }
-                    ],
-                )
-            )
+            if probe in flags:
+                filled = {k: v.format(handoffs=handoffs) for k, v in tool_input.items()}
+                step(_tool_use(f"toolu_{probe}", tool_name, filled))
         if "write_before_skill" in flags:
-            prelude.append(
-                _record(
-                    call.session_id,
-                    now,
-                    [
-                        {
-                            "type": "tool_use",
-                            "id": "toolu_early",
-                            "name": "Write",
-                            "input": {
-                                "file_path": (handoff_dir / "early.md").as_posix(),
-                                "content": "free-hand",
-                            },
-                        }
-                    ],
-                )
-            )
+            step(write_block("toolu_early", "early.md"))
         if "write_and_skill_in_one_record" in flags:
-            # Both blocks in ONE assistant message, the Write first. The disk fallback
-            # cannot catch this: the file is created after this record is logged.
-            prelude.append(
-                _record(
-                    call.session_id,
-                    now,
-                    [
-                        {
-                            "type": "tool_use",
-                            "id": "toolu_same_record_write",
-                            "name": "Write",
-                            "input": {
-                                "file_path": (
-                                    handoff_dir / "same-record.md"
-                                ).as_posix(),
-                                "content": "free-hand",
-                            },
-                        },
-                        {
-                            "type": "tool_use",
-                            "id": "toolu_same_record_skill",
-                            "name": "Skill",
-                            "input": {
-                                "skill": SKILL_NAME,
-                                "args": f"file hop{call.hop}",
-                            },
-                        },
-                    ],
-                )
+            step(
+                write_block("toolu_same_record_write", "same-record.md"),
+                skill_block("toolu_same_record_skill"),
             )
         if "foreign_skill_naming_ours_in_args" in flags:
-            # A Skill call to some OTHER skill whose args merely mention this
-            # one. Structurally it is not our skill, so it must not satisfy
-            # skill_order; only the `skill` key decides.
-            prelude.append(
-                _record(
-                    call.session_id,
-                    now,
-                    [
-                        {
-                            "type": "tool_use",
-                            "id": "toolu_foreign_skill",
-                            "name": "Skill",
-                            "input": {"skill": "other:skill", "args": SKILL_NAME},
-                        }
-                    ],
+            step(
+                _tool_use(
+                    "toolu_foreign_skill",
+                    "Skill",
+                    {"skill": "other:skill", "args": SKILL_NAME},
                 )
             )
         elif "no_skill" not in flags:
-            prelude.append(
-                _record(
-                    call.session_id,
-                    now,
-                    [
-                        {
-                            "type": "tool_use",
-                            "id": "toolu_skill",
-                            "name": "Skill",
-                            "input": {
-                                "skill": SKILL_NAME,
-                                "args": f"file hop{call.hop}",
-                            },
-                        }
-                    ],
-                )
-            )
-        # The transcript must exist before `new` runs: `new` resolves it by glob
-        # and bakes the path into frontmatter, and --strict-transcript then holds
-        # the file to it.
+            step(skill_block("toolu_skill"))
         _write_jsonl(transcript, prelude)
 
         args = [
@@ -1612,8 +1483,6 @@ def make_fake_runner(defects: dict[int, set[str]]):
             str(call.projects_root),
             "--session-id",
             call.session_id,
-            # Filename stamps resolve to the second, so a chain generated in one
-            # second would collide; space the hops a minute apart.
             "--now",
             (now + timedelta(minutes=call.hop)).strftime("%Y-%m-%dT%H:%M:%SZ"),
         ]
@@ -1639,15 +1508,14 @@ def make_fake_runner(defects: dict[int, set[str]]):
                 call.session_id,
                 after,
                 [
-                    {
-                        "type": "tool_use",
-                        "id": "toolu_write",
-                        "name": "Write",
-                        "input": {
+                    _tool_use(
+                        "toolu_write",
+                        "Write",
+                        {
                             "file_path": path.as_posix(),
                             "content": "handoffs/ save-point",
                         },
-                    }
+                    )
                 ],
             ),
             _record(call.session_id, after, [{"type": "text", "text": resume}]),
@@ -1785,10 +1653,6 @@ DRY_RUN_CASES = (
         expect_check="one_new_file",
     ),
     Case(
-        # Reaches the _skipped_rows path: hop 2 yields no rails, so hops 3 and 4
-        # have no prompt and are recorded as unrun failures rather than dropped.
-        # A row-aggregation defect there (appending the list instead of
-        # extending) crashes the TSV write, which this case would surface.
         "a_mid_chain_hop_without_rails_stops_the_run_and_records_the_rest",
         {2: {"budget_exhausted"}},
         hops=3,
@@ -1853,12 +1717,23 @@ def check_child_env() -> tuple[bool, str]:
 
 
 def _seed_decoys(projects_root: Path) -> list[Path]:
-    """Transcripts cleanup must leave alone: they are not the harness's own."""
     (projects_root / "fake").mkdir(parents=True, exist_ok=True)
     decoys = [projects_root / "fake" / f"{uuid.uuid4()}.jsonl" for _ in range(2)]
     for decoy in decoys:
         decoy.write_text("", encoding="utf-8", newline="\n")
     return decoys
+
+
+def _cleanup_problem(
+    session_ids: list[str], projects_root: Path, decoys: list[Path]
+) -> str:
+    for session_id in session_ids:
+        if session_id and transcript_paths(session_id, projects_root):
+            return f"cleanup left transcript {session_id}"
+    for decoy in decoys:
+        if not decoy.is_file():
+            return f"cleanup deleted the decoy transcript {decoy.name}"
+    return ""
 
 
 def _run_case(base: argparse.Namespace, case: Case) -> tuple[bool, str]:
@@ -1885,7 +1760,6 @@ def _run_case(base: argparse.Namespace, case: Case) -> tuple[bool, str]:
             if not all(r.passed for r in outcome.rows):
                 bad = next(r for r in outcome.rows if not r.passed)
                 return False, f"hop {bad.hop} failed: {'; '.join(bad.reasons)}"
-            # The produced files outlive the fixtures cleanup removes.
             kept = sorted(outcome.kept_dir.glob(HANDOFF_GLOB))
             if len(kept) != expected_rows:
                 return (
@@ -1911,8 +1785,6 @@ def _run_case(base: argparse.Namespace, case: Case) -> tuple[bool, str]:
                 case.expect_reason in r for r in row.reasons
             ):
                 return False, f"reason {case.expect_reason!r} absent from {row.reasons}"
-        # A failing hop keeps its transcript for inspection; a passing one does
-        # not (cleanup removes it from ~/.claude/projects either way).
         want_copies = sum(1 for r in outcome.rows if not r.passed and r.session_id)
         copies = outcome.kept_transcripts
         if len(copies) != want_copies:
@@ -1920,13 +1792,9 @@ def _run_case(base: argparse.Namespace, case: Case) -> tuple[bool, str]:
                 False,
                 f"{len(copies)} transcript copies kept, expected {want_copies}",
             )
-        # Cleanup deleted exactly the harness's own session ids.
-        for session_id in outcome.session_ids:
-            if session_id and transcript_paths(session_id, projects_root):
-                return False, f"cleanup left transcript {session_id}"
-        for decoy in decoys:
-            if not decoy.is_file():
-                return False, f"cleanup deleted the decoy transcript {decoy.name}"
+        problem = _cleanup_problem(outcome.session_ids, projects_root, decoys)
+        if problem:
+            return False, problem
         if not decoy_dir.is_dir():
             return False, "cleanup deleted the decoy session directory"
         return True, ""
@@ -1935,15 +1803,6 @@ def _run_case(base: argparse.Namespace, case: Case) -> tuple[bool, str]:
 
 
 def check_main_level_orchestration() -> tuple[bool, str]:
-    """Drive the live driver itself, `main()`, with only the `claude`
-    subprocess swapped out.
-
-    The per-case runs above call `execute_chain` directly, so they never touch
-    argument parsing, projects-root resolution, work-dir creation, the exit
-    code, or the `report()` print path. An undefined name or a wrong call
-    signature on any of those would first surface mid-spend. This case closes
-    that gap for a two-run, three-hop chain.
-    """
     work_dir = Path(tempfile.mkdtemp(prefix="hop-chain-main-"))
     projects_root = work_dir / "projects"
     decoys = _seed_decoys(projects_root)
@@ -1989,30 +1848,20 @@ def check_main_level_orchestration() -> tuple[bool, str]:
         session_ids = [row.split("\t")[session_column] for row in rows]
         if len(set(session_ids)) != 8:
             return False, "session ids are not unique per hop"
-        for session_id in session_ids:
-            if transcript_paths(session_id, projects_root):
-                return False, f"cleanup left transcript {session_id}"
-        for decoy in decoys:
-            if not decoy.is_file():
-                return False, f"cleanup deleted the decoy transcript {decoy.name}"
-        return True, ""
+        problem = _cleanup_problem(session_ids, projects_root, decoys)
+        return not problem, problem
     finally:
         rmtree(work_dir)
 
 
 def cmd_dry_run(cfg: argparse.Namespace) -> int:
     failures = 0
-    for case in DRY_RUN_CASES:
-        ok, detail = _run_case(cfg, case)
-        if ok:
-            print(f"PASS: {case.name}")
-        else:
-            failures += 1
-            print(f"FAIL: {case.name}: {detail}")
-    for name, check in (
+    checks = [(case.name, lambda c=case: _run_case(cfg, c)) for case in DRY_RUN_CASES]
+    checks += [
         ("child_env_carries_only_the_allowlist", check_child_env),
         ("main_level_live_orchestration", check_main_level_orchestration),
-    ):
+    ]
+    for name, check in checks:
         ok, detail = check()
         if ok:
             print(f"PASS: {name}")
@@ -2037,9 +1886,6 @@ def cmd_dry_run(cfg: argparse.Namespace) -> int:
     total = len(DRY_RUN_CASES) + 3
     print(f"dry-run: {total - failures}/{total} cases passed")
     return 1 if failures else 0
-
-
-# --- CLI --------------------------------------------------------------------
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -2114,10 +1960,6 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None, runner_factory=live_runner) -> int:
-    """The whole driver. `runner_factory` exists so --dry-run can drive THIS
-    function with the `claude` subprocess swapped out: every other step, the
-    argument parsing, the run loop, row aggregation, the kept-files copy, the
-    report write, and cleanup, is then the same code a live run executes."""
     utf8_streams()
     cfg = build_parser().parse_args(argv)
     if not SAVE_POINT.is_file():
@@ -2148,12 +1990,7 @@ def main(argv: list[str] | None = None, runner_factory=live_runner) -> int:
         if cfg.projects_root
         else Path.home() / ".claude" / "projects"
     )
-    work_dir = (
-        Path(cfg.work_dir)
-        if cfg.work_dir
-        else Path(tempfile.mkdtemp(prefix="hop-chain-"))
-    )
-    work_dir.mkdir(parents=True, exist_ok=True)
+    work_dir = make_work_dir(cfg, "hop-chain-")
     started = time.time()
     outcome = execute_chain(cfg, runner_factory(cfg), projects_root, work_dir)
     print(f"elapsed: {time.time() - started:.0f}s")

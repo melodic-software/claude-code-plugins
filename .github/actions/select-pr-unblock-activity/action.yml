@@ -1,0 +1,793 @@
+name: Select PR Unblock Activity
+description: >
+  Run the activity-specific selection, merge-preparation, and context/patch
+  artifact staging steps for pr-unblock-select.yml after base checkout and
+  kill-switch check.
+
+inputs:
+  lane:
+    description: Lane id the resolved config is read for.
+    required: true
+  activity:
+    description: pr-unblock activity name (resolve-conflicts, sync-shared-copies, fix-test-scope, address-feedback, review-dependency, fix-ci).
+    required: true
+  pr-number:
+    description: Pull request number.
+    required: true
+  dispatcher-run-id:
+    description: Optional dispatcher workflow run id.
+    required: false
+    default: ""
+  check-dispatcher:
+    description: Whether to verify dispatcher-run-id against main's tip.
+    required: false
+    default: "true"
+  tip-sha:
+    description: Default branch tip SHA checked out into .base.
+    required: true
+  standards-ref:
+    description: Optional standards repository ref (defaults to main).
+    required: false
+    default: ""
+  app-sender-id:
+    description: Numeric user id of the automation lanes App bot.
+    required: true
+  verify-heads:
+    description: Optional JSON object with pass, superseded, and earlierFail dispatch inputs (address-feedback).
+    required: false
+    default: ""
+  github-token:
+    description: Read-only GITHUB_TOKEN for API and artifact reads.
+    required: true
+
+outputs:
+  proceed:
+    description: Whether downstream activity jobs should proceed (true, false, or empty).
+    value: >-
+      ${{ steps.current.outputs.stale != 'true' && (
+        inputs.activity == 'resolve-conflicts' && (
+          steps.prepare.outputs.merge-state == 'conflicted' && steps.superseded.outputs.superseded == 'false' && 'true'
+          || (steps.head.outputs.default-base == 'false' || steps.slot.outputs.applies == 'false' || steps.hold.outputs.held == 'true' || steps.behind.outputs.behind == 'false'
+          || steps.prepare.outputs.merge-state == 'clean' || steps.prepare.outputs.merge-state == 'escalate' || steps.superseded.outputs.superseded == 'true') && 'false' || ''
+        ) || inputs.activity == 'sync-shared-copies' && (
+          (steps.sync.outputs.state == 'written' || steps.sync.outputs.state == 'empty') && 'true'
+          || (steps.head.outputs.applicable == 'false' || steps.slot.outputs.applies == 'false' || steps.hold.outputs.held == 'true' || steps.hold.outputs.lane-escalated == 'false' || steps.behind.outputs.behind == 'false' || steps.prepare.outputs.merge-state != '' && steps.prepare.outputs.merge-state != 'clean' || steps.sync.outputs.refused != '') && 'false' || ''
+        ) || inputs.activity == 'fix-test-scope' && (
+          steps.build.outputs.state == 'written' && 'true'
+          || (steps.head.outputs.applicable == 'false' || steps.slot.outputs.applies == 'false' || steps.locate.outputs.skip-reason != '' || steps.locate.outputs.escalation-reason != '' || steps.build.outputs.skip-reason != '' || steps.build.outputs.escalation-reason != '') && 'false' || ''
+        ) || inputs.activity == 'address-feedback' && (
+          steps.upload-feedback.outcome == 'success' && steps.select-feedback.outputs.resolve-only != 'true' && 'true'
+          || (steps.slot.outputs.applies == 'false' || steps.select-feedback.outputs.proceed == 'false') && 'false' || ''
+        ) || inputs.activity == 'review-dependency' && (
+          steps.upload-dependency.outcome == 'success' && 'true'
+          || (steps.slot.outputs.applies == 'false' || steps.select-dependency.outputs.proceed == 'false') && 'false' || ''
+        ) || inputs.activity == 'fix-ci' && (
+          steps.context.outputs.stale-base-sha != ''
+          && (steps.ci-prepare.outputs.merge-state == 'clean' && 'false' || 'true')
+          || steps.context.outputs.proceed
+        )
+      ) || '' }}
+  head-sha:
+    description: PR head SHA.
+    value: ${{ steps.head.outputs.sha || steps.context.outputs.head-sha }}
+  escalation-reason:
+    description: Escalation reason emitted by selection or preparation.
+    value: >-
+      ${{ inputs.activity == 'resolve-conflicts' && (
+        steps.prepare.outputs.escalation-reason
+        || steps.superseded.outputs.superseded == 'true' && 'superseded-by-main' || ''
+      ) || inputs.activity == 'sync-shared-copies' && (
+        steps.sync.outputs.refused
+        || steps.prepare.outputs.merge-state != '' && steps.prepare.outputs.merge-state != 'clean' && 'shared-copy-merge-conflicted' || ''
+      ) || inputs.activity == 'fix-test-scope' && (
+        steps.locate.outputs.escalation-reason || steps.build.outputs.escalation-reason || ''
+      ) || inputs.activity == 'address-feedback' && steps.select-feedback.outputs.escalation-reason
+      || inputs.activity == 'review-dependency' && steps.select-dependency.outputs.escalation-reason
+      || inputs.activity == 'fix-ci' && steps.context.outputs.escalation-reason || '' }}
+  skip-reason:
+    description: Skip reason when selection decides not to proceed.
+    value: >-
+      ${{ inputs.activity == 'resolve-conflicts' && (
+        steps.head.outputs.default-base == 'false' && 'not-applicable'
+        || steps.slot.outputs.applies == 'false' && steps.slot.outputs.skip-reason
+        || steps.hold.outputs.held == 'true' && 'awaiting-human'
+        || steps.behind.outputs.behind == 'false' && 'up-to-date' || ''
+      ) || inputs.activity == 'sync-shared-copies' && (
+        steps.head.outputs.applicable == 'false' && 'not-applicable'
+        || steps.slot.outputs.applies == 'false' && steps.slot.outputs.skip-reason
+        || steps.hold.outputs.held == 'true' && 'awaiting-human'
+        || steps.hold.outputs.lane-escalated == 'false' && 'not-applicable'
+        || steps.behind.outputs.behind == 'false' && 'not-applicable' || ''
+      ) || inputs.activity == 'fix-test-scope' && (
+        steps.head.outputs.applicable == 'false' && 'not-applicable'
+        || steps.slot.outputs.applies == 'false' && steps.slot.outputs.skip-reason
+        || steps.locate.outputs.skip-reason || steps.build.outputs.skip-reason || ''
+      ) || inputs.activity == 'address-feedback' && (
+        steps.slot.outputs.applies == 'false' && steps.slot.outputs.skip-reason || steps.select-feedback.outputs.skip-reason
+      ) || inputs.activity == 'review-dependency' && (
+        steps.slot.outputs.applies == 'false' && steps.slot.outputs.skip-reason || steps.select-dependency.outputs.skip-reason
+      ) || inputs.activity == 'fix-ci' && (
+        steps.context.outputs.stale-base-sha != '' && steps.ci-prepare.outputs.merge-state == 'clean' && 'no-model-turn'
+        || steps.context.outputs.skip-reason
+      ) || '' }}
+  merge-state:
+    description: Base-merge preparation state.
+    value: ${{ steps.prepare.outputs.merge-state }}
+  apply:
+    description: Whether fix-test-scope should push its patch.
+    value: ${{ steps.build.outputs.apply == 'true' && 'true' || 'false' }}
+  resolve-only:
+    description: Whether address-feedback only resolves stale fail notes.
+    value: ${{ steps.upload-feedback.outcome == 'success' && steps.select-feedback.outputs.resolve-only == 'true' && 'true' || '' }}
+  person-opened:
+    description: Whether a listed person opened the PR (address-feedback).
+    value: ${{ steps.select-feedback.outputs.person-opened }}
+  pin-state:
+    description: Pin patch upload state (review-dependency).
+    value: ${{ steps.upload-pin.outcome == 'success' && 'written' || '' }}
+  relock-state:
+    description: Relock request upload state (review-dependency).
+    value: ${{ steps.upload-relock.outcome == 'success' && 'written' || '' }}
+  cdn-sync-state:
+    description: CDN sync request upload state (review-dependency).
+    value: ${{ steps.upload-cdn-sync.outcome == 'success' && 'written' || '' }}
+  base-merge:
+    description: Whether fix-ci prepared a clean base merge with no model turn.
+    value: ${{ steps.context.outputs.stale-base-sha != '' && steps.ci-prepare.outputs.merge-state == 'clean' }}
+  stop-resolved:
+    description: Whether an earlier lane stop was resolved (address-feedback or fix-ci).
+    value: ${{ inputs.activity == 'address-feedback' && steps.select-feedback.outputs.stop-resolved || inputs.activity == 'fix-ci' && steps.context.outputs.stop-resolved || '' }}
+  data:
+    description: JSON map of activity-specific payload outputs.
+    value: ${{ steps.pack.outputs.data }}
+
+runs:
+  using: composite
+  steps:
+    - name: Compare the dispatcher file with the tip's
+      id: current
+      if: inputs.check-dispatcher == 'true' && inputs.dispatcher-run-id != ''
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        DISPATCHER_RUN_ID: ${{ inputs.dispatcher-run-id }}
+      run: bash .base/.github/scripts/pr-unblock/dispatcher-current.sh
+
+    - name: Download standards
+      id: standards
+      if: steps.current.outputs.stale != 'true'
+      uses: melodic-software/ci-workflows/.github/actions/download-standards@main
+      with:
+        ref: ${{ inputs.standards-ref || 'main' }}
+
+    - name: Set up Node
+      if: steps.current.outputs.stale != 'true'
+      uses: actions/setup-node@v7
+      with:
+        node-version: 24
+        package-manager-cache: false
+
+    - name: Read the PR head
+      id: head
+      if: steps.current.outputs.stale != 'true' && inputs.activity != 'fix-ci'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        PR_NUMBER: ${{ inputs.pr-number }}
+        DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        APP_SENDER_ID: ${{ inputs.app-sender-id }}
+        PULL_FILE: ${{ runner.temp }}/pr-head.json
+        ACTIVITY: ${{ inputs.activity }}
+      run: bash .base/.github/scripts/pr-unblock/check-pr-head.sh "$ACTIVITY"
+
+    - name: Resolve the slot
+      id: slot
+      if: >-
+        steps.current.outputs.stale != 'true'
+        && inputs.activity != 'fix-ci'
+        && steps.head.outcome == 'success'
+        && (inputs.activity == 'address-feedback'
+        || inputs.activity == 'review-dependency'
+        || inputs.activity == 'resolve-conflicts' && steps.head.outputs.default-base == 'true'
+        || (inputs.activity == 'sync-shared-copies' || inputs.activity == 'fix-test-scope') && steps.head.outputs.applicable == 'true')
+      uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+      with:
+        lane: ${{ inputs.lane }}
+        activity: ${{ inputs.activity }}
+        base-path: .base
+        output-path: ${{ runner.temp }}/resolved-config.json
+        pr-number: ${{ inputs.pr-number }}
+        head-sha: ${{ steps.head.outputs.sha }}
+        prepare-supported: >-
+          ${{ (inputs.activity == 'resolve-conflicts' || inputs.activity == 'address-feedback' || inputs.activity == 'review-dependency')
+          && 'true' || 'false' }}
+        applied-by-supported: >-
+          ${{ inputs.activity == 'resolve-conflicts' && 'patch'
+          || inputs.activity == 'address-feedback' && 'patch feedback-replies'
+          || inputs.activity == 'review-dependency' && 'patch dependency-verdict' || '' }}
+        standards-path: ${{ steps.standards.outputs.path }}
+        github-token: ${{ inputs.github-token }}
+
+
+    - name: Check the human-gated hold
+      id: hold
+      if: (inputs.activity == 'resolve-conflicts' || inputs.activity == 'sync-shared-copies') && steps.slot.outputs.applies == 'true'
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        ARTIFACT_READ_TOKEN: ${{ inputs.github-token }}
+        PR_NUMBER: ${{ inputs.pr-number }}
+        APP_SENDER_ID: ${{ inputs.app-sender-id }}
+        ACTIVITY: ${{ inputs.activity }}
+        API_BUDGET_HOLD: "1"
+        STANDARDS_DIR: ${{ steps.standards.outputs.path }}
+      run: node .base/.github/scripts/pr-unblock/lane-hold.mjs
+
+    - name: Pin the base
+      id: base-sha
+      if: >-
+        (inputs.activity == 'resolve-conflicts' && steps.hold.outputs.held == 'false')
+        || (inputs.activity == 'sync-shared-copies' && steps.hold.outputs.held == 'false' && steps.hold.outputs.lane-escalated == 'true')
+      shell: bash
+      run: |
+        sha=$(git -C .base rev-parse HEAD)
+        [[ $sha =~ ^[0-9a-f]{40}$ ]] || { echo "::error::the default branch tip is not a commit id"; exit 1; }
+        echo "sha=$sha" >>"$GITHUB_OUTPUT"
+
+    - name: Copy the merge scripts from the base
+      id: merge-bin
+      if: (inputs.activity == 'resolve-conflicts' || inputs.activity == 'sync-shared-copies') && steps.base-sha.outcome == 'success'
+      shell: bash
+      env:
+        BIN: ${{ runner.temp }}/merge-base-bin
+        RESOLVED: ${{ runner.temp }}/resolved-config.json
+      run: >-
+        bash .base/.github/scripts/merge-base/stage-bin.sh
+        .base/.github/scripts/merge-base/prepare.sh
+        .base/plugins/source-control/scripts/resolve-version-bump-conflict.sh
+
+    - name: Check out the PR head
+      if: (inputs.activity == 'resolve-conflicts' || inputs.activity == 'sync-shared-copies') && steps.base-sha.outcome == 'success'
+      uses: actions/checkout@v7
+      with:
+        ref: ${{ steps.head.outputs.sha }}
+        path: head
+        fetch-depth: 0
+        persist-credentials: false
+
+    - name: Check the head is behind the base
+      id: behind
+      if: (inputs.activity == 'resolve-conflicts' || inputs.activity == 'sync-shared-copies') && steps.base-sha.outcome == 'success'
+      shell: bash
+      working-directory: head
+      env:
+        GIT_NO_REPLACE_OBJECTS: "1"
+        HEAD_SHA: ${{ steps.head.outputs.sha }}
+        BASE_SHA: ${{ steps.base-sha.outputs.sha }}
+      run: |
+        rc=0
+        git merge-base --is-ancestor "$BASE_SHA" "$HEAD_SHA" || rc=$?
+        case $rc in
+        0)
+          echo "::notice::the head already holds the default branch tip; nothing to merge"
+          echo "behind=false" >>"$GITHUB_OUTPUT"
+          ;;
+        1) echo "behind=true" >>"$GITHUB_OUTPUT" ;;
+        *)
+          echo "::error::git merge-base --is-ancestor exited $rc"
+          exit 1
+          ;;
+        esac
+
+    - name: Merge the base into the head
+      id: prepare
+      if: (inputs.activity == 'resolve-conflicts' || inputs.activity == 'sync-shared-copies') && steps.behind.outputs.behind == 'true'
+      shell: bash
+      working-directory: head
+      env:
+        GIT_AUTHOR_NAME: melodic-automation-lanes[bot]
+        GIT_AUTHOR_EMAIL: ${{ inputs.app-sender-id }}+melodic-automation-lanes[bot]@users.noreply.github.com
+        GIT_COMMITTER_NAME: melodic-automation-lanes[bot]
+        GIT_COMMITTER_EMAIL: ${{ inputs.app-sender-id }}+melodic-automation-lanes[bot]@users.noreply.github.com
+        LOOP_NO_PROGRESS: ${{ steps.merge-bin.outputs.no-progress }}
+        GIT_NO_REPLACE_OBJECTS: "1"
+        BIN: ${{ runner.temp }}/merge-base-bin
+        OUT: ${{ runner.temp }}/merge-base-out
+        PREPARE_SHA256: ${{ steps.merge-bin.outputs.prepare-sha256 }}
+        BUMP_SHA256: ${{ steps.merge-bin.outputs.resolve-version-bump-conflict-sha256 }}
+        HEAD_SHA: ${{ steps.head.outputs.sha }}
+        BASE_SHA: ${{ steps.base-sha.outputs.sha }}
+      run: bash "$GITHUB_WORKSPACE/.base/.github/scripts/merge-base/run-prepare.sh"
+
+
+    - name: Check whether main supersedes the head
+      id: superseded
+      if: inputs.activity == 'resolve-conflicts' && steps.prepare.outputs.merge-state == 'conflicted'
+      shell: bash
+      working-directory: head
+      env:
+        HEAD_SHA: ${{ steps.head.outputs.sha }}
+        BASE_SHA: ${{ steps.base-sha.outputs.sha }}
+      run: node "$GITHUB_WORKSPACE/.base/.github/scripts/pr-unblock/superseded-by-main.mjs"
+
+
+    - name: Regenerate the shared copies
+      id: sync
+      if: inputs.activity == 'sync-shared-copies' && steps.prepare.outputs.merge-state == 'clean'
+      shell: bash
+      env:
+        BIN: ${{ runner.temp }}/sync-shared-copies-bin
+        PATCH_OUT: ${{ runner.temp }}/sync-shared-copies-patch/patch.diff
+        BASE_SHA: ${{ steps.base-sha.outputs.sha }}
+      run: |
+        mkdir -p "$BIN" "$(dirname "$PATCH_OUT")"
+        cp .base/.github/scripts/pr-unblock/sync-shared-copies.sh "$BIN/"
+        token=$(openssl rand -hex 16)
+        echo "::stop-commands::$token"
+        rc=0
+        result=$(bash "$BIN/sync-shared-copies.sh" "$GITHUB_WORKSPACE/.base" "$GITHUB_WORKSPACE/head" "$BASE_SHA" "$PATCH_OUT") || rc=$?
+        echo "::$token::"
+        state="" sum="" refused=""
+        while IFS='=' read -r key value; do
+          case $key in
+            state) [[ $value =~ ^(written|empty)$ ]] && state=$value ;;
+            sha256) [[ $value =~ ^[0-9a-f]{64}$ ]] && sum=$value ;;
+            refused) [[ $value =~ ^shared-copy-(tooling-changed|path-unregistered)$ ]] && refused=$value ;;
+          esac
+        done <<<"$result"
+        if ((rc == 3)) && [[ -n $refused ]]; then
+          echo "refused=$refused" >>"$GITHUB_OUTPUT"
+          exit 0
+        fi
+        ((rc == 0)) || { echo "::error::sync-shared-copies.sh exited $rc"; exit 1; }
+        if [[ $state == written && -n $sum ]]; then
+          actual=$(sha256sum <"$PATCH_OUT")
+          [[ ${actual%% *} == "$sum" ]] || { echo "::error::the patch does not match the SHA-256 the sync printed"; exit 1; }
+        elif [[ $state != empty ]]; then
+          echo "::error::sync-shared-copies.sh printed no valid state"
+          exit 1
+        fi
+        echo "state=$state" >>"$GITHUB_OUTPUT"
+        echo "sha256=$sum" >>"$GITHUB_OUTPUT"
+
+    - name: Scan the sync-shared-copies upload for credentials
+      id: scan-sync
+      if: inputs.activity == 'sync-shared-copies' && steps.sync.outputs.state == 'written'
+      uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
+      with:
+        gate-path: .base/lib/publish-gate.mjs
+        path: ${{ runner.temp }}/sync-shared-copies-patch/patch.diff
+
+    - name: Upload the sync-shared-copies patch
+      id: upload-sync
+      if: (inputs.activity == 'sync-shared-copies' && steps.sync.outputs.state == 'written') && steps.scan-sync.outputs.clean == 'true'
+      uses: actions/upload-artifact@v7
+      with:
+        name: patch-pr-unblock-sync-shared-copies-sync-shared-copies-${{ github.run_attempt }}
+        path: ${{ runner.temp }}/sync-shared-copies-patch/patch.diff
+        if-no-files-found: error
+        retention-days: 1
+
+
+    - name: Find the failed selection trace
+      id: locate
+      if: inputs.activity == 'fix-test-scope' && steps.slot.outputs.applies == 'true'
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        PR_NUMBER: ${{ inputs.pr-number }}
+        HEAD_SHA: ${{ steps.head.outputs.sha }}
+        BASE_DIR: ${{ github.workspace }}/.base
+        STANDARDS_DIR: ${{ steps.standards.outputs.path }}
+      run: node .base/.github/scripts/pr-unblock/declare-test-scope.mjs locate
+
+    - name: Download the selection trace
+      if: inputs.activity == 'fix-test-scope' && steps.locate.outputs.run-id != ''
+      uses: actions/download-artifact@v8
+      with:
+        pattern: selection-trace-${{ steps.locate.outputs.run-id }}-${{ steps.locate.outputs.run-attempt }}-*
+        path: ${{ runner.temp }}/selection-trace
+        run-id: ${{ steps.locate.outputs.run-id }}
+        github-token: ${{ inputs.github-token }}
+
+    - name: Check out the PR head for test-scope
+      if: inputs.activity == 'fix-test-scope' && steps.locate.outputs.run-id != ''
+      uses: actions/checkout@v7
+      with:
+        ref: ${{ steps.head.outputs.sha }}
+        path: head
+        persist-credentials: false
+
+    - name: Build the test-scope declarations
+      id: build
+      if: inputs.activity == 'fix-test-scope' && steps.locate.outputs.run-id != ''
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        PR_NUMBER: ${{ inputs.pr-number }}
+        HEAD_SHA: ${{ steps.head.outputs.sha }}
+        TRACE_DIR: ${{ runner.temp }}/selection-trace
+        HEAD_DIR: ${{ github.workspace }}/head
+        BASE_DIR: ${{ github.workspace }}/.base
+        PATCH_OUT: ${{ runner.temp }}/declare-test-scope-patch/patch.diff
+        STANDARDS_DIR: ${{ steps.standards.outputs.path }}
+      run: |
+        mkdir -p "$(dirname "$PATCH_OUT")"
+        node .base/.github/scripts/pr-unblock/declare-test-scope.mjs build
+
+    - name: Scan the fix-test-scope upload for credentials
+      id: scan-test-scope
+      if: inputs.activity == 'fix-test-scope' && steps.build.outputs.state == 'written'
+      uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
+      with:
+        gate-path: .base/lib/publish-gate.mjs
+        path: ${{ runner.temp }}/declare-test-scope-patch/patch.diff
+
+    - name: Upload the fix-test-scope patch
+      id: upload-test-scope
+      if: (inputs.activity == 'fix-test-scope' && steps.build.outputs.state == 'written') && steps.scan-test-scope.outputs.clean == 'true'
+      uses: actions/upload-artifact@v7
+      with:
+        name: patch-pr-unblock-fix-test-scope-fix-test-scope-${{ github.run_attempt }}
+        path: ${{ runner.temp }}/declare-test-scope-patch/patch.diff
+        if-no-files-found: error
+        retention-days: 30
+
+
+    - name: Select the review threads
+      id: select-feedback
+      if: inputs.activity == 'address-feedback' && steps.slot.outputs.applies == 'true'
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        ARTIFACT_READ_TOKEN: ${{ inputs.github-token }}
+        PR_NUMBER: ${{ inputs.pr-number }}
+        HEAD_SHA: ${{ steps.head.outputs.sha }}
+        PULL_FILE: ${{ runner.temp }}/pr-head.json
+        APP_SENDER_ID: ${{ inputs.app-sender-id }}
+        FEEDBACK_DIR: ${{ runner.temp }}/feedback-context
+        TRUSTED_ACTORS: ${{ steps.standards.outputs.path }}/components/trusted-actors/trusted-actors.json
+        TRACKER_CONFIG: .base/docs/conventions/work-items.yaml
+        RESOLVED: ${{ runner.temp }}/resolved-config.json
+        VERIFY_PASS_HEAD: ${{ fromJSON(inputs.verify-heads || '{}').pass || '' }}
+        VERIFY_SUPERSEDED_HEAD: ${{ fromJSON(inputs.verify-heads || '{}').superseded || '' }}
+        VERIFY_EARLIER_FAIL_HEADS: ${{ fromJSON(inputs.verify-heads || '{}').earlierFail || '' }}
+        CLEARED_HEAD: ${{ fromJSON(inputs.verify-heads || '{}').cleared || '' }}
+        DISPATCHER_RUN_ID: ${{ inputs.dispatcher-run-id }}
+        STANDARDS_DIR: ${{ steps.standards.outputs.path }}
+      run: bash .base/.github/scripts/pr-unblock/address-feedback-select.sh
+
+    - name: Scan the feedback upload for credentials
+      id: scan-feedback
+      if: >-
+        inputs.activity == 'address-feedback'
+        && (steps.select-feedback.outputs.proceed == 'true' || steps.select-feedback.outputs.resolve-only == 'true')
+      uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
+      with:
+        gate-path: .base/lib/publish-gate.mjs
+        path: |
+          ${{ runner.temp }}/feedback-context/threads.json
+          ${{ runner.temp }}/feedback-context/run.json
+
+    - name: Upload the feedback context
+      id: upload-feedback
+      if: >-
+        (inputs.activity == 'address-feedback'
+        && (steps.select-feedback.outputs.proceed == 'true' || steps.select-feedback.outputs.resolve-only == 'true'))
+        && steps.scan-feedback.outputs.clean == 'true'
+      uses: actions/upload-artifact@v7
+      with:
+        name: feedback-context-${{ github.run_attempt }}
+        path: |
+          ${{ runner.temp }}/feedback-context/threads.json
+          ${{ runner.temp }}/feedback-context/run.json
+        retention-days: 1
+        if-no-files-found: error
+
+
+    - name: Select the dependency pull request
+      id: select-dependency
+      if: inputs.activity == 'review-dependency' && steps.slot.outputs.applies == 'true'
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        PR_NUMBER: ${{ inputs.pr-number }}
+        HEAD_SHA: ${{ steps.head.outputs.sha }}
+        APP_SENDER_ID: ${{ inputs.app-sender-id }}
+        DEPENDENCY_DIR: ${{ runner.temp }}/dependency-context
+        TRUSTED_ACTORS: ${{ steps.standards.outputs.path }}/components/trusted-actors/trusted-actors.json
+        DEPENDABOT_CONFIG: .base/.github/dependabot.yml
+        DEPENDABOT_POLICY: ${{ steps.standards.outputs.path }}/components/dependabot-policy/policy.json
+        RESOLVED: ${{ runner.temp }}/resolved-config.json
+        PIN_PATCH_FILE: ${{ runner.temp }}/dependency-pin/patch.diff
+        RELOCK_DIR: ${{ runner.temp }}/dependency-relock
+        BASE_DIR: .base
+        CDN_SYNC_DIR: ${{ runner.temp }}/cdn-pins-request
+        STANDARDS_DIR: ${{ steps.standards.outputs.path }}
+      run: bash .base/.github/scripts/pr-unblock/review-dependency-select.sh
+
+    - name: Scan the dependency upload for credentials
+      id: scan-dependency
+      if: inputs.activity == 'review-dependency' && steps.select-dependency.outputs.proceed == 'true'
+      uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
+      with:
+        gate-path: .base/lib/publish-gate.mjs
+        path: |
+          ${{ runner.temp }}/dependency-context/dependency.json
+          ${{ runner.temp }}/dependency-context/context.json
+
+    - name: Upload the dependency context
+      id: upload-dependency
+      if: (inputs.activity == 'review-dependency' && steps.select-dependency.outputs.proceed == 'true') && steps.scan-dependency.outputs.clean == 'true'
+      uses: actions/upload-artifact@v7
+      with:
+        name: dependency-context-${{ github.run_attempt }}
+        path: |
+          ${{ runner.temp }}/dependency-context/dependency.json
+          ${{ runner.temp }}/dependency-context/context.json
+        retention-days: 1
+        if-no-files-found: error
+
+    - name: Scan the pin patch for credentials
+      id: scan-pin
+      if: inputs.activity == 'review-dependency' && steps.select-dependency.outputs.pin-state == 'written'
+      uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
+      with:
+        gate-path: .base/lib/publish-gate.mjs
+        path: ${{ runner.temp }}/dependency-pin/patch.diff
+
+    - name: Upload the pin patch
+      id: upload-pin
+      if: (inputs.activity == 'review-dependency' && steps.select-dependency.outputs.pin-state == 'written') && steps.scan-pin.outputs.clean == 'true'
+      uses: actions/upload-artifact@v7
+      with:
+        name: patch-pr-unblock-review-dependency-review-dependency-${{ github.run_attempt }}
+        path: ${{ runner.temp }}/dependency-pin/patch.diff
+        retention-days: 1
+        if-no-files-found: error
+
+    - name: Scan the relock request for credentials
+      id: scan-relock
+      if: inputs.activity == 'review-dependency' && steps.select-dependency.outputs.relock-state == 'written'
+      uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
+      with:
+        gate-path: .base/lib/publish-gate.mjs
+        path: ${{ runner.temp }}/dependency-relock
+
+    - name: Upload the relock request
+      id: upload-relock
+      if: (inputs.activity == 'review-dependency' && steps.select-dependency.outputs.relock-state == 'written') && steps.scan-relock.outputs.clean == 'true'
+      uses: actions/upload-artifact@v7
+      with:
+        name: dependency-relock-request-${{ github.run_attempt }}
+        path: ${{ runner.temp }}/dependency-relock
+        retention-days: 1
+        if-no-files-found: error
+
+    - name: Scan the CDN sync request for credentials
+      id: scan-cdn-sync
+      if: inputs.activity == 'review-dependency' && steps.select-dependency.outputs.cdn-sync-state == 'written'
+      uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
+      with:
+        gate-path: .base/lib/publish-gate.mjs
+        path: ${{ runner.temp }}/cdn-pins-request
+
+    - name: Upload the CDN sync request
+      id: upload-cdn-sync
+      if: (inputs.activity == 'review-dependency' && steps.select-dependency.outputs.cdn-sync-state == 'written') && steps.scan-cdn-sync.outputs.clean == 'true'
+      uses: actions/upload-artifact@v7
+      with:
+        name: cdn-pins-request-${{ github.run_attempt }}
+        path: ${{ runner.temp }}/cdn-pins-request
+        retention-days: 1
+        if-no-files-found: error
+
+
+    - name: Install resolve-config's dependencies
+      if: steps.current.outputs.stale != 'true' && inputs.activity == 'fix-ci'
+      shell: bash
+      env:
+        npm_config_audit: "false"
+        npm_config_fetch_timeout: "60000"
+        npm_config_fund: "false"
+        npm_config_globalconfig: ${{ github.workspace }}/.base/.github/npm-fetch.npmrc
+      run: timeout 5m npm ci --ignore-scripts --omit=dev --no-audit --no-fund --prefix .base/.github/actions/resolve-config
+
+    - name: Write the failing checks' context
+      id: context
+      if: steps.current.outputs.stale != 'true' && inputs.activity == 'fix-ci'
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        ARTIFACT_READ_TOKEN: ${{ inputs.github-token }}
+        PR_NUMBER: ${{ inputs.pr-number }}
+        APP_SENDER_ID: ${{ inputs.app-sender-id }}
+        CONTEXT_FILE: ${{ runner.temp }}/ci-context/context.json
+        BASE_PATH: .base
+        STANDARDS_DIR: ${{ steps.standards.outputs.path }}
+        TIP_SHA: ${{ inputs.tip-sha }}
+      run: |
+        mkdir -p "$RUNNER_TEMP/ci-context"
+        # The listed review bots' ids (review-threads.reviewer-ids), one per line.
+        REVIEWER_IDS=$(yq '."review-threads"."reviewer-ids" // [] | .[]' .base/docs/conventions/pr-pipeline.yaml)
+        export REVIEWER_IDS
+        node .base/.github/scripts/pr-unblock/fix-ci-context.mjs
+
+    - name: Resolve the slot for the base merge
+      id: ci-slot
+      if: inputs.activity == 'fix-ci' && steps.context.outputs.stale-base-sha != ''
+      continue-on-error: true
+      uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+      with:
+        lane: ${{ inputs.lane }}
+        activity: fix-ci
+        base-path: .base
+        output-path: ${{ runner.temp }}/resolved-config.json
+        pr-number: ${{ inputs.pr-number }}
+        head-sha: ${{ steps.context.outputs.head-sha }}
+        prepare-supported: "true"
+        applied-by-supported: patch
+        standards-path: ${{ steps.standards.outputs.path }}
+        github-token: ${{ inputs.github-token }}
+
+    - name: Copy the merge scripts from the base for fix-ci
+      id: ci-merge-bin
+      if: inputs.activity == 'fix-ci' && steps.ci-slot.outcome == 'success' && steps.ci-slot.outputs.applies == 'true'
+      continue-on-error: true
+      shell: bash
+      env:
+        BIN: ${{ runner.temp }}/merge-base-bin
+        RESOLVED: ${{ runner.temp }}/resolved-config.json
+      run: >-
+        bash .base/.github/scripts/merge-base/stage-bin.sh
+        .base/.github/scripts/merge-base/prepare.sh
+        .base/plugins/source-control/scripts/resolve-version-bump-conflict.sh
+
+    - name: Check out the PR head for the base merge
+      id: ci-head-checkout
+      if: inputs.activity == 'fix-ci' && steps.ci-merge-bin.outcome == 'success'
+      continue-on-error: true
+      uses: actions/checkout@v7
+      with:
+        ref: ${{ steps.context.outputs.head-sha }}
+        path: head
+        fetch-depth: 0
+        persist-credentials: false
+
+    - name: Merge main's tip into the head
+      id: ci-prepare
+      if: inputs.activity == 'fix-ci' && steps.ci-head-checkout.outcome == 'success'
+      continue-on-error: true
+      shell: bash
+      working-directory: head
+      env:
+        GIT_AUTHOR_NAME: melodic-automation-lanes[bot]
+        GIT_AUTHOR_EMAIL: ${{ inputs.app-sender-id }}+melodic-automation-lanes[bot]@users.noreply.github.com
+        GIT_COMMITTER_NAME: melodic-automation-lanes[bot]
+        GIT_COMMITTER_EMAIL: ${{ inputs.app-sender-id }}+melodic-automation-lanes[bot]@users.noreply.github.com
+        LOOP_NO_PROGRESS: ${{ steps.ci-merge-bin.outputs.no-progress }}
+        GIT_NO_REPLACE_OBJECTS: "1"
+        BIN: ${{ runner.temp }}/merge-base-bin
+        OUT: ${{ runner.temp }}/merge-base-out
+        PREPARE_SHA256: ${{ steps.ci-merge-bin.outputs.prepare-sha256 }}
+        BUMP_SHA256: ${{ steps.ci-merge-bin.outputs.resolve-version-bump-conflict-sha256 }}
+        HEAD_SHA: ${{ steps.context.outputs.head-sha }}
+        BASE_SHA: ${{ steps.context.outputs.stale-base-sha }}
+      run: bash "$GITHUB_WORKSPACE/.base/.github/scripts/merge-base/run-prepare.sh"
+
+    - name: Report a base merge that falls back to the fixer
+      if: inputs.activity == 'fix-ci' && steps.context.outputs.stale-base-sha != '' && steps.ci-prepare.outputs.merge-state != 'clean'
+      shell: bash
+      env:
+        SLOT: ${{ steps.ci-slot.outcome }}/${{ steps.ci-slot.outputs.applies }}
+        STATE: ${{ steps.ci-prepare.outcome }}/${{ steps.ci-prepare.outputs.merge-state }}/${{ steps.ci-prepare.outputs.escalation-reason }}
+      run: echo "::notice::main's tip would not merge cleanly into the head (slot $SLOT, merge $STATE); the fixer round runs on the head as it is"
+
+    - name: Scan the CI context upload for credentials
+      id: scan-ci
+      if: >-
+        inputs.activity == 'fix-ci'
+        && (steps.context.outputs.proceed == 'true'
+        || steps.context.outputs.stale-base-sha != '' && steps.ci-prepare.outputs.merge-state != 'clean')
+      uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
+      with:
+        gate-path: .base/lib/publish-gate.mjs
+        path: ${{ runner.temp }}/ci-context/context.json
+
+    - name: Upload the context
+      id: upload-ci
+      if: >-
+        (inputs.activity == 'fix-ci'
+        && (steps.context.outputs.proceed == 'true'
+        || steps.context.outputs.stale-base-sha != '' && steps.ci-prepare.outputs.merge-state != 'clean'))
+        && steps.scan-ci.outputs.clean == 'true'
+      uses: actions/upload-artifact@v7
+      with:
+        name: ci-context-${{ github.run_attempt }}
+        path: ${{ runner.temp }}/ci-context/context.json
+        retention-days: 1
+        if-no-files-found: error
+
+    - name: Pack activity-specific outputs
+      id: pack
+      if: "!cancelled()"
+      shell: bash
+      env:
+        STANDARDS_SHA: ${{ steps.standards.outputs.sha }}
+        BASE_SHA: ${{ inputs.activity == 'fix-ci' && steps.context.outputs.stale-base-sha || steps.base-sha.outputs.sha }}
+        CONFLICT_TREE: ${{ inputs.activity == 'fix-ci' && steps.ci-prepare.outputs.conflict-tree || steps.prepare.outputs.conflict-tree }}
+        LANE_ESCALATED: ${{ inputs.activity == 'fix-ci' && steps.context.outputs.lane-escalated || steps.hold.outputs.lane-escalated }}
+        PATCH_STATE: ${{ steps.sync.outputs.state }}
+        PATCH_SHA256: ${{ inputs.activity == 'sync-shared-copies' && steps.sync.outputs.sha256 || inputs.activity == 'fix-test-scope' && steps.build.outputs.sha256 || '' }}
+        PATCH_ATTEMPT: >-
+          ${{ (inputs.activity == 'sync-shared-copies' && steps.sync.outputs.state == 'written'
+          || inputs.activity == 'fix-test-scope' && steps.build.outputs.state == 'written')
+          && github.run_attempt || '' }}
+        HUMAN_GATE: ${{ steps.select-feedback.outputs.human-gate }}
+        MODEL_RUNG: ${{ inputs.activity == 'address-feedback' && steps.select-feedback.outputs.model-rung || inputs.activity == 'fix-ci' && steps.context.outputs.model-rung || '' }}
+        NOT_RUN_DETAIL: ${{ steps.select-feedback.outputs.not-run-detail }}
+        STOP_RESOLVED: ${{ inputs.activity == 'address-feedback' && steps.select-feedback.outputs.stop-resolved || inputs.activity == 'fix-ci' && steps.context.outputs.stop-resolved || '' }}
+        THREADS_SHA256: ${{ steps.select-feedback.outputs.threads-sha256 }}
+        RUN_SHA256: ${{ inputs.activity == 'address-feedback' && steps.select-feedback.outputs.run-sha256 || inputs.activity == 'review-dependency' && steps.select-dependency.outputs.run-sha256 || '' }}
+        CONTEXT_ATTEMPT: >-
+          ${{ (inputs.activity == 'address-feedback' && steps.upload-feedback.outcome == 'success'
+          || inputs.activity == 'review-dependency' && steps.upload-dependency.outcome == 'success'
+          || inputs.activity == 'fix-ci' && steps.upload-ci.outcome == 'success')
+          && github.run_attempt || '' }}
+        CONTEXT_SHA256: ${{ inputs.activity == 'review-dependency' && steps.select-dependency.outputs.context-sha256 || inputs.activity == 'fix-ci' && steps.context.outputs.context-sha256 || '' }}
+        PIN_SHA256: ${{ steps.upload-pin.outcome == 'success' && steps.select-dependency.outputs.pin-sha256 || '' }}
+        PIN_ATTEMPT: ${{ steps.upload-pin.outcome == 'success' && github.run_attempt || '' }}
+        RELOCK_SHA256: ${{ steps.upload-relock.outcome == 'success' && steps.select-dependency.outputs.relock-sha256 || '' }}
+        RELOCK_ATTEMPT: ${{ steps.upload-relock.outcome == 'success' && github.run_attempt || '' }}
+        CDN_SYNC_SHA256: ${{ steps.upload-cdn-sync.outcome == 'success' && steps.select-dependency.outputs.cdn-sync-sha256 || '' }}
+        CDN_SYNC_ATTEMPT: ${{ steps.upload-cdn-sync.outcome == 'success' && github.run_attempt || '' }}
+        WEAKEN_RETRY: ${{ steps.context.outputs.weaken-retry }}
+      run: |
+        data=$(jq -nc \
+          --arg standardsSha "$STANDARDS_SHA" \
+          --arg baseSha "$BASE_SHA" \
+          --arg conflictTree "$CONFLICT_TREE" \
+          --arg laneEscalated "$LANE_ESCALATED" \
+          --arg patchState "$PATCH_STATE" \
+          --arg patchSha256 "$PATCH_SHA256" \
+          --arg patchAttempt "$PATCH_ATTEMPT" \
+          --arg humanGate "$HUMAN_GATE" \
+          --arg modelRung "$MODEL_RUNG" \
+          --arg notRunDetail "$NOT_RUN_DETAIL" \
+          --arg stopResolved "$STOP_RESOLVED" \
+          --arg threadsSha256 "$THREADS_SHA256" \
+          --arg runSha256 "$RUN_SHA256" \
+          --arg contextAttempt "$CONTEXT_ATTEMPT" \
+          --arg contextSha256 "$CONTEXT_SHA256" \
+          --arg pinSha256 "$PIN_SHA256" \
+          --arg pinAttempt "$PIN_ATTEMPT" \
+          --arg relockSha256 "$RELOCK_SHA256" \
+          --arg relockAttempt "$RELOCK_ATTEMPT" \
+          --arg cdnSyncSha256 "$CDN_SYNC_SHA256" \
+          --arg cdnSyncAttempt "$CDN_SYNC_ATTEMPT" \
+          --arg weakenRetry "$WEAKEN_RETRY" \
+          '{
+            "standards-sha": $standardsSha,
+            "base-sha": $baseSha,
+            "conflict-tree": $conflictTree,
+            "lane-escalated": $laneEscalated,
+            "patch-state": $patchState,
+            "patch-sha256": $patchSha256,
+            "patch-attempt": $patchAttempt,
+            "human-gate": $humanGate,
+            "model-rung": $modelRung,
+            "not-run-detail": $notRunDetail,
+            "stop-resolved": $stopResolved,
+            "threads-sha256": $threadsSha256,
+            "run-sha256": $runSha256,
+            "context-attempt": $contextAttempt,
+            "context-sha256": $contextSha256,
+            "pin-sha256": $pinSha256,
+            "pin-attempt": $pinAttempt,
+            "relock-sha256": $relockSha256,
+            "relock-attempt": $relockAttempt,
+            "cdn-sync-sha256": $cdnSyncSha256,
+            "cdn-sync-attempt": $cdnSyncAttempt,
+            "weaken-retry": $weakenRetry
+          }')
+        printf 'data=%s\n' "$data" >>"$GITHUB_OUTPUT"

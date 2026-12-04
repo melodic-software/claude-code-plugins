@@ -1,0 +1,24 @@
+{
+  "description": "Formats JavaScript, TypeScript and JSON with the resolved format command once per batch of tool calls; harness-ops reports a missing adapter tool or a drifted git-hook entry at session start, from this plugin's prerequisites.json.",
+  "hooks": {
+    "PostToolBatch": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs",
+              "--run-if-unset-or-true",
+              "JAVASCRIPT_FORMAT_ENABLED",
+              "--skip-unless-batch-writes",
+              "\\.(ts|tsx|js|jsx|mjs|cjs|mts|cts|json|jsonc)$",
+              "${CLAUDE_PLUGIN_ROOT}/hooks/javascript-format.sh"
+            ],
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  }
+}

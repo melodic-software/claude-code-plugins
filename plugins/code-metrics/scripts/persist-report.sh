@@ -1,31 +1,4 @@
 # shellcheck shell=bash
-# Sourced by every audit entry point: keep the `code-metrics/v2` document the
-# markdown was rendered from, so the table's cap line and its summary can
-# name a file that exists instead of a document a temporary directory
-# deleted on exit.
-#
-#   cm_report_dir                       print the directory documents are kept in
-#   cm_persist_report <skill> <json>    copy <json> there as <skill>-<UTC stamp>.json,
-#                                       print the path, keep the newest
-#                                       CM_REPORTS_KEPT per skill
-#
-# The directory is CODE_METRICS_REPORT_DIR when set (the suites point it at a
-# scratch directory), else <root>/<state-key>, where <root> is
-# <CLAUDE_PLUGIN_DATA>/reports when that value's last path segment names
-# code-metrics, else ~/.claude/plugins/data/code-metrics/reports (a
-# CLAUDE_PLUGIN_DATA seen here may be unset or name another plugin's data dir,
-# whose files the retention below must never prune; where the plugin variables
-# are exported is the pointer in skills/principles/SKILL.md#spoke-paths, as of
-# 2026-10-11; recheck when that section's pointer changes), and <state-key> is
-# what
-# lib/state-key.sh prints for the working directory. One project's runs share a
-# directory, so the newest-CM_REPORTS_KEPT retention counts per project. When
-# the key cannot be derived the function says why on stderr and returns 1
-# rather than fall back to a directory shared by every project. A directory
-# that cannot be written is reported the same way; the caller then renders
-# without a path, and the cap line says to re-run with --json instead.
-# Loose <skill>-*.json files directly under <root> are named once on stderr
-# and never read, moved or pruned.
 
 CM_REPORTS_KEPT="${CM_REPORTS_KEPT:-20}"
 CM_PERSIST_SCRIPT_DIR="$(cd "${BASH_SOURCE[0]%/*}" && pwd)"
@@ -81,8 +54,6 @@ cm_persist_report() {
     target="$dir/$skill-$stamp-$suffix.json"
   done
   cp "$source" "$target" || return 1
-  # The stamp sorts the same way it was written, so the glob's order is the
-  # documents' age and everything but the newest CM_REPORTS_KEPT can go.
   local kept=("$dir/$skill"-*.json)
   local excess=$((${#kept[@]} - CM_REPORTS_KEPT))
   local i

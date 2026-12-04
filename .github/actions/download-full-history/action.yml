@@ -1,35 +1,27 @@
-name: Download full history
+name: Download Full History
 description: >
   Deepen a just-checked-out worktree to full history and fetch
   origin/$BASE_REF on pull_request events. A same-repo composite cannot
   be the first step of a job (GitHub has not fetched the tree yet), so
-  callers still run a pinned actions/checkout first; this action owns
-  the depth and the explicit base fetch that used to be copied beside
-  that checkout. It does not write GITHUB_ENV — callers already pass
-  BASE_REF from github.base_ref, and zizmor flags GITHUB_ENV writes.
+  callers run a pinned actions/checkout first and this action after it.
+  It does not write GITHUB_ENV: callers pass BASE_REF from
+  github.base_ref, and zizmor flags GITHUB_ENV writes. The deepening
+  fetch uses --filter=blob:none: every commit and tree arrives, so
+  merge-base and rev-list match a full fetch, and a blob is fetched from
+  origin when first read. Diffs read blobs too (rename detection reads the
+  old side), so later steps rely on an anonymous fetch, which a public
+  repository allows. A job that treats a failed blob read as empty checks
+  out with fetch-depth: 0 instead of calling this action.
 
 inputs:
-  fetch-base:
+  token:
     description: >
-      When true (the default, and the safe one), fetch origin/$BASE_REF
-      on pull_request events so later steps can resolve that ref with no
-      extra fetch of their own.
+      Token both fetches send, so GitHub's limit on anonymous git reads from
+      shared runner addresses does not refuse them. It reaches git as an
+      http.extraheader in GIT_CONFIG_* variables of the step alone, masked,
+      and is never written to .git/config. The job token needs contents: read.
     required: false
-    default: "true"
-  filter:
-    description: >
-      A git partial-clone filter for the deepening fetch, such as
-      blob:none: every commit and tree arrives, so merge-base and rev-list
-      match a full fetch, and a blob is fetched from origin when first read.
-      Diffs read blobs too (rename detection reads the old side), so this
-      relies on an anonymous fetch, which a public repository allows. Empty
-      (the default) fetches every blob. Opt in only from a job whose
-      historical blob reads are few and fail closed:
-      gitleaks in lint-repo reads every blob in its range, and the bump
-      checks in check-plugins and check-skills read base blobs and treat a
-      failed read as empty, so those keep the full fetch.
-    required: false
-    default: ""
+    default: ${{ github.token }}
 
 runs:
   using: composite
@@ -37,16 +29,16 @@ runs:
     - name: Deepen history
       shell: bash
       env:
-        FILTER: ${{ inputs.filter }}
+        FETCH_BASE: ${{ github.event_name == 'pull_request' && github.base_ref || '' }}
+        FETCH_TOKEN: ${{ inputs.token }}
       run: |
+        header="$(printf 'x-access-token:%s' "$FETCH_TOKEN" | base64 | tr -d '\n')"
+        echo "::add-mask::$header"
+        unset FETCH_TOKEN
+        export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $header"
         if [ "$(git rev-parse --is-shallow-repository)" = "true" ]; then
-          git fetch --prune --unshallow --no-tags ${FILTER:+"--filter=$FILTER"}
+          git fetch --prune --unshallow --no-tags --filter=blob:none
         fi
-
-    - name: Fetch base ref
-      if: inputs.fetch-base == 'true' && github.event_name == 'pull_request' && github.base_ref != ''
-      shell: bash
-      env:
-        BASE_REF: ${{ github.base_ref }}
-      run: |
-        git fetch --no-tags origin "$BASE_REF":"refs/remotes/origin/$BASE_REF"
+        if [ -n "$FETCH_BASE" ]; then
+          git fetch --no-tags origin "$FETCH_BASE":"refs/remotes/origin/$FETCH_BASE"
+        fi

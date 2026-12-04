@@ -1,27 +1,11 @@
 #!/usr/bin/env bash
-# Retire the findings files a fix pass consumed by writing a fix-pass-record.
-#
-#   emit-fix-record.sh --out-dir <findings home> --consumed <findings-file> [--consumed ...]
-#                      [--branch <b>] [--rows <n>] [--outcome <text>] [--not-applied-rows <file>]
-#
-# The record shape and the digest-suffixed name are owned by review:fanout's
-# fix-pass-mode.md "Step 5"; review:fanout's Step 1 subtracts a findings file
-# only when a record for the same branch names it by name AND sha256. The
-# record is staged outside --out-dir, digested, and moved in as
-# <TS>-fix-pass-applied-<sha256-12 of the staged bytes>.md, so two records never
-# share a name unless their bytes are identical. Prints the record's path.
-#
-# --rows and --outcome fill the Producer-owned line (default 0 and "(none)").
-# --not-applied-rows is a file of ready-made table rows (Location, Finding, Why
-# not applied, Source file) for reverted or suppressed findings; absent or
-# empty renders "(none)".
-#
 # Exit: 0 on success, 2 on usage error.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/opt-value.sh
 source "$SCRIPT_DIR/lib/opt-value.sh"
+ME="emit-fix-record.sh"
 
 OUT_DIR=""
 CONSUMED=()
@@ -31,32 +15,59 @@ OUTCOME="(none)"
 NA_ROWS=""
 
 usage() {
-  sed -n '2,/^set -euo/p' "${BASH_SOURCE[0]}" | sed -e '/^set -euo/d' -e 's/^# \{0,1\}//' >&2
+  cat >&2 <<'EOF'
+Retire the findings files a fix pass consumed by writing a fix-pass-record; prints its path.
+Usage: emit-fix-record.sh --out-dir <findings home> --consumed <findings-file> [--consumed ...] [options]
+  --out-dir <dir>            findings home the record is written into
+  --consumed <file>          a findings file the pass consumed (repeatable)
+  --branch <b>               branch the record names
+  --rows <n>                 rows applied (default 0)
+  --outcome <text>           outcome line (default "(none)")
+  --not-applied-rows <file>  ready-made table rows for reverted or suppressed findings
+Exit: 0 on success, 2 on usage error.
+EOF
 }
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --out-dir | --consumed | --branch | --rows | --outcome | --not-applied-rows)
-    require_opt_value "emit-fix-record.sh" "$@"
-    case "$1" in
-    --out-dir) OUT_DIR="$2" ;;
-    --consumed) CONSUMED+=("$2") ;;
-    --branch) BRANCH="$2" ;;
-    --rows) ROWS="$2" ;;
-    --outcome) OUTCOME="$2" ;;
-    --not-applied-rows) NA_ROWS="$2" ;;
-    *) exit 2 ;;
-    esac
-    shift 2
-    ;;
-  --help | -h)
-    usage
-    exit 0
-    ;;
-  *)
-    echo "emit-fix-record.sh: unknown argument: $1" >&2
-    exit 2
-    ;;
+    --out-dir)
+      require_opt_value "$ME" "$@"
+      OUT_DIR="$2"
+      shift 2
+      ;;
+    --consumed)
+      require_opt_value "$ME" "$@"
+      CONSUMED+=("$2")
+      shift 2
+      ;;
+    --branch)
+      require_opt_value "$ME" "$@"
+      BRANCH="$2"
+      shift 2
+      ;;
+    --rows)
+      require_opt_value "$ME" "$@"
+      ROWS="$2"
+      shift 2
+      ;;
+    --outcome)
+      require_opt_value "$ME" "$@"
+      OUTCOME="$2"
+      shift 2
+      ;;
+    --not-applied-rows)
+      require_opt_value "$ME" "$@"
+      NA_ROWS="$2"
+      shift 2
+      ;;
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "$ME: unknown argument: $1" >&2
+      exit 2
+      ;;
   esac
 done
 
@@ -65,23 +76,23 @@ done
   exit 2
 }
 [[ "$ROWS" =~ ^[0-9]+$ ]] || {
-  echo "emit-fix-record.sh: --rows must be a non-negative integer" >&2
+  echo "$ME: --rows must be a non-negative integer" >&2
   exit 2
 }
 for f in "${CONSUMED[@]}"; do
   [[ -f "$f" ]] || {
-    echo "emit-fix-record.sh: --consumed file not found: $f" >&2
+    echo "$ME: --consumed file not found: $f" >&2
     exit 2
   }
 done
 [[ -z "$NA_ROWS" || -f "$NA_ROWS" ]] || {
-  echo "emit-fix-record.sh: --not-applied-rows file not found: $NA_ROWS" >&2
+  echo "$ME: --not-applied-rows file not found: $NA_ROWS" >&2
   exit 2
 }
 if [[ -z "$BRANCH" ]]; then
   BRANCH="$(git branch --show-current 2>/dev/null || true)"
   [[ -n "$BRANCH" ]] || {
-    echo "emit-fix-record.sh: no --branch and no current git branch" >&2
+    echo "$ME: no --branch and no current git branch" >&2
     exit 2
   }
 fi
@@ -90,7 +101,6 @@ sha12() {
   { sha256sum "$1" 2>/dev/null || shasum -a 256 "$1"; } | cut -c1-12
 }
 
-# Same quoting predicate as emit-findings.sh: the consumer compares the exact branch string.
 yaml_scalar() {
   local s="$1" l="${1,,}" indicator='^[][?:,{}#&*!|>%@`"'"'"'-]'
   if [[ "$s" =~ $indicator || "$s" == *": "* || "$s" == *" #"* || "$s" =~ [[:space:]]$ ||
@@ -123,7 +133,7 @@ for f in "${CONSUMED[@]}"; do names+="${names:+, }$(basename "$f")"; done
   printf -- '- Correctness-class (0): (none)\n'
   printf -- '- Producer-owned (%d): %s\n' "$ROWS" "$OUTCOME"
   printf -- '\n## Not applied: recover by re-running the source producer\n\n'
-  if [[ -n "$NA_ROWS" && -s "$NA_ROWS" ]]; then
+  if [[ -s "$NA_ROWS" ]]; then
     printf -- '| Location | Finding | Why not applied | Source file |\n|---|---|---|---|\n'
     cat "$NA_ROWS"
   else
@@ -133,6 +143,5 @@ for f in "${CONSUMED[@]}"; do names+="${names:+, }$(basename "$f")"; done
 
 mkdir -p "$OUT_DIR"
 OUT="$OUT_DIR/${TS}-fix-pass-applied-$(sha12 "$TMP").md"
-# The name carries the bytes' digest, so an existing path is the same record.
 [[ -e "$OUT" ]] || mv "$TMP" "$OUT"
 printf '%s\n' "$OUT"

@@ -7,12 +7,7 @@ ciphertext only. The later job opens them with
 
 ## Inputs
 
-| Input | Default | Meaning |
-|---|---|---|
-| `public-key-file` | required | The key file, relative to the workspace or absolute: one line, `x25519 <key id> <base64 raw key>`. Anything else, a placeholder included, fails the step |
-| `payloads` | required | One `name=path` line per payload. The name is a lower-case file name (`reply.txt`) and becomes the file the opening job gets. A missing path or a symbolic link is an absent payload |
-| `job-id` | required | The producing job's key, a fixed string; the opening job passes the same one |
-| `max-chunks` | `6` | How many chunk outputs the caller maps, 1 to 6; a bundle needing more fails the step |
+[`action.yml`](action.yml) declares each input with its default and description.
 
 ## Outputs
 

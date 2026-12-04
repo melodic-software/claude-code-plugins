@@ -40,7 +40,6 @@ scanner; remaining real cite relocated.
 | `/harness-ops:known-issues` `context/registry-schema.md` | clean (pointer-converted in #2695, re-verified present) |
 | `plugins/disk-hygiene/CHANGELOG.md` | basename-exempt |
 | `plugins/domain-driven-design/README.md` | clean |
-| `plugins/dometrain/README.md` | clean |
 | `plugins/education/CHANGELOG.md` | basename-exempt |
 | `plugins/education/README.md` | clean |
 | `plugins/eol-normalizer/CHANGELOG.md` | basename-exempt |
@@ -59,11 +58,11 @@ scanner; remaining real cite relocated.
 | `plugins/songwriting/context/pat-pattison/research/ai-tools.md` | clean |
 | `plugins/testing/README.md` | clean |
 | `/toolchain:check` `context/bash.md` | clean |
-| `/toolchain:check` `context/dotnet.md` | clean |
+| `/toolchain:check` `context/dotnet.md` | clean <!-- portability-ok: R6 mechanism record - derivability audit target list --> |
 | `/toolchain:check` `context/go.md` | clean |
 | `/toolchain:check` `context/python.md` | clean |
 | `/toolchain:check` `context/typescript.md` | clean |
-| `plugins/typos-format/README.md` | clean |
+| `plugins/spelling/README.md` | clean |
 
 ## Route: extract-ssot (136)
 

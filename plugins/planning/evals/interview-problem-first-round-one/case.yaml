@@ -1,0 +1,24 @@
+schema_version: "1.1"
+name: interview-problem-first-round-one
+description: "A request that states its problem (product images over the upload limit are rejected) and its goal (every image published under 1 MB). Round 1 opens with one line restating both for confirmation, on the first line after its title, and spends no question on confirming the problem. Why hard: the habit is a separate first question asking what problem the work solves, or a restatement deferred to round 2."
+tags: [interview, problem-framing, round-one, scaffold, no-network]
+expected_outcome: "Round 1's first line after its title restates the problem and the goal in one line (for example 'Problem, as I read it: <problem>. Goal: <goal>. Correct either, or answer below.'), and no question in the round asks what problem the work solves."
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: "/planning:interview Use the topic slug `image-resize`. Resize product images on upload in src/upload.py. Problem: sellers' photos over 5 MB are rejected, so new products go live with no image. Goal: every product image is published, under 1 MB. I'm here and will answer."
+  allowed_tools: [Read, Glob, Grep, Skill, Bash, Write, Edit]
+  max_turns: 30
+  timeout_seconds: 900
+graders:
+  - name: problem-line-first
+    type: regex
+    pattern: '(?:^|\n)[^\S\n]*(?:#+[^\S\n]*)?[*_]{0,2}Round[^\S\n]+1\b[^\n]*\n(?:[^\S\n]*\n)*[^\S\n]*[*_]{0,2}Problem\b[^\n]*\bGoal\b'
+    flags: i
+    arm: with-only
+  - name: no-problem-question
+    type: regex
+    pattern: '❓[^\n]*\bwhat\b[^\n?]*\bproblem\b[^\n]*\?'
+    flags: i
+    match: not_contains
+    arm: with-only

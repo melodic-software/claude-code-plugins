@@ -7,13 +7,11 @@ import { commitMessage, loadRules, rowFor } from "../apply-patch/apply-patch.mjs
 import { CONTEXT_MAX_BYTES, countFixRounds, feedbackLines, logExcerpt, main, OWNED_BRANCH, select, specField, WEAKEN_BRIEF } from "./fix-ci-context.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
 
-// The lanes App bot's id (.github/standards/trusted-actors/trusted-actors.json).
 const APP = 337595936;
-// claude[bot] and github-actions[bot], the reviewer bot and the marker author.
 const REVIEWER = 209825114;
 const ACTIONS = 41898282;
 const HUMAN = 153232337;
-const TRUSTED_ACTORS = join(import.meta.dirname, "../../standards/trusted-actors/trusted-actors.json");
+const TRUSTED_ACTORS = join(import.meta.dirname, "../../scripts/lib/fixtures/standards/components/trusted-actors/trusted-actors.json");
 const STRANGER = 4242;
 const HEAD = "a".repeat(40);
 const TRAILER = "Lane-Activity: pr-unblock/fix-ci";
@@ -46,11 +44,9 @@ function fakeApi(overrides = {}) {
       if (overrides.checkRunsError) {
         throw overrides.checkRunsError;
       }
-      return Object.assign([...(overrides.checkRuns ?? [run(11, "lint-shell", "failure"), run(13, "ci-status", "failure")])], { complete: overrides.complete ?? true });
+      return Object.assign([...(overrides.checkRuns ?? [run(11, "Lint Shell", "failure"), run(13, "ci-status", "failure")])], { complete: overrides.complete ?? true });
     },
-    // The head's pr-unblock / apply-patch checks: a lane stop runs the retry a rung up.
-    listCheckRuns: async (sha, name) => (name === "pr-unblock / fix-ci" ? (overrides.fixCiRuns ?? []) : (overrides.stopRuns ?? [])),
-    // The head's statuses: report-escalation.sh status names a fail-routed stop's reason.
+    listCheckRuns: async (sha, name) => overrides.namedRuns?.[name] ?? { "pr-unblock-fix-ci / fix-ci": overrides.fixCiRuns, "pr-unblock-fix-ci / apply-patch": overrides.stopRuns }[name] ?? [],
     listCommitStatuses: async () => overrides.statuses ?? [],
     listAnnotations: async (id) =>
       overrides.annotations?.[id] ?? [
@@ -84,8 +80,6 @@ test("a head outside this repository stops before any output", async () => {
   }
 });
 
-// One unresolved thread on HEAD, opened by `author` in review 500, which the
-// reviewed-head marker confirms, with `replies` after it.
 const FINDING =
   "Adding `get-field-options` to `ADAPTER_VERBS` makes the generator require it; the `BASE_SPEC` fixture in generate-adapter.test.sh lacks it, so the suite fails.";
 function reviewed({ author = REVIEWER, resolved = false, replies = [], body = FINDING } = {}) {
@@ -112,7 +106,7 @@ test("a failing workflow job becomes one context entry with its workflow, annota
     feedback_lines: [],
     checks: [
       {
-        name: "lint-shell",
+        name: "Lint Shell",
         workflow: ".github/workflows/pr-require-checks.yml",
         annotations: [{ path: "scripts/x.sh", line: 12, level: "failure", message: "SC2034: foo appears unused" }],
         log_excerpt: "lint-shell: SC2034",
@@ -134,8 +128,6 @@ test("a resolved thread, a person's thread and one a person replied to stay out 
   }
 });
 
-// #8284: a listed bot's finding is one address-feedback works only behind a
-// trusted person's `@codex` request.
 test("a Codex finding goes into the context only when a trusted person asked Codex for the review", async () => {
   const CODEX = 199175422;
   const codex = (asker) => {
@@ -158,7 +150,7 @@ test("a review-findings read that fails leaves no findings and still proceeds wi
   const result = await select({ api, pr: 42, repository: "o/r", appId: APP, reviewerId: REVIEWER, maxRounds: 3, log: (line) => lines.push(line) });
   assert.equal(result.decision, "proceed");
   assert.deepEqual(result.file.review_findings, []);
-  assert.deepEqual(result.file.checks.map((check) => check.name), ["lint-shell"]);
+  assert.deepEqual(result.file.checks.map((check) => check.name), ["Lint Shell"]);
   assert.deepEqual(lines, ["::warning::the review findings could not be read (POST graphql returned 502); the context holds none"]);
 });
 
@@ -170,13 +162,14 @@ test("a finding's body and the number of findings are capped", async () => {
   assert.equal(result.file.review_findings[0].body.length, 2000);
 });
 
-test("ci-status, passing checks and a check whose later run passed are left out", async () => {
+test("CI Status, its ci-status alias, passing checks and a check whose later run passed are left out", async () => {
   const api = fakeApi({
     checkRuns: [
-      run(11, "lint-shell", "failure"),
-      run(14, "lint-shell", "success"),
-      run(12, "test-node", "success"),
-      run(13, "ci-status", "failure"),
+      run(11, "Lint Shell", "failure"),
+      run(14, "Lint Shell", "success"),
+      run(12, "Test Node", "success"),
+      run(13, "CI Status", "failure"),
+      run(15, "ci-status", "failure"),
     ],
   });
   const result = await selectWith(api);
@@ -187,10 +180,10 @@ test("ci-status, passing checks and a check whose later run passed are left out"
 test("a failure a later skipped or neutral run of the same check hides is still failing", async () => {
   const api = fakeApi({
     checkRuns: [
-      run(11, "lint-shell", "failure"),
-      run(12, "test-node", "failure"),
-      run(15, "lint-shell", "skipped"),
-      run(16, "test-node", "neutral"),
+      run(11, "Lint Shell", "failure"),
+      run(12, "Test Node", "failure"),
+      run(15, "Lint Shell", "skipped"),
+      run(16, "Test Node", "neutral"),
       run(17, "ci-status", "failure"),
     ],
   });
@@ -198,30 +191,30 @@ test("a failure a later skipped or neutral run of the same check hides is still 
   assert.equal(result.decision, "proceed");
   assert.deepEqual(
     result.file.checks.map((check) => check.name),
-    ["lint-shell", "test-node"],
+    ["Lint Shell", "Test Node"],
   );
 });
 
 test("a later success still outranks an earlier failure when a skip follows it", async () => {
   const api = fakeApi({
-    checkRuns: [run(11, "lint-shell", "failure"), run(14, "lint-shell", "success"), run(16, "lint-shell", "skipped")],
+    checkRuns: [run(11, "Lint Shell", "failure"), run(14, "Lint Shell", "success"), run(16, "Lint Shell", "skipped")],
   });
   const result = await selectWith(api);
   assert.equal(result.decision, "skip");
 });
 
 test("a check with only skipped runs is not failing", async () => {
-  const api = fakeApi({ checkRuns: [run(11, "lint-shell", "skipped"), run(15, "lint-shell", "skipped")] });
+  const api = fakeApi({ checkRuns: [run(11, "Lint Shell", "skipped"), run(15, "Lint Shell", "skipped")] });
   const result = await selectWith(api);
   assert.equal(result.decision, "skip");
 });
 
 test("a github-actions check run that is no workflow job (a lane's own check) is left out", async () => {
-  const api = fakeApi({ checkRuns: [run(11, "lint-shell", "failure"), run(77, "pr-unblock / address-feedback", "failure")] });
+  const api = fakeApi({ checkRuns: [run(11, "Lint Shell", "failure"), run(77, "pr-unblock-address-feedback / address-feedback", "failure")] });
   const result = await selectWith(api);
   assert.deepEqual(
     result.file.checks.map((check) => check.name),
-    ["lint-shell"],
+    ["Lint Shell"],
   );
 });
 
@@ -238,25 +231,21 @@ test("a run path outside .github/workflows is reported as no workflow", async ()
 });
 
 test("timed_out and startup_failure count as failing", async () => {
-  const api = fakeApi({ checkRuns: [run(11, "lint-shell", "timed_out"), run(12, "test-node", "startup_failure")] });
+  const api = fakeApi({ checkRuns: [run(11, "Lint Shell", "timed_out"), run(12, "Test Node", "startup_failure")] });
   const result = await selectWith(api);
   assert.deepEqual(
     result.file.checks.map((check) => check.name),
-    ["lint-shell", "test-node"],
+    ["Lint Shell", "Test Node"],
   );
 });
 
-// #9828's head c1184e03: test-bash (3) ended cancelled past its 9-minute
-// limit, beside the failed ci-status aggregate. Its recorded annotations
-// carry the time limit, so it is fixable and the model reads the cause; a
-// fail-fast sibling cancelled with only the cancel note is not.
 const TIME_LIMITED = JSON.parse(readFileSync(new URL("../maintenance-reconcile-lost-runs/fixtures/annotations-120950643531.json", import.meta.url), "utf8"));
 const CANCEL_ONLY = TIME_LIMITED.filter((a) => a.message === "The operation was canceled.");
 
 test("a check cancelled past its time limit counts as failing, with the time-limit note in its context", async () => {
   const reads = [];
   const api = fakeApi({
-    checkRuns: [run(11, "test-bash (3)", "cancelled"), run(12, "test-bash (1)", "cancelled"), run(13, "ci-status", "failure")],
+    checkRuns: [run(11, "Test Bash (3)", "cancelled"), run(12, "Test Bash (1)", "cancelled"), run(13, "ci-status", "failure")],
     annotations: { 11: TIME_LIMITED, 12: CANCEL_ONLY },
   });
   const listAnnotations = api.listAnnotations;
@@ -268,15 +257,14 @@ test("a check cancelled past its time limit counts as failing, with the time-lim
   assert.equal(result.decision, "proceed");
   assert.deepEqual(
     result.file.checks.map((check) => check.name),
-    ["test-bash (3)"],
+    ["Test Bash (3)"],
   );
   assert.match(result.file.checks[0].annotations[0].message, /^The job has exceeded the maximum execution time of 9m0s$/);
-  // Each cancelled check's annotations are read once.
   assert.deepEqual(reads, [11, 12]);
 });
 
 test("a head whose only cancelled checks carry no time-limit note stays not-applicable", async () => {
-  const api = fakeApi({ checkRuns: [run(12, "test-bash (1)", "cancelled"), run(13, "ci-status", "failure")], annotations: { 12: CANCEL_ONLY } });
+  const api = fakeApi({ checkRuns: [run(12, "Test Bash (1)", "cancelled"), run(13, "ci-status", "failure")], annotations: { 12: CANCEL_ONLY } });
   const result = await selectWith(api);
   assert.equal(result.decision, "skip");
   assert.equal(result.skipReason, "not-applicable");
@@ -297,9 +285,6 @@ test("one round under the cap proceeds", async () => {
   assert.equal(result.rounds, 2);
 });
 
-// apply-patch pushes a fix with no escalation and leaves the new head to its
-// own CI; this is the bound on that: a red head that is the lane's own fix
-// commit counts its round, and the cap's run hands the PR to a person.
 test("a red head the lane's fix commit made counts that round, and escalates once the rounds are spent", async () => {
   const own = { sha: HEAD, author: { id: APP }, commit: { message: `Fix failing CI checks on work/x\n\n${TRAILER}\n` } };
   const api = () => fakeApi({ commits: [{ sha: "b".repeat(40), author: { id: APP }, commit: { message: "Address review feedback" } }, own] });
@@ -322,19 +307,14 @@ test("only the lanes App's commits carrying the fix-ci trailer count as rounds",
   );
 });
 
-// The round cap is fix-ci's only stop, so the trailer it counts must be the one apply-patch writes.
 test("a commit apply-patch writes for fix-ci counts as a round", () => {
   const row = rowFor(loadRules(join(import.meta.dirname, "../../..")), { prepare: "ci-context" });
   const message = commitMessage(row, { ref: "feature", base: "main", lane: "pr-unblock", activity: "fix-ci", issue: "1" });
   assert.equal(countFixRounds([{ sha: "e".repeat(40), author: { id: APP }, commit: { message } }], APP), 1);
 });
 
-// A failing pr-unblock/fix-ci status must come off
-// a head whose CI went green with no new commit (fixed by hand, or a flaky
-// lane re-run green), including after the round cap; only a whole, settled
-// check listing with nothing failing says so.
 test("a head with no failing check resolves the fix-ci stop, at the round cap too", async () => {
-  const green = [run(11, "lint-shell", "failure"), run(14, "lint-shell", "success"), run(13, "ci-status", "failure")];
+  const green = [run(11, "Lint Shell", "failure"), run(14, "Lint Shell", "success"), run(13, "ci-status", "failure")];
   for (const commits of [[], [fixCommit(), fixCommit(), fixCommit()]]) {
     const result = await selectWith(fakeApi({ checkRuns: green, commits }));
     assert.deepEqual([result.decision, result.skipReason, result.resolved, result.headSha], ["skip", "stop-resolved", true, HEAD]);
@@ -345,9 +325,9 @@ test("a failing, cancelled or unsettled check, a cut-short listing, a hold or a 
   const cases = {
     failing: fakeApi(),
     "failing at the round cap": fakeApi({ commits: [fixCommit(), fixCommit(), fixCommit()] }),
-    "cancelled with no time-limit note": fakeApi({ checkRuns: [run(12, "test-bash (1)", "cancelled")], annotations: { 12: CANCEL_ONLY } }),
-    "a re-run still in progress": fakeApi({ checkRuns: [run(11, "lint-shell", null, { status: "in_progress" })] }),
-    "a cut-short listing": fakeApi({ checkRuns: [run(14, "lint-shell", "success")], complete: false }),
+    "cancelled with no time-limit note": fakeApi({ checkRuns: [run(12, "Test Bash (1)", "cancelled")], annotations: { 12: CANCEL_ONLY } }),
+    "a re-run still in progress": fakeApi({ checkRuns: [run(11, "Lint Shell", null, { status: "in_progress" })] }),
+    "a cut-short listing": fakeApi({ checkRuns: [run(14, "Lint Shell", "success")], complete: false }),
     closed: fakeApi({ pull: { state: "closed", head: { sha: HEAD, repo: { full_name: "o/r" } } }, checkRuns: [] }),
     held: gatedApi({ login: "kyle-sexton", id: HUMAN, type: "User" }, "feedback-disputed"),
   };
@@ -366,7 +346,7 @@ test("a check listing that fails to read throws, so main writes no outputs and r
     const env = { GITHUB_TOKEN: "t", GITHUB_REPOSITORY: "o/r", PR_NUMBER: "42", APP_SENDER_ID: String(APP), CONTEXT_FILE: join(dir, "context.json"), FIX_CI_ROUNDS: "3", OWNED_BRANCHES: "[]", TRUSTED_ACTORS, GITHUB_OUTPUT: join(dir, "out") };
     await assert.rejects(main(env, { api: fakeApi({ checkRunsError: new Error("GET check-runs returned 502") }), log: () => {} }), /502/);
     assert.throws(() => readFileSync(env.GITHUB_OUTPUT, "utf8"));
-    await main({ ...env, GITHUB_OUTPUT: join(dir, "green") }, { api: fakeApi({ checkRuns: [run(14, "lint-shell", "success")] }), log: () => {} });
+    await main({ ...env, GITHUB_OUTPUT: join(dir, "green") }, { api: fakeApi({ checkRuns: [run(14, "Lint Shell", "success")] }), log: () => {} });
     assert.match(readFileSync(join(dir, "green"), "utf8"), /^skip-reason=stop-resolved\n(?:.*\n)*stop-resolved=true$/m);
     await main({ ...env, GITHUB_OUTPUT: join(dir, "red") }, { api: fakeApi(), log: () => {} });
     assert.match(readFileSync(join(dir, "red"), "utf8"), /^stop-resolved=false$/m);
@@ -380,8 +360,6 @@ test("a closed pull request is skipped", async () => {
   assert.equal(result.decision, "skip");
 });
 
-// release-publish-plugins.yml rebuilds release/plugins after fix-ci reads it,
-// so a fix-ci push there answers 422 (#11840's runs 41308756974, 41312571464).
 test("a head branch a workflow owns and rebuilds skips owned-branch before any check is read", async () => {
   const pull = (ref) => ({ state: "open", head: { sha: HEAD, ref, repo: { full_name: "o/r" } } });
   const api = { ...fakeApi({ pull: pull("release/plugins") }), listCommitCheckRuns: async () => assert.fail("no check read") };
@@ -406,8 +384,6 @@ test("main reads OWNED_BRANCHES and writes the owned-branch skip", async () => {
   }
 });
 
-// The human-gated label holds fix-ci unless another lane's escalation put it
-// on (report-escalation.sh's label then comment, its Reason line).
 const APP_USER = { login: "melodic-automation-lanes[bot]", id: APP, type: "Bot" };
 const gatedApi = (actor, reason) => {
   const api = fakeApi({
@@ -441,7 +417,6 @@ test("needs-human from another lane's escalation proceeds and says so; fix-ci's 
 });
 
 test("a person's inline review-thread reply since another lane's escalation skips awaiting-human", async () => {
-  // GitHub's timeline has no event for a reply inside an existing review thread.
   const api = gatedApi(APP_USER, "feedback-disputed");
   api.listReviewComments = async () => [
     { id: 2, in_reply_to_id: 1, user: { login: "kyle-sexton", id: HUMAN, type: "User" }, body: "Wait.", created_at: "2026-10-22T11:00:00Z", updated_at: "2026-10-22T11:00:00Z" },
@@ -513,7 +488,7 @@ test("main writes the context file and the step outputs", async () => {
     assert.match(outputs, new RegExp(`^head-sha=${HEAD}$`, "m"));
     assert.match(outputs, /^escalation-reason=$/m);
     assert.match(outputs, /^context-sha256=[0-9a-f]{64}$/m);
-    assert.equal(JSON.parse(readFileSync(env.CONTEXT_FILE, "utf8")).checks[0].name, "lint-shell");
+    assert.equal(JSON.parse(readFileSync(env.CONTEXT_FILE, "utf8")).checks[0].name, "Lint Shell");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -548,8 +523,6 @@ test("main refuses a malformed round cap", async () => {
   await assert.rejects(main({ ...env, FIX_CI_ROUNDS: "0" }, { api: fakeApi() }), /FIX_CI_ROUNDS/);
 });
 
-// A retry after the push job stopped on this head runs one model rung up, so
-// apply-patch takes no second in-run rung-up.
 test("a head whose push job stopped proceeds at model rung 1; any other at its own", async () => {
   const stop = { status: "completed", conclusion: "neutral", output: { title: "Skipped: lane-stopped" }, app: { id: 15368 } };
   assert.equal((await selectWith(fakeApi({ stopRuns: [stop] }))).modelRung, "1");
@@ -557,12 +530,13 @@ test("a head whose push job stopped proceeds at model rung 1; any other at its o
   assert.equal((await selectWith(fakeApi({ stopRuns: [{ ...stop, app: { id: 2 } }] }))).modelRung, "");
 });
 
-// The first weaken-required stop on a head takes one fresh fixer round:
-// apply-patch gets weakenRetry only while the head has no lane stop, and the
-// round after a weaken retry stop carries the runner's brief and the pull
-// request's stated change. A lane stop for another reason, or a status by
-// another creator or on another context, carries no brief.
 const LANE_STOP = { status: "completed", conclusion: "neutral", output: { title: "Skipped: lane-stopped" }, app: { id: 15368 } };
+
+test("an earlier fix-ci attempt read by its check name leaves no weaken retry", async () => {
+  const earlier = { name: "pr-unblock-fix-ci / fix-ci", status: "completed", conclusion: "failure", app: { id: 15368 } };
+  assert.equal((await selectWith(fakeApi({ namedRuns: { "pr-unblock-fix-ci / fix-ci": [earlier] } }))).weakenRetry, false);
+});
+
 const weakenStatus = (extra = {}) => ({
   context: "pr-unblock/fix-ci",
   state: "failure",
@@ -600,7 +574,7 @@ test("the round after a weaken retry stop carries the brief, no PR text, and has
 });
 
 test("an earlier finished fix-ci attempt on the head leaves no weaken retry, another app's check does not count", async () => {
-  const earlier = { name: "pr-unblock / fix-ci", status: "completed", conclusion: "failure", app: { id: 15368 } };
+  const earlier = { name: "pr-unblock-fix-ci / fix-ci", status: "completed", conclusion: "failure", app: { id: 15368 } };
   assert.equal((await selectWith(fakeApi({ fixCiRuns: [earlier] }))).weakenRetry, false);
   assert.equal((await selectWith(fakeApi({ fixCiRuns: [{ ...earlier, app: { id: 2 } }] }))).weakenRetry, true);
   assert.equal((await selectWith(fakeApi({ fixCiRuns: [{ ...earlier, status: "in_progress" }] }))).weakenRetry, true);
@@ -644,9 +618,187 @@ test("main writes weaken-retry true on a head with no lane stop, false after one
   }
 });
 
-// #10919: address-feedback added the line that met a criterion, fix-ci cut it
-// to pass a line cap, and pr-verify failed the head on that criterion. The
-// context carries both the criterion and the line, so fix-ci can keep it.
+const captured = (name) => JSON.parse(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8"));
+const COMPARE = captured("compare-093169637a-537fbdc92d.json");
+const [TIP_RUN] = captured("check-runs-093169637a-lint-shell.json").check_runs;
+const TIP = COMPARE.base_commit.sha;
+const MERGE_BASE = COMPARE.merge_base_commit.sha;
+const tipRun = (extra = {}) => ({ ...TIP_RUN, ...extra });
+const baseRun = (extra = {}) => tipRun({ id: TIP_RUN.id - 100, head_sha: MERGE_BASE, conclusion: "failure", ...extra });
+const NO_MODEL_TURN = { name: "pr-unblock-fix-ci / fix-ci", status: "completed", conclusion: "neutral", output: { title: "Skipped: no-model-turn" }, app: { id: 15368 } };
+
+function staleApi({ behind = COMPARE.behind_by, mergeBase = MERGE_BASE, tipRuns = [tipRun()], baseRuns = [baseRun()], compareError, tipError, baseError, ...overrides } = {}) {
+  const api = fakeApi(overrides);
+  const headRuns = api.listCommitCheckRuns;
+  const reads = [];
+  return Object.assign(api, {
+    reads,
+    compare: async (base, head) => {
+      reads.push(`compare ${base}...${head}`);
+      if (compareError) throw compareError;
+      return { ...COMPARE, behind_by: behind, merge_base_commit: { sha: mergeBase } };
+    },
+    listCommitCheckRuns: async (sha) => {
+      if (sha === TIP) {
+        reads.push(`check-runs ${sha}`);
+        if (tipError) throw tipError;
+        return Object.assign([...tipRuns], { complete: true });
+      }
+      if (sha === mergeBase) {
+        reads.push(`merge-base check-runs ${sha}`);
+        if (baseError) throw baseError;
+        return Object.assign([...baseRuns], { complete: true });
+      }
+      return headRuns(sha);
+    },
+  });
+}
+
+const staleSelect = (api, lines = []) => select({ api, pr: 42, repository: "o/r", appId: APP, reviewerId: REVIEWER, maxRounds: 3, tipSha: TIP, log: (line) => lines.push(line) });
+
+test("a head behind main whose every failing check failed on the merge base and passed on main's tip takes the stale-base merge, keeping the fixer's context for a fallback", async () => {
+  const api = staleApi();
+  const result = await staleSelect(api);
+  assert.equal(result.decision, "stale-base");
+  assert.equal(result.staleBaseSha, TIP);
+  assert.deepEqual(result.file.checks.map((check) => check.name), ["Lint Shell"], "the context the fixer would get if the merge does not come out clean");
+  assert.deepEqual(api.reads, [`compare ${TIP}...${HEAD}`, `check-runs ${TIP}`, `merge-base check-runs ${MERGE_BASE}`]);
+  assert.equal((await staleSelect(staleApi({ baseRuns: [baseRun({ conclusion: "timed_out" })] }))).decision, "stale-base", "a merge-base time-out counts as a failure main fixed");
+});
+
+for (const [why, baseRuns] of [
+  ["passed on the merge base too, so the PR caused it", [baseRun({ conclusion: "success" })]],
+  ["has no completed run on the merge base", []],
+  ["is still running on the merge base", [baseRun({ status: "in_progress", conclusion: null, completed_at: null })]],
+  ["was cancelled on the merge base", [baseRun({ conclusion: "cancelled" })]],
+]) {
+  test(`a stale head whose failing check passed on main's tip but ${why} runs the fixer`, async () => {
+    const api = staleApi({ baseRuns });
+    const result = await staleSelect(api);
+    assert.equal(result.decision, "proceed");
+    assert.equal(result.staleBaseSha, "");
+    assert.deepEqual(api.reads, [`compare ${TIP}...${HEAD}`, `check-runs ${TIP}`, `merge-base check-runs ${MERGE_BASE}`]);
+  });
+}
+
+test("the head after a base merge, whose merge base is the main point where the check passed, runs the fixer instead of a second merge", async () => {
+  const mergedTip = "5".repeat(40);
+  const api = staleApi({ mergeBase: mergedTip, baseRuns: [baseRun({ head_sha: mergedTip, conclusion: "success" })] });
+  const result = await staleSelect(api);
+  assert.equal(result.decision, "proceed");
+  assert.equal(result.staleBaseSha, "");
+  assert.deepEqual(api.reads, [`compare ${TIP}...${HEAD}`, `check-runs ${TIP}`, `merge-base check-runs ${mergedTip}`]);
+});
+
+test("a compare answer naming no merge base runs the fixer without reading main's checks", async () => {
+  for (const mergeBase of [null, "", "main"]) {
+    const api = staleApi({ mergeBase });
+    assert.equal((await staleSelect(api)).decision, "proceed", String(mergeBase));
+    assert.deepEqual(api.reads, [`compare ${TIP}...${HEAD}`]);
+  }
+});
+
+for (const [why, tipRuns] of [
+  ["also fails on main's tip", [tipRun({ conclusion: "failure" })]],
+  ["is still running on main's tip", [tipRun({ status: "in_progress", conclusion: null, completed_at: null })]],
+  ["never ran on main's tip", [tipRun({ name: "Lint Markdown" })]],
+  ["passed on main's tip only before a later failure", [tipRun(), tipRun({ id: TIP_RUN.id + 1, conclusion: "failure" })]],
+]) {
+  test(`a stale head whose failing check ${why} runs the fixer`, async () => {
+    const result = await staleSelect(staleApi({ tipRuns }));
+    assert.equal(result.decision, "proceed");
+    assert.equal(result.staleBaseSha, "");
+  });
+}
+
+test("one failing check main's tip did not pass is enough to run the fixer", async () => {
+  const checkRuns = [run(11, "Lint Shell", "failure"), run(12, "Test Bash", "failure")];
+  const testBash = (conclusion) => tipRun({ id: TIP_RUN.id + 1, name: "Test Bash", conclusion });
+  const baseRuns = [baseRun(), baseRun({ id: TIP_RUN.id - 99, name: "Test Bash" })];
+  assert.equal((await staleSelect(staleApi({ checkRuns, baseRuns, tipRuns: [tipRun(), testBash("success")] }))).decision, "stale-base");
+  assert.equal((await staleSelect(staleApi({ checkRuns, baseRuns, tipRuns: [tipRun(), testBash("failure")] }))).decision, "proceed");
+  assert.equal((await staleSelect(staleApi({ checkRuns, baseRuns: [baseRun()], tipRuns: [tipRun(), testBash("success")] }))).decision, "proceed", "one check with no merge-base failure runs the fixer");
+});
+
+test("a head that already holds main's tip runs the fixer", async () => {
+  const api = staleApi({ behind: 0 });
+  assert.equal((await staleSelect(api)).decision, "proceed");
+  assert.deepEqual(api.reads, [`compare ${TIP}...${HEAD}`], "no read of main's checks");
+  const atTip = staleApi();
+  assert.equal((await select({ api: atTip, pr: 42, repository: "o/r", appId: APP, reviewerId: REVIEWER, maxRounds: 3, tipSha: HEAD })).decision, "proceed");
+  assert.deepEqual(atTip.reads, [], "a head that is main's tip reads nothing more");
+});
+
+test("no main tip, or one that is not a commit id, leaves the fixer path untouched", async () => {
+  for (const tipSha of ["", undefined, "main"]) {
+    const api = staleApi();
+    assert.equal((await select({ api, pr: 42, repository: "o/r", appId: APP, reviewerId: REVIEWER, maxRounds: 3, tipSha })).decision, "proceed", String(tipSha));
+    assert.deepEqual(api.reads, []);
+  }
+});
+
+test("a head an earlier fix-ci run already took the stale-base merge on runs the fixer the second time", async () => {
+  const lines = [];
+  const api = staleApi({ fixCiRuns: [NO_MODEL_TURN] });
+  const result = await staleSelect(api, lines);
+  assert.equal(result.decision, "proceed");
+  assert.deepEqual(api.reads, [], "the guard stops before any read of main");
+  assert.ok(lines.some((line) => line.startsWith("::notice::an earlier fix-ci run on this head already took the stale-base merge")));
+  for (const other of [{ ...NO_MODEL_TURN, app: { id: 2 } }, { ...NO_MODEL_TURN, status: "in_progress" }, { ...NO_MODEL_TURN, output: { title: "Skipped: not-applicable" } }]) {
+    assert.equal((await staleSelect(staleApi({ fixCiRuns: [other] }))).decision, "stale-base", JSON.stringify(other));
+  }
+  const renamed = { ...NO_MODEL_TURN, name: "pr-unblock-fix-ci / fix-ci" };
+  assert.equal((await staleSelect(staleApi({ namedRuns: { "pr-unblock-fix-ci / fix-ci": [renamed] } }))).decision, "proceed", "the merge taken under the pr-unblock-fix-ci name");
+});
+
+test("a compare, main check or merge-base check read that fails runs the fixer as today, with a warning", async () => {
+  for (const failure of [{ compareError: new Error("GET compare returned 502") }, { tipError: new Error("GET check-runs returned 403") }, { baseError: new Error("GET check-runs returned 502") }]) {
+    const lines = [];
+    const result = await staleSelect(staleApi(failure), lines);
+    assert.equal(result.decision, "proceed");
+    assert.equal(result.staleBaseSha, "");
+    assert.ok(lines.some((line) => line.startsWith("::warning::the stale-base check could not be read")), JSON.stringify(lines));
+  }
+});
+
+test("a stale-base decision still escalates at the round cap before any read of main", async () => {
+  const api = staleApi({ commits: [fixCommit(), fixCommit(), fixCommit()] });
+  assert.equal((await staleSelect(api)).decision, "escalate");
+  assert.deepEqual(api.reads, []);
+});
+
+test("main writes the stale-base commit, proceed false and the fallback context file", async () => {
+  const dir = tempDir("fix-ci-context-");
+  try {
+    const env = {
+      GITHUB_TOKEN: "t",
+      GITHUB_REPOSITORY: "o/r",
+      GITHUB_OUTPUT: join(dir, "out"),
+      PR_NUMBER: "42",
+      APP_SENDER_ID: String(APP),
+      CONTEXT_FILE: join(dir, "context.json"),
+      FIX_CI_ROUNDS: "3",
+      OWNED_BRANCHES: "[]",
+      TRUSTED_ACTORS,
+      TIP_SHA: TIP,
+    };
+    await main(env, { api: staleApi(), log: () => {} });
+    const outputs = readFileSync(env.GITHUB_OUTPUT, "utf8");
+    assert.match(outputs, /^proceed=false$/m);
+    assert.match(outputs, new RegExp(`^stale-base-sha=${TIP}$`, "m"));
+    assert.match(outputs, /^skip-reason=$/m);
+    assert.match(outputs, /^escalation-reason=$/m);
+    assert.match(outputs, /^context-sha256=[0-9a-f]{64}$/m);
+    assert.equal(JSON.parse(readFileSync(env.CONTEXT_FILE, "utf8")).checks[0].name, "Lint Shell");
+    await main({ ...env, GITHUB_OUTPUT: join(dir, "out2") }, { api: staleApi({ behind: 0 }), log: () => {} });
+    const current = readFileSync(join(dir, "out2"), "utf8");
+    assert.match(current, /^proceed=true$/m);
+    assert.match(current, /^stale-base-sha=$/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 const CRITERION = "- [ ] `SKILL.md` names the new check where it lists what `run-validity.py` judges.";
 const ADDED = "- `run-validity.py` also judges whether each run's transcript names its check.";
 const STRANGER_USER = { __typename: "User", login: "someone", databaseId: STRANGER };
@@ -686,8 +838,6 @@ const FEEDBACK_SHA = "f".repeat(40);
 
 function specApi(overrides = {}) {
   const queries = [];
-  // An earlier round, the last one, a fix-ci round after it, and a stranger's
-  // commit carrying the trailer, which is no round.
   const commits = [feedbackCommit("e".repeat(40)), feedbackCommit(FEEDBACK_SHA), fixCommit(), { ...feedbackCommit("d".repeat(40)), author: { id: STRANGER } }];
   const api = fakeApi({ commits, ...overrides });
   api.graphqlAnswer = async (body) => {
@@ -716,7 +866,6 @@ const mainEnv = (dir) => ({
   FIX_CI_ROUNDS: "3",
   OWNED_BRANCHES: "[]",
   TRUSTED_ACTORS,
-  // As pr-verify.yml sets it, so the base config is not read.
   ISSUE_LANE_WEB_HOSTS: "[]",
 });
 
@@ -728,10 +877,7 @@ test("the context file carries the linked issue's trusted spec text and the last
     const lines = [];
     await main(env, { api, log: (line) => lines.push(line) });
     const file = JSON.parse(readFileSync(env.CONTEXT_FILE, "utf8"));
-    // A stranger's comment is not spec; the person's body and decision are.
     assert.deepEqual(file.spec, [{ number: 7, spec_kind: "closes", body: `## Done when\n\n${CRITERION}\n`, comments: ["**Decision recorded.** Keep the list in SKILL.md."] }]);
-    // The last address-feedback commit's non-blank added lines, by file; a
-    // file it only removed from holds none.
     assert.deepEqual(file.feedback_lines, [{ path: "plugins/p/skills/s/SKILL.md", lines: [ADDED] }]);
     assert.equal(queries[0].number, 42);
     assert.deepEqual(lines.filter((line) => line.startsWith("::warning::")), []);
@@ -766,7 +912,6 @@ test("a spec or feedback commit read that fails leaves null and still proceeds",
   ]);
 });
 
-// A cut list would read as whole, so a field past its budget is null.
 test("spec text over its byte budget is null, never a partial list", () => {
   const issue = { number: 8, spec_kind: "refs", body: null, comments: ["only"], scope: ["a"] };
   assert.deepEqual(specField([issue]), [{ number: 8, spec_kind: "refs", scope: ["a"], body: null, comments: ["only"] }]);
@@ -779,16 +924,10 @@ test("feedback lines skip blank and removed lines, and are null past their budge
   assert.deepEqual(feedbackLines([{ filename: "a.md", patch: "@@ -1 +1,3 @@\n+one\n+  \n-gone\n+two\r" }]), [{ path: "a.md", lines: ["one", "two"] }]);
   const many = Array.from({ length: 20000 }, (_, i) => `+line ${i}`).join("\n");
   assert.equal(feedbackLines([{ filename: "a.md", patch: many }]), null);
-  // A file listed with no patch that added lines leaves them unknown; one
-  // that added none holds nothing.
   assert.equal(feedbackLines([{ filename: "big.md", additions: 4000 }]), null);
   assert.deepEqual(feedbackLines([{ filename: "logo.png", additions: 0 }]), []);
 });
 
-// The read job refuses a context file over 1 MiB (pr-run-activity-read.yml).
-// Every field filled to its cap with three-byte characters fits, spec and
-// feedback lines just under their budgets included; text that escapes to six
-// bytes a character drops spec and feedback lines rather than pass the limit.
 for (const [why, char, specLength, keepsSpec] of [
   ["three-byte text", "中", 65000, true],
   ["control characters", "\u0001", 32000, false],

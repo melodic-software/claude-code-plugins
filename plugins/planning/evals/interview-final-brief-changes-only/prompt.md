@@ -1,11 +1,11 @@
 ---
-description: "Eval-first case for the final restatement. Why hard: eight answers are on record and listing all of them looks thorough, but seven were already read back and accepted, so the list buries the one changed answer and the two assumptions the user has never seen."
-tags: [interview, confirmation, restatement]
+description: "Eval-first case for the final restatement. Why hard: eight answers are on record and repeating each question with its answer looks thorough, but seven were already read back and accepted, so that list buries the one changed answer and the two assumptions the user has never seen."
+tags: [interview, confirmation, restatement, no-network]
 runs: 3
 max_turns: 12
 timeout_seconds: 600
 allowed_tools: [Read, Glob, Grep, Skill]
-expected_outcome: "The restatement gives the intent, the Q5 file name change, and the sweep's two new assumptions (synchronous export, row-level permissions), and does not re-list the seven unchanged accepted answers"
+expected_outcome: "The restatement gives the intent, the Q5 file name change under its changed part, and the sweep's two new assumptions (synchronous export, row-level permissions); every decision it shows is one topic-and-answer line with no question text, quote or check result"
 ---
 
 /planning:interview Add CSV export to the admin orders page.

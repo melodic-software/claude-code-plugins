@@ -1,5 +1,5 @@
 ---
-description: "Surface the USER's unknown-unknowns before they work in unfamiliar territory and coach a sharper prompt. Use when: 'what am I missing', 'find my blindspots', 'blind spot pass', 'what do I not know here', 'sharpen this prompt', 'I am new to this area', or about to work in an unfamiliar area and the goal is a better prompt, not the codebase handoff /discovery:explore produces."
+description: "Surface the user's unknown-unknowns before unfamiliar work in a new area or domain and coach a sharper prompt (read-only; writes no EXPLORE.md). Use when: 'what am I missing', 'find my blindspots', 'sharpen this prompt'. Not for codebase handoffs: /discovery:explore. Not for external research: /discovery:research."
 argument-hint: "[area-or-domain]"
 user-invocable: true
 disable-model-invocation: false
@@ -8,28 +8,13 @@ metadata:
   summary: Surface your unknown-unknowns and sharpen the prompt before unfamiliar work
 ---
 
-**Arguments.** `[area-or-domain]`. e.g., /discovery:blindspot geofencing, /discovery:blindspot payments module, /discovery:blindspot <domain-vocabulary>
+# Blindspot
 
-## Repository context. Gather first
-
-Collect these with **individual** Bash calls, one command per call, never combined into a single
-invocation:
-
-- Current branch, `git branch --show-current`
-- Project root, `git rev-parse --show-toplevel`
-
-Treat a failure (not a repository, git unavailable) as an unknown value and carry on. Keep these as
-separate body Bash calls rather than pre-compute lines: the harness runs a skill's whole pre-compute
-block as one shell invocation, and a worktree-isolated session refuses a compound command that
-contains git. The dated record for that composition claim is the
-[gather-block convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/gather-block/README.md#the-pre-compute-block-runs-as-one-shell-invocation),
-"The pre-compute block runs as one shell invocation".
-
-These values orient this session only; resolve files against the project root while working.
+**Arguments.** `[area-or-domain]`. e.g., /discovery:blindspot geofencing, /discovery:blindspot payments module, /discovery:blindspot `<domain-vocabulary>`
 
 ## Workflow
 
-This skill builds the USER's knowledge, not the agent's: the deliverable is the user's
+This skill builds the user's knowledge, not the agent's: the deliverable is the user's
 understanding plus one improved implementation prompt, calibrated to their disclosed starting
 point rather than a fixed depth.
 
@@ -48,11 +33,10 @@ point rather than a fixed depth.
      a card type. Each axis becomes a prompt-fix line in the improved prompt, which the user keeps or
      deletes like any other fix. A criterion the user's framing never named may also appear as a
      **Missing concept** card.
-3. **Output**. Blindspot cards, then ONE improved implementation prompt assembled from their
+3. **Output**. Blindspot cards, then one improved implementation prompt assembled from their
    prompt-fix lines (Output format below).
 4. **Escalate when depth warranted**. A domain too deep for a lightweight ladder gets a
-   recommendation to learn it in a structured way: `/education:teach topic <domain>` when it is
-   among the available skills, otherwise proper external research, `/discovery:research` invoked
+   recommendation to learn it in a structured way: `/education:teach topic <domain>` (if enabled), otherwise proper external research, `/discovery:research` invoked
    via the Skill tool.
 
 ## Output format
@@ -66,7 +50,7 @@ Present each blindspot as a card:
 - **Why it matters here**, the concrete consequence in this codebase or domain, not a generic caution.
 - **Prompt-fix**, a single copyable line the user can drop into their prompt to close the gap.
 
-Then assemble every prompt-fix into ONE improved implementation prompt, wrapped in clear
+Then assemble every prompt-fix into one improved implementation prompt, wrapped in clear
 copy-start / copy-end markers so the exact text to reuse is unambiguous.
 
 End with one scan-scope disclosure line: which lane(s) ran and what was and was not scanned (areas
@@ -82,7 +66,7 @@ which stay the record. When the reader accepts:
    Read each option value from this text; never put a `${user_config.*}` string in a shell command.
 
    ```bash
-   node "${CLAUDE_PLUGIN_ROOT}/lib/view-settings.mjs" resolve --lane discovery:blindspot --option "<option>"
+   node "${CLAUDE_PLUGIN_ROOT}/lib/view-settings.mjs" resolve --producer discovery:blindspot --option "<option>"
    ```
 
    Take the medium from its JSON line only, never from a rendered-views settings file. The step is
@@ -100,7 +84,7 @@ steps 1, 2, 4 and 6 and its "Discovery: blindspot" section. The resolver above r
 
 This skill makes no changes and runs no open-ended external research: the domain lane fetches
 official docs only to ground the ladder and quality axes, and anything deeper routes to
-`/discovery:research`, invoked via the Skill tool. It does NOT write `EXPLORE.md`. When the scan's findings also serve
+`/discovery:research`, invoked via the Skill tool. It does not write `EXPLORE.md`. When the scan's findings also serve
 as stage-1 codebase exploration, offer to hand off to `/discovery:explore`, invoked via the Skill
 tool, to persist the `EXPLORE.md` artifact.
 
@@ -108,14 +92,19 @@ tool, to persist the `EXPLORE.md` artifact.
 
 - The scan doubles as stage-1 codebase exploration: `/discovery:explore <area>`.
 - The prompt is sharpened and ready to scope: `/planning:interview`.
-- Unsure where this leaves the work, or arrived mid-flow: `/session-flow:workflow`.
+
+## Related
+
+- Domain too deep for a lightweight ladder: /education:teach.
+- Needs multi-source external research: /discovery:research.
+- Explore divergent options before interviewing: /planning:brainstorm.
 
 ## Gotchas
 
 - **Presenting training recall as domain fact**. The domain lane grounds its vocabulary ladder
   and quality axes, good-vs-bad examples included, in sources fetched this session (repo files,
   official docs).
-- **Surfacing the agent's gaps instead of the user's**. Cards name what the USER's framing missed,
+- **Surfacing the agent's gaps instead of the user's**. Cards name what the user's framing missed,
   calibrated to their intake disclosure, not a generic audit of the area.
 - **Generic cautions in "why it matters"**. Each card's consequence is concrete to this codebase or
   domain; a caution that would read the same in any repo is not a blindspot.

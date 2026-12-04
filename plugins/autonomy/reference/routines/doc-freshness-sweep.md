@@ -35,7 +35,7 @@ branch of the mapping rules never applies.
   suspected-stale passages, and drift too ambiguous to judge.
 - **Work items.** Filed through the governed queue for drift whose correction needs
   authorial judgment.
-- **Optional gated docs-change path.** An org MAY enable a direct docs-change path
+- **Optional gated docs-change path.** An org may enable a direct docs-change path
   (a prepared docs change entering through the matrix's merge policy). It is off unless the
   org's routine binding enables it, and enabling it changes the derived posture below.
 
@@ -54,14 +54,14 @@ class has two output shapes:
    derive `C1`, and the [work-classes leaf](../guardrails/work-classes.md) scopes queue and
    tracker writes as permitted `C1` output.
 3. **Gated docs-change portion.** The optional path is `AGT` + direct change, so the
-   mechanically-checkable branch decides between `C2` and `C3`. Doc accuracy is NOT
+   mechanically-checkable branch decides between `C2` and `C3`. Doc accuracy is not
    mechanically checkable: no deterministic gate can decide whether prose now tells the
    truth about the code, because the truth being checked is semantic. The portion derives
    `C3`, not `C2`.
 4. **Higher-risk axes.** Docs are not the structural/config files the `C4` axis names,
    and the access scope is repo, not the external-watch access class the provenance axis
    (`C5`) keys on. Neither fires.
-5. **Composition.** When multiple portions match, the highest-risk class governs the posture
+5. **Composition.** When multiple portions match, the highest-risk work class governs the posture
    actually enabled: advisory-only deployment runs as `C1`; enabling the docs-change path
    composes to `C3`, and the whole enabled posture is governed by the `C3` row (its
    verification stack and human merge included).

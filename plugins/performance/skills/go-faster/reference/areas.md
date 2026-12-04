@@ -47,7 +47,7 @@ Each entry gives:
 - **A candidate rests on a catalog row.** It needs a row in a named catalog file whose `area`
   cell holds the area slug (or `all`), and an expected size from a count this entry names. Fetch
   the row's `pointer` in this run with
-  `bash "$ROOT/scripts/fetch-docs.sh" --cache --max-age 0 --profile generic --out <dir> <pointer>`
+  `bash "$ROOT/scripts/fetch-catalog-pointer.sh" --cache --max-age 0 --profile generic --out <dir> <pointer>`
   (`--max-age 0`: the citation is a verification, so the server is asked every time), read the page
   file the manifest names, and cite it as `{url, as_of: <the run's date>, recheck:
   <the row's recheck_trigger>}`, with `confidence` the row's label. Use WebFetch instead only when
@@ -71,7 +71,7 @@ Each entry gives:
   `gh repo view --json nameWithOwner --jq .nameWithOwner` once, with `GH_CONFIG_DIR` as the rule
   above sets it. It prints `OWNER/REPO` for `ci-timing --repo` below. On failure all four areas
   are `not-checked` for their GitHub numbers (`pr-review` still makes its delivery call),
-  `auth-gap`, reason "gh repo view failed: <its first error line>; run
+  `auth-gap`, reason "gh repo view failed: `<its first error line>`; run
   `gh auth status`, and `gh auth login` if it shows no login for this host; this run used
   GH_CONFIG_DIR=<the value used, or unset>, so set the right one in the session that starts the
   run and rerun /performance:go-faster".
@@ -86,12 +86,12 @@ Each entry gives:
   "none of the <runs_listed> completed runs read succeeded; this area times successful runs
   only". Otherwise count the excluded items: the number's
   `excluded`, plus its workflow's `runs_excluded` for a `ci-timing` number. Above 0: reason "every timed sample was excluded
-  (<that count> excluded): their timestamps were missing or unparsable; this area times only items
+  (`<that count>` excluded): their timestamps were missing or unparsable; this area times only items
   whose GitHub timestamps parse". Zero: reason "the runs
   or pull requests read had no job, step or review to time". Never run
   `gh run list`, `gh api` or `gh pr list` yourself, and never save gh output to a file. Exit 1
-  makes every area fed by that call `not-checked`, `auth-gap`, reason "<the error line it
-  printed>; run `gh auth status`, and `gh auth login` if it shows no login for this host, then
+  makes every area fed by that call `not-checked`, `auth-gap`, reason "`<the error line it
+  printed>`; run `gh auth status`, and `gh auth login` if it shows no login for this host, then
   rerun /performance:go-faster".
 - **History is not contended.** CI, review and job timestamps were recorded before this sweep, so
   findings built from them are tier E2 (aggregate) in both modes. Only timings the sweeper takes
@@ -125,16 +125,17 @@ Never invoked, named only as a fix owner or as a step for the user:
 them live when a command's output, or the files you find, do not match the entry. The
 `permissions` and `instructions` entries fetch theirs in every run.
 
-- **Pointer**: [git update-index, `--test-untracked-cache` and UNTRACKED CACHE](https://git-scm.com/docs/git-update-index)
-- **As of**: 2026-10-03
+- **Pointer**: [git update-index `--test-untracked-cache`](https://git-scm.com/docs/git-update-index#Documentation/git-update-index.txt---test-untracked-cache)
+  and [UNTRACKED CACHE](https://git-scm.com/docs/git-update-index#_untracked_cache)
+- **As of**: 2026-11-10
 - **Recheck trigger**: a git release changes what that option tests or its exit codes.
 
 - **Pointer**: [gh repo view](https://cli.github.com/manual/gh_repo_view) JSON fields
 - **As of**: 2026-10-03
 - **Recheck trigger**: a gh release drops or renames `nameWithOwner` in `gh repo view --json`.
 
-- **Pointer**: [GitHub REST, list jobs for a workflow run](https://docs.github.com/en/rest/actions/workflow-jobs)
-- **As of**: 2026-10-03
+- **Pointer**: [GitHub REST, list jobs for a workflow run](https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run)
+- **As of**: 2026-11-10
 - **Recheck trigger**: the job or step objects drop `created_at`, `started_at` or `completed_at`.
 
 - **Pointer**: [gh run list](https://cli.github.com/manual/gh_run_list) and [gh pr list](https://cli.github.com/manual/gh_pr_list) JSON fields
@@ -244,10 +245,10 @@ them live when a command's output, or the files you find, do not match the entry
   `not-checked` finding, `no-data`, reason "no duration recorded for <the untimed hooks,
   comma-separated>; assumed background (async/asyncRewake), not confirmed against the hooks
   configuration". Each entry in `hooks` whose `p50_ms` is null ran once: add one `not-checked`
-  finding, `no-data`, reason "timed once, no median: <hook> (<max_ms> ms), comma-separated".
+  finding, `no-data`, reason "timed once, no median: `<hook>` (<max_ms> ms), comma-separated".
 - **Not checked**: no rows, or it cannot evaluate, and the fallback measured nothing: `no-data`,
-  reason "no hook latency rows; /harness-ops:observability says it needs <the telemetry it
-  names>, and <no Stop hook in this session's transcript was timed twice, or, when `TRANSCRIPT`
+  reason "no hook latency rows; /harness-ops:observability says it needs `<the telemetry it
+  names>`, and <no Stop hook in this session's transcript was timed twice, or, when `TRANSCRIPT`
   is `none`, no session transcript was available for the Stop-hook fallback>; set up that
   telemetry and rerun /performance:go-faster". Not in the listing, or the call fails, and the
   fallback measured nothing: `owner-unavailable`, with the owner-call table's reason. With
@@ -263,10 +264,10 @@ them live when a command's output, or the files you find, do not match the entry
 
 - **Source**: the permission rules in the project, local and user settings files this run can
   read. Resolve each file's path from the settings pointers in the **Upstream pointers** block
-  above (as of 2026-10-11; recheck trigger: those pointers leave that block), fetched live in this run the way a catalog pointer is: where each file sits,
+  above, fetched live in this run the way a catalog pointer is: where each file sits,
   including where the local file sits in a git repository or a worktree, is the page's to state.
-  The user file honors `CLAUDE_CONFIG_DIR` (its record is also in the **Upstream pointers** block above;
-  as of 2026-10-11; recheck trigger: that record leaves that block).
+  The user file honors `CLAUDE_CONFIG_DIR` (its record is also in the **Upstream pointers** block
+  above).
   Settings files can hold tokens in `env`, so never Read them; findings.py reads them and prints
   only counts.
 - **Run**: `"$PY" "$ROOT/scripts/findings.py" permission-counts --file <path> --file <path> ...`
@@ -275,11 +276,11 @@ them live when a command's output, or the files you find, do not match the entry
   unread.
 - **Owner**: none.
 - **Record**: one `flag-only` finding per scope that has ask or deny rules: title
-  "<n> ask and <m> deny rules in <scope>", reason "a permission rule that asks or denies is a
+  "`<n>` ask and `<m>` deny rules in `<scope>`", reason "a permission rule that asks or denies is a
   safety guard; loosening it is yours to decide; prompt counts need OpenTelemetry tool_decision
   events, which this version does not read".
 - **Not checked**: no ask or deny rule in any scope read: `no-data`, reason "no ask or deny rule
-  in <scopes read>; prompt timing needs OpenTelemetry tool_decision events, which this version
+  in `<scopes read>`; prompt timing needs OpenTelemetry tool_decision events, which this version
   does not read" plus the unread scopes. The settings page fetch is unread: `no-data`, reason "the
   settings page could not be read in this run, so the settings file paths are unknown; rerun
   /performance:go-faster where code.claude.com is reachable".
@@ -291,8 +292,7 @@ them live when a command's output, or the files you find, do not match the entry
 
 - **Source**: the instruction files loaded at launch, read only: the instruction files, the
   `AGENTS.md` files and the rules without a `paths:` key that the memory pointers in the
-  **Upstream pointers** block above (as of 2026-10-11; recheck trigger: those pointers leave that
-  block) say load at launch. Fetch those sections live in this run the way a
+  **Upstream pointers** block above say load at launch. Fetch those sections live in this run the way a
   catalog pointer is, and take the file list and the conditions on it from them; this file keeps
   no copy. Startup token history through its owner.
 - **Run**: `wc -l` over the files that exist; `/context-budget:audit --ledger`.
@@ -347,10 +347,10 @@ them live when a command's output, or the files you find, do not match the entry
   `/harness-ops:audit-performance`, horizon `later`, route `performance-chain`.
 - **Not checked**: not a Git Bash host: `no-data`, reason "not a Git Bash on Windows host; this
   area applies only on Windows under Git Bash". ab.sh
-  exits 2: `no-data`, reason "spawn timing refused: <its first stderr line>; fix what that line
+  exits 2: `no-data`, reason "spawn timing refused: `<its first stderr line>`; fix what that line
   names and rerun /performance:go-faster". ab.sh exits 1: `no-data`, reason "spawn timing failed:
-  <its first stderr line>; an arm lost or gained sample rows, so the run cannot be compared".
-  ab.sh prints an OUTLIER line: `no-data`, reason "spawn timing unstable: <the OUTLIER line>;
+  `<its first stderr line>`; an arm lost or gained sample rows, so the run cannot be compared".
+  ab.sh prints an OUTLIER line: `no-data`, reason "spawn timing unstable: `<the OUTLIER line>`;
   rerun /performance:go-faster --unattended while the machine is idle".
 - **Guard**: none.
 - **Catalog**: [catalog/windows-machine.md](catalog/windows-machine.md) rows with area
@@ -373,19 +373,35 @@ them live when a command's output, or the files you find, do not match the entry
 ## ci-cd
 
 - **Source**: GitHub Actions run and job timestamps.
-- **Run**: `"$PY" "$ROOT/scripts/findings.py" ci-timing --repo <OWNER/REPO>`. It lists the 20
-  most recent completed runs, groups them by workflow under `workflows`, and fetches jobs for each
-  workflow's five newest successful runs. Keep its JSON in context; `gates` and `tests` read the
-  same output.
+- **Run**: `"$PY" "$ROOT/scripts/findings.py" ci-timing --repo <OWNER/REPO>`. It lists up to
+  1000 completed runs created in the last 24 hours in one `gh run list`, ranks workflows by summed
+  run minutes under `cost_ranking`, and fetches jobs for the 10 newest successful runs of the five
+  costliest, which it reports under `workflows`. One list read and at most 50 job reads keep the
+  sweep a small share of the hourly REST budget every session on the login shares
+  ([primary rate limit for authenticated users](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#primary-rate-limit-for-authenticated-users));
+  the list cap follows the filtered-search ceiling in
+  [List workflow runs for a repository](https://docs.github.com/en/rest/actions/workflow-runs?apiVersion=2022-11-28#list-workflow-runs-for-a-repository).
+  Keep its JSON in context; `gates` and `tests` read the same output.
 - **Owner**: none.
-- **Record**: for each entry in `workflows`, a measured finding for queue wait from its
+- **Record**: for each entry in `workflows`, a measured finding for its cost from its
+  `run_minutes` (sum over every listed run of it, whatever its outcome, of `updatedAt` minus
+  `startedAt`: wall minutes, not billed minutes): unit `ci-minutes`, tier E2, workload
+  `all <workflow> runs since <window.covered_from>`, `command` its `command`, title naming its
+  rank in `cost_ranking`. When
+  `window.truncated` is true, the title says the list reached its cap, so the runs cover only
+  `covered_from` onward, not the 24 hours. A measured finding for queue wait from its
   `queue_wait` (per job, `started_at` minus `created_at`, skipped jobs excluded, median across its
-  timed runs): unit `wait-ms`, tier E2, workload `ci jobs, last 5 successful <workflow> runs`,
-  `command` its `command`. A second measured finding for run length from its `run_length` (per
+  timed runs): unit `wait-ms`, tier E2, workload `ci jobs, last <runs_timed> successful <workflow>
+  runs`, `command` its `command`. A measured finding for run length from its `run_length` (per
   run, latest job `completed_at` minus earliest job `started_at`, median): unit `ci-minutes`, same
-  tier and workload. Each title names the workflow and says the runs were successful ones, and
-  the key ends in `/<workflow>`. Here and in `gates` and `tests`, `<workflow>` is the entry's
-  `workflow` as printed, a code span, and in a key it drops the backticks. Both horizon `later`, route `performance-chain`, `fix_owner`
+  tier and workload. One measured finding per entry in its `slowest_jobs` (a job or matrix leg, by
+  median `completed_at` minus `started_at`): unit `elapsed-ms`, the same tier, workload and
+  `command` form, title
+  naming the `job`, its `max_ms`, and, when `headroom_ms` is not null, its `timeout_minutes` from
+  `timeout_source` and the headroom. Each title names the workflow and says the runs were successful ones (the cost
+  finding's runs are all outcomes), and the key ends in `/<workflow>` (`/<workflow>/<job>` for a
+  job, its backticks dropped). Here and in `gates` and `tests`, `<workflow>` is the entry's
+  `workflow` as printed, a code span, and in a key it drops the backticks. All horizon `later`, route `performance-chain`, `fix_owner`
   `/performance:goal`. Never combine numbers across workflows.
 - **Not checked**: `runs_listed` is 0: `no-data`, reason "no completed CI runs in this
   repository; this area applies once this repository has completed GitHub Actions runs; this
@@ -403,7 +419,7 @@ them live when a command's output, or the files you find, do not match the entry
 - **Owner**: none.
 - **Record**: for each entry in `workflows`, a measured finding for its slowest step by median
   duration across its timed runs (skipped steps excluded): unit `elapsed-ms`, tier E2, workload
-  `ci steps, last 5 successful <workflow> runs`, title naming its `step`, its `job` and the
+  `ci steps, last <runs_timed> successful <workflow> runs`, title naming its `step`, its `job` and the
   workflow, key ending in `/<workflow>`, `command` its `command`, horizon `later`, route
   `performance-chain`, `fix_owner` `/performance:goal`. Classify the step: a
   verifying check (test, lint, build, type or security check) or a guard. A remedy that runs it on
@@ -456,7 +472,7 @@ them live when a command's output, or the files you find, do not match the entry
   `origin/HEAD` names no default branch: `no-data`, reason "origin/HEAD names no default branch
   in this clone; run `git remote set-head origin --auto`, then rerun /performance:go-faster".
   The skill stops on its deploy signal: `no-data`, reason "/work-items:measure-delivery stopped
-  on deploy signal <the value it named>; the delivery numbers apply only where
+  on deploy signal `<the value it named>`; the delivery numbers apply only where
   `delivery_deploy_signal` is `merge-to-default-branch`". Its git read fails, or you stop
   following its procedure for any other reason: `no-data`, reason "/work-items:measure-delivery
   returned no totals: <its stderr line, or the step you stopped at>; run
@@ -473,11 +489,11 @@ them live when a command's output, or the files you find, do not match the entry
 - **Run**: no new call; read each workflow's `reruns` and `test_steps` from the `ci-timing` output `ci-cd` holds.
 - **Owner**: none.
 - **Record**: for each entry in `workflows`, a measured finding from its `reruns`, unit `count`,
-  value its runs among the 20 listed with `attempt` above 1, tier E2, workload
-  `<workflow> runs among the last 20 ci runs`, `fix_owner` `/testing:diagnose`, `command` its
+  value its listed runs with `attempt` above 1, tier E2, workload
+  `<runs_listed> <workflow> runs since <window.covered_from>`, `fix_owner` `/testing:fix-failing`, `command` its
   `command`, horizon `later`, route `next-run`; and a measured finding from its `test_steps` for
   the median duration of steps whose name contains `test` (any case), unit `elapsed-ms`, tier E2,
-  workload `ci steps, last 5 successful <workflow> runs`, `command` its `command`, horizon
+  workload `ci steps, last <runs_timed> successful <workflow> runs`, `command` its `command`, horizon
   `later`, route `performance-chain`, `fix_owner` `/performance:goal`. Each title names the
   workflow, and each key ends in `/<workflow>`. Running fewer tests per change is
   `effect: fewer-checks` with a `guard_metric`; deleting or weakening tests goes to
@@ -521,7 +537,7 @@ them live when a command's output, or the files you find, do not match the entry
 - **Not checked**: `TRANSCRIPT` `none` and `SESSION` `unknown`: `no-data`, reason "no transcript
   found for session unknown: the session id did not expand; this area reads only the live
   session's transcript". `TRANSCRIPT` `none` otherwise: `no-data`, reason "no transcript found
-  for session <SESSION>: its transcript file is missing; this area reads only the live session's
+  for session `<SESSION>`: its transcript file is missing; this area reads only the live session's
   transcript". Else `EVIDENCE` false: `no-data`, reason "no session evidence yet; rerun
   /performance:go-faster after this session has done some work".
 - **Guard**: none beyond the rules above.
@@ -579,10 +595,10 @@ them live when a command's output, or the files you find, do not match the entry
 - **Not checked**: `TRANSCRIPT` `none` and `SESSION` `unknown`: `no-data`, reason "no transcript
   found for session unknown: the session id did not expand; this area reads only the live
   session's transcript". `TRANSCRIPT` `none` otherwise: `no-data`, reason "no transcript found
-  for session <SESSION>: its transcript file is missing; this area reads only the live session's
+  for session `<SESSION>`: its transcript file is missing; this area reads only the live session's
   transcript". Else `EVIDENCE` false: `no-data`, reason "no session evidence yet; rerun
   /performance:go-faster after this session has done some work". Counts, and a row whose fetch failed: `no-data`, reason
-  "fetch of <pointer> failed; rerun /performance:go-faster when that host is reachable from this session". Counts but no row whose
+  "fetch of `<pointer>` failed; rerun /performance:go-faster when that host is reachable from this session". Counts but no row whose
   cause these counts size: `no-data`, reason "no catalog row covers this cause".
 - **Guard**: none.
 - **Catalog**: [catalog/harness.md](catalog/harness.md) and
@@ -612,7 +628,7 @@ them live when a command's output, or the files you find, do not match the entry
 - **Not checked**: `TRANSCRIPT` `none` and `SESSION` `unknown`: `no-data`, reason "no transcript
   found for session unknown: the session id did not expand; this area reads only the live
   session's transcript". `TRANSCRIPT` `none` otherwise: `no-data`, reason "no transcript found
-  for session <SESSION>: its transcript file is missing; this area reads only the live session's
+  for session `<SESSION>`: its transcript file is missing; this area reads only the live session's
   transcript". Else `EVIDENCE` false: `no-data`, reason "no session evidence yet; rerun
   /performance:go-faster after this session has done some work". No subagent calls and no
   `workflows` block: `no-data`, reason "this session made no subagent calls and started no
@@ -634,7 +650,7 @@ them live when a command's output, or the files you find, do not match the entry
 - **Not checked**: `TRANSCRIPT` `none` and `SESSION` `unknown`: `no-data`, reason "no transcript
   found for session unknown: the session id did not expand; this area reads only the live
   session's transcript". `TRANSCRIPT` `none` otherwise: `no-data`, reason "no transcript found
-  for session <SESSION>: its transcript file is missing; this area reads only the live session's
+  for session `<SESSION>`: its transcript file is missing; this area reads only the live session's
   transcript". Else `EVIDENCE` false: `no-data`, reason "no session evidence yet; rerun
   /performance:go-faster after this session has done some work".
 - **Guard**: a lower model or effort is `flag-only` (`effect: lower-model` or `lower-effort`).

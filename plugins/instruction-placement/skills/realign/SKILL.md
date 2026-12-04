@@ -1,6 +1,6 @@
 ---
-description: "Apply an instruction-placement audit's findings behind an explicit per-item human gate. Consumes the audit artifact; never re-judges. Each accepted finding is the whole move. Hard-denied safety content has no path here. Use when: 'apply the placement findings', 'do the migration', 'move those conventions to rules', 'execute finding IP-004', 'realign our instruction layer', 'the audit says move it, do it'. No blanket-approve. Audit proposes; this applies."
-argument-hint: "[finding-id ...]"
+description: "Apply accepted instruction-placement audit findings behind a per-item human gate (artifact-driven; whole move per finding; no blanket-approve; never re-judges; hard-denied safety excluded). Use when: 'apply the placement findings', 'execute finding IP-004', 'realign our instruction layer'. Not for proposing moves: /instruction-placement:audit."
+argument-hint: "[finding-id ...] [--repo <repo> ...]"
 user-invocable: true
 disable-model-invocation: false
 allowed-tools:
@@ -22,7 +22,11 @@ metadata:
   summary: Apply accepted placement findings behind a per-item human gate
 ---
 
-**Arguments.** `[finding-id ...]`. Default: every finding awaiting a decision, in ranked order
+# Realign
+
+**Arguments.** `[finding-id ...] [--repo <repo> ...]`. Default: every finding awaiting a decision,
+in ranked order, in this checkout. `--repo` and the other target forms: "Over several
+repositories" below
 
 ## Pre-computed context
 
@@ -78,8 +82,11 @@ operator is asked again. So a decline has **two** writes, and the second is what
 
 1. **`declined` into the findings artifact.** Unchanged, and still the record this branch's run
    reads.
-2. **An entry on the tracked suppression surface**, `${CLAUDE_PROJECT_DIR}/.claude/instruction-placement.md`.
-   Git carries that file to every checkout whose branch holds the commit, which is the only mechanism
+2. **An entry on the tracked suppression file**, `<home>/instruction-placement.yaml`.
+   Here and below, `<home>` is the convention home that the marked pointer region in the root
+   `AGENTS.md` or `CLAUDE.md` binds, `docs/conventions` when no region binds one
+   (`consumer-config.md` "Layers and merge semantics"). It is not the memory-tier home the findings
+   artifact lives under, which is gitignored and checkout-local. Git carries that file to every checkout whose branch holds the commit, which is the only mechanism
    that crosses checkouts at all.
 
 The entry's five required keys, its `finding_id`, and the layer rules are owned by the two documents
@@ -91,10 +98,11 @@ in the table above. Do not invent a format here. Four rules bind the write:
 - **A reason is required, and it is theirs, not yours.** An entry with no stated reason cannot be
   reviewed or retired later. If the operator gives none, ask once; if they still give none, record
   `declined` in the artifact only and say the decline will not survive this checkout.
-- **Team layer only.** Write `${CLAUDE_PROJECT_DIR}/.claude/instruction-placement.md`, never
-  `~/.claude/**` and never the `.local.md` personal override: a personal-layer entry the team layer does not
-  carry is reported `personal-only, not applied` and suppresses nothing, so writing one would look
-  like recording a decision while recording none.
+- **Team layer only.** Write `<home>/instruction-placement.yaml` at the repository root (on a
+  multi-repository run, the worktree's: "Over several repositories"), and name that path in the
+  shown entry. Never write `~/.claude/**`, an old path, or the `.local.yaml` personal override: a
+  personal-layer entry the team layer does not carry is reported `personal-only, not applied` and
+  suppresses nothing, so writing one would look like recording a decision while recording none.
 - **Say that it needs committing.** The file is tracked, and an uncommitted entry has reached no
   other worktree yet. Name that rather than implying the decision is already everywhere.
 
@@ -111,9 +119,8 @@ It takes no arguments and fetches only the pages `${CLAUDE_PLUGIN_ROOT}/context/
 one line per record: `verified <id>`; `drift <id> <url>`, with the stored and fetched sentences on
 the next two lines; or `unverified <id> as of <date>` when the page could not be read fresh. It
 exits 0 whatever the results, so a run with no network still completes. Its grant names the script
-with no `*`, and a Bash rule with no `*` matches one exact command (see
-<https://code.claude.com/docs/en/permissions#wildcard-patterns>, as of 2026-10-28; recheck when that
-section changes how such a rule matches).
+with no `*` (how such a rule matches:
+<https://code.claude.com/docs/en/permissions#wildcard-patterns>).
 
 - **Drift goes first.** Before the gate opens, list each `drift` result: the record id, its section
   URL, the stored wording and the fetched one. A finding whose `Mechanics` field names a drifted
@@ -122,22 +129,22 @@ section changes how such a rule matches).
 - **Quote the deciding sentence** of each record the finding's `Mechanics` field names, from the
   record's `quote` column, with this run's result beside it.
 - **Label what was not read.** A finding that relies on an `unverified` or a drifted record is
-  presented labeled "unverified as of <date>": the date the `unverified` line printed, or for a
+  presented labeled "unverified as of `<date>`": the date the `unverified` line printed, or for a
   drifted record its `as_of` in the list. For an `unverified` record the operator still decides.
 - **A finding with no `Mechanics` field** came from an audit that predates the check. Say so when it
   is presented and offer a re-audit. Leave its records unnamed: naming them here would re-judge it.
 
 ## Prerequisites
 
-Read the artifact from the home `findings-artifact.md` "Where it lives" defines.
+Read the artifact from the memory-tier home `findings-artifact.md` "Where it lives" defines.
 
 If it is absent, say no audit has been run for this branch and offer to run one. Do **not** fall back
 to another path or another branch's artifact: findings cite line ranges, and a range derived
 elsewhere points at different text here. Name such a file a leftover and run a fresh audit instead.
 
-Then, **before the first finding is presented**, resolve `.claude/instruction-placement.md` across
-its three layers and drop every finding the merged surface covers, reporting each as suppressed with
-its reason, date, and contributing layer. Match on the `finding_id` the artifact's `Suppression key`
+Then, **before the first finding is presented**, resolve `<home>/instruction-placement.yaml` across
+its layers (`consumer-config.md` "Layers and merge semantics"), and drop every finding the merged surface
+covers, reporting each as suppressed with its reason, date, and contributing layer. Match on the `finding_id` the artifact's `Suppression key`
 already carries; **do not derive one here.** This skill has no detector stream, and a second
 derivation is a second heading parse whose disagreement produces a decline nothing ever matches.
 
@@ -161,6 +168,30 @@ Then four checks before the first edit, because acting on a stale artifact edits
 4. **Version drift.** The artifact's `claude_code_version` against the running one. On a material
    difference, re-verify the mechanics before trusting destination choices that depend on them.
 
+## Over several repositories
+
+With no target form, the run applies this checkout's findings. A target form
+selects the repositories a multi-repository `audit` covered, resolved as
+[`${CLAUDE_PLUGIN_ROOT}/reference/target-scope.md`](../../reference/target-scope.md) "Target forms"
+and "Resolving repositories" say. What differs here:
+
+- **An acceptance names its repository.** An `IP-<n>` handle is unique within its repository only,
+  so an acceptance is `owner/name IP-<n>`. With more than one repository in scope, a bare id is a
+  question, not an acceptance: ask which repository it means.
+- **Apply in the audit's worktree.** The artifact is checkout-local, so it is not in the clone a
+  repository resolves to. Select the entry on the branch `instruction-placement/realign` in
+  `git -C <root> worktree list --porcelain`, never another worktree of the clone, and run the whole
+  procedure there: `--root` set to it on every `glob-tools.sh`, `render-index.sh` and
+  `verify-load.sh` call, the worktree's branch as the branch identity for the memory-tier home and the branch
+  match, every edit under it, and a decline's suppression entry written to its
+  `<home>/instruction-placement.yaml`, not this checkout's. A repository with no worktree on that
+  branch, or no artifact in it, is reported as "no audit run" and skipped.
+- **The quote check runs once.** It reads docs pages, not a repository: run it once, with no
+  arguments, before the first repository's artifact is read.
+- **One repository at a time.** Finish one repository's accepted findings before the next starts.
+  Its changes stay uncommitted in that worktree, for that repository's own pull request, per
+  "Writes stay per repository".
+
 ## Execution
 
 Per accepted finding, in ranked order, following the recipe for its destination:
@@ -174,6 +205,9 @@ Per accepted finding, in ranked order, following the recipe for its destination:
    ```bash
    "${CLAUDE_PLUGIN_ROOT}/scripts/render-index.sh" write --file <index-file>
    ```
+
+   `<index-file>` is the file `/instruction-placement:check` resolves (its precedence table), so
+   the write updates the existing block instead of adding a second one.
 
 4. Verify statically: the destination file's frontmatter parses, its glob resolves, the index is in
    sync and its target is reachable, and the source no longer carries the moved content.
@@ -210,10 +244,10 @@ accepted proposal.
   finding looks wrong, say so and stop. The fix is a re-audit, not an improvised alternative.
 - **Never rewrite content while moving it.** The move is a relocation. Tightening prose during a
   relocation makes the diff unreviewable and smuggles an unapproved edit past the gate.
-- **The shim is what carries a blocked `AGENTS.md`.** A `CLAUDE.md` on the file's own path, the
-  repository root's included, is read *instead* of the `AGENTS.md` beside it, so in a repository
-  that has one, a nested `AGENTS.md` written without its `CLAUDE.md` shim silently reaches nothing.
-  That is measured, not inferred. Write the shim wherever `render-index.sh wiring` would report the
+- **The shim is what carries a blocked `AGENTS.md`.** We treat a nested `AGENTS.md` as blocked
+  where a `CLAUDE.md` on its own path, the root's included, is read *instead* of it
+  ([which files count](https://code.claude.com/docs/en/memory#when-claude-code-reads-agents-md)).
+  Without its shim a blocked file reaches nothing. Write the shim wherever `render-index.sh wiring` would report the
   file `UNWIRED`; where it reports `NATIVE`, nothing blocks the file and the shim is not what makes
   it load there, though it stays the cover for sessions that cannot read `AGENTS.md` at all.
 - **Never leave the index stale.** Regenerating it is part of the move, not a follow-up. An
@@ -225,11 +259,16 @@ accepted proposal.
 
 The `context/` files write the plugin's root directory as `<plugin-root>`, which is
 `${CLAUDE_PLUGIN_ROOT}`. Put that path in place of the placeholder before running a command or
-writing it into a brief. Those files arrive through the Read tool as plain bytes, so a `${…}` token
-in them would reach the Bash tool unsubstituted, and the Bash tool's environment has no
-`CLAUDE_PLUGIN_ROOT` to expand it from. Basis: the plugins reference,
-<https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves>, verified
-2026-10-07; recheck when that table adds supporting files to where a `${…}` reference resolves.
+writing it into a brief, and never pass a `${…}` token from those files to the Bash tool. Basis:
+the plugins reference,
+<https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves>.
+
+## Related
+
+- No audit artifact exists for this branch: /instruction-placement:audit.
+- Migrating CLAUDE.md content home to AGENTS.md: /instruction-placement:migrate.
+- Migrating legacy suppression config files: /instruction-placement:setup.
+- Opening a PR for applied moves: /source-control:pull-request.
 
 ## Gotchas
 
@@ -257,6 +296,6 @@ Observed failure modes. Every one leaves a repository that looks migrated and is
 - **Re-proposing a declined finding.** A `declined` status is a decision, not a gap to be filled on
   the next run. Resurrecting it trains the operator to stop reading carefully, which is how a
   per-item gate degrades into a rubber stamp.
-- **Marking a report-only rung `applied`.** A linter or skill routing has no destination this skill
-  builds. `blocked` there means "executed elsewhere", and recording it as applied hides work that
-  still needs doing.
+- **Marking a report-only rung `applied`.** A mechanism or skill routing has no destination this
+  skill builds. `blocked` there means "executed elsewhere", and recording it as applied hides work
+  that still needs doing.

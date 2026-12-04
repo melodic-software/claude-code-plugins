@@ -1,7 +1,3 @@
-// report.mjs, and the hardening of the two post-merge mutation workflows:
-// no pull request starts either, only the model-free report job writes, the
-// model jobs read contents only and run no test, the mutants run in a job that
-// holds no secret, and the trigger's path filter equals the config's mutate globs.
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
@@ -11,6 +7,7 @@ import { test } from "node:test";
 
 import { commentBody, MARKER, main, mergedPulls, parseResult, rangePulls, render, scores, violations } from "./report.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
+import { stepsOf, workflowText } from "../lib/workflow-text.mjs";
 
 const AFTER = "a".repeat(40);
 const BEFORE = "b".repeat(40);
@@ -85,8 +82,6 @@ test("model text in the detail stays inside a fence it cannot close", () => {
   assert.match(text, /\n`````text\nx ```` y\n`````/);
 });
 
-// A pull request opened on main's tip and closed unmerged lists the commit
-// too; only the merged one counts, on the REST read and the GraphQL fallback.
 test("mergedPulls keeps the merged pull requests into main and falls back to GraphQL", async () => {
   const rest = [
     { number: 7, state: "closed", merged_at: "2026-10-26T10:00:00Z", base: { ref: "main" } },
@@ -124,8 +119,6 @@ test("mergedPulls keeps the merged pull requests into main and falls back to Gra
   }
 });
 
-// `pulls` answers each commit's pull request read: a list for every commit, or
-// a map from commit SHA to its list. The compare read lists `commits`.
 function run(env, pulls = [], commits = [AFTER]) {
   const dir = tempDir("mutation-report-");
   const summary = join(dir, "summary.md");
@@ -166,8 +159,6 @@ test("main fails a run that left no valid result or an edited checkout", async (
   assert.equal(invalid.code, 1);
 });
 
-// The workflow's check of the tree decides a restore; the model's restore-failed
-// outcome alone does not fail the run.
 test("a restore-failed result fails the run only when the workflow's check did not find the tree restored", async () => {
   const output = JSON.stringify(result([mutant(), mutant({ line: 4, state: "not-run" })], { outcome: "restore-failed" }));
   const restored = await run({ AUDIT_RESULT: "success", RESTORED: "true", STRUCTURED_OUTPUT: output });
@@ -198,98 +189,123 @@ test("a usage or capacity limit stop passes with a notice, and any other class s
   assert.equal(edited.code, 1, "a limit stop never covers an edited checkout");
 });
 
-// The two workflows, read as text: each job is the block under its two-space id.
-const workflowText = (name) => readFileSync(new URL(`../../workflows/${name}`, import.meta.url), "utf8");
-const jobsOf = (text) =>
-  Object.fromEntries(
-    `\n${text.split("\njobs:\n")[1]}`
-      .split(/\n(?= {2}[a-z][a-z-]*:\n)/)
-      .slice(1)
-      .map((block) => [/^ {2}([a-z-]+):/.exec(block)[1], block]),
-  );
+const read = (name) => readFileSync(new URL(`../../workflows/${name}`, import.meta.url), "utf8");
+const jobsOf = (text) => {
+  const wf = workflowText(text);
+  return Object.fromEntries(wf.ids.map((id) => [id, wf.job(id)]));
+};
 const permissionsOf = (block) => {
   const match = /\n {4}permissions:(?: \{\}\n|\n((?: {6}[a-z-]+: [a-z]+.*\n)+))/.exec(block);
   assert.ok(match, "the job names its permissions");
   return Object.fromEntries([...(match[1] ?? "").matchAll(/ {6}([a-z-]+): ([a-z]+)/g)].map((m) => [m[1], m[2]]));
 };
-const GATE = workflowText("post-merge-select-mutation-range.yml");
-const LANE = workflowText("post-merge-test-mutation.yml");
+const GATE = read("post-merge-select-mutation-range.yml");
+const LANE = read("post-merge-test-mutation.yml");
+const LEG = read("post-merge-test-mutation-leg.yml");
+const LEG_USES = "./.github/workflows/post-merge-test-mutation-leg.yml";
+const triggersOf = (text) => [...text.split("\non:\n")[1].split("\npermissions:")[0].matchAll(/^ {2}([a-z_]+):/gm)].map((m) => m[1]);
 
 test("only a push to main starts the gate, and only the gate's run starts the lane", () => {
-  for (const text of [GATE, LANE]) {
+  for (const text of [GATE, LANE, LEG]) {
     assert.doesNotMatch(text, /pull_request/);
     assert.match(text, /\npermissions: \{\}\n/);
   }
-  assert.deepEqual([...GATE.split("\non:\n")[1].split("\npermissions:")[0].matchAll(/^ {2}([a-z_]+):/gm)].map((m) => m[1]), ["push"]);
-  assert.deepEqual([...LANE.split("\non:\n")[1].split("\npermissions:")[0].matchAll(/^ {2}([a-z_]+):/gm)].map((m) => m[1]), ["workflow_run"]);
-  assert.match(LANE, /\n {4}workflows: \[post-merge-select-mutation-range\]\n/);
+  assert.deepEqual(triggersOf(GATE), ["push"]);
+  assert.deepEqual(triggersOf(LANE), ["workflow_run"]);
+  assert.deepEqual(triggersOf(LEG), ["workflow_call"], "the leg runs only when the lane calls it");
+  assert.match(LANE, /\n {4}workflows: \[Post Merge Select Mutation Range\]\n/);
 });
 
 const MODEL_JOBS = ["generate", "generate-subscription", "generate-fallback", "triage", "triage-subscription", "triage-fallback"];
-// One step of a job block, by its id or its name.
+const HANDOFF_JOBS = ["generate-handoff", "triage-handoff"];
+const PHASES = ["generate", "triage"];
 const stepOf = (block, key) => {
-  const step = block.split(/\n(?= {6}- name: )/).find((s) => s.includes(`\n        id: ${key}\n`) || s.includes(`- name: ${key}\n`));
+  const step = stepsOf(block).find((s) => s.name === key || s.text.includes(`\n        id: ${key}\n`));
   assert.ok(step, key);
-  return step;
+  return step.text;
 };
-// A literal block (`key: |`) of a step, one entry per line.
-const literal = (step, key) => {
+const PHASE_LINE = /^\$\{\{ inputs\.phase (==|!=) '([a-z]+)' && '(.+)' \|\| '' \}\}$/;
+const literal = (step, key, phase) => {
   const lines = step.split(`\n          ${key}: |\n`)[1].split("\n");
   const end = lines.findIndex((line) => !line.startsWith("            "));
-  return lines.slice(0, end < 0 ? lines.length : end).map((line) => line.trim());
+  return lines
+    .slice(0, end < 0 ? lines.length : end)
+    .map((line) => line.trim())
+    .map((line) => {
+      const m = PHASE_LINE.exec(line);
+      return m ? ((m[1] === "==") === (phase === m[2]) ? m[3] : "") : line;
+    })
+    .filter(Boolean);
 };
-// A run step's script, as the runner runs it.
 const script = (step) => step.split("\n        run: |\n")[1].split("\n").map((line) => line.replace(/^ {10}/, "")).join("\n");
 const field = (step, key) => new RegExp(`\\n {8,10}${key}: (.*)\\n`).exec(step)?.[1];
+const callInput = (block, key) => new RegExp(`\\n {6}${key}: (.*)\\n`).exec(block)?.[1];
+const legJob = () => jobsOf(LEG).leg;
 
 test("only the model-free report job writes, the model jobs read contents only, and the mutants run in a job with no secret", () => {
   const jobs = jobsOf(LANE);
-  assert.deepEqual(Object.keys(jobs), ["prep", "key-credit", ...MODEL_JOBS.slice(0, 3), "mutate", ...MODEL_JOBS.slice(3), "report"]);
-  for (const block of [...Object.values(jobsOf(GATE)), jobs.prep, jobs["key-credit"], jobs.mutate, ...MODEL_JOBS.map((id) => jobs[id])]) {
+  assert.deepEqual(Object.keys(jobs), ["check-range", "check-key-credit", "generate", "generate-handoff", "generate-subscription", "generate-fallback", "build-shards", "run-mutant-shards", "run-mutants", "triage", "triage-handoff", "triage-subscription", "triage-fallback", "report"]);
+  assert.deepEqual(Object.keys(jobsOf(LEG)), ["leg"]);
+  const leg = legJob();
+  for (const block of [...Object.values(jobsOf(GATE)), jobs["check-range"], jobs["check-key-credit"], jobs["build-shards"], jobs["run-mutant-shards"], jobs["run-mutants"], ...MODEL_JOBS.map((id) => jobs[id]), ...HANDOFF_JOBS.map((id) => jobs[id]), leg]) {
     assert.ok(Object.values(permissionsOf(block)).every((value) => value === "read"), block.split("\n")[0]);
   }
   for (const id of MODEL_JOBS) {
     assert.deepEqual(permissionsOf(jobs[id]), { contents: "read" }, id);
-    assert.match(jobs[id], /run-claude-cli@[0-9a-f]{40} /, id);
-    assert.match(jobs[id], /\n {10}permission-mode: dontAsk\n/, id);
-    assert.doesNotMatch(jobs[id].replace(/^\s*#.*$/gm, ""), /run-covering-tests|execute\.mjs|setup-env\.sh/, `${id} runs no test and no head install`);
+    assert.match(jobs[id], new RegExp(`\\n {4}uses: ${LEG_USES.replace(/[./]/g, "\\$&")} `), `${id} calls the leg workflow`);
+    assert.doesNotMatch(jobs[id], /secrets: inherit/, id);
   }
-  assert.deepEqual(permissionsOf(jobs.mutate), { contents: "read" });
-  assert.doesNotMatch(jobs.mutate, /secrets\.|github\.token|run-claude-cli/, "the mutate job holds no secret and runs no model");
-  assert.match(jobs.mutate, /post-merge-test-mutation\/execute\.mjs "\$GENERATION"/);
-  assert.match(jobs.mutate, /\n {10}install-subprocess-isolation: true\n/);
+  for (const id of HANDOFF_JOBS) {
+    assert.deepEqual(permissionsOf(jobs[id]), {}, id);
+    assert.deepEqual([...jobs[id].matchAll(/secrets\.[A-Z_]+[^\n]*/g)].map((m) => m[0]), ["secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN != '' }}"], `${id} reads only whether the fallback token is set`);
+    assert.doesNotMatch(jobs[id], /actions\/checkout@|run-claude-cli/, id);
+  }
+  assert.deepEqual(permissionsOf(leg), { contents: "read" });
+  assert.match(leg, /run-claude-cli@main\b/);
+  assert.match(leg, /\n {10}permission-mode: dontAsk\n/);
+  assert.doesNotMatch(leg.replace(/^\s*#.*$/gm, ""), /run-covering-tests|execute\.mjs|setup-env\.sh/, "the leg runs no test and no head install");
+  for (const id of ["build-shards", "run-mutant-shards", "run-mutants"]) {
+    assert.deepEqual(permissionsOf(jobs[id]), { contents: "read" }, id);
+    assert.doesNotMatch(jobs[id], /secrets\.|github\.token|run-claude-cli/, `${id} holds no secret and runs no model`);
+  }
+  assert.match(jobs["run-mutant-shards"], /post-merge-test-mutation\/execute\.mjs "\$GENERATION"/);
+  assert.match(jobs["run-mutant-shards"], /\n {10}install-subprocess-isolation: true\n/);
+  assert.match(jobs["run-mutants"], /post-merge-test-mutation\/execute\.mjs merge "\$GENERATION"/);
   assert.deepEqual(permissionsOf(jobs.report), { contents: "read", "pull-requests": "write" });
   assert.doesNotMatch(jobs.report, /claude-code-action|run-claude-cli|secrets\./, "the writing job runs no model and holds no secret");
-  assert.doesNotMatch(LANE, /anthropics\/claude-code-action@/);
-  assert.equal(LANE.match(/\/run-claude-cli@/g).length, 6);
-  assert.doesNotMatch(`${GATE}${LANE}`, /id-token|request-lane-token|persist-credentials: true/);
-  assert.equal(LANE.match(/actions\/checkout@/g).length, LANE.match(/persist-credentials: false/g).length);
+  assert.doesNotMatch(`${LANE}${LEG}`, /anthropics\/claude-code-action@/);
+  assert.equal(LANE.match(/\/run-claude-cli@/g), null, "the lane runs the model only through the leg workflow");
+  assert.equal(LEG.match(/\/run-claude-cli@/g).length, 1);
+  assert.doesNotMatch(`${GATE}${LANE}${LEG}`, /id-token|request-lane-token|persist-credentials: true/);
+  for (const text of [LANE, LEG]) assert.equal(text.match(/actions\/checkout@/g).length, text.match(/persist-credentials: false/g).length);
 });
 
-// Each model leg's Bash runs read-only git and the plugin's suppression lint,
-// which Phase 1 step 3 runs in generate and Phase 4 in triage; no leg edits a file.
 test("the model's Bash allows git reads only and its git reads stay in the checkout", () => {
-  const jobs = jobsOf(LANE);
-  for (const id of MODEL_JOBS) {
-    const run = stepOf(jobs[id], "run");
-    const allowed = literal(run, "allowed-tools");
+  const run = stepOf(legJob(), "run");
+  for (const phase of PHASES) {
+    const allowed = literal(run, "allowed-tools", phase);
     const git = allowed.flatMap((rule) => [.../^Bash\(git ([a-z-]+)/.exec(rule) ?? []].slice(1));
-    assert.ok(git.length > 0, id);
-    assert.deepEqual(git.filter((verb) => !["status", "diff", "branch", "rev-parse"].includes(verb)), [], id);
-    assert.deepEqual(allowed.filter((rule) => rule.startsWith("Bash(") && !rule.startsWith("Bash(git ")), ["Bash(bash ${{ steps.prompt.outputs.lint }} *)"], id);
-    const denied = literal(run, "disallowed-tools");
+    assert.ok(git.length > 0, phase);
+    assert.deepEqual(git.filter((verb) => !["status", "diff", "branch", "rev-parse"].includes(verb)), [], phase);
+    assert.deepEqual(allowed.filter((rule) => rule.startsWith("Bash(") && !rule.startsWith("Bash(git ")), ["Bash(bash ${{ steps.prompt.outputs.lint }} *)"], phase);
+    const denied = literal(run, "disallowed-tools", phase);
     for (const rule of ["Edit", "Write", "NotebookEdit", "Bash(git log *)", "Bash(git show *)", "Bash(git diff *--no-index*)", "Bash(git diff *--output*)", "Bash(git diff *~*)", "Bash(git diff * /*)", "Bash(git diff *../*)", "Bash(git diff *$*)"]) {
-      assert.ok(denied.includes(rule), `${id} ${rule}`);
+      assert.ok(denied.includes(rule), `${phase} ${rule}`);
     }
   }
+  const tools = (phase) => literal(run, "tools", phase);
+  assert.deepEqual(tools("generate"), ["Read", "Grep", "Glob", "Skill", "Bash"], "generate spawns no subagent");
+  assert.ok(literal(run, "disallowed-tools", "generate").includes("Agent"));
+  assert.deepEqual(tools("triage"), ["Read", "Grep", "Glob", "Skill", "Bash", "Agent"]);
+  assert.ok(literal(run, "allowed-tools", "triage").includes("Read(./mutation-data/**)"), "triage reads executed.json");
+  assert.ok(!literal(run, "allowed-tools", "generate").includes("Read(./mutation-data/**)"));
 });
 
-// A model leg's stop step, run as the runner runs it.
 function stopStep(failureClass) {
-  const step = stepOf(jobsOf(LANE).generate, "stop");
+  const step = stepOf(legJob(), "stop");
   const dir = tempDir("mutation-stop-");
   const output = join(dir, "output");
-  const res = spawnSync("bash", ["-e", "-c", script(step)], { env: { PATH: process.env.PATH, FAILURE_CLASS: failureClass, GITHUB_OUTPUT: output }, encoding: "utf8" });
+  const res = spawnSync("bash", ["-e", "-c", script(step)], { env: { PATH: process.env.PATH, PHASE: "generate", FAILURE_CLASS: failureClass, GITHUB_OUTPUT: output }, encoding: "utf8" });
   return { code: res.status, output: existsSync(output) ? readFileSync(output, "utf8") : "" };
 }
 
@@ -300,22 +316,21 @@ test("the stop step passes a usage or capacity limit and fails every other class
   for (const failureClass of ["auth", "max-turns", "timeout", "no-execution", "other", ""]) {
     assert.deepEqual(stopStep(failureClass), { code: 1, output: "" }, failureClass);
   }
-  // A handoff is no failure: the step runs only on a failed leg that handed nothing on.
-  for (const id of MODEL_JOBS) {
-    assert.equal(field(stepOf(jobsOf(LANE)[id], "stop"), "if"), "always() && steps.run.outcome == 'failure' && steps.run.outputs.handoff != 'true'", id);
-  }
+  assert.equal(field(stepOf(legJob(), "stop"), "if"), "always() && steps.run.outcome == 'failure' && steps.run.outputs.handoff != 'true'");
 });
 
-test("the mutate job applies mutants under the config's mutate globs and checks the tree it leaves", () => {
+test("the run-mutants jobs apply mutants under the config's mutate globs across shards and check the tree left behind", () => {
   const jobs = jobsOf(LANE);
-  const execute = stepOf(jobs.mutate, "execute");
+  const execute = stepOf(jobs["run-mutant-shards"], "execute");
   assert.match(execute, /CONFIG=docs\/conventions\/mutation-testing\.yaml/);
   assert.match(execute, /cp -R scripts "\$HARNESS\/"\n\s*chmod -R a-w "\$HARNESS"/, "a mutant of the harness cannot break the harness");
-  assert.match(stepOf(jobs.mutate, "restored"), /git diff --quiet HEAD/);
-  // Each handoff between jobs is one artifact pinned by the SHA-256 its job recorded.
-  assert.match(field(stepOf(jobs.mutate, "mutants"), "WANT"), /needs\.generate-fallback\.outputs\.sha256/);
+  assert.match(stepOf(jobs["run-mutant-shards"], "restored"), /git diff --quiet HEAD/);
+  assert.match(field(stepOf(jobs["run-mutant-shards"], "mutants"), "WANT"), /needs\.generate-fallback\.outputs\.sha256/);
+  assert.match(field(stepOf(jobs["run-mutants"], "execute"), "WANT"), /needs\.generate-fallback\.outputs\.sha256/);
+  assert.equal(field(stepOf(legJob(), "Check the executed mutants"), "WANT"), "${{ inputs.executed-sha256 }}");
   for (const id of ["triage", "triage-subscription", "triage-fallback"]) {
-    assert.equal(field(stepOf(jobs[id], "Check the executed mutants"), "WANT"), "${{ needs.mutate.outputs.sha256 }}", id);
+    assert.equal(callInput(jobs[id], "executed-sha256"), "${{ needs.run-mutants.outputs.sha256 }}", id);
+    assert.equal(callInput(jobs[id], "executed-artifact-id"), "${{ needs.run-mutants.outputs.artifact-id }}", id);
   }
   assert.match(stepOf(jobs.report, "report"), /pinned "\$EXECUTED" "\$EXECUTED_SUM"/);
 });
@@ -339,7 +354,6 @@ test("the comment step runs only on report.mjs's pull output, after a failed rep
   assert.match(comment, /\n {10}PULL: \$\{\{ steps\.report\.outputs\.pull \}\}\n/);
   assert.match(comment, /\n {8}run: node \.base\/\.github\/scripts\/post-merge-test-mutation\/comment\.mjs\n/);
   assert.equal(comment.match(/COMMENT_PATH: (.*)/)[1], write.match(/COMMENT_PATH: (.*)/)[1]);
-  // No model output reaches the comment step, by env or expression.
   assert.doesNotMatch(comment, /needs\.audit|STRUCTURED_OUTPUT/);
 });
 
@@ -359,7 +373,6 @@ test("main comments on the merged pull request when another closed unmerged on t
   assert.notEqual(out.comment, null);
 });
 
-// Each outcome class, on one merged pull request: comment only for a survivor or an uncovered mutant.
 const OUTCOMES = [
   ["a survivor", result([mutant({ state: "survived" })]), true, null],
   ["an uncovered mutant", result([mutant({ state: "no-coverage" })]), true, null],
@@ -406,9 +419,6 @@ test("main writes no comment and no pull output for no, several or an unread mer
   }
 });
 
-// A merge queue pushed two squash merges at once (#13675 then #13669): the
-// survivor is in the first one's file, so the head's pull request alone must
-// not get the comment.
 test("main names every pull request of a batched push and comments on none of them", async () => {
   const first = "c".repeat(40);
   const ok = { AUDIT_RESULT: "success", RESTORED: "true", STRUCTURED_OUTPUT: JSON.stringify(result([mutant({ state: "survived" })])) };
@@ -454,7 +464,6 @@ test("the comment body carries only validated fields: enums, integers, pattern-c
   });
   assert.ok(body.startsWith(`${MARKER}\n`));
   assert.doesNotMatch(body, /example\.invalid|````/);
-  // An @ in a path sits inside inline code, where it notifies no one.
   assert.match(body, /\| `lib\/@scope\/y\.mjs:9` \| SBR \| productive \| no-assertion \|/);
   assert.match(body, /\nThe run's summary has the full report\.\n$/);
 });

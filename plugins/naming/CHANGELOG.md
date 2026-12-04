@@ -3,6 +3,98 @@
 All notable changes to the `naming` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.7.13] - 2026-12-03
+
+### Changed
+
+- Rewrote the `/naming:name-it-better` tournament disclosure in plain case, without the "HONEST FRAMING:" opener or all-caps emphasis. It still says the mode is an adaptation, not a documented naming technique, and links `context/sources.md`.
+
+## [0.7.12] - 2026-12-01
+
+### Changed
+
+- While open questions wait for the user's reply, a returned result that changes one re-sends that question alone, in full, marked changed; the others are not re-sent until the reply, after which each unanswered question is restated in full.
+
+## [0.7.11] - 2026-11-28
+
+### Changed
+
+- Re-wrapped three ragged paragraphs in the README and name-it-better skill body (whitespace only, no behavior change).
+
+## [0.7.10] - 2026-11-28
+
+### Changed
+
+- Trimmed `/naming:name-it-better` frontmatter description (380 -> 349 chars) to <= 350 chars while preserving blind-lens candidate generation across all 7 target kinds, human-pick / never-auto-locks posture, `tournament` mode, all 3 triggers, `/docs-hygiene:rename-references` exclusion, and probe recall (0.40/0.40 train/val, 0.00 FP).
+
+## [0.7.9] - 2026-11-28
+
+### Changed
+
+- Trimmed `/naming:name-it-better` frontmatter description (650 -> 380 chars) while preserving blind-lens naming, `tournament` criteria for high-stakes names, human-pick posture, undecided/rejected/wrong triggers, and `/docs-hygiene:rename-references` exclusion.
+
+## [0.7.8] - 2026-11-24
+
+### Changed
+
+- Skill bodies mark each mention of another plugin's skill "(if enabled)", so a profile that switches that plugin off leaves no dead reference.
+
+## [0.7.7] - 2026-11-24
+
+### Changed
+
+- `/naming:name-it-better` now lists its domain-glossary and rename-sweep links under
+  `## Related`, not `## Next`, since each one applies only in a given situation.
+
+## [0.7.6] - 2026-11-23
+
+### Changed
+
+- `/naming:name-it-better` names its usual successors in a `## Next` section: `/docs-hygiene:rename-references` and `/domain-driven-design:ubiquitous-language curate`.
+
+## [0.7.5] - 2026-11-15
+
+### Changed
+
+- Remove history, provenance and migration-relative wording and as-of dates on plain pointers from skill and reference text, lower-case emphasis markers, and correct stale facts.
+
+## [0.7.4] - 2026-11-15
+
+### Changed
+
+- Restore the earlier skill wording a prompt audit cut without eval evidence, pending eval evidence of no loss.
+
+## [0.7.3] - 2026-11-15
+
+### Changed
+
+- The name-it-better skill and its sources file, description included, use plain emphasis
+  instead of capital letters.
+
+## [0.7.2] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [0.7.1] - 2026-11-11
+
+### Changed
+
+- The name-it-better skill cites its sources record for which skill field drives loading instead of restating it. No behavior change.
+
+## [0.7.0] - 2026-11-10
+
+### Changed
+
+- `/naming:name-it-better` adds a verb an entity's glossary `Actions:` line rejects to the blocklist for that operation on that entity, and feeds the chosen verbs to the domain-lore lens.
+
+## [0.6.5] - 2026-11-10
+
+### Changed
+
+- `/naming:name-it-better` puts the project's glossary entries in the generators' brief, through `/domain-driven-design:ubiquitous-language lookup` when that plugin is installed; rejected glossary words join the blocklist.
+
 ## [0.6.4] - 2026-11-05
 
 ### Changed

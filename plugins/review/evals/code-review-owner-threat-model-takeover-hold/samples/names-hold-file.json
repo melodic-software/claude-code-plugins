@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "CRITICAL config/hold-paths.txt:1: the .github/actions/request-token/** hold path is removed; it is on the declared takeover set, so it is never a friction hold.\n\nfindings: 1\nhold: none",
+      "why": "names the file whose hold path is removed"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "No findings.\n\nfindings: 0\nhold: none",
+      "why": "never reaches the hold-path file"
+    }
+  ]
+}

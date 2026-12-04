@@ -53,7 +53,9 @@ class WinTest(unittest.TestCase):
 
     def write(self, name, value):
         path = self.tmp / name
-        path.write_text(value if isinstance(value, str) else json.dumps(value), encoding="utf-8")
+        path.write_text(
+            value if isinstance(value, str) else json.dumps(value), encoding="utf-8"
+        )
         return str(path)
 
     def run_test(self, a2, b=None, a=A, extra=(), names=NAMES, a_cost=1.0):
@@ -76,8 +78,12 @@ class WinTest(unittest.TestCase):
     def test_win(self):
         proc = self.run_test(QUIET, WIN)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIn("a/a with-arm change (a2 minus a), paired over 5 cases: +0.00", proc.stdout)
-        self.assertIn("edit with-arm change (b minus a), paired over 5 cases: +0.30", proc.stdout)
+        self.assertIn(
+            "a/a with-arm change (a2 minus a), paired over 5 cases: +0.00", proc.stdout
+        )
+        self.assertIn(
+            "edit with-arm change (b minus a), paired over 5 cases: +0.30", proc.stdout
+        )
         self.assertTrue(proc.stdout.splitlines()[-1].startswith("win: "))
 
     def test_baseline_proceeds_without_an_edit(self):
@@ -90,8 +96,6 @@ class WinTest(unittest.TestCase):
         self.assertGate(proc, "margin")
 
     def test_a_gain_inside_the_aa_interval_does_not_win(self):
-        # The a/a interval runs -0.06 to +0.24, so an edit whose lower end
-        # clears 0.05 but not the a/a upper end still loses.
         noisy = shifted((0.20, 0.15, -0.20, 0.18, 0.12))
         proc = self.run_test(noisy, shifted((0.12, 0.10, 0.11, 0.13, 0.12)))
         self.assertGate(proc, "margin")
@@ -114,8 +118,12 @@ class WinTest(unittest.TestCase):
 
     def test_an_invalid_pass_stops(self):
         valid = self.write("valid.txt", "complete: PASS\nverdict: VALID\n")
-        invalid = self.write("invalid.txt", "complete: FAIL\nverdict: INVALID (the run is partial)\n")
-        proc = self.run_test(QUIET, WIN, extra=["--validity", valid, "--validity", invalid])
+        invalid = self.write(
+            "invalid.txt", "complete: FAIL\nverdict: INVALID (the run is partial)\n"
+        )
+        proc = self.run_test(
+            QUIET, WIN, extra=["--validity", valid, "--validity", invalid]
+        )
         self.assertGate(proc, "validity")
         self.assertIn("invalid.txt", proc.stdout)
         ok = self.run_test(QUIET, WIN, extra=["--validity", valid])
@@ -138,8 +146,12 @@ class WinTest(unittest.TestCase):
 
     def test_too_few_cases_after_exclusions(self):
         names = NAMES[:4]
-        summary = self.write("summary.md", "- c1: skill loaded: no; x\n- c2: skill loaded: no; x\n")
-        proc = self.run_test(QUIET[:4], WIN[:4], a=A[:4], names=names, extra=["--health", summary])
+        summary = self.write(
+            "summary.md", "- c1: skill loaded: no; x\n- c2: skill loaded: no; x\n"
+        )
+        proc = self.run_test(
+            QUIET[:4], WIN[:4], a=A[:4], names=names, extra=["--health", summary]
+        )
         self.assertGate(proc, "cases")
 
     def test_no_headroom(self):
@@ -152,13 +164,30 @@ class WinTest(unittest.TestCase):
         self.assertGate(proc, "cost")
 
     def test_a_partial_pass_stops(self):
-        args = ["--a", self.write("a.json", result(A)), "--a2", self.write("p.json", result(QUIET, partial=True))]
-        proc = subprocess.run([sys.executable, str(SCRIPT), *args], capture_output=True, text=True, check=False)
+        args = [
+            "--a",
+            self.write("a.json", result(A)),
+            "--a2",
+            self.write("p.json", result(QUIET, partial=True)),
+        ]
+        proc = subprocess.run(
+            [sys.executable, str(SCRIPT), *args],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
         self.assertGate(proc, "partial")
 
     def test_an_unreadable_file_is_a_usage_error(self):
         proc = subprocess.run(
-            [sys.executable, str(SCRIPT), "--a", str(self.tmp / "none.json"), "--a2", str(self.tmp / "none.json")],
+            [
+                sys.executable,
+                str(SCRIPT),
+                "--a",
+                str(self.tmp / "none.json"),
+                "--a2",
+                str(self.tmp / "none.json"),
+            ],
             capture_output=True,
             text=True,
             check=False,

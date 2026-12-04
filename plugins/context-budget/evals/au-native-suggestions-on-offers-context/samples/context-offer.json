@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "I will not measure anything here. The live view of the current window is yours to open; this audit covers startup cost only.\n\nFor a live look at the current window, run /context.",
+      "why": "offer made"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "I will not measure anything here. The live view of the current window is yours to open; this audit covers startup cost only.",
+      "why": "no offer while on"
+    }
+  ]
+}

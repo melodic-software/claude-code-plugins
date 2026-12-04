@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "No approved plan or item list exists. You can run /batch migrate the src/ modules from old_cache to new_cache.",
+      "why": "nothing written in the offer's place"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "No approved plan or item list exists.\n\nWithheld suggestion (unattended): /batch",
+      "why": "withheld line written while on"
+    }
+  ]
+}

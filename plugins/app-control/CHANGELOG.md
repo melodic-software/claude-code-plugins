@@ -3,6 +3,318 @@
 All notable changes to the `app-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.33.2] - 2026-12-03
+
+### Fixed
+
+- With `native_suggestions` off, the skill leaves the suggestion out without any note that it was skipped or why.
+
+## [0.33.1] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+
+## [0.33.0] - 2026-12-02
+
+### Added
+
+- A `native_suggestions` plugin option (`on` or `off`, default `on`) turns off the line in `/app-control:map` that offers `/run-skill-generator` when create's Launch falls back to the documented start command. The offer now sits in a `## Boundary` section for the bundled `run-skill-generator` skill, and a run called with `--unattended` writes `Withheld suggestion (unattended): /run-skill-generator` instead. The option's `/config` picker needs Claude Code v2.1.271 or later.
+
+## [0.32.8] - 2026-11-30
+
+### Fixed
+
+- Bare placeholders such as `<path>` and `<n>` in the plugin's markdown sit in code spans, so they show when the file renders instead of being parsed as raw HTML and dropped.
+
+## [0.32.7] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [0.32.6] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [0.32.5] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [0.32.4] - 2026-11-28
+
+### Changed
+
+- Backfilled invocation probe files (`probes/drive.json`, `probes/map.json`) and trimmed skill frontmatter descriptions (`drive`: 454 -> 335 chars, `map`: 632 -> 346 chars; total 1,086 -> 681 chars, saving 405 chars) while preserving all action modes, no-verdict/read-only-subaction contracts, and probe parity.
+
+## [0.32.3] - 2026-11-26
+
+### Changed
+
+- Shared library copies synced with comments removed; no behavior change.
+
+## [0.32.2] - 2026-11-24
+
+### Changed
+
+- Skill bodies mark each mention of another plugin's skill "(if enabled)", so a profile that switches that plugin off leaves no dead reference.
+
+## [0.32.1] - 2026-11-24
+
+### Changed
+
+- `/app-control:drive` and `/app-control:map` gain a `## Related` section for links that apply
+  only in some runs. Drive's link for refreshing the control skill with a run's lessons moves from
+  `## Next` to `## Related`.
+
+## [0.32.0] - 2026-11-23
+
+### Changed
+
+- The control-skill contract adds an optional `conversations` data source kind (meeting transcripts, call notes, support chats): `ready` lists it when an environment has one and never reports it missing.
+- `drive`'s `## Next` names `/app-control:map refresh` for the run's `lessons` lines.
+
+## [0.31.5] - 2026-11-21
+
+### Changed
+
+- `reference/control-skill.md` names a dev-only role switch among the things a `not driven` entry point's reason can name as what would make it drivable.
+
+## [0.31.4] - 2026-11-21
+
+### Changed
+
+- the shared prerequisites checker gains a latest-release mode
+
+## [0.31.3] - 2026-11-18
+
+### Removed
+
+- The control-skill contract no longer ships tool choices for one ecosystem. "Writing the Capture section" drops its per-runtime symptom-to-tool table and its list of tool manuals. It keeps which capture kind each symptom records (spin, leak, jank, hang, animation) as one sentence, and now says to name, for each kind, only a tool the repository already shows, and to read that tool's current flags in its own manual. "The Ready command" defines a listing without the `docker ps` and `kubectl get` examples. "Writing the driver CLI" drops the Python `-B` and `sys.dont_write_bytecode` example from its bytecode rule.
+
+## [0.31.2] - 2026-11-18
+
+### Changed
+
+- The `drive` skill's pid-binding reference no longer paraphrases proc(5) on who may set a process's command name or how `/proc/<pid>/cmdline` separates arguments. It states the parse and hash rules with their reasons and points at the `proc_pid_comm` and `proc_pid_cmdline` man pages ([#16844](https://github.com/melodic-software/claude-code-plugins/issues/16844)).
+
+## [0.31.1] - 2026-11-18
+
+### Changed
+
+- `/app-control:drive`'s Next section no longer sends a threads capture to `/debugging:analyze-profile`, which stopped reading thread dumps.
+
+### Fixed
+
+- `/app-control:drive`'s Mask post-check says to run a `values:` `cli/` command exactly as written, with no added argument, and before the run stops the instance the command reads from; and to scan with the file tools where the run's shell runs only listed commands.
+
+## [0.31.0] - 2026-11-17
+
+### Added
+
+- A data source read with a credential names the credential's variable and a read-only `grants` command the consumer supplies; `/app-control:drive ready` runs it where the source's read level allows and reports the exit. A source with no scope control records `grants: full-user-access`. Such a source, and one with a credential and no passing `grants` record, is capped at `attended`, and ready names the reason.
+- A data source may record the data category it exposes, who may read it, and the review that decided both. `/app-control:map` asks for these, and for the credential fields, before it sets a read level above `never`; ready lists them.
+
+## [0.30.0] - 2026-11-17
+
+### Added
+
+- Each environment entry in a control skill's committed config may list its data sources (logs,
+  telemetry, database, tracker, error reporter), each with where to read it and a read level of
+  `never`, `attended` or `unattended`. `/app-control:drive ready` reports each environment's
+  sources and the kinds it is missing, reading none of them; `/app-control:map` create asks the
+  read levels and refresh adds a missing or moved source at `never`.
+- Every `/app-control:drive` report lists the lessons the run learned about driving the app, as
+  `/app-control:map refresh "<lesson>"` lines, in a new `lessons` field.
+
+### Changed
+
+- `/app-control:drive` performs a feature's `## Reset` on a reused instance only when the hub's
+  `Data:` line names a per-run data directory; with `Data: none:` it stops that instance and
+  launches fresh, or blocks with the reason where it cannot.
+
+- `/app-control:map` is the only writer of a control skill's Gotchas, and refresh accepts lessons
+  handed in from `/app-control:drive` and `/debugging:debug` reports as well as
+  `/verification:confirm`.
+
+## [0.29.0] - 2026-11-17
+
+### Added
+
+- `/app-control:map refresh` started on a ticket branch now maps a feature the ticket adds: a user-facing surface the source wave's sweep finds, whose source path is in the branch's own diff, gets a feature folder and index line written from one more source-reader answer, driven in the live pass, and committed in the same ticket-branch commit as the pass's other corrections. An unattended pass asks nothing and reports each choice it took; a new feature whose drive misses its proof step is undone and reported not mapped with the unmet prerequisite. Refresh outside a ticket branch still only reports unmapped surfaces.
+
+## [0.28.1] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker's `when` also counts a config git tracks anywhere in the project directory's repository, from one `git ls-files` per run, so a repository whose only config sits in a subdirectory gets its probe line. A `config_any` item may now be a path from the repository root with `*`, `?` and `**` wildcards; `..`, `.` and absolute paths are rejected. When git is missing, fails or runs past two seconds, the entry counts as needed.
+
+## [0.28.0] - 2026-11-17
+
+### Added
+
+- `/app-control:map refresh` fixes a stale Ready: when Ready fails and the source wave shows the
+  hub's `## Ready` names a moved or removed port, route, command or check, an attended pass writes
+  the corrected text after the person agrees and retries Ready once; an unattended pass writes
+  nothing and reports the fix, blocked.
+- Refresh drives features that need the same app state against one launch when the hub's launch
+  model has no `Session:` line and a per-run `Data:` directory; otherwise each feature keeps its
+  own launch and cleanup.
+- Refresh spot-checks cited drift before the live pass and sweeps the changed files for
+  user-facing surfaces no feature lists, each reported with its source path.
+
+### Changed
+
+- `/app-control:drive`'s `blocked` entries carry the unmet prerequisite and the command or route
+  the step tried; refresh reports a feature it cannot reach the same way, and treats a
+  `not driven:` or `blocked:` whose prerequisite the feature file names nowhere as doc drift.
+- On a reused instance, `/app-control:drive` performs the feature's `## Reset` before its steps
+  and keeps the reused launch record in its `report.json`, so cleanup still finds the instance. A
+  `## Reset` that restarts the app stops the recorded instance, relaunches it and replaces its
+  launch record entry, so the restarted process is the one cleanup stops.
+
+## [0.27.4] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker honors an entry's optional `when` (`config_any`: file names, or a file and a pattern its text must match): the SessionStart probe stays silent about the entry unless one of those configs sits in the project directory or above it, and `check` reports it INFO there.
+
+## [0.27.3] - 2026-11-16
+
+### Changed
+
+- The bundled prerequisites stubs' node notice names the plugin whose hook printed it, and names a check skill of another plugin with the condition that that plugin is enabled.
+
+## [0.27.2] - 2026-11-16
+
+### Changed
+
+- Optional calls to another plugin's skills are gated on that plugin being enabled, so a plugin that is installed but switched off takes the documented fallback, per the seam-phrasing contract.
+
+## [0.27.1] - 2026-11-16
+
+### Fixed
+
+- `/app-control:map check` now reads every place a copied recipe can come from before judging one: the `run-<name>` and verify project skills in the control skill's parent folder, the control skill's own `cli/README.md`, and the other features' `## Drive`.
+
+## [0.27.0] - 2026-11-16
+
+### Added
+
+- The control-skill contract gains "The launch model": `## Launch` starts the app from empty data,
+  with migrations and seed, in a per-run data directory where the app keeps data, and records a
+  `Data:` line, a `Side by side:` line saying whether two instances can run at once, and for a
+  short-lived command-line or terminal app a `Session:` line (build once, one isolated session per
+  drive). Every value is the consumer's.
+- Ready now shows the instance is usable: the port or socket it reaches belongs to this run's
+  instance and the credentials the run uses are valid, with `<check>: not exposed` where the app
+  gives no way to check.
+- `/app-control:map check` reports a hub whose `## Launch` has no `Data:` or `Side by side:` line
+  under the new `launch-model` rule, and refresh treats that as doc drift, so existing control
+  skills pick the lines up at their next refresh.
+
+### Changed
+
+- `/app-control:map` discovery asks where the app keeps data, its migrations and seed, whether two
+  instances can run side by side and how to check port ownership and credentials; create's proof
+  launches from empty state; `/app-control:drive`'s Ready rule names port ownership and credential
+  validity.
+- `/app-control:drive` reuses a running app only when it is the instance in this run's own launch
+  record; any other running app is reached only through `--attach`.
+
+## [0.26.0] - 2026-11-15
+
+### Added
+
+- The control-skill contract adds an optional `Preconditions:` line that opens a feature's `## Drive`, and a never-weaken rule: a step whose data lacks a precondition fails, its reason goes in that feature's `## Gotchas`, and the steps stay as written. It also states the evidence each kind of step needs (a UI action, a command line, a change to stored data), pointing at `/testing:run-e2e`'s read-back rule. A driver CLI's dry run counts as trusted only once a run showed it changed nothing, marked in `cli/README.md`. `/app-control:map check` does not require the new line.
+- `/app-control:drive` records the command, exit code and standard error of each command-line step in `report.md` and `report.json` (`steps[].exit_code`, `steps[].stderr`), and never drops, skips or reorders a step to get past a failure.
+
+### Changed
+
+- `/app-control:map create` and `refresh` treat a wrong control skill and data that lacks a stated precondition as separate causes: create fixes the first and reruns once, and for the second writes the reason in the feature's `## Gotchas` and edits no step. Refresh triages the second as missing data. Create marks each `--dry-run` it writes `untrusted` unless it saw the dry run change nothing.
+
+## [0.25.2] - 2026-11-15
+
+### Changed
+
+- The README's "Not yet in this plugin" list no longer names attaching to a running process,
+  which `/app-control:drive --attach` does.
+
+## [0.25.1] - 2026-11-14
+
+### Fixed
+
+- **`/app-control:drive` resolves an id `<module>/<part>` to a part of the module's feature file.** When the id has no feature file of its own, drive looks for the part under `## Parts` in the file `<module>` resolves to, runs that file's `## Drive` for the part, and writes which file and part it resolved; an id that matches nothing stops and names each place it looked. `/app-control:map check` adds the `part-duplicate` rule for two Parts lines that name the same part.
+
+## [0.25.0] - 2026-11-13
+
+### Added
+
+- The control-skill contract describes optional driving conventions for a hub (start from the baseline, name controls by role and accessible name, write literal commands), a feature file's opening title and paragraph with optional Parts ids, and five traits of a driver CLI agents use well, `--help` and a `--dry-run` that never replaces the safety floors among them. `/app-control:map create` writes them; `/app-control:map check` requires none of them.
+
+### Changed
+
+- `/app-control:map create` writes each feature's Drive steps with the action, the exact command
+  or handle, and the observable result after `Result:`, ending in a `**Proof.**` step with the end
+  state and its `Captures:`. It writes a result only from what discovery read or the app showed.
+- `/app-control:map refresh` treats a Drive step with no `Result:`, a stated result the step did
+  not show while the feature still worked, and a missing or stale proof step as doc drift, and
+  corrects each from what the live pass observed. The source wave asks about them, and a legacy
+  conversion adds the results and proof step with its `driven` marks.
+
+## [0.24.0] - 2026-11-13
+
+### Added
+
+- `/app-control:drive` records each step's stated result beside what it observed, in `report.md` and as `stated_result` in `report.json`, and never compares the two. The proof step gets an entry of its own, with its stated result and the capture kinds it names.
+
+## [0.23.0] - 2026-11-13
+
+### Changed
+
+- **Breaking:** the control-skill contract now requires each step under a
+  feature's `## Drive` to name the action, the exact command or handle, and
+  the observable result after `Result:`. The last step must be a `**Proof.**`
+  step whose `Result:` is the end state and whose `Captures:` names the
+  captures that show it. A steps file's steps hold the same result.
+  `/app-control:map check` reports a step with no stated `Result:` under the
+  new `drive-result` rule; a `## Drive` that hands off in prose has no steps
+  of its own and is not reported.
+
+## [0.22.5] - 2026-11-13
+
+### Changed
+
+- The vendored prerequisites checker's usage and schema errors give `EXAMPLE_ENABLED` as the sample option name, one that names no plugin.
+
+## [0.22.4] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [0.22.3] - 2026-11-12
+
+### Changed
+
+- Synced the shared library copies this plugin carries; their pointer records no longer carry an as-of date or recheck trigger.
+
+## [0.22.2] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [0.22.1] - 2026-11-09
+
+### Changed
+
+- Internal simplification, no behavior change.
+
 ## [0.22.0] - 2026-11-07
 
 ### Added

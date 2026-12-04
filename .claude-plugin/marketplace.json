@@ -50,8 +50,8 @@
       }
     },
     {
-      "name": "biome-format",
-      "source": "./plugins/biome-format",
+      "name": "javascript-format",
+      "source": "./plugins/javascript-format",
       "category": "development",
       "tags": [
         "biome",
@@ -80,8 +80,8 @@
       }
     },
     {
-      "name": "ruff-format",
-      "source": "./plugins/ruff-format",
+      "name": "python-format",
+      "source": "./plugins/python-format",
       "category": "development",
       "tags": [
         "ruff",
@@ -103,8 +103,8 @@
       }
     },
     {
-      "name": "typos-format",
-      "source": "./plugins/typos-format",
+      "name": "spelling",
+      "source": "./plugins/spelling",
       "category": "development",
       "tags": [
         "typos",
@@ -612,6 +612,21 @@
       ]
     },
     {
+      "name": "formal-verification",
+      "source": "./plugins/formal-verification",
+      "category": "testing",
+      "tags": [
+        "formal-verification",
+        "tla-plus",
+        "tlc",
+        "model-checking",
+        "statechart",
+        "mermaid",
+        "skill"
+      ],
+      "defaultEnabled": false
+    },
+    {
       "name": "code-tidying",
       "source": "./plugins/code-tidying",
       "category": "maintenance",
@@ -762,8 +777,8 @@
       ]
     },
     {
-      "name": "rate-limit-guard",
-      "source": "./plugins/rate-limit-guard",
+      "name": "rate-limits",
+      "source": "./plugins/rate-limits",
       "category": "claude-code",
       "defaultEnabled": false,
       "tags": [
@@ -775,8 +790,8 @@
       ]
     },
     {
-      "name": "context-guard",
-      "source": "./plugins/context-guard",
+      "name": "context-usage",
+      "source": "./plugins/context-usage",
       "category": "claude-code",
       "defaultEnabled": false,
       "tags": [
@@ -806,6 +821,30 @@
       ]
     },
     {
+      "name": "plugin-profiles",
+      "source": "./plugins/plugin-profiles",
+      "category": "claude-code",
+      "tags": [
+        "plugins",
+        "profiles",
+        "enabled-plugins",
+        "settings",
+        "skills"
+      ]
+    },
+    {
+      "name": "plugin-diagnostics",
+      "source": "./plugins/plugin-diagnostics",
+      "category": "claude-code",
+      "tags": [
+        "claude-code",
+        "hooks",
+        "diagnostics",
+        "prerequisites",
+        "plugins"
+      ]
+    },
+    {
       "name": "plugin-quality",
       "source": "./plugins/plugin-quality",
       "category": "claude-code",
@@ -816,7 +855,7 @@
         "review",
         "quality",
         "work-item",
-        "context-guard",
+        "context-usage",
         "skill"
       ]
     },
@@ -920,6 +959,20 @@
       "defaultEnabled": false
     },
     {
+      "name": "external-agents",
+      "source": "./plugins/external-agents",
+      "category": "workflow",
+      "defaultEnabled": false,
+      "tags": [
+        "codex",
+        "external-agents",
+        "cross-vendor",
+        "delegation",
+        "review",
+        "cli"
+      ]
+    },
+    {
       "name": "source-control",
       "source": "./plugins/source-control",
       "category": "development",
@@ -984,6 +1037,21 @@
         "domain-modeling",
         "vocabulary",
         "bounded-contexts",
+        "skill"
+      ]
+    },
+    {
+      "name": "engineering-guidance",
+      "source": "./plugins/engineering-guidance",
+      "defaultEnabled": false,
+      "category": "design",
+      "tags": [
+        "engineering-guidance",
+        "principles",
+        "patterns",
+        "practices",
+        "architecture",
+        "standards",
         "skill"
       ]
     },
@@ -1280,6 +1348,7 @@
         "ddd",
         "domain-modeling",
         "bounded-contexts",
+        "markdown",
         "miro",
         "facilitation",
         "simulation",
@@ -1386,21 +1455,6 @@
         "database",
         "read-only",
         "mcp"
-      ],
-      "defaultEnabled": false
-    },
-    {
-      "name": "dometrain",
-      "source": "./plugins/dometrain",
-      "category": "discovery",
-      "tags": [
-        "dometrain",
-        "courses",
-        "dotnet",
-        "csharp",
-        "learning",
-        "grounding",
-        "skill"
       ],
       "defaultEnabled": false
     },
@@ -1716,16 +1770,17 @@
       ]
     },
     {
-      "name": "core",
-      "source": "./plugins/core",
-      "category": "claude-code",
+      "name": "themes",
+      "source": "./plugins/themes",
       "defaultEnabled": false,
+      "category": "claude-code",
       "tags": [
-        "bundle",
-        "dependencies",
-        "default-on",
-        "plugin-set",
-        "install"
+        "mod",
+        "theme",
+        "backdrop",
+        "desktop",
+        "shader",
+        "svg"
       ]
     }
   ]

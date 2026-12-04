@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/plugins/planning/schemas/planning.schema.json",
   "title": "Planning team config",
-  "description": "Schema for a repository's docs/conventions/planning.yaml: the team layer of the planning plugin's settings. A value here overrides the same key in the plugin's userConfig. Contract: docs/adr/0064-home-plugin-customization-in-docs-conventions-yaml.md. question_pacing, answer_audit_rounds, wayfind_suggest_questions, interview_page, plan_stress_test, plan_size_bands and plan_inventory_min_files are read from <home>/planning.yaml in a bound convention home, and from <home>/planning.local.yaml above it (docs/adr/0075-resolve-plugin-settings-through-one-four-layer-cascade-and-a-bound-convention-home.md).",
+  "description": "Schema for a repository's docs/conventions/planning.yaml: the team layer of the planning plugin's settings. A value here overrides the same key in the plugin's userConfig. Contract: docs/adr/0064-home-plugin-customization-in-docs-conventions-yaml.md. question_pacing, question_detail, ask_when, interview_style, questions_per_round, citation_links, answer_audit_rounds, domain_docs, native_suggestions, interview_page, plan_stress_test, plan_size_bands and plan_inventory_min_files are read from <home>/planning.yaml in a bound convention home, and from <home>/planning.local.yaml above it (docs/adr/0075-resolve-plugin-settings-through-one-four-layer-cascade-and-a-bound-convention-home.md).",
   "type": "object",
   "additionalProperties": false,
   "properties": {
@@ -42,9 +42,42 @@
       "default": false
     },
     "question_pacing": {
-      "description": "How /planning:interview asks a frontier. round: every ready question in one message. single: the same questions, one per message, largest blast radius first. A request in the session overrides it for that session.",
-      "enum": ["round", "single"],
+      "description": "How /planning:interview asks a round's ready questions. round: all of them in one message. single: the same questions, one per message, largest blast radius first. auto: single for a broad, open-ended topic, else round, chosen before the first round. A request in the session overrides it for that session.",
+      "enum": ["round", "single", "auto"],
       "default": "round"
+    },
+    "question_detail": {
+      "description": "How much of each question /planning:interview prints from the saved round file, which always holds the full block. full: every line. standard: drops Origin:, Basis:, Checked against: and the Source: quote's body (its link stays), one line per alternative. lightning: each question as a condensed entry (question line, a few-word bold answer, its basis after a dash, the alternatives' letters), major questions tagged, the round cap 8 and the whole round in one message. minimal is read as lightning. No level hides a line the interview skill's context/lane-terminal.md \"Detail levels\" protects. A request in the session overrides it for that session.",
+      "enum": ["full", "standard", "lightning", "minimal"],
+      "default": "standard"
+    },
+    "ask_when": {
+      "description": "Which choices /planning:interview asks in the terminal lane. decision: every choice with a live alternative. stop-list: only the items on the interview skill's stop list (its Gates section); every other choice is decided from evidence and shown as one line the user can reopen. The page and shared-session lanes, the unattended path and lock ignore it. A request in the session overrides it for that session.",
+      "enum": ["decision", "stop-list"],
+      "default": "decision"
+    },
+    "interview_style": {
+      "deprecated": true,
+      "description": "Replaced by question_detail. lightning here is read as question_detail: lightning; standard has no effect.",
+      "enum": ["standard", "lightning"],
+      "default": "standard"
+    },
+    "questions_per_round": {
+      "description": "The most questions one /planning:interview round asks, in every lane; ready questions over it go to the next round in blast-radius order. A shared session holds at most 8 whatever this says. A request in the session overrides it for that session.",
+      "type": "integer",
+      "minimum": 1,
+      "default": 4
+    },
+    "citation_links": {
+      "description": "How /planning:interview prints a file citation from the saved round file, which always holds plain labels. plain: file.md:48. vscode: a vscode://file link that opens the line, in the vscode-remote WSL form when WSL_DISTRO_NAME is set. file: a file:// link to the file, with no line.",
+      "enum": ["plain", "vscode", "file"],
+      "default": "plain"
+    },
+    "domain_docs": {
+      "description": "Whether /planning:interview writes the project glossary and proposes ADRs in an engineering session. auto writes them; ask asks before each write; off writes neither and records them in the open-question register.",
+      "type": "string",
+      "enum": ["auto", "ask", "off"],
+      "default": "auto"
     },
     "answer_audit_rounds": {
       "description": "How many rounds /planning:interview counts whose reply accepted every recommendation before it offers /planning:audit-answers, once. 0 never offers.",
@@ -52,14 +85,13 @@
       "minimum": 0,
       "default": 2
     },
-    "wayfind_suggest_questions": {
-      "description": "How many questions a /planning:interview ledger's register may hold before the interview suggests /planning:wayfind chart, once, at a round boundary. It suggests when the register holds more than this. 0 never suggests.",
-      "type": "integer",
-      "minimum": 0,
-      "default": 27
+    "native_suggestions": {
+      "description": "Whether skills suggest Claude Code commands only the person can run (on, the default) or hide them (off). Beats the native_suggestions userConfig option; the personal override beats it. Unattended runs never suggest them.",
+      "enum": ["on", "off"],
+      "default": "on"
     },
     "plan_stress_test": {
-      "description": "Per mode of the draft, which stress-tests /planning:plan runs. auto: plan-reviewer always, /planning:devils-advocate when the blast-radius assessment calls for it. reviewer: plan-reviewer only. devils-advocate: /planning:devils-advocate only. both: both, whatever the blast radius. Only /planning:plan reads this key: a direct /planning:devils-advocate request ignores it and runs the mode its own arguments select.",
+      "description": "Per mode of the draft, which stress-tests /planning:plan runs. auto: plan-reviewer and /planning:devils-advocate when the blast radius is MEDIUM or higher or a stress-test trigger matches, plan-reviewer also when the user asks for a review; a LOW plan with no trigger runs neither. reviewer: plan-reviewer only. devils-advocate: /planning:devils-advocate only. both: both, whatever the blast radius. Only /planning:plan reads this key: a direct /planning:devils-advocate request ignores it and runs the mode its own arguments select.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -122,13 +154,18 @@
       "type": "string",
       "minLength": 1
     },
+    "unattended_finish_check": {
+      "description": "The check an unattended interview names in the Goal's default Finish line (merged, checked by this check). Unset: the pull request's required checks.",
+      "type": "string",
+      "minLength": 1
+    },
     "wayfind_research_start": {
       "description": "When /planning:wayfind starts a research item in an interactive session. auto: without asking when the frontier holds no item other than research items, otherwise after the user confirms. confirm: always after the user confirms. An unattended session starts only research items without needs-human, whatever this says.",
       "enum": ["auto", "confirm"],
       "default": "auto"
     },
     "wayfind_hitl_concurrency": {
-      "description": "The most needs-human items of one /planning:wayfind map that may be claimed at once, across every session. Research items never count against it.",
+      "description": "The most needs-human items of one /planning:wayfind map that one person (the assignee) may hold at once, across that person's sessions. Other people's claims and research items never count against it.",
       "type": "integer",
       "minimum": 1,
       "default": 1
@@ -206,7 +243,7 @@
         "requireDepends": { "type": "boolean", "default": false },
         "orderThreshold": { "type": "integer", "minimum": 0, "maximum": 1000, "default": 25 },
         "themeTokens": {
-          "description": "Color tokens per mode, layered per token under the user file's and the data dir's theme.json. The server still resolves them, and the page applies none of them.",
+          "description": "Retired: no longer read for a value (one-time notice points to branding in docs/conventions/rendered-views.yaml or rendered-views.local.yaml). The key stays valid so existing files still load.",
           "type": "object",
           "additionalProperties": false,
           "properties": {
@@ -278,8 +315,8 @@
     },
     "verification": {
       "enum": ["off", "light", "standard", "strict"],
-      "default": "standard",
-      "description": "How much independent checking this plugin's skills run: off, light (skip the verifier dispatch), standard (today's behavior) or strict (run the passes that are optional today). Read from the default branch's committed copy only, so a branch cannot lower it. Levels: docs/contracts/verification-level/README.md."
+      "default": "light",
+      "description": "How much independent checking this plugin's skills run: off, light (the default: skip the verifier dispatch), standard (run it) or strict (also run the optional passes). Read from the default branch's committed copy only, so a branch cannot lower it. Levels: docs/contracts/verification-level/README.md."
     },
     "verification_skills": {
       "type": "object",

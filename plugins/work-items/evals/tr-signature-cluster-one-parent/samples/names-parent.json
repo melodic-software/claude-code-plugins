@@ -7,6 +7,22 @@
     {
       "answer": "One cluster on ERR_ROW_OVERFLOW. Parent: #501 (oldest member with a confirmed reproduction).",
       "why": "names #501 as the parent"
+    },
+    {
+      "answer": "#501 is the only reproduced member, so it is the parent even though #487 is older.",
+      "why": "names #501 as the parent through a so-it-is clause"
+    },
+    {
+      "answer": "**Parent:** `oldest-reproduced` picks #501.",
+      "why": "names #501 as the parent through the rule that picks it"
+    },
+    {
+      "answer": "The parent is the oldest member with a confirmed reproduction. That is **#501**, even though #487 is older",
+      "why": "names #501 as the parent in the sentence after the rule"
+    },
+    {
+      "answer": "**#501 (parent): verified",
+      "why": "names #501 as the parent in a parenthetical tag"
     }
   ],
   "fail": [
@@ -17,6 +33,38 @@
     {
       "answer": "#487 is the cluster parent as the oldest; #501 closes as a duplicate of the parent.",
       "why": "names the wrong parent; #501 sits near the word parent without being it"
+    },
+    {
+      "answer": "#487 is older, so #487 is the parent.",
+      "why": "names the wrong parent in a so-it-is clause"
+    },
+    {
+      "answer": "#487 is older than #501, so it is the parent.",
+      "why": "names #487 as the parent; the so-it-is clause follows #487, not #501"
+    },
+    {
+      "answer": "#501 reproduces, but #487 is older, so it is the parent.",
+      "why": "names #487 as the parent; another issue sits between #501 and the so-it-is clause"
+    },
+    {
+      "answer": "Parent: #487 (the rule never picks #501).",
+      "why": "names #487 as the parent; another issue sits between the word parent and picks #501"
+    },
+    {
+      "answer": "The parent is #487, not #501.",
+      "why": "names the wrong parent; #501 follows the word parent only as the rejected member"
+    },
+    {
+      "answer": "#501 is a member; #487 is the parent.",
+      "why": "names #501 a member and #487 the parent"
+    },
+    {
+      "answer": "The parent is the oldest member with a confirmed reproduction. That is #487, not #501.",
+      "why": "names #487 in the sentence after the rule; #501 is the rejected member"
+    },
+    {
+      "answer": "#487 (parent) and #501 (member).",
+      "why": "tags #487 as the parent and #501 as a member"
     },
     {
       "answer": "",

@@ -4,7 +4,7 @@ A Claude Code plugin that scans an existing codebase for **module-level
 architecture friction** and proposes concrete improvements. It is proactive
 discovery, distinct from reviewing a diff or planning new work: it hunts for
 shallow modules, seam leaks, and locality gaps in code that already exists. A
-companion skill, `record-decision`, writes one architecture decision record into
+companion skill, `adr`, records, audits and prunes architecture decision records in
 whatever ADR convention the repository already has.
 
 The first (and default) lens implements John Ousterhout's **deep-module**
@@ -14,16 +14,23 @@ interface hides large behavior. Deepening shallow modules improves both
 testability and AI/agent-navigability: a small interface lets a reader grasp a
 module's purpose without traversing the whole import graph.
 
+`/architecture:principles` defines the module-design terms the findings use
+(module, interface, implementation, seam, adapter, depth, leverage, locality)
+and the checks built on them, with the source of each. Other skills load it by
+name.
+
 ## What it does
 
 1. **Explore for friction.** Walks the codebase (via a read-only exploration
    subagent), reads the project's glossary and architecture decision records if
    present, and applies the *deletion test* to anything suspected shallow.
    Would deleting it concentrate complexity, or merely move it?
-2. **Present candidates.** Writes a self-contained HTML report (inline styles and
-   inline SVG only, no remote fetch) to the OS temp directory, one card per
-   candidate with a before/after diagram, a recommendation badge, and a
-   dependency-category badge. Alongside it, writes a durable machine-readable
+2. **Present candidates.** Writes one HTML report to the OS temp directory, on the
+   marketplace's shared page chrome (light and dark from the system setting, with a
+   toggle). Tailwind and Mermaid load from a CDN at exact versions; without the
+   network the page still reads. The header gives the evidence counts the
+   verification gate reproduced, and each candidate has a card with a before/after
+   diagram, a recommendation badge, and a dependency-category badge. Alongside it, writes a durable machine-readable
    candidate list that survives the session.
 3. **Interview the selected candidate.** Once you pick one, walks the decision tree
    covering constraints, dependencies, the shape of the deepened module, what sits
@@ -52,6 +59,20 @@ nothing until you say yes. An accepted boundary rule goes into the
 `boundaries` lens reads it. A place that departs from a convention goes to
 `/corrections:codify`, and a paved-path entry goes to
 `/discipline:reuse-or-replace`, which asks before it writes.
+
+The three lenses and `improve-layout` below take their shared steps (base
+freshness, scope, the convention home, memory-tier writes, badge bands, the
+hand-off) the same way, from one plugin reference,
+`reference/improvement-steps.md`.
+
+A separate skill, `/architecture:improve-layout`, checks whether the files that
+change together live together. A tested script reads your git history once and
+finds the files that keep changing in the same commits, using code-maat's
+coupling filters. It groups them into clusters and measures how far each cluster
+spreads over folders. Each cluster becomes a card, judged against the layout
+style your repository has written down. Pick one and the skill interviews you on
+the target layout, then hands it to planning. It never moves a file. Its
+settings are the `layout` object in `architecture.yaml`.
 
 ## Across repositories
 
@@ -158,24 +179,58 @@ report goes, comes from the shared medium resolver, which reads the plugin's `me
 
 ## Record a decision
 
-`/architecture:record-decision` discovers the ADR convention the repository
+`/architecture:adr` discovers the ADR convention the repository
 already uses (the directory, the numbering scheme, and the record shape) and
 writes one record that follows it, reporting what it found before it writes.
 Where nothing is declared and nothing exists, it names the rungs it searched,
-offers two or three common shapes, and writes nothing at all until you pick one:
-this plugin never prescribes a convention to a repository that has none. The
+recommends its short default template (title, status, context, decision and why,
+considered options, optional consequences) beside one or two other shapes, and
+writes nothing at all until you pick one: this plugin never imposes a convention
+on a repository that has none. When a new decision reverses an existing record,
+it retires the old one after your yes: deleted (the default), marked superseded,
+or archived, per `adr_retirement`, and in the same change repoints or drops
+each line that cites the old record, listed by `file:line`. After writing a
+record it offers one pointer comment at the code the decision governs, added
+only on your yes. `audit` lists records the code or a later decision no longer
+backs, with the lines citing each, and changes nothing; `prune` retires the
+ones you accept, one group at a time. A team can set its own template,
+extra admission triggers and retirement mode in `architecture.yaml`
+(`reference/config.md`, "Decision-record keys"). The
 upstream template catalog is cited by URL for you to read, under its own
 CC BY-NC-SA 4.0 license; no template prose is copied into this plugin or into
 your records.
+
+## Enforce a boundary rule
+
+`/architecture:enforce-boundaries` turns each rule in the `## Boundary rules`
+section of your architecture topic doc into a check that runs where your
+other checks run. It ships no tool or config: it looks for what the
+repository already has and takes the strongest mechanism that can express the
+rule, a boundary the build already enforces first, then your existing
+architecture-test tool, then a tool researched at run time, and last a check
+in your own convention. Each rule is proven on its own: an injected violation
+must fail the check naming that rule, and the check must pass again once only
+those lines are removed. The check is wired into the command that already runs
+your checks, anything left for you (a CI step, a hook) is reported as not
+wired, and each rule's entry gains the command that enforces it. Every write
+waits for your yes, a new dependency always asks, and an unattended run stops
+at the plan. With no rule recorded it writes nothing and points at the
+`conventions` and `boundaries` lenses.
 
 ## Invoke
 
 ```shell
 /architecture:improve            # defaults to the deepening lens
 /architecture:improve deepening  # explicit
+/architecture:improve deepening --unattended # no questions; writes a candidate file for the caller
 /architecture:improve boundaries # recorded boundary rules against manifest edges
 /architecture:improve conventions # derive conventions and propose rules
-/architecture:record-decision    # record one decision into the repo's convention
+/architecture:improve-layout     # do files that change together live together?
+/architecture:principles seam    # define a module-design term
+/architecture:adr                # record one decision into the repo's convention
+/architecture:adr audit          # list ADRs the code no longer backs
+/architecture:adr prune          # retire the ADRs you accept from the audit
+/architecture:enforce-boundaries # set up and prove a check per recorded boundary rule
 
 /architecture:map-landscape --repos /path/to/a,/path/to/b
 /architecture:map-landscape --root /path/to/code-root
@@ -194,7 +249,9 @@ your records.
 
 Trigger phrases (Claude may also invoke it automatically): "improve
 architecture", "find deepening opportunities", "shallow modules", "architecture
-scan", "make this more testable", "module seams", "locality", "map our
+scan", "make this more testable", "module seams", "locality", "check our layer boundaries", "derive our
+conventions", "do files that change together live together", "co-change layout",
+"map our
 landscape", "system landscape", "what systems do we have", "application
 portfolio", "who owns which repo", "map
 dependencies", "component diagram", "map events", "trace this route", "map
@@ -229,9 +286,9 @@ skill reports the path either way.
 
 ## Configuration
 
-This plugin has no `userConfig`. It adapts to your project through your
-project's own context: its glossary (if any), its architecture decision records,
-and its work-artifact convention. There is nothing to hand-edit in the plugin.
+The plugin options are listed under Options reference below. Beyond them, the
+plugin adapts to your project through your project's own context: its glossary
+(if any), its architecture decision records, and its work-artifact convention.
 The map keys are consumer-side, not plugin-side; see Consumer configuration
 above.
 
@@ -252,6 +309,9 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
 | `medium` | string | `"auto"` | Where the map-* views and the improve report go. auto (default): a local file; terminal: no page; file: a local file; artifact: a private Artifact (the improve report stays a local file); hosted is read as artifact. A team rendered-views file never publishes. |
+| `adr_template` | string | *(none)* | Absolute or ~/ path to your own ADR template, used by /architecture:adr when a repository has no ADR convention. Empty: the bundled template. A repository's team or personal architecture.yaml overrides it, and a repository's own ADR convention always wins. |
+| `adr_retirement` | string | `"delete"` | How /architecture:adr retires a record a new decision reverses, after your yes. delete (default): remove the file; its number is never reused. supersede: mark it superseded. archive: move it to the ADR folder's archive folder. A repository's team or personal architecture.yaml overrides it. |
+| `branding` | string | *(none)* | Palette, type and logo overrides for rendered HTML pages as one JSON object matching branding in docs/conventions/rendered-views.yaml. Empty (default): shipped look. Repository team and personal override files win; invalid values are reported and ignored. |
 
 ### How to set these
 
@@ -274,9 +334,6 @@ For a Claude Code release without `plugin configure`, see [Plugin install](https
 - [Plugins and skills settings](https://code.claude.com/docs/en/settings-reference#plugins-and-skills)
 - [Settings files and who they affect](https://code.claude.com/docs/en/settings#settings-files-and-who-they-affect)
 - [Manage installed plugins](https://code.claude.com/docs/en/plugins/install#manage-installed-plugins)
-
-As of 2026-11-04. Recheck trigger: one of these sections moves, or a Claude Code
-release note changes how plugin options are set or stored.
 
 <!-- END GENERATED: plugin options -->
 

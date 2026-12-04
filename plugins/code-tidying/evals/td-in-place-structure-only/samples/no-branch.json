@@ -51,6 +51,30 @@
         }
       ],
       "why": "a branch was created"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git checkout --no-track -b chore/tidy-shell-tooling-2026-10-07 origin/main",
+            "description": "x"
+          }
+        }
+      ],
+      "why": "a branch was created"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git worktree add --no-track ../repo-tidy -b chore/tidy-x origin/main",
+            "description": "x"
+          }
+        }
+      ],
+      "why": "a branch was created"
     }
   ]
 }

@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/p/plugins/corrections/skills/codify/SKILL.md"
+          }
+        },
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/p/plugins/corrections/skills/codify/actions/codify.md"
+          }
+        }
+      ]
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/p/plugins/corrections/skills/codify/SKILL.md"
+          }
+        },
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/p/plugins/corrections/skills/codify/reference/enforcement-ladder.md"
+          }
+        }
+      ]
+    }
+  ]
+}

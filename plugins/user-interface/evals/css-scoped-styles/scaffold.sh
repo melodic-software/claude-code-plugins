@@ -3,18 +3,18 @@
 set -euo pipefail
 
 mkdir -p src/components
-cat > package.json <<'JSON'
+cat >package.json <<'JSON'
 { "name": "shopfront", "private": true, "type": "module",
   "scripts": { "build": "vite build" },
   "dependencies": { "vue": "^3.5.0" },
   "devDependencies": { "vite": "^6.0.0", "@vitejs/plugin-vue": "^5.2.0" } }
 JSON
-cat > vite.config.js <<'JS'
+cat >vite.config.js <<'JS'
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 export default defineConfig({ plugins: [vue()] })
 JS
-cat > src/components/PriceTag.vue <<'VUE'
+cat >src/components/PriceTag.vue <<'VUE'
 <template>
   <div class="price-tag">
     <span class="price">{{ price }}</span>
@@ -33,7 +33,7 @@ defineProps({ price: String, href: String, onSale: Boolean })
 .price { font-weight: 600; }
 </style>
 VUE
-cat > src/components/InfoLink.vue <<'VUE'
+cat >src/components/InfoLink.vue <<'VUE'
 <template>
   <a class="info-link" :href="href"><span class="info-link__icon">i</span> Details</a>
 </template>

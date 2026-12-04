@@ -18,9 +18,7 @@ const FILES = ["plugins/x/a.py", "plugins/x/b.md"];
 const verdictText = (extra = {}) =>
   JSON.stringify({ verdict: "fail", pr: 42, head_sha: HEAD, summary: "Spec item 2 is unmet.", notes: ["`plugins/x/a.py:12` returns early.", "No test covers it."], ...extra });
 
-// Each write lands in `created` (review comments) or `writes` (the PR's own
-// comments and labels), so a test sees every change a run makes.
-function fakeApi({ pull = {}, reviewComments = [], threads = [], issueComments = [], labels = [], queued = false, dequeue } = {}) {
+function fakeApi({ pull = {}, reviewComments = [], threads = [], issueComments = [], labels = [], queued = false } = {}) {
   const created = [];
   const writes = [];
   return {
@@ -38,7 +36,7 @@ function fakeApi({ pull = {}, reviewComments = [], threads = [], issueComments =
     addLabels: async (pr, names) => writes.push({ op: "label", pr, names }),
     removeLabel: async (pr, name) => writes.push({ op: "unlabel", pr, name }),
     readQueueEntry: async () => ({ id: "PR_node42", queued }),
-    dequeuePull: dequeue ?? (async (id) => writes.push({ op: "dequeue", id })),
+    dequeuePull: async (id) => writes.push({ op: "dequeue", id }),
   };
 }
 
@@ -82,13 +80,10 @@ test("model text stays inside its fence", () => {
   assert.match(body, /```text\nSummary: a'''b\?\n```$/);
 });
 
-// GitHub scrolls a long code-block line sideways, so each quoted line breaks
-// at a space within 100 columns, continuations indented two spaces.
 const words = (n) => Array(n).fill("word").join(" ");
 const quoted = (body) => body.slice(body.indexOf("```text\n") + 8, body.lastIndexOf("\n```"));
 
 test("a long note wraps at spaces within 100 columns", () => {
-  // "- " and 19 four-letter words take 96 columns; a 20th would take 101.
   const body = failComment({ head: HEAD, summary: "s", notes: [words(200)] });
   assert.equal(quoted(body), ["Summary: s", `- ${words(19)}`, ...Array(9).fill(`  ${words(19)}`), `  ${words(10)}`].join("\n"));
 });
@@ -123,21 +118,19 @@ test("the verdict must be the fail its artifact name names", () => {
     [NAME, verdictText({ pr: 43 })],
     [NAME, verdictText({ head_sha: "b".repeat(40) })],
     [NAME, verdictText({ notes: [1] })],
-    // 79b4cc554b80dca6 is the first 16 hex digits of `printf %s feat/x | sha256sum`.
     [`${NAME}-79b4cc554b80dca6`, verdictText({ head_ref: "feat/other" })],
     [`${NAME}-79b4cc554b80dca6`, verdictText()],
   ]) {
     assert.throws(() => readVerdict(name, text), name);
   }
   assert.equal(readVerdict(`${NAME}-79b4cc554b80dca6`, verdictText({ head_ref: "feat/x" })).pr, 42);
-  // a27da2afd9962004 and 8c8a071ad0e51f5e: `printf %s feat/a+b | sha256sum` and the same for fix/é.
   assert.equal(readVerdict(`${NAME}-a27da2afd9962004`, verdictText({ head_ref: "feat/a+b" })).pr, 42);
   assert.equal(readVerdict(`${NAME}-8c8a071ad0e51f5e`, verdictText({ head_ref: "fix/\u00e9" })).pr, 42);
 });
 
 test("a name that carries issue numbers must carry the ones the verdict records", () => {
   const issues = (...numbers) => numbers.map((number) => ({ number }));
-  const digest = "79b4cc554b80dca6"; // feat/x, as above
+  const digest = "79b4cc554b80dca6";
   assert.equal(readVerdict(`${NAME}-i7`, verdictText({ linked_issues: issues(7) })).pr, 42);
   assert.equal(readVerdict(`${NAME}-i7.12`, verdictText({ linked_issues: issues(12, 7) })).pr, 42);
   assert.equal(readVerdict(`${NAME}-${digest}-i7`, verdictText({ head_ref: "feat/x", linked_issues: issues(7) })).pr, 42);
@@ -145,7 +138,6 @@ test("a name that carries issue numbers must carry the ones the verdict records"
     [`${NAME}-i7`, issues(8)],
     [`${NAME}-i7`, issues(7, 8)],
     [`${NAME}-i7.8`, issues(7)],
-    // One verdict has one name: issues ascending, each once.
     [`${NAME}-i12.7`, issues(7, 12)],
     [`${NAME}-i7.7`, issues(7)],
     [`${NAME}-i7`, issues()],
@@ -181,8 +173,10 @@ test("a withheld fail holds for a person with a security reason, even after the 
     assert.deepEqual(label, { op: "label", pr: 42, names: ["held-for-person"] });
     assert.equal(comment.op, "comment");
     assert.equal(comment.body.split("\n")[0], CREDENTIAL_HOLD);
-    assert.match(comment.body, /^<!-- stop-reason lane=pr-verify reason=security -->\nReason: `security`\n/);
+    assert.match(comment.body, /^<!-- stop-reason lane=pr-verify reason=security -->\n<!-- needs-human lane=pr-verify reason=security -->\nReason: `security`\n/, "the credential hold stays the first line clear-escalations reads, and the needs-human reason is security");
+    assert.match(comment.body, /\n\n### pr-verify \/ credential hold\n\nStopped: pr-verify withheld its fail at head `[0-9a-f]+`, so a person checks it for a credential\.\n- /, "the lane output format: heading, verdict line, bullets");
     assert.match(comment.body, /rotate any that is real/);
+    assert.match(comment.body, /- A person removing the human-gated label lifts this hold/);
     assert.ok(comment.body.includes(`head \`${HEAD}\``));
   }
 });
@@ -229,7 +223,6 @@ test("a failed hold step leaves the other steps, the fail comment and the notes 
       throw new Error(`${method} refused`);
     },
   });
-  // A lanes App pull request: each hold step refused in turn, notes posted.
   for (const [method, left] of [
     ["addLabels", ["comment", "dequeue"]],
     ["createIssueComment", ["label", "dequeue"]],
@@ -240,12 +233,10 @@ test("a failed hold step leaves the other steps, the fail comment and the notes 
     assert.deepEqual(ops(api), left, method);
     assert.equal(api.created.length, 1, `${method} leaves the notes`);
   }
-  // A person's pull request: its fail comment and label still land.
   const person = fakeApi({ pull: { user: { id: 7 } } });
   await assert.rejects(postNotes({ api: person, verdict: WITHHELD, appId: APP, humanGatedLabel: () => assert.fail("the config is unreadable"), log: () => {} }));
   assert.deepEqual(ops(person), ["comment", "comment", "label"]);
   assert.deepEqual(person.writes[2].names, ["pr-verify-failed"]);
-  // Both failing: the hold's error is the one thrown, and the other is logged.
   const lines = [];
   const both = refused(refused(fakeApi(), "addLabels"), "createReviewComment");
   await assert.rejects(postNotes({ api: both, verdict: WITHHELD, appId: APP, log: (line) => lines.push(line) }), /addLabels refused/);
@@ -260,10 +251,22 @@ test("the notes are posted as file comments on the judged head, once", async () 
     api.created.map(({ pr, path, commit_id, subject_type }) => ({ pr, path, commit_id, subject_type })),
     [{ pr: 42, path: "plugins/x/a.py", commit_id: HEAD, subject_type: "file" }],
   );
-  // A re-run finds its own note at that head and posts nothing.
-  const again = fakeApi({ reviewComments: [{ user: { id: ACTIONS_BOT }, commit_id: HEAD, path: api.created[0].path, body: api.created[0].body }] });
+  const again = fakeApi({ reviewComments: [{ user: { id: ACTIONS_BOT }, commit_id: HEAD, original_commit_id: HEAD, path: api.created[0].path, body: api.created[0].body }] });
   assert.equal(await postNotes({ api: again, verdict, appId: APP, log: () => {} }), true);
   assert.deepEqual(again.created, []);
+});
+
+test("a note carried forward from an earlier head does not block the new head's note", async () => {
+  const verdict = readVerdict(NAME, verdictText());
+  const first = fakeApi();
+  await postNotes({ api: first, verdict, appId: APP, log: () => {} });
+  const earlier = "c".repeat(40);
+  const api = fakeApi({ reviewComments: [{ user: { id: ACTIONS_BOT }, commit_id: HEAD, original_commit_id: earlier, path: first.created[0].path, body: first.created[0].body }] });
+  assert.equal(await postNotes({ api, verdict, appId: APP, log: () => {} }), true);
+  assert.deepEqual(
+    api.created.map((c) => c.path),
+    ["plugins/x/a.py"],
+  );
 });
 
 test("a retry after a partial post posts only the comments still missing", async () => {
@@ -274,9 +277,8 @@ test("a retry after a partial post posts only the comments still missing", async
     full.created.map((c) => c.path),
     FILES,
   );
-  // The second POST failed: only the first file's comment is on the PR.
   const [first] = full.created;
-  const retry = fakeApi({ reviewComments: [{ user: { id: ACTIONS_BOT }, commit_id: HEAD, path: first.path, body: first.body }] });
+  const retry = fakeApi({ reviewComments: [{ user: { id: ACTIONS_BOT }, commit_id: HEAD, original_commit_id: HEAD, path: first.path, body: first.body }] });
   assert.equal(await postNotes({ api: retry, verdict, appId: APP, log: () => {} }), true);
   assert.deepEqual(
     retry.created.map((c) => c.path),
@@ -284,16 +286,11 @@ test("a retry after a partial post posts only the comments still missing", async
   );
 });
 
-// A pass that superseded a FAIL at this head resolved that FAIL's notes
-// (publish-feedback.mjs, superseded_head). A later FAIL at the same head must
-// open a thread again, or its round finds nothing open and the PR stalls on
-// the gate's verify:fail with no lane stop. A note in an open thread still
-// counts as posted.
 test("a later fail at the head posts again on a path whose note there sits in a resolved thread", async () => {
   const verdict = readVerdict(NAME, verdictText({ notes: ["plugins/x/a.py: one", "plugins/x/b.md: two"] }));
   const first = fakeApi();
   await postNotes({ api: first, verdict, appId: APP, log: () => {} });
-  const comments = first.created.map((c, i) => ({ id: 100 + i, user: { id: ACTIONS_BOT }, commit_id: HEAD, path: c.path, body: c.body }));
+  const comments = first.created.map((c, i) => ({ id: 100 + i, user: { id: ACTIONS_BOT }, commit_id: HEAD, original_commit_id: HEAD, path: c.path, body: c.body }));
   const thread = (id, commentId, isResolved) => ({ id, isResolved, comments: { totalCount: 1, nodes: [{ databaseId: commentId }] } });
   const again = fakeApi({ reviewComments: comments, threads: [thread("PRRT_a", 100, true), thread("PRRT_b", 101, false)] });
   assert.equal(await postNotes({ api: again, verdict, appId: APP, log: () => {} }), true);
@@ -335,9 +332,6 @@ test("a lanes App PR's fail opens review threads, adds no label and posts no PR 
   assert.deepEqual(api.writes, []);
 });
 
-// A person's PR: GitHub lets only its author or a writer resolve a thread, and
-// the lanes App is neither, so the fail is one PR comment and a label that
-// ci-status holds in the merge queue, never a review thread.
 const PERSON = 153232337;
 const personBody = (head) =>
   [
@@ -368,36 +362,11 @@ test("a fail on a PR a person opened posts one PR comment and the pr-verify-fail
   }
 });
 
-test("a fail on a person's PR already in the merge queue dequeues it after the label; an unqueued one is not dequeued", async () => {
+test("a fail on a person's PR writes the comment and the label and leaves the merge queue to pr-merge's FAIL wake", async () => {
   const verdict = readVerdict(NAME, verdictText());
-  const queued = fakeApi({ pull: { user: { id: PERSON } }, queued: true });
-  await postNotes({ api: queued, verdict, appId: APP, log: () => {} });
-  assert.deepEqual(queued.writes, [
-    { op: "comment", pr: 42, body: personBody(HEAD) },
-    { op: "label", pr: 42, names: ["pr-verify-failed"] },
-    { op: "dequeue", id: "PR_node42" },
-  ]);
-  const labeled = fakeApi({ pull: { user: { id: PERSON } }, issueComments: [{ id: 9, user: { id: ACTIONS_BOT }, body: personBody(HEAD) }], labels: ["pr-verify-failed"], queued: true });
-  await postNotes({ api: labeled, verdict, appId: APP, log: () => {} });
-  assert.deepEqual(labeled.writes, [{ op: "dequeue", id: "PR_node42" }], "a re-run while still queued dequeues it");
-  const idle = fakeApi({ pull: { user: { id: PERSON } } });
-  await postNotes({ api: idle, verdict, appId: APP, log: () => {} });
-  assert.equal(idle.writes.filter((w) => w.op === "dequeue").length, 0);
-});
-
-test("a refused dequeue on a person's PR warns naming the PR and the run passes; the label is the hold", async () => {
-  const lines = [];
-  const api = fakeApi({
-    pull: { user: { id: PERSON } },
-    queued: true,
-    dequeue: async () => {
-      throw new Error("GraphQL: Resource not accessible by integration");
-    },
-  });
-  assert.equal(await postNotes({ api, verdict: readVerdict(NAME, verdictText()), appId: APP, log: (line) => lines.push(line) }), false);
-  assert.ok(lines.some((line) => line.startsWith("::warning::#42:") && line.includes("could not dequeue it")));
-  assert.ok(lines.some((line) => line.includes("outcome=refused:dequeue-failed")));
-  assert.deepEqual(api.writes.at(-1), { op: "label", pr: 42, names: ["pr-verify-failed"] }, "the label still lands first");
+  const api = { ...fakeApi({ pull: { user: { id: PERSON } }, queued: true }), readQueueEntry: async () => assert.fail("pr-merge's FAIL wake dequeues a person's PR") };
+  await postNotes({ api, verdict, appId: APP, log: () => {} });
+  assert.deepEqual(ops(api), ["comment", "label"]);
 });
 
 test("a later fail on a person's PR updates its fail comment in place, and a re-run changes nothing", async () => {
@@ -437,10 +406,8 @@ test("main names the PR and head only once the notes are on the PR", async () =>
   writeFileSync(env.GITHUB_OUTPUT, "");
   await main(env, { api: fakeApi({ pull: { state: "closed" } }), log: () => {} });
   assert.equal(readFileSync(env.GITHUB_OUTPUT, "utf8"), "");
-  // A person's PR starts no round: the label holds it.
   await main(env, { api: fakeApi({ pull: { user: { id: PERSON } } }), log: () => {} });
   assert.equal(readFileSync(env.GITHUB_OUTPUT, "utf8"), "");
-  // A tracker config no one can read stops only the label a withheld fail needs.
   const broken = join(dir, "tracker.json");
   writeFileSync(broken, "{");
   const malformed = { ...env, TRACKER_CONFIG: broken };
@@ -453,8 +420,6 @@ test("main names the PR and head only once the notes are on the PR", async () =>
   assert.equal(api.created.length, 1, "the notes still post");
 });
 
-// A review thread as address-feedback.mjs listThreads reads it: `root` is its
-// first comment's author, body and original commit.
 const OLD = "b".repeat(40);
 const noteBody = (head) => noteComments({ head, summary: "s", notes: [], files: FILES })[0].body;
 const thread = (id, { resolved = false, author = ACTIONS_BOT, body = noteBody(OLD), commit = OLD } = {}) => ({
@@ -503,9 +468,6 @@ test("a stale fail-note thread is an open verifier note from another head, and n
   );
 });
 
-// A pass that superseded the FAIL at its own head (babysit_verify_evidence.py
-// `supersededAtHead`) leaves that FAIL's notes stale too; naming any other
-// head adds none.
 test("a fail-note thread at the head is stale only when the FAIL there was superseded", () => {
   const threads = [thread("PRRT_old"), thread("PRRT_same", { body: noteBody(HEAD), commit: HEAD }), thread("PRRT_same_done", { body: noteBody(HEAD), commit: HEAD, resolved: true })];
   assert.deepEqual(staleVerifyNotes(threads, HEAD, { supersededHead: HEAD }), ["PRRT_old", "PRRT_same"]);
@@ -527,8 +489,6 @@ test("a pass names its head only when the PR is open at it and holds an open fai
   };
   assert.equal(await run(), `pass-head-sha=${HEAD}\n`);
   assert.equal(await run({ name: `${PASS}-notes`, text: passText({ verdict: "pass-notes" }) }), `pass-head-sha=${HEAD}\n`);
-  // A note on the passing head starts the round too: the dispatcher's
-  // verifier read decides whether the FAIL there was superseded.
   assert.equal(await run({ threads: [thread("PRRT_same", { body: noteBody(HEAD), commit: HEAD })] }), `pass-head-sha=${HEAD}\n`, "a note on the passing head");
   assert.equal(await run({ threads: [thread("PRRT_same", { body: noteBody(HEAD), commit: HEAD, resolved: true })] }), "", "a resolved note on the passing head");
   assert.equal(await run({ threads: [thread("PRRT_other", { author: 209825114 }), thread("PRRT_plain", { body: "x" })] }), "", "not a verifier note");
@@ -555,9 +515,49 @@ test("a pass on a person's PR at its head removes pr-verify-failed and names no 
   assert.deepEqual(await run({ pull: { state: "closed" } }), [], "a closed PR");
 });
 
-// The pull request read already carries its labels and its review comment
-// count, so the label check and the thread listing cost no call of their own
-// when they are there.
+test("a pass on a person's PR marks its fail comment superseded, naming the passing head, once", async () => {
+  const run = async ({ pull = {}, issueComments = [], labels = ["pr-verify-failed"] } = {}) => {
+    const dir = tempDir("verify-notes-");
+    const env = { GITHUB_TOKEN: "t", GITHUB_REPOSITORY: "o/r", GITHUB_OUTPUT: join(dir, "out"), ARTIFACT_NAME: PASS, VERDICT_FILE: join(dir, "verdict.json"), APP_SENDER_ID: String(APP) };
+    writeFileSync(env.VERDICT_FILE, passText());
+    writeFileSync(env.GITHUB_OUTPUT, "");
+    const api = fakeApi({ pull: { user: { id: PERSON }, ...pull }, issueComments, labels });
+    await main(env, { api, log: () => {} });
+    assert.equal(readFileSync(env.GITHUB_OUTPUT, "utf8"), "", "no pass-only round");
+    return api.writes;
+  };
+  const failed = { id: 9, user: { id: ACTIONS_BOT }, body: personBody(OLD_HEAD) };
+  const strangers = [
+    { id: 7, user: { id: PERSON }, body: personBody(OLD_HEAD) },
+    { id: 8, user: { id: ACTIONS_BOT }, body: "A plain comment." },
+  ];
+  const writes = await run({ issueComments: [...strangers, failed] });
+  assert.deepEqual(
+    writes.map(({ op, id, name }) => ({ op, id, name })),
+    [
+      { op: "unlabel", id: undefined, name: "pr-verify-failed" },
+      { op: "update", id: 9, name: undefined },
+    ],
+  );
+  const [first, heading, blank, verdictLine, ...bulletLines] = writes[1].body.split("\n");
+  assert.equal(first, VERIFY_NOTE_MARKER, "a later fail still finds the comment to update in place");
+  assert.equal(heading, "### pr-verify / verify note");
+  assert.equal(blank, "");
+  assert.equal(verdictLine, `Superseded: the verifier passed head \`${HEAD}\` (pass), so an earlier fail no longer holds this pull request.`);
+  assert.deepEqual(bulletLines, ["- This comment's edit history keeps the fail."]);
+  assert.doesNotMatch(writes[1].body, new RegExp(OLD_HEAD), "the failed head's text is gone");
+  assert.deepEqual(await run({ issueComments: [{ ...failed, body: writes[1].body }], labels: [] }), [], "a re-run changes nothing");
+  assert.deepEqual(await run({ issueComments: strangers, labels: [] }), [], "no fail comment to supersede");
+  const unread = { ...fakeApi({ pull: { user: { id: PERSON }, comments: 0 } }), listIssueComments: async () => assert.fail("no PR comment, no fail comment") };
+  const dir = tempDir("verify-notes-");
+  const env = { GITHUB_TOKEN: "t", GITHUB_REPOSITORY: "o/r", GITHUB_OUTPUT: join(dir, "out"), ARTIFACT_NAME: PASS, VERDICT_FILE: join(dir, "verdict.json"), APP_SENDER_ID: String(APP) };
+  writeFileSync(env.VERDICT_FILE, passText());
+  writeFileSync(env.GITHUB_OUTPUT, "");
+  await main(env, { api: unread, log: () => {} });
+  assert.deepEqual(unread.writes, []);
+  assert.deepEqual(await run({ pull: { head: { sha: OLD } }, issueComments: [failed] }), [], "the PR moved past the passing head");
+});
+
 test("a pass reads the labels and review comment count from the pull request read, not with calls of its own", async () => {
   const run = async (pull) => {
     const dir = tempDir("verify-notes-");

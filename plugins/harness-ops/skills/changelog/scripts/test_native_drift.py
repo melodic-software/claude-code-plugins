@@ -149,6 +149,22 @@ class SummarizeTests(unittest.TestCase):
         )
         self.assertEqual(s["detect"]["threshold"], 0.3)
 
+    def test_records_why_the_binary_source_is_unavailable(self):
+        s = native_drift.summarize(
+            {
+                "schema": 1,
+                "sources": {
+                    "binary": {"available": False, "reason": "no claude found"}
+                },
+            },
+            None,
+        )
+        self.assertIsNone(s["cli_version"])
+        self.assertEqual(
+            s["integrity"]["problems"], ["binary source unavailable: no claude found"]
+        )
+        self.assertEqual(native_drift.shape_error("summary", s), None)
+
     def test_rejects_non_inventory(self):
         with self.assertRaises(native_drift.InputError):
             native_drift.summarize({"schema": 2}, None)
@@ -295,8 +311,6 @@ class TriggerTests(unittest.TestCase):
         self.assertTrue(any(r.startswith("reclassified") for r in reasons))
 
     def test_docs_sourced_marker_does_not_fire(self):
-        # The skill-doctor shape: gated comes from the docs, and the extraction
-        # sets no gated flag, so only the extracted marker is compared.
         r = row("usage", "builtin-command", ["gated", "model-invocation-disabled"])
         self.assertIn(
             "markers differ",
@@ -497,6 +511,125 @@ class DiffItemsTests(unittest.TestCase):
         )
         self.assertIn("unknown", report["items"][0]["facts"][-1])
 
+    def test_a_broken_baseline_item_says_why_it_broke(self):
+        cur = native_drift.summarize(
+            {
+                "schema": 1,
+                "sources": {"binary": {"available": False, "error": "cannot read"}},
+            },
+            None,
+        )
+        report = drift(cur, None, None, None, 1)
+        self.assertEqual(
+            self.kinds(report),
+            [("inventory-broken", "native-drift:inventory-broken:unknown:inventory")],
+        )
+        facts = report["items"][0]["facts"]
+        self.assertEqual(facts[0], "binary source unavailable: cannot read")
+        self.assertIn("not kept as the baseline", facts[1])
+        self.assertIn("unknown", facts[-1])
+
+    def test_ci_without_a_native_build_files_no_inventory_item(self):
+        cur = native_drift.summarize(
+            {
+                "schema": 1,
+                "sources": {"binary": {"available": False, "reason": "npm launcher"}},
+            },
+            None,
+        )
+        report = drift(cur, None, None, None, 1, ci=True)
+        self.assertEqual(report["items"], [])
+        self.assertEqual(
+            report["ci_skip"], "native drift not run in CI: no native build"
+        )
+        self.assertIsNone(drift(cur, None, None, None, 1)["ci_skip"])
+        self.assertIs(cur["native_build"], False)
+
+    def test_ci_skips_an_npm_launcher_read_as_the_binary(self):
+        cur = native_drift.summarize(
+            {
+                "schema": 1,
+                "sources": {
+                    "binary": {
+                        "available": False,
+                        "selected_by": "auto-detected (small file - likely an npm "
+                        "launcher, not a native build)",
+                        "size": 4_096,
+                        "error": "no embedded JS bundle found - unsupported build layout",
+                    }
+                },
+            },
+            None,
+        )
+        report = drift(cur, None, None, None, 1, ci=True)
+        self.assertEqual(report["items"], [])
+        self.assertEqual(
+            report["ci_skip"], "native drift not run in CI: no native build"
+        )
+
+    def test_ci_files_a_native_build_whose_bundle_cannot_be_read(self):
+        for binary in (
+            {
+                "available": False,
+                "selected_by": "auto-detected native build",
+                "size": 250_000_000,
+                "error": "no embedded JS bundle found - unsupported build layout",
+            },
+            {
+                "available": False,
+                "selected_by": "auto-detected native build",
+                "size": 250_000_000,
+                "error": "parser reader broken: missing package",
+            },
+            {
+                "available": False,
+                "selected_by": "explicit --binary",
+                "size": 250_000_000,
+                "error": "largest candidate bundle is only 12 bytes",
+            },
+        ):
+            with self.subTest(binary=binary):
+                cur = native_drift.summarize(
+                    {"schema": 1, "sources": {"binary": binary}}, None
+                )
+                self.assertIs(cur["native_build"], True)
+                self.assertIsNone(native_drift.shape_error("summary", cur))
+                report = drift(cur, None, None, None, 1, ci=True)
+                self.assertIsNone(report["ci_skip"])
+                self.assertEqual(
+                    self.kinds(report),
+                    [
+                        (
+                            "inventory-broken",
+                            "native-drift:inventory-broken:unknown:inventory",
+                        )
+                    ],
+                )
+                self.assertEqual(
+                    report["items"][0]["facts"][0],
+                    native_drift.BINARY_UNAVAILABLE + binary["error"],
+                )
+
+    def test_ci_baseline_files_no_version_only_degraded_item(self):
+        report = drift(self.cur, None, None, None, 3, ci=True)
+        self.assertEqual(report["items"], [])
+        self.assertEqual(report["ci_skip"], "native drift not run in CI: no baseline")
+
+    def test_ci_still_files_a_broken_extraction_of_a_native_build(self):
+        report = drift(self.cur, None, None, None, 1, ci=True)
+        self.assertIsNone(report["ci_skip"])
+        self.assertEqual(
+            self.kinds(report),
+            [("inventory-broken", "native-drift:inventory-broken:2.1.285:inventory")],
+        )
+        lane = dict(self.cur)
+        lane["integrity"] = dict(
+            self.cur["integrity"], advisories=[DRIFT_ADVISORY, "bundled_skills: floor"]
+        )
+        degraded = drift(lane, None, None, None, 3, ci=True)
+        self.assertIsNone(degraded["ci_skip"])
+        self.assertEqual([i["kind"] for i in degraded["items"]], ["inventory-degraded"])
+
     def test_a_newly_unresolved_description_is_an_item(self):
         def with_unresolved(*names):
             integrity = {
@@ -525,16 +658,12 @@ class DiffItemsTests(unittest.TestCase):
             report["unresolved_descriptions"],
             {"current": ["Projects", "design"], "new": ["Projects"]},
         )
-        # Unchanged, or resolved since: nothing to file.
         self.assertEqual(drift(prev, cur, None, None, 0)["items"], [])
-        # A previous summary that never recorded the list files every name once.
         self.assertEqual(len(drift(cur, self.prev, None, None, 0)["items"]), 2)
-        # A baseline run (no previous summary) files every listed name too.
         self.assertEqual(
             [i["kind"] for i in drift(cur, None, None, None, 0)["items"]],
             ["unresolved-description", "unresolved-description"],
         )
-        # An inventory without the block knows nothing and files nothing.
         self.assertIsNone(self.cur["unresolved_descriptions"])
         self.assertIsNone(
             drift(self.cur, prev, None, None, 0)["unresolved_descriptions"]
@@ -594,7 +723,7 @@ class CliTests(unittest.TestCase):
             report = json.loads(Path(out).read_text(encoding="utf-8"))
             self.assertFalse(report["store_present"])
             self.assertEqual(report["inventory"]["verdict"], "revalidate")
-            # No store is overlap self-check's report-only mode: nothing to file.
+            self.assertIsNone(report["ci_skip"])
             self.assertTrue(report["report_only"])
             self.assertEqual((report["items"], report["overflow"]), ([], None))
             self.assertEqual([i["kind"] for i in report["unfiled"]], ["revalidate"])
@@ -620,6 +749,22 @@ class CliTests(unittest.TestCase):
             self.assertEqual(
                 ([i["kind"] for i in report["items"]], report["unfiled"]),
                 (["revalidate"], []),
+            )
+
+    def test_ci_flag_reaches_the_diff(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            summary, out = (str(Path(tmp) / n) for n in ("s.json", "d.json"))
+            Path(summary).write_text(
+                json.dumps(native_drift.summarize(inventory(), None)), encoding="utf-8"
+            )
+            code = self.run_main(
+                "diff", "--current", summary, "--self-check-exit", "3",
+                "--ci", "--out", out,
+            )  # fmt: skip
+            self.assertEqual(code, 0)
+            report = json.loads(Path(out).read_text(encoding="utf-8"))
+            self.assertEqual(
+                report["ci_skip"], "native drift not run in CI: no baseline"
             )
 
     def run_main_err(self, *argv) -> tuple[int, str]:

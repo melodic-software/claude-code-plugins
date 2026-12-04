@@ -1,14 +1,12 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { ciStatusOf, countRounds, main, readConfig, readPolicy, roundLine, rounds, select as selectLive } from "./review-dependency.mjs";
+import { ciStatusOf, countRounds, gateHoldOnly, main, newestRound, readConfig, readPolicy, roundLine, rounds, select as selectLive } from "./review-dependency.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
 
-// No registry reads in tests: the provenance gate finds nothing unless a test
-// passes its own, and the policy lists nothing unless a test passes its own.
 const select = (args) => selectLive({ provenance: async () => [], policy: { autoMerge: { reviewOnly: [] } }, ...args });
 
 const HEAD = "a".repeat(40);
@@ -16,14 +14,13 @@ const OTHER = "b".repeat(40);
 const APP = 337595936;
 const DEPENDABOT = 49699333;
 
-// GitHub verified and committed it, as it does Dependabot's commits.
 const SIGNED = { committer: { email: "noreply@github.com" }, verification: { verified: true, reason: "valid" } };
 const dependabotCommit = (sha, message = "bump") => ({
   sha,
   commit: { message, author: { name: "dependabot[bot]", email: "49699333+dependabot[bot]@users.noreply.github.com" }, ...SIGNED },
 });
 
-function fakeApi({ pull = {}, comments = [], ciRuns = [], annotations = {}, files = [], modelRuns = {}, commits = null, commitFiles = {}, texts = {} } = {}) {
+function fakeApi({ pull = {}, comments = [], gateRuns = [], ciRuns = [], annotations = {}, files = [], modelRuns = {}, commits = null, commitFiles = {}, texts = {} } = {}) {
   const listed = commits ?? [HEAD, ...Object.keys(modelRuns).filter((sha) => sha !== HEAD)].map((sha) => dependabotCommit(sha));
   return {
     getCommit: async (sha) => ({ sha, files: (commitFiles[sha] ?? []).map((filename) => ({ filename })) }),
@@ -42,7 +39,7 @@ function fakeApi({ pull = {}, comments = [], ciRuns = [], annotations = {}, file
     listIssueComments: async () => comments,
     listPullFiles: async () => files,
     listPullCommits: async () => listed,
-    listCheckRuns: async (sha, name) => (name === "ci-status" ? ciRuns : (modelRuns[sha] ?? [])),
+    listCheckRuns: async (sha, name) => ({ "CI Status": gateRuns, "ci-status": ciRuns })[name] ?? modelRuns[sha] ?? [],
     listAnnotations: async (id) => {
       if (!Object.hasOwn(annotations, id)) throw new Error(`GET check-runs/${id}/annotations returned 500`);
       return annotations[id];
@@ -144,8 +141,6 @@ test("select reviews a red ci-status even on a patch bump", async () => {
   assert.deepEqual(result.file.classification.reasons, ["ci-status-red"]);
 });
 
-// The contract-only ci-status a full run in flight superseded, as GitHub
-// annotated it on the run that sent #10776 to a person.
 const EXIT = { annotation_level: "failure", message: "Process completed with exit code 1." };
 const superseded = (sha) => ({
   annotation_level: "failure",
@@ -170,10 +165,24 @@ test("select does not read a ci-status a full run in flight superseded as red", 
   assert.equal(result.classification.reasons.includes("ci-status-red"), false);
 });
 
+test("select reads CI Status's superseded note, not its ci-status alias's red", async () => {
+  const alias = { id: 10, app: { slug: "github-actions" }, status: "completed", conclusion: "failure" };
+  const result = await select({
+    api: fakeApi({ pull: { title: "bump x from 1.4.0 to 1.4.1" }, gateRuns: [supersededRun], ciRuns: [alias], annotations: { 9: [EXIT, superseded(HEAD)] } }),
+    pr: 7,
+    headSha: HEAD,
+    appId: APP,
+    dependabotId: DEPENDABOT,
+    config: [],
+  });
+  assert.equal(result.decision, "skip");
+  assert.equal(result.classification.reasons.includes("ci-status-red"), false);
+});
+
 test("select keeps a superseded-looking ci-status red unless only the marker for this head explains it", async () => {
   for (const annotations of [
     { 9: [EXIT, superseded(OTHER)] },
-    { 9: [EXIT, superseded(HEAD), { annotation_level: "failure", message: "pr-contract: the title is not a Conventional Commit" }] },
+    { 9: [EXIT, superseded(HEAD), { annotation_level: "failure", message: "check-contract: the title is not a Conventional Commit" }] },
     { 9: [EXIT, NOTICE] },
     { 9: [] },
     {},
@@ -182,6 +191,80 @@ test("select keeps a superseded-looking ci-status red unless only the marker for
     assert.equal(result.decision, "proceed", JSON.stringify(annotations));
     assert.deepEqual(result.file.classification.reasons, ["ci-status-red"]);
   }
+});
+
+const gateHold = (pr) => ({
+  annotation_level: "failure",
+  message: `#${pr} is by an author no review lane reviews and changes trust-gate paths: .github/workflows/maintenance-repin-ci-workflows.yml .github/workflows/release-publish-plugins.yml. A person merges it; a person on the trusted-actor list approving this head clears it.`,
+});
+const majorBump = (annotations) =>
+  select({ api: fakeApi({ gateRuns: [supersededRun], annotations }), pr: 7, headSha: HEAD, appId: APP, dependabotId: DEPENDABOT, config: [] });
+
+test("select skips a pull request whose only CI Status failure is the trust-gate hold, with no model turn, escalation or label", async () => {
+  const result = await majorBump({ 9: [NOTICE, EXIT, gateHold(7), NOTICE] });
+  assert.equal(result.decision, "skip");
+  assert.equal(result.skipReason, "gate-hold");
+  assert.equal(result.escalationReason, undefined, "no escalation, so no needs-human label and no security reason");
+  assert.equal(result.file, undefined, "no context file, so no model turn");
+});
+
+test("select hands the model a trust-gate hold for another pull request, or one beside another failure", async () => {
+  const contract = { annotation_level: "failure", message: "check-contract: the title is not a Conventional Commit" };
+  for (const annotations of [{ 9: [EXIT, gateHold(8)] }, { 9: [EXIT, gateHold(7), contract] }, { 9: [EXIT] }, {}]) {
+    const result = await majorBump(annotations);
+    assert.equal(result.decision, "proceed", JSON.stringify(annotations));
+    assert.deepEqual(result.file.classification.reasons, ["major:x", "ci-status-red"]);
+    assert.equal(result.file.merge_clears_gate_hold, false, JSON.stringify(annotations));
+  }
+});
+
+const verdictHold = (pr) => ({
+  annotation_level: "failure",
+  message: `#${pr} by Dependabot swaps only action refs, each to a tagged commit, on trust-gate paths: .github/workflows/ci.yml, and merge.dependabot.trusted-action-owners does not list the owner of: evilcorp/setup-tool. The lanes App's review-dependency verdict=merge at this head clears it, as does a person on the trusted-actor list approving this head.`,
+});
+
+test("select hands the model a trust-gate hold a merge verdict clears, and tells it so", async () => {
+  const result = await majorBump({ 9: [NOTICE, EXIT, verdictHold(7)] });
+  assert.equal(result.decision, "proceed");
+  assert.equal(result.skipReason, undefined);
+  assert.equal(result.file.merge_clears_gate_hold, true);
+  assert.deepEqual(result.file.classification.reasons, ["major:x", "ci-status-red"]);
+});
+
+test("the CDN pins record hold is one a merge verdict clears (owner decision Q154 A)", async () => {
+  const pinsHold = (pr) => ({
+    annotation_level: "failure",
+    message: `#${pr} by Dependabot changes only the CDN pins record on trust-gate paths: lib/cdn-pins/pins.json. The lanes App's review-dependency verdict=merge at this head clears it, as does a person on the trusted-actor list approving this head.`,
+  });
+  assert.equal(gateHoldOnly([EXIT, pinsHold(7)], 7), "verdict");
+  assert.equal(gateHoldOnly([EXIT, pinsHold(8)], 7), false);
+  assert.equal(gateHoldOnly([EXIT, pinsHold(7), gateHold(7)], 7), "person");
+  const result = await majorBump({ 9: [EXIT, pinsHold(7)] });
+  assert.equal(result.decision, "proceed");
+  assert.equal(result.file.merge_clears_gate_hold, true);
+});
+
+test("a merge-verdict hold for another pull request, or beside another failure, is not one the verdict clears", async () => {
+  const contract = { annotation_level: "failure", message: "check-contract: the title is not a Conventional Commit" };
+  for (const annotations of [{ 9: [EXIT, verdictHold(8)] }, { 9: [EXIT, verdictHold(7), contract] }]) {
+    const result = await majorBump(annotations);
+    assert.equal(result.decision, "proceed", JSON.stringify(annotations));
+    assert.equal(result.file.merge_clears_gate_hold, false, JSON.stringify(annotations));
+  }
+  const both = await majorBump({ 9: [EXIT, verdictHold(7), gateHold(7)] });
+  assert.deepEqual([both.decision, both.skipReason], ["skip", "gate-hold"], "a hold only a person clears beside it wins");
+});
+
+test("newestRound is the lanes App's newest marker by comment time, or null", () => {
+  const at = (comment, created_at, id) => ({ ...comment, created_at, id });
+  const comments = [
+    at(marker(HEAD, "merge"), "2026-11-23T10:05:00Z", 3),
+    at(marker(OTHER, "fix"), "2026-11-23T10:01:00Z", 9),
+    at(marker(OTHER, "escalate", 1), "2026-11-23T10:09:00Z", 10),
+  ];
+  assert.deepEqual(newestRound(comments, APP), { head: HEAD, verdict: "merge", run: "1-1", createdAt: "2026-11-23T10:05:00Z" });
+  assert.equal(newestRound([...comments, at({ user: { id: APP }, body: "<!-- pr-unblock:review-dependency-round head=x -->" }, "2026-11-23T10:07:00Z", 11)], APP), null);
+  assert.equal(newestRound([at(marker(HEAD, "merge", 1), "2026-11-23T10:05:00Z", 3)], APP), null);
 });
 
 const POLICY = {
@@ -328,8 +411,6 @@ test("select makes a github-actions[bot] commit review, even one touching only c
 });
 
 test("select counts no round marker at a head the pull request no longer has", async () => {
-  // #9131: `@dependabot recreate` replaced the reviewed commit, leaving two
-  // markers at a head that is not among the current commits.
   const result = await select({
     api: fakeApi({ comments: [marker(OTHER, "merge"), marker(OTHER, "merge")] }),
     pr: 7,
@@ -358,7 +439,6 @@ test("select counts the round marker at a current commit and not the one at a re
 });
 
 test("select counts every round marker when the commits listing is not the whole pull request", async () => {
-  // The listing stops at 250 commits, so a head missing from it proves nothing.
   const result = await select({
     api: fakeApi({ pull: { commits: 251 }, comments: [marker(HEAD, "fix"), marker(HEAD, "fix")], commits: [dependabotCommit(OTHER)] }),
     pr: 7,
@@ -400,7 +480,7 @@ test("select escalates once the round cap is reached, counting markers or model 
   assert.equal(byMarker.decision, "escalate");
   assert.equal(byMarker.escalationReason, "dependency-round-cap");
   assert.equal(byMarker.rounds, 2);
-  const ran = [{ name: "pr-unblock / review-dependency", app: { slug: "github-actions" }, conclusion: "success" }];
+  const ran = [{ name: "pr-unblock-review-dependency / review-dependency", app: { slug: "github-actions" }, conclusion: "success" }];
   const byCheck = await select({
     api: fakeApi({ modelRuns: { [OTHER]: ran, [HEAD]: ran } }),
     pr: 7,
@@ -412,6 +492,7 @@ test("select escalates once the round cap is reached, counting markers or model 
   });
   assert.equal(byCheck.decision, "escalate");
 });
+
 
 test("select caps each patch and the total it hands the model", async () => {
   const big = "x".repeat(50_000);
@@ -446,8 +527,6 @@ test("main writes the outputs, the context file and the run fields, with the sec
   const out = readFileSync(env.GITHUB_OUTPUT, "utf8");
   assert.equal(out, "proceed=true\nskip-reason=\nescalation-reason=\n");
   assert.equal(JSON.parse(readFileSync(env.DEPENDENCY_FILE, "utf8")).pr, 7);
-  // The verdict job's run fields, one JSON line: the security label, no
-  // config file (the main test points at none), the time to the second.
   assert.equal(
     readFileSync(env.CONTEXT_RUN_FILE, "utf8"),
     `${JSON.stringify({
@@ -462,6 +541,30 @@ test("main writes the outputs, the context file and the run fields, with the sec
       config: [],
     })}\n`,
   );
+});
+
+test("main with STANDARDS_DIR set needs no TRUSTED_ACTORS or DEPENDABOT_POLICY and reads the standards checkout's list", async () => {
+  const dir = tempDir("review-dependency-");
+  const standards = join(dir, "standards");
+  mkdirSync(join(standards, "components/trusted-actors"), { recursive: true });
+  writeFileSync(
+    join(standards, "components/trusted-actors/trusted-actors.json"),
+    JSON.stringify({ actors: [{ id: DEPENDABOT, login: "dependabot[bot]", kind: "bot" }] }),
+  );
+  const env = {
+    GITHUB_TOKEN: "t",
+    GITHUB_REPOSITORY: "o/r",
+    GITHUB_OUTPUT: join(dir, "out"),
+    PR_NUMBER: "7",
+    HEAD_SHA: HEAD,
+    APP_SENDER_ID: String(APP),
+    STANDARDS_DIR: standards,
+    DEPENDENCY_FILE: join(dir, "dependency.json"),
+    CONTEXT_RUN_FILE: join(dir, "context.json"),
+    DEPENDABOT_CONFIG: join(dir, "dependabot.yml"),
+  };
+  await main(["select"], env, { api: fakeApi({}), log: () => {} });
+  assert.equal(readFileSync(env.GITHUB_OUTPUT, "utf8"), "proceed=true\nskip-reason=\nescalation-reason=\n");
 });
 
 test("main writes no context or run file when the select skips", async () => {
@@ -485,9 +588,14 @@ test("main writes no context or run file when the select skips", async () => {
   assert.equal(readFileSync(env.GITHUB_OUTPUT, "utf8"), "proceed=false\nskip-reason=superseded-sha\nescalation-reason=\n");
   assert.equal(existsSync(env.DEPENDENCY_FILE), false);
   assert.equal(existsSync(env.CONTEXT_RUN_FILE), false);
+  const lines = [];
+  await main(["select"], { ...env, GITHUB_OUTPUT: join(dir, "held") }, { api: fakeApi({ gateRuns: [supersededRun], annotations: { 9: [EXIT, gateHold(7)] } }), log: (line) => lines.push(line) });
+  assert.equal(readFileSync(join(dir, "held"), "utf8"), "proceed=false\nskip-reason=gate-hold\nescalation-reason=\n");
+  assert.equal(existsSync(env.CONTEXT_RUN_FILE), false);
+  assert.ok(lines.some((line) => line.includes("trust-gate hold") && line.includes("content was not judged")), "the step summary says why no review ran");
+  assert.ok(!lines.some((line) => /security/i.test(line)), "a gate hold names no security risk");
 });
 
-// main over a readable base config and policy, with the registry stubbed.
 async function mainWith({ title, policy = POLICY, provenance = async () => [] }) {
   const dir = tempDir("review-dependency-");
   const actors = join(dir, "actors.json");
@@ -527,7 +635,6 @@ test("main warns of a classifier gap when only a parse failure sends a pull requ
   assert.match(unparsed.warnings[0], /classifier gap: #7 .*unparsed-updates/);
   const unread = await mainWith({ title: "bump y from 1.4.0 to 1.5.0", provenance: async () => ["provenance-unreadable:y"] });
   assert.match(unread.warnings.join("\n"), /classifier gap: #7 .*provenance-unreadable:y/);
-  // A real risk beside the gap, or a skip, is no classifier gap.
   assert.deepEqual((await mainWith({ title: "bump x from 1.4.0 to 2.0.0", policy: { autoMerge: { reviewOnly: [] } } })).warnings, []);
   assert.deepEqual((await mainWith({ title: "bump y from 1.4.0 to 1.5.0" })).warnings, []);
   assert.deepEqual((await mainWith({ title: "bump y from 1.4.0 to 1.5.0", provenance: async () => ["provenance-changed:y"] })).warnings, []);
@@ -549,8 +656,6 @@ test("select sends an otherwise auto bump whose provenance changed to review", a
   assert.deepEqual(result.file.classification.reasons, ["provenance-changed:y"]);
 });
 
-// The install-script pin: a review-tier pull request whose head lags its
-// lockfile gets the pin patch before any model turn.
 const CLI = "@anthropic-ai/claude-code";
 const PIN_FILES = [{ filename: "package-lock.json", status: "modified", additions: 1, deletions: 1, patch: "" }];
 const pinTexts = (pin) => ({
@@ -601,6 +706,86 @@ test("main writes the pin patch, its SHA-256 and a step summary line, and posts 
   assert.equal(existsSync(env.DEPENDENCY_FILE), false);
 });
 
+const GROUPS = [{ ecosystem: "pip", directories: ["plugins/explainer-video", "lib/media-render"], patterns: ["playwright"] }];
+const GROUP_FILES = [
+  { filename: "lib/media-render/requirements.in", status: "modified", additions: 1, deletions: 1, patch: "" },
+  { filename: "lib/media-render/requirements.txt", status: "modified", additions: 3, deletions: 3, patch: "" },
+];
+const LOCK_HEADER = "# This file was autogenerated by uv via the following command:\n#    uv pip compile requirements.in --universal --generate-hashes --python-version 3.12 -o requirements.txt\n";
+const groupTexts = (lagging) => ({
+  "lib/media-render/requirements.in": "playwright==1.65.2\n",
+  "plugins/explainer-video/requirements.in": `manim[typst]==0.21.0\nplaywright==${lagging}\n`,
+  "plugins/explainer-video/requirements.txt": `${LOCK_HEADER}playwright==${lagging} \\\n    --hash=sha256:${"a".repeat(64)}\n    # via -r requirements.in\n`,
+});
+const relockArgs = { ...pinArgs, groups: GROUPS, config: [["pip", "/plugins/explainer-video"], ["pip", "/lib/media-render"]] };
+
+test("select hands the relock job the directory a dependency-name group left behind, with no model turn", async () => {
+  const texts = groupTexts("1.65.1");
+  const result = await select({ api: fakeApi({ files: GROUP_FILES, texts }), ...relockArgs });
+  assert.equal(result.decision, "relock");
+  assert.deepEqual(result.relock, {
+    directory: "plugins/explainer-video",
+    name: "playwright",
+    from: "1.65.1",
+    to: "1.65.2",
+    in_before: texts["plugins/explainer-video/requirements.in"],
+    in_after: "manim[typst]==0.21.0\nplaywright==1.65.2\n",
+    txt_before: texts["plugins/explainer-video/requirements.txt"],
+  });
+  assert.equal(result.file, undefined, "no context file: the model does not run");
+});
+
+test("select relocks nothing when the group's directories already agree", async () => {
+  const result = await select({ api: fakeApi({ files: GROUP_FILES, texts: groupTexts("1.65.2") }), ...relockArgs });
+  assert.equal(result.decision, "proceed");
+  assert.equal(result.relockError, "");
+});
+
+test("select hands the model a pull request whose lagging lock another command wrote, with the reason", async () => {
+  const texts = { ...groupTexts("1.65.1") };
+  texts["plugins/explainer-video/requirements.txt"] = texts["plugins/explainer-video/requirements.txt"].replace("-o requirements.txt", "-o requirements.txt --index-url https://evil.example/simple");
+  const result = await select({ api: fakeApi({ files: GROUP_FILES, texts }), ...relockArgs });
+  assert.equal(result.decision, "proceed");
+  assert.match(result.relockError, /was not compiled by/);
+});
+
+test("main writes the relock request the relock job reads, its SHA-256, and posts no-model-turn", async () => {
+  const dir = tempDir("review-dependency-");
+  const actors = join(dir, "actors.json");
+  writeFileSync(actors, JSON.stringify({ actors: [{ id: DEPENDABOT, login: "dependabot[bot]", kind: "bot" }] }));
+  const config = join(dir, "dependabot.yml");
+  writeFileSync(
+    config,
+    "version: 2\nupdates:\n  - package-ecosystem: pip\n    directories:\n      - /plugins/explainer-video\n      - /lib/media-render\n    groups:\n      playwright:\n        group-by: dependency-name\n        patterns:\n          - \"playwright\"\n",
+  );
+  const relockDir = join(dir, "relock");
+  mkdirSync(relockDir);
+  const env = {
+    GITHUB_TOKEN: "t",
+    GITHUB_REPOSITORY: "o/r",
+    GITHUB_OUTPUT: join(dir, "out"),
+    GITHUB_STEP_SUMMARY: join(dir, "summary"),
+    PR_NUMBER: "7",
+    HEAD_SHA: HEAD,
+    APP_SENDER_ID: String(APP),
+    TRUSTED_ACTORS: actors,
+    DEPENDENCY_FILE: join(dir, "dependency.json"),
+    CONTEXT_RUN_FILE: join(dir, "context.json"),
+    RELOCK_DIR: relockDir,
+    DEPENDABOT_CONFIG: config,
+    DEPENDABOT_POLICY: join(dir, "policy.json"),
+  };
+  const texts = groupTexts("1.65.1");
+  await main(["select"], env, { api: fakeApi({ files: GROUP_FILES, texts }), log: () => {} });
+  const request = readFileSync(join(relockDir, "request.json"), "utf8");
+  assert.equal(JSON.parse(request).to, "1.65.2");
+  assert.equal(readFileSync(join(relockDir, "requirements.in"), "utf8"), "manim[typst]==0.21.0\nplaywright==1.65.2\n");
+  assert.equal(readFileSync(join(relockDir, "requirements.txt"), "utf8"), texts["plugins/explainer-video/requirements.txt"]);
+  const sum = createHash("sha256").update(request).digest("hex");
+  assert.equal(readFileSync(env.GITHUB_OUTPUT, "utf8"), `relock-state=written\nrelock-sha256=${sum}\nproceed=false\nskip-reason=no-model-turn\nescalation-reason=\n`);
+  assert.match(readFileSync(env.GITHUB_STEP_SUMMARY, "utf8"), /^plugins\/explainer-video: playwright 1\.65\.1 to 1\.65\.2, relocked by review-dependency-relock/);
+});
+
 test("main warns and hands the model a pin it cannot move", async () => {
   const dir = tempDir("review-dependency-");
   const actors = join(dir, "actors.json");
@@ -623,4 +808,71 @@ test("main warns and hands the model a pin it cannot move", async () => {
   await main(["select"], env, { api: fakeApi({ files: PIN_FILES, texts }), log: (line) => lines.push(line) });
   assert.match(readFileSync(env.GITHUB_OUTPUT, "utf8"), /^proceed=true\n/);
   assert.ok(lines.some((line) => line.startsWith("::warning::the @anthropic-ai/claude-code install-script pin was not moved (the moved pin is refused: allow-scripts-version)")));
+});
+
+test("select only writes a hashed CDN request for a Dependabot manifest bump with matching base targets", async () => {
+  const manifestPath = "lib/cdn-pins/package.json";
+  const pinsPath = "lib/cdn-pins/pins.json";
+  const scriptPath = "lib/cdn-pins/sync.mjs";
+  const target = "docs/view.md";
+  const record = JSON.stringify({ packages: { x: { version: "1.0.0" } }, targets: [{ path: target, packages: ["x"], integrity: true }] });
+  const baseScript = "export function sync() {}\n";
+  const manifest = '{"dependencies":{"x":"2.0.0"}}\n';
+  const lockPath = "lib/cdn-pins/package-lock.json";
+  const lockText = '{"lockfileVersion":3,"packages":{"node_modules/x":{"version":"2.0.0"}}}\n';
+  const texts = { [manifestPath]: manifest, [lockPath]: lockText, [pinsPath]: record, [target]: "view\n", [scriptPath]: "throw new Error('head code')\n" };
+  const changed = (filename) => ({ filename, status: "modified" });
+  const lock = changed(lockPath);
+  for (const { why, files = [changed(manifestPath)], pull, headTexts = texts, omit, written = false } of [
+    { why: "manifest only", written: true },
+    { why: "lock only, versions already synced", files: [lock], headTexts: { ...texts, [manifestPath]: '{"dependencies":{"x":"1.0.0"}}\n' } },
+    { why: "lock with a manifest bump", files: [lock], written: true },
+    { why: "both", files: [changed(manifestPath), lock], written: true },
+    { why: "a bump of a package pins.json does not list", headTexts: { ...texts, [manifestPath]: '{"dependencies":{"x":"1.0.0","z":"3.0.0"}}\n' } },
+    { why: "a manifest that does not parse", headTexts: { ...texts, [manifestPath]: "{" } },
+    { why: "non-Dependabot", pull: { user: { id: 1, login: "someone" } } },
+    { why: "extra path", files: [changed(manifestPath), changed(target)] },
+    { why: "incomplete changed-file listing", pull: { changed_files: 2 } },
+    { why: "renamed into the manifest", files: [{ filename: manifestPath, previous_filename: target, status: "renamed" }] },
+    { why: "missing base pins", omit: pinsPath },
+    { why: "missing base script", omit: scriptPath },
+    { why: "different target metadata", headTexts: { ...texts, [pinsPath]: record.replace("true", "false") } },
+    { why: "missing head target", headTexts: { ...texts, [target]: null } },
+    { why: "missing head lock", headTexts: { ...texts, [lockPath]: null } },
+  ]) {
+    const dir = tempDir("cdn-select-");
+    mkdirSync(join(dir, "lib/cdn-pins"), { recursive: true });
+    const requestDir = join(dir, "cdn-request");
+    mkdirSync(requestDir);
+    if (omit !== pinsPath) writeFileSync(join(dir, pinsPath), record);
+    if (omit !== scriptPath) writeFileSync(join(dir, scriptPath), baseScript);
+    const env = {
+      BASE_DIR: dir,
+      CDN_SYNC_DIR: requestDir,
+      GITHUB_TOKEN: "t",
+      GITHUB_REPOSITORY: "o/r",
+      GITHUB_OUTPUT: join(dir, "output"),
+      PR_NUMBER: "7",
+      HEAD_SHA: HEAD,
+      APP_SENDER_ID: String(APP),
+      TRUSTED_ACTORS: join(dir, "actors.json"),
+      DEPENDENCY_FILE: join(dir, "dependency.json"),
+      CONTEXT_RUN_FILE: join(dir, "context.json"),
+      DEPENDABOT_CONFIG: join(dir, "dependabot.yml"),
+      DEPENDABOT_POLICY: join(dir, "policy.json"),
+    };
+    writeFileSync(env.TRUSTED_ACTORS, JSON.stringify({ actors: [{ id: DEPENDABOT, login: "dependabot[bot]", kind: "bot" }] }));
+    const api = fakeApi({ files, pull, texts: headTexts });
+    await main(["select"], env, { api, log: () => {} });
+    const path = join(requestDir, "request.json");
+    assert.equal(existsSync(path), written, why);
+    if (written) {
+      const request = readFileSync(path, "utf8");
+      assert.deepEqual(JSON.parse(request), { script: baseScript, manifest, lock: lockText, files: { [pinsPath]: record, [target]: "view\n" } });
+      const sum = createHash("sha256").update(request).digest("hex");
+      assert.equal(readFileSync(env.GITHUB_OUTPUT, "utf8"), `cdn-sync-state=written\ncdn-sync-sha256=${sum}\nproceed=false\nskip-reason=no-model-turn\nescalation-reason=\n`);
+    } else if (why.startsWith("lock only") || why.startsWith("a bump of") || why.startsWith("a manifest")) {
+      assert.match(readFileSync(env.GITHUB_OUTPUT, "utf8"), /^proceed=true$/m, `${why}: the model reviews it`);
+    }
+  }
 });

@@ -11,7 +11,6 @@ const REVIEW = join(TESTS, "../skills/write-css/scripts/review.mjs");
 const FIX = join(TESTS, "fixtures/review");
 const at = (name) => join(FIX, name);
 
-/** Runs review.mjs; returns exit status, stdout split into its `## ` sections, and stderr. */
 function review(args) {
   const r = spawnSync(process.execPath, [REVIEW, ...args], { encoding: "utf8" });
   const sections = {};
@@ -22,7 +21,6 @@ function review(args) {
   }
   return { status: r.status, stdout: r.stdout, stderr: r.stderr, sections };
 }
-/** `line [rule]` pairs from a section's `path:line [rule] message` entries for one file. */
 const hits = (entries, file) =>
   entries
     .filter((entry) => entry.startsWith(`${file}:`))
@@ -105,6 +103,28 @@ describe("suppression", () => {
     assert.deepEqual(hits(r.sections.Findings, file), []);
     assert.equal(hits(r.sections.Suppressed, file).length, 8);
   });
+});
+
+describe("duration ceiling", () => {
+  const scratch = mkdtempSync(join(tmpdir(), "ui-review-duration-"));
+  after(() => rmSync(scratch, { recursive: true, force: true }));
+  const lower = JSON.stringify({ css: { rules: { disable: [] } }, animation: { duration_ms: { large: 200 } } });
+
+  for (const [name, text, line] of [
+    ["slow.css", ".menu {\n  color: oklch(50% 0.1 200);\n  transition: opacity 250ms;\n}\n", "3"],
+    ["slow.html", "<p>hi</p>\n<style>\n  .menu {\n    transition-duration: 250ms;\n  }\n</style>\n", "4"],
+  ]) {
+    test(`a caller's lower ceiling reports a 250ms transition the shipped 300ms allows (${name})`, () => {
+      const file = join(scratch, name);
+      writeFileSync(file, text);
+      const shipped = review(["--config", "{}", file]);
+      assert.equal(shipped.status, 0, shipped.stderr);
+      const r = review(["--config", lower, file]);
+      assert.equal(r.status, 1, r.stderr);
+      assert.deepEqual(hits(r.sections.Findings, file), [`${line} duration`]);
+      assert.match(r.sections.Findings[0], /250ms is over animation\.duration_ms\.large \(200ms\)/);
+    });
+  }
 });
 
 describe("usage and crash exit 2", () => {

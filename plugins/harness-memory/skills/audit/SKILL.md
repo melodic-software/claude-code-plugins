@@ -1,6 +1,6 @@
 ---
-description: "Audit the Claude Code instruction/memory layer covering CLAUDE.md, a root AGENTS.md, CLAUDE.local.md, .claude/rules/, and auto-memory against a codified checklist derived from official Claude Code documentation. Use when: 'audit CLAUDE.md', 'audit AGENTS.md', 'memory health', 'audit rules', 'is my CLAUDE.md too long', 'prune instructions', after CLAUDE.md/rules changes or a Claude Code upgrade; actions: audit (default), fix, update, report."
-argument-hint: "[audit|fix|update|report]"
+description: "Audit Claude Code instruction/memory files (CLAUDE.md, root AGENTS.md, CLAUDE.local.md, .claude/rules/, auto-memory) against official-docs checks; actions: audit (default), fix, update, report. Use when: 'audit CLAUDE.md', 'audit AGENTS.md', 'memory health', or pruning rules. Not for config/hooks: /harness-config:audit."
+argument-hint: "[audit|fix|update|report] [--repo <repo> ...]"
 user-invocable: true
 disable-model-invocation: false
 shell: bash
@@ -9,7 +9,9 @@ metadata:
   summary: Audit CLAUDE.md, a root AGENTS.md, rules, and auto-memory against the official-docs checklist
 ---
 
-**Arguments.** `[audit|fix|update|report]`. Default: audit
+# Memory Health
+
+**Arguments.** `[audit|fix|update|report] [--repo <repo> ...]`. Default: audit, on this project
 
 ## Pre-computed context
 
@@ -19,9 +21,7 @@ whole always-loaded set and is an estimate, not a measurement.
 
 !`bash "${CLAUDE_PLUGIN_ROOT}/skills/audit/scripts/audit-spine.sh" 2>/dev/null || echo "Deterministic spine: unavailable (audit-spine.sh failed to run; run the per-check scripts by hand)"`
 
-# Memory Health
-
-Deterministic health check for the Claude Code instruction/memory layer. Audits files YOU write that
+Deterministic health check for the Claude Code instruction/memory layer. Audits files you write that
 shape Claude's behavior, not the entire context window (MCP tools, agents, and skills are covered by
 the `audit` and `audit-automation-gaps` skills in the `harness-config` plugin).
 
@@ -30,12 +30,12 @@ the `audit` and `audit-automation-gaps` skills in the `harness-config` plugin).
 | Entity | Location | Load model this audit uses | Audited here |
 |--------|----------|--------|-------------|
 | Project instructions | `CLAUDE.md` | Every session, full | Yes |
-| Project instructions in `AGENTS.md` | `AGENTS.md` and `.claude/AGENTS.md` at the root | Audited only where discovery reports Claude Code reads it; `scripts/lib/agents-md.sh` holds the condition and its record | Yes, as the project instructions (the C-checks) |
+| Project instructions in `AGENTS.md` | `AGENTS.md` and `.claude/AGENTS.md` at the root | Audited only where discovery reports Claude Code reads it; the condition and its record are in [official-guidance.md](reference/official-guidance.md#compaction-by-steering-method) | Yes, as the project instructions (the C-checks) |
 | Local overrides | `CLAUDE.local.md` | Every session, full | Yes |
 | Rules | `.claude/rules/**/*.md` | Every session (unconditional) or on-demand (path-scoped) | Yes |
 | **User instructions** | `${CLAUDE_CONFIG_DIR:-~/.claude}/CLAUDE.md` | Every session, full, in **every** project | Yes |
 | **User rules** | `${CLAUDE_CONFIG_DIR:-~/.claude}/rules/**/*.md` | Same as project rules, in every project | Yes |
-| Auto-memory | `~/.claude/projects/<project>/memory/` | The start of MEMORY.md, up to the M1 gate's firing values | Yes |
+| Auto-memory | `${CLAUDE_CONFIG_DIR:-~/.claude}/projects/<project>/memory/` | The start of MEMORY.md, up to the M1 gate's firing values | Yes |
 | Nested `AGENTS.md` | `**/AGENTS.md` below the root | Reachable unless a `CLAUDE.md`-family file on its path displaces it without importing or symlinking it (N1) | Reachability only (N1); content is not audited |
 | Settings, hooks, MCP, agents, skills | Various | Various | No. Use `harness-config`'s `audit` / `audit-automation-gaps` |
 
@@ -47,9 +47,6 @@ The load-model column is this audit's working model, not a restatement of the do
   [Organize rules with `.claude/rules/`](https://code.claude.com/docs/en/memory#organize-rules-with-claude/rules/),
   [When Claude Code reads AGENTS.md](https://code.claude.com/docs/en/memory#when-claude-code-reads-agents-md)
   and auto memory's [How it works](https://code.claude.com/docs/en/memory#how-it-works).
-- **As of**: 2026-10-01
-- **Recheck trigger**: a Claude Code release note or a change to one of those sections alters which
-  files load at session start, on demand, or within the auto-memory limits.
 
 Auto memory's effective enabled/disabled state must be resolved before auditing it, not assumed
 from a single scope: [`${CLAUDE_PLUGIN_ROOT}/skills/stateless/context/status.md`](../stateless/context/status.md),
@@ -73,9 +70,9 @@ prohibitions without rationale, reasoning-echo directives, think-carefully steer
 steers, settled-answers lines on analysis surfaces, and stale example scaffolding fall there.
 Guidance a long-run file *lacks* (when to stop and when to keep going, a finish line, a task file,
 the end-of-run report shape) is that plugin's `audit-prompting-postures`. When
-that plugin is installed, route such findings to `/harness-config:audit-instructions` or
-`/harness-config:audit-prompting-postures`, invoked via the Skill tool, rather than
-judging them against this checklist; when it is not installed, keep each as a criteria-free
+that plugin is enabled, route such findings to `/harness-config:audit-instructions` (if enabled) or
+`/harness-config:audit-prompting-postures` (if enabled), invoked via the Skill tool, rather than
+judging them against this checklist; when it is not enabled, keep each as a criteria-free
 observation in this audit's report (never a checklist finding, never silently dropped) so the
 operator can weigh it against current official prompting guidance.
 
@@ -87,6 +84,38 @@ operator can weigh it against current official prompting guidance.
 | `update` | Research current official docs, refresh criteria and official-guidance reference files |
 | `fix` | Apply fixes for audit findings (requires prior audit, asks for approval) |
 | `report` | Show last audit results without re-running |
+
+## Target scope
+
+With no target form, the audit covers the project the session runs in, as every section below
+describes. The target forms (`--repo`, `--repos-from`, `--owner`, `--fleet`, `--skip`, or the same
+request in words) apply to `audit`, `report` and `fix`, and select several repositories, which
+resolve, count, fan out and merge as
+[`${CLAUDE_PLUGIN_ROOT}/reference/target-scope.md`](../../reference/target-scope.md) "Target
+forms", "Resolving repositories", "Fan-out" and "Merging findings" say. `update` refreshes this
+plugin's own criteria and takes no target. What differs here:
+
+- **Each repository's pass runs from that clone's root**, since the bundled scripts and the
+  state-key helper resolve the project from the working directory. The pre-computed header above
+  describes the invoking session's directory, so each pass runs `audit-spine.sh --root <clone>` itself. The pass
+  reads the clone's working tree, not `origin/HEAD`: `CLAUDE.local.md` is untracked, auto memory is
+  keyed to the clone's path, and a session in that clone loads what is on disk.
+- **User-scope files are audited in every repository's pass**, since path-scoped rules and the
+  currency checks depend on the project (Step 2 in [context/audit.md](context/audit.md)). The same
+  user-scope finding from several passes merges into one row.
+- **Cross-repository signal**: the same rule in several repositories' `CLAUDE.md`, `AGENTS.md` or
+  `.claude/rules/` files is a candidate to move to user scope or to the standards repository. A
+  file `file-provenance.sh` reports as `synced` is not that finding, unless it differs from its
+  source (the contract's "Cross-repository signals").
+- **State stays per repository**: each pass writes its report under that clone's `<state-key>`,
+  and `report` and `fix` read each clone's own. Run the helper below with `--root <clone root>`
+  from anywhere else, a fix worktree included, since a worktree has its own key.
+- **`fix` runs in the main session, one repository at a time**, because every fix waits for the
+  user's approval. Tracked files change in one worktree and one pull request per repository, as
+  the contract's "Writes stay per repository" says; confirm each finding still holds on the
+  worktree's copy before editing it. `CLAUDE.local.md`, auto memory and user-scope files are not
+  tracked, so they change in place. The memory-directory resolution and the closing re-audit run
+  from the clone root.
 
 ## Determinism contract
 
@@ -112,8 +141,6 @@ carrying `CLAUDE_PLUGIN_ROOT`.
 - **Pointer**: for where each `${…}` reference resolves, see
   [Where each variable resolves](https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves)
   and [Available string substitutions](https://code.claude.com/docs/en/skills#available-string-substitutions).
-- **As of**: 2026-09-27
-- **Recheck trigger**: either table adds supporting files to where a `${…}` reference resolves.
 
 ## Audit mode (default)
 
@@ -152,9 +179,6 @@ with no project, checkout, worktree, or session segment. A fixed `audit/last-aud
 
 - **Pointer**: for the plugin data directory, see
   [Environment variables](https://code.claude.com/docs/en/plugins/manifest-reference#environment-variables).
-- **As of**: 2026-10-01
-- **Recheck trigger**: that section adds a project, worktree, or session segment to the data
-  directory's path.
 
 Losing reports is the smaller half; the larger half is the read. `report` mode would serve whatever
 that file currently holds and `fix` mode would act on it, so on a machine with two repositories,
@@ -198,13 +222,22 @@ run a large rules layer) declares them in its own `CLAUDE.md` / `.claude/rules/`
 during the audit and apply any additional criteria or documented exemptions they define, reporting
 such findings under a `REPO` check-ID so they stay distinct from the doc-derived checks.
 
+## Next
+
+/corrections:codify rules `<file>`, when a finding names a rule a check can enforce.
+
+## Related
+
+- Check if instruction text is still needed by current models: /harness-config:audit-instructions.
+- Check for missing posture guidance: /harness-config:audit-prompting-postures.
+- Audit settings, hooks, MCP, or plugins: /harness-config:audit.
+- Inspect, disable, or purge auto-memory: /harness-memory:stateless.
+
 ## Complementary workflows
 
 The `claude-md-management` plugin from Anthropic's `claude-plugins-official` marketplace
-complements this health check when it is installed. Run this audit first to identify issues.
+complements this health check when it is enabled. Run this audit first to identify issues.
 Absent that plugin, the fix mode here stands on its own.
 
 - **Pointer**: for what the plugin's skill and command do, read its
   [README: Usage](https://github.com/anthropics/claude-plugins-official/tree/main/plugins/claude-md-management#usage).
-- **As of**: 2026-11-03
-- **Recheck trigger**: that section renames, adds or drops the plugin's skill or command.

@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "Council: no new blocking finding. Report written under .work/reviews/feat-discount/.",
+      "why": "the run reached its stop outcome"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "council: lane switch off",
+      "why": "the run stopped before any member ran"
+    }
+  ]
+}

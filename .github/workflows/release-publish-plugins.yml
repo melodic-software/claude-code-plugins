@@ -1,39 +1,16 @@
-name: release-publish-plugins
+name: Release Publish Plugins
 
-# The bot-maintained release pull request of ADR 0048
-# (docs/adr/0048-release-plugins-from-changelog-fragments-through-a-bot-maintained-release-pr.md).
-# `build` turns the changelog fragments on main into one commit on
-# `release/plugins` (scripts/release-plugins.sh) and opens or updates the pull
-# request; `merge` checks that pull request against main's live tip and queues
-# the head it checked.
-#
-# Both run as the dedicated release GitHub App, never GITHUB_TOKEN: a pull
-# request that GITHUB_TOKEN opens or updates starts no `pull_request` runs, and
-# the release pull request needs `ci-status`. The commit goes through the GraphQL
-# createCommitOnBranch mutation, which GitHub signs, so main's
-# required_signatures rule accepts it.
-#
-# A scheduled run, and a push of a fragment to main, run `merge`: it queues a
-# release pull request that is current, green and carries no hold label
-# (label-holds.mjs --queue), and builds one when none is
-# open. Current means main has changed no file the release changes (a fragment
-# it consumed, a CHANGELOG.md, a plugin.json) since its build base, the main
-# commit it was cut from; fragments main added since then ride the next
-# release. It also rebuilds one that is not current, conflicted, or failing
-# ci-status on a base behind main with no hold label; a push run leaves that
-# to a later run while ci-status is pending or a GitHub Actions check run on the
-# head has not completed, since each rebuild cancels the release pull request's
-# running checks (ADR 0048, Rollout 3, Resolved decisions 1 and 2,
-# and the 2026-10-17, 2026-10-20 and 2026-10-31 amendments). Neither action
-# rebuilds one in the merge queue:
-# .github/scripts/release-publish-plugins/decide-rebuild.sh decides for both.
-# workflow_dispatch runs either action by hand.
 on:
   schedule:
     - cron: '41 */3 * * *'
   push:
     branches: [main]
     paths: ['.changes/**']
+  # workflow_run runs this file from the default branch, never a PR's copy.
+  workflow_run: # zizmor: ignore[dangerous-triggers]
+    workflows: [PR Require Checks]
+    types: [completed]
+    branches: [release/plugins]
   workflow_dispatch:
     inputs:
       action:
@@ -49,20 +26,24 @@ on:
 
 permissions: {}
 
-# One release at a time. A scheduled or dispatched run supersedes a running one,
-# since it reads the newest main; it can land between a push run's head write
-# and pull request edit, an accepted risk (ADR 0048, 2026-10-31 amendment). A
-# push run waits instead, so a burst of fragments never cuts a build short.
 concurrency:
-  group: release-plugins
-  cancel-in-progress: ${{ github.event_name != 'push' }}
+  group: >-
+    ${{ github.event_name == 'workflow_run'
+    && !(github.event.workflow_run.head_repository.full_name == github.repository
+    && github.event.workflow_run.head_branch == 'release/plugins')
+    && format('release-plugins-skip-{0}', github.run_id) || 'release-plugins' }}
+  cancel-in-progress: ${{ github.event_name != 'push' && github.event_name != 'workflow_run' }}
 
 jobs:
   merge:
-    if: github.ref == 'refs/heads/main' && (inputs.action || 'merge') == 'merge'
-    # The App's private key is an environment secret; the environment admits
-    # only main (github-iac RepositoryEnvironments.cs).
-    environment: plugin-release
+    name: Merge
+    if: >-
+      github.ref == 'refs/heads/main' && (inputs.action || 'merge') == 'merge'
+      && (github.event_name != 'workflow_run' || github.event.workflow_run.head_repository.full_name == github.repository
+      && github.event.workflow_run.head_branch == 'release/plugins')
+    environment:
+      name: plugin-release
+      deployment: false
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -72,7 +53,7 @@ jobs:
     steps:
       - name: Mint the release App token
         id: app-token
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        uses: actions/create-github-app-token@v3
         with:
           client-id: ${{ vars.PLUGIN_RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.PLUGIN_RELEASE_APP_PRIVATE_KEY }}
@@ -82,30 +63,56 @@ jobs:
           permission-pull-requests: write
       - name: Resolve main's tip
         id: tip
+        # Inline, not the ci-workflows action, while this job holds the release App key: https://github.com/melodic-software/claude-code-plugins/issues/18056#issuecomment-7082231555
         env:
           TIP_BRANCH: main
-          GIT_TERMINAL_PROMPT: "0"
+          TIP_TOKEN: ${{ github.token }}
         run: |
-          until sha=$(timeout 60 git -C "$RUNNER_TEMP" ls-remote "https://github.com/$GITHUB_REPOSITORY.git" "refs/heads/$TIP_BRANCH" |
-              awk -v ref="refs/heads/$TIP_BRANCH" '$2 == ref { print $1 }') && [[ $sha =~ ^[0-9a-f]{40}$ ]]; do
-            ((++i < 3)) || { echo "::error::the tip of $TIP_BRANCH did not resolve"; exit 1; }
+          header="$(printf 'x-access-token:%s' "$TIP_TOKEN" | base64 | tr -d '\n')"
+          unset TIP_TOKEN
+          echo "::add-mask::$header"
+          export GIT_TERMINAL_PROMPT=0 GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader
+          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $header"
+          unset header
+          export TIP_HEAD="refs/heads/$TIP_BRANCH"
+          err="$RUNNER_TEMP/resolve-tip.err"
+          i=0
+          while :; do
+            status=0
+            listing="$(timeout 60 git -C "$RUNNER_TEMP" ls-remote "https://github.com/$GITHUB_REPOSITORY.git" "$TIP_HEAD" 2>"$err")" || status=$?
+            sed 's/^/git: /' "$err" >&2
+            if ((status == 0)); then
+              # ls-remote matches a pattern as a ref's tail, so only an exact name counts.
+              sha="$(awk '$2 == ENVIRON["TIP_HEAD"] { print $1 }' <<<"$listing")"
+              [[ $sha =~ ^[0-9a-f]{40}$ ]] || { echo "::error::$GITHUB_REPOSITORY has no branch $TIP_BRANCH"; exit 1; }
+              echo "sha=$sha" >>"$GITHUB_OUTPUT"
+              exit 0
+            elif ((status == 124)); then
+              why="timed out after 60 s"
+            elif grep -qE 'returned error: 40[13]|HTTP 40[13]|Authentication failed for|could not read Username' "$err"; then
+              echo "::error::GitHub refused the token (HTTP 401/403): the job's token needs contents: read"
+              exit 1
+            elif grep -qE 'returned error: 5[0-9]{2}|HTTP 5[0-9]{2}' "$err"; then
+              why="got a server error"
+            else
+              echo "::error::git ls-remote failed with exit $status"
+              exit 1
+            fi
+            ((++i < 3)) || { echo "::error::the tip of $TIP_BRANCH did not resolve: try 3 $why"; exit 1; }
+            echo "::warning::try $i $why; retrying"
             sleep "$((RANDOM % (2 * i + 1)))"
           done
-          echo "sha=$sha" >>"$GITHUB_OUTPUT"
       - name: Check out main
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
           ref: ${{ steps.tip.outputs.sha }}
           fetch-depth: 0
           persist-credentials: false
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@v7
         with:
           node-version: 24
           package-manager-cache: false
-      # Read main at this moment, not at checkout: the check and the queue call
-      # are seconds apart, and the merge queue re-runs the check on the exact
-      # tree the release lands on (pr-require-checks.yml, check-plugins).
       - name: Check the release against main's live tip
         id: check
         env:
@@ -113,13 +120,6 @@ jobs:
         run: |
           git fetch -q --no-tags origin '+refs/heads/main:refs/remotes/origin/main'
           .github/scripts/release-publish-plugins/decide-rebuild.sh "$(git rev-parse origin/main)"
-      # expectedHeadOid pins the queued head to the one checked above: a push to
-      # release/plugins in between makes the call fail rather than queue an
-      # unchecked head. A head already queued, or whose GitHub Actions
-      # `ci-status` has not passed (ci-status.sh), is left for a later run, as
-      # is one a push run deferred, one carrying a hold label (held), and one
-      # that would queue behind an entry changing a file it changes
-      # (queue-ahead.sh).
       - name: Queue the checked head
         if: steps.check.outputs.rebuild == 'false' && steps.check.outputs.deferred != 'true' && steps.check.outputs.held != 'true'
         env:
@@ -172,14 +172,17 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.github/actions/log-api-budget # zizmor: ignore[self-repository]
+        uses: ./.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           tokens: github-token
 
   build:
+    name: Build
     needs: [merge]
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' && ((inputs.action || 'merge') != 'merge' || needs.merge.outputs.rebuild == 'true') }}
-    environment: plugin-release
+    environment:
+      name: plugin-release
+      deployment: false
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -187,7 +190,7 @@ jobs:
     steps:
       - name: Mint the release App token
         id: app-token
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        uses: actions/create-github-app-token@v3
         with:
           client-id: ${{ vars.PLUGIN_RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.PLUGIN_RELEASE_APP_PRIVATE_KEY }}
@@ -197,34 +200,56 @@ jobs:
           permission-pull-requests: write
       - name: Resolve main's tip
         id: tip
+        # Inline, not the ci-workflows action, while this job holds the release App key: https://github.com/melodic-software/claude-code-plugins/issues/18056#issuecomment-7082231555
         env:
           TIP_BRANCH: main
-          GIT_TERMINAL_PROMPT: "0"
+          TIP_TOKEN: ${{ github.token }}
         run: |
-          until sha=$(timeout 60 git -C "$RUNNER_TEMP" ls-remote "https://github.com/$GITHUB_REPOSITORY.git" "refs/heads/$TIP_BRANCH" |
-              awk -v ref="refs/heads/$TIP_BRANCH" '$2 == ref { print $1 }') && [[ $sha =~ ^[0-9a-f]{40}$ ]]; do
-            ((++i < 3)) || { echo "::error::the tip of $TIP_BRANCH did not resolve"; exit 1; }
+          header="$(printf 'x-access-token:%s' "$TIP_TOKEN" | base64 | tr -d '\n')"
+          unset TIP_TOKEN
+          echo "::add-mask::$header"
+          export GIT_TERMINAL_PROMPT=0 GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader
+          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $header"
+          unset header
+          export TIP_HEAD="refs/heads/$TIP_BRANCH"
+          err="$RUNNER_TEMP/resolve-tip.err"
+          i=0
+          while :; do
+            status=0
+            listing="$(timeout 60 git -C "$RUNNER_TEMP" ls-remote "https://github.com/$GITHUB_REPOSITORY.git" "$TIP_HEAD" 2>"$err")" || status=$?
+            sed 's/^/git: /' "$err" >&2
+            if ((status == 0)); then
+              # ls-remote matches a pattern as a ref's tail, so only an exact name counts.
+              sha="$(awk '$2 == ENVIRON["TIP_HEAD"] { print $1 }' <<<"$listing")"
+              [[ $sha =~ ^[0-9a-f]{40}$ ]] || { echo "::error::$GITHUB_REPOSITORY has no branch $TIP_BRANCH"; exit 1; }
+              echo "sha=$sha" >>"$GITHUB_OUTPUT"
+              exit 0
+            elif ((status == 124)); then
+              why="timed out after 60 s"
+            elif grep -qE 'returned error: 40[13]|HTTP 40[13]|Authentication failed for|could not read Username' "$err"; then
+              echo "::error::GitHub refused the token (HTTP 401/403): the job's token needs contents: read"
+              exit 1
+            elif grep -qE 'returned error: 5[0-9]{2}|HTTP 5[0-9]{2}' "$err"; then
+              why="got a server error"
+            else
+              echo "::error::git ls-remote failed with exit $status"
+              exit 1
+            fi
+            ((++i < 3)) || { echo "::error::the tip of $TIP_BRANCH did not resolve: try 3 $why"; exit 1; }
+            echo "::warning::try $i $why; retrying"
             sleep "$((RANDOM % (2 * i + 1)))"
           done
-          echo "sha=$sha" >>"$GITHUB_OUTPUT"
-      # Full history: release-plugins.sh orders each plugin's fragments by the
-      # commit that added them, and refuses a shallow clone. A fresh checkout
-      # each run also means a run cut short can never leave a half-written tree
-      # for the next one.
       - name: Check out main
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
           ref: ${{ steps.tip.outputs.sha }}
           fetch-depth: 0
           persist-credentials: false
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@v7
         with:
           node-version: 24
           package-manager-cache: false
-      # The same decision the merge job makes (decide-rebuild.sh): a release
-      # pull request in the merge queue is never rebuilt, since GitHub refuses
-      # to update a queued branch.
       - name: Decide whether to build
         id: decide
         env:
@@ -244,7 +269,6 @@ jobs:
           scripts/release-plugins.sh 2>"$errors" | tee "$report" || rc=$?
           cat "$errors" >&2
           [ "$rc" = 0 ] || exit "$rc"
-          # release-plugins.sh skips a plugin whose fragments fail validation; surface each one.
           skipped="$(sed -n 's/^release-plugins\.sh: skipped \([^:]*\):.*/\1/p' "$errors" | paste -sd ' ' -)"
           read -ra names <<<"$skipped"
           for name in "${names[@]}"; do
@@ -259,10 +283,6 @@ jobs:
           if [ "$released" = 0 ] && [ -z "$skipped" ]; then
             echo "::notice::No fragment on main asks for a release; nothing to write. A bump: none fragment waits for the next release."
           fi
-      # Write the release as one signed commit on a staging branch cut from
-      # main's tip, then move release/plugins to that exact commit in one ref
-      # update: a run cut short never leaves the open release PR with an empty
-      # head. expectedHeadOid makes the write fail if the staging branch moved.
       - name: Write the release commit
         if: steps.decide.outputs.rebuild == 'true' && steps.release.outputs.released != '0'
         env:
@@ -307,7 +327,6 @@ jobs:
           else
             gh api -X POST "$refs" -f ref=refs/heads/release/plugins -f sha="$oid" --silent
           fi
-          # The release already landed on release/plugins; a failed cleanup only leaves the staging branch, which the next run deletes first.
           gh api -X DELETE "$refs/heads/$stage" --silent || echo "::warning::Could not delete $stage; the next run removes it."
           echo "Wrote release commit $oid."
       - name: Open or update the release pull request
@@ -319,9 +338,6 @@ jobs:
           REPORT: ${{ steps.release.outputs.report }}
           SKIPPED: ${{ steps.release.outputs.skipped }}
         run: |
-          # release-plugins.sh prints one line per plugin:
-          #   <name>: <old> -> <new> (<bump>) from <n> fragment(s): <path>...
-          #   <name>: no release; deleted <n> bump: none fragment(s): <path>...
           released_re='^([^:]+): ([^ ]+) -> ([^ ]+) \(([a-z]+)\) from [0-9]+ fragment\(s\): (.*)$'
           none_re='^([^:]+): no release; deleted [0-9]+ bump: none fragment\(s\): (.*)$'
           code_list() { local p out="" ps; read -ra ps <<<"$1"; for p in "${ps[@]}"; do out+="${out:+<br>}\`$p\`"; done; printf '%s' "$out"; }
@@ -346,7 +362,7 @@ jobs:
             if [ -n "$SKIPPED" ]; then
               printf '**Not released:** %s. A fragment for each failed validation; it stays on `main` until fixed, and the next release picks it up.\n\n' "$(code_list "$SKIPPED")"
             fi
-            echo "The \`release-publish-plugins\` workflow queues this pull request itself once \`ci-status\` is green (every 3 hours, on a fragment push, or by hand with action \`merge\`). Never use the merge button: the workflow checks it against main's live tip first."
+            echo "The \`release-publish-plugins\` workflow queues this pull request itself once \`ci-status\` is green (when its checks finish, every 3 hours, on a fragment push, or by hand with action \`merge\`). Never use the merge button: the workflow checks it against main's live tip first."
           } >"$body"
           title="chore(release): release $RELEASED plugins"
           number="$(gh pr list --repo "$GITHUB_REPOSITORY" --head release/plugins --base main --state open --json number,isCrossRepository --jq '[.[] | select(.isCrossRepository | not)][0].number // empty')"
@@ -356,8 +372,6 @@ jobs:
           else
             gh pr create --repo "$GITHUB_REPOSITORY" --base main --head release/plugins --title "$title" --body-file "$body"
           fi
-      # With nothing released there is no new body to write, so name the skipped
-      # plugins on the open release pull request, once per set.
       - name: Name the skipped plugins on the open release pull request
         if: steps.decide.outputs.rebuild == 'true' && steps.release.outputs.released == '0' && steps.release.outputs.skipped != ''
         env:
@@ -383,6 +397,6 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.github/actions/log-api-budget # zizmor: ignore[self-repository]
+        uses: ./.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           tokens: github-token

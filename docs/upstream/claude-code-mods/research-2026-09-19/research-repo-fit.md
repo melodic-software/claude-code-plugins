@@ -260,7 +260,7 @@ surface is one `PreToolUse` entry, it has a boolean `userConfig` kill switch
 (`settings_write_ask_enabled`), and it has **zero shell hook scripts to lose**.
 `OBSERVED` · HIGH.
 
-`biome-format` is the clearest *demonstration* (ten `if:` rows collapsing to one
+`javascript-format` is the clearest *demonstration* (ten `if:` rows collapsing to one
 predicate) but is ADR-0028 **Class A**, which never splits. `guardrails` is the
 only plugin that would move the budget wall and is also Class A.
 
@@ -309,7 +309,7 @@ Reasoning as recorded:
 - The repo's own precedent for this class of question concluded *"no new plugin.
   Five work-item containers, three new skills inside existing plugins, everything
   else extends existing skills"*
-  (`.work/plugin-concept-enhancements/shared-understanding.md`, 2026-09-06).
+  (shared-understanding notes, 2026-09-06, not committed).
 - If anything is built, **extend `harness-ops:changelog` with a feature-scoped
   subject** rather than a release range: it already owns
   `context/repo-surfaces.md` (the "which repo surface must move" map) and a

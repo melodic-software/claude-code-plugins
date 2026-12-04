@@ -3,15 +3,17 @@
 Two reusable workflows run one activity of one lane each and end in one check run named
 `<lane> / <activity>`: `success`, `failure`, or `neutral` with a skip reason.
 
-- [`pr-run-activity-read.yml`](../../../.github/workflows/pr-run-activity-read.yml) runs an
-  activity whose effect is `read`. It declares no App key secret. Only its `broker-check` job,
+- `pr-run-activity-read.yml` runs an
+  activity whose effect is `read`. It declares no App key secret. Only its `check-broker` job,
   which runs no head code, holds `id-token: write`, to ask the lanes token broker's check endpoint
-  whether the lane may run ([below](#the-broker-check-job)). It fails red with `effect-not-read`
+  whether the lane may run ([below](#the-check-broker-job)). It fails red with `effect-not-read`
   before the head checkout for any other effect.
-- [`pr-run-activity-write.yml`](../../../.github/workflows/pr-run-activity-write.yml) runs every
+- `pr-run-activity-write.yml` runs every
   other effect. It declares no App key either: its run job holds `id-token: write` and gets the
-  effect's token from the lanes token broker before any head checkout. It never runs for the lanes
-  App bot, and fails red with `effect-read` for a `read` activity.
+  effect's token from the lanes token broker before any head checkout. It runs scripts only: a
+  skill's effect is always `read` (the config reader refuses any other), and the file fails red
+  with `skill-in-write-runner` before the mint for a skill. It never runs for the lanes App bot,
+  and fails red with `effect-read` for a `read` activity.
 
 Every lane workflow calls one of them once per activity; the activity's effect decides which. Which
 activity runs, with what model, turn budget and token grant, comes from the base SHA's
@@ -30,9 +32,11 @@ there would load from the PR head.
 jobs:
   claude:
     permissions:
+      actions: read
       contents: read
-      pull-requests: read
+      pull-requests: write
       checks: write
+      issues: write
       id-token: write
     concurrency:
       group: pr-review-${{ github.event.pull_request.number || inputs.pr-number }}
@@ -56,14 +60,14 @@ permissions, and passes no App key.
 | `pr-number` | `''` | The PR on `workflow_dispatch` |
 | `timeout-minutes` | `30` | The run job's timeout; the report job's is fixed at 10 |
 | `issue-dimensions` | `''` | Issue mode: the `models.issue-dimensions` dimensions the caller resolved for `timeout-minutes`; the run takes them instead of reading the issue's fields again |
-| `dispatcher-run-id` | `''` | The `pr-unblock-dispatch.yml` or `pr-feedback-dispatch.yml` run that sent a `github-actions[bot]` `workflow_dispatch` (run job step 3) |
+| `dispatcher-run-id` | `''` | The `pr-unblock-dispatch.yml` or `pr-dispatch-feedback.yml` run that sent a `github-actions[bot]` `workflow_dispatch` (run job step 3) |
 | `trusted-base` | `pr-base` | `pr-base` trusts the PR's base SHA, `default-tip` the default branch tip (run job step 4) |
-| `dimension-skip` | `''` | Write file, issue mode, `report-outcome`: the issue-dimension skip reason (`split-required`, `research-first` or `probe-first`) that kept the run from starting, or `outside-author`, the admit job's stop on an issue neither a listed human nor the lanes App wrote; any other value, or one outside issue mode, fails step 1 |
+| `dimension-skip` | `''` | Write file, issue mode, `report-outcome`: the issue-dimension skip reason (`split-required`, `research-first` or `probe-first`) that kept the run from starting, `outside-author`, the check-admission job's stop on an issue neither a listed human nor the lanes App wrote, `workflow-stale`, or `closed-by-open-pr`, the read run's `issue-prior` stop on a trusted open closing PR; any other value, or one outside issue mode, fails step 1 |
 | `collect-refused` | `''` | Write file, issue mode, `report-outcome`: the model run's `scan-collect-refused`; only `true` counts, and stops the issue on the `collect-refused` route, which holds it for a person |
 | `escalation-reason` | `''` | Write file only: the escalating run's `escalation-reason` output, for a `report-escalation` script; anything outside the enum fails step 1 |
 | `review-replies` | `false` | Write file only: for the reply script of a [`prepare: review-threads`](#prepare-review-threads) round, download the select job's `run.json` and the model run's replies |
 | `review-run-sha256` | `''` | Write file only: with `review-replies`, the select job's `run-sha256` output |
-| `expected-upstream-head` | `''` | Write file only: for a job after pr-unblock's model job on a `pr-feedback-dispatch.yml` dispatch, the head the select job read, passed to the gate and the broker (step 3) |
+| `expected-upstream-head` | `''` | Write file only: for a job after pr-unblock's model job on a `pr-dispatch-feedback.yml` dispatch, the head the select job read, passed to the gate and the broker (step 3) |
 | `pushed-commit` | `''` | Write file only: with `expected-upstream-head`, the push job's `pushed-commit` output, the one other head the gate accepts (step 3); empty when the push job pushed nothing |
 | `review-run-attempt` | `''` | Write file only: with `review-replies`, the select job's `context-attempt` output, which names its `feedback-context-<attempt>` artifact so a re-run of the reply job alone still finds it |
 | `review-replies-attempt` | `''` | Write file only: with `review-replies`, the read file's `feedback-attempt` output, which names the scanned replies artifact |
@@ -71,7 +75,7 @@ permissions, and passes no App key.
 | `feedback-context-attempt`, `feedback-context-sha256` | `''` | Read file only: for [`prepare: review-threads`](#prepare-review-threads), the attempt naming the select job's `feedback-context-<attempt>` artifact and its thread file's SHA-256 |
 | `patch-threads-attempt`, `patch-threads-sha256` | `''` | Write file only: for [`prepare: apply-patch`](#prepare-apply-patch) under the `review-threads` row, the select job's artifact attempt and its thread file's SHA-256 |
 | `patch-replies-attempt`, `patch-replies-sha256` | `''` | Write file only: for [`prepare: apply-patch`](#prepare-apply-patch) under the `review-threads` row, the read file's `feedback-attempt` and `feedback-sha256` outputs, which name the scanned replies whose `VALID` threads the commit's `Lane-Thread` lines name and bind their bytes |
-| `patch-human-gate` | `''` | Write file only: for [`prepare: apply-patch`](#prepare-apply-patch), a base-code job's verdict on the human-gated hold of this push, the gate it worked past: `fix-request` (the review-threads select job's `human-gate` when every kept thread carries a write-access fix request) lifts it; `lane-escalation` (that output, or `lane-escalated` from `fix-ci-context`, `resolve-conflicts-select` or `fix-docs-head`, when a lane's escalation put the label on) lifts it only while `gate-recheck.mjs`, re-running for `patch-activity` the check its select job ran, still lets it past right before the push; anything else keeps it |
+| `patch-human-gate` | `''` | Write file only: for [`prepare: apply-patch`](#prepare-apply-patch), a base-code job's verdict on the human-gated hold of this push, the gate it worked past: `fix-request` (the review-threads select job's `human-gate` when every kept thread carries a write-access fix request) lifts it; `lane-escalation` (that output, or `lane-escalated` from `fix-ci-context`, `resolve-conflicts-select` or `pr-refine.yml`'s `select-passes`, when a lane's escalation put the label on) lifts it only while `gate-recheck.mjs`, re-running for `patch-activity` the check its select job ran, still lets it past right before the push; anything else keeps it |
 | `merge-base-sha`, `merge-conflict-tree` | `''` | Read file only: for [`prepare: merge-base`](#prepare-merge-base), the base the caller's select job pinned and the conflict tree its merge reached; this run's merge must reach the same tree, and the scan job then reads the patch as text only |
 | `patch-merge-base-sha`, `patch-merge-state`, `patch-conflict-tree` | `''` | Write file only: for [`prepare: apply-patch`](#prepare-apply-patch) under the `merge-base` row, the select job's pinned base, merge state and conflict tree, which this run's merge must reach |
 | `dependency-context-attempt`, `dependency-context-sha256` | `''` | Read file only: for [`prepare: dependency-review`](#prepare-dependency-review), the attempt naming the select job's `dependency-context-<attempt>` artifact and its context file's SHA-256 |
@@ -99,7 +103,7 @@ The read file has five `workflow_call` outputs: `head-sha`, as in the write file
 `skill-reply-<lane>-<activity>-<attempt>` artifact when the skill ran; the last four are the
 [scan job](#the-scan-job)'s in both modes. In issue mode it also outputs `scan-base-sha`,
 `scan-resume-tip`, `scan-issue-run-started`, `scan-reuse-branch`, `scan-resume-branch` and `scan-prune-branches`, the run
-job's pre-model fields as the [issue-fields job](#the-issue-fields-job) checked them ([Issue mode](#issue-mode)). In PR mode it also outputs
+job's pre-model fields as the [check-issue-fields job](#the-check-issue-fields-job) checked them ([Issue mode](#issue-mode)). In PR mode it also outputs
 `lane-class`, `credential-present` and `handed-off`, from the launcher and the credential steps,
 never from model text ([Two calls on one credential each](#two-calls-on-one-credential-each)),
 and, set by the scan job alone, `feedback-attempt` and `feedback-sha256`, the attempt naming a
@@ -122,7 +126,7 @@ patch, and `output` otherwise, so a throw before the judge holds a patch no scan
 read `fault` as `output`; only issue mode's routes tell them apart. In the write file, `review-replies` and `dependency-verdict` download
 every such marker for the model call's activity in the run, and the reply and verdict scripts
 read a marker, or a failed download, as the refusal. A forged marker only hands the round to a
-person. In issue mode the [issue-fields job](#the-issue-fields-job), which ends green, sets
+person. In issue mode the [check-issue-fields job](#the-check-issue-fields-job), which ends green, sets
 `scan-issue-run-started`, so the caller's report job still runs on a failed or skipped scan; it
 downloads the `resolve-issue` markers, and a run that left no readable outcome is stopped with a
 fixed sentence naming the refusal (the patch cap for `patch`) instead of a missing outcome file:
@@ -133,8 +137,8 @@ retries under `limits.stop-retries`, and
 `scan-refused-output` holds for a person ahead of any funding, limit or turn-cap record. A
 failed download there names no refusal.
 
-Secrets are passed by name, never `inherit`: `claude-code-oauth-token` (skill activities, both
-files) and, in the read file, `claude-api-key` (a PR-mode skill's first call), one of the two
+Secrets are passed by name, never `inherit`: `claude-code-oauth-token` (skill activities, the read
+file only) and, in the read file, `claude-api-key` (a PR-mode skill's first call), one of the two
 per call. Variables: `CLAUDE_LANES_DISABLED` and `CLAUDE_LANES_REPO_DISABLED` (the org
 and repository kill switches),
 `AUTOMATION_LANES_APP_SENDER_ID`, the App bot's numeric user id, the one place it is written, and
@@ -147,10 +151,12 @@ Node 24.
 
 The caller must:
 
-- Grant the calling job `contents: read`, `pull-requests: read`, `checks: write` and
-  `id-token: write`. The `run` job narrows this to the two reads, plus `id-token: write` in the
-  write file; in the read file only the `broker-check` job uses `id-token: write`, and only the
-  `report` job uses `checks: write`.
+- Grant the calling job `actions: read`, `contents: read`, `pull-requests: write`,
+  `checks: write`, `issues: write` and `id-token: write`. The `run` job narrows this to
+  `contents: read` and `pull-requests: read`, plus `actions: read` and `id-token: write` in the
+  write file; in the read file only the `check-broker` job uses `id-token: write`, and only the
+  `report` job uses `checks: write` and `pull-requests: write` (the lane run report comment,
+  which GitHub refuses with `issues: write` alone).
 - Put the calling job in a per-PR concurrency group with `queue: max`, or an equivalent that never
   cancels a pending run. A group that drops a pending run leaves that activity with no check, and
   silence is not a skip.
@@ -163,7 +169,7 @@ The caller must:
   it as a `workflow_dispatch` input, so no dispatch can point the reader at another YAML file in the
   base tree.
 
-## The broker-check job
+## The check-broker job
 
 Read file only, before the run job, which `needs` it. It holds `contents: read`,
 `id-token: write` and `issues: write` (for step 5 alone), runs only actions from the default branch tip, never checks out the PR head, and
@@ -203,20 +209,20 @@ run job and every job after it skip, no lease is claimed, the report job posts n
 comment, and its check is neutral `kill-switch` (`not-run-reason`). The read file exposes the
 output as `skip-reason`. A caller's later leg that still starts asks the broker again, which reads
 the switch live, so it stops the same way while the switch is on. Any other answer but an allow, or
-no answer, fails the job, which skips the run job. The report job passes the broker-check job's
+no answer, fails the job, which skips the run job. The report job passes the check-broker job's
 result as `run-result` whenever it is not `success`, so a failure posts a failure check and a
 cancel follows `report-check-run`'s cancel rule. Off `pull_request`, a failed or stopped
-broker-check job posts no check, since no head SHA was gated
+check-broker job posts no check, since no head SHA was gated
 ([Runs that post no check](#runs-that-post-no-check)).
 
 The job outputs `allowed` (`true` only when step 4 succeeded with the broker's allow), `skip-reason`
-and `attempt` (`github.run_attempt`). "Re-run failed jobs" reuses a successful broker-check job and its outputs,
+and `attempt` (`github.run_attempt`). "Re-run failed jobs" reuses a successful check-broker job and its outputs,
 so in the read file, right after its own kill-switch step proceeds, the run job fails red with
 `kill-switch` unless `allowed` is `true` and `attempt` equals its own run attempt. That also fails
-a run whose broker-check job skipped the broker on a kill-switch stop its run job no longer sees.
+a run whose check-broker job skipped the broker on a kill-switch stop its run job no longer sees.
 Re-running all jobs asks the broker again.
 
-The read file's `broker-allowed` job `needs` broker-check alone, runs only when `allowed` is
+The read file's `record-broker-allow` job `needs` check-broker alone, runs only when `allowed` is
 `true`, holds no permission (`permissions: {}`) and runs one `echo` step. Its conclusion (`success`, else `skipped`) is
 the caller's job-level record of the allow: the Actions API returns a job's conclusion as the job
 ends, where a step's can stay empty for minutes, and no run job output reaches it.
@@ -243,19 +249,23 @@ the broker request, and no other permission; it never holds `checks: write` or `
    the run's own record, so a re-run started by an account not on the list, by a denied account,
    or with no readable triggering actor stops with `untrusted-rerunner`, and that check is a
    failure: a re-run cannot turn an earlier red check on the same SHA neutral. A PR whose base is
-   not the default branch stops with `untrusted-base`, also a failure. The write file also
+   not the default branch stops with `untrusted-base`, also a failure, unless it is a layer of a
+   native stack whose stack base is the default branch. The write file also
    denies `AUTOMATION_LANES_APP_SENDER_ID`, so the lanes App bot as sender or `workflow_run` actor
    stops it with `bot-actor` (neutral) and one write activity never chains into the next. The read
    file denies nothing, so a `workflow_run` read lane still runs after a bot push; the bot's own
    `pull_request` events are skipped by the job `if:` in both files. Both files pass their
    `dispatcher-run-id` input with `dispatcher-workflow: .github/workflows/pr-unblock-dispatch.yml`
-   and `dispatched-workflow: .github/workflows/pr-unblock.yml`, so a `workflow_dispatch` sent by
+   and `dispatched-workflow` set to the caller's own file, `.github/workflows/<lane>.yml`, when its
+   lane is `pr-refine` or a `pr-unblock-<activity>` lane
+   ([the pr-unblock activity workflows](README.md#the-pr-unblock-activity-workflows)), else empty,
+   which stops every dispatcher-sent run, so a `workflow_dispatch` sent by
    `github-actions[bot]` proceeds only when it names a run of that dispatcher on the default branch
    whose window holds this run's creation and whose `pr-unblock-dispatched-<id>[-<id>...]`
-   artifact lists this run's id, and this run is `pr-unblock.yml`; every other bot-sent dispatch
+   artifact lists this run's id, and this run is that file; every other bot-sent dispatch
    stops with `untrusted-actor`. The write file, and the read file for a call that passes
    `feedback-context-sha256` (which it fails red unless the skill is `prepare: review-threads`),
-   also pass `run-dispatcher-workflow: .github/workflows/pr-feedback-dispatch.yml` with the two
+   also pass `run-dispatcher-workflow: .github/workflows/pr-dispatch-feedback.yml` with the two
    review workflows as `run-dispatcher-upstreams`: a run of that dispatcher, started by `workflow_run`,
    vouches with no actor check when its `pr-feedback-dispatched-<upstream id>-<this run's id>`
    artifact names a `pull_request` run of one of those workflows in this repository, started by
@@ -280,9 +290,12 @@ the broker request, and no other permission; it never holds `checks: write` or `
    dispatcher run is still going. The checks are in the gate's README. Only
    with a `dispatcher-run-id` does the skill step pass claude-code-action
    `allowed_bots: github-actions`, which otherwise refuses a run a bot started.
-4. `check-trusted-base` asserts the PR targets the default branch and fails red otherwise. On `pull_request` the base
-   branch is the event's `pull_request.base.ref`; on any other event (`workflow_dispatch`,
-   `workflow_run`) it is read from the PR with the job's `GITHUB_TOKEN`. It then fails red unless
+4. `check-trusted-base` asserts the PR targets the default branch, or is a layer of a native stack
+   whose stack base is the default branch, and fails red otherwise. On `pull_request` the base
+   branch and stack base are the event's `pull_request.base.ref` and `pull_request.stack.base.ref`;
+   on any other event (`workflow_dispatch`, `workflow_run`) they are read from the PR with the
+   job's `GITHUB_TOKEN`. For a stack layer the gate's `base-sha` is the stack base's SHA, never the
+   unmerged layer below. It then fails red unless
    the gate's `base-sha` is an ancestor of the default branch tip (`git merge-base --is-ancestor`),
    and checks that SHA out in `.base`. Nothing the PR's base branch chose runs before this check.
    With `trusted-base: default-tip` (`mode: default-tip`) it checks out the
@@ -320,31 +333,38 @@ the broker request, and no other permission; it never holds `checks: write` or `
    `$RUNNER_TEMP/trusted-context.json` when the activity `reads-untrusted`, with the App token or,
    in the read file, the `GITHUB_TOKEN`, which has no `issues` grant: in a private repository a PR
    that closes an issue may fail the step red.
-8. `collect-base-activity` copies what the activity runs from the base out of `.base`: a script's whole
-   directory to `$RUNNER_TEMP/base-script`, or for a skill the base `plugins/` and
+8. `collect-base-activity` copies what the activity runs from the base out of `.base`: the files in
+   a script's own directory and every file it loads, transitively, each on its own, to
+   `$RUNNER_TEMP/base-script` at their repository paths, where the runner runs it at the path the
+   action's `script-path` output names (the action loads from the base tip at job time, which can be
+   newer than the runner workflow a dispatched run keeps), or
+   for a skill the base `plugins/` and
    `.claude-plugin/` to `$RUNNER_TEMP/base-marketplace`. For
    [`prepare: merge-base`](#prepare-merge-base) the read file, and the write file under the
    `merge-base` patch row, also copy the base's `.github/scripts/merge-base/` scripts and
    `plugins/source-control/scripts/resolve-version-bump-conflict.sh` to
    `$RUNNER_TEMP/merge-base-bin`, recording each copy's SHA-256 as a step output, and read
    `loop.no-progress` from the resolved config.
-9. `setup-runner-isolation`: for a skill, installs bubblewrap and socat with `apt-get` (three tries) and, where
-   `/proc/sys/kernel/apparmor_restrict_unprivileged_userns` exists, sets it to `0`. It fails red
-   if `bwrap` is not on `PATH` afterwards. The skill step needs it for subprocess isolation (below).
+9. `setup-runner-isolation`: for a skill, which runs in the read file only, installs bubblewrap and socat and, where
+   `/proc/sys/kernel/apparmor_restrict_unprivileged_userns` exists, sets it to `0`. It installs
+   with `apt-get` from the image's own package lists, else after `apt-get update` (three tries),
+   all within 540 s, under the image's own mirror failover settings. It uses no Actions cache: the
+   cache unpacks archives with absolute paths while sudo still works. It fails red if `bwrap` or `socat` is not on `PATH` afterwards. The skill step
+   needs them for subprocess isolation (below).
 10. Removes sudo and docker access for the rest of the job: `/var/run/docker.sock` becomes
    root-only and the runner user's `/etc/sudoers.d/runner` entry is deleted. It fails red if
    `sudo -n true` still succeeds or the socket is still open to the runner user.
-11. For a skill, copies the base's [`scripts/setup-env.sh`](../../../scripts/setup-env.sh) and the
+11. For a skill (the read file only), copies the base's [`scripts/setup-env.sh`](../../../scripts/setup-env.sh) and the
     files it installs from (`.python-version`, `.github/requirements-ci.txt`, the root and
-    `.github/standards/runner-policy` `package.json` and `package-lock.json`) to
+    `scripts/ci-deps` `package.json` and `package-lock.json`) to
     `$RUNNER_TEMP/setup-env`; a base without the script skips this and step 12's install with a
     notice. Then checks out the trigger gate's `head-sha` with `persist-credentials: false` (full
     history for a merge, else depth 1), then fails red unless `git rev-parse HEAD`
     equals that SHA. This replaces `.base`.
-12. For a skill, sets up Python from the copied `.python-version` and runs the copied
+12. For a skill (the read file only), sets up Python from the copied `.python-version` and runs the copied
     `setup-env.sh`, which installs the hash-pinned wheels in `.github/requirements-ci.txt` into a
     venv under `$RUNNER_TEMP` and the locked Node packages, puts both on `PATH`, and copies the
-    `node_modules` trees into the checkout. Both files install from the base copies in
+    `node_modules` trees into the checkout. It installs from the base copies in
     `$RUNNER_TEMP/setup-env`, so no head code runs before the skill's own Bash; a read skill that
     needs the head's own packages runs `npm ci` there.
     Then runs the activity (below) and, in the read file, records whether the tree is dirty, or
@@ -365,8 +385,12 @@ the broker request, and no other permission; it never holds `checks: write` or `
     activity that did not clean up, not a control against a hostile one: the activity holds the
     token and can write the runner's files.
 
-A stacked PR, one whose base is not the default branch, gets a failure check from step 4. Retarget
-it to the default branch to run its lanes.
+A layer of a native stack whose stack base is the default branch runs its lanes like a PR into the
+default branch: the gate trusts the stack base's SHA, and every script, action, config and list
+still comes from the default branch, never from the layer below. Any other PR whose base is not
+the default branch, including a branch that only targets another PR's branch without a native
+stack, gets a failure check from step 3 (`untrusted-base`); retarget it to the default branch to
+run its lanes.
 
 Its outputs are `base-sha`, `head-sha`, `pr-number`, `gate-reason`, `can-commit` and
 `act-outcome`, plus, in the write file, `head-ref`, `escalation-reason` and
@@ -378,29 +402,21 @@ empty; `head-sha` and `head-ref` are the trigger gate's; `base-sha` is set only 
 is always on the default branch. `escalation-reason` comes from the base's reply, verdict and
 apply-patch scripts, which run no model and no head code. `act-outcome` is the activity step's
 outcome. In the read file a skill runs on run-claude-cli (`act-key` or `act-token`), and one
-whose step succeeded is a failure when it took no model turn. In the write file a skill step
-claude-code-action failed only because a `success` result went over `--max-turns` counts as
-succeeded. That holds only when the execution file's last result message has subtype `success`,
-`is_error` false and `num_turns` over the cap; any other failure, or a missing or unreadable
-execution file, still fails the job. There a skill whose step succeeded is a failure when it took
-no model turn, when it is a gate skill and the verdict check (below) fails, or when its commits
-could not be moved onto the PR branch. These checks are steps that run after the skill.
+whose step succeeded is a failure when it took no model turn. The write file runs no skill, so its
+`act-outcome` is the script step's outcome.
 
-The write file also outputs the lane record of a skill run: `lane-class` and `lane-resets`, the
-failure class and usage-limit reset that ci-workflows' `report-lane-outcome` reads from the
-execution file's structured fields, `lane-turns` and `lane-max-turns`, the turns taken and the
-cap, `lane-models`, the comma list of model IDs the result's `modelUsage` names, and
-`lane-profile`, the models profile `resolve-config` gave the skill. They come from steps after the
-skill. The report job passes them to `report-check-run`, which checks each against a fixed shape
-and writes them into the posted check run: as the first line of `output.summary`,
-`lane=<lane> activity=<activity>` then `class`, `resets`, `turns`, `max-turns`, `models` and
-`profile` in that order, each omitted when absent; and as one JSON block in `output.text`. Every
+The read file also outputs the lane record of a skill run (the write file runs no skill and outputs none): `record`, the lane-outcome JSON
+(ci-workflows `docs/lane-outcome.md`) that ci-workflows' `report-lane-outcome` builds from the
+execution file after the skill, naming the credential the leg ran on, or for a read leg that
+failed before the launcher named it (a CLI install), the secret the call was given. The report job
+passes it to `report-check-run`, which validates its known fields, adds `activity`, and writes it
+as the first line of the posted check run's `output.text` after the `lane-outcome` marker. Every
 check it posts, with a record or without, carries `external_id`
 `<lane>:<activity>:<run id>:<run attempt>`, the one field that names the posting run: GitHub
-returns the check's `details_url` as the check run's own page. A failed run whose record says `class=rate-limit`
-is the limit stop the pr-unblock dispatchers read from the check-run list they already fetch; a
-failed run with no record line is not one. In issue mode the
-same `class` and `resets` go into `lane.json` beside the kept branch, for report-outcome's
+returns the check's `details_url` as the check run's own page. A failed run whose record's `class`
+is `rate-limit` is the limit stop the pr-unblock dispatchers read from the check-run list they
+already fetch; a failed run with no record is not one. In issue mode the
+same class and reset go into `lane.json` beside the kept branch, for report-outcome's
 `limited` exit. Any code the activity runs, not only the model, can forge this record, for
 example by planting the execution file. A forged limit stop can only restart the lane, at least an
 hour later and a bounded number of times.
@@ -423,10 +439,10 @@ mints nothing. `collect-base-activity` fails red on a path outside that name set
 `reads-untrusted` activity the step gets the `select-trusted-text` output's path as
 `TRUSTED_CONTEXT_FILE`, and only there: the prompt holds the command line alone, so nothing after
 the slash command reaches the skill's arguments. A `reads-untrusted` skill must read PR text (title, body, comments,
-reviews, linked issues) only from that file, never through the API. Existing skills are not yet
-adapted to this and still read PR text themselves; until each is, its untrusted-text exposure is a
-known residual. The skill gets the App token as `github_token` in the write file; the read file
-runs the skill on run-claude-cli, whose steps pass it no GitHub token. `claude_args` passes `--setting-sources user`, so no
+reviews, linked issues) only from that file, never through the API. `verification:confirm` reads it
+there; a skill not yet adapted still reads PR text itself, and until it is, its untrusted-text
+exposure is a known residual. Every skill runs in the read file, on run-claude-cli, whose steps pass it no
+GitHub token; the write file runs no skill. `claude_args` passes `--setting-sources user`, so no
 project or local settings, hooks, `CLAUDE.md`, `AGENTS.md` or `.mcp.json` from the PR head load;
 `--permission-mode dontAsk`; `--allowedTools "Skill(<plugin>:<skill>)"`, so the skill's own
 `allowed-tools` decide what else it may use; and `resolve-config`'s `claude-args` for the
@@ -459,8 +475,13 @@ sentence says to leave every change uncommitted for the runner to collect; a
 grants nothing: its `Bash` is only what this list allows, one rule per entry in the activity's
 `checks` and `self-checks`: `collect-base-activity` copies the base `scripts/` and
 `plugins/skill-quality/scripts/` to `$RUNNER_TEMP/lane-checks`, outside
-the working directory, writes a wrapper there that runs the copy with the entry's fixed flags,
-`CHECK_DATA_ROOT` naming the checkout, `GH_TOKEN` and `GITHUB_TOKEN` unset, and the same git config
+the working directory, with what a check would otherwise fetch from inside the sandbox, which has
+no network: `lib/org-standards.sh` with the standards org layer's lint configs, and
+comment-hygiene's `check-comment-markers` files at the base tip's pin. It writes a wrapper there that runs the
+copy with the entry's fixed flags, `CHECK_DATA_ROOT` naming the checkout, `STANDARDS_DIR` and
+`CHECK_COMMENT_HYGIENE_RAW_BASE` naming those copies and `CHECK_COMMENT_HYGIENE_PIN` that pin
+when the runner could read them,
+`GH_TOKEN` and `GITHUB_TOKEN` unset, and the same git config
 pins as a verify-script's wrapper, makes the copy read-only and denies `Edit` and `Write` on
 it, allows `Bash(<wrapper>)` with no arguments, and names the
 wrappers in `--append-system-prompt` as checks to run before reporting done, with what a check
@@ -474,9 +495,8 @@ read-only, denies `Edit` and `Write` on it, allows `Bash(<copy>/bin/<name> *)`, 
 wrapper in `--append-system-prompt`. The wrapper changes to the checkout, refuses any argument (or
 the value after an `=`) naming an existing path whose real path lies outside the checkout, since a
 script may print lines of a file it reads, unsets `GH_TOKEN` and `GITHUB_TOKEN` in the script's
-own environment (no Bash process above it holds the token either: in the write runner the skill's
-settings clear it, and the read runner's run-claude-cli steps set neither `GH_TOKEN` nor
-`GITHUB_TOKEN`), sets `GIT_CONFIG_NOSYSTEM`, `GIT_CONFIG_GLOBAL=/dev/null`
+own environment (no Bash process above it holds the token either: the read runner's
+run-claude-cli steps set neither `GH_TOKEN` nor `GITHUB_TOKEN`), sets `GIT_CONFIG_NOSYSTEM`, `GIT_CONFIG_GLOBAL=/dev/null`
 and command-scope `core.fsmonitor=false` and `core.hooksPath=/dev/null`, for skill-quality's
 `check-skill.sh` alone sets `HOME` to a fresh `mktemp -d` directory and `CLAUDE_CONFIG_DIR` to its
 `.claude`, since the skill tests it runs write there and the runner's `~/.claude` is read-only,
@@ -506,12 +526,9 @@ running `npm ci --ignore-scripts` there once when it has a `package-lock.json` a
 without `GH_TOKEN` or `GITHUB_TOKEN`, with git reading a fixed test config in place of the host's
 (`scripts/lib/test-git-env.sh`). It refuses any other file and any name outside
 `[A-Za-z0-9._/-]`, so pytest reads no node id. When it is listed, the system prompt names its
-wrapper as the way to run a test file and says a compound `cd <dir>; <command>` is refused. Its tests are checkout code with the network open, so the schema
-refuses `scripts/run-test-file.sh` and `check-skill.sh` in the `verify-scripts` of a skill whose
-effect is not `read`: the write runner's run job holds the lane token and `id-token: write`, and
-only a read skill with `applied-by.patch`, in the read runner's run job that holds neither, may
-list them. For the same reason the schema refuses, in such a skill's `checks` and `self-checks`,
-the scripts that run the checkout's test files ([README.md](README.md#activities)). `scripts/git-mv-rm.sh` runs
+wrapper as the way to run a test file and says a compound `cd <dir>; <command>` is refused. Its tests are checkout code with the network open, so
+only a skill in the read runner's run job, which holds neither the lane token nor `id-token: write`,
+may list them; every skill runs there ([README.md](README.md#activities)). `scripts/git-mv-rm.sh` runs
 `git mv <source> <destination>` or `git rm -r -f <path>...`, first recording an untracked path as
 intent-to-add so a file the run created can be renamed or removed, with `GIT_LITERAL_PATHSPECS=1`
 so git reads each path literally, never as a glob or pathspec magic. The index is local: the
@@ -559,61 +576,10 @@ environment and gives Bash its own PID namespace; it does not sandbox the networ
 ([env vars: What the subprocess environment scrub removes](https://code.claude.com/docs/en/env-vars#what-the-subprocess-environment-scrub-removes);
 as of 2026-10-15). Without `web-access` the skill has no web tool and no `Bash` rule that fetches,
 so `dontAsk` refuses every fetch. Fetched pages are
-untrusted text, so the activity must set `reads-untrusted: true`. No rule limits which files it changes: with its
-token it can change, commit and push any file in the repository, and claude-code-action writes
-the token into the origin URL under `use_commit_signing`
-(`src/github/operations/git-config.ts:129-133` at `ed670b4`), so a `git push` works too. The PR is
-the review step: the review lanes, `ci-status`, review-thread resolution and the merge gate see
-every lane commit. The hardening is the broker's scoped, hour-long token revoked when the job
-ends, base-SHA config and runner, the trusted-actor filter, the kill switch,
-`--setting-sources user`, an explicit `--permission-mode` and never `bypassPermissions`. The
-residuals are in [Trust-root paths](README.md#trust-root-paths): the model can read its token
-(`GH_TOKEN`, `GITHUB_TOKEN`, `.git/config`) until it is revoked, and under `web-access` send it to
-any domain the activity allows, which is
-[ADR 0055](../../adr/0055-load-nothing-head-controlled-into-a-pipeline-skill-activity.md)'s
-accepted residual, a skill's own `Bash` grant can exceed its job (`Bash(git:*)` in
-`ai-slop:audit`), and a lane commit can change instruction files the PR author's local session
-later loads. The skill's final reply is uploaded as an artifact with the token string cut out.
-`commit_files` builds each commit on the live tip of `CLAUDE_BRANCH` with file bytes from the
-gated checkout (`src/mcp/github-file-ops-server.ts:226-367` at `ed670b4`), so committing straight
-to the PR branch would overwrite a push made during the run. After the skill, a pinned
-`github-script` step fast-forwards the PR branch to the lane branch only while the PR branch is
-still at the gated SHA, and deletes the lane branch either way. When the PR branch has moved, the
-lane's commits are dropped and the activity fails; a later run (a reopen or a dispatch) gates the
-new head and redoes the activity. Right before the move it
-re-reads the PR's labels and draft flag with the job's `GITHUB_TOKEN`, then reads the PR branch's
-tip last: `do-not-merge`, the base's human-gated role label, a label in the activity's
-`labels-absent` list (both read from the base before the head checkout) or a draft drops the lane's
-commits and skips `awaiting-human`, and a read that fails or a second page of labels moves nothing
-and fails the step. A raw `git push` from the
-skill skips this check. Why a skill activity loads nothing from
-the PR head:
-[ADR 0055](../../adr/0055-load-nothing-head-controlled-into-a-pipeline-skill-activity.md).
-
-In the write file, on PR events claude-code-action adds a second head-isolation layer beside
-`--setting-sources user`: when it treats the PR head as untrusted, it replaces `.claude`,
-`.mcp.json`, `CLAUDE.md` and its other listed config paths with the PR base branch's copies
-before Claude starts. The read file runs no claude-code-action step.
-
-In the write file, a skill whose `gating` is `gate` must end with a verdict. `claude_args` adds `--json-schema` with a
-schema requiring `{"verdict": "pass" | "fail", "summary": string}`; claude-code-action fails its
-step when no structured output returns. The next step reads the action's `structured_output`
-output through `env`, parses it with `jq`, writes the summary to the step summary as data, and fails
-red unless the verdict is exactly `pass`. A `fail` verdict therefore makes `act-outcome` `failure`
-and the check a failure. A `gating` value other than `gate` or `advisory` fails the job red before
-the head checkout.
-
-A `gating: gate` skill must not execute head code: no test, linter or build of the PR runs through
-its Bash. The verdict check runs after the skill in the same job, so head code that ran first could
-forge it, for example by writing a `$RUNNER_TEMP` file-command file such as one `BASH_ENV` points
-at, or by leaving a process running. Tests, linters and builds that gate run as a `script` activity,
-or under a separate design that judges their result in a job head code never touched.
-
-After a write-file skill, a pinned `actions/github-script` step removes the head checkout's
-and `.base`'s `.git` directories, so neither `actions/checkout` post step runs git under config the
-skill wrote while it holds the job's runtime token. A script activity skips that step. A process
-the skill left running can make them again: no step stops such processes yet
-([#8302](https://github.com/melodic-software/claude-code-plugins/issues/8302)).
+untrusted text, so the activity must set `reads-untrusted: true`. The skill holds no GitHub token and pushes nothing: its change leaves the run only as an artifact
+(a patch, replies, a verdict or a work outcome) that a script activity in the write file checks and
+applies, and the PR is the review step for what lands. Why a skill activity loads nothing from the
+PR head: [ADR 0055](../../adr/0055-load-nothing-head-controlled-into-a-pipeline-skill-activity.md).
 
 The step summary (in a PR-mode read run, the scan job's) shows the skill's final reply (at most 4000 characters, backticks
 neutralized) for audit. It is model output, printed as data. The same text is uploaded as the
@@ -634,8 +600,7 @@ none), cut to 300 characters, and `denied_total`, the count of all of them. Unti
 the 32768-byte cap a read run's scan job carries it under, the oldest stderr messages drop first,
 then denials from the end. It writes them to `act-turns.json`, which goes into the
 same artifact and onto the step summary, where each denial shows as `tool: input` followed by
-`(+N more)` when some were cut; in the write file the lane token is cut out
-of both. In a PR-mode read run, `act-turns.json` is sealed with the reply for the scan job, which
+`(+N more)` when some were cut. In a PR-mode read run, `act-turns.json` is sealed with the reply for the scan job, which
 shows and uploads it only after a clean leak scan. The full execution file is not uploaded: it
 holds head text and tool output.
 
@@ -728,12 +693,12 @@ gate must judge the head it is posted on, unchanged.
 ### Two calls on one credential each
 
 Read file: a skill runs on ci-workflows'
-[`run-claude-cli`](https://github.com/melodic-software/ci-workflows/blob/7b362428c76085a160e28656cd2c75c3147a69ff/README.md)
-(v0.54.0), which takes exactly one credential and falls back to the subscription only as a second
+[`run-claude-cli`](https://github.com/melodic-software/ci-workflows/blob/c77590135e3a9b059f01f5fa744088bd6af7fcfe/README.md)
+(at the commit `pr-run-activity-read.yml` pins), which takes exactly one credential and falls back to the subscription only as a second
 job. The caller calls the read file twice, each call with one secret, named for its `role`:
-`pr-unblock.yml`'s `fix-ci` passes only `claude-api-key` (`PR_UNBLOCK_CLAUDE_API_KEY`), and
+`pr-unblock-fix-ci.yml`'s `fix-ci` passes only `claude-api-key` (`PR_UNBLOCK_CLAUDE_API_KEY`), and
 `fix-ci-subscription` passes only `claude-code-oauth-token`
-(`PR_UNBLOCK_CLAUDE_CODE_OAUTH_TOKEN`); its `address-feedback` and `review-dependency` calls,
+(`PR_UNBLOCK_CLAUDE_CODE_OAUTH_TOKEN`); the `address-feedback` and `review-dependency` files' calls,
 `pr-refine.yml`'s `fix-docs`, and their `-subscription` calls do the same. Both queue in
 `pr-pipeline-write-<pr>`. `work-resolve-issue.yml`'s `resolve-issue` and
 `resolve-issue-subscription` do the same on the `issue-lane` role's secrets, in one
@@ -752,7 +717,7 @@ fact set; `fix-docs-handoff` still sets `fallback-ready`, which starts nothing w
 Each read after the first sends each listing page that came with an `etag` as a conditional request,
 and a `304` reuses the page it already read. A failed read runs the fallback too, except for
 `fix-docs`.
-`fix-docs-subscription` also needs the first call's `<call> / broker-allowed` job to show the
+`fix-docs-subscription` also needs the first call's `<call> / record-broker-allow` job to show the
 broker's allow (the broker step, when that job is absent): `fix-docs` posts nothing on a
 decline, so a kill switch or a refusal starts no second leg, and a failed read starts none either.
 A `fix-docs` or `fix-docs-subscription` read that fails, or whose listing does not parse, stops after
@@ -772,7 +737,9 @@ skipped), reads that one pull request through `refine-event-dispatch.mjs` and di
 `pr-unblock-target-dispatched-<workflow commit>-<run id>`
 ([ADR 0090](../../adr/0090-let-a-pull-request-target-dispatcher-start-pr-refine.md)). A push to
 the default branch and the half-hourly tick send no `fix-docs`; a pull request that run skipped
-waits for its next event.
+waits for its next event. On a listed human's event, never the lanes App's, the job also
+dispatches each activity `refine-dispatch.activities` lists, with the same three inputs, and
+records each dispatch in its own record of that form.
 
 A third call runs each activity once more, on the central fallback subscription's token. Each
 handoff job also reads whether the org secret `FALLBACK_CLAUDE_CODE_OAUTH_TOKEN` is set and passes
@@ -783,7 +750,7 @@ check as a first-call handoff does. A `<subscription>-handoff` job then reads th
 `fallback-claude-code-oauth-token` alone with `fallback: fallback`, as the last leg. With the
 secret empty, `fallback-ready` is `false`, so neither job runs and the second call is the last.
 Every job after the calls takes its inputs from the third call when it ran, else the second, else
-the first. `resolve-issue-handoff` needs `admit`, since it reads that secret's presence.
+the first. `resolve-issue-handoff` needs `check-admission`, since it reads that secret's presence.
 
 1. Before any head code, the run job fails red unless the `role` is lower-case kebab, the model
    route resolves an alias and the skill is advisory. While sudo
@@ -819,8 +786,9 @@ the first. `resolve-issue-handoff` needs `admit`, since it reads that secret's p
    (a bare `git diff` on such a path reads it as `--no-index`). `Bash(git *)` stays denied. It is
    also denied `Edit` on each path `apply-issue-patch` refuses: `deny-rules.mjs` builds the rules
    from `protected-paths.mjs`'s path rules for the `issue` row's `refuse` list, matching no path that
-   row would push (a plugin's `settings.json` stays writable), and the preamble names the
-   patterns and says that when the change needs one, the run stops with `exit` `stopped` and a
+   row would push (a plugin's `settings.json` stays writable). `claude-protected` adds no rule, since
+   Claude Code itself denies those writes under `dontAsk`. The preamble names the patterns and
+   Claude Code's protected paths, and says that when the change needs one, the run stops with `exit` `stopped` and a
    `reason` starting `patch-protected-path`. The rules cover the file tools and shell redirects,
    not a wrapper's subprocess, so `apply-issue-patch` still refuses every path. The no-prepare patch skill gets
    the tools `Read`, `Glob`, `Grep`, `Skill`, `Bash`, `Edit`, `Write` and `Agent`; its allow rules
@@ -845,6 +813,8 @@ the first. `resolve-issue-handoff` needs `admit`, since it reads that secret's p
    15 minutes under it (50 and 45 for the PR callers' 60), so the job is never killed before the
    leg ends; a job timeout of 15 minutes or less fails red first. setup-python's
    `LD_LIBRARY_PATH` is cleared for the launcher, which refuses a loader variable. Each leg runs
+   Bash in Claude Code's sandbox (run-claude-cli's `sandbox` input) except under
+   `prepare: ci-context`, whose bare Bash may reach hosts beyond GitHub. Each leg runs
    in `resolve-config`'s `permission-mode` output, `dontAsk` unless the activity sets `auto`, and
    a step after it fails the job, so no patch is collected, unless the CLI's init message in the
    leg's execution file reports that mode; a handoff goes unchecked.
@@ -886,8 +856,15 @@ the repeat cap counts by), `loop.no-progress` as `LOOP_NO_PROGRESS` and
    conflict with no markers to resolve). Its `merge-state` output is `clean`, `conflicted` or
    `escalate`; for `clean` and `conflicted` it also prints `conflict-tree`, T0: the merge's stage-0
    entries plus each conflicted path's file as git left it, markers and all, hashed with
-   `--no-filters` under the head's mode, built in a scratch index. The job's outputs are
-   `proceed` (`true` only for `conflicted`), `merge-state`, `head-sha`, `base-sha`,
+   `--no-filters` under the head's mode, built in a scratch index. On `conflicted`,
+   `superseded-by-main.mjs` then checks with git alone whether the base already holds the head's
+   change: every non-merge commit the head adds since its merge base has a patch-id twin among the
+   base's commits since it (a rebase merge or cherry-picks), or the head's whole diff from that
+   merge base has one base commit's patch-id (a squash merge). Superseded escalates
+   `superseded-by-main`, a hold: the human-gated label and a comment saying main already contains
+   the change, with no model turn; the lane never closes the pull request. A head with any commit
+   the base lacks goes on to the model. The job's outputs are
+   `proceed` (`true` only for `conflicted` and not superseded), `merge-state`, `head-sha`, `base-sha`,
    `conflict-tree`, `escalation-reason` and `skip-reason`.
 2. `resolve-conflicts-not-run` posts the `resolve-conflicts` check neutral on that head when the
    select job does not proceed: the slot's skip reason, else `clean-merge`, else `awaiting-human`,
@@ -931,14 +908,14 @@ the repeat cap counts by), `loop.no-progress` as `LOOP_NO_PROGRESS` and
    `Merge <default branch> into <head ref>` with trailer
    `Lane-Activity: pr-unblock/resolve-conflicts` and parents `[gated head, pinned base]`, so
    GitHub signs it as the App, and moves the PR branch with `force: false`.
-5. `conflict-scan-refusal` runs on a `conflicted` round whose answering leg handed on no patch
+5. `check-conflict-scan-refusal` runs on a `conflicted` round whose answering leg handed on no patch
    state, which a scan that refused the model's output leaves. With no model and no head code it
    downloads the read runner's `scan-refused-pr-unblock-resolve-conflicts-*` markers by name, never
    a job output, and escalates `unresolved-conflict` when one says the scan refused or the
    download failed (`conflict-scan-refusal.mjs`, through `scanRefusal`); no marker escalates
    nothing.
 6. `report-stop-status` posts a failing `pr-unblock/conflict` status on the select job's head
-   when the select, push or `conflict-scan-refusal` job stops on a reason routed `fail`;
+   when the select, push or `check-conflict-scan-refusal` job stops on a reason routed `fail`;
    `report-escalation` takes any of their reasons.
 
 The three merges of one round must agree on the conflict tree; one that does not fails red and
@@ -949,11 +926,12 @@ stops for a hold only at the push job's label and draft re-read. Every path and 
 |---|---|---|---|---|
 | Slot does not apply, or a hold label | select | the slot's | empty | neutral `resolve-conflicts` |
 | Pre-model escalation | select | `awaiting-human` | `protected-path-conflict` / `repeat-cap` / `unresolved-conflict` (no markers) | neutral `resolve-conflicts` |
+| Conflicted, and main already holds the change | select | `awaiting-human` | `superseded-by-main` (held for a person) | neutral `resolve-conflicts` |
 | Clean merge, committed and pushed | push | `clean-merge` on `resolve-conflicts` | empty | success `apply-conflict-patch` |
 | A later merge reaches another tree | model call or push | none | empty | failure |
 | Head moved since the select job | push | `superseded-sha` | empty | neutral `apply-conflict-patch` |
 | Empty patch, or a conflicted path left with markers | push | `lane-stopped` | `unresolved-conflict` | neutral `apply-conflict-patch` |
-| The scan refused the model's output (leak-scan block, oversize patch) | conflict-scan-refusal | none | `unresolved-conflict` | failure `resolve-conflicts` |
+| The scan refused the model's output (leak-scan block, oversize patch) | check-conflict-scan-refusal | none | `unresolved-conflict` | failure `resolve-conflicts` |
 | A model edit outside the conflicted set | push | `lane-stopped` | `unexpected-path-staged` | neutral `apply-conflict-patch` |
 | A model edit a refusal names | push | `awaiting-human` | `conflict-patch-protected-path` / `conflict-patch-invalid` | neutral `apply-conflict-patch` |
 | A `.github/workflows/` change that is not the base's own | push | `lane-stopped` | `workflow-staged` | neutral `apply-conflict-patch` |
@@ -968,7 +946,7 @@ App's missing `workflows` permission: sandbox probe run 38148710292 pushed it by
 
 ### prepare: review-threads
 
-A round of review-thread answers is five jobs of `pr-unblock.yml`, so no model ever holds a write
+A round of review-thread answers is five jobs of `pr-unblock-address-feedback.yml`, so no model ever holds a write
 token, and the broker mints one token per job (one with both `contents: write` and
 `pull-requests: write` could enqueue a PR). `address-feedback-select` runs only base code with a
 read-only token, and fails with no head output when the head is in another repository. The model job is a `read` skill leaf whose config sets `prepare: review-threads`
@@ -1023,11 +1001,12 @@ the base's `.github/scripts/pr-unblock/address-feedback.mjs`, `apply-patch.mjs` 
    second escalation. The dispatcher (`feedback-dispatch.mjs`) dispatches an ungated head for any
    unresolved thread, so such a head reaches this step once: its lane-stopped check then ends the
    head, which a reply job's skip does not release. A failed reply job with no escalation reason
-   (its lane token, a script error) stops as `feedback-publish-failed`, which `pr-unblock.yml`
+   (its lane token, a script error) stops as `feedback-publish-failed`, which `pr-unblock-address-feedback.yml`
    derives from the job's result. A PR diff touching
    `.github/workflows/**` escalates `feedback-protected-path`. Rounds count as the larger of the
    round markers the lanes App posted and the PR commits carrying a `github-actions`
-   `pr-unblock / address-feedback` check run that ended `success` or `failure` (a round whose
+   `pr-unblock / address-feedback` check run, under
+   [either name](README.md#the-pr-unblock-activity-workflows), that ended `success` or `failure` (a round whose
    reply job was refused still counts). At `loop.review-rounds` earlier rounds, a kept thread with
    a write-access human's fix request created after the newest counted round (its latest marker,
    or the completion of a model check run that ended `success`, `failure`, `cancelled` or
@@ -1092,7 +1071,13 @@ the base's `.github/scripts/pr-unblock/address-feedback.mjs`, `apply-patch.mjs` 
    canonical the pull request changes, so a fix to the canonical can regenerate its copies; a copy
    adds no other file of its plugin. A path the fix creates gets no scope from `pr_paths` or `copy_paths`: the tool checks it exists at
    the gated head, `apply-patch.mjs` refuses an added entry, and the reply job an `added`,
-   `renamed` or `copied` file.
+   `renamed` or `copied` file. When a kept thread's only comment is a `claude-review` finding
+   whose first line opens `**Advisory`, the select job (which holds `issues: read`) reads the
+   closing issues' spec text as `pr-verify` reads it (`resolve-pr.mjs` `linkedIssues`), writes
+   it to the thread file's `closing_issues`, which the tool's `issues` prints, and marks each
+   such thread `may_follow_up` in the thread file and `run.json`. Such a thread alone takes the
+   `follow-up` disposition: an advisory whose change falls outside the issue's acceptance
+   criteria or Out of scope list, answered with no fix.
 3. After the skill, the run job carries the tool's `replies.jsonl` beside the patch, at most
    49152 bytes, sealed for the scan job ([Patch output mode](#patch-output-mode)), and only for a
    `review-threads` skill. The scan job scans it with the reply and the patch and, on a clean
@@ -1140,7 +1125,8 @@ the base's `.github/scripts/pr-unblock/address-feedback.mjs`, `apply-patch.mjs` 
      (`review-run-sha256`) and at most 1 MiB; each file a regular file read only when within its
      size limit; `replies.jsonl` at most 49152 bytes, each line an object with exactly `thread`,
      `disposition`, `evidence`, `fix_sha` and `note`; `thread` one `run.json` names, at most one
-     reply per thread; `disposition` one of `VALID`, `INCORRECT`, `UNCERTAIN`, `VALID-defer`; at
+     reply per thread; `disposition` one of `VALID`, `INCORRECT`, `UNCERTAIN`, `VALID-defer`, or
+     `follow-up` only on a thread `run.json` marks `may_follow_up`; at
      most 10 `path:line` evidence entries, no `.` or `..` segment, each a file in the checkout, at
      least one for `VALID` and `INCORRECT`; an empty `fix_sha` on every reply; a note of 1-2000
      characters with no control, direction or zero-width character, no `<!--` or `-->`, and
@@ -1174,7 +1160,12 @@ the base's `.github/scripts/pr-unblock/address-feedback.mjs`, `apply-patch.mjs` 
      reply had posted and `feedback-partial` otherwise;
    - posts the reply on the thread's root comment in the fixed template (disposition label,
      backticked evidence, `Fix: <sha>` naming the push job's commit for `VALID`, the note in a
-     `text` fence longer than any backtick run in it) and resolves the thread only for `VALID`,
+     `text` fence longer than any backtick run in it, and for `follow-up` a fixed line saying the
+     advisory is recorded under `## Follow-ups` in the pull request body, which it first appends
+     there as one bullet, the `Pre-existing (advisory):` marker the paused-filing sweep files
+     from, then the advisory's first line and a link to its root comment, adding the
+     section when missing and nothing when that link is already in the body) and resolves the thread only
+     for `VALID` or `follow-up`,
      and only when a re-read after the reply shows exactly the model's comments plus that reply
      (one retry on a failed read or resolve). Once a reply posts, no later round selects the
      thread until a trusted human answers a reply left open, so a post, read or resolve failure
@@ -1228,7 +1219,7 @@ model turn.
 
 #### The adjudicator
 
-pr-unblock.yml's `adjudicate-feedback` job runs after the model job, before the push and reply jobs, when
+`pr-unblock-address-feedback.yml`'s `adjudicate-feedback` job runs after the model job, before the push and reply jobs, when
 the leg the reply job reads uploaded replies holding a reply that leaves its thread open
 (`INCORRECT`, `UNCERTAIN` or `VALID-defer`) or a line that is not JSON (the read runner's scan job
 sets `feedback-disputed` from the bytes it uploaded); otherwise it is skipped, and such a reply
@@ -1315,9 +1306,9 @@ A `tests-only` verdict (the finding asks only that tests or checks CI runs be ru
 model text, and only on an `UNCERTAIN` reply to a finding that is not security-review's, in a round that pushed no fix (the snapshot is of the
 head before any fix). The select job holds `checks: read`, so it records
 the head's CI in `run.json`'s `ci` (`address-feedback.mjs` `ciSnapshot`): it runs the base copy of
-`scripts/plan-test-lanes.sh` over the pull request's files and reads the latest real run of each github-actions check its lanes post (`test-bash (<leg>)` and
-`test-python (<leg>)` for each leg the plan lists, `test-node` and each `pr-test-platforms.yml` job it
-names). The plan reads the base tree, so it can name fewer lanes than the head ran. The state is
+`scripts/plan-test-lanes.sh` over the pull request's files and reads the latest real run of each github-actions check its lanes post (`Test Bash (<leg>)` and
+`Test Python (<leg>)` and `Test Node (<leg>)` for each leg the plan lists, and each `pr-test-platforms.yml` job it
+names; a head tested before the jobs got display names shows their job ids, `test-bash (<leg>)` and so on). The plan reads the base tree, so it can name fewer lanes than the head ran. The state is
 `red` when any `test-*` run on the head failed, planned or not (a cancelled run is `unsettled`, since fix-ci does not take a cancelled-only head), `green` when every
 planned check has a run, each one passed, and no unplanned `test-*` lane ran, and
 `unsettled` otherwise. On `green` the reply job posts a fixed reply citing those runs and resolves
@@ -1326,7 +1317,7 @@ fix-ci for a head whose lanes failed; on `unsettled`, or on another reply, the r
 `feedback-unadjudicated`. The reply job reads only the snapshot, so it needs no checks permission.
 
 The next round reads the finding-stands reply: `threadAuthors` keeps a thread whose last lanes
-App comment is that reply, so `pr-feedback-dispatch.yml` dispatches it once the review lanes
+App comment is that reply, so `pr-dispatch-feedback.yml` dispatches it once the review lanes
 review the next head, or, after a `finding-stands` skip at an unmoved head, at its next
 half-hourly sweep. The push job waits for this job, so it lands right before the reply job,
 as it did without one: a review run on that head that finished while this run still went would
@@ -1343,8 +1334,8 @@ base job selects the pull request; the model job, a read skill leaf whose config
 pushes a fix verdict's patch; and the verdict job, a `publish-artifact` script leaf with no
 model called with `dependency-verdict: true`, acts on the verdict. The scripts are the base's
 `.github/scripts/pr-unblock/review-dependency.mjs`, `apply-patch.mjs` and
-`apply-dependency-verdict.mjs`. Both this lane's dispatcher and select job sort pull requests with `dependency-classify.mjs`, a port of
-the pr-merge lane's `babysit_dependabot.py` and its content step, so the tiers, the content rule
+`apply-dependency-verdict.mjs`. Both this lane's dispatcher and select job sort pull requests with `dependency-classify.mjs`, which applies
+the pr-merge lane's `babysit_dependabot.py` rules and its content step, so the tiers, the content rule
 and the `directories` globs are the ones
 [README, "Dependabot pull requests"](README.md#dependabot-pull-requests) states. They read the
 same inputs: the pull request, its REST commits and files with patches, each non-Dependabot
@@ -1368,7 +1359,20 @@ warns of a [classifier gap](README.md#classifier-gaps).
    read-only token, reads the PR head, failing with no head output when the head is in another
    repository, resolves the slot (`applied-by-supported: patch dependency-verdict`) and runs `review-dependency.mjs select`. A pull request whose author is
    not `dependabot[bot]` (by id, from the base's trusted-actors list) or that sorts `auto` skips
-   `not-applicable`; one whose head is no longer the head read skips `superseded-sha`.
+   `not-applicable`; one whose head is no longer the head read skips `superseded-sha`. One whose
+   only CI Status failure is the trust-gate hold (`#<n> is by an author no review lane reviews
+   and changes trust-gate paths`), which only a trusted approver clears, skips `gate-hold`
+   with no model turn and no escalation, so no human-gated label goes on (that label would keep
+   CI Status red after the approval); its step summary says the lane did not judge the update's
+   content. The dispatcher does not record that skip as handled: once CI Status passes on the
+   head it sends review-dependency again, and while CI Status stays red it sends nothing. The hold
+   CI Status words as `#<n> by Dependabot swaps only action refs, each to a tagged commit, on
+   trust-gate paths` (an owner `merge.dependabot.trusted-action-owners` leaves out) is not
+   skipped: the model reviews it, `dependency.json` carries `merge_clears_gate_hold: true`, and a
+   `merge` round marker at the head clears that hold. The dispatcher re-runs the head's CI
+   Status job once the lanes App's newest round marker names the head with `verdict=merge` and
+   was posted after that CI Status started, while that hold is its only failure; it reads
+   nothing for this unless the listing's rollup shows CI Status failed on the head.
    `loop.dependency-review-rounds` earlier rounds escalate `dependency-round-cap` and skip
    `awaiting-human`: the larger of the round markers the lanes App posted and the PR commits
    carrying a `github-actions` `pr-unblock / review-dependency` check run that ended `success` or
@@ -1461,10 +1465,11 @@ warns of a [classifier gap](README.md#classifier-gaps).
      merge marker and escalates `dependency-files-truncated`; when the pull request's files
      (re-read here; a listing at its 3,000-file limit escalates `dependency-files-truncated`)
      change a workflow or action file (`.github/workflows/**` or an `action.yml`, either side of
-     a rename) by anything but a full-SHA pin swap, it posts no merge marker and escalates
+     a rename) by anything but a pin swap, it posts no merge marker and escalates
      `dependency-workflow-unpinned`. A pin swap is a modification whose every change block
      replaces `uses:` lines one for one, each keeping its indent and action path with both refs
-     full 40-hex SHAs, so only the SHA and the trailing comment differ; unless the pull request's commits are listed whole
+     full 40-hex SHAs or, for an official vendor's action (`VENDOR_ACTION_OWNERS`), both version
+     tags (`vN`, `vN.N`, `vN.N.N`), so only the ref and the trailing comment differ; unless the pull request's commits are listed whole
      (fewer than 250, the pull request's count, the last one the head) and each is Dependabot's
      own (author id 49699333, committer `web-flow`, a valid signature, Dependabot's name and
      email) or a single-parent commit that passes the fix rule against
@@ -1503,7 +1508,7 @@ its fallback call on the role's OAuth token after the key call hands off
 ([Two calls on one credential each](#two-calls-on-one-credential-each)), and an
 [`apply-patch`](#prepare-apply-patch) script job.
 
-1. `pr-unblock.yml`'s `fix-ci-context` job runs the default branch tip's
+1. `pr-unblock-fix-ci.yml`'s `fix-ci-context` job runs the default branch tip's
    `.github/scripts/pr-unblock/fix-ci-context.mjs` with a token that reads pull requests, checks,
    commit statuses and Actions, and checks out no PR head. After the kill switch it hands the pull
    request to a person (`ci-fix-round-cap`) once the lanes App has pushed `loop.fix-ci-rounds`
@@ -1561,7 +1566,7 @@ mode as `patch-prepare` (`ci-context`). The job runs on a `written` or `empty` p
 call's `scan-collect-refused`, which reaches `select` with no `patch-state` and so escalates
 `ci-fix-invalid`.
 `fix-ci-unreported`, after every fix-ci call, reads this run's jobs with `handoff-evidence.sh` as
-`fix-ci-handoff` does and, when a call's broker-allowed job shows the allow and no call's report
+`fix-ci-handoff` does and, when a call's record-broker-allow job shows the allow and no call's report
 posted, posts fix-ci
 failure on `fix-ci-context`'s head, so fix-ci-dispatch counts the round toward
 `fix-ci-restarts` whatever the calls reported. As in the report job, a kill switch or a broker
@@ -1648,13 +1653,15 @@ parents, message and trailer, and the row's escalation reasons.
 
 ## The scan job
 
-Read file: runs after the run job (and in issue mode the issue-fields job) when the run job
-succeeded or failed, unless the run was cancelled or the call handed off, on a fresh `ubuntu-24.04` VM, in the `pr-pipeline-scan-carrier` environment. It
+Read file: runs after the run job (and in issue mode the check-issue-fields job) when the run job
+succeeded or failed, unless the run was cancelled or the call handed off, on a fresh `ubuntu-24.04` VM, in the `pr-pipeline-scan-carrier` environment with `deployment: false`, which keeps the
+environment's secret and branch policy and records no deployment
+([Using environments without deployments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/control-deployments#using-environments-without-deployments)). It
 holds `contents: read`, one secret (`SCAN_CARRIER_PRIVATE_KEY`, that environment's, which each
 caller passes by name as `scan-carrier-private-key`, read by its open step alone), no `id-token`, no cache, and nothing from the run job but its outputs. run-claude-cli's
 contract puts the reporting and uploads of a lane that grants unrestricted Bash in a downstream
 job that validates its inputs
-([`action.yml`](https://github.com/melodic-software/ci-workflows/blob/7b362428c76085a160e28656cd2c75c3147a69ff/.github/actions/run-claude-cli/action.yml)).
+([`action.yml`](https://github.com/melodic-software/ci-workflows/blob/fc442ad3e808adafe3b195e9d12fff901220db50/.github/actions/run-claude-cli/action.yml)).
 
 The carrier. After the collector, the run job stages each of `reply.txt`, `act-turns.json`,
 `patch.diff` and, for a `prepare: review-threads` skill, the review-thread tool's
@@ -1676,7 +1683,7 @@ id and the `run` job, as `carry-sealed-length` and `carry-sealed-<n>` job output
 chunks of 98304 characters, each fitting one environment variable). None is a `workflow_call`
 output, so no caller can echo one.
 
-In issue mode its first step fails the job, publishing nothing, unless the issue-fields job
+In issue mode its first step fails the job, publishing nothing, unless the check-issue-fields job
 checked the run job's issue fields; the start commit and the resume branch come from that job.
 Then, in order:
 
@@ -1730,7 +1737,7 @@ skill's verdict ([Leak-scan limits](#leak-scan-limits)). That holds for the YAML
 for a hostile run job: code on its runner holds the job's own artifact credentials and can upload
 under any name the run has not taken. No consumer binds an artifact to the job that uploaded it.
 
-## The issue-fields job
+## The check-issue-fields job
 
 Read file, issue mode only: runs after the run job whatever its result, unless it was skipped, with
 `contents: read` and `pull-requests: read`, no environment and no secret, so a run job that was
@@ -1764,7 +1771,7 @@ Recorded, not fixed:
 - The scan blocks credential formats only (owner ruling Q37). Beside the per-line scan it reads
   each text with its NUL bytes removed, so a UTF-16LE credential is caught, and each pair of
   adjacent lines joined (in the patch, hunk lines without their `+`, `-` or space prefix), so a
-  credential split across two lines is caught (N16). The split-line pass leaves out the OpenAI key
+  credential split across two lines is caught. The split-line pass leaves out the OpenAI key
   pattern (`sk-` and 20 token characters): it is too loose to join safely, since a line ending in
   an `sk-` word joined to the next line's first word matches it, and a false block fails fix-ci
   closed and asks for a rotation. A split OpenAI key and a credential wrapped in base64 still
@@ -1776,7 +1783,7 @@ Recorded, not fixed:
   text.
 - On a resumed issue run the scan covers this run's patch and outcome, not the earlier run's
   commits on the branch it resumes. Those commits were scanned when their run made them, against
-  the pattern list of that day, unless the branch predates issue-mode scanning (GAPS X5). A reused branch's
+  the pattern list of that day, unless the branch predates issue-mode scanning. A reused branch's
   commits are scanned again at reuse: `run-checks` runs the same `scanLeak` on the diff from the
   branch's merge base with the default branch tip and on every file that diff makes, and
   `report-outcome` holds the PR on any result but clean. A plain `password or secret assignment`,
@@ -1792,8 +1799,8 @@ Recorded, not fixed:
 
 ## The summary job
 
-Read file, issue mode only: runs after the run job and the issue-fields job, unless the run was
-cancelled, when the issue-fields job checked a non-empty reuse branch. It holds `contents: read` and nothing else, and it
+`generate-reuse-summary`, read file, issue mode only: runs after the run job and the check-issue-fields job, unless the run was
+cancelled, when the check-issue-fields job checked a non-empty reuse branch. It holds `contents: read` and nothing else, and it
 times out after 20 minutes. Every step is
 `continue-on-error` and runs only when the one before it succeeded, so a failed or limit-stopped
 pass turns no job red and leaves no summary. In order:
@@ -1826,7 +1833,7 @@ runs with `!cancelled()`, so it opens the PR whether this job succeeded, failed 
 ## The report job
 
 Runs after the run job (and, in the read file, the scan job) whatever its result, with `checks: write`, `contents: read`,
-`issues: write` (for `check-signed-commits`' label and comment) and `pull-requests: read`, no model step, and a 10-minute timeout. It checks out the default branch
+`issues: write` (for `check-signed-commits`' label and comment) and `pull-requests: write` (for the lane run report comment), no model step, and a 10-minute timeout. It checks out the default branch
 tip, with full history, to `.base`, then checks out the run job's `base-sha` output only when that
 SHA is an ancestor of the tip; otherwise it stays on the tip. It never checks out the event's base
 SHA, so a PR into another branch cannot choose the actions that write its check. It then downloads
@@ -1838,12 +1845,26 @@ the verdict (`continue-on-error`: a missing verdict is already decided below), r
 apart, since it can lag the promote step's push), and posts the check with
 [`report-check-run`](../../../.github/actions/report-check-run/README.md), passing that SHA as
 `pr-head-sha`. Why the check is written by this job and not the run job:
-[ADR 0053](../../adr/0053-run-each-pipeline-activity-as-a-model-job-and-a-scripted-report-job.md).
+[ADR 0148](../../adr/0148-adopt-composable-ci-workflows-factory-architecture.md) Decision 6 (formerly ADR 0053).
 
-Last, when there is a PR, it posts or edits one comment per run,
-[`lane-run-report/post.mjs`](../../../.github/scripts/lane-run-report/post.mjs), found by the first
-line `<!-- lane-run-report activity=<lane>/<activity> run=<run id> rung=<0|1> leg=<base|handoff|credit-stop|no-key|fallback> -->` among
-`github-actions[bot]`'s comments, so a re-run edits it and each model rung and runner leg keeps its own. It lists the activity, the run job's result and `act-outcome`, the
+Last, when there is a PR, it writes the lane run report,
+[`lane-run-report/post.mjs`](../../../.github/scripts/lane-run-report/post.mjs). A clean report
+(the run job's result and `act-outcome` each `success` or `skipped`, and no failed GitHub API call) goes to the
+job summary only. Any other report posts or edits one comment per workflow run through the
+[PR-message module](../../../.github/scripts/lib/pr-messages/pr-messages.mjs) (its
+`lane-run-report` kind in
+[`message-kinds.json`](../../../.github/scripts/lib/pr-messages/message-kinds.json)). The comment
+is the newest of `github-actions[bot]`'s comments whose first line is
+`<!-- lane-run-report run=<run id> -->`, skipping one a person edited or one that is
+minimized; a skipped comment is left as it is and the next report posts a fresh one. The comment
+holds one section per failed report job of that run, each headed by
+`<!-- lane-run-report-section activity=<lane>/<activity> attempt=<n> rung=<0|1> leg=<base|handoff|credit-stop|no-key|fallback> -->`.
+Within one attempt each report adds its section; a later attempt's report replaces the newest
+earlier-attempt section with its activity, rung and leg. Kept sections are
+rebuilt from their checked values, never copied, and past 60,000 characters the oldest sections'
+failure rows, then the oldest sections, are dropped and counted in a note. The comment list is one
+GraphQL call per 100 comments, under a 5 s time limit and a 5 s rate-limit wait, falling back to
+the job summary. Each section lists the run job's result and `act-outcome`, the
 write file's `pushed-commit`, and the run job's `api-failures` output: each GitHub API call its
 scripts saw fail (`recordFailure` in `retry-fetch.mjs` and `rate-guard.mjs`, path only, status 0 for
 a network error), kept to distinct rows of a fixed shape in the run job (its first 64 KiB) and checked
@@ -1865,7 +1886,7 @@ outputs are sent), so the report job differs:
   call posts that check.
 - An empty run head (the run stopped before its trigger gate passed) never posts failure, which
   babysit reads as a merge blocker. After the kill switch, which the report job reads from its
-  variables, or the broker-check job's refusal, it posts what it did before (the event's head on
+  variables, or the check-broker job's refusal, it posts what it did before (the event's head on
   `pull_request`, otherwise nothing), so the owner's switch blocks no merge and the head is
   dispatched again once the switch is off (fix-docs excepted: its completed run ends the PR). Otherwise it posts neutral `not-assessed` on the
   caller's or the event's head: babysit counts a neutral check as passing, and fix-ci-dispatch
@@ -1874,11 +1895,11 @@ outputs are sent), so the report job differs:
 - pr-unblock passes `fix-ci-context`'s head, not the read runner's `head-sha` output, as
   apply-patch's `patch-head-sha`; apply-patch compares it with the head its own trigger gate reads
   at apply time and pushes only while the branch is still there. Both `fix-docs` calls pass the
-  head `fix-docs-head` reads, a job that runs no head code, as `head-sha`, so a push while the run
+  head `select-passes` reads, a job that runs no head code, as `head-sha`, so a push while the run
   goes posts its check on the head it ran on, not failure on the new head. They also pass
   `post-decline: false`: fix-docs is dispatched once per PR, so a run that stops before its
   trigger gate posts no `not-assessed` neutral, and its green run counts as the PR's one run; and
-  `apply-docs-patch` passes `fix-docs-head`'s head as `patch-head-sha`, never the read runner's
+  `apply-docs-patch` passes `select-passes`'s head as `patch-head-sha`, never the read runner's
   run-job `head-sha` output; apply-patch still applies onto the head its own gate reads and measures the
   `docs` row's refusals from there.
 
@@ -1886,8 +1907,9 @@ What it trusts:
 
 - Lane and activity from the reusable workflow's own inputs.
 - `needs.run.result`, and the run job's `act-outcome`, `can-commit`, `gate-reason`, `head-sha`,
-  `base-sha` and, in the write file, `run-failure` outputs, computed by the runner. All but a gate skill's `act-outcome` come from steps
-  that ran before any head code; that one rests on the rule that a gate skill runs no head code.
+  `base-sha` and, in the write file, `run-failure` outputs, computed by the runner. All but
+  `act-outcome` come from steps that ran before any head code; in the write file that one is a base
+  script's outcome, and the write file runs no skill.
 - Its own signed-commit result. On an unverified commit, `check-signed-commits` fails closed: the
   check is a failure, and the report job adds `needs-human` when the repository has that label and
   posts a comment whose first line is `<!-- check-signed-commits hold -->`, which holds the lane
@@ -1900,13 +1922,10 @@ The activity ran on exactly the commit the check is posted on: the run job check
 cannot make the activity judge a different commit than the one its check marks, so a later
 force-push back to the checked SHA never carries a result for code the activity did not see.
 
-`persist-credentials: false` does not hold for a skill activity. claude-code-action writes the App
-token into the origin URL in `.git/config` and exports it to Claude as `GH_TOKEN` and
-`GITHUB_TOKEN`. A skill activity whose effect is not `read` therefore holds a contents-write App
-token inside the Claude process and the git config. Such a skill must not execute head code: no
-test or build of the PR runs through Bash. A lane that needs to run head code with a write effect
-is outside this contract until a split design exists (a read-only run, then a separate step that
-makes the signed commit).
+No skill runs beside an App token: a skill's effect is always `read`, so it runs in the read file,
+whose run job holds `contents: read` and `pull-requests: read` and no `id-token`, and hands its
+change on as a patch whose SHA-256 the write file checks before it requests the token. The write
+file's head checkout sets `persist-credentials: false`, and the scripts it runs come from the base.
 
 Secrets in the job that runs head code: neither file references the App key, and a run holds it
 only if a caller passes it ([below](#secrets-and-the-two-files)). Every skill job references the
@@ -1915,15 +1934,9 @@ Claude OAuth token. Two routes reach it and the activity's GitHub token:
 - Environment inheritance, no root needed. claude-code-action puts `CLAUDE_CODE_OAUTH_TOKEN` and
   the token it was given (as `GH_TOKEN` and `GITHUB_TOKEN`) in Claude's environment, so every Bash
   child of Claude inherits them and can read them from its own environment or from
-  `/proc/<ancestor>/environ`. The write file's skill step sets `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1`, which
-  strips the OAuth token and other credentials from Bash, hook and MCP subprocesses and gives
-  Bash its own PID namespace, so an ancestor's `environ` is out of reach. The scrub keeps
-  `GH_TOKEN` and `GITHUB_TOKEN`. The read file runs its skill on run-claude-cli, not this action,
-  and its run-claude-cli steps set neither token. The write file's skill step sets both to empty
-  in its settings' `env`, so no Bash process, the sandbox's pid 1 included, holds the effect-scoped App token; the action's MCP
-  servers, commit signing among them, get it from their own config `env`. The action installs
-  bubblewrap only for `allowed_non_write_users`, so run job step 9 installs it and fails the job
-  when it is missing.
+  `/proc/<ancestor>/environ`. Every skill runs in the read file, on run-claude-cli, not this
+  action, and its run-claude-cli steps set neither token; the write file runs no skill and
+  references no Claude credential.
 - Runner memory, with root. A hosted runner holds referenced secrets in the runner's memory.
   Removing sudo and docker access before the head checkout blocks the documented memory-dump
   route.
@@ -1953,10 +1966,10 @@ trust-root paths is off by owner decision; the controls a lane relies on instead
 are in [Trust-root paths](README.md#trust-root-paths). With the broker,
 the write file references no key either, so one caller may call both files: the read file's run
 job sets its own permissions, without `id-token`, so its head code holds neither the key nor an
-OIDC token. `id-token: write` in the read file is allowed only in its `broker-check` job, which
+OIDC token. `id-token: write` in the read file is allowed only in its `check-broker` job, which
 runs no head code, on its own runner. The run job lacks the permission, so its runner gets no OIDC
 request URL.
-[`scripts/check-read-caller-keys.sh`](../../../scripts/check-read-caller-keys.sh) enforces the
+`scripts/check-read-caller-keys.sh` enforces the
 key rule in `lint-repo`: it parses every workflow, walks up from `pr-run-activity-read.yml` to every workflow
 whose run can reach it (a job-level `uses:` in `./` or `melodic-software/claude-code-plugins/...@ref`
 form, any case) and down through every reusable workflow those runs call. It fails when a file of
@@ -1965,21 +1978,24 @@ such a run names `AUTOMATION_LANES_APP_PRIVATE_KEY` or `app-private-key` in a ke
 a `run:` block, whose `secrets` reference is not `secrets.<name>` with `<name>` (case-insensitive,
 `-` read as `_`) in the shared set `fallback_claude_code_oauth_token`, `claude_code_oauth_token`,
 `claude_api_key`, `github_token` or, in a workflow whose run reaches the read file, in that
-workflow's own entry of the caller map: `pr-refine.yml` and `pr-unblock.yml` may also name
+workflow's own entry of the caller map: `pr-refine.yml` and the `pr-unblock-<activity>.yml` file of each of the four pr-unblock model activities may also name
 `pr_unblock_claude_code_oauth_token` and `pr_unblock_claude_api_key`, `work-resolve-issue.yml`
 `issue_lane_claude_code_oauth_token` and `issue_lane_claude_api_key`; `toJSON(secrets)`,
 `secrets[...]` and bare `secrets` fail. A workflow whose run reaches the read file and has no entry
 in the map fails too. It also fails when any file of such a run sets
 `permissions: write-all`, and, in the read file, when the top level is not `permissions: {}`, a
-job has no permissions map, `id-token` is named anywhere outside the `broker-check` job, that job
+job has no permissions map, `id-token` is named anywhere outside the `check-broker` job, that job
 is a reusable-workflow call or has no `steps`, or one of its `actions/checkout` steps has a `ref`
-other than `${{ github.event.repository.default_branch }}` or a `with` key other than `ref`,
-`path` and `persist-credentials`. One exception, the scan-carrier key: the read file declares
+other than `${{ github.event.repository.default_branch }}` (or `${{ steps.tip.outputs.sha }}` after
+an earlier `id: tip` step that is the SHA-pinned ci-workflows `resolve-branch-tip` action with only
+`branch: main` or the default branch), a `with` key other than `ref`, `path` and
+`persist-credentials`, or an `if` or `continue-on-error`, since an empty ref checks out the
+event's ref. One exception, the scan-carrier key: the read file declares
 `scan-carrier-private-key` (required) and its `scan` job may hold one step that uses
 `./.base/.github/actions/open-lane-output` with `private-key: ${{ secrets.scan-carrier-private-key }}`
 exactly; a job that calls the read file passes it by name only,
 `scan-carrier-private-key: ${{ secrets.SCAN_CARRIER_PRIVATE_KEY }}` in its `secrets` map; and only
-the `scan` job may name an `environment`, `pr-pipeline-scan-carrier`. The one second holder (owner
+the `scan` job may name an `environment`, exactly `{ name: pr-pipeline-scan-carrier, deployment: false }`. The one second holder (owner
 decision, 2026-11-02) is `upstream-apply-changelog.yml`'s `scan` job: one `open` step, the same
 action and exact `private-key`, after the main-only gate job, with `contents: read` alone, no
 id-token and a read-only cache; the environment admits main only. The third holder ([owner
@@ -2025,7 +2041,7 @@ The request is `POST <LANES_BROKER_URL>` with `Authorization: Bearer <OIDC token
 body `{"lane": "<lane>", "activity": "<activity>", "pr_number": <n>, "dispatcher_run_id": <id>}`;
 `pr_number` is the gate's PR and is required on `workflow_dispatch` and `workflow_run`, except from
 `intake-triage.yml` and `upstream-apply-changelog.yml`. A request from `upstream-apply-changelog.yml`,
-on its ten-minute `schedule` or a `workflow_dispatch`, sends `release` (the `release` input), the
+on its hourly `schedule` or a `workflow_dispatch`, sends `release` (the `release` input), the
 Claude Code release it works as a `MAJOR.MINOR.PATCH` string, and none of `pr_number`,
 `issue_number` or `dispatcher_run_id`; the broker refuses `release` from any other caller. Its
 dispatch, and a re-run of either, must be started by a listed human. Each of its jobs mints one
@@ -2040,21 +2056,54 @@ broker sees neither its branch nor the draft flag, so `hill-climb-publish.mjs` h
 `chore/hill-climb-*` and a draft pull request. An `issues` request, allowed from `work-resolve-issue.yml`, `work-unblock.yml`
 and `intake-triage.yml`, sends `issue_number` (the `issue-number` input) instead, and neither of the
 other two. From `work-resolve-issue.yml` its actor, the labeler, must be a listed human, or the
-lanes App; from the other two a listed human. `work-unblock.yml` (also on its hourly `schedule`)
+lanes App; from the other two a listed human. `work-unblock.yml` (also on its `schedule`, every 15 minutes)
 and `intake-triage.yml` (also on a `workflow_dispatch` that sends `issue_number`) run their minting
 job in the caller file itself, get an issues-write grant only, and a re-run must be started by a
-listed human. A dispatch `github-actions[bot]` sent (intake-reenter.yml, the triage sweep) mints
+listed human. The one exception is `work-unblock.yml`'s `publish-lane-level` (owner decision Q113
+(a)): only on its hourly `schedule` from this repository, it gets repository Variables write with
+contents, pull requests and issues read, and no other caller or activity may hold Variables.
+
+The permission covers every repository variable, and a repository variable overrides an
+organization variable of the same name. So the token could create or change any of these:
+
+- the broker endpoint, `LANES_BROKER_URL` and `LANES_BROKER_AUDIENCE`;
+- `AUTOMATION_LANES_APP_SENDER_ID`;
+- `LANE_TRANSCRIPT_PUBLIC_KEY`;
+- `CLAUDE_LANES_MERGE_RUNG_CAP`;
+- the `KEY_CREDIT_*` variables;
+- the kill switches: a repository `CLAUDE_LANES_DISABLED` shadows the organization's, and
+  `CLAUDE_LANES_REPO_DISABLED` could be set to `false`.
+
+The mitigations:
+
+- One job holds the token: `publish-lane-level`, on `work-unblock.yml`'s schedule on main only.
+  The broker binds that run to main's byte-equal workflow file. Because the activity is named in
+  the request body, any job of such a run could ask for it, and every such job is main-tip code.
+- The token is revoked at the end of the job.
+- The job mints nothing while `limits.lane-level.shadow` is set.
+- `publish-lane-level.mjs` refuses any name but a `*_LANE_LEVEL` variable, and any value but
+  `<level>@<valid-until>`, before it makes a request. The schema holds
+  `limits.lane-level.variable` to the same pattern.
+- The job lists every repository variable with the token before the publish and again after
+  it, and fails red on any variable created, changed (value or `updated_at`) or deleted other
+  than the configured level variable, or when either listing is missing or incomplete; a failed
+  first listing skips the publish. This checks what the token did, not what the code says. The
+  monitoring lane's signal 14 files a critical incident from the failure annotation.
+
+A dispatch `github-actions[bot]` sent (intake-reenter.yml, the triage sweep) mints
 for `intake-triage.yml` only while the issue it names is open. The broker (azure-iac's `lanes-token-broker`) still re-checks the retired ratification marker for the App, so until it drops that check an App-labeled issue without the marker gets no token and the run fails closed. A `merge` request from `pr-merge.yml` names no pull request either; its actor must be a listed human, except on a `schedule` run on `refs/heads/main`, whose actor is whoever last edited the workflow file and is not checked. A re-run of a scheduled run must be started by a listed human. `dispatcher_run_id`, a positive
 JSON integer, is the `dispatcher-run-id` input, sent only when set. The broker reads it only when
 the OIDC actor is `github-actions[bot]`: such a run mints only when the `pr-unblock-dispatch.yml`
 run it names passes the checks the trusted-trigger gate applies. That run must be on `main`,
 started by a push, a schedule or a listed human, with a re-run attempt started by a listed human. Its head
-must be an ancestor of the tip and no tag may be named `main`. This run must be a `pr-unblock.yml`
-`workflow_dispatch` created between the dispatcher run's `run_started_at` and the earlier of its
+must be an ancestor of the tip and no tag may be named `main`. This run must be a dispatched pr-unblock
+workflow's `workflow_dispatch` (which files count is the broker's list, in azure-iac's
+[`lanes-token-broker`](https://github.com/melodic-software/azure-iac/tree/main/src/lanes-token-broker))
+created between the dispatcher run's `run_started_at` and the earlier of its
 `updated_at` and `run_started_at` plus 10 minutes. The dispatcher run must also hold an unexpired
 `pr-unblock-dispatched-<ids>` artifact whose ids include this run's; the broker reads it once,
 with no wait, since the trusted-trigger gate in step 3 has already waited for it. A
-`pr-feedback-dispatch.yml` run started by `workflow_run` passes the same checks except the actor
+`pr-dispatch-feedback.yml` run started by `workflow_run` passes the same checks except the actor
 check, with a `pr-feedback-dispatched-<upstream id>-<this run's id>` artifact whose upstream run is
 a `pull_request` run of `pr-review-hosted.yml` or `pr-review-security-hosted.yml` in this
 repository, started (and any re-run) by the lanes bot or a listed human, at the PR's current head,
@@ -2117,7 +2166,7 @@ from its `skip-reason` output. The pr-unblock dispatchers count a `kill-switch` 
 did no work (`limit-stop.mjs` `killSwitchStop`): on the activity's own check it does not handle the
 head, and on a push, reply or verdict job's check it releases the head's earlier activity checks as
 a lane stop does, both under the per-head caps. They run only with the switch off, so the head is
-dispatched again once the switch lifts. An issue run's stopped mint, or its broker-check stopped
+dispatched again once the switch lifts. An issue run's stopped mint, or its check-broker stopped
 green, is a breaker trip work-unblock re-fires from the stop notice. A `report-escalation` run's
 denial stays red, since no dispatcher re-fires it and a skip would drop the escalation's comment
 and label.
@@ -2147,18 +2196,25 @@ file the compare does not list, and a compare that cannot be read stay red.
 
 ### The check endpoint
 
-The read file's `broker-check` job sends `POST` to `LANES_BROKER_URL` with its final `/token`
+The read file's `check-broker` job sends `POST` to `LANES_BROKER_URL` with its final `/token`
 replaced by `/check`, with `Authorization: Bearer <OIDC token>` and the body
-`{"lane": "<lane>", "activity": "<activity>"}`; any other body field is a 400. The broker runs the
+`{"lane": "<lane>", "activity": "<activity>"}`. A check from `intake-triage.yml`, which the broker
+admits only on `workflow_dispatch` from `refs/heads/main`, also carries `"issue_number": <n>`, the
+dispatched issue as a JSON integer; `request-lane-token` sends it from that caller alone, and the
+broker answers 400 to an intake check without it and to any other caller's check with it, and to
+any other body field. The broker runs the
 same token, claim, repository and kill-switch checks as a mint, with `pr-run-activity-read.yml` as
 the job's workflow, and mints and reserves nothing, so re-running all jobs asks again. It answers 200
 `{"decision": "allow", "lane", "activity"}`; the client fails red with `lane-check-denied` unless
 `decision` is `allow` and `lane` and `activity` are its own. A 403 `kill-switch` is the stop
-[above](#the-broker-check-job). Any other status fails red with
+[above](#the-check-broker-job). Any other status fails red with
 `lane-check-denied`, the status and the broker's reason, from the table above minus the
 mint-only rows; no response is `broker-unreachable`. The lanes bot is refused only on a mint, so
-a `workflow_run` read lane still runs after a bot push. It checks no actor either, so a
-`github-actions[bot]` dispatch is allowed here and judged by the run job's trigger gate (step 3).
+a `workflow_run` read lane still runs after a bot push. Other callers' checks test no actor, so a
+`github-actions[bot]` dispatch is allowed there and judged by the run job's trigger gate (step 3).
+An intake check runs the actor gate: a `github-actions[bot]` dispatch must name an open issue whose
+author is a listed human or the lanes App, any other actor must be a listed human, and only a
+listed human may re-run it.
 The endpoint is served from
 `melodic-software/azure-iac`; a read lane fails red until it is deployed.
 
@@ -2178,20 +2234,22 @@ Step 14 revokes the token as soon as the activity is done. Residuals:
 ## Issue mode
 
 The `issue-number` input of both files runs a lane on an issue instead of a PR. Its one caller is
-[`work-resolve-issue.yml`](../../../.github/workflows/work-resolve-issue.yml): the `agent-ready`
+`work-resolve-issue.yml`: the `agent-ready`
 label on an issue runs `resolve-issue` (`/work-items:work --issue <n> --ci`) in the read file
 in [patch output mode](#patch-output-mode), so the model job holds no write token, then `apply-issue-patch` and
-`report-outcome` (scripts) in the write file. The write file refuses an issue skill red
-(`issue-skill-in-write-runner`). The model job's run job holds `contents: read` and
+`report-outcome` (scripts) in the write file. The write file refuses any skill red
+(`skill-in-write-runner`). The model job's run job holds `contents: read` and
 `pull-requests: read` only, and the skill runs on `run-claude-cli` like a PR-mode skill
 ([Two calls on one credential each](#two-calls-on-one-credential-each)), whose leg environment
 holds its one Claude credential and no GitHub token. Before any job that
-gets the lane's Claude credential, the caller's `admit` job runs `check-trusted-trigger` from the
+gets the lane's Claude credential, the caller's `check-admission` job runs `check-trusted-trigger` from the
 default branch tip, with `contents: read` and no secret (`require-pr: false`, `require-kind:
 human`, `app-label: agent-ready`, the lanes App id): `pick-slot` and `resolve-issue` need it and
 run only on its `proceed` output `true`, so an unlisted account's label on an issue anyone can
-open starts no credentialed job. The read file's own trigger gate checks the same again. At most three `resolve-issue` jobs run at once:
-a `pick-slot` job takes the issue number modulo `SLOTS` (3), and `resolve-issue` joins the
+open starts no credentialed job. The read file's own trigger gate checks the same again. At most `SLOTS` `resolve-issue` jobs run at once:
+a `pick-slot` job takes the issue number modulo `SLOTS`, the effective lane level
+(`.github/scripts/lib/lane-level-value.mjs`: the published `limits.lane-level.variable`, else
+`limits.lane-level.default`, 3, which it also stays while `limits.lane-level.shadow` is set), and `resolve-issue` joins the
 `work-resolve-issue-slot-<n>` concurrency group with `queue: max`, so a burst of admissions waits
 in line, holding no runner, instead of spending the lanes App's hourly API quota at once.
 `report-outcome` takes no slot; `apply-issue-patch` joins `work-resolve-issue-write-<n>` with
@@ -2210,19 +2268,19 @@ run's commit still differ from main's, that the issue is open with `agent-ready`
 posts work-unblock's re-fire record and removes and re-adds `agent-ready` as the App. It stops
 after `limits.limit-stops-per-issue` such records since a listed human last added
 `agent-ready` or a run last reported, so a main that moves faster than the slots drain backs off
-to work-unblock's hourly sweep, which finds the stop step in the job listing (a refused report
+to work-unblock's sweep, which finds the stop step in the job listing (a refused report
 mint included) and re-fires the issue once per version of the two files. A stale stop is no
 outcome marker, so it never counts against `limits.stop-retries`. An issue that
 `pick-slot`'s resolve skips on its dimensions (`split-required`, `research-first` or
 `probe-first`) takes no model turn and leaves no outcome, so the caller's `report-skip` job,
-which needs `admit` and `pick-slot` only, runs `report-outcome` in the write file with
+which needs `check-admission` and `pick-slot` only, runs `report-outcome` in the write file with
 `dimension-skip`, and the reason takes its route, to no person: `research-first` and
 `probe-first` take the `park` route, which writes admission's comment naming the next step (so
 `intake-reenter` lifts the park on a listed human's decision comment), adds `status: confirmed`,
 removes `agent-ready`, `status: ready` and `admission-deferred`, and comments under an
 `outcome=parked` marker; `split-required` takes the `intake` route, so intake's split
 files its sub-issues (owner Q93), or says on the issue why it cannot; a sub-issue that split filed
-runs at `split-child-size` instead ([Models](README.md#models)). When the admit job stops the run because the issue's author is
+runs at `split-child-size` instead ([Models](README.md#models)). When the check-admission job stops the run because the issue's author is
 neither a listed human nor the lanes App, `report-skip` runs with `dimension-skip: outside-author`:
 it removes `agent-ready` and comments, under an `outcome=outside-author` marker and with no label,
 that a listed human re-files the work as a new issue. What changes from the PR flow:
@@ -2258,9 +2316,19 @@ that a listed human re-files the work as a new issue. What changes from the PR f
   `GITHUB_TOKEN`, and reads the issue's lane branches (`git/matching-refs` on
   `work-resolve-issue/issue-<n>-`), their PRs, their tip commits, their commits ahead of the
   default branch, the issue's open closing PRs and the lanes App's outcome markers on it. It skips
-  the run `not-applicable`, with no model and no comment, when a lanes-App PR from a
-  lane branch is open, or when an open PR in this repository closes the issue and the lanes App or
-  a listed human (`trusted-actors.json`) opened it; anyone's other closing PR is ignored. It also
+  the run, with no model and no comment, `not-applicable` when a lanes-App PR from a lane branch
+  is open, and `closed-by-open-pr` when an open PR in this repository closes the issue and the
+  lanes App or a listed human (`trusted-actors.json`) opened it; anyone's other closing PR is
+  ignored. The run job's `skip-reason` output carries that reason, and once the scan job's decode
+  step has checked it against the closed-name shape, so does the read file's `scan-skip-reason`
+  output; no PR number crosses. `work-resolve-issue.yml` then runs its `report-outcome` job with
+  `dimension-skip: closed-by-open-pr` (`workflow-stale` wins when both apply) and no lease to end,
+  since the read file's report job already ended it. `report-outcome` reads the issue's open
+  closing PRs itself, with the same trust rule, and stops `closed-by-open-pr` on the `wait` route
+  naming the one it finds (below), in a comment in the
+  [lane output format](../../contracts/loop-lane/lane-output-format.md) under the outcome marker, or
+  posts nothing when none closes the issue now; a failed read
+  fails the job and posts nothing. It also
   skips `not-applicable` and sets the `reuse-branch` output to the first lane branch, newest run
   and attempt first, that has commits ahead, a tip commit GitHub verified whose author is the
   lanes App bot and whose committer is `web-flow`, as the App's API commits are (a branch name
@@ -2291,14 +2359,23 @@ that a listed human re-files the work as a new issue. What changes from the PR f
 - Before the skill, the runner writes the issue's number, title, body and labels to `issue.json`
   in the skill's scratch directory, with only the comments `select-trusted-text`'s author and edit
   rules keep (`write-issue.mjs`), oldest first, so a listed maintainer's recorded decision reaches
-  the skill. The lanes App's own comments are left out, a listed human's comment whose first line
-  is `**Decision recorded.**` is marked `decision: true`, and comments other than decisions are
-  capped at the newest 20. The issue is frozen at the `labeled` event that started this run (the
-  labeler's newest such event no later than the payload's issue `updated_at`; a later label event
-  by anyone never moves it, and the lanes App's remove-and-re-add after a limit stop anchors at
-  the label it restarted): a
-  comment created or edited after that is left out, and a title or body changed since fails the
-  step, so text edited after admission does not steer the run. On a resume, `issue.json` also
+  the skill. Of the lanes App's own comments, only two kinds reach the implementer: intake's
+  refinement (`<!-- intake-triage refinement -->`), as `author_kind: refinement`, since admission
+  may have counted its criteria, and pr-merge's capped-close record, as
+  `author_kind: verify-findings`. A refinement that carries a split record goes in only when it is
+  the refinement admission read the issue's `person_checks` from; any other split refinement is
+  left out. Every other lanes App comment is left out, including the triage verdict
+  (`<!-- intake-triage verdict -->`), the admission comment and the size-split record, because the
+  App's pushback quotes the issue body. The implementer therefore never reads a triage verdict,
+  and `issue.json` needs no limit on a verdict's age. A listed human's comment whose first line is
+  `**Decision recorded.**` is marked `decision: true`, and comments other than decisions, a
+  refinement included, are capped at the newest 20. The issue is frozen at the `labeled` event
+  that started this run (the labeler's newest such event no later than the payload's issue
+  `updated_at`; a later label event by anyone never moves it, and the lanes App's remove-and-re-add
+  after a limit stop anchors at the label it restarted): a comment created or edited after that is
+  left out, except the capped-close record, which goes in whenever it was posted while no one but
+  the lanes App has edited it, and a title or body changed since fails the step, so text edited
+  after admission does not steer the run. On a resume, `issue.json` also
   carries `resume`: the branch, the cause, the tip, the subject of each commit ahead of the trusted
   base and each changed file with its line counts, from `GET /compare`. On a fresh start past a
   stale branch it carries `stale_branch` instead: that branch, the tip `issue-prior` checked, and
@@ -2319,11 +2396,11 @@ that a listed human re-files the work as a new issue. What changes from the PR f
   `scan-issue-run-started` is `true` once the run chose to run the skill, before any model turn.
   The read file also outputs `scan-base-sha` and `scan-resume-tip`, the commit the patch was made
   on; every issue output reaches the caller through the
-  [issue-fields job](#the-issue-fields-job)'s checks.
+  [check-issue-fields job](#the-check-issue-fields-job)'s checks.
 - `resolve-issue` passes `ISSUE_LANE_CLAUDE_API_KEY` alone. Its handoff skips the read file's scan
   job, so `resolve-issue-handoff` runs the default branch tip's `handoff-evidence.sh handed-off`
   as the pr-unblock handoff jobs run it, deciding from job conclusions alone: when
-  `resolve-issue / broker-allowed` succeeded (the broker step, when that job is absent),
+  `resolve-issue / record-broker-allow` succeeded (the broker step, when that job is absent),
   `resolve-issue / run` succeeded and `resolve-issue / scan` never ran, `resolve-issue-subscription`
   runs the activity again on `ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN` alone, with `fallback: handoff`,
   in the same slot. A stale-workflow stop, an earlier run's work and a reuse still run the scan
@@ -2352,17 +2429,16 @@ that a listed human re-files the work as a new issue. What changes from the PR f
   body starts `Closes #<n>` (or `Refs: #<n>`, with a `## Remaining work` section listing them,
   when the outcome's `remaining` names parts of the issue the PR leaves for later work; a
   `remaining` that is not 1 to 20 strings with text counts as none, and the run's `link` field
-  decides nothing), and adds
-  `Hold: a human merges this` for untrusted-provenance work, for a diff that
+  decides nothing), and holds it with the `do-not-merge` label for untrusted-provenance work, for a diff that
   touches a path the merge lane refuses (`merge.diff-check.denied-paths`, read from the run's
   resolved config; unreadable holds every PR), or, while some path is denied, for one too large
-  for the compare listing to show whole. It adds the same line when the issue carries `merge: human` whose newest `labeled`
+  for the compare listing to show whole. It holds it the same way when the issue carries `merge: human` whose newest `labeled`
   event is a listed human's or the lanes App's, or when the trusted list that judges it cannot be
   read, and never for anyone else's. When the issue's events cannot be read, a run that would open
   a PR opens none, posts nothing and ends green with a notice: the branch stays unreported, and
   the next run work-unblock's sweep starts opens the PR from it.
-  A PR with that line also gets the `do-not-merge` label right after it opens, or when the run
-  reuses its open PR; the work class stays on the issue. A PR the label cannot reach is closed
+  The label goes on right after the PR opens, or when the run reuses its open PR; the work class
+  stays on the issue. A PR the label cannot reach is closed
   and the issue retried (`hold-label-failed`).
   The run's own summary is quoted with issue references broken, so squash-merging the PR closes only `#<n>`. Every stop takes the route its reason has in
   `.github/scripts/work-resolve-issue/stop-routes.json`, one row per reason with a `why`; a
@@ -2438,10 +2514,11 @@ that a listed human re-files the work as a new issue. What changes from the PR f
   It holds: it ends green with a notice, keeps `agent-ready` and posts no marker, and the
   work-unblock sweep re-fires it on the stranded backoff (`limits.stranded-backoff-hours`), at most
   24 hours between re-fires. A fault hold has no hard count, only that backoff, and a re-fire can
-  spend a model run each time. `wait` (`blocked-by-pr`) keeps `agent-ready` with
-  `outcome=wait pr=<n>`, naming the first `#<n>` in the reason: the work-unblock sweep restarts the
-  issue once that pull request merges or closes, its waits counted against `limits.stop-retries`
-  apart from its retries; a pull request that is not open, or none named, retries instead.
+  spend a model run each time. `wait` (`blocked-by-pr`, `closed-by-open-pr`) keeps `agent-ready`
+  with `outcome=wait pr=<n>`, naming the first `#<n>` in the reason: the work-unblock sweep
+  restarts the issue once that pull request merges or closes, its waits counted against
+  `limits.stop-retries` apart from its retries; a pull request that is not open, or none named,
+  retries instead.
   `intake` removes `agent-ready`, `status: ready` and `admission-deferred`, so the triage sweep,
   which counts `outcome=intake` as a hand-back, sends the issue back through intake. On
   `blocked-by-issue` (`retries: 1`) the comment also names, outside the quoted run words, the
@@ -2451,10 +2528,14 @@ that a listed human re-files the work as a new issue. What changes from the PR f
   cited merged pull request (the first three `#<n>` are tried) or commit is on the default branch
   and its commit message closes the issue, and `report-delivered` only on an
   issue the run committed nothing for and resumed no branch on, whatever its work class, with the
-  run's `summary` as the report; either retries otherwise. Dependents and split parents count the lanes App's
-  `already-done` close as trusted only while that evidence re-checks true when they read it
-  (`isTrustedClose` in check-trusted-trigger, through `.github/scripts/lib/done-evidence.mjs`); a
-  `report-delivered` close, or any read that fails, counts for nothing. `fail` removes `agent-ready`, adds no label and comments
+  run's `summary` as the report; either retries otherwise. Dependents and split parents count a
+  lanes App `already-done` or `verified-done` close as trusted only while its evidence re-checks
+  true when they read it (`isTrustedClose` in check-trusted-trigger, owner Q9, through
+  `.github/scripts/lib/done-evidence.mjs`). Blocker resolution alone (admission, Check Admission
+  and the work-unblock sweep) also counts any other App close, `report-delivered` included, when
+  the App wrote that close comment after the issue's last reopen (owner Q300); a sub-issue or
+  parent rule does not. An App close without that comment, a close comment someone else wrote,
+  or any read that fails, counts for nothing. `fail` removes `agent-ready`, adds no label and comments
   with `outcome=failed`, which the maintenance monitor's signal 9 reports. Every comment that adds the human-gated label opens with the attended
   queue's escalation marker `<!-- work-items:escalation lane=work-resolve-issue kind=escalated -->`,
   so `/work-items:attend-queue` lists the issue, and then the outcome marker
@@ -2464,13 +2545,13 @@ that a listed human re-files the work as a new issue. What changes from the PR f
   A run that wrote no readable outcome file and whose lane record has class `max-turns`, or
   run-claude-cli's leg timeout (class `timeout`, which says "its time ran out" in place of the cap
   and has no `cap=`), is a turn-cap stop: the comment's outcome marker is `<!-- work-resolve-issue outcome=turn-cap cap=<n> run=<run id> -->`
-  and says "turn cap <n> reached" and names the branch. While the turn-cap markers since a person
+  and says "turn cap `<n>` reached" and names the branch. While the turn-cap markers since a person
   listed human last added `agent-ready` are fewer than `limits.turn-cap-restarts`, it keeps `agent-ready` and
   adds no label, and the work-unblock sweep restarts the issue as it does after a limit stop;
   otherwise it takes the `turn-cap-spent` row's route. `lane.json` carries the run's `max-turns` for the cap,
   and the `pipeline/resolve-issue` status reads "Stopped at the turn cap.". A run that exited
   non-zero, wrote no readable outcome file, and whose result carries `api_error_status` 400 with
-  "regain access on <date>" (a spend limit or no credit) or 401 (a disabled key) is a funding
+  "regain access on `<date>`" (a spend limit or no credit) or 401 (a disabled key) is a funding
   stop, whatever its class or turn cap (`lane.json` carries `failed`, `api-error-status` and
   `error-text`, read by the `Read the run's API error` step from the execution file's result
   fields): the comment opens with `<!-- work-resolve-issue outcome=funding resets=<date> run=<run id> -->`
@@ -2493,11 +2574,11 @@ that a listed human re-files the work as a new issue. What changes from the PR f
   model text. Otherwise the PR has fixed text naming the earlier run and none of the model's text.
   Either way its Fix section lists the files `GET /compare` names, those on a
   `merge.diff-check.denied-paths` glob marked and listed first; a failed compare says the list is
-  unavailable and still opens the PR. The PR carries the hold line on the same conditions as a
+  unavailable and still opens the PR. The PR carries the hold label on the same conditions as a
   `done` run's (one check, `mustHold` in `report-outcome.mjs`), `merge: human` included, plus
   two of its own: the compare failed, or the leak scan `run-checks` ran on the branch (its
   `scan` word in the checks record) is missing or not `clean`, since `lint-repo`'s gitleaks scan
-  does not cover what that scan flags. Runner checks add no hold line of their own, failed or not
+  does not cover what that scan flags. Runner checks add no hold of their own, failed or not
   reported (missing or another tip): the Verification section lists each result, and `ci-status`
   reruns them on the head. The summary never decides the hold or reaches a status:
   `report-statuses` then posts only `pipeline/report-outcome` on that branch, so any statuses the
@@ -2506,8 +2587,9 @@ that a listed human re-files the work as a new issue. What changes from the PR f
   open from the branch, `report-outcome` reads the issue's open closing PRs again, with the same
   trust rule as `issue-prior`: a closing keyword can land on another PR while the model runs. When
   one closes the issue, it opens no PR, logs that PR's number and stops `closed-by-open-pr`, which
-  routes to `retry`, so the next run stops in `issue-prior` while that PR stays open. A failed read
-  fails the job and opens no PR.
+  routes to `wait` on that PR: work-unblock starts the issue again only once the PR merges or
+  closes, within `limits.stop-retries`, and a run started meanwhile stops in `issue-prior`. A
+  failed read fails the job and opens no PR.
 - A stopped run's leftover branch is deleted on the issue's next run (owner decision on #7948).
   With the model running or a branch reused, `issue-prior` names, as `prune-branches`, every lane
   branch of the issue whose run posted a lanes-App outcome marker, whose commits ahead of the
@@ -2529,6 +2611,42 @@ that a listed human re-files the work as a new issue. What changes from the PR f
   `pipeline/*` success, and no required check names one, but a `failure` or `error` status
   counts as a failing check, so it holds the pr-merge gate (fail closed). Descriptions are fixed text.
 
+### Verdict mode
+
+`issue-verdict: true`, with `issue-number`, runs an intake activity whose `applied-by` names
+`triage-verdict`. Its one caller is `intake-triage.yml`,
+whose `triage-issue` runs `/work-items:triage --issue <n> --ci` in three calls, one credential each
+([Two calls on one credential each](#two-calls-on-one-credential-each)). It differs from issue mode
+here:
+
+- **Run sources.** Verdict mode runs only on a `workflow_dispatch` naming the issue: the run
+  job's assert step refuses an `issues` event, so no read check is sent on one. On `issues: opened`,
+  the caller's `dispatch-triage` job, with no model and `actions: write` alone, runs
+  `check-trusted-trigger` with `require-pr: false`, `require-kind: human`, `issue-author: true` and
+  `bot-sender-ids` set to `github-actions[bot]` (41898282) and the lanes App, so the sender must be
+  the issue's author and a listed human or one of those bots, then dispatches the workflow with
+  `issue-number`. The dispatched run's trigger gate admits a listed human or those bot senders, and
+  a re-run needs a listed human; its check carries `issue_number`, and the broker re-checks the
+  issue ([The check endpoint](#the-check-endpoint)). `check-trusted-base` takes `no-pr` and trusts
+  the default branch tip.
+- **No lease and no prior work.** check-broker claims no lease, and the run job skips the stale
+  workflow-file check and the earlier-work check; the report job, which only ends a lease in issue
+  mode, does not run.
+- **The read tools.** `collect-base-activity` keeps the read skill set (Read, Glob, Grep, Skill)
+  and adds no rule. It writes the skill's own `schemas/ci-verdict.schema.json` to
+  `$RUNNER_TEMP/lane-verdict-schema` with `size`, `complexity` and `uncertainty` narrowed to the
+  base's `models.issue-dimensions.fields` option keys, and the launcher's `json-schema-file` names it.
+- **The issue file.** `write-intake-issue.mjs` writes `issue.json` with the job's read-only token:
+  title, body and labels as written, the comments of a listed human or a bot sender less the lane's
+  own marker comment, the newest 200 open issues and the latest 100 merged pull requests; it narrows
+  the schema's `type` to the repository's enabled Issue Types, or drops it.
+- **The verdict.** The last result's `structured_output` takes the structured-output carry slot
+  (`dependency-verdict.json`). The scan job refuses a verdict-mode run that carries a patch, replies
+  or an outcome, and uploads the verdict as `triage-verdict-<issue>-<attempt>`; its
+  `triage-verdict-attempt` and `triage-verdict-sha256` outputs, the scan job's, name it. The caller's
+  `post-triage` job checks the file against that SHA-256, `check-ci-verdict.mjs` and
+  `set-dimensions.sh --dry-run` before it writes anything.
+
 ## Runs that post no check
 
 - An issue-mode run (above): the report job's `if:` skips it.
@@ -2536,16 +2654,20 @@ that a listed human re-files the work as a new issue. What changes from the PR f
 - A fork PR, whose read-only `GITHUB_TOKEN` cannot write checks: the report job's `if:` skips it.
 - A `pull_request` event sent by the lanes App (`AUTOMATION_LANES_APP_SENDER_ID`): both jobs skip.
 - Any event other than `pull_request` whose run job gated no head SHA, including a read run whose
-  `broker-check` job failed: the fallback there would be `github.sha`, the dispatch ref, not the
+  `check-broker` job failed: the fallback there would be `github.sha`, the dispatch ref, not the
   PR's commit. The report job notes it in its step summary.
-- A dispatched `pr-unblock.yml` or `pr-refine.yml` run whose dispatcher's file at the commit that
+- A dispatched `pr-unblock-<activity>.yml` or `pr-refine.yml` run whose dispatcher's file at the commit that
   run ran differs from the tip's, which the broker would refuse as `workflow-modified`. That commit
   is the run's head, or for a `pull_request_target` run the one its
   `pr-unblock-target-dispatched-<commit>-<run id>` record names, never its head, which is the PR's.
-  The caller's `dispatcher-current` job (`dispatcher-current.sh`) compares the two before any
-  select job, so nothing runs and the run ends green with no check and no stop, and the next
-  dispatcher finds the head unhandled. A read it cannot make, or a record not yet uploaded, leaves
-  the run to the broker.
+  A step of the caller's first job (`dispatcher-current.sh`: in each pr-unblock workflow, the activity's
+  select job or `fix-ci-context`; in `pr-refine.yml`, `select-passes`) compares the two before the
+  job reads the PR. `review-dependency-select` holds no `actions: read`, which the compare's run
+  read needs, so for that activity the `check-dispatcher-current` job compares first and the
+  select job does not start. Either way nothing runs and the run ends green with no check and no stop, and the next
+  dispatcher finds the head unhandled. When that commit is the tip itself, the file is the tip's
+  and no contents read is made. A read it cannot make, or a record not yet uploaded, leaves the
+  run to the broker.
 
 ## Bounds
 

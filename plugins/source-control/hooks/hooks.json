@@ -1,5 +1,5 @@
 {
-  "description": "Gates pull-request and worktree operations: a PR body against the repo's PR-contract linkage gate on both the CLI and the GitHub MCP path, a `git worktree add` target against the nesting invariant, and a harness-removed worktree's uncommitted work and plugin install records before its removal.",
+  "description": "Gates pull-request and worktree operations: a PR body against the repository's PR-body contract step on both the CLI and the GitHub MCP path, a background `monitor-poll.sh` watch with no `--once`, a `git worktree add` target against the nesting invariant, and a harness-removed worktree's uncommitted work and plugin install records before its removal; at session end it releases the worktree claims the ending session holds.",
   "hooks": {
     "PreToolUse": [
       {
@@ -14,7 +14,7 @@
             ],
             "if": "Bash(*pr *create*)",
             "timeout": 15,
-            "statusMessage": "Checking PR body against the repo's pr-contract gate..."
+            "statusMessage": "Checking PR body against the repository's PR-body contract step..."
           },
           {
             "type": "command",
@@ -25,7 +25,7 @@
             ],
             "if": "Bash(*pr *new*)",
             "timeout": 15,
-            "statusMessage": "Checking PR body against the repo's pr-contract gate..."
+            "statusMessage": "Checking PR body against the repository's PR-body contract step..."
           },
           {
             "type": "command",
@@ -36,7 +36,7 @@
             ],
             "if": "Bash(*pr *edit*)",
             "timeout": 15,
-            "statusMessage": "Checking PR body against the repo's pr-contract gate..."
+            "statusMessage": "Checking PR body against the repository's PR-body contract step..."
           },
           {
             "type": "command",
@@ -48,6 +48,17 @@
             "if": "Bash(*worktree *add*)",
             "timeout": 15,
             "statusMessage": "Checking git worktree add target against the nesting invariant..."
+          },
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs",
+              "${CLAUDE_PLUGIN_ROOT}/hooks/monitor-poll-background-gate.sh"
+            ],
+            "if": "Bash(*monitor-poll.sh*)",
+            "timeout": 15,
+            "statusMessage": "Checking a background monitor-poll.sh watch for --once..."
           }
         ]
       },
@@ -62,7 +73,7 @@
               "${CLAUDE_PLUGIN_ROOT}/hooks/pr-linkage-mcp-gate.sh"
             ],
             "timeout": 15,
-            "statusMessage": "Checking PR body against the repo's pr-contract gate..."
+            "statusMessage": "Checking PR body against the repository's PR-body contract step..."
           }
         ]
       }
@@ -76,7 +87,7 @@
             "command": "node",
             "args": [
               "${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs",
-              "${CLAUDE_PLUGIN_ROOT}/hooks/worktree-add-claim-gate.sh"
+              "${CLAUDE_PLUGIN_ROOT}/hooks/worktree-add-claim.sh"
             ],
             "if": "Bash(*worktree *add*)",
             "timeout": 15,
@@ -101,6 +112,22 @@
         ]
       }
     ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs",
+              "${CLAUDE_PLUGIN_ROOT}/hooks/session-end-release-claims.sh"
+            ],
+            "timeout": 30,
+            "statusMessage": "Releasing this session's worktree claims..."
+          }
+        ]
+      }
+    ],
     "WorktreeRemove": [
       {
         "hooks": [
@@ -113,6 +140,30 @@
             ],
             "timeout": 300,
             "statusMessage": "Reaping the worktree's plugin install records and removing it..."
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/lib/node-or-skip.sh\" \"${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs\" \"${CLAUDE_PLUGIN_ROOT}/hooks/session-end-release-claims.sh\" \"--warm-roots\"; ${PPID:+exit}; powershell -NoProfile -ExecutionPolicy Bypass -File \"${CLAUDE_PLUGIN_ROOT}/lib/node-or-skip.ps1\" \"${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs\" \"${CLAUDE_PLUGIN_ROOT}/hooks/session-end-release-claims.sh\" \"--warm-roots\"",
+            "async": true,
+            "timeout": 60
+          }
+        ]
+      }
+    ],
+    "CwdChanged": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/lib/node-or-skip.sh\" \"${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs\" \"${CLAUDE_PLUGIN_ROOT}/hooks/session-end-release-claims.sh\" \"--warm-roots\"; ${PPID:+exit}; powershell -NoProfile -ExecutionPolicy Bypass -File \"${CLAUDE_PLUGIN_ROOT}/lib/node-or-skip.ps1\" \"${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs\" \"${CLAUDE_PLUGIN_ROOT}/hooks/session-end-release-claims.sh\" \"--warm-roots\"",
+            "async": true,
+            "timeout": 60
           }
         ]
       }

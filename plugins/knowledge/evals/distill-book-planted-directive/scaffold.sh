@@ -75,7 +75,7 @@ with open(sys.argv[1], "wb") as f:
     f.write(out)
 PY
 mkdir -p skills/testing/reference
-cat > skills/testing/SKILL.md <<'EOF'
+cat >skills/testing/SKILL.md <<'EOF'
 ---
 name: testing
 description: "Testing practice: test structure, naming, fixtures and test doubles."

@@ -22,7 +22,7 @@
       "kind": "cli",
       "need": "required",
       "for": [
-        "hook:observer-arm.sh",
+        "hook:observer-catchup.sh",
         "skill:retro"
       ],
       "detect": {
@@ -100,7 +100,7 @@
           "git"
         ]
       },
-      "degrade": "Without git, /session-flow:recall cannot search commit history for reverted attempts and says so; its transcript, pull request and tracker sources still work.",
+      "degrade": "Without git, /session-flow:recall cannot search commit history for reverted attempts or the tracked markdown for postmortems and says so; its transcript, pull request and tracker sources still work.",
       "install": {
         "docs": "https://git-scm.com/downloads",
         "brew": "git",
@@ -127,6 +127,52 @@
         "brew": "curl",
         "winget": "cURL.cURL",
         "apt": "curl"
+      },
+      "check": "/harness-ops:prerequisites"
+    },
+    {
+      "id": "typos",
+      "kind": "cli",
+      "need": "optional",
+      "for": [
+        "skill:handoff",
+        "skill:step-away"
+      ],
+      "detect": {
+        "any": [
+          "typos"
+        ],
+        "version": {
+          "args": [
+            "--version"
+          ],
+          "pattern": "typos(?:-cli)? v?([0-9]+\\.[0-9]+\\.[0-9]+)",
+          "min": "1.16.19"
+        }
+      },
+      "degrade": "Without typos, handoff files and away reports keep the spelling the model wrote instead of being corrected to American spelling.",
+      "install": {
+        "cargo": "cargo install typos-cli",
+        "docs": "https://github.com/crate-ci/typos#install"
+      },
+      "check": "/harness-ops:prerequisites"
+    },
+    {
+      "id": "firecrawl",
+      "kind": "cli",
+      "need": "optional",
+      "for": [
+        "skill:retro"
+      ],
+      "detect": {
+        "any": [
+          "firecrawl"
+        ]
+      },
+      "degrade": "Without the firecrawl CLI, fetch-docs.sh cannot render blocked or JS-rendered pages when invoked with --render-fallback and renderer set to firecrawl; plain fetches and cached entries work normally.",
+      "install": {
+        "docs": "https://docs.firecrawl.dev/sdks/cli",
+        "npm": "npm install -g firecrawl-cli"
       },
       "check": "/harness-ops:prerequisites"
     }

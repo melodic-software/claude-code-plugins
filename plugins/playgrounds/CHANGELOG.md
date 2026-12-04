@@ -3,6 +3,42 @@
 All notable changes to the `playgrounds` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.3.0] - 2026-12-03
+
+### Added
+
+- A `medium` option ("Preferred delivery medium") with the values of visualization's `medium` option. `auto` (default) keeps today's delivery ladder. `terminal` or `file` stops `/playgrounds:use` from offering to publish the playground as an Artifact. `artifact` or `hosted` makes that offer first. The option declares a fixed list of values, so picking it from a list in `/config` needs Claude Code v2.1.271 or later ([#20505](https://github.com/melodic-software/claude-code-plugins/issues/20505)).
+
+## [0.2.12] - 2026-11-30
+
+### Fixed
+
+- Bare placeholders such as `<path>` and `<n>` in the plugin's markdown sit in code spans, so they show when the file renders instead of being parsed as raw HTML and dropped.
+
+## [0.2.11] - 2026-11-28
+
+### Changed
+
+- Trim `/playgrounds:use` frontmatter description (972 -> 393 chars, -579 chars) while preserving upstream playground invocation, this-wrapper-generates-nothing posture, install guidance, the main triggers, and the `/prototype:explore-directions` and `/visualization:visualize` exclusions.
+
+## [0.2.10] - 2026-11-26
+
+### Changed
+
+- `/playgrounds:use` points at the tools reference's WebFetch section for how WebFetch reads a page, instead of describing what a summarizing fetch returns ([#19075](https://github.com/melodic-software/claude-code-plugins/issues/19075)).
+
+## [0.2.9] - 2026-11-15
+
+### Changed
+
+- The use skill's text reads in plain case instead of capital-letter emphasis.
+
+## [0.2.8] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
 ## [0.2.7] - 2026-11-03
 
 ### Changed

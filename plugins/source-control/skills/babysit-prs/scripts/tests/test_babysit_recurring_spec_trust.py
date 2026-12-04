@@ -42,7 +42,6 @@ class FakeGitHub:
 
     def __init__(self, issue: dict[str, Any], schedules: dict[str, Any]):
         self.issue = issue
-        # The schedule each tip SHA serves.
         self.schedules = schedules
         self.calls: list[list[str]] = []
 
@@ -69,9 +68,11 @@ class FakeGitHub:
                 }
             )
         if args[:2] == ["api", "graphql"]:
-            assert any(a == f"query={ve.RECURRING_ISSUE_QUERY}" for a in args), args
+            assert any(a == f"query={ve.ACTIONS_ISSUE_QUERY}" for a in args), args
             return ok({"data": {"repository": {"issue": self.issue}}})
         for a in args:
+            if a.startswith(f"repos/{REPO}/contents/{ve.ADMISSION_RULES_PATH}?"):
+                return ok({})
             if a.startswith(f"repos/{REPO}/contents/{ve.RECURRING_SCHEDULE_PATH}?ref="):
                 return ok(self.schedules[a.rpartition("?ref=")[2]])
             if a.startswith(f"repos/{REPO}/contents/{ve.TRUSTED_ACTORS_PATH}?"):
@@ -81,11 +82,13 @@ class FakeGitHub:
                         "actors": [{"id": 100, "login": "human-100", "kind": "human"}],
                     }
                 )
+        team = f"repos/{REPO}/contents/{ve.merge_policy.repo_config.YAML_CONFIG_PATH}?"
+        if any(a.startswith(team) for a in args):
+            return subprocess.CompletedProcess(args, 1, "", "gh: Not Found (HTTP 404)")
         raise AssertionError(f"unexpected gh call: {args}")
 
 
 def linked(author: dict[str, Any]) -> dict[str, Any]:
-    """The issue as a verdict's `linked_issues` records it."""
     return {
         "number": ISSUE,
         "author_login": author["login"],
@@ -129,7 +132,6 @@ class ARecurringIssueTheFilerOpened(unittest.TestCase):
     def test_the_schedule_comes_from_the_default_branch_never_the_base_or_head(
         self,
     ) -> None:
-        # The pull request's base is trunk, whose schedule lacks the row.
         trusted, fake = judge(
             MARKER,
             branch="trunk",

@@ -3,6 +3,94 @@
 Notable changes to the rendered-views contract. The contract is not
 versioned; this log records each change to it.
 
+## Planning's iframe pin helper stays under the UI-feedback harness exception, 2026-11-28
+
+- **Recorded exception under `The rendered-views settings`.** `plugins/planning/shared/web/proto-pin.js`
+  is a generated copy of `lib/ui-feedback/proto-pin.js` injected into framed prototype snapshots and
+  stays on the cool-neutral `--uif-*` pin palette beside `plugins/prototype/notes-bridge/proto-pin.js`
+  so overlay markers do not merge into the prototype under review.
+
+## Self-styled page migrations and harness-chrome exceptions, 2026-11-27
+
+- **Self-styled pages adopt `reference/html-tokens.css` and record apart-staying surfaces.**
+  `playbooks`'s `/playbooks:repo-sweep` plan page (`reference/repo-sweep-plan-page.html`) and
+  `formal-verification`'s chart theme (`skills/chart/reference/render-theme.css`) take their palette
+  and type stacks from `lib/html-tokens.css` and resolved `branding` overrides; `formal-verification`
+  and `playbooks` gain generated copies of `lib/view-settings.mjs`.
+- **Recorded exceptions under `The rendered-views settings`.** `prototype`'s three UI-feedback
+  harness-chrome assets (`notes-bridge/host.html`, `notes-bridge/proto-pin.js`,
+  `skills/explore-directions/assets/variant-switcher.html`) stay on their neutral `--uif-*` palette
+  so harness chrome never blends into the consumer's prototype under review, and `formal-verification`'s
+  standalone SVG chart stylesheet stays free of HTML chrome bar, toggle, logo slot and comment markup.
+
+## The `branding` setting, schema and resolver, 2026-11-27
+
+- **`rendered-views` gains the `branding` key and schema.** `SCHEMA` and `BRANDING_SCHEMA` in
+  `lib/view-registry.mjs` admit `branding` (`palette.light`, `palette.dark`, `type` stacks and
+  embedded `fonts`, and `logo` inline SVG, embedded PNG/JPEG/SVG file and text `label`) beside
+  `medium`, along with the canonical `BRANDING_USER_CONFIG_OPTION` manifest shape.
+- **`lib/view-settings.mjs` resolves `branding` in plain ADR 0075 order.** Personal override, then
+  team, then `userConfig`, then shipped defaults, reporting the supplying layer per key. Values are
+  validated per layer (six-digit hex, closed font charset, builder SVG allowlist, magic-byte checks
+  for PNG/JPEG and WOFF2/WOFF/TTF/OTF encoded as `data:` URLs, `--team-ref` reading committed blobs
+  only), and the WCAG 2.1 contrast floor drops any failing override back to the shipped value with
+  a notice naming the role, scheme, pair and ratio.
+
+## A page may embed a logo and brand fonts, 2026-11-26
+
+- **The builder's policy gains `img-src data:` and `font-src data:`.** Interactive rule 3 states the
+  builder's exact policy string, which now carries both directives and no other new source.
+- **The validator admits a `data:` URL in two positions.** The report profile, and with it the
+  interactive profile, admits a base64 PNG or JPEG as the `.rv-logo` rule's one `background-image`
+  (the logo slot, at the top level or inside `@media`, `@supports` or `@layer`) and a base64
+  WOFF2, WOFF, TTF or OTF font inside `@font-face`, both judged with CSS comments removed. Every other
+  `url(`, scheme and URL-bearing attribute stays refused. This is the policy change ADR 0133
+  records.
+
+## A consumer may brand rendered pages, 2026-11-25
+
+- **Palette, type and logo become consumer overrides.** The shared chrome section drops "no team or
+  user theme override": a consumer may set the palette, the type stacks and a logo through
+  configuration. Layout, the accessibility floor, the theme toggle and the comment box stay fixed,
+  and a page still offers no accent or palette picker. ADR 0133 records the setting's home, the
+  shared token layer, the migration order and the drift checks; no plugin implements it yet.
+
+## A CDN library carries an integrity hash, 2026-11-21
+
+- **The pinned CDN library is checked, not only pinned.** Every CDN `<script>` and `<link>` tag
+  carries `crossorigin="anonymous"` and an `integrity` hash of the exact file its pinned URL serves,
+  so a changed or republished file at that URL does not load. The exact-version pin stays; a
+  version range cannot carry a hash. The `/architecture:improve` deepening report, the one shipped
+  template that loads a CDN library, carries the hashes.
+- **The clause gains two qualifiers.** `rendered-views-security-baseline` holds each inline copy to
+  the `integrity` hash and `crossorigin="anonymous"`; the `/adhd:clarify` and `/architecture:improve`
+  copies carry both.
+
+## The architecture plugin carries the chrome, 2026-11-16
+
+- **A fourth adopter.** `plugins/architecture/reference/html-chrome.html` is generated from the
+  canonical chrome, for the `/architecture:improve` deepening report. The chrome is unchanged.
+
+## A view may load a pinned CDN library, 2026-11-15
+
+- **The self-containment bullet of the Security baseline is lifted.** A view may load a popular,
+  widely used library from a public CDN, pinned to an exact version, and makes no other external request.
+  A page that loads one has a fallback for when the CDN is unreachable, so it still shows its
+  content. A view destined for a published claude.ai Artifact stays self-contained, and a page the
+  shared builder or the escape helper emits stays under its validator profile.
+- **The K0 and K1 policy gains one addition.** A page that loads a CDN library names that
+  library's pinned version path in `script-src` or `style-src`; the base policy string is unchanged.
+- **The escaping bullets and the interactive validator profile are unchanged.** The
+  `rendered-views-security-baseline` clause's qualifiers follow the new bullet, and the shared
+  chrome's network panel states the new rule.
+
+## The reply-affordance and export-button rules move here, 2026-11-08
+
+- **Loop closure holds both rules.** The reply-affordance rule and the export-button rule, with who
+  they bind and their conformance surfaces, move from `docs/finding-your-unknowns.md` to two
+  subsections of Loop closure and the export obligation, and conformance dimension dim-22 names
+  the reply-affordance rule as its owner.
+
 ## The plan view reads PLAN.md, 2026-11-05
 
 - **`planning:plan`'s view is built from PLAN.md, not session JSON.** The builder's plan kind parses

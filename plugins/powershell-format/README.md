@@ -1,43 +1,59 @@
 # powershell-format
 
-A Claude Code plugin that formats and lints PowerShell at git pre-commit. On every commit
-that stages a `.ps1`, `.psm1`, or `.psd1` file it runs
+A Claude Code plugin that formats PowerShell at git pre-commit and lints it at the end of a turn.
+On every commit that stages a `.ps1`, `.psm1`, or `.psd1` file, its PSScriptAnalyzer adapter runs
 [PSScriptAnalyzer](https://learn.microsoft.com/powershell/utility-modules/psscriptanalyzer/overview)'s
-`Invoke-Formatter` (formatting in place, then re-staging the result) and
-`Invoke-ScriptAnalyzer` (linting), and blocks the commit only on a finding on a line the
-commit adds. It covers every author, human or agent, once the entry is installed with
-`/powershell-format:setup apply install-git-hooks`.
+`Invoke-Formatter` on the lines the commit adds, formatting in place and re-staging the result. It
+covers every author, human or agent, once the entry is installed with
+`/powershell-format:setup apply install-git-hooks`. `Invoke-ScriptAnalyzer` linting is left to CI
+and the opt-in end-of-turn check: a whole-file analysis of a large script runs past the 3 s a git
+hook job may take.
 
 It uses **your repository's own analyzer settings**. It ships no rules of its own
-and runs only when your repo has opted into a `PSScriptAnalyzerSettings.psd1`.
+and runs only when your repo has opted into a `PSScriptAnalyzerSettings.psd1`. The hooks run
+only this adapter; they never run a command from the repository's powershell record
+(`docs/conventions/ecosystems/powershell.yaml`), which `/toolchain:lint` and `/toolchain:check` run on
+request.
 
 ## Behavior
 
-- **Pre-commit entry `powershell-check`.** The staged PowerShell files are rewritten with
-  `Invoke-Formatter` and re-staged; the rewritten paths print on stdout. A file that is
-  partly staged is refused untouched (`<path>: partly staged; format it or stage it fully,
-  then commit`), because re-staging a rewrite would stage its unstaged hunks too. Findings
-  print as `<path>:<line>: [<severity>] <rule>: <message>` on stderr and block the commit
-  only when the line is one the commit adds.
+- **Pre-commit entry `format`.** The lines a commit adds to its staged PowerShell files are
+  rewritten with `Invoke-Formatter -Range` and re-staged; the rewritten paths print on stdout.
+  Each range is formatted inside the top-level statements that hold it, so a one-line change to a
+  3,000-line script costs about what the enclosing function costs, and lines the commit leaves
+  alone keep their formatting. A file that does not parse is formatted whole, still limited to the
+  added lines. A file that is partly staged is refused untouched (`<path>: partly staged; format it
+  or stage it fully, then commit`), because re-staging a rewrite would stage its unstaged hunks
+  too. It reports no finding. `Invoke-Formatter` applies only the formatting rules your settings
+  file configures. The formatter sees only pwsh's own modules (`$PSHOME/Modules`): PSScriptAnalyzer
+  looks up every command name, and a name it cannot resolve otherwise searches every installed
+  module, about 60 to 115 ms each. So a command from another installed module is not case-corrected
+  or alias-expanded at commit; CI linting still reports it. It replaces the `powershell-check` entry
+  of earlier releases; a decline of that
+  entry carries to it.
+- **No pre-commit lint.** The `lint` script still exists for the end-of-turn check and a manual
+  run (`git-hooks/lint.sh`, or `--worktree` for the uncommitted changes): `Invoke-ScriptAnalyzer`
+  reports, never rewrites, and findings print as `<path>:<line>: [<severity>] <rule>: <message>`,
+  blocking only on a line the change adds. Run it in CI for every pull request.
 - **No per-edit hook.** Nothing runs when Claude edits a PowerShell file. A rewrite costs
   more than the 1 s per-batch ceiling (see [Hook budget](#hook-budget-accounting)), and a
-  finding reported per edit costs the model attention without helping it finish. Findings
-  arrive at commit time instead.
+  finding reported per edit costs the model attention without helping it finish. Formatting
+  happens at commit, and findings arrive in CI or from the end-of-turn check.
 - **Opt-in end-of-turn check.** With `powershell_format_end_of_turn` on, a Stop row runs the
-  same check over the uncommitted changes, without rewriting, and hands the findings back
-  once per turn. Off by default.
+  `lint` script over the uncommitted changes in the background (`async` with `asyncRewake`), so
+  the turn ends without waiting for it; findings wake Claude. Off by default.
 - **Opt-in on a settings file.** PSScriptAnalyzer runs **only on a file a
   `PSScriptAnalyzerSettings.psd1` governs**, found by walking up from the file to the
-  repository root and stopping at the closest one, and the entry passes that file to the
+  repository root and stopping at the closest one, and the entries pass that file to the
   analyzer explicitly. A repo without a settings file is left untouched rather than
   formatted and linted with PSScriptAnalyzer's built-in defaults. A settings file that
   declares `CustomRulePath` is additionally gated on explicit approval. See
   [Trust model](#trust-model).
   **Pointer**: when deciding how PSScriptAnalyzer finds settings on its own, fetch
   [Settings Support in ScriptAnalyzer](https://learn.microsoft.com/powershell/utility-modules/psscriptanalyzer/using-scriptanalyzer#settings-support-in-scriptanalyzer)
-  live. **As of**: 2026-11-03. **Recheck trigger**: that section changes how a settings file
-  is found or passed.
+  live.
 - **Installed copies are skipped.** A file under `.githooks/` is never rewritten.
+- **File names are data.** They reach `pwsh` as arguments, never as shell text.
 - **Missing tools.** A missing `pwsh` or PSScriptAnalyzer module fails an agent's commit with
   the install command and a one-line skip key (`git -c checks.skipmissing=pwsh commit ...`,
   or `PSScriptAnalyzer`); a person's commit gets a one-line notice and proceeds. `pwsh` is
@@ -48,7 +64,7 @@ and runs only when your repo has opted into a `PSScriptAnalyzerSettings.psd1`.
 The opt-in `PSScriptAnalyzerSettings.psd1` is **executed-adjacent configuration**,
 not inert data. A settings file may declare a `CustomRulePath` naming PowerShell rule
 modules, and this plugin treats every module it names as code the analyzer may run.
-The entry therefore never runs the
+The entries therefore never run the
 analyzer under such a settings file without an explicit approval: it skips the
 run and prints a trust-gate notice. A person's notice names the settings file and the approval marker to
 create; an agent commit's notice says the run was skipped and that approval is
@@ -74,8 +90,7 @@ run stays skipped. A settings file without
 
 - **Pointer**: when deciding what a declared `CustomRulePath` loads, fetch
   [Using PSScriptAnalyzer: Custom rules](https://learn.microsoft.com/powershell/utility-modules/psscriptanalyzer/using-scriptanalyzer#custom-rules)
-  live. **As of**: 2026-11-03. **Recheck trigger**: that section changes how custom rule
-  modules are loaded.
+  live.
 
 ## Requirements
 
@@ -87,16 +102,16 @@ run stays skipped. A settings file without
   runs the git-hook installer with it. We do not assume a Claude Code
   install brings Node, so without `node` the hooks do not launch and say nothing.
   Pointer: when deciding whether an install brings Node, fetch
-  [setup: Install with npm](https://code.claude.com/docs/en/setup#install-with-npm) live.
-  As of: 2026-10-11. Recheck trigger: that section or [System requirements](https://code.claude.com/docs/en/setup#system-requirements) changes which
-  install needs Node at runtime.
+  [setup: Install with npm](https://code.claude.com/docs/en/setup#install-with-npm) and
+  [System requirements](https://code.claude.com/docs/en/setup#system-requirements) live.
   [Install Node.js](https://nodejs.org/en/download).
 - **PowerShell 7+** (`pwsh`) on `PATH`
   ([install](https://learn.microsoft.com/powershell/scripting/install/installing-powershell)). The
   plugin probes `pwsh` only; legacy Windows PowerShell 5.1 (`powershell.exe`) is not used. If absent,
   a SessionStart probe reports the missing `pwsh` once per session,
-  from `prerequisites.json`, naming the bundled checker. The probe runs wherever the plugin
-  is enabled and `powershell_format_enabled` is not false. `node "<plugin root>/lib/prerequisites.mjs" check "<plugin root>"`
+  from `prerequisites.json`, naming the bundled checker. The probe reports it only where a
+  `PSScriptAnalyzerSettings.psd1` sits in the project directory or above it or is tracked anywhere
+  in its repository, and only while `powershell_format_enabled` is not false. `node "<plugin root>/lib/prerequisites.mjs" check "<plugin root>"`
   is read-only and installs nothing.
 - The **PSScriptAnalyzer** module installed
   (`Install-Module PSScriptAnalyzer`). Neither the probe nor the checker sees a module;
@@ -108,7 +123,8 @@ run stays skipped. A settings file without
 Per [`docs/contracts/hook-budget/README.md`](../../docs/contracts/hook-budget/README.md),
 the plugin's always-on hook is the Stop row. With `powershell_format_end_of_turn` at its
 default (false) the `--require-true` gate closes inside the `node` launcher, so a turn end
-costs one process (`.performance/ratchets.json` holds that at 1 spawn).
+costs one process (`.performance/ratchets.json` holds that at 1 spawn). The row runs with
+`async` and `asyncRewake`, so the turn end never waits for it, whichever way the option is set.
 
 There is no `PostToolBatch` row. A row that rewrites the PowerShell a batch wrote has to start
 `pwsh` and load PSScriptAnalyzer, and the measured cost is over the 1 s per-batch ceiling.
@@ -137,7 +153,7 @@ Then verify prerequisites with `/powershell-format:setup check`.
 ## Configuration
 
 The formatting and linting rules come from the
-`PSScriptAnalyzerSettings.psd1` already in your repository, which the entry reads
+`PSScriptAnalyzerSettings.psd1` already in your repository, which the entries read
 automatically. To change the rules, edit that file.
 
 Two behavior knobs are exposed as native `userConfig` options:
@@ -145,7 +161,7 @@ Two behavior knobs are exposed as native `userConfig` options:
 | Option | Default | Effect |
 |--------|---------|--------|
 | `powershell_format_enabled` | `true` | Toggle for the end-of-turn check and the session-start probe; set `false` for a clean no-op. |
-| `powershell_format_end_of_turn` | `false` | Check the uncommitted changes when a turn ends. |
+| `powershell_format_end_of_turn` | `false` | Check the uncommitted changes in the background when a turn ends; findings wake Claude. |
 
 Set it interactively with `/plugin configure powershell-format@<marketplace>`, or headless
 on the install command:
@@ -163,8 +179,8 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `powershell_format_enabled` | boolean | `true` | Turns the end-of-turn check and the session-start probe on or off. The git pre-commit entry is registered by /powershell-format:setup apply install-git-hooks and is not affected. |
-| `powershell_format_end_of_turn` | boolean | `false` | At the end of each turn, run the pre-commit PSScriptAnalyzer check over the lines changed since the last commit and hand any findings back so they are fixed before the turn ends, at most once per turn. Nothing is rewritten. Off by default. |
+| `powershell_format_enabled` | boolean | `true` | Turns the end-of-turn check and the session-start probe on or off. The git pre-commit entries are registered by /powershell-format:setup apply install-git-hooks and are not affected. |
+| `powershell_format_end_of_turn` | boolean | `false` | At the end of each turn, run the lint script in the background over the lines changed since the last commit; findings wake Claude. The turn does not wait for it. Nothing is rewritten. Off by default. |
 
 ### How to set these
 
@@ -187,9 +203,6 @@ For a Claude Code release without `plugin configure`, see [Plugin install](https
 - [Plugins and skills settings](https://code.claude.com/docs/en/settings-reference#plugins-and-skills)
 - [Settings files and who they affect](https://code.claude.com/docs/en/settings#settings-files-and-who-they-affect)
 - [Manage installed plugins](https://code.claude.com/docs/en/plugins/install#manage-installed-plugins)
-
-As of 2026-11-04. Recheck trigger: one of these sections moves, or a Claude Code
-release note changes how plugin options are set or stored.
 
 <!-- END GENERATED: plugin options -->
 

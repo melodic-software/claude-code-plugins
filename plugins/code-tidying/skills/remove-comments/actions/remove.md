@@ -1,8 +1,10 @@
 # Remove: the workflow
 
 The default action and `report`. Scripts below are in the skill's `scripts/` directory, cited here
-as `<skill-dir>/scripts/<name>`: this file arrives through the Read tool, so no substitution
-variable resolves in it. Postures, the floor and the hard rules are in `SKILL.md`.
+as `<skill-dir>/scripts/<name>`, never through a substitution variable. Pointer for where those
+variables resolve:
+[Available string substitutions](https://code.claude.com/docs/en/skills#available-string-substitutions).
+Postures, the floor and the hard rules are in `SKILL.md`.
 
 With a subagent tool available, and unless you are `comment-reviewer` yourself, you run steps 1 and
 2 and then dispatch `code-tidying:comment-reviewer` for steps 3 to 7 ("The comment-reviewer agent"
@@ -13,6 +15,7 @@ in `SKILL.md`), even when a missing tool means the run can only propose.
 - [The three-way triage](#the-three-way-triage)
 - [Workflow](#workflow)
 - [Encode a constraint](#encode-a-constraint)
+- [Findings file](#findings-file)
 - [Report mode](#report-mode)
 
 ## The three-way triage
@@ -28,7 +31,7 @@ and worked examples: [../reference/triage.md](../reference/triage.md).
 | **C, same test failed** | Inexpressible, but criterion 2 fails: recoverable from version control, an ADR or an external source | Under `explanatory`: deleted behind the token proof, narrative staged first; proposed under `safe`. Outside `explanatory` criterion 2 is not run on a comment off the keep list |
 
 The two class-C rows are one class and one test, whose three criteria must **all** hold. A
-criterion-1 failure is not this branch: expressible is class B, redundant with code that IS present
+criterion-1 failure is not this branch: expressible is class B, redundant with code that is present
 is class A. Class-B moves and their tiers: [../reference/dissolving-moves.md](../reference/dissolving-moves.md).
 
 **Class B applies less than it looks**: 2 of 17 moves need no test net, none apply with tree-sitter
@@ -39,7 +42,10 @@ absent, and no move dissolves a *why* ("Apply capacity" in dissolving-moves.md).
 1. **Scope.** An explicit `<path>` target is the whole scope: the pre-computed scope line is void,
    `scope-code-files.sh` is not run, and nothing outside the target is triaged or reported. With
    `--added-since <base>`, the scope is the files and lines `added-lines.sh` prints, inside the
-   target when one is given. Empty argument: run `<skill-dir>/scripts/scope-code-files.sh` (never
+   target when one is given. With `--base <ref>` and no target, run
+   `<skill-dir>/scripts/scope-code-files.sh --branch-only --base <ref>`: it stays on the `branch`
+   rung with `<ref>` as its base, `files=0` is reported and ends the run, and exit 2 is reported and
+   stops it. Empty argument: run `<skill-dir>/scripts/scope-code-files.sh` (never
    the truncated preview). On the `uncommitted` and `branch` rungs, `comment_edit_scope: diff`
    narrows the triage to comments on the lines the change adds (`added-lines.sh <base>` with the
    rung's base, `HEAD` on the `uncommitted` rung; an untracked file counts whole); `files` triages
@@ -85,9 +91,11 @@ absent, and no move dissolves a *why* ("Apply capacity" in dissolving-moves.md).
    proof: name those files and their count in the report **now** and triage them as proposals only.
    Then run `<skill-dir>/scripts/comment-census.sh --json` over the scope, writing it to
    `${TEMP:-${TMPDIR:-/tmp}}/remove-comments/<run-id>/baseline.json` with `<run-id>` unique per run;
-   step 7 reads that exact path back. `TEMP` comes first because Git Bash on Windows sets
-   `TMPDIR=/tmp`, which resolves to the drive root. **Exit 3 is a stop, not a zero:** neither `scc`
-   nor pygments resolved, so there is no baseline and no step-7 delta. Report the layer, quote the
+   step 7 reads that exact path back. `TEMP` comes first because under Git Bash on Windows
+   `TMPDIR=/tmp` resolves to the drive root, not the platform temp directory: our observation,
+   recorded in the plugin's [CHANGELOG](../../../CHANGELOG.md) 0.18.1 entry. **Exit 3 is a stop,
+   not a zero:** neither `scc` nor pygments resolved, so there is no baseline and no step-7 delta.
+   Report the layer, quote the
    script's install hint, and stop. Done when the file exists, or the run has stopped with the
    missing layer named.
 5. **Triage.** Classify every remaining comment A/B/C per [../reference/triage.md](../reference/triage.md).
@@ -100,19 +108,21 @@ absent, and no move dissolves a *why* ("Apply capacity" in dissolving-moves.md).
    describes. If they now say otherwise, the comment is class A: list the lines that disagree. If
    the lines leave the question open, `/discovery:trace-intent`, run for the function or variable
    the comment names, settles it when that skill is among the available skills; a question still
-   open after that is reported as unverified and goes on to the criteria. Under `necessary` an
-   outside-constraint keep stays only when verified: the adjacent code depends on the named party and
-   nothing in this repository could remove the reason. The outside fact itself need not be provable
-   from here. Keeps under `necessary` and `none` are
+   open after that is reported as unverified and goes on to the criteria. Under `necessary` a
+   keep stays only when it meets every condition its entry in the resolved keep list sets,
+   verification included. Keeps under `necessary` and `none` are
    tested the same way. **Criterion 2 is decided on evidence, never on impression.** Under
    `explanatory`, for every class-C candidate whose content is rationale, run
    `git log -L <start>,<end>:<file>` over its own lines and check the repo's ADR or decision-log
    directory where one is declared; recoverable there **fails** the criterion, absent from both
-   **passes**, unreadable history keeps the comment. Under `necessary` and `none` skip this check
+   **passes**, unreadable history keeps the comment. An ADR pointer carries no rationale and
+   passes ([reference/triage.md](../reference/triage.md)). Under `necessary` and `none` skip this check
    for every comment off the keep list. Done when every comment carries one class, and every
    class-C candidate the run still tests carries a criterion-2 verdict with its evidence.
 6. **Apply**, one item at a time, each behind its tier's gate. Class A: delete, run
-   `change-shape.sh` on before and after; anything but COMMENT-ONLY (exit 0) restores the comment.
+   `change-shape.sh` on before and after; anything but COMMENT-ONLY (exit 0) restores the comment,
+   except that a Python module docstring, or a docstring of a function defined outside any class, deleted under `necessary` or `none` needs DOCSTRING-ONLY (exit
+   11) and a repository search showing no other file references its owner except as a direct call ([../SKILL.md](../SKILL.md#hard-rules)).
    Class B: apply the named move, run the tier's gate, then delete the comment; under `necessary` a
    failed gate deletes the comment instead with a reshape flag, and under `none` no move is
    attempted. Class C: check the **floor and the public-API doc comments before the line budget**,
@@ -135,19 +145,34 @@ absent, and no move dissolves a *why* ("Apply capacity" in dissolving-moves.md).
    RENAME-ONLY), the staged commit-message block, and the keeps and rewrites with one-line reasons,
    each `explanatory` keep naming its criterion-2 evidence and each `necessary` or `none` keep the
    rule that kept it. Name the block's landing place: the pending commit, the next commit touching
-   already-committed code, or the `--notes` path, with a refused tracked path said plainly. Then the
+   already-committed code, or the `--notes` path, with a refused tracked path said plainly. In a
+   repository that squash-merges with the pull request's body as the message (`SKILL.md` "Hard
+   rules"), the landing place is the shipping pull request's body, and the report says so; when the
+   setting could not be read, it names both. Then the
    census delta, `comment-census.sh --baseline` pointed at the exact `baseline.json` step 4 wrote, in
    lines, bytes and estimated tokens; when the census could not run, say so and name the missing
    layer, never `+0`. Then these lists, each "none" when empty:
    - **Reshape flags**: each deleted our-code surprise or undissolved class-B comment, by file, line
      and symbol, with the move that would make it unnecessary.
-   - **Open root-cause work**: each workaround comment removed or proposed for removal, and each
-     correctness or safety suppression kept, by file and line with the comment's text. Deleting the
+   - **ADR candidates**: each deleted rationale for one of the repository's own decisions that names
+     the alternative it beat, by file, line and symbol, with whether `/architecture:adr`
+     recorded it, skipped it, or was not invoked (unattended, `report` mode, or no `architecture`
+     plugin), per SKILL.md "ADR candidates". Running as `comment-reviewer`, list each candidate
+     only; the orchestrator invokes `/architecture:adr` and fills in the outcome.
+   - **Open root-cause work**: each workaround comment removed, proposed for removal or kept,
+     other than a `TODO(#issue)` marker, and each correctness or safety suppression kept, by file
+     and line with the comment's text. Deleting the
      comment leaves the workaround in the code. When `/corrections:codify` is among the available
      skills and nothing ran in `report`, record each workaround with `/corrections:codify note`.
+   - **Glossary candidates**: each domain term an ADR candidate's comment uses that
+     `/domain-driven-design:ubiquitous-language lookup` (if enabled) reports absent from the
+     glossary, with the candidate it came from, per SKILL.md "ADR candidates".
    - **Encodings**: constraints encoded, offered, or left unenforced (the encode step below).
    - **Agent reruns**: each comment-reviewer report rejected, with its failure.
-   The user reviews the diff; this skill does not commit.
+   Then write each reshape flag, each open root-cause item, each lint-rule proposal and each
+   glossary candidate to the
+   [findings file](#findings-file), in every mode, and name the file in the report. The user
+   reviews the diff; this skill does not commit.
 
 ## Encode a constraint
 
@@ -160,18 +185,71 @@ match it across files.
 - **Interactive** (`AskUserQuestion` available): ask before encoding. Unattended: encode only when
   `encode_constraints_unattended` is `true`, else offer it in the report.
 - An encoding is an edit behind its tier's gate: a test or assertion needs the discovered test net,
-  a lint rule goes to the findings file in [Report mode](#report-mode), and a type is tier 3,
+  a lint rule goes to the [findings file](#findings-file), and a type is tier 3,
   proposal-first.
 - **`necessary` and `none`**: once the encoding lands, delete the comment; without one, delete it
   and list the constraint as unenforced. **`explanatory`**: keep the comment and propose the
   encoding.
 
+## Findings file
+
+Every remove run, `safe` and `report` included, writes its reshape flags, open root-cause work,
+lint-rule proposals and glossary candidates as rows of one findings file, so `/review:fanout fix`
+and the skills after it can act on them once the chat is gone. A run with none of the four writes
+no file. Running as
+`comment-reviewer`, list the rows in the report and write nothing; the orchestrator writes the file
+from them.
+
+- **Where.** The review findings location, `<memory_dir>/reviews/<branch-slug>/`, resolved as
+  review's
+  [Findings location](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/plugins/review/reference/change-set.md)
+  section states it, `<memory_dir>` and the branch slug included; it is the one directory the fix
+  action scans. Name the file `<YYYYMMDDTHHMMSSZ>-remove-comments.md`. With no branch, write no
+  file and list the rows in the report. Announce the path before writing. On the first write, check
+  that the memory root holds a `.gitignore` containing `*`, and create it with the Write tool,
+  announced, when absent; never edit the repository's own `.gitignore`, and write nothing when the
+  memory root is the repository root. Never overwrite: an existing name takes `-2`, then `-3`.
+- **Shape.** Review's
+  [findings-file shape](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/plugins/review/reference/findings-file-shape.md),
+  under the producer rules of the
+  [detector-findings contract](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/detector-findings/README.md):
+  frontmatter `type: review-findings`, `date:` the write instant in ISO-8601 UTC with `Z`,
+  `branch:` the raw branch name; one `## Findings` row per item, Rank numbered from 1 with
+  IMPORTANT rows first, then in report order; Confidence left empty; Location the
+  repository-relative `path:line` in the file as the run leaves it (for a deleted comment, the line
+  it sat above); Surface(s) `code-tidying:remove-comments`; `|` escaped as `\|` and newlines
+  replaced by spaces. Then a `## Surfaces` line naming `code-tidying:remove-comments` as ran, with
+  each rule's count of declined candidates: `TODO(#issue)` markers for open root-cause work,
+  applied moves for reshape flags, cheaper encodings proposed for lint-rule proposals, terms the
+  glossary already holds for glossary candidates.
+- **Rows.** Each `Finding` cell opens with the item's rule id, then names the symbol, quotes the
+  comment and says what the run did with it (deleted, kept or proposed, and under which posture).
+  The rule fixes the Tier, in review's baseline names, mapped to the project's own severity names
+  when it defines them:
+
+  | Item | Rule id | Tier | Action |
+  |---|---|---|---|
+  | Open root-cause work | `code-tidying/remove-comments/rule-open-root-cause` | IMPORTANT | The fix to make: the cause the workaround covers or the waived rule's finding, with the file it lies in when the run read that file, else `cause not located`; then `/implementation:implement`, or `/debugging:debug` when the cause is not located |
+  | Reshape flag | `code-tidying/remove-comments/rule-reshape-flag` | SUGGESTION | The move that would make the comment unnecessary (rename, extract, a type, an assertion, a redesign) on that symbol, and every other file a cross-file move reaches; `/architecture:improve` for a redesign |
+  | Lint-rule proposal | `code-tidying/remove-comments/rule-lint-proposal` | SUGGESTION | The rule to add and the lint config file it goes in |
+  | Glossary candidate | `code-tidying/remove-comments/rule-glossary-candidate` | SUGGESTION | The term, the ADR-candidate comment it came from, and `/domain-driven-design:ubiquitous-language curate` with the term |
+
+- **Proposals, never fixes.** No `Action` says the run made the fix or the move, and none is a
+  reason to edit code here: a fix that changes behavior is never made by this skill (`SKILL.md`
+  "Hard rules"). The fix action surfaces these rows rather than applying them, because each rule's
+  remediation can lie outside its `Location`.
+- **Refused write.** A write the session's permissions refuse is not a stop: list the rows in the
+  report and say the file was not written.
+- **The report names the file** and its next steps: `/review:fanout fix`, and, when
+  `/corrections:codify` is among the available skills and the file holds a lint-rule proposal,
+  `/corrections:codify findings <file>`. It runs neither.
+
 ## Report mode
 
 `report` runs steps 1 to 5 as written, skips step 6, and reports in step 7 with every treatment as
-a proposal. It is the mode pull-request prep runs over a change's added lines when unattended without
-pre-approval (`report --pipeline --added-since <base>`), and these rules keep that run safe to
-start unattended:
+a proposal. It is the mode pull-request prep runs over a change when unattended without
+pre-approval (`report --pipeline --base <ref>`, at the granularity `comment_edit_scope` sets), and
+these rules keep that run safe to start unattended:
 
 - **It never asks.** `report` takes any widened rung without asking, keeps the posture or token in
   effect there because it edits nothing, and names the rung and its file count. It never calls
@@ -183,22 +261,6 @@ start unattended:
   apply, and the gate that treatment would need.
 - **A constraint comment gets an encoding proposal** per [Encode a constraint](#encode-a-constraint),
   never applied.
-- **Lint-rule proposals go to a findings file** at
-  `<memory_dir>/comment-pass/<branch-slug>/<YYYYMMDDTHHMMSSZ>-lint-proposals.md`. `<memory_dir>` is
-  `.work/` unless the project's instructions declare another working-docs root. `<branch-slug>` is
-  the current branch lowercased, with `/` and every character outside `[a-z0-9._-]` replaced by `-`;
-  with no branch, write no file and list the rows in the report. Announce the path before writing.
-  On the first write, check that the memory root holds a `.gitignore` containing `*`, and create it
-  with the Write tool, announced, when absent; never edit the repository's own `.gitignore`, and
-  write nothing when the memory root is the repository root. Never overwrite: an existing name takes
-  `-2`, then `-3`. The file follows review's findings-file shape
-  (<https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/plugins/review/reference/findings-file-shape.md>;
-  as of 2026-10-04; recheck when that file's "Findings-file shape" section changes): frontmatter
-  `type: review-findings`, `date:` the write instant, `branch:` the raw branch name, and one
-  `## Findings` row per proposal with Tier `SUGGESTION`, Confidence left empty, Location the
-  comment's repository-relative `path:line`, Surface(s) `code-tidying:remove-comments`, Finding the
-  constraint, and Action the rule to add, with `|` escaped as `\|` and newlines replaced by spaces.
-  A write the session's permissions refuse is not a stop: list the rows in the report and say the
-  file was not written.
-- **The report names that file** and, when `/corrections:codify` is among the available skills,
-  offers `/corrections:codify findings <file>` as the next step. It never runs it.
+- **The [findings file](#findings-file) is still written.** It sits in the memory root, outside
+  the repository's tracked files, and carries the run's reshape flags, open root-cause work,
+  lint-rule proposals and glossary candidates.

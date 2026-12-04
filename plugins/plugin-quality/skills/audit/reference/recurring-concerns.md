@@ -10,8 +10,7 @@ A guard is only as good as its coverage. Find the paths where it *doesn't* fire.
 - **Tool-matcher coverage.** Enumerate every tool that can perform the gated action (a PowerShell
   tool on Windows, a different shell tool) and check the matcher covers each; a tool it misses is a
   silent bypass. When reading what a matcher matches, fetch
-  [Matcher patterns](https://code.claude.com/docs/en/hooks#matcher-patterns) live. As of
-  2026-11-03. Recheck trigger: that section changes what a matcher filters on or how it is parsed.
+  [Matcher patterns](https://code.claude.com/docs/en/hooks#matcher-patterns) live.
 - **Direct-path bypass.** A skill that enforces a convention only at draft time enforces nothing if
   the user runs the underlying command directly. Ask: what happens if I bypass the skill entirely?
 - **Fail-open vs fail-closed.** When a prerequisite is missing (no `jq`, empty stdin, parse error),
@@ -25,21 +24,19 @@ A guard is only as good as its coverage. Find the paths where it *doesn't* fire.
   real resolution, not the code's assumption: when tracing which scopes apply, fetch
   [Settings files and who they affect](https://code.claude.com/docs/en/settings#settings-files-and-who-they-affect)
   live, and when tracing which scope wins, fetch
-  [Settings precedence](https://code.claude.com/docs/en/settings#settings-precedence) live. As of
-  2026-10-11. Recheck trigger: the first section adds or removes a scope, or the second changes the
-  order in which scopes win.
+  [Settings precedence](https://code.claude.com/docs/en/settings#settings-precedence) live.
 - **User-gated by default.** Guardrails a user adds should default to firing only for that user (and
   their agents), never surprise-blocking teammates who didn't opt in. Prefer mechanisms invisible
   to uninvolved parties (machine-local git hooks, user-scope config) with a clean migration path to
   shared enforcement later. Flag anything that imposes on non-adopters by default.
 
-## 3. Enforcement tiers: what CAN vs CANNOT be gated
+## 3. Enforcement tiers: what can vs cannot be gated
 
 - **Mechanics** (verifiable command shape, e.g. message-on-stdin): hook-enforceable → gate it.
 - **Declarative conventions** (a subject/title matches a pattern): hook-enforceable by inspecting
   content → gate it if the plugin claims to enforce it; a config file that's only read at draft
   time is not enforcement.
-- **Process** (rebase happened, triage occurred, footer assembled): NO command signature → NOT
+- **Process** (rebase happened, triage occurred, footer assembled): no command signature → not
   hook-enforceable. Advisory is the correct ceiling; the fix is making the advisory reliably fire,
   not hard-blocking. Never hard-block a command that has a documented legitimate direct use.
 - **Claimed property the producer can break.** If a skill asserts write-once, sealed, or immutable,
@@ -54,10 +51,10 @@ A guard is only as good as its coverage. Find the paths where it *doesn't* fire.
   in multiple hand-maintained places within this component? Name each duplicate site and the owner
   you believe should hold the value.
 - **Doctrine owner:** when the fix is extract-or-point, not a plugin-local judgment call, route to
-  `/docs-hygiene:extract-ssot` when installed (Rule of Three, remedies, and the extraction workflow).
+  `/docs-hygiene:extract-ssot` when enabled (Rule of Three, remedies, and the extraction workflow).
   When the duplicated value is a plugin-shipped constant or config field, also read **One owner per
   value** in `docs/plugin-philosophy.md`. Restatement across instruction surfaces (skills, agents,
-  rules) is `/harness-config:audit-instructions` territory when that plugin is installed.
+  rules) is `/harness-config:audit-instructions` territory when that plugin is enabled.
 - **Inline-floor contracts:** where a contract file declares consumers copy named values verbatim,
   check the copies actually match. Byte-identity drift between a writer's contract and a consumer's
   inlined constants is a silent split-brain.
@@ -69,8 +66,7 @@ A guard is only as good as its coverage. Find the paths where it *doesn't* fire.
   be configurable. When checking which files Claude Code itself reads from `.claude/`, fetch
   [Settings files and who they affect](https://code.claude.com/docs/en/settings#settings-files-and-who-they-affect)
   and the [.claude directory file reference](https://code.claude.com/docs/en/claude-directory#file-reference)
-  live. As of 2026-11-03. Recheck trigger: either section adds, removes or moves a file Claude Code
-  reads from `.claude/`.
+  live.
 - **Single-plugin artifact in a shared repo.** A committed file only one plugin reads is inert (and
   confusing) for everyone else. Make it self-describing, or make its location configurable, or
   derive it from an existing shared source.

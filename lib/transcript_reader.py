@@ -8,13 +8,25 @@ Public interface:
   integer counters in `stats`: `records` (objects yielded), `bad_lines` (lines that are not a JSON
   object), `incomplete` (an unterminated final line that does not parse: a session still being
   written, not a bad line) and `unknown` (records whose `record_kind` is `unknown`).
+  A gzipped file, or one whose text starts with `[`, is a lane leg instead: one JSON array of
+  `claude -p --output-format stream-json` messages (the sealed transcript a lane uploads). Each
+  object in it is yielded through `stream_record`; an item that is not an object, a top-level value
+  that is not an array, or a file that does not decompress or parse counts one `bad_lines` each.
+- `stream_record(message)` is a stream-json message with the transcript's names for the fields the
+  readers use, added beside the originals: `sessionId` from `session_id`, `toolUseResult` from
+  `tool_use_result`, `version` from the init message's `claude_code_version`, `compactMetadata`
+  (`trigger`, `preTokens`) from `compact_metadata` (`trigger`, `pre_tokens`), and for a user or
+  assistant message `isSidechain`, true when `parent_tool_use_id` is set: a subagent's messages
+  arrive inline in the array rather than in a file of their own. A field the message lacks (an
+  older CLI writes no `timestamp`) stays absent.
 - `decode_line(line, stats=None)` is the record on one transcript line already read as text, else
   None for a blank line or one that is not a JSON object, updating the same `stats` counters as
   `iter_records`, which is built on it. A tailer that reads appended bytes calls it per line; an
   unparsed line without its trailing newline counts as `incomplete`, not `bad_lines`.
 - `record_kind(record)` is the record's `type` when it is one of `RECORD_TYPES`, else `unknown`.
   `IGNORED_RECORD_TYPES`, a subset, is known only so drift checks stop reporting it: a caller
-  skips such a record before counting anything from it.
+  skips such a record before counting anything from it. `STREAM_RECORD_TYPES`, another subset,
+  holds the stream-json message types only a lane leg carries; none feeds a metric.
 - `UsageLedger` holds one usage per assistant message: streaming writes one message as several
   records, so usage is keyed by `message.id` (fallback: record `uuid`) and the last record wins.
   Summing per record double-counts tokens. `add(record)`, then `totals()` gives `TOKEN_FIELDS`
@@ -34,9 +46,12 @@ Public interface:
 - `permission_event(record)` is the permission outcome a user record carries for one tool call, else
   None: `tool_use_id`, `outcome` (`denied` or `allowed`), the decision's `source` and `reason_type`,
   `denial_kind` (`toolDenialKind`) and, for a denial, `cause` (`classifier`, `hook`, `rule` or
-  `user-rejected`), `reason` (the classifier's bracketed category, `unexplained` when it gave none, or
-  the first line of a hook's message) and `hook` (the plugin a hook message names, else the leading
-  label of the message, else `unattributed`). A hook message's leading `[<command line>]` is dropped.
+  `user-rejected`), `reason` (the classifier's bracketed category, `unexplained` when it gave none,
+  the first line of a hook's message, or a rule's `reasonType`, else its `reasonCode`) and `hook`
+  (the plugin a hook message names, else the leading label of the message, else `unattributed`). A
+  `user-rejected` kind whose decision source is `config` was refused with no prompt shown, so its
+  cause is `rule`, or `hook` for a `hook:` reason code, never `user-rejected`. A hook message's
+  leading `[<command line>]` is dropped.
 - `permission_denials(record)` is the `permission_denials` list of a stream-json `result` record
   (headless output, not a session transcript): one dict per denial with `tool_name`, `tool_use_id`,
   `tool_input` (an object, `{}` when absent) and `reason_type` (`decision_reason_type`, or None);
@@ -57,8 +72,10 @@ Callers put this directory on `sys.path` and `import transcript_reader`. Stdlib 
 
 from __future__ import annotations
 
+import gzip
 import json
 import re
+import zlib
 from collections.abc import Iterator
 from pathlib import Path
 from typing import NamedTuple
@@ -72,7 +89,6 @@ TOKEN_FIELDS = (
     "cache_creation_5m",
 )
 
-# Text that arrives as a user record but was not typed by the human.
 INJECTED_PREFIXES = (
     "<local-command-caveat>",
     "<local-command-stdout>",
@@ -94,7 +110,6 @@ INJECTED_PREFIXES = (
     "Caveat:",
     "<user-prompt-submit-hook>",
 )
-# What Claude Code writes into a denied tool call's result text.
 CLASSIFIER_DENIAL = "denied by the Claude Code auto mode classifier"
 CLASSIFIER_REASON_RE = re.compile(r"Reason: \[([^\]\n]{1,80})\]")
 UNEXPLAINED_RE = re.compile(r"gave no explanation", re.I)
@@ -105,39 +120,53 @@ HOOK_LABEL_RE = re.compile(r"^([a-z0-9][\w.-]{1,40}): ")
 INTERRUPT_RE = re.compile(r"^\[Request interrupted by user( for tool use)?\]")
 LEADING_REMINDER_RE = re.compile(r"<system-reminder>.*?</system-reminder>\s*", re.S)
 TYPED_PROMPT_SOURCES = {"typed", "queued"}
-# Recognized but deliberately unread: each holds session or UI state that feeds no metric.
 IGNORED_RECORD_TYPES = frozenset(
     {
-        "atis-latch",  # a latched session flag
-        "mode",  # session mode, apart from permission-mode
-        "bridge-session",  # remote bridge id and sequence number
-        "relocated",  # the cwd a session moved to
-        "file-history-delta",  # one file backup for checkpoint rewind
-        "cost-state",  # running cost and duration totals
-        "fork-context-ref",  # pointer to a forked session's context
-        "frame-link",  # artifact links and their count
-        "artifact-comment-monitor",  # watched-artifact comment state
-        "artifact-autoreact-ledger",  # artifact auto-react state
+        "atis-latch",
+        "mode",
+        "bridge-session",
+        "relocated",
+        "file-history-delta",
+        "cost-state",
+        "fork-context-ref",
+        "frame-link",
+        "artifact-comment-monitor",
+        "artifact-autoreact-ledger",
     }
 )
-RECORD_TYPES = IGNORED_RECORD_TYPES | frozenset(
+STREAM_RECORD_TYPES = frozenset(
     {
-        "ai-title",  # used: `aiTitle`, the generated session title, a predecessor link key
-        "user",
-        "assistant",
-        "system",
-        "attachment",
-        "progress",
-        "queue-operation",
-        "last-prompt",
-        "custom-title",
-        "agent-name",
-        "pr-link",
-        "worktree-state",
-        "permission-mode",
-        "file-history-snapshot",
-        "result",
+        "rate_limit_event",
+        "stream_event",
+        "tool_progress",
+        "tool_use_summary",
+        "auth_status",
+        "prompt_suggestion",
+        "conversation_reset",
     }
+)
+RECORD_TYPES = (
+    IGNORED_RECORD_TYPES
+    | STREAM_RECORD_TYPES
+    | frozenset(
+        {
+            "ai-title",
+            "user",
+            "assistant",
+            "system",
+            "attachment",
+            "progress",
+            "queue-operation",
+            "last-prompt",
+            "custom-title",
+            "agent-name",
+            "pr-link",
+            "worktree-state",
+            "permission-mode",
+            "file-history-snapshot",
+            "result",
+        }
+    )
 )
 
 
@@ -162,7 +191,6 @@ def decode_line(line: str, stats: dict[str, int] | None = None) -> dict | None:
     except json.JSONDecodeError:
         record = None
     if not isinstance(record, dict):
-        # Only the last line can lack its newline: a session still being written.
         counts["bad_lines" if line.endswith("\n") else "incomplete"] += 1
         return None
     counts["records"] += 1
@@ -171,9 +199,65 @@ def decode_line(line: str, stats: dict[str, int] | None = None) -> dict | None:
     return record
 
 
+GZIP_MAGIC = b"\x1f\x8b"
+
+
+def _first_text_char(path: Path) -> str:
+    with Path(path).open(encoding="utf-8", errors="replace") as handle:
+        return handle.read(64).lstrip()[:1]
+
+
+def _stream_array(path: Path, gzipped: bool, counts: dict[str, int]) -> Iterator[dict]:
+    try:
+        raw = gzip.decompress(path.read_bytes()) if gzipped else path.read_bytes()
+        messages = json.loads(raw.decode("utf-8", errors="replace"))
+    except (OSError, EOFError, ValueError, zlib.error):
+        messages = None
+    if not isinstance(messages, list):
+        counts["bad_lines"] += 1
+        return
+    for message in messages:
+        if not isinstance(message, dict):
+            counts["bad_lines"] += 1
+            continue
+        counts["records"] += 1
+        if record_kind(message) == "unknown":
+            counts["unknown"] += 1
+        yield stream_record(message)
+
+
+def stream_record(message: dict) -> dict:
+    record = dict(message)
+    aliases = {"session_id": "sessionId", "tool_use_result": "toolUseResult"}
+    for stream_name, transcript_name in aliases.items():
+        if stream_name in message and transcript_name not in message:
+            record[transcript_name] = message[stream_name]
+    if (
+        message.get("type") == "system"
+        and message.get("subtype") == "init"
+        and "claude_code_version" in message
+    ):
+        record.setdefault("version", message["claude_code_version"])
+    compact = message.get("compact_metadata")
+    if isinstance(compact, dict) and "compactMetadata" not in message:
+        record["compactMetadata"] = {
+            "trigger": compact.get("trigger"),
+            "preTokens": compact.get("pre_tokens"),
+        }
+    if message.get("type") in {"user", "assistant"} and "isSidechain" not in message:
+        record["isSidechain"] = message.get("parent_tool_use_id") is not None
+    return record
+
+
 def iter_records(path: Path, stats: dict[str, int] | None = None) -> Iterator[dict]:
     counts = _init_stats(stats)
-    with Path(path).open(encoding="utf-8", errors="replace") as handle:
+    path = Path(path)
+    with path.open("rb") as handle:
+        gzipped = handle.read(2) == GZIP_MAGIC
+    if gzipped or _first_text_char(path) == "[":
+        yield from _stream_array(path, gzipped, counts)
+        return
+    with path.open(encoding="utf-8", errors="replace") as handle:
         for line in handle:
             record = decode_line(line, counts)
             if record is not None:
@@ -198,9 +282,15 @@ class Subagent(NamedTuple):
 
 
 def iter_subagents(main_path: Path) -> Iterator[Subagent]:
-    for path in sorted((Path(main_path).with_suffix("") / "subagents").glob("agent-*.jsonl")):
+    for path in sorted(
+        (Path(main_path).with_suffix("") / "subagents").glob("agent-*.jsonl")
+    ):
         try:
-            meta = json.loads(path.with_suffix(".meta.json").read_text(encoding="utf-8", errors="replace"))
+            meta = json.loads(
+                path.with_suffix(".meta.json").read_text(
+                    encoding="utf-8", errors="replace"
+                )
+            )
         except (OSError, ValueError):
             meta = None
         yield Subagent(path, meta if isinstance(meta, dict) else None)
@@ -219,6 +309,10 @@ def iter_workflow_agents(main_path: Path) -> Iterator[WorkflowAgent]:
 
 def _obj(value: object) -> dict:
     return value if isinstance(value, dict) else {}
+
+
+def _str(value: object) -> str | None:
+    return value if isinstance(value, str) else None
 
 
 def _count(value: object) -> int:
@@ -244,13 +338,23 @@ class UsageLedger:
     def add(self, record: dict) -> None:
         message = _obj(record.get("message"))
         usage = message.get("usage")
-        key = next((k for k in (message.get("id"), record.get("uuid")) if isinstance(k, str) and k), None)
+        key = next(
+            (
+                k
+                for k in (message.get("id"), record.get("uuid"))
+                if isinstance(k, str) and k
+            ),
+            None,
+        )
         if not isinstance(usage, dict) or key is None:
             return
         self._by_message[key] = _usage_tokens(usage)
 
     def totals(self) -> dict[str, int]:
-        totals = {field: sum(u[field] for u in self._by_message.values()) for field in TOKEN_FIELDS}
+        totals = {
+            field: sum(u[field] for u in self._by_message.values())
+            for field in TOKEN_FIELDS
+        }
         totals["unique_messages"] = len(self._by_message)
         return totals
 
@@ -269,13 +373,21 @@ def user_text(record: dict) -> str | None:
 def typed_text(record: dict) -> str | None:
     if record.get("type") != "user":
         return None
-    if record.get("isMeta") or record.get("isCompactSummary") or record.get("isVisibleInTranscriptOnly"):
+    if (
+        record.get("isMeta")
+        or record.get("isCompactSummary")
+        or record.get("isVisibleInTranscriptOnly")
+    ):
         return None
     kind = _obj(record.get("origin")).get("kind")
     if kind and kind != "human":
         return None
     source = record.get("promptSource")
-    if kind != "human" and source and not (isinstance(source, str) and source in TYPED_PROMPT_SOURCES):
+    if (
+        kind != "human"
+        and source
+        and not (isinstance(source, str) and source in TYPED_PROMPT_SOURCES)
+    ):
         return None
     text = user_text(record)
     if text and kind == "human" and (reminder := LEADING_REMINDER_RE.match(text)):
@@ -298,7 +410,11 @@ def tool_result_text(record: dict) -> str:
         if isinstance(block, dict) and block.get("type") == "tool_result":
             inner = block.get("content")
             if isinstance(inner, list):
-                inner = "\n".join(b.get("text", "") for b in inner if isinstance(b, dict) and isinstance(b.get("text"), str))
+                inner = "\n".join(
+                    b.get("text", "")
+                    for b in inner
+                    if isinstance(b, dict) and isinstance(b.get("text"), str)
+                )
             return inner if isinstance(inner, str) else ""
     return ""
 
@@ -306,7 +422,11 @@ def tool_result_text(record: dict) -> str:
 def tool_result_id(record: dict) -> str | None:
     content = _obj(record.get("message")).get("content")
     for block in content if isinstance(content, list) else ():
-        if isinstance(block, dict) and block.get("type") == "tool_result" and isinstance(block.get("tool_use_id"), str):
+        if (
+            isinstance(block, dict)
+            and block.get("type") == "tool_result"
+            and isinstance(block.get("tool_use_id"), str)
+        ):
             return block["tool_use_id"]
     return None
 
@@ -325,28 +445,47 @@ def permission_event(record: dict) -> dict | None:
     if record.get("type") != "user":
         return None
     decision = _obj(record.get("permissionDecision"))
-    kind = record.get("toolDenialKind") if isinstance(record.get("toolDenialKind"), str) else None
+    kind = _str(record.get("toolDenialKind"))
     if not decision and kind is None:
         return None
-    reason_type = decision.get("reasonType") if isinstance(decision.get("reasonType"), str) else None
+    reason_type = _str(decision.get("reasonType"))
     event = {
         "tool_use_id": tool_result_id(record),
-        "outcome": "denied" if kind is not None or decision.get("decision") == "reject" else "allowed",
-        "source": decision.get("source") if isinstance(decision.get("source"), str) else None,
+        "outcome": "denied"
+        if kind is not None or decision.get("decision") == "reject"
+        else "allowed",
+        "source": _str(decision.get("source")),
         "reason_type": reason_type,
         "denial_kind": kind,
     }
     if event["outcome"] == "allowed":
         return event
     text = tool_result_text(record)
-    cause, reason, hook = "rule", reason_type, None
-    if kind == "user-rejected" or text.startswith("User rejected"):
+    reason_code = _str(decision.get("reasonCode")) or ""
+    cause, reason, hook = "rule", reason_type or reason_code or None, None
+    if (kind == "user-rejected" and event["source"] != "config") or text.startswith(
+        "User rejected"
+    ):
         cause, reason = "user-rejected", None
-    elif reason_type == "classifier" or kind == "automode-blocked" or (reason_type is None and CLASSIFIER_DENIAL in text):
+    elif (
+        reason_type == "classifier"
+        or kind == "automode-blocked"
+        or (reason_type is None and CLASSIFIER_DENIAL in text)
+    ):
         category = CLASSIFIER_REASON_RE.search(text)
         cause = "classifier"
-        reason = category.group(1) if category else "unexplained" if UNEXPLAINED_RE.search(text) else None
-    elif reason_type == "hook" or (reason_type is None and HOOK_ERROR_RE.search(text)):
+        reason = (
+            category.group(1)
+            if category
+            else "unexplained"
+            if UNEXPLAINED_RE.search(text)
+            else None
+        )
+    elif (
+        reason_type == "hook"
+        or reason_code.startswith("hook:")
+        or (reason_type is None and HOOK_ERROR_RE.search(text))
+    ):
         cause = "hook"
         hook, reason = _hook_cause(text)
     event.update(cause=cause, reason=reason, hook=hook)
@@ -354,19 +493,17 @@ def permission_event(record: dict) -> dict | None:
 
 
 def permission_denials(record: dict) -> list[dict]:
-    if record.get("type") != "result" or not isinstance(record.get("permission_denials"), list):
+    if record.get("type") != "result" or not isinstance(
+        record.get("permission_denials"), list
+    ):
         return []
-    out = []
-    for denial in record["permission_denials"]:
-        if not isinstance(denial, dict):
-            continue
-        reason_type = denial.get("decision_reason_type")
-        out.append(
-            {
-                "tool_name": denial.get("tool_name") if isinstance(denial.get("tool_name"), str) else None,
-                "tool_use_id": denial.get("tool_use_id") if isinstance(denial.get("tool_use_id"), str) else None,
-                "tool_input": _obj(denial.get("tool_input")),
-                "reason_type": reason_type if isinstance(reason_type, str) else None,
-            }
-        )
-    return out
+    return [
+        {
+            "tool_name": _str(denial.get("tool_name")),
+            "tool_use_id": _str(denial.get("tool_use_id")),
+            "tool_input": _obj(denial.get("tool_input")),
+            "reason_type": _str(denial.get("decision_reason_type")),
+        }
+        for denial in record["permission_denials"]
+        if isinstance(denial, dict)
+    ]

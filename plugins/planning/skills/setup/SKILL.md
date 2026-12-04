@@ -1,9 +1,11 @@
 ---
-description: "Verify and configure the planning plugin for this repository. check inspects read-only the standards index, the interview-rendering toggle and docs/conventions/planning.yaml; apply bootstraps the standards index (docs/standards/ and, on relocation, .claude/standards.yaml), and apply with key=value pairs writes docs/conventions/planning.yaml after confirmation. Use when: 'set up planning', 'is planning configured', 'configure the planning plugin', 'planning setup', 'set up standards', 'bootstrap the standards index', 'set phase_order for this repo', 'set plan_store for the team', or a planning skill reports missing or thin config. Re-runnable."
+description: "Check (read-only) or apply repo planning config: standards index (docs/standards/) and confirmed docs/conventions/planning.yaml. Re-runnable."
 argument-hint: "[check|apply] [<key>=<value> ...]"
 user-invocable: true
 disable-model-invocation: true
 ---
+
+# Setup
 
 ## Purpose
 
@@ -26,13 +28,13 @@ an update rather than overwriting blind.
 
 ## `check` (read-only)
 
-Report a PASS/FAIL/INFO table with one remediation line per FAIL. Modify nothing, and do NOT run a
+Report a PASS/FAIL/INFO table with one remediation line per FAIL. Modify nothing, and do not run a
 planning stage. Those are the pipeline skills.
 
 1. **Standards index**. The index presence test at the resolved `<standards_dir>/README.md`
-   (`.claude/standards.yaml` may relocate the root from the documented default). Absent → INFO: the
+   (`docs/conventions/standards.yaml` may relocate the root from the documented default). Absent → INFO: the
    standards concern is not bootstrapped; `apply` offers to scaffold it. A present index whose
-   `standards-contract` frontmatter version is behind the plugin binding's is INFO with the DIRECTIONAL
+   `standards-contract` frontmatter version is behind the plugin binding's on major.minor is INFO with the DIRECTIONAL
    version-delta noted (migration runs under `apply`). A present `README.md` that is hand-authored (not
    a conforming index) is INFO, flagged for the `apply` confirmation gate.
 2. **Interview-rendering toggle**. INFO: report the effective `use_ask_user_question` value,
@@ -68,11 +70,7 @@ only where a choice genuinely needs the user. No silent writes. Every write is u
    "${CLAUDE_SKILL_DIR}/scripts/setup-apply.mjs" phase_order=riskiest-first
    ```
 
-   Pass a key the operator accepts at the plugin default as `--default <key>` instead of
-   `<key>=<value>`, so a later change to that default reaches it; `<key>=<value>` records the
-   team's choice, which the script never changes. The script also records `written_against` and
-   `provenance:`, so a file with no record, or one written against another plugin version, shows a
-   diff even when no value changes.
+   Pass `--default <key>` as `${CLAUDE_PLUGIN_ROOT}/reference/setup-apply.md` "Defaults" says.
 
    The script checks each value against the schema and validates the whole resulting document
    before it writes; an invalid value or key exits 1 and writes nothing. It writes only
@@ -82,33 +80,9 @@ only where a choice genuinely needs the user. No silent writes. Every write is u
    repository, checks the path again right before the write and the rename, and writes through a
    new temp file in the same directory. Every refusal is one line. A missing file is created; a
    value already in place prints `already configured` and writes nothing.
-3. **An existing file that would change** exits 3 and prints a unified diff without writing. Show
-   the operator that diff and ask whether to write it. Only on an explicit yes, re-run the same call
-   with `--yes`; on anything else, stop with the file unchanged. A request to "set it" is not a yes
-   to a diff the operator has not seen.
-   When the convention-home offer prints below the diff, ask about it too (the next step) before
-   any re-run, since `--yes` writes both.
-4. **The convention-home offer.** When the repository's `AGENTS.md` or `CLAUDE.md` binds no
-   convention home, the script prints an offer: with the operator's confirmation it adds a
-   convention-home pointer region to that instruction file (creating `AGENTS.md` when neither
-   exists or `CLAUDE.md` only imports it) and the personal override ignore line
-   `docs/conventions/**/*.local.*` to `.gitignore`, the only files `apply` writes outside
-   `docs/conventions/`. It prints the offer at the end of an exit 0 run and below the diff of an
-   exit 3 run, so show the operator stdout on exit 0 too. Ask whether to add the region and the
-   ignore line. Only on an explicit yes, re-run the same call with `--yes`, which also writes any
-   diff shown with it. On a no, run `"${CLAUDE_SKILL_DIR}/scripts/setup-apply.mjs" --decline`
-   alone: it records the decline in the instruction file, and the next run does not offer again.
-   To write a shown diff without the region, run `--decline` first, then the same call with
-   `--yes`. When the instruction file or `.gitignore` is a symlink or hard link the script will
-   not write through, it prints a one-line refusal in place of the offer, with the same exit
-   code: show it, and do not re-run with `--yes`, which that refusal stops with exit 1. A refused
-   instruction file refuses `--decline` too, so the operator fixes the link or adds the region by
-   hand.
-5. **Verify.** Re-run `check` and report the value from its table, not from the write. Then the
-   tracked-file pair: `git check-ignore -v docs/conventions/planning.yaml` reports no match (a match
-   means the team never receives the file: say so, and leave `.gitignore` to the operator), and
-   `git ls-files --error-unmatch docs/conventions/planning.yaml` exits 0. Non-zero right after a
-   fresh write means "written but untracked: commit it to share with the team", never success.
+3. **Diff, convention-home offer and verify.** Follow `${CLAUDE_PLUGIN_ROOT}/reference/setup-apply.md` from "A file that would
+   change" through "Verify", with `<file>` = `docs/conventions/planning.yaml` and `<apply-script>` =
+   `"${CLAUDE_SKILL_DIR}/scripts/setup-apply.mjs"`.
 
 ### Standards bootstrap
 
@@ -120,15 +94,15 @@ hand-authored-README confirmation gate, interview, skeleton write, row-path vali
 DIRECTIONAL version-delta detection with guided migration, idempotent re-run) lives there,
 implement it by reference, do not restate it. Plugin-side notes only:
 
-- **State reading order:** `.claude/standards.yaml` → index presence test at the resolved
+- **State reading order:** `docs/conventions/standards.yaml` → index presence test at the resolved
   `<standards_dir>/README.md` → inference sources (existing docs directories, ecosystem configs,
   a root `CODING_STANDARDS.md` and `CONTRIBUTING.md`, ambient `CLAUDE.md` content).
 - **Bootstrap writes** (interactive, user-accepted. No silent writes): the skeleton index with
   its `standards-contract` frontmatter at the binding's version, and the setup-owned
   `<standards_dir>/.gitignore` containing `*.local.md` (the personal override ignore). Write
-  `.claude/standards.yaml` only when the user relocates the root from the documented default.
+  `docs/conventions/standards.yaml` only when the user relocates the root from the documented default.
   After a bootstrap write, run the tracked-file pair on each written team file:
-  `git check-ignore -v` reports no match (a match is FAIL with the pattern) AND
+  `git check-ignore -v` reports no match (a match is FAIL with the pattern) and
   `git ls-files --error-unmatch` exits 0 (non-zero right after a fresh write means "written but
   untracked: commit it to share with the team", never success).
 - **Optional offers, never demands:** pointer-rule generation for indexed ecosystem surfaces
@@ -142,30 +116,24 @@ implement it by reference, do not restate it. Plugin-side notes only:
 
 `use_ask_user_question` is a native `userConfig` boolean (default `false`) governing whether the
 pipeline skills' question rounds render through `AskUserQuestion` or as inline prose. It is not a
-consumer-project file this skill writes. Reconfigure through Claude Code's native flow, per the
-marketplace's plugin-reconfiguration convention
-(<https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/plugin-reconfiguration/README.md>,
-which owns the verified-version record): interactive `/plugin configure planning@<marketplace>` any
-time. Headless, preferred: run
-`claude plugin configure planning@<marketplace> --values-stdin < values.json` from the project the
-plugin is installed in, with `values.json` holding `{"use_ask_user_question": "true"}` (every value
-a string, booleans included; keys left out keep their saved values). Headless fallback, for a
-Claude Code release without `plugin configure`: rerun
-`claude plugin install planning@<marketplace> -s <scope> --config use_ask_user_question=true`
-(repeatable per key). Against an already-installed plugin it prints `already installed` and still
-writes the value. Do **not** uninstall to reconfigure: that drops the plugin's entire stored
-`pluginConfigs` entry, resetting every option in the README's Options reference to its manifest
-default. Either route stores the value in user settings. `claude plugin configure` has no scope
-flag and finds only an install visible from the working directory. For the rerun, `-s` defaults to
-`user`; pass the scope `claude plugin list` reports, and run from that project's directory for a
-`project`/`local` scope, or the rerun adds a second install record at the scope passed and enables
-the plugin there; from the home directory pass `user`. Check each route's own failure signal:
-`claude plugin configure` rejects a bad value with exit 1 and saves nothing, but stores an empty
-string as `""`; the rerun prints a warning for a rejected value yet exits 0, so read its output.
-This skill never writes Claude Code
-user settings or `pluginConfigs`. Afterwards rerun `check` in a **fresh session**. The rendered `${user_config.*}`
-and each hook's `CLAUDE_PLUGIN_OPTION_*` are fixed at session start, so a same-session `check`
-still reports the OLD value; report the observed effective value, never an unobserved change.
+consumer-project file this skill writes. Reconfigure `use_ask_user_question` through Claude
+Code's native flow, interactively with `/plugin configure planning@<marketplace>` or by a headless
+route, as the marketplace's plugin-reconfiguration convention gives them in
+[§ The routes](../../reference/plugin-reconfiguration.md#the-routes)
+(it owns the verified-version record). Apply the scope and failure-signal caveats in its
+[§ Caveats every setup skill's short form carries](../../reference/plugin-reconfiguration.md#caveats-every-setup-skills-short-form-carries).
+Read both sections and print what they give, the fallback route, its behavior on an
+already-installed plugin and the scope to pass included, rather than only naming them, and
+leave out the verified-version record.
+Never uninstall to reconfigure; that section links what an uninstall deletes. This skill never
+writes Claude Code user settings or `pluginConfigs`. Afterwards rerun `check` in a **fresh
+session**, since a same-session `check` can still show the old value, and report the observed
+effective value, never an unobserved change.
+
+- **Pointer**: for the headless command's flags, how it reports a saved or refused value, and
+  when a saved value applies, fetch
+  [plugin CLI reference § plugin configure](https://code.claude.com/docs/en/plugins/cli-reference#plugin-configure)
+  live.
 
 ### Verify after remediation
 
@@ -185,7 +153,7 @@ before and after, the diff when one was shown, the written path, and whether the
 
 /planning:plan
 
-## What this skill does NOT do
+## What this skill does not do
 
 - Run a planning stage. That is the pipeline skills (`/planning:brainstorm`, `/planning:prd`,
   `/planning:interview`, `/planning:design`, `/planning:design-handoff`,

@@ -1,0 +1,196 @@
+name: Setup Maintenance Write
+description: >-
+  Shared bootstrap, kill-switch, config resolution, artifact download/SHA-256
+  verification, and OIDC lane-token mint for maintenance write jobs. Runs inside
+  the caller job so job_workflow_ref stays the caller workflow for the broker.
+
+inputs:
+  lane:
+    description: Lane id passed to resolve-config and request-lane-token.
+    required: true
+  activity:
+    description: Activity id passed to resolve-config and request-lane-token.
+    required: true
+  standards-sha:
+    description: Pinned melodic-software/standards ref to download.
+    required: true
+  kill-switch-value:
+    description: Value of vars.CLAUDE_LANES_DISABLED.
+    required: true
+  kill-switch-repo-value:
+    description: Value of vars.CLAUDE_LANES_REPO_DISABLED.
+    required: true
+  broker-url:
+    description: Value of vars.LANES_BROKER_URL (required when mint-token is true).
+    required: false
+    default: ""
+  broker-audience:
+    description: Value of vars.LANES_BROKER_AUDIENCE (required when mint-token is true).
+    required: false
+    default: ""
+  release:
+    description: Optional Claude Code release passed to request-lane-token (upstream-apply-changelog only).
+    required: false
+    default: ""
+  artifact-id:
+    description: Optional artifact ID to download before verifying or minting.
+    required: false
+    default: ""
+  artifact-dir:
+    description: Destination directory for the downloaded artifact.
+    required: false
+    default: ""
+  verify-file-1:
+    description: First file name inside artifact-dir to verify against verify-sha256-1.
+    required: false
+    default: ""
+  verify-sha256-1:
+    description: Expected 64-hex SHA-256 of verify-file-1.
+    required: false
+    default: ""
+  verify-file-2:
+    description: Optional second file name inside artifact-dir to verify against verify-sha256-2.
+    required: false
+    default: ""
+  verify-sha256-2:
+    description: Expected 64-hex SHA-256 of verify-file-2.
+    required: false
+    default: ""
+  optional-file-2:
+    description: When true, verify-file-2 is optional when verify-sha256-2 is empty (failing if present anyway); when false, verify-file-2 is required whenever set.
+    required: false
+    default: "false"
+  verify-max-bytes:
+    description: Maximum allowed file size in bytes during verification.
+    required: false
+    default: "1048576"
+  install-resolve-config-deps:
+    description: When true, run npm ci in .base/.github/actions/resolve-config before resolving config.
+    required: false
+    default: "false"
+  checkout-edit-sha:
+    description: Optional commit SHA to check out into .edit after artifact verification succeeds.
+    required: false
+    default: ""
+  mint-token:
+    description: When true, call request-lane-token after verification succeeds.
+    required: false
+    default: "true"
+
+outputs:
+  kill-proceed:
+    description: Output proceed from check-kill-switch.
+    value: ${{ steps.kill.outputs.proceed }}
+  kill-reason:
+    description: Output reason from check-kill-switch.
+    value: ${{ steps.kill.outputs.reason }}
+  applies:
+    description: Output applies from resolve-config.
+    value: ${{ steps.config.outputs.applies }}
+  effect:
+    description: Output effect from resolve-config.
+    value: ${{ steps.config.outputs.effect }}
+  contents:
+    description: Output contents from resolve-config.
+    value: ${{ steps.config.outputs.contents }}
+  pull-requests:
+    description: Output pull-requests from resolve-config.
+    value: ${{ steps.config.outputs.pull-requests }}
+  issues:
+    description: Output issues from resolve-config.
+    value: ${{ steps.config.outputs.issues }}
+  verify-outcome:
+    description: Outcome of the artifact verification step.
+    value: ${{ steps.verify.outcome }}
+  token:
+    description: Minted lane token (empty when mint-token is false or skipped).
+    value: ${{ steps.lane-token.outputs.token }}
+  skip-reason:
+    description: Output skip-reason from request-lane-token.
+    value: ${{ steps.lane-token.outputs.skip-reason }}
+
+runs:
+  using: composite
+  steps:
+    - name: Download standards
+      id: standards
+      uses: melodic-software/ci-workflows/.github/actions/download-standards@main
+      with:
+        ref: ${{ inputs.standards-sha }}
+
+    - name: Set up Node
+      uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
+      with:
+        node-version-file: .base/.node-version
+
+    - name: Check the kill switch
+      id: kill
+      uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+      with:
+        value: ${{ inputs.kill-switch-value }}
+        repo-value: ${{ inputs.kill-switch-repo-value }}
+
+    - name: Install resolve-config's packages
+      id: install-resolve-config
+      if: steps.kill.outputs.proceed == 'true' && inputs.install-resolve-config-deps == 'true'
+      shell: bash
+      run: timeout 5m npm ci --ignore-scripts --omit=dev --no-audit --no-fund --prefix .base/.github/actions/resolve-config
+
+    - name: Resolve the config
+      id: config
+      if: steps.kill.outputs.proceed == 'true' && (inputs.install-resolve-config-deps != 'true' || steps.install-resolve-config.outcome == 'success')
+      env:
+        API_BUDGET_TOKEN: github-token
+      uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+      with:
+        lane: ${{ inputs.lane }}
+        activity: ${{ inputs.activity }}
+        base-path: .base
+        output-path: ${{ runner.temp }}/resolved-config.json
+        standards-path: ${{ steps.standards.outputs.path }}
+
+    - name: Download the artifact
+      if: steps.config.outcome == 'success' && steps.config.outputs.applies == 'true' && inputs.artifact-id != ''
+      uses: actions/download-artifact@v8
+      with:
+        artifact-ids: ${{ inputs.artifact-id }}
+        path: ${{ inputs.artifact-dir != '' && inputs.artifact-dir || format('{0}/plan', runner.temp) }}
+
+    - name: Verify the artifact
+      id: verify
+      if: steps.config.outcome == 'success' && steps.config.outputs.applies == 'true' && inputs.verify-file-1 != ''
+      shell: bash
+      env:
+        DIR: ${{ inputs.artifact-dir != '' && inputs.artifact-dir || format('{0}/plan', runner.temp) }}
+        MAX_BYTES: ${{ inputs.verify-max-bytes }}
+        FILE_1: ${{ inputs.verify-file-1 }}
+        SHA_1: ${{ inputs.verify-sha256-1 }}
+        FILE_2: ${{ inputs.verify-file-2 }}
+        SHA_2: ${{ inputs.verify-sha256-2 }}
+        OPTIONAL_2: ${{ inputs.optional-file-2 }}
+      run: bash .base/.github/actions/setup-maintenance-write/verify-artifact.sh
+
+    - name: Check out the base for the edit
+      if: steps.config.outcome == 'success' && steps.config.outputs.applies == 'true' && (inputs.verify-file-1 == '' || steps.verify.outcome == 'success') && inputs.checkout-edit-sha != ''
+      uses: actions/checkout@v7
+      with:
+        ref: ${{ inputs.checkout-edit-sha }}
+        path: .edit
+        persist-credentials: false
+        set-safe-directory: false
+
+    - name: Request the lane token
+      id: lane-token
+      if: inputs.mint-token == 'true' && steps.config.outcome == 'success' && steps.config.outputs.applies == 'true' && (inputs.verify-file-1 == '' || steps.verify.outcome == 'success')
+      uses: ./.base/.github/actions/request-lane-token # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+      with:
+        broker-url: ${{ inputs.broker-url }}
+        audience: ${{ inputs.broker-audience }}
+        lane: ${{ inputs.lane }}
+        activity: ${{ inputs.activity }}
+        release: ${{ inputs.release }}
+        effect: ${{ steps.config.outputs.effect }}
+        contents: ${{ steps.config.outputs.contents }}
+        pull-requests: ${{ steps.config.outputs.pull-requests }}
+        issues: ${{ steps.config.outputs.issues }}
+        kill-switch-ok: true

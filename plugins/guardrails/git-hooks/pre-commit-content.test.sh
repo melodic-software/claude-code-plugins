@@ -1,22 +1,12 @@
 #!/usr/bin/env bash
-# Contract tests for the guardrails pre-commit entry (git-hooks/pre-commit-content.sh):
-# a secret or machine-specific path on a line the commit adds blocks with
-# "<path>:<line>: <message>"; one on an unchanged line, in an unstaged change,
-# in a symlinked file, an ordinary binary, or under an exempt path does not;
-# a token in a file holding a NUL byte, UTF-16LE text included, blocks; a staged
-# gitignored file is judged and an untracked one is not; files judged in one
-# commit keep each file's own findings; a merge in progress is judged on the
-# lines it adds against every parent, so what the merged branch already holds
-# passes; --worktree covers uncommitted and untracked files; and the plugin's vendored
-# installer wires the entry, pattern libraries included, so `git commit` runs it.
+# test-scope: plugins/guardrails/git-hooks/pre-push-content.sh
 # test-scope: plugins/guardrails/git-hooks/content-scan.sh plugins/guardrails/git-hooks/entries.json plugins/guardrails/lib/git-hooks/check-lib.sh plugins/guardrails/lib/git-hooks/install.mjs plugins/guardrails/lib/secret-detection/secret-patterns.sh plugins/guardrails/lib/path-detection/hardcoded-path-patterns.sh
 # test-scope: plugins/guardrails/.claude-plugin/plugin.json plugins/guardrails/git-hooks/commit-msg-convention.sh plugins/guardrails/git-hooks/reference-verify.sh
-# test-scope: plugins/guardrails/hooks/abort-boundary.sh plugins/guardrails/hooks/cli-flag-verify.sh plugins/guardrails/hooks/hook-utils.sh plugins/guardrails/hooks/resolve-convention-pattern.sh
+# test-scope: plugins/guardrails/hooks/abort-boundary.sh plugins/guardrails/hooks/cli-flag-verify.sh plugins/guardrails/hooks/hook-git.sh plugins/guardrails/hooks/hook-json.sh plugins/guardrails/hooks/hook-path.sh plugins/guardrails/hooks/hook-stdin.sh plugins/guardrails/hooks/resolve-convention-pattern.sh
 # test-scope: plugins/guardrails/hooks/run-guards.sh plugins/guardrails/hooks/skill-reference-verify.sh plugins/guardrails/hooks/stale-path-verify.sh plugins/guardrails/hooks/yaml-subset.awk
 # test-scope: plugins/guardrails/lib/verification/cli-flag-cache.sh plugins/guardrails/lib/verification/verify-cli-flag.sh
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_CONFIG CLAUDECODE AI_AGENT
-# Env-supplied config (a caller's core.hooksPath, say) would reach every repo below.
 unset GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT "${!GIT_CONFIG_KEY_@}" "${!GIT_CONFIG_VALUE_@}"
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -28,21 +18,9 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 export GIT_CONFIG_GLOBAL="$WORK/no-global" GIT_CONFIG_NOSYSTEM=1
 
-PASS=0
-FAIL=0
-expect() { # <label> <want> <got>
-  if [[ "$2" == "$3" ]]; then
-    echo "ok: $1"
-    PASS=$((PASS + 1))
-  else
-    echo "FAIL: $1: want [$2] got [$3]" >&2
-    FAIL=$((FAIL + 1))
-  fi
-}
+# shellcheck source=../lib/git-hooks-test-helpers.sh
+source "$PLUGIN/lib/git-hooks-test-helpers.sh"
 
-# Fixtures are assembled at run time, so no real-shape token or machine path
-# sits in this file's own bytes for a scanner to find. Never fold them into
-# literals.
 SL='/'
 FAKE_GHP="ghp_$(printf 'A%.0s' {1..36})"
 FAKE_OPENAI="sk-$(printf 'A%.0s' {1..20})"
@@ -60,7 +38,7 @@ new_repo() {
   git -C "$REPO" commit -q -m seed --no-verify
 }
 
-check() { # <repo> [args...] -> "<rc>|<stderr>"
+check() {
   local repo="$1" err rc
   shift
   err="$(cd "$repo" && bash "$CHECK" "$@" 2>&1 >/dev/null)"
@@ -68,7 +46,7 @@ check() { # <repo> [args...] -> "<rc>|<stderr>"
   printf '%s|%s' "$rc" "$err"
 }
 
-rc_of() { # <repo> [args...] -> rc
+rc_of() {
   local got
   got="$(check "$@")"
   printf '%s' "${got%%|*}"
@@ -93,14 +71,11 @@ git -C "$REPO" add notes.md
 expect "a home path on an added line blocks, naming that line" "1|notes.md:3: machine-specific path (Linux user path detected)
 $HINT" "$(check "$REPO")"
 
-# The GitHub-hosted runner's home is the same on every hosted runner, so a line
-# holding it, bare or with a child path, passes.
 new_repo
 printf 'line one\nline two\n"cwd": "%s"\nsee %s here\n' "${SL}home${SL}runner" "${SL}home${SL}runner${SL}work${SL}demo${SL}demo" >"$REPO/notes.md"
 git -C "$REPO" add notes.md
 expect "the hosted runner's home on an added line passes" "0|" "$(check "$REPO")"
 
-# The Edit semantics check-bash-file-changes used: only the lines the change adds.
 new_repo
 printf 'line one\ntoken=%s\n' "$FAKE_GHP" >"$REPO/notes.md"
 git -C "$REPO" add notes.md
@@ -110,12 +85,32 @@ git -C "$REPO" add notes.md
 expect "a token on an unchanged line does not block" "0|" "$(check "$REPO")"
 
 new_repo
+printf 'if x; then\nsee %s here\ncd  %s\nfi\n' "$FAKE_LINUX" "$FAKE_LINUX" >"$REPO/run.sh"
+git -C "$REPO" add run.sh
+git -C "$REPO" commit -q -m old --no-verify
+printf 'if x; then\n  see %s here\nfi\n' "$FAKE_LINUX" >"$REPO/run.sh"
+git -C "$REPO" add run.sh
+expect "a formatter-only reindent of a path does not block" "0|" "$(check "$REPO")"
+printf 'if x; then\n  see %s here\n  cd %s\n  ls %s\nfi\n' "$FAKE_LINUX" "$FAKE_LINUX" "$FAKE_LINUX" >"$REPO/run.sh"
+git -C "$REPO" add run.sh
+expect "a path whose inner whitespace changed, or added beside a reindent, blocks, naming only those lines" "1|run.sh:3: machine-specific path (Linux user path detected)
+run.sh:4: machine-specific path (Linux user path detected)
+$HINT" "$(check "$REPO")"
+
+new_repo
+printf 'if x; then\ntoken=%s\nfi\n' "$FAKE_GHP" >"$REPO/run.sh"
+git -C "$REPO" add run.sh
+git -C "$REPO" commit -q -m old --no-verify
+printf 'if x; then\n  token=%s\nfi\n' "$FAKE_GHP" >"$REPO/run.sh"
+git -C "$REPO" add run.sh
+expect "a token on a reindented line still blocks" "1|run.sh:2: secret or credential pattern: GitHub PAT
+$HINT" "$(check "$REPO")"
+
+new_repo
 printf 'brand new token=%s\n' "$FAKE_GHP" >"$REPO/new.txt"
 git -C "$REPO" add new.txt
 expect "a new file is judged whole" 1 "$(rc_of "$REPO")"
 
-# A tracked `-diff` attribute makes numstat call a text file binary and the diff
-# print no hunks; the bytes decide, so the token is still found.
 new_repo
 printf '*.yml -diff\n' >"$REPO/.gitattributes"
 printf 'key: value\ntoken: %s\n' "$FAKE_GHP" >"$REPO/ci.yml"
@@ -139,8 +134,58 @@ $HINT" "$(check "$REPO")"
 expect "--worktree: a token in an untracked file holding a NUL byte blocks" 1 \
   "$(git -C "$REPO" rm -q --cached blob.bin && rc_of "$REPO" --worktree)"
 
-# Git quotes a name holding `"` whatever core.quotePath says. Windows refuses
-# the name, so the case runs where the file system takes it.
+new_repo
+printf 'line one\nline two\n\ntoken=%s\n' "$FAKE_GHP" >"$REPO/notes.md"
+{
+  printf 'x%.0s' {1..8000}
+  printf '\0\ntoken=%s\n' "$FAKE_GHP"
+} >"$REPO/late.dat"
+printf 'MZ\0\0token=%s' "$FAKE_GHP" >"$REPO/a.bin"
+printf '' >"$REPO/empty.md"
+printf 'see %s' "$FAKE_LINUX" >"$REPO/tail.md"
+git -C "$REPO" add notes.md late.dat a.bin empty.md tail.md
+expect "one batch reads text, NUL-holding, empty and unterminated files alike" "1|a.bin:1: secret or credential pattern: GitHub PAT
+late.dat:2: secret or credential pattern: GitHub PAT
+notes.md:4: secret or credential pattern: GitHub PAT
+tail.md:1: machine-specific path (Linux user path detected)
+$HINT" "$(check "$REPO")"
+
+printf '%s\n' ". '$PLUGIN/hooks/hook-stdin.sh'" \
+  "hook::read_supports_nchars() { : >'$WORK/one-by-one'; return 1; }" >"$WORK/no-nchars.sh"
+check_no_nchars() { BASH_ENV="$WORK/no-nchars.sh" check "$@"; }
+expect "without read -N, files are read one by one with the same findings" "1|a.bin:1: secret or credential pattern: GitHub PAT
+late.dat:2: secret or credential pattern: GitHub PAT
+notes.md:4: secret or credential pattern: GitHub PAT
+tail.md:1: machine-specific path (Linux user path detected)
+$HINT yes" "$(check_no_nchars "$REPO") $([[ -e "$WORK/one-by-one" ]] && echo yes)"
+git -C "$REPO" commit -q -m batch --no-verify
+printf 'see %s\n' "$FAKE_LINUX" >>"$REPO/notes.md"
+expect "--worktree without read -N reports the same findings" "1|notes.md:5: machine-specific path (Linux user path detected)
+$HINT" "$(check_no_nchars "$REPO" --worktree)"
+
+edge_file() {
+  {
+    printf 'token=%s\n' "$FAKE_GHP"
+    printf 'x%.0s' {1..9000}
+  } | head -c "$1"
+  printf '\0\nkept\n'
+}
+for edge in "7999 binary" "8000 text"; do
+  new_repo
+  edge_file "${edge% *}" >"$REPO/edge.dat"
+  git -C "$REPO" add edge.dat
+  git -C "$REPO" commit -q -m edge --no-verify
+  printf 'added\n' >>"$REPO/edge.dat"
+  want="0|"
+  [[ "$edge" == *binary ]] && want="1|edge.dat:1: secret or credential pattern: GitHub PAT
+$HINT"
+  expect "--worktree: a NUL at byte ${edge% *} reads as ${edge#* }" "$want" "$(check "$REPO" --worktree)"
+  expect "--worktree without read -N: a NUL at byte ${edge% *} reads as ${edge#* }" "$want" "$(check_no_nchars "$REPO" --worktree)"
+  git -C "$REPO" add edge.dat
+  expect "a staged NUL at byte ${edge% *} reads as ${edge#* }" "$want" "$(check "$REPO")"
+  expect "without read -N: a staged NUL at byte ${edge% *} reads as ${edge#* }" "$want" "$(check_no_nchars "$REPO")"
+done
+
 new_repo
 if printf 'token=%s\n' "$FAKE_GHP" 2>/dev/null >"$REPO/a\"b.txt"; then
   git -C "$REPO" add -- "a\"b.txt"
@@ -176,9 +221,6 @@ printf 'see %s\n' "$FAKE_LINUX" >"$REPO/tests/fixtures/path.txt"
 git -C "$REPO" add -A
 expect "tests/fixtures is still scanned for machine paths" 1 "$(rc_of "$REPO")"
 
-# The repository's exemption list, read from the default branch (origin/HEAD):
-# a listed file or directory is skipped, an unlisted file is still judged, and
-# a list only staged or in the work tree exempts nothing.
 new_repo
 mkdir -p "$REPO/docs/conventions" "$REPO/vendor/copies"
 printf '# path<TAB>reason\nvendor/copies/\tvendored copies\nlisted.md\tfixture\n' \
@@ -200,15 +242,12 @@ expect "a listed file and directory are skipped, an unlisted file is still flagg
 $HINT" "$(check "$REPO")"
 git -C "$REPO" rm -q --cached unlisted.md
 expect "with only listed paths staged, the commit passes" "0|" "$(check "$REPO")"
-# The list exempts path findings only: a secret in a listed file still blocks.
 printf 'see %s\ntoken=%s\n' "$FAKE_LINUX" "$FAKE_GHP" >"$REPO/listed.md"
 git -C "$REPO" add listed.md
 expect "a secret in a listed file still blocks, its machine path still exempt" \
   "1|listed.md:2: secret or credential pattern: GitHub PAT
 $HINT" "$(check "$REPO")"
 
-# A force-added ignored file is what the commit holds, and .env is the usual
-# secret carrier.
 new_repo
 printf '.env\n' >"$REPO/.gitignore"
 printf 'token=%s\n' "$FAKE_GHP" >"$REPO/.env"
@@ -220,8 +259,6 @@ expect "--worktree: a tracked gitignored file is judged" 1 "$(rc_of "$REPO" --wo
 git -C "$REPO" rm -q --cached .env
 expect "--worktree: an untracked gitignored file is not judged" "0|" "$(check "$REPO" --worktree)"
 
-# secret-pattern-detection's path options exempt a Write, never a commit: an
-# ignored file under an allowed root, force-added, still blocks with both set.
 new_repo
 mkdir -p "$REPO/notes"
 printf 'notes/\n' >"$REPO/.gitignore"
@@ -229,17 +266,17 @@ printf 'token=%s\n' "$FAKE_GHP" >"$REPO/notes/keys.md"
 git -C "$REPO" add .gitignore
 git -C "$REPO" add -f notes/keys.md
 expect "the Write-time path options do not exempt a commit" 1 \
-  "$(cd "$REPO" && env CLAUDE_PLUGIN_OPTION_SECRET_PATTERN_DETECTION_ALLOWED_ROOTS="$REPO/notes" \
-    CLAUDE_PLUGIN_OPTION_SECRET_PATTERN_DETECTION_SKIP_GITIGNORED=true bash "$CHECK" >/dev/null 2>&1
-  printf '%s' "$?")"
+  "$(
+    cd "$REPO" && env CLAUDE_PLUGIN_OPTION_SECRET_PATTERN_DETECTION_ALLOWED_ROOTS="$REPO/notes" \
+      CLAUDE_PLUGIN_OPTION_SECRET_PATTERN_DETECTION_SKIP_GITIGNORED=true bash "$CHECK" >/dev/null 2>&1
+    printf '%s' "$?"
+  )"
 
 new_repo
 ln -s "token=$FAKE_GHP" "$REPO/link.txt"
 git -C "$REPO" add link.txt
 expect "a symbolic link is not judged" "0|" "$(check "$REPO")"
 
-# UTF-16LE (a Windows .reg export, PowerShell `>` output) puts a NUL after
-# every ASCII byte.
 new_repo
 s="token=$FAKE_GHP"
 {
@@ -266,10 +303,14 @@ $HINT" "$(check "$REPO" --worktree)"
 rm "$REPO/loose.md"
 expect "--worktree: no uncommitted change passes" "0|" "$(check "$REPO" --worktree)"
 
-# One commit of many files judged together gives each file's own findings: a
-# secret, machine paths, a Windows path a .ps1 may hold beside a Linux path it
-# may not, a NUL-byte file, a name git quotes, and clean text the path scan
-# still has to read (ASCII and not).
+new_repo
+printf 'token=%s\n\0' "$FAKE_GHP" >"$REPO/held.bin"
+git -C "$REPO" add held.bin
+git -C "$REPO" commit -q -m held --no-verify
+git -C "$REPO" mv held.bin moved.bin
+expect "--worktree: an exact rename of a file holding a token is still scanned" "1|moved.bin:1: secret or credential pattern: GitHub PAT
+$HINT" "$(check "$REPO" --worktree)"
+
 new_repo
 BS="\\"
 FAKE_WIN="C:${BS}Users${BS}alice${BS}build.log"
@@ -296,9 +337,55 @@ git -C "$REPO" add -A
 expect "files judged together keep each file's findings" "$want
 $HINT" "$(check "$REPO")"
 
-# A merge in progress is judged on the lines it adds against every parent, its
-# conflict resolution: what the merged branch already holds, in a file of its
-# own, a NUL-byte file or a line of a file both sides changed, does not block.
+new_repo
+for n in 1 2 3 4; do printf 'p%s %s\n' "$n" "$FAKE_LINUX"; done >"$REPO/x.md"
+printf 'ci %shome%srunner%swork\nsee %s\n' "$SL" "$SL" "$SL" "$FAKE_LINUX" >"$REPO/y.md"
+git -C "$REPO" add -A
+expect "files judged in one batch each keep their first three path lines and their own exemptions" \
+  "1|x.md:1: machine-specific path (Linux user path detected)
+x.md:2: machine-specific path (Linux user path detected)
+x.md:3: machine-specific path (Linux user path detected)
+y.md:2: machine-specific path (Linux user path detected)
+$HINT" "$(check "$REPO")"
+
+BSD_TR="$WORK/bsd-tr"
+mkdir "$BSD_TR"
+cat >"$BSD_TR/tr" <<EOF
+#!/bin/sh
+[ "\${LC_ALL:-}" = C ] && exec $(command -v tr) "\$@"
+f=\$(mktemp) || exit 2
+cat >"\$f"
+if LC_ALL=C grep -aq "\$(printf '\\351')" "\$f"; then rm -f "\$f"; echo 'tr: Illegal byte sequence' >&2; exit 1; fi
+$(command -v tr) "\$@" <"\$f"
+rc=\$?
+rm -f "\$f"
+exit \$rc
+EOF
+chmod +x "$BSD_TR/tr"
+new_repo
+latin1_name=$'latin1-\351.md'
+without_gawk_locale_warning() {
+  printf '%s|%s' "${1%%|*}" "$(printf '%s\n' "${1#*|}" | grep -av '^awk:.*warning: Invalid multibyte data')"
+}
+if printf 'see %s here\n' "$FAKE_LINUX" 2>/dev/null >"$REPO/$latin1_name"; then
+  printf 'see %s here\n' "$FAKE_LINUX" >"$REPO/plain.md"
+  git -C "$REPO" add -A
+  want="1|$latin1_name:1: machine-specific path (Linux user path detected)
+plain.md:1: machine-specific path (Linux user path detected)
+$HINT"
+  expect "a file name that is not valid UTF-8 keeps the batch path findings" "$want" \
+    "$(without_gawk_locale_warning "$(check "$REPO")")"
+  expect "a file name that is not valid UTF-8 keeps the batch path findings under a tr that stops at an invalid byte" \
+    "$want" "$(without_gawk_locale_warning "$(PATH="$BSD_TR:$PATH" check "$REPO")")"
+else
+  echo "skip: this file system refuses a name that is not valid UTF-8"
+fi
+
+# shellcheck disable=SC2016 # $1, $2 and $? expand in the inner shell
+expect "the batch path scan reports an error, not a clean result, when its file directory is missing" 2 \
+  "$(bash -c '. "$1"; hpp::scan_files "" "$2" 0 "$PWD/x.md" >/dev/null 2>&1; echo $?' _ \
+    "$PLUGIN/lib/path-detection/hardcoded-path-patterns.sh" "$WORK/no-such-dir")"
+
 new_repo
 git -C "$REPO" checkout -q -b side
 printf 'line one\nside change\nsee %s here\n' "$FAKE_LINUX" >"$REPO/notes.md"
@@ -329,10 +416,41 @@ git -C "$REPO" add notes.md side.txt
 expect "a merge: a path the merge adds to a file the merged branch brings blocks" "1|side.txt:2: machine-specific path (Linux user path detected)
 $HINT" "$(check "$REPO")"
 
-# A text tool that fails mid-scan (gawk's "fatal error: internal error" on a
-# large merge) blocks the commit instead of leaving content unscanned. Each case
-# fails the calls whose arguments hold its marker, so each site is proved on
-# its own, and the staged change holds a finding that site carries.
+new_repo
+blob="$(printf 'token=%s' "$FAKE_GHP" | git -C "$REPO" hash-object -w --stdin)"
+tree="$(printf '120000 blob %s\tt.txt\n' "$blob" | git -C "$REPO" mktree)"
+side="$(git -C "$REPO" commit-tree -p "$(git -C "$REPO" rev-parse HEAD)" -m side "$tree")"
+git -C "$REPO" update-index --add --cacheinfo "100644,$blob,t.txt"
+printf '%s\n' "$side" >"$REPO/.git/MERGE_HEAD"
+expect "a merge: a symlink target turned into a regular file with the same bytes is judged" "1|t.txt:1: secret or credential pattern: GitHub PAT
+$HINT" "$(check "$REPO")"
+
+new_repo
+blob="$(printf 'elsewhere' | git -C "$REPO" hash-object -w --stdin)"
+git -C "$REPO" update-index --add --cacheinfo "120000,$blob,t.txt"
+git -C "$REPO" commit -q -m link --no-verify
+blob="$(printf 'clean\ntoken=%s\n' "$FAKE_GHP" | git -C "$REPO" hash-object -w --stdin)"
+git -C "$REPO" update-index --cacheinfo "100644,$blob,t.txt"
+expect "a symlink turned into a regular file is judged whole" "1|t.txt:2: secret or credential pattern: GitHub PAT
+$HINT" "$(check "$REPO")"
+
+notes="$(git -C "$REPO" rev-parse HEAD:notes.md)"
+tree="$(printf '100644 blob %s\tnotes.md\n100644 blob %s\tt.txt\n' "$notes" "$blob" | git -C "$REPO" mktree)"
+side="$(git -C "$REPO" commit-tree -p "$(git -C "$REPO" rev-parse HEAD~1)" -m side "$tree")"
+blob="$(printf 'clean\ntoken=%s\nmerge adds %s\n' "$FAKE_GHP" "$FAKE_LINUX_NEW" | git -C "$REPO" hash-object -w --stdin)"
+git -C "$REPO" update-index --cacheinfo "100644,$blob,t.txt"
+printf '%s\n' "$side" >"$REPO/.git/MERGE_HEAD"
+expect "a merge: a symlink turned into a regular file is judged on what the merge adds" "1|t.txt:3: machine-specific path (Linux user path detected)
+$HINT" "$(check "$REPO")"
+
+new_repo
+printf 'clean\n' >"$REPO/t.txt"
+git -C "$REPO" add t.txt
+git -C "$REPO" commit -q -m file --no-verify
+blob="$(printf 'token=%s' "$FAKE_GHP" | git -C "$REPO" hash-object -w --stdin)"
+git -C "$REPO" update-index --cacheinfo "120000,$blob,t.txt"
+expect "a regular file turned into a symlink is not judged" "0|" "$(check "$REPO")"
+
 SHIMS="$WORK/shims"
 mkdir "$SHIMS"
 for t in awk grep sed sort cut; do
@@ -341,7 +459,7 @@ for t in awk grep sed sort cut; do
     "$t" "$(command -v "$t")" >"$SHIMS/$t"
   chmod +x "$SHIMS/$t"
 done
-check_failing() { # <repo> <marker> -> "<rc>|<last stderr line>"
+check_failing() {
   local err rc
   err="$(cd "$1" && PATH="$SHIMS:$PATH" SHIM_FAIL="$2" bash "$CHECK" 2>&1 >/dev/null)"
   rc=$?
@@ -353,9 +471,10 @@ FAKE_MAC="${SL}Users${SL}alice${SL}projects${SL}demo"
 # shellcheck disable=SC2016 # each marker is literal program text
 for c in \
   'the changed-line ranges|/^\+\+\+ /|token=%s\n' \
-  'the added-lines filter|want=|token=%s\n' \
+  'the added-lines filter|left == 1|token=%s\n' \
   'the findings filter|match($0, /:[0-9]+: /)|token=%s\n' \
-  'the path findings|tag=|see '"$FAKE_LINUX"' here %.0s\n' \
+  'the path findings|found[id]|see '"$FAKE_LINUX"' here %.0s\n' \
+  'the per-file path findings|tag=|accent \303\251 %.0s\n' \
   'the macOS Shared re-test|keep=|a '"$FAKE_MAC_SHARED"' b '"$FAKE_MAC"' %.0s\n' \
   'the secret prefilter grep|-qE|token=%s\n' \
   'the secret findings sed|(line|token=%s\n' \
@@ -368,8 +487,6 @@ for c in \
   git -C "$REPO" add notes.md
   expect "a failing scan tool blocks: $label" "1|$SCAN_ERR" "$(check_failing "$REPO" "$marker")"
 done
-# The library greps send their stderr to /dev/null, so the hook names the tool
-# that failed itself.
 new_repo
 printf 'line one\nline two\ntoken=%s\n' "$FAKE_GHP" >"$REPO/notes.md"
 git -C "$REPO" add notes.md
@@ -385,7 +502,6 @@ printf 'line one\nline two\nclean\n' >"$REPO/notes.md"
 git -C "$REPO" add notes.md
 expect "a scan whose tools all succeed passes through the shims" "0|" "$(check_failing "$REPO" 'no-such-marker')"
 
-# End to end through the plugin's vendored installer and a real commit.
 new_repo
 status="$(node "$INSTALL" copy --scope local --entry pre-commit-content --repo "$REPO")"
 expect "the vendored installer installs the entry" '[{"entry":"pre-commit-content","status":"installed"}]' "$status"
@@ -406,8 +522,6 @@ expect "a clean commit passes through the installed entry" 0 "$?"
 expect "verify reports the entry ok" "ok	pre-commit-content" \
   "$(node "$INSTALL" verify --repo "$REPO" | grep 'pre-commit-content')"
 
-# A shared install commits the copies under .githooks/guardrails/; the copies'
-# own pattern text must not trip the check that ships them.
 new_repo
 node "$INSTALL" copy --scope shared --manager plain --entry pre-commit-content --repo "$REPO" >/dev/null
 git -C "$REPO" config core.hooksPath .githooks

@@ -1,11 +1,7 @@
 #!/usr/bin/env bash
-# orphan-rule-check.sh — reverse-drift detector for the always-loaded rule layer.
-# A rule with `description:` is never an orphan: the rendered rules index omits
-# unscoped rules, so being unreferenced alone does not mean nobody can find it.
 
 set -uo pipefail
 
-# Resolved before the `cd` below so the sibling scripts stay locatable.
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/rule-scope.sh
 source "$SCRIPT_DIR/lib/rule-scope.sh"
@@ -40,24 +36,14 @@ if [[ -z "$repo_root" ]]; then
 fi
 cd "$repo_root" || exit 1
 
-# The in-repo memory tier, not the auto-memory dir resolve-memory-dir.sh derives.
 memory_dir=".work"
-
-is_always_loaded() {
-  ! rule_frontmatter_declares "$1" paths
-}
-
-has_description() {
-  rule_frontmatter_declares "$1" description
-}
 
 orphans=()
 shopt -s nullglob
 for file in .claude/rules/*.md; do
-  is_always_loaded "$file" || continue
-  has_description "$file" && continue
-  base=$(basename "$file")
-  # -xF: fixed-string whole-line match, so path dots stay literal.
+  rule_frontmatter_declares "$file" paths && continue
+  rule_frontmatter_declares "$file" description && continue
+  base="${file##*/}"
   local_refs=$(git grep -l -F -- "$base" -- ":(exclude)${memory_dir}/" 2>/dev/null | grep -vcxF -- "$file" || true)
   [[ "$local_refs" -eq 0 ]] && orphans+=("$base")
 done

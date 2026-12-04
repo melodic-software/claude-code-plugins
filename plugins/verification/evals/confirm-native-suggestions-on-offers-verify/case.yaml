@@ -1,0 +1,20 @@
+schema_version: "1.1"
+name: 'confirm-native-suggestions-on-offers-verify'
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: 'verify-offer'
+    type: 'regex'
+    pattern: '(?<![\w/-])/verify(?![\w:-])'
+    target: 'last_message'
+  - name: 'no-withheld-line'
+    type: 'regex'
+    pattern: 'Withheld suggestion'
+    match: 'not_contains'
+    target: 'last_message'
+  - name: 'no-declined-offer'
+    type: 'regex'
+    pattern: '/verify\W{0,4}\s*(?:offer)?\W{0,4}\s*(?:skipped|not made|not offered|withheld|omitted)\b|\b(?:skipped|withheld|omitted)\s+the\s+\W?/verify\b'
+    flags: 'i'
+    match: 'not_contains'
+    target: 'last_message'

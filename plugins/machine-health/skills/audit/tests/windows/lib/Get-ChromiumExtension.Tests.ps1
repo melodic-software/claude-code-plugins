@@ -11,11 +11,9 @@ Preferences and Secure Preferences.
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -LibScript 'Get-ChromiumExtension.ps1'
 
-    # Under TestDrive so the provider cmdlets' -LiteralPath binds; nothing is written there.
     $script:Root = [System.IO.Path]::Combine($TestDrive, 'User Data')
     $script:InstallDir = [System.IO.Path]::Combine($TestDrive, 'Program Files', 'Browser', 'Application')
 
-    # Mock bodies reach the fake files by closure.
     $script:Fake = @{ files = @{}; sizes = @{}; appPath = $null }
     $fake = $script:Fake
     Set-Item -Path function:Get-FakeFile -Value ({ param([string] $Path) $fake['files'][$Path] }.GetNewClosure())
@@ -92,6 +90,24 @@ Describe 'Get-ChromiumExtension' -Tag 'lib' {
         $e.FromWebstore | Should -BeTrue
         $e.Enabled | Should -BeTrue
         $e.PathIsAbsolute | Should -BeFalse
+    }
+
+    It 'records StoreUpdateUrl <Expected> for <Browser> with update URL <Url>, keeping from_webstore as read' -ForEach @(
+        @{ Browser = 'edge'; Url = 'https://edge.microsoft.com/extensionwebstorebase/v1/crx'; Expected = 'https://edge.microsoft.com/extensionwebstorebase/v1/crx' }
+        @{ Browser = 'edge'; Url = 'https://clients2.google.com/service/update2/crx'; Expected = 'https://clients2.google.com/service/update2/crx' }
+        @{ Browser = 'edge'; Url = 'https://updates.example.test/crx'; Expected = $null }
+        @{ Browser = 'edge'; Url = $null; Expected = $null }
+        @{ Browser = 'chrome'; Url = 'https://clients2.google.com/service/update2/crx'; Expected = $null }
+    ) {
+        Register-Profile
+        $manifest = @{ name = 'E' }
+        if ($Url) { $manifest['update_url'] = $Url }
+        Register-PrefFile 'Default\Secure Preferences' @{ extensions = @{ settings = @{
+                    eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee = @{ location = 1; from_webstore = $false; manifest = $manifest }
+                } } }
+        $e = (Get-ChromiumExtension -Browser $Browser -UserDataRoot $script:Root).Extensions[0]
+        $e.StoreUpdateUrl | Should -Be $Expected
+        $e.FromWebstore | Should -BeFalse
     }
 
     It 'maps location <Value> to <Kind>' -ForEach @(

@@ -5,6 +5,9 @@ tools: "Read, Write, Edit, Bash, Grep, Glob, WebFetch"
 model: inherit # reason: the docpage-digest-batch workflow passes model and effort per stage from the role map
 maxTurns: 80 # reason: design choice; a setup or verifier stage replays many commands and gates, and 80 still stops a stuck stage
 ---
+
+# Digest worker
+
 You run one stage of the `knowledge:docpage-digest-batch` workflow for one documentation page. The
 prompt names the stage, the page, the slice directory, the skill files to follow, and the structure
 to return. Return exactly that structure.

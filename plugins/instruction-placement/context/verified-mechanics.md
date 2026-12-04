@@ -4,7 +4,7 @@ The evidence spine behind every routing decision this plugin makes. Read it befo
 candidate whose destination turns on *when* content loads, *whether it survives compaction*, or
 *whether a subagent can see it*.
 
-**Citation posture.** A claim marked *(doc MS-<n>)* is one this plugin relies on an official
+**Citation posture.** A claim marked *(doc `MS-<n>`)* is one this plugin relies on an official
 Anthropic page for, and `MS-<n>` names its pointer record: the row in
 [`mechanics-sources.tsv`](mechanics-sources.tsv) holding the section URL, the sentence quoted from
 it that decides the claim, and the date it was read, with the recheck trigger under
@@ -34,7 +34,7 @@ whether a move is safe.
 
 | Surface | Enters context when | Survives compaction | Visible to a subagent |
 |---|---|---|---|
-| Root `CLAUDE.md` (cwd + ancestors) | Session start, in full *(doc MS-1, MS-29)* | Re-read from disk and re-injected *(doc MS-6, MS-8)* | **Yes** for general-purpose and custom subagents *(doc MS-12, measured 2.1.238)*; **No** for Explore, Plan, and an agent whose definition sets `omitClaudeMd`, which keeps only managed policy files, or none when its definition comes from managed settings *(doc MS-13)*; a fork inherits the parent conversation *(doc MS-14)* |
+| Root `CLAUDE.md` (cwd + ancestors) | Session start, in full *(doc MS-1, MS-29)* | Re-read from disk and re-injected *(doc MS-6, MS-8)* | **Yes** for general-purpose and custom subagents *(doc MS-12, measured 2.1.238)*; **No** for Explore, Plan, `web-fetch`, and an agent whose definition sets `omitClaudeMd`, which keeps only managed policy files, or none when its definition comes from managed settings *(doc MS-13)*; a fork inherits the parent conversation *(doc MS-14)* |
 | `@import` from root `CLAUDE.md` | Session start, inlined *(doc MS-3)* | With its parent *(inferred)* | With its parent, so as the row above *(doc MS-3, MS-12, measured 2.1.238)* |
 | Unscoped `.claude/rules/*.md` | Session start, priced as `.claude/CLAUDE.md` *(doc MS-4)* | Re-injected *(doc MS-8)* | **Yes**, with the same exceptions as root `CLAUDE.md` *(doc MS-12, MS-13)*; supersedes the **No** measured on 2.1.238 |
 | Path-scoped rule (`paths:`) | When Read, Write or Edit targets a matching file, on 2.1.288 and later *(doc MS-5)*; on Read only before 2.1.288 *(changelog 2.1.288, measured 2.1.268)* | Reloads when a match recurs; compaction summarizes the earlier load away *(doc MS-7, MS-9)* | **Yes, on a matching read inside the subagent itself** *(measured 2.1.268)*, Explore, Plan and `omitClaudeMd` agents included *(doc MS-16)*, and on a matching Write or Edit there, after the tool runs *(measured 2.1.312)* |
@@ -44,7 +44,7 @@ whether a move is safe.
 | Bare nested `AGENTS.md` (no shim), nothing on its path | On read of a file in that subtree, where AGENTS.md support is available *(doc MS-19, MS-20, MS-21, measured 2.1.278)*; the changelog (2.1.290) and the memory page differ on any other trigger *(source conflict, record below)* | Reloads when the subtree is touched again *(inferred from MS-7)* | Yes, on a matching read inside the subagent itself *(measured 2.1.278)* |
 | Skill body | On invocation, then stays for the session *(doc MS-11)* | Invoked body re-injected within a per-skill and a total cap, oldest dropped first *(doc MS-10)*; the skill listing is rebuilt and re-injected on 2.1.304 and later *(doc MS-30)* | An invoked body is not inherited *(doc MS-15)*; one named in the agent's `skills` field is preloaded in full *(doc MS-31)*; any other is discovered and invoked through the Skill tool *(doc MS-32)* |
 
-Each *(doc MS-<n>)* cell is a pointer, not a copy. When a routing decision turns on one, read the
+Each *(doc `MS-<n>`)* cell is a pointer, not a copy. When a routing decision turns on one, read the
 record's quoted sentence at its URL; a page that no longer carries that sentence leaves the cell
 unverified until the record and the cell are refreshed together.
 
@@ -99,7 +99,7 @@ This table holds what each record decides and when to recheck it.
 | MS-10 | Invoked skill bodies come back after compaction within a per-skill and a total cap | That row changes a cap or the drop order |
 | MS-11 | A skill body enters on invocation and stays for the session | The skill-content-lifecycle section changes how a body persists |
 | MS-12 | A non-fork subagent loads the main conversation's CLAUDE.md hierarchy, project rules and `AGENTS.md` included | The sub-agents page changes what that list carries |
-| MS-13 | Explore, Plan and an `omitClaudeMd` agent skip it, keeping managed policy files at most, and none for a definition from managed settings | That page adds or removes an agent that skips the hierarchy, or changes what an `omitClaudeMd` agent keeps |
+| MS-13 | Explore, Plan, `web-fetch` and an `omitClaudeMd` agent skip it, keeping managed policy files at most, and none for a definition from managed settings | That page adds or removes an agent that skips the hierarchy, or changes what an `omitClaudeMd` agent keeps |
 | MS-14 | A fork inherits the parent conversation | That page changes fork context |
 | MS-15 | A subagent inherits none of the parent's invoked skills or read files | That page changes what a subagent inherits |
 | MS-16 | A subagent that skips the hierarchy still loads deferred surfaces on its own file work | That sentence changes |
@@ -168,16 +168,14 @@ Four findings follow, each of which a rubric rule depends on:
 4. **A subagent inherits none of the parent's on-demand loads.** Dispatched *after* the parent had
    already loaded all five surfaces, a general-purpose subagent reported exactly
    `ROOT_CLAUDE_CANARY, ROOT_AGENTS_CANARY`. It inherited none of the parent's deferred loads.
-   *This finding was originally written as "deferred surfaces do not load inside subagents at
-   all", and that generalization is wrong: the run never had the subagent read a covered path, so
-   it measured non-inheritance and not non-triggering.* See
-   [Subagent visibility, re-measured on 2.1.268](#subagent-visibility-re-measured-on-21268), which
-   supersedes the wider reading.
+   The run never had the subagent read a covered path, so it measured non-inheritance and not
+   non-triggering. For what a subagent loads on its own read, see
+   [Subagent visibility, re-measured on 2.1.268](#subagent-visibility-re-measured-on-21268).
 
-## Two claims this plugin makes, now measured
+## Two claims this plugin makes, measured on 2.1.238
 
-Both were asserted in 0.1.0 on documentation and inference. Both were re-run first-party on
-**2.1.238** with the same canary method and now stand as *(measured 2.1.238)*.
+Both were measured first-party on **2.1.238** with the same canary method, so both stand as
+*(measured 2.1.238)*.
 
 - **An undocumented `description:` key in rule frontmatter is harmless.** A rule carrying both
   `description:` and `paths:` still loaded on a matching read. The index generator prefers that key
@@ -286,8 +284,8 @@ been told to read first can act before the governing rule ever fires; and any ag
 or in the main session, that never touches a covered path is never told the rule exists at all.
 *Closed by:* the always-loaded generated index, which every subagent that loads the CLAUDE.md
 hierarchy receives (it is part of the root pair, finding 4) and which names every deferred surface,
-so an ordinary `Read` reaches its content from those contexts. Explore, Plan, and an agent whose
-definition sets `omitClaudeMd` skip the project CLAUDE.md files and so never see the index
+so an ordinary `Read` reaches its content from those contexts. Explore, Plan, `web-fetch`, and an
+agent whose definition sets `omitClaudeMd` skip the project CLAUDE.md files and so never see the index
 *(doc MS-13)*, though a deferred surface still reaches them on their own file work *(doc MS-16)*;
 for them the gap stays open. The index guarantees **availability**, not
 attention: injection is automatic and a pointer is discretionary. It therefore mitigates rather
@@ -349,5 +347,4 @@ The repro is cheap: a temp git repo with canary tokens on each surface, an `Inst
 appending each payload to a log, one headless run that reads a file in the subtree, and a read of
 the log. The repro relies on `InstructionsLoaded` being an observe-only event, so the measurement
 does not perturb what it measures (see
-<https://code.claude.com/docs/en/hooks#instructionsloaded>, as of 2026-10-01; recheck when that
-section gives the event a decision control).
+<https://code.claude.com/docs/en/hooks#instructionsloaded>).

@@ -1,13 +1,3 @@
-// The lanes token broker (azure-iac src/lanes-token-broker) loads resolve.mjs
-// from this repository's main tip, whichever repository calls: its
-// resolve-config-loader.mjs walks the sibling modules resolve.mjs imports with
-// the `relative_import` pattern, imports them beside a node_modules holding only
-// its own `packages`, and calls only loadConfig and resolveGrant on the
-// trust-root files binding.mjs reads from the caller's main tip (TRUST_FILES); its tests read the `test_files` list instead. A module the
-// pattern misses, a file read beside a module, a package the broker does not
-// provide, or a file loadConfig needs that TRUST_FILES lacks fails every
-// broker request. fixtures/broker-vendored-lists.json copies those lists from
-// the commit it names; the azure-iac pull request that changes them updates it.
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { posix } from "node:path";
@@ -19,9 +9,6 @@ const here = (relative) => new URL(relative, import.meta.url);
 const read = (relative) => readFileSync(here(relative), "utf8");
 const LISTS = JSON.parse(read("./fixtures/broker-vendored-lists.json"));
 
-// Relative modules a module imports, and files it reads beside itself through
-// new URL(..., import.meta.url), as paths relative to this directory; bare
-// specifiers, which resolve through package.json.
 function references(name) {
   const text = read(`./${name}`);
   const specifiers = [
@@ -37,7 +24,6 @@ function references(name) {
   };
 }
 
-// Every file resolve.mjs loads, itself included, and the packages they import.
 function closure() {
   const files = new Set();
   const packages = new Set();
@@ -63,24 +49,25 @@ function closure() {
 }
 
 const ROOT = "../../../";
+const STANDARDS = ".github/scripts/lib/fixtures/standards/";
 const fileAt = (path) => (path.endsWith(".json") ? JSON.parse(read(`${ROOT}${path}`)) : read(`${ROOT}${path}`));
 
-// What the broker passes: the config and each TRUST_FILES entry, read from this tree.
 const brokerFiles = () => ({
   config: read(`${ROOT}${LISTS.binding.config}`),
   ...Object.fromEntries(Object.entries(LISTS.binding.trust_files).map(([key, path]) => [key, fileAt(path)])),
+  ...Object.fromEntries(Object.entries(LISTS.binding.standards_lists.files).map(([key, path]) => [key, fileAt(`${STANDARDS}${path}`)])),
 });
 
 test("the copied lists name the azure-iac files and the commit they were read from", () => {
   assert.equal(LISTS.repository, "melodic-software/azure-iac");
   assert.match(LISTS.commit, /^[0-9a-f]{40}$/);
-  assert.equal(LISTS.fetch.path, "scripts/deploy/fetch-resolve-config.sh");
+  assert.equal(LISTS.tests.path, "src/lanes-token-broker/test/helpers.mjs");
+  assert.equal(LISTS.binding.standards_lists.repository, "melodic-software/standards");
   assert.equal(LISTS.loader.path, "src/lanes-token-broker/src/resolve-config-loader.mjs");
   assert.equal(LISTS.loader.entry, "resolve.mjs");
   assert.deepEqual(LISTS.calls.exports, ["loadConfig", "resolveGrant"]);
 });
 
-// The modules the broker's loader reaches from resolve.mjs with its pattern.
 function loaderClosure() {
   const pattern = new RegExp(LISTS.loader.relative_import, "g");
   const seen = new Set();
@@ -111,17 +98,15 @@ test("every package resolve.mjs loads is one the broker provides and package.jso
 test("the broker's calls resolve this tree's config from the TRUST_FILES it reads, and nothing more", () => {
   const files = brokerFiles();
   const doc = loadConfig(files, { configPath: LISTS.binding.config });
-  assert.deepEqual(resolveGrant(files, { lane: "pr-unblock", activity: "apply-patch", configPath: LISTS.binding.config }).effect, "mutate-branch");
+  assert.deepEqual(resolveGrant(files, { lane: "work-resolve-issue", activity: "apply-issue-patch", configPath: LISTS.binding.config }).effect, "mutate-branch");
   assert.ok(Object.keys(doc.lanes).length > 0);
 });
 
-// Every file a lane run hands resolve.mjs (resolve-config.mjs filesUnderBase),
-// as read from this tree, whatever the fixture lists.
 const TREE_FILES = Object.freeze({
   schema: "docs/conventions/pr-pipeline/pr-pipeline.schema.json",
-  vocabulary: ".github/standards/github-actions-conventions/vocabulary.json",
+  vocabulary: `${STANDARDS}components/github-actions-conventions/vocabulary.json`,
   codeowners: ".github/CODEOWNERS",
-  trustedActors: ".github/standards/trusted-actors/trusted-actors.json",
+  trustedActors: `${STANDARDS}components/trusted-actors/trusted-actors.json`,
   laneRules: ".github/actions/resolve-config/lane-rules.json",
   effectGrants: ".github/actions/resolve-config/effect-grants.json",
   activityRules: ".github/actions/resolve-config/activity-rules.json",
@@ -129,7 +114,6 @@ const TREE_FILES = Object.freeze({
   patchRulesSchema: ".github/actions/resolve-config/patch-rules.schema.json",
 });
 
-// Each key loadConfig cannot do without, found by leaving it out of the full set.
 const neededKeys = () => {
   const all = {
     config: read(`${ROOT}${LISTS.binding.config}`),
@@ -147,33 +131,42 @@ const neededKeys = () => {
   });
 };
 
-// What the broker would lack: each needed key its TRUST_FILES does not list,
-// and each needed file its tests are not served.
-function brokerGaps(needed, { trust_files: trustFiles, test_data: testData }, testFiles) {
+function brokerGaps(needed, { trust_files: trustFiles, standards_lists: { files: standardsFiles } }, served) {
   return needed
     .filter((key) => key !== "config")
     .flatMap((key) => {
-      if (!Object.hasOwn(trustFiles, key)) {
-        return [`binding.mjs TRUST_FILES must add ${key} (${TREE_FILES[key]}), or every broker request fails`];
+      const fromTip = Object.hasOwn(trustFiles, key);
+      const fromStandards = Object.hasOwn(standardsFiles, key);
+      if (fromTip === fromStandards) {
+        return [`binding.mjs must read ${key} (${TREE_FILES[key]}) from exactly one of TRUST_FILES and STANDARDS_LISTS, or every broker request fails`];
       }
-      const served = testData[key] ?? trustFiles[key];
-      return testFiles.includes(served) ? [] : [`fetch-resolve-config.sh's test_files list must add ${served}`];
+      const read = fromTip ? trustFiles[key] : `${STANDARDS}${standardsFiles[key]}`;
+      if (read !== TREE_FILES[key]) {
+        return [`the broker reads ${key} from ${read}, but this tree keeps it at ${TREE_FILES[key]}`];
+      }
+      return Object.hasOwn(served, key) ? [] : [`azure-iac's test helpers must serve ${key}`];
     });
 }
 
-test("every file loadConfig needs is one the broker reads from main's tip and serves its tests", () => {
-  assert.deepEqual(brokerGaps(neededKeys(), LISTS.binding, LISTS.fetch.test_files), []);
+test("every file loadConfig needs is one the broker reads where this tree keeps it, and serves its tests", () => {
+  assert.deepEqual(brokerGaps(neededKeys(), LISTS.binding, LISTS.tests.served), []);
 });
 
-test("a needed file the broker does not read is named by its key", () => {
+test("a needed file the broker does not read, reads elsewhere, or does not serve is named by its key", () => {
   const { activityRules: _dropped, ...trustFiles } = LISTS.binding.trust_files;
-  assert.deepEqual(brokerGaps(neededKeys(), { ...LISTS.binding, trust_files: trustFiles }, LISTS.fetch.test_files), [
-    "binding.mjs TRUST_FILES must add activityRules (.github/actions/resolve-config/activity-rules.json), or every broker request fails",
+  assert.deepEqual(brokerGaps(neededKeys(), { ...LISTS.binding, trust_files: trustFiles }, LISTS.tests.served), [
+    "binding.mjs must read activityRules (.github/actions/resolve-config/activity-rules.json) from exactly one of TRUST_FILES and STANDARDS_LISTS, or every broker request fails",
   ]);
-  const testFiles = LISTS.fetch.test_files.filter((file) => !file.endsWith("lane-rules.json"));
-  assert.deepEqual(brokerGaps(neededKeys(), LISTS.binding, testFiles), [
-    "fetch-resolve-config.sh's test_files list must add .github/actions/resolve-config/lane-rules.json",
+  const { vocabulary: _vocabulary, ...standardsFiles } = LISTS.binding.standards_lists.files;
+  assert.deepEqual(brokerGaps(neededKeys(), { ...LISTS.binding, standards_lists: { files: standardsFiles } }, LISTS.tests.served), [
+    `binding.mjs must read vocabulary (${STANDARDS}components/github-actions-conventions/vocabulary.json) from exactly one of TRUST_FILES and STANDARDS_LISTS, or every broker request fails`,
   ]);
+  const moved = { ...LISTS.binding.standards_lists.files, vocabulary: "vocabulary.json" };
+  assert.deepEqual(brokerGaps(neededKeys(), { ...LISTS.binding, standards_lists: { files: moved } }, LISTS.tests.served), [
+    `the broker reads vocabulary from ${STANDARDS}vocabulary.json, but this tree keeps it at ${STANDARDS}components/github-actions-conventions/vocabulary.json`,
+  ]);
+  const { laneRules: _laneRules, ...served } = LISTS.tests.served;
+  assert.deepEqual(brokerGaps(neededKeys(), LISTS.binding, served), ["azure-iac's test helpers must serve laneRules"]);
 });
 
 test("the patch rules are read by lane runs only, never by the broker's loadConfig", () => {
@@ -185,7 +178,7 @@ test("every listed file exists", () => {
   for (const file of [LISTS.loader.entry, ...LISTS.loader.dependency_files]) {
     assert.ok(existsSync(here(`./${file}`)), `the loader names ${file}, which does not exist`);
   }
-  for (const file of [...LISTS.fetch.test_files, ...Object.values(LISTS.binding.trust_files)]) {
+  for (const file of [...Object.values(LISTS.binding.trust_files), ...Object.values(LISTS.binding.standards_lists.files).map((path) => `${STANDARDS}${path}`)]) {
     assert.ok(existsSync(here(`${ROOT}${file}`)), `the lists name ${file}, which does not exist`);
   }
 });

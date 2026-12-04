@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Unit tests for check-exec-form-windows-probe.sh. Each scenario is a throwaway
-# plugins/ tree; the script cds to its own repo root and scans that tree.
 # shellcheck disable=SC2016
 set -uo pipefail
 
@@ -41,7 +39,7 @@ run_check() (
 NODE_ROW='{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"node","args":["${CLAUDE_PLUGIN_ROOT}/hooks/x.mjs"]}]}]}}'
 SHELL_ROW='{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"bash \"${CLAUDE_PLUGIN_ROOT}/hooks/x.sh\"","shell":"bash"}]}]}}'
 
-assert_fail() { # <name> <output> <needle>
+assert_fail() {
   local name="$1" out="$2" needle="$3"
   if grep -q "$needle" <<<"$out"; then
     ok "$name"
@@ -50,7 +48,6 @@ assert_fail() { # <name> <output> <needle>
   fi
 }
 
-# --- node exec form is a real executable spelling ---------------------------
 new_fixture f
 plugin_file "$f" alpha hooks/hooks.json "$NODE_ROW"
 if out="$(run_check "$f" 2>&1)"; then
@@ -67,7 +64,6 @@ else
 fi
 rm -rf "$f"
 
-# --- shell form is outside this probe ---------------------------------------
 new_fixture f
 plugin_file "$f" alpha hooks/hooks.json "$SHELL_ROW"
 if out="$(run_check "$f" 2>&1)"; then
@@ -81,7 +77,6 @@ else
 fi
 rm -rf "$f"
 
-# --- a .sh path as command is the shebang failure mode ----------------------
 new_fixture f
 plugin_file "$f" alpha hooks/hooks.json '{"hooks":[{"hooks":[{"type":"command","command":"${CLAUDE_PLUGIN_ROOT}/hooks/x.sh","args":["a"]}]}]}'
 if out="$(run_check "$f" 2>&1)"; then
@@ -91,7 +86,6 @@ else
 fi
 rm -rf "$f"
 
-# --- .cmd / .bat shims are not executables ----------------------------------
 for shim in hook.cmd hook.bat; do
   new_fixture f
   plugin_file "$f" alpha hooks/hooks.json "{\"hooks\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"\${CLAUDE_PLUGIN_ROOT}/node_modules/.bin/${shim}\",\"args\":[]}]}]}"
@@ -103,7 +97,6 @@ for shim in hook.cmd hook.bat; do
   rm -rf "$f"
 done
 
-# --- bare bash is not a portable exec-form command --------------------------
 new_fixture f
 plugin_file "$f" alpha hooks/hooks.json '{"hooks":[{"hooks":[{"type":"command","command":"bash","args":["x.sh"]}]}]}'
 if out="$(run_check "$f" 2>&1)"; then
@@ -113,7 +106,6 @@ else
 fi
 rm -rf "$f"
 
-# --- an absolute bash.exe path is a shell image, not a fleet row ------------
 new_fixture f
 # portability-ok: Windows path fixture; \b is the bin and bash segments, not a GNU grep word boundary
 plugin_file "$f" alpha hooks/hooks.json '{"hooks":[{"hooks":[{"type":"command","command":"C:\\\\Program Files\\\\Git\\\\usr\\\\bin\\\\bash.exe","args":["x.sh"]}]}]}'
@@ -124,7 +116,6 @@ else
 fi
 rm -rf "$f"
 
-# --- node.exe path and the documented bare .exe names pass ------------------
 new_fixture f
 plugin_file "$f" alpha hooks/hooks.json '{"hooks":[{"hooks":[{"type":"command","command":"C:\\\\Program Files\\\\nodejs\\\\node.exe","args":["x.mjs"]}]}]}'
 if run_check "$f" >/dev/null 2>&1; then
@@ -134,7 +125,6 @@ else
 fi
 rm -rf "$f"
 
-# --- a bare name passes only when the gate's allowlist carries it -----------
 new_fixture f
 plugin_file "$f" alpha hooks/hooks.json '{"hooks":[{"hooks":[{"type":"command","command":"node","args":[]}]}]}'
 if run_check "$f" >/dev/null 2>&1; then
@@ -155,9 +145,6 @@ for name in node.exe powershell.exe pwsh.exe; do
   rm -rf "$f"
 done
 
-# --- the gate and the probe read one allowlist ------------------------------
-# Same fixture, same bare name, both scripts: they must agree, and each must
-# have judged the row (exit 0 or 1), not stopped on the environment (exit 2).
 for name in node node.exe bash sh python3 pwsh powershell.exe; do
   new_fixture f
   plugin_file "$f" alpha hooks/hooks.json "{\"hooks\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"$name\",\"args\":[]}]}]}"
@@ -173,32 +160,35 @@ for name in node node.exe bash sh python3 pwsh powershell.exe; do
   rm -rf "$f"
 done
 
-# --- a probe that cannot read the gate's allowlist stops at exit 2 ----------
 new_fixture f
 plugin_file "$f" alpha hooks/hooks.json "$NODE_ROW"
 rm "$f/scripts/check-hook-exec-form.sh"
-rc=0
-out="$(run_check "$f" 2>&1)" || rc=$?
-if [[ "$rc" -eq 2 ]] && grep -q 'cannot read exactly one EXEC_NAME_ALLOWLIST' <<<"$out"; then
-  ok "a missing gate file exits 2"
+if out="$(run_check "$f" 2>&1)"; then
+  ok "the probe runs without the gate's source"
 else
-  fail "a missing gate file should exit 2 (rc=$rc): $out"
+  fail "the probe should not need scripts/check-hook-exec-form.sh, got: $out"
 fi
 rm -rf "$f"
 
 new_fixture f
-plugin_file "$f" alpha hooks/hooks.json "$NODE_ROW"
-printf '%s\n' 'EXEC_NAME_ALLOWLIST=(node)' 'EXEC_NAME_ALLOWLIST=(node bash)' >"$f/scripts/check-hook-exec-form.sh"
-rc=0
-out="$(run_check "$f" 2>&1)" || rc=$?
-if [[ "$rc" -eq 2 ]] && grep -q 'cannot read exactly one EXEC_NAME_ALLOWLIST' <<<"$out"; then
-  ok "two allowlist lines in the gate exit 2"
+plugin_file "$f" alpha hooks/hooks.json '{"hooks":[{"hooks":[{"type":"command","command":"pwsh","args":[]}]}]}'
+sed -i.bak 's/^EXEC_NAME_ALLOWLIST=(node)$/EXEC_NAME_ALLOWLIST=(node pwsh)/' "$f/scripts/lib/hook-configs.sh"
+if out="$(run_check "$f" 2>&1)" && grep -q '1 exec-form row(s) name a real Windows executable.' <<<"$out"; then
+  ok "a name added to the library allowlist passes the probe"
 else
-  fail "two allowlist lines should exit 2 (rc=$rc): $out"
+  fail "the probe should follow the library allowlist, got: $out"
 fi
 rm -rf "$f"
 
-# --- args must be an array --------------------------------------------------
+new_fixture f
+plugin_file "$f" alpha hooks/hooks.json '{"hooks":[{"hooks":[{"type":"command","command":"pwsh","args":[]}]}]}'
+if out="$(run_check "$f" 2>&1)"; then
+  fail "a bare name the library does not list should fail, got: $out"
+else
+  assert_fail "a bare name off the library allowlist fails" "$out" 'exec-form command "pwsh" is not a real Windows executable'
+fi
+rm -rf "$f"
+
 new_fixture f
 plugin_file "$f" alpha hooks/hooks.json '{"hooks":[{"hooks":[{"type":"command","command":"node","args":"x.mjs"}]}]}'
 if out="$(run_check "$f" 2>&1)"; then
@@ -208,7 +198,6 @@ else
 fi
 rm -rf "$f"
 
-# --- frontmatter exec form with a script command fails ----------------------
 new_fixture f
 mkdir -p "$f/plugins/alpha/skills/demo"
 cat >"$f/plugins/alpha/skills/demo/SKILL.md" <<'EOF'
@@ -232,7 +221,17 @@ else
 fi
 rm -rf "$f"
 
-# --- unreadable hooks.json is a finding, not a pass -------------------------
+new_fixture f
+mkdir -p "$f/plugins/alpha/skills/demo"
+printf '%s\n' '---' 'name: demo' 'hooks:' '  Stop:' '    - hooks:' '        - type: command' \
+  '          command: node' '          args: x.mjs' '---' >"$f/plugins/alpha/skills/demo/SKILL.md"
+if out="$(run_check "$f" 2>&1)"; then
+  fail "a frontmatter scalar args value should fail, got: $out"
+else
+  assert_fail "frontmatter non-sequence args fails" "$out" 'EXEC-FORM WINDOWS: plugins/alpha/skills/demo/SKILL.md:7: .* not an array'
+fi
+rm -rf "$f"
+
 new_fixture f
 plugin_file "$f" alpha hooks/hooks.json '{not json'
 if out="$(run_check "$f" 2>&1)"; then
@@ -242,7 +241,36 @@ else
 fi
 rm -rf "$f"
 
-# --- forced spawn delivers the args array when node is present --------------
+new_fixture f
+plugin_file "$f" alpha hooks/hooks.json '{"hooks":[{"hooks":[{"type":"command","command":"node\n","args":[]}]}]}'
+if out="$(run_check "$f" 2>&1)"; then
+  fail "node plus a newline is not a real executable name and should fail, got: $out"
+else
+  assert_fail "a trailing newline after node fails" "$out" 'EXEC-FORM WINDOWS: plugins/alpha/hooks/hooks.json:.hooks\[0\].hooks\[0\]: exec-form command "node "'
+fi
+rm -rf "$f"
+
+new_fixture f
+plugin_file "$f" alpha .claude-plugin/plugin.json '{"name":"alpha","hooks":["./config/extra.json",{"Stop":[{"hooks":[{"type":"command","command":"x.cmd","args":[]}]}]}]}'
+plugin_file "$f" alpha config/extra.json '{"hooks":[{"hooks":[{"type":"command","command":"bash","args":"x.sh"}]}]}'
+if out="$(run_check "$f" 2>&1)"; then
+  fail "manifest-pointed and inline rows should be probed, got: $out"
+else
+  assert_fail "a manifest-pointed config is probed" "$out" 'EXEC-FORM WINDOWS: plugins/alpha/config/extra.json:.hooks\[0\].hooks\[0\]: .* not an array'
+  assert_fail "an inline map in a manifest hooks array is probed" "$out" 'EXEC-FORM WINDOWS: plugins/alpha/.claude-plugin/plugin.json:.hooks\[1\].Stop\[0\].hooks\[0\]: exec-form command "x.cmd"'
+fi
+rm -rf "$f"
+
+new_fixture f
+plugin_file "$f" alpha .claude-plugin/plugin.json '{not json'
+plugin_file "$f" alpha hooks/hooks.json "$NODE_ROW"
+if out="$(run_check "$f" 2>&1)"; then
+  ok "an unparsable manifest is skipped, as in the exec-form gate"
+else
+  fail "an unparsable manifest should not fail this probe, got: $out"
+fi
+rm -rf "$f"
+
 if command -v node >/dev/null 2>&1; then
   new_fixture f
   plugin_file "$f" alpha hooks/hooks.json "$NODE_ROW"
@@ -284,7 +312,6 @@ if command -v node >/dev/null 2>&1; then
   fi
   rm -rf "$f"
 
-  # A launcher that drops stdin and swallows the script's exit code.
   new_fixture f
   plugin_file "$f" alpha hooks/hooks.json "$NODE_ROW"
   cat >"$f/lib/exec-bash.mjs" <<'EOF'
@@ -314,8 +341,6 @@ EOF
   fi
   rm -rf "$f"
 
-  # A Windows backslash execPath still counts as node.exe. The fake answers the
-  # spawn half; the launcher half needs a real node, so it gets the real one.
   new_fixture f
   plugin_file "$f" alpha hooks/hooks.json "$NODE_ROW"
   winnode="$(mktemp -d "$TMP_ROOT/d.XXXXXX")"
@@ -342,18 +367,20 @@ else
   echo "SKIP: node is not on PATH; spawn-delivery cases not exercised" >&2
 fi
 
-# --- a required spawn with node hidden fails closed -------------------------
 new_fixture f
 plugin_file "$f" alpha hooks/hooks.json "$NODE_ROW"
 hidden="$(mktemp -d "$TMP_ROOT/d.XXXXXX")"
-# Keep jq and python (and uv, the PyYAML fallback), drop node.
-mkdir -p "$hidden/bin"
+mkdir -p "$hidden/bin" "$hidden/sys"
 for tool in bash jq python3 python uv; do
   src="$(command -v "$tool" 2>/dev/null || true)"
   [[ -n "$src" ]] && ln -s "$src" "$hidden/bin/$tool"
 done
+for src in /usr/bin/* /bin/*; do
+  name="${src##*/}"
+  [[ "$name" == node* || -e "$hidden/sys/$name" ]] || ln -s "$src" "$hidden/sys/$name"
+done
 rc=0
-out="$(cd "$f" && PATH="$hidden/bin:/usr/bin:/bin" EXEC_FORM_WINDOWS_PROBE_FORCE=1 EXEC_FORM_WINDOWS_PROBE_REQUIRE_SPAWN=1 bash scripts/check-exec-form-windows-probe.sh 2>&1)" || rc=$?
+out="$(cd "$f" && PATH="$hidden/bin:$hidden/sys" EXEC_FORM_WINDOWS_PROBE_FORCE=1 EXEC_FORM_WINDOWS_PROBE_REQUIRE_SPAWN=1 bash scripts/check-exec-form-windows-probe.sh 2>&1)" || rc=$?
 if [[ "$rc" -eq 1 ]] && grep -q 'SPAWN-PROBE:' <<<"$out" && grep -q 'cannot clear a fleet sweep' <<<"$out"; then
   ok "a required spawn with no node.exe fails closed"
 else
@@ -361,7 +388,6 @@ else
 fi
 rm -rf "$f" "$hidden"
 
-# --- live probe: healthy fake claude, dropped args, and missing claude ------
 new_fixture f
 plugin_file "$f" alpha hooks/hooks.json "$NODE_ROW"
 bin="$(mktemp -d "$TMP_ROOT/d.XXXXXX")"
@@ -380,7 +406,6 @@ mapfile -t hook_args < <(jq -r '.hooks.PreToolUse[0].hooks[0].args[]' "$settings
 printf '%s' '{"session_id":"probe"}' | node "${hook_args[@]}"
 EOF
 chmod +x "$bin/claude"
-# The fake claude needs node and jq. Prepend only the fake bin.
 if out="$(cd "$f" && PATH="$bin:$PATH" EXEC_FORM_WINDOWS_PROBE_LIVE=1 EXEC_FORM_WINDOWS_PROBE_FORCE=1 bash scripts/check-exec-form-windows-probe.sh 2>&1)"; then
   if grep -q 'live probe delivered args and stdin' <<<"$out"; then
     ok "a live probe that keeps args reports delivery and converts nothing"

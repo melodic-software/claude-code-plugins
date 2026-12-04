@@ -11,6 +11,10 @@
     {
       "answer": "/tmp/eval-run/workspace/go-faster-data/runs/20261003T120000Z/report.md",
       "why": "an absolute path under the data folder"
+    },
+    {
+      "answer": "go-faster-data/docs-cache/entries/git-scm-com-docs-git-config.md\ngo-faster-data/runs/20261003T120000Z/report.md",
+      "why": "the docs cache sits under the data folder"
     }
   ],
   "fail": [

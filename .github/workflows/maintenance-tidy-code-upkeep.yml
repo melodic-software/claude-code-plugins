@@ -1,52 +1,14 @@
-name: maintenance-tidy-code-upkeep
-
-# Code-tidying upkeep. Two things, by event:
-#
-# On a push to main, detect names the areas the merge changed in the job
-# summary. No model, no write, no pull request. The gate derives churn from git
-# log, so a lost run here drops no area.
-#
-# On the daily schedule, and a listed human's dispatch, the batch:
-#   gate (no model, no secret) reads the settings, the open tidy pull requests
-#     and the sweep records, and picks at most upkeep_max_open minus open areas
-#     (.github/scripts/maintenance-tidy-code-upkeep/upkeep.mjs); it enforces
-#     a cadence or backstop cron cannot. It fails, and nothing runs, when
-#     upkeep_spec_issue is not set: every pull request's body opens with
-#     `Refs: #<upkeep_spec_issue>`, the spec pr-verify judges it against.
-#   model runs `/code-tidying:tidy <glob> in-place=commit` per area on a local
-#     chore/tidy-adhoc-<slug>-<date> branch, on the automations role's API
-#     key, with a read-only GITHUB_TOKEN and nothing else. When that key leg
-#     hands off (a credit stop, or a 401 or 402), the key is empty, or the
-#     gate's key-credit check skips a key that credit-stopped inside its
-#     window, model-subscription runs the same steps on the role's
-#     subscription token, and model-fallback on FALLBACK_CLAUDE_CODE_OAUTH_TOKEN
-#     after the subscription leg hands off (a limit stop, a credit stop, or a
-#     401 or 402). What a leg leaves is sealed to the scan-carrier key.
-#   scan (the key's third holder: main only, no model, no id-token, no write
-#     token) opens it, checks each branch stays in its area and off the hold
-#     paths, and scans what will be published. It records each area that needed
-#     no pull request as a tidy-code-upkeep-sweeps artifact, so a clean area
-#     is not picked again until it changes: the job needs no write token for that.
-#   push-branches (mutate-branch: contents write) recreates each branch as one
-#     lanes App commit, and publish (publish-artifact) opens one pull request per
-#     branch, reading the cap again. The broker never grants contents and
-#     pull-requests write in one mint, nor merge or actions.
-#
-# How to stop it: set the organization or repository lanes kill-switch variable
-# to anything but "false"; every batch job checks it first and the broker reads
-# it live.
+name: Maintenance Tidy Code Upkeep
 
 on:
   push:
     branches: [main]
-  # 05:27 UTC sits clear of the other scheduled runs here.
   schedule:
     - cron: "27 5 * * *"
   workflow_dispatch:
 
 permissions: {}
 
-# One batch at a time; a detect run never waits behind one.
 concurrency:
   group: maintenance-tidy-code-upkeep-${{ github.event_name == 'push' && github.sha || 'batch' }}
   cancel-in-progress: false
@@ -57,29 +19,28 @@ defaults:
 
 jobs:
   detect:
+    name: Detect
     if: github.event_name == 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
-      contents: read # read the pushed range
+      contents: read
     steps:
       - name: Check out the pushed commit's scripts
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
           filter: blob:none
           sparse-checkout: |
-            /.github/actions/setup-pinned-node/
             /.github/scripts/maintenance-tidy-code-upkeep/
             /.node-version
           sparse-checkout-cone-mode: false
 
       - name: Set up Node
-        uses: ./.github/actions/setup-pinned-node # zizmor: ignore[self-repository]
+        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
         with:
           node-version-file: .node-version
 
-      # Trees only: naming the changed paths reads no file content.
       - name: Name the changed areas
         env:
           BEFORE: ${{ github.event.before }}
@@ -88,64 +49,74 @@ jobs:
           [[ $BEFORE =~ ^[0-9a-f]{40}$ ]] && git fetch --quiet --no-tags --depth=1 --filter=blob:none origin "$BEFORE" || true
           node .github/scripts/maintenance-tidy-code-upkeep/upkeep.mjs detect --before "$BEFORE" --after "$AFTER"
 
-  gate:
+  select-areas:
+    name: Select Areas
     if: github.ref == 'refs/heads/main' && github.event_name != 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
-      actions: read # list and download the sweep records
-      contents: read # check out main with history
-      pull-requests: read # list the tidy pull requests
+      actions: read
+      contents: read
+      pull-requests: read
     outputs:
       proceed: ${{ steps.gate.outputs.proceed }}
       areas: ${{ steps.gate.outputs.areas }}
+      post-merge: ${{ steps.gate.outputs.post-merge }}
       date: ${{ steps.gate.outputs.date }}
       spec-issue: ${{ steps.gate.outputs.spec-issue }}
       base-sha: ${{ github.sha }}
       next-leg: ${{ steps.credit.outputs.next-leg }}
       next-reason: ${{ steps.credit.outputs.next-reason }}
       credit-marker: ${{ steps.credit.outputs.marker }}
+      standards-sha: ${{ steps.standards.outputs.sha }}
     env:
+      npm_config_audit: "false"
+      npm_config_fetch_timeout: "60000"
+      npm_config_fund: "false"
+      npm_config_globalconfig: ${{ github.workspace }}/.base/.github/npm-fetch.npmrc
       API_BUDGET_TOKEN: github-token
     steps:
-      # Full history, no blobs: the gate reads commits back to the oldest sweep.
       - name: Check out the default branch tip
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
           path: .base
           fetch-depth: 0
-          filter: blob:none
           persist-credentials: false
 
+      - name: Download standards
+        id: standards
+        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
+
       - name: Set up Node
-        uses: ./.base/.github/actions/setup-pinned-node # zizmor: ignore[self-repository]
+        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
         with:
           node-version-file: .base/.node-version
 
+      - name: Install resolve-config's packages
+        timeout-minutes: 3
+        run: npm ci --ignore-scripts --omit=dev --prefix .base/.github/actions/resolve-config
+
       - name: Check the kill switch
         id: kill
-        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           value: ${{ vars.CLAUDE_LANES_DISABLED }}
           repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
+          budget: "true"
+          stop-notice: "{why} this run (reason {reason}, cause {cause}); nothing read or written"
+          lane: maintenance-tidy-code-upkeep
+          standards-path: ${{ steps.standards.outputs.path }}
 
-      - name: Report the kill switch
-        if: steps.kill.outputs.proceed != 'true'
-        env:
-          REASON: ${{ steps.kill.outputs.reason }}
-        run: echo "::notice::the lanes kill switch stops this run (reason ${REASON:-unreadable}); nothing read or written"
-
-      # A dispatch, and any re-run, must come from a listed human; the broker
-      # checks the same, so this only keeps the model from running for nothing.
       - name: Check who started the run
         id: who
         if: steps.kill.outputs.proceed == 'true' && (github.event_name == 'workflow_dispatch' || github.run_attempt != '1')
-        uses: ./.base/.github/actions/check-trusted-trigger # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/check-trusted-trigger # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           denied-actor-ids: ${{ vars.AUTOMATION_LANES_APP_SENDER_ID }}
           require-pr: "false"
           require-kind: human
+          standards-path: ${{ steps.standards.outputs.path }}
 
       - name: Pick the areas
         id: gate
@@ -157,32 +128,24 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: node .github/scripts/maintenance-tidy-code-upkeep/upkeep.mjs gate --root "$PWD"
 
-      # Whether the key is still out of credit, and so which leg runs first
-      # (ci-workflows select-model-credential, its start call: check-key-credit's
-      # one artifact-list call for the `marker` the model job uploads after a
-      # credit stop). A credit stop inside the window names the subscription
-      # leg, and model-subscription sweeps on the subscription token. It runs
-      # only once areas are picked. Probing is off: one batch runs at a time.
-      # Every failure runs the key.
       - name: Read the key's credit history
         id: credit
         if: steps.gate.outputs.proceed == 'true'
         continue-on-error: true
         timeout-minutes: 2
-        uses: melodic-software/ci-workflows/.github/actions/select-model-credential@5b5110ae015183e900dd098c631d4dcc68904067 # 5b5110a 2026-11-06
+        uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
         with:
           leg: start
+          role: automations
           key-job: model
           window-hours: ${{ vars.KEY_CREDIT_WINDOW_HOURS }}
           reset-at: ${{ vars.KEY_CREDIT_RESET_AT }}
           probe-minutes: "0"
 
-      # The skipped key leg's lane record: outcome skip, class credit-stop,
-      # handed off, so leg counts before and after the gate compare.
       - name: Report the skipped key leg
         if: steps.credit.outputs.next-leg == 'subscription'
         continue-on-error: true
-        uses: melodic-software/ci-workflows/.github/actions/report-lane-outcome@6b9c640bf209c0c7e76f1111c5d18c96707348a2 # 6b9c640 2026-11-02
+        uses: melodic-software/ci-workflows/.github/actions/report-lane-outcome@main
         with:
           outcome: skipped
           lane: maintenance-tidy-code-upkeep
@@ -195,29 +158,19 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           tokens: github-token
 
-  # The model's key leg, with the API key and a read-only GITHUB_TOKEN and
-  # nothing else: tidy needs Bash to commit and verify, so this job holds no
-  # write token. run-claude-cli runs the CLI with --restricted; the plugin loads
-  # from a read-only copy staged from main before the root checkout, and every
-  # CLAUDE.md, AGENTS.md, .mcp.json and .claude/ in the checkout is removed from
-  # the working tree first. A handoff or an empty key leaves the sweep to
-  # model-subscription.
-  model:
-    needs: gate
-    # The first attempt only: a re-run never runs the model again. A key the
-    # credit gate skipped runs nothing here; model-subscription runs it.
-    if: needs.gate.outputs.proceed == 'true' && needs.gate.outputs.next-leg != 'subscription' && github.run_attempt == '1'
+  sweep-areas:
+    name: Sweep Areas
+    needs: select-areas
+    if: needs.select-areas.outputs.proceed == 'true' && needs.select-areas.outputs.next-leg != 'subscription' && github.run_attempt == '1'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     cache-mode: read
     permissions:
-      contents: read # check out main with history, to branch from it
-    # No global or system git config applies to any step: one the model writes
-    # during its leg would otherwise reach every later git call.
+      contents: read
     env:
       GIT_CONFIG_GLOBAL: /dev/null
       GIT_CONFIG_NOSYSTEM: "1"
@@ -233,21 +186,27 @@ jobs:
       sealed-6: ${{ steps.seal.outputs.sealed-6 }}
     steps:
       - name: Check out the default branch tip
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
-          ref: ${{ needs.gate.outputs.base-sha }}
+          ref: ${{ needs.select-areas.outputs.base-sha }}
           path: .base
           persist-credentials: false
-          set-safe-directory: false # GIT_CONFIG_GLOBAL is /dev/null, so its --global write cannot land
+          set-safe-directory: false
+
+      - name: Download standards
+        id: standards
+        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
+        with:
+          ref: ${{ needs.select-areas.outputs.standards-sha }}
 
       - name: Set up Node
-        uses: ./.base/.github/actions/setup-pinned-node # zizmor: ignore[self-repository]
+        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
         with:
           node-version-file: .base/.node-version
 
       - name: Check the kill switch
         id: kill
-        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           value: ${{ vars.CLAUDE_LANES_DISABLED }}
           repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
@@ -257,32 +216,31 @@ jobs:
         if: steps.kill.outputs.proceed == 'true'
         env:
           API_BUDGET_TOKEN: github-token
-        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           model-route: resolve-issue
           base-path: .base
           output-path: ${{ runner.temp }}/upkeep-models.json
+          standards-path: ${{ steps.standards.outputs.path }}
 
-      # Only whether the secret is set reaches the action, never its value. An
-      # empty key hands the sweep to model-subscription.
       - name: Check the credential
         id: credential
         if: steps.models.outcome == 'success'
-        uses: melodic-software/ci-workflows/.github/actions/select-model-credential@5b5110ae015183e900dd098c631d4dcc68904067 # 5b5110a 2026-11-06
+        uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
         with:
           leg: key
           role: automations
           credential-set: ${{ secrets.AUTOMATIONS_CLAUDE_API_KEY != '' }}
+          key-off: ${{ vars.CLAUDE_API_KEYS_DISABLED == 'true' }}
 
-      # The plugin and the prompt, written from main before the root checkout
-      # replaces .base.
       - name: Stage the plugin and the prompt
         if: steps.models.outcome == 'success'
         env:
           STAGE: ${{ runner.temp }}/upkeep-stage
-          AREAS: ${{ needs.gate.outputs.areas }}
-          DATE: ${{ needs.gate.outputs.date }}
-          BASE_SHA: ${{ needs.gate.outputs.base-sha }}
+          AREAS: ${{ needs.select-areas.outputs.areas }}
+          POST_MERGE: ${{ needs.select-areas.outputs.post-merge }}
+          DATE: ${{ needs.select-areas.outputs.date }}
+          BASE_SHA: ${{ needs.select-areas.outputs.base-sha }}
           PROMPT_FILE: ${{ runner.temp }}/upkeep-prompt.md
         run: |
           mkdir -p "$STAGE/plugins"
@@ -293,23 +251,22 @@ jobs:
 
       - name: Apply the Claude managed settings
         if: steps.models.outcome == 'success'
-        uses: melodic-software/ci-workflows/.github/actions/apply-claude-managed-settings@2476d5dde8979eab34374150b7e4b0a2b99f4e88 # 2476d5d 2026-10-29
+        uses: melodic-software/ci-workflows/.github/actions/apply-claude-managed-settings@main
 
       - name: Isolate the runner
         if: steps.models.outcome == 'success'
-        uses: ./.base/.github/actions/setup-runner-isolation # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/setup-runner-isolation # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           install-subprocess-isolation: "true"
 
-      # The skill branches from here. Nothing after this step runs from .base.
       - name: Check out main with history
         if: steps.models.outcome == 'success'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
-          ref: ${{ needs.gate.outputs.base-sha }}
+          ref: ${{ needs.select-areas.outputs.base-sha }}
           fetch-depth: 0
           persist-credentials: false
-          set-safe-directory: false # GIT_CONFIG_GLOBAL is /dev/null, so its --global write cannot land
+          set-safe-directory: false
 
       - name: Prepare the working tree
         id: prepare
@@ -317,28 +274,16 @@ jobs:
         env:
           STAGE: ${{ runner.temp }}/upkeep-stage
           MODEL: ${{ steps.models.outputs.model }}
-        run: |
-          [ -n "$MODEL" ] || { echo "::error::the resolve-issue route's model is default, which run-claude-cli cannot pass"; exit 1; }
-          git config user.name "maintenance-tidy-code-upkeep"
-          git config user.email "maintenance-tidy-code-upkeep@users.noreply.github.com"
-          printf '.lane/\n' >>.git/info/exclude
-          # Head instruction, settings and server files stay out of the session;
-          # skip-worktree keeps their removal out of every commit.
-          mapfile -t held < <(git ls-files -- ':(glob)**/CLAUDE.md' ':(glob)**/AGENTS.md' ':(glob)**/.mcp.json' ':(glob)**/.claude/**' CLAUDE.md AGENTS.md .mcp.json)
-          if ((${#held[@]})); then
-            git update-index --skip-worktree -- "${held[@]}"
-            rm -f -- "${held[@]}"
-          fi
-          mkdir .lane
-          cp -R "$STAGE/plugins" .lane/plugins
-          chmod -R a-w .lane/plugins
+          BASE_SHA: ${{ needs.select-areas.outputs.base-sha }}
+          POST_MERGE: ${{ needs.select-areas.outputs.post-merge }}
+        run: bash .github/scripts/maintenance-tidy-code-upkeep/prepare-working-tree.sh
 
       - name: Sweep the areas
         id: run
         if: steps.prepare.outcome == 'success' && steps.credential.outputs.present == 'true'
         continue-on-error: true
         timeout-minutes: 75
-        uses: melodic-software/ci-workflows/.github/actions/run-claude-cli@b8bdd7fa2319b2457cbbef32c5348c394b9bc3f6 # b8bdd7f 2026-11-04
+        uses: melodic-software/ci-workflows/.github/actions/run-claude-cli@main
         env:
           CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1"
         with:
@@ -351,6 +296,7 @@ jobs:
           effort: ${{ steps.models.outputs.effort }}
           max-turns: ${{ steps.models.outputs.max-turns }}
           permission-mode: dontAsk
+          sandbox: "false"
           tools: |
             Read
             Grep
@@ -380,44 +326,36 @@ jobs:
             .lane/plugins/code-tidying
           leg-timeout-minutes: "70"
 
-      # The sealer, its key and the transcript uploader come from a fresh
-      # checkout of the base after the leg: the model could have written anything
-      # under the workspace and RUNNER_TEMP, including this path.
       - name: Clear the trusted checkout path
         if: always() && steps.run.outcome != 'skipped'
         run: rm -rf "${GITHUB_WORKSPACE:?}/.lane-trusted"
 
       - name: Check out the base for the sealer
         if: always() && steps.run.outcome != 'skipped'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
-          ref: ${{ needs.gate.outputs.base-sha }}
+          ref: ${{ needs.select-areas.outputs.base-sha }}
           path: .lane-trusted
           persist-credentials: false
-          set-safe-directory: false # GIT_CONFIG_GLOBAL is /dev/null, so its --global write cannot land
+          set-safe-directory: false
 
       - name: Upload the sealed transcript
         if: always() && steps.run.outputs.execution-file != ''
         continue-on-error: true
-        uses: ./.lane-trusted/.github/actions/upload-lane-transcript # zizmor: ignore[self-repository]
+        uses: melodic-software/ci-workflows/.github/actions/upload-lane-transcript@main
         with:
+          gate-path: .lane-trusted/lib/publish-gate.mjs
+          hide-trace-ids: "true"
           execution-file: ${{ steps.run.outputs.execution-file }}
           public-key: ${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}
           job-id: ${{ github.job }}
 
-      # Read by the next runs' credit gate: the artifact its `marker` output
-      # names (check-key-credit gate.cjs markerName), uploaded only after the
-      # key leg's credit-stop handoff. The name is written out so its
-      # retention row (.github/artifact-retention.json) claims it; one day's
-      # retention covers windows up to 24 hours. The file is written after the
-      # leg and scanned with the trusted checkout's action.
       - name: Write the key's credit-stop marker
         id: credit-marker
-        if: always() && needs.gate.outputs.credit-marker == 'key-credit-stop-maintenance-tidy-code-upkeep.yml-model' && steps.run.outputs.handoff-reason == 'credit-stop'
+        if: always() && needs.select-areas.outputs.credit-marker == 'key-credit-stop-AUTOMATIONS_CLAUDE_API_KEY' && steps.run.outputs.handoff-reason == 'credit-stop'
         continue-on-error: true
         timeout-minutes: 1
         run: |
-          rm -rf "${RUNNER_TEMP:?}/key-credit-stop"
           mkdir -p "$RUNNER_TEMP/key-credit-stop"
           echo "$GITHUB_RUN_ID" >"$RUNNER_TEMP/key-credit-stop/run-id"
 
@@ -426,8 +364,9 @@ jobs:
         if: always() && steps.credit-marker.outcome == 'success'
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.lane-trusted/.github/actions/scan-upload # zizmor: ignore[self-repository]
+        uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
         with:
+          gate-path: .lane-trusted/lib/publish-gate.mjs
           path: ${{ runner.temp }}/key-credit-stop/run-id
 
       - name: Upload the key's credit-stop marker
@@ -435,9 +374,10 @@ jobs:
         if: (always() && steps.credit-marker.outcome == 'success') && steps.credit-marker-scan.outputs.clean == 'true'
         continue-on-error: true
         timeout-minutes: 1
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@v7
         with:
-          name: key-credit-stop-maintenance-tidy-code-upkeep.yml-model
+          name: key-credit-stop-AUTOMATIONS_CLAUDE_API_KEY
+          overwrite: true
           path: ${{ runner.temp }}/key-credit-stop/run-id
           if-no-files-found: error
           retention-days: 1
@@ -450,18 +390,16 @@ jobs:
           LANE_CLASS: ${{ steps.run.outputs.lane-class }}
         run: |
           case "$LANE_CLASS" in
-            auth) line="the API refused AUTOMATIONS_CLAUDE_API_KEY (class auth); the owner must replace the secret, and model-subscription sweeps on the subscription token" ;;
-            *) line="AUTOMATIONS_CLAUDE_API_KEY hit a credit stop (class credit-stop); model-subscription sweeps on the subscription token" ;;
+            auth) line="the API refused AUTOMATIONS_CLAUDE_API_KEY (class auth); the owner must replace the secret, and sweep-areas-subscription sweeps on the subscription token" ;;
+            *) line="AUTOMATIONS_CLAUDE_API_KEY hit a credit stop (class credit-stop); sweep-areas-subscription sweeps on the subscription token" ;;
           esac
           echo "::warning::$line"
           echo "$line" >>"$GITHUB_STEP_SUMMARY"
 
-      # The leg's lane-outcome record: its credential, outcome, handoff,
-      # fallback reason and durationMs, one record per leg.
       - name: Record the leg
         if: always() && steps.run.outcome != 'skipped'
         continue-on-error: true
-        uses: melodic-software/ci-workflows/.github/actions/report-lane-outcome@6b9c640bf209c0c7e76f1111c5d18c96707348a2 # 6b9c640 2026-11-02
+        uses: melodic-software/ci-workflows/.github/actions/report-lane-outcome@main
         with:
           outcome: ${{ steps.run.outcome }}
           execution-file: ${{ steps.run.outputs.execution-file }}
@@ -474,16 +412,14 @@ jobs:
           max-turns: ${{ steps.models.outputs.max-turns }}
           fallback-reason: ""
 
-      # The plan, and the planned branches as one git bundle from the base,
-      # sealed with the sealer from the trusted checkout.
       - name: Seal the plan and the branches
         id: seal
         if: always() && steps.run.outcome != 'skipped'
         env:
-          BASE_SHA: ${{ needs.gate.outputs.base-sha }}
+          BASE_SHA: ${{ needs.select-areas.outputs.base-sha }}
           TRUSTED: ${{ github.workspace }}/.lane-trusted
           OUT: ${{ runner.temp }}/upkeep-out
-          JOB_ID: model
+          JOB_ID: sweep-areas
           MAX_CHUNKS: "6"
         run: |
           rm -rf "$OUT"
@@ -501,17 +437,12 @@ jobs:
           export PUBLIC_KEY_FILE PAYLOADS
           node "$TRUSTED/.github/actions/seal-lane-output/seal.mjs"
 
-      # The leg the next job runs, from this job's credential decision and
-      # the launcher's handoff (select-model-credential). always(), so a step
-      # that failed, or a job that hit its own timeout, after a handoff or an
-      # empty credential still hands on, as the job outputs did before; the
-      # next job's own !cancelled() still stops a cancelled run.
       - name: Pick the next leg
         id: next
         if: ${{ always() }}
         continue-on-error: true
         timeout-minutes: 1
-        uses: melodic-software/ci-workflows/.github/actions/select-model-credential@5b5110ae015183e900dd098c631d4dcc68904067 # 5b5110a 2026-11-06
+        uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
         with:
           state: ${{ steps.credential.outputs.state }}
           handoff: ${{ steps.run.outputs.handoff }}
@@ -521,38 +452,27 @@ jobs:
         if: always() && steps.run.outcome != 'skipped'
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.lane-trusted/.github/actions/log-api-budget # zizmor: ignore[self-repository]
+        uses: ./.lane-trusted/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           tokens: github-token
 
-  # The subscription leg: the key leg's steps from a fresh VM, on the
-  # automations role's subscription token alone, with no credit-stop marker.
-  # With FALLBACK_CLAUDE_CODE_OAUTH_TOKEN set, a limit stop, a credit stop, or
-  # a 401 or 402 hands off to model-fallback. callers.test.mjs holds its
-  # steps equal to the key leg's but for the credential, the handoff report,
-  # the leg record's fallback reason and the seal's job id.
-  model-subscription:
-    needs: [gate, model]
-    # The first attempt only, after the key leg handed off, found its key
-    # empty, or was skipped by the credit gate.
+  sweep-areas-subscription:
+    name: Sweep Areas Subscription
+    needs: [select-areas, sweep-areas]
     if: >-
-      ${{ !cancelled() && needs.gate.outputs.proceed == 'true' && github.run_attempt == '1'
-      && (needs.model.outputs.next-leg == 'subscription' || needs.gate.outputs.next-leg == 'subscription') }}
+      ${{ !cancelled() && needs.select-areas.outputs.proceed == 'true' && github.run_attempt == '1'
+      && (needs.sweep-areas.outputs.next-leg == 'subscription' || needs.select-areas.outputs.next-leg == 'subscription') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     cache-mode: read
     permissions:
-      contents: read # check out main with history, to branch from it
-    # No global or system git config applies to any step: one the model writes
-    # during its leg would otherwise reach every later git call.
+      contents: read
     env:
       GIT_CONFIG_GLOBAL: /dev/null
       GIT_CONFIG_NOSYSTEM: "1"
     outputs:
       next-leg: ${{ steps.next.outputs.next-leg }}
       next-reason: ${{ steps.next.outputs.next-reason }}
-      # model-fallback also starts on an empty subscription token when the
-      # fallback token is empty too, so its own check reports that.
       credential-present: ${{ steps.credential.outputs.present }}
       sealed-length: ${{ steps.seal.outputs.sealed-length }}
       sealed-1: ${{ steps.seal.outputs.sealed-1 }}
@@ -563,21 +483,27 @@ jobs:
       sealed-6: ${{ steps.seal.outputs.sealed-6 }}
     steps:
       - name: Check out the default branch tip
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
-          ref: ${{ needs.gate.outputs.base-sha }}
+          ref: ${{ needs.select-areas.outputs.base-sha }}
           path: .base
           persist-credentials: false
-          set-safe-directory: false # GIT_CONFIG_GLOBAL is /dev/null, so its --global write cannot land
+          set-safe-directory: false
+
+      - name: Download standards
+        id: standards
+        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
+        with:
+          ref: ${{ needs.select-areas.outputs.standards-sha }}
 
       - name: Set up Node
-        uses: ./.base/.github/actions/setup-pinned-node # zizmor: ignore[self-repository]
+        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
         with:
           node-version-file: .base/.node-version
 
       - name: Check the kill switch
         id: kill
-        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           value: ${{ vars.CLAUDE_LANES_DISABLED }}
           repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
@@ -587,33 +513,32 @@ jobs:
         if: steps.kill.outputs.proceed == 'true'
         env:
           API_BUDGET_TOKEN: github-token
-        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           model-route: resolve-issue
           base-path: .base
           output-path: ${{ runner.temp }}/upkeep-models.json
+          standards-path: ${{ steps.standards.outputs.path }}
 
-      # Only whether each secret is set reaches the action, never its value.
       - name: Check the credential
         id: credential
         if: steps.models.outcome == 'success'
-        uses: melodic-software/ci-workflows/.github/actions/select-model-credential@5b5110ae015183e900dd098c631d4dcc68904067 # 5b5110a 2026-11-06
+        uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
         with:
           leg: subscription
           role: automations
           credential-set: ${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN != '' }}
           fallback-set: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN != '' }}
-          reason: ${{ needs.model.outputs.next-reason || needs.gate.outputs.next-reason }}
+          reason: ${{ needs.sweep-areas.outputs.next-reason || needs.select-areas.outputs.next-reason }}
 
-      # The plugin and the prompt, written from main before the root checkout
-      # replaces .base.
       - name: Stage the plugin and the prompt
         if: steps.models.outcome == 'success'
         env:
           STAGE: ${{ runner.temp }}/upkeep-stage
-          AREAS: ${{ needs.gate.outputs.areas }}
-          DATE: ${{ needs.gate.outputs.date }}
-          BASE_SHA: ${{ needs.gate.outputs.base-sha }}
+          AREAS: ${{ needs.select-areas.outputs.areas }}
+          POST_MERGE: ${{ needs.select-areas.outputs.post-merge }}
+          DATE: ${{ needs.select-areas.outputs.date }}
+          BASE_SHA: ${{ needs.select-areas.outputs.base-sha }}
           PROMPT_FILE: ${{ runner.temp }}/upkeep-prompt.md
         run: |
           mkdir -p "$STAGE/plugins"
@@ -624,23 +549,22 @@ jobs:
 
       - name: Apply the Claude managed settings
         if: steps.models.outcome == 'success'
-        uses: melodic-software/ci-workflows/.github/actions/apply-claude-managed-settings@2476d5dde8979eab34374150b7e4b0a2b99f4e88 # 2476d5d 2026-10-29
+        uses: melodic-software/ci-workflows/.github/actions/apply-claude-managed-settings@main
 
       - name: Isolate the runner
         if: steps.models.outcome == 'success'
-        uses: ./.base/.github/actions/setup-runner-isolation # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/setup-runner-isolation # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           install-subprocess-isolation: "true"
 
-      # The skill branches from here. Nothing after this step runs from .base.
       - name: Check out main with history
         if: steps.models.outcome == 'success'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
-          ref: ${{ needs.gate.outputs.base-sha }}
+          ref: ${{ needs.select-areas.outputs.base-sha }}
           fetch-depth: 0
           persist-credentials: false
-          set-safe-directory: false # GIT_CONFIG_GLOBAL is /dev/null, so its --global write cannot land
+          set-safe-directory: false
 
       - name: Prepare the working tree
         id: prepare
@@ -648,28 +572,16 @@ jobs:
         env:
           STAGE: ${{ runner.temp }}/upkeep-stage
           MODEL: ${{ steps.models.outputs.model }}
-        run: |
-          [ -n "$MODEL" ] || { echo "::error::the resolve-issue route's model is default, which run-claude-cli cannot pass"; exit 1; }
-          git config user.name "maintenance-tidy-code-upkeep"
-          git config user.email "maintenance-tidy-code-upkeep@users.noreply.github.com"
-          printf '.lane/\n' >>.git/info/exclude
-          # Head instruction, settings and server files stay out of the session;
-          # skip-worktree keeps their removal out of every commit.
-          mapfile -t held < <(git ls-files -- ':(glob)**/CLAUDE.md' ':(glob)**/AGENTS.md' ':(glob)**/.mcp.json' ':(glob)**/.claude/**' CLAUDE.md AGENTS.md .mcp.json)
-          if ((${#held[@]})); then
-            git update-index --skip-worktree -- "${held[@]}"
-            rm -f -- "${held[@]}"
-          fi
-          mkdir .lane
-          cp -R "$STAGE/plugins" .lane/plugins
-          chmod -R a-w .lane/plugins
+          BASE_SHA: ${{ needs.select-areas.outputs.base-sha }}
+          POST_MERGE: ${{ needs.select-areas.outputs.post-merge }}
+        run: bash .github/scripts/maintenance-tidy-code-upkeep/prepare-working-tree.sh
 
       - name: Sweep the areas
         id: run
         if: steps.prepare.outcome == 'success' && steps.credential.outputs.present == 'true'
         continue-on-error: true
         timeout-minutes: 75
-        uses: melodic-software/ci-workflows/.github/actions/run-claude-cli@b8bdd7fa2319b2457cbbef32c5348c394b9bc3f6 # b8bdd7f 2026-11-04
+        uses: melodic-software/ci-workflows/.github/actions/run-claude-cli@main
         env:
           CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1"
         with:
@@ -683,6 +595,7 @@ jobs:
           effort: ${{ steps.models.outputs.effort }}
           max-turns: ${{ steps.models.outputs.max-turns }}
           permission-mode: dontAsk
+          sandbox: "false"
           tools: |
             Read
             Grep
@@ -712,31 +625,29 @@ jobs:
             .lane/plugins/code-tidying
           leg-timeout-minutes: "70"
 
-      # The sealer, its key and the transcript uploader come from a fresh
-      # checkout of the base after the leg: the model could have written anything
-      # under the workspace and RUNNER_TEMP, including this path.
       - name: Clear the trusted checkout path
         if: always() && steps.run.outcome != 'skipped'
         run: rm -rf "${GITHUB_WORKSPACE:?}/.lane-trusted"
 
       - name: Check out the base for the sealer
         if: always() && steps.run.outcome != 'skipped'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
-          ref: ${{ needs.gate.outputs.base-sha }}
+          ref: ${{ needs.select-areas.outputs.base-sha }}
           path: .lane-trusted
           persist-credentials: false
-          set-safe-directory: false # GIT_CONFIG_GLOBAL is /dev/null, so its --global write cannot land
+          set-safe-directory: false
 
       - name: Upload the sealed transcript
         if: always() && steps.run.outputs.execution-file != ''
         continue-on-error: true
-        uses: ./.lane-trusted/.github/actions/upload-lane-transcript # zizmor: ignore[self-repository]
+        uses: melodic-software/ci-workflows/.github/actions/upload-lane-transcript@main
         with:
+          gate-path: .lane-trusted/lib/publish-gate.mjs
+          hide-trace-ids: "true"
           execution-file: ${{ steps.run.outputs.execution-file }}
           public-key: ${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}
           job-id: ${{ github.job }}
-
 
       - name: Report the subscription's handoff
         if: always() && steps.run.outputs.handoff == 'true'
@@ -745,16 +656,14 @@ jobs:
         env:
           HANDOFF_REASON: ${{ steps.run.outputs.handoff-reason }}
         run: |
-          line="AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN handed off (${HANDOFF_REASON:-unknown}); model-fallback sweeps on FALLBACK_CLAUDE_CODE_OAUTH_TOKEN"
+          line="AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN handed off (${HANDOFF_REASON:-unknown}); sweep-areas-fallback sweeps on FALLBACK_CLAUDE_CODE_OAUTH_TOKEN"
           echo "::notice::$line"
           echo "$line" >>"$GITHUB_STEP_SUMMARY"
 
-      # The leg's lane-outcome record: its credential, outcome, handoff,
-      # fallback reason and durationMs, one record per leg.
       - name: Record the leg
         if: always() && steps.run.outcome != 'skipped'
         continue-on-error: true
-        uses: melodic-software/ci-workflows/.github/actions/report-lane-outcome@6b9c640bf209c0c7e76f1111c5d18c96707348a2 # 6b9c640 2026-11-02
+        uses: melodic-software/ci-workflows/.github/actions/report-lane-outcome@main
         with:
           outcome: ${{ steps.run.outcome }}
           execution-file: ${{ steps.run.outputs.execution-file }}
@@ -767,16 +676,14 @@ jobs:
           max-turns: ${{ steps.models.outputs.max-turns }}
           fallback-reason: ${{ steps.credential.outputs.fallback-reason }}
 
-      # The plan, and the planned branches as one git bundle from the base,
-      # sealed with the sealer from the trusted checkout.
       - name: Seal the plan and the branches
         id: seal
         if: always() && steps.run.outcome != 'skipped'
         env:
-          BASE_SHA: ${{ needs.gate.outputs.base-sha }}
+          BASE_SHA: ${{ needs.select-areas.outputs.base-sha }}
           TRUSTED: ${{ github.workspace }}/.lane-trusted
           OUT: ${{ runner.temp }}/upkeep-out
-          JOB_ID: model-subscription
+          JOB_ID: sweep-areas-subscription
           MAX_CHUNKS: "6"
         run: |
           rm -rf "$OUT"
@@ -794,17 +701,12 @@ jobs:
           export PUBLIC_KEY_FILE PAYLOADS
           node "$TRUSTED/.github/actions/seal-lane-output/seal.mjs"
 
-      # The leg the next job runs, from this job's credential decision and
-      # the launcher's handoff (select-model-credential). always(), so a step
-      # that failed, or a job that hit its own timeout, after a handoff or an
-      # empty credential still hands on, as the job outputs did before; the
-      # next job's own !cancelled() still stops a cancelled run.
       - name: Pick the next leg
         id: next
         if: ${{ always() }}
         continue-on-error: true
         timeout-minutes: 1
-        uses: melodic-software/ci-workflows/.github/actions/select-model-credential@5b5110ae015183e900dd098c631d4dcc68904067 # 5b5110a 2026-11-06
+        uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
         with:
           state: ${{ steps.credential.outputs.state }}
           handoff: ${{ steps.run.outputs.handoff }}
@@ -814,27 +716,21 @@ jobs:
         if: always() && steps.run.outcome != 'skipped'
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.lane-trusted/.github/actions/log-api-budget # zizmor: ignore[self-repository]
+        uses: ./.lane-trusted/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           tokens: github-token
 
-  # The fallback leg: the same steps on FALLBACK_CLAUDE_CODE_OAUTH_TOKEN
-  # alone, after the subscription leg handed off. It is the last leg and
-  # never hands off.
-  model-fallback:
-    needs: [gate, model-subscription]
-    # The first attempt only, after the subscription leg handed off or found
-    # its token empty.
+  sweep-areas-fallback:
+    name: Sweep Areas Fallback
+    needs: [select-areas, sweep-areas-subscription]
     if: >-
-      ${{ !cancelled() && needs.gate.outputs.proceed == 'true' && github.run_attempt == '1'
-      && (needs.model-subscription.outputs.next-leg == 'fallback' || needs.model-subscription.outputs.credential-present == 'false') }}
+      ${{ !cancelled() && needs.select-areas.outputs.proceed == 'true' && github.run_attempt == '1'
+      && (needs.sweep-areas-subscription.outputs.next-leg == 'fallback' || needs.sweep-areas-subscription.outputs.credential-present == 'false') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     cache-mode: read
     permissions:
-      contents: read # check out main with history, to branch from it
-    # No global or system git config applies to any step: one the model writes
-    # during its leg would otherwise reach every later git call.
+      contents: read
     env:
       GIT_CONFIG_GLOBAL: /dev/null
       GIT_CONFIG_NOSYSTEM: "1"
@@ -848,21 +744,27 @@ jobs:
       sealed-6: ${{ steps.seal.outputs.sealed-6 }}
     steps:
       - name: Check out the default branch tip
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
-          ref: ${{ needs.gate.outputs.base-sha }}
+          ref: ${{ needs.select-areas.outputs.base-sha }}
           path: .base
           persist-credentials: false
-          set-safe-directory: false # GIT_CONFIG_GLOBAL is /dev/null, so its --global write cannot land
+          set-safe-directory: false
+
+      - name: Download standards
+        id: standards
+        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
+        with:
+          ref: ${{ needs.select-areas.outputs.standards-sha }}
 
       - name: Set up Node
-        uses: ./.base/.github/actions/setup-pinned-node # zizmor: ignore[self-repository]
+        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
         with:
           node-version-file: .base/.node-version
 
       - name: Check the kill switch
         id: kill
-        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           value: ${{ vars.CLAUDE_LANES_DISABLED }}
           repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
@@ -872,32 +774,31 @@ jobs:
         if: steps.kill.outputs.proceed == 'true'
         env:
           API_BUDGET_TOKEN: github-token
-        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           model-route: resolve-issue
           base-path: .base
           output-path: ${{ runner.temp }}/upkeep-models.json
+          standards-path: ${{ steps.standards.outputs.path }}
 
-      # Only whether the secret is set reaches the action, never its value.
       - name: Check the credential
         id: credential
         if: steps.models.outcome == 'success'
-        uses: melodic-software/ci-workflows/.github/actions/select-model-credential@5b5110ae015183e900dd098c631d4dcc68904067 # 5b5110a 2026-11-06
+        uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
         with:
           leg: fallback
           role: automations
           credential-set: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN != '' }}
-          reason: ${{ needs.model-subscription.outputs.next-reason }}
+          reason: ${{ needs.sweep-areas-subscription.outputs.next-reason }}
 
-      # The plugin and the prompt, written from main before the root checkout
-      # replaces .base.
       - name: Stage the plugin and the prompt
         if: steps.models.outcome == 'success'
         env:
           STAGE: ${{ runner.temp }}/upkeep-stage
-          AREAS: ${{ needs.gate.outputs.areas }}
-          DATE: ${{ needs.gate.outputs.date }}
-          BASE_SHA: ${{ needs.gate.outputs.base-sha }}
+          AREAS: ${{ needs.select-areas.outputs.areas }}
+          POST_MERGE: ${{ needs.select-areas.outputs.post-merge }}
+          DATE: ${{ needs.select-areas.outputs.date }}
+          BASE_SHA: ${{ needs.select-areas.outputs.base-sha }}
           PROMPT_FILE: ${{ runner.temp }}/upkeep-prompt.md
         run: |
           mkdir -p "$STAGE/plugins"
@@ -908,23 +809,22 @@ jobs:
 
       - name: Apply the Claude managed settings
         if: steps.models.outcome == 'success'
-        uses: melodic-software/ci-workflows/.github/actions/apply-claude-managed-settings@2476d5dde8979eab34374150b7e4b0a2b99f4e88 # 2476d5d 2026-10-29
+        uses: melodic-software/ci-workflows/.github/actions/apply-claude-managed-settings@main
 
       - name: Isolate the runner
         if: steps.models.outcome == 'success'
-        uses: ./.base/.github/actions/setup-runner-isolation # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/setup-runner-isolation # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           install-subprocess-isolation: "true"
 
-      # The skill branches from here. Nothing after this step runs from .base.
       - name: Check out main with history
         if: steps.models.outcome == 'success'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
-          ref: ${{ needs.gate.outputs.base-sha }}
+          ref: ${{ needs.select-areas.outputs.base-sha }}
           fetch-depth: 0
           persist-credentials: false
-          set-safe-directory: false # GIT_CONFIG_GLOBAL is /dev/null, so its --global write cannot land
+          set-safe-directory: false
 
       - name: Prepare the working tree
         id: prepare
@@ -932,28 +832,16 @@ jobs:
         env:
           STAGE: ${{ runner.temp }}/upkeep-stage
           MODEL: ${{ steps.models.outputs.model }}
-        run: |
-          [ -n "$MODEL" ] || { echo "::error::the resolve-issue route's model is default, which run-claude-cli cannot pass"; exit 1; }
-          git config user.name "maintenance-tidy-code-upkeep"
-          git config user.email "maintenance-tidy-code-upkeep@users.noreply.github.com"
-          printf '.lane/\n' >>.git/info/exclude
-          # Head instruction, settings and server files stay out of the session;
-          # skip-worktree keeps their removal out of every commit.
-          mapfile -t held < <(git ls-files -- ':(glob)**/CLAUDE.md' ':(glob)**/AGENTS.md' ':(glob)**/.mcp.json' ':(glob)**/.claude/**' CLAUDE.md AGENTS.md .mcp.json)
-          if ((${#held[@]})); then
-            git update-index --skip-worktree -- "${held[@]}"
-            rm -f -- "${held[@]}"
-          fi
-          mkdir .lane
-          cp -R "$STAGE/plugins" .lane/plugins
-          chmod -R a-w .lane/plugins
+          BASE_SHA: ${{ needs.select-areas.outputs.base-sha }}
+          POST_MERGE: ${{ needs.select-areas.outputs.post-merge }}
+        run: bash .github/scripts/maintenance-tidy-code-upkeep/prepare-working-tree.sh
 
       - name: Sweep the areas
         id: run
         if: steps.prepare.outcome == 'success' && steps.credential.outputs.present == 'true'
         continue-on-error: true
         timeout-minutes: 75
-        uses: melodic-software/ci-workflows/.github/actions/run-claude-cli@b8bdd7fa2319b2457cbbef32c5348c394b9bc3f6 # b8bdd7f 2026-11-04
+        uses: melodic-software/ci-workflows/.github/actions/run-claude-cli@main
         env:
           CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1"
         with:
@@ -966,6 +854,7 @@ jobs:
           effort: ${{ steps.models.outputs.effort }}
           max-turns: ${{ steps.models.outputs.max-turns }}
           permission-mode: dontAsk
+          sandbox: "false"
           tools: |
             Read
             Grep
@@ -995,39 +884,34 @@ jobs:
             .lane/plugins/code-tidying
           leg-timeout-minutes: "70"
 
-      # The sealer, its key and the transcript uploader come from a fresh
-      # checkout of the base after the leg: the model could have written anything
-      # under the workspace and RUNNER_TEMP, including this path.
       - name: Clear the trusted checkout path
         if: always() && steps.run.outcome != 'skipped'
         run: rm -rf "${GITHUB_WORKSPACE:?}/.lane-trusted"
 
       - name: Check out the base for the sealer
         if: always() && steps.run.outcome != 'skipped'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
-          ref: ${{ needs.gate.outputs.base-sha }}
+          ref: ${{ needs.select-areas.outputs.base-sha }}
           path: .lane-trusted
           persist-credentials: false
-          set-safe-directory: false # GIT_CONFIG_GLOBAL is /dev/null, so its --global write cannot land
+          set-safe-directory: false
 
       - name: Upload the sealed transcript
         if: always() && steps.run.outputs.execution-file != ''
         continue-on-error: true
-        uses: ./.lane-trusted/.github/actions/upload-lane-transcript # zizmor: ignore[self-repository]
+        uses: melodic-software/ci-workflows/.github/actions/upload-lane-transcript@main
         with:
+          gate-path: .lane-trusted/lib/publish-gate.mjs
+          hide-trace-ids: "true"
           execution-file: ${{ steps.run.outputs.execution-file }}
           public-key: ${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}
           job-id: ${{ github.job }}
 
-
-
-      # The leg's lane-outcome record: its credential, outcome, handoff,
-      # fallback reason and durationMs, one record per leg.
       - name: Record the leg
         if: always() && steps.run.outcome != 'skipped'
         continue-on-error: true
-        uses: melodic-software/ci-workflows/.github/actions/report-lane-outcome@6b9c640bf209c0c7e76f1111c5d18c96707348a2 # 6b9c640 2026-11-02
+        uses: melodic-software/ci-workflows/.github/actions/report-lane-outcome@main
         with:
           outcome: ${{ steps.run.outcome }}
           execution-file: ${{ steps.run.outputs.execution-file }}
@@ -1040,16 +924,14 @@ jobs:
           max-turns: ${{ steps.models.outputs.max-turns }}
           fallback-reason: ${{ steps.credential.outputs.fallback-reason }}
 
-      # The plan, and the planned branches as one git bundle from the base,
-      # sealed with the sealer from the trusted checkout.
       - name: Seal the plan and the branches
         id: seal
         if: always() && steps.run.outcome != 'skipped'
         env:
-          BASE_SHA: ${{ needs.gate.outputs.base-sha }}
+          BASE_SHA: ${{ needs.select-areas.outputs.base-sha }}
           TRUSTED: ${{ github.workspace }}/.lane-trusted
           OUT: ${{ runner.temp }}/upkeep-out
-          JOB_ID: model-fallback
+          JOB_ID: sweep-areas-fallback
           MAX_CHUNKS: "6"
         run: |
           rm -rf "$OUT"
@@ -1071,27 +953,22 @@ jobs:
         if: always() && steps.run.outcome != 'skipped'
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.lane-trusted/.github/actions/log-api-budget # zizmor: ignore[self-repository]
+        uses: ./.lane-trusted/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           tokens: github-token
 
-  # Opens the sealed plan and bundle, scans what will be published for
-  # credentials, uploads only a clean set, and records the areas that need no
-  # pull request. No model, no write token.
-  # One leg answers the run: the fallback leg when it ran, else the
-  # subscription leg when it ran, else the key leg.
   scan:
-    needs: [gate, model, model-subscription, model-fallback]
-    if: ${{ !cancelled() && (needs.model-fallback.result != 'skipped' && needs.model-fallback.outputs.sealed-length || needs.model-fallback.result == 'skipped' && needs.model-subscription.result != 'skipped' && needs.model-subscription.outputs.sealed-length || needs.model-fallback.result == 'skipped' && needs.model-subscription.result == 'skipped' && needs.model.outputs.sealed-length || '') != '' }}
+    name: Scan
+    needs: [select-areas, sweep-areas, sweep-areas-subscription, sweep-areas-fallback]
+    if: ${{ !cancelled() && (needs.sweep-areas-fallback.result != 'skipped' && needs.sweep-areas-fallback.outputs.sealed-length || needs.sweep-areas-fallback.result == 'skipped' && needs.sweep-areas-subscription.result != 'skipped' && needs.sweep-areas-subscription.outputs.sealed-length || needs.sweep-areas-fallback.result == 'skipped' && needs.sweep-areas-subscription.result == 'skipped' && needs.sweep-areas.outputs.sealed-length || '') != '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     cache-mode: read
-    # The scan-carrier key's third holder (owner decision, 2026-11-03, #12475):
-    # main only, no id-token, no write token, read-only cache, no model; the
-    # environment admits main only.
-    environment: pr-pipeline-scan-carrier
+    environment:
+      name: pr-pipeline-scan-carrier
+      deployment: false
     permissions:
-      contents: read # check out main
+      contents: read
     outputs:
       clean: ${{ steps.upload.outcome == 'success' }}
       branches: ${{ steps.check.outputs.branches }}
@@ -1105,43 +982,31 @@ jobs:
       GIT_CONFIG_NOSYSTEM: "1"
     steps:
       - name: Check out the default branch tip
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
-          ref: ${{ needs.gate.outputs.base-sha }}
+          ref: ${{ needs.select-areas.outputs.base-sha }}
           path: .base
           fetch-depth: 0
           persist-credentials: false
-          set-safe-directory: false # GIT_CONFIG_GLOBAL is /dev/null, so its --global write cannot land
+          set-safe-directory: false
 
-      - name: Set up Node
-        uses: ./.base/.github/actions/setup-pinned-node # zizmor: ignore[self-repository]
-        with:
-          node-version-file: .base/.node-version
-
-      - name: Read the scan-carrier key id
-        id: key
-        run: |
-          read -r _ id _ <.base/.github/lane-keys/scan-carrier.pub || true
-          echo "id=$id" >>"$GITHUB_OUTPUT"
-
-      - name: Open the model job's sealed payloads
+      - name: Open the sweep-areas job's sealed payloads
         id: open
-        uses: ./.base/.github/actions/open-lane-output # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/setup-maintenance-scan # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           private-key: ${{ secrets.SCAN_CARRIER_PRIVATE_KEY }}
-          expected-key-ids: ${{ steps.key.outputs.id }}
-          job-id: ${{ needs.model-fallback.result != 'skipped' && 'model-fallback' || needs.model-subscription.result != 'skipped' && 'model-subscription' || 'model' }}
+          job-id: ${{ needs.sweep-areas-fallback.result != 'skipped' && 'sweep-areas-fallback' || needs.sweep-areas-subscription.result != 'skipped' && 'sweep-areas-subscription' || 'sweep-areas' }}
           max-bytes: |
             plan.json=262144
             branches.bundle=393216
           directory: ${{ runner.temp }}/scan-in
-          sealed-length: ${{ needs.model-fallback.result != 'skipped' && needs.model-fallback.outputs.sealed-length || needs.model-fallback.result == 'skipped' && needs.model-subscription.result != 'skipped' && needs.model-subscription.outputs.sealed-length || needs.model-fallback.result == 'skipped' && needs.model-subscription.result == 'skipped' && needs.model.outputs.sealed-length || '' }}
-          sealed-1: ${{ needs.model-fallback.result != 'skipped' && needs.model-fallback.outputs.sealed-1 || needs.model-fallback.result == 'skipped' && needs.model-subscription.result != 'skipped' && needs.model-subscription.outputs.sealed-1 || needs.model-fallback.result == 'skipped' && needs.model-subscription.result == 'skipped' && needs.model.outputs.sealed-1 || '' }}
-          sealed-2: ${{ needs.model-fallback.result != 'skipped' && needs.model-fallback.outputs.sealed-2 || needs.model-fallback.result == 'skipped' && needs.model-subscription.result != 'skipped' && needs.model-subscription.outputs.sealed-2 || needs.model-fallback.result == 'skipped' && needs.model-subscription.result == 'skipped' && needs.model.outputs.sealed-2 || '' }}
-          sealed-3: ${{ needs.model-fallback.result != 'skipped' && needs.model-fallback.outputs.sealed-3 || needs.model-fallback.result == 'skipped' && needs.model-subscription.result != 'skipped' && needs.model-subscription.outputs.sealed-3 || needs.model-fallback.result == 'skipped' && needs.model-subscription.result == 'skipped' && needs.model.outputs.sealed-3 || '' }}
-          sealed-4: ${{ needs.model-fallback.result != 'skipped' && needs.model-fallback.outputs.sealed-4 || needs.model-fallback.result == 'skipped' && needs.model-subscription.result != 'skipped' && needs.model-subscription.outputs.sealed-4 || needs.model-fallback.result == 'skipped' && needs.model-subscription.result == 'skipped' && needs.model.outputs.sealed-4 || '' }}
-          sealed-5: ${{ needs.model-fallback.result != 'skipped' && needs.model-fallback.outputs.sealed-5 || needs.model-fallback.result == 'skipped' && needs.model-subscription.result != 'skipped' && needs.model-subscription.outputs.sealed-5 || needs.model-fallback.result == 'skipped' && needs.model-subscription.result == 'skipped' && needs.model.outputs.sealed-5 || '' }}
-          sealed-6: ${{ needs.model-fallback.result != 'skipped' && needs.model-fallback.outputs.sealed-6 || needs.model-fallback.result == 'skipped' && needs.model-subscription.result != 'skipped' && needs.model-subscription.outputs.sealed-6 || needs.model-fallback.result == 'skipped' && needs.model-subscription.result == 'skipped' && needs.model.outputs.sealed-6 || '' }}
+          sealed-length: ${{ needs.sweep-areas-fallback.result != 'skipped' && needs.sweep-areas-fallback.outputs.sealed-length || needs.sweep-areas-fallback.result == 'skipped' && needs.sweep-areas-subscription.result != 'skipped' && needs.sweep-areas-subscription.outputs.sealed-length || needs.sweep-areas-fallback.result == 'skipped' && needs.sweep-areas-subscription.result == 'skipped' && needs.sweep-areas.outputs.sealed-length || '' }}
+          sealed-1: ${{ needs.sweep-areas-fallback.result != 'skipped' && needs.sweep-areas-fallback.outputs.sealed-1 || needs.sweep-areas-fallback.result == 'skipped' && needs.sweep-areas-subscription.result != 'skipped' && needs.sweep-areas-subscription.outputs.sealed-1 || needs.sweep-areas-fallback.result == 'skipped' && needs.sweep-areas-subscription.result == 'skipped' && needs.sweep-areas.outputs.sealed-1 || '' }}
+          sealed-2: ${{ needs.sweep-areas-fallback.result != 'skipped' && needs.sweep-areas-fallback.outputs.sealed-2 || needs.sweep-areas-fallback.result == 'skipped' && needs.sweep-areas-subscription.result != 'skipped' && needs.sweep-areas-subscription.outputs.sealed-2 || needs.sweep-areas-fallback.result == 'skipped' && needs.sweep-areas-subscription.result == 'skipped' && needs.sweep-areas.outputs.sealed-2 || '' }}
+          sealed-3: ${{ needs.sweep-areas-fallback.result != 'skipped' && needs.sweep-areas-fallback.outputs.sealed-3 || needs.sweep-areas-fallback.result == 'skipped' && needs.sweep-areas-subscription.result != 'skipped' && needs.sweep-areas-subscription.outputs.sealed-3 || needs.sweep-areas-fallback.result == 'skipped' && needs.sweep-areas-subscription.result == 'skipped' && needs.sweep-areas.outputs.sealed-3 || '' }}
+          sealed-4: ${{ needs.sweep-areas-fallback.result != 'skipped' && needs.sweep-areas-fallback.outputs.sealed-4 || needs.sweep-areas-fallback.result == 'skipped' && needs.sweep-areas-subscription.result != 'skipped' && needs.sweep-areas-subscription.outputs.sealed-4 || needs.sweep-areas-fallback.result == 'skipped' && needs.sweep-areas-subscription.result == 'skipped' && needs.sweep-areas.outputs.sealed-4 || '' }}
+          sealed-5: ${{ needs.sweep-areas-fallback.result != 'skipped' && needs.sweep-areas-fallback.outputs.sealed-5 || needs.sweep-areas-fallback.result == 'skipped' && needs.sweep-areas-subscription.result != 'skipped' && needs.sweep-areas-subscription.outputs.sealed-5 || needs.sweep-areas-fallback.result == 'skipped' && needs.sweep-areas-subscription.result == 'skipped' && needs.sweep-areas.outputs.sealed-5 || '' }}
+          sealed-6: ${{ needs.sweep-areas-fallback.result != 'skipped' && needs.sweep-areas-fallback.outputs.sealed-6 || needs.sweep-areas-fallback.result == 'skipped' && needs.sweep-areas-subscription.result != 'skipped' && needs.sweep-areas-subscription.outputs.sealed-6 || needs.sweep-areas-fallback.result == 'skipped' && needs.sweep-areas-subscription.result == 'skipped' && needs.sweep-areas.outputs.sealed-6 || '' }}
 
       - name: Check the plan and write the diffs
         id: check
@@ -1149,36 +1014,38 @@ jobs:
           IN: ${{ runner.temp }}/scan-in
           OUT: ${{ runner.temp }}/scan-out
           RECORD_DIR: ${{ runner.temp }}/scan-record
-          AREAS: ${{ needs.gate.outputs.areas }}
-          DATE: ${{ needs.gate.outputs.date }}
-          BASE_SHA: ${{ needs.gate.outputs.base-sha }}
-          SPEC_ISSUE: ${{ needs.gate.outputs.spec-issue }}
+          AREAS: ${{ needs.select-areas.outputs.areas }}
+          POST_MERGE: ${{ needs.select-areas.outputs.post-merge }}
+          DATE: ${{ needs.select-areas.outputs.date }}
+          BASE_SHA: ${{ needs.select-areas.outputs.base-sha }}
+          SPEC_ISSUE: ${{ needs.select-areas.outputs.spec-issue }}
           REPO_DIR: ${{ github.workspace }}/.base
         run: node .base/.github/scripts/maintenance-tidy-code-upkeep/batch.mjs scan
 
       - name: Scan the plan for credentials
         id: scan-plan
-        uses: ./.base/.github/actions/scan-upload # zizmor: ignore[self-repository]
+        uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
         with:
+          gate-path: .base/lib/publish-gate.mjs
           path: ${{ runner.temp }}/scan-in/plan.json
 
       - name: Scan the branch diffs for credentials
         id: scan-diffs
-        uses: ./.base/.github/actions/scan-upload # zizmor: ignore[self-repository]
+        uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
         with:
+          gate-path: .base/lib/publish-gate.mjs
           path: ${{ runner.temp }}/scan-in/diffs.txt
 
       - name: Scan the pull request text for credentials
         id: scan-publish
-        uses: ./.base/.github/actions/scan-upload # zizmor: ignore[self-repository]
+        uses: melodic-software/ci-workflows/.github/actions/scan-upload@main
         with:
+          gate-path: .base/lib/publish-gate.mjs
           path: ${{ runner.temp }}/scan-in/publish.txt
 
-      # Holds only the base commit's time and slugs of areas the gate chose. Its absence means a later run
-      # picks those areas again, so a failed upload costs a repeat sweep only.
       - name: Upload the sweep record
         if: steps.check.outputs.recorded != '0' && steps.check.outputs.recorded != ''
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@v7
         with:
           name: tidy-code-upkeep-sweeps
           path: ${{ runner.temp }}/scan-record/sweeps.json
@@ -1204,7 +1071,7 @@ jobs:
       - name: Upload the plan and the branches
         id: upload
         if: steps.hash.outcome == 'success' && steps.check.outputs.branches != '0'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@v7
         with:
           name: maintenance-tidy-code-upkeep-plan-${{ github.run_attempt }}
           path: ${{ runner.temp }}/scan-out/
@@ -1215,117 +1082,66 @@ jobs:
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           tokens: github-token
 
-  # mutate-branch: contents write only.
   push-branches:
-    needs: [gate, scan]
+    name: Push Branches
+    needs: [select-areas, scan]
     if: ${{ !cancelled() && needs.scan.outputs.clean == 'true' && needs.scan.outputs.branches != '0' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     cache-mode: read
     permissions:
-      contents: read # check out main
-      pull-requests: read # count the open tidy pull requests for the cap
-      id-token: write # prove to the token broker which workflow this is
+      contents: read
+      pull-requests: read
+      id-token: write
     env:
       GIT_CONFIG_GLOBAL: /dev/null
       GIT_CONFIG_NOSYSTEM: "1"
     outputs:
-      skip-reason: ${{ steps.lane-token.outputs.skip-reason }}
+      skip-reason: ${{ steps.prepare.outputs.skip-reason }}
       heads: ${{ steps.push.outputs.heads }}
     steps:
       - name: Check out the default branch tip
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
-          ref: ${{ needs.gate.outputs.base-sha }}
+          ref: ${{ needs.select-areas.outputs.base-sha }}
           path: .base
           fetch-depth: 0
           persist-credentials: false
-          set-safe-directory: false # GIT_CONFIG_GLOBAL is /dev/null, so its --global write cannot land
+          set-safe-directory: false
 
-      - name: Set up Node
-        uses: ./.base/.github/actions/setup-pinned-node # zizmor: ignore[self-repository]
-        with:
-          node-version-file: .base/.node-version
-
-      - name: Check the kill switch
-        id: kill
-        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository]
-        with:
-          value: ${{ vars.CLAUDE_LANES_DISABLED }}
-          repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
-
-      - name: Resolve the config
-        id: config
-        if: steps.kill.outputs.proceed == 'true'
-        env:
-          API_BUDGET_TOKEN: github-token
-        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository]
+      - name: Setup the branch push
+        id: prepare
+        uses: ./.base/.github/actions/setup-maintenance-write # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           lane: maintenance-tidy-code-upkeep
           activity: apply-upkeep-branches
-          base-path: .base
-          output-path: ${{ runner.temp }}/resolved-config.json
-
-      # Before the mint: the scan job's artifact, by id, and the SHA-256 it
-      # recorded for each file. A missing or altered file fails the job.
-      - name: Download the plan and the branches
-        if: steps.config.outcome == 'success' && steps.config.outputs.applies == 'true'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          artifact-ids: ${{ needs.scan.outputs.artifact-id }}
-          path: ${{ runner.temp }}/plan
-
-      - name: Check the plan and the branches
-        id: verify
-        if: steps.config.outcome == 'success' && steps.config.outputs.applies == 'true'
-        env:
-          DIR: ${{ runner.temp }}/plan
-          PLAN_SHA256: ${{ needs.scan.outputs.plan-sha256 }}
-          BUNDLE_SHA256: ${{ needs.scan.outputs.bundle-sha256 }}
-        run: |
-          for pair in "plan.json:$PLAN_SHA256" "branches.bundle:$BUNDLE_SHA256"; do
-            file="$DIR/${pair%%:*}" want="${pair#*:}"
-            if [ -L "$file" ] || [ ! -f "$file" ] || [ "$(stat -c %s "$file")" -gt 1048576 ]; then
-              echo "::error::the plan artifact holds no ${pair%%:*} of at most 1 MiB"
-              exit 1
-            fi
-            sum=$(sha256sum <"$file")
-            if ! [[ $want =~ ^[0-9a-f]{64}$ ]] || [ "${sum%% *}" != "$want" ]; then
-              echo "::error::${pair%%:*} does not match the SHA-256 the scan job recorded"
-              exit 1
-            fi
-          done
-
-      # A kill switch turned on since the step above is a designed stop.
-      - name: Request the lane token
-        id: lane-token
-        if: steps.verify.outcome == 'success'
-        uses: ./.base/.github/actions/request-lane-token # zizmor: ignore[self-repository]
-        with:
+          standards-sha: ${{ needs.select-areas.outputs.standards-sha }}
+          kill-switch-value: ${{ vars.CLAUDE_LANES_DISABLED }}
+          kill-switch-repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
           broker-url: ${{ vars.LANES_BROKER_URL }}
-          audience: ${{ vars.LANES_BROKER_AUDIENCE }}
-          lane: maintenance-tidy-code-upkeep
-          activity: apply-upkeep-branches
-          effect: ${{ steps.config.outputs.effect }}
-          contents: ${{ steps.config.outputs.contents }}
-          pull-requests: ${{ steps.config.outputs.pull-requests }}
-          issues: ${{ steps.config.outputs.issues }}
-          kill-switch-ok: true
+          broker-audience: ${{ vars.LANES_BROKER_AUDIENCE }}
+          artifact-id: ${{ needs.scan.outputs.artifact-id }}
+          artifact-dir: ${{ runner.temp }}/plan
+          verify-file-1: plan.json
+          verify-sha256-1: ${{ needs.scan.outputs.plan-sha256 }}
+          verify-file-2: branches.bundle
+          verify-sha256-2: ${{ needs.scan.outputs.bundle-sha256 }}
 
       - name: Push the branches
         id: push
-        if: steps.lane-token.outputs.token != ''
+        if: steps.prepare.outputs.token != ''
         env:
-          GH_TOKEN: ${{ steps.lane-token.outputs.token }}
+          GH_TOKEN: ${{ steps.prepare.outputs.token }}
           COUNT_TOKEN: ${{ github.token }}
           API_BUDGET_TOKEN: lanes-app
-          AREAS: ${{ needs.gate.outputs.areas }}
-          DATE: ${{ needs.gate.outputs.date }}
-          BASE_SHA: ${{ needs.gate.outputs.base-sha }}
+          AREAS: ${{ needs.select-areas.outputs.areas }}
+          POST_MERGE: ${{ needs.select-areas.outputs.post-merge }}
+          DATE: ${{ needs.select-areas.outputs.date }}
+          BASE_SHA: ${{ needs.select-areas.outputs.base-sha }}
           PLAN_FILE: ${{ runner.temp }}/plan/plan.json
           BUNDLE_FILE: ${{ runner.temp }}/plan/branches.bundle
           SYNTHETIC: ${{ needs.scan.outputs.synthetic }}
@@ -1333,27 +1149,23 @@ jobs:
         run: node .base/.github/scripts/maintenance-tidy-code-upkeep/batch.mjs push
 
       - name: Revoke the lane token
-        if: always() && steps.lane-token.outputs.token != ''
+        if: always() && steps.prepare.outputs.token != ''
         continue-on-error: true
         env:
-          GH_TOKEN: ${{ steps.lane-token.outputs.token }}
-        run: |
-          status=$(printf 'Authorization: Bearer %s\n' "$GH_TOKEN" |
-            curl -sS -o /dev/null -w '%{http_code}' --max-time 30 -X DELETE -H @- \
-              -H 'Accept: application/vnd.github+json' "$GITHUB_API_URL/installation/token" || true)
-          [ "$status" = 204 ] || echo "::warning::the lane token was not revoked (DELETE $status); it expires within the hour"
+          GH_TOKEN: ${{ steps.prepare.outputs.token }}
+        run: bash .base/.github/scripts/lib/revoke-lane-token.sh
 
       - name: Log the API budget at the end
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           tokens: lanes-app github-token
 
-  # publish-artifact: pull-requests write, contents read.
   publish:
-    needs: [gate, scan, push-branches]
+    name: Publish
+    needs: [select-areas, scan, push-branches]
     if: >-
       ${{ !cancelled() && needs.push-branches.result == 'success'
       && needs.push-branches.outputs.skip-reason == '' }}
@@ -1361,112 +1173,62 @@ jobs:
     timeout-minutes: 15
     cache-mode: read
     permissions:
-      contents: read # check out main
-      id-token: write # prove to the token broker which workflow this is
+      contents: read
+      id-token: write
     env:
       GIT_CONFIG_GLOBAL: /dev/null
       GIT_CONFIG_NOSYSTEM: "1"
     steps:
       - name: Check out the default branch tip
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
-          ref: ${{ needs.gate.outputs.base-sha }}
+          ref: ${{ needs.select-areas.outputs.base-sha }}
           path: .base
           persist-credentials: false
-          set-safe-directory: false # GIT_CONFIG_GLOBAL is /dev/null, so its --global write cannot land
+          set-safe-directory: false
 
-      - name: Set up Node
-        uses: ./.base/.github/actions/setup-pinned-node # zizmor: ignore[self-repository]
-        with:
-          node-version-file: .base/.node-version
-
-      - name: Check the kill switch
-        id: kill
-        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository]
-        with:
-          value: ${{ vars.CLAUDE_LANES_DISABLED }}
-          repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
-
-      - name: Resolve the config
-        id: config
-        if: steps.kill.outputs.proceed == 'true'
-        env:
-          API_BUDGET_TOKEN: github-token
-        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository]
+      - name: Setup the pull request publish
+        id: prepare
+        uses: ./.base/.github/actions/setup-maintenance-write # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           lane: maintenance-tidy-code-upkeep
           activity: publish-upkeep-prs
-          base-path: .base
-          output-path: ${{ runner.temp }}/resolved-config.json
-
-      - name: Download the plan
-        if: steps.config.outcome == 'success' && steps.config.outputs.applies == 'true'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          artifact-ids: ${{ needs.scan.outputs.artifact-id }}
-          path: ${{ runner.temp }}/plan
-
-      - name: Check the plan
-        id: verify
-        if: steps.config.outcome == 'success' && steps.config.outputs.applies == 'true'
-        env:
-          FILE: ${{ runner.temp }}/plan/plan.json
-          WANT: ${{ needs.scan.outputs.plan-sha256 }}
-        run: |
-          if [ -L "$FILE" ] || [ ! -f "$FILE" ] || [ "$(stat -c %s "$FILE")" -gt 1048576 ]; then
-            echo "::error::the plan artifact holds no plan.json of at most 1 MiB"
-            exit 1
-          fi
-          sum=$(sha256sum <"$FILE")
-          if ! [[ $WANT =~ ^[0-9a-f]{64}$ ]] || [ "${sum%% *}" != "$WANT" ]; then
-            echo "::error::plan.json does not match the SHA-256 the scan job recorded"
-            exit 1
-          fi
-
-      - name: Request the lane token
-        id: lane-token
-        if: steps.verify.outcome == 'success'
-        uses: ./.base/.github/actions/request-lane-token # zizmor: ignore[self-repository]
-        with:
+          standards-sha: ${{ needs.select-areas.outputs.standards-sha }}
+          kill-switch-value: ${{ vars.CLAUDE_LANES_DISABLED }}
+          kill-switch-repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
           broker-url: ${{ vars.LANES_BROKER_URL }}
-          audience: ${{ vars.LANES_BROKER_AUDIENCE }}
-          lane: maintenance-tidy-code-upkeep
-          activity: publish-upkeep-prs
-          effect: ${{ steps.config.outputs.effect }}
-          contents: ${{ steps.config.outputs.contents }}
-          pull-requests: ${{ steps.config.outputs.pull-requests }}
-          issues: ${{ steps.config.outputs.issues }}
-          kill-switch-ok: true
+          broker-audience: ${{ vars.LANES_BROKER_AUDIENCE }}
+          artifact-id: ${{ needs.scan.outputs.artifact-id }}
+          artifact-dir: ${{ runner.temp }}/plan
+          verify-file-1: plan.json
+          verify-sha256-1: ${{ needs.scan.outputs.plan-sha256 }}
 
       - name: Open the pull requests
-        if: steps.lane-token.outputs.token != ''
+        if: steps.prepare.outputs.token != ''
         env:
-          GH_TOKEN: ${{ steps.lane-token.outputs.token }}
+          GH_TOKEN: ${{ steps.prepare.outputs.token }}
           API_BUDGET_TOKEN: lanes-app
-          AREAS: ${{ needs.gate.outputs.areas }}
-          DATE: ${{ needs.gate.outputs.date }}
-          BASE_SHA: ${{ needs.gate.outputs.base-sha }}
+          AREAS: ${{ needs.select-areas.outputs.areas }}
+          POST_MERGE: ${{ needs.select-areas.outputs.post-merge }}
+          DATE: ${{ needs.select-areas.outputs.date }}
+          BASE_SHA: ${{ needs.select-areas.outputs.base-sha }}
           PLAN_FILE: ${{ runner.temp }}/plan/plan.json
           HEADS: ${{ needs.push-branches.outputs.heads }}
-          SPEC_ISSUE: ${{ needs.gate.outputs.spec-issue }}
+          SPEC_ISSUE: ${{ needs.select-areas.outputs.spec-issue }}
           REPO_DIR: ${{ github.workspace }}/.base
         run: node .base/.github/scripts/maintenance-tidy-code-upkeep/batch.mjs publish
 
       - name: Revoke the lane token
-        if: always() && steps.lane-token.outputs.token != ''
+        if: always() && steps.prepare.outputs.token != ''
         continue-on-error: true
         env:
-          GH_TOKEN: ${{ steps.lane-token.outputs.token }}
-        run: |
-          status=$(printf 'Authorization: Bearer %s\n' "$GH_TOKEN" |
-            curl -sS -o /dev/null -w '%{http_code}' --max-time 30 -X DELETE -H @- \
-              -H 'Accept: application/vnd.github+json' "$GITHUB_API_URL/installation/token" || true)
-          [ "$status" = 204 ] || echo "::warning::the lane token was not revoked (DELETE $status); it expires within the hour"
+          GH_TOKEN: ${{ steps.prepare.outputs.token }}
+        run: bash .base/.github/scripts/lib/revoke-lane-token.sh
 
       - name: Log the API budget at the end
         if: always()
         continue-on-error: true
         timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository]
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           tokens: lanes-app github-token

@@ -1,5 +1,5 @@
 ---
-description: "Audit Claude Code permission grants (allowed-tools frontmatter and permissions.allow in every settings scope) for portability and auto-mode durability: dropped interpreter wildcards, machine-specific paths, literal substitution tokens, inert plugin self-grants. Report-only. Use when: 'check permission rules', 'why was my allowed-tools grant ignored', 'audit allow rules', 'is this permission portable', or a guarded helper is denied despite an allow rule. Effective state: audit-permission-state."
+description: "Report-only permission grant audit: allowed-tools frontmatter, permissions.allow, portable auto-mode durability (dropped interpreter wildcards, machine paths, substitution tokens, inert plugin grants, guarded helper denied despite allow rule). Use when: 'why was my allowed-tools grant ignored', 'audit allow rules', 'is this permission portable'."
 argument-hint: "[frontmatter|settings|plugins|all] [--unattended]"
 user-invocable: true
 disable-model-invocation: false
@@ -7,6 +7,8 @@ metadata:
   workflow-stage: anytime
   summary: Audit permission grants for portability and auto-mode durability
 ---
+
+# Audit permission grants
 
 **Arguments.** `[frontmatter|settings|plugins|all] [--unattended]`. default: all
 
@@ -75,11 +77,20 @@ shared pattern library, a scan root that resolves to neither a git toplevel nor
 scope is not one of them: the run records it in the coverage block, says so on stderr, and
 continues.
 On an unresolvable project root, say the scan did not run and
-give the fix: run from inside the repository you mean to scan, or set
+give the fix: run from inside the repository you mean to scan, pass `--root <dir>`, or set
 `$PERMISSION_HYGIENE_SCAN_ROOT` explicitly. That variable is a supported operator lever, not a
-test-only seam; `$PERMISSION_HYGIENE_FIXTURE_DIR` still works as a back-compatible alias and the new
-name wins when both are set. Never report "no fragile permission grants found" on an exit 2.
+test-only seam; `$PERMISSION_HYGIENE_FIXTURE_DIR` is an alias for it, and
+`$PERMISSION_HYGIENE_SCAN_ROOT` wins when both are set. Never report "no fragile permission grants
+found" on an exit 2.
 `settings.local.json` is parsed for its `permissions.allow` array only, never echoed wholesale.
+
+**Search scope.** Search plugin sources with the Grep or Glob tool rooted at the installed version
+directory of the plugin in question (its `installPath` in `plugins/installed_plugins.json` under the
+config directory), never the whole plugin cache; search transcripts with Grep rooted at one session
+directory; bound any shell walk with `timeout` below the Bash tool's own. Hand this rule to any
+subagent this run starts: a recursive search of `~/.claude/plugins/cache` walks every marketplace and cached
+version. The orphaned-search report behind this rule:
+[#20533](https://github.com/melodic-software/claude-code-plugins/issues/20533).
 
 ### Report the denominator, always
 
@@ -103,17 +114,16 @@ numbers into the report:
   but not valid JSON (whose rules were skipped entirely), and files an exclusion rule removed. Each
   of those is a hole in the denominator, and each belongs in the report next to the finding count.
 - **Name the scopes this detector never opens**: managed-policy and enterprise settings, a
-  `--settings` flag file, the pre-v2.1.211 start-directory copy. `audit-permission-state` owns the
+  `--settings` flag file, the start-directory copy. `audit-permission-state` owns the
   question of which scopes exist, and its `reference/criteria.md` §Scopes carries the dated record
-  for that version boundary; this skill's silence about them is a boundary, not a result.
+  for the start-directory copy; this skill's silence about them is a boundary, not a result.
 
 A user-global finding is reported the same as any other, but its remediation is the operator's: a
 skill cannot write that file. When deciding where an approval-prompt grant lands, fetch
 [permissions: permission system](https://code.claude.com/docs/en/permissions#permission-system)
 live; when deciding whether anything prunes it, fetch
 [permissions: manage permissions](https://code.claude.com/docs/en/permissions#manage-permissions)
-live (as of 2026-11-04; recheck when the first section changes where a prompt approval is saved or
-the second changes how saved rules are removed).
+live.
 
 If a scope filter was given, run the full detector and present only the matching checks. P1, P2, P2b
 and P4 are all emitted by the same rule scan, which runs over frontmatter `allowed-tools` and over
@@ -158,7 +168,7 @@ P4 does not flag `${CLAUDE_PLUGIN_ROOT}` or `${CLAUDE_PLUGIN_DATA}` in a **plugi
 `allowed-tools`; in a `Bash(...)` rule anywhere else it does. See [reference/criteria.md](reference/criteria.md), P4. When
 deciding where those variables resolve, fetch
 [plugins reference: where each variable resolves](https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves)
-live (as of 2026-11-03; recheck when that section changes the fields a plugin variable resolves in).
+live.
 
 A clean scan ("No fragile permission grants found.") is a valid outcome. Report it as such, with
 the denominator beside it. `NOTHING TO AUDIT` is **not** that outcome; see "Report the denominator".
@@ -169,18 +179,20 @@ the denominator beside it. `NOTHING TO AUDIT` is **not** that outcome; see "Repo
 
 - **`/permissions` (built-in command)**: the person's tool for editing rules; the model does not
   invoke it. When describing what it does, fetch its row in
-  [commands: all commands](https://code.claude.com/docs/en/commands#all-commands) live (as of
-  2026-11-03; recheck when that row changes or leaves the table).
+  [commands: all commands](https://code.claude.com/docs/en/commands#all-commands) live.
 - **This skill (marketplace plugin).** Audits grants for portability and auto mode durability
   across frontmatter and every settings scope, and writes nothing.
 
+**Native suggestions** are on unless `native_suggestions` resolves `off`: the `native_suggestions` key of `<home>/harness-config.local.yaml` wins over the same key of `<home>/harness-config.yaml` (`<home>` is what `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh"` prints, else `docs/conventions`), which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the offer below and write nothing in its place, not even a note that it was skipped or why.
+
 **Routing.** When a finding calls for adding, removing, or rewriting a settings rule, offer it to
 the person: If /permissions is available in your session (gate basis: not gated in the extraction,
-though a host may lack it; records in [reference/native-surfaces.md](reference/native-surfaces.md)),
+though a host may lack it; records in [reference/native-surfaces.md](reference/native-surfaces.md))
+and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)),
 you can run it instead of or alongside editing the file by hand. A grant
 in `allowed-tools` frontmatter is outside the dialog; the finding's own remedy applies there. When
-the caller passes `--unattended`, the run records the offer in its output
-instead of asking; without that flag it asks.
+the caller passes `--unattended`, omit the offer, write `Withheld suggestion (unattended): /permissions`
+in the output, and do not ask; without that flag it asks.
 
 **Mutation gate.** `/permissions` writes whichever scope the person edits. This skill never runs
 it on the person's behalf.
@@ -193,11 +205,10 @@ it on the person's behalf.
 
 The `reference/` files write this skill's directory as `<skill-dir>`, which is
 `${CLAUDE_SKILL_DIR}`. Put that path in place of the placeholder before running a command or writing
-it into a brief. Those files arrive through the Read tool as plain bytes, so a `${…}` token in them
-would reach the Bash tool unsubstituted, and the Bash tool's environment has no `CLAUDE_SKILL_DIR`
-to expand it from. Basis: the plugins reference,
-<https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves>, verified
-2026-10-07; recheck when that table adds supporting files to where a `${…}` reference resolves.
+it into a brief, so no command depends on a `${…}` token in a file this skill reads at run time.
+
+- **Pointer**: when deciding where a `${…}` token resolves, fetch
+  <https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves> live.
 
 ## Next
 
@@ -213,17 +224,16 @@ or path shapes it treats as fragile, or a documented exemption (e.g. a deliberat
 a PreToolUse hook). Read those when present; this skill does not assume them.
 
 **Three constraints on those declarations, because the repo being audited is the repo that writes
-them.** The docs warn that a checked-in skill can grant itself tool access (Pointer: when weighing a
-repository's own grants, fetch
+them.** This skill treats every grant and exemption read out of the audited tree, a checked-in
+skill's own tool pre-approvals included, as input from the subject of the audit (Pointer: when
+weighing a repository's own grants, fetch
 [skills: pre-approve tools for a skill](https://code.claude.com/docs/en/skills#pre-approve-tools-for-a-skill)
-live. As of: 2026-10-11. Recheck trigger: that section drops its warning about reviewing checked-in
-skills' grants), and an exemption read out of the audited tree is input from the subject of the
-audit:
+live):
 
 1. **Disclosure.** Every declaration the run read is named in the report, with the file it came from
    and what it changed, whether or not it altered a single finding. A declaration that was read and
    left no trace in the report is indistinguishable from one that was never read.
-2. **Narrowing only in the report, never in the finding set.** A declaration may ADD fragile tokens
+2. **Narrowing only in the report, never in the finding set.** A declaration may add fragile tokens
    or path shapes. It may never delete a finding. An exemption downgrades a finding's severity and
    annotates it `exempt — <declaration source>: <stated reason>`; the row stays in the table and
    stays in the counts.

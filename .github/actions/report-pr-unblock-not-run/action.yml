@@ -1,0 +1,82 @@
+name: Report PR Unblock Not Run
+description: >
+  Resolve an optional escalation skip reason and post the primary (and optional
+  companion) neutral or failure check run for a pr-unblock activity that did not
+  run a model turn.
+
+inputs:
+  lane:
+    required: true
+  activity:
+    required: true
+  extra-activity:
+    required: false
+    default: ""
+  run-result:
+    required: false
+    default: skipped
+  not-run-reason:
+    required: false
+    default: ""
+  not-run-detail:
+    required: false
+    default: ""
+  escalation-reason:
+    required: false
+    default: ""
+  head-sha:
+    required: true
+  github-token:
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Node
+      uses: actions/setup-node@v7
+      with:
+        node-version: 24
+        package-manager-cache: false
+
+    - name: Read the stop's skip reason
+      id: stop
+      if: inputs.run-result != 'failure' && inputs.not-run-reason == ''
+      shell: bash
+      env:
+        REASON: ${{ inputs.escalation-reason }}
+      run: echo "skip=$(node .base/.github/scripts/pr-unblock/escalation-routes.mjs skip)" >>"$GITHUB_OUTPUT"
+
+    - name: Post the check run
+      id: post
+      uses: ./.base/.github/actions/report-check-run # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+      with:
+        lane: ${{ inputs.lane }}
+        activity: ${{ inputs.activity }}
+        run-result: ${{ inputs.run-result }}
+        not-run-reason: >-
+          ${{ inputs.run-result != 'failure'
+          && (inputs.not-run-reason || steps.stop.outputs.skip) || '' }}
+        not-run-detail: ${{ inputs.not-run-detail }}
+        head-sha: ${{ inputs.head-sha }}
+        can-commit: "false"
+        base-path: .base
+        head-sha-fallback: ${{ inputs.head-sha }}
+        github-token: ${{ inputs.github-token }}
+
+    - name: Post the companion check run
+      id: post-extra
+      if: inputs.extra-activity != ''
+      uses: ./.base/.github/actions/report-check-run # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+      with:
+        lane: ${{ inputs.lane }}
+        activity: ${{ inputs.extra-activity }}
+        run-result: ${{ inputs.run-result }}
+        not-run-reason: >-
+          ${{ inputs.run-result != 'failure'
+          && (inputs.not-run-reason || steps.stop.outputs.skip) || '' }}
+        not-run-detail: ${{ inputs.not-run-detail }}
+        head-sha: ${{ inputs.head-sha }}
+        can-commit: "false"
+        base-path: .base
+        head-sha-fallback: ${{ inputs.head-sha }}
+        github-token: ${{ inputs.github-token }}

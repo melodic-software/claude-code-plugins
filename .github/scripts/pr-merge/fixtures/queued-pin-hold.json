@@ -1,0 +1,23 @@
+{
+  "recorded": "GET pulls/<n>, issues/<n>/comments (the lanes App's babysit-merge rows, bodies cut to their first line) and pulls/<n>/reviews of melodic-software/claude-code-plugins #19830 (the lanes App's) and #19855 (a person's), and POST /graphql COMMENT_EDITED_QUERY for #19855's first pin, the answers trimmed to the fields fromRest and queueHolds read. The heads are the ones each pull request was queued at when ci-status held it on the first pin (merge-group runs 46183979974 and 46193245263). approval is an APPROVED row of GET repos/cli/cli/pulls/15175/reviews, its reviewer renamed.",
+  "appId": 337595936,
+  "lanes": {
+    "pull": {"number": 19830, "head": {"sha": "ae4d851161566ea7f50653262559104e8a95c5c3"}, "labels": [], "user": {"id": 337595936, "login": "melodic-automation-lanes[bot]", "type": "Bot"}},
+    "comments": [
+      {"author_association": "CONTRIBUTOR", "body": "<!-- babysit-merge-pin sha=c3db96d8be179bed4d690f5fac1de8951755f650 rung=C2 -->", "created_at": "2026-11-28T19:47:12Z", "id": 7244803929, "node_id": "IC_kwDOTCGFQM8AAAABr9LvWQ", "updated_at": "2026-11-28T19:47:12Z", "user": {"id": 337595936, "login": "melodic-automation-lanes[bot]", "type": "Bot"}},
+      {"author_association": "CONTRIBUTOR", "body": "<!-- babysit-merge-pin sha=ae4d851161566ea7f50653262559104e8a95c5c3 rung=C2 -->", "created_at": "2026-11-28T20:19:04Z", "id": 7245197188, "node_id": "IC_kwDOTCGFQM8AAAABr9jvhA", "updated_at": "2026-11-28T20:19:04Z", "user": {"id": 337595936, "login": "melodic-automation-lanes[bot]", "type": "Bot"}}
+    ]
+  },
+  "person": {
+    "pull": {"number": 19855, "head": {"sha": "568252665ce6b5fa54f26ecde95f4397767577ef", "ref": "perf/19783-coupling-scripts"}, "labels": [{"name": "needs-issue-linkage"}], "user": {"id": 153232337, "login": "kyle-sexton", "type": "User"}},
+    "comments": [
+      {"author_association": "CONTRIBUTOR", "body": "<!-- babysit-merge-pin sha=e83b6b7873b64072614f5c8d2bdc03f96ef33bd6 -->", "created_at": "2026-11-28T20:56:24Z", "id": 7245655065, "node_id": "IC_kwDOTCGFQM8AAAABr9_sGQ", "updated_at": "2026-11-28T20:56:24Z", "user": {"id": 337595936, "login": "melodic-automation-lanes[bot]", "type": "Bot"}}
+    ],
+    "reviews": [
+      {"author_association": "CONTRIBUTOR", "commit_id": "e83b6b7873b64072614f5c8d2bdc03f96ef33bd6", "id": 6100016585, "state": "COMMENTED", "submitted_at": "2026-11-28T20:46:19Z", "user": {"id": 41898282, "login": "github-actions[bot]", "type": "Bot"}},
+      {"author_association": "MEMBER", "commit_id": "1d3c962c960d85c16d0591445480974ba4a67f5c", "id": 6100164923, "state": "COMMENTED", "submitted_at": "2026-11-28T21:30:51Z", "user": {"id": 153232337, "login": "kyle-sexton", "type": "User"}}
+    ],
+    "edited": {"data": {"node": {"lastEditedAt": null}}}
+  },
+  "approval": {"author_association": "MEMBER", "commit_id": "2dfda2ae9e64f9e3f153df3bee9c775c1cc945e5", "id": 6078880809, "state": "APPROVED", "submitted_at": "2026-11-26T18:17:38Z", "user": {"id": 1, "login": "reviewer", "type": "User"}}
+}

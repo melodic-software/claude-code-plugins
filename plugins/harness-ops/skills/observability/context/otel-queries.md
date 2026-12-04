@@ -20,6 +20,8 @@ duckdb -init <skill-dir>/otel/cc-otel.sql -c "SELECT count(*) FROM cc_spans;"
 | `cc_logs_cold()` | `cold/cc-logs-*.parquet` | Aged structure logs |
 | `cc_metrics_cold()` | `cold/cc-metrics-*.parquet` | Aged metrics |
 | `cc_spans_cold()` | `cold/cc-traces-*.parquet` | Aged spans |
+| `lane_runs` ([../otel/lane-runs.sql](../otel/lane-runs.sql)) | the lane transcript sink's `metrics.jsonl` | One row per CI lane leg: tokens, cache tokens, the CLI's cost estimate, failure class, `trace_id` |
+| `lane_outcomes` (same file) | the sink's `outcomes.jsonl` | One row per lane-outcome record; joins `lane_runs` on `trace_id` |
 
 Hot + cold union pattern:
 
@@ -80,8 +82,8 @@ Every attribute the monitoring docs list is a typed column on `cc_logs`, `cc_met
 every attribute as JSON. A cold file compacted before a column existed reads that column as
 NULL, so the union pattern above binds over any mix of old and new cold files.
 
-Hot-tier only, deliberately: the `cc_*_cold()` macros raise `IO Error: No files found that match
-the pattern …` when the cold tier holds no parquet yet, so the union pattern above is for stores
+Hot-tier only, deliberately: the `cc_*_cold()` macros raise an IO error when the cold tier holds
+no parquet yet, so the union pattern above is for stores
 that have aged, not a safe default. Add the cold half only after confirming `cold/` is populated.
 
 ### Tool decisions (`claude_code.tool_decision`)
@@ -91,18 +93,18 @@ Event `event_name='tool_decision'` in `cc_logs` / `cc_logs_cold()`. Promoted col
 `trace_id`, `span_id`.
 
 **Column mapping:** Claude Code's `tool_decision` event emits the deciding-mechanism
-attribute as `source` (see monitoring docs). `tool_result` events use `decision_source` for
+attribute as `source` (see
+[monitoring usage: tool decision event](https://code.claude.com/docs/en/monitoring-usage#tool-decision-event)). `tool_result` events use `decision_source` for
 the same semantics; `cc-otel.sql` coalesces both into the `source` column.
 
 **Use when:** "which tool calls were denied?", "why was this tool call blocked?", "how many
 permission denials this session?"
 
-**Do not:** search session transcripts or hook-events.jsonl. Those surfaces do not carry
-permission outcomes.
+**Do not:** search session transcripts. They do not carry permission outcomes.
 
-**Attribution caveat:** `source='config'` lumps settings, allow/deny rules, managed
-policy, CLI tool lists, permission mode, session grants, and inherently-safe-tool logic.
-Counts of `reject`+`config` are an upper bound on config-driven denials, not per-rule
+**Attribution caveat:** we treat `source='config'` as covering several deciding mechanisms,
+which are read live from the tool decision event pointer above (as of 2026-11-10; recheck when
+that event splits `config` into separate values). Counts of `reject`+`config` are an upper bound on config-driven denials, not per-rule
 attribution.
 
 ```sql
@@ -115,17 +117,20 @@ WHERE event_name = 'tool_decision'
 ORDER BY event_time DESC
 LIMIT 50;
 
--- reject rate by tool and source (rate, not raw volume — high-volume tools can reject more
--- calls yet reject a smaller share)
-SELECT tool_name, source,
-       count(*) FILTER (WHERE decision = 'reject') AS rejects,
-       count(*) AS total,
-       count(*) FILTER (WHERE decision = 'reject')::DOUBLE
-         / NULLIF(count(*), 0) AS reject_rate
-FROM cc_logs
-WHERE event_name = 'tool_decision'
-  AND event_time >= TIMESTAMP '<SINCE_ISO>'
-GROUP BY 1, 2
+-- reject rate by tool and rejecting source: the share of all the tool's decisions that source
+-- rejected (rate, not raw volume — high-volume tools can reject more calls yet reject a smaller
+-- share). The denominator is every decision on the tool, never one source's own decisions:
+-- a source that only ever rejects would otherwise score 1.0.
+SELECT tool_name, source, rejects, tool_total, rejects::DOUBLE / tool_total AS reject_rate
+FROM (
+  SELECT tool_name, source,
+         count(*) FILTER (WHERE decision = 'reject') AS rejects,
+         sum(count(*)) OVER (PARTITION BY tool_name)::BIGINT AS tool_total
+  FROM cc_logs
+  WHERE event_name = 'tool_decision'
+    AND event_time >= TIMESTAMP '<SINCE_ISO>'
+  GROUP BY 1, 2)
+WHERE rejects > 0
 ORDER BY reject_rate DESC, rejects DESC;
 
 -- config-driven denials for a session (join by tool_use_id to trace spans if needed)

@@ -3,6 +3,854 @@
 All notable changes to the `code-tidying` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.8.0] - 2026-12-04
+
+### Changed
+
+- `/code-tidying:tidy` no longer files a work item for each candidate the scope budget defers. It lists every deferred candidate in its report with the scope-budget template's fields, and files work items only when you explicitly ask, the same rule `/code-tidying:batch-simplify` already follows. Filing happens once the PR is open, so each item links to it (under `in-place`, before the report prints, linking the branch), and a request made after the report, or any request without `source-control`, posts one more PR comment listing the new issue numbers. Trivial cut candidates are listed too, never dropped unlisted. A run that stops before opening a PR, including one with no applicable tidying, still prints every deferred candidate (scope-budget overflow, behavioral, SOFT or HARD-path drift) and, when asked, files them and prints the issue numbers, with no PR comment.
+- `/code-tidying:tidy` commits each tidying and titles its PR through the repository's declared commit convention (`subject_pattern` and `pr_title_pattern` via `/source-control:commit` and `/source-control:pull-request create`, else `docs/conventions/source-control.yaml` and its `.local.yaml`, then the project's own rules), using the focus area's type as the suggested type. It falls back to Conventional Commits only when the repository declares no convention. Each commit names only the tidying's own paths.
+
+## [2.7.10] - 2026-12-04
+
+### Fixed
+
+- `comment-lint-ci.sh` no longer changes the caller's checkout when a git hook or the caller's shell sets a repository-local `GIT_*` variable. With `GIT_DIR` set, it moved the caller's branch to the merge base and overwrote the caller's index. With `GIT_INDEX_FILE` set, it overwrote the caller's index. With `GIT_WORK_TREE` set, it wrote the base's settings files into the caller's files and linted the caller's staged diff. The script now clears those variables, keeping `git -c` settings, before it runs git.
+
+## [2.7.9] - 2026-12-03
+
+### Changed
+
+- The pre-commit `comment-lint` entry creates its decision-record folders with one `mkdir` instead of one per record, so a commit in a repository with about 100 ADRs no longer spends over 2 seconds on Windows before the judge runs.
+
+- Git hooks start fewer processes per check: the binary-content test lists only the changed
+  paths instead of the whole index or pushed tree, a check with no binary file keeps its
+  changed-line list without another awk, and reading a staged file no longer pipes its index
+  entry through tr.
+
+- `/code-tidying:audit-comment-residue`, `/code-tidying:audit-dead-code`, `/code-tidying:batch-simplify`, `/code-tidying:remove-comments`, `/code-tidying:tidy` and `reference/target-scope.md` state the no-target default directly (the run covers this checkout) instead of describing it against an earlier version of the skill.
+
+### Fixed
+
+- The vendored git-hook installer (`lib/git-hooks/install.mjs`) reads a copy stamped over an older, shorter asset list as `stale`, not `modified`, when at most 8 of the entry's assets are installed, the stamp matches a subset of them, and each asset the stamp leaves out has an mtime no newer than the script copy. A hand edit to the script, `check-lib.sh`, a stamped asset, or a left-out asset with a newer mtime still reads `modified`. `copy` and `config-hook` judge every entry they copy before the first write, so refreshing one entry's shared `check-lib.sh` no longer makes the other entries in the same run read `modified` and get refused.
+
+- `/code-tidying:tidy` creates its `chore/tidy-*` branch with `git checkout --no-track -b ... origin/<default-branch>`, so the branch no longer tracks the default branch, and uses the consuming project's worktree route instead of switching the current checkout when its instructions name one. The `no-branch` eval checks also catch `checkout --no-track -b` and `worktree add -b`.
+
+- The vendored git-hook installer's `config-hook` no longer deletes a file the same run wrote when a retired entry's script name equals a current entry's script or asset name: it deletes a retired copy only while the file still holds that retired copy or its stub.
+- `config-hook` replaces a retired copy with a stub that exits 0, and reports `stubbed`, while a `hook.<plugin>-<entry>.*` git config key outside its own include still runs it, so that hook no longer fails on a missing file; it deletes the stub once no such key remains.
+- A retired check whose carrying entry is installed and wired but edited or out of date is said to run through that entry, naming the copy's state, instead of not running until the entry is installed; a carrier no longer wired into its hook manager is still said not to run it. `plan`'s retired `superseded` decision carries the carrier's state as `carrierState` (`missing` for an unwired carrier).
+- A lefthook job for a retired entry under a quoted hook key (`"pre-commit":`) or a dotted top-level block (`.common:`) is credited to that key instead of the hook above it.
+
+## [2.7.8] - 2026-12-02
+
+### Changed
+
+- `/code-tidying:setup` `check inspect` and `apply install-git-hooks`: the shared install procedure now lives in `reference/git-hook-decisions.md` beside the decisions table, and the skill names only its own entries and notes.
+- `/code-tidying:remove-comments`: the shipped keep list is now the marketplace contract `docs/contracts/comment-keep-list/README.md`, bundled at the same skill path as a generated copy; the README links the contract.
+- Links into another skill's files drop the heading anchor and name the section in prose, so a heading rename in that skill breaks no link.
+
+## [2.7.7] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+
+## [2.7.6] - 2026-12-02
+
+### Added
+
+- The vendored git-hook installer (`lib/git-hooks/install.mjs`) reads an optional `retiredEntries` list (`{ name, event, script, assets?, carriedBy? }`) from `entries.json`. `verify` reports an installed retired entry as superseded drift, naming its stamped copy, its pre-commit.d marker, its lefthook job, its husky line or its git config hook; `copy` deletes the marker and the stamped copy, or replaces the copy with a stub that exits 0 (`stubbed`) while a reported job, line or config hook still runs it, deleting the stub once that wiring is gone; it replaces an edited copy only with `--force` (`refused`). `config-hook` deletes a retired copy in its own directory, keeps an edited one until `--force`, and does so even once the plugin has no config-hook entry left. When `carriedBy` names the current entry on the same event that now runs the retired check, `verify` and `plan` say so, including when that entry is not installed or is declined. A decline of a retired entry does not carry to a current one.
+
+## [2.7.5] - 2026-12-02
+
+### Fixed
+
+- The git hooks' binary-content test reads blobs in binary mode (`awk -v BINMODE=rw`), so a commit or push of a file with CRLF line endings, such as one marked `-text`, goes through on Git for Windows. Before, that build's gawk dropped the CR before each LF, the byte offsets fell short, and the hook blocked the commit or push.
+
+## [2.7.4] - 2026-12-01
+
+### Changed
+
+- `/code-tidying:batch-simplify`'s description and `## Boundary` routing now name a single path alongside a single file as the bundled `simplify` skill's job. A path passed to this skill still runs the `48h` sweep over it and is never handed to `simplify`, because what `simplify` reviews under a path target is not documented; the pointer record says why.
+
+## [2.7.3] - 2026-12-01
+
+### Changed
+
+- While open questions wait for the user's reply, a returned result that changes one re-sends that question alone, in full, marked changed; the others are not re-sent until the reply, after which each unanswered question is restated in full.
+
+## [2.7.2] - 2026-12-01
+
+### Fixed
+
+- `tidy` waits for a PR's checks through `/source-control:pull-request monitor`, or a background poll of `gh pr checks` at 90 s or longer, instead of `gh pr checks --watch`, which blocks the foreground.
+
+## [2.7.1] - 2026-11-30
+
+### Fixed
+
+- The README options table shows an option's bounds after a comma (`number, *min 1*`) instead of after a raw `<br>` tag, so the generated table carries no inline HTML.
+
+## [2.7.0] - 2026-11-30
+
+### Added
+
+- The comment lint, census, rank and remove-comments detection read MSBuild files: `scripts/code-extensions.txt` lists `csproj`, `props` and `targets`, and `comment-census.py` reads each as XML (pygments 2.21.0 has no filename match for them).
+- They read `.tmpl` templates as the file each renders to: the suffix dropped and the [chezmoi source prefixes](https://www.chezmoi.io/reference/source-state-attributes/) mapped (`private_dot_x.sh.tmpl` reads as `.x.sh`), with each `{{ }}` action blanked to spaces so lines and columns hold. A template gets a verdict only when its target is a code file by the same rule as any other file (extension in `code-extensions.txt`, or no dot and a `code-shebang.ere` first line) and has a lexer, so `README.md.tmpl` or `dot_zshrc.tmpl` gets none; pygments' Cheetah match for `.tmpl` is never used. A template's shebang counts on its first non-blank line once actions are blanked, and on the first line of each `{{ if }}`, `{{ else }}` or other block branch that can open the render (no text outside a nested block rendered before it), and an action that renders a value next to a character stays joined to it (`value={{ .v }}#x` holds no comment); that line picks an extensionless template's lexer, is never judged or offered as a comment, and starts an opening header the exit-code and keep-opening rules read. A `modify_` template is read by its shebang alone and a `symlink_` template gets no verdict.
+
+### Changed
+
+- `rank-comment-targets.py` picks each file's lexer through `comment-census.py`'s `lexer_for`, in place of pygments' filename match alone, so its comment lines match the census for `.jsonc`, `.psd1` and the types above.
+
+### Fixed
+
+- `detect-comments` places comments in a CRLF file on the right lines in the pygments path.
+
+## [2.6.1] - 2026-11-29
+
+### Changed
+
+- Shared `resolve-convention-home.sh` and `merge-readiness.sh` synced where this plugin carries them: a gitleaks reason comment sits directly above the lines it explains again, and a narrating comment is gone.
+- Lint and editorconfig exclusions under this plugin carry a linked reason, and too-broad ones are narrowed to the files that need them.
+
+## [2.6.0] - 2026-11-29
+
+### Added
+
+- `plugins/code-tidying/skills/remove-comments/scripts/detect.sh`: `--json` (structured object with `findings`, per-file `files` counts, `totals`, and `notes`) and `--repo <dir>` flags.
+- `plugins/code-tidying/scripts/rank-comment-targets.py`: `--repo <dir>` flag to rank a repository from another working directory (exits 2 when `<dir>` is not a directory).
+
+### Changed
+
+- `plugins/code-tidying/skills/remove-comments/scripts/detect.sh`: rebuilt comment extraction and residue scanning on a single-process Python helper (`detect-comments.py`) with language-aware lexing (reusing `comment-census.py`'s `_ShellComments` and `lexer_for`/`tokens`, with per-language regex fallback when Pygments is unavailable), eliminating non-comment false positives on shell CLI flags (`--pr 12`, `--dry-run`), parameter expansions (`${var#0}`, `${#arr[@]}`), and URLs while bringing repo-wide execution under 10 seconds.
+- `plugins/code-tidying/scripts/rank-comment-targets.py`: defaults to `--layer scc` when `scc` is on `PATH` (falling back cleanly to Pygments when absent or failing), replaces per-pattern `git grep -f -` fan-in scanning with one combined `git grep -I -o -z -w -E` pass, and parallelizes `git diff-tree --numstat` churn collection.
+
+## [2.5.1] - 2026-11-29
+
+### Changed
+
+- The `pre-commit` comment lint reads its settings in one `comment-settings.sh --lint` run instead of three, and `comment-settings.sh` parses each layer file once instead of once per key. On a native Windows host the lint's settings read drops from about 24 s to under half a second; the settings, the lists and every stderr diagnostic are the same as before.
+- `comment-settings.sh --lint [<dir>]` prints the key lines followed by the `comment_lint_exclude`, `comment_lint_keep_opening` and `comment_lint_allow` items, each list line as `<list key><TAB><item>`.
+- The convention-home reader no longer starts a subshell per line of `AGENTS.md` or `CLAUDE.md`, so resolving the home takes a fraction of the time on Windows.
+
+## [2.5.0] - 2026-11-29
+
+### Added
+
+- `comment-lint-ci.sh --level <head> <base>` prints the `comment_lint` level the merge base's
+  settings give (`off`, `report` or `block`) and runs no lint, so a CI step can skip installing the
+  lint's dependencies when the level is `off`.
+- `comment-lint-ci-scan.py` reports two more caller forms: `action`, a GitHub Actions step using an
+  action directory named `check-comment-lint`, and `reusable`, a job calling a reusable
+  `pr-run-checks.yml` or `pr-run-checks-go.yml` whose `with:` does not set `comment-lint: false`.
+  `/code-tidying:setup check` reports either as PASS instead of `no-caller`.
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [2.4.1] - 2026-11-29
+
+### Fixed
+
+- The comment lint (`comment-lint.py`) passes a trailing comment on a `<scope>: read|write|none` entry of a workflow or job `permissions:` block in a `.github/workflows/*.yml` or `*.yaml` file, the reason zizmor's `undocumented-permissions` audit asks for. A comment on `contents: read`, on such a line outside a `permissions:` block, or in any other file is still flagged.
+
+## [2.4.0] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+- `audit-dead-code` (`dead-code-scan.sh`): eliminate per-file `dc_lang_of_path` subshell forks via in-process `dc_lang_of_path_reply`, exclude generic fixture directories (`**/fixtures/**`, `**/__fixtures__/**`, `**/testdata/**`) across all analyzers, and add `--repo <dir>` (alias of `--root`), `--json`, and read-only `--unattended` flags.
+
+## [2.3.2] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [2.3.1] - 2026-11-28
+
+### Changed
+
+- **`audit-dead-code` eval fixtures no longer give away their verdicts.** The `dead-and-dynamic.*`, `py-entry.py`, `ts-entry.ts`, `ts-used.ts` and `ts-orphan.ts` fixtures dropped the comments that named which symbols are dead, alive or entry points, so an eval run has to reach each verdict from the capture and the code. The canned knip, vulture and gopls captures and the scan test follow the new line numbers. The JS/TS grep figures in `SKILL.md` and `context/analyzers.md` now read 4 candidates over the trap corpus, 75% precision and 100% recall, because no comment spells `formatLegacyRow` any more. Those figures are labeled as derived from the candidate set `scripts/dead-code-scan.test.sh` asserts, not recorded from a separate scan.
+
+## [2.3.0] - 2026-11-28
+
+### Added
+
+- `<home>/comment-policy.yaml` holds the comment policy: `comment_posture`, `comment_lint`,
+  `comment_adr_dir`, `comment_lint_allow`, `comment_lint_exclude`, `comment_lint_keep_opening`,
+  `comment_keep_list` and `class_c_max_lines`. `comment-policy.local.yaml` is its personal override
+  for `comment_posture`, `comment_keep_list` and `class_c_max_lines`. Both are validated by the new
+  `schemas/comment-policy.schema.json`; `code-tidying.yaml` keeps the remover and upkeep keys.
+- `<home>/comment-policy.org.yaml`, an org baseline below the team file that a sync writes into
+  every repository, validated by the same schema. Each lint list joins the org and team entries;
+  the team file may tighten the org `comment_lint` and `comment_posture`, never loosen them, and a
+  looser team value is named on stderr; for the other policy keys the team value wins.
+- `scripts/comment-settings.sh --files` prints the five settings file names in read order;
+  `comment-lint-ci.sh` and `scripts/check-affected.sh` copy the merge base's files from that list.
+- Retirement records `code-tidying-r001` and `code-tidying-r002`: `/code-tidying:setup check`
+  reports a `code-tidying.yaml` or `code-tidying.local.yaml` that still sets a policy key, and
+  `apply` moves the keys with the operator's confirmation.
+
+### Deprecated
+
+- Policy keys in `code-tidying.yaml` and `code-tidying.local.yaml`. A key a layer's comment-policy
+  file does not set is still read from the same layer's code-tidying file, and every run names that
+  file on stderr with the keys to move, and names a team-only key in `code-tidying.local.yaml`,
+  which no personal file supplies, as one to delete; the comment lint and
+  `/code-tidying:remove-comments` show the line.
+
+## [2.2.7] - 2026-11-28
+
+### Changed
+
+- Reformatted with the pinned shfmt; no behavior change.
+
+## [2.2.6] - 2026-11-28
+
+### Changed
+
+- References to the standards concern file name `docs/conventions/standards.yaml` (standards contract 2.0.0), in place of `.claude/standards.yaml`.
+
+## [2.2.5] - 2026-11-28
+
+### Fixed
+
+- The comment lint passes actionlint's inline suppression directives (`actionlint:ignore`, `actionlint-ignore` and their `-next-line` forms) as machine-read directives instead of flagging them; a plain comment that names actionlint is still flagged ([#19742](https://github.com/melodic-software/claude-code-plugins/issues/19742)).
+
+## [2.2.4] - 2026-11-28
+
+### Changed
+
+- Updated `/code-tidying:setup` remote-job skip guidance to point at lefthook's `lefthook-local` and `skip` docs instead of naming a hardcoded `lefthook-local.yml` file.
+
+## [2.2.3] - 2026-11-28
+
+### Changed
+
+- Trimmed frontmatter descriptions across all 7 `code-tidying` skills (total 3458 -> 2175 chars, -1283 chars): `/code-tidying:audit-comment-residue` (457 -> 349), `/code-tidying:audit-dead-code` (553 -> 340), `/code-tidying:batch-simplify` (396 -> 324), `/code-tidying:remove-comments` (488 -> 347), `/code-tidying:setup` (553 -> 142), `/code-tidying:tidy-diff` (552 -> 334), and `/code-tidying:tidy` (459 -> 339) while preserving read-only contracts, bundled-simplify gates, posture modes, and sibling exclusions.
+
+## [2.2.2] - 2026-11-28
+
+### Changed
+
+- Align skill `## Next`, `## Related`, `## See also`, exclusion headings (`## What this skill does not do`), and description skill tokens with the successor-routing rule.
+- Remove stale opening comment naming `lane`/`context/lanes.md` from `audit-dead-code/evals/fixtures/cs-orders.cs`.
+
+## [2.2.1] - 2026-11-27
+
+### Fixed
+
+- Shared `check-lib.sh` synced where this plugin carries it: `checks_files` leaves out an exact rename (the same blob and mode under a new path), so a pure move is no longer formatted or linted as a changed file. `checks_files --include-exact-renames` keeps the full list for checks whose verdict depends on a file's name or location: the guardrails content scan and reference verify, and the spelling lint. A rename with an edit or a mode change is still listed and judged on its added lines only; a copy, an add and a modify are listed as before.
+
+## [2.2.0] - 2026-11-27
+
+### Added
+
+- `comment_lint_keep_opening`, a team-file list of repository-relative path globs in `comment_lint_exclude`'s syntax: for a matching file the comment lint passes its opening comment block (the comment lines after an optional shebang and any blank or `set -` lines, up to the first other line) and judges every other comment as before. The plugin ships no entries.
+
+## [2.1.0] - 2026-11-27
+
+### Added
+
+- The comment lint, `/code-tidying:remove-comments` scope and the comment census also judge `.awk`, `.cc`, `.css`, `.scss`, `.html`, `.htm`, `.xml`, `.editorconfig`, `.jsonc` (read as JSON), `.kt` and `.psd1` (read as PowerShell) files, and extensionless scripts whose first line is an sh, bash, dash, zsh, node or python3 shebang (`scripts/code-shebang.ere`). A consumer that wants a type left out lists it in `comment_lint_exclude`. `change-shape.py` and `commented-out-code.py` have no grammar for these types, so a deletion there is a proposal.
+- `stylelint-disable`/`stylelint-enable` (with `-next-line` and `-line`) and `sourceMappingURL` or `sourceURL` comments are directives the lint keeps.
+
+### Fixed
+
+- An upper-case extension such as `.CSS` gets its lexer instead of being skipped.
+- A regular expression literal after `=>` in JavaScript and TypeScript, and the pattern after `=~` in a Bash `[[ ]]`, are no longer read as comments, and neither is the code after them.
+- A generated-file marker counts only on a comment line or at the start of a line (a docstring or block comment body), so a description, string or JSON value that mentions `@generated` or `DO NOT EDIT` no longer skips a hand-written file.
+- `cr_is_code_file` reads the shared `scripts/code-extensions.txt` instead of its own list, `cr_comment_text` reads `<!-- -->` comments, and a remove-comments audit of a directory skips everything under a `.git` folder.
+
+## [2.0.1] - 2026-11-26
+
+### Changed
+
+- Comments outside the necessary posture are removed from this plugin's shared library copies, synced from their canonical sources; no behavior change.
+
+## [2.0.0] - 2026-11-26
+
+### Changed
+
+- **`/code-tidying:audit-dead-code` takes `--analyzer`, not `--lane`.** "Lane" now means only a
+  worker that serves one pipeline stage, so the four detectors (knip, vulture, gopls, grep) are
+  analyzers: run `dead-code-scan.sh --analyzer <name>` (`--lane` is gone, with no alias), and the
+  scan prints `Analyzer:` lines and a `Summary analyzers:` line. Its reference moves to
+  `context/analyzers.md`. `/code-tidying:remove-comments` says "no focus-area rotation".
+
+## [1.0.3] - 2026-11-26
+
+### Fixed
+
+- The comment lint now passes `spellchecker:ignore-next-line` as a tool directive, alongside
+  `spellchecker:on`, `off` and `disable-line`.
+
+## [1.0.2] - 2026-11-26
+
+### Changed
+
+- Shared library copies synced with comments removed; no behavior change.
+
+## [1.0.1] - 2026-11-26
+
+### Fixed
+
+- The comment lint no longer judges a reworded full-line comment that adds no comment lines, so a stale prose comment can be corrected instead of deleted. In a hunk that adds as many lines as it removes, a changed comment run (consecutive comment lines with no code) passes when it has no more lines than the base run on the removed line at the same place. In any other hunk, the removed lines must touch one base run and the added lines one run, and the added lines must hold no more lines of their run than the removed lines hold of the base run. A new comment, a run that grew, a run with no base run in its hunk, and a comment that replaces code are still judged.
+
+## [1.0.0] - 2026-11-26
+
+### Changed
+
+- **`/code-tidying:tidy` hunts focus areas, not lanes.** "Lane" now means only a worker that serves
+  one pipeline stage, so the glob-scoped slice tidy rotates through is a focus area. Project focus
+  areas live in `.claude/tidy-areas/<area>.md` (move any `.claude/tidy-lanes/` files there), the
+  required section `## Lane-specific extra exclusions` is now `## Area-specific extra exclusions`,
+  the bundled focus areas are under `skills/tidy/areas/`, and the templates are
+  `templates/*-area.template.md`. `/code-tidying:setup` checks and scaffolds the new paths, and
+  `batch-simplify` and `audit-dead-code` use the same word.
+
+## [0.60.1] - 2026-11-26
+
+### Fixed
+
+- The comment lint treats a TypeScript triple-slash directive written with a space, `/// <reference path="..." />`, as a directive; before, only `///<reference` matched.
+
+- The comment lint no longer judges a changed line whose trailing comment text is byte-identical to that of the base line it replaces, so a formatter that respaces or rewraps the code before an existing comment passes. A comment whose text changed, a new trailing comment and a full-line comment still fail. Lines pair in order within a hunk that adds as many lines as it removes; in any other hunk, a line pairs only with the one removed code line carrying the same comment, and otherwise it is judged.
+
+## [0.60.0] - 2026-11-25
+
+### Added
+
+- `git-hooks/comment-lint-ci.sh <head> <base>` re-runs the comment lint over a change in any CI system, judged against the base branch's settings; it takes both commits as arguments and reads no CI vendor variable. A shared hook install commits it beside the hook.
+- `/code-tidying:setup apply install-ci` finds the repository's CI system, how its jobs get Python and their change's commits, asks only what that leaves open, and proposes the step in that system's own format, written only on the user's yes. No CI system is a default.
+- `/code-tidying:setup check` reports the CI job that runs the script, a hand-run recipe, or drift when a call no longer matches the script's interface.
+
+- `/code-tidying:remove-comments` lists each domain term an ADR-candidate comment uses that the consumer's glossary lacks, found through `/domain-driven-design:ubiquitous-language lookup` (if enabled), as a glossary-candidate row in its findings file (`code-tidying/remove-comments/rule-glossary-candidate`), for `/domain-driven-design:ubiquitous-language curate`.
+
+### Changed
+
+- Shared `yaml-subset.awk`, `host.html` and `frames.css` synced where this plugin carries them (comment-only removal); no other change to this plugin.
+
+## [0.59.6] - 2026-11-25
+
+### Fixed
+
+- The comment lint passes a URL or RFC only in its own paragraph, the consecutive comment lines holding a word character, and only when that paragraph runs at most `class_c_max_lines` lines (team file or personal override, default 2). Before, a blank `#` line counted as prose, so one link anywhere in a comment passed every line of it, and no line budget applied.
+
+## [0.59.5] - 2026-11-25
+
+### Changed
+
+- The issue house style also reads `issue-tracker.md` from the org layer, the standards repository `standards_repository` names, when the repository has none of its own.
+- The ecosystem-resolution copy (1.1.2) reads the standards index over the org layer's index when the repository names a `standards_repository`.
+
+## [0.59.4] - 2026-11-24
+
+### Fixed
+
+- `change-shape.py` no longer holds every function docstring in a file that reads a bare `__doc__` name, such as `argparse.ArgumentParser(description=__doc__)`: that name refuses removal of the module docstring only, and `f.__doc__` refuses removal of f's. `__doc__` on any other expression (`obj.__doc__` for a name owning no removed docstring, `x.f.__doc__`, `f().__doc__`, a string), `__dict__`, and the reader identifiers still return CODE-CHANGED for the whole file.
+
+## [0.59.3] - 2026-11-24
+
+### Fixed
+
+- `/code-tidying:tidy` names Beck tidyings without a bare `#` (`Beck 8, Explaining Variables`) in its taxonomy, lanes, lane templates and deferred-issue body, and its PR body and audit comment say to, pointing at GitHub's autolinked-references docs for the reason, so GitHub no longer links the tidying number to an unrelated issue or PR.
+
+## [0.59.2] - 2026-11-24
+
+### Fixed
+
+- Shared `check-lib.sh` synced where this plugin carries it: `checks_changed_lines` and `checks_added_ranges` take an opt-in `--skip-reindent`, which leaves out an added line equal, leading and trailing whitespace aside, to a line the same file's diff removes (a reindent, or a move within the file). Without it, every added line still counts.
+- The comment lint passes `--skip-reindent`, so it passes a pre-existing comment a formatter only reindented, and still fails a comment the change adds or rewords beside it.
+
+- `change-shape.py` now reads CODE-CHANGED (exit 20), not COMMENT-ONLY or DOCSTRING-ONLY, when an edit changes whitespace on a code line (`x = (` to `x =(`, a reindent, a line split or joined); deleting whole comments, trailing ones included, still passes.
+
+## [0.59.1] - 2026-11-24
+
+### Fixed
+
+- `change-shape.py` no longer reads a `help=` keyword argument (or any other docstring-reader name used as a keyword argument or parameter name, directly after `(` or `,` and before `=`) as a run-time docstring read, so a docstring deletion in a file with argparse options can return DOCSTRING-ONLY. `help(...)`, `help` passed as a value, and any `__doc__` or `__dict__` token still return CODE-CHANGED.
+
+## [0.59.0] - 2026-11-24
+
+### Added
+
+- `comment_lint_exclude`, a team-file list of repository-relative path globs the comment lint skips, each skip named on stderr. `*` and `?` match within one path segment and `**` spans segments; the plugin ships no entries.
+
+## [0.58.2] - 2026-11-24
+
+### Changed
+
+- Skill bodies mark each mention of another plugin's skill "(if enabled)", so a profile that switches that plugin off leaves no dead reference.
+
+## [0.58.1] - 2026-11-24
+
+### Changed
+
+- `/code-tidying:remove-comments` gains a `## Related` section pointing at
+  `/code-metrics:audit-suppressions` for lint or type suppressions in scope.
+
+## [0.58.0] - 2026-11-23
+
+### Added
+
+- `change-shape.py` has a `DOCSTRING-ONLY` verdict (exit 11) for a Python edit whose only difference is removed docstrings of the module or of functions defined outside any class (top level or nested in a function); a class or method docstring removal reads CODE-CHANGED. It also refuses, by token checks over that one file: a token containing `__doc__` or `__dict__`; an identifier `vars`, `help`, `getdoc`, `getmembers`, `__init_subclass__`, `pydoc` or `doctest`; a docstring holding `>>>`; a decorated function; a function named anywhere but its own def line or directly before `(`; and a removal that leaves a body empty.
+- `/code-tidying:remove-comments` applies a non-public module or class-free function docstring deletion under `necessary` and `none` when `change-shape.sh` returns `DOCSTRING-ONLY` and a repository search finds no other file naming the function except as a direct call. Class and method docstring deletions stay proposals, as every docstring deletion was before.
+- Triage traces a thin claim before judging it: a comment saying `IMPORTANT`, `do not remove`, `too risky` or `fine for now`, or a long justification, is checked against the code it names. Under `necessary` it stays only when the keep list applies and the claim holds on a live path; otherwise it is deleted with a reshape flag.
+
+### Changed
+
+- `/code-tidying:batch-simplify`, `/code-tidying:remove-comments`, `/code-tidying:tidy` gather their repository context as separate Bash calls sent in parallel in one message, one turn instead of one per command, with the rule text generated from `docs/conventions/gather-block/block.md`.
+
+## [0.57.2] - 2026-11-23
+
+### Changed
+
+- The audit scripts take their option-value guard from the shared `lib/opt-value.sh`; what they accept and print is unchanged.
+
+## [0.57.1] - 2026-11-22
+
+### Changed
+
+- Lanes and the dead-code shapes point at `docs/conventions/ecosystems/<ecosystem>.yaml` for a repository's commands. The shared copies (`reference/ecosystem-resolution.md`, and the git-hook library where this plugin carries it) name `docs/conventions/ecosystems/<ecosystem>.yaml` as the home of a repository's ecosystem records, with the legacy `.claude/ecosystems/` still read for a record absent there.
+
+## [0.57.0] - 2026-11-22
+
+### Added
+
+- The comment lint passes an ADR pointer under the `necessary` posture: a one-line comment holding only a record id (`ADR-0042`, `ADR 42`) or one relative path into the decision-record folder, optionally after `See`, when that record exists in the snapshot the lint reads the file from (the index, the work tree with `--worktree`, or the pushed tips). A pointer to a missing record, or one that also states a reason, still fails. The new team-file setting `comment_adr_dir` names that folder (default `docs/adr`); a value outside the repository is ignored and the default applies.
+
+### Changed
+
+- `/code-tidying:audit-dead-code` adjudicates a candidate that a decision record names by symbol or file path as `uncertain`, citing the record, never `dead`.
+
+## [0.56.4] - 2026-11-22
+
+### Changed
+
+- References to the architecture plugin's decision-record skill name `/architecture:adr`.
+
+## [0.56.3] - 2026-11-21
+
+### Changed
+
+- **`/code-tidying:remove-comments` no longer falls back to a test runner it ships.** For a refactoring that needs tests, it now finds your test command through the plugin's new copy of the ecosystem resolution steps (`reference/ecosystem-resolution.md`). When no command resolves, the refactoring is proposed instead of applied. The `dotnet test`, `npm test`, `pytest`, `go test ./...` and `bats` fallback is gone ([#17761](https://github.com/melodic-software/claude-code-plugins/issues/17761)).
+- **The remove-comments references no longer name tools from one ecosystem.** The doc-comment exemption is now stated in your language's own terms: its structured doc-comment form, and its own rule for what is public. The per-language list in `reference/safety.md` and `reference/triage.md` (docstrings, C# XML docs, JSDoc/TSDoc, GoDoc, PowerShell help and the Python underscore rule) is gone. The dated tree-sitter and PowerShell measurement table, the CS1572/CS1573, Ruff `DOC` and `eslint-plugin-jsdoc` pointers, and the optional Vale lane are removed too ([#17761](https://github.com/melodic-software/claude-code-plugins/issues/17761)).
+
+## [0.56.2] - 2026-11-21
+
+### Changed
+
+- **The four `/code-tidying:tidy` lane templates no longer suggest one stack's tools.** The dependency-root, polyglot-services, apps and host-wiring templates drop their .NET, JavaScript, Python and Rust examples: the `.Tests` scope globs, the TypeScript and Python service examples, the `dotnet`, `npm`, `cargo`, biome, ruff and pytest command examples, the ruff and biome rule names, the Promise and `os.path` idiom examples, the `.razor` and `components` UI globs and the C#-flavored "extension method" wording. Each placeholder is still there for you to fill with your own repository's paths and commands ([#17760](https://github.com/melodic-software/claude-code-plugins/issues/17760)).
+
+## [0.56.1] - 2026-11-21
+
+### Changed
+
+- the shared prerequisites checker gains a latest-release mode
+
+## [0.56.0] - 2026-11-21
+
+### Changed
+
+- **Three skills no longer carry one stack's specifics.** `/code-tidying:audit-dead-code`'s evidence-pattern table describes each way code is reached without one language's idioms and drops its typical-language column. The skill now checks the registration conventions of the frameworks the candidate's own code uses. `/code-tidying:batch-simplify` groups files by the nearest build or package manifest without listing manifest names, and drops its shell-hook example. `/code-tidying:tidy-diff`'s generated-code residue cues describe each residue in plain terms instead of TypeScript and JavaScript syntax ([#17755](https://github.com/melodic-software/claude-code-plugins/issues/17755)).
+
+- **The `shell-tooling` and `docs-prose` tidy lanes no longer pick your check tools.** They verify with the commands your repository names in its ecosystem record, project instructions or CI config: lint, format-check and test commands for `shell-tooling`, and a markdown lint command for `docs-prose`, which still checks relative links. When none is named, the lane reports that check as unresolved and skips it. Before, the lanes ran `shellcheck`, `shfmt`, `Invoke-ScriptAnalyzer` and `npx markdownlint-cli2`. `shell-tooling` also no longer ships `tools/` and `scripts/` scope globs, a Bash and PowerShell watch-for list, or named research authorities. Its scope is now your repository's tracked Bash and PowerShell scripts, with test scripts soft-excluded, and a project lane sets anything narrower. A project lane's `Verification commands` section now replaces the bundled one as a whole, so `/code-tidying:setup check` no longer requires its entries under `### Bash` or `### PowerShell` headings ([#17759](https://github.com/melodic-software/claude-code-plugins/issues/17759)).
+
+## [0.55.3] - 2026-11-21
+
+### Changed
+
+- **`/code-tidying:tidy` drops eight examples tied to one stack.** The skill and its exclusions and tidyings references dropped a `node --test` scope example, a `shellcheck`/`shfmt` commit title, `Directory.Build.props` and `Directory.Packages.props` as typical protected paths, `ruff.toml` in the overrides-file example, the Roslyn, ruff and biome analyzer list, a C#/TS/Python/C language list, a `.cs` file name and an `npx markdownlint-cli2` example. The rules around them are unchanged; each consumer's own tools and paths apply instead ([#17758](https://github.com/melodic-software/claude-code-plugins/issues/17758)).
+
+## [0.55.2] - 2026-11-21
+
+### Changed
+
+- **The vendored git-hook installer renders a format and lint pair as one piped lefthook group.** `lib/git-hooks/install.mjs` and the setup skill's `git-hook-decisions.md` now return a plugin's pre-commit `format` and `lint` entries as one `lefthook-config` decision, carrying `entries`, so lint runs after format even under `parallel: true`. This plugin's own entries render as before ([#16911](https://github.com/melodic-software/claude-code-plugins/issues/16911)).
+
+## [0.55.1] - 2026-11-21
+
+### Fixed
+
+- **The comment lint accepts the shell-portability markers.** Under the `necessary` posture, a `portability-ok: <reason>` comment and a comment line that opens with `portability-scope: <reason>` now pass as tool directives, like `shellcheck disable=` and `gitleaks:allow`. Before, the comment the portability check asks for was the comment the lint reported, so a repository with `comment_lint: block` could not pass both. A comment that only mentions `portability-scope:` in the middle of a sentence still fails ([#17414](https://github.com/melodic-software/claude-code-plugins/issues/17414)).
+
+## [0.55.0] - 2026-11-20
+
+### Added
+
+- `/code-tidying:audit-comment-residue`, `audit-dead-code`, `batch-simplify`, `remove-comments` and `tidy` take the shared target forms (`--repo`, `--repos-from`, `--owner`, `--fleet`, `--skip`, or the same request in words) and run once per repository, with findings merged into one report. Writes, worktrees, pull requests and per-repository state (findings files, run state, lane anchor commit, throttle) stay in each repository. With no target form, each skill runs as before. The plugin now ships the contract as `reference/target-scope.md`.
+- `dead-code-scan.sh --root <dir>` scans the repository that holds `<dir>` and resolves relative targets against it. A `--root` that is not a directory is a usage error (exit 2).
+
+### Changed
+
+- The argument hints of `remove-comments`, `batch-simplify` and `tidy` drop tokens to make room for `[--repo <repo> ...]` within the 100-character budget: `--pipeline` and `--base` (remove-comments), `docs` and `override` (batch-simplify) and `dry-run`'s scope (tidy). Each skill body still documents every token.
+
+## [0.54.0] - 2026-11-20
+
+### Changed
+
+- **Exit codes in a script header pass the comment lint.** Under the `necessary` posture, the comment lines that open a file may carry an `Exit`, `Exit codes` or `Exits` heading and its numbered entries without a link. An entry's continuation lines also pass when they are indented deeper than its number. The rest of the header, and the same text after the first line of code, still fail. `/code-tidying:remove-comments` keeps the same exit-code list under `necessary`: the shipped keep list names it, so the fixer the lint points to no longer deletes what the lint accepts ([#17647](https://github.com/melodic-software/claude-code-plugins/issues/17647)).
+
+## [0.53.0] - 2026-11-20
+
+### Changed
+
+- The git-hooks remote plan names the git URL of the marketplace the plugin was installed from (its GitHub or git source), so a fork's install fetches the fork; the publisher URL in `entries.json` stays the default when the marketplace has no such source.
+
+## [0.52.2] - 2026-11-19
+
+### Changed
+
+- The BSD grep pointer in `/code-tidying:audit-dead-code`'s lane reference no longer carries a recheck trigger.
+
+## [0.52.1] - 2026-11-18
+
+### Changed
+
+- `reference/pr-scope-budget.md` regenerated: its "What counts" rule says machine-generated lockfiles do not count, without naming any ecosystem's lockfile ([#16795](https://github.com/melodic-software/claude-code-plugins/issues/16795)).
+
+## [0.52.0] - 2026-11-18
+
+### Added
+
+- `apply install-git-hooks scope=shared` now commits a lefthook `remotes:` entry naming the
+  marketplace's root `lefthook-remote.yml`, which carries every plugin's git hooks; a consumer
+  whose entry names this plugin's own config still verifies `ok`.
+- A failing remote job now prints the per-clone `lefthook-local.yml` skip for that job.
+- A remote plan naming the root `lefthook-remote.yml` lists the plugins it turns on and reports
+  a missing tool, decline or migration for each of their entries, and `verify` prints a
+  `tool` line for each of their entries whose tool is missing.
+
+## [0.51.5] - 2026-11-18
+
+### Fixed
+
+- `/code-tidying:remove-comments` names the shipping pull request's body as the landing place for
+  the staged narrative block, trailer included, in a repository that squash-merges with the pull
+  request body as the commit message, where the branch commit's message never reaches the default
+  branch.
+
+## [0.51.4] - 2026-11-17
+
+### Changed
+
+- **`audit-dead-code` states its knip and gopls decisions in its own words.** The knip config-evaluation note states our own measurement and points at knip's configuration docs instead of naming its loader; the gopls no-build reason and the path-relativizing note point at the gopls docs instead of quoting or restating them.
+- **`remove-comments` and `tidy` give their reasons.** The `TEMP`-first temp path names the CHANGELOG entry that records the Git Bash observation, and `tidy` says why it edits with the Edit tool and never `sed -i`.
+
+## [0.51.3] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker's `when` also counts a config git tracks anywhere in the project directory's repository, from one `git ls-files` per run, so a repository whose only config sits in a subdirectory gets its probe line. A `config_any` item may now be a path from the repository root with `*`, `?` and `**` wildcards; `..`, `.` and absolute paths are rejected. When git is missing, fails or runs past two seconds, the entry counts as needed.
+
+## [0.51.2] - 2026-11-17
+
+### Fixed
+
+- The comment lint keeps the version comment trailing a `ref:` line pinned to a full commit id, as it already did for a pinned `uses:` line, so a re-pin that moves checkout refs no longer fails the lint.
+
+## [0.51.1] - 2026-11-17
+
+### Fixed
+
+- The comment lint, the comment census and the comment-target ranking read shell scripts by
+  POSIX and Bash token rules instead of pygments' Bash lexer. A `#` inside quotes, inside a
+  word (`$base#frag`, `10#$n`), in `${#x}`, `$#` or a here-document body is no longer a
+  comment, and a here-document whose body names its delimiter (`$STUB_LOG` under `<<'STUB'`)
+  no longer flips the quote state for the rest of the file, which had both flagged quoted
+  text and hidden real comments.
+
+## [0.51.0] - 2026-11-17
+
+### Added
+
+- The git-hook installer reads two new `entries.json` fields. `earlierEntries` (`[{"from": <old entry>, "to": [<entries>]}]`) reports what an install of a split or renamed entry left as superseded drift, and carries a decline of the old entry to every entry it became. `resolved: true` on an entry takes its tools from the entry script's `--resolve` rows, which run nothing, so a missing-tool decision names only an adapter tool the repository's own config opts in to. A top-level `ecosystems` list names the ecosystem records the plugin's setup reports.
+
+### Changed
+
+- The bundled prerequisites checker honors an entry's optional `when` (`config_any`: file names, or a file and a pattern its text must match): the SessionStart probe stays silent about the entry unless one of those configs sits in the project directory or above it, and `check` reports it INFO there.
+
+- Restated a history-narration comment in the comment-census tests in present tense.
+
+## [0.50.0] - 2026-11-16
+
+### Added
+
+- `setup check inspect` lists what runs at each git hook stage in the repository, under whichever hook manager it uses (plain hooks, husky, Husky.Net, lefthook, git config hooks, or a hook no manager owns), and times this plugin's own entries that change no files, from installed copies that still match what the plugin ships, on the staged set, a message file or the branch against its upstream. Every other hook, an edited, forged or older copy, and a git config hook the repository disables is listed as not run, with the reason; a script path outside the work tree and the hooks directory is never followed. The installer's new `inspect` action is read-only.
+- The git-hook installer detects Husky.Net (`.husky/task-runner.json`) as husky with `variant: "husky.net"`, so it installs as husky does, and `inspect` lists the Husky.Net tasks a `husky run --group` or `--name` line selects.
+- Setup's `husky-config` decision says how to create a new `.husky/<event>` under Husky.Net: with `#!/bin/sh`, executable and staged at mode 100755, since git runs that file directly there and skips one that is not executable.
+
+## [0.49.0] - 2026-11-16
+
+### Added
+
+- `/code-tidying:remove-comments` keeps a one-line ADR pointer (`# See docs/adr/0042`) that names an existing decision record of the repository, restates none of its reason, and sits at a module header or a non-obvious decision line: the shipped keep list keeps it under `necessary`, and it passes the earn-its-keep test under `explanatory`. A pointer that also states the record's reason is still ordinary rationale.
+
+## [0.48.6] - 2026-11-16
+
+### Changed
+
+- The bundled prerequisites stubs' node notice names the plugin whose hook printed it, and names a check skill of another plugin with the condition that that plugin is enabled.
+
+## [0.48.5] - 2026-11-16
+
+### Changed
+
+- Optional calls to another plugin's skills are gated on that plugin being enabled, so a plugin that is installed but switched off takes the documented fallback, per the seam-phrasing contract.
+
+## [0.48.4] - 2026-11-15
+
+### Changed
+
+- Remove history, provenance and migration-relative wording and as-of dates on plain pointers from skill and reference text, lower-case emphasis markers, and correct stale facts.
+
+## [0.48.3] - 2026-11-15
+
+### Changed
+
+- Restore the earlier skill wording a prompt audit cut without eval evidence, pending eval evidence of no loss.
+
+## [0.48.2] - 2026-11-15
+
+### Changed
+
+- The tidy skill simplifies the touched files itself instead of invoking the bundled `/simplify`,
+  matching its own mutation gate; batch-simplify's Phase 4 exclusion list matches Phase 2 and its
+  override channels, and filing follows the issue house style.
+- Capital-letter emphasis is lower-cased across the skills and the dead-code scanner's printed
+  lane notes; tool counts and Vale's language coverage point at their upstream pages.
+
+## [0.48.1] - 2026-11-15
+
+### Changed
+
+- The plugin reconfiguration reference opening is reworded: setup skills cite it rather than restate it, and its version record lives only there.
+
+### Fixed
+
+- The comment lint, and the `remove-comments` audit's upstream note, count `do not edit` as a
+  generated-file marker only as a whole-file notice: at the end of the line, before punctuation or
+  `this file`, `this copy`, `by hand`, `manually` or `directly`, or on a line that also says
+  `generated`. A hand-written `# do not edit the order below` no longer skips the whole file.
+  `sync-managed` and `@generated` match as before. Both read one definition,
+  `scripts/generated-marker.ere`.
+
+## [0.48.0] - 2026-11-15
+
+### Added
+
+- A comment lint, the git-hook entry `comment-lint`: it judges the comment lines a change adds
+  against the comment posture and names the fix for each one outside it. The team setting
+  `comment_lint` sets its level (`off` by default, `report`, `block`) and `comment_lint_allow` adds
+  patterns for a repository's own markers. `/code-tidying:setup apply install-git-hooks` installs
+  it; it needs Python 3 with pygments.
+- `/code-tidying:remove-comments --base <ref>`: the scope is the branch's changed code files
+  against the merge base, at the granularity `comment_edit_scope` sets, and it never widens to the
+  repository.
+- The comment trailing a `uses:` line pinned to a full commit id is kept in every posture.
+
+### Changed
+
+- `/code-tidying:tidy` reads `comment_posture`: under `necessary` it adds only a comment the keep
+  list keeps, under `none` it adds none, and `explanatory` is unchanged.
+
+## [0.47.1] - 2026-11-14
+
+### Changed
+
+- The shipped copy of the plugin-reconfiguration convention, `reference/plugin-reconfiguration.md`, now says the install `--config` rerun takes the scope `claude plugin list` reports for the plugin, with a `project` or `local` rerun run from the project that install lives in, and passes `user` only when the working directory is the home directory and the list labels the plugin both `user` and `project`.
+
+## [0.47.0] - 2026-11-14
+
+### Changed
+
+- `changed-code-files.sh`, `scope-code-files.sh` and `comment-census.py` read one shared extension
+  list, `scripts/code-extensions.txt`. As an intended change, `changed-code-files.sh` now lists the
+  seven extensions it lacked: `.mts`, `.cts`, `.mjs`, `.cjs`, `.pyi`, `.bash` and `.psm1`.
+- When that list is missing or empty, each of the three scripts exits 4 and prints
+  `cannot read the extension list <path>` on stderr, with nothing on stdout.
+
+## [0.46.4] - 2026-11-14
+
+### Fixed
+
+- A Dependabot bump of `tree-sitter`, a tree-sitter grammar or `pygments` no longer fails Test Bash. The eval seed (`evals/fixtures/comment-tooling-seed.sh`) used to install from its own copy of those pins, and `comment-tooling-pins.test.sh` failed whenever the copy and `.github/requirements-ci.txt` differed. Dependabot moves only the CI file, so every such bump failed until someone moved the copy by hand. The seed now reads the `pygments` and `tree-sitter*` requirement blocks, hashes included, from `.github/requirements-ci.txt` when it runs, and the copy (`comment-tooling.requirements.txt`) is gone. `comment-tooling-pins.test.sh` now checks that the seed installs exactly those blocks, and that a `tree-sitter` pin changed in the CI file alone reaches the seed. Running the seed outside a full checkout of this repository now fails with a message naming the missing file.
+
+## [0.46.3] - 2026-11-14
+
+### Changed
+
+- The comment-tooling eval seed installs `tree-sitter` 0.26.1, the version `.github/requirements-ci.txt` pins.
+
+## [0.46.2] - 2026-11-14
+
+### Changed
+
+- The verification level reader now reads the team file through the shared default-branch reader, `lib/default-branch-file.sh`, which this plugin now carries; levels and messages are unchanged.
+
+## [0.46.1] - 2026-11-14
+
+### Changed
+
+- The shipped copy of the plugin-reconfiguration convention, `reference/plugin-reconfiguration.md`, now opens its routes section by saying a reply prints the preferred `claude plugin configure` command in full first and the install `--config` fallback after it, whatever the working directory. Its scope caveat now says `claude plugin configure` has no scope flag and finds only an install visible from the working directory.
+
+## [0.46.0] - 2026-11-14
+
+### Added
+
+- **A repository can replace what `necessary` keeps above the floor.** The new `comment_keep_list` setting (`userConfig`, the team file and the personal override) takes `default`, the shipped `skills/remove-comments/reference/keep-list.md`, or a repository-relative path to the repository's own criteria file, which replaces the shipped list. A path that is absolute, holds a `..` segment, runs through a symlink or names no regular file is invalid in every layer; `settings.sh --keep-list <value>` checks the `userConfig` one. The list applies under `necessary` only, and the floor stays under every list. `comment-reviewer` reads the resolved list, and a run names a non-shipped list in its report.
+
+### Changed
+
+- **remove-comments defaults to `necessary` in every run.** `comment_posture: auto` now resolves to `necessary` whether or not `--pipeline` is passed, where it was `explanatory` outside the pull-request pipeline. Set `comment_posture: explanatory` (or pass the `explanatory` token) to keep the old interactive behavior; `none` stays selectable. `--pipeline` is still accepted and changes no setting.
+
+## [0.45.0] - 2026-11-13
+
+### Changed
+
+- **Breaking:** the `verification` level now defaults to `light` when the default branch sets no `verification` key or cannot be read: verifier dispatches are skipped and the skip line is written. An invalid value or a team file that does not parse still resolves `standard`, naming the error. Set `verification: standard` (or `strict`), or `verification_skills.<skill>`, in the team file on the default branch to raise it.
+
+## [0.44.0] - 2026-11-13
+
+### Changed
+
+- `remove-comments` writes its reshape flags, open root-cause work and lint-rule proposals to a
+  findings file in every remove mode, not only lint proposals in `report` mode, so
+  `/review:fanout fix` can pick them up. The file now goes in
+  `<memory_dir>/reviews/<branch-slug>/`, the directory the fix action scans, rather than
+  `<memory_dir>/comment-pass/`. Each row starts with its rule id from the detector-findings
+  crosswalk:
+  `code-tidying/remove-comments/rule-open-root-cause` (IMPORTANT),
+  `code-tidying/remove-comments/rule-reshape-flag` or
+  `code-tidying/remove-comments/rule-lint-proposal` (both SUGGESTION). Its `Action` names the fix
+  or move to make. The skill still never makes a behavior-changing fix itself.
+- Open root-cause work now also lists a workaround comment the run keeps, so a workaround's
+  unfixed cause is reported whatever happens to its comment. A `TODO(#issue)` marker is still not
+  listed.
+
+## [0.43.4] - 2026-11-13
+
+### Changed
+
+- The vendored prerequisites checker's usage and schema errors give `EXAMPLE_ENABLED` as the sample option name, one that names no plugin.
+
+## [0.43.3] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [0.43.2] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [0.43.1] - 2026-11-12
+
+### Fixed
+
+- Corrected stated facts that had gone stale or were wrong, each checked against its current source.
+
+## [0.43.0] - 2026-11-12
+
+### Added
+
+- read issue-body skeletons from the org issue-body contract
+
+  track add, decompose, the agent brief and bugs:write now take their
+  issue-body headings from the issue-body contract the standards sync
+  delivers into each plugin's reference/ directory, the same record the
+  org issue forms are generated from. triage checks an issue body against
+  the contract with scripts/check-body.mjs, which accepts a field under
+  a `##` or `###` heading and treats a form's skipped answer as empty. The tidy
+  deferred-item body follows the task type.
+
+## [0.42.7] - 2026-11-11
+
+### Changed
+
+- The README options reference lists its upstream documentation as pointers only, with no as-of date or recheck trigger.
+
+## [0.42.6] - 2026-11-11
+
+### Changed
+
+- The setup skill's reconfiguration guidance keeps its decisions (reconfigure through the native configure flow, never uninstall to reconfigure, recheck in a fresh session) and now points at the plugin-reconfiguration convention's "The routes" and "Caveats" sections and the plugin CLI reference's `plugin configure` section instead of restating the headless command, its version floor and failure signals, and drops any claim that option values are fixed at session start or skill load, which the docs do not state.
+- The plugin now ships a generated copy of the plugin-reconfiguration convention at `reference/plugin-reconfiguration.md`, and its skills link that copy by relative path, so an agent without network access can read the routes and caveats the skills point at.
+- The setup skill tells the agent to read the convention's routes and caveats sections and print what they give (the fallback route, its behavior on an already-installed plugin and the scope to pass), leaving out the verified-version record, rather than only naming the sections.
+
+## [0.42.5] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [0.42.4] - 2026-11-11
+
+### Changed
+
+- Skill bodies point at live upstream sections (knip and vulture exit codes, FreeBSD grep, the LSP
+  tool, skill content lifecycle, string substitutions, Bash output limits, the `/simplify` row,
+  prompting best practices) instead of restating them.
+- `batch-simplify` says in one voice that repo mode never invokes `simplify`; the report example no
+  longer shows an excluded group; `remove-comments` lists Encode in a Type in tier 3 and says the
+  census stops only when both `scc` and pygments are absent; the `docs-prose` lane says its
+  `.claude/skills/` globs need a hard-exclusion lift. No behavior change.
+
+## [0.42.3] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [0.42.2] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+- Internal simplification, no behavior change.
+
+## [0.42.1] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [0.42.0] - 2026-11-10
+
+### Added
+
+- `/code-tidying:remove-comments` treats deleted rationale for one of the repository's own decisions that names the alternative it beat as an ADR candidate, under the `necessary` and `none` postures. The report lists it under a new "ADR candidates" heading, and in an interactive run with the `architecture` plugin the orchestrating skill (not the `comment-reviewer` agent) hands each one to `/architecture:record-decision`, which applies the admission test. The reshape flag still applies.
+
+## [0.41.3] - 2026-11-09
+
+### Changed
+
+- Simplified the shared yaml-subset parser copies; behavior is unchanged.
+
+## [0.41.2] - 2026-11-09
+
+### Changed
+
+- Simplified the shared resolve-convention-home.sh, resolve-convention-pattern.sh and rewrite-guard.sh copies; behavior is unchanged.
+
+## [0.41.1] - 2026-11-08
+
+### Fixed
+
+- The comment-tooling eval seed now installs on the hosted eval runner's Python 3.12, where its pinned `tree-sitter` wheels were missing and every seeded case failed at setup.
+
+## [0.41.0] - 2026-11-08
+
+### Changed
+
+- `/code-tidying:tidy` files deferred items with a title that follows the repository's house style instead of a Conventional Commits title, reading that style before a `gh issue create` filing.
+
 ## [0.40.0] - 2026-11-06
 
 ### Added

@@ -1,0 +1,120 @@
+# Changelog
+
+All notable changes to the `engineering-concepts` plugin are documented here. Format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
+
+## [1.0.8] - 2026-12-02
+
+### Changed
+
+- The shared standards-contract copy gains a `## Contents` block.
+
+## [1.0.7] - 2026-11-30
+
+### Fixed
+
+- Bare placeholders such as `<path>` and `<n>` in the plugin's markdown sit in code spans, so they show when the file renders instead of being parsed as raw HTML and dropped.
+
+## [1.0.6] - 2026-11-30
+
+### Changed
+
+- `scripts/org-standards.sh` resolves a checkout's physical path once per run and checks each index row against it without forking `realpath`, unless the row's path passes through a symbolic link. It also skips the per-row `awk` escape for plain ASCII text, so `guidance --cached` and `index --cached` no longer run `realpath` or `awk` for each row. A row that is, or passes through, a link out of its checkout is still dropped.
+
+## [1.0.5] - 2026-11-29
+
+### Fixed
+
+- `/engineering-guidance:load` applies a loaded position to the steps the session proposes for later work while the position's condition still holds, not only to what it writes now.
+
+## [1.0.4] - 2026-11-29
+
+### Fixed
+
+- `/engineering-guidance:load` says that a loaded position which rules out a feature also rules out its stubs, hooks, placeholders and "for later" versions.
+
+## [1.0.3] - 2026-11-29
+
+### Fixed
+
+- `scripts/org-standards.sh dir|index|guidance --cached` prints the cached org checkout while it is within the refresh TTL and never fetches; with no cached copy, or one past the TTL, it exits 4 and says to run without `--cached`.
+
+## [1.0.2] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+## [1.0.1] - 2026-11-28
+
+### Fixed
+
+- `check` reports a reader finding when the reader finds no usable index without printing a reason, instead of `check: ok`.
+- `check` with no argument reads `docs/conventions/standards.yaml` from the git top level, so it works from a subdirectory.
+
+## [1.0.0] - 2026-11-28
+
+### Added
+
+- `/engineering-guidance:add` writes one position into its topic file in a guidance checkout the person names and opens a pull request there.
+- `/engineering-guidance:check` and `scripts/check.mjs` check a guidance dir: `area.topic` ids unique, each topic file listed once and present, no frontmatter, no position in two files, files within 200 lines.
+
+### Changed
+
+- Renamed to `engineering-guidance`, with no alias for the earlier name. Install `engineering-guidance@<marketplace>` in its place.
+- The plugin now ships no guidance or concept data. `/engineering-guidance:load` routes a problem, or named `area.topic` ids, by meaning over the org and subscribed printed guidance indexes the standards reader writes, and loads only the matched topic files.
+
+### Removed
+
+- The `lookup` and `adopt` skills, the concept data and its lookup and adopt scripts, the JSON schema, the adopt probe, and the `source_bar` and `exclude` plugin options.
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [0.2.5] - 2026-11-28
+
+### Changed
+
+- Backfilled invocation probe file (`probes/adopt.json`) and trimmed skill frontmatter descriptions (`adopt`: 439 -> 336 chars, `lookup`: 380 -> 320 chars; `load` unchanged at 329 chars; changed total 819 -> 656 chars, saving 163 chars) while preserving explicit-yes write gating, exclusions, and probe parity.
+
+## [0.2.4] - 2026-11-28
+
+### Changed
+
+- Align skill `## Next`, `## Related`, `## See also`, exclusion headings (`## What this skill does not do`), and description skill tokens with the successor-routing rule.
+
+## [0.2.3] - 2026-11-26
+
+### Changed
+
+- Comments outside the necessary posture are removed from this plugin's shared library copies, synced from their canonical sources; no behavior change.
+
+## [0.2.2] - 2026-11-26
+
+### Fixed
+
+- `scripts/lookup.mjs` reports a `--user-config` file that does not exist as "user config file not found: `<path>`" instead of the bare system code `ENOENT`.
+
+## [0.2.1] - 2026-11-26
+
+### Changed
+
+- Shared library copies synced with comments removed; no behavior change.
+
+## [0.2.0] - 2026-11-26
+
+### Added
+
+- `scripts/adopt.mjs` and the `/engineering-concepts:adopt` skill write adopted standards: the shipped concepts a person or team chooses, each as one line naming the concept, its id and its official source, into `<surface>.md` in the personal layer (`~/.claude/standards/`) or the repository's team standards root, and add that file's row to the layer's index. Without `--yes` the script prints exactly the text it would write: the whole file when new or empty, the appended lines otherwise, and the index row, or the table holding it when the index has none, plus a line saying when a line break will be added to a file or index that lacks one. A new, empty or whitespace-only file's header says how to list its concepts' counterweights: the engineering-concepts lookup with `--counterweights-of` and the ids the file cites. Added lines keep a file's CRLF or LF line endings. A concept already in the file, or in another standards file of the layer or its subfolders (named in the output; symbolic links, `.git` and `node_modules` are not followed, and for the team layer a personal `*.local.md` does not count), is skipped; when the layer has an index, only the files its rows list count, since only those load, and a concept cited only in an unlisted file is adopted with a warning naming that file; an existing row is kept, a file that already cites a concept named but has no row gets one, and a file whose concepts are all cited elsewhere gets none. A replaced file keeps its mode, and a file the person cannot write is refused, never replaced. Errors name files, settings layers, options and file system failures in plain words (your saved plugin options, the repository's settings file, your personal settings file for this repository; could not be read or is not valid; permission denied, it is a folder, not a file, the file system is read-only; an unknown option or one missing its value by name); a plugin settings file that cannot be read or is not valid stops adopt, so its `exclude` and `source_bar` are never ignored, while the lookup only warns; an unreadable index or standards file, a `--user-config` that is not a JSON object, an unknown concept, a concept the `exclude` or `source_bar` setting drops (named with the setting and its layer), a surface file or index that is a symbolic link, a surface named `readme`, an empty `Applies when` text or one holding a backslash, a team root with no standards index, an unreadable `.claude/standards.yaml` or a standards root outside the repository is refused with nothing written. A file past the standards contract's 200-line budget is written with a warning. With no personal index, the file still loads, since the standards folder is then read file by file.
+- `lookup.mjs --counterweights-of <id>,<id>` prints one line per counterweight and per conflict of each id, so a stage that loads an adopted standards file reads them from the shipped data instead of a copy in the file.
+
+### Fixed
+
+- `scripts/lookup.mjs` now reports a record whose `owner` is neither an `https://` URL nor a skill name (`plugin:skill`, optionally with a leading `/`) as malformed, with its file and line, and skips it. The records check validates every record with the lookup's own rules (`parseRecord` and `recordLines`, now exported), so the two cannot disagree on which lines are valid or where a bad line is.
+
+## [0.1.0] - 2026-11-26
+
+### Added
+
+- The `engineering-concepts` plugin: shipped software engineering concepts kept as data, one JSONL file per topic under `data/`, each record a pointer to the concept's official source rather than a copied definition. `scripts/lookup.mjs` finds records by id, name or alias (a merged id kept as an alias redirects), filters by topic, concern, kind, stage and reversibility, drops records by id or topic with `--exclude`, applies `--source-bar`, and prints each record as a JSON line with its counterweights and conflicts named. `--check-sources` fetches each official source and marks an unreachable one for re-sourcing without dropping the record. A malformed record is reported on stderr with its file and line while the rest load. The `source_bar` and `exclude` settings resolve through the plugin config cascade (the plugin options, then `docs/conventions/engineering-concepts.yaml` and its `.local.yaml`): the highest valid `source_bar` wins, an invalid one falls back to the default, and every layer's `exclude` list is unioned. The `/engineering-concepts:lookup` and `/engineering-concepts:load` skills drive it. The plugin installs disabled, and no curated records ship in this release.

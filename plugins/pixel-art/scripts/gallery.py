@@ -3,6 +3,7 @@
 
 Usage: gallery.py <dir> [<dir> ...]   (one page per directory; prints each page path)
 """
+
 import html
 import pathlib
 import sys
@@ -38,14 +39,30 @@ def build(directory):
         if path.name == "index.html":
             continue
         if path.suffix == ".gif":
-            items.append(figure(f'<img src="{name}" alt="{name}" style="width:192px">', path.name))
+            items.append(
+                figure(
+                    f'<img src="{name}" alt="{name}" style="width:192px">', path.name
+                )
+            )
         elif path.suffix == ".png" and path.name != "sheet.png":
-            items.append(figure(f'<img src="{name}" alt="{name}" style="max-width:720px">', path.name))
+            items.append(
+                figure(
+                    f'<img src="{name}" alt="{name}" style="max-width:720px">',
+                    path.name,
+                )
+            )
         elif path.suffix == ".html":
-            items.append(figure(f'<iframe src="{name}" title="{name}" width="720" height="480"></iframe>'
-                                f'<a href="{name}" style="color:#c8b8ff">open full size</a>', path.name))
+            items.append(
+                figure(
+                    f'<iframe src="{name}" title="{name}" width="720" height="480"></iframe>'
+                    f'<a href="{name}" style="color:#c8b8ff">open full size</a>',
+                    path.name,
+                )
+            )
     page = directory / "index.html"
-    page.write_text(PAGE.format(title=html.escape(directory.resolve().name), items="\n".join(items)))
+    page.write_text(
+        PAGE.format(title=html.escape(directory.resolve().name), items="\n".join(items))
+    )
     return page
 
 

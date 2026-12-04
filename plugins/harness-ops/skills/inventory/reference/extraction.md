@@ -45,11 +45,11 @@ The script treats the file as bytes and finds the source by content.
 
 ### 1. Region rule: every printable run above a floor, from the first marker to end of file
 
-The previous rule took the single largest printable run around an anchor. On a fragmented build
-that run holds commands and nothing else, so the bundled-skill lane returned empty while the
-command lane looked healthy.
+Taking only the single largest printable run around an anchor fails on a fragmented build: that
+run holds commands and nothing else, so the bundled-skill lane returns empty while the command
+lane looks healthy.
 
-The rule now, stated exactly: from the first `BUNDLE_MARKERS` occurrence to end of file, every
+The rule, stated exactly: from the first `BUNDLE_MARKERS` occurrence to end of file, every
 printable run of at least `MIN_RUN_BYTES` (256) bytes, found with one `RUN_RE` pass, joined with
 newlines. `sources.binary` records `runs`, `joined_bytes`, `region_rule`, `runs_below_floor`, and
 `elapsed_seconds`. `runs_below_floor` counts registration tokens (`({name:` followed directly by a
@@ -114,7 +114,7 @@ cannot see. Every candidate, for commands, bundled skills, subagents and tools a
 the string constant the read sees under the module and scope rule that field resolution uses
 (`_scoped_constant`); otherwise the name stays unresolved. In 2.1.286 the generic skill loader
 builds `{type:"prompt",name:Vt,...}` with `Vt=$t?smt(e):e` in its own scope, and an unrelated
-`Vt="string"` megabytes ahead used to surface as a built-in command `string`.
+`Vt="string"` megabytes ahead would otherwise surface as a built-in command `string`.
 
 Two further shapes, both first seen in 2.1.284:
 
@@ -125,6 +125,17 @@ Two further shapes, both first seen in 2.1.284:
   `function h(t,r){ps({name:t.name,...})}` and the module calls `h(f)`, a parameter is followed to
   its argument only when the module names `h` in nothing but that declaration and that one call,
   and the body assigns no new value to the parameter before the registration.
+- **Wrapper called per skill.** The same helper called several times (`h(y);h(u);h({name:wb,...})`,
+  the slides, motion and whiteboard skills), or one taking a destructured name
+  (`function yr({name:e,...h},l){ps({name:e,...h,...})}` with `yr(id,e),yr(rd,e)`, ship-local and
+  steward), yields one skill per call: each call's argument in the descriptor's position is an
+  object literal or an identifier bound to one, and its `name` reads through up to three aliases
+  and a module import (`Ln=l4`, `l4="ship-local"`). One call that cannot be read, a reference to the
+  helper that is not a call (an export), or a reassigned parameter leaves the registration
+  unresolved, never a partial list.
+- **Factory call.** `ps(QMd(n))` with `QMd` returning `...,{name:"claude-api",...}`: the one object
+  literal with a `name` field at the top level of the factory's body is the descriptor. A module
+  that declares its own function of the registrar's name is not a registration.
 - **Loop over a literal table.** ``for(let{kind:e,description:n}of Qi)ps({name:`artifact-${e}`,...})``
   with `Qi=[{kind:"report",...},...]`. When the table binding is an array of object literals, each
   row is expanded into its own skill and `bundled_skill_notes.rosters_resolved` records the table
@@ -180,7 +191,7 @@ bytecode string-table text, which is not JavaScript and can open a brace or a qu
 text closes far later. In 2.1.318 such text after the runtime header opened a brace at 5.46 MB that
 closed at 58.57 MB, near the end of the 58.7 MB source. Every top-level binding inside looked
 function-local, so `_redeclared_later` rejected it and the workflow, tool and plugin lanes lost
-their canaries. A misread is now confined to the module it happens in.
+their canaries. The per-module reset confines a misread to the module it happens in.
 
 A call to the registrar identifier whose object carries no `name:` is another module's function
 sharing the minified name, not a registration; it is counted in `same_identifier_calls_skipped` and
@@ -232,7 +243,7 @@ object literal without running anything:
 | `get description(){...}`, each `return` collected | `exit`, `init`, `diff`, `terminal-setup` | `getter` |
 | `()=>...` | `artifact-pr-review` | `arrow` |
 | A loop variable of a literal-table roster | `artifact-report` | `roster` |
-| Anything else (`()=>n().description()`) | `design` | `unresolved` |
+| Anything else (`()=>n().description()` with `n` bound to nothing) | none | `unresolved` |
 
 Within a returned expression, only operands in value position count: the start, after a
 top-level ternary `?` or `:`, and after a `||` or `??` fallback unless the fallback is an empty
@@ -270,7 +281,7 @@ list, so a release that adds a shape this reader cannot follow is filed rather t
 
 | Claim | Basis | As of | Recheck trigger |
 |---|---|---|---|
-| The bytecode bundle is about two thousand concatenated modules, each opening with a `// @bun` header, and minified names repeat between them | 2,125 `// @bun` headers counted in the bundle `read_bundle` returns for the Claude Code 2.1.285 native build (release: <https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md>, 2.1.285 entry; Bun's bytecode output: <https://bun.sh/docs/bundler/bytecode>); `jd` bound to `"Workflow"` in one module and to a `"host_exit"` ternary in another | 2026-09-30, Claude Code 2.1.285 | A release drops the `// @bun` module header or the header count falls to one; `--self-check` reports it as a changed layout |
+| The bytecode bundle is about two thousand concatenated modules, each opening with a `// @bun` header, and minified names repeat between them | 2,125 `// @bun` headers counted in the bundle `read_bundle` returns for the Claude Code 2.1.285 native build (release: <https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md>, 2.1.285 entry; Bun's bytecode output: <https://bun.com/docs/bundler#bytecode>); `jd` bound to `"Workflow"` in one module and to a `"host_exit"` ternary in another | 2026-09-30, Claude Code 2.1.285 | A release drops the `// @bun` module header or the header count falls to one; `--self-check` reports it as a changed layout |
 | `design` is the only description the reader leaves unresolved | `inventory.py --binary-only` on the 2.1.285 build of that release: `integrity.undetermined.description_unresolved` lists `design` alone (14 names before this reader). This is derived per run, so no document restates it | 2026-09-30, Claude Code 2.1.285 | That list changes on any run; `/harness-ops:changelog apply` files each new name |
 
 ### 8. Find bundled workflows by what the registrar does
@@ -278,7 +289,9 @@ list, so a release that adds a shape this reader cannot follow is filed rather t
 The workflow registrar has no readable export name (`function dro(o,e,r){eo().bundledWorkflows.push(
 {source:"built-in",...e,script:o,disableModelInvocation:r?.disableModelInvocation})}` in 2.1.284),
 so `_workflow_registrars` finds every function whose body pushes onto `bundledWorkflows` and reads
-which parameter is spread (the metadata) and which carries `disableModelInvocation`. Each call's
+which parameter is spread (the metadata) and which carries `disableModelInvocation`: the one read
+as `?.disableModelInvocation`, else the next spread parameter (2.1.333:
+`push({source:"built-in",...r,script:e,...o})`). Each call's
 metadata object is resolved from the call site: the first argument is the workflow script, a
 template literal whose own `const e = ...` lines would otherwise win the nearest-preceding rule, so
 identifier lookups anchor at the call, not at the field. `phases` resolves to the `title` of each
@@ -322,8 +335,10 @@ it `partial` too, unless section 12's following shows nothing changes it.
 
 The tool builder is a single-character minified name reused by unrelated modules, and some tools
 (`Monitor`, `Artifact`) are plain objects never passed to it. The shape is what holds: an object
-literal with top-level `name` and `maxResultSizeChars` (a value or a getter). `isMcp:!0` marks the
-MCP tool template and is skipped.
+literal with top-level `name` and `maxResultSizeChars` (a value or a getter), or with top-level
+`name` and a string `registryToolId`, for tools built by a builder that adds the result cap itself
+(`SearchPlugins`, `ListSkills`). `isMcp:!0` marks the MCP tool template and is skipped. A tool
+name is PascalCase, snake_case, or an MCP-style `<verb>__mcp__<server>` name.
 
 Tool-name constants sit megabytes ahead of use, and unrelated modules rebind the same identifiers
 in between (`no="SendMessage"`, then `no="column"`; `yh="SendUserFile"`, then
@@ -379,14 +394,14 @@ Per plugin, from the merged fields:
 
 | Field | Rule |
 |---|---|
-| `name`, `description`, `version` | `resolve_field`, then a bare identifier as a module constant under the name rule's wider locality (a plugin module's `var K="cc-plugin-agents-md"` sits kilobytes ahead of the call) |
+| `name`, `description`, `version` | `resolve_field`, then a bare identifier as a module constant under the name rule's wider locality (a plugin module's `var K="cc-plugin-agents-md"` sits kilobytes ahead of the call), then `obj.key` as a string field of the module object literal `obj` |
 | `id` | `name@<marketplace>`, the marketplace read from the one `` `${t}@${_i}` `` template inside a function of the registrar's module that walks `.builtinPlugins`, with `_i="builtin"` |
 | `aliases` | the short names of the `["diff","cc-plugin-diff"]` pairs the bundle maps |
-| `default_enabled` | `defaultEnabled` as written; absent is true only when the consumer's `defaultEnabled??!0` is the one default rule in the registrar module's functions that walk `.builtinPlugins` (`absent-default`); missing or ambiguous there, absent is unknown and partial |
+| `default_enabled` | `defaultEnabled` as written; absent is true only when the consumer's `defaultEnabled??!0` is the one default rule in the registrar module's functions that walk `.builtinPlugins`, or in a function of that module they call (`absent-default`); missing or ambiguous there, absent is unknown and partial |
 | `enabled_from_policy_only`, `enabled_from_trusted_settings_only` | as written; absent is false |
 | `gated`, `gate_flags` | `isAvailable` present; each `f(FLAG,DEFAULT)` call in it whose first argument reads a `tengu_` string, through one identifier, a `()=>"tengu_x"` arrow or a `function f(){return"tengu_x"}`. An identifier gate is its binding or the body of the `function` it names. Other terms of the gate are runtime state and are not listed |
 | `skills` | the `skills` array: an object, an identifier bound to one (through `Object.freeze`), or a module function `f("run",{...})` returning an object literal whose `name:w[e]` reads a literal table and whose `...r` spreads the argument. In that literal a `...COND&&{...}` spread shadows only its own keys, which read as unresolved |
-| `agents`, `commands` | the function-hooks manifest's embedded files (`files:{"agents/author.md":`---…`}`), frontmatter `name` and `description`; plus commands passed to `.command.register(obj)` or `.registerCommand(obj)` in the module when the manifest declares `command.register`. An argument that is the enclosing arrow's own parameter is a pass-through and is skipped |
+| `agents`, `commands` | the function-hooks manifest's embedded files (`files:{"agents/author.md":`---…`}`), frontmatter `name` and `description`; plus commands passed to `.command.register(obj)` or `.registerCommand(obj)` in the module when the manifest declares `command.register`. An argument that is the enclosing arrow's own parameter, or an object literal that opens by spreading it (`(c)=>i.command.register({...c,name:"diff"})`), is a pass-through and is skipped |
 | `hook_events` | the manifest's `scan.hooks` (or `shipped.hooks`); `[]` without a hooks module |
 | `mcp_servers` | the field's form (`getter`, `value`) or null; the server list is decided per session |
 
@@ -428,9 +443,9 @@ an export of it.
 
 | Claim | Basis | As of | Recheck trigger |
 |---|---|---|---|
-| The loader requires 11 built-in plugins (10 on 2.1.285, which lacks `cc-plugin-you-should-know`; 13 on 2.1.312, which adds `cc-plugin-claude-platform` and `cc-plugin-easel`; 14 on 2.1.318), each with one registration, and only `cc-plugin-claude-test`, `cc-plugin-plugin-authoring` and `cc-plugin-claude-platform` declare skills; claude-test's agents and diff's `/diff` command come from the manifest and the hooks API | `inventory.py --binary-only` on the 2.1.285, 2.1.286, 2.1.287, 2.1.296, 2.1.312 and 2.1.318 native builds: `builtin_plugin_notes.loaded_not_registered` empty, every plugin's `partial` empty but the accepted floors below. Derived per run, so no document restates the roster | 2026-11-04, Claude Code 2.1.318 | `--self-check` reports the `builtin_plugins` lane degraded or broken, or a run's plugin names change |
-| Accepted floor: `cc-plugin-claude-test`'s `gate_flags` stays partial, so the lane's partial-plugin advisory names it. Its `isAvailable:He` is a function declaration whose flag test is `ie.isOn()`, an object method calling `ct()`, which builds a state object from `pt({answer:()=>Fn(Te,!1),...})` with `Te="tengu_mellow_hollerith"`: four hops past the one identifier the gate rule follows, and the answer also turns on the signed-in login | `inventory.py --binary-only` on the 2.1.296 linux-x64 native build: `partial: ["gate_flags"]`, `gate_flags: null` | 2026-10-28, Claude Code 2.1.296; unchanged on 2.1.312, where the gate is `function wo(){...&&An.isOn()}` and the flag constant is imported, and on 2.1.318 | the claude-test gate reads the flag through a direct `f(FLAG,DEFAULT)` call, or the advisory names another field of it |
-| Accepted floor: `cc-plugin-claude-platform`'s `skills` stays partial, so the advisory names it. The field is `get skills(){return vot(l)&&!Kfe("claude-api")?e??=p():void 0}`, and `p()` returns `[{...d,isEnabled:...}]` where `d` is built at run time by `claudeApiSkillDefinition`, loaded from another module through `import.meta.require`: a per-session getter over a runtime-built object | `inventory.py --binary-only` on the 2.1.312 linux-x64 native build: `partial: ["skills"]`, `skills: []` | 2026-10-28, Claude Code 2.1.312; unchanged on 2.1.318 (`get skills(){return hmt(l)&&!T_e("claude-api")?e??=p():void 0}`) | the field becomes an array of object literals, or the advisory names another field of it |
+| The loader requires 20 built-in plugins on 2.1.333, each with one registration, and only `cc-plugin-plugin-authoring` and `claude-platform` declare skills; diff's `/diff` command comes from the hooks API | `inventory.py --binary-only` on the 2.1.333 native build: `builtin_plugin_notes.loaded_not_registered` empty, every plugin's `partial` empty but the accepted floors below. Derived per run, so no document restates the roster | 2026-12-01, Claude Code 2.1.333 | `--self-check` reports the `builtin_plugins` lane degraded or broken, or a run's plugin names change |
+| Accepted floor: `cc-plugin-hipaa-default`'s `gate_flags` stays partial, so the lane's partial-plugin advisory names it. Its `isAvailable:yat` is a function declaration that reads a per-host stamp store and `Uo("hipaa")`, with no `tengu_` flag call: the gate is runtime state, not a flag | `inventory.py --binary-only` on the 2.1.333 linux-x64 native build: `partial: ["gate_flags"]`, `gate_flags: null` | 2026-12-01, Claude Code 2.1.333 | the gate reads a flag through a direct `f(FLAG,DEFAULT)` call, or the advisory names another field of it |
+| Accepted floor: `claude-platform`'s `skills` and `gate_flags` stay partial, so the advisory names it. The field is `get skills(){return Kte(l)&&!Cke("claude-api")?o??=P():void 0}`, a per-session getter over a skill object built at run time. Its gate `isAvailable:m` reads `tengu_peppy_crescent` through a per-login answer cached on session state, several hops past the one identifier the gate rule follows | `inventory.py --binary-only` on the 2.1.333 linux-x64 native build: `partial: ["gate_flags", "skills"]`, `skills: []` | 2026-12-01, Claude Code 2.1.333 | the field becomes an array of object literals, the gate reads the flag through a direct `f(FLAG,DEFAULT)` call, or the advisory names another field of it |
 
 ### 12. Resolve bindings with a parser, when selected
 
@@ -624,8 +639,7 @@ parameter the rule cannot bound, or a `+` whose sides may start and end `require
 A template `import()` whose specifier starts with a bare package name
 (`` import(`@withfig/autocomplete/build/${e}.js`) ``) counts too: no source read shows that a bare
 specifier cannot reach a file embedded in the executable (pointer: Bun's
-[standalone executables](https://bun.com/docs/compiler/executables#embed-directories) page, as of
-2026-10-29; recheck when it documents how a bare specifier resolves inside a compiled executable).
+[standalone executables](https://bun.com/docs/compiler/executables#embed-directories) page).
 
 A named loader is followed instead: an alias of `import.meta.require` or `require` that a
 module-scope declarator initializes, never written again and exported by name other than

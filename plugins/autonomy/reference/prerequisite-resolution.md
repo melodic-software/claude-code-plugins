@@ -77,9 +77,8 @@ tokens"; they are not reused as probe labels.
    plugins. The probe reports presence and enablement separately. What enables a declared server
    is a host-harness rule this contract does not restate.
    - **Pointer**: when a verdict depends on what enables a declared server, read the
-     [project server enablement record](../skills/setup/context/prerequisite-resolution-slice.md#project-server-enablement)
-     and fetch the section it names live. **As of**: 2026-11-03. **Recheck trigger**: that
-     record's recheck trigger fires, or its heading is renamed or removed.
+     [project server enablement record](../skills/setup/context/prerequisite-resolution-slice.md), "Project server enablement"
+     and fetch the section it names live.
 3. **machine-context**: CLI availability, local substrates, deterministic and per-surface. A
    result is a claim about the probed surface only, never a repo claim.
 4. **prose-context inference**: host instruction files, agent-instruction files, README are a
@@ -96,10 +95,8 @@ tokens"; they are not reused as probe labels.
 because this tree names no vendor. Last verified 2026-09-19, against harness version 2.1.278.
 
 - **Pointer**: when a proposal depends on which instruction files a session loads, read the
-  [instruction-file loading record](../skills/setup/context/prerequisite-resolution-slice.md#instruction-file-loading)
+  [instruction-file loading record](../skills/setup/context/prerequisite-resolution-slice.md), "Instruction-file loading"
   and fetch the sections it names live.
-- **As of**: 2026-10-11
-- **Recheck trigger**: that record's recheck trigger fires, or its heading is renamed or removed.
 
 Probe evidence is durable per surface under the existing isolation-binding pattern. Only signals
 with no owner (CI-config presence, flag-SDK presence) gain probes owned by this contract;
@@ -156,9 +153,9 @@ presence-gated with a documented fallback per the marketplace's seam-phrasing co
 
 | Concern | Seam | Fallback when absent |
 |---|---|---|
-| Ecosystems | Toolchain seam (when the `toolchain` plugin is installed), reading *resolved* consumer state **with resolution-rung provenance**: consume only consumer-authored or repo-inferred rungs; an ecosystem present but `enabled: false` is not configured; uncommitted user-global and `.local.yaml` layers report unresolvable; **reject the seam's bundled-default rung** as repository evidence | Inference from the repo's own build files; never another plugin's bundled defaults |
-| MCP enablement | Config-audit surface (when the sibling config-audit plugin is installed; marketplace id in README, since this `reference/` surface may not name vendors) | Report `.mcp.json` presence only; name enablement as unprobeable in provenance |
-| Tracker | Work-item tracker seam: the `tracker` mapping of `docs/conventions/work-items.yaml`, else the legacy `.work-item-tracker.json`, plus the bound adapter's `capabilities.json` (when the `work-items` plugin is installed) | Treat tracker-dependent prerequisites as unestablished (`unknown`) |
+| Ecosystems | Toolchain seam (when the `toolchain` plugin is enabled), reading *resolved* consumer state **with resolution-rung provenance**: consume only consumer-authored or repo-inferred rungs; an ecosystem present but `enabled: false` is not configured; uncommitted user-global and `.local.yaml` layers report unresolvable; **reject the seam's bundled-default rung** as repository evidence | Inference from the repo's own build files; never another plugin's bundled defaults |
+| MCP enablement | Config-audit surface (when the sibling config-audit plugin is enabled; marketplace id in README, since this `reference/` surface may not name vendors) | Report `.mcp.json` presence only; name enablement as unprobeable in provenance |
+| Tracker | Work-item tracker seam: the `tracker` mapping of `docs/conventions/work-items.yaml`, plus the bound adapter's `capabilities.json` (when the `work-items` plugin is enabled) | Treat tracker-dependent prerequisites as unestablished (`unknown`) |
 | Substrates, schedulers, observability | Autonomy setup skill's own discovery slices | Same plugin, no gate |
 | Configured-surface enumeration | Each surface's own presence in the repo | Never by reading the config-cascade registry table (a conformance ledger, not a runtime inventory) |
 | Ownerless signals (CI-config presence, flag-SDK presence) | Probes owned by this contract | N/A |
@@ -214,8 +211,8 @@ separate plugin, skill, catalog, or config-file family carries it.
 **Routine prerequisite resolution** uses the catalog's own noun for these facts. It is not:
 
 1. **Guard-plugin "capability detection"**: session-auth, fail-open, session-scoped
-   (`plugins/rate-limit-guard/reference/reader-contract.md` §Capability detection (fail-open);
-   mirrored in `context-guard`; consumed by work-loop, babysit-loop, attend-queue). Fail-open is
+   (`plugins/rate-limits/reference/reader-contract.md` §Capability detection (fail-open);
+   mirrored in `context-usage`; consumed by work-loop, babysit-loop, attend-queue). Fail-open is
    that posture; this contract is fail-closed.
 2. **Autonomy's internal "capability"**: a shipped contract area
    ([binding seam](binding-seam.md#layout-convention): "Each capability … lands exactly one

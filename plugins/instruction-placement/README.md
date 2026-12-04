@@ -2,7 +2,7 @@
 
 Routes agent-instruction content to the surface that loads it at the right moment.
 
-A convention that only matters when someone edits a `.cs` file should not be paid for in every
+A convention that only matters when someone edits one kind of file should not be paid for in every
 session. Claude Code already provides the machinery to fix that: path-scoped rules and nested
 instruction files. Using it goes wrong easily, because no mistake
 raises an error. This plugin finds the content worth moving, validates the move mechanically
@@ -25,8 +25,10 @@ before proposing it, and executes it behind a human gate.
 | `/instruction-placement:setup` | Verify prerequisites, report config | Confirms the index target is one Claude Code will actually read, and resolves every setting with its source |
 | `/instruction-placement:delta` | Read-only movement report | Re-runs the audit and reports only what changed since last time, above a noise budget, suppressing every finding the operator already declined |
 | `/instruction-placement:migrate` | Per-repository human-gated move | Plans and carries out a repository's move to `AGENTS.md` as the content home, with a `CLAUDE.md` shim while one is needed |
+| `/instruction-placement:establish-hub` | Per-change human-gated apply | Discovers the estate and writes the hub repository's own instruction files, asking only what discovery left open; `plan` reports each section and changes nothing |
 
-`realign` and `migrate` are the two mutating skills; both gate every change on the operator.
+`realign`, `migrate` and `establish-hub` are the mutating skills; each gates every change on the
+operator.
 
 Run `setup` first on a new repository. It catches the one failure the other gates cannot see, an
 index Claude Code never loads. Then `audit`. Nothing changes until you accept a specific finding in
@@ -45,7 +47,8 @@ into CI beside the linters.
 
 The plugin ships one git-hook entry, `index-check` (`git-hooks/entries.json`), which rewrites
 nothing. It runs when a staged path is under a `.claude/rules/` directory (a deletion or rename
-included) or is the index file, the root `AGENTS.md`, else the root `CLAUDE.md`. If the index block
+included) or is the index file: the root `AGENTS.md` or `CLAUDE.md` that holds the index marker,
+else the root `AGENTS.md`, else the root `CLAUDE.md`. If the index block
 no longer matches a fresh render, the commit fails with the regenerate command. A repository with
 no index block has not adopted an index and is never failed. The earlier per-edit hook that told
 Claude about drift after each rules edit is gone: the check costs one render at commit, covers
@@ -74,7 +77,7 @@ is what a decline costs to make twice:
 |---|---|---|---|
 | Findings (`audit` writes, `realign` updates statuses) | `.work/instruction-placement/<branch-slug>/findings.md` | Memory, branch-keyed | No |
 | Spine baseline (`delta` reads and captures) | `.work/instruction-placement/<branch-slug>/baselines/spine-baseline.md` | Memory, branch-keyed | No |
-| Declined findings (`realign` offers, `audit` and `delta` read) | `.claude/instruction-placement.md` | Tracked, three cascade layers | **Yes, once committed** |
+| Declined findings (`realign` offers, `audit` and `delta` read) | `<home>/instruction-placement.yaml` (default home `docs/conventions`) | Tracked team layer, gitignored personal override | **Yes, once committed** |
 
 The first two are evidence and a diff spine: recomputed by the next run, and worthless outside the
 checkout that produced them. The third is the operator's judgment, which is expensive to reproduce
@@ -100,10 +103,10 @@ Code 2.1.268: a subagent dispatched *after* its parent had loaded a nested `CLAU
 `AGENTS.md`, and a path-scoped rule held none of them, and each one arrived only once the subagent
 itself read a path that surface covered. The glob is matched against the requested path, so even a
 read that finds no file fires it. Delegation therefore resets the trigger instead of removing it. Nothing tells an agent a rule exists until its trigger happens to
-match: the agent editing C# who was never told to read the C# rule first acts without it. This is why
+match: an agent that edits a file and was never told to read the rule for that kind of file first acts without it. This is why
 every accepted move regenerates an **always-loaded index** of deferred surfaces, which the main
 session and every subagent that loads the CLAUDE.md hierarchy receive, and that turns an unnamed
-rule into one an ordinary `Read` can fetch. Explore, Plan, and an agent whose definition sets
+rule into one an ordinary `Read` can fetch. Explore, Plan, `web-fetch`, and an agent whose definition sets
 `omitClaudeMd` skip the project CLAUDE.md files, so the index does not reach them; a fork inherits the
 parent conversation instead.
 
@@ -132,9 +135,6 @@ version". Canary runs on 2.1.278 observed the shadowing.
 - **Pointer**: for when Claude Code reads `AGENTS.md` and when that support is unavailable, see
   <https://code.claude.com/docs/en/memory#when-claude-code-reads-agents-md> and
   <https://code.claude.com/docs/en/memory#when-agents-md-support-is-unavailable>.
-- **As of**: 2026-09-29
-- **Recheck trigger**: those sections change which file names shadow `AGENTS.md`, or a release note
-  names `AGENTS.md` or instruction-file loading.
 
 ## What this plugin does NOT buy you
 
@@ -148,7 +148,7 @@ Across 32 trials at two bloat levels, using a realistic 251-line always-loaded f
 was followed **100% of the time in both arms**. Full method, caveats, and the ceiling effect the
 run hit: [`evals/adherence-results.md`](evals/adherence-results.md).
 
-Weigh a migration on context cost and on the promote lane. Do not expect your instructions to be
+Weigh a migration on context cost and on the promote direction. Do not expect your instructions to be
 obeyed better afterwards.
 
 ## The hard-deny classes
@@ -171,14 +171,14 @@ that can apply one. This is the single place where an operator instruction does 
 `.claude/rules/` is Claude-only. `AGENTS.md` is read by other coding agents. The plugin's default
 posture keeps shared content portable: subtree conventions go in a nested `AGENTS.md`, with a
 `CLAUDE.md` shim beside it wherever a `CLAUDE.md` on that path would otherwise be read instead, and
-the generated index lives in the root `AGENTS.md` when one exists.
+the generated index goes in the root `AGENTS.md` when one exists; the gates follow the index
+marker, so a repository that keeps the index in `CLAUDE.md` is checked there.
 
 One semantic difference is deliberately not papered over: the plugin assumes other agents resolve
-`AGENTS.md` nearest-wins while Claude loads the whole ancestor chain (for Claude's order, see
-<https://code.claude.com/docs/en/memory#how-claude-md-files-load>, as of 2026-10-01; recheck when
-that section changes how ancestor files combine). Subtree content is therefore written as additive
-and self-contained, and a candidate that only makes sense as an override is reported rather than
-moved.
+`AGENTS.md` nearest-wins, and Claude's load order may differ (read it at
+<https://code.claude.com/docs/en/memory#how-claude-md-files-load>). Subtree content is therefore
+written as additive and self-contained, so it reads the same under either order, and a candidate
+that only makes sense as an override is reported rather than moved.
 
 ## Scope boundary: what this plugin does not own
 
@@ -206,12 +206,15 @@ silently dropped, and never re-classified as a placement finding just because th
 missing. A section can be both misplaced and duplicated; routing one question does not cancel the
 other finding.
 
-Two rungs of this plugin's own ladder are deliberately report-only. Content that a linter should
-enforce, and content that should become a skill, are routed rather than executed: authoring the
+Two rungs of this plugin's own ladder are deliberately report-only. Content that a mechanism should
+enforce, and content that should become a skill, are routed rather than executed. When
+`/corrections:codify` is available, the finding names the codify call that chooses the mechanism;
+otherwise it proposes the strongest mechanism that can decide the rule and says the proposal is
+unproven. Authoring the
 replacement mechanism is separate work, and deleting an instruction before its replacement exists
 removes the only thing enforcing it.
 
-## Revisit triggers
+## Recheck triggers
 
 Conditions that should change this plugin, recorded so they are acted on rather than forgotten.
 
@@ -228,8 +231,8 @@ Conditions that should change this plugin, recorded so they are acted on rather 
 
 The options below are personal, enable-time dials. The one setting that is policy rather than taste,
 the record of findings the operator has declined, lives on the tracked cascade surface
-`.claude/instruction-placement.md` instead, whose keys, layers, and policy-floor merge are owned by
-[`reference/consumer-config.md`](reference/consumer-config.md).
+`<home>/instruction-placement.yaml` (default home `docs/conventions`) instead, whose keys, layers,
+and policy-floor merge are owned by [`reference/consumer-config.md`](reference/consumer-config.md).
 
 <!-- BEGIN GENERATED: plugin options. Edit plugin.json, then run scripts/sync-plugin-options-docs.py -->
 
@@ -240,7 +243,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `breadth_max` | number<br>*min 0, max 100* | `75` | Percent of tracked files above which a rule's paths: glob is reported over-broad. Default 75. Advisory only, never fails the check gate. Raise it in a repository where one extension legitimately covers most files. |
+| `breadth_max` | number, *min 0, max 100* | `75` | Percent of tracked files above which a rule's paths: glob is reported over-broad. Default 75. Advisory only, never fails the check gate. Raise it in a repository where one extension legitimately covers most files. |
 | `index_max_rows` | number | `40` | Surfaces listed individually in the generated index before the remainder is grouped by directory with a count. Default 40. The index is always-loaded, so this bounds its own cost. |
 
 ### How to set these
@@ -264,8 +267,5 @@ For a Claude Code release without `plugin configure`, see [Plugin install](https
 - [Plugins and skills settings](https://code.claude.com/docs/en/settings-reference#plugins-and-skills)
 - [Settings files and who they affect](https://code.claude.com/docs/en/settings#settings-files-and-who-they-affect)
 - [Manage installed plugins](https://code.claude.com/docs/en/plugins/install#manage-installed-plugins)
-
-As of 2026-11-04. Recheck trigger: one of these sections moves, or a Claude Code
-release note changes how plugin options are set or stored.
 
 <!-- END GENERATED: plugin options -->

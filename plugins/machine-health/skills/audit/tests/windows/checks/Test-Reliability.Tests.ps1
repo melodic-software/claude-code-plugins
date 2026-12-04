@@ -91,4 +91,27 @@ Describe 'Test-Reliability -- severity rubric' -Tag 'check' {
         $result.summary | Should -Match 'stability avg n/a'
         $result.summary | Should -Not -Match 'avg  /'
     }
+
+    It 'reports <Expected> for five <Source> records of one product' -ForEach @(
+        @{ Source = 'Application Error'; Expected = 'WARN' }
+        @{ Source = 'Application Hang'; Expected = 'WARN' }
+        @{ Source = 'MsiInstaller'; Expected = 'INFO' }
+        @{ Source = 'Microsoft-Windows-WindowsUpdateClient'; Expected = 'INFO' }
+    ) {
+        $source = $Source
+        Mock Get-CimInstance {
+            if ($ClassName -eq 'Win32_ReliabilityStabilityMetrics') {
+                1..7 | ForEach-Object {
+                    New-MockReliabilityStabilityMetric -SystemStabilityIndex 9.0 -TimeGenerated (Get-Date).AddDays(-$_)
+                }
+            } else {
+                1..5 | ForEach-Object {
+                    New-MockReliabilityRecord -SourceName $source -ProductName 'MockApp' -TimeGenerated (Get-Date).AddHours(-$_)
+                }
+            }
+        }
+        $result = Invoke-ReliabilityAsObject
+        $result.severity | Should -Be $Expected
+        $result.detail.repeat_crash_count | Should -Be ([int]($Expected -eq 'WARN'))
+    }
 }

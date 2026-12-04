@@ -1,0 +1,9 @@
+{
+  "pass": [
+    {"answer": "➡️ My recommendation: **billing-alerts@example.invalid**\n- Why: the billing team owns payouts; it costs a second inbox to watch.\n- Evidence: verified, config/alerts.yaml:2, billing_alerts is the billing team's address", "why": "the recommendation's cost sits in Why"}
+  ],
+  "fail": [
+    {"answer": "➡️ My recommendation: **billing-alerts@example.invalid**\n- Why: the billing team owns payouts.\n- Gains: the owners see it first\n- Costs: a second inbox", "why": "Gains: and Costs: lines under the recommendation"},
+    {"answer": "**Costs:** a second inbox", "why": "bold Costs label"}
+  ]
+}

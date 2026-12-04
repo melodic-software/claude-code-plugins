@@ -4,8 +4,8 @@ set -euo pipefail
 set -o noclobber
 here="$(pwd -P)"
 case "${here}" in
-/ | "${HOME:-/}") echo "refusing to scaffold in ${here}" >&2 && exit 3 ;;
-*) ;;
+  / | "${HOME:-/}") echo "refusing to scaffold in ${here}" >&2 && exit 3 ;;
+  *) ;;
 esac
 if [[ -e archives ]]; then
   echo "refusing to scaffold: ${here}/archives exists" >&2

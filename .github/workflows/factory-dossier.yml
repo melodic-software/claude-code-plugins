@@ -1,0 +1,96 @@
+name: Factory Dossier
+
+on:
+  issues:
+    types: [labeled, closed]
+  workflow_dispatch:
+    inputs:
+      issue-number:
+        description: Positive integer issue number owning the dossier branch.
+        required: true
+        type: string
+      command-label:
+        description: Command trigger (needs-exploration, needs-research, needs-prototype, all, or prune).
+        required: false
+        type: choice
+        options: [needs-exploration, needs-research, needs-prototype, all, prune]
+        default: needs-exploration
+
+permissions: {}
+
+concurrency:
+  group: factory-dossier-${{ inputs.issue-number || github.event.issue.number || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    name: Gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+      issues: read
+    env:
+      API_BUDGET_TOKEN: github-token
+    outputs:
+      proceed: ${{ steps.gate.outputs.proceed }}
+    steps:
+      - name: Resolve main's tip
+        id: tip
+        uses: melodic-software/ci-workflows/.github/actions/resolve-branch-tip@main
+        with:
+          branch: main
+      - name: Check out trusted trigger action
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.tip.outputs.sha }}
+          path: .base
+          persist-credentials: false
+          sparse-checkout: |
+            /.github/actions/check-kill-switch/
+            /.github/actions/check-trusted-trigger/
+            /.github/actions/log-api-budget/
+            /.github/scripts/lib/
+          sparse-checkout-cone-mode: false
+      - name: Download standards
+        id: standards
+        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
+      - name: Check the trigger
+        id: gate
+        uses: ./.base/.github/actions/check-trusted-trigger # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        with:
+          standards-path: ${{ steps.standards.outputs.path }}
+          require-pr: "false"
+          require-kind: human
+          lanes-app-id: ${{ vars.AUTOMATION_LANES_APP_SENDER_ID }}
+      - name: Log the API budget at the end
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        with:
+          tokens: github-token
+
+  dossier:
+    name: Dossier
+    needs: [gate]
+    if: >-
+      needs.gate.outputs.proceed == 'true' && vars.CLAUDE_LANES_DISABLED == 'false' && vars.CLAUDE_LANES_REPO_DISABLED == 'false' &&
+      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event_name == 'issues' && (github.event.action == 'closed' ||
+      (github.event.action == 'labeled' && contains(fromJSON('["needs-exploration","needs-research","needs-prototype"]'), github.event.label.name)))))
+    cache-mode: none
+    permissions:
+      contents: write
+      issues: write
+    uses: melodic-software/ci-workflows/.github/workflows/factory-dossier.yml@main
+    with:
+      runner: ubuntu-24.04
+      issue-number: ${{ inputs.issue-number || format('{0}', github.event.issue.number) }}
+      command-label: ${{ inputs.command-label || (github.event.action == 'closed' && 'prune' || github.event.label.name) }}
+      role: automations
+      lane-transcript-public-key: ${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}
+    secrets:
+      CLAUDE_API_KEY: ${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
+      FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}

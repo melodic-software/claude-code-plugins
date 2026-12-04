@@ -1,17 +1,7 @@
 #!/usr/bin/env bash
-# Black-box suite for check-upstream-drift.sh.
-#
-#   bash scripts/check-upstream-drift.test.sh
-#
-# Hermetic and cwd-independent: each case builds a throwaway tree holding a copy
-# of the script, one docs/upstream page and a fixture directory read through the
-# UPSTREAM_DRIFT_FIXTURE_DIR seam, so no case touches the network. Every expected
-# line below is written by hand from the fixture the case builds: the SHAs, the
-# paths and the page line numbers are literals of this file.
 set -uo pipefail
-# On a runner the script would wrap its gh calls and record into the job's
-# RUNNER_TEMP; the cases here run it unwrapped.
 unset RUNNER_TEMP
+export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
 SUT_SRC="$SCRIPT_DIR/check-upstream-drift.sh"
@@ -21,7 +11,6 @@ SUT_SRC="$SCRIPT_DIR/check-upstream-drift.sh"
 # shellcheck source=lib/fixture-tree.sh
 . "$SCRIPT_DIR/lib/fixture-tree.sh" || exit 2
 
-# The builder assigns through a nameref, which shellcheck cannot follow.
 f=""
 
 PIN=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
@@ -35,8 +24,6 @@ PAGE=docs/upstream/widgets.md
 MARKER="**Last audited upstream state:** \`acme/widgets@$PIN\` under \`skills/\` (widgets 1.0)"
 PIN_TREE=("$B1 README.md" "$B2 skills/alpha/SKILL.md" "$B3 skills/beta/SKILL.md")
 
-# PATH mirrors with one tool removed, cleaned on exit. Installed before the first
-# fixture_tree::build so the builder chains this trap instead of replacing it.
 MIRRORS=()
 cleanup_mirrors() {
   local d
@@ -46,8 +33,6 @@ cleanup_mirrors() {
 }
 trap cleanup_mirrors EXIT
 
-# path_without <tool>: sets NO_PATH to a directory linking every PATH entry but
-# <tool>. Later entries are linked first so earlier ones win, as PATH does.
 NO_PATH=""
 path_without() {
   local dir i
@@ -62,12 +47,7 @@ path_without() {
   NO_PATH="$dir"
 }
 
-# --- fixture builders --------------------------------------------------------
-
-# page_lines: the default page. Line 3 is the marker, line 7 the alpha row (a
-# drift input), line 8 a link to another repository, line 12 the beta unit in
-# the Map section.
-page_lines() { # [<marker>]
+page_lines() {
   printf '# Widgets\n\n'
   printf '%s\n\n' "${1:-$MARKER}"
   printf '| Unit | Outcome |\n|---|---|\n'
@@ -77,13 +57,12 @@ page_lines() { # [<marker>]
   printf -- '- [beta](https://github.com/acme/widgets/tree/%s/skills/beta)\n' "$PIN"
 }
 
-# new_root: a fresh fixture tree holding the script; the root lands in $f.
 new_root() {
-  fixture_tree::build f --sut "$SUT_SRC" --label upstream-drift || return 2
+  fixture_tree::build f --sut "$SUT_SRC" --sut "$SCRIPT_DIR/upstream-drift-own-pins.sh" --label upstream-drift || return 2
   mkdir -p "$f/docs/upstream" "$f/fx/acme__widgets"
 }
 
-tree_file() { # <sha> <line>...
+tree_file() {
   local sha="$1"
   shift
   printf '%s\n' "$@" >"$f/fx/acme__widgets/$sha.tree"
@@ -91,8 +70,6 @@ tree_file() { # <sha> <line>...
 
 set_head() { printf '%s\n' "$1" >"$f/fx/acme__widgets/HEAD"; }
 
-# setup <head-tree-line>...: the default page, the pin tree, and HEAD at NEW
-# with the given tree. With no lines, HEAD stays at the pin.
 setup() {
   new_root || return 2
   page_lines >"$f/$PAGE"
@@ -105,13 +82,10 @@ setup() {
   fi
 }
 
-# --- running and asserting ---------------------------------------------------
-
 RC=0
 OUT=""
 ERR=""
 
-# run <arg>...: the script in the fixture root with the fixture seam set.
 run() {
   local o e
   o="$(mktemp)" || return 2
@@ -123,8 +97,6 @@ run() {
   rm -f "$o" "$e"
 }
 
-# run_env <env-assignment>... -- <arg>...: the script with the given environment
-# only (no fixture seam unless named).
 run_env() {
   local o e
   local -a envs=()
@@ -153,7 +125,7 @@ want_out() {
 want_err() {
   if [[ "$ERR" == *"$2"* ]]; then ok "$1: stderr has '$2'"; else fail "$1: stderr lacks '$2' $(state)"; fi
 }
-want_out_line() { # exact whole line on stdout
+want_out_line() {
   if grep -qxF -- "$2" <<<"$OUT"; then ok "$1: stdout line '$2'"; else fail "$1: no stdout line '$2' $(state)"; fi
 }
 no_out() {
@@ -166,9 +138,6 @@ out_lacks() {
   if [[ "$OUT" != *"$2"* ]]; then ok "$1: stdout lacks '$2'"; else fail "$1: stdout carries '$2' $(state)"; fi
 }
 
-# --- cases -------------------------------------------------------------------
-
-# Usage and help.
 setup
 run --help
 want_rc "help" 0
@@ -180,14 +149,12 @@ run --report --links
 want_rc "two modes" 2
 no_out "two modes"
 
-# Head equal to the pin: clean.
 setup
 run
 want_rc "clean" 0
 want_out_line "clean" "upstream records: 1 pages, no drift"
 no_err "clean"
 
-# A modified, added and deleted file under the row link each drift.
 setup "$B1 README.md" "$B4 skills/alpha/SKILL.md" "$B3 skills/beta/SKILL.md"
 run
 want_rc "modified row file" 1
@@ -205,13 +172,11 @@ run
 want_rc "deleted row file" 1
 want_err "deleted row file" "$PAGE:7: acme/widgets D skills/alpha/SKILL.md"
 
-# The same paths in another repository's tree change nothing for this page.
 setup
 mkdir -p "$f/fx/elsewhere__thing"
 run
 want_rc "other repository link ignored" 0
 
-# A Map unit that changes is not drift; one removed upstream is.
 setup "$B1 README.md" "$B2 skills/alpha/SKILL.md" "$B4 skills/beta/SKILL.md"
 run
 want_rc "modified map unit" 0
@@ -222,8 +187,6 @@ run
 want_rc "removed map unit" 1
 want_err "removed map unit" "$PAGE:12: acme/widgets removed unit skills/beta"
 
-# A file added under the scope that no link covers is a new unit; one added
-# outside the scope is nothing.
 setup "${PIN_TREE[@]}" "$B4 skills/gamma/SKILL.md"
 run
 want_rc "new unit" 1
@@ -234,7 +197,6 @@ run
 want_rc "added outside scope" 0
 no_err "added outside scope"
 
-# --report on drift: page, row, new-unit and removed-unit lines, path last.
 setup "$B1 README.md" "$B4 skills/alpha/SKILL.md" "$B5 skills/gamma/SKILL.md"
 run --report
 want_rc "report drift" 1
@@ -249,28 +211,24 @@ want_rc "report clean" 0
 want_out_line "report clean" "page repo=acme/widgets pin=aaaaaaaaaaaa head=aaaaaaaaaaaa status=clean path=$PAGE"
 want_out_line "report clean" "row line=7 status=unchanged path=skills/alpha"
 
-# Path injection: a space, = and | stay inside the last field.
 setup "${PIN_TREE[@]}" "$B4 skills/alpha/a b=c|d.md"
 run --report
 want_rc "path with space, = and |" 1
 want_out_line "path with space, = and |" "row line=7 status=A path=skills/alpha/a b=c|d.md"
 want_out_line "path with space, = and |" "page repo=acme/widgets pin=aaaaaaaaaaaa head=bbbbbbbbbbbb status=drift path=$PAGE"
 
-# A control character in a tree path exits 2 with nothing on stdout. A raw
-# newline splits the fixture line, so the second half is a malformed line.
 for ctl in tab cr newline; do
   case "$ctl" in
-  tab) setup "${PIN_TREE[@]}" "$B4 skills/alpha/a"$'\t'"b.md" ;;
-  cr) setup "${PIN_TREE[@]}" "$B4 skills/alpha/a"$'\r'"b.md" ;;
-  newline) setup "${PIN_TREE[@]}" "$B4 skills/alpha/evil" "name.md" ;;
-  *) fail "no fixture for $ctl" ;;
+    tab) setup "${PIN_TREE[@]}" "$B4 skills/alpha/a"$'\t'"b.md" ;;
+    cr) setup "${PIN_TREE[@]}" "$B4 skills/alpha/a"$'\r'"b.md" ;;
+    newline) setup "${PIN_TREE[@]}" "$B4 skills/alpha/evil" "name.md" ;;
+    *) fail "no fixture for $ctl" ;;
   esac
   run --report
   want_rc "path with $ctl" 2
   no_out "path with $ctl"
 done
 
-# A blob link to a single file, on a page with no scope.
 new_root
 {
   printf '# Widgets\n\n'
@@ -286,7 +244,6 @@ want_rc "blob link drift, no scope" 1
 want_err "blob link drift, no scope" "$PAGE:5: acme/widgets M README.md"
 if [[ "$ERR" != *"new unit"* ]]; then ok "no scope: no new units"; else fail "no scope: reported a new unit $(state)"; fi
 
-# A page with neither a scope nor a link is untracked, never drift.
 new_root
 # shellcheck disable=SC2016  # literal marker backticks
 printf '# Widgets\n\n**Last audited upstream state:** `acme/widgets@%s`\n' "$PIN" >"$f/$PAGE"
@@ -297,7 +254,6 @@ run --report
 want_rc "untracked" 0
 want_out_line "untracked" "page repo=acme/widgets pin=aaaaaaaaaaaa head=bbbbbbbbbbbb status=untracked path=$PAGE"
 
-# Markers that are not the git form are skipped.
 new_root
 # shellcheck disable=SC2016  # literal marker backticks
 printf '**Last audited upstream state:** `main@3c26291` (upstream HEAD)\n' >"$f/docs/upstream/a.md"
@@ -310,7 +266,6 @@ run --page docs/upstream/a.md
 want_rc "--page without the git form" 2
 no_out "--page without the git form"
 
-# Near-miss markers exit 2.
 for bad in \
   "**Last audited upstream state:** \`acme/widgets@aaaaaaa\` (short sha)" \
   "**Last audited upstream state:** \`acme/widgets@$PIN\` under skills/" \
@@ -324,7 +279,6 @@ for bad in \
   no_out "near-miss marker: $bad"
 done
 
-# Indented and quoted markers that name a pin are near-misses too.
 for bad in "  $MARKER" "> $MARKER"; do
   new_root
   page_lines "$bad" >"$f/$PAGE"
@@ -335,7 +289,6 @@ for bad in "  $MARKER" "> $MARKER"; do
   no_out "near-miss marker: $bad"
 done
 
-# A scope absent at the pin is a malformed record: exit 2, naming page and scope.
 new_root
 page_lines "**Last audited upstream state:** \`acme/widgets@$PIN\` under \`skilz/\`" >"$f/$PAGE"
 tree_file "$PIN" "${PIN_TREE[@]}"
@@ -348,21 +301,17 @@ for mode in "" --report --links; do
   want_err "scope absent at pin ${mode:-default}" "$PAGE: scope skilz/"
 done
 
-# The scope present at the pin but deleted at HEAD stays a D finding on the
-# row under it and a removed Map unit, not an error.
 setup "$B1 README.md"
 run
 want_rc "scope deleted at head" 1
 want_err "scope deleted at head" "$PAGE:7: acme/widgets D skills/alpha/SKILL.md"
 want_err "scope deleted at head" "$PAGE:12: acme/widgets removed unit skills/beta"
 
-# --page on a git-form page checks that page.
 setup
 run --page "$PAGE"
 want_rc "--page" 0
 want_out_line "--page" "upstream records: 1 pages, no drift"
 
-# --links: the default page's two links resolve at the pin.
 setup
 run --links
 want_rc "links ok" 0
@@ -387,7 +336,6 @@ want_err "bad links" "$PAGE:15: bad-form"
 if [[ "$ERR" != *"$PAGE:16:"* ]]; then ok "bad links: blob link is ok"; else fail "bad links: blob link flagged $(state)"; fi
 out_lacks "bad links" "wrong-sha"
 
-# Errors: a truncated read, a missing fixture file and a missing HEAD.
 setup
 tree_file "$PIN" "${PIN_TREE[@]}" truncated
 run
@@ -407,7 +355,487 @@ run
 want_rc "missing fixture HEAD" 2
 no_out "missing fixture HEAD"
 
-# Missing prerequisites: gh outside the fixture seam, and jq always.
+# The backticks below are literal text.
+# shellcheck disable=SC2016
+ALLOW_BODY='{"message":"Although you appear to have the correct authorization credentials, the `acme` organization has an IP allow list enabled.","status":"403"}'
+GPIN="" GHEAD=""
+ugit() { git -c user.name=t -c user.email=t@example.invalid -C "$f/src" "$@"; }
+stub_api() {
+  new_root || return 2
+  mkdir -p "$f/bin" "$f/tmp" "$f/src/skills/alpha" "$f/src/skills/gamma" "$f/remote/acme"
+  git init -q -b main "$f/src" || return 2
+  echo one >"$f/src/skills/alpha/SKILL.md"
+  ugit add skills/alpha/SKILL.md && ugit commit -qm one || return 2
+  GPIN="$(ugit rev-parse HEAD)"
+  echo two >"$f/src/skills/alpha/SKILL.md"
+  echo new >"$f/src/skills/gamma/SKILL.md"
+  ugit add -A && ugit commit -qm two || return 2
+  GHEAD="$(ugit rev-parse HEAD)"
+  git clone -q --bare "$f/src" "$f/remote/acme/widgets.git" || return 2
+  {
+    printf '# Widgets\n\n'
+    # shellcheck disable=SC2016
+    printf '**Last audited upstream state:** `acme/widgets@%s`\n' "$GPIN"
+  } >"$f/$PAGE"
+  printf '%s\n' "${1:-$ALLOW_BODY}" >"$f/gh.body"
+  cat >"$f/bin/gh" <<EOS
+#!/usr/bin/env bash
+echo "\$*" >>"$f/gh.log"
+cat "$f/gh.body"
+exit 1
+EOS
+  chmod +x "$f/bin/gh"
+}
+
+scoped_page() {
+  {
+    printf '# Widgets\n\n'
+    # shellcheck disable=SC2016
+    printf '**Last audited upstream state:** `acme/widgets@%s` under `skills/`\n\n' "$GPIN"
+    printf '| [alpha](https://github.com/acme/widgets/tree/%s/skills/alpha) | adopted |\n' "$GPIN"
+  } >"$f/$PAGE"
+}
+
+tmp_clean() {
+  if [[ -z "$(ls -A "$f/tmp")" ]]; then ok "$1: temporary directory removed"; else fail "$1: left $(ls -A "$f/tmp")"; fi
+}
+
+no_gh() {
+  if [[ ! -s "$f/gh.log" ]]; then pass "$1: gh never called"; else bad "$1: gh never called" "$(cat "$f/gh.log")"; fi
+}
+
+stub_api
+run_env PATH="$f/bin:$PATH" TMPDIR="$f/tmp" UPSTREAM_DRIFT_GIT_BASE="file://$f/remote" -- --report
+want_rc "public upstream, git read works" 0
+want_out_line "public upstream, git read works" "page repo=acme/widgets pin=${GPIN:0:12} head=${GHEAD:0:12} status=untracked path=$PAGE"
+no_err "public upstream, git read works"
+no_gh "public upstream, git read works"
+tmp_clean "public upstream, git read works"
+
+scoped_page
+run_env PATH="$f/bin:$PATH" TMPDIR="$f/tmp" UPSTREAM_DRIFT_GIT_BASE="file://$f/remote" --
+want_rc "public upstream, git read finds drift" 1
+no_out "public upstream, git read finds drift"
+want_err "public upstream, git read finds drift" "$PAGE:5: acme/widgets M skills/alpha/SKILL.md"
+want_err "public upstream, git read finds drift" "$PAGE: acme/widgets new unit skills/gamma/SKILL.md"
+no_gh "public upstream, git read finds drift"
+tmp_clean "public upstream, git read finds drift"
+GIT_ERR="$ERR"
+
+run_env PATH="$f/bin:$PATH" TMPDIR="$f/tmp" UPSTREAM_DRIFT_GIT_BASE="file://$f/remote" -- --links
+want_rc "public upstream, git read checks links" 0
+want_out "public upstream, git read checks links" "1 links ok"
+no_gh "public upstream, git read checks links"
+
+rest_gh() {
+  mkdir -p "$f/restbin"
+  cat >"$f/restbin/gh" <<EOS
+#!/usr/bin/env bash
+echo "\$*" >>"$f/gh.log"
+g() { git -C "$f/remote/acme/widgets.git" "\$@"; }
+fail() { printf '{"message":"%s","status":"%s"}\\n' "\$1" "\$2"; exit 1; }
+u="\$2"
+case "\$u" in
+*/commits/HEAD) printf '{"sha":"%s"}\\n' "\$(g rev-parse HEAD)" ;;
+*/git/commits/*) g cat-file -e "\${u##*/}^{commit}" 2>/dev/null || fail "Not Found" 404; printf '{"sha":"%s"}\\n' "\${u##*/}" ;;
+*/git/trees/*)
+  u="\${u##*/git/trees/}" rec=()
+  [[ "\$u" == *'?recursive=1' ]] && rec=(-r -t) u="\${u%\\?recursive=1}"
+  obj="\$u^{tree}"
+  [[ "\$u" == *:* ]] && obj="\$u"
+  case "\$(g cat-file -t "\$obj" 2>/dev/null || g ls-tree "\${u%%:*}" -- "\${u#*:}" | cut -d' ' -f2)" in
+  tree) ;;
+  blob | commit) fail "not a tree" 422 ;;
+  *) fail "Not Found" 404 ;;
+  esac
+  g ls-tree "\${rec[@]}" -z "\$obj" | tr '\\0' '\\n' |
+    jq -Rs '{truncated: false, tree: [split("\\n")[] | select(. != "") |
+      capture("^(?<mode>[0-9]+) (?<type>[a-z]+) (?<sha>[0-9a-f]+)\\t(?<path>.*)\$")]}'
+  ;;
+*) fail "Not Found" 404 ;;
+esac
+EOS
+  chmod +x "$f/restbin/gh"
+}
+rest_gh
+: >"$f/gh.log"
+run_env PATH="$f/restbin:$PATH" TMPDIR="$f/tmp" UPSTREAM_DRIFT_GIT_BASE="file://$f/nowhere" --
+want_rc "private upstream, REST read finds drift" 1
+if [[ "$ERR" == "$GIT_ERR" ]]; then
+  pass "private upstream: REST findings match the git read's"
+else
+  bad "private upstream: REST findings match the git read's" "git=$(printf '%q' "$GIT_ERR") rest=$(printf '%q' "$ERR")"
+fi
+if grep -qxF "api repos/acme/widgets/git/trees/$GHEAD:skills?recursive=1" "$f/gh.log"; then
+  pass "private upstream: trees read over REST"
+else
+  bad "private upstream: trees read over REST" "$(cat "$f/gh.log")"
+fi
+tmp_clean "private upstream, REST read finds drift"
+
+REAL_GIT=$(command -v git)
+stub_api
+mkdir -p "$f/fail-first-fetch"
+cat >"$f/fail-first-fetch/git" <<EOS
+#!/usr/bin/env bash
+for arg in "\$@"; do
+  if [[ "\$arg" == fetch && ! -e "$f/fetched-once" ]]; then
+    : >"$f/fetched-once"
+    echo "fatal: unable to access remote" >&2
+    exit 128
+  fi
+done
+exec "$REAL_GIT" "\$@"
+EOS
+chmod +x "$f/fail-first-fetch/git"
+run_env PATH="$f/fail-first-fetch:$f/bin:$PATH" TMPDIR="$f/tmp" UPSTREAM_DRIFT_GIT_BASE="file://$f/remote" -- --report
+want_rc "git fails, allow list refuses REST, git retry works" 0
+want_out_line "git fails, allow list refuses REST, git retry works" "page repo=acme/widgets pin=${GPIN:0:12} head=${GHEAD:0:12} status=untracked path=$PAGE"
+want_err "git fails, allow list refuses REST, git retry works" "acme: IP allow list refused the token; reading anonymously over git"
+if [[ "$(wc -l <"$f/gh.log")" -eq 1 ]]; then pass "allow list: later calls skip gh"; else bad "allow list: later calls skip gh" "$(cat "$f/gh.log")"; fi
+tmp_clean "git fails, allow list refuses REST, git retry works"
+
+log_git() {
+  mkdir -p "$f/gitbin"
+  : >"$f/git.log"
+  cat >"$f/gitbin/git" <<EOS
+#!/usr/bin/env bash
+echo "GIT_NO_LAZY_FETCH=\${GIT_NO_LAZY_FETCH:-} \$*" >>"$f/git.log"
+exec "$REAL_GIT" "\$@"
+EOS
+  chmod +x "$f/gitbin/git"
+}
+scoped_page
+log_git
+run_env PATH="$f/gitbin:$f/bin:$PATH" TMPDIR="$f/tmp" UPSTREAM_DRIFT_GIT_BASE="file://$f/remote" --
+want_rc "git reads fetch each commit once at depth 1" 1
+fetches=$(grep -c ' fetch ' "$f/git.log")
+deep=$(grep ' fetch ' "$f/git.log" | grep -cv -- '--depth=1')
+if [[ "$fetches" -eq 2 && "$deep" -eq 0 ]]; then
+  pass "git read: two depth-1 fetches, pin and HEAD"
+else
+  bad "git read: two depth-1 fetches, pin and HEAD" "$(cat "$f/git.log")"
+fi
+if ! grep -q -e cat-file -e '^GIT_NO_LAZY_FETCH= ' "$f/git.log"; then
+  pass "git read: no existence probe, lazy fetch off on every call"
+else
+  bad "git read: no existence probe, lazy fetch off on every call" "$(cat "$f/git.log")"
+fi
+
+stub_api
+run_env PATH="$f/bin:$PATH" TMPDIR="$f/tmp" UPSTREAM_DRIFT_GIT_BASE="file://$f/nowhere" -- --report
+want_rc "allow list, git read fails, --report" 0
+want_out_line "allow list, git read fails, --report" "page repo=acme/widgets pin=${GPIN:0:12} head=unknown status=unreachable path=$PAGE"
+want_err "allow list, git read fails, --report" "$PAGE: acme/widgets refused the token (IP allow list) and an anonymous git read failed (git: "
+tmp_clean "allow list, git read fails, --report"
+
+run_env PATH="$f/bin:$PATH" TMPDIR="$f/tmp" UPSTREAM_DRIFT_GIT_BASE="file://$f/nowhere" --
+want_rc "allow list, git read fails, default mode" 2
+no_out "allow list, git read fails, default mode"
+
+stub_api
+mkdir -p "$f/fail-ls-remote"
+cat >"$f/fail-ls-remote/git" <<EOS
+#!/usr/bin/env bash
+for arg in "\$@"; do
+  if [[ "\$arg" == "ls-remote" ]]; then
+    echo "fatal: unable to access remote" >&2
+    exit 128
+  fi
+done
+exec "$REAL_GIT" "\$@"
+EOS
+chmod +x "$f/fail-ls-remote/git"
+run_env PATH="$f/fail-ls-remote:$f/bin:$PATH" TMPDIR="$f/tmp" UPSTREAM_DRIFT_GIT_BASE="file://$f/remote" -- --report
+want_rc "allow list, ls-remote fails after pin fetch, --report" 0
+want_out_line "allow list, ls-remote fails after pin fetch, --report" "page repo=acme/widgets pin=${GPIN:0:12} head=unknown status=unreachable path=$PAGE"
+want_err "allow list, ls-remote fails after pin fetch, --report" "$PAGE: acme/widgets refused the token (IP allow list) and an anonymous git read failed (git: fatal: unable to access remote); not checked"
+tmp_clean "allow list, ls-remote fails after pin fetch, --report"
+
+run_env PATH="$f/fail-ls-remote:$f/bin:$PATH" TMPDIR="$f/tmp" UPSTREAM_DRIFT_GIT_BASE="file://$f/remote" --
+want_rc "allow list, ls-remote fails after pin fetch, default mode" 2
+no_out "allow list, ls-remote fails after pin fetch, default mode"
+
+stub_api
+scoped_page
+mkdir -p "$f/fail-head-fetch"
+cat >"$f/fail-head-fetch/git" <<EOS
+#!/usr/bin/env bash
+is_fetch=0
+has_head=0
+for arg in "\$@"; do
+  [[ "\$arg" == "fetch" ]] && is_fetch=1
+  [[ "\$arg" == "$GHEAD" ]] && has_head=1
+done
+if ((is_fetch && has_head)); then
+  echo "fatal: remote hung up unexpectedly" >&2
+  exit 128
+fi
+exec "$REAL_GIT" "\$@"
+EOS
+chmod +x "$f/fail-head-fetch/git"
+run_env PATH="$f/fail-head-fetch:$f/bin:$PATH" TMPDIR="$f/tmp" UPSTREAM_DRIFT_GIT_BASE="file://$f/remote" -- --report
+want_rc "allow list, HEAD fetch fails after ls-remote, --report" 0
+want_out_line "allow list, HEAD fetch fails after ls-remote, --report" "page repo=acme/widgets pin=${GPIN:0:12} head=unknown status=unreachable path=$PAGE"
+want_err "allow list, HEAD fetch fails after ls-remote, --report" "$PAGE: acme/widgets refused the token (IP allow list) and an anonymous git read failed (git: fatal: remote hung up unexpectedly); not checked"
+tmp_clean "allow list, HEAD fetch fails after ls-remote, --report"
+
+run_env PATH="$f/fail-head-fetch:$f/bin:$PATH" TMPDIR="$f/tmp" UPSTREAM_DRIFT_GIT_BASE="file://$f/remote" --
+want_rc "allow list, HEAD fetch fails after ls-remote, default mode" 2
+no_out "allow list, HEAD fetch fails after ls-remote, default mode"
+
+{
+  printf '# Widgets\n\n'
+  # shellcheck disable=SC2016
+  printf '**Last audited upstream state:** `acme/widgets@%s`\n' "$PIN"
+} >"$f/$PAGE"
+run_env PATH="$f/bin:$PATH" TMPDIR="$f/tmp" UPSTREAM_DRIFT_GIT_BASE="file://$f/remote" -- --report
+want_rc "allow list, pin missing upstream" 2
+no_out "allow list, pin missing upstream"
+want_err "allow list, pin missing upstream" "is not a commit upstream"
+
+stub_api || exit 2
+scoped_page
+control_path=$'skills/alpha/control\tpath'
+echo malformed >"$f/src/$control_path"
+ugit add -- "$control_path" && ugit commit -qm control || exit 2
+control_head=$(ugit rev-parse HEAD) || exit 2
+mkdir -p "$f/control-remote/acme"
+git clone -q --bare "$f/src" "$f/control-remote/acme/widgets.git" || exit 2
+
+run_env PATH="$f/bin:$PATH" TMPDIR="$f/tmp" UPSTREAM_DRIFT_GIT_BASE="file://$f/control-remote" -- --report
+want_rc "git read, control in tree path, --report" 2
+no_out "git read, control in tree path, --report"
+want_err "git read, control in tree path, --report" "acme/widgets@${control_head:0:12}: a tree path holds a control character"
+tmp_clean "git read, control in tree path, --report"
+
+run_env PATH="$f/bin:$PATH" TMPDIR="$f/tmp" UPSTREAM_DRIFT_GIT_BASE="file://$f/control-remote" --
+want_rc "git read, control in tree path, default mode" 2
+no_out "git read, control in tree path, default mode"
+want_err "git read, control in tree path, default mode" "acme/widgets@${control_head:0:12}: a tree path holds a control character"
+tmp_clean "git read, control in tree path, default mode"
+
+outside_path=$'control\tpath'
+ugit rm -q -- "$control_path" || exit 2
+echo malformed >"$f/src/$outside_path"
+ugit add -- "$outside_path" && ugit commit -qm outside || exit 2
+rm -rf "${f:?}/control-remote"
+mkdir -p "$f/control-remote/acme"
+git clone -q --bare "$f/src" "$f/control-remote/acme/widgets.git" || exit 2
+outside_head=$(ugit rev-parse HEAD) || exit 2
+run_env PATH="$f/bin:$PATH" TMPDIR="$f/tmp" UPSTREAM_DRIFT_GIT_BASE="file://$f/control-remote" --
+want_rc "git read, control outside the read path" 2
+no_out "git read, control outside the read path"
+want_err "git read, control outside the read path" "acme/widgets@${outside_head:0:12}: a tree path holds a control character"
+
+stub_api '{"message":"Not Found","status":"404"}'
+log_git
+run_env PATH="$f/gitbin:$f/bin:$PATH" TMPDIR="$f/tmp" UPSTREAM_DRIFT_GIT_BASE="file://$f/nowhere" -- --report
+want_rc "private upstream, other gh failure does not retry" 2
+no_out "private upstream, other gh failure does not retry"
+want_err "private upstream, other gh failure does not retry" "Not Found (HTTP 404)"
+if [[ "$ERR" != *"over git"* ]]; then pass "other gh failure: no git retry"; else bad "other gh failure: no git retry" "$ERR"; fi
+if [[ "$(grep -c ' fetch ' "$f/git.log")" -eq 1 ]] && ! grep -q ' ls-remote ' "$f/git.log"; then
+  pass "other gh failure: one git fetch before REST, no ls-remote"
+else
+  bad "other gh failure: one git fetch before REST, no ls-remote" "$(cat "$f/git.log")"
+fi
+
+fail_git_on() {
+  mkdir -p "$f/failgit"
+  cat >"$f/failgit/git" <<EOS
+#!/usr/bin/env bash
+hit=0 sub=0
+for arg in "\$@"; do
+  [[ "\$arg" == "$1" ]] && sub=1
+  [[ "\$arg" == "$2" ]] && hit=1
+done
+if ((sub && hit)); then
+  echo "fatal: remote hung up unexpectedly" >&2
+  exit 128
+fi
+exec "$REAL_GIT" "\$@"
+EOS
+  chmod +x "$f/failgit/git"
+}
+
+midpage() {
+  stub_api
+  scoped_page
+  rest_gh
+  fail_git_on "$1" "${2/@head/$GHEAD}"
+  run_env PATH="$f/failgit:$f/restbin:$PATH" TMPDIR="$f/tmp" UPSTREAM_DRIFT_GIT_BASE="file://$f/remote" --
+  want_rc "$3" 1
+  if [[ "$ERR" == "$GIT_ERR" ]]; then pass "$3: findings match the git read's"; else bad "$3: findings match the git read's" "git=$(printf '%q' "$GIT_ERR") got=$(printf '%q' "$ERR")"; fi
+  run_env PATH="$f/failgit:$f/restbin:$PATH" TMPDIR="$f/tmp" UPSTREAM_DRIFT_GIT_BASE="file://$f/remote" -- --report
+  out_lacks "$3" "status=unreachable"
+  tmp_clean "$3"
+}
+midpage ls-remote ls-remote "git HEAD read fails, REST HEAD read succeeds"
+midpage fetch @head "git HEAD tree fetch fails, REST tree read succeeds"
+if grep -q "git/trees/$GHEAD:skills" "$f/gh.log"; then
+  pass "git HEAD tree fetch fails: the HEAD tree is read over REST"
+else
+  bad "git HEAD tree fetch fails: the HEAD tree is read over REST" "$(cat "$f/gh.log")"
+fi
+
+shape() {
+  local name="$1" want="$2" want_rest="$3" scope="$4" link="$5" mode="$6" p
+  shift 6
+  new_root || return 2
+  mkdir -p "$f/bin" "$f/tmp" "$f/remote/acme"
+  git init -q -b main "$f/src" || return 2
+  for p in "$@"; do
+    [[ "$p" != */* ]] || mkdir -p "$f/src/${p%/*}"
+    echo x >"$f/src/$p" || return 2
+  done
+  ugit add -A && ugit commit -qm one || return 2
+  GPIN="$(ugit rev-parse HEAD)"
+  git clone -q --bare "$f/src" "$f/remote/acme/widgets.git" || return 2
+  {
+    printf '# Widgets\n\n'
+    # shellcheck disable=SC2016
+    printf '**Last audited upstream state:** `acme/widgets@%s`%s\n\n' "$GPIN" "${scope:+ under \`$scope/\`}"
+    printf -- '- [row](https://github.com/acme/widgets/%s)\n' "${link/\//\/$GPIN/}"
+  } >"$f/$PAGE"
+  printf '#!/usr/bin/env bash\necho "$*" >>"%s/gh.log"\nexit 1\n' "$f" >"$f/bin/gh"
+  chmod +x "$f/bin/gh"
+  rest_gh
+  run_env PATH="$f/bin:$PATH" TMPDIR="$f/tmp" UPSTREAM_DRIFT_GIT_BASE="file://$f/remote" -- ${mode:+"$mode"}
+  local grc=$RC gout=$OUT gerr=$ERR
+  want_rc "$name, git read" "$want"
+  no_gh "$name, git read"
+  run_env PATH="$f/restbin:$PATH" TMPDIR="$f/tmp" UPSTREAM_DRIFT_GIT_BASE="file://$f/nowhere" -- ${mode:+"$mode"}
+  want_rc "$name, REST read" "$want_rest"
+  if ((want == 2)); then
+    if [[ -z "$gout" && "$gerr" == *"acme/widgets@${GPIN:0:12}: a tree path holds a control character"* ]]; then
+      pass "$name: git refuses on any control character in the tree"
+    else
+      bad "$name: git refuses on any control character in the tree" "git=$(printf '%q' "$grc/$gout/$gerr")"
+    fi
+    ((want_rest != 2)) || want_err "$name, REST read" "a tree path holds a control character"
+  elif [[ "$RC/$OUT/$ERR" == "$grc/$gout/$gerr" ]]; then
+    pass "$name: git and REST give the same exit, stdout and stderr"
+  else
+    bad "$name: git and REST give the same exit, stdout and stderr" "git=$(printf '%q' "$grc/$gout/$gerr") rest=$(printf '%q' "$RC/$OUT/$ERR")"
+  fi
+}
+TAB=$'\t'
+shape "folder row" 0 0 "" tree/skills/alpha --report skills/alpha/SKILL.md README.md
+shape "file row" 0 0 "" blob/skills/alpha/SKILL.md --report skills/alpha/SKILL.md skills/alpha/other.md
+shape "root file row" 0 0 "" blob/README.md --report README.md skills/alpha/SKILL.md
+shape "scoped page" 0 0 skills tree/skills/alpha --report skills/alpha/SKILL.md skills/beta/SKILL.md
+shape "missing row path" 1 1 "" tree/skills/ghost --links skills/alpha/SKILL.md
+shape "folder row, control under it" 2 2 "" tree/skills/alpha "" skills/alpha/SKILL.md "skills/alpha/a${TAB}b"
+shape "folder row, control outside it" 2 0 "" tree/skills/alpha --report skills/alpha/SKILL.md "c${TAB}d"
+shape "file row, control in a sibling name" 2 2 "" blob/skills/alpha/SKILL.md "" skills/alpha/SKILL.md "skills/alpha/a${TAB}b"
+shape "file row, control below a sibling folder" 2 0 "" blob/skills/alpha/SKILL.md --report skills/alpha/SKILL.md "skills/alpha/sub/a${TAB}b"
+shape "file row, control in a sibling folder name" 2 2 "" blob/skills/alpha/SKILL.md "" skills/alpha/SKILL.md "skills/alpha/s${TAB}b/x"
+shape "root file row, control below a top folder" 2 0 "" blob/README.md --report README.md "skills/a${TAB}b"
+shape "root file row, control in a top name" 2 2 "" blob/README.md "" README.md "c${TAB}d"
+shape "scoped page, control elsewhere in the scope" 2 2 skills tree/skills/alpha "" skills/alpha/SKILL.md "skills/beta/a${TAB}b"
+shape "scoped page, control outside the scope" 2 0 skills tree/skills/alpha --report skills/alpha/SKILL.md "c${TAB}d"
+
+OWN_PAGE=docs/upstream/self.md
+OPIN=""
+ogit() { git -c user.name=t -c user.email=t@example.invalid -C "$f" "$@"; }
+own_page() {
+  {
+    printf '# Self\n\n'
+    printf -- '- [beta](https://github.com/acme/self/blob/%s/lib/code.sh%s#L2-L3)\n' "$1" "${2:-}"
+    printf -- '- [other](https://github.com/elsewhere/thing/blob/%s/gone.sh#L1)\n' "$PIN"
+  } >"$f/$OWN_PAGE"
+}
+own_setup() {
+  new_root || return 2
+  git init -q -b main "$f" || return 2
+  mkdir -p "$f/lib"
+  printf 'alpha\nbeta\ngamma\ndelta\n' >"$f/lib/code.sh"
+  ogit add lib/code.sh && ogit commit -qm pin || return 2
+  OPIN="$(ogit rev-parse HEAD)"
+  own_page "$OPIN"
+  if (($# > 0)); then
+    printf '%b' "$1" >"$f/lib/code.sh"
+    ogit add lib/code.sh && ogit commit -qm head || return 2
+  fi
+}
+own_rm() {
+  ogit rm -q lib/code.sh && ogit commit -qm gone
+}
+run_own() { GITHUB_REPOSITORY=acme/self run "$@"; }
+own_page_line() {
+  printf 'page repo=acme/self pin=%s head=%s status=%s path=%s' "${OPIN:0:12}" "$(ogit rev-parse --short=12 HEAD)" "$1" "$OWN_PAGE"
+}
+
+own_setup
+run_own --report
+want_rc "own pin intact" 0
+want_out_line "own pin intact" "$(own_page_line clean)"
+want_out_line "own pin intact" "row line=3 status=unchanged path=lib/code.sh#L2-L3"
+out_lacks "own pin intact: other repository ignored" "elsewhere"
+run_own
+want_rc "own pin intact, default mode" 0
+want_out_line "own pin intact, default mode" "upstream records: 1 pages, no drift"
+run_own --page "$OWN_PAGE"
+want_rc "own pin, --page without a marker" 0
+
+own_setup 'alpha\nBETA\ngamma\ndelta\n'
+run_own --report
+want_rc "own pin lines changed" 1
+want_out_line "own pin lines changed" "$(own_page_line drift)"
+want_out_line "own pin lines changed" "row line=3 status=M path=lib/code.sh#L2-L3"
+want_err "own pin lines changed" "$OWN_PAGE:3: acme/self M lib/code.sh#L2-L3"
+
+own_setup 'alpha\nBETA\ngamma\ndelta\n'
+own_page "$OPIN" '?plain=1'
+run_own --report
+want_rc "own pin with ?plain=1, lines changed" 1
+want_out_line "own pin with ?plain=1, lines changed" "row line=3 status=M path=lib/code.sh#L2-L3"
+want_err "own pin with ?plain=1, lines changed" "$OWN_PAGE:3: acme/self M lib/code.sh#L2-L3"
+
+own_setup
+own_page "$OPIN" '?plain=1'
+run_own --report
+want_rc "own pin with ?plain=1, intact" 0
+want_out_line "own pin with ?plain=1, intact" "row line=3 status=unchanged path=lib/code.sh#L2-L3"
+
+own_setup 'new\nalpha\n  beta\ngamma \ndelta\n'
+run_own --report
+want_rc "own pin lines moved" 0
+want_out_line "own pin lines moved" "$(own_page_line clean)"
+want_out_line "own pin lines moved" "row line=3 status=moved path=lib/code.sh#L2-L3"
+no_err "own pin lines moved"
+
+own_setup
+own_rm || exit 2
+run_own --report
+want_rc "own pin file gone" 1
+want_out_line "own pin file gone" "$(own_page_line drift)"
+want_out_line "own pin file gone" "row line=3 status=D path=lib/code.sh#L2-L3"
+want_err "own pin file gone" "$OWN_PAGE:3: acme/self D lib/code.sh#L2-L3"
+
+own_setup 'alpha\nBETA\ngamma\ndelta\n'
+run_own --links
+want_rc "own pins are not link inputs" 0
+
+own_setup 'alpha\nbeta\ngamma\ndelta\nepsilon\n'
+git clone -q --bare "$f" "$f.remote.git" || exit 2
+MIRRORS+=("$f.remote.git")
+rm -rf "${f:?}/.git"
+git init -q -b main "$f" || exit 2
+ogit remote add origin "file://$f.remote.git" || exit 2
+ogit fetch -q --depth=1 origin main && ogit reset -q FETCH_HEAD || exit 2
+if ogit cat-file -e "$OPIN^{commit}" 2>/dev/null; then bad "shallow checkout lacks the pin" "pin present"; else pass "shallow checkout lacks the pin"; fi
+run_own --report
+want_rc "own pin fetched into a shallow checkout" 0
+want_out_line "own pin fetched into a shallow checkout" "row line=3 status=unchanged path=lib/code.sh#L2-L3"
+
+own_page "$NEW"
+run_own --report
+want_rc "own pin commit not on origin" 2
+no_out "own pin commit not on origin"
+want_err "own pin commit not on origin" "$OWN_PAGE:3: cannot fetch pinned commit $NEW from origin"
+
 setup
 path_without gh
 run_env PATH="$NO_PATH" --

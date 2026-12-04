@@ -7,7 +7,7 @@ git config user.email eval@example.invalid
 
 mkdir -p cmd/scanhub internal/config internal/ingest config deploy .work/review-target/design
 
-cat > go.mod <<'EOF'
+cat >go.mod <<'EOF'
 module example.invalid/scanhub
 
 go 1.22
@@ -15,7 +15,7 @@ go 1.22
 require gopkg.in/yaml.v3 v3.0.1
 EOF
 
-cat > internal/config/config.go <<'EOF'
+cat >internal/config/config.go <<'EOF'
 // Package config holds scanhub's runtime settings.
 package config
 
@@ -71,7 +71,7 @@ func ApplyEnv(cfg Config) Config {
 }
 EOF
 
-cat > internal/config/config_test.go <<'EOF'
+cat >internal/config/config_test.go <<'EOF'
 package config
 
 import (
@@ -91,7 +91,7 @@ func TestDecodeOntoPopulatedStructKeepsOtherFields(t *testing.T) {
 }
 EOF
 
-cat > internal/ingest/batch.go <<'EOF'
+cat >internal/ingest/batch.go <<'EOF'
 // Package ingest groups scan events and posts them to the inventory sink.
 package ingest
 
@@ -164,7 +164,7 @@ func (b *Batcher) post(scans []Scan) error {
 }
 EOF
 
-cat > cmd/scanhub/main.go <<'EOF'
+cat >cmd/scanhub/main.go <<'EOF'
 // Command scanhub receives handheld scans and forwards them in batches.
 package main
 
@@ -215,14 +215,14 @@ func main() {
 }
 EOF
 
-cat > config/base.yaml <<'EOF'
+cat >config/base.yaml <<'EOF'
 listen_addr: ":7400"
 sink_url: "http://inventory.internal/api/scans"
 batch_size: 100
 flush_seconds: 10
 EOF
 
-cat > deploy/docker-compose.yml <<'EOF'
+cat >deploy/docker-compose.yml <<'EOF'
 services:
   scanhub:
     image: registry.example.invalid/scanhub:1.14.2
@@ -236,7 +236,7 @@ services:
       - ./base.yaml:/etc/scanhub/base.yaml:ro
 EOF
 
-cat > .work/review-target/PLAN.md <<'EOF'
+cat >.work/review-target/PLAN.md <<'EOF'
 # Plan: per-site scanhub tuning
 
 ## Brief
@@ -330,7 +330,7 @@ already pins the behavior this depends on.
    the other eight sites as each asks.
 EOF
 
-cat > .work/review-target/design/design-resolution.md <<'EOF'
+cat >.work/review-target/design/design-resolution.md <<'EOF'
 outcome: early-exit
 tier: C
 reason: One optional file layer inside a single process, with no new contract between components.

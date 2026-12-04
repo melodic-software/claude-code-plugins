@@ -85,13 +85,51 @@ doc-derived checks. Nothing project-specific is baked into the plugin.
 
 ## Configuration
 
-No `userConfig`. State: `audit` reports persist under the plugin's `${CLAUDE_PLUGIN_DATA}` directory.
+One `userConfig` option: **`native_suggestions`** (`on` or `off`, default `on`). Whether `stateless`
+suggests `/memory`, a Claude Code command only you can run. A run called with `--unattended` never
+suggests it and writes `Withheld suggestion (unattended): /memory` instead. The plugin reads no team
+`harness-memory.yaml`, so the option is the only layer. State: `audit` reports persist under the plugin's `${CLAUDE_PLUGIN_DATA}` directory.
 They are contributor-local because they cover per-contributor auto-memory, so they never land in the
 consuming repo. Side effects: `stateless disable` edits a `settings.json` you choose (setting
 `autoMemoryEnabled` and an `env` var, then flagging a dotfile-manager backfill if the file is tracked);
 `stateless purge` deletes auto-memory `*.md` files after a confirmation gate. Both act only on the
 scope you confirm. Network: the `audit update` action fetches official docs pages (read-only). Scripts
 require `git` and standard shell utilities.
+
+<!-- BEGIN GENERATED: plugin options. Edit plugin.json, then run scripts/sync-plugin-options-docs.py -->
+
+### Options reference
+
+Generated from this plugin's `.claude-plugin/plugin.json`. For how Claude Code asks for
+these and hands them to the plugin, see [User configuration](https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration).
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `native_suggestions` | string | `"on"` | Whether skills suggest Claude Code commands only you can run, such as /memory. on (default) shows them in attended runs; off hides them. |
+
+### How to set these
+
+Set the options above for `harness-memory@<marketplace>`, replacing `<marketplace>` with the
+marketplace you installed this plugin from:
+
+- **In a session or headless:** [`/plugin` in a session](https://code.claude.com/docs/en/plugins/cli-reference#plugin-in-a-session) or
+  [`claude plugin configure`](https://code.claude.com/docs/en/plugins/cli-reference#plugin-configure). The configure command is the preferred
+  headless route in the [plugin-reconfiguration convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/plugin-reconfiguration/README.md), which records its limits.
+- **By hand:** under [`pluginConfigs`](https://code.claude.com/docs/en/settings-reference#pluginconfigs) in your **user** settings.
+
+Do **not** uninstall the plugin to reconfigure it: see [What an uninstall deletes and keeps](https://code.claude.com/docs/en/plugins/cli-reference#what-an-uninstall-deletes-and-keeps).
+For a Claude Code release without `plugin configure`, see [Plugin install](https://code.claude.com/docs/en/plugins/cli-reference#plugin-install).
+
+### Upstream documentation
+
+- [User configuration](https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration)
+- [Plugin configure](https://code.claude.com/docs/en/plugins/cli-reference#plugin-configure)
+- [Plugin install options](https://code.claude.com/docs/en/plugins/cli-reference#plugin-install)
+- [Plugins and skills settings](https://code.claude.com/docs/en/settings-reference#plugins-and-skills)
+- [Settings files and who they affect](https://code.claude.com/docs/en/settings#settings-files-and-who-they-affect)
+- [Manage installed plugins](https://code.claude.com/docs/en/plugins/install#manage-installed-plugins)
+
+<!-- END GENERATED: plugin options -->
 
 ## License
 

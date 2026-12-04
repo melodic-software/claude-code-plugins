@@ -37,7 +37,8 @@ the change.
 - **Longest form wins.** When two forms overlap at one position, the longer one is the site and the
   shorter is not reported again.
 - **Counted before read.** `--format summary` prints sites per file and per class, so the size of
-  the change is known before any file is opened.
+  the change is known before any file is opened. `--format json` emits the same site and skip rows
+  as a JSON array of objects.
 
 Each row is `class<TAB>path<TAB>line<TAB>col<TAB>form<TAB>reason<TAB>anchor<TAB>text`. The
 `anchor` is the first 12 hex digits of the SHA-256 of the line together with the line before and
@@ -73,7 +74,7 @@ case-insensitively.
 The script cannot see a vendored copy (a file synced from another location); reclassify it as
 `generated` and change the source it is copied from.
 
-A contract correction goes to `.work/coupling/contract-corrections.md`, beside the ledger in the
+A contract correction goes to `<memory_dir>/coupling/contract-corrections.md` (`.work/` by default), beside the ledger in the
 memory tier, one entry per site:
 
 ```markdown
@@ -129,7 +130,7 @@ Pick the smallest form that stops the propagation, following the sequencing rule
   to resolve it, then uses the placeholder throughout.
 - **Template token.** Templates carry a token the renderer fills.
 - **Generated snippet or extraction.** Prose that has to show the value is generated from the owner,
-  or extracted by `/docs-hygiene:extract-ssot` when that plugin is installed.
+  or extracted by `/docs-hygiene:extract-ssot` when that plugin is enabled.
 
 Apply the "externalize only what varies" test from [`remediations.md`](remediations.md): a value
 stated twice that never varies can stay literal. Converting a site that introduces a new owner (a

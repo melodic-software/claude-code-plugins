@@ -3,6 +3,115 @@
 All notable changes to the `tdd` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.6.13] - 2026-11-28
+
+### Changed
+
+- Trimmed `/tdd:principles` frontmatter description (418 -> 348 chars) to <= 350 chars while preserving Beck/Khorikov test-design WHY topics, triggers, non-execution exclusion, and probe parity.
+
+## [0.6.12] - 2026-11-28
+
+### Changed
+
+- Trimmed `/tdd:principles` frontmatter description (621 -> 418 chars) by consolidating redundant quoted triggers into prose while preserving all test-design topics and the running/filtering-tests boundary.
+
+## [0.6.11] - 2026-11-28
+
+### Changed
+
+- Align skill `## Next`, `## Related`, `## See also`, exclusion headings (`## What this skill does not do`), and description skill tokens with the successor-routing rule.
+
+## [0.6.10] - 2026-11-24
+
+### Changed
+
+- References to the failing-test skill name `/testing:fix-failing`.
+
+## [0.6.9] - 2026-11-24
+
+### Changed
+
+- Skill bodies mark each mention of another plugin's skill "(if enabled)", so a profile that switches that plugin off leaves no dead reference.
+
+## [0.6.8] - 2026-11-24
+
+### Changed
+
+- `/tdd:principles` gains a `## Related` section pointing at `/testing:test-value` and
+  `/mutation-testing:principles`.
+
+## [0.6.7] - 2026-11-21
+
+### Changed
+
+- **`/tdd:principles` anti-patterns and testable-architecture pages carry no C# listings.** `anti-patterns-khorikov.md` loses its eleven C#, Moq (`CallBase`) and `DateTime.Now` listings, and `testable-architecture-khorikov.md` loses its six C#, xUnit.net and Fluent Assertions listings (the CRM refactoring, the domain-layer test, CanExecute/Execute and domain events). Where a listing carried the only statement of a point (the code-pollution flag and its interface fix, partial mocking of a concrete class, time as ambient context, the two ways to inject time, when domain events are recorded and sent), the point is now stated in prose. The rules both pages teach are unchanged ([#17767](https://github.com/melodic-software/claude-code-plugins/issues/17767)).
+
+## [0.6.6] - 2026-11-21
+
+### Removed
+
+- **`/tdd:principles` property-based and characterization testing pages no longer state tool behavior.** `property-based-testing.md` drops its Shrinking section, the `@example(...).xfail()` note and the Sources entries for Hypothesis, fast-check, rapid, CsCheck, FsCheck, QuickCheck, the `/hypothesis` command and Kiro. Its intent-first claim now rests on Vikram et al. alone, and its fallback rule of thumb no longer says to pin the shrunk input as an explicit example. `characterization-testing.md` drops its Golden Master, Approval and Snapshot Tests section and the Sources entries for ApprovalTests, Verify, Jest and Scientist. The paper and author citations stay, and the routing table no longer lists shrinking or golden-master, approval and snapshot tests ([#17771](https://github.com/melodic-software/claude-code-plugins/issues/17771)).
+
+## [0.6.5] - 2026-11-21
+
+### Changed
+
+- `principles` no longer shows its test-double and London-versus-classical patterns as Java, Python, TypeScript or C#/Moq code. The Mock Object, Self Shunt, Log String, Crash Test Dummy and one-function-per-remote-operation examples in `reference/test-doubles.md`, and the two Store/Customer listings in `reference/classical-vs-london-khorikov.md`, are cut. The Moq `Times.Once` and `VerifyNoOtherCalls()` calls in the fifth mocking practice and the inline `storeMock.Verify(...)` in the over-specification argument are cut too. The prose explaining each pattern stays. Sentences that only described a removed listing, or how Java does it, are cut.
+
+## [0.6.4] - 2026-11-21
+
+### Changed
+
+- **`/tdd:principles` routing table, sources and test-design page carry no ecosystem-specific examples.** The routing table drops the `DateTime.Now` keyword, and the web-sourced reference list no longer names property, approval and snapshot tools' docs. `test-design.md` loses its Java and C# listings, its xUnit.net parameterized-test API guidance (`[Theory]`, `[InlineData]`, `[MemberData]`, `[Fact]`) and the Fluent Assertions library recommendation; its Fluent Assertions section is renamed "Readable Assertions" and keeps only the subject-action-object principle. Where a listing was the only place a rule appeared (evident expected values, failing an exception test that returns normally, Khorikov's naming refinements), the rule is now stated in prose. The rules the page teaches are unchanged ([#17763](https://github.com/melodic-software/claude-code-plugins/issues/17763)).
+
+## [0.6.3] - 2026-11-21
+
+### Changed
+
+- **`/tdd:principles` coverage, integration-testing and four-pillars pages carry no ecosystem-specific examples.** `code-coverage-khorikov.md` and `integration-testing-khorikov.md` no longer show C# listings (coverage examples, interfaces, logging, mocking, spies, object mother); where the surrounding text needs an example, it is stated in prose. They also drop the Moq call names, the PIT and Infection metric names, a logging-library call, and the Entity Framework, `DbContext`, NHibernate and SQLite names. In `four-pillars-khorikov.md`, the brittle-test example is checking which internal methods the SUT calls, not verifying a SQL string literal. The rules the pages teach are unchanged ([#17769](https://github.com/melodic-software/claude-code-plugins/issues/17769)).
+
+## [0.6.2] - 2026-11-21
+
+### Changed
+
+- **The principles skill's observable-behavior and testing-styles pages no longer teach through C# listings.** The C#, Moq, xUnit.net and Fluent Assertions code examples are cut from both pages. The leaking-API example, which communications to mock and the audit-system refactoring are now stated in prose, and the "Mock (the Tool) vs Mock (the Test Double)" section, which was framed around Moq's `Mock<T>`, is removed ([#17765](https://github.com/melodic-software/claude-code-plugins/issues/17765)).
+
+## [0.6.1] - 2026-11-18
+
+### Changed
+
+- The snapshot-tool entry in the `characterization-testing.md` Sources list now links the Verify snapshot-management section and the Jest updating-snapshots and property-matchers sections, not just the pages.
+
+## [0.6.0] - 2026-11-15
+
+### Added
+
+- **`reference/characterization-testing.md`, "When the Code Cannot Be Put in a Test Harness".**
+  Feathers' exception to characterize-first: make only the dependency-breaking change, then
+  characterize, then refactor; with his three seam types and each one's enabling point.
+- **`reference/characterization-testing.md`, "Replacing a Legacy System in Steps".** Fowler's
+  Strangler Fig as the incremental alternative to a rewrite.
+- `/tdd:principles` routes both topics to that file, and its sources list names the publisher's
+  sample of *Working Effectively with Legacy Code* (chapter 4 and the preface) as what was read.
+
+## [0.5.4] - 2026-11-15
+
+### Changed
+
+- Restore the earlier skill wording a prompt audit cut without eval evidence, pending eval evidence of no loss.
+
+## [0.5.3] - 2026-11-15
+
+### Changed
+
+- The Child Test trigger and the integration-test share of the test pyramid now match the Beck and Khorikov references they summarize.
+
+## [0.5.2] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
 ## [0.5.1] - 2026-10-13
 
 ### Changed

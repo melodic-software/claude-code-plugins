@@ -1,5 +1,26 @@
 # Animation catalog
 
+## Contents
+
+- [Should it animate: `should-it-animate`](#should-it-animate-should-it-animate)
+- [Name the purpose: `name-the-purpose`](#name-the-purpose-name-the-purpose)
+- [Cheapest tool: `cheapest-tool`](#cheapest-tool-cheapest-tool)
+- [Properties: `properties`](#properties-properties)
+- [Physicality: `physicality`](#physicality-physicality)
+- [Easing: `easing`](#easing-easing)
+- [Duration: `duration`](#duration-duration)
+- [Worked example, two dropdowns: `dropdown-example`](#worked-example-two-dropdowns-dropdown-example)
+- [Springs: `springs`](#springs-springs)
+- [Interruption and exit: `interruption-and-exit`](#interruption-and-exit-interruption-and-exit)
+- [Page load: `page-load`](#page-load-page-load)
+- [Stagger: `stagger`](#stagger-stagger)
+- [Choreography: `choreography`](#choreography-choreography)
+- [Reduced motion: `reduced-motion`](#reduced-motion-reduced-motion)
+- [Pointer gating: `pointer-gating`](#pointer-gating-pointer-gating)
+- [Personality: `personality`](#personality-personality)
+- [Feel check: `feel-check`](#feel-check-feel-check)
+- [Never ship: `never-ship`](#never-ship-never-ship)
+
 The rules for whether a piece of interface should move and, if it should, with which ingredients.
 The project's design system, motion tokens and conventions override everything in this file, and
 the values in the resolved `animation:` config fill only what the project leaves undefined.
@@ -7,15 +28,16 @@ That config is `config.values.animation` in the output of `scripts/detect.mjs --
 detect cannot run, it is the `animation:` block of `reference/defaults.yaml`.
 
 Animation in a product interface is feedback, not decoration. The best UI animations go unnoticed:
-they make the interface feel fast, connected, and physical, then get out of the way. Default to
+they make the interface feel fast, then stay out of the way. Default to
 less: a fast, well-eased 200ms transition beats an elaborate 500ms sequence every time. When in
-doubt, don't animate. When you do animate, be exact: easing and duration are decisions, not
+doubt, don't animate. When you do animate, be exact. Easing and duration are decisions, not
 defaults you inherit from a snippet.
 
 The rules name what the eye and hand experience, not an API. For how the project's stack expresses
 a rule, look up the stack's own current documentation. An example anywhere in this folder is
 labeled an illustration of one stack, to adapt to whatever the project uses, never a template to
-copy. CSS authoring itself belongs to `/user-interface:write-css` and the names for effects to
+copy; a `{{key}}` placeholder in one is filled as [`../values.md`](../values.md) says. CSS
+authoring itself belongs to `/user-interface:write-css` and the names for effects to
 `/user-interface:glossary`. Per-component specs are in `behaviors.md`, touch and drag in
 `gestures.md`, frame cost in `performance.md`, all in this folder.
 
@@ -31,38 +53,33 @@ reduced motion in `reduced-motion` below.
 
 Other concerns own the neighbors, one home each: scroll-triggered reveals, scroll hijacking,
 parallax, auto-advancing carousels and an intro animation that plays once per session are the
-`marketing-pages` concern; a wait over 400ms that needs an indicator is the `states` concern; a
+`marketing-pages` concern; a wait over `states.wait_indicator_ms` that needs an indicator is the
+`states` concern; a
 theme switch that animates every color is the `theming` concern; looping animation, video and
 polling that keep running off-screen, and state updates that re-render a component every frame,
 are the `web-performance` concern; hover styles gated to a precise pointer and enlarged hit areas
 are the `touch` concern; animated blobs behind a hero are the `generic-defaults` concern; focus,
 names and the rest of the accessibility floor are the `accessibility` concern.
 
-Contents: `should-it-animate`, `name-the-purpose`, `cheapest-tool`, `properties`, `physicality`,
-`easing`, `duration`, `dropdown-example`, `springs`, `interruption-and-exit`, `page-load`,
-`stagger`, `choreography`, `reduced-motion`, `pointer-gating`, `personality`, `feel-check`,
-`never-ship`.
-
 ## Should it animate: `should-it-animate`
 
 Decide this first; sometimes the right result is no animation at all, and that is a success. Ask
 how often the user will trigger it:
 
-- **100+ times a day** (command menu, keyboard navigation, tab switching in a power tool) → **No
-  animation.** Speed beats smoothness.
+- **More than `animation.skip_frequency` times a day** (command menu, keyboard navigation, tab
+  switching in a power tool) → **No animation.** Speed beats smoothness.
 - **Keyboard-initiated action** (arrow-key list navigation, shortcuts, focus movement) → **Never
   animate.** Keyboard users are moving fast; animation makes the UI feel disconnected from their
   input.
 - **Tens of times a day** (hover effects, list navigation) → near-imperceptible motion, or nothing.
-- **Occasional interaction** (opening a modal, a dropdown, a drawer) → Standard animation, under
-  300ms. The limit each one takes is its resolved role in `duration`; 300ms is the default of the
-  longest element-scale role, `large`.
+- **Occasional interaction** (opening a modal, a dropdown, a drawer) → Standard animation, within
+  its role in `duration`, at most `animation.duration_ms.large`, the longest element-scale role.
 - **Rare or first-time moment** (onboarding, empty state, success celebration) → Can be more
   elaborate.
 - **Marketing page vs. product**: marketing pages may use longer, showier motion; product UI must
   stay fast and purposeful.
 
-An animation the user sees a hundred times a day is a tax they pay a hundred times a day.
+A frequently seen animation costs the user its full duration on every repeat.
 
 - Data the user is reading or acting on does not move for style. A decorative pointer-tracking
   effect belongs on a marketing page, not on a chart someone is working from.
@@ -72,10 +89,10 @@ An animation the user sees a hundred times a day is a tax they pay a hundred tim
   that isn't plainly a mistake. Cutting a command palette's 300ms entrance to 0 is a fix; removing
   a success celebration is a decision.
 
-**Audit: Blocking.** An animation on a keyboard-initiated or 100-times-a-day action that delays
-input: an enter animation on the command palette, animated highlight movement on arrow-key
-navigation, a transition on tab switches in a tool used all day, anything animated in response to a
-keyboard shortcut.
+**Audit: Blocking.** An animation that delays input on a keyboard-initiated action or one used more
+than `animation.skip_frequency` times a day: an enter animation on the command palette, animated
+highlight movement on arrow-key navigation, a transition on tab switches in a tool used all day,
+anything animated in response to a keyboard shortcut.
 
 **Audit: Important.** The same animation when it does not delay input.
 
@@ -109,10 +126,10 @@ looks cool: none of the purposes above applies.
 ## Cheapest tool: `cheapest-tool`
 
 Before writing any animation code, check what the project already uses: plain CSS
-transitions/keyframes, Tailwind, Motion (`motion`/`framer-motion` in package.json), React Spring, or
-WAAPI. Write animations in that system. Never add an animation library for something CSS
-transitions can do, and never hand-roll spring physics when Motion is already installed. The same
-holds for any spring library the project already has.
+transitions/keyframes, a utility-class system's transition classes, an animation or spring library
+in its manifests, or WAAPI. Write animations in that system. Never add an animation library for
+something CSS transitions can do, and never hand-roll spring physics when a spring library, or an
+animation library with springs, is already installed.
 
 Walk down the ladder and stop at the first rung that does the job. The rungs are kinds of tool; the
 project's stack names its own.
@@ -152,20 +169,18 @@ project's existing stack does the job.
 ## Physicality: `physicality`
 
 - **Never enter from `scale(0)`.** Elements should always have a visible shape: start at
-  `scale(0.95)` (or `0.97` for small elements) with `opacity: 0`, and settle to `scale(1)`,
-  `opacity: 1`. Any start between 0.9 and 0.97 keeps a shape; nothing in the physical world appears
-  from nothing.
+  `animation.scale.enter` (or `animation.scale.enter_small` for small elements) with `opacity: 0`,
+  and settle to full scale and opacity. A start near `animation.scale.enter` keeps a shape, and so
+  does one as low as 0.9; nothing in the physical world appears from nothing.
 - An element scaling up from nothing reads as a glitch; real objects always have a visible shape.
   The same goes for a toast that travels the full viewport height to arrive. Travel distances stay
-  small (8-16px) unless the element really is coming from off-screen, like a drawer.
-- **Make scaling origin-aware.** Popovers, dropdowns, and tooltips must scale from their trigger,
-  not from center. Set `transform-origin` to the trigger side. The popover recipe in
-  `/user-interface:write-css` shows the CSS, and `behaviors.md` `popover` the behavior.
-- Modals and popovers should scale up from the element that triggered them (shared origin), not
-  pop from screen center: origin creates continuity. (Exception: viewport-centered modals with no
-  anchored trigger stay centered.) In practice the trigger origin applies to anchored surfaces
-  (popovers, dropdowns, tooltips, menus); a modal centered in the viewport, the usual case, stays
-  centered (`behaviors.md` `modal`).
+  small (`animation.travel_px.medium` to `animation.travel_px.large`) unless the element really is
+  coming from off-screen, like a drawer.
+- **Make scaling origin-aware.** Anchored surfaces (popovers, dropdowns, tooltips, menus) scale
+  from their trigger, not from center, because a shared origin creates continuity: set
+  `transform-origin` to the trigger side. A modal centered in the viewport, the usual case, stays
+  centered (`behaviors.md` `modal`). The popover recipe in `/user-interface:write-css` shows the
+  CSS, and `behaviors.md` `popover` the behavior.
 - **Paired elements share timing.** Modal + overlay, drawer + backdrop, tooltip + arrow: if they
   move as a unit, give them identical duration and easing. Mismatched timing reads as broken. A
   modal at 300ms over a backdrop at 150ms reads as two unrelated things happening near each other.
@@ -197,7 +212,7 @@ curve it entered with, even when the framework unmounts it on close.
    item 5.
 2. **Element already on screen moving or resizing** (reordering, layout shift, slider) →
    `ease-in-out`. Natural accelerate-then-brake motion.
-3. **Hover / color / shadow change** → `ease` (or a soft ease-out), 150ms.
+3. **Hover change** (a color or shadow change on hover) → `ease` (or a soft ease-out), `animation.duration_ms.hover`; the same change from another trigger takes `animation.duration_ms.medium`.
 4. **Constant-speed motion only** (marquee, spinner, progress-as-time) → `linear`.
 5. **`ease-in` alone → almost never.** The slow start delays feedback and feels sluggish. A
    permanent exit (a modal closing, a toast dismissed) accelerates away on an accelerate curve from
@@ -219,7 +234,7 @@ eye. The library is the resolved `animation.easing_library`: under `out` (enters
 user-initiated UI) and under `in_out` (elements moving or morphing on screen), the curves `quad`,
 `cubic`, `quart`, `quint`, `expo` and `circ`.
 
-Why ease-out works for enters: the fast start delivers immediate visual feedback: the element
+Ease-out works for enters because its fast start delivers immediate visual feedback: the element
 "jumps" toward its destination, then settles. Ease-in inverts that and back-loads the movement,
 which is why the same duration feels slower and sluggish.
 
@@ -248,28 +263,32 @@ allows, not a target.
 |---|---|
 | `press` | press feedback |
 | `small` | tooltips, small popovers |
-| `medium` | dropdowns, menus, selects, and any other UI transition (hover, color, focus) |
+| `hover` | hover feedback |
+| `medium` | dropdowns, menus, selects, and any other UI transition (focus, a color change not triggered by hover) |
 | `large` | modals, dialogs, drawers, sheets, toasts |
 | `page` | page-level and full-screen transitions |
 
-- **UI animations stay under 300ms.** If it feels slow, it is slow: cut duration before anything
-  else. Past 300ms the user is waiting for the interface to finish performing before they can act.
-  The resolved roles govern, not the literal: 300ms is only the default of `large`, the longest
-  element-scale role, so a project that sets `large` longer or shorter is held to its own value.
-  Each animation stays within its own role, and page and full-screen transitions take `page`.
-- **Exits run ~20–30% faster than enters** (e.g. enter 250ms, exit 180ms). The user has already
-  decided to leave; don't make them wait. An exit takes at most
-  `animation.duration_ms.exit_factor` of its entrance.
+- **UI animations stay within `animation.duration_ms.large`.** If it feels slow, it is slow: cut
+  duration before anything else. Past `animation.duration_ms.large` the user is waiting for the
+  interface to finish performing before they can act. `large` is the longest element-scale role, so
+  a project that sets it longer or shorter is held to its own value. Each animation stays within its
+  own role, and page and full-screen transitions take `page`.
+- **Exits run faster than enters**, at most `animation.duration_ms.exit_factor` of the entrance.
+  The user has already decided to leave; don't make them wait.
 - **Bigger elements and longer travel get more time**; a full-screen sheet or a very steep curve
   can justify more than a tooltip. A 500ms fade on a dropdown can't. Duration and easing move
   together.
-- Hover transitions: 150ms feels native; 400ms feels like the UI is thinking.
+- Hover transitions: `animation.duration_ms.hover` feels native; 400ms feels laggy.
 - Small, frequent interface motion sits near the short end of its role; a shorter dropdown feels
   more responsive than a longer one.
 - Explanatory and marketing motion may run longer than any role.
 - Perceived speed matters as much as real speed: a snappy 180ms dropdown makes the whole app feel
-  faster. A spinner that feels slow even though load time is fixed: spin it faster, because
-  perceived speed is real UX.
+  faster. A spinner that feels slow even though load time is fixed: speed it up when it turns
+  slower than about one rotation every two to four seconds, because perceived speed counts even
+  when the measured time is unchanged. Do not push it toward several rotations a second: on a wait
+  of unknown length a moderate speed felt shorter than a very fast one. Pointer: see
+  [Ding and Kyung, "Optimizing Animation Speed"](https://doi.org/10.1093/jcr/ucaf037) and
+  [Söderström, Bååth and Mejtoft](https://doi.org/10.1145/3232078.3232092).
 
 **Audit: Important.** A duration over its resolved role with no stated reason, on product UI (at
 the defaults, `duration-500`, `duration: 0.5` or `0.6s` on a dropdown or a modal), or a
@@ -284,10 +303,9 @@ Two menus open from the same button. The bad one opens in 0.4s with `ease-in`, s
 `scale(0)`, and grows from its own center. The good one opens in 0.2s on a strong ease-out curve,
 from `scale(0.95)`, out of the trigger.
 
-Here's why the one on the right feels better: it uses `ease-out` as the easing, which is fast at the
-beginning and helps it feel snappy. `scale(0.95)` feels better than `scale(0)` because nothing in
-the real world appears out of nothing. The duration is `200ms` because a dropdown is used dozens of
-times a day, no need to slow the user down.
+The good one feels better for three reasons. `ease-out` is fast at the beginning, so it feels
+snappy. `scale(0.95)` keeps a visible shape, where `scale(0)` makes the menu appear out of nothing.
+And `200ms` is enough for a dropdown the user opens occasionally, with no reason to slow the user down.
 
 ## Springs: `springs`
 
@@ -321,8 +339,8 @@ velocity when retargeted. Parameters, velocity hand-off and drag details are in 
   takes the entrance's path, runs shorter (`duration`) and is quieter; its distance and curve are
   `behaviors.md` `exit`.
 - **Exits exist.** An element that animates in and then vanishes instantly severs the spatial
-  context the entrance built. In React the cause is usually conditional rendering with no presence
-  wrapper: the node unmounts before any exit can play.
+  context the entrance built. In a component framework the cause is usually conditional rendering
+  with no presence wrapper: the node unmounts before any exit can play.
 - **Masking a crossfade that will not settle.** When two overlapping states stay visible however
   the easing and duration are tuned, a small blur during the transition blends them into one
   perceived change. Keep it small: blur cost grows with radius and area (`performance.md`).
@@ -349,9 +367,9 @@ a fixed-duration tween instead of a spring. Rapidly-triggered or gesture motion 
 transitions or springs that retarget, not `@keyframes` restarting from zero.
 
 **Audit: Important.** An entrance with no exit: a conditionally rendered element with an exit
-defined but nothing that keeps it mounted while the exit plays (in Motion for React, an `exit` prop
-with no `AnimatePresence` ancestor, so the `exit` is silently dead), or CSS enter keyframes with
-`display: none` on close.
+defined but nothing that keeps it mounted while the exit plays (an animation library's exit with no
+presence wrapper of the kind that library needs, so the exit is silently dead), or CSS enter
+keyframes with `display: none` on close.
 
 ## Page load: `page-load`
 
@@ -368,15 +386,16 @@ tab or icon swap that animates in on load, or a shared-layout indicator that ani
 ## Stagger: `stagger`
 
 Stagger the entrance of a group the user sees occasionally. Eight items entering at once read as a
-flash; staggered at 30–50ms they read as arrival. A 150ms stagger across twelve items makes the user
-wait two seconds for a list. Cap the total: stagger × count stays under ~400ms. When the project
-sets no stagger of its own, write the resolved `animation.stagger_ms.interval`, and the cap is the
-resolved `animation.stagger_ms.max_total`. Stagger is decoration: it never blocks interaction while
+flash; staggered at `animation.stagger_ms.interval` they read as arrival. A 150ms stagger across
+twelve items makes the user wait two seconds for a list. Cap the total: stagger × count stays
+under `animation.stagger_ms.max_total`. When the project sets no stagger of its own, write
+`animation.stagger_ms.interval`. Stagger is decoration: it never blocks interaction while
 it plays, and a list the user scrolls past all day does not stagger.
 
 How a stagger fits with the other elements moving on the same event is `choreography` below.
 
-**Audit: Suggestion.** A list or grid stagger interval over 50ms (or over the project's own
+**Audit: Suggestion.** A list or grid stagger interval over `animation.stagger_ms.interval` (or over
+the project's own
 stagger), or interval × count over `animation.stagger_ms.max_total`; a group entering all at once
 where a short stagger belongs. The larger offsets of a section entrance (behaviors.md
 `section-entrance`) are not this finding.
@@ -429,8 +448,8 @@ moving parts, then run what is left in parallel unless the order means something
    once, with no reverse stagger, along the path it entered by (`exit` in behaviors.md).
 9. **Interruption.** A re-trigger mid-sequence stops every animation still running before starting
    the next; never stack them. Anything that resumes afterwards (an idle loop) waits until every
-   reset animation has finished. A guard that only gates input (the buildup has finished) is not
-   rendered state. Rapid switching must never leave two views mounted.
+   reset animation has finished. Input is never held until a buildup finishes (`stagger`
+   above). Rapid switching must never leave two views mounted.
 10. **Attention loops.** An idle hint that invites interaction holds off for several seconds at
     first, repeats rarely, stops during interaction, and restarts once the reset completes.
 11. **Reduced motion collapses the choreography**: no delays, no movement, the group appears
@@ -466,6 +485,8 @@ fades; a multi-step form that slides crossfades instead. Never zero out feedback
   motion, instead of stripping it afterwards. If the project's animations run through shared
   keyframes or duration tokens, make the swap there. The CSS is the `reduced-motion-swap` recipe in
   `/user-interface:write-css`.
+- **Pointer tracking stays**, because the user is producing that movement. On release, drop momentum
+  and bounce and add no position settle; a short opacity or color change carries the outcome.
 - The blanket `* { animation: none !important; transition: none !important; }` is a finding, not a
   fix. It removes the fades that tell the user something happened.
 - **Autoplaying video**: don't autoplay under `reduce`; show controls. For video, a reduced-motion
@@ -479,30 +500,13 @@ fades; a multi-step form that slides crossfades instead. Never zero out feedback
 - Avoid large moving backgrounds, slow looping oscillations and abrupt brightness jumps even
   without the setting.
 - How the stack reads the setting (a media query, a platform accessibility API, a library hook) is
-  a lookup for the stack's own docs. In Motion for React, read when the project lists `motion` or
-  `framer-motion`: gate `initial`/`animate` values with `useReducedMotion()`, and honor the OS
-  setting app-wide with `<MotionConfig reducedMotion="user">`, set explicitly rather than left to
-  the library's default (pointer below).
-
-Illustration (React with Motion; adapt to the stack):
-
-```tsx
-const reduce = useReducedMotion();
-<motion.div initial={reduce ? false : { opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} />
-
-const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-<video autoPlay={!prefersReducedMotion} controls={prefersReducedMotion} muted playsInline />
-```
+  a lookup for the stack's own docs. In script, read it with
+  `window.matchMedia("(prefers-reduced-motion: reduce)")`. Where an animation library has an
+  app-wide reduced-motion setting, set it explicitly to follow the OS setting rather than leave it
+  at the library's default, which its own documentation states.
 
 Verify with the browser's rendering tools, emulating `prefers-reduced-motion: reduce`. The common
 failure is a "reduced" variant that still moves because one transform lives in a shared class.
-
-- **Pointer**: Motion, "MotionConfig", props, `reducedMotion` (options and the `"never"` default),
-  <https://motion.dev/docs/react-motion-config#reducedmotion>; Motion, "Accessibility",
-  <https://motion.dev/docs/react-accessibility#automatic>.
-- **As of**: 2026-10-29.
-- **Recheck trigger**: Motion changes the `reducedMotion` default or its options, or renames
-  `useReducedMotion`.
 
 **Audit: Blocking.** Large movement (a slide, a scale-in of a panel, parallax, a full-screen
 transition, an autoplaying video or animated image) with no `prefers-reduced-motion` handling or
@@ -521,21 +525,18 @@ because a press is real on touch. Touch and small-screen behavior, and the findi
 hover, are the `touch` concern (`../types/touch-web.md`).
 
 A utility framework's hover variant may gate only half of that query: read what the project's
-version compiles to (pointer below) and add the `pointer: fine` half where it is missing.
-
-- **Pointer**: Tailwind CSS, "Hover, focus, and other states", "Quick reference" (the `hover` row),
-  <https://tailwindcss.com/docs/hover-focus-and-other-states#quick-reference>.
-- **As of**: 2026-10-29.
-- **Recheck trigger**: Tailwind changes the media query its `hover` variant compiles to.
+version compiles to, in that framework's own documentation, and add the `pointer: fine` half where
+it is missing.
 
 Hover motion doesn't make the target run away. An element that translates or scales on hover moves
 its own hit area. At the edge, the cursor falls off, hover ends, the element returns, hover starts
 again: a flicker loop. Keep the hovered element still and animate a child, so the hit area never
 moves. A hover scale on something that isn't clickable is a false affordance; remove it. Hover
-scale stays at 1-2%.
+scale stays at or under `animation.scale.hover_max`.
 
-**Audit: Important.** `:hover { transform: translateY(…) }` or a hover `scale` above ~1.02 applied
-to the hovered element itself, or a hover scale on an element that isn't clickable.
+**Audit: Important.** `:hover { transform: translateY(…) }` or a hover `scale` above
+`animation.scale.hover_max` applied to the hovered element itself, or a hover scale on an element
+that isn't clickable.
 
 ## Personality: `personality`
 
@@ -547,8 +548,8 @@ feels right, then check again later.
 
 ## Feel check: `feel-check`
 
-An agent can build almost anything you ask for now. What it can't do is tell you whether the result
-is good. That part is still on you. Motion correctness can't be proven from code.
+An agent can build the animation you ask for, but it cannot tell you whether the result feels good.
+Motion correctness can't be proven from code, so that judgment stays with a person.
 
 When the result depends on feel that code cannot settle (a crossfade, a spring's bounce, an
 entering list), say so and name the check instead of guessing a value:
@@ -560,22 +561,22 @@ entering list), say so and name the check instead of guessing a value:
   off in an animation someone else built. To hand that frame to an agent, capture its state with
   `/app-control:drive capture --kind animation`.
 - Put on the human list: "open each animated surface on a mid-range phone and watch the first
-  frame", and "in the browser's animation panel, slow playback to 10% and watch each enter and exit
+  frame", and "in the browser's animation panel, slow playback to `animation.inspect_playback_rate`
+  and watch each enter and exit
   for a jump at the start or the end". Report these as checks to run, never as verified.
 - Test gestures on a real device, not an emulator or a laptop trackpad.
-- Don't ship an animation in the same sitting you wrote it. Come back with fresh eyes: the best
-  motion is refined over days, not hours. And use your own product daily: the animations that
-  become annoying through repetition are the ones to remove. Details that go unnoticed are the
-  goal; users should finish their task, not admire the transition.
+- Put on the human list: "look at each new animation again on a later day, and remove the ones
+  that grow annoying through daily use". Details that go unnoticed are the goal; users should
+  finish their task, not admire the transition.
 
 ## Never ship: `never-ship`
 
 | Never | Instead |
 |---|---|
 | Animating every property at once | Name the exact properties |
-| An entrance from scale zero | Scale near 0.95 with zero opacity |
+| An entrance from scale zero | Scale near `animation.scale.enter` with zero opacity |
 | Ease-in on an entrance or on-screen motion | `out`, or `in_out` on screen; `in` for a permanent exit |
-| Motion on a keyboard shortcut or a many-times-an-hour action | No animation |
+| Motion on a keyboard shortcut or an action used more than `animation.skip_frequency` times a day | No animation |
 | A duration over its role with no stated reason | Within the role in `animation.duration_ms` |
 | A trigger-anchored popover growing from its center | Origin at the trigger (modals exempt) |
 | A restarting keyframe on something triggered rapidly | Motion that retargets from the current value |
@@ -586,6 +587,5 @@ entering list), say so and name the check instead of guessing a value:
 
 When reviewing existing animation code, check in order: (1) should this animate at all
 (frequency)? (2) transform/opacity only? (3) easing matches the enter/move/hover rule? (4) duration
-under 300ms with faster exit? (5) interruptible? (6) origin-aware? (7) reduced-motion path exists?
-Report findings as a Before/After markdown table. In item 4, read 300ms as the animation's own resolved
-role in `duration`.
+within its own role, at most `animation.duration_ms.large`, with a faster exit? (5) interruptible?
+(6) origin-aware? (7) reduced-motion path exists? Report findings as a Before/After markdown table.

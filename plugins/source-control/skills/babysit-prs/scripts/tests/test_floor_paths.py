@@ -1,8 +1,4 @@
 # test-scope: scripts/sync-hold-floor.py .github/scripts/pr-merge/merge-holds.mjs .github/workflows/* docs/conventions/pr-pipeline.yaml
-"""`merge.diff-check.floor-paths`: this repository's effective floor stays what
-it was when its rows moved out of the plugin default, the built-in floor holds
-only what every consumer shares, a row can only tighten the floor, and the
-loader refuses a row it cannot trust."""
 
 from __future__ import annotations
 
@@ -19,8 +15,8 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_merge_policy as policy
 import babysit_review_evidence as evidence
-import babysit_risk as risk
-from babysit_risk import ChangedFile, FloorRowError, LaneEvidence, floor_for, floor_rows
+import diff_risk as risk
+from diff_risk import ChangedFile, FloorRowError, LaneEvidence, floor_for, floor_rows
 
 ROOT = pathlib.Path(__file__).resolve().parents[6]
 PIPELINE = (ROOT / "docs/conventions/pr-pipeline.yaml").read_text(encoding="utf-8")
@@ -48,11 +44,23 @@ SHARED = {
 }
 REVIEW_SURFACE = (
     ".github/scripts/pr-review-main/**",
+    ".github/scripts/diff-chunking/**",
     "docs/conventions/instruction-exception-register/**",
     "docs/conventions/untrusted-content/**",
     "docs/standards/**",
     "docs/review/**",
 )
+PROMPT_TEXT = (
+    "docs/conventions/work-items.md",
+    ".github/scripts/intake-triage/elaborate-schema.json",
+    ".github/scripts/plugin-eval/policy-probe-prompt.txt",
+)
+LANE_SCRIPTS = (
+    ".github/scripts/pr-unblock/test-scope.mjs",
+    ".github/scripts/pr-unblock/declare-test-scope.mjs",
+    BABYSIT + "babysit_verify_evidence.py",
+)
+LIFT_EXEMPT_ROWS = REVIEW_SURFACE + PROMPT_TEXT + LANE_SCRIPTS
 
 
 def digest(items) -> str:
@@ -86,43 +94,30 @@ def _score(path: str, rows, reviewed: bool):
 
 
 class TheEffectiveFloorDidNotMove(unittest.TestCase):
-    """Computed from babysit_risk.py on main before the rows moved. A floor
+    """Computed from the floor on main before the rows moved. A floor
     change updates these pins in the pull request that makes it."""
 
     def test_each_glob_keeps_its_class(self):
-        self.assertEqual(len(FLOOR.classes), 140)
+        self.assertEqual(len(FLOOR.classes), 189)
         self.assertEqual(
             digest(f"{g}\t{c}" for g, c in FLOOR.classes),
-            "49ccdc3561330d69f9feb8a005ed106853ac7feb3dd416468355689006f94de9",
+            "dd5c400c35620b00cb0d49a97db9153795062e3be8520093181fc5acd4ec6b54",
         )
 
     def test_each_clearing_route_keeps_its_globs(self):
         pins = {
-            FLOOR.high: "50995e04145f91f762b167347702d4482afdd1a9d51410a6db7054574c6182c6",
-            FLOOR.review: "12a9c1ca0cd0d85e5de62e8c1c0d3f4a2186e0c4531b7b9aa1ed3f1824030ef4",
-            FLOOR.author_review: "3d4a1b8fb32242f93fa18fd50035d3e4c0cdf325faae46a83767007616c17a27",
+            FLOOR.high: "9dc1e942c03dbc8c4a2dbf0348c6958cf2968240d7cb7c9f4a17f8de67c9f0ad",
+            FLOOR.review: "76fe542bb48e36ab5899ccd3d7e5429f3dd3c37670a8047b546e320c18061be6",
+            FLOOR.author_review: "d8bd51d5e488bdefa33f51cd89014c059469f410299efde323a90145a22e247e",
         }
         self.assertEqual(
             (len(FLOOR.high), len(FLOOR.review), len(FLOOR.author_review)),
-            (82, 58, 18),
+            (97, 92, 26),
         )
         for globs, pin in pins.items():
             self.assertEqual(digest(globs), pin)
 
     def test_each_generated_copy_holds_that_set(self):
-        hold_paths = re.compile(
-            r"BEGIN hold-floor hold-paths.*?\n(.*?)\n\s*# END", re.S
-        )
-        wanted = (
-            {g for g, _ in FLOOR.classes}
-            | {sync.TRUSTED_ACTORS}
-            | set(sync.SCRUTINY_ONLY)
-        )
-        for name in ("pr-review-hosted.yml", "pr-review-security-hosted.yml"):
-            with self.subTest(name):
-                text = (ROOT / ".github/workflows" / name).read_text(encoding="utf-8")
-                block = hold_paths.search(text)[1].splitlines()[1:]
-                self.assertEqual({line.strip() for line in block}, wanted)
         merge_holds = (ROOT / sync.MERGE_HOLDS).read_text(encoding="utf-8")
         rows = re.search(
             r"BEGIN hold-floor HOLD_PATH_CLASSES.*?\n(.*?)\n\s*// END",
@@ -135,18 +130,6 @@ class TheEffectiveFloorDidNotMove(unittest.TestCase):
                 for line in rows[1].splitlines()
             },
             set(FLOOR.classes),
-        )
-        patterns = (ROOT / ".github/workflows/pr-require-checks.yml").read_text(
-            encoding="utf-8"
-        )
-        quoted = re.search(r"hold_patterns=\((.*?)\)\n", patterns)[1]
-        self.assertEqual(
-            set(re.findall(r"'([^']+)'", quoted)),
-            {
-                p
-                for g in (sync.TRUSTED_ACTORS, *(g for g, _ in FLOOR.classes))
-                for p in sync.bash_patterns(g)
-            },
         )
 
     def test_row_order_decides_nothing(self):
@@ -167,16 +150,14 @@ class TheBuiltInFloorIsShared(unittest.TestCase):
             if g not in SHARED and not g.startswith(BABYSIT)
         ]
         self.assertEqual(moved, [])
-        self.assertEqual(len(risk.FLOOR_CLASSES), 31)
+        self.assertEqual(len(risk.FLOOR_CLASSES), 32)
 
     def test_every_other_row_sits_in_the_config(self):
-        self.assertEqual(len(ROWS), 140 - 31)
+        self.assertEqual(len(ROWS), 189 - 32)
         self.assertFalse(table(ROWS) & set(risk.FLOOR_CLASSES))
 
     def test_the_config_every_consumer_reads_is_held_by_a_built_in_row(self):
-        self.assertEqual(
-            dict(risk.FLOOR_CLASSES).get(policy.CONFIG_PATH), "trust"
-        )
+        self.assertEqual(dict(risk.FLOOR_CLASSES).get(policy.CONFIG_PATH), "trust")
         self.assertIn(policy.CONFIG_PATH, floor_for().high)
         self.assertNotIn(policy.CONFIG_PATH, floor_for().author_review)
 
@@ -194,23 +175,29 @@ class ReviewSurfaceRowsNeverTakeTheLift(unittest.TestCase):
     """Owner decision Q11 (A): a person clears these whatever the author did."""
 
     def test_they_stay_gate_rows_marked_no_lift(self):
-        for glob in REVIEW_SURFACE:
+        for glob in LIFT_EXEMPT_ROWS:
             with self.subTest(glob):
                 self.assertIn((glob, "gate", False), ROWS)
                 self.assertNotIn(glob, FLOOR.author_review)
 
     def test_only_those_rows_refuse_the_lift(self):
-        self.assertEqual({g for g, _, lift in ROWS if not lift}, set(REVIEW_SURFACE))
+        self.assertEqual(
+            {g for g, _, lift in ROWS if not lift},
+            set(LIFT_EXEMPT_ROWS),
+        )
 
     def test_an_author_reviewed_path_on_one_still_holds_for_a_person(self):
         for glob, sample in zip(
-            REVIEW_SURFACE,
+            LIFT_EXEMPT_ROWS,
             (
                 ".github/scripts/pr-review-main/record.mjs",
+                ".github/scripts/diff-chunking/diff_chunking.py",
                 "docs/conventions/instruction-exception-register/README.md",
                 "docs/conventions/untrusted-content/README.md",
                 "docs/standards/REVIEW.md",
                 "docs/review/README.md",
+                *PROMPT_TEXT,
+                *LANE_SCRIPTS,
             ),
             strict=True,
         ):
@@ -220,7 +207,6 @@ class ReviewSurfaceRowsNeverTakeTheLift(unittest.TestCase):
                 self.assertTrue(risk.holds(result))
 
     def test_dropping_the_marker_is_what_grants_the_lift(self):
-        # The control: the same path, the row without `author-lift: false`.
         path = "docs/standards/REVIEW.md"
         loosened = tuple(
             (g, c, True) if g == "docs/standards/**" else (g, c, lift)
@@ -364,7 +350,7 @@ class TheEffectiveFloorReachesEveryReader(unittest.TestCase):
         self.assertIsNone(policy._cached_config(saved))
 
     def test_a_gated_workflow_is_never_a_read_only_candidate(self):
-        path = ".github/workflows/pr-merge.yml"
+        path = ".github/workflows/upstream-apply-changelog.yml"
         self.assertFalse(evidence._readonly_candidate(path, FLOOR))
         self.assertTrue(evidence.needs_main_review([path], None, None, FLOOR))
 

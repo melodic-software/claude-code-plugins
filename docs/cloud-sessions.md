@@ -124,7 +124,7 @@ plus the cost model of
   bootstrap's work**: the setup script runs after the repository is cloned and before the
   session's Claude Code process starts, so a guarded line in the environment's setup script can
   run this repo's bootstrap and bake its results into the cached snapshot. That drops
-  per-session hook time to the idempotent re-check (~3 s here). More importantly, it is
+  per-session hook time to the idempotent re-check (~3 s here). It is also
   the only point where `claude plugin install` can land before the process reads its plugin
   registry, which is what makes plugins live in a session at all (see the same-session limit
   under [Plugins in sessions on this repo](#plugins-in-sessions-on-this-repo)):
@@ -151,13 +151,18 @@ sensitive material and therefore has to run narrower than Full, on a
 A repo needing a toolchain missing from
 [Installed tools](https://code.claude.com/docs/en/cloud-environments#installed-tools) means
 adding its install to a setup script. Extend Default, or create a dedicated environment and
-select it when starting sessions on that repo. Reaching NuGet and dotnet.microsoft.com is not
-what settles .NET: in this fleet's 2026-08-14 verification run, with both hosts reachable under
-Trusted, the installer's redirect chain still came back `403` (#2654 Blocker 1). That is why the
-toolchain question and the network-access question are separate, and why the fleet answers the
-second with Full.
+select it when starting sessions on that repo. The toolchain question and the network-access
+question are separate; the .NET `403` that settled the second as Full is recorded under
+[Network access](cloud-fleet-setup.md#step-1-the-shared-environment-claudeai-ui-one-time).
 
 ## How this repository is set up
+
+The owner keeps cloud sessions off for work and state: accounts rotate, and a cloud environment
+and its sessions belong to one claude.ai account
+([Configure cloud environments](https://code.claude.com/docs/en/cloud-environments)). The setup
+below stays available, and no lane routes to it. Dissent: Lydia Hallie's talk "Rethinking Claude
+Code Best Practices" ([video](https://www.youtube.com/watch?v=vlfCjWuv4es)) recommends starting
+work in a cloud session. Owner decision of 2026-11-12.
 
 The environment side stays generic (Default environment, **Full** network access, no variables,
 and the setup script from [cloud-fleet-setup.md](cloud-fleet-setup.md#step-1-the-shared-environment-claudeai-ui-one-time),
@@ -198,7 +203,7 @@ scopes its requests to the repositories attached to the session, so a release as
 another repository can be refused.
 
 Not installed at session start (install on demand when working in those areas): the plugin npm
-packages. `plugins/miro/server` and `.github/standards/runner-policy` are each an `npm ci` in their
+packages. `plugins/miro/server` and `scripts/ci-deps` are each an `npm ci` in their
 own directory, while the video-digest, course-digest, and ai-briefing suites install through
 their skills' entry scripts (`plugins/knowledge/skills/video-digest/scripts/run-tests.sh
 install`, `plugins/knowledge/skills/course-digest/scripts/run-tests.sh install`,
@@ -229,7 +234,7 @@ from the two together (see
   the health verdict against the clone's HEAD rather than the checkout's, and prints one
   warning naming both commits, so a branch that changed a plugin knows its copy is not the one
   being served.
-- **`skillListingBudgetFraction` is set to `0.06`, and what that buys depends on the live
+- **`skillListingBudgetFraction` is set to `0.04`, and what that buys depends on the live
   model's context window and its bytes per token.** Claude Code caps the per-turn skill listing
   at a fraction of the context window; the key and its default are in
   [`skillListingBudgetFraction`](https://code.claude.com/docs/en/settings-reference#skilllistingbudgetfraction),
@@ -239,33 +244,31 @@ from the two together (see
   on not being invoked. The budget is `window_tokens x bytes_per_token x fraction`, and
   bytes per token is 3 or 4 depending on the model.
 
-  Measured 2026-11-05 on Claude Code 2.1.318 with
-  `/harness-ops:audit-skill-visibility --installed --context-window 1000000 --listing-capture
-  <session transcript>`: a fresh `claude-opus-5-5` session (1M window) in this repository lists
-  225 skills in **114,261 characters** and sheds none at `0.06`. A probe at `0.03` got a
-  listing of 89,974 characters against a 90,000 budget, so that model runs at 3 bytes per token.
-  At `0.06`:
+  Measured 2026-11-28 via `plugins/skill-quality/scripts/check-listing-budget.sh plugins/*/skills`:
+  all 284 listing-eligible skills in this repository total **94,918 characters** (271 non-disabled
+  skills total **90,710 characters**; the 15 plugins explicitly enabled in `.claude/settings.json`
+  total **21,970 characters** across 65 eligible skills). Earlier live probing (2026-11-05 on
+  Claude Code 2.1.318, `claude-opus-5-5` 1M window, `/harness-ops:audit-skill-visibility --installed
+  --context-window 1000000 --listing-capture <session transcript>`) confirmed 3 bytes per token
+  (89,974 chars against a 90,000 budget at `0.03`). At `0.04`:
 
-  | Context window | Budget at 3 bytes/token | Budget at 4 bytes/token | Against 114,261 |
+  | Context window | Budget at 3 bytes/token | Budget at 4 bytes/token | Against 94,918 (all 284 repo skills) |
   | --- | --- | --- | --- |
-  | 200,000 | 36,000 chars | 48,000 chars | overflowing at either rate |
-  | 750,000 | 135,000 chars | 180,000 chars | fits at either rate |
-  | 1,000,000 | 180,000 chars | 240,000 chars | fits, 36% spare at 3 |
+  | 200,000 | 24,000 chars | 32,000 chars | overflowing at either rate |
+  | 750,000 | 90,000 chars | 120,000 chars | fits at 4 (21% spare), overflows at 3 |
+  | 1,000,000 | 120,000 chars | 160,000 chars | fits, 21% spare at 3 / 41% spare at 4 |
 
-  `0.06` is the smallest step of 0.01 that keeps 15% headroom on the 1M/3 budget for both the
-  live listing and every listing-eligible skill in this repository (138,574 characters by
-  `plugins/skill-quality/scripts/check-listing-budget.sh plugins/*/skills`, 23% spare at
-  180,000). A 200k-window session, including a subagent whose listing is sized to its own window,
-  still sheds descriptions at any fraction anyone would want to pay for. Re-measure with the
-  command above rather than trusting this table on a later `main`: the installed fleet also
-  depends on each host's user-scope plugins, and this one was measured on a single WSL host.
-  Growth erodes the margin with no check failing: this repository's skills grew 1,620 to 1,700
-  description characters a day between July and September 2026, then fell from 146,814 on
-  2026-10-11 to 138,574 by the 2026-11-05 measurement, and 153,000 (85% of 180,000) is where
-  the 15% headroom ends. A
-  scheduled report-only CI step measures this repository's skills at the configured fraction on
-  a 750,000-token, 4-bytes-per-token basis. It does not cover a 3-bytes-per-token model, whose
-  135,000-character budget at 750,000 tokens all of this repository's skills already exceed.
+  `0.04` is the smallest step of 0.01 that keeps at least 20% headroom on the 1M/3 budget for
+  every listing-eligible skill in this repository (94,918 characters vs 120,000, 21% spare;
+  `0.03` yields 90,000, which overflows). A 200k-window session, including a subagent whose
+  listing is sized to its own window, still sheds descriptions at any fraction anyone would want
+  to pay for. Re-measure with `/harness-ops:audit-skill-visibility` rather than trusting this
+  table on a later `main`: the installed fleet also depends on each host's user-scope plugins.
+  Growth erodes the margin with no check failing: 102,000 characters (85% of 120,000) is where
+  15% headroom ends. A scheduled report-only CI step measures this repository's skills at the
+  configured fraction on a 750,000-token, 4-bytes-per-token basis (120,000 chars at `0.04`). It
+  does not cover a 3-bytes-per-token model, whose 90,000-character budget at 750,000 tokens all
+  284 repository skills exceed.
 - **A declared marketplace is gated on workspace trust, and cloud sessions arrive untrusted.**
   [What runs before you trust a folder](https://code.claude.com/docs/en/permissions#what-runs-before-you-trust-a-folder)
   groups `extraKnownMarketplaces` entries with the content that needs *this exact folder* trusted,
@@ -284,14 +287,14 @@ from the two together (see
   with the whole catalog, yet the same session's plugin registry stayed empty: its first
   message, a plugin slash command, returned "Unknown command", and a mid-session probe of the
   skill registry resolved no plugin skill. The command/skill registry is built when the Claude
-  Code process starts, before SessionStart hook effects land, and is not re-read afterwards; the
-  hooks reference's only same-session pickup is
-  [`reloadSkills`](https://code.claude.com/docs/en/hooks#reload-skills-that-a-hook-installs), whose
-  section names skill directories and not a plugin install, and whether it reaches one is unprobed
-  (as of 2026-11-04; recheck when that section names plugins). Neither `/plugin`
+  Code process starts, before SessionStart hook effects land, and is not re-read afterwards.
+  Whether a hook's
+  [`reloadSkills`](https://code.claude.com/docs/en/hooks#reload-skills-that-a-hook-installs)
+  output loads a plugin install in the same session is unprobed, so this repository does not count
+  on it. Neither `/plugin`
   ([terminal-only commands](https://code.claude.com/docs/en/claude-code-on-the-web#manage-context))
   nor `--plugin-dir` exists in cloud sessions to force one. On an
-  ephemeral VM this is a chicken-and-egg: every fresh session re-installs after its registry is
+  ephemeral VM the install cannot fix this, because every fresh session re-installs after its registry is
   already built, so the hook alone can never produce a session with plugins loaded. What the
   hook still buys is correct on-disk state for any process start that happens *after* it: a
   resume (confirmed 2026-08-15: stopping and resuming the same session restarted the process,
@@ -337,29 +340,26 @@ from the two together (see
   uninstall/install/enable cycle for the plugins whose own directory changed between the two, so
   the usual resume stays cheap. Uncommitted edits are out of scope by design. Use
   `claude --plugin-dir ./plugins/<name>`, which takes session precedence over the cached install.
-- **Reading the summary line's `failed` count (corrected 2026-08-28).** That count used to be the
-  exit status of the refresh chain, and the chain's tail step is nonzero on the healthy path:
-  `claude plugin install --scope user` already leaves the plugin enabled, unless the catalog entry
-  sets `defaultEnabled: false`, which the install honors, so the following
+- **Reading the summary line's `failed` count.** The refresh chain's tail step is nonzero on the
+  healthy path: `claude plugin install --scope user` already leaves the plugin enabled, unless the
+  catalog entry sets `defaultEnabled: false`, which the install honors, so the following
   `claude plugin enable --scope user` exits 1 with `Plugin "<id>" is already enabled at user
-  scope`. Startup lines like `plugins 71 enabled, 5 newly installed, 0 refreshed, 65 failed` were
-  therefore false alarms, and dozens of them per session start buried the only health signal this
-  block emits. The script now runs the chain for effect and verifies the end state once per run,
-  over every plugin the fleet list plus this repo's `enabledPlugins` deltas turn on rather than only
-  the ones that run touched, since the plugins most likely to be wrong are the ones it decided to
-  skip. A plugin counts as failed when any of these holds:
+  scope`. So the script runs the chain for effect, does not count its exit status, and verifies
+  the end state once per run, over every plugin the fleet list plus this repo's `enabledPlugins`
+  deltas turn on rather than only the ones that run touched, since the plugins most likely to be
+  wrong are the ones it decided to skip. A plugin counts as failed when any of these holds:
   - `claude plugin list --json` does not list it at user scope, or lists it there with `enabled`
     anything other than the JSON boolean `true`, except a catalog entry marked
     `defaultEnabled: false` whose user-scope record has `enabled` as the JSON boolean
     `false` (a missing, null, or string `enabled` value still fails);
   - its own directory under `plugins/` changed between the `gitCommitSha` recorded for the
     user-scope install and `HEAD`, so the session would serve that plugin's older sources. A
-    recorded sha that merely differs from `HEAD` is NOT a failure: the check is
+    recorded sha that merely differs from `HEAD` is not a failure: the check is
     `git diff <recorded> HEAD -- plugins/<name>`, so unrelated commits since the install are
     correctly ignored;
   - the snapshot cannot be judged at all: no resolvable `HEAD` for the checkout, no registry
     file, no recorded `gitCommitSha`, a `null` one, or a recorded commit this clone does not
-    have. Verification is deliberately fail-CLOSED here, unlike the refresh decision that reuses
+    have. Verification is deliberately fail-closed here, unlike the refresh decision that reuses
     the same inputs and skips what it cannot judge.
 
   Each failure is named on stderr with its reason and the summary line appends the failing ids
@@ -394,11 +394,12 @@ from the two together (see
   none. The trade is context: every enabled plugin adds per-turn cost, so a *consumer* repo
   should opt out of what it does not need rather than copying anything wholesale. The cloud
   bootstrap provisions every tool the format/lint-on-edit hooks (`markdown-format`,
-  `bash-format`, `biome-format`, `typos-format`, `actionlint`, `eol-normalizer`) shell out to.
+  `bash-format`, `javascript-format`, `spelling`, `actionlint`, `eol-normalizer`) shell out to.
 - The `plugin-catalog-enablement-gate` CI lane holds the `enabledPlugins` block to the catalog:
   every key for this marketplace must name a catalogued plugin, since a key that names nothing silently
   no-ops, and keys stay in byte order. It also checks that `cloud-bootstrap.sh`'s hardcoded
-  `marketplace_name` still names the marketplace the settings file declares. The bootstrap
+  `marketplace_name` still equals the `name` in `.claude-plugin/marketplace.json`, and that the
+  settings file declares no `extraKnownMarketplaces` entry under that name. The bootstrap
   selects what it installs with `endswith("@" + $n)`, so a rename that updated the settings and
   the catalog but not that constant would leave its install set empty while the lane stayed green
   over it. The lane does not require a key per plugin: with the fleet list derived from the
@@ -407,20 +408,22 @@ from the two together (see
   against the settings file's `enabledPlugins` keys, reports a plugin with no key as NEW (report
   only), and checks no key order.
 - Entries are sorted alphabetically, one per line, so a single plugin can be flipped without
-  disturbing the rest. The one opt-out recorded today is `playgrounds`: its skill is a wrapper
-  over the first-party `playground` plugin on `claude-plugins-official`, which the cloud bootstrap
-  does not install, so enabled here it could only ever print install commands. An off-by-default
+  disturbing the rest. `playgrounds` is on, so the cloud bootstrap installs it like every key set
+  `true` here, but not its dependency, the first-party `playground` plugin on
+  `claude-plugins-official`, which the bootstrap does not register. The bootstrap lists a plugin as
+  failed in its summary when `claude plugin list` does not show it installed and enabled at user
+  scope; whether `playgrounds` passes that check without its dependency has not been checked in a
+  cloud session. A `failed` entry for it there is expected, since local sessions are where this repo
+  is worked on. Where the skill loads without its dependency, `/playgrounds:use` prints the install
+  commands (its "Step 3").
+  An off-by-default
   plugin with no key here stays off; an operator who wants one turns it on with `/plugin enable`.
   One off-by-default plugin bundles an MCP server that needs a `userConfig` credential this
   environment has no reason to hold: `miro` (`miro_api_token`, no key here), set with
   `/plugin configure`. The cloud bootstrap does not install it, so in a cloud session Miro is
   reachable only as a claude.ai connector, when the account has connected one (see
   [Documentation and search connectors](#documentation-and-search-connectors)), not through the
-  `miro` plugin's server. The off-by-default `dometrain` plugin ships no server: the user-scope
-  `dometrain` server it reads from stays off in cloud sessions, because user-scope MCP servers
-  live in `~/.claude.json` and do not reach a cloud session
-  ([What carries over from your setup](https://code.claude.com/docs/en/cloud-environments#what-carries-over-from-your-setup)).
-  No lane stage calls Miro or Dometrain.
+  `miro` plugin's server. No lane stage calls Miro.
 
 ### Documentation and search connectors
 
@@ -497,66 +500,13 @@ Both exist in cloud sessions and don't conflict, because they serve different ca
 
 ### Known gap: Ubuntu-archive `gh` 2.45 vs the seam's 2.94 floor (#3169)
 
-**Claim:** Claude Code cloud sessions in this fleet can still boot with Ubuntu-archive
-`gh` 2.45.0. The work-item-tracker seam's native sub-issue and dependency verbs need
-`gh` >= 2.94. This repository does not rebuild the cloud image to close that. Lease
-verbs already run on 2.45; native-hierarchy verbs stay refused until an operator-side
-pin lands.
-
-**Basis:** [#3169](https://github.com/melodic-software/claude-code-plugins/issues/3169)
-(filed 2026-08-23; cloud session `gh version 2.45.0 (2025-07-18 Ubuntu 2.45.0-1ubuntu0.3)`).
-Per-verb floor shipped in #3175 / work-items 0.39.14 (`CONTRACT.md` "Prerequisites":
-below 2.94, only native-surface paths are refused; the lease verbs (`claim`,
-`renew-lease`, `release`, `reclaim`) and `get-item` still run, and a plain `create-item`
-passes the version gate). 2026-09-05 triage on the same 2.45 binary confirmed
-`capabilities` and race-safe `claim`. A cloud session on the same binary (the owner's
-2026-09-11 comment on the issue) showed `create-item` still failing after the gate: it runs
-`gh issue create`, which is GraphQL-backed and returns `HTTP 403: GitHub GraphQL is not
-available from Claude Code sessions`, and the below-2.94 `--type` fallback applies a
-`type:` label that this repository does not define. The fleet checklist in
-[cloud-fleet-setup.md](cloud-fleet-setup.md#verification-checklist) already expects
-**2.98.0 or newer** via the `standards` `cloud-environment` pinned-tarball step; a
-2.45.x reading after a current `/opt/melodic-env-setup.done` stamp means that step
-failed, not that this repo should `apt install` a newer `gh`.
-
-**As of:** 2026-09-29.
-
-**Recheck:** a Claude Code cloud session on this environment reports `gh --version`
-2.94 or newer, or `melodic-software/standards` `components/cloud-environment/setup.sh`
-changes the `gh` install path.
-
-**Operator pin / workaround (do not rebuild the image from this checkout):**
-
-1. Read `/opt/melodic-env-setup.done` first (checklist step 0). A stamp older than the
-   pinned-tarball change is a stale cache: the operator force-rebuilds the environment
-   (any trivial setup-script field edit). That is an environment-UI action, not a
-   change in this repository.
-2. After a current stamp, stay on 2.45 if the tarball step still failed. Use the
-   shipped per-verb floor: `claim` / `renew-lease` / `release` / `reclaim` /
-   `get-item`. File new items through GitHub MCP tools, because `create-item` hits the
-   GraphQL 403 above. For `--parent` / `--blocked-by`, use the backfill ritual in
-   `CONTRACT.md` "Degradation without `gh`". For `list-frontier` / `list-items`, take an
-   operator-named item or a list through GitHub MCP tools (same section). Do not add a
-   `gh` tarball install to `.claude/cloud-bootstrap.sh`; the proxy blocks
-   `/releases/latest`, and the pin belongs in `standards`.
+[#3169](https://github.com/melodic-software/claude-code-plugins/issues/3169) closed not planned by the
+owner's 2026-10-21 decision (no cloud sessions planned); reopen it when cloud sessions are in use.
 
 ### Known gap: no fleet permission floor (#3172)
 
-**Claim:** Cloud sessions compose no `claude-permissions` allow/deny floor. This repository
-does not add the compose step. Recommended path: `standards`
-`components/cloud-environment/setup.sh` does a best-effort `jq` union of the full floor
-into `~/.claude/settings.json`.
-
-**Basis:** [#3172](https://github.com/melodic-software/claude-code-plugins/issues/3172).
-Tracked `.claude/settings.json` has secret-material `deny` only, not the fleet grants.
-Preflight GAP (b) for `git add` / `commit` / `push`, `gh pr create`, `gh issue comment`
-is the standing cloud-session report.
-
-**As of:** 2026-09-28.
-
-**Recheck:** a cloud session's `~/.claude/settings.json` carries the fleet `allow` grants
-and destructive-git `deny` rules, or `standards` `cloud-environment/setup.sh` gains that
-compose step.
+[#3172](https://github.com/melodic-software/claude-code-plugins/issues/3172) closed not planned by the
+owner's 2026-10-21 decision (no cloud sessions planned); reopen it when cloud sessions are in use.
 
 ### Maintenance caveats
 

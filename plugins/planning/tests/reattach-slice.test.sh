@@ -1,28 +1,12 @@
 #!/usr/bin/env bash
-# The plan, prd, and design hubs' mandatory gates stay inside the compaction
-# re-attach slice (#4255). The stand-in for 5,000 tokens is the first 20,000
-# bytes. A phrase that also appears after that cut is a gate the re-attach can
-# drop. The interview hub's full gate rules stay where interview-defenses.test.sh
-# pins them, past the cut; its "## Gates" block restates them early and is
-# asserted here.
-#
 # shellcheck disable=SC2016  # single quotes are deliberate: assert_gate phrases are verbatim
-# markdown lines that hold literal backticks, and expanding them would break the match.
 # test-scope: plugins/planning/skills/*/SKILL.md
 set -uo pipefail
 
 PLUGIN_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-PASS=0
-FAIL=0
-fail() {
-  echo "FAIL: $*" >&2
-  FAIL=$((FAIL + 1))
-}
-ok() {
-  echo "ok: $*"
-  PASS=$((PASS + 1))
-}
+# shellcheck source=../lib/test-ok-fail.sh
+source "$PLUGIN_DIR/lib/test-ok-fail.sh"
 
 slice=""
 tail=""
@@ -72,7 +56,7 @@ assert_gate '## Gates'
 assert_gate "**The user's decisions are never synthesized.**"
 assert_gate '**A gap during `lock` synthesis halts the run.**'
 assert_gate '**The register gate runs before the contract locks.**'
-assert_gate 'Full rule: Step 3, "Register gate".'
+assert_gate 'Full rule: [`context/confirm.md`](context/confirm.md) "Register gate".'
 assert_gate '**The confirmation gate holds the contract until the user confirms.**'
 assert_gate '**The Brief is cross-checked once it exists.**'
 

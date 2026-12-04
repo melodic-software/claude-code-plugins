@@ -10,10 +10,12 @@ Skill tool; it reports one that carries more as a finding and runs none of it.
 ## Contents
 
 - Hub
+- The launch model
 - The Ready command
 - Writing the Capture section
 - The Mask section
 - Feature files
+- Lessons
 - Shared items
 - Size budget
 - Steps files
@@ -32,16 +34,37 @@ optional `## Gotchas`, and an index:
 
 | Section | Holds |
 |---|---|
-| `## Launch` | A pointer to the launch recipe or the one command that starts the app |
-| `## Ready` | One read-only command that shows a running instance is fit to drive: it answers, it is the expected build when the app exposes one, it uses the expected data. Each check in it exits non-zero when it fails, per [The Ready command](#the-ready-command). Also names the telemetry the app exposes |
+| `## Launch` | A pointer to the launch recipe or the one command that starts the app from empty data, and the launch model lines, per [The launch model](#the-launch-model) |
+| `## Ready` | One read-only command that shows a running instance is fit to drive: it answers, the port it answers on belongs to the instance the run drives, the credentials the run uses are valid, it is the expected build when the app exposes one, it uses the expected data. Each check in it exits non-zero when it fails, per [The Ready command](#the-ready-command). Also names the telemetry the app exposes |
 | `## Capture` | For each kind (`trace`, `cpu`, `heap`, `threads`, `screenshot`, `aria`, `video`, `animation`, `logs`) the tool that records it, or nothing when the project has none; one row per tier (such as `browser` and `server`) when the kind records differently on each; optionally a `frames` row, per [Writing the Capture section](#writing-the-capture-section) |
 | `## Cleanup` | How to stop what a run started and nothing else |
 | `## Mask` | What a `screenshot` or `video` capture hides, and the values drive looks for in it afterward, per [The Mask section](#the-mask-section). Required when `## Capture` records either kind |
-| `## Gotchas` (optional) | What has made a run lie or fail in every feature; a one-feature lesson goes in that feature's own `## Gotchas` |
+| `## Gotchas` (optional) | What has made a run lie or fail in every feature; a one-feature lesson goes in that feature's own `## Gotchas`, per [Lessons](#lessons) |
 | App (above the sections) | The app's name and the path it is built from. `/app-control:map` writes it for the person and for later drive work; drive does not read it |
 | Driving tool (above the sections) | The tool that drives the app, such as a browser driver or the project's CLI. Written and read as the App row is |
 | `Attended runs only.` (above the sections) | Present when that tool drives the person's own signed-in browser. A marker for the person and for later drive work, as the App row is |
 | Integrated apps (above the sections) | One line per integrated app, per [Integrated apps](#integrated-apps), or none |
+| Driving conventions (above the sections, optional) | How every run drives this app, per [Driving conventions](#driving-conventions) |
+
+### Driving conventions
+
+A hub may state, above its sections, the conventions every drive of the app follows, so each agent
+drives it the same repeatable way. Create writes these three, adjusted to the app:
+
+- Start from the baseline: run each feature's `## Reset`, or the launch from empty data
+  ([The launch model](#the-launch-model)), before its first step, never from the state an earlier
+  run left.
+- Name a control by its role and accessible name, or by its label, test id (such as
+  `[data-test=basket]`), prompt text or route, never by a styling or structural CSS selector, a
+  screen coordinate or tab order, unless the app exposes nothing else.
+- Write literal commands: the exact command, handle and path the run types, never an example a
+  reader has to adapt. The placeholders this contract defines (`<environment url>`,
+  `<<service> service url>`, `<changed files>` and a steps file's parameters) stay placeholders.
+
+`/app-control:map check` does not require them, and a hub without them stays valid. Basis: the
+stable-handle and real-command rules of
+<https://github.com/cursor/plugins/blob/main/pstack/skills/create-verification-skill/SKILL.md>
+(read 2026-11-13).
 
 Below them, an index with one line per feature file it indexes, in this form:
 
@@ -93,33 +116,76 @@ in a subfolder too, loads as a command, so a feature file there would be one a m
 could invoke; one folder per command also keeps two commands in one commands folder from sharing
 one `features/` tree.
 
+## The launch model
+
+`## Launch` starts the app the way a user first meets it: from empty data, with the app's own
+migrations run and its seed data loaded, ending in an instance a user could work in. Where the app
+keeps data (a database, a data directory, a config folder), each run gets a new data directory of
+its own, outside the checkout, and the launch points the app at it, never at the state an earlier
+run or the person's own use left. `## Launch` records the model in plain lines outside any fenced
+block:
+
+```text
+Data: <the per-run data directory, and the migrate and seed commands the launch runs>
+Side by side: yes[, <how two instances stay apart, such as a port per run>]
+Session: build once with <build command>; one isolated session per drive, <how>
+```
+
+- `Data: none: <reason>` when the app keeps no data, or when its data cannot start empty, the
+  reason naming why (such as a signed-in account the run must reuse). A launch that cannot start
+  from empty data says so here.
+- `Side by side: no: <reason>` when two instances cannot run at once, such as on a fixed port or a
+  lock on a shared file, so a caller runs one drive at a time.
+- `Session:` for a short-lived command-line or terminal app, one that exits after each use: the run
+  builds it once, then gives each drive its own session, with its own data directory and process,
+  so one drive's state never reaches the next. A long-running server has no `Session:` line.
+
+A hub whose `## Launch` hands off to the driving tool's still writes these lines itself. Every
+value is the project's, kept in its control skill and config; the contract fixes only what the
+lines mean. `/app-control:map check` reports a `## Launch` with no `Side by side:` or no `Data:`
+line (`launch-model`); it cannot tell a short-lived app, so it does not check `Session:`. Basis:
+the launch and readiness rules of pstack's `create-verification-skill`, as the
+[upstream record](../../../docs/upstream/cursor-pstack.md) holds them.
+
 ## The Ready command
 
 Drive and `/testing:run-e2e` read the Ready command's exit status as the verdict, so each check in
-it must exit non-zero when the thing it checks is wrong. A listing (`docker ps`, `kubectl get pods`)
-exits 0 when its filter matches nothing and it prints no rows, and exits 0 just the same when it
-prints another app's row. A `kubectl get` that names an object (`kubectl get deploy/shop`) is not
-a listing: it exits non-zero when the object is missing. End each listing with `grep -q` on the row the app's own instance prints,
+it must exit non-zero when the thing it checks is wrong. A listing, a command that prints the rows
+its filter matches, exits 0 when the filter matches nothing and it prints no rows, and exits 0 just
+the same when it prints another app's row. A command that names one object and exits non-zero when
+that object is missing is not a listing. End each listing with `grep -q` on the row the app's own instance prints,
 never with the listing alone. A Ready with a url placeholder runs without a shell
 ([Environments](#environments)), where `|` and `&&` are plain arguments: put the listing check in a
 `cli/` command or a script that exits non-zero itself, and name that from Ready.
 `/app-control:map check` reports a Ready command whose last stage is a bare listing, and map's
 proof runs Ready once with the app stopped to show it exits non-zero.
 
+Ready shows a user could use the instance, not only that something answers:
+
+- **Port owner.** The port or socket Ready reaches belongs to the instance the run drives, the one
+  it launched or an already running one it was handed (such as an attached pid): for example, the
+  pid listening on the port is the one in drive's launch record or the attached pid, or a health
+  field returns an instance id the launch set. Another process holding the port makes Ready exit
+  non-zero.
+- **Credentials.** Each credential the run uses is valid, shown by one read-only call that needs it
+  (such as a `whoami` request through `cli/`), not only by its variable being set. A credential
+  that can be checked only by signing in is checked at the run's sign-in step, under the Sign-in
+  floor, never by Ready.
+
+A check the app gives no way to make is written in Ready as `<check>: not exposed`, as
+`build: not exposed` is, and drive reports it as a capability gap.
+
 ## Writing the Capture section
 
 Guidance for the person or agent writing a control skill's `## Capture`; drive never reads this
-table to pick a tool. Find the runtime's column for each kind the project can record and name that
-tool in `## Capture`. Every tool below changes its flags between releases, so read the current flags
-in its manual before writing the command.
-
-| Symptom | Kind | Node.js | Browser page | Python | JVM | .NET | Go | Native (Linux / macOS) |
-|---|---|---|---|---|---|---|---|---|
-| A core pinned near 100% (spin) | `cpu` | built-in CPU profile flag | Performance panel recording | py-spy record | JFR recording | dotnet-trace | pprof CPU profile | perf record / `sample` |
-| Memory that keeps growing (leak) | `heap`, two snapshots minutes apart | built-in heap snapshot signal or inspector | Memory panel heap snapshot | memray | `jcmd` heap dump | dotnet-gcdump | pprof heap profile | heaptrack / `leaks` |
-| UI that stutters or drops frames (jank) | `trace` with CPU samples | n/a | Performance panel recording (saves a Chrome trace) | n/a | JFR recording | dotnet-trace | execution trace | perf record with call graphs |
-| A process that stops responding (hang) | `threads`, a stack of every thread | n/a | not yet | py-spy dump | `jcmd <pid> Thread.print` | `dotnet-stack report -p <pid>` | not yet | `gdb -p <pid> -batch -ex 'thread apply all bt'` / not yet |
-| An animation that feels off, or content that jumps when interrupted | `animation`, per-frame state | n/a | `/playwright:playwright` animation capture recipe | n/a | n/a | n/a | n/a | n/a |
+guidance to pick a tool. Each symptom records one kind: a core pinned near 100% (spin) is `cpu`;
+memory that keeps growing (leak) is `heap`, two snapshots minutes apart; UI that stutters or drops
+frames (jank) is `trace` with CPU samples; a process that stops responding (hang) is `threads`, a
+stack of every thread; an animation that feels off, or content that jumps when interrupted, is
+`animation`, per-frame state. For each kind, name only a tool the repository already shows for it
+(a script it runs, a doc that names it, or the tool's own config), and leave a kind with none
+empty. Read the tool's current flags in its own manual before writing the command, since flags
+change between releases.
 
 Prefer a command that launches the app as a child of the profiler where the tool supports it: it
 records only what the run started.
@@ -129,10 +195,10 @@ browser profile of a server-rendered app mostly shows the client runtime. Drive 
 row, one tool per tier, and the artifact name carries the tier. The server tier's rows record the
 app's own process, never a wrapper shell's, through the runtime's diagnostics tools. Its `logs`
 row may name the runtime's counters recorder, which saves counter values (such as CPU use, GC and
-thread pool counts) over the run to a file, launching the app as its child: for .NET 5 or later,
-`dotnet-counters collect --format json -o <file> -- <command>`, where `<command>` starts the app
-itself (a self-contained executable or `dotnet exec <app.dll>`), never `dotnet run`, since the
-tool records the first .NET process that connects to it. A counters file is not a sampled profile.
+thread pool counts) over the run to a file, launching the app as its child: for .NET 5 or later, <!-- portability-ok: R6 kept-adapter operation - dotnet-counters runtime capture -->
+`dotnet-counters collect --format json -o <file> -- <command>`, where `<command>` starts the app <!-- portability-ok: R6 kept-adapter operation - dotnet-counters runtime capture -->
+itself (a self-contained executable or `dotnet exec <app.dll>`), never `dotnet run`, since the <!-- portability-ok: R6 kept-adapter operation - dotnet-counters runtime capture -->
+tool records the first .NET process that connects to it. A counters file is not a sampled profile. <!-- portability-ok: R6 kept-adapter operation - dotnet-counters runtime capture -->
 
 Write a `threads` command, and a `cpu` or `heap` command that targets a running process, with a
 `<pid>` placeholder and no elevation prefix, and with `<file>` where the tool takes an output path;
@@ -161,47 +227,6 @@ still images, with `<recording>` and `<dir>` placeholders, so a recording, this 
 person hands over, can be read frame by frame. It is not a capture kind. Drive's `ready` reports
 whether this session can run it and read the images it writes; a hub with no `frames` row, or a
 session that cannot read images, is a capability gap.
-
-Manuals, each record a pointer, as-of date and recheck trigger:
-
-- Node.js CLI options: CPU profile <https://nodejs.org/api/cli.html#--cpu-prof>, heap profile
-  <https://nodejs.org/api/cli.html#--heap-prof>, heap snapshot signal
-  <https://nodejs.org/api/cli.html#--heapsnapshot-signalsignal>. As of 2026-10-23. Recheck on a
-  Node.js major release.
-- Chrome DevTools Performance panel:
-  <https://developer.chrome.com/docs/devtools/performance/reference#record>. Memory panel heap
-  snapshots:
-  <https://developer.chrome.com/docs/devtools/memory-problems/heap-snapshots#take_a_snapshot>.
-  As of 2026-10-23. Recheck when either page changes how a recording is saved.
-- py-spy: <https://github.com/benfred/py-spy>. memray: <https://bloomberg.github.io/memray/>. As of
-  2026-10-04. Recheck on a new major release of either. py-spy dump:
-  <https://github.com/benfred/py-spy#dump>. As of 2026-10-23. Recheck on a py-spy major release.
-- JDK `jcmd`, `Thread.print` included:
-  <https://docs.oracle.com/en/java/javase/21/docs/specs/man/jcmd.html#commands-for-jcmd>. As of
-  2026-10-27. JDK `jfr`: <https://docs.oracle.com/en/java/javase/21/docs/specs/man/jfr.html#subcommands>.
-  As of 2026-10-23. Recheck either when the project moves to a newer LTS JDK.
-- .NET diagnostics tools:
-  <https://learn.microsoft.com/en-us/dotnet/core/diagnostics/dotnet-trace#dotnet-trace-collect>,
-  <https://learn.microsoft.com/en-us/dotnet/core/diagnostics/dotnet-gcdump#dotnet-gcdump-collect>.
-  As of 2026-10-23. Recheck on a .NET major release. dotnet-stack:
-  <https://learn.microsoft.com/en-us/dotnet/core/diagnostics/dotnet-stack#dotnet-stack-report>. As
-  of 2026-10-27. Recheck on a .NET major release. dotnet-counters:
-  <https://learn.microsoft.com/en-us/dotnet/core/diagnostics/dotnet-counters#dotnet-counters-collect>.
-  As of 2026-10-30. Recheck on a .NET major release.
-- Go profiling endpoints: <https://pkg.go.dev/net/http/pprof#hdr-Usage_examples>; the pprof tool:
-  <https://github.com/google/pprof>. As of 2026-10-23. Recheck on a Go minor release.
-- GDB: `thread apply all`
-  <https://sourceware.org/gdb/current/onlinedocs/gdb.html/Threads.html#thread-apply-all>; attaching
-  by pid and running one command
-  <https://sourceware.org/gdb/current/onlinedocs/gdb.html/File-Options.html#File-Options>; batch
-  mode <https://sourceware.org/gdb/current/onlinedocs/gdb.html/Mode-Options.html#Mode-Options>. As
-  of 2026-10-27. Recheck on a GDB major release.
-- Linux `perf record`: <https://man7.org/linux/man-pages/man1/perf-record.1.html>. As of
-  2026-10-04. Recheck when the host kernel's perf version changes.
-- heaptrack: <https://github.com/KDE/heaptrack>. As of 2026-10-04. Recheck on a new major release.
-- macOS `sample`, `spindump` and `leaks`: no Apple docs page covers their flags as of 2026-10-23,
-  so read the man pages on the host (`man sample`). Recheck on a macOS major release, or when an
-  Apple docs page starts to cover these tools' flags.
 
 ## The Mask section
 
@@ -254,17 +279,50 @@ whose `## Mask` in effect, the hand-off target's included, holds no mask line an
 
 ## Feature files
 
-`features/[<module>/]<feature>/README.md`, written from the user's side, with these six H2
-sections in this order:
+`features/[<module>/]<feature>/README.md`, written from the user's side. It opens with an H1
+title, the feature's name, and one paragraph saying what the feature is, then these six H2 sections
+in this order:
 
 | Section | Holds |
 |---|---|
-| `## Parts` | The distinct behaviors inside the feature, one short line each |
+| `## Parts` | The distinct behaviors inside the feature, one short line each. A line may start with a short id in bold, such as `**P1.**`, that steps and evidence can name |
 | `## Sub-features` | The states or branches inside this feature that have their own feature file, each a pointer to it, or `none` |
-| `## Entry points` | Where a user starts the feature, one line each. Each line ends `driven` or `not driven: <reason>`, the reason naming what would make it drivable, such as a test account, a seeded record or a `cli/` command. A drive through one entry point proves only that one and never marks another `driven` |
-| `## Reset` | How to return the app's own data to a known state |
-| `## Drive` | The steps a user takes, one action per step |
-| `## Gotchas` | What has made a run lie or fail before |
+| `## Entry points` | Where a user starts the feature, one line each. Each line ends `driven` or `not driven: <reason>`, the reason naming what would make it drivable, such as a test account, a seeded record, a dev-only role switch or a `cli/` command. A drive through one entry point proves only that one and never marks another `driven` |
+| `## Reset` | How to return the app's own data to a known state, run on a reused instance only per [Reset on a reused instance](#reset-on-a-reused-instance) |
+| `## Drive` | The steps a user takes, one action per step, each with the result a user should observe, ending in a proof step ([Drive steps](#drive-steps)). It may open with a `Preconditions:` line ([Preconditions](#preconditions)) |
+| `## Gotchas` | What has made a run lie or fail before, per [Lessons](#lessons) |
+
+Create writes the title and paragraph, and may give Parts ids. `/app-control:map check` requires
+neither: a feature file without them stays valid.
+
+### Reset on a reused instance
+
+A run performs a feature's `## Reset` on an instance it reuses only when the hub's `Data:` line
+names a per-run data directory ([The launch model](#the-launch-model)), so the data it resets is
+that run's own. With `Data: none: <reason>`, the data is not the run's own: the run does not
+perform the Reset on the reused instance. It stops that instance as cleanup does and launches
+fresh; where it cannot launch fresh (such as `Side by side: no` with another instance holding the
+port), it blocks with the reason.
+
+### Drive steps
+
+Each step is one list item at the start of a line, a bullet or a number such as `1.`, that may
+wrap onto indented lines. A step names three things: the user's action, the exact command or
+handle it uses (a selector, a key, a URL or a `cli/` command), and, after `Result:`, what a user
+should observe once it runs, as an output, a screen state, an exit code or a file state. The last
+step is the proof step, labeled `**Proof.**`, which takes no action of its own. Its `Result:` is
+the end state that proves the feature works, and its `Captures:` names the
+[Capture](#writing-the-capture-section) kinds that show that end state:
+
+```text
+1. Open the cart: `click [data-test=basket]`. Result: the cart page lists one item.
+2. **Proof.** Result: the cart page lists the added item at its price. Captures: aria, screenshot
+```
+
+A step and its result change together, so the result stays on its step; a feature has no
+separate proof section. Preconditions and `Budget:` lines are not list items. A `## Drive`
+that hands off to another feature or to a [steps file](#steps-files) has no steps of its own:
+the steps there state their results. `/app-control:map check` reports a step with no `Result:`.
 
 `## Drive` may end with performance budget lines, one per measure, in this form:
 
@@ -286,14 +344,81 @@ A state or branch with no feature file of its own is a line in `## Parts`. A mod
 is the one exception: its `## Sub-features` points to the module's features, each its own goal.
 
 UI that differs by tenant or configuration, such as a control a setting turns off or a role
-hides, is a named precondition in `## Drive`, stating the tenant, setting or role the steps need,
-or a step whose selector matches every variant. A selector written against one tenant's UI fails
+hides, is a state on the `Preconditions:` line ([Preconditions](#preconditions)), naming the
+tenant, setting or role the steps need, or a step whose selector matches every variant. A selector written against one tenant's UI fails
 on the next tenant.
 
 A feature's id is `<feature>`, or `<module>/<feature>` when it sits in a module folder. Drive
-resolves an id, relative to the skill's base directory, to `features/<id>/README.md`, then to the
-legacy `features/<id>.md`. The legacy
-file keeps working as written, with its `## States` section, until someone regroups it.
+resolves an id, relative to the skill's base directory, to the first of these that exists:
+
+1. `features/<id>/README.md`;
+2. the legacy `features/<id>.md`, which keeps working as written, with its `## States` section,
+   until someone regroups it;
+3. for an id `<module>/<part>`, the part named `<part>` under `## Parts` in the file `<module>`
+   resolves to by 1 or 2. A Parts line names a part when it starts with a code span
+   (`` `run-e2e`: ``), a bold id (`**P1.**`) or a word followed by `:` (`range:`), the markup and a
+   trailing `.` or `:` dropped. Drive runs that file's `## Drive` for the part.
+
+A part with a feature file of its own therefore resolves to that file. An id that matches none of
+these, or names a part two Parts lines share, stops that feature, and drive names each path and
+Parts section it looked in. `/app-control:map check` reports two Parts lines in one feature file
+that name the same part.
+
+### Preconditions
+
+`## Drive` may open, before its first step, with one line naming each state that must hold before
+the first step and that the feature's `## Reset` and the hub's `## Ready` do not already set, such
+as a seeded record, an account in a role, a tenant setting or a file that must be absent:
+
+```text
+Preconditions: <state>; <state>
+```
+
+Write each state so a run can check it, never as a step. A feature with nothing to state leaves the
+line out; `/app-control:map check` does not require it.
+
+A run never passes by weakening the journey. When the data lacks a precondition the journey needs,
+the step that needs it fails and is reported as failed, and the reason is a lesson for that
+feature's `## Gotchas` ([Lessons](#lessons)); the steps, their results, the proof step and the `Preconditions:` line stay as
+written. Weakening is dropping, skipping or reordering a step (an absent optional step, per
+[Steps files](#steps-files), is not weakening), loosening a `Result:`, driving
+another entry point in its place, or reaching the state through a test-only endpoint or an internal
+setter instead of the user's path. A failed step has one of two causes, kept apart:
+
+- **The control skill is wrong**: a handle or route that moved, or a state the steps need that the
+  `Preconditions:` line does not name. Create and refresh fix the control skill.
+- **The data lacks a precondition** the line names. No edit to the steps fixes it: the failure
+  stands, and the data is fixed outside the steps, through `## Reset`, a seed or a test account.
+
+### Step evidence
+
+The evidence each kind of action needs:
+
+| Action | Evidence |
+|---|---|
+| A UI end state | The proof step's `Captures:` names `aria` and `screenshot`, the screenshot with the app's identity visible, such as its name or URL. A hub whose `## Capture` names no `aria` tool, such as a terminal app's, names `screenshot` alone |
+| A command line (a `cli/` command or any other command) | The command, its standard output, its standard error and its exit code. Drive records all four for every such step |
+| A change to stored data | A read-only second view of the stored value: a later step that reads it back through a separate request, query or file read, never the app's own confirmation. The rule is `/testing:run-e2e`'s "Evidence the run reads back" |
+
+Every artifact name carries the feature and the entry point it came from. A kind `## Capture` names
+no tool for is a capability gap, never replaced by another kind. An entry point a run skipped is
+never reported as proven through another entry point (`## Entry points` above).
+
+Basis: the seed-data and evidence rules of
+<https://github.com/cursor/plugins/blob/main/pstack/skills/create-verification-skill/SKILL.md> and
+the `Preconditions:` line and per-action proof of
+<https://github.com/cursor/plugins/blob/main/pstack/skills/create-verification-skill/references/feature-map-example/README.md>
+(both read 2026-11-15).
+
+## Lessons
+
+A lesson is what a run learned about driving the app: a wait a step needs, a handle that lies, an
+order that matters, a precondition the data lacked. `/app-control:map` is the only writer of a
+control skill's `## Gotchas`, the hub's and each feature's. Every `/app-control:drive` run and
+every `/debugging:debug` run lists the lessons it learned in its report, each as one
+`/app-control:map refresh "<lesson>"` line, or says it learned none, and writes none into the
+control skill. Refresh accepts a lesson handed in from such a report and places it by scope. A
+lesson names a credential by its variable name, never its value.
 
 ## Shared items
 
@@ -344,7 +469,13 @@ at most 24,000 characters (hub plus a module and a feature file), against the 16
 A feature may keep its Drive steps in a machine-readable steps file in its own folder, or in
 `shared/` when two or more features use it. The format, the file name and the field names are the
 project's choice; the contract fixes only what they mean. The feature's `## Drive` names the file,
-and its prose names steps by id and never repeats a selector the file holds. A feature whose steps
+and its prose names steps by id and never repeats a selector the file holds. Every step holds a
+result: what a user should observe once it runs, with the meaning [Drive steps](#drive-steps)
+gives it. The proof step belongs to the list a run expands to, not to each file: it is the last
+step before the finally steps, kept in the feature's own steps file, so an included file needs
+none. In the file it is a step with an id, a result and the capture kinds that show the end state,
+and no action or command: the run performs nothing for it and reports it by its id, with the
+captures it names, after the steps before it have run. A feature whose steps
 include a `shared/` item names `shared/<item>` in its feature file, which is how Shared items counts
 its users.
 
@@ -389,7 +520,7 @@ section names it.
 
 ## Writing the driver CLI
 
-Guidance for whoever writes `cli/`. When `/developer-experience:build-cli` is installed, write the
+Guidance for whoever writes `cli/`. When `/developer-experience:build-cli` is enabled, write the
 CLI through it. Otherwise write a script in the language the repository already uses, with a
 `cli/README.md` listing each command, its flags and its exit codes. Either way the CLI:
 
@@ -411,9 +542,34 @@ CLI through it. Otherwise write a script in the language the repository already 
   `docs/contracts/on-demand-dependencies/README.md` in the marketplace repository); an install
   kept between runs is code the pin check never sees;
 - writes nothing inside its control-skill folder (no installed dependencies, bytecode, caches or
-  temp files), and turns bytecode off itself (for Python, `-B` or `sys.dont_write_bytecode = True`
-  before any import), so the folder stays exactly the pinned tree and the untracked check in
+  temp files), and turns bytecode off itself before it loads any code, so the folder stays exactly
+  the pinned tree and the untracked check in
   [Integrated apps](#integrated-apps) (Checkout off the pin) does not stop a second run.
+
+So agents can use it well, the CLI also has these traits, which create writes and
+`/app-control:map check` does not require:
+
+- a few composable commands, each doing real work, rather than many thin ones;
+- `--dry-run` on every command that writes or sends: it checks its arguments and the floors as a
+  real run would, prints what it would do, and does nothing. A dry run sits beside the
+  [Safety floors](#safety-floors) and the Write grants, never in place of them: it grants no write,
+  lifts no floor, and a command a floor refuses is refused under `--dry-run` too (exit 4). A dry
+  run is trusted only once a run was seen to change nothing, since some still touch the network
+  or open a browser: `cli/README.md` marks each command's dry run `trusted`, naming the run or test
+  that showed it and what it watched stay unchanged (files, network calls, git refs, processes),
+  or else `untrusted`. How to watch one is `/testing:run-e2e`'s "Watch what a dry run touches". A
+  caller runs an `untrusted` dry run only where the real command may run;
+- subcommands that reveal features gradually: `--help` lists the commands one line each, and
+  `<command> --help` gives that command's flags;
+- error messages that say what to do instead, such as the flag to add or the command to run first;
+- rich `--help` text on every command: its flags, what it does and its exit codes.
+
+Basis: the traits of a CLI agents use well in
+<https://github.com/cursor/plugins/blob/main/pstack/docs/guide/06-verify-and-ship.md> (read
+2026-11-13), all but its machine-readable output, which `--json` above already covers. The
+dry-run trust mark: the Evidence rules of
+<https://github.com/cursor/plugins/blob/main/pstack/skills/create-verification-skill/SKILL.md>
+(read 2026-11-15).
 
 A feature whose `## Drive` has a step that sends to anyone, signs in, or writes to an environment
 or external system needs `cli/`: each such step is a `cli/` command, never a click or a raw request
@@ -455,7 +611,7 @@ An environment's targets come only from committed config: the `environments` fie
 `config/defaults.json` at HEAD, read the way Safety floors reads it. The local, environment and
 flag layers may select an environment by name through `environment`, never add or redefine one.
 `environments` and `pins` are committed-only fields: a local, environment or flag layer that sets
-either, or any field inside one (an entry's `writes` and `systems` included), makes the CLI do nothing and exit 4, printing the layer and the
+either, or any field inside one (an entry's `writes`, `systems` and `sources` included), makes the CLI do nothing and exit 4, printing the layer and the
 field, and `config` exits 4 the same way. Selecting a name that is not an entry at HEAD is an
 unknown environment id.
 
@@ -465,13 +621,58 @@ Each entry, keyed by the name the team gave it, may hold:
 |---|---|
 | `url` | Where the app answers in this environment |
 | `services` | Per dependency service a journey crosses: its `url` and an optional read-only `ready` command, or `app` and `environment` naming an integrated app's environment, whose `url` is the service's url and whose ready check is that app's `## Ready` filled with that url |
-| `extends` | Another entry in the same file whose fields this one starts from; its own fields replace them one by one, and `services` merge by name |
+| `extends` | Another entry in the same file whose fields this one starts from; its own fields replace them one by one, and `services` and `sources` merge by name |
 | `writes` | Per write, keyed by step id (or `cli/` command for a feature without a steps file), the key the caller passes as `--step` per the Write grants floor: `never`, `attended` or `unattended`. A write not listed has no grant |
 | `systems` | Per external system a step writes to in this environment, by name: a `writes` map of the same shape |
+| `sources` | Per data source an agent can reach in this environment, by name: its `kind`, `where` and `read` level, and its optional `credential`, `grants` and `data`, per [Data sources](#data-sources) |
 | `production` | `true` marks the environment production, per the Production floor |
 
 An `extends` naming no entry, or a chain that loops, is rejected before anything starts. An entry
 that extends a production entry is production too; it cannot clear the mark.
+
+### Data sources
+
+A data source is where an agent reads what the app did in an environment, or what people said
+about it. Each `sources` entry holds:
+
+- `kind`: `logs`, `telemetry`, `database`, `tracker` (the work-item tracker that holds the app's
+  reported defects), `errors` (the error reporter) or `conversations` (meeting transcripts, call
+  notes, support chats);
+- `where`: how to read it, as a path, a url or a read-only command;
+- `read`: when a run may read it, on the same three levels as a write grant: `never`; `attended`,
+  only with a person present in this session; `unattended`, with no one present too. An entry with
+  no `read` reads as `never`.
+
+An entry read with a credential also holds:
+
+- `credential`: the name of the environment variable that holds it, per [Config](#config), never
+  the secret;
+- `grants`: how the credential's read-only grants were shown: a read-only command the consumer
+  supplies that lists what the credential may do in the store and exits 0 only when it may change
+  nothing; or `full-user-access` for a source that offers no scope control, where the credential
+  carries everything its user may do and no read-only grant exists to show.
+
+An entry may also hold `data`: the data category the source exposes, who may read it, and a
+reference to the review that decided both (`category`, `readers`, `review`). The control skill
+records that review; it does not perform it.
+
+An entry with `grants: full-user-access`, with or without a `credential` (a signed-in session
+counts), or with a `credential` and no `grants` or a `grants` command that does not exit 0, is
+capped at `attended` whatever its `read` says, and ready names which of
+the three applies. Basis: a read-only rule enforced only in the
+agent's tool can be bypassed by the text the agent sends, so the guarantee rests on the store's
+own grants, the stance ADR 0086 in the marketplace repository takes for its read tier.
+
+An environment's sources are those left once `extends` is resolved, inherited ones included. Each of
+the five kinds other than `conversations` with no entry there is missing, the tracker and the
+error reporter included; `conversations` is optional, listed when an environment has one and never
+reported missing. `/app-control:drive ready` reports each
+environment's sources with their read levels, each `credential` by variable name, each `data` field
+and each cap, and lists the missing kinds. It runs each `grants` command where the entry's `read`
+level allows a read in this run and reports its exit, or `not run` with that level; that command shows grants, not the source's
+contents, and ready reads none of the sources. A caller reads a source only through its `where`
+and only at its level after the cap. `/app-control:map` create and refresh write the entries;
+`never` is the safe level, and only a person sets another.
 
 A `## Launch` or `## Ready` command names these urls by placeholder: `<environment url>` for the
 selected entry's `url`, `<<service> service url>` for a dependency service's. The run splits the

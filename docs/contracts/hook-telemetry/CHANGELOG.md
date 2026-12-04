@@ -5,16 +5,67 @@ Notable changes to the hook-telemetry envelope contract. The envelope is version
 compatibility"). Removal, rename, or type-change of a field is a major `schema_version` bump; a field is
 marked deprecated here for one minor cycle before removal.
 
+## Reserved sink values retired, envelope unchanged at 1.1 - 2026-12-01
+
+Not an envelope field, so no `schema_version` change (README "Versioning").
+
+- **Breaking for sink wiring:** `@session-telemetry` and its alias `@harness-ops` no longer resolve
+  to a launcher: session-telemetry is removed from the marketplace, and every value starting with
+  `@` is now reserved and skipped. Wire a sink by its path instead.
+- The seven session-telemetry audit-hook `data` schemas are removed with their producer.
+
+## Sink wiring wording, envelope unchanged at 1.1 - 2026-11-18
+
+Wording only; no envelope field or resolution rule changes.
+
+- The sink wiring paragraph states the rule (name an installed sink with a reserved value, never a
+  variable in the settings `env` value) and points at the env-vars page for how settings `env`
+  values reach the environment, in place of restating that page.
+
+## Sink path resolution, envelope unchanged at 1.1 - 2026-11-16
+
+Not an envelope field, so no `schema_version` change (README "Versioning").
+
+- `HOOK_TELEMETRY_SINK` gains the reserved value `@session-telemetry`: the producer resolves it to the
+  launcher session-telemetry keeps in its plugin data directory, the most recently refreshed one when
+  several installs keep one, and skips the event when none is found. `@harness-ops` stays valid as an
+  alias of it and resolves to the same launcher; a launcher in a harness-ops data directory is never
+  run. The reference sink, its options and its records are session-telemetry's
+  (session-telemetry data, removed with the plugin).
+- Producers: `hook::emit_telemetry` in `lib/hook-utils.sh` and context-usage's mod.
+
+## Data schemas, envelope unchanged at 1.1 - 2026-11-10
+
+- `zone-crossing-inject`: the `zone`, `previous` and `armed` values are now `light`, `moderate` and
+  `heavy`, the renamed context zones. Records written before keep `smart`, `acceptable` and `dumb`;
+  a reader maps those to the new words. No field changed.
+
+## Consumer rule, envelope unchanged at 1.1 - 2026-11-09
+
+- README "Consuming (sink side)" gains a store-anchoring rule: a project-relative store is joined
+  onto the main checkout, not the session's working tree, so a linked worktree's rows outlive the
+  worktree and a reader in the main checkout counts them. No envelope or `data` field changed.
+
+## Sink path resolution, envelope unchanged at 1.1 - 2026-11-08
+
+Not an envelope field, so no `schema_version` change (README "Versioning"), as with the 1.0 rule.
+
+- `HOOK_TELEMETRY_SINK` gains one reserved value, `@harness-ops`: the producer resolves it to the
+  launcher harness-ops keeps in its plugin data directory, the most recently refreshed one when
+  several installs keep one, and skips the event when none is installed (#14227). Any other value starting with `@` is reserved and skipped, never joined onto
+  the repo root as a relative path.
+- Producers: `hook::emit_telemetry` in `lib/hook-utils.sh` and context-usage's mod.
+
 ## Data schemas, envelope unchanged at 1.1 - 2026-10-11
 
-- `zone-gate` is retired: context-guard no longer denies tool calls, so nothing emits it, and
+- `zone-gate` is retired: context-usage no longer denies tool calls, so nothing emits it, and
   `data/zone-gate.schema.json` is removed (#7135). Records already written keep their envelope;
   the 2026-10-03 entry below describes their `data`.
 
 ## Data schemas, envelope unchanged at 1.1 - 2026-10-03
 
 `data` schemas are not version-stamped (README "Versioning"), so this entry carries no
-`schema_version`. context-guard's zone lines and gate moved from settings hooks into its mod, which
+`schema_version`. context-usage's zone lines and gate moved from settings hooks into its mod, which
 now produces `zone-crossing-inject` and `zone-gate`.
 
 - `zone-crossing-inject`: added optional `armed` (the worst zone reached in the current cycle

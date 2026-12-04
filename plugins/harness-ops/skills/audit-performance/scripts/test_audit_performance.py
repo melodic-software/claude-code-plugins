@@ -1,16 +1,4 @@
 #!/usr/bin/env python3
-"""Unit tests for the audit-performance engine, concentrated on the fan-out layer.
-
-Every test builds its own synthetic install tree. Nothing here reads the
-author's real `~/.claude`, and nothing here executes a discovered hook or
-statusline command.
-
-The suite's central obligation is stated once, here: asserting that the audit
-RUNS is not the same as asserting that it SEES the fan-out layer. Each fan-out
-probe therefore gets a fixture carrying a defect the old engine was structurally
-incapable of noticing, and the test asserts on the specific finding, not on the
-probe's mere presence.
-"""
 
 from __future__ import annotations
 
@@ -19,10 +7,12 @@ import io
 import json
 import os
 import struct
+import subprocess
 import sys
 import tempfile
 import time
 import unittest
+import shutil
 from pathlib import Path
 from unittest import mock
 
@@ -205,7 +195,6 @@ class TestInvocationShape(unittest.TestCase):
         )
 
     def test_operators_count_without_surrounding_whitespace(self):
-        # Spaces around an operator are the rarer spelling; the common one has none.
         for command in (
             "./a.sh; bash b.sh",
             "./a.sh&&bash b.sh",
@@ -219,14 +208,12 @@ class TestInvocationShape(unittest.TestCase):
                 )
 
     def test_the_legacy_rules_are_blind_to_the_operator_padding(self):
-        # Pinned: the pad is its own token list, so the legacy rules see the old tokens.
         entry = {"command": 'sh -c "x&&bash y"', "args": []}
         self.assertEqual(
             engine.invocation_shape(entry), ["shell-form-hook-names-a-second-shell"]
         )
 
     def test_the_c_flag_grants_command_position_only_after_a_shell(self):
-        # `grep -c` counts and `tar -c` creates; neither hands the next token a shell.
         for command in ("grep -c sh file.txt", "tar -c sh"):
             with self.subTest(command=command):
                 self.assertEqual(
@@ -277,8 +264,6 @@ class TestInvocationShape(unittest.TestCase):
         self.assertEqual(engine.invocation_shape(entry), [])
 
     def test_the_wrapper_note_names_every_shell_that_can_do_the_wrapping(self):
-        # The engine never reads a hook's own `shell` field, so the note must name that
-        # field and the value that changes which shell does the wrapping.
         note = engine.HARNESS_WRAPPER_NOTE
         self.assertIn("`shell` field", note)
         self.assertIn('"powershell"', note)
@@ -559,7 +544,6 @@ class TestFanOutProjection(unittest.TestCase):
     """A registered-row count cannot say what one tool call actually spawns."""
 
     ENTRIES = [
-        # Three gated rows behind one dispatcher: one command, one extension each.
         {
             "event": "PostToolUse",
             "matcher": "Write|Edit|NotebookEdit",
@@ -584,7 +568,6 @@ class TestFanOutProjection(unittest.TestCase):
             "if": "Edit(*.ts)",
             "source": "formatter",
         },
-        # Ungated, and its regex matcher also selects NotebookEdit.
         {
             "event": "PostToolUse",
             "matcher": "Edit.*",
@@ -593,7 +576,6 @@ class TestFanOutProjection(unittest.TestCase):
             "if": None,
             "source": "logger",
         },
-        # An `if` the engine cannot classify: counted as firing, and listed.
         {
             "event": "PreToolUse",
             "matcher": "Bash",
@@ -602,7 +584,6 @@ class TestFanOutProjection(unittest.TestCase):
             "if": "Bash(git *)",
             "source": "guardrails",
         },
-        # A per-tool-call event the old set called `other`.
         {
             "event": "PermissionDenied",
             "matcher": None,
@@ -611,7 +592,6 @@ class TestFanOutProjection(unittest.TestCase):
             "if": None,
             "source": "audit",
         },
-        # An `if` on a per-turn event never runs at all.
         {
             "event": "Stop",
             "matcher": None,
@@ -620,7 +600,6 @@ class TestFanOutProjection(unittest.TestCase):
             "if": "Edit(*.md)",
             "source": "stopper",
         },
-        # A match-all matcher carrying an extension gate: it reaches Bash, the gate does not.
         {
             "event": "PostToolUse",
             "matcher": "*",
@@ -643,7 +622,7 @@ class TestFanOutProjection(unittest.TestCase):
         self.assertEqual(markdown["distinct_commands"], 3)
         self.assertEqual(markdown["fire_always_unclassified"], 0)
 
-    def test_an_unmodelled_file_kind_fires_only_the_ungated_row(self):
+    def test_an_unmodeled_file_kind_fires_only_the_ungated_row(self):
         rows = self.rows(engine.project_fan_out(self.ENTRIES))
         self.assertEqual(rows[("PostToolUse", "Edit", "other")]["fires"], 1)
 
@@ -736,7 +715,9 @@ class TestFanOutProjection(unittest.TestCase):
         listed = engine.project_fan_out(entries)["unclassified_rows"]
         self.assertEqual([r["if"] for r in listed], ["Write(*.ts)"])
 
-    def test_every_row_carries_a_floor_and_a_ceiling_spanning_its_unclassified_count(self):
+    def test_every_row_carries_a_floor_and_a_ceiling_spanning_its_unclassified_count(
+        self,
+    ):
         for row in engine.project_fan_out(self.ENTRIES)["rows"]:
             self.assertEqual(row["ceiling"], row["fires"])
             self.assertEqual(
@@ -744,7 +725,9 @@ class TestFanOutProjection(unittest.TestCase):
                 row["fire_always_unclassified"],
                 row,
             )
-        bash = self.rows(engine.project_fan_out(self.ENTRIES))[("PreToolUse", "Bash", None)]
+        bash = self.rows(engine.project_fan_out(self.ENTRIES))[
+            ("PreToolUse", "Bash", None)
+        ]
         self.assertEqual((bash["floor"], bash["ceiling"]), (0, 1))
 
     def settings_pair(self, second_command: str, second_source: str) -> dict:
@@ -976,13 +959,13 @@ class TestConfigLiveness(unittest.TestCase):
                 {
                     "pid": 10,
                     "ppid": 1,
-                    "name": "node.exe",
+                    "name": "claude.exe",
                     "started_epoch": mtime - 600,
                 },
                 {
                     "pid": 11,
                     "ppid": 1,
-                    "name": "node.exe",
+                    "name": "claude.exe",
                     "started_epoch": mtime + 600,
                 },
                 {
@@ -998,22 +981,16 @@ class TestConfigLiveness(unittest.TestCase):
             )
             self.assertEqual(result["sessions_predating_settings"], 1)
             self.assertIn("have NOT picked up the change", result["advisory"])
-            # Source: https://code.claude.com/docs/en/plugins/cli-reference#reload-plugins
-            # names /reload-plugins for plugin changes made outside the panel; a restart
-            # is the next-session route that page's plugin update section states.
             self.assertIn("/reload-plugins", result["advisory"])
             self.assertIn("restart", result["advisory"])
 
     def test_stale_advisory_limits_the_pending_claim_to_plugin_enablement(self):
-        # Source: https://code.claude.com/docs/en/settings#when-edits-take-effect says
-        # edits to permissions and hooks reach the running session without a restart,
-        # so a newer settings.json alone cannot mean the change was not picked up.
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / ".claude"
             write_settings(root, {})
             mtime = (root / "settings.json").stat().st_mtime
             records = [
-                {"pid": 10, "ppid": 1, "name": "node", "started_epoch": mtime - 600}
+                {"pid": 10, "ppid": 1, "name": "claude", "started_epoch": mtime - 600}
             ]
             advisory = engine.config_liveness(root, records)["advisory"]
             self.assertIn("permissions", advisory)
@@ -1030,7 +1007,7 @@ class TestConfigLiveness(unittest.TestCase):
             write_settings(root, {})
             mtime = (root / "settings.json").stat().st_mtime
             records = [
-                {"pid": 10, "ppid": 1, "name": "node", "started_epoch": mtime + 60}
+                {"pid": 10, "ppid": 1, "name": "claude", "started_epoch": mtime + 60}
             ]
             result = engine.config_liveness(root, records)
             self.assertEqual(result["sessions_predating_settings"], 0)
@@ -1038,12 +1015,132 @@ class TestConfigLiveness(unittest.TestCase):
             # https://code.claude.com/docs/en/plugins/cli-reference#reload-plugins
             self.assertNotIn("/reload-plugins", result["advisory"])
 
-    def test_the_session_heuristic_is_labelled_rather_than_asserted(self):  # identifier, not prose # spellchecker:disable-line
+    def test_the_session_heuristic_is_labeled_rather_than_asserted(
+        self,
+    ):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / ".claude"
             write_settings(root, {})
             result = engine.config_liveness(root, [])
             self.assertIn("heuristic", result["session_identification"])
+
+    def test_runtimes_and_claude_named_tools_are_not_sessions(self):
+        """MCP and language servers run on Node, one set per session, so counting Node as a
+        session counted every server a session started."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / ".claude"
+            write_settings(root, {})
+            started = (root / "settings.json").stat().st_mtime - 600
+            records = [
+                {"pid": 1, "ppid": 0, "name": "claude", "started_epoch": started},
+                {"pid": 2, "ppid": 1, "name": "node.exe", "started_epoch": started},
+                {"pid": 3, "ppid": 1, "name": "node", "started_epoch": started},
+                {
+                    "pid": 4,
+                    "ppid": 1,
+                    "name": "MainThread",
+                    "exe": "/opt/node/24.21.0/bin/node",
+                    "started_epoch": started,
+                },
+                {
+                    "pid": 5,
+                    "ppid": 0,
+                    "name": "claude-code-acc",
+                    "exe": "/usr/local/bin/claude-code-account-rotation",
+                    "started_epoch": started,
+                },
+            ]
+            result = engine.config_liveness(root, records)
+            self.assertEqual(result["candidate_sessions"], 1)
+            self.assertEqual(result["sessions_predating_settings"], 1)
+
+
+class TestProcessIdentification(unittest.TestCase):
+    """Node 24 names its main thread `MainThread` and Node 26 `node-MainThread`, and `npm exec`
+    rewrites its title, so on Linux the comm name no longer says the process is Node. The
+    executable link does."""
+
+    def table(self) -> list[dict]:
+        node = "/opt/node/24.21.0/bin/node"
+        claude = "/opt/claude/versions/2.1.9"
+        return [
+            {"pid": 1, "ppid": 0, "name": "claude", "exe": claude},
+            {"pid": 2, "ppid": 0, "name": "2.1.9", "exe": claude},
+            {"pid": 3, "ppid": 1, "name": "MainThread", "exe": node},
+            {"pid": 4, "ppid": 1, "name": "node-MainThread", "exe": node},
+            {"pid": 5, "ppid": 1, "name": "npm exec @perpl", "exe": node},
+            {"pid": 6, "ppid": 1, "name": "python3", "exe": "/usr/bin/python3.12"},
+            {
+                "pid": 7,
+                "ppid": 0,
+                "name": "claude-code-acc",
+                "exe": "/usr/local/bin/claude-code-account-rotation",
+            },
+        ]
+
+    def test_node_is_identified_by_its_executable_not_its_thread_name(self):
+        census = engine.process_census(self.table())
+        self.assertEqual(census["node_or_bun"], 3)
+
+    def test_sessions_include_a_versioned_binary_and_exclude_claude_named_tools(self):
+        census = engine.process_census(self.table())
+        self.assertEqual(census["claude_processes"], 2)
+        self.assertEqual({r["pid"] for r in census["claude_sample"]}, {1, 2})
+
+    def test_a_table_without_executable_links_falls_back_to_the_name(self):
+        """Windows names the image, and macOS `ps` comm is the full executable path."""
+        records = [
+            {"pid": 1, "ppid": 0, "name": "claude.exe"},
+            {"pid": 2, "ppid": 1, "name": "node.exe"},
+            {"pid": 3, "ppid": 1, "name": "/usr/local/bin/node"},
+            {"pid": 4, "ppid": 1, "name": "bun"},
+            {
+                "pid": 5,
+                "ppid": 1,
+                "name": "/opt/claude/versions/2.1.9",
+            },
+        ]
+        census = engine.process_census(records)
+        self.assertEqual(census["claude_processes"], 2)
+        self.assertEqual(census["node_or_bun"], 3)
+
+    def test_a_long_lived_node_with_a_dead_parent_is_an_orphan_candidate(self):
+        now = 1_700_000_000.0
+        records = [
+            {
+                "pid": 3,
+                "ppid": 999,
+                "name": "MainThread",
+                "exe": "/opt/node/24.21.0/bin/node",
+                "started_epoch": now - 2 * 86400,
+            }
+        ]
+        result = engine.attribute_orphans(records, now)
+        self.assertEqual(result["orphan_count"], 1)
+
+
+class TestProcLinkRead(unittest.TestCase):
+    def test_the_link_allowlist_names_only_the_executable(self):
+        self.assertEqual(set(engine.PROC_LINK_READS), {"exe"})
+
+    def test_reading_a_non_allowlisted_link_raises(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(AssertionError):
+                engine.read_proc_link(1, "cwd", Path(tmp))
+
+    @unittest.skipIf(sys.platform == "win32", "/proc links exist only on Linux")
+    def test_the_executable_link_target_is_returned_without_the_deleted_marker(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            proc = Path(tmp) / "1"
+            proc.mkdir()
+            (proc / "exe").symlink_to("/opt/node/bin/node (deleted)")
+            self.assertEqual(
+                engine.read_proc_link(1, "exe", Path(tmp)), "/opt/node/bin/node"
+            )
+
+    def test_an_unreadable_link_is_none(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertIsNone(engine.read_proc_link(1, "exe", Path(tmp)))
 
 
 class TestConcurrencyCeilings(unittest.TestCase):
@@ -1211,7 +1308,9 @@ class TestDeadParentAnyAgeCensus(unittest.TestCase):
     def attribute(self, records: list[dict], now: float) -> dict:
         return engine.attribute_orphans(records, now, platform="win32")
 
-    def test_a_sixty_second_tail_exe_with_an_absent_parent_is_census_not_an_orphan(self):
+    def test_a_sixty_second_tail_exe_with_an_absent_parent_is_census_not_an_orphan(
+        self,
+    ):
         now = self.NOW
         orphan = {
             "pid": 3,
@@ -1296,14 +1395,12 @@ class TestDeadParentAnyAgeCensus(unittest.TestCase):
         now = self.NOW
         records = [
             {"pid": 20, "ppid": 1, "name": "protected.exe", "started_epoch": None},
-            # Verdict candidate past the 24-hour floor: verdict unknown and census unknown.
             {
                 "pid": 21,
                 "ppid": 20,
                 "name": "bash.exe",
                 "started_epoch": now - 2 * 86400,
             },
-            # Verdict name under the floor, and a census-only name: census unknown only.
             {"pid": 22, "ppid": 20, "name": "bash.exe", "started_epoch": now - 60},
             {"pid": 23, "ppid": 20, "name": "tail.exe", "started_epoch": now - 60},
         ]
@@ -1322,7 +1419,6 @@ class TestDeadParentAnyAgeCensus(unittest.TestCase):
         self.assertEqual(result["unknown_sample"], expected)
         self.assertEqual(result["dead_parent_any_age_unknown_count"], 3)
         self.assertEqual(result["dead_parent_any_age"], [])
-        # Off Windows the census is off and the verdict is the unchanged one.
         verdict_only = engine.attribute_orphans(records, now, platform="linux")
         self.assertIsNone(verdict_only["dead_parent_any_age_unknown_count"])
         for key in (
@@ -1462,7 +1558,6 @@ class TestDeadParentByCpu(unittest.TestCase):
     def table(self) -> list[dict]:
         now = self.NOW
         return [
-            # Dead parent, 60,000 s old, 30,000 CPU seconds: cpu_share 0.5.
             {
                 "pid": 40,
                 "ppid": 900,
@@ -1470,7 +1565,6 @@ class TestDeadParentByCpu(unittest.TestCase):
                 "started_epoch": now - 60_000,
                 "cpu_seconds": 30_000.0,
             },
-            # Dead parent, detached by design, 1 CPU second over 5 days.
             {
                 "pid": 41,
                 "ppid": 901,
@@ -1478,7 +1572,6 @@ class TestDeadParentByCpu(unittest.TestCase):
                 "started_epoch": now - 5 * 86400,
                 "cpu_seconds": 1.0,
             },
-            # Dead parent, 7,200 s old, 3,600 CPU seconds.
             {
                 "pid": 42,
                 "ppid": 902,
@@ -1486,7 +1579,6 @@ class TestDeadParentByCpu(unittest.TestCase):
                 "started_epoch": now - 7_200,
                 "cpu_seconds": 3_600.0,
             },
-            # Live parent burning more CPU than anything above.
             {
                 "pid": 43,
                 "ppid": 0,
@@ -1608,10 +1700,8 @@ class TestDeadParentCensusNeedsCreatorParentPids(unittest.TestCase):
         return [
             {"pid": 1, "ppid": 0, "name": init_name, "started_epoch": now - 9e5},
             {"pid": 700, "ppid": 1, "name": "systemd", "started_epoch": now - 8e5},
-            # Launcher gone: adopted by init, or by the user manager acting as a subreaper.
             {"pid": 501, "ppid": 1, "name": "tail", "started_epoch": now - 3600},
             {"pid": 502, "ppid": 700, "name": "sleep", "started_epoch": now - 3600},
-            # A launcher that exited while `ps` walked the table leaves an absent ppid.
             {"pid": 503, "ppid": 4242, "name": "grep", "started_epoch": now - 60},
             {"pid": 504, "ppid": 4243, "name": "bash", "started_epoch": now - 60},
         ]
@@ -1990,7 +2080,9 @@ class TestCliProbeProvenance(unittest.TestCase):
                 engine.cli_layout(str(binary), str(binary), home), "legacy-local-npm"
             )
 
-    def test_an_unrecognised_path_is_unclassified_not_unsupported(self):  # identifier, not prose # spellchecker:disable-line
+    def test_an_unrecognized_path_is_unclassified_not_unsupported(
+        self,
+    ):
         """Homebrew, WinGet, apt and direct-download installs are supported and land anywhere."""
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
@@ -2280,8 +2372,8 @@ class TestKernelObjectCensus(unittest.TestCase):
                     1_739,
                     3_811_482,
                     2_000,
-                ),  # 10-byte name, padded to 16
-                ("Key", 189_005, 189_011, 189_595, 190_000),  # 6-byte name, padded to 8
+                ),
+                ("Key", 189_005, 189_011, 189_595, 190_000),
                 ("EtwRegistration", 50_926, 50_926, 50_926, 50_926),
             ]
         )
@@ -2299,7 +2391,9 @@ class TestKernelObjectCensus(unittest.TestCase):
         self.assertEqual(table["Key"]["objects"], 189_005)
         self.assertEqual(table["EtwRegistration"]["high_water_handles"], 50_926)
 
-    def test_a_leaking_host_is_labelled_from_count_and_pool(self):  # identifier, not prose # spellchecker:disable-line
+    def test_a_leaking_host_is_labeled_from_count_and_pool(
+        self,
+    ):
         summary = engine.summarize_kernel_objects(
             {
                 "Token": {
@@ -2498,8 +2592,6 @@ class TestShellResolution(unittest.TestCase):
             self.assertIn("never executes", result["note"])
 
     def test_the_unset_finding_is_qualified_to_windows(self):
-        # fan_out_layer ships this block on every platform, so the finding cannot state
-        # a Windows-only search order flatly.
         with tempfile.TemporaryDirectory() as tmp:
             result = self.resolve(Path(tmp), {}, {})
             self.assertTrue(result["findings"][0].startswith("On Windows,"))
@@ -2544,6 +2636,102 @@ class TestFanOutIsWiredIntoTheReport(unittest.TestCase):
                     "shell_resolution",
                 },
             )
+
+
+class CollectionHeaderTest(unittest.TestCase):
+    """The resolver-backed root and the report header's lookup gap, with invented hosts."""
+
+    def setUp(self) -> None:
+        self.tmp = Path(tempfile.mkdtemp(prefix="header-"))
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        (self.tmp / "wsl" / "projects").mkdir(parents=True)
+        (self.tmp / "windows").mkdir()
+        (self.tmp / "windows" / "projects").write_text(
+            "not a directory", encoding="utf-8"
+        )
+        self.sources = self.tmp / "sources.json"
+        self.sources.write_text(
+            json.dumps(
+                {
+                    "schema": "transcript-sources/v1",
+                    "sources": [
+                        {
+                            "name": "host-b-wsl",
+                            "host": "host-b",
+                            "platform": "wsl",
+                            "config_dir": "/srv/user-b/.claude",
+                            "via": ["ssh", "host-b"],
+                        },
+                        {
+                            "name": "host-a-wsl",
+                            "host": "host-a",
+                            "platform": "wsl",
+                            "config_dir": str(self.tmp / "wsl"),
+                        },
+                        {
+                            "name": "host-a-windows",
+                            "host": "host-a",
+                            "platform": "windows",
+                            "config_dir": str(self.tmp / "windows"),
+                        },
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        self.argv = [
+            "--sources-file",
+            str(self.sources),
+            "--diagnostics-dir",
+            str(self.tmp / "diag"),
+        ]
+
+    def expected_header(self) -> list[str]:
+        (record,) = (self.tmp / "diag").glob("*.json")
+        script = Path(engine.__file__).resolve()
+        retry = " ".join(
+            ["--skip-processes", "--skip-fan-out", "--population-gap", "0", *self.argv]
+        )
+        return [
+            "Gap: host-a-windows unreadable: its projects directory could not be listed (NotADirectoryError). "
+            f"Retry: python3 {script} {retry}",
+            f"Diagnostics: {record}",
+        ]
+
+    def run_engine(self, *args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [
+                sys.executable,
+                engine.__file__,
+                "--skip-processes",
+                "--skip-fan-out",
+                "--population-gap",
+                "0",
+                *args,
+            ],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=120,
+        )
+
+    def test_header_lookup_gap(self) -> None:
+        done = self.run_engine(*self.argv)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        report = json.loads(done.stdout)
+        self.assertEqual(report["root"], str((self.tmp / "wsl").resolve()))
+        self.assertEqual(report["header"], self.expected_header())
+
+    def test_a_missing_sources_file_warns_on_stderr_and_reads_the_default(self) -> None:
+        done = self.run_engine(
+            "--sources-file",
+            str(self.tmp / "absent.json"),
+            "--root",
+            str(self.tmp / "wsl"),
+        )
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.stderr.count("not found"), 1, done.stderr)
+        self.assertEqual(json.loads(done.stdout)["header"], [])
 
 
 if __name__ == "__main__":

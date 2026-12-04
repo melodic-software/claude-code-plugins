@@ -7,13 +7,12 @@ Specialized multi-aspect code feedback during development, before the formal PR 
 Claude Code ships `/code-review` as a [bundled skill](https://code.claude.com/docs/en/skills#bundled-skills) that reviews the same current diff this mode does, so the two overlap on the "code review" trigger. We route between them by what the review must ground in and whether it may write anything, never by the effort level passed to `/code-review`: we treat no level as a substitute for this mode.
 
 - **Pointer**: when choosing an effort level for `/code-review` or judging what a level covers, fetch <https://code.claude.com/docs/en/code-review-local#tune-effort-and-arguments> live; for what the bundled review reads, fetch <https://code.claude.com/docs/en/code-review-local#what-the-review-reads-and-edits> live.
-- **As of**: 2026-10-10
-- **Recheck trigger**: the code-review page changes its effort or reads-and-edits text, the skills page drops `/code-review` from its bundled skills, or a release note names the command.
+- **Recheck trigger**: `/code-review` starts resolving standards outside the reviewed repository (an organization layer or included files), a bare run starts editing or posting, or the skills page drops `/code-review` from its bundled skills.
 
 Choose deliberately:
 
-- **This mode** when the review must ground in the project's own standards, `REVIEW.md` and severity vocabulary (resolved through the standards index), stay report-only, and land in the gate's unified findings report. It dispatches the convention-aware reviewers in the paths below. Convention and `REVIEW.md` review always routes to this mode. (This is one lens per invocation; for a breadth fan-out across many review surfaces, reach for this plugin's `fanout` skill.)
-- **`/code-review`** for a fast zero-dependency pass, or its `ultra` cloud deep-dive, when project-standards grounding is not the point. Its `--fix` / `--comment` flags mutate the working tree or PR, outside this mode's report-only contract, so reach for those only on explicit user opt-in (the sibling `pr` mode gates the same side effect).
+- **This mode** when the review must ground in the project's own standards, `REVIEW.md` and severity vocabulary (resolved through the standards index), stay report-only, and land in the gate's unified findings report. It dispatches the convention-aware reviewers in the paths below. A review that must apply the organization's `REVIEW.md` or subscribed standards layers, or the loosened-check criterion, routes to this mode; what `/code-review` reads is at the pointer above. (This is one lens per invocation; for a breadth fan-out across many review surfaces, reach for this plugin's `fanout` skill.)
+- **`/code-review`** when project-standards grounding is not the point (how far each effort level reaches is read at the pointer above). Its `--fix` / `--comment` flags mutate the working tree or PR, outside this mode's report-only contract, so reach for those only on explicit user opt-in (the sibling `pr` mode gates the same side effect).
 
 ## Size crossings (when code-metrics is enabled)
 
@@ -34,10 +33,10 @@ Read the `file_lines` row of its References table (config key `size.file_lines`)
 
 Put each crossing into the `code-reviewer` brief as `<path>: <base count> -> <head count>,
 size.file_lines <reference> (<layer>)`. With no crossing, or when code-metrics is not available,
-the brief lists none. On the primary path, which dispatches no `code-reviewer`, list the crossings
-in the gate's report in that same form.
+the brief lists none. Both paths dispatch `code-reviewer` (the primary path for the loosened-check
+criterion, below), so its brief always carries them.
 
-## Primary path: `pr-review-toolkit` orchestrator plugin (when installed)
+## Primary path: `pr-review-toolkit` orchestrator plugin (when enabled)
 
 With `--base` or `--worktree`, skip this path for the fallback ([phase-boundary.md](phase-boundary.md)).
 
@@ -51,6 +50,10 @@ When the `pr-review-toolkit` plugin (from the `claude-plugins-official` marketpl
 | Comments added or modified | `comments` |
 
 Reserve the full multi-agent run for large (≥500 LOC) or security-sensitive changes. `all` is expensive.
+
+That orchestrator does not apply the bundled criterion "Fail a change that loosens a check"
+([loosened-check.md](loosened-check.md)), and a check's own code can be any file, so whenever this
+path runs, also dispatch the fallback below for that criterion.
 
 ## Fallback: this plugin's `code-reviewer` agent
 

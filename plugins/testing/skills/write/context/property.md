@@ -4,6 +4,11 @@ A property test states something that must hold for every valid input and lets a
 for an input that breaks it. Use it alongside example tests, not instead of them: the TDD cadence
 in [write.md](write.md) still applies, and each property is one slice.
 
+This guidance covers every target, a running UI included, where generated user actions are a
+generated call sequence on a stateful thing. A fuzz test follows it too: it is a property whose only
+rule is that the code does not crash, so state a stronger rule wherever one holds, and where none
+does, write examples instead, as the next section says.
+
 ## When a property beats examples
 
 Reach for a property when the input space is large and a rule over it is easier to state than a
@@ -92,67 +97,46 @@ practical (complete); a sound, mostly complete generator beats an elaborate one.
    the code is documented never to receive, a rule that was misread). Re-read the stated intent
    before changing code or the property. Never weaken the property just to make it pass.
 2. **Pin the shrunk counterexample.** Once a bug is confirmed, check the minimal failing input in
-   as an explicit example on the property (Hypothesis `@example`, fast-check `examples`), so the
-   regression runs on every run before generation. A seed, a path or the tool's example database
-   is a replay handle for reproducing the failure now, not the durable regression: Hypothesis
-   documents its database as a cache, and seeds are not guaranteed to survive a tool upgrade
-   (shown for Hypothesis and QuickCheck; unchecked for the others, so treat this as guidance).
+   as an explicit example on the property, so the regression runs on every run before
+   generation. A seed, a path or the tool's example database is a replay handle for reproducing
+   the failure now, not the durable regression (not checked for every property library, so treat
+   this as guidance).
 3. **Then fix**, and keep the explicit example after the fix.
-
-Mechanics live in each tool's docs: Hypothesis
-[`@example` and `example.xfail()`](https://hypothesis.readthedocs.io/en/latest/reference/api.html)
-and [replaying failures](https://hypothesis.readthedocs.io/en/latest/tutorial/replaying-failures.html);
-fast-check [`examples`, `seed` and `path`](https://fast-check.dev/docs/configuration/user-definable-values/).
-As of 2026-10-06. Recheck trigger: a tool stops recommending explicit examples over its database
-or seed, or renames these parameters.
 
 ## Show the property can fail
 
 A property that has never failed is unproven. Before relying on one, run
 `/mutation-testing:audit --exercised <test-path>` (when the `mutation-testing` plugin is enabled)
 and confirm the property kills mutants in the code it covers, or add a known-bad input the property
-must reject as an expected-fail example (Hypothesis `@example(...).xfail()`). A property that
+must reject as an expected-fail example. A property that
 kills no mutant and trips on no bad input is a weak oracle; tighten it or replace it with
 examples.
 
-## Keep example tests in their own file
+## What the audit exempts
 
 `/testing:audit`'s `rule-recomputed-derived` flags expected values derived from the call's own
 arguments. A property derives its expectation from generated input on purpose, so each language
 adapter under the audit skill's `adapters/` directory lists the markers that identify a property
-(`property_markers`), and the audit skips that rule for any file containing one. The skip covers
-the whole file, so:
+(`property_markers`), and the audit skips that rule for a test whose body or decorator or
+attribute stack holds one. The skip covers only that test, so:
 
 - no automated check catches a property whose oracle repeats the algorithm; the author and the
   reviewer hold it to the rule under Patterns;
-- an example test that shares a file with a property loses the check too, so put example tests in a
-  separate file.
+- an example test in the same file as a property is still checked.
 
-## Language references
+## The property library
 
-Identify the language of the code under test from its manifests and sources, and read only its
-page:
+In every language, use the property library the project already has, found by the steps in
+[`reference/ecosystem-resolution.md`](../../../reference/ecosystem-resolution.md), and read that
+library's own docs for how it declares a property, builds one input from another, fixes an example
+input and sets the run size. If none resolves, add none on your own: that file's last steps say
+what to do instead. Cover the rule with example tests meanwhile.
 
-| Code under test | Reference |
-|---|---|
-| Python (`pyproject.toml`, `setup.cfg`, `requirements*.txt`, `.py` sources) | [property/python.md](property/python.md) |
-| TypeScript or JavaScript (`package.json`, `.ts` or `.js` sources) | [property/typescript.md](property/typescript.md) |
-| C# (`.csproj`, `.sln`, `.cs` sources) | [property/csharp.md](property/csharp.md) |
+The adapters' `property_markers` lists name the markers the audit knows; a property library no
+adapter lists gets its markers through the `extend` key in `docs/conventions/testing.yaml`
+(`extend.<adapter>.property_markers`).
 
-For any other language, read none of them and use the property library the project already has. If
-it has none, ask the user before adding one, and cover the rule with example tests meanwhile.
-
-## Python: the Hypothesis team's command
-
-For Python, the Hypothesis maintainers publish a `/hypothesis` Claude Code command that encodes
-this loop (evidence-backed properties, failure triage, pinning the minimal input). Use it rather
-than re-deriving it here:
-[`.claude/commands/hypothesis.md`](https://github.com/HypothesisWorks/hypothesis/blob/master/.claude/commands/hypothesis.md).
-As of 2026-10-06 (announced 2025-11-01). Recheck trigger: the file moves, is retired, or ships as a
-plugin.
-
-Basis: the agent-self-check research slice (2026-10-06), prompted by Addy Osmani's 2026-10-05 post
-(<https://x.com/addyosmani/status/2106995301802541481>). Agentic property testing found real bugs
+Basis: the agent-self-check research slice (2026-10-06). Agentic property testing found real bugs
 in mature Python libraries (one workshop paper, NeurIPS 2025), alongside the unsound-property rate
 above. Recheck trigger: a measurement of agents writing properties for their own code under
 development.

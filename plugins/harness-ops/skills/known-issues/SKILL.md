@@ -1,6 +1,6 @@
 ---
-description: "Lookup and tracking of known Claude product issues: GitHub bug search, service health and model quality checks, and a persistent registry of tracked issues. Use when: 'is this broken', 'any workarounds', 'troubleshoot Claude Code', 'feature behaves unexpectedly', 'scan repo for issues', 'file a bug'. Actions: status (default), search FEATURE, check-all, scan, list, quality, create."
-argument-hint: "<status|search|check-all|scan|list|quality|create> [args]"
+description: "Lookup and track known Claude product issues: GitHub bug search, service health, model quality checks, persistent registry. Actions: status (default), search FEATURE, check-all, scan, list, quality, create. Use when 'is this broken', 'troubleshoot Claude Code', 'scan repo for issues', workarounds, feature behaves unexpectedly, or file a bug."
+argument-hint: "<status|search|check-all|scan|list|quality|create> [--unattended] [args]"
 user-invocable: true
 disable-model-invocation: false
 shell: bash
@@ -9,7 +9,9 @@ metadata:
   summary: Look up and track known Claude product issues, health, and workarounds
 ---
 
-**Arguments.** `<status|search|check-all|scan|list|quality|create> [args]`. Full form: <action> [args]. Actions: status (default), search, check-all, scan, list, quality, create. e.g., 'search Stop hook', 'check-all', 'create bug "title"'
+# Known issues
+
+**Arguments.** `<status|search|check-all|scan|list|quality|create> [--unattended] [args]`. Full form: `<action> [--unattended] [args]`. Actions: status (default), search, check-all, scan, list, quality, create. e.g., 'search Stop hook', 'check-all', 'create bug "title"'. `--unattended`, anywhere in the arguments, is the caller declaring that nobody is present: take it out before reading the action and its subject, and never read it as either. Under it, the Boundary section's `/debug` and `SendFeedback` offers are recorded in the output and never asked. The bare word `unattended` is not this flag
 
 ## Pre-computed context
 
@@ -24,31 +26,40 @@ Arguments: `$ARGUMENTS`
 Claude Code ships frequently. Features that worked last week may have new bugs today. This skill serves three purposes:
 
 1. **Quick health check**. Snapshot of registry health and model quality (no args needed)
-2. **Proactive search**. Find known bugs BEFORE you build on top of a feature
+2. **Proactive search**. Find known bugs before you build on top of a feature
 3. **Issue registry**. Maintain single source of truth for the Claude product GitHub issues you track, record what they block, and create follow-up work items when bugs are fixed
 
 ## Data Files
 
 The issue registry (`registry.json`) persists in the **registry directory**. By default this is the
-plugin's per-machine data directory (`${CLAUDE_PLUGIN_DATA}`, survives plugin updates). A consumer can
-instead keep the registry inside their repository, git-tracked and team-shared, by setting the
-`registry_dir` plugin option (personal user configuration).
+plugin's per-machine data directory (`${CLAUDE_PLUGIN_DATA}`, survives plugin updates). A repository
+can keep the registry inside itself, git-tracked and team-shared, with `registry_dir` in its
+`harness-ops.yaml` team file (convention home, default `docs/conventions`); one person can set it with
+the `registry_dir` plugin option or the personal `harness-ops.local.yaml`. The personal file beats the
+team file, which beats the option.
 
-**Registry location. Apply to EVERY `registry_manager.py` invocation:** the configured value is
-`${user_config.registry_dir}`; the project root is `${CLAUDE_PROJECT_DIR}`.
+**Registry location. Apply to every `registry_manager.py` invocation:** resolve it once per action,
+before the first registry call:
 
-- If `${user_config.registry_dir}` is a non-empty path → first require a contained
-  project-relative value. Reject POSIX/rooted paths, Windows drive-qualified or drive-relative
-  paths, UNC paths, any `..` segment with either separator, and any existing symlink path that
-  resolves outside `${CLAUDE_PROJECT_DIR}`. If invalid, stop the registry action, report the
-  configuration problem visibly, and direct `/harness-ops:setup`; do not join, normalize, create,
-  or use the destination. If valid, pass
-  `--data-dir "${CLAUDE_PROJECT_DIR}/${user_config.registry_dir}"`.
-- If it is empty or still shows an unexpanded `${user_config.registry_dir}` token (option unset) → pass
-  `--data-dir "${CLAUDE_PLUGIN_DATA}"`. The Bash tool's environment does not carry this plugin's
-  `CLAUDE_PLUGIN_DATA`, and another plugin's SessionStart hook can export its own data directory
-  under that name, so the script uses an inherited value only when it names harness-ops (Basis and
-  recheck trigger: [Spoke paths](#spoke-paths)).
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/scripts/registry-dir.mjs" --project "${CLAUDE_PROJECT_DIR}" --user-registry-dir '${user_config.registry_dir}'
+```
+
+It prints JSON: `layer` (`default`, `userConfig`, `team` or `local`), `path` (the file that set it),
+`data_dir`, and `errors`.
+
+- `data_dir` is a path → pass `--data-dir "<data_dir>"` exactly as printed. The script has already
+  checked containment and that the value holds only letters, digits, `.`, `_`, `-`, `/` and `\`, so
+  nothing in it runs in the shell; do not join or normalize it yourself.
+- `data_dir` is null → pass `--data-dir "${CLAUDE_PLUGIN_DATA}"`. We never trust an inherited
+  `CLAUDE_PLUGIN_DATA` to be this plugin's, so the script uses one only when it names harness-ops.
+  Which processes receive the variable is read live from
+  [plugins manifest reference: where each variable resolves](https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves).
+- `errors` is non-empty → each names a layer, file, key and value that was dropped (an uncontained
+  path, a character outside that set, or a value that is not a string). Show every one to the user with the layer that won instead,
+  and direct `/harness-ops:setup`. A dropped team or option value resolves to the plugin data
+  directory, never to the layer below it.
+- The script cannot run (no `node`) → stop the registry action and say so; do not guess a directory.
 
 | File | Purpose | Who edits |
 | --- | --- | --- |
@@ -76,7 +87,7 @@ When the first token is not an action, run `search` with the whole argument as t
 
 ## Action: `status`
 
-Read `context/action-status.md` for full status process and output format. DEFAULT action when no args.
+Read `context/action-status.md` for full status process and output format. Default action when no args.
 
 ---
 
@@ -113,6 +124,42 @@ Read `context/action-list.md` for full list process and output format.
 ## Action: `create`
 
 Read `context/action-create.md` for full issue creation process, mandatory gates, and safety rules.
+For a newly found Claude Code defect, offer the `SendFeedback` route in the Boundary section below
+before Gate 1.
+
+---
+
+## Boundary, the bundled `debug` skill and the built-in `SendFeedback` tool
+
+Two native surfaces sit beside this skill when Claude Code itself misbehaves.
+
+- **`debug` (bundled skill)**: diagnoses Claude Code from this session's debug log. It is reserved
+  for the person to run; the model does not invoke it.
+- **`SendFeedback` (built-in tool)**: the model drafts a feedback report about Claude Code for the
+  person to review and send.
+- **This skill (marketplace plugin).** Searches and tracks public Claude product issues in a
+  registry, and files one with `create` on explicit confirmation.
+
+What each native surface does, what turns it off and where its output goes are read live from the
+pointers in [reference/native-surfaces.md](reference/native-surfaces.md).
+
+**Native suggestions** are on unless `native_suggestions` resolves `off`: a personal `<home>/harness-ops.local.yaml` value wins over the team `<home>/harness-ops.yaml` value (`<home>` is what `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh"` prints, `docs/conventions` on exit 1; on any other exit skip both files, as `${CLAUDE_PLUGIN_ROOT}/scripts/registry-dir.mjs` does), which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the offer below and write nothing in its place, not even a note that it was skipped or why.
+
+**Routing, `debug`.** When the problem is Claude Code misbehaving in this session (a hook, a tool
+call, a permission), offer it to the person: If /debug is available in your session (gate basis: `disableBundledSkills` or a `skillOverrides` entry can hide it) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), you can run it instead of or alongside this skill.
+When the caller passes `--unattended`, omit the offer, write
+`Withheld suggestion (unattended): /debug` in the output, and do not ask.
+
+**Routing, `SendFeedback`.** When the `SendFeedback` tool resolves in this session and the session
+has found a Claude Code defect no tracked issue covers, offer it as the report route before
+`create`, since it files no public issue. Draft only on the person's yes. `create` still runs when
+the person asks for a public issue, and the registry keeps its own entry for every GitHub issue,
+filed or found, as before. When the caller passes `--unattended`, draft nothing: write
+`Withheld offer (unattended): SendFeedback` in the output, and do not ask.
+
+**Mutation gate.** `debug` changes the session's logging; this skill never runs it. This skill
+calls `SendFeedback` only after the person says yes, and never sends a draft: sending stays the
+person's act.
 
 ---
 
@@ -123,7 +170,7 @@ Read `context/action-create.md` for full issue creation process, mandatory gates
 | Claude Code | `anthropics/claude-code` | Default. Hooks, skills, settings, plugins, tools |
 | Python SDK | `anthropics/anthropic-sdk-python` | Python API client issues |
 | TypeScript SDK | `anthropics/anthropic-sdk-typescript` | Node.js API client issues |
-| C# SDK | `anthropics/anthropic-sdk-csharp` | .NET API client issues |
+| C# SDK | `anthropics/anthropic-sdk-csharp` | .NET API client issues <!-- portability-ok: R3/R6 official Anthropic SDK catalog --> |
 | MCP Protocol | `modelcontextprotocol/python-sdk` | MCP server/client issues |
 | Azure MCP | `microsoft/mcp` | Azure MCP server issues |
 
@@ -147,9 +194,9 @@ now-obsolete workaround. Skip silently when no such doc exists.
 When stress-testing a plan that builds on a Claude Code mechanism, run `search` for that
 mechanism first. Known bugs reshape plans cheaply before implementation.
 
-### With `/bugs:write` (if installed)
+### With `/bugs:write` (if enabled)
 
-For bugs in YOUR code (not Claude Code itself), use the `bugs` plugin's skill instead;
+For bugs in your code (not Claude Code itself), use the `bugs` plugin's skill instead;
 without it, write up the defect manually. This skill covers Claude product issues only.
 
 ## Spoke paths
@@ -160,14 +207,19 @@ files arrive through the Read tool as plain bytes, so a `${…}` token in them w
 tool unsubstituted, and the Bash tool's environment has no `CLAUDE_SKILL_DIR` to expand it from.
 The same table says the Bash tool's environment does not receive `CLAUDE_PLUGIN_DATA`, which the
 registry-location rule relies on. Basis: the plugins reference,
-<https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves>, verified
-2026-10-07; recheck when that table adds supporting files to where a `${…}` reference resolves, or
-lists the Bash tool among the processes that receive the variables.
+<https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves>.
 
-## What This Skill Does NOT Do
+## Related
+
+- Bugs in your own repo code: /bugs:write.
+- Local telemetry and hook logs: /harness-ops:observability.
+- Integrating new Claude Code features: /harness-ops:changelog.
+- Filing follow-up items for resolved issues: /work-items:track.
+
+## What This Skill Does Not Do
 
 - **Does not read local telemetry**. OTEL store, collector, hooks, ccusage → invoke `/harness-ops:observability` via the Skill tool
 - **Does not fix bugs**. Reports and tracks them
-- **Does not test features**. Searches for KNOWN issues
+- **Does not test features**. Searches for known issues
 - **Issue creation requires explicit confirmation**. `create` action always shows draft first, never auto-files
 - **Does not monitor continuously**. Re-run `check-all` periodically (e.g. from a recurring work item or schedule)

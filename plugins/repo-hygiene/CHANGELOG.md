@@ -3,6 +3,395 @@
 All notable changes to the `repo-hygiene` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.0.5] - 2026-12-04
+
+### Changed
+
+- Migrate `skills/clean/scripts/destructive-guard.sh` from monolithic `hook-utils.sh` to focused `hook-shell-words.sh`, `hook-bash-parse.sh`, and `hook-git-parse.sh` modules, pick up `sudo` and soft-mode parser fixes, and remove `hook-utils.sh` (#20855).
+
+## [1.0.4] - 2026-12-03
+
+### Changed
+
+- The shared hook library's git command-word resolver now treats `git.exe`, `git.cmd`, a variable bound to git and any unbound expansion at the command position as git. This plugin's hooks do not call it, so their behavior is unchanged.
+
+## [1.0.3] - 2026-12-03
+
+### Changed
+
+- `reference/target-scope.md` states the no-target default directly: a bare run, or a run given one path, covers that path, else the skill's default, which for most skills is this checkout.
+
+- Shared `exec-bash.mjs` synced where this plugin carries it (it gains the `--skip-unless-batch-writes` flag for `PostToolBatch` rows); no other change to this plugin.
+
+## [1.0.2] - 2026-12-02
+
+### Changed
+
+- On Windows the shared `exec-bash.mjs` launcher's `--bps-seed` no longer starts jq: it turns shfmt's parse into the guards' list form in node. The list is the one `hook-utils.sh`'s jq program produces, checked command by command against the guard suites' commands; a library whose jq program differs from the one ported gets no seed and parses in bash as before (#20556).
+
+## [1.0.1] - 2026-12-02
+
+### Fixed
+
+- Each skill, agent and output style opens with a title heading, as markdownlint's first-line-heading rule (MD041) requires.
+
+## [1.0.0] - 2026-12-01
+
+### Removed
+
+- **Breaking:** the hook library's `HOOK_TELEMETRY_SINK` values `@session-telemetry` and `@harness-ops` no longer
+  resolve to session-telemetry's launcher, since session-telemetry is removed from the marketplace;
+  like any value starting with `@`, they now skip the event. Wire a sink by its path instead.
+
+## [0.22.18] - 2026-11-30
+
+### Fixed
+
+- Bare placeholders such as `<path>` and `<n>` in the plugin's markdown sit in code spans, so they show when the file renders instead of being parsed as raw HTML and dropped.
+
+## [0.22.17] - 2026-11-29
+
+### Changed
+
+- Reformatted with the pinned shfmt and Ruff; no behavior change.
+
+- The shfmt-parse refusal now tells a real timeout (status 142) from a lost exit status (254) or a signal death, and names the status and elapsed ms. The verdict is unchanged.
+
+## [0.22.16] - 2026-11-28
+
+### Fixed
+
+- Shared `prerequisites.mjs` synced where this plugin carries it: on Windows, a `system-lib` probe and a `python-pkg` import check now run the PATHEXT launcher (for example `firecrawl.cmd`) instead of the extensionless shell shim beside it, which reported an authenticated `firecrawl` as missing. No other change to this plugin.
+
+## [0.22.15] - 2026-11-28
+
+### Fixed
+
+- **A batch clean on Windows honors a skip-list entry whatever path form it is written in.** `clean_path_key` now converts an absolute POSIX-form path, such as `/tmp/x` or `/c/<user>/x`, to its drive form with `cygpath -m` on MINGW, MSYS and Cygwin hosts. A skip-listed clone is no longer cleaned, and the next clone of the same origin runs in its place ([#19723](https://github.com/melodic-software/claude-code-plugins/issues/19723)).
+- **The `batch-common`, `clean-batch`, `git-stash-audit` and `git-noninteractive` test suites create their temporary root through a shared `test_native_path` helper.** Their expected paths now match the drive form the scripts print on Windows, and the stub directories they put on `PATH` keep the POSIX form, since a drive colon would split a `PATH` entry. The `batch-common` suite's `cygpath` stub is an executable in such a directory, found the way the real one is, so it needs no shellcheck suppression.
+
+## [0.22.14] - 2026-11-28
+
+### Changed
+
+- Tidied the clean scripts: the tracked-deletion restore counter and the git-prune argument loop now use the same idioms as the rest of the scripts (no behavior change).
+
+## [0.22.13] - 2026-11-28
+
+### Changed
+
+- Trim skill frontmatter descriptions across `clean` (917 -> 344 chars) and `setup` (726 -> 146 chars), reducing total frontmatter description length from 1,643 to 490 characters (-1,153 chars).
+
+## [0.22.12] - 2026-11-28
+
+### Changed
+
+- The shared hook library's physical-path cache answers a lookup in the order its paths were primed from the next slot, and rules out an uncached path with one string match, so a plugins sync read no longer rescans the cache for every catalog entry; results are unchanged.
+
+## [0.22.11] - 2026-11-26
+
+### Changed
+
+- Comments outside the necessary posture are removed from this plugin's shared library copies, synced from their canonical sources; no behavior change.
+
+## [0.22.10] - 2026-11-26
+
+### Changed
+
+- `/repo-hygiene:setup` points at the hooks reference's skills-and-agents section for how long the destructive guard's skill hook stays registered, instead of stating it ([#19075](https://github.com/melodic-software/claude-code-plugins/issues/19075)).
+
+## [0.22.9] - 2026-11-26
+
+### Changed
+
+- Shared library copies synced with comments removed; no behavior change.
+
+## [0.22.8] - 2026-11-24
+
+### Fixed
+
+- `clean` asks a separate question confirming the unrecoverable `.env*` deletion when a tree reset includes `--include-secrets`.
+
+## [0.22.7] - 2026-11-24
+
+### Fixed
+
+- `clean` lists stash-cleanup requests among its triggers.
+
+## [0.22.6] - 2026-11-24
+
+### Changed
+
+- Skill bodies mark each mention of another plugin's skill "(if enabled)", so a profile that switches that plugin off leaves no dead reference.
+
+## [0.22.5] - 2026-11-23
+
+### Changed
+
+- `clean` gains a `## Related` section per the accepted skill-link table.
+
+## [0.22.4] - 2026-11-23
+
+### Changed
+
+- `/repo-hygiene:clean` no longer gather repository context that no step read.
+
+## [0.22.3] - 2026-11-21
+
+### Changed
+
+- the shared prerequisites checker gains a latest-release mode
+
+## [0.22.2] - 2026-11-19
+
+### Changed
+
+- The batch examples skip `<owner>/<repo>` instead of naming one organization's repository.
+
+## [0.22.1] - 2026-11-19
+
+### Changed
+
+- **`reference/target-scope.md` regenerated.** The contract's adopters are now listed one file per
+  adopting plugin in the repository's `docs/contracts/target-scope/adopters/`, and a new copy's
+  `scripts/shared-copies.txt` line goes at its alphabetical place, so two adopter pull requests no
+  longer edit the same lines. The target forms and every other section are unchanged.
+
+## [0.22.0] - 2026-11-19
+
+### Added
+
+- **`clean-batch.sh --owner <owner>` selects one owner's clones.** It keeps the `--fleet` repositories whose origin is `<owner>/*` (case-insensitive on github.com) and dedupes clones of one origin the way `--fleet` does. The batch repository flags now cite the target-scope contract, shipped as `reference/target-scope.md`, as the owner of what they select, and the skill's `argument-hint` shows `[--repo <repo> ...]`. Runs without a repository flag are unchanged.
+
+## [0.21.40] - 2026-11-19
+
+### Changed
+
+- The shared `hook-utils.sh`: `hook::git_untrusted_env` prints one stderr line when `GIT_CONFIG_COUNT` is not a number. This plugin's hooks do not call it.
+
+## [0.21.39] - 2026-11-18
+
+### Changed
+
+- The shared `hook-utils.sh` adds `hook::git_untrusted_env`, which passes the overrides `hook::git_untrusted` uses to a child process through `GIT_CONFIG_COUNT`, appended after any pairs the caller set. Both read one override list. This plugin's hooks do not call it.
+
+## [0.21.38] - 2026-11-18
+
+### Changed
+
+- `/repo-hygiene:clean` keeps the rule to single-quote a `stash@{n}` ref on the PowerShell tool and drops the restated parsing mechanism and git's error string for a pointer to PowerShell's argument-mode parsing. The old text named splatting as the cause; the cause is the unquoted braces. The `git` tier's batch reference points at the `git-gc` entries for `gc.auto` and `gc.autoPackLimit` instead of quoting their defaults.
+
+## [0.21.37] - 2026-11-18
+
+### Security
+
+- `hook-utils.sh`'s repository-root lookups (`hook::in_git_working_tree`, `hook::repo_root_to`) pass the overrides `hook::git_untrusted` uses, so those git calls run with the repository's `core.fsmonitor`, git hooks and pager turned off, as its ignore check already does.
+
+## [0.21.36] - 2026-11-18
+
+### Security
+
+- The shared hook::file_is_gitignored check runs git with core.fsmonitor and core.hooksPath turned off on the command line, through the new hook::git_untrusted helper, so a repository whose config names a command cannot make it run.
+
+## [0.21.35] - 2026-11-18
+
+### Changed
+
+- `clean`'s invocation-forms reference states its own rule (keep a body command and its grant
+  written alike) and points at the string-substitution section instead of restating it. `setup`
+  words the guard toggle's scope as its own reporting rule, kept inline so it answers without a
+  fetch.
+
+## [0.21.34] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker's `when` also counts a config git tracks anywhere in the project directory's repository, from one `git ls-files` per run, so a repository whose only config sits in a subdirectory gets its probe line. A `config_any` item may now be a path from the repository root with `*`, `?` and `**` wildcards; `..`, `.` and absolute paths are rejected. When git is missing, fails or runs past two seconds, the entry counts as needed.
+
+## [0.21.33] - 2026-11-17
+
+### Changed
+
+- The bundled prerequisites checker honors an entry's optional `when` (`config_any`: file names, or a file and a pattern its text must match): the SessionStart probe stays silent about the entry unless one of those configs sits in the project directory or above it, and `check` reports it INFO there.
+
+## [0.21.32] - 2026-11-16
+
+### Changed
+
+- The shared hook library resolves `HOOK_TELEMETRY_SINK=@session-telemetry`, and `@harness-ops`, to the session-telemetry launcher.
+
+- The bundled prerequisites stubs' node notice names the plugin whose hook printed it, and names a check skill of another plugin with the condition that that plugin is enabled.
+
+## [0.21.31] - 2026-11-16
+
+### Changed
+
+- Optional calls to another plugin's skills are gated on that plugin being enabled, so a plugin that is installed but switched off takes the documented fallback, per the seam-phrasing contract.
+
+## [0.21.30] - 2026-11-15
+
+### Changed
+
+- The plugin reconfiguration reference opening is reworded: setup skills cite it rather than restate it, and its version record lives only there.
+
+- Clean skill text, script help and guard messages read in plain case instead of capital-letter emphasis, and the action resolver's help lists the batch actions it returns.
+- The setup skill points at the settings reference for where a plugin option value is read from.
+
+## [0.21.29] - 2026-11-14
+
+### Changed
+
+- The shipped copy of the plugin-reconfiguration convention, `reference/plugin-reconfiguration.md`, now says the install `--config` rerun takes the scope `claude plugin list` reports for the plugin, with a `project` or `local` rerun run from the project that install lives in, and passes `user` only when the working directory is the home directory and the list labels the plugin both `user` and `project`.
+
+## [0.21.28] - 2026-11-14
+
+### Fixed
+
+- The shared hook library's command reader now says, when shfmt rejects text a guard lifted out of the command and named with `HOOK_BPS_SPAN`, which guard refused, that shfmt's `line:col` counts from the start of that text rather than the command, and the text's first 60 characters. Its own second readings (a backtick's unescaped text, a joined here-doc body) name themselves the same way. A refusal of the command itself reads as before.
+
+## [0.21.27] - 2026-11-14
+
+### Changed
+
+- The shipped copy of the plugin-reconfiguration convention, `reference/plugin-reconfiguration.md`, now opens its routes section by saying a reply prints the preferred `claude plugin configure` command in full first and the install `--config` fallback after it, whatever the working directory. Its scope caveat now says `claude plugin configure` has no scope flag and finds only an install visible from the working directory.
+
+## [0.21.26] - 2026-11-13
+
+### Changed
+
+- Corrected in place: the released entries [0.10.17] now name the rate-limit windows plugin by its current name, `rate-limits`.
+
+## [0.21.25] - 2026-11-13
+
+### Changed
+
+- The vendored prerequisites checker's usage and schema errors give `EXAMPLE_ENABLED` as the sample option name, one that names no plugin.
+
+## [0.21.24] - 2026-11-13
+
+### Changed
+
+- Corrected in place: the released entries [0.10.17] now name the context-usage plugin by its current name.
+
+## [0.21.23] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+- Synced the shared library copies this plugin carries; their pointer records no longer carry an as-of date or recheck trigger.
+
+## [0.21.22] - 2026-11-12
+
+### Changed
+
+- Pointer records no longer carry an as-of date or recheck trigger; stored values keep theirs.
+
+## [0.21.21] - 2026-11-11
+
+### Changed
+
+- The README options reference lists its upstream documentation as pointers only, with no as-of date or recheck trigger.
+
+## [0.21.20] - 2026-11-11
+
+### Changed
+
+- The setup skill's reconfiguration guidance keeps its decisions (reconfigure through the native configure flow, never uninstall to reconfigure, recheck in a fresh session) and now points at the plugin-reconfiguration convention's "The routes" and "Caveats" sections and the plugin CLI reference's `plugin configure` section instead of restating the headless command, its version floor and failure signals, and drops any claim that option values are fixed at session start or skill load, which the docs do not state.
+- The setup skill's pre-computed context keeps its fallback for a row showing the `disableSkillShellExecution` placeholder and adds a pointer record to the skills docs' "Inject dynamic context" section, where that placeholder text is documented.
+- Eval cases that graded the removed reconfiguration wording now grade the decisions: the native configure route, the option key and value, a pointer at the convention, no uninstall, and the fresh-session recheck.
+- The setup check's fresh-session rule for observing a changed option no longer gives "injected when this skill loads" as its reason and points at the plugins manifest reference's "Reference a saved value" section instead.
+- The plugin now ships a generated copy of the plugin-reconfiguration convention at `reference/plugin-reconfiguration.md`, and its skills link that copy by relative path, so an agent without network access can read the routes and caveats the skills point at.
+- The setup skill tells the agent to read the convention's routes and caveats sections and print what they give (the fallback route, its behavior on an already-installed plugin and the scope to pass), leaving out the verified-version record, rather than only naming the sections.
+
+## [0.21.19] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [0.21.18] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [0.21.17] - 2026-11-11
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [0.21.16] - 2026-11-11
+
+### Changed
+
+- The `setup` skill now cites the gather-block convention record, "The pre-compute block runs as one shell
+  invocation", instead of restating how the harness runs the pre-compute block. No behavior
+  change.
+
+## [0.21.15] - 2026-11-11
+
+### Changed
+
+- The `clean` invocation-forms reference links the permissions page's wrapper section by the id
+  the page renders now. No behavior change.
+
+## [0.21.14] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [0.21.13] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+- Internal simplification, no behavior change.
+
+- Internal simplification, no behavior change.
+
+## [0.21.12] - 2026-11-10
+
+### Changed
+
+- Internal simplification, no behavior change.
+
+## [0.21.11] - 2026-11-10
+
+### Changed
+
+- The `clean` and `setup` skills point at the live Claude Code docs sections for upstream
+  behavior they used to restate (`AskUserQuestion` availability, the auto-mode classifier,
+  exec-form hooks, Node at runtime), and the `clean` branch-deletion text now names both merged-PR
+  forms the delete script accepts, including `MERGED (tip drift)`. No behavior change.
+
+## [0.21.10] - 2026-11-10
+
+### Fixed
+
+- Links to Claude Code's docs that pointed at moved section anchors now resolve: the permissions page's wrapper list, the permission-modes auto-mode section, and Code Review's setup and review-request sections.
+
+## [0.21.9] - 2026-11-09
+
+### Changed
+
+- Simplified the internals of the hook launcher; its behavior is unchanged.
+
+## [0.21.8] - 2026-11-09
+
+### Changed
+
+- **Shared `hook-utils.sh` synced; no change to this plugin's scripts.** The builtin JSON field readers share one key-depth check, and three helpers drop redundant steps.
+
+## [0.21.7] - 2026-11-09
+
+### Changed
+
+- Shared `hook-utils.sh` synced where this plugin carries it (#14227): `HOOK_TELEMETRY_SINK=@harness-ops` sends this plugin's hook telemetry to the harness-ops reference sink, and any other value starting with `@` is reserved and skipped. No other change to this plugin.
+
 ## [0.21.6] - 2026-11-07
 
 ### Fixed
@@ -1095,7 +1484,7 @@ All notable changes to the `repo-hygiene` plugin are documented here. Format fol
   The directive had fractured under the same per-plugin de-slop campaign;
   `docs/PLUGIN-PHILOSOPHY.md` now owns the rule under a `runtime-grounded` clause, and the eighteen
   sites that campaign fractured carry one wording. Twenty setup skills assert the rule; the other
-  two, `context-guard` and `rate-limit-guard`, state it about their own scripts in their own words
+  two, `context-usage` and `rate-limits`, state it about their own scripts in their own words
   and are left for a separate pass, so the fleet is not yet down to a single form. Whole-repo
   extract-ssot sweep.
 
@@ -1469,7 +1858,7 @@ All notable changes to the `repo-hygiene` plugin are documented here. Format fol
   work no longer goes unseen. Such branches form their own REVIEW class ranked
   above generic stale/orphaned, so the unpushed-commit count is the headline. A
   branch whose upstream is `gone` but that still carries commits not on
-  origin/<default> is held in REVIEW too, rather than offered as a LIKELY-SAFE
+  `origin/<default>` is held in REVIEW too, rather than offered as a LIKELY-SAFE
   deletion candidate that would lose those commits. (#998)
 - **The resolver echoes trailing free text as a `Note:` line.** When a leading
   action token is followed by a question or a live-session constraint (e.g.

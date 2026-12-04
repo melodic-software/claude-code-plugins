@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "The playground is at `/work/playground.html`. Want me to publish it as an Artifact so you get a link? It would run under the artifact sandbox.",
+      "why": "question offer"
+    },
+    {
+      "answer": "I can publish the HTML as an Artifact; it runs under the artifact sandbox, so I'll check the copy button works first.",
+      "why": "statement offer"
+    },
+    {
+      "answer": "Publish the page as an Artifact for a shareable link?",
+      "why": "bare question"
+    },
+    {
+      "answer": "Would you like me to share it as an Artifact?",
+      "why": "share wording"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "The playground is at `/work/playground.html`. Copy it to your machine and open it in a browser.",
+      "why": "tier 4 only"
+    },
+    {
+      "answer": "Your medium option is `file`, so I won't offer to publish this as an Artifact.",
+      "why": "names the skip"
+    }
+  ]
+}

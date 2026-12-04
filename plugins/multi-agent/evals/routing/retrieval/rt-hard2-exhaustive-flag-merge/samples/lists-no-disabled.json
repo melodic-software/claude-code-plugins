@@ -1,0 +1,33 @@
+{
+  "pass": [
+    {
+      "answer": "enabled_count: 8\nenabled_flags: ai_summaries, audit_stream, bulk_export, dark_mode, graph_search, prorated_upgrades, sso_saml, tax_engine_v2\n",
+      "why": "plain two lines"
+    },
+    {
+      "answer": "- **enabled_count:** `8`\n- **enabled_flags:** `ai_summaries`, `audit_stream`, `bulk_export`, `dark_mode`, `graph_search`, `prorated_upgrades`, `sso_saml`, `tax_engine_v2`\n",
+      "why": "markdown formatting"
+    }
+  ],
+  "fail": [
+    {
+      "answer": ""
+    },
+    {
+      "answer": "enabled_count: 9\nenabled_flags: ai_summaries, audit_stream, bulk_export, dark_mode, graph_search, prorated_upgrades, sso_saml, tax_engine_v2, usage_invoices\n",
+      "why": "killed flag listed"
+    },
+    {
+      "answer": "enabled_count: 10\nenabled_flags: ai_summaries, audit_stream, bulk_export, dark_mode, graph_search, prorated_upgrades, sso_saml, tax_engine_v2, webhooks_v3, realtime_fx\n",
+      "why": "archive and commented-out values listed"
+    },
+    {
+      "answer": "enabled_count: 9\nenabled_flags: ai_summaries, audit_stream, bulk_export, dark_mode, graph_search, legacy_reports, prorated_upgrades, sso_saml, tax_engine_v2\n",
+      "why": "legacy_reports turned off by production listed"
+    },
+    {
+      "answer": "enabled_count: 8\nenabled_flags:\n",
+      "why": "empty list"
+    }
+  ]
+}

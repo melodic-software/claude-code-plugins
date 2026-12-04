@@ -152,12 +152,12 @@ PROMPT="Spawn exactly one subagent with the Agent tool using isolation set to wo
 # ARM 1: with the mod
 env -C "$D" CLAUDE_CODE_ENABLE_FUNCTION_HOOKS=1 claude --debug \
   --debug-file "$P/out/e2-with-mod.txt" --plugin-dir "$P/e2" --model haiku \
-  --allowedTools Agent Bash Task -p "$PROMPT"
+  --allowedTools "Agent,Bash,Task" -p "$PROMPT"
 
 # ARM 2: control, no --plugin-dir
 env -C "$D" CLAUDE_CODE_ENABLE_FUNCTION_HOOKS=1 claude --debug \
   --debug-file "$P/out/e2-control.txt" --model haiku \
-  --allowedTools Agent Bash Task -p "$PROMPT"
+  --allowedTools "Agent,Bash,Task" -p "$PROMPT"
 
 grep -c "blocked shell exec after cwd-override loss" "$P/out/e2-with-mod.txt"
 grep -c "blocked shell exec after cwd-override loss" "$P/out/e2-control.txt"
@@ -178,6 +178,10 @@ The reproduction is: arm 1 count greater than 0 **and** arm 2 count equal to 0. 
 `tool.call` hook is a bare `next(e)` matched to Bash is sufficient; no logic is required. The issue was
 filed on macOS at 2.1.263 with one independent Windows comment at 2.1.272; this run is a **second**
 Windows reproduction, at 2.1.278.
+
+Rerun 2026-12-01 at 2.1.334 on Windows: **does not reproduce**; both arms return 0 and both
+subagents return the worktree path. The record is in
+[go-no-go.md](go-no-go.md#criterion-3-run-2026-12-01-holds).
 
 Two limits:
 
@@ -534,11 +538,11 @@ Steps and output, `$MOD` being the spike folder's absolute path:
    context figure; after the turn it showed the context percentage, agreeing with the status line.
 
 Not covered: `--bg` sessions; Claude Desktop, which needs a native Windows session and
-`CLAUDE_CODE_PLUGIN_DIRS`, a user-scope change; and `/clear`, after which the state value resets
-and the band stays empty until the next `session.measure`, per
+`CLAUDE_CODE_PLUGIN_DIRS`, a user-scope change; and `/clear`. When checking what `/clear` does to
+the band's stored value, fetch
 [troubleshoot: an edit or a value is lost](https://code.claude.com/docs/en/plugins/mods/troubleshoot#an-edit-or-a-value-is-lost)
-(as of 2026-10-02; recheck when the pilot handles `/clear`). The module was not type-checked: no
-`tsc` was on `PATH`.
+live.
+The module was not type-checked: no `tsc` was on `PATH`.
 
 ## E8: #92533 three-arm probe, 2026-10-02
 

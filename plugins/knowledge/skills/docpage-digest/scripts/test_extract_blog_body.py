@@ -17,7 +17,7 @@ import sys
 import tempfile
 import unittest
 
-sys.dont_write_bytecode = True  # the plugin's own tree is not a cache
+sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
 EXTRACTOR = os.path.join(HERE, "extract_blog_body.py")
 FIXTURE = os.path.join(HERE, "fixtures", "blog-body.html")
@@ -35,7 +35,9 @@ def extract() -> str:
             check=False,
         )
         if proc.returncode != 0:
-            raise AssertionError(f"extractor exited {proc.returncode}: {proc.stderr.decode()}")
+            raise AssertionError(
+                f"extractor exited {proc.returncode}: {proc.stderr.decode()}"
+            )
         with open(out, encoding="utf-8") as fh:
             return fh.read()
 
@@ -53,7 +55,9 @@ class TestExtractBlogBody(unittest.TestCase):
 
     def test_paragraphs_inside_cells_stay_in_the_table(self):
         self.assertIn("| East | 24% |", self.lines)
-        self.assertNotIn("East", [line for line in self.lines if not line.startswith("|")])
+        self.assertNotIn(
+            "East", [line for line in self.lines if not line.startswith("|")]
+        )
 
     def test_paragraphs_inside_list_items_keep_the_bullet(self):
         first = self.lines.index("- Check the rain gauge first.")
@@ -64,7 +68,12 @@ class TestExtractBlogBody(unittest.TestCase):
         first = self.lines.index("1. Record the reading.")
         self.assertEqual(
             [line for line in self.lines[first + 1 :] if line][:4],
-            ["   | Hour | Reading |", "   |---|---|", "   | 9am | 22% |", "2. Repeat hourly."],
+            [
+                "   | Hour | Reading |",
+                "   |---|---|",
+                "   | 9am | 22% |",
+                "2. Repeat hourly.",
+            ],
         )
 
     def test_no_widget_or_video_label_text(self):
@@ -79,14 +88,17 @@ class TestExtractBlogBody(unittest.TestCase):
             if line.startswith("```"):
                 if not opened:
                     fences += 1
-                    self.assertNotEqual(self.lines[i + 1].strip(), "", f"fence at line {i + 1}")
+                    self.assertNotEqual(
+                        self.lines[i + 1].strip(), "", f"fence at line {i + 1}"
+                    )
                 opened = not opened
         self.assertEqual(fences, 1)
         self.assertFalse(opened, "unclosed fence")
 
     def test_code_payload_is_exact(self):
         self.assertIn(
-            "```python\ndef needs_water(reading):\n    return reading < 20\n```\n", self.text
+            "```python\ndef needs_water(reading):\n    return reading < 20\n```\n",
+            self.text,
         )
 
     def test_body_is_sliced(self):
@@ -100,8 +112,12 @@ class TestExtractBlogBody(unittest.TestCase):
         self.assertIn("[link to a soil page](https://example.com/soil)", self.text)
         self.assertIn("- Read each sensor once an hour.", self.lines)
         self.assertIn("  1. Open the valve.", self.lines)
-        self.assertIn("[CAPTION] **VIDEO** The valve opening on the south bed.", self.lines)
-        self.assertTrue(any(line.startswith("[VIDEO src='/media/valve.mp4'") for line in self.lines))
+        self.assertIn(
+            "[CAPTION] **VIDEO** The valve opening on the south bed.", self.lines
+        )
+        self.assertTrue(
+            any(line.startswith("[VIDEO src='/media/valve.mp4'") for line in self.lines)
+        )
 
     def test_import_runs_nothing(self):
         spec = importlib.util.spec_from_file_location("extract_blog_body", EXTRACTOR)

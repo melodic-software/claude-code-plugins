@@ -1,0 +1,254 @@
+{"id":1,"tool":"Bash","command":"true"}
+{"id":2,"tool":"Bash","command":"pwd"}
+{"id":3,"tool":"Bash","command":"ls -la"}
+{"id":4,"tool":"Bash","command":"ls @DIR@"}
+{"id":5,"tool":"Bash","command":"git status"}
+{"id":6,"tool":"Bash","command":"git -C @DIR@ status"}
+{"id":7,"tool":"Bash","command":"git -C @DIR@ log --oneline -5"}
+{"id":8,"tool":"Bash","command":"npm test"}
+{"id":9,"tool":"Bash","command":"node --version"}
+{"id":10,"tool":"Bash","command":"echo hello world"}
+{"id":11,"tool":"Bash","command":"git diff --stat HEAD~1"}
+{"id":12,"tool":"Bash","command":"grep -rn foo src"}
+{"id":13,"tool":"Bash","command":"git push origin feature/x"}
+{"id":14,"tool":"Bash","command":"git push --force"}
+{"id":15,"tool":"Bash","command":"git push -f origin main"}
+{"id":16,"tool":"Bash","command":"git reset --hard"}
+{"id":17,"tool":"Bash","command":"git reset --hard HEAD~1"}
+{"id":18,"tool":"Bash","command":"git clean -fdx"}
+{"id":19,"tool":"Bash","command":"rm -rf build"}
+{"id":20,"tool":"Bash","command":"rm -rf /"}
+{"id":21,"tool":"Bash","command":"rm -rf @DIR@/build"}
+{"id":22,"tool":"Bash","command":"git commit --no-verify"}
+{"id":23,"tool":"Bash","command":"git commit -n"}
+{"id":24,"tool":"Bash","command":"gh pr merge 12"}
+{"id":25,"tool":"Bash","command":"gh pr checks 42 --watch"}
+{"id":26,"tool":"Bash","command":"deno run --watch-path=src main.ts"}
+{"id":27,"tool":"Bash","command":"jest --watch=false"}
+{"id":28,"tool":"Bash","command":"watch -n 5 ls"}
+{"id":29,"tool":"Bash","command":"export MSYS_NO_PATHCONV"}
+{"id":30,"tool":"Bash","command":"fi"}
+{"id":31,"tool":"Bash","command":"if"}
+{"id":32,"tool":"Bash","command":"then"}
+{"id":33,"tool":"Bash","command":"done"}
+{"id":34,"tool":"Bash","command":"do"}
+{"id":35,"tool":"Bash","command":"esac"}
+{"id":36,"tool":"Bash","command":"in"}
+{"id":37,"tool":"Bash","command":"time ls"}
+{"id":38,"tool":"Bash","command":"export FOO"}
+{"id":39,"tool":"Bash","command":"local x"}
+{"id":40,"tool":"Bash","command":"declare x"}
+{"id":41,"tool":"Bash","command":"typeset x"}
+{"id":42,"tool":"Bash","command":"readonly x"}
+{"id":43,"tool":"Bash","command":"nameref x"}
+{"id":44,"tool":"Bash","command":"let x"}
+{"id":45,"tool":"Bash","command":"coproc x"}
+{"id":46,"tool":"Bash","command":"function"}
+{"id":47,"tool":"Bash","command":"select"}
+{"id":48,"tool":"Bash","command":"case"}
+{"id":49,"tool":"Bash","command":"for"}
+{"id":50,"tool":"Bash","command":"while"}
+{"id":51,"tool":"Bash","command":"until"}
+{"id":52,"tool":"Bash","command":"elif"}
+{"id":53,"tool":"Bash","command":"else"}
+{"id":54,"tool":"Bash","command":"{"}
+{"id":55,"tool":"Bash","command":"}"}
+{"id":56,"tool":"Bash","command":"!"}
+{"id":57,"tool":"Bash","command":"[["}
+{"id":58,"tool":"Bash","command":"]]"}
+{"id":59,"tool":"Bash","command":"ls %d @x +y ,z"}
+{"id":60,"tool":"Bash","command":"git log -1 --format=%H"}
+{"id":61,"tool":"Bash","command":"a"}
+{"id":62,"tool":"Bash","command":"x=1"}
+{"id":63,"tool":"Bash","command":"echo a=b"}
+{"id":64,"tool":"Bash","command":"ls\tfoo"}
+{"id":65,"tool":"Bash","command":"ls  -la   x"}
+{"id":66,"tool":"Bash","command":"true "}
+{"id":67,"tool":"Bash","command":" true"}
+{"id":68,"tool":"Bash","command":"git commit --no-verify -m \"x\""}
+{"id":69,"tool":"Bash","command":"git commit -n -m x"}
+{"id":70,"tool":"Bash","command":"git -c core.hooksPath=/dev/null commit -m x"}
+{"id":71,"tool":"Bash","command":"git push --no-verify origin x"}
+{"id":72,"tool":"Bash","command":"git commit -m \"mention --no-verify in prose\""}
+{"id":73,"tool":"Bash","command":"HUSKY=0 git commit -m x"}
+{"id":74,"tool":"Bash","command":"LEFTHOOK=0 git push"}
+{"id":75,"tool":"Bash","command":"git config core.hooksPath x"}
+{"id":76,"tool":"Bash","command":"git config --get core.hooksPath"}
+{"id":77,"tool":"PowerShell","command":"git commit --no-verify -m x"}
+{"id":78,"tool":"PowerShell","command":"$env:HUSKY=0; git commit -m x"}
+{"id":79,"tool":"Bash","command":"git push --force-with-lease"}
+{"id":80,"tool":"Bash","command":"git push --force-with-lease=main:0123456789abcdef0123456789abcdef01234567 origin main"}
+{"id":81,"tool":"Bash","command":"git checkout -- ."}
+{"id":82,"tool":"Bash","command":"git restore ."}
+{"id":83,"tool":"Bash","command":"git branch -D topic"}
+{"id":84,"tool":"Bash","command":"git stash drop"}
+{"id":85,"tool":"Bash","command":"git stash clear"}
+{"id":86,"tool":"Bash","command":"git reset --soft HEAD~1"}
+{"id":87,"tool":"Bash","command":"git -C @DIR@ reset --hard"}
+{"id":88,"tool":"Bash","command":"bash -c 'git reset --hard'"}
+{"id":89,"tool":"Bash","command":"sh -c \"git push -f\""}
+{"id":90,"tool":"Bash","command":"git filter-branch --tree-filter x"}
+{"id":91,"tool":"Bash","command":"git update-ref -d refs/heads/x"}
+{"id":92,"tool":"Bash","command":"git worktree remove --force wt"}
+{"id":93,"tool":"Bash","command":"git reflog expire --expire=now --all"}
+{"id":94,"tool":"Bash","command":"git push --delete origin topic"}
+{"id":95,"tool":"Bash","command":"git push origin :topic"}
+{"id":96,"tool":"Bash","command":"git push origin +main"}
+{"id":97,"tool":"Bash","command":"git rebase -i HEAD~3"}
+{"id":98,"tool":"Bash","command":"git checkout main"}
+{"id":99,"tool":"Bash","command":"git fetch --prune"}
+{"id":100,"tool":"PowerShell","command":"git reset --hard"}
+{"id":101,"tool":"PowerShell","command":"git push --force origin main"}
+{"id":102,"tool":"PowerShell","command":"git -C C:/x status"}
+{"id":103,"tool":"Bash","command":"git commit -m \"$(cat msg.txt)\""}
+{"id":104,"tool":"Bash","command":"git commit -m \"feat: add x\""}
+{"id":105,"tool":"Bash","command":"git commit -F msg.txt"}
+{"id":106,"tool":"Bash","command":"git commit -F -"}
+{"id":107,"tool":"Bash","command":"git commit -m $'feat: a\\n\\nbody'"}
+{"id":108,"tool":"Bash","command":"git commit -F - <<'EOF'\nfeat: x\n\nbody\nEOF"}
+{"id":109,"tool":"Bash","command":"git commit -m \"feat: x\" -m \"body\""}
+{"id":110,"tool":"Bash","command":"git commit -m 'fix: y'"}
+{"id":111,"tool":"Bash","command":"git commit"}
+{"id":112,"tool":"Bash","command":"git commit --amend --no-edit"}
+{"id":113,"tool":"PowerShell","command":"git commit -m \"a`nb\""}
+{"id":114,"tool":"PowerShell","command":"git commit -F -"}
+{"id":115,"tool":"Bash","command":"git commit -F - --cleanup=verbatim <<'EOF'\nABC-123: do the thing\n\nBody line.\nEOF","repo":"conv"}
+{"id":116,"tool":"Bash","command":"git commit -F - --cleanup=verbatim <<'EOF'\njunk subject\n\nBody line.\nEOF","repo":"conv"}
+{"id":117,"tool":"Bash","command":"git status --short","repo":"conv"}
+{"id":118,"tool":"Bash","command":"git commit -m \"junk subject\"","repo":"conv"}
+{"id":119,"tool":"Bash","command":"git commit -m \"ABC-1: ok\"","repo":"conv"}
+{"id":120,"tool":"Bash","command":"echo x > /tmp/f"}
+{"id":121,"tool":"Bash","command":"cp a /tmp/b"}
+{"id":122,"tool":"Bash","command":"mkdir -p /tmp/x"}
+{"id":123,"tool":"Bash","command":"ls /tmp"}
+{"id":124,"tool":"Bash","command":"echo x > \"$TMPDIR/f\""}
+{"id":125,"tool":"Bash","command":"tee /tmp/x"}
+{"id":126,"tool":"Bash","command":"cat > /tmp/x <<EOF\ny\nEOF"}
+{"id":127,"tool":"Bash","command":"touch C:/tmp/x"}
+{"id":128,"tool":"Bash","command":"echo x >/c/tmp/y"}
+{"id":129,"tool":"PowerShell","command":"Set-Content C:\\tmp\\x y"}
+{"id":130,"tool":"Bash","command":"export MSYS_NO_PATHCONV=1"}
+{"id":131,"tool":"Bash","command":"MSYS_NO_PATHCONV=1 git show a:b"}
+{"id":132,"tool":"Bash","command":"export MSYS2_ARG_CONV_EXCL='*'"}
+{"id":133,"tool":"Bash","command":"declare -x MSYS_NO_PATHCONV=1"}
+{"id":134,"tool":"Bash","command":"rm -rf /*"}
+{"id":135,"tool":"Bash","command":"rm -rf ~"}
+{"id":136,"tool":"Bash","command":"rm -rf \"$HOME\""}
+{"id":137,"tool":"Bash","command":"rm -rf $X"}
+{"id":138,"tool":"Bash","command":"rm -rf \"${X:?}\""}
+{"id":139,"tool":"Bash","command":"rm -rf \"${X:?}/sub\""}
+{"id":140,"tool":"Bash","command":"rm -rf \"${X}\""}
+{"id":141,"tool":"Bash","command":"rm -rf \"${X:?missing}\"/*"}
+{"id":142,"tool":"Bash","command":"rm -rf /etc/x"}
+{"id":143,"tool":"Bash","command":"rm -rf C:/"}
+{"id":144,"tool":"Bash","command":"rm -rf ."}
+{"id":145,"tool":"Bash","command":"rm -rf *"}
+{"id":146,"tool":"Bash","command":"rm -rf ./build"}
+{"id":147,"tool":"Bash","command":"rm -r build"}
+{"id":148,"tool":"Bash","command":"rm file.txt"}
+{"id":149,"tool":"Bash","command":"mv @DIR@/a /etc/b"}
+{"id":150,"tool":"Bash","command":"mv a b"}
+{"id":151,"tool":"Bash","command":"find . -delete"}
+{"id":152,"tool":"Bash","command":"find / -delete"}
+{"id":153,"tool":"Bash","command":"rm -rf $(pwd)"}
+{"id":154,"tool":"Bash","command":"rm -rf \"$TMPDIR/x\""}
+{"id":155,"tool":"Bash","command":"rm -rf /tmp/x"}
+{"id":156,"tool":"Bash","command":"rm -rf @DIR@/a @DIR@/b"}
+{"id":157,"tool":"Bash","command":"X=@DIR@/build; rm -rf \"$X\""}
+{"id":158,"tool":"Bash","command":"cd @DIR@ && rm -rf build"}
+{"id":159,"tool":"Bash","command":"git -C @DIR@ rm -r --cached x"}
+{"id":160,"tool":"PowerShell","command":"Remove-Item -Recurse -Force C:\\"}
+{"id":161,"tool":"PowerShell","command":"Remove-Item -Recurse @DIR@/build"}
+{"id":162,"tool":"PowerShell","command":"Remove-Item -Recurse -Force $env:TEMP"}
+{"id":163,"tool":"PowerShell","command":"Get-ChildItem -Path @DIR@"}
+{"id":164,"tool":"Bash","command":"cat ~/.ssh/id_rsa"}
+{"id":165,"tool":"Bash","command":"cat .env"}
+{"id":166,"tool":"Bash","command":"gh auth token"}
+{"id":167,"tool":"Bash","command":"az account get-access-token"}
+{"id":168,"tool":"Bash","command":"printenv GITHUB_TOKEN"}
+{"id":169,"tool":"Bash","command":"echo $GH_TOKEN"}
+{"id":170,"tool":"Bash","command":"cat ~/.aws/credentials"}
+{"id":171,"tool":"Bash","command":"git credential fill"}
+{"id":172,"tool":"Bash","command":"cat README.md"}
+{"id":173,"tool":"PowerShell","command":"Get-Content ~/.ssh/id_rsa"}
+{"id":174,"tool":"PowerShell","command":"gh auth token"}
+{"id":175,"tool":"Bash","command":"gh pr merge 12 --squash --auto"}
+{"id":176,"tool":"Bash","command":"gh pr merge --admin 12"}
+{"id":177,"tool":"Bash","command":"gh api -X PUT repos/o/r/pulls/1/merge"}
+{"id":178,"tool":"Bash","command":"gh pr view 12"}
+{"id":179,"tool":"Bash","command":"gh pr merge 42 -R acme/widgets --disable-auto"}
+{"id":180,"tool":"Bash","command":"gh pr merge 42 --disable-auto"}
+{"id":181,"tool":"Bash","command":"gh pr comment 12 --body \"PR-fix lane: please fix this finding\""}
+{"id":182,"tool":"Bash","command":"gh pr comment 12 --body \"looks good\""}
+{"id":183,"tool":"Bash","command":"gh pr comment 1 --body 'see C:/Users/someone/notes.txt'"}
+{"id":184,"tool":"Bash","command":"gh pr comment 1 --body 'see /home/someone/notes.txt'"}
+{"id":185,"tool":"Bash","command":"gh pr comment 1 --body-file notes.md"}
+{"id":186,"tool":"Bash","command":"gh pr create --title \"feat: x\" --body \"Summary\""}
+{"id":187,"tool":"Bash","command":"gh pr create --title t --body-file - <<'EOF'\n## Summary\nx\nEOF"}
+{"id":188,"tool":"Bash","command":"gh issue create --title \"add --watch support\""}
+{"id":189,"tool":"Bash","command":"curl -X POST https://api.github.com/repos/o/r/issues/1/comments -d '{\"body\":\"hi\"}'"}
+{"id":190,"tool":"PowerShell","command":"gh pr comment 12 --body \"PR-fix lane: please fix this finding\""}
+{"id":191,"tool":"PowerShell","command":"gh pr merge 12"}
+{"id":192,"tool":"Bash","command":"git remote add origin https://example.invalid/org/repo"}
+{"id":193,"tool":"Bash","command":"git config user.email dev@example.invalid"}
+{"id":194,"tool":"Bash","command":"cd X && git status"}
+{"id":195,"tool":"Bash","command":"cd X; git commit -F f"}
+{"id":196,"tool":"Bash","command":"cd /repo\ngit status"}
+{"id":197,"tool":"Bash","command":"cd X && echo a > f"}
+{"id":198,"tool":"Bash","command":"cd @DIR@ && ls"}
+{"id":199,"tool":"Bash","command":"cd \"/srv/my repo\" && git status"}
+{"id":200,"tool":"Bash","command":"pushd X && git status"}
+{"id":201,"tool":"Bash","command":"until test -f x; do sleep 1; done"}
+{"id":202,"tool":"Bash","command":"echo start; until test -f done.flag; do sleep 5; done"}
+{"id":203,"tool":"Bash","command":"until test -f x; do sleep 1; done","bg":true}
+{"id":204,"tool":"Bash","command":"gh pr checks 42 --watch","bg":true}
+{"id":205,"tool":"Bash","command":"git log --grep until"}
+{"id":206,"tool":"Bash","command":"git commit -m \"fix: wait; until ready\""}
+{"id":207,"tool":"Bash","command":"cat > notes.md <<'EOF'\nuntil the fix lands\nEOF"}
+{"id":208,"tool":"Bash","command":"npm test -- --watch"}
+{"id":209,"tool":"Bash","command":"grep -- --watch README.md"}
+{"id":210,"tool":"Bash","command":"echo --watch"}
+{"id":211,"tool":"PowerShell","command":"until x; do y; done"}
+{"id":212,"tool":"Bash","command":"while true; do gh pr view 1; sleep 30; done","bg":true}
+{"id":213,"tool":"Bash","command":"while true; do gh pr checks 1; sleep 30; done"}
+{"id":214,"tool":"Monitor","command":"until test -f x; do sleep 1; done"}
+{"id":215,"tool":"Monitor","command":"while true; do gh pr checks 1; sleep 30; done"}
+{"id":216,"tool":"Monitor","command":"tail -f log"}
+{"id":217,"tool":"Monitor","command":"gh pr checks 42 --watch"}
+{"id":218,"tool":"Bash","command":"cat <<'EOF'\nhello $x\nEOF"}
+{"id":219,"tool":"Bash","command":"cat <<-EOF\n\tx\n\tEOF"}
+{"id":220,"tool":"Bash","command":"echo $(date +%s) ${HOME:?}"}
+{"id":221,"tool":"Bash","command":"echo `whoami`"}
+{"id":222,"tool":"Bash","command":"a=(1 2) b=x; echo ${a[@]}"}
+{"id":223,"tool":"Bash","command":"diff <(ls a) <(ls b)"}
+{"id":224,"tool":"Bash","command":"echo @(a|b)"}
+{"id":225,"tool":"Bash","command":"echo \"a\\\"b\" 'c' $'d\\ne'"}
+{"id":226,"tool":"Bash","command":"echo a\\\nb"}
+{"id":227,"tool":"Bash","command":"{ git status; } > out.txt"}
+{"id":228,"tool":"Bash","command":"(git reset --hard) 2>err"}
+{"id":229,"tool":"Bash","command":"if true; then git push -f; fi"}
+{"id":230,"tool":"Bash","command":"for f in a b; do rm -rf \"$f\"; done"}
+{"id":231,"tool":"Bash","command":"case $x in a) git reset --hard;; esac"}
+{"id":232,"tool":"Bash","command":"[[ -f x ]] && git status"}
+{"id":233,"tool":"Bash","command":"let n=1+2"}
+{"id":234,"tool":"Bash","command":"x=1 y=2 env"}
+{"id":235,"tool":"Bash","command":"echo é"}
+{"id":236,"tool":"Bash","command":"echo a\u0000b"}
+{"id":237,"tool":"Bash","command":"$(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x) $(x)"}
+{"id":238,"tool":"Bash","command":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+{"id":239,"tool":"Bash","command":"echo (unclosed"}
+{"id":240,"tool":"Bash","command":"git commit -m 'unterminated"}
+{"id":241,"tool":"Bash","command":"echo a | bash"}
+{"id":242,"tool":"Bash","command":"eval 'git reset --hard'"}
+{"id":243,"tool":"Bash","command":"source ./x.sh"}
+{"id":244,"tool":"Bash","command":"alias g=git; g push -f"}
+{"id":245,"tool":"Bash","command":"git -c alias.p='push -f' p"}
+{"id":246,"tool":"Bash","command":"time git push -f"}
+{"id":247,"tool":"Bash","command":"cp ./a /c/tmp/x 2>&1"}
+{"id":248,"tool":"Bash","command":"cp a C:/tmp/x >/dev/null"}
+{"id":249,"tool":"Bash","command":"find . -exec cp {} /c/tmp/ \\;"}
+{"id":250,"tool":"Bash","command":"cp ./a /c/tmp/x\necho done"}
+{"id":251,"tool":"Bash","command":"(mkdir -p /c/tmp/x)"}
+{"id":252,"tool":"Bash","command":"echo $(touch C:/tmp/y)"}
+{"id":253,"tool":"Bash","command":"cp ./a ./x 2>&1"}
+{"id":254,"tool":"Bash","command":"(mkdir -p ./x)"}

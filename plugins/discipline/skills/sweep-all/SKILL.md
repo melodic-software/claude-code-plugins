@@ -1,5 +1,5 @@
 ---
-description: "Batches this plugin's discipline correctors into ONE pass; needs fork subagents (`subagent_type: fork`), else (and at conversation start) reports only a posture digest and audits nothing. Use when: 'sweep all disciplines', 'ground ourselves', 're-anchor everything', 'run the whole re-anchor bundle', 'posture batch', 'set our posture before we start', 'batch the correctors', or at conversation start to set posture across every discipline at once. For one discipline, invoke that corrector."
+description: "Batch this plugin's discipline correctors into one pass (posture batch, run whole re-anchor bundle across every discipline at once); needs fork subagent (subagent_type: fork), else (conversation start) sets posture digest, audits nothing. Use when 'sweep all disciplines', 'ground ourselves', 're-anchor everything', posture before we start."
 user-invocable: true
 disable-model-invocation: false
 metadata:
@@ -9,8 +9,8 @@ metadata:
 
 # Sweep all disciplines
 
-A **declared second species** in this plugin: NOT a corrector. It carries no
-discipline of its own; it is a pure router that COMPOSES the correctors into a
+A **declared second species** in this plugin: not a corrector. It carries no
+discipline of its own; it is a pure router that composes the correctors into a
 single batched re-anchor pass. The disciplines live in the correctors, the
 shared method lives in
 [`${CLAUDE_PLUGIN_ROOT}/context/re-anchor-audit-correct.md`](../../context/re-anchor-audit-correct.md),
@@ -21,7 +21,7 @@ names no members: it globs and reads them.
 
 1. **Session-start digest (cheap, default when nothing has happened yet).**
    Derive the posture from the skill listing and each corrector's tier
-   metadata. NO corrector bodies load, NO audit runs. Report which
+   metadata. No corrector bodies load, no audit runs. Report which
    correctors are core (run every session), which are situational
    (relevance-gated), and which are never-batched. This is the
    conversation-start case: set posture, audit nothing.
@@ -39,7 +39,7 @@ Glob the sibling corrector directories and read each one's
 `metadata.discipline-batch-rank`.
 
 - **core**. In scope every session.
-- **situational**. In scope only when relevant to THIS conversation. Route
+- **situational**. In scope only when relevant to this conversation. Route
   from the corrector's own listing description (its trigger phrases and
   "at conversation start on …" clause), not from a guess. Report which
   situational correctors were included and which were skipped and why. A
@@ -103,12 +103,11 @@ through Claude Code's native plugin-config flow, see the plugin README, never a 
 - Promoted to always-run: `${user_config.batch_promote}`
 - Demoted to relevance-gated: `${user_config.batch_demote}`
 
-Each is a comma-separated list of corrector names. Treat BOTH an empty value
-AND a surviving literal `${user_config.…}` placeholder as unset, no override
+Each is a comma-separated list of corrector names. Treat both an empty value
+and a surviving literal `${user_config.…}` placeholder as unset, no override
 from that key, and never read the literal token as a corrector name. Substitution is documented at
 [plugin manifest reference: reference a saved value](https://code.claude.com/docs/en/plugins/manifest-reference#reference-a-saved-value),
-which as of 2026-11-03 does not say what an unset option renders; recheck
-when that section states it. Apply
+which does not say what an unset option renders. Apply
 after tier resolution: `batch_exclude` drops a member, `batch_promote` lifts a
 situational corrector to always-run, `batch_demote` drops a core corrector to
 relevance-gated. **`batch_promote` accepts situational names only.** For each
@@ -123,9 +122,9 @@ promote entry, resolve the name against the globbed correctors' tier metadata:
 Report the net effect whenever the override changes the set, and surface every
 never/core/unknown promote warning in that report, never silently drop them.
 
-## What this skill does NOT do
+## What this skill does not do
 
-- **Not `use-your-skills`.** That corrector routes to the ONE skill fitting a
+- **Not `use-your-skills`.** That corrector routes to the one skill fitting a
   task; this composes the whole posture bundle.
 - **Not a session or SDLC orchestrator.** Staged navigation and session
   lifecycle belong to the `session-flow` plugin; this only sequences the
@@ -144,10 +143,6 @@ never/core/unknown promote warning in that report, never silently drop them.
     <https://code.claude.com/docs/en/sub-agents#how-forks-differ-from-other-subagents>
     live, and for skills run with `context: fork`, the Note under
     <https://code.claude.com/docs/en/sub-agents#preload-skills-into-subagents>.
-  - **As of**: 2026-10-11
-  - **Recheck trigger**: that section changes which subagent kinds receive the
-    main conversation's history, or the Note changes whether a skill run with
-    `context: fork` starts without conversation history.
 - **Audit in the forks, correct on the main thread.** Parallel forks that
   wrote would race and re-dilute salience; the value is one ordered
   correction pass.
@@ -157,13 +152,10 @@ never/core/unknown promote warning in that report, never silently drop them.
   - **Pointer**: when deciding whether a fork's tools can be restricted, fetch
     <https://code.claude.com/docs/en/sub-agents#how-forks-differ-from-other-subagents>
     and <https://code.claude.com/docs/en/sub-agents#available-tools> live.
-  - **As of**: 2026-10-11
-  - **Recheck trigger**: either section starts letting a fork's tool set differ
-    from the main session's, or adds a filter that applies to forks.
 
   Never present the audit fan-out's read-only posture as harness-enforced. If you
   want assurance that the fan-out honored it, capture the working tree's state
-  before the FIRST dispatch (the canary included) and compare afterwards, and
+  before the first dispatch (the canary included) and compare afterwards, and
   treat any difference as a fork that wrote. Untrusted output, stop rather
   than correct on top of it. That is detection after the fact, not prevention,
   and a robust comparison is more than a `git status` diff; this skill does not
@@ -179,10 +171,6 @@ never/core/unknown promote warning in that report, never silently drop them.
     for which writes into this checkout a worktree refuses, fetch
     <https://code.claude.com/docs/en/worktrees#how-claude-code-enforces-isolation>
     live.
-  - **As of**: 2026-10-11
-  - **Recheck trigger**: that section starts carrying uncommitted changes into
-    a subagent worktree, or the enforcement section starts refusing shell
-    commands that write into the main checkout.
 - **The preflight is the guard, not an optimization.** Skipping it does not
   make the sweep cheaper. It makes every ledger unfalsifiable, and the
   batched pass's step 4 writes those ledgers' remedies to the working tree.
@@ -193,20 +181,12 @@ never/core/unknown promote warning in that report, never silently drop them.
   - **Pointer**: when estimating a fork's model, context and cache reuse, fetch
     <https://code.claude.com/docs/en/sub-agents#how-forks-differ-from-other-subagents>
     live.
-  - **As of**: 2026-10-11
-  - **Recheck trigger**: that section changes which model a fork runs on, how
-    much of the main session's context it receives, or whether a fork shares
-    the main session's prompt cache.
 
-  Keeping the `never` tier and every member's
-  fan-out tier out, and relevance-gating the situational tier, are what hold
-  the fan-out small. Order of magnitude from
-  a real full-batch run on a mid-length session: each fork consumed
-  ~170K tokens (inherited transcript), so an 8-in-scope pass ran ~1.4M tokens
-  for the audit phase alone, plus one more fork for the proof-only canary.
-  Budget the sweep as a
-  deliberate spend, not a reflex. On a long transcript the per-fork cost only
-  grows.
+  Keeping the `never` tier and every member's fan-out tier out, and
+  relevance-gating the situational tier, are what hold the fan-out small.
+  Each fork's cost scales with the transcript it starts from, so the audit
+  phase grows with every in-scope corrector, plus one more fork for the
+  proof-only canary. Budget the sweep as a deliberate spend, not a reflex.
 - **`tighten-your-output` stays last**. Tightening before the other
   corrections would tighten text they then rewrite.
 - **A situational skip is reported, not silent**, the user sees what was

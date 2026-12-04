@@ -1,61 +1,4 @@
 #!/usr/bin/env bash
-# Compose a conforming review-findings file from instruction-scan.sh output and
-# from model-lane findings.
-#
-#   emit-findings.sh [--from <scan-output>] [--from-lane <lane-rows>] --out <path>
-#                    [--branch <b>]
-#
-# The FINDINGS HOME is never resolved here: the caller (the audit-instructions
-# skill) resolves it from the memory root per the detector-findings convention
-# and its fetch-and-refuse gate, then hands the resolved path in as --out. This
-# script owns only the deterministic composition.
-#
-# TWO INTAKE PATHS, each admitting only the rules that carry a severity-crosswalk
-# row and are selected on that path:
-#   --from       scanner-fed: I28-a/b (instruction-scan.sh) and I29-a/b
-#                (restatement-scan.py, concatenated onto the same stream).
-#                Confidence `high`: a deterministic detector fired.
-#   --from-lane  lane-fed: I30, I31, I32, I33, which no scanner seeds; the rows
-#                are the Phase C-surviving lane findings, in the same
-#                `file:line:check-id` shape. Confidence is omitted: a judgment
-#                selected the row, and the contract has no grade below `high`
-#                for a producer that performs no reviewer verification.
-#                I31 and I33 are admitted for a file inside a skill directory
-#                (skills/<name>/...) or in a context/, reference/, or references/
-#                directory; I33 excludes SKILL.md. I32 is CRITICAL on a path
-#                under plugins/ and IMPORTANT anywhere else.
-# A row on the wrong path is declined with the path it belongs to. Every other
-# check id (I6, I8-a/b/c/f, I10, I23, I25, I27, ...) has no crosswalk row, and
-# the detector-findings contract admits no row whose tier cannot be looked up
-# from one — those stay in the human report. Rows for them are counted as
-# declined, never silently dropped. A line that is not a row at all (suffix
-# outside [a-f], prose, blank) is counted as reason=unparsable-row, never
-# omitted from both the rows-read count and every Declined line.
-#
-# Every emitted row carries its audit-pass finding identity in the Finding cell
-# (`finding_id=<16 hex>`), derived by finding-ids.sh beside this script; a row
-# it cannot identify is declined reason=identity-unresolved rather than emitted
-# without one.
-#
-# The per-rule Tier/Action cells MIRROR the severity crosswalk in
-# docs/contracts/detector-findings/README.md ("The severity crosswalk"); that
-# table is the source of truth — a tier change lands there first and is copied
-# here, never the reverse.
-#
-# BODY-SCOPE FENCE, RE-VERIFIED HERE. instruction-scan.sh --body-only already
-# drops frontmatter hits, but this script recomputes the fence rather than
-# trusting its input, and additionally drops any body row whose line quotes a
-# `'trigger phrase'` that also appears in the file's own `description:`. The
-# reason is check-skill.sh check 3: it hard-FAILs a dropped trigger phrase versus
-# the base ref, so a remediation that edits a description or a quoted trigger
-# phrase is an auto-invocation regression. A fence that lives only in the caller
-# is one caller away from being bypassed; findings that reach an APPLY relay
-# carry it in the writer.
-#
-# Exit: 0 on success, 2 on usage error, 3 when neither input carries a single
-# row (not scanner or lane output; refusing beats composing from garbage). Zero
-# EMITTABLE findings with rows present still WRITES the file — coverage is the
-# payload.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -97,54 +40,32 @@ to the human report.
 EOF
 }
 
-require_opt_value() {
-  local opt="$1"
-  if [[ $# -lt 2 || -z "${2:-}" || "$2" == -* ]]; then
-    echo "emit-findings.sh: $opt requires a value" >&2
-    exit 2
-  fi
-}
+# shellcheck source=../../../lib/opt-value.sh
+source "$SCRIPT_DIR/../../../lib/opt-value.sh"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-  --from)
-    require_opt_value "$@"
-    FROM="$2"
-    shift 2
-    ;;
-  --from-lane)
-    require_opt_value "$@"
-    FROM_LANE="$2"
-    shift 2
-    ;;
-  --out)
-    require_opt_value "$@"
-    OUT="$2"
-    shift 2
-    ;;
-  --branch)
-    require_opt_value "$@"
-    BRANCH="$2"
-    shift 2
-    ;;
-  --declined-carveout)
-    require_opt_value "$@"
-    CARVEOUT="$2"
-    shift 2
-    ;;
-  --declined-residency)
-    require_opt_value "$@"
-    RESIDENCY="$2"
-    shift 2
-    ;;
-  --help | -h)
-    usage
-    exit 0
-    ;;
-  *)
-    echo "emit-findings.sh: unknown argument: $1" >&2
-    exit 2
-    ;;
+    --from | --from-lane | --out | --branch | --declined-carveout | --declined-residency)
+      require_opt_value emit-findings.sh "$@"
+      case "$1" in
+        --from) FROM="$2" ;;
+        --from-lane) FROM_LANE="$2" ;;
+        --out) OUT="$2" ;;
+        --branch) BRANCH="$2" ;;
+        --declined-carveout) CARVEOUT="$2" ;;
+        --declined-residency) RESIDENCY="$2" ;;
+        *) ;;
+      esac
+      shift 2
+      ;;
+    --help | -h)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "emit-findings.sh: unknown argument: $1" >&2
+      exit 2
+      ;;
   esac
 done
 
@@ -160,7 +81,6 @@ if [[ -n "$FROM_LANE" && ! -f "$FROM_LANE" ]]; then
   echo "emit-findings.sh: --from-lane file not found: $FROM_LANE" >&2
   exit 2
 fi
-# awk tells the two streams apart by FILENAME, so one file cannot be both.
 if [[ -n "$FROM" && "$FROM" == "$FROM_LANE" ]]; then
   echo "emit-findings.sh: --from and --from-lane name the same file; the paths admit different rules" >&2
   exit 2
@@ -173,11 +93,7 @@ if [[ -z "$BRANCH" ]]; then
   }
 fi
 
-# A row is `<path>:<line>:<check-id>`. Input with no such row is neither scanner
-# nor lane output. Strip a trailing CR first so an all-CRLF file with a matching
-# row is recognized rather than refused — the same strip the awk intake applies
-# before its pattern match.
-ROW_ERE='^.+:[0-9]+:I[0-9]+(-[a-f])?$'
+ROW_ERE='^.+:[0-9]+:I[0-9]+(-[a-g])?$'
 INPUTS=()
 [[ -n "$FROM" ]] && INPUTS+=("$FROM")
 [[ -n "$FROM_LANE" ]] && INPUTS+=("$FROM_LANE")
@@ -186,7 +102,6 @@ if ! LC_ALL=C sed $'s/\r$//' "${INPUTS[@]}" | LC_ALL=C grep -E "$ROW_ERE" >/dev/
   exit 3
 fi
 
-# Non-overwrite naming: never clobber an unconsumed findings file.
 if [[ -e "$OUT" ]]; then
   n=2
   while [[ -e "${OUT%.md}-$n.md" ]]; do n=$((n + 1)); done
@@ -194,31 +109,8 @@ if [[ -e "$OUT" ]]; then
 fi
 mkdir -p "$(dirname "$OUT")"
 
-# ISO-8601 EXTENDED, colons in the time portion. The consumer parses this field:
-# fix-pass-mode.md "Step 1" reads a value only if it is a full ISO-8601 date-time
-# carrying an explicit UTC designator (Z) or numeric offset. The colon-free rule
-# the convention states elsewhere binds the FILE NAME, never this field.
 DATE_UTC="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 
-# Repo root, for relativizing Location. The fix action fences each remediation to
-# its finding's Location, and an absolute path is not portable to the checkout
-# that applies the fix.
-#
-# One directory has several SPELLINGS on Git Bash, and matching the wrong one
-# silently declines a real in-repo finding — this producer FAILS CLOSED, so a
-# path it cannot prove is under the root never reaches the relay. Measured:
-# `git rev-parse --show-toplevel` answers Git Bash's Windows spelling of the same temp repo
-# while the caller reached the same directory as `/tmp/t/repo`.
-#
-# The PRIMARY anchor is derived from the caller's own `pwd` by removing the
-# sub-path git reports for it. The git-reported forms stay as fallbacks.
-# (The ai-slop sibling fails OPEN on the same mismatch — Location stays
-# absolute and nothing reports it.)
-#
-# A scan row may also carry a path that is not absolute at all:
-# instruction-scan.sh echoes the caller's own argument, and naming a repo-owned
-# file relatively is the ordinary invocation. Such a path is resolved against
-# CALLER_PWD, the same directory the awk body reads the file from.
 REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null || true)"
 REPO_ROOT_ALT=""
 REPO_ROOT_PWD=""
@@ -245,23 +137,6 @@ if [[ -n "$RESIDENCY" && ! "$RESIDENCY" =~ ^[0-9]+$ ]]; then
   exit 2
 fi
 
-# I29 rows come from restatement-scan.py, a NATIVE Windows interpreter. MSYS
-# converts its argv on the way in and the scanner echoes what it received:
-# backslash separators, and 8.3 SHORT components (`<drive>:\Users\<SHORT~1>\...`) for
-# every directory that has one. None of the three anchors above is spelled that
-# way, so such a row was declined as outside the root -- fail closed, and on a
-# host whose checkout sits under a short-named path that silently dropped every
-# restatement finding into the human-report-only column.
-#
-# `cygpath -l -m` answers the long, forward-slash spelling of such a path, which
-# is the toplevel form the anchors are written in. The expansion cannot be done
-# from the anchor side instead: `cygpath -m -s` also shortens components MSYS
-# left long, so the two spellings do not meet in the middle. The path travels to
-# cygpath through a file this script owns rather than through a command line, so
-# no scanner-supplied text is ever interpolated into a shell word.
-#
-# Where cygpath is absent -- Linux CI, where neither shape occurs -- awk falls
-# back to separator normalization alone and the anchors work as they always did.
 CYGPATH_BIN="$(command -v cygpath 2>/dev/null || true)"
 CYGPATH_IO=""
 if [[ -n "$CYGPATH_BIN" ]]; then
@@ -269,9 +144,6 @@ if [[ -n "$CYGPATH_BIN" ]]; then
   [[ -n "$CYGPATH_IO" ]] || CYGPATH_BIN=""
 fi
 
-# Identity for every row an intake path could admit, keyed by the row verbatim.
-# Only the admitted families are identified: a scan over a large corpus carries
-# thousands of rows for families that never reach this file.
 IDMAP="$(mktemp)"
 trap 'rm -f "$IDMAP" ${CYGPATH_IO:+"$CYGPATH_IO"}' EXIT
 LC_ALL=C sed $'s/\r$//' "${INPUTS[@]}" |
@@ -303,8 +175,8 @@ LC_ALL=C awk \
     if (id == "I33") return "harness-config/audit-instructions/rule-spoke-self-description"
     return ""
   }
-  function lane_rule(id) { return (id == "I30" || id == "I31" || id == "I32" || id == "I33") }
-  # Tier mirror of the severity crosswalk (see header comment). I32 is
+  function lane_rule(id) { return id ~ /^I3[0-3]$/ }
+  # Tier mirror of the severity crosswalk (docs/contracts/detector-findings). I32 is
   # CRITICAL on the marketplace arm (a path under plugins/, catalog severity
   # error) and IMPORTANT on the user and project arm (catalog severity warning).
   # I33 is SUGGESTION, and every other emitted rule is IMPORTANT.
@@ -533,7 +405,7 @@ LC_ALL=C awk \
   }
 
   # Frontmatter close line for <file>, or 0 when there is none. Recomputed here
-  # rather than trusted from the caller (header comment: BODY-SCOPE FENCE).
+  # rather than trusted from the caller (body-scope fence: context/persist-findings.md).
   # An unclosed leading `---` fences the whole file, the fail-safe direction.
   # Delimiter test, deliberately IDENTICAL to this repo authoritative extractor
   # skill_frontmatter::extract (plugins/skill-quality/scripts/skill-frontmatter.sh),
@@ -649,7 +521,7 @@ LC_ALL=C awk \
     is_lane = (lane_file != "" && FILENAME == lane_file)
     if (is_lane) nlane++; else nrows++
   }
-  /^.+:[0-9]+:I[0-9]+(-[a-f])?$/ {
+  /^.+:[0-9]+:I[0-9]+(-[a-g])?$/ {
     # Split from the RIGHT: a path may contain colons, the last two fields never do.
     id = $0; sub(/^.*:/, "", id)
     rest = $0; sub(/:[^:]*$/, "", rest)
@@ -723,13 +595,17 @@ LC_ALL=C awk \
     print "## Surfaces"
     print ""
     how = ""
-    if (have_scan != "") how = "instruction-scan.sh --body-only"
-    if (lane_file != "") how = how (how == "" ? "" : "; ") "model lanes: I30, I31, I32, I33"
+    ranids = ""
+    if (have_scan != "") {
+      how = "instruction-scan.sh --body-only"
+      ranids = "I28-a I28-b I29-a I29-b"
+    }
+    if (lane_file != "") {
+      how = how (how == "" ? "" : "; ") "model lanes: I30, I31, I32, I33"
+      ranids = ranids (ranids == "" ? "" : " ") "I30 I31 I32 I33"
+    }
     ran = "Ran: [harness-config:audit-instructions (" how ")]."
     zero = ""
-    ranids = ""
-    if (have_scan != "") ranids = "I28-a I28-b I29-a I29-b"
-    if (lane_file != "") ranids = ranids (ranids == "" ? "" : " ") "I30 I31 I32 I33"
     nz = split(ranids, zids, " ")
     for (i = 1; i <= nz; i++)
       if (!(zids[i] in seen))
@@ -751,8 +627,8 @@ LC_ALL=C awk \
     report_declined(declined_outofrepo, "outside-repo-root (Location must be repo-relative; human report only)")
     report_declined(declined_unreadable, "source-line-unreadable")
     report_declined(declined_unparsable, "unparsable-row")
-    # The model lane drops carve-out candidates (destructive/security gate,
-    # stated hard precondition, document about the pattern) before this script
+    # The model lane drops carve-out candidates (a document about the
+    # pattern; a marker on a hard precondition is still kept) before this script
     # sees them, so it reports their count here rather than letting the
     # exclusion go unrecorded — a decline this file promises is never silent.
     if (carveout != "")

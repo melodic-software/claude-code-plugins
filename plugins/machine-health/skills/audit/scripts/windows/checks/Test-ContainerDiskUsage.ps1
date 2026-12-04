@@ -52,7 +52,6 @@ $CheckBody = {
                     try {
                         $row = $line | ConvertFrom-Json -ErrorAction Stop
                         if ($row.PSObject.Properties['Size']) {
-                            # Size field is a human string like "12.3GB". Parse loosely.
                             $bytes = ConvertFrom-HumanSize -InputString $row.Size
                             if ($bytes) { $total += $bytes }
                         }
@@ -69,13 +68,11 @@ $CheckBody = {
 
     if (Get-Command wsl -ErrorAction SilentlyContinue) {
         try {
-            # Probe wsl availability; output is unused, only the failure path matters.
             $null = & wsl --list --verbose 2>&1
         } catch {
             $notes.Add("wsl enum failed: $($_.Exception.Message)")
         }
 
-        # Per-distro vhdx size (best effort): LocalState\ext4.vhdx per package.
         $packagesRoot = "$env:LOCALAPPDATA\Packages"
         if (Test-Path -LiteralPath $packagesRoot) {
             $vhdxTotal = 0

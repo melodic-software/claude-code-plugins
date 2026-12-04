@@ -1,15 +1,16 @@
 # The restart-request consumer
 
 Why a stopped lane needs an out-of-harness reader, how the consumer binds to lane
-telemetry, and the operator steps that put it on a schedule. The executable
-contract lives in the `--help` header of
-[`scripts/restart-consumer.sh`](../scripts/restart-consumer.sh): actions, options,
-exit codes, and the relaunch predicate. This file is the operator- and
-reviewer-facing rationale, not a copy of it.
+telemetry, the relaunch predicate, and the operator steps that put it on a
+schedule. The actions, options and exit codes are in the `--help` of
+[`scripts/restart-consumer.sh`](../scripts/restart-consumer.sh).
 
 ## The gap
 
-A loop lane that hits its per-session cycle budget or the `/loop` seven-day expiry
+A loop lane that hits its per-session cycle budget or the `/loop` expiry (30 days
+for a loop created on Claude Code 2.1.330 or later, 7 days for an older one;
+[scheduled tasks: seven-day expiry](https://code.claude.com/docs/en/scheduled-tasks#seven-day-expiry),
+[2.1.330 changelog](https://code.claude.com/docs/en/changelog#2-1-330))
 writes a restart ask into the `restart_request` field of its telemetry state block
 and stops cleanly. A running loop cannot relaunch itself, and `SKILL.md` documents
 that a relaunch is the only fresh-context reset a lane gets. Nothing in the harness
@@ -29,8 +30,12 @@ The discriminating question is *what survives the failure it remediates*:
 | Stop hook on the dying lane | conditionally | no | no |
 | OS scheduler (chosen) | yes | yes | yes |
 
+The OS schedule keeps running through a lane crash, a harness restart or a reboot, but it
+relaunches only a stopped lane whose telemetry carries a non-null `restart_request`. A crashed
+lane writes none, so it stays down until the operator restarts it.
+
 - A **watchdog lane is circular**: it is itself a `/loop` session bounded by the
-  same seven-day expiry, cycle budget, and crash risk it exists to remediate.
+  same `/loop` expiry, cycle budget, and crash risk it exists to remediate.
   Nothing restarts the restarter.
 - A **Stop hook** is non-circular and event-driven, but it structurally cannot
   fire when the failed thing is the process or the machine, and those are two of
@@ -67,13 +72,40 @@ effort, and settings all come from the operator's local lane config, and nothing
 read from a comment is interpolated into a command or path. A telemetry comment
 can never name a lane the operator has not configured.
 
+## The relaunch predicate
+
+A lane is restarted only when all of these hold:
+
+1. It is named in the resolved lane config, and in `--lane` when given.
+2. Its telemetry state block parses and `restart_request` is non-null, in a comment
+   this binding may consume: the pinned instance's comment, or the legacy
+   un-suffixed one. An instance-suffixed comment under an unpinned binding is
+   another machine's writer and is report-only (`unbound-instance`).
+3. It is not running now: `claude agents --json`, name match plus
+   `kind == "background"`, the same liveness test `lane-launcher.sh` uses.
+4. The circuit breaker has room in the rolling window (`--max-restarts` attempts per
+   `--window-hours`; a launch that failed or never came up spends budget too).
+
+Condition 3 makes the predicate self-clearing: once relaunched the lane is running,
+so a `restart_request` it has not yet rewritten cannot fire a second restart, and
+the consumer never patches a comment another identity owns. The relaunch goes
+through `lane-launcher.sh restart <lane>`, which carries the lane's prompt, model,
+effort, settings and plugin profile from the same config. `claude respawn` is not
+used, because a restart request exists to give the lane a fresh context
+([CLI reference](https://code.claude.com/docs/en/cli-reference)).
+
 **Only the lanes' own comments count.** The sentinel is public, so anyone who can
 comment on a telemetry issue can post a lookalike carrying `restart_request`. The
 consumer reads only comments written by the lanes' write identity, resolved once
-per run: the authenticated account's own login first, and the App named by
-`--app-slug` when the token is an App's; the exact order is the script's WRITE
-IDENTITY header. With no identity resolved the run acts on nothing and exits
-non-zero. Run the consumer under the account its lanes write as, and pass
+per run, before any lane is read, in this order:
+
+1. `gh api user` reports a User: that login (a personal or machine-user token).
+2. That call fails or reports a Bot: `<slug>[bot]` from `--app-slug <slug>`.
+3. A Bot report with no `--app-slug`: the reported login, plus `[bot]` when missing.
+
+Anything else, or a login outside `[A-Za-z0-9_-]` plus an optional `[bot]`, exits 4
+before any lane is read: the run acts on nothing rather than falling back to any
+author. Run the consumer under the account its lanes write as, and pass
 `--app-slug` when that is an App installation token; the skill passes the
 `lane_app_slug` option as `--app-slug` on every call, and an empty or unrendered
 value reads as no slug. `print-schedule` carries a passed `--app-slug` into every
@@ -84,10 +116,6 @@ again.
 
 - **Pointer:** how an installation token's writes are attributed,
   [Authenticating as a GitHub App installation, About authentication as a GitHub App installation](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/authenticating-as-a-github-app-installation#about-authentication-as-a-github-app-installation).
-- **As of:** 2026-10-11.
-- **Recheck:** that section changes how an installation's requests are
-  attributed, or a consumer run under an App token with `--app-slug` passed
-  reads no lane state.
 
 ## Operator setup: registering the schedule
 
@@ -145,9 +173,10 @@ Two scheduled forms, different trade-offs:
   upgrading from an older CLI.
   Survives plugin updates (the skill resolves `${CLAUDE_PLUGIN_ROOT}` freshly at
   each invocation, so the task never embeds a plugin cache path that rots), but
-  each tick is a paid model turn. Bound the spend: `claude` supports `--model`
-  and `--max-budget-usd` (verified on this machine, claude 2.1.220), so pin a
-  cheap model and a hard cap on the scheduled command.
+  each tick is a paid model turn. Bound the spend: pin a cheap model and a hard
+  cap on the scheduled command with `claude --model` and `--max-budget-usd`, read
+  live from [CLI reference: CLI flags](https://code.claude.com/docs/en/cli-reference#cli-flags)
+  (as of 2026-11-10; recheck when either flag leaves that table).
 - **Offline script form**: `bash <abs-path>/restart-consumer.sh run`. Zero
   model cost (the reader is deterministic), but the embedded absolute path
   points into the plugin cache, which **changes on plugin updates**, the same
@@ -181,7 +210,7 @@ parity claim.
 - **Morning-brief surfacing.** On every `run` the consumer upserts its own
   sentinel-marked comment (marker `harness-ops:restart-consumer`) carrying the
   same `lane:` / `last-cycle:` / `flags:` header `morning-brief.sh` already
-  parses. The comment must land on the ONE issue that reader resolves, so the
+  parses. The comment must land on the one issue that reader resolves, so the
   consumer's default discovery reuses the brief's own title search; when that
   finds nothing it falls back to an issue titled exactly
   `Lane telemetry: restart-consumer` and opened by the write identity, which the brief reads only when both
@@ -196,7 +225,7 @@ parity claim.
   `<data-dir>/lanes/<repo-key>/restart-consumer.jsonl` for each lane whose
   decision is an **incident** (`restarted`, `failed`, `error`, `api-error`).
   That file is the detail layer, and the circuit breaker's memory (default:
-  max 3 relaunch ATTEMPTS per lane per rolling 24 h; a tripped breaker exits 5 and flags the
+  max 3 relaunch attempts per lane per rolling 24 h; a tripped breaker exits 5 and flags the
   telemetry). The breaker counts attempts, not successes: `restarted` and
   `failed` both spend budget, so a launcher that keeps failing, or that returns
   success while the background lane never appears (the Windows hazard above),
@@ -243,7 +272,7 @@ parity claim.
   consumer log healthy ticks forever while processing nothing. `check` and
   `--dry-run` mutate nothing and never contend.
 - **Exit codes are honest.** A relaunch that fails, never comes up, trips the
-  breaker, or a lane whose telemetry could not be READ (`api-error`, never
+  breaker, or a lane whose telemetry could not be read (`api-error`, never
   conflated with `no-state`, which means "the lane did not ask") exits 5; Task
   Scheduler history shows the non-zero result. A tick skipped for the lock is
   exit 0: it is a correctly-serialized no-op, not a failure.
@@ -265,4 +294,4 @@ with `instance`, or by writing the suffix into `marker` itself. Unpinned, a
 suffixed writer's request is observed but never consumed. It reports as
 `unbound-instance` and relaunches nothing, since a sibling machine's ask must
 not start this machine's lane; only the legacy un-suffixed comment is
-actionable without a pin. Full semantics: the script's `--help` header.
+actionable without a pin.

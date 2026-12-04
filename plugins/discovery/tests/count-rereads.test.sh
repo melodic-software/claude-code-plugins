@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Black-box test for count-rereads.py.
-#
-# Builds fixture transcripts under its own mktemp dir; touches nothing else.
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -10,15 +7,9 @@ SUT="$SCRIPT_DIR/count-rereads.py"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
-fails=0
-pass() { printf 'ok   - %s\n' "$1"; }
-fail() {
-  printf 'FAIL - %s\n' "$1" >&2
-  fails=$((fails + 1))
-}
+# shellcheck source=../lib/test-helpers.sh
+source "$SCRIPT_DIR/../lib/test-helpers.sh"
 
-# turn <file> <message-id> <block>...
-# Appends one assistant record; several blocks share the record and its id.
 turn() {
   local file="$1" id="$2" blocks="" sep=""
   shift 2
@@ -38,8 +29,6 @@ handback_of() { printf '{"type":"tool_use","name":"SubagentHandback","input":{"m
 bash_of() { printf '{"type":"tool_use","name":"Bash","input":{"command":"%s"}}' "$1"; }
 text_of() { printf '{"type":"text","text":"%s"}' "$1"; }
 
-# expect <label> <transcript> <grep-pattern>...
-# Passes when the report matches every pattern.
 expect() {
   local label="$1" transcript="$2" out p
   shift 2

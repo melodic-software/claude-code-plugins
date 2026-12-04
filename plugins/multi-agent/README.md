@@ -8,10 +8,10 @@ answer.
 ## The skills
 
 | Skill | What it does |
-|---|---|
+| --- | --- |
 | `/multi-agent:assess <task>` | Returns `workflow`, `subagent` or `single` with a one-line reason. Checks whether workflows are available in this session first; when they are not, `workflow` becomes `subagent`. Writes nothing. |
-| `/multi-agent:route <role\|all> [code\|research\|mechanical] [session=<alias>]` | Resolves the role map through the config cascade and prints it as fenced JSON: per role a `single` and a `fanout` variant, each with model, effort and the layer that supplied them, and each value's basis (upstream statement, judgment, or a config layer). `all` is the map a workflow reads from `args.roles`. |
-| `/multi-agent:audit-defaults [<role>\|fanout\|repo]` | Fetches each bundled default's pointer and reports which defaults have drifted, whose pointer does not state its value, or whose recheck trigger has fired, with evidence and a proposed diff. `repo` checks the repository's own model, effort, subagent and workflow statements against upstream instead. Runs the `multi-agent:drift-audit` workflow when workflows are available. Never edits a file. |
+| `/multi-agent:route <role\|all\|vendors <task>> [code\|research\|mechanical] [session=<alias>]` | Resolves the role map and `vendors` settings through the config cascade and prints them as fenced JSON: per role a `single` and a `fanout` variant, each with model, effort, source layer and basis, plus resolved `vendors` switches and preferences. `all` is the map a workflow reads from `args.roles`; `vendors <task>` chooses a vendor, model and effort for one delegated task via the benchmark trust model and `vendors` settings. |
+| `/multi-agent:audit-defaults [<role>\|fanout\|repo\|registry]` | Fetches each bundled default's pointer and reports which defaults have drifted, whose pointer does not state its value, or whose recheck trigger has fired, with evidence and a proposed diff. `repo` checks the repository's own model, effort, subagent and workflow statements against upstream. `registry` rechecks every shipped and team benchmark registry row (reachability, page date and age, work-type coverage, current-model testing) through `multi-agent:registry-audit` and proposes a diff to `reference/benchmarks.json`. Proposes only in its default modes; an explicit apply request in `registry` mode opens a PR in the marketplace repository only. |
 | `/multi-agent:setup [check\|apply]` | `check` prints the resolved map and whether the personal override is gitignored. `apply` previews a change to the user, team or local layer as a diff, writes it on your explicit yes, and shows the map before and after. Run by hand only. |
 
 ## How a workflow uses it
@@ -61,18 +61,29 @@ lines, and the hook below confines its fetches. The
 workflow returns findings and, for the defaults, a proposed diff; applying any
 of it is a reviewed edit.
 
-The `docs-fetcher` and `drift-checker` definitions set `omitClaudeMd: true`:
-each reads untrusted pages and follows only the prompt the workflow gives it,
-so both opt out of the CLAUDE.md instruction hierarchy. The pointer sits
-here, not in the agent bodies, so neither agent spends a fetch on it.
+The `docs-fetcher`, `drift-checker`, `registry-fetcher` and `registry-judge` definitions set `omitClaudeMd: true`:
+each reads untrusted pages and follows only the prompt its workflow gives it,
+so all four opt out of the CLAUDE.md instruction hierarchy. The pointer sits
+here, not in the agent bodies, so none spends a fetch on it.
 
 - **Pointer**: when you need what the field drops and what still loads, fetch
   [sub-agents: supported frontmatter fields](https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields)
   and [sub-agents: what loads at startup](https://code.claude.com/docs/en/sub-agents#what-loads-at-startup)
   live.
-- **As of**: 2026-10-10
-- **Recheck trigger**: the sub-agents `omitClaudeMd` row or the startup
-  section changes what the field drops or keeps.
+
+`multi-agent:registry-audit` is the read-only benchmark registry pass behind
+`/multi-agent:audit-defaults registry`. It reads shipped rows in
+`reference/benchmarks.json` plus any repository team rows in
+`docs/conventions/multi-agent/benchmarks.json` (always running on a manual
+invocation regardless of `vendors.*` switches). One `multi-agent:registry-fetcher`
+(Bash only, gated to `docs-raw.sh` on the exact hosts of `reference/benchmarks.json`)
+fetches each allowlisted row page raw; one `multi-agent:registry-judge` (TodoWrite only,
+no shell, no web, no file access) inspects the slice as data and returns a closed JSON
+verdict (`source_id`, `reachable`, `page_date`, `covers_work_types`,
+`tests_current_models`, `notes` without quoting page text). Page text never enters the
+skill session. The workflow proposes a diff to `reference/benchmarks.json` for shipped
+rows only; an explicit apply step writes it in a worktree and opens a PR through
+`/source-control:pull-request create`, only in [the marketplace repository](https://github.com/melodic-software/claude-code-plugins/tree/main).
 
 A `PreToolUse` hook on `WebFetch` (`hooks/drift-checker-fetch-gate.mjs`) makes
 the host rule a gate: inside a `drift-checker` subagent it denies any fetch
@@ -80,24 +91,27 @@ that is not an https URL on a first-party docs host with no query string. Every
 other agent and the main thread pass through. The workflow drops any source
 outside those hosts before a stage runs.
 
-A `PreToolUse` hook on `Bash` (`lib/docs-fetcher-gate.mjs`) holds the
-`docs-fetcher`: inside that subagent it denies every tool call except one shape,
-`bash "<plugin root>/scripts/docs-raw.sh" '<url>' [<section id>...]`, with the
-URL on the same first-party hosts and no query string. For that command it
-makes no decision, and it passes once per agent run. `docs-raw.sh` fetches with
-`--public-only`, so the host must resolve only to global addresses and curl
-connects to the checked one alone. A stdin error or a crash inside the gate
-denies. The row sets `"onFailure": "block"` for a missing `node` or a
-timed-out gate (see Node.js below). Every other agent and the main thread pass
-through.
+One `PreToolUse` hook on `Bash` (`lib/docs-fetcher-gate.mjs`, one host list per agent) holds
+`docs-fetcher` and `registry-fetcher`: inside each subagent the gate denies every tool call except
+one shape, `bash "<plugin root>/scripts/docs-raw.sh" '<url>' [<section id>...]`,
+with no query string. The URL must be on first-party docs hosts for `docs-fetcher`, and on the exact
+host set of `reference/benchmarks.json` for `registry-fetcher` (enforced by
+`hooks/registry-fetcher-gate.test.sh`), which alone may put `--render` before the URL:
+`docs-raw.sh` then checks the page for that row's `expect` marker and, when the docs-cache
+`renderer` is `firecrawl`, renders a blocked page or an empty script shell through the Firecrawl
+CLI, which sends the public URL to Firecrawl's service. Route's board fetch (`fetch-boards`, run in
+the main session) renders registry rows the same way. For that command each gate makes no decision,
+and passes once per agent run. `docs-raw.sh` fetches with `--public-only`, so the host
+must resolve only to global addresses and curl connects to the checked one alone. A
+stdin error or a crash inside the gate denies. Both rows set `"onFailure": "block"`
+for a missing `node` or a timed-out gate (see Node.js below). Every other agent and
+the main thread pass through.
 
 - **Pointer:** when working out what applies to a call the gate leaves undecided, fetch
   [hooks: PreToolUse decision control](https://code.claude.com/docs/en/hooks#pretooluse-decision-control)
   live; for what `onFailure` does with a failed gate and which Claude Code release honors it, fetch
   [hooks: Block the action when a hook fails](https://code.claude.com/docs/en/hooks#block-the-action-when-a-hook-fails)
   live.
-- **As of:** 2026-11-03.
-- **Recheck trigger:** either section changes how an undecided call or a failed hook is handled.
 
 The row is always-on: it fires on every `Bash` call, at a budget of one process
 (`node`) per call, ratcheted in `.performance/ratchets.json` as `multi-agent-pretooluse-bash-docs-fetcher-gate-spawns`.
@@ -108,8 +122,6 @@ relative to mod hooks is read live:
 
 - **Pointer:** [mods events: where settings hooks run in the order](https://code.claude.com/docs/en/plugins/mods/events#where-settings-hooks-run-in-the-order)
   and [mods events: approve or refuse a tool call before the user is asked](https://code.claude.com/docs/en/plugins/mods/events#approve-or-refuse-a-tool-call-before-the-user-is-asked).
-- **As of:** 2026-10-11.
-- **Recheck trigger:** either section changes where settings hooks run relative to mod hooks.
 
 ## The fan-out guard
 
@@ -124,29 +136,75 @@ frontier fan-outs. The basis for each default is recorded beside it in
 
 ## Haiku
 
-No role routes to Haiku until it passes this repository's routing eval, and a
-role that does runs at effort `high`. `/multi-agent:route` still resolves a
+No role routes to Haiku, by owner decision, and Haiku runs at effort `high`
+wherever it runs. `/multi-agent:route` still resolves a
 role set to `haiku`, or inheriting a Haiku session, and adds a note. The rule
 and its evidence: [`reference/routing-rubric.md`](reference/routing-rubric.md).
 
 ## Configuration
 
-One configuration, layered user-global (`~/.claude/multi-agent.yaml`), team
-(`docs/conventions/multi-agent.yaml`) and a gitignored personal override
-(`.claude/multi-agent.local.yaml`), each overriding the bundled defaults per
-key. `/multi-agent:setup` writes any of the three. Keys, values and layering:
-[`reference/config.md`](reference/config.md).
+One configuration, layered: your own file, named by the `role_map_file`
+option (set it in `/config`), then the team file
+(`docs/conventions/multi-agent.yaml`), then a gitignored personal override
+(`docs/conventions/multi-agent.local.yaml`). Each overrides the bundled defaults
+per key, for both role mappings and the `vendors` routing settings (`routing`,
+`trials`, `auto_delegation`, `trials_prove`, `trials_fail`,
+per-vendor `in_use`/`rank`, and `sources.<id>.enabled`).
+`/multi-agent:setup` writes any of the three. A repository can also append team
+benchmark rows in `docs/conventions/multi-agent/benchmarks.json` (same closed
+schema as `reference/benchmarks.json`; team row ids matching a shipped id are
+refused). Keys, values, team rows and layering:
+[`reference/config.md`](reference/config.md); where each file lives:
+[config locations](reference/config-locations.md).
+
+Old `~/.claude/multi-agent.yaml` and `.claude/multi-agent.local.yaml` files are not read.
+
+<!-- BEGIN GENERATED: plugin options. Edit plugin.json, then run scripts/sync-plugin-options-docs.py -->
+
+### Options reference
+
+Generated from this plugin's `.claude-plugin/plugin.json`. For how Claude Code asks for
+these and hands them to the plugin, see [User configuration](https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration).
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `role_map_file` | file | *(none)* | Path to your own role map file, the layer that applies in every repository, under the team file and your personal override. Same keys as the team file. Unset: no user layer. /multi-agent:setup apply --layer user writes it. |
+
+### How to set these
+
+Set the options above for `multi-agent@<marketplace>`, replacing `<marketplace>` with the
+marketplace you installed this plugin from:
+
+- **In a session or headless:** [`/plugin` in a session](https://code.claude.com/docs/en/plugins/cli-reference#plugin-in-a-session) or
+  [`claude plugin configure`](https://code.claude.com/docs/en/plugins/cli-reference#plugin-configure). The configure command is the preferred
+  headless route in the [plugin-reconfiguration convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/plugin-reconfiguration/README.md), which records its limits.
+- **By hand:** under [`pluginConfigs`](https://code.claude.com/docs/en/settings-reference#pluginconfigs) in your **user** settings.
+
+Do **not** uninstall the plugin to reconfigure it: see [What an uninstall deletes and keeps](https://code.claude.com/docs/en/plugins/cli-reference#what-an-uninstall-deletes-and-keeps).
+For a Claude Code release without `plugin configure`, see [Plugin install](https://code.claude.com/docs/en/plugins/cli-reference#plugin-install).
+
+### Upstream documentation
+
+- [User configuration](https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration)
+- [Plugin configure](https://code.claude.com/docs/en/plugins/cli-reference#plugin-configure)
+- [Plugin install options](https://code.claude.com/docs/en/plugins/cli-reference#plugin-install)
+- [Plugins and skills settings](https://code.claude.com/docs/en/settings-reference#plugins-and-skills)
+- [Settings files and who they affect](https://code.claude.com/docs/en/settings#settings-files-and-who-they-affect)
+- [Manage installed plugins](https://code.claude.com/docs/en/plugins/install#manage-installed-plugins)
+
+<!-- END GENERATED: plugin options -->
 
 ## Requirements
 
 - **Bash 3.2 or later, awk and git.** The resolver parses the YAML subset with awk, so no
   `jq`, `yq` or Python is needed.
-- **Node.js** for the `drift-checker` fetch gate and the `docs-fetcher` gate. Both rows set
-  `"onFailure": "block"`, and the rows fire on every `WebFetch` and every `Bash` call in any agent
-  or the main thread, so a missing `node` can stop all of those calls. What a client does with the
-  key is in the `onFailure` pointer above. Where a failed gate lets a call through, only the
-  workflow's source filter and the agent's prompt hold the drift checker's fetches to first-party
-  docs hosts, and the `docs-fetcher`'s `Bash` goes ungated.
+- **Node.js** for the `drift-checker` fetch gate and the gate one row runs for the `docs-fetcher`
+  and the `registry-fetcher`. Both rows set `"onFailure": "block"`, and the rows fire on every
+  `WebFetch` and every `Bash` call in any agent or the main thread, so a missing `node` can stop
+  all of those calls. What a client does with the key is in the `onFailure` pointer above. Where a
+  failed gate lets a call through, only the workflow's source filter and the agent's prompt hold
+  the drift checker's fetches to first-party docs hosts, and `docs-fetcher` and `registry-fetcher`
+  `Bash` go ungated.
   `node "<plugin root>/lib/prerequisites.mjs" check "<plugin root>"` reports whether `node` resolves;
   `bash "<plugin root>/scripts/check-hook-registration.sh"` then reports whether `hooks/hooks.json`
   registers the fetch gate on `WebFetch` and whether the gate denies a sample off-host

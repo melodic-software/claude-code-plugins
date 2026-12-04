@@ -1,49 +1,48 @@
 # Who watches the pull request
 
 Once a PR is out of draft, CI and the review lanes start posting, and something must answer them.
-Choose who at the end of `ready` (2.5.6), and again at `monitor` entry when no choice was made.
+Choose who at the end of `ready` (2.5.7), and again at `monitor` entry when no choice was made.
 The facts each route rests on (who can start it, what it needs, what it cannot see) are in
 [native-surfaces.md](native-surfaces.md); this file holds the decision.
+
+A dispatched subagent makes no choice here: it reports the PR number and full head sha and stops,
+and the dispatching session watches ([monitor.md](monitor.md)).
 
 ## Check usage first
 
 Before recommending or starting any route, a cloud one included, read the snapshot file under the
 rate-limit floor below and act on what it says. For how a cloud session counts against the plan,
 see the rate-limits entry of
-[Limitations](https://code.claude.com/docs/en/claude-code-on-the-web#limitations) (as of
-2026-11-03; recheck when that entry changes how cloud sessions count toward plan limits).
+[Limitations](https://code.claude.com/docs/en/claude-code-on-the-web#limitations).
 
 - **A window at or past 95:** report the window, its percentage and its reset in local time beside
-  the recommendation, with the options: start the route anyway, switch accounts
-  (https://github.com/melodic-software/claude-code-account-rotation), or check the PR after the
-  reset. Say which routes run until stopped. The person decides.
+  the recommendation, with the options: start the route anyway, switch accounts, or check the PR
+  after the reset. Say which routes run until stopped. The person decides.
 - **Every window in the file below it** (one window alone counts): put each one's percentage and
   reset time beside the recommendation, and say which routes run until stopped (`/autofix-pr`, a
   background agent, the babysit loop). The person decides.
 - **Unknown** (no file, a stale snapshot, or no `rate_limits`; for when the status line data
   carries none, see
-  [Available data](https://code.claude.com/docs/en/statusline#available-data), as of 2026-11-03,
-  recheck when that section changes when `rate_limits` is present): say so and point at `/usage`
-  beside the row the person's situation picks. For a person
+  [Available data](https://code.claude.com/docs/en/statusline#available-data)): say so and point
+  at `/usage` beside the row the person's situation picks. For a person
   who is staying, prefer `monitor`, which stays in view, over an open-ended route; for one who is
   leaving, keep their row and say its launch is unchecked against the windows.
 
 The check covers the moment of launch only, and nothing here checks `/autofix-pr` again once it
 starts; for where it runs, see
-[Auto-fix pull requests](https://code.claude.com/docs/en/claude-code-on-the-web#auto-fix-pull-requests)
-(as of 2026-11-03; recheck when that section changes where auto-fix runs). A local `monitor` or
+[Auto-fix pull requests](https://code.claude.com/docs/en/claude-code-on-the-web#auto-fix-pull-requests). A local `monitor` or
 loop that trips later follows the floor's drain-then-pause, which pauses only an opted-in session.
 
-## Rate-limit guard floor (inlined)
+## Rate-limits floor (inlined)
 
 Inlined **verbatim** per the loop-lane convention's inline-floor rule; provenance is the
-`rate-limit-guard` plugin's reader contract
-(`plugins/rate-limit-guard/reference/reader-contract.md` in the marketplace repository), cited for
+`rate-limits` plugin's reader contract
+(`plugins/rate-limits/reference/reader-contract.md` in the marketplace repository), cited for
 provenance only, since an installed plugin cannot read a sibling plugin's files at runtime. A
 launch decision uses the snapshot file, the threshold, the reset time and the staleness rule; the rest
 applies to a watcher that opted in to pausing.
 
-- **Snapshot file (fixed path):** `~/.claude/rate-limit-guard/rate-limits.json`
+- **Snapshot file (fixed path):** `~/.claude/rate-limits/rate-limits.json`
 - **Pause threshold (fixed):** pausing is **opt-in**: only a lane whose session environment sets
   `LOOP_LANE_RATE_LIMIT_PAUSE=1` pauses (read it at lane start with
   `printenv LOOP_LANE_RATE_LIMIT_PAUSE`), and it pauses when **either** window reports
@@ -63,7 +62,7 @@ applies to a watcher that opted in to pausing.
   lowers its model, effort, or review depth: it keeps working and reports the window, its
   `used_percentage` and `resets_at`, and the operator's options: continue, switch accounts (a
   human action a lane never performs or scripts;
-  https://github.com/melodic-software/claude-code-account-rotation), or opt in to pausing.
+  the link is the rate-limits `account_switch_url` option), or opt in to pausing.
 - **Account switch:** while paused, a consumer **MUST** read `.oauthAccount.emailAddress` directly
   from `${CLAUDE_CONFIG_DIR:-$HOME}/.claude.json`, never via the snapshot file: it names an account only as of
   a session's last API response, and a paused lane's Monitor ticks never write it, so after a switch it
@@ -87,7 +86,8 @@ applies to a watcher that opted in to pausing.
 For "left on", also ask whether this conversation should keep going or a fresh agent is enough.
 When the person already said (for example "I'm heading out"), use that and do not ask. With
 `--unattended`, the run asks nothing, starts nothing, and records in its output the matrix row it
-would pick; without that flag it asks.
+would pick, writing `Withheld suggestion (unattended): /autofix-pr` for the `/autofix-pr` row;
+without that flag it asks.
 
 ## The matrix
 
@@ -99,7 +99,8 @@ would pick; without that flag it asks.
 | Leaving, machine may go off | `/autofix-pr` with the prompt below | The person types it |
 | Several open PRs, not just this one | `/source-control:babysit-loop <owner/repo>` under `/loop` | The person, or the model on request |
 
-Recommend the first row that fits and say why in one line. A local route keeps this skill's
+With native suggestions off (`native_suggestions`, resolved in SKILL.md), skip the `/autofix-pr` row
+and its prompt. Recommend the first row that fits and say why in one line. A local route keeps this skill's
 discipline: research-gated CI fixes and a classified reply before every fix. `/autofix-pr` fixes
 what it judges clear, so the prompt below carries that discipline to it in words.
 
@@ -111,8 +112,7 @@ The model never runs it; it prints it filled in. Give the person:
    ([GitHub](../../../reference/providers/github/README.md#change-the-pull-request)). For how the
    command picks the PR, read
    [Auto-fix pull requests](https://code.claude.com/docs/en/claude-code-on-the-web#auto-fix-pull-requests)
-   live (as of 2026-11-03; recheck when that section changes how the terminal command finds the
-   PR).
+   live.
 2. The command, with `<N>` and the project line filled:
 
    ```text

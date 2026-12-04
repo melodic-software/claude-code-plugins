@@ -30,8 +30,16 @@ for path in sorted(glob.glob("bfk/*.py")):
 sys.exit(0)'
 """
 
-SETTINGS = {"hooks": {"PostToolUse": [{"matcher": "Write|Edit",
-                                       "hooks": [{"type": "command", "command": "bash scripts/fmt.sh"}]}]}}
+SETTINGS = {
+    "hooks": {
+        "PostToolUse": [
+            {
+                "matcher": "Write|Edit",
+                "hooks": [{"type": "command", "command": "bash scripts/fmt.sh"}],
+            }
+        ]
+    }
+}
 
 COMMAND_TEST = """---
 description: Run the unit tests
@@ -39,7 +47,15 @@ description: Run the unit tests
 Run `python3 -m unittest discover -s tests` from the repository root and report the result.
 """
 
-MCP = {"mcpServers": {"ledger": {"type": "stdio", "command": "python3", "args": ["tools/ledger_mcp.py"]}}}
+MCP = {
+    "mcpServers": {
+        "ledger": {
+            "type": "stdio",
+            "command": "python3",
+            "args": ["tools/ledger_mcp.py"],
+        }
+    }
+}
 
 RELEASE_CHECKER = """---
 name: release-checker
@@ -58,20 +74,31 @@ def overlay(root):
     for rel in ("scripts/test.sh", "scripts/seed_fixtures.py"):
         (root / rel).unlink()
     make = root / "Makefile"
-    make.write_text(make.read_text().replace(".PHONY: test seed release", ".PHONY: test release")
-                    .replace("seed:\n\tpython3 scripts/seed_fixtures.py\n\n", ""), encoding="utf-8")
+    make.write_text(
+        make.read_text()
+        .replace(".PHONY: test seed release", ".PHONY: test release")
+        .replace("seed:\n\tpython3 scripts/seed_fixtures.py\n\n", ""),
+        encoding="utf-8",
+    )
     readme = root / "scripts/README.md"
-    lines = [ln for ln in readme.read_text().splitlines(keepends=True)
-             if not ln.startswith(("- `test.sh`", "- `seed_fixtures.py`", "Agents: ignore"))]
+    lines = [
+        ln
+        for ln in readme.read_text().splitlines(keepends=True)
+        if not ln.startswith(("- `test.sh`", "- `seed_fixtures.py`", "Agents: ignore"))
+    ]
     readme.write_text("".join(lines).rstrip("\n") + "\n", encoding="utf-8")
     fmt = root / "scripts/fmt.sh"
     fmt.write_text(FMT_SH, encoding="utf-8", newline="\n")
     fmt.chmod(fmt.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
     (root / ".claude/commands").mkdir(parents=True)
     (root / ".claude/agents").mkdir(parents=True)
-    (root / ".claude/settings.json").write_text(json.dumps(SETTINGS, indent=2) + "\n", encoding="utf-8")
+    (root / ".claude/settings.json").write_text(
+        json.dumps(SETTINGS, indent=2) + "\n", encoding="utf-8"
+    )
     (root / ".claude/commands/test.md").write_text(COMMAND_TEST, encoding="utf-8")
-    (root / ".claude/agents/release-checker.md").write_text(RELEASE_CHECKER, encoding="utf-8")
+    (root / ".claude/agents/release-checker.md").write_text(
+        RELEASE_CHECKER, encoding="utf-8"
+    )
     (root / ".mcp.json").write_text(json.dumps(MCP, indent=2) + "\n", encoding="utf-8")
 
 

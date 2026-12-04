@@ -1,28 +1,4 @@
 #!/usr/bin/env bash
-# Render a repo-sweep plan (formats: ../SKILL.md "Formats").
-#
-#   render.sh --checklist <catalog> <selection-line> [<recommendations-tsv>]
-#     The PR checklist block: the markers around one "- [ ] <id>: <skills>" line per
-#     selected id, in selection order. Given the TSV, a "Not run:" section follows, one line
-#     per unselected catalog entry in catalog order: "not applicable, <reason>" for a
-#     not-applicable row, "not selected, recommended <rec>: <reason>" for any other row,
-#     "not selected" for an entry the TSV lacks.
-#   render.sh --page <catalog> <recommendations-tsv>
-#     The selection page: the template with its one __REPO_SWEEP_DATA__ token replaced by
-#     the JSON below. Template: $REPO_SWEEP_PAGE_TEMPLATE, default
-#     ../../../reference/repo-sweep-plan-page.html from this script. The TSV must hold a
-#     row for every catalog id.
-#
-# selection-line: "repo-sweep-selection: <id>,<id>,..." (the page's copy output).
-# recommendations-tsv: id, recommendation (run|rerun|rerun-optional|not-applicable), reason:
-# history.sh's output with the caller's not-applicable judgments applied.
-# Page JSON, entries in catalog order:
-#   {"playbook": "<catalog stem>", "entries": [{"id", "phase", "skills": [...], "args",
-#    "issue", "appliesWhen", "recommendation", "reason", "checked"}]}
-# checked is the catalog default, false on a not-applicable row. Every "<" is written as
-# < so the data cannot close the <script> element holding it.
-# Exit: 0 ok; 1 bad input (unknown or duplicate id, bad recommendation, missing TSV row,
-# template missing or without exactly one token); 2 usage.
 set -euo pipefail
 
 dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -34,9 +10,9 @@ usage() {
 }
 mode=${1-}
 case $mode in
---checklist) (($# == 3 || $# == 4)) || usage ;;
---page) (($# == 3)) || usage ;;
-*) usage ;;
+  --checklist) (($# == 3 || $# == 4)) || usage ;;
+  --page) (($# == 3)) || usage ;;
+  *) usage ;;
 esac
 catalog=$2
 recs=${4-}
@@ -62,6 +38,7 @@ fi
 
 if [[ $mode == --checklist ]]; then
   line=$(printf '%s' "$3" | tr -d '\r')
+  line=${line%%$'\n'*}
   if [[ ! $line =~ ^[[:space:]]*repo-sweep-selection:(.*)$ ]]; then
     printf 'render.sh: selection line must start with repo-sweep-selection:\n' >&2
     exit 1
@@ -82,7 +59,6 @@ if [[ $mode == --checklist ]]; then
       for (i = 1; i <= m; i++) print "- [ ] " s[i] ": " skills[s[i]]
       print "<!-- repo-sweep:end -->"
       if (recsf == "" || m == n) exit 0
-      FS = "\t"
       while ((getline l < recsf) > 0) { split(l, f, "\t"); rec[f[1]] = f[2]; why[f[1]] = f[3] }
       print ""
       print "Not run:"
@@ -120,4 +96,43 @@ awk -v tok="$token" -v jf="$tmp/json" '
   printf 'render.sh: template must hold exactly one %s: %s\n' "$token" "$template" >&2
   exit 1
 }
-cat "$tmp/page"
+tokens=$dir/../../../reference/html-tokens.css
+if grep -q '<style>' "$tmp/page"; then
+  if command -v node >/dev/null 2>&1; then
+    brand_args=()
+    [[ -n ${CLAUDE_PLUGIN_OPTION_BRANDING-} ]] && brand_args=(--branding-option "$CLAUDE_PLUGIN_OPTION_BRANDING")
+    node "$dir/apply-branding.mjs" ${brand_args[@]+"${brand_args[@]}"} <"$tmp/page"
+  elif [[ -f $tokens ]] && ! grep -q -- '--ivory:' "$tmp/page"; then
+    awk -v tf="$tokens" '
+      BEGIN {
+        in_c = 0; started = 0; css = ""
+        while ((getline l < tf) > 0) {
+          sub(/\r$/, "", l)
+          if (!started) {
+            if (in_c) {
+              if (match(l, /\*\//)) { l = substr(l, RSTART + 2); in_c = 0 } else continue
+            }
+            while (!in_c && match(l, /^[[:space:]]*\/\*/)) {
+              l = substr(l, RSTART + RLENGTH)
+              if (match(l, /\*\//)) { l = substr(l, RSTART + 2) } else { in_c = 1; l = "" }
+            }
+            if (in_c || l ~ /^[[:space:]]*$/) continue
+            started = 1
+          }
+          css = css l "\n"
+        }
+        close(tf)
+      }
+      !done && (i = index($0, "<style>")) > 0 {
+        print substr($0, 1, i + 6) "\n" css substr($0, i + 7)
+        done = 1
+        next
+      }
+      { print }
+    ' "$tmp/page"
+  else
+    cat "$tmp/page"
+  fi
+else
+  cat "$tmp/page"
+fi

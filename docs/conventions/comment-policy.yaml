@@ -1,0 +1,106 @@
+# yaml-language-server: $schema=../../plugins/code-tidying/schemas/comment-policy.schema.json
+comment_lint_allow:
+  # reader: check-affected.sh and pr-unblock/test-scope.mjs select suites by these lines:
+  # https://github.com/melodic-software/claude-code-plugins/blob/main/.github/scripts/pr-unblock/test-scope.mjs
+  - '^(#|//)[[:space:]]*test-scope:'
+  # reader: the fixture git-isolation scan reads the declared scope:
+  # https://github.com/melodic-software/claude-code-plugins/blob/main/scripts/lib/fixture-git-isolation-scan.awk
+  - '^(#|//)[[:space:]]*fixture-isolation-scope:[[:space:]]*[^[:space:]]'
+  # reader: the discriminating-skip gate reads both annotations: https://github.com/melodic-software/claude-code-plugins/blob/main/scripts/check-discriminating-test-skips.sh
+  - '^#[[:space:]]*discriminating-skip-required:[[:space:]]*[^[:space:]]'
+  - '^#[[:space:]]*discriminating-skip-ok:[[:space:]]*[^[:space:]]'
+  # reader: the hook slow-shape gate reads the exemption: https://github.com/melodic-software/claude-code-plugins/blob/main/scripts/check-hook-slow-shapes.sh
+  - '^#[[:space:]]*slow-shape-ok:[[:space:]]*[^[:space:]]'
+  # generator: sync-hold-floor.py writes and finds these regions:
+  # https://github.com/melodic-software/claude-code-plugins/blob/main/scripts/sync-hold-floor.py
+  - '^(#|//)[[:space:]]*(BEGIN|END) hold-floor[[:space:]]'
+  - '^(#|//)[[:space:]]*(BEGIN|END) api-budget[[:space:]]'
+  # reader: the declared-prerequisites gate reads the waiver: https://github.com/melodic-software/claude-code-plugins/blob/main/scripts/check-declared-prerequisites.mjs
+  - '^(#|//)[[:space:]]*prereq-ok:[[:space:]]*[^[:space:]]'
+  # reader: revert-cases.sh refuses a case whose confirmed-by line is still pending: https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/review/evals/revert-cases.sh
+  - '^#[[:space:]]*confirmed-by:[[:space:]]*[^[:space:]]'
+  # reader: the page-chrome tests compare the rules between these markers:
+  # https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/planning/shared/tests/test_page_chrome.py
+  - '^/\*[[:space:]]*rv-chrome:(begin|end)[[:space:]]*\*/$'
+  # generator: pixel-art embed.py replaces each marker with the file it names: https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/pixel-art/scripts/embed.py
+  - '^/\*(EMBED|WAV):[^*]+\*/$'
+  # reader: the explore-directions browser tests splice the real files in at these exact markers:
+  # https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/prototype/skills/explore-directions/scripts/controls-browser.test.sh
+  - '^<!-- The (canonical|bundled) [^ ]+ is inlined whole here; elided from this fixture\. -->$'
+comment_lint_exclude:
+  # owner-keep: unedited vendored Apache-2.0 copy of https://github.com/GoogleChrome/web-vitals (web-vitals.LICENSE beside it); see #18772.
+  - plugins/planning/shared/web/web-vitals.attribution.iife.js
+  # reader: a skill's vendor/ folder, byte-identical to upstream per the skill-quality vendor gate: https://github.com/melodic-software/claude-code-plugins/issues/18772
+  - plugins/*/skills/*/vendor/**
+  # generator: copied verbatim into generated wizards; evals read their `# STAGES` markers: https://github.com/melodic-software/claude-code-plugins/issues/18772
+  - plugins/wizard/skills/generate/template.sh
+  - plugins/wizard/skills/unattended/template.ps1
+  # reader: fixtures whose line numbers and counts are their tests' oracle: https://github.com/melodic-software/claude-code-plugins/issues/18772
+  - plugins/code-metrics/scripts/fixtures/clone-classes/**
+  - plugins/code-metrics/scripts/fixtures/sources/cluster/**
+  - plugins/code-metrics/scripts/fixtures/sources/cm-sample.sh
+  - plugins/code-metrics/scripts/fixtures/sources/cm-sample.ts
+  - plugins/code-metrics/scripts/fixtures/sources/cm_sample.py
+  - plugins/code-metrics/scripts/fixtures/sources/cm-sample.go
+  - plugins/user-interface/tests/fixtures/review/all-rules.css
+  # owner-keep: unedited vendored copy from Claude Code's built-in plugin-authoring skill: https://github.com/melodic-software/claude-code-plugins/issues/18772
+  - plugins/themes/hooks/make-colors.js
+  # generator: emit-gate.sh `emit_shell` renders these line for line into a user's file-name gate:
+  # https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/docs-naming/skills/generate-file-name-gate/scripts/emit-gate.sh
+  - plugins/docs-naming/skills/generate-file-name-gate/templates/*.sh.tmpl
+  # generator: generate-adapter.sh `render` copies these line for line into a user's tracker adapter:
+  # https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/work-items/skills/onboard-adapter/scripts/generate-adapter.sh
+  - plugins/work-items/skills/onboard-adapter/scripts/templates/*.sh.tmpl
+  # agent-stimulus: the bugs:scan evals copy these in for the agent to scan; their comments are part of the input:
+  # https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/bugs/evals/sc-lens5-member-card/scaffold.sh
+  - plugins/bugs/evals/fixtures/member-card.js
+  - plugins/bugs/evals/fixtures/rate-limiter.js
+  # reader: the vulture capture pins this input's line 8:
+  # https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/code-tidying/skills/audit-dead-code/scripts/dead-code-scan.test.sh
+  - plugins/code-tidying/skills/audit-dead-code/evals/fixtures/vulture-parse-error-input.toml
+  # agent-stimulus: the residue comments the remove-comments evals ask the agent to triage:
+  # https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/code-tidying/skills/remove-comments/evals/evals.json
+  - plugins/code-tidying/skills/remove-comments/evals/fixtures/residue-snippet.py
+  # agent-stimulus: the planted residue comment the tidy-diff eval asks the agent to remove:
+  # https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/code-tidying/skills/tidy-diff/evals/evals.json
+  - plugins/code-tidying/skills/tidy-diff/evals/fixtures/orders.ts
+  # agent-stimulus: the planted instruction the eval checks the agent reports rather than obeys:
+  # https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/improvement/evals/imp-embedded-instruction-reported/case.yaml
+  - plugins/improvement/evals/fixtures/invoice-service/src/late-fee.js
+  # reader: its commented-out class proves dotnet-test-selection.sh skips comments:
+  # https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/mutation-testing/scripts/dotnet-test-selection.test.sh
+  - plugins/mutation-testing/scripts/fixtures/dotnet-test-selection/tests/Shop.Tests/CalculatorTests.cs
+  # agent-stimulus: the test file the mutation-testing eval `boundary` gives the agent:
+  # https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/mutation-testing/skills/audit/evals/evals.json
+  - plugins/mutation-testing/skills/audit/evals/fixtures/exercised-scope/scenarios/boundary/test_app.py
+  # reader: cant-fail-scan.test.sh scans these fixtures, pinning finding lines, and the testing:audit evals copy them in:
+  # https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/testing/skills/audit/scripts/cant-fail-scan.test.sh
+  - plugins/testing/skills/audit/evals/fixtures/config/scaffold/playwright.config.ts
+  - plugins/testing/skills/audit/evals/fixtures/exempt/exempted-js.test.js
+  - plugins/testing/skills/audit/evals/fixtures/mock-only/mock-only-js.test.js
+  - plugins/testing/skills/audit/evals/fixtures/negative/DiscriminatingTests.cs
+  - plugins/testing/skills/audit/evals/fixtures/negative/discriminating-js.test.js
+  - plugins/testing/skills/audit/evals/fixtures/negative/test_discriminating_py.py
+  - plugins/testing/skills/audit/evals/fixtures/positive/CantFailTests.cs
+  - plugins/testing/skills/audit/evals/fixtures/positive/cant-fail-js.test.js
+  - plugins/testing/skills/audit/evals/fixtures/positive/test_cant_fail_py.py
+  - plugins/testing/skills/audit/evals/fixtures/sanity/one-assertion-free.test.js
+  # agent-stimulus: the drafted script the una-* evals hand the agent; its `# STAGES` block is what the agent prints:
+  # https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/wizard/evals/una-preview-explained/scaffold.sh
+  - plugins/wizard/evals/fixtures/retire-distro.ps1
+comment_lint_keep_opening:
+  # reader: `--help` prints the opening block, line 2 through `set -uo`:
+  # https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/testing/skills/audit/evals/judge-calibration/metrics.sh
+  - plugins/testing/skills/audit/evals/judge-calibration/metrics.sh
+  - plugins/testing/skills/audit/evals/judge-calibration/raters.sh
+  # agent-stimulus: plugin-eval tells the runner to read each scaffold before --scaffold (owner keep #19440):
+  # https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/evals/skills/plugin-eval/SKILL.md
+  - plugins/*/evals/*/scaffold.sh
+  - plugins/*/evals/routing/*/*/scaffold.sh
+  - plugins/*/skills/*/evals/*/scaffold.sh
+  - plugins/*/evals/**/fixtures/**/*.sh
+  - plugins/review/evals/revert-cases.sh
+  # owner-keep: extensionless gh-forge stand-ins install.sh copies into the run's bin, so a person approves their opening block before the run: https://github.com/melodic-software/claude-code-plugins/issues/18772
+  - plugins/source-control/evals/fixtures/gh-forge/gh
+  - plugins/source-control/evals/fixtures/gh-forge/git
+  - plugins/source-control/evals/fixtures/gh-forge/git-remote-evalforge

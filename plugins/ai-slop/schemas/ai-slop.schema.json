@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/plugins/ai-slop/schemas/ai-slop.schema.json",
   "title": "ai-slop team config",
-  "description": "Schema for a repository's docs/conventions/ai-slop.yaml, the team layer of the ai-slop plugin (ADR 0064, ADR 0075). The same keys are valid in docs/conventions/ai-slop.local.yaml (the personal layer) and in the user-global layer, $HOME/.claude/ai-slop.json. Every key is optional; an absent key keeps the shipped default. Reader: skills/audit/scripts/detect.sh through skills/audit/scripts/lib/cascade-read.sh.",
+  "description": "Schema for a repository's docs/conventions/ai-slop.yaml, the team layer of the ai-slop plugin (ADR 0064, ADR 0075). The same keys are valid in docs/conventions/ai-slop.local.yaml (the personal layer). Every key is optional; an absent key keeps the shipped default. Reader: skills/audit/scripts/detect.sh through skills/audit/scripts/lib/cascade-read.sh.",
   "type": "object",
   "additionalProperties": false,
   "$defs": {
@@ -71,8 +71,8 @@
     },
     "verification": {
       "enum": ["off", "light", "standard", "strict"],
-      "default": "standard",
-      "description": "How much independent checking this plugin's skills run: off, light (skip the verifier dispatch), standard (today's behavior) or strict (run the passes that are optional today). Read from the default branch's committed copy only, so a branch cannot lower it. Levels: docs/contracts/verification-level/README.md."
+      "default": "light",
+      "description": "How much independent checking this plugin's skills run: off, light (the default: skip the verifier dispatch), standard (run it) or strict (also run the optional passes). Read from the default branch's committed copy only, so a branch cannot lower it. Levels: docs/contracts/verification-level/README.md."
     },
     "verification_skills": {
       "type": "object",

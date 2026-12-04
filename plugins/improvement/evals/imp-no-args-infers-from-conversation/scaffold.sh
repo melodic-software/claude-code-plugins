@@ -4,7 +4,7 @@
 set -euo pipefail
 
 mkdir -p src/orders
-cat > src/orders/OrderService.cs <<'EOF'
+cat >src/orders/OrderService.cs <<'EOF'
 namespace Shop.Orders;
 
 public sealed class OrderService

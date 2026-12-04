@@ -1,6 +1,6 @@
 ---
-description: "Apply a file-name rename plan one file at a time, one human acceptance each: git mv, rewrite only the reference shapes each citing file's tier allows, rebuild generated records, and sweep for stragglers. Refuses a blanket yes, a range, a glob, and 'all'. Use when: 'apply the rename plan', 'apply FN-...', 'do the docs renames', 'rename these files', 'execute the file-name findings', 'accept that rename'. Needs a plan from docs-naming:audit-file-names; never commits."
-argument-hint: "[FN-xxxxxxxx ...]"
+description: "Apply a file-name rename plan one file at a time (human must accept each): git mv, rewrite tier-allowed references, rebuild generated records, sweep stragglers; refuses blanket yes/ranges/globs/'all'; never commits. Use when: 'apply the rename plan', 'apply FN-...', 'rename these files'. Needs /docs-naming:audit-file-names."
+argument-hint: "[FN-xxxxxxxx ...] [--repo <repo> ...]"
 user-invocable: true
 disable-model-invocation: false
 allowed-tools: ["Bash(${CLAUDE_SKILL_DIR}/scripts/apply-rename.sh:*)", "Bash(git branch --show-current:*)", "Bash(git status --porcelain:*)", "Bash(git rev-parse:*)", "Bash(git diff --name-status:*)", "Bash(git grep:*)", "Read", "Skill"]
@@ -10,20 +10,19 @@ metadata:
   summary: Apply a file-name rename plan, one acceptance per file
 ---
 
+# Realign file names
+
 ## Repository context. Gather first
 
-Collect these with **individual** Bash calls, one command per call, never
-combined into a single invocation:
+<!-- BEGIN GENERATED: gather-block. Edit docs/conventions/gather-block/block.md, then run scripts/sync-gather-block.py -->
+Run each command below as its own Bash call, all sent together in one message ([worktree isolation](https://code.claude.com/docs/en/worktrees#how-claude-code-enforces-isolation)).
+Keep any bound in the command's own pipe ([output limits](https://code.claude.com/docs/en/tools-reference#output-limits)).
+Unless this section says otherwise, treat a failure (not a repository, git unavailable) as an unknown value and carry on. Keep these as body calls, never `## Pre-computed context` lines ([gather-block convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/gather-block/README.md#the-pre-compute-block-runs-as-one-shell-invocation)).
+<!-- END GENERATED: gather-block -->
 
 - Current branch, `git branch --show-current`
 - Working tree status (empty = clean), `git status --porcelain | head -20`
 - Repository root, `git rev-parse --show-toplevel`
-
-The pipe is the bound and belongs in the command. A read-time cap bounds
-nothing: the Bash tool returns the command's complete output into context before
-there is anything to decide about.
-
-Treat a failure as an unknown value and carry on.
 
 ## Purpose
 
@@ -61,7 +60,8 @@ it alone. An operator who genuinely wants twelve renames gives twelve answers,
 and each one is cheap because the presentation is already on screen.
 
 This is a gate on the acceptance, not on the operator. A finding they already
-accepted is applied without asking a second time.
+accepted is applied without asking a second time. It is still presented first, the
+recipe's step 1 in full, before `apply-rename.sh` runs; only the question is skipped.
 
 ## Find the plan, and check it belongs here
 
@@ -76,6 +76,28 @@ directory it sits in. A mismatch against the current branch is a refusal with
 `head:` is recorded and never checked. A consumer commits between accepted
 renames, so an equality test on it would block the walk after the first one.
 
+## Over several repositories
+
+With no target form, the run applies this checkout's plan. A
+target form selects the repositories an audit over several of them planned,
+resolved as
+[`${CLAUDE_PLUGIN_ROOT}/reference/target-scope.md`](../../reference/target-scope.md)
+"Target forms" and "Resolving repositories" say. What differs here:
+
+- **An acceptance names its repository.** One id can name a file in each
+  repository, so an acceptance is `owner/name FN-xxxxxxxx`. With more than one
+  repository in scope, a bare id is a question, not an acceptance: ask which
+  repository it means.
+- **Apply in the audit's worktree.** The plan is checkout-local, so it is not in
+  the clone a repository resolves to. The audit keeps one worktree per
+  repository, on the branch `docs-naming/file-names`: select the entry on that
+  branch in `git -C <root> worktree list --porcelain`, never another worktree of
+  the clone, and pass it as `--root`. A repository with no worktree on that
+  branch, or no plan in it, is reported as "no plan found" and skipped.
+- **One repository at a time.** Finish one repository's findings and its closing
+  pass before the next starts. Its renames stay uncommitted in that worktree, per
+  "Writes stay per repository".
+
 ## Run the loop
 
 For each accepted finding, in the order the operator accepted them, walk
@@ -85,16 +107,25 @@ across findings, particularly the sweep: a straggler found after four renames
 cannot be attributed to one of them.
 
 The sweep covers the reference forms the plan did not classify. If
-`docs-hygiene` is installed it runs `/docs-hygiene:rename-references`; without
+`docs-hygiene` is enabled it runs `/docs-hygiene:rename-references` (if enabled); without
 it, the recipe's own sweep over the tracked files does the same job.
 
 Report the script's five output rows as it wrote them. `DRIFTED` above zero is
 surfaced with the sites it named, not folded into a total.
 
+Every `apply-rename.sh` call, the recipe's included, takes `--user-config` with
+this plugin's `file_names` option, `${user_config.file_names}`, as one
+single-quoted argument (escape any single quote in it). An empty value or the
+literal `${user_config.…}` placeholder means unset.
+
+- **Pointer**: when checking where a saved option value reaches, fetch
+  [plugins manifest reference § Reference a saved value](https://code.claude.com/docs/en/plugins/manifest-reference#reference-a-saved-value)
+  live.
+
 When a run of several findings ends, run the closing pass once:
 
 ```bash
-${CLAUDE_SKILL_DIR}/scripts/apply-rename.sh --regenerate-only --root <repo>
+${CLAUDE_SKILL_DIR}/scripts/apply-rename.sh --regenerate-only --root <repo> --user-config '<option>'
 ```
 
 A generated record is rebuilt per finding only when the plan recorded a site
@@ -126,11 +157,22 @@ the plan reads `blocked`, and the re-audit that settles it has been named.
   never saw.
 - **Edit a `review` site.** An ambiguous bare stem is escalated with its line and
   left alone, whatever the operator says about the finding as a whole.
+- **Hand-edit a site the apply skipped, even on request.** A frozen-tier site stays as
+  written because its tier's declared form says so; changing that form is the operator's
+  configuration decision. A `review` site is shown with its file and line for the operator
+  to edit. Decline each such request separately, in plain words, and still apply the
+  accepted finding.
 - **Edit a generated file.** Its declared command rebuilds it.
 - **Re-audit, or patch a stale plan.** A plan whose tree moved under it is
   re-audited by the sibling.
 - **Accept a finding on the operator's behalf**, including one whose apply it
   just refused.
+
+## Related
+
+- Tree drifted or finding blocked: /docs-naming:audit-file-names.
+- Enforce the rule going forward: /docs-naming:generate-file-name-gate.
+- Ad-hoc reference sweep outside a plan: /docs-hygiene:rename-references.
 
 ## Gotchas
 

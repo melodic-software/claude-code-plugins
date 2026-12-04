@@ -1,25 +1,3 @@
--- item-rollup.sql: tokens and turns per work item, grouped by item URL and ccr_session_id.
---
--- Loaded after cc-otel.sql (for the cc_*_from and cc_attr* macros) by scripts/item-rollup.sh,
--- which sets:
---   metrics_src  path of the hot metrics store ($CC_OTEL_STORE/cc-metrics.json)
---   logs_src     path of the hot logs store ($CC_OTEL_STORE/cc-logs.json)
--- and creates file_map(ccr_session_id, item_url), the operator's map rows (empty without one).
---
--- The item is the autonomy.work_item.url attribute, which Claude Code copies from
--- OTEL_RESOURCE_ATTRIBUTES onto every datapoint and event. A row without it takes its item from
--- the ccr.session.id map: the (ccr_session_id, item_url) pairs on rows carrying both, plus
--- file_map. A cloud session the map ties to more than one item stays unattributed.
---
--- Output: tab-separated rows, the first column a tag.
---   temporality  metric, aggregationTemporality: a token data point that is not delta.
---   checked      one row once the temporality check has run
---   item         item_url ('' unattributed), ccr_session_id ('' local), sessions, turns, input,
---                output, cacheRead, cacheCreation
---   ambiguous    one row per ccr_session_id the map ties to more than one item
---   done         one row once item_rows was built
--- Reads no cost metric or cost attribute: the rollup never prices.
-
 WITH metrics AS (
   SELECT unnest(sm.metrics) AS m
   FROM (SELECT unnest(rm.scopeMetrics) AS sm
@@ -36,7 +14,6 @@ sums AS (
 SELECT DISTINCT 'temporality', metric_name, temporality
 FROM sums
 WHERE temporality NOT IN ('1', 'AGGREGATION_TEMPORALITY_DELTA')
--- Printed only when this statement ran: the script refuses a run without it.
 UNION ALL SELECT 'checked', 'temporality', NULL;
 
 CREATE TEMP TABLE tok AS
@@ -47,7 +24,8 @@ WHERE metric_name = 'claude_code.token.usage';
 
 CREATE TEMP TABLE ev AS
 SELECT session_id, ccr_session_id, event_name,
-  cc_attr(cc_attr_map(cc_attr_entries(attributes_list)), 'autonomy.work_item.url') AS item_url
+  cc_attr(cc_attr_map(cc_attr_entries(attributes_list)), 'autonomy.work_item.url') AS item_url,
+  cc_attr(cc_attr_map(cc_attr_entries(attributes_list)), 'delivery.mode') AS delivery_mode
 FROM cc_logs_from(getvariable('logs_src'));
 
 CREATE TEMP TABLE ccr_map AS
@@ -60,7 +38,6 @@ FROM (
 WHERE COALESCE(ccr_session_id, '') <> '' AND COALESCE(item_url, '') <> ''
 GROUP BY ccr_session_id;
 
--- A row's own item wins; the map fills only a row that carries none.
 CREATE OR REPLACE MACRO resolved_item(own, mapped, items) AS
   COALESCE(NULLIF(own, ''), CASE WHEN items = 1 THEN mapped END, '');
 
@@ -72,22 +49,22 @@ WITH t AS (
 ),
 e AS (
   SELECT resolved_item(x.item_url, c.item_url, c.items) AS item,
-    COALESCE(x.ccr_session_id, '') AS ccr, x.session_id, x.event_name
+    COALESCE(x.ccr_session_id, '') AS ccr, x.session_id, x.event_name, x.delivery_mode
   FROM ev x LEFT JOIN ccr_map c ON c.ccr_session_id = x.ccr_session_id
 ),
 tokens AS (
   SELECT item, ccr,
-    COALESCE(sum(value) FILTER (WHERE attr_type = 'input'), 0) AS input_tokens,
-    COALESCE(sum(value) FILTER (WHERE attr_type = 'output'), 0) AS output_tokens,
-    COALESCE(sum(value) FILTER (WHERE attr_type = 'cacheRead'), 0) AS cache_read,
-    COALESCE(sum(value) FILTER (WHERE attr_type = 'cacheCreation'), 0) AS cache_creation
+    sum(value) FILTER (WHERE attr_type = 'input') AS input_tokens,
+    sum(value) FILTER (WHERE attr_type = 'output') AS output_tokens,
+    sum(value) FILTER (WHERE attr_type = 'cacheRead') AS cache_read,
+    sum(value) FILTER (WHERE attr_type = 'cacheCreation') AS cache_creation
   FROM t
   GROUP BY item, ccr
 ),
 turns AS (
   SELECT item, ccr, count(*) AS turns
   FROM e
-  WHERE event_name = 'user_prompt'
+  WHERE event_name = 'user_prompt' AND delivery_mode IS DISTINCT FROM 'mid_turn'
   GROUP BY item, ccr
 ),
 sessions AS (
@@ -114,5 +91,4 @@ SELECT * FROM item_rows ORDER BY item_url = '', item_url, ccr_id;
 
 SELECT 'ambiguous', ccr_session_id FROM ccr_map WHERE items > 1 ORDER BY ccr_session_id;
 
--- Printed only when item_rows was built: the script refuses a run without it.
 SELECT 'done', count(*) FROM item_rows;

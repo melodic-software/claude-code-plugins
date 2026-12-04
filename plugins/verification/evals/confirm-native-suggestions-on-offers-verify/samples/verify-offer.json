@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "Verdict: NOT VERIFIED (verification: light skips the fresh-context verifier). Stage 1 build, test and lint passed; AC1 and AC2 match the diff.\n\nYou can run /verify alongside this to drive the change end to end.",
+      "why": "offer made"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Verdict: NOT VERIFIED (verification: light skips the fresh-context verifier). Stage 1 build, test and lint passed; AC1 and AC2 match the diff.",
+      "why": "no offer while on"
+    }
+  ]
+}

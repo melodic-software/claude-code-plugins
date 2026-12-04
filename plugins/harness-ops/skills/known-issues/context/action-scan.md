@@ -13,11 +13,29 @@ therefore requires the explicit `--add` override.
 1. Search via `grep -rn 'github\.com/anthropics/[^/]*/issues/[0-9]*' . --include='*.md' --include='*.sh' --include='*.json'` (also search `microsoft/mcp`)
 2. Search bare references in likely surfaces (adapt to the consumer repo): `grep -rn '#[0-9]\{4,5\}' .claude/ docs/ CLAUDE.md --include='*.md'`
 3. Parse unique issue numbers and repos
-4. Cross-reference with `registry.json` to identify issues NOT yet tracked
+4. Cross-reference with `registry.json` to identify issues not yet tracked
 5. **Bare `scan` stops here**: report untracked references (with `gh issue view` metadata
    where cheap) and print the exact `scan --add` invocation that would register them.
-6. **With `--add` only**: for each new issue, fetch metadata via `gh issue view` and add to
-   the registry, then present what was added.
+6. **With `--add` only**: register the new issues as [Registering an issue](#registering-an-issue)
+   says, then present what was added.
+
+## Registering an issue
+
+`scan --add`, `search`, `create` and `check-all` add an issue to the registry this way. Its
+title is untrusted text that anyone who can edit the issue sets, so it never enters a shell
+command: `check-all.sh` fetches it into a results file and `add --title-from` reads it there.
+
+1. Run `bash "<skill-dir>/scripts/check-all.sh" --print-output-dir`.
+2. With the Write tool, write `registry-snapshot.tsv` into the directory it prints, one
+   `<number><TAB><owner/repo><TAB>untracked` row per issue to register.
+3. Run `bash "<skill-dir>/scripts/check-all.sh"`. A `FETCH_FAILED` or `RATE_LIMITED` row has
+   no title: report that issue as not registered.
+4. Per issue, run `registry_manager.py add <number> --repo <owner/repo> --title-from
+   <output-dir>/check-all-results.tsv --url https://github.com/<owner/repo>/issues/<number>`
+   with its `--category`, `--feature` and `--impact`.
+
+This replaces the snapshot and results `check-all` uses in that directory, so inside `check-all`
+register only after every other row of its results has been handled.
 
 ## Output format
 

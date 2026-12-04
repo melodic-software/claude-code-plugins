@@ -1,8 +1,8 @@
 # Frame capture
 
-How the `motion` lane reviews an animation from its captured frame state: slow it down, record it,
+How the `motion` concern reviews an animation from its captured frame state: slow it down, record it,
 point at the frame that is wrong, hand that frame's state to the agent, and read an export. The
-lane's procedure is [motion.md](motion.md); the rules a frame is judged against stay in the
+concern's procedure is [motion.md](motion.md); the rules a frame is judged against stay in the
 `motion` concern's spokes ([catalog.md](../../../reference/animation/catalog.md),
 [behaviors.md](../../../reference/animation/behaviors.md),
 [gestures.md](../../../reference/animation/gestures.md),
@@ -109,8 +109,9 @@ When the user wants motion reviewed, run this (the order is the point):
 
 1. **Build it with `/user-interface:write-animation`** so the first attempt already uses sensible
    easing and duration instead of defaults.
-2. **Drop to 0.25x and watch.** Most "feels off" becomes nameable at quarter speed: the scale starts
-   too small, the opacity finishes long before the movement does, the exit is as slow as the
+2. **Drop the playback rate to `animation.inspect_playback_rate` and watch.** Most "feels off"
+   becomes nameable at that speed: the scale starts too small, the opacity finishes long before
+   the movement does, the exit is as slow as the
    entrance when it should be quicker. Worth doing before writing a single note, and worth doing
    with no agent involved at all.
 3. **Record the interaction** (scoped, if the page is busy).
@@ -174,14 +175,12 @@ Reading rules:
   <https://developer.mozilla.org/en-US/docs/Web/API/Performance_API/Long_animation_frame_timing#observing_long_animation_frames>;
   which animations the document lists, MDN "Document: getAnimations() method",
   <https://developer.mozilla.org/en-US/docs/Web/API/Document/getAnimations#return_value>.
-- **As of**: 2026-10-29.
-- **Recheck trigger**: either page changes which entries or animation types it covers.
 
 ## Capturing it here
 
 Nothing pasted, and the finding turns on frames (an interruption, a page-load entrance, a fade that
 outlasts its movement): offer a capture through `/app-control:drive capture --kind animation --out
-<scratch directory>`, when that plugin is installed. A capture launches the branch's code and
+<scratch directory>`, when that plugin is enabled. A capture launches the branch's code and
 clicks inside the app, so name the exact command and run it only after the user's yes; with no one
 present to answer, do not capture. It runs only on an app that capture launched, on seeded or test
 data. The project's control skill names the tool that records the kind; for a web app it can name

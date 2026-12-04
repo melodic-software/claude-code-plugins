@@ -1,19 +1,7 @@
-// Expected values come from the verdict rules in
-// docs/conventions/pr-pipeline/README.md ("Verifier verdict"): the artifact is named pr-verify-<pr>-<head-sha>-<verdict>, the
-// verdict JSON holds {pr, head_sha, base_sha, head_ref, linked_issues,
-// verdict, summary, notes, evidence, run_id}, each linked issue records its
-// author, and malformed output writes nothing. The evidence block records the
-// capture (no-app with no summary) and the PR body's `Evidence loop: k/3`
-// count, and never fails the verdict. The output comes from the last result
-// message of run-claude-cli's execution file, a JSON array of CLI messages
-// (its action.yml, output execution-file), and model text shaped like a
-// credential (an Anthropic key or OAuth token, both sk-ant-; a GitHub token,
-// per GitHub's documented ghp_ prefix and 36-character body; an AWS access key
-// id, AKIA plus 16; a PEM private key header, RFC 7468) writes nothing on a
-// pass, and on a fail, which stands, withholds all of the model's text.
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 
@@ -23,6 +11,10 @@ import {
   buildVerdict,
   checkChunk,
   checkKeyLeg,
+  checkLaterChunks,
+  chunkBudget,
+  laterRuns,
+  RESULT_BYTES_MAX,
   failIndexNames,
   HEAD_REF_DIGEST_HEX,
   headRefDigest,
@@ -37,10 +29,11 @@ import {
 } from "./write-verdict.mjs";
 import { fileURLToPath } from "node:url";
 import { tempDir } from "../../../lib/test-tmp.mjs";
+process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
+process.env.GIT_CONFIG_NOSYSTEM = "1";
 
 const HEAD = "a".repeat(40);
 const BASE = "b".repeat(40);
-// A workflow env list: one line per slot (chunk-diff.sh MAX_CHUNKS), blank for a step that left nothing.
 const slots = (...filled) => `${[...filled, ...Array(12 - filled.length).fill("")].join("\n")}\n`;
 const ISSUE = {
   number: 7,
@@ -56,7 +49,6 @@ const ISSUE = {
 const ids = { pr: "41", headSha: HEAD, baseSha: BASE, runId: "9001", headRef: "feat/x", linkedIssues: [ISSUE] };
 const ok = JSON.stringify({ verdict: "pass", summary: "s", notes: [] });
 const NO_APP = { capture: "no-app", reason: "no app check ran", capture_count: 0, features: [], local_loop: null };
-const BLOCKED = { capture: "blocked", reason: "the capture summary is unreadable or outside its schema", capture_count: 0, features: [], local_loop: null };
 
 test("a FAIL's index names each tie the merge gate looks up, none like a verdict name", () => {
   const fail = (linkedIssues) =>
@@ -70,10 +62,8 @@ test("a FAIL's index names each tie the merge gate looks up, none like a verdict
   const issues = [9, 7, 9].map((number) => ({ ...ISSUE, number }));
   assert.deepEqual(failIndexNames(fail(issues)).slice(3), ["pr-verify-index-issue-7", "pr-verify-index-issue-9"]);
   for (const name of failIndexNames(fail(issues))) {
-    // babysit_verify_evidence.FAIL_PREFIX_RE holds anything that starts like a FAIL.
     assert.doesNotMatch(name, /^pr-verify-[0-9]+-[0-9a-f]{40}-fail/);
   }
-  // Issues no name can carry: the plain name, whose index ties none of them.
   const eleven = Array.from({ length: 11 }, (_, i) => ({ ...ISSUE, number: i + 1 }));
   assert.deepEqual(failIndexNames(fail(eleven)), failIndexNames(fail([])));
 });
@@ -99,85 +89,13 @@ test("each verdict names its artifact with the PR, the head and the verdict", ()
   }
 });
 
-test("with no capture summary the evidence records no-app only with no blocked reason, the app unset", () => {
+test("a pull request with no capture gets the no-app evidence on every verdict, never a failed verdict", () => {
   assert.deepEqual(buildEvidence(), NO_APP);
-  assert.deepEqual(buildEvidence({ capture: undefined, prBody: null }), NO_APP);
-  assert.deepEqual(buildEvidence({ capture: undefined, captureBlocked: "" }), NO_APP);
-  // The app set and no capture: find-capture's reason, blocked, never a failed verdict.
-  const missed = { capture: "blocked", reason: "capture run 900 ended failure", capture_count: 0, features: [], local_loop: null };
-  assert.deepEqual(buildEvidence({ captureBlocked: "capture run 900 ended failure" }), missed);
-  for (const verdict of ["pass", "fail"]) {
-    const built = buildVerdict({ ...ids, captureBlocked: "capture run 900 ended failure", output: JSON.stringify({ verdict, summary: "s", notes: [] }) });
+  assert.deepEqual(buildEvidence({ prBody: null }), NO_APP);
+  for (const verdict of ["pass", "pass-notes", "fail"]) {
+    const built = buildVerdict({ ...ids, output: JSON.stringify({ verdict, summary: "s", notes: [] }) });
     assert.equal(built.verdict, verdict);
-    assert.deepEqual(built.evidence, missed);
-  }
-  // A downloaded summary wins over the reason find-capture left for its absence.
-  const ran = { capture: "ran", reason: null, capture_count: 1, features: ["login"] };
-  assert.deepEqual(buildEvidence({ capture: ran, captureBlocked: "capture run 900's artifact 5001 did not download a summary" }), { ...ran, local_loop: null });
-  // The reason is held to the summary's own screen and cap.
-  assert.deepEqual(buildEvidence({ captureBlocked: `leaked ${`${"sk-ant-"}api03-${"Q".repeat(40)}`}` }), BLOCKED);
-  assert.equal(buildEvidence({ captureBlocked: "r".repeat(1500) }).reason, "r".repeat(1000));
-});
-
-test("a blocked capture records why, and a malformed summary is blocked, never a failed verdict", () => {
-  const blocked = { capture: "blocked", reason: "no usable driver", capture_count: 0, features: [] };
-  assert.deepEqual(buildEvidence({ capture: blocked }), { ...blocked, local_loop: null });
-  for (const verdict of ["pass", "fail"]) {
-    const built = buildVerdict({ ...ids, capture: blocked, output: JSON.stringify({ verdict, summary: "s", notes: [] }) });
-    assert.equal(built.verdict, verdict);
-    assert.equal(built.evidence.capture, "blocked");
-  }
-  const ran = { capture: "ran", reason: null, capture_count: 2, features: ["login", "x".repeat(300)] };
-  assert.deepEqual(buildEvidence({ capture: ran }), { ...ran, features: ["login", "x".repeat(200)], local_loop: null });
-  for (const capture of [
-    null,
-    [],
-    "ran",
-    { ...ran, capture: "RAN" },
-    { ...ran, capture_count: -1 },
-    { ...ran, capture_count: "2" },
-    { ...ran, reason: 5 },
-    { ...ran, features: [1] },
-    { ...ran, extra: true },
-    { capture: "ran" },
-    { ...ran, reason: `leaked ${`${"sk-ant-"}api03-${"Q".repeat(40)}`}` },
-  ]) {
-    assert.deepEqual(buildEvidence({ capture }), BLOCKED, JSON.stringify(capture));
-  }
-});
-
-// run-e2e's e2e-summary.json as its SKILL.md Step 5 specifies it, the file
-// pr-verify-capture.yml uploads.
-test("run-e2e's e2e-summary.json is read into the capture keys, and a summary outside them is blocked", () => {
-  const summary = (capture, affected = ["login"]) => ({
-    route: "drive",
-    app: "claude-code",
-    affected,
-    capture,
-    entry_points: ["login | sign in | passed"],
-    publishable: ["login/shot.png"],
-  });
-  assert.deepEqual(buildEvidence({ capture: summary({ status: "ran", reason: null, count: 2 }) }), {
-    capture: "ran",
-    reason: null,
-    capture_count: 2,
-    features: ["login"],
-    local_loop: null,
-  });
-  assert.deepEqual(buildEvidence({ capture: summary({ status: "blocked", reason: "no usable driver", count: 0 }, []) }), {
-    capture: "blocked",
-    reason: "no usable driver",
-    capture_count: 0,
-    features: [],
-    local_loop: null,
-  });
-  for (const capture of [
-    summary({ status: "ran", count: 2 }),
-    summary({ status: "done", reason: null, count: 2 }),
-    summary({ status: "ran", reason: null, count: "2" }),
-    { ...summary({ status: "ran", reason: null, count: 2 }), affected: undefined },
-  ]) {
-    assert.deepEqual(buildEvidence({ capture }), BLOCKED, JSON.stringify(capture));
+    assert.deepEqual(built.evidence, NO_APP);
   }
 });
 
@@ -185,7 +103,6 @@ test("local_loop is the PR body's Evidence loop count, read as data, and null wi
   assert.equal(localLoop("Summary\n\nEvidence loop: 2/3\n"), 2);
   assert.equal(localLoop("Evidence loop: 0/3"), 0);
   assert.equal(localLoop("a\r\nEvidence loop: 3/3\r\nb"), 3);
-  // /verification:confirm's line at its cap (context/outcome.md).
   assert.equal(localLoop("Summary\n\nEvidence loop: 3/3 cap reached, last NEEDS WORK\n"), 3);
   assert.equal(localLoop("Evidence loop: 3/3 cap reached, last NEEDS WORK\r\n"), 3);
   for (const body of [
@@ -211,7 +128,6 @@ test("local_loop is the PR body's Evidence loop count, read as data, and null wi
 test("a PASS or PASS-NOTES with no relink since the head commit lasts 7 days, and any other verdict 90", () => {
   assert.equal(retentionDays("pass", false), 7);
   assert.equal(retentionDays("pass-notes", false), 7);
-  // A pass after a relink may supersede a FAIL, which later heads still read.
   for (const verdict of ["pass", "pass-notes"]) {
     assert.equal(retentionDays(verdict, true), 90, verdict);
     assert.equal(retentionDays(verdict), 90, `${verdict}, relink unknown`);
@@ -236,7 +152,6 @@ test("a FAIL's name carries the issues it records, ascending and once each", () 
 test("a FAIL whose issues no name can carry is written under the plain name, with one warning", (t) => {
   const log = t.mock.method(console, "log", () => {});
   const fail = (numbers) => ({ pr: 41, head_sha: HEAD, verdict: "fail", linked_issues: numbers.map((number) => ({ number })) });
-  // Eleven issues pass the cap; an 11-digit issue number passes the pattern.
   const eleven = Array.from({ length: 11 }, (_, i) => i + 1);
   for (const numbers of [eleven, [10000000000]]) {
     log.mock.resetCalls();
@@ -247,8 +162,6 @@ test("a FAIL whose issues no name can carry is written under the plain name, wit
 });
 
 test("a name the readers would not take is refused before any upload", () => {
-  // An 11-digit pull request number, or a head that is not lowercase hex:
-  // the readers' pattern (resolve-pr NAME) refuses both, so the writer does.
   const fail = (overrides) => ({ pr: 41, head_sha: HEAD, verdict: "fail", linked_issues: [], ...overrides });
   assert.equal(artifactName(fail({ pr: 9999999999 })), `pr-verify-9999999999-${HEAD}-fail`);
   for (const verdict of [fail({ pr: 10000000000 }), fail({ head_sha: "A".repeat(40) })]) {
@@ -257,7 +170,6 @@ test("a name the readers would not take is refused before any upload", () => {
 });
 
 test("the head-ref digest is the first 16 hex digits of the branch's SHA-256", () => {
-  // `printf %s <ref> | sha256sum`, cut to 16 digits.
   assert.equal(HEAD_REF_DIGEST_HEX, 16);
   assert.equal(headRefDigest("feat/x"), "79b4cc554b80dca6");
   assert.equal(headRefDigest("feat/a+b"), "a27da2afd9962004");
@@ -308,27 +220,26 @@ test("linked issues outside their schema throw", () => {
     assert.throws(() => buildVerdict({ ...ids, linkedIssues, output: ok }), undefined, JSON.stringify(linkedIssues));
   }
   assert.deepEqual(buildVerdict({ ...ids, linkedIssues: [], output: ok }).linked_issues, []);
-  // The intent source: the pull request's own title and body when the spec
-  // text holds them (resolve-pr.mjs), else its closing issues.
   const own = [{ number: 41, source: "pull-request", body: "t\n\nb", comments: [] }];
   assert.equal(buildVerdict({ ...ids, linkedIssues: [], specText: own, output: ok }).intent, "pull-request");
-  // The hash of the title and body judged, which the gate compares live.
   assert.equal(
     buildVerdict({ ...ids, linkedIssues: [], specText: own, output: ok }).intent_sha256,
     createHash("sha256").update("t\n\nb").digest("hex"),
   );
   assert.equal(buildVerdict({ ...ids, output: ok }).intent_sha256, undefined);
+  const blob = "e".repeat(40);
+  assert.equal(buildVerdict({ ...ids, output: ok, trustedActorsBlob: blob }).trusted_actors_blob, blob);
+  assert.equal("trusted_actors_blob" in buildVerdict({ ...ids, output: ok }), false);
+  for (const trustedActorsBlob of ["", "E".repeat(40), "e".repeat(39), null]) {
+    assert.throws(() => buildVerdict({ ...ids, output: ok, trustedActorsBlob }), /malformed/, String(trustedActorsBlob));
+  }
   assert.equal(buildVerdict({ ...ids, linkedIssues: [], specText: [], output: ok }).intent, "issues");
   assert.equal(buildVerdict({ ...ids, output: ok }).intent, "issues");
-  // The link kind resolve-pr gave each spec entry: a Refs issue is recorded as
-  // `refs`, which the gate binds to the live link.
   const kind = (specText, linked = [ISSUE]) => buildVerdict({ ...ids, linkedIssues: linked, specText, output: ok }).spec_kind;
   assert.equal(kind([{ number: 7, spec_kind: "refs", body: "b", comments: [] }]), "refs");
   assert.equal(kind([{ number: 7, spec_kind: "closes", body: "b", comments: [] }]), "closes");
   assert.equal(kind(own, []), "pull-request");
   assert.equal(kind([], []), "none");
-  // A Refs FAIL carries its issue in its name, as a closing one does: the
-  // gate counts another PR's FAILs toward the issue's cap by name alone.
   const refsFail = buildVerdict({
     ...ids,
     linkedIssues: [ISSUE],
@@ -340,7 +251,6 @@ test("linked issues outside their schema throw", () => {
   assert.deepEqual(buildVerdict({ ...ids, linkedIssues: [edited], output: ok }).linked_issues, [edited]);
 });
 
-// Built at run time so no key-shaped literal sits in the repository.
 const KEY = `${"sk-ant-"}api03-${"Q".repeat(40)}`;
 const TOKEN = `${"sk-ant-"}oat01-${"Z".repeat(40)}`;
 
@@ -367,11 +277,8 @@ test("a fail holding credential-shaped text stands, with none of the model's tex
   const short = "sk-ant-abcdefgh";
   for (const [label, summary, notes] of [
     ["a whole token", "fine", [`src/a.mjs:3: prints ${TOKEN}`, "c.md: keep me out"]],
-    // The body under a private key header matches no pattern of its own.
     ["a private key", `-----BEGIN RSA ${"PRIVATE"} KEY-----\nMIIEpAIBAAKCAQEA${"b".repeat(60)}`, ["c.md: keep me out"]],
-    // findSecret reads a copy with tags removed.
     ["a token split by a tag", "fine", [`ghp_${half}<b></b>${half}`, "c.md: keep me out"]],
-    // Only deeperLeak reads a token across two lines or two notes.
     ["a token over a line break", `see ghp_${half}\n${half} there`, []],
     ["a token over two notes", "fine", [`see ghp_${half}`, `${half} there`, "c.md: keep me out"]],
     ["a token over a fold", "fine", [`see ghp_${half}\n\\ continued: ${half} there`, "c.md: keep me out"]],
@@ -386,7 +293,6 @@ test("a fail holding credential-shaped text stands, with none of the model's tex
     ["a token over two folds in a row", "fine", [`see ghp_${half} \\ continued: \\ continued: ${half} there`, "c.md: keep me out"]],
     ["a token over two folds on their own lines", "fine", [`see ghp_${half}\n\\ continued: \n\\ continued: ${half} there`, "c.md: keep me out"]],
     ["a short Anthropic key over a same-line fold", "fine", [`b.md: ${short.slice(0, 10)} \\ continued: ${short.slice(10)}`]],
-    // run-claude-cli's scan fails its step on a shorter key than findSecret's.
     ["a short Anthropic key", "fine", [`b.md: ${short}`]],
   ]) {
     const built = buildVerdict({ ...ids, output: JSON.stringify({ verdict: "fail", summary, notes }) });
@@ -442,7 +348,6 @@ test("a format beside an assignment still withholds a pass", (t) => {
   const cloudflare = `${"cfk_"}${"k".repeat(40)}`;
   const quote = 'token: "test-token-value"';
   for (const [text, kind] of [
-    // Assignment matches come first in findSecret's list, before this format.
     [`api_key: "${cloudflare}"`, "Cloudflare API token"],
     [`${quote} and ${cloudflare}`, "Cloudflare API token"],
     [`${quote}\nsee ${GITHUB_TOKEN}`, "GitHub token"],
@@ -464,7 +369,6 @@ test("naming the key prefix alone is not a credential", () => {
   assert.equal(buildVerdict({ ...ids, output }).summary, "keys start with sk-ant-");
 });
 
-// Other credential shapes from their published formats, also built at run time.
 const GITHUB_TOKEN = `${"ghp_"}${"k".repeat(36)}`;
 const AWS_KEY = `${"AKIA"}${"Q7".repeat(8)}`;
 const PEM = `-----BEGIN ${"RSA PRIVATE"} KEY-----`;
@@ -546,6 +450,48 @@ test("long model text is cut, not refused", () => {
   assert.equal(built.notes[0].length, 1000);
 });
 
+test("main records the standards trusted list it judged with by git blob id, and nothing without STANDARDS_DIR", () => {
+  const dir = tempDir("pr-verify-");
+  const standards = path.join(dir, "standards");
+  const list = path.join(standards, "components", "trusted-actors", "trusted-actors.json");
+  mkdirSync(path.dirname(list), { recursive: true });
+  writeFileSync(list, '{"version":1,"actors":[]}\n');
+  const spec = path.join(dir, "spec.json");
+  writeFileSync(spec, JSON.stringify([ISSUE]));
+  const part = path.join(dir, "diff", "chunk-1", "part-001.patch");
+  mkdirSync(path.dirname(part), { recursive: true });
+  writeFileSync(part, "diff --git a/x b/x\n");
+  const execution = path.join(dir, "execution.json");
+  const read = { type: "assistant", message: { content: [{ type: "tool_use", id: "t1", name: "Read", input: { file_path: part } }] } };
+  writeFileSync(execution, JSON.stringify([{ type: "system" }, read, { type: "result", subtype: "success", structured_output: JSON.parse(ok) }]));
+  const logFile = path.join(dir, "log.jsonl");
+  writeFileSync(logFile, JSON.stringify({ leg: 1, denials: { count: 0 } }));
+  const env = (name, extra) => ({
+    EXECUTION_FILES: execution,
+    LOG_FILES: logFile,
+    JUDGE_OUTCOMES: slots("success"),
+    CHUNKS: "1",
+    DIFF_DIR: path.join(dir, "diff"),
+    PR_NUMBER: "41",
+    HEAD_SHA: HEAD,
+    BASE_SHA: BASE,
+    HEAD_REF: "feat/x",
+    SPEC_FILE: spec,
+    GITHUB_RUN_ID: "9001",
+    VERDICT_DIR: path.join(dir, name),
+    GITHUB_OUTPUT: path.join(dir, `out-${name}`),
+    ...extra,
+  });
+  const written = (name) => JSON.parse(readFileSync(path.join(dir, name, "verdict.json"), "utf8"));
+  main(env("with", { STANDARDS_DIR: standards }));
+  const git = spawnSync("git", ["hash-object", list], { encoding: "utf8" });
+  assert.equal(git.status, 0, git.stderr);
+  assert.equal(written("with").trusted_actors_blob, git.stdout.trim());
+  main(env("without", {}));
+  assert.equal("trusted_actors_blob" in written("without"), false);
+  assert.throws(() => main(env("absent", { STANDARDS_DIR: path.join(dir, "nowhere") })), /ENOENT/);
+});
+
 test("main writes the verdict file and the artifact name, and nothing on bad output", () => {
   const dir = tempDir("pr-verify-");
   const spec = path.join(dir, "spec.json");
@@ -559,7 +505,6 @@ test("main writes the verdict file and the artifact name, and nothing on bad out
     writeFileSync(file, JSON.stringify([{ type: "system" }, read, { type: "result", subtype: "success", structured_output: output }]));
     return file;
   };
-  // run-claude-cli's log: one JSON object per leg, each with its denial count.
   const log = (name, ...counts) => {
     const file = path.join(dir, `${name}.jsonl`);
     writeFileSync(file, counts.map((count, i) => JSON.stringify({ leg: i + 1, denials: { count } })).join("\n"));
@@ -591,33 +536,19 @@ test("main writes the verdict file and the artifact name, and nothing on bad out
     `name=pr-verify-41-${HEAD}-fail-i7\nverdict=fail\nretention-days=90\n` +
       `index-names<<INDEX_NAMES\npr-verify-index-pr-41\npr-verify-index-sha-${HEAD}\npr-verify-index-ref-${headRefDigest("feat/x")}\npr-verify-index-issue-7\nINDEX_NAMES\n`,
   );
-  // Each index artifact holds the FAIL's name.
   assert.equal(readFileSync(path.join(env.VERDICT_DIR, "fail-index.txt"), "utf8"), `pr-verify-41-${HEAD}-fail-i7\n`);
-  // A job with no index step (a re-run of a pr-verify.yml from before it) writes no FAIL.
   const unindexed = { ...env, FAIL_INDEX: undefined, VERDICT_DIR: path.join(dir, "unindexed"), GITHUB_OUTPUT: path.join(dir, "out-unindexed") };
   assert.throws(() => main({ ...unindexed, EXECUTION_FILES: execution("fail-unindexed", { verdict: "fail", summary: "wrong", notes: [] }) }), /needs its index step/);
   assert.equal(existsSync(unindexed.GITHUB_OUTPUT), false);
 
-  // The capture summary and the trusted PR text: a missing summary file is
-  // blocked with find-capture's reason, else no-app, an unparsable one
-  // blocked, and none fails the verdict.
   const file = (name, text) => {
     const target = path.join(dir, name);
     writeFileSync(target, text);
     return target;
   };
-  const blocked = { capture: "blocked", reason: "no usable driver", capture_count: 0, features: [] };
   const context = file("context.json", JSON.stringify({ pr: { number: 41, title: "t", body: "b\nEvidence loop: 2/3\n" }, items: [], dropped: {} }));
   for (const [label, extra, evidence] of [
-    ["a blocked capture", { CAPTURE_FILE: file("capture.json", JSON.stringify(blocked)), CONTEXT_FILE: context }, { ...blocked, local_loop: 2 }],
-    ["a missing capture file", { CAPTURE_FILE: path.join(dir, "no-capture.json"), CONTEXT_FILE: context }, { ...NO_APP, local_loop: 2 }],
-    [
-      "a missing capture file with find-capture's reason",
-      { CAPTURE_FILE: path.join(dir, "no-capture.json"), CAPTURE_BLOCKED: "no capture run was started for this head" },
-      { capture: "blocked", reason: "no capture run was started for this head", capture_count: 0, features: [], local_loop: null },
-    ],
-    ["a blocked capture over find-capture's reason", { CAPTURE_FILE: file("capture-2.json", JSON.stringify(blocked)), CAPTURE_BLOCKED: "capture run 900's artifact 5001 did not download a summary" }, { ...blocked, local_loop: null }],
-    ["an unparsable capture file", { CAPTURE_FILE: file("bad-capture.json", "{not json") }, BLOCKED],
+    ["a PR body with an evidence loop line", { CONTEXT_FILE: context }, { ...NO_APP, local_loop: 2 }],
     ["a withheld PR body", { CONTEXT_FILE: file("withheld.json", JSON.stringify({ pr: { number: 41, title: "", body: null } })) }, NO_APP],
     ["an unparsable context file", { CONTEXT_FILE: file("bad-context.json", "{not json") }, NO_APP],
     ["another pull request's context", { CONTEXT_FILE: file("other.json", JSON.stringify({ pr: { number: 42, title: "t", body: "Evidence loop: 2/3" } })) }, NO_APP],
@@ -637,7 +568,6 @@ test("main writes the verdict file and the artifact name, and nothing on bad out
       `name=pr-verify-41-${HEAD}-${okVerdict}\nverdict=${okVerdict}\nretention-days=${days}\nindex-names<<INDEX_NAMES\n\nINDEX_NAMES\n`,
       String(relink),
     );
-    // A pass has no index.
     assert.equal(existsSync(path.join(passed.VERDICT_DIR, "fail-index.txt")), false, String(relink));
   }
   const unparsable = path.join(dir, "unparsable.json");
@@ -647,7 +577,6 @@ test("main writes the verdict file and the artifact name, and nothing on bad out
     ["missing execution file", { EXECUTION_FILES: path.join(dir, "missing.json") }],
     ["unparsable execution file", { EXECUTION_FILES: unparsable }],
     ["unreadable spec", { EXECUTION_FILES: okFile, SPEC_FILE: path.join(dir, "missing.json") }],
-    // A log with a denial on any leg.
     ["a denial on an earlier leg", { EXECUTION_FILES: okFile, LOG_FILES: log("denied-log", 1, 0) }],
     ["missing log file", { EXECUTION_FILES: okFile, LOG_FILES: path.join(dir, "missing.jsonl") }],
     ["no log file", { EXECUTION_FILES: okFile, LOG_FILES: "" }],
@@ -699,9 +628,7 @@ test("mergeChunks passes only when every chunk does, and a fail's notes come fir
   assert.equal(failed.verdict, "fail");
   assert.deepEqual(failed.notes, [...CHUNK_FAIL.notes, ...CHUNK_NOTES.notes]);
   assert.match(failed.summary, /^Chunk 3 of 3, fail: chunk broken\n/);
-  // Notes start with their path, which verify-notes.mjs noteComments anchors on.
   assert.ok(failed.notes.every((note) => !note.startsWith("Chunk")));
-  // A fail's note survives buildVerdict's cuts behind a long pass-notes chunk.
   const crowded = { ...CHUNK_NOTES, notes: Array(40).fill("docs/a.md: note") };
   const built = buildVerdict({ ...ids, output: mergeChunks([crowded, CHUNK_FAIL], FINAL_PASS) });
   assert.equal(built.verdict, "fail");
@@ -766,7 +693,6 @@ test("main writes one verdict from every chunk, and none when a chunk leaves non
     ...env,
     VERDICT_DIR: path.join(dir, `verdict-${label}`),
     GITHUB_OUTPUT: path.join(dir, `out-${label}`),
-    // Slots a run skips render as blank lines.
     EXECUTION_FILES: slots(first, second),
     LOG_FILES: slots(...logs),
     JUDGE_OUTCOMES: slots("success", "success"),
@@ -794,7 +720,6 @@ test("main writes one verdict from every chunk, and none when a chunk leaves non
   const passed = run("pass", chunk(0, CHUNK_PASS), chunk(1, CHUNK_NOTES));
   main(passed);
   assert.equal(JSON.parse(readFileSync(path.join(passed.VERDICT_DIR, "verdict.json"), "utf8")).verdict, "pass-notes");
-  // A counted fail is written whatever happened after it.
   const counted = chunk(0, CHUNK_FAIL);
   for (const [label, second, extra] of [
     ["a later chunk that timed out", "", {}],
@@ -812,7 +737,6 @@ test("main writes one verdict from every chunk, and none when a chunk leaves non
     assert.deepEqual(written.notes, CHUNK_FAIL.notes, label);
     assert.match(readFileSync(kept.GITHUB_OUTPUT, "utf8"), new RegExp(`^name=pr-verify-41-${HEAD}-fail-i7\n`), label);
   }
-  // A denial voids a pass, never a fail. Credential-shaped text withholds either.
   const denied = run("denied-fail", execution([parts[0], manifest], { structured_output: CHUNK_FAIL, permission_denials: [{ tool_name: "Bash" }] }), "");
   main(denied);
   const deniedVerdict = JSON.parse(readFileSync(path.join(denied.VERDICT_DIR, "verdict.json"), "utf8"));
@@ -827,7 +751,6 @@ test("main writes one verdict from every chunk, and none when a chunk leaves non
   assert.equal(JSON.parse(leakedText).verdict, "fail");
   assert.equal(JSON.parse(leakedText).withheld, true);
   assert.doesNotMatch(leakedText, /sk-ant-|a\.mjs/);
-  // A chunk whose step failed writes no model text, whatever a scan here finds.
   const unscanned = "the lane's scan found what this one does not";
   const stepFailed = run("step-failed", chunk(0, { ...CHUNK_FAIL, summary: unscanned }), "", undefined, { JUDGE_OUTCOMES: slots("failure") });
   main(stepFailed);
@@ -835,13 +758,10 @@ test("main writes one verdict from every chunk, and none when a chunk leaves non
   assert.equal(JSON.parse(stepText).verdict, "fail");
   assert.equal(JSON.parse(stepText).withheld, true);
   assert.ok(!stepText.includes(unscanned));
-  // A pass with credential-shaped text, or from a failed step, is a withheld
-  // fail, which counts as any fail does, in the artifact name and retention.
   for (const [name, env] of [
     ["pass-leak", run("pass-leak", chunk(0, { ...CHUNK_PASS, summary: KEY }), "")],
     ["pass-denied-leak", run("pass-denied-leak", execution([parts[0], manifest], { structured_output: { ...CHUNK_PASS, summary: KEY }, permission_denials: [{ tool_name: "Bash" }] }), "")],
     ["pass-step", run("pass-step", chunk(0, { ...CHUNK_PASS, summary: unscanned }), "", undefined, { JUDGE_OUTCOMES: slots("failure") })],
-    // A credential in the log leaves the scan stop no log to read.
     ["pass-no-log", run("pass-no-log", chunk(0, CHUNK_PASS), "", undefined, { LOG_FILES: slots(), JUDGE_OUTCOMES: slots("failure") })],
     ["pass-assignment", run("pass-assignment", chunk(0, { ...CHUNK_PASS, summary: 'token: "test-token-value"' }), "", undefined, { JUDGE_OUTCOMES: slots("failure") })],
   ]) {
@@ -852,12 +772,9 @@ test("main writes one verdict from every chunk, and none when a chunk leaves non
     assert.ok(!text.includes(unscanned) && !text.includes("sk-ant-"), name);
     assert.match(readFileSync(env.GITHUB_OUTPUT, "utf8"), new RegExp(`^name=pr-verify-41-${HEAD}-fail-i7\nverdict=fail\nretention-days=90\n`), name);
   }
-  // Beside a counted fail, a failed step's pass adds none of its text.
   const passFailed = run("pass-failed", chunk(0, CHUNK_FAIL), chunk(1, { ...CHUNK_PASS, summary: unscanned }), undefined, { JUDGE_OUTCOMES: slots("success", "failure") });
   main(passFailed);
   assert.ok(!readFileSync(path.join(passFailed.VERDICT_DIR, "verdict.json"), "utf8").includes(unscanned));
-  // A final fail stands when its step failed on the lane's credential scan,
-  // and nothing else does.
   const finalLeak = run("final-leak", chunk(0, CHUNK_PASS), chunk(1, CHUNK_PASS), undefined, { FINAL_OUTCOME: "failure", FINAL_EXECUTION_FILE: final({ ...FINAL_FAIL, items: [], notes: [`item 2: ${KEY}`] }) });
   main(finalLeak);
   const finalLeakVerdict = JSON.parse(readFileSync(path.join(finalLeak.VERDICT_DIR, "verdict.json"), "utf8"));
@@ -876,7 +793,6 @@ test("main writes one verdict from every chunk, and none when a chunk leaves non
     assert.equal(stood.verdict, "fail", name);
     assert.equal(stood.withheld, true, name);
   }
-  // A refs entry's context parts sit with the results, so a pass reads them.
   const refsDir = path.join(dir, "refs-results");
   mkdirSync(refsDir);
   const contextPart = path.join(refsDir, "context-part-001.txt");
@@ -885,7 +801,6 @@ test("main writes one verdict from every chunk, and none when a chunk leaves non
   const refsRead = run("refs-read", chunk(0, CHUNK_PASS), chunk(1, CHUNK_PASS), undefined, { RESULTS_DIR: refsDir, FINAL_EXECUTION_FILE: execution([contextPart, spec, manifest], { structured_output: { ...FINAL_PASS, items: FINAL_ITEMS } }) });
   main(refsRead);
   assert.equal(JSON.parse(readFileSync(path.join(refsRead.VERDICT_DIR, "verdict.json"), "utf8")).verdict, "pass");
-  // A fail with short coverage is still the judge's fail, in any flow.
   const short = run("short", execution([], { structured_output: CHUNK_FAIL }), "");
   main(short);
   const shortVerdict = JSON.parse(readFileSync(path.join(short.VERDICT_DIR, "verdict.json"), "utf8"));
@@ -898,12 +813,9 @@ test("main writes one verdict from every chunk, and none when a chunk leaves non
   const alone = run("alone", execution([], { structured_output: CHUNK_FAIL }), "", [log(0)], { CHUNKS: "1", DIFF_DIR: oneDir });
   main(alone);
   assert.equal(JSON.parse(readFileSync(path.join(alone.VERDICT_DIR, "verdict.json"), "utf8")).verdict, "fail");
-  // A fail that read short and names no defect counts for nothing.
   const bare = { ...CHUNK_FAIL, notes: [] };
   assert.throws(() => main(run("bare", execution([], { structured_output: bare }), "", [log(0)], { CHUNKS: "1", DIFF_DIR: oneDir })), /names no defect/);
   assert.throws(() => main(run("claimed", execution([], { structured_output: { ...bare, withheld: true } }), "", [log(0)], { CHUNKS: "1", DIFF_DIR: oneDir })), /verdict schema/);
-  // A withheld fail needs no note to stand on a short read, on one chunk or
-  // beside another chunk's fail.
   for (const [name, env] of [
     ["bare-withheld", run("bare-withheld", execution([], { structured_output: { ...bare, summary: KEY } }), "", [log(0)], { CHUNKS: "1", DIFF_DIR: oneDir })],
     ["bare-step", run("bare-step", execution([], { structured_output: bare }), "", [log(0)], { CHUNKS: "1", DIFF_DIR: oneDir, JUDGE_OUTCOMES: slots("failure") })],
@@ -922,8 +834,6 @@ test("main writes one verdict from every chunk, and none when a chunk leaves non
   const noRead = run("no-read", execution([], { structured_output: CHUNK_PASS }), "", [log(0)], { CHUNKS: "1", DIFF_DIR: oneDir });
   assert.throws(() => main(noRead), /did not read/);
 
-  // Every chunk defers an item nothing delivers: each passes with a note,
-  // and the final step fails the head.
   const deferred = run("deferred", chunk(0, CHUNK_NOTES), chunk(1, CHUNK_NOTES), undefined, { FINAL_EXECUTION_FILE: final({ ...FINAL_FAIL, items: [] }) });
   main(deferred);
   const undelivered = JSON.parse(readFileSync(path.join(deferred.VERDICT_DIR, "verdict.json"), "utf8"));
@@ -1043,7 +953,6 @@ test("a head of twelve chunks gets a verdict from every chunk, and none when one
   assert.deepEqual(verdictOf(failed).notes, CHUNK_FAIL.notes);
   assert.match(verdictOf(failed).summary, /^Chunk 11 of 12, fail: chunk broken$/m);
 
-  // A scan stop in a late slot still reaches its own position in the list.
   const outcomes = all("success");
   outcomes[10] = "failure";
   const stopped = run("scan-stop", all(CHUNK_PASS), outcomes);
@@ -1072,7 +981,6 @@ test("checkKeyLeg reads every chunk's log, so a denial in an earlier chunk stops
   const denied = { LOG_FILES: `${file("c.jsonl", 2)}\n${file("d.jsonl", 0)}\n`, GITHUB_OUTPUT: path.join(dir, "denied") };
   assert.throws(() => checkKeyLeg(denied), /denial/);
   assert.equal(existsSync(denied.GITHUB_OUTPUT), false);
-  // A leg that left no log renders a blank line, in any chunk.
   for (const logs of ["\n", `${file("e.jsonl", 0)}\n\n`]) {
     const blank = { LOG_FILES: logs, GITHUB_OUTPUT: path.join(dir, "blank") };
     assert.throws(() => checkKeyLeg(blank), /unreadable/);
@@ -1085,7 +993,6 @@ test("a chunked head never passes on its chunks alone", () => {
   assert.throws(() => mergeChunks([CHUNK_PASS, CHUNK_PASS], null), /whole-spec/);
   assert.throws(() => mergeChunks([CHUNK_PASS, CHUNK_PASS], {}), /schema/);
   assert.equal(mergeChunks([CHUNK_NOTES, CHUNK_NOTES], FINAL_FAIL).verdict, "fail");
-  // The final step never lifts a chunk's fail or notes.
   assert.equal(mergeChunks([CHUNK_FAIL, CHUNK_PASS], FINAL_PASS).verdict, "fail");
   assert.equal(mergeChunks([CHUNK_NOTES, CHUNK_PASS], FINAL_PASS).verdict, "pass-notes");
 });
@@ -1131,7 +1038,6 @@ test("checkChunk stops the slots only on a fail the head can count", () => {
 
 test("parseFinal maps each item to its chunks, and an item no chunk delivers fails the head", () => {
   assert.deepEqual(parseFinal({ ...FINAL_PASS, items: [{ item: "a", chunks: [2] }] }, 2), FINAL_PASS);
-  // Two chunks can deliver one item between them.
   assert.deepEqual(parseFinal({ ...FINAL_PASS, items: [{ item: "a", chunks: [1, 2] }] }, 2), FINAL_PASS);
   const nowhere = parseFinal({ ...FINAL_PASS, items: [{ item: "a", chunks: [1] }, { item: "b", chunks: [] }] }, 2);
   assert.equal(nowhere.verdict, "fail");
@@ -1143,7 +1049,6 @@ test("parseFinal maps each item to its chunks, and an item no chunk delivers fai
   const masked = parseFinal({ ...FINAL_PASS, items: [{ item: KEY, chunks: [] }] }, 2);
   assert.equal(masked.verdict, "fail");
   assert.ok(!JSON.stringify(masked).includes(KEY));
-  // An item no chunk delivers fails the head, even beside a chunk out of range.
   assert.equal(parseFinal({ ...FINAL_PASS, items: [{ item: "a", chunks: [9] }, { item: "b", chunks: [] }] }, 2).verdict, "fail");
 });
 
@@ -1167,8 +1072,6 @@ test("writeChunkResults hands the final step each chunk's output whole, and the 
       { type: "result", subtype: "success", structured_output: output },
     ]);
   const logs = `${write("a.jsonl", JSON.stringify({ denials: { count: 0 } }))}\n${write("b.jsonl", JSON.stringify({ denials: { count: 0 } }))}\n`;
-  // More than one file holds: the item at the end of the summary, and the
-  // last note past a note's own length, still reach the final step.
   const crowded = { ...CHUNK_NOTES, summary: `${"delivers x. ".repeat(1000)}delivers the last item`, notes: [...Array(30).fill("n".repeat(1000)), `${"m".repeat(1500)} the last note`] };
   const env = {
     CHUNKS: "2",
@@ -1187,17 +1090,16 @@ test("writeChunkResults hands the final step each chunk's output whole, and the 
     SCHEMA_FILE: path.join(dir, "spec-schema.json"),
   };
   writeChunkResults({ ...env, EXECUTION_FILES: slots(execution("e1.json", parts[0], crowded), execution("e2.json", parts[1], CHUNK_PASS)) });
-  const resultParts = (k) => readdirSync(env.RESULTS_DIR).filter((name) => name.startsWith(`chunk-${k}-part-`)).sort();
-  assert.ok(resultParts(1).length > 1);
-  for (const name of resultParts(1)) {
+  const resultParts = () => readdirSync(env.RESULTS_DIR).filter((name) => name.startsWith("results-part-")).sort();
+  assert.ok(resultParts().length > 1);
+  for (const name of resultParts()) {
     const text = readFileSync(path.join(env.RESULTS_DIR, name), "utf8");
     assert.ok(Buffer.byteLength(text) <= 15000, name);
     assert.ok(text.split("\n").every((line) => line.length <= 1500), name);
   }
-  const result = (k) => JSON.parse(resultParts(k).map((name) => readFileSync(path.join(env.RESULTS_DIR, name), "utf8")).join("").replaceAll("\n", ""));
-  assert.deepEqual(result(1), { chunk: 1, of: 2, ...crowded });
-  assert.deepEqual(result(2), { chunk: 2, of: 2, ...CHUNK_PASS });
-  assert.deepEqual(resultParts(2), ["chunk-2-part-001.txt"]);
+  const packed = resultParts().map((name) => readFileSync(path.join(env.RESULTS_DIR, name), "utf8")).join("");
+  assert.equal(packed.replaceAll("\n", ""), JSON.stringify({ chunk: 1, of: 2, ...crowded }) + JSON.stringify({ chunk: 2, of: 2, ...CHUNK_PASS }));
+  assert.ok(packed.endsWith(`\n${JSON.stringify({ chunk: 2, of: 2, ...CHUNK_PASS })}\n`));
   assert.deepEqual(readdirSync(env.RESULTS_DIR).filter((name) => name.startsWith("context-part-")), []);
   const specParts = readdirSync(env.RESULTS_DIR).filter((name) => name.startsWith("spec-part-")).sort();
   assert.ok(specParts.length > 1);
@@ -1210,18 +1112,16 @@ test("writeChunkResults hands the final step each chunk's output whole, and the 
   }
   assert.ok(rejoined.length >= readFileSync(env.SPEC_TEXT_FILE, "utf8").length);
   const prompt = readFileSync(env.PROMPT_FILE, "utf8");
-  assert.ok(prompt.includes(`  - \`${path.join(env.RESULTS_DIR, resultParts(1).at(-1))}\`\n  - \`${path.join(env.RESULTS_DIR, "chunk-2-part-001.txt")}\``));
+  assert.ok(prompt.includes(resultParts().map((name) => `  - \`${path.join(env.RESULTS_DIR, name)}\``).join("\n")));
   for (const name of specParts) assert.ok(prompt.includes(`  - \`${path.join(env.RESULTS_DIR, name)}\``), name);
   for (const file of [env.SPEC_FILE, env.CONTEXT_FILE, env.PR_FILE, ...manifestParts]) assert.ok(prompt.includes(file), file);
   assert.doesNotMatch(prompt, /RESULT_FILES|SPEC_PARTS|MANIFEST_PARTS|SPEC_FILE|PR_FILE|CONTEXT_FILE/);
   assert.ok(!prompt.includes("/diff/"), "the final step is pointed at no diff");
   assert.deepEqual(JSON.parse(readFileSync(env.SCHEMA_FILE, "utf8")).required, ["verdict", "summary", "notes", "items"]);
-  const secret = { ...env, RESULTS_DIR: path.join(dir, "none"), EXECUTION_FILES: `${execution("e3.json", parts[0], { ...CHUNK_PASS, summary: KEY })}\n${execution("e4.json", parts[1], CHUNK_PASS)}\n` };
+  const secret = { ...env, RESULTS_DIR: path.join(dir, "none"), GITHUB_OUTPUT: write("secret-out", ""), EXECUTION_FILES: `${execution("e3.json", parts[0], { ...CHUNK_PASS, summary: KEY })}\n${execution("e4.json", parts[1], CHUNK_PASS)}\n` };
   writeChunkResults(secret);
-  const secretResult = readFileSync(path.join(secret.RESULTS_DIR, "chunk-1-part-001.txt"), "utf8");
-  assert.ok(!secretResult.includes("sk-ant-"));
-  assert.equal(JSON.parse(secretResult).verdict, "fail");
-  // A refs entry's context goes through the same parts, one Read each.
+  assert.equal(readFileSync(secret.GITHUB_OUTPUT, "utf8"), "fail=true\n");
+  assert.equal(existsSync(secret.RESULTS_DIR), false);
   const refsSpec = { ...env, RESULTS_DIR: path.join(dir, "refs"), PROMPT_FILE: path.join(dir, "prompt-refs.md"), SPEC_TEXT_FILE: write("spec-refs.json", [{ spec_kind: "refs", body: "x" }]), CONTEXT_FILE: write("context-long.json", { pr: { body: "é long body ".repeat(5000) } }), EXECUTION_FILES: `${execution("e7.json", parts[0], CHUNK_PASS)}\n${execution("e8.json", parts[1], CHUNK_PASS)}\n` };
   writeChunkResults(refsSpec);
   const contextParts = readdirSync(refsSpec.RESULTS_DIR).filter((name) => name.startsWith("context-part-")).sort();
@@ -1232,12 +1132,10 @@ test("writeChunkResults hands the final step each chunk's output whole, and the 
     assert.ok(refsPrompt.includes(path.join(refsSpec.RESULTS_DIR, name)), name);
   }
   assert.ok(!refsPrompt.includes(refsSpec.CONTEXT_FILE));
-  // More results than the final judge's budget stop before it runs.
   const huge = { ...CHUNK_NOTES, summary: "y".repeat(16000), notes: Array(40).fill("z".repeat(8000)) };
   const over = { ...env, RESULTS_DIR: path.join(dir, "over"), EXECUTION_FILES: `${execution("e9.json", parts[0], huge)}\n${execution("e10.json", parts[1], CHUNK_PASS)}\n` };
   assert.throws(() => writeChunkResults(over), /parts/);
   assert.equal(existsSync(over.RESULTS_DIR), false);
-  // The workflow names the Read budget, and no default stands in for it.
   for (const bad of [undefined, "", "many", "100"]) {
     assert.throws(() => writeChunkResults({ ...env, PART_BYTES: bad, RESULTS_DIR: path.join(dir, "bad"), EXECUTION_FILES: `${execution("e5.json", parts[0], CHUNK_PASS)}\n${execution("e6.json", parts[1], CHUNK_PASS)}\n` }), /PART_BYTES/, String(bad));
   }
@@ -1257,4 +1155,163 @@ test("checkKeyLeg on the final step reads the chunks that ran, past the blank sl
   const short = { CHUNKS: "2", LOG_FILES: `${slots(a)}${c}\n`, GITHUB_OUTPUT: path.join(dir, "short") };
   assert.throws(() => checkKeyLeg(short), /unreadable/);
   assert.equal(existsSync(short.GITHUB_OUTPUT), false);
+});
+
+function laterChunks(count, outputOf, outcomeOf = () => "success", classOf = () => "") {
+  const dir = tempDir("pr-verify-later-");
+  const write = (name, value) => {
+    const file = path.join(dir, name);
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, typeof value === "string" ? value : JSON.stringify(value));
+    return file;
+  };
+  const manifest = write("manifest/part-001.txt", "chunk 1 x\n");
+  const run = (k, prefix) => {
+    const part = write(`diff/chunk-${k}/part-001.patch`, "x\n");
+    write(`${prefix}execution.json`, [
+      { type: "assistant", message: { content: [part, manifest].map((file, i) => ({ type: "tool_use", id: `t${i}`, name: "Read", input: { file_path: file } })) } },
+      { type: "result", subtype: "success", structured_output: outputOf(k) },
+    ]);
+    write(`${prefix}log.jsonl`, JSON.stringify({ denials: { count: 0 } }));
+  };
+  run(1, "first-");
+  for (let k = 2; k <= count; k++) run(k, `chunks/chunk-${k}/`);
+  return {
+    dir,
+    env: {
+      CHUNKS: String(count),
+      DIFF_DIR: path.join(dir, "diff"),
+      EXECUTION_FILES: `${path.join(dir, "first-execution.json")}\n`,
+      LOG_FILES: `${path.join(dir, "first-log.jsonl")}\n`,
+      JUDGE_OUTCOMES: "success\n",
+      CHUNKS_DIR: path.join(dir, "chunks"),
+      CHUNK_OUTCOMES: Array.from({ length: count - 1 }, (_, i) => outcomeOf(i + 2)).join(","),
+      CHUNK_CLASSES: JSON.stringify(Array.from({ length: count - 1 }, (_, i) => classOf(i + 2))),
+      RESULTS_DIR: path.join(dir, "results"),
+      PART_BYTES: "15000",
+      SPEC_TEXT_FILE: write("spec-text.json", '[{"body": "deliver x"}]\n'),
+      SPEC_FILE: write("spec.json", "[]\n"),
+      CONTEXT_FILE: write("context.json", "{}\n"),
+      PR_FILE: write("pr.json", "{}\n"),
+      MANIFEST_DIR: path.join(dir, "manifest"),
+      PROMPT_FILE: path.join(dir, "prompt-spec.md"),
+      PROMPT_TEMPLATE: fileURLToPath(new URL("./spec-prompt.md", import.meta.url)),
+      SCHEMA_FILE: path.join(dir, "spec-schema.json"),
+      GITHUB_OUTPUT: write("out", ""),
+    },
+  };
+}
+
+test("75 chunks, each at its prompt's budget, fit the final judge's one read budget", () => {
+  assert.equal(chunkBudget(75), 1333);
+  assert.equal(chunkBudget(2), 50000);
+  assert.equal(RESULT_BYTES_MAX, 300000);
+  const { env } = laterChunks(75, () => ({ verdict: "pass", summary: "é".repeat(1333), notes: [] }));
+  writeChunkResults(env);
+  const files = readdirSync(env.RESULTS_DIR).filter((name) => name.startsWith("results-part-")).sort();
+  assert.ok(files.length >= 1 && files.length <= 20, String(files.length));
+  const texts = files.map((name) => readFileSync(path.join(env.RESULTS_DIR, name), "utf8"));
+  for (const part of texts) assert.ok(Buffer.byteLength(part) <= 15000);
+  assert.ok(texts.reduce((sum, part) => sum + Buffer.byteLength(part), 0) <= 300000);
+  const joined = texts.join("").replaceAll("\n", "");
+  assert.ok(joined.startsWith('{"chunk":1,"of":75,"verdict":"pass"'));
+  assert.ok(joined.includes('{"chunk":75,"of":75,"verdict":"pass"'));
+  const prompt = readFileSync(env.PROMPT_FILE, "utf8");
+  for (const name of files) assert.ok(prompt.includes(`  - \`${path.join(env.RESULTS_DIR, name)}\``), name);
+  assert.equal(readFileSync(env.GITHUB_OUTPUT, "utf8"), "");
+});
+
+test("a fail a later chunk left skips the final judge, and a later chunk stopped with a result is a withheld fail", () => {
+  const failing = laterChunks(5, (k) => (k === 4 ? CHUNK_FAIL : CHUNK_PASS));
+  writeChunkResults(failing.env);
+  assert.equal(readFileSync(failing.env.GITHUB_OUTPUT, "utf8"), "fail=true\n");
+  assert.equal(existsSync(failing.env.RESULTS_DIR), false);
+  const stopped = laterChunks(3, () => CHUNK_PASS, (k) => (k === 3 ? "failure" : "success"));
+  writeChunkResults(stopped.env);
+  assert.equal(readFileSync(stopped.env.GITHUB_OUTPUT, "utf8"), "fail=true\n");
+  const skipped = laterChunks(3, () => CHUNK_PASS, (k) => (k === 3 ? "skipped" : "success"));
+  assert.throws(() => writeChunkResults(skipped.env), /chunk 3 of 3: the chunk left no run/);
+  assert.equal(readFileSync(skipped.env.GITHUB_OUTPUT, "utf8"), "");
+});
+
+test("a fail a later chunk left before another handed off stands: checkLaterChunks reports it and the chunk results write it", () => {
+  const handedOff = (env) =>
+    writeFileSync(path.join(env.CHUNKS_DIR, "chunk-3/execution.json"), JSON.stringify([{ type: "result", subtype: "error_during_execution", is_error: true }]));
+  const outcomes = (k) => ({ 2: "success", 3: "failure", 4: "skipped" })[k];
+  const failing = laterChunks(4, (k) => (k === 2 ? CHUNK_FAIL : CHUNK_PASS), outcomes);
+  handedOff(failing.env);
+  checkLaterChunks(failing.env);
+  assert.equal(readFileSync(failing.env.GITHUB_OUTPUT, "utf8"), "fail=true\n");
+  writeChunkResults(failing.env);
+  assert.equal(readFileSync(failing.env.GITHUB_OUTPUT, "utf8"), "fail=true\nfail=true\n");
+  const clean = laterChunks(4, () => CHUNK_PASS, outcomes);
+  handedOff(clean.env);
+  checkLaterChunks(clean.env);
+  assert.equal(readFileSync(clean.env.GITHUB_OUTPUT, "utf8"), "fail=false\n", "a clean handoff still hands off");
+});
+
+test("a later chunk that failed with a lane class, or with no class list, left no output; one with class credential-stop or an empty class is a withheld fail", () => {
+  const failedThird = (k) => (k === 3 ? "failure" : "success");
+  for (const [label, classOf, drop] of [
+    ["max-turns", (k) => (k === 3 ? "max-turns" : ""), undefined],
+    ["other", (k) => (k === 3 ? "other" : ""), undefined],
+    ["credit-stop", (k) => (k === 3 ? "credit-stop" : ""), undefined],
+    ["no class list", () => "", "CHUNK_CLASSES"],
+    ["a short class list", () => "", "short"],
+    ["a comma list", () => "", "comma list"],
+  ]) {
+    const { env } = laterChunks(4, () => CHUNK_PASS, failedThird, classOf);
+    if (drop === "CHUNK_CLASSES") delete env.CHUNK_CLASSES;
+    if (drop === "short") env.CHUNK_CLASSES = '["", ""]';
+    if (drop === "comma list") env.CHUNK_CLASSES = ",,";
+    checkLaterChunks(env);
+    assert.equal(readFileSync(env.GITHUB_OUTPUT, "utf8"), "fail=false\n", label);
+    assert.throws(() => writeChunkResults(env), /chunk 3 of 4: the chunk left no run/, label);
+    assert.equal(readFileSync(env.GITHUB_OUTPUT, "utf8"), "fail=false\n", label);
+  }
+  const scanStop = laterChunks(4, () => CHUNK_PASS, failedThird);
+  checkLaterChunks(scanStop.env);
+  assert.equal(readFileSync(scanStop.env.GITHUB_OUTPUT, "utf8"), "fail=true\n", "the credential scan stop still counts");
+  const credentialStop = laterChunks(4, () => CHUNK_PASS, failedThird, (k) => (k === 3 ? "credential-stop" : ""));
+  checkLaterChunks(credentialStop.env);
+  assert.equal(readFileSync(credentialStop.env.GITHUB_OUTPUT, "utf8"), "fail=true\n", "class credential-stop is a scan stop");
+  writeChunkResults(credentialStop.env);
+  assert.equal(readFileSync(credentialStop.env.GITHUB_OUTPUT, "utf8"), "fail=true\nfail=true\n", "the chunk results write its withheld fail");
+  const failedSecond = (k) => (k === 2 ? "failure" : "success");
+  for (const [label, value] of [["unset", undefined], ["empty", ""]]) {
+    const lone = laterChunks(2, () => CHUNK_PASS, failedSecond);
+    if (value === undefined) delete lone.env.CHUNK_CLASSES;
+    else lone.env.CHUNK_CLASSES = value;
+    checkLaterChunks(lone.env);
+    assert.equal(readFileSync(lone.env.GITHUB_OUTPUT, "utf8"), "fail=false\n", `one later chunk, class list ${label}`);
+    assert.throws(() => writeChunkResults(lone.env), /chunk 2 of 2: the chunk left no run/, label);
+  }
+  const loneStop = laterChunks(2, () => CHUNK_PASS, failedSecond);
+  assert.equal(loneStop.env.CHUNK_CLASSES, '[""]');
+  checkLaterChunks(loneStop.env);
+  assert.equal(readFileSync(loneStop.env.GITHUB_OUTPUT, "utf8"), "fail=true\n", "one later chunk with an empty class is a scan stop");
+});
+
+test("laterRuns names the files of each later chunk that ran, and checkKeyLeg needs every one of their logs", () => {
+  const { dir, env } = laterChunks(4, () => CHUNK_PASS, (k) => ({ 2: "success", 3: "failure", 4: "skipped" })[k]);
+  assert.deepEqual(laterRuns(env), [
+    { outcome: "success", execution: path.join(dir, "chunks/chunk-2/execution.json"), log: path.join(dir, "chunks/chunk-2/log.jsonl") },
+    { outcome: "failure", execution: path.join(dir, "chunks/chunk-3/execution.json"), log: path.join(dir, "chunks/chunk-3/log.jsonl") },
+    { outcome: "", execution: "", log: "" },
+  ]);
+  assert.deepEqual(laterRuns({}), []);
+  const out = path.join(dir, "leg-out");
+  checkKeyLeg({ LOG_FILES: env.LOG_FILES, CHUNKS_DIR: env.CHUNKS_DIR, CHUNK_OUTCOMES: env.CHUNK_OUTCOMES, GITHUB_OUTPUT: out });
+  assert.equal(readFileSync(out, "utf8"), "clean=true\n");
+  writeFileSync(path.join(dir, "chunks/chunk-3/log.jsonl"), JSON.stringify({ denials: { count: 1 } }));
+  assert.throws(() => checkKeyLeg({ LOG_FILES: env.LOG_FILES, CHUNKS_DIR: env.CHUNKS_DIR, CHUNK_OUTCOMES: env.CHUNK_OUTCOMES, GITHUB_OUTPUT: path.join(dir, "denied") }), /1 permission denial/);
+  const missing = laterChunks(3, () => CHUNK_PASS);
+  rmSync(path.join(missing.dir, "chunks/chunk-3/log.jsonl"));
+  assert.throws(() => checkKeyLeg({ LOG_FILES: missing.env.LOG_FILES, CHUNKS_DIR: missing.env.CHUNKS_DIR, CHUNK_OUTCOMES: missing.env.CHUNK_OUTCOMES, GITHUB_OUTPUT: path.join(missing.dir, "o") }), /unreadable/);
+  const spec = path.join(missing.dir, "spec-log.jsonl");
+  writeFileSync(spec, JSON.stringify({ denials: { count: 0 } }));
+  const all = laterChunks(3, () => CHUNK_PASS);
+  checkKeyLeg({ CHUNKS: "3", LOG_FILES: `${all.env.LOG_FILES}${spec}\n`, CHUNKS_DIR: all.env.CHUNKS_DIR, CHUNK_OUTCOMES: all.env.CHUNK_OUTCOMES, GITHUB_OUTPUT: path.join(all.dir, "spec-out") });
+  assert.equal(readFileSync(path.join(all.dir, "spec-out"), "utf8"), "clean=true\n");
+  assert.throws(() => checkKeyLeg({ CHUNKS: "3", LOG_FILES: `${all.env.LOG_FILES}${spec}\n`, CHUNKS_DIR: all.env.CHUNKS_DIR, CHUNK_OUTCOMES: "success", GITHUB_OUTPUT: path.join(all.dir, "short-out") }), /unreadable/);
 });
