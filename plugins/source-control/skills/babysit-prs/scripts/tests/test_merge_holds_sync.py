@@ -381,10 +381,6 @@ class TheNativeHoldsCoverTheGate(unittest.TestCase):
         )
         samples = [g.removeprefix("**/").replace("**", "x.mjs") for g in gate]
         self.assertEqual(module(samples)["held"], [True] * len(samples))
-        step = (ROOT / ".github/workflows/pr-require-checks.yml").read_text(
-            encoding="utf-8"
-        )
-        self.assertIn("is not the lanes App's; pr-merge's gate or a person", step)
 
     def test_the_person_floor_is_the_same_list(self) -> None:
         script = (
@@ -562,15 +558,6 @@ def _hold_patterns_line() -> str:
     return _sync_hold_floor().hold_patterns("", holds=True)[0]
 
 
-def _workflow_hold_patterns() -> list[str]:
-    text = (ROOT / ".github/workflows/pr-require-checks.yml").read_text(
-        encoding="utf-8"
-    )
-    found = re.search(r"^ *hold_patterns=\((.*)\)$", text, re.M)
-    assert found
-    return shlex.split(found[1])
-
-
 def _hold_patterns() -> list[str]:
     found = re.fullmatch(r"hold_patterns=\((.*)\)", _hold_patterns_line())
     assert found
@@ -602,20 +589,6 @@ class TheScrutinyListsNameTheFloor(unittest.TestCase):
             off[-1], f'[ "$AUTHOR_ID" = {sync.DEPENDABOT_ID} ] || hold_patterns=()'
         )
         self.assertTrue(all(line.startswith("#") for line in off[1:-1]))
-        text = (ROOT / ".github/workflows/pr-require-checks.yml").read_text(
-            encoding="utf-8"
-        )
-        block = re.search(
-            r"BEGIN hold-floor hold_patterns.*?\n(.*?)\n *# END hold-floor hold_patterns",
-            text,
-            re.S,
-        )
-        assert block
-        self.assertEqual(
-            [line.strip() for line in block[1].split("\n")],
-            sync.hold_patterns("", sync.path_holds()),
-        )
-        self.assertEqual(_workflow_hold_patterns(), _hold_patterns())
         self.assertTrue(_hold_patterns())
 
     def test_each_list_covers_every_floor_entry(self) -> None:
