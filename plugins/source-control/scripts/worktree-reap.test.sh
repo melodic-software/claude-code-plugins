@@ -113,7 +113,7 @@ REAP_LOG="$TEST_TMPDIR/reap-calls.log"
 for helper in reap-project-plugin-records.sh reap-orphaned-plugin-records.sh; do
   cat >"$WRAP_SCRIPTS/$helper" <<EOF
 #!/usr/bin/env bash
-printf '%s %s\n' "$helper" "\$*" >>"$REAP_LOG"
+printf '%s %s %s\n' "$helper" "\$*" "\$([[ -e "\${@: -1}" ]] && echo present || echo absent)" >>"$REAP_LOG"
 EOF
   chmod +x "$WRAP_SCRIPTS/$helper"
 done
@@ -192,7 +192,8 @@ assert_dir_exists "live reap kept carried-file-diff worktree" "$ROOT1/wt-carried
 assert_dir_exists "live reap kept reasonless-locked worktree" "$ROOT1/wt-reasonless"
 assert_contains "live reap reports 4 removed worktrees" "$OUT_LIVE" "removed 4 worktrees"
 assert_contains "live reap reaps the 2 project/local plugin records" "$OUT_LIVE" "reaped its 2 project/local-scope plugin record(s)"
-assert_contains "the records are reaped before the worktree goes" "$(cat "$REAP_LOG")" "reap-project-plugin-records.sh --worktree-path $WT1_PHYS"
+assert_contains "the records are reaped from a recreated path after the worktree goes" "$(cat "$REAP_LOG")" "reap-orphaned-plugin-records.sh --remove-on-failure $WT1_PHYS absent"
+assert_not_contains "the records are not reaped while the worktree still stands" "$(cat "$REAP_LOG")" "reap-project-plugin-records.sh"
 assert_contains "a stale record the next session start recreates is reaped" "$(cat "$REAP_LOG")" "reap-orphaned-plugin-records.sh --remove-on-failure $ROOT1_PHYS/gone-eligible"
 assert_not_contains "a plugin not held at user scope is not reaped" "$(cat "$REAP_LOG")" "gone-unheld"
 assert_contains "a plugin not held at user scope is reported" "$OUT_LIVE" "stale plugin records kept for $ROOT1_PHYS/gone-unheld"
@@ -552,13 +553,27 @@ case " \$* " in
 esac
 EOF
 chmod +x "$NO_MOVE_BIN/git"
-RUN_WIN_REFUSED="$(
-  reap_env env PATH="$NO_MOVE_BIN:$shim:$PATH" WORKTREE_REAP_PROC_ROOT="$PROC_OK" \
-    bash "$REAP" --root "$TEST_TMPDIR/root-win-lock" --no-log --no-pr-proof >/dev/null 2>&1
-  latest_run
+INSTALLED="$CFG/plugins/installed_plugins.json"
+cp -p "$INSTALLED" "$INSTALLED.bak"
+jq --arg p "$(physical_dir "$TEST_TMPDIR/root-win-lock/wt")" \
+  '.plugins["winlock@m"] = [{"scope": "project", "projectPath": $p, "installPath": "/tmp/p6"}]' \
+  "$INSTALLED.bak" >"$INSTALLED"
+OUT_WIN_LOCK_DRY="$(reap_env env PATH="$shim:$PATH" WORKTREE_REAP_PROC_ROOT="$PROC_OK" \
+  bash "$REAP" --root "$TEST_TMPDIR/root-win-lock" --dry-run --no-log --no-pr-proof 2>&1)"
+assert_contains "Windows bash: the reap counts the plugin record of the worktree whose rename it will be refused" \
+  "$OUT_WIN_LOCK_DRY" "leaves 1 project/local-scope plugin record(s)"
+: >"$REAP_LOG"
+OUT_WIN_REFUSED="$(
+  reap_env env PATH="$NO_MOVE_BIN:$shim:$PATH" WORKTREE_REAP_PROC_ROOT="$PROC_OK" WORKTREE_REAP_SCRIPTS="$WRAP_SCRIPTS" \
+    bash "$REAP" --root "$TEST_TMPDIR/root-win-lock" --no-log --no-pr-proof 2>&1
 )"
+RUN_WIN_REFUSED="$(latest_run)"
+mv -f "$INSTALLED.bak" "$INSTALLED"
 assert_eq "Windows bash: a refused rename keeps the worktree" "remove rename-refused kept" \
   "$(row "$RUN_WIN_REFUSED" /root-win-lock/wt)"
+assert_not_contains "Windows bash: a refused rename leaves the worktree's plugin records in place" \
+  "$(cat "$REAP_LOG")" "root-win-lock"
+assert_not_contains "Windows bash: a refused rename reports no reaped plugin record" "$OUT_WIN_REFUSED" "reaped its"
 assert_dir_exists "Windows bash: the worktree whose rename was refused stays on disk" "$TEST_TMPDIR/root-win-lock/wt"
 assert_contains "Windows bash: a refused rename restores the stale lock it lifted" \
   "$(git -C "$REPO_WIN_LOCK" worktree list --porcelain | awk -v RS= '/root-win-lock/')" "$WIN_LOCK_REASON"
