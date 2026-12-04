@@ -28,7 +28,6 @@
 .github/scripts/plugin-eval
 .github/scripts/post-merge-test-mutation
 .github/scripts/pr-merge
-.github/scripts/pr-refine
 .github/scripts/pr-require-checks
 .github/scripts/pr-review-main
 .github/scripts/pr-unblock
@@ -36,7 +35,6 @@
 .github/scripts/recurring-schedule
 .github/scripts/security-outside-actor
 .github/scripts/upstream-apply-changelog
-.github/scripts/work-unblock
 .github/scripts/work-resolve-issue
 plugins/formal-verification/skills/chart/scripts
 plugins/knowledge/vendor/node-launcher
