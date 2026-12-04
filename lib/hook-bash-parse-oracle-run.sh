@@ -10,7 +10,7 @@ case "${1:-}" in
   a) bps_or_shard=0 ;;
   b) bps_or_shard=1 ;;
   *)
-    echo "usage: hook-utils-oracle-run.sh a|b" >&2
+    echo "usage: hook-bash-parse-oracle-run.sh a|b" >&2
     exit 2
     ;;
 esac
@@ -27,8 +27,8 @@ ok() {
   PASS=$((PASS + 1))
 }
 
-# shellcheck source=hook-utils.sh
-source "$HOOK_DIR/hook-utils.sh"
+# shellcheck source=hook-bash-parse.sh
+source "$HOOK_DIR/hook-bash-parse.sh"
 
 WORK="$(mktemp -d)"
 export TMPDIR="$WORK"

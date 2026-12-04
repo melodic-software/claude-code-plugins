@@ -16,8 +16,8 @@ PROG=${0##*/}
 have() { command -v "$1" >/dev/null 2>&1; }
 
 # hook::git_untrusted: the worktree-remove-gate hook runs this script in a repository it did not create.
-# shellcheck source=../hooks/hook-utils.sh
-source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../hooks/hook-utils.sh" || exit 2
+# shellcheck source=../hooks/hook-git.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../hooks/hook-git.sh" || exit 2
 
 usage() {
   cat <<'EOF'

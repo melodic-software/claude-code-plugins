@@ -16,7 +16,7 @@ mapfile -t JQ_HOOKS < <(
   for f in "$HOOK_DIR"/*.sh; do
     base="${f##*/}"
     case "$base" in
-      hook-utils.sh | *.test.sh) continue ;;
+      hook-*.sh | *.test.sh) continue ;;
       *) ;;
     esac
     grep -lE 'hook::require jq[[:space:]]' "$f" 2>/dev/null || true

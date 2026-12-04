@@ -2,12 +2,24 @@
 
 secret_lib="$here/secret-patterns.sh"
 [[ -f "$secret_lib" ]] || secret_lib="$here/../lib/secret-detection/secret-patterns.sh"
-hook_utils="$here/hook-utils.sh"
-[[ -f "$hook_utils" ]] || hook_utils="$here/../hooks/hook-utils.sh"
+hook_json="$here/hook-json.sh"
+[[ -f "$hook_json" ]] || hook_json="$here/../hooks/hook-json.sh"
+hook_stdin="$here/hook-stdin.sh"
+[[ -f "$hook_stdin" ]] || hook_stdin="$here/../hooks/hook-stdin.sh"
+hook_git="$here/hook-git.sh"
+[[ -f "$hook_git" ]] || hook_git="$here/../hooks/hook-git.sh"
+hook_path="$here/hook-path.sh"
+[[ -f "$hook_path" ]] || hook_path="$here/../hooks/hook-path.sh"
 path_lib="$here/hardcoded-path-patterns.sh"
 [[ -f "$path_lib" ]] || path_lib="$here/../lib/path-detection/hardcoded-path-patterns.sh"
-# shellcheck source=../hooks/hook-utils.sh
-. "$hook_utils" || return 1
+# shellcheck source=../hooks/hook-json.sh
+. "$hook_json" || return 1
+# shellcheck source=../hooks/hook-stdin.sh
+. "$hook_stdin" || return 1
+# shellcheck source=../hooks/hook-git.sh
+. "$hook_git" || return 1
+# shellcheck source=../hooks/hook-path.sh
+. "$hook_path" || return 1
 # shellcheck source=../lib/secret-detection/secret-patterns.sh
 . "$secret_lib" || return 1
 # shellcheck source=../lib/path-detection/hardcoded-path-patterns.sh

@@ -31,7 +31,8 @@ if command -v cygpath >/dev/null 2>&1; then HOOKS_JSON=$(cygpath -m "$HOOKS_JSON
 stub() {
   local name="$1" body="$2"
   {
-    printf '#!/usr/bin/env bash\nset -uo pipefail\nsource "%s/hook-utils.sh"\n' "$HOOK_DIR"
+    printf '#!/usr/bin/env bash\nset -uo pipefail\nsource "%s/hook-json.sh"\nsource "%s/hook-shell-words.sh"\nsource "%s/hook-bash-parse.sh"\nsource "%s/hook-stdin.sh"\nsource "%s/hook-output.sh"\n' \
+      "$HOOK_DIR" "$HOOK_DIR" "$HOOK_DIR" "$HOOK_DIR" "$HOOK_DIR"
     printf '%s\n' "$body"
   } >"$TEST_TMPDIR/$name"
   chmod +x "$TEST_TMPDIR/$name"
@@ -334,7 +335,7 @@ assert_absent "benign Bash dispatcher never sources ps-command.sh" \
 assert_eq "benign Bash dispatcher forks only the shared parse (five BASHPIDs in the xtrace)" \
   "5" "$(grep -o 'PID=[0-9]*' <<<"$DISPATCH_XTRACE" | sort -u | wc -l | tr -d ' ')"
 # shellcheck disable=SC2016  # the child shell expands these
-seed_list() { bash -c 'source "$1/hook-utils.sh"; hook::_bps_shfmt_to l "$2" && printf %s "$l"' -- "$HOOK_DIR" "$1"; }
+seed_list() { bash -c 'source "$1/hook-bash-parse.sh"; hook::_bps_shfmt_to l "$2" && printf %s "$l"' -- "$HOOK_DIR" "$1"; }
 LS_LIST=$(seed_list 'ls')
 att_seed() {
   local p
@@ -405,8 +406,8 @@ for g in block-no-verify block-dangerous-git \
   secret-pattern-detection hardcoded-path-check \
   cli-flag-verify skill-reference-verify stale-path-verify \
   workflow-resilience-check; do
-  assert_absent "$g sources hook-utils without dirname" "$(cat "$HOOK_DIR/$g.sh")" \
-    'source "$(dirname "${BASH_SOURCE[0]}")/hook-utils.sh"'
+  assert_absent "$g sources hook-* without dirname" "$(cat "$HOOK_DIR/$g.sh")" \
+    'source "$(dirname "${BASH_SOURCE[0]}")/hook-'
 done
 
 NOJQ_PATH=""

@@ -317,10 +317,10 @@ jobs:
         if: contains(fromJSON(needs.select-tests-windows.outputs.steps), 'plugins/guardrails/hooks/block-windows-drive-tmp.test.sh')
         run: bash plugins/guardrails/hooks/block-windows-drive-tmp.test.sh
       - name: Run shared lib tests on Windows
-        if: contains(fromJSON(needs.select-tests-windows.outputs.steps), 'lib/hook-utils.test.sh')
+        if: contains(fromJSON(needs.select-tests-windows.outputs.steps), 'lib/hook-bash-parse.test.sh')
         run: |
           rc=0
-          for suite in lib/hook-utils.test.sh lib/hook-utils-oracle-a.test.sh lib/hook-utils-oracle-b.test.sh; do
+          for suite in lib/hook-*.test.sh; do
             bash "$suite" || rc=1
           done
           exit "$rc"

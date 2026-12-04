@@ -43,5 +43,13 @@ rc=0
 hook::bash_parse_segments_shfmt 'echo (' collect 1 >/dev/null 2>&1 || rc=$?
 if [[ "$rc" -eq 1 ]]; then ok "bash_parse_segments_shfmt soft mode returns 1"; else fail "soft mode rc=$rc"; fi
 
+rc=0
+hook::bash_parse_segments_shfmt 'echo !(foo)' collect 1 >/dev/null 2>&1 || rc=$?
+if [[ "$rc" -eq 1 ]]; then ok "bash_parse_segments_shfmt soft mode returns 1 on extglob"; else fail "soft mode extglob rc=$rc"; fi
+
+rc=0
+HOOK_BPS_MAX_PARSES=0 hook::bash_parse_segments_shfmt 'echo ok' collect 1 >/dev/null 2>&1 || rc=$?
+if [[ "$rc" -eq 1 ]]; then ok "bash_parse_segments_shfmt soft mode returns 1 on max parses"; else fail "soft mode max parses rc=$rc"; fi
+
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 ((FAIL == 0))
