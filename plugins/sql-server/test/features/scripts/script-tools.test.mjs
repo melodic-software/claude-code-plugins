@@ -1,4 +1,5 @@
 // test-scope: plugins/sql-server/src/features/scripts/tools.mjs plugins/sql-server/src/kernel/policy/engine.mjs
+// test-scope: plugins/sql-server/.claude-plugin/plugin.json
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { createFakeAuditSink } from '../../../src/adapters/audit/fake.mjs';

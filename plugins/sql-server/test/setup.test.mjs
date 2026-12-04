@@ -1,4 +1,4 @@
-// test-scope: plugins/sql-server/.claude-plugin/plugin.json plugins/sql-server/README.md
+// test-scope: plugins/sql-server/.claude-plugin/plugin.json plugins/sql-server/README.md plugins/sql-server/package-lock.json
 // test-scope: plugins/sql-server/skills/** plugins/sql-server/src/**
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

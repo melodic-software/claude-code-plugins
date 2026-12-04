@@ -1,3 +1,5 @@
+// test-scope: plugins/sql-server/.claude-plugin/plugin.json
+// test-scope: plugins/sql-server/skills/**
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, unlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
