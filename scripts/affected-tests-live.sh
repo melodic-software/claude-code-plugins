@@ -139,7 +139,7 @@ select_for lib/hook-utils.sh
 if [[ "$RC" -eq 0 ]] &&
   has_line "$out" lib/hook-utils.test.sh &&
   has_line "$out" plugins/guardrails/hooks/block-no-verify.test.sh &&
-  has_line "$out" plugins/eol-normalizer/hooks/eol-normalizer.test.sh; then
+  has_line "$out" plugins/source-control/hooks/monitor-poll-background-gate.test.sh; then
   ok "live shared-lib change reaches suites in more than one carrying plugin"
 else
   fail "live hook-utils fan-out (rc=$RC): $out"
