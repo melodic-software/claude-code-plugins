@@ -18,7 +18,7 @@ const PENDING = {
 
 const OUTCOME = { pendingId: 'p-1', outcome: 'rolled-back-count-mismatch', actualRows: 2, sqlError: { number: 50000, state: 1, class: 16 }, cancelled: true };
 
-const rejects = (build, fields, key) => {
+const refusedByName = (build, fields, key) => {
   assert.throws(
     () => build(fields),
     (error) => error instanceof TypeError && error.message.includes(`"${key}"`) && !error.message.includes(SENTINEL),
@@ -45,7 +45,7 @@ describe('pendingRecord', () => {
   });
 
   it('AUDIT-RECORD refuses an unknown key by name, never echoing its value', () => {
-    rejects(pendingRecord, { ...PENDING, errorMessage: SENTINEL }, 'errorMessage');
+    refusedByName(pendingRecord, { ...PENDING, errorMessage: SENTINEL }, 'errorMessage');
   });
 
   it('AUDIT-RECORD refuses a wrong type on each pending field', () => {
@@ -61,9 +61,9 @@ describe('pendingRecord', () => {
       serverIdentity: { serverName: 7 },
       dryRunId: 7,
     };
-    for (const [key, value] of Object.entries(wrong)) rejects(pendingRecord, { ...PENDING, [key]: value }, key);
-    rejects(pendingRecord, { ...PENDING, serverIdentity: { serverName: 'x', engineEdition: SENTINEL } }, 'serverIdentity');
-    rejects(pendingRecord, { ...PENDING, serverIdentity: {} }, 'serverIdentity');
+    for (const [key, value] of Object.entries(wrong)) refusedByName(pendingRecord, { ...PENDING, [key]: value }, key);
+    refusedByName(pendingRecord, { ...PENDING, serverIdentity: { serverName: 'x', engineEdition: SENTINEL } }, 'serverIdentity');
+    refusedByName(pendingRecord, { ...PENDING, serverIdentity: {} }, 'serverIdentity');
   });
 
   it('AUDIT-RECORD keeps a server identity that names only the engine edition', () => {
@@ -73,7 +73,7 @@ describe('pendingRecord', () => {
 
   it('AUDIT-RECORD refuses a missing required pending field', () => {
     const { callId, ...rest } = PENDING;
-    rejects(pendingRecord, rest, 'callId');
+    refusedByName(pendingRecord, rest, 'callId');
   });
 });
 
@@ -89,13 +89,13 @@ describe('outcomeRecord', () => {
   });
 
   it('AUDIT-RECORD refuses an outcome that is not kebab-case', () => {
-    for (const outcome of ['lock_timeout', 'Committed', '', '-x', 'a--b']) rejects(outcomeRecord, { ...OUTCOME, outcome }, 'outcome');
+    for (const outcome of ['lock_timeout', 'Committed', '', '-x', 'a--b']) refusedByName(outcomeRecord, { ...OUTCOME, outcome }, 'outcome');
   });
 
   it('AUDIT-RECORD refuses a wrong type on each outcome field and an unknown key', () => {
     const wrong = { pendingId: 7, actualRows: -1, sqlError: { number: 1, state: 1 }, cancelled: 1 };
-    for (const [key, value] of Object.entries(wrong)) rejects(outcomeRecord, { ...OUTCOME, [key]: value }, key);
-    rejects(outcomeRecord, { ...OUTCOME, message: SENTINEL }, 'message');
+    for (const [key, value] of Object.entries(wrong)) refusedByName(outcomeRecord, { ...OUTCOME, [key]: value }, key);
+    refusedByName(outcomeRecord, { ...OUTCOME, message: SENTINEL }, 'message');
   });
 });
 
