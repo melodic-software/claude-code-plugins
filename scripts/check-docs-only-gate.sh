@@ -50,6 +50,7 @@ node_legs${TAB}\${{ steps.plan.outputs.node_legs }}
 node_plan${TAB}\${{ steps.plan.outputs.node_plan }}
 selection_suites${TAB}\${{ steps.suites.outputs.list }}
 selection_shards${TAB}\${{ steps.shards.outputs.list }}
+selection_needs${TAB}\${{ steps.shards.outputs.needs }}
 playwright_cache_key${TAB}\${{ steps.playwright_key.outputs.key }}"
 MATRIX_READS="\
 leg: \${{ fromJSON(needs.${RESOLVER_JOB}.outputs.bash_legs || '[0]') }}

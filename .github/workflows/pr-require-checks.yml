@@ -655,6 +655,7 @@ jobs:
       node_plan: ${{ steps.plan.outputs.node_plan }}
       selection_suites: ${{ steps.suites.outputs.list }}
       selection_shards: ${{ steps.shards.outputs.list }}
+      selection_needs: ${{ steps.shards.outputs.needs }}
       playwright_cache_key: ${{ steps.playwright_key.outputs.key }}
       standards_sha: ${{ steps.standards.outputs.sha }}
     steps:
@@ -944,10 +945,7 @@ jobs:
           PER_SHARD: 8
           MAX_SHARDS: 12
         run: |
-          count=$(jq length <<<"$SUITES")
-          shards=$(((count + PER_SHARD - 1) / PER_SHARD))
-          ((shards <= MAX_SHARDS)) || shards=$MAX_SHARDS
-          echo "list=$(jq -nc --argjson n "$shards" '[range($n)]')" >>"$GITHUB_OUTPUT"
+          bash .github/scripts/pr-require-checks/shard-toolchains.sh
       - name: Plan the test lanes
         id: plan
         if: github.event.pull_request.draft != true && steps.detect.outputs.docs_only != 'true'
@@ -2742,19 +2740,6 @@ jobs:
         with:
           path: ~/.cache/ci-tools-ffmpeg
           key: ci-tools-ffmpeg-${{ runner.os }}-n8.1.3-9-g29e619e767
-      - name: Install ffmpeg for demo-video and media-render
-        timeout-minutes: 2
-        run: |
-          leg_needs=$(jq -er --arg leg "$LEG" '.[$leg]' <<<"$LEG_PLAN") ||
-            { echo "::error::the plan names no toolchains for leg $LEG"; exit 1; }
-          [[ "$leg_needs" == *demovideo* || "$leg_needs" == *mediarender* ]] || exit 0
-          bash .github/scripts/lib/install-pinned-ffmpeg.sh "$HOME/.local/bin" "$HOME/.cache/ci-tools-ffmpeg"
-      - name: Save the pinned ffmpeg download
-        if: github.ref == 'refs/heads/main' && (contains(fromJSON(env.LEG_PLAN)[env.LEG], 'demovideo') || contains(fromJSON(env.LEG_PLAN)[env.LEG], 'mediarender')) && steps.ffmpeg_cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: ~/.cache/ci-tools-ffmpeg
-          key: ${{ steps.ffmpeg_cache.outputs.cache-primary-key }}
       - name: Restore the Playwright browser
         id: playwright_cache
         if: contains(fromJSON(env.LEG_PLAN)[env.LEG], 'animation') || contains(fromJSON(env.LEG_PLAN)[env.LEG], 'browser')
@@ -2768,63 +2753,18 @@ jobs:
         env:
           PLAYWRIGHT_CACHE_HIT: ${{ steps.playwright_cache.outputs.cache-hit }}
         run: |
-          # Each lock must hold every pin its requirements.in declares, so an edit to the .in
-          # without regenerating the lock fails here instead of testing a stale lock.
-          for dir in plugins/animation plugins/playwright/skills/demo-video lib/media-render; do
-            stale=$(comm -23 <(grep -oE '^[A-Za-z0-9._-]+==[^ ]+' "$dir/requirements.in" | sort) \
-                             <(grep -oE '^[A-Za-z0-9._-]+==[^ ]+' "$dir/requirements.txt" | sort) | paste -sd ' ')
-            [ -z "$stale" ] || { echo "::error::$dir/requirements.txt lacks $stale from requirements.in; regenerate the lock"; exit 1; }
-          done
-          # explainer-video carries lib/media-render, so both must pin the same playwright.
-          pins=$(grep -hoE '^playwright==[^ ]+' lib/media-render/requirements.in plugins/explainer-video/requirements.in | sort -u)
-          [ "$(wc -l <<<"$pins")" -eq 1 ] || { echo "::error::lib/media-render and plugins/explainer-video pin different playwright versions: $(paste -sd ' ' <<<"$pins")"; exit 1; }
-          # Every dependabot.yml dependency-name group the pr-unblock relock reads agrees too.
-          node .github/scripts/pr-require-checks/dependency-relock.mjs check
           leg_needs=$(jq -er --arg leg "$LEG" '.[$leg]' <<<"$LEG_PLAN") ||
             { echo "::error::the plan names no toolchains for leg $LEG"; exit 1; }
-          echo "This leg installs: ${leg_needs:-the base toolchains only}"
-          npm ci
-          # The yaml package scripts/check-read-caller-keys.test.sh and
-          # scripts/check-artifact-retention.test.sh parse with.
-          npm ci --prefix scripts/ci-deps
-          requirements=(--requirement .github/requirements-ci.txt)
-          if [[ "$leg_needs" == *animation* ]]; then
-            requirements+=(--requirement plugins/animation/requirements.txt)
+          bash .github/scripts/pr-require-checks/setup-bash-toolchains.sh "$leg_needs"
+          if [[ "$leg_needs" == *animation* || "$leg_needs" == *browser* ]] && [[ "$PLAYWRIGHT_CACHE_HIT" != "true" ]]; then
+            echo "browser_downloaded=true" >> "$GITHUB_OUTPUT"
           fi
-          if [[ "$leg_needs" == *demovideo* ]]; then
-            requirements+=(--requirement plugins/playwright/skills/demo-video/requirements.txt)
-          fi
-          if [[ "$leg_needs" == *mediarender* ]]; then
-            requirements+=(--requirement lib/media-render/requirements.txt)
-          fi
-          python -m pip install --user --only-binary=:all: --require-hashes "${requirements[@]}"
-          # The media-render and explainer-video stills suites capture frames with Playwright for Python's own
-          # Chromium build, which can differ from the Node package's.
-          if [[ "$leg_needs" == *mediarender* ]]; then
-            python -m playwright install --only-shell chromium
-          fi
-          # The animation render tests and the shared-page UI suite drive the locked playwright's headless Chromium.
-          if [[ "$leg_needs" == *animation* || "$leg_needs" == *browser* ]]; then
-            if [[ "$PLAYWRIGHT_CACHE_HIT" == "true" ]]; then
-              echo "The Playwright browser cache hit; no Chromium download."
-            else
-              node node_modules/playwright/cli.js install --only-shell chromium
-              echo "browser_downloaded=true" >> "$GITHUB_OUTPUT"
-            fi
-          fi
-          echo "$GITHUB_WORKSPACE/node_modules/.bin" >> "$GITHUB_PATH"
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-          # The inventory's parser packages, installed the way a first
-          # --reader=parser run installs them (npm ci from the committed
-          # lockfile, here into the checkout's .work/).
-          if [[ "$leg_needs" == *inventory* ]]; then
-            python plugins/harness-ops/skills/inventory/scripts/parser_reader.py --install
-          fi
-          # check-visual-parity's pixelmatch and pngjs, installed the way its
-          # first compare installs them, into .work/visual-compare/<lock hash>/.
-          if [[ "$leg_needs" == *visualcheck* ]]; then
-            bash plugins/testing/skills/check-visual-parity/scripts/visual-compare.sh install --deps-dir .work
-          fi
+      - name: Save the pinned ffmpeg download
+        if: github.ref == 'refs/heads/main' && (contains(fromJSON(env.LEG_PLAN)[env.LEG], 'demovideo') || contains(fromJSON(env.LEG_PLAN)[env.LEG], 'mediarender')) && steps.ffmpeg_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.cache/ci-tools-ffmpeg
+          key: ${{ steps.ffmpeg_cache.outputs.cache-primary-key }}
       - name: Save the npm cache
         if: github.ref == 'refs/heads/main' && steps.npm_cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
@@ -2843,24 +2783,6 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: ${{ steps.playwright_cache.outputs.cache-primary-key }}
-      - name: Install DuckDB CLI
-        env:
-          DUCKDB_VERSION: v1.5.5
-          DUCKDB_SHA256: c61f21485e6e41d3a0c28ce9904ea18346309cf427b4cf9479bc3564348dc885
-        run: |
-          if [[ "$(jq -r --arg leg "$LEG" '.[$leg] // ""' <<<"$LEG_PLAN")" != *duckdb* ]]; then
-            echo "No suite on this leg reads DuckDB."
-            exit 0
-          fi
-          mkdir -p "$RUNNER_TEMP/duckdb" "$HOME/.cache/ci-tools"
-          cached="$HOME/.cache/ci-tools/duckdb-$DUCKDB_VERSION.gz"
-          [ -f "$cached" ] || curl -fSL --no-progress-meter --retry 7 --retry-all-errors -o "$cached" \
-            "https://github.com/duckdb/duckdb/releases/download/$DUCKDB_VERSION/duckdb_cli-linux-amd64.gz"
-          cp "$cached" "$RUNNER_TEMP/duckdb/duckdb.gz"
-          echo "$DUCKDB_SHA256  $RUNNER_TEMP/duckdb/duckdb.gz" | sha256sum -c -
-          gunzip "$RUNNER_TEMP/duckdb/duckdb.gz"
-          chmod +x "$RUNNER_TEMP/duckdb/duckdb"
-          echo "$RUNNER_TEMP/duckdb" >> "$GITHUB_PATH"
       - name: Install pinned typos for the spelling remote suite
         if: contains(fromJSON(env.LEG_PLAN)[env.LEG], 'lefthook')
         uses: melodic-software/ci-workflows/.github/actions/typos@main
@@ -2877,13 +2799,6 @@ jobs:
       - name: Install pinned Go and goimports for the go-format remote suite
         if: contains(fromJSON(env.LEG_PLAN)[env.LEG], 'lefthook')
         run: bash .github/scripts/lib/install-pinned-goimports.sh "$RUNNER_TEMP/gobin" "$HOME/.cache/ci-tools"
-      - name: Install pinned lefthook
-        run: |
-          if [[ "$(jq -r --arg leg "$LEG" '.[$leg] // ""' <<<"$LEG_PLAN")" != *lefthook* ]]; then
-            echo "No suite on this leg runs lefthook."
-            exit 0
-          fi
-          bash .github/scripts/pr-require-checks/install-lefthook.sh
       - name: Save the pinned tool downloads
         if: github.ref == 'refs/heads/main' && steps.tools_cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
@@ -2932,6 +2847,8 @@ jobs:
       SHARD: ${{ strategy.job-index }}
       SUITES: ${{ needs.select-tests.outputs.selection_suites }}
       TRACE_SHARDS: ${{ needs.select-tests.outputs.selection_shards }}
+      LEG_PLAN: ${{ needs.select-tests.outputs.selection_needs }}
+      BROWSER_CACHE_KEY: ${{ needs.select-tests.outputs.playwright_cache_key }}
     steps:
       - name: Check out
         uses: actions/checkout@v7
@@ -2957,19 +2874,74 @@ jobs:
         with:
           path: ~/.cache/pip
           key: pip-${{ runner.os }}-${{ hashFiles('.python-version', '.github/requirements-ci.txt', 'plugins/animation/requirements.txt') }}
+      - name: Install and verify ShellCheck toolchain
+        uses: melodic-software/ci-workflows/.github/actions/shellcheck@main
+        with:
+          files: scripts/aggregate-hygiene-results.sh
+          rcfile: .shellcheckrc
+      - name: Restore the pinned tool downloads
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/ci-tools
+          key: ci-tools-${{ runner.os }}-shfmt-v3.14.1-duckdb-v1.5.5-lefthook-2.2.2-go-1.27.4
+      - name: Install pinned shfmt
+        uses: $/.github/actions/setup-pinned-shfmt
+        with:
+          cache-dir: ~/.cache/ci-tools
+      - name: Restore the pinned ffmpeg download
+        if: contains(fromJSON(env.LEG_PLAN)[env.SHARD], 'demovideo') || contains(fromJSON(env.LEG_PLAN)[env.SHARD], 'mediarender')
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/ci-tools-ffmpeg
+          key: ci-tools-ffmpeg-${{ runner.os }}-n8.1.3-9-g29e619e767
+      - name: Restore the Playwright browser
+        id: playwright_cache
+        if: contains(fromJSON(env.LEG_PLAN)[env.SHARD], 'animation') || contains(fromJSON(env.LEG_PLAN)[env.SHARD], 'browser')
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ env.BROWSER_CACHE_KEY }}
       - name: Install strace and dependencies
         timeout-minutes: 5
+        env:
+          PLAYWRIGHT_CACHE_HIT: ${{ steps.playwright_cache.outputs.cache-hit }}
         run: |
           command -v strace >/dev/null || sudo apt-get install -y --no-install-recommends strace ||
             { echo "::error::strace is missing and could not be installed; the selection trace cannot run."; exit 1; }
-          npm ci
-          npm ci --prefix scripts/ci-deps
-          python -m pip install --user --only-binary=:all: --require-hashes --requirement .github/requirements-ci.txt
-          echo "$GITHUB_WORKSPACE/node_modules/.bin" >> "$GITHUB_PATH"
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          shard_needs=$(jq -er --arg shard "$SHARD" '.[$shard] // ""' <<<"$LEG_PLAN") ||
+            { echo "::error::the plan names no toolchains for shard $SHARD"; exit 1; }
+          bash .github/scripts/pr-require-checks/setup-bash-toolchains.sh "$shard_needs"
+      - name: Install pinned typos for the spelling remote suite
+        if: contains(fromJSON(env.LEG_PLAN)[env.SHARD], 'lefthook')
+        uses: melodic-software/ci-workflows/.github/actions/typos@main
+        with:
+          config: _typos.toml
+          paths: lefthook-remote.yml
+          annotations: 'false'
+      - name: Install pinned actionlint for the actionlint remote suite
+        if: contains(fromJSON(env.LEG_PLAN)[env.SHARD], 'lefthook')
+        uses: melodic-software/ci-workflows/.github/actions/actionlint@main
+        with:
+          paths: .github/workflows/factory-pr-pipeline.yml
+          color: 'false'
+      - name: Install pinned Go and goimports for the go-format remote suite
+        if: contains(fromJSON(env.LEG_PLAN)[env.SHARD], 'lefthook')
+        run: bash .github/scripts/lib/install-pinned-goimports.sh "$RUNNER_TEMP/gobin" "$HOME/.cache/ci-tools"
       - name: Trace the changed suites
         id: trace
         timeout-minutes: 15
+        env:
+          ANIMATION_REQUIRE_DEPS: '1'
+          SPEECH_REQUIRE_DEPS: '1'
+          DEMO_VIDEO_REQUIRE_DEPS: '1'
+          MEDIA_RENDER_REQUIRE_DEPS: '1'
+          INVENTORY_REQUIRE_ACORN: '1'
+          CODE_TIDYING_REQUIRE_TREE_SITTER: '1'
+          PLUGIN_TEST_REQUIRE_NODE: '1'
+          VISUAL_COMPARE_REQUIRE: '1'
+          VISUAL_COMPARE_DEPS_DIR: .work
+          GUARDRAILS_REQUIRE_LEFTHOOK: '1'
+          LEFTHOOK_REMOTE_REQUIRE_TOOLS: '1'
         run: |
           shards=$(jq length <<<"${TRACE_SHARDS:-[]}")
           ((shards > 0)) || { echo "::error::select-tests lists suites to trace but gave no trace shard."; exit 1; }
