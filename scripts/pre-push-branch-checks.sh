@@ -110,6 +110,13 @@ if ((changes_dirty)); then
   exit "$blocked"
 fi
 
+# Indices match the parallel check table `names=(...)` below.
+IDX_PARITY=0
+IDX_OPTIONS_DOCS=1
+IDX_CONTRACTS=2
+IDX_MARKETPLACE=3
+IDX_CATALOG=4
+IDX_CHEATSHEET=5
 declare -a need=(0 0 0 0 0 0)
 mark_checks() {
   local p="$1"
@@ -121,38 +128,38 @@ mark_checks() {
     *) ;;
   esac
   case "$p" in
-    plugins/*/CHANGELOG.md | .changes/* | scripts/check-changelog-parity.sh | scripts/changelog-no-op-bumps.txt | scripts/lib/*)
-      need[0]=1
+    plugins/* | .changes/* | docs/contracts/*/CHANGELOG.md | docs/conventions/*/CHANGELOG.md | scripts/check-changelog-parity.sh | scripts/changelog-no-op-bumps.txt | scripts/lib/*)
+      need[IDX_PARITY]=1
       ;;
     *) ;;
   esac
   case "$p" in
     plugins/*/README.md | scripts/sync-plugin-options-docs.py)
-      need[1]=1
+      need[IDX_OPTIONS_DOCS]=1
       ;;
     *) ;;
   esac
   case "$p" in
     plugins/* | docs/contracts/config-cascade/* | docs/conventions/config-cascade/* | docs/plugin-artifact-protocol.md | .claude-plugin/marketplace.json | .changes/autonomy/* | scripts/validate-plugin-contracts.mjs | scripts/org-agnosticism-tokens.txt | scripts/docs-anchor-baseline.txt | scripts/fragment-plugins.txt)
-      need[2]=1
+      need[IDX_CONTRACTS]=1
       ;;
     *) ;;
   esac
   case "$p" in
     .claude-plugin/marketplace.json | scripts/generate-marketplace.mjs | scripts/lib/marker-block.mjs)
-      need[3]=1
+      need[IDX_MARKETPLACE]=1
       ;;
     *) ;;
   esac
   case "$p" in
     .claude-plugin/marketplace.json | docs/catalog.md | docs/catalog-taxonomy.md | scripts/generate-catalog.mjs | scripts/lib/marker-block.mjs)
-      need[4]=1
+      need[IDX_CATALOG]=1
       ;;
     *) ;;
   esac
   case "$p" in
-    docs/skill-cheat-sheet.md | plugins/*/skills/* | scripts/generate-cheatsheet.mjs | scripts/cheatsheet-config.mjs | scripts/lib/marker-block.mjs)
-      need[5]=1
+    docs/skill-cheat-sheet.md | docs/upstream/* | plugins/*/skills/* | scripts/generate-cheatsheet.mjs | scripts/cheatsheet-config.mjs | scripts/lib/marker-block.mjs)
+      need[IDX_CHEATSHEET]=1
       ;;
     *) ;;
   esac
