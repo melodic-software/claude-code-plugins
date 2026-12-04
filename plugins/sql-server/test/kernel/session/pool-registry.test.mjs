@@ -118,6 +118,21 @@ describe('isolation between environments in one process', () => {
     assert.equal(h.driver.connects(), 3);
   });
 
+  it('RETIRE removing the write role of a principal the read role shares refuses writes and keeps reads working on a fresh pool', async () => {
+    const h = harness();
+    const alpha = bind('alpha', { write: { auth: READER } });
+    const request = (role) => ({ binding: alpha, role, settings: effectiveSettings(alpha), identity: h.identity, auth: READER, database: 'app', appName: 'test', deadline: 1e9 });
+    (await h.registry.checkout(request('read'))).release({ reusable: true });
+    (await h.registry.checkout(request('write'))).release({ reusable: true });
+    assert.equal(h.driver.connects(), 1, 'both roles share one pool');
+    await h.registry.retire('alpha', 'write');
+    await assert.rejects(h.registry.checkout(request('write')), { code: 'config-invalid', environment: 'alpha' });
+    const read = await h.registry.checkout(request('read'));
+    assert.equal(read.fresh, true, 'the read role opened a new connection, not one from the retired pool');
+    read.release({ reusable: true });
+    assert.equal(h.driver.connects(), 2);
+  });
+
   it('RETIRE a replaced pool whose connection is still in use counts toward maxPools until that connection closes', async () => {
     const h = harness({ limits: { maxPools: 1 } });
     const inUse = await checkoutOn(h, bind('alpha'));

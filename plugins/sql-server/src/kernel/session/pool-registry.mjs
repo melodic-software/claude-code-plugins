@@ -504,7 +504,7 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
       const retiring = [...pools.values()].filter((pool) => pool.environment === environment && pool.roles.has(role));
       for (const pool of retiring) {
         pool.retired = true;
-        if (replace) {
+        if (replace || [...pool.roles].some((other) => !retiredRoles.has(roleKey(environment, other)))) {
           pools.delete(pool.key);
           if (pool.open > 0) replaced.add(pool);
         }
