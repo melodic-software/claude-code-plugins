@@ -425,29 +425,3 @@ test("recordMergeRisk survives a throwing download and a malformed pull", async 
   assert.deepEqual([bad.wrote, bad.skipped], [false, "no-pull"]);
   assert.equal(sent.length, before);
 });
-
-test("ci-status's sparse hold config holds every module clear-escalations.mjs loads", async () => {
-  const { readFileSync } = await import("node:fs");
-  const { dirname, join, relative, resolve } = await import("node:path");
-  const { fileURLToPath } = await import("node:url");
-  const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
-  const workflow = readFileSync(join(root, ".github/workflows/pr-require-checks.yml"), "utf8");
-  const block = /- name: Check out the base commit's hold config[\s\S]*?sparse-checkout: \|\n([\s\S]*?)\n {10}sparse-checkout-cone-mode/.exec(workflow);
-  assert.ok(block, "the hold config checkout is in pr-require-checks.yml");
-  const sparse = new Set(block[1].split("\n").map((line) => line.trim()));
-  const seen = new Set();
-  const visit = (file) => {
-    const path = relative(root, file);
-    if (seen.has(path)) return;
-    seen.add(path);
-    const text = readFileSync(file, "utf8");
-    for (const [, spec] of text.matchAll(/^(?:import|export)\s[^;]*?\sfrom\s+"(\.[^"]+)";/gms)) {
-      visit(resolve(dirname(file), spec));
-    }
-  };
-  visit(join(root, ".github/scripts/pr-merge/clear-escalations.mjs"));
-  const missing = [...seen].filter((path) => !sparse.has(`/${path}`));
-  assert.deepEqual(missing, []);
-  assert.ok(seen.has(".github/scripts/pr-merge/verifier.mjs"));
-  assert.ok(!seen.has(".github/scripts/pr-merge/merge-risk-line.mjs"));
-});

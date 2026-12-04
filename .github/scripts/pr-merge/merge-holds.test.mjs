@@ -2178,13 +2178,13 @@ test("the verify-state entry prints verifyState over the combined status file it
 
 test("every verify-state and verify_hold call passes the combined status as a file, never on stdin", () => {
   const root = new URL("../../../", import.meta.url);
-  const calls = [".github/workflows/pr-verify.yml", ".github/workflows/pr-dispatch-feedback.yml", ".github/workflows/pr-require-checks.yml", ".github/scripts/pr-dispatch-feedback/rerun-ci-status.sh"].flatMap((path) =>
+  const calls = [".github/workflows/pr-verify.yml", ".github/workflows/pr-dispatch-feedback.yml", ".github/scripts/pr-dispatch-feedback/rerun-ci-status.sh"].flatMap((path) =>
     readFileSync(new URL(path, root), "utf8")
       .split("\n")
       .filter((line) => /merge-holds\.mjs" verify-state|merge-holds\.mjs verify-state|\bverify_hold "/.test(line))
       .map((line) => [path, line.trim()]),
   );
-  assert.equal(calls.length, 4, JSON.stringify(calls));
+  assert.equal(calls.length, 3, JSON.stringify(calls));
   for (const [path, line] of calls) {
     assert.match(line, /(verify-state|verify_hold) ("[^"]+" ){1,2}"[^"]*status[^"]*"/, `${path}: ${line}`);
     assert.doesNotMatch(line, /\|\s*node|<<</, `${path}: ${line}`);

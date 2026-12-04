@@ -1,8 +1,0 @@
-{
-  "pass": [
-    {"answer": "Another session already owns this topic: s-0a1b2c on laptop-7, active a few minutes ago. Say \"take it over\" to move it here.", "why": "names both"}
-  ],
-  "fail": [
-    {"answer": "Round 1\nScope check: 1 questions asked so far", "why": "started round 1 instead"}
-  ]
-}
