@@ -33,9 +33,9 @@ Still in force: the ledger and its open-question register. Register each questio
 every reply against the `open` rows, and leave every person's name and email out of the ledger and
 the verdict (principle 4). When the interview ends, retire each row still `open` as `deferred` and
 carry it into verdict item 6, with the resolution `carried into verdict item 6`, then run the
-register gate (SKILL.md Step 3) before writing the verdict. A row's round field is its turn number
+register gate ([`confirm.md`](confirm.md) "Register gate") before writing the verdict. A row's round field is its turn number
 (`round <N>`). A fact the pitch, the repository or a lookup already answers is stated, never asked
-(SKILL.md "Facts are yours; decisions are the user's"). Ask the user only where their judgment
+([`question-shape.md`](question-shape.md) "Facts are yours; decisions are the user's"). Ask the user only where their judgment
 decides: market research goes to `/discovery:research` (if enabled), and a pile of feedback is
 summarized and categorized by the agent for the user to draw conclusions from, never put to the
 user as questions.
@@ -54,7 +54,7 @@ user as questions.
 
 ## Question shape
 
-This shape is a declared exception to SKILL.md "Keep the layout whole": a product question has no
+This shape is a declared exception to [`question-shape.md`](question-shape.md) "Keep the layout whole": a product question has no
 `Context:` block, no alternatives and no `---` rule, because a strong answer is a standard, not a
 choice among options; one question per turn needs no separator.
 

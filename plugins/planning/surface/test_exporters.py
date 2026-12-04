@@ -6287,10 +6287,12 @@ class TestTopicTag(SessionCase):
 
 
 class TestLedgerSectionsCarry(SessionCase):
-    """A page export keeps the ledger's glossary lookup, ADR outcomes, round counts,
-    self-answered facts and assumption sweep, as it keeps its problems and reopened answers."""
+    """A page export keeps the ledger's owner session, glossary lookup, ADR outcomes, round
+    counts, self-answered facts and assumption sweep, as it keeps its problems and reopened
+    answers."""
 
     SECTIONS = {
+        "owner session": "## Owner session\n\n- desk | s-one | 2026-12-01T10:00:00Z\n",
         "glossary lookup": "## Glossary lookup\n\noff (domain_docs)\n",
         "adr outcomes": "## ADR outcomes\n\n- every other decision | declined: easy to reverse\n",
         "round counts": "## Round counts\n\n- round 1 | opened 2 | closed 1\n",
@@ -6303,6 +6305,8 @@ class TestLedgerSectionsCarry(SessionCase):
     }
     LEDGER = (
         "# Interview ledger\n\n"
+        + SECTIONS["owner session"]
+        + "\n"
         + SECTIONS["glossary lookup"]
         + "\n## Open-question register\n\n"
         "- Q1 | answered | round 1 | Which store? | answer:: accepted: Postgres\n"
