@@ -39,7 +39,7 @@ The setup actions are one script you can run on its own. From a checkout of this
 
 ```bash
 node plugins/sql-server/skills/setup/scripts/check-setup.mjs --help
-node plugins/sql-server/skills/setup/scripts/check-setup.mjs check --config <path> [--environment <name>] [--data-dir <dir>] [--connect] [--strict]
+node plugins/sql-server/skills/setup/scripts/check-setup.mjs check --config <path> [--environment <name>] [--data-dir <dir>] [--connect] [--effective] [--strict]
 ```
 
 `check` prints one PASS, FAIL, WARN or INFO row for the registration and the node it runs, the
@@ -50,6 +50,13 @@ a row fails, as it does for a config with a literal password, and changes nothin
 fails on a WARN. `--connect` signs in to each environment as each principal with read statements
 only, and fails a read principal that can change data or any principal that can open a database
 outside the allow-list.
+
+`--effective` adds, after the rows, one line per environment, `EFFECTIVE  <env>: <json>`, holding
+its settings after `defaults` are merged: server and port, databases and default database, `local`,
+read mode and validation, `expect`, write mode and ceilings, script mode and limits, accepted
+clients, audit text flags, every limit and the connection settings. A secret reference is never
+printed and `caFile` shows only as set or not. Each line is one JSON object, so two configs diff
+with `grep '^EFFECTIVE'` over each output.
 
 A change to the config of a registered server goes through the `apply_config` tool: `diff` shows
 it, `apply`, `add-environment`, `edit-environment` and `remove-environment` print the tool's

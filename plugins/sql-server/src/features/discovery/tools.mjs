@@ -1,60 +1,9 @@
-import { effectiveSettings, scriptSettings } from '../../kernel/config/defaults.mjs';
+import { describeEnvironment } from '../../kernel/config/describe.mjs';
 import { MAX_RESULT_SIZE_CHARS, RESULT_SIZE_CHARS_LIMIT, databaseProperty, environmentProperty, nonEmptyString, schemaProperty } from '../../kernel/policy/tool-registry.mjs';
 import { CallCancelled } from '../../kernel/session/pool-registry.mjs';
 import { DATABASE_SCOPE, DESCRIBE_CANDIDATES, DESCRIBE_COLUMNS, DESCRIBE_INDEXES, DESCRIBE_KEYS, LIST_DATABASES, LIST_OBJECTS, LIST_SCHEMAS } from './sql.mjs';
 
 const withSchema = (request, schema) => (schema === undefined ? request : { ...request, schema });
-
-/** @param {import('../../kernel/config/registration.mjs').BoundEnvironment} binding */
-const describeEnvironment = (binding) => ({
-  environment: binding.environment,
-  databases: [...binding.databases],
-  defaultDatabase: binding.defaultDatabase ?? null,
-  readMode: binding.readMode,
-  local: binding.local,
-  expect: binding.expect === undefined ? null : { serverName: binding.expect.serverName ?? null, engineEdition: binding.expect.engineEdition ?? null },
-  read: { validate: binding.read.validate, ...(binding.read.reader === undefined ? {} : { reader: binding.read.reader }) },
-  write: {
-    enabled: binding.write !== undefined && binding.write.mode !== 'off',
-    mode: binding.write?.mode ?? null,
-    maxRows: binding.write?.maxRows ?? null,
-  },
-  scripts: describeScripts(binding),
-  ...describeSettings(effectiveSettings(binding)),
-});
-
-/** The script mode in force, with the size cap and limits a script run gets when it is on. */
-function describeScripts(binding) {
-  const { mode, maxBytes, limits } = scriptSettings(binding);
-  return mode === 'approve' ? { mode, maxBytes, limits: { ...limits } } : { mode };
-}
-
-/** The limits and connection settings in force; caFile is reported as set or not, never as a path. */
-function describeSettings({ limits, connection }) {
-  return {
-    limits: {
-      requestTimeoutMs: limits.requestTimeoutMs,
-      wallClockMs: limits.wallClockMs,
-      lockTimeoutMs: limits.lockTimeoutMs,
-      rowCap: limits.rowCap,
-      maxResultChars: limits.maxResultChars,
-      deadlockPriority: limits.deadlockPriority,
-      maxDop: limits.maxDop ?? null,
-      maxGrantPercent: limits.maxGrantPercent ?? null,
-      maxQueue: limits.maxQueue ?? null,
-    },
-    connection: {
-      encrypt: connection.encrypt,
-      trustServerCertificate: connection.trustServerCertificate,
-      hostNameInCertificate: connection.hostNameInCertificate ?? null,
-      caFile: connection.caFile !== undefined,
-      connectTimeoutMs: connection.connectTimeoutMs,
-      poolMax: connection.poolMax,
-      idleTimeoutMs: connection.idleTimeoutMs,
-      maxLifetimeMs: connection.maxLifetimeMs,
-    },
-  };
-}
 
 /** @type {import('../../kernel/policy/tool-registry.mjs').ToolEntry} */
 export const DESCRIBE_ENVIRONMENTS = {

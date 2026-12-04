@@ -54,7 +54,10 @@ conversation. Two rules hold whatever `--yes` says:
   remediation line per FAIL. `--connect` also signs in to each environment as each principal and
   reads its grants and reachable databases (read statements only); offer it after the offline
   rows pass. `--strict` also fails on a WARN. Report the `edit-deny rule to keep` row as advice,
-  not as checked.
+  not as checked. `--effective` adds, after the rows, one `EFFECTIVE  <env>: <json>` line per
+  environment holding its settings after `defaults` are merged (the same fields `describe_environments`
+  reports, plus write ceilings, accepted clients and audit text flags); use it to compare a config
+  with what is expected without merging by hand. It names no secret.
 - **`status`** (changes nothing): JSON lines with the server copy, the registration, pending
   widening, and audit and stats counts. Summarize them.
 - **`diff --proposed <file>`** (writes nothing): the change classified as widening or narrowing.

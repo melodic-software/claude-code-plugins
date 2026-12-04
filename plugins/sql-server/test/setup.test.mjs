@@ -147,6 +147,79 @@ describe('check-setup.mjs', () => {
   });
 });
 
+describe('check-setup.mjs check --effective', () => {
+  const config = {
+    schemaVersion: 1,
+    defaults: { limits: { rowCap: 250, requestTimeoutMs: 20_000 }, connection: { trustServerCertificate: true, caFile: '/etc/ssl/ca-from-defaults.pem' }, read: { validate: false } },
+    environments: {
+      inherits: { server: 'localhost', local: true, expect: { serverName: 'DEVBOX2' }, databases: ['app', 'app_*'], auth: { type: 'sql-login', user: { env: 'SQL_READER_USER' }, password: { env: 'SQL_READER_PASSWORD' } } },
+      overrides: {
+        server: 'localhost',
+        local: true,
+        expect: { serverName: 'DEVBOX' },
+        port: 14330,
+        databases: ['app'],
+        limits: { rowCap: 5000 },
+        connection: { trustServerCertificate: false },
+        acceptedClients: ['client-a'],
+        audit: { keepText: true },
+        auth: { type: 'sql-login', user: { env: 'SQL_READER_USER' }, password: { env: 'SQL_READER_PASSWORD' } },
+        write: { mode: 'approve', maxRows: 40, auth: { type: 'sql-login', user: { env: 'SQL_WRITER_USER' }, password: { command: ['/opt/helper/fetch', 'argument-that-must-not-print'] } } },
+        scripts: { mode: 'approve', maxBytes: 1000, limits: { totalMs: 9000 } },
+      },
+    },
+  };
+  const effective = () => {
+    const result = check('--config', writeConfig('effective.json', JSON.stringify(config)), '--effective');
+    const lines = Object.fromEntries(
+      [...result.stdout.matchAll(/^EFFECTIVE {2}(\S+): (.*)$/gm)].map((match) => [match[1], JSON.parse(match[2])]),
+    );
+    return { result, lines };
+  };
+
+  it('prints one JSON line per environment after the usual rows', () => {
+    const { result, lines } = effective();
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.deepEqual(Object.keys(lines), ['inherits', 'overrides']);
+    assert.ok(result.stdout.indexOf('EFFECTIVE') > result.stdout.indexOf('PASS  config:'));
+  });
+
+  it('shows a value from defaults merged into an environment that sets none', () => {
+    const { inherits } = effective().lines;
+    assert.equal(inherits.limits.rowCap, 250);
+    assert.equal(inherits.limits.requestTimeoutMs, 20_000);
+    assert.equal(inherits.connection.trustServerCertificate, true);
+    assert.equal(inherits.connection.caFile, true);
+    assert.equal(inherits.read.validate, false);
+    assert.deepEqual(inherits.databases, ['app', 'app_*']);
+    assert.equal(inherits.defaultDatabase, 'app');
+    assert.equal(inherits.limits.maxResultChars, 50_000);
+  });
+
+  it('shows the environment value where it sets one defaults also set', () => {
+    const { overrides } = effective().lines;
+    assert.equal(overrides.limits.rowCap, 5000);
+    assert.equal(overrides.limits.requestTimeoutMs, 20_000);
+    assert.equal(overrides.connection.trustServerCertificate, false);
+    assert.deepEqual(overrides.write, { enabled: true, mode: 'approve', maxRows: 40, confirmAbove: null, previewTokenLifetimeMs: null });
+    assert.deepEqual(overrides.scripts, { mode: 'approve', maxBytes: 1000, limits: { batchTimeoutMs: 15_000, totalMs: 9000, lockTimeoutMs: 3000 } });
+    assert.deepEqual(overrides.acceptedClients, ['client-a']);
+    assert.deepEqual(overrides.audit, { keepText: true, scriptsKeepText: null });
+    assert.equal(overrides.port, 14_330);
+  });
+
+  it('prints no secret value, helper argument or file path', () => {
+    const { result } = effective();
+    for (const leaked of ['argument-that-must-not-print', '/opt/helper/fetch', 'SQL_WRITER_USER', 'SQL_READER_PASSWORD', '/etc/ssl/ca-from-defaults.pem']) {
+      assert.ok(!result.stdout.split('\n').filter((line) => line.startsWith('EFFECTIVE')).join('\n').includes(leaked), `${leaked} reached an EFFECTIVE line`);
+    }
+  });
+
+  it('prints no EFFECTIVE line without the flag', () => {
+    assert.ok(!check('--config', writeConfig('plain.json', JSON.stringify(config))).stdout.includes('EFFECTIVE'));
+  });
+});
+
 describe('the installed copy', () => {
   it('stages the skills tree, so the installed copy serves the same skills as the plugin', async () => {
     const { install } = await import('../skills/setup/scripts/install.mjs');
