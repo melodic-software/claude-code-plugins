@@ -65,6 +65,12 @@ const REFUSED = [
     '/environments/alpha/read/reader: must name a user other than dbo'],
   ['CFG6 retry.maxDelayMs below baseDelayMs', config({ retry: { baseDelayMs: 5000, maxDelayMs: 4000 } }),
     '/environments/alpha/retry/maxDelayMs: must be at least baseDelayMs'],
+  ['local true with write.mode approve and expect naming only the engine edition',
+    config({ server: 'localhost', local: true, expect: { engineEdition: 3 }, write: { auth: WRITER, mode: 'approve' } }),
+    '/environments/alpha/expect/serverName: local true with writes or scripts on requires serverName, since engineEdition alone does not tell one local server from another'],
+  ['local true with a write block without write.mode and expect naming only the engine edition',
+    config({ server: 'localhost', local: true, expect: { engineEdition: 3 }, write: { auth: WRITER } }),
+    '/environments/alpha/expect/serverName: local true with writes or scripts on requires serverName, since engineEdition alone does not tell one local server from another'],
 ];
 
 const ACCEPTED = [
@@ -74,6 +80,9 @@ const ACCEPTED = [
   ['local true on localhost with expect, trusting the certificate and sending reads unchecked',
     config({ server: 'localhost', local: true, expect: EXPECT, connection: { trustServerCertificate: true }, read: { validate: false } })],
   ['local true on 127.0.0.1 with a named instance', config({ server: '127.0.0.1\\SQLEXPRESS', local: true, expect: EXPECT })],
+  ['local true read-only with expect naming only the engine edition', config({ server: 'localhost', local: true, expect: { engineEdition: 3 }, write: { auth: WRITER, mode: 'off' } })],
+  ['local true with writes and scripts on and expect naming serverName',
+    config({ server: 'localhost', local: true, expect: { serverName: 'alpha-host', engineEdition: 3 }, write: { auth: WRITER, mode: 'approve' }, scripts: { mode: 'approve' } })],
   ['a write block without write.mode, without expect, naming the read principal', config({ write: { auth: { ...READER } } })],
   ['write.mode off without expect, since an environment that takes no writes asserts no identity for them',
     config({ write: { auth: WRITER, mode: 'off' } })],

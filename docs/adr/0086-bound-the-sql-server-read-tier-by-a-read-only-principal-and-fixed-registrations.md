@@ -642,7 +642,9 @@ exactly, so these rules follow it.
 - **`expect` names a server name, an engine edition, or both.** Today's server takes writes when
   either is configured, so `expect` needs at least one of the two and every rule that requires
   `expect` accepts either; the first batch checks each one given, and a missing `@@SERVERNAME` never
-  matches a configured name.
+  matches a configured name. A `local: true` environment that takes writes or scripts needs
+  `serverName`: an edition alone does not tell one local server from another, and that environment
+  can take `--no-approval` writes.
 - **A project fence, `allowedProjectRoots`.** Today's server refuses a session whose project lies
   outside listed roots, so the config may list roots at the top level and per environment (the
   environment's list replaces the top-level one). The roots resolve through links once per config

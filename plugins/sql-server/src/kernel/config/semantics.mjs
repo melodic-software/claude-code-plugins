@@ -87,6 +87,10 @@ export function validateSemantics(config) {
         errors.push(`${at}/write/auth: names the read principal; under read-only-principal the write principal must be a separate login${separateLoginNote(entry.auth, write.auth)}`);
       }
     }
+    const takesWrites = (write !== undefined && write.mode !== 'off') || entry.scripts?.mode === 'approve';
+    if (local && takesWrites && entry.expect !== undefined && entry.expect.serverName === undefined) {
+      errors.push(`${at}/expect/serverName: local true with writes or scripts on requires serverName, since engineEdition alone does not tell one local server from another`);
+    }
     if (write?.maxRows !== undefined && write.maxRows > WRITE_MAX_ROWS_CEILING) {
       errors.push(`${at}/write/maxRows: must be at most ${WRITE_MAX_ROWS_CEILING}`);
     }
