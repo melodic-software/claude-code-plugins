@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# test-scope: plugins/planning/surfaces/entries/*.mjs
 # shellcheck disable=SC2016  # single quotes are deliberate throughout
 set -uo pipefail
 
