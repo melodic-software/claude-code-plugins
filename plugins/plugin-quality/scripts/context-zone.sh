@@ -139,18 +139,9 @@ TOKEN_SEMANTICS_MIN_VERSION="2.1.132"
       elif ((($now - $e) < -60) or (($now - $e) > $stale)) then "unknown"
       else
         .context_window as $w
-        | (.bands? // null) as $b
-        | (if (($b | type) == "object")
-              and ((($b.auto_compact_window? // null) | type) == "number")
-              and ((($w.context_window_size? // null) | type) == "number")
-              and ($b.auto_compact_window > 0) and ($w.context_window_size > 0)
-              and ($b.auto_compact_window < $w.context_window_size)
-           then [($smax * $b.auto_compact_window) / $w.context_window_size,
-                 ($amax * $b.auto_compact_window) / $w.context_window_size]
-           else [$smax, $amax] end) as $pb
         | (if ((($w.used_percentage? // null) | type) == "number")
               and ($w.used_percentage >= 0) and ($w.used_percentage <= 100)
-           then rank($w.used_percentage; $pb[0]; $pb[1]) else null end) as $pz
+           then rank($w.used_percentage; $smax; $amax) else null end) as $pz
         | (if ((($w.total_input_tokens? // null) | type) == "number") and ($w.total_input_tokens >= 0)
               and ((($w.total_output_tokens? // null) | type) == "number") and ($w.total_output_tokens >= 0)
               and ((($w.context_window_size? // null) | type) == "number") and ($w.context_window_size > 0)
