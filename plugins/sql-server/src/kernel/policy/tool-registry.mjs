@@ -252,7 +252,6 @@ export function createToolRegistry(entries, { approvalOptOut = false } = {}) {
     try {
       decided = policyDecision(state, entry.statementClass, checked);
     } catch (error) {
-      // A refusal about a fenced environment's databases or write settings would describe them; the fence answers first.
       const served = typeof error?.environment === 'string' ? state.environments.get(error.environment) : undefined;
       throw (served === undefined ? undefined : projectRefusal(served.binding, state, context)) ?? error;
     }

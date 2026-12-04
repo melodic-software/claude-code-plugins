@@ -23,7 +23,6 @@ const REACHABLE = 'SELECT name FROM sys.databases WHERE state = 0 AND HAS_DBACCE
 const LINKED = 'SELECT name FROM sys.servers WHERE is_linked = 1 ORDER BY name;';
 const GRANTS = [
   "SELECT permission_name FROM fn_my_permissions(NULL, 'DATABASE')",
-  // Schema ids 16384 and up are the fixed database roles' own schemas, which a role member controls without any grant.
   "UNION SELECT p.permission_name FROM sys.schemas AS s CROSS APPLY fn_my_permissions(QUOTENAME(s.name), 'SCHEMA') AS p WHERE s.schema_id < 16384 AND s.name NOT IN (N'sys', N'INFORMATION_SCHEMA')",
   "UNION SELECT p.permission_name FROM sys.objects AS o CROSS APPLY fn_my_permissions(QUOTENAME(SCHEMA_NAME(o.schema_id)) + '.' + QUOTENAME(o.name), 'OBJECT') AS p WHERE o.is_ms_shipped = 0;",
 ].join('\n');

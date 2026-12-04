@@ -10,11 +10,6 @@ import {
   splitScript,
 } from '../../../src/features/scripts/statement.mjs';
 
-// Sources cited by the rows below:
-//   GO page: https://learn.microsoft.com/en-us/sql/t-sql/language-elements/sql-server-utilities-statements-go
-//   sqlcmd utility: https://learn.microsoft.com/en-us/sql/tools/sqlcmd/sqlcmd-utility
-//   sqlcmd commands: https://learn.microsoft.com/en-us/sql/tools/sqlcmd/sqlcmd-commands
-// A row no page states is labeled judgment in its name.
 
 const MAX = 4096;
 const split = (text) => splitScript(text, { maxBytes: MAX });

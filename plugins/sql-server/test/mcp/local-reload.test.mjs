@@ -54,7 +54,6 @@ describe('local true to false on reload (ADR 0086 amendment J)', () => {
 
   it('holds local false to true until restart: the environment keeps the rules of a non-local one', async () => {
     const s = start(notLocal());
-    // A non-local environment's write needs an audit directory this config does not set; local true would lift that.
     assert.equal(code(await s.call('write', WRITE)), 'audit-unavailable');
     s.source.set({ ...notLocal(), environments: { alpha: { ...notLocal().environments.alpha, local: true } } });
     const held = await s.call('write', WRITE);

@@ -75,7 +75,6 @@ describe('loadConfig refuses', () => {
     const planted = join(projectDir, 'planted');
     mkdirSync(planted);
     copyFileSync(fixture('valid-write.json'), join(planted, 'sql-server.json'));
-    // A directory link: a junction on Windows (no privilege needed), a symbolic link elsewhere.
     const link = join(outside, 'link');
     symlinkSync(real, link, 'junction');
     const source = createFileConfigSource(join(link, 'sql-server.json'), { projectDir });

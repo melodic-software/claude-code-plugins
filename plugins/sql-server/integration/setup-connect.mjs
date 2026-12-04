@@ -1,5 +1,3 @@
-// S105 and S106 against the suite's own SQL Server container: `check --connect` over over-granted
-// logins, a two-database reach and seeded broken environments. Never a remote server.
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -159,8 +157,6 @@ async function main() {
     expect('S106', row('FAIL', 'audit unresolved', 'clean seeded-pending'), 'no unresolved-record row');
     expect('S106', !full.out.includes(SENTINEL), 'the sentinel password reached the output');
     expect('S106', !Object.values(secrets).some((secret) => full.out.includes(secret)), 'a password reached the output');
-    // No transaction: test/setup/connect.test.mjs asserts it on every batch the driver receives; a
-    // count here would run after the check process and its sessions are gone, so it could not fail.
 
     const cleanOnly = join(dir, 'clean.json');
     const cleanConfig = config({ port, serverName });

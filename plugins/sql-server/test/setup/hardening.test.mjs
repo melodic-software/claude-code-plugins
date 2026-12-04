@@ -66,9 +66,6 @@ describe('registrationArgv refuses control characters and PowerShell quote chara
   });
 });
 
-// Output as claude 2.1.334 printed it under a scratch CLAUDE_CONFIG_DIR (add, get present, get absent: user
-// scope recorded; the project and local labels come from a string search of the same binary); the docs
-// do not state the format.
 const USER = '  Scope: User config (available in all your projects)';
 const PROJECT = '  Scope: Project config (shared via .mcp.json)';
 const LOCAL = '  Scope: Local config (private to you in this project)';

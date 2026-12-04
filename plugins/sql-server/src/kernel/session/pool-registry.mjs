@@ -467,8 +467,6 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
       if (retiredRoles.has(roleKey(environment, role))) throw retiredError(environment);
       const pool = poolFor(poolKey(environment, request.identity.principalKey(request.auth)), binding, role, settings);
       if (pool.retired) throw retiredError(environment);
-      // A call from before a reload can re-create a replaced pool under the same key, so an idle
-      // connection is reused only by a call asking for the target it was opened to.
       const { server, port, tls } = connectionIdentity(binding, role, settings);
       const target = JSON.stringify([database, server, port ?? null, tls]);
       const queuedAhead = waiters.some((waiter) => waiter.pool === pool);

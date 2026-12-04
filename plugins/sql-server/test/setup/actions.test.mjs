@@ -488,7 +488,6 @@ describe('setup and the server reach the same verdict on a config (S130)', () =>
       cpSync(box.configPath, inside);
       const elsewhere = freshDir('cwd');
       const env = projectSet ? { ...box.env, CLAUDE_PROJECT_DIR: box.dirs.project } : box.env;
-      // The CLI resolves the project directory itself, from its own working directory and environment.
       const cli = spawnSync(process.execPath, [CHECK_SETUP, 'check', '--config', inside], { cwd: elsewhere, env, encoding: 'utf8' });
       const setupAccepts = /^PASS {2}config: /m.test(cli.stdout);
       const server = await serverVerdict(inside, 'alpha', { cwd: elsewhere, env });

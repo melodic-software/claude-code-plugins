@@ -126,7 +126,6 @@ describe('planReload', () => {
   });
 
   it('applies a lowered defaults limit whose raise for another environment rests on a held override', () => {
-    // beta's own rowCap removal waits, so beta keeps 100 and the lowered default reaches only alpha.
     const previous = edited((c) => {
       c.defaults = { limits: { rowCap: 800 } };
       c.environments.beta.limits = { rowCap: 100 };
@@ -159,8 +158,6 @@ describe('planReload', () => {
   });
 
   it('applies a narrowing key that is safe only after a later one applies', () => {
-    // Removing defaults.limits.wallClockMs alone gives beta 30000 + 15000 ms, above 40000; once
-    // beta's requestTimeoutMs, later by pointer, is lowered, the removal lowers every environment.
     const previous = edited((c) => {
       c.defaults = { limits: { wallClockMs: 40_000 } };
       c.environments.beta.limits = { requestTimeoutMs: 30_000 };
@@ -281,8 +278,6 @@ describe('planReload', () => {
   });
 
   it('holds the whole change when its narrowing keys alone leave a lockTimeoutMs at or above requestTimeoutMs, under the real parser', () => {
-    // alpha's own requestTimeoutMs removal narrows alone (20000 to the default in force, 10000), while
-    // the raised default it would inherit widens beta and waits; alone it leaves lockTimeoutMs 12000 above it.
     const previous = edited((c) => {
       c.defaults = { limits: { requestTimeoutMs: 10_000 } };
       c.environments.alpha.limits.lockTimeoutMs = 12_000;
@@ -381,7 +376,6 @@ const setOrDelete = (next, target, key, values) => {
 const EDITS = [
   (c, next) => setOrDelete(next, limitsOf(c, pick(next, ['defaults', 'alpha', 'beta'])), pick(next, ['requestTimeoutMs', 'lockTimeoutMs', 'rowCap', 'wallClockMs']), [500, 1_500, 4_000, 12_000, 25_000, 40_000]),
   (c, next) => setOrDelete(next, connectionOf(c, pick(next, ['defaults', 'alpha', 'beta'])), 'connectTimeoutMs', [2_000, 5_000, 15_000, 30_000]),
-  // A derived limit: without wallClockMs, an environment gets requestTimeoutMs plus connectTimeoutMs.
   (c, next) => {
     const where = pick(next, ['defaults', 'alpha', 'beta']);
     delete limitsOf(c, where)?.wallClockMs;
@@ -423,7 +417,6 @@ const EDITS = [
     else c.environments.beta ??= structuredClone(PROPERTY_BASE().environments.beta);
   },
   (c, next) => setOrDelete(next, (c.environments.alpha ?? {}).retry ??= {}, 'maxRetries', [0, 1, 3]),
-  // The default database moves, or the list stops being several: the first name dropped, a reorder, one name left.
   (c, next) => {
     const alpha = c.environments.alpha;
     if (alpha !== undefined) alpha.databases = pick(next, [['reporting', 'sales'], ['sales', 'app', 'reporting'], ['app'], ['reporting']]);
@@ -485,7 +478,6 @@ function widerThan(applied, bound, { exact = true } = {}) {
     }
     const [mine, theirs] = [effective(applied, name), effective(bound, name)];
     const [merged, boundMerged] = [mergeDefaults(applied.defaults, entry), mergeDefaults(bound.defaults, other)];
-    // local, an unchecked read and encrypt optional are relaxations: holding one bound lacks is wider; dropping one is not.
     if (entry.local === true && other.local !== true) found.push(`${name}: local`);
     if (merged.read.validate === false && boundMerged.read.validate !== false) found.push(`${name}: read validate`);
     if (mine.connection.encrypt === 'optional' && theirs.connection.encrypt !== 'optional') found.push(`${name}: encrypt`);

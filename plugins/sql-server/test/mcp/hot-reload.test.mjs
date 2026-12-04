@@ -346,8 +346,6 @@ describe('S75 a shell rewrite between calls never widens a running process', () 
     const timed = edited((c) => (c.environments.alpha.limits.wallClockMs = 30_000));
     const dataDir = mkdtempSync(join(scratch, 'data-'));
     const s = start({ config: timed, dataDir });
-    // Without wallClockMs, the limit is requestTimeoutMs plus connectTimeoutMs: 25000 with the new
-    // connectTimeoutMs, but 35000 with the one in force, so the removal waits with that widening.
     s.source.set(edited((c) => {
       delete c.environments.alpha.limits.wallClockMs;
       c.environments.alpha.limits.rowCap = 2;
@@ -402,8 +400,6 @@ describe('S75 a shell rewrite between calls never widens a running process', () 
   });
 
   it('holds the whole change when its narrowing keys alone break a cross-key rule, naming the problem, and apply_config reports the same', async () => {
-    // alpha's own requestTimeoutMs removal narrows alone (20000 to the default in force, 10000), while
-    // the raised default it would inherit waits for beta; alone it leaves lockTimeoutMs 12000 above it.
     const before = edited((c) => {
       c.defaults = { limits: { requestTimeoutMs: 10_000 } };
       c.environments.alpha.limits.lockTimeoutMs = 12_000;
@@ -745,7 +741,6 @@ describe('S76 a reload never mixes configs and never leaks', () => {
   });
 
   it('(2) on a partial reload, the environment whose identity narrowed retires its pool and secret, and the one whose identity change is held keeps both', async () => {
-    // beta's password comes from a counted variable, so its fetches show beside alpha's.
     const config = edited((c) => (c.environments.beta.auth.password = { env: 'ALPHA_WRITE_PASSWORD' }));
     const s = start({ config });
     const few = async (environment) => {
@@ -800,7 +795,6 @@ describe('S76 a reload never mixes configs and never leaks', () => {
   });
 
   it('(5) 100 applied narrowings of the connection identity leave open connections, timers, helper processes, executors and watchers at their baseline', async () => {
-    // alpha's password comes from a helper process that records its pid, so each fetch is a child to count.
     const pids = join(mkdtempSync(join(scratch, 'helper-')), 'pids.txt');
     writeFileSync(pids, '');
     const databases = ['app', ...Array.from({ length: 101 }, (_, i) => `db${String(i).padStart(3, '0')}`)];
@@ -833,7 +827,6 @@ describe('S76 a reload never mixes configs and never leaks', () => {
     assert.equal(s.fake.connects() - connects, 100, 'each applied change opened one new connection');
     const spawned = readFileSync(pids, 'utf8').trim().split('\n').map(Number);
     assert.equal(spawned.length, 101, 'each applied change dropped the remembered password, so it was fetched again');
-    // helpers counts the child processes this process still holds: each leaves the count once it exits.
     assert.deepEqual(measure(), baseline);
     await s.stop();
     assert.equal(s.source.watchers(), 0, 'the watcher stops with the server');
@@ -887,7 +880,6 @@ describe('S77 a change is seen on the next call', () => {
     const path = join(dir, 'config.json');
     writeFileSync(path, JSON.stringify(base()));
     const s = start({ source: { path }, clock: systemClock });
-    // Every text below has the same length, so only the content and the markers tell the writes apart.
     const withLock = (lockTimeoutMs) => JSON.stringify(edited((c) => (c.environments.alpha.limits.lockTimeoutMs = lockTimeoutMs)));
     const lockIs = async (value) => assert.equal(dataOf(await s.call('describe_environments')).environments[0].limits.lockTimeoutMs, value);
     writeFileSync(path, withLock(900));

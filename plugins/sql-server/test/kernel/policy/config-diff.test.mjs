@@ -41,7 +41,6 @@ const W = N;
 const A = '/environments/alpha';
 
 const CASES = [
-  // Environment and database
   ['environment added is widening', edited((c) => delete c.environments.beta), base(), { widening: [W('/environments/beta', 'added', 'environment-added')] }],
   ['environment removed is narrowing', base(), edited((c) => delete c.environments.beta), { narrowing: [N('/environments/beta', 'removed', 'environment-removed')] }],
   ['database name added is widening', base(), alphaWith({ databases: ['app', 'reporting', 'sales'] }), { widening: [W(`${A}/databases`, 'changed', 'database-added')] }],
@@ -115,7 +114,6 @@ const CASES = [
     { narrowing: [N(`${A}/databases`, 'changed', 'database-removed'), N(`${A}/defaultDatabase`, 'removed', 'default-database-removed')] },
   ],
 
-  // Write
   ['write block added is widening', base(), alphaWith({ write: { auth: WRITER } }), { widening: [W(`${A}/write`, 'added', 'write-block-added')] }],
   ['write block removed is narrowing', alphaWith({ write: { auth: WRITER } }), base(), { narrowing: [N(`${A}/write`, 'removed', 'write-block-removed')] }],
   [
@@ -143,7 +141,6 @@ const CASES = [
   ['write.maxRows raised is widening', alphaWith({ write: { auth: WRITER, maxRows: 10 } }), alphaWith({ write: { auth: WRITER, maxRows: 100 } }), { widening: [W(`${A}/write/maxRows`, 'changed', 'max-rows-raised')] }],
   ['write.maxRows removed is widening', alphaWith({ write: { auth: WRITER, maxRows: 10 } }), alphaWith({ write: { auth: WRITER } }), { widening: [W(`${A}/write/maxRows`, 'removed', 'max-rows-raised')] }],
 
-  // Auth, server and port
   [
     'auth.user.env changed is widening',
     base(),
@@ -173,7 +170,6 @@ const CASES = [
   ['server changed is widening', base(), alphaWith({ server: 'db2.example.test' }), { widening: [W(`${A}/server`, 'changed', 'endpoint-changed')] }],
   ['port changed is widening', alphaWith({ port: 1433 }), alphaWith({ port: 1434 }), { widening: [W(`${A}/port`, 'changed', 'endpoint-changed')] }],
 
-  // TLS and local
   [
     'trustServerCertificate true to false is narrowing',
     localAlpha({ connection: { trustServerCertificate: true } }),
@@ -239,7 +235,6 @@ const CASES = [
     },
   ],
 
-  // Read validation and read mode
   ['read.validate true to false is widening', localAlpha({ read: { validate: true } }), localAlpha({ read: { validate: false } }), { widening: [W(`${A}/read/validate`, 'changed', 'read-validate-changed')] }],
   ['read.validate false to true is narrowing', localAlpha({ read: { validate: false } }), localAlpha({ read: { validate: true } }), { narrowing: [N(`${A}/read/validate`, 'changed', 'read-validate-on')] }],
   ['read.validate false removed is narrowing', localAlpha({ read: { validate: false } }), localAlpha({ read: {} }), { narrowing: [N(`${A}/read/validate`, 'removed', 'read-validate-on')] }],
@@ -263,7 +258,6 @@ const CASES = [
   ['readMode to read-only-principal is widening', alphaWith({ readMode: 'filtered-admin' }), alphaWith({ readMode: 'read-only-principal' }), { widening: [W(`${A}/readMode`, 'changed', 'read-mode-changed')] }],
   ['defaults.readMode changed is widening', withDefaults({ readMode: 'filtered-admin' }), withDefaults({ readMode: 'read-only-principal' }), { widening: [W('/defaults/readMode', 'changed', 'read-mode-changed')] }],
 
-  // Expect
   ['expect added is narrowing', base(), alphaWith({ expect: { serverName: 'alpha-host' } }), { narrowing: [N(`${A}/expect`, 'added', 'expect-added')] }],
   ['expect removed is widening', alphaWith({ expect: { serverName: 'alpha-host' } }), base(), { widening: [W(`${A}/expect`, 'removed', 'expect-removed')] }],
   ['expect.serverName changed is widening', alphaWith({ expect: { serverName: 'alpha-host' } }), alphaWith({ expect: { serverName: 'other-host' } }), { widening: [W(`${A}/expect/serverName`, 'changed', 'widening-default')] }],
@@ -274,7 +268,6 @@ const CASES = [
     { widening: [W(`${A}/expect/engineEdition`, 'changed', 'widening-default')] },
   ],
 
-  // Project fence
   ['allowedProjectRoots added is narrowing', base(), { ...base(), allowedProjectRoots: ['/work'] }, { narrowing: [N('/allowedProjectRoots', 'added', 'project-roots-narrowed')] }],
   ['allowedProjectRoots removed is widening', { ...base(), allowedProjectRoots: ['/work'] }, base(), { widening: [W('/allowedProjectRoots', 'removed', 'project-roots-widened')] }],
   ['a root dropped is narrowing', { ...base(), allowedProjectRoots: ['/work', '/play'] }, { ...base(), allowedProjectRoots: ['/work'] }, { narrowing: [N('/allowedProjectRoots', 'changed', 'project-roots-narrowed')] }],
@@ -299,7 +292,6 @@ const CASES = [
     {},
   ],
 
-  // Limits
   ['environment rowCap lowered is narrowing', alphaWith({ limits: { rowCap: 500 } }), alphaWith({ limits: { rowCap: 100 } }), { narrowing: [N(`${A}/limits/rowCap`, 'changed', 'limit-lowered')] }],
   ['environment rowCap raised is widening', alphaWith({ limits: { rowCap: 500 } }), alphaWith({ limits: { rowCap: 5000 } }), { widening: [W(`${A}/limits/rowCap`, 'changed', 'limit-raised')] }],
   ['rowCap override removed so the server default applies is widening', alphaWith({ limits: { rowCap: 500 } }), base(), { widening: [W(`${A}/limits/rowCap`, 'removed', 'limit-raised')] }],
@@ -344,7 +336,6 @@ const CASES = [
     withDefaults({ limits: { rowCap: 300 } }),
     { widening: [W('/defaults/limits/rowCap', 'changed', 'limit-raised'), W('/environments/beta/limits/rowCap', 'removed', 'limit-raised')] },
   ],
-  // An absent wallClockMs is requestTimeoutMs plus connectTimeoutMs (30000 + 15000 under the server defaults).
   ['wallClockMs added above the implied budget is widening', base(), alphaWith({ limits: { wallClockMs: 60000 } }), { widening: [W(`${A}/limits/wallClockMs`, 'added', 'limit-raised')] }],
   ['wallClockMs added below the implied budget is narrowing', base(), alphaWith({ limits: { wallClockMs: 40000 } }), { narrowing: [N(`${A}/limits/wallClockMs`, 'added', 'limit-lowered')] }],
   ['wallClockMs removed from above the implied budget is narrowing', alphaWith({ limits: { wallClockMs: 60000 } }), base(), { narrowing: [N(`${A}/limits/wallClockMs`, 'removed', 'limit-lowered')] }],
@@ -357,7 +348,6 @@ const CASES = [
     { narrowing: [N(`${A}/limits/requestTimeoutMs`, 'changed', 'limit-lowered')] },
   ],
 
-  // Pointer mapping: an environment may be named like a block
   [
     'write.mode approve to off in an environment named write is narrowing',
     edited((c) => {
@@ -379,11 +369,9 @@ const CASES = [
     { widening: [W('/environments/write/server', 'changed', 'endpoint-changed')] },
   ],
 
-  // Other keys
   ['$schema changed is widening', { $schema: 'one.json', ...base() }, { $schema: 'two.json', ...base() }, { widening: [W('/$schema', 'changed', 'widening-default')] }],
   ['an unknown key is unclassified widening', base(), alphaWith({ futureKey: { on: true } }), { widening: [W(`${A}/futureKey`, 'added', 'unclassified')] }, { unparsed: true }],
 
-  // Whole-diff cases
   ['equal configs give no change', base(), base(), {}],
   [
     'mixed rowCap lowered and database added splits by class',

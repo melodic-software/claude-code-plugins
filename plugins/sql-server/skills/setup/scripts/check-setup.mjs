@@ -63,7 +63,6 @@ const OPTIONS = {
   strict: { type: 'boolean' },
   help: { type: 'boolean' },
 };
-// A node under fnm's per-shell link directory disappears with that shell, breaking a registration that names it.
 const TRANSIENT_NODE = /[\\/]fnm_multishells[\\/]/;
 
 const pluginVersion = () => installedVersion(PLUGIN_ROOT);

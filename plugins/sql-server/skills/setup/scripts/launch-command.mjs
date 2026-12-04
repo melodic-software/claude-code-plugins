@@ -9,7 +9,6 @@ const WINDOWS_PATH = /^[A-Za-z]:\\/;
 // PowerShell also reads U+2018 through U+201B as single quotes, so each is doubled like ' is:
 // https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_quoting_rules
 const POWERSHELL_APOSTROPHES = /['‘’‚‛]/g;
-// Refused in any input: control characters, and the quote characters above, which a pasted command could misread.
 const UNSAFE_CHARACTER = /[\u0000-\u001F\u007F-\u009F‘-‛]/;
 
 /**

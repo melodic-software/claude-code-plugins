@@ -104,7 +104,6 @@ describe('resolveProjectRoot and projectInsideRoots', () => {
     assert.equal(allowed(project.toUpperCase(), [root.toLowerCase()]), true);
     assert.equal(allowed(outside.toUpperCase(), [root.toLowerCase()]), false);
     assert.equal(allowed(`\\\\?\\${project}`, [root]), true, 'a long-path prefix resolves to the same place');
-    // The temporary directory as the system names it may hold 8.3 short names (C:\Users\ABCDEF~1\...); the base above is resolved.
     const asNamed = join(tmpdir(), relative(realpathSync.native(tmpdir()), base));
     assert.equal(allowed(join(asNamed, 'allowed', 'project'), [root]), true);
     assert.equal(allowed(project, [join(asNamed, 'allowed')]), true);

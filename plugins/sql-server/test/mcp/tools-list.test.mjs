@@ -13,7 +13,6 @@ describe('tools/list', () => {
     assert.equal(JSON.stringify(result.tools), JSON.stringify(pinned));
   });
 
-  // S139: the list costs no more than the 15,683-byte baseline and does not grow with the environment count.
   it('is byte-identical under one, two and five environments, within the S139 byte baseline', async () => {
     const lists = [];
     for (const count of [1, 2, 5]) {

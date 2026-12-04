@@ -9,7 +9,6 @@ import { findOnPath } from './register.mjs';
 const PLUGIN_ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const NPM_CI = ['ci', '--omit=dev', '--ignore-scripts', '--no-audit', '--no-fund'];
 const URL_LITERAL = /new URL\(\s*(['"])([^'"]+)\1\s*,\s*import\.meta\.url\s*\)/g;
-// cmd.exe expands % even inside quotes and ends a quoted run at ", so neither may appear in the npm path.
 const CMD_UNQUOTABLE = /["%\u0000-\u001F]/;
 
 /**
