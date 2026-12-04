@@ -93,8 +93,7 @@ Fields:
 ## Disposition
 
 Disposition is the filter pass: you decide what each reported item becomes, and you write the
-results, not the sub-agent, each new row taking the next id from `round.sh next-id` (SKILL.md, the
-`Q<N>` numbering paragraph). `S<N>` never reaches the register. Merge identical items first: two
+results, not the sub-agent, each new row taking the next id from `round.sh next-id` ([`question-shape.md`](question-shape.md) "Ids and the scope check"). `S<N>` never reaches the register. Merge identical items first: two
 items that name the same gap in the same source are one item, recorded once under the lower
 `S<N>`, its disposition covering both; an item that repeats one an earlier sweep recorded is not
 recorded again.
@@ -132,7 +131,7 @@ recorded again.
 - **hedged:** no new row. The rows go to the confirmation restate.
 - **coined-term:** a register row asking the user to accept or rename the term, with the closest
   existing name in the user's vocabulary as the recommendation, and naming the existing term it
-  overlaps. With no existing name close to it, ask it withheld, the term defined in one line (SKILL.md "Agree a term where it first appears"). An
+  overlaps. With no existing name close to it, ask it withheld, the term defined in one line ([`domain.md`](domain.md) "Agree a term where it first appears"). An
   accepted or renamed term is written to the glossary; a rename also replaces the term in the
   draft and in the resolutions of the rows that carry it, and the next sweep covers those rows.
 - **unstated-value:** a register row asking the user to confirm the literal value, whoever owns
@@ -141,9 +140,12 @@ recorded again.
   never replaces the row. With no candidate, ask the question withheld. When the user does not
   own the value, the row is `deferred` to the Brief's `### Deferred questions` with its arbiter
   tag. The confirmed literal is written into the resolution of the row that relied on it.
-- **`ask_when: stop-list`:** an item off the stop list (SKILL.md, the first Gate) is decided,
+- **`ask_when: stop-list`:** an item off the stop list (SKILL.md's first Gate) is decided,
   never written `open`: its row takes that Gate's decided shape and reaches the user as its own
   line in the confirmation's Decided part.
+- **After "wrap up":** an item that would be `open`, like each row still `open` or `discussing`, is written `deferred` with **arbiter:
+  USER-RESERVED**; no round asks it. In an engineering session other than `scope` its question
+  goes in the Brief's `### Deferred questions`; under `scope` it is returned as a `Deferred:` line.
 - **Unattended:** an item that is the user's decision is `blocked` with **arbiter:
   USER-RESERVED**, per loop.md "Unattended path".
 

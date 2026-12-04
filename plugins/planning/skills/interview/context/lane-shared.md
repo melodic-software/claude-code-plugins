@@ -7,6 +7,7 @@
 - [Start](#start)
 - [Settings](#settings)
 - [Writing a round](#writing-a-round)
+- [Purpose and format](#purpose-and-format)
 - [The wake](#the-wake)
 - [Events](#events)
 - [Recording decisions in the ledger](#recording-decisions-in-the-ledger)
@@ -27,14 +28,14 @@ questions and ask for research. Only the owner sends a round back to this sessio
 owner runs a guest's request. This session reads what the group settled, one round at a time.
 
 The interview loop is unchanged: survey, rounds of ready questions, the register, the gates and the
-Brief all run as SKILL.md states, with the round cap below ("Round cap"). The terminal layout rules
-(SKILL.md "Keep the layout whole" and "Save the full block; print it at the detail level") and
+Brief all run as [`confirm.md`](confirm.md) states, with the round cap below. The terminal layout rules
+([`question-shape.md`](question-shape.md) "Keep the layout whole" and [`lane-terminal.md`](lane-terminal.md) "Detail levels") and
 `citation_links` do not apply: the
 session's pages draw each question themselves. Only the input surface differs, and the owner still confirms the shared
 understanding and the Brief in the terminal.
 
 `<plugin-root>` is the placeholder SKILL.md "Spoke paths" defines, and each `${user_config.KEY}`
-token below stands for the value SKILL.md "Question lanes" or "Variables" shows. Every command is:
+token below stands for the value SKILL.md "Variables" (its "Settings" included) or "Question lanes" shows. Every command is:
 
 ```bash
 bash '<plugin-root>/shared/share.sh' --dir '<data_dir>' <command>
@@ -122,7 +123,7 @@ Resolve each key once, before the first `ensure-running`, through the layers in 
 | `shared_session.chat` | `true`, `false` | `true` | `chat` |
 | `shared_session.follow` | `true`, `false` | `true` | `follow` |
 | `shared_session.prototype_tiers` | a list of `screenshot`, `snapshot`, `live`, each at most once | `[screenshot, snapshot]` | `prototypeTiers` |
-| `questions_per_round` (SKILL.md "Round cap and citation links") | an integer, `1` or more | `4` | `roundCap`: the resolved value, `8` when it is larger |
+| `questions_per_round` (SKILL.md "Settings") | an integer, `1` or more | `4` | `roundCap`: the resolved value, `8` when it is larger |
 | `question_detail` | `full`, `standard`, `lightning` | `standard` | `style`: `lightning` when it resolves to `lightning`, else `standard`; later changes go through the `set-style` op |
 | userConfig `shared_session_open_browser` | `true`, `false` | `true` | none: adds `--open` |
 | userConfig `tunnel_hostname` | a hostname, or empty | empty | none: `--tunnel-hostname` (a named tunnel) |
@@ -203,8 +204,8 @@ and shows two side by side. Notes stay on the version they were pinned to, so a 
 `qid` and `variant` say which version it is about. Each variant is revised once, so name the
 newest version; a second variant naming the same one is refused (400 `bad-field`).
 
-**A prototype question.** Give its `format` a `lookAt` as [`question-shape.md`](question-shape.md)
-"Purpose and format (shared lane)" says. The page shows it on the question card beside Open
+**A prototype question.** Give its `format` a `lookAt` as "Purpose and format" below
+says. The page shows it on the question card beside Open
 prototype and above the variant tabs; an op without it is refused (400 `bad-field`). Give each variant its
 views: `shots`, one to four pictures in the order to view them, and `snapshot`, one self-contained
 HTML file, and `live: {id, path}`, the `L<N>` an `add-live` returned and the path its link opens
@@ -223,6 +224,54 @@ owner gave the port, and ending the entry leaves that server running.
 
 **In-flight work.** When a lookup or a guest's request is still running, ask the rest of the
 ready questions now; hold only the questions that pending async work can change.
+
+## Purpose and format
+
+Infer each question's `purpose` from what the answer is for; there are no session templates, and the
+owner may override one question from the Host view.
+
+| `purpose` | When | How people answer |
+|---|---|---|
+| `decide` | one answer must be chosen | answers and votes; a moderator locks one |
+| `gather` | many answers are wanted and all stand | answers and reactions; Claude summarizes from the digest |
+| `poll` | a quick pick among fixed options | one pick each; results show after picking; the owner closes it |
+
+Infer `format` the same way:
+
+| `format` | When |
+|---|---|
+| `text` | free answers |
+| `choice` | exactly one of two to four options (images allowed) |
+| `multi` | any that apply, of two to eight options |
+| `scale` | how much or how often: `1` to a `max` of 3 to 10, with `labels` for both ends (and `mid` if useful) |
+| `rank` | an order of priority among three to six options |
+| `confirm` | "Did you mean this?" on a screenshot with a marked area |
+| `prototype` | two to six variants on their own page, with `lookAt`: where to look and the step that shows it |
+
+Only `text` carries a `recommendation`; elsewhere the options are the cards. Never write a
+"Something else" or "Other" option: the server adds one to `choice`, `multi` and `rank`, and
+`scale` and `confirm` take a comment.
+
+On a `multi` question where "none of these applies" is a plausible answer, set `none: true` in its
+`format`; never write a "None of these" option yourself, which the server refuses on `multi`. The
+server adds "None of these" last, keeps it apart from every other pick, and counts it in the digest
+as its own row, apart from a Pass. Leave it off a `multi` where at least one option always applies.
+`choice` takes no `none`.
+
+A `prototype` question's `format` carries `lookAt`, at most 200 characters: the area the variants
+change and the step that shows it ("Open the chat with the round button at bottom right, then switch
+variants"), so nobody switches variants and sees nothing change. Each variant may add its own
+`lookAt` when where to look differs for it.
+
+A diagram or chart goes in `references` as `{kind: "diagram", asset, alt, caption?}`: an SVG
+added with `add-asset`, drawn with whatever this session has or by hand. `alt` is required and
+says what the picture shows in words.
+
+A `rect` (the area a `confirm` question or an image reference marks) is in percent of the image,
+0-100: `x + w` and `y + h` stay at most 100, and the server refuses a larger one.
+
+Every answer records the view and device it came from, so a question whose `scope` is unclear gets
+answers about different things ([`question-shape.md`](question-shape.md) "Scope").
 
 ## The wake
 
@@ -321,7 +370,7 @@ and why, from the reasons and what else the session settled; the owner decides o
 decision or Unlock). An unlock arrives in a later digest as a `needsReview` entry without that mark;
 handle it then. `late` answers count with this round. The digest
 carries names only when the owner turned them on; never ask who said what. The register gate, the
-assumption sweep and the confirmation gate run as SKILL.md states, with the owner in the terminal.
+assumption sweep and the confirmation gate run as [`confirm.md`](confirm.md) states, with the owner in the terminal.
 
 ## Proposals
 
@@ -395,7 +444,7 @@ shows it as it is now: capture the view fresh at publish time at 2x with whateve
 session has (a browser automation skill, a screenshot CLI), save it in `<data_dir>/staging/` (the
 server makes it private; `add-asset` refuses the system temp dir and any hidden folder), `add-asset`
 it with `scale: 2` in one apply, then use its id in the next. Save a diagram or chart the same
-way and show it as [`question-shape.md`](question-shape.md) "Purpose and format (shared lane)"
+way and show it as "Purpose and format" above
 says; the page loads no chart library.
 
 ## Restart, status and several sessions

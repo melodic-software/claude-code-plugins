@@ -41,6 +41,12 @@ ops, and supersede and resolve read their text from a file.
                   meta.ledgerSync for the page header and logs
                   an Activity line when the rows that disagree change; exit 6 when any does
                   (session-bridge.conf runs it after each apply, AFTER_APPLY)
+  init            create --ledger F from the checklist template claimed by --session S, or claim
+                  an F with no owner (--takeover replaces another's); needs no data dir. Exit 0
+                  created, claimed or already S's; 1 another owner, printing
+                  owner=<host>|<session>|<started> same-host=<yes|no> age-min=<n>; 2 a bad
+                  --session or a lock or read failure. Leaves a .<F name>.lock sidecar; the claim
+                  is advisory (no other writer checks it)
   supersede       set an answered register row of --ledger F to superseded-by-plan with the proposal
                   read from --proposes-file P (needs no data dir): the row's resolution becomes `was`,
                   escaped as the exporter does
@@ -57,9 +63,7 @@ ops, and supersede and resolve read their text from a file.
                   lightning (each question as a condensed entry), its
                   citation labels per --links plain|vscode|file, its held-back block as the
                   Next round and Later: lines
-  scope-check     print a round header's Scope check: line from --ledger F, a Wayfind: line on the
-                  two-round signal from the round files' held-back blocks (--rounds-dir), and
-                  record the round counts under F's ## Round counts
+  scope-check     print a round header's Scope check: line from --ledger F
                   (next-id --round n prints the same after the ids, the new rows counted)
   measures        print rounds, median lines per shown round, reopened rows and those after a
                   lookup, from --ledger F and --rounds-dir D (show, scope-check and measures need no
@@ -130,6 +134,7 @@ import contextlib
 import json
 import math
 import os
+import platform
 import re
 import secrets
 import shlex
@@ -2802,6 +2807,168 @@ def edit_ledger(a, edit):
         print(r.stderr.strip(), file=sys.stderr)
 
 
+OWNER_HEADING = "## Owner session"
+OWNER_LINE = re.compile(r"^- (.+?) \| (\S+) \| (\S+)\s*$")
+TEMPLATE = HERE.parent / "skills" / "interview" / "templates" / "checklist.md"
+
+
+def ledger_skeleton(owner):
+    """The sections every ledger starts with, from the checklist template: its version line,
+    the owner line, the Steps block, and the Constraint ledger and register headings."""
+    text = read_input(TEMPLATE, "checklist template")
+    steps = re.search(r"^## Steps\n.*?(?=^## )", text, re.M | re.S)
+    if not steps:
+        sys.exit(f"{TEMPLATE}: no ## Steps section")
+    return (
+        "# Interview ledger\n\n"
+        f"Planning version: {plugin_version() or 'unknown'}\n\n"
+        f"{OWNER_HEADING}\n\n{owner}\n\n"
+        f"{steps.group(0).rstrip()}\n\n"
+        "## Constraint ledger\n\n## Open-question register\n"
+    )
+
+
+def owner_of(text):
+    """The ledger's owner line, or None when it has no Owner session section."""
+    lines = text.splitlines()
+    for i, line in enumerate(lines):
+        if line.strip().lower() == OWNER_HEADING.lower():
+            for nxt in lines[i + 1 :]:
+                if nxt.startswith("## "):
+                    return None
+                m = OWNER_LINE.match(nxt.strip())
+                if m:
+                    return m
+    return None
+
+
+def with_owner(text, owner):
+    """`text` with its owner line set to `owner`, adding the section after the version line,
+    else after the `# ` title, else at the top."""
+    lines = text.splitlines(keepends=True)
+    eol = "\r\n" if "\r\n" in text else "\n"
+    for i, line in enumerate(lines):
+        if line.strip().lower() == OWNER_HEADING.lower():
+            for j in range(i + 1, len(lines)):
+                if lines[j].startswith("## "):
+                    break
+                if OWNER_LINE.match(lines[j].strip()):
+                    lines[j] = owner + eol
+                    return "".join(lines)
+            lines.insert(i + 1, eol + owner + eol)
+            return "".join(lines)
+    after = [
+        next((i + 1 for i, x in enumerate(lines) if x.startswith(p)), None)
+        for p in ("Planning version:", "# ")
+    ]
+    at = next((i for i in after if i is not None), 0)
+    section = [OWNER_HEADING + eol, eol, owner + eol]
+    lines[at:at] = [eol, *section] if at else [*section, eol]
+    return "".join(lines)
+
+
+def create_whole(path, text):
+    """Create `path` holding `text`, or return False when it exists. The text is written to a
+    sibling temp file and hard-linked into place, so no reader ever sees the file partly written;
+    a filesystem without hard links gets an exclusive create instead."""
+    tmp = path.with_name(f".{path.name}.{secrets.token_hex(4)}.tmp")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        with open(tmp, "w", encoding="utf-8", newline="") as f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+        os.link(tmp, path)
+        return True
+    except FileExistsError:
+        return False
+    except OSError:
+        return create_exclusive(path, text)
+    finally:
+        with contextlib.suppress(FileNotFoundError):
+            tmp.unlink()
+
+
+def create_exclusive(path, text):
+    """Create `path` holding `text` under the ledger lock, so a racing claim never reads it half
+    written; a failed write removes the file."""
+    with ledger_lock(path):
+        try:
+            fd = os.open(
+                path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_BINARY", 0)
+            )
+        except FileExistsError:
+            return False
+        try:
+            with os.fdopen(fd, "wb") as f:
+                f.write(text.encode("utf-8"))
+                f.flush()
+                os.fsync(f.fileno())
+        except BaseException:
+            path.unlink(missing_ok=True)
+            raise
+        return True
+
+
+def cmd_init(d, a):
+    if not re.fullmatch(r"[^\s|]+", a.session):
+        print(
+            "refused: --session must be one token with no spaces or |", file=sys.stderr
+        )
+        sys.exit(2)
+    path = Path(a.ledger)
+    host = platform.node() or "unknown-host"
+    started = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    owner = f"- {host} | {a.session} | {started}"
+    try:
+        skeleton = ledger_skeleton(owner)
+        while not create_whole(path, skeleton):
+            with ledger_lock(path):
+                if path.is_symlink() or path.exists():
+                    claim_existing(path, a, host, owner)
+                    return
+        print(f"created {path}; owner {host} | {a.session}")
+    except (OSError, SystemExit) as e:
+        if isinstance(e, SystemExit) and not isinstance(e.code, str):
+            raise
+        print(
+            e.code if isinstance(e, SystemExit) else f"init failed: {e}",
+            file=sys.stderr,
+        )
+        sys.exit(2)
+
+
+def claim_existing(path, a, host, owner):
+    text = read_input(path, "ledger", newline="")
+    m = owner_of(text)
+    if m and m.group(2) == a.session:
+        print(f"owned by this session ({m.group(1)} | {m.group(2)})")
+        return
+    if m and not a.takeover:
+        age = int((time.time() - path.stat().st_mtime) // 60)
+        same = "yes" if m.group(1) == host else "no"
+        print(
+            f"owner={m.group(1)}|{m.group(2)}|{m.group(3)} same-host={same} age-min={age}"
+        )
+        sys.exit(1)
+    a.qid = "owner session"
+
+    def claim(t, where):
+        now = owner_of(t)
+        if not a.takeover and now and now.group(2) != a.session:
+            same = "yes" if now.group(1) == host else "no"
+            print(
+                f"owner={now.group(1)}|{now.group(2)}|{now.group(3)} same-host={same} "
+                f"age-min={int((time.time() - path.stat().st_mtime) // 60)}"
+            )
+            sys.exit(1)
+        return with_owner(t, owner)
+
+    edit_ledger(a, claim)
+    if m:
+        print(f"previous owner {m.group(1)} | {m.group(2)} | {m.group(3)}")
+
+
 def cmd_supersede(d, a):
     proposes = read_input(a.proposes_file, "proposal file").strip()
     edit_ledger(
@@ -3074,6 +3241,7 @@ def cmd_fmt(d, a):
         sys.exit(f"check-round-codes.sh did not run: {e}")
     if r.returncode == 2:
         sys.exit(r.stderr.strip() or "check-round-codes.sh exit 2")
+    codes = round_codes(ledger, text)
     eol = "\r\n" if "\r\n" in text else "\n"
     lines = text.splitlines()
     topics = {
@@ -3099,8 +3267,7 @@ def cmd_fmt(d, a):
             and what in topics
             and no <= len(lines)
         ):
-            code = re.compile(rf"\b{what}\b(?! \(|[:,(])")
-            new = code.sub(f"{what} ({topics[what]})", lines[no - 1], count=1)
+            new = name_first_bare(lines[no - 1], what, topics[what], codes)
             if new != lines[no - 1]:
                 lines[no - 1] = new
                 fixed.append(f"fixed={no}:bare:{what}")
@@ -3141,17 +3308,90 @@ def cmd_fmt(d, a):
                 for e in round_entries(text, a.round_file)
                 if e[0] not in {f"Q{n}" for n, *_ in exporters.parse_register(ledger)}
             )
-            count = len(exporters.parse_register(ledger)) + new
             heads = [i for i in range(first) if lines[i].strip()]
-            keep = 2 if a.pacing == "single" else 1
+            restated = len(heads) > 1 and bool(
+                re.match(r"[^A-Za-z0-9]*Problem, as I read it", lines[heads[1]])
+            )
+            keep = 2 if a.pacing == "single" or restated else 1
             pos = heads[min(keep, len(heads)) - 1] + 1 if heads else 0
-            lines.insert(pos, f"Scope check: {count} questions asked so far")
+            lines.insert(pos, scope_line(ledger, new))
             fixed.append(f"fixed={pos + 1}:scope-check")
     if fixed:
         replace_text(
             path, eol.join(lines) + (eol if text.endswith(("\n", "\r")) else ""), "fmt"
         )
     print("\n".join([*fixed, f"fixed={len(fixed)}"]))
+
+
+NAMED_AFTER = re.compile(
+    r"[ \t]*(?::|\(|,|[ \t]-|–|—)[ \t`*_\"]*([A-Za-z][A-Za-z0-9_]*)"
+)
+CONNECTIVES = {
+    "and",
+    "or",
+    "but",
+    "so",
+    "then",
+    "which",
+    "that",
+    "since",
+    "because",
+    "while",
+    "as",
+}
+
+
+def round_codes(ledger, round_text):
+    """(exact, folded): the codes check-round-codes.sh reads. Exact: the ledger's `- Q|C|F|S|P<N> |`
+    row ids and the round's own question ids; folded: the ledger's `**Session shorthand:**` terms,
+    lowercased. Fenced lines are skipped."""
+    exact, folded, fence, gloss = set(), set(), None, False
+    for raw in ledger.splitlines():
+        fence, fenced = fence_step(fence, raw)
+        if fenced:
+            continue
+        if m := re.match(r"[ \t]*- ([QCFSP][0-9]+)[ \t]*\|", raw):
+            exact.add(m.group(1))
+            gloss = False
+        elif re.fullmatch(r"\*\*Session shorthand:\*\*[ \t]*", raw):
+            gloss = True
+        elif gloss and raw.strip():
+            if t := re.match(r"[ \t]*- ([^:]+):", raw):
+                folded.add(re.sub(r"[`*_]", "", t.group(1)).strip().lower())
+            else:
+                gloss = False
+    fence = None
+    for raw in round_text.splitlines():
+        fence, fenced = fence_step(fence, raw)
+        if not fenced and (q := question_id(raw)):
+            exact.add(q)
+    return exact, folded
+
+
+def is_named(line, start, end, codes):
+    """Whether the id at line[start:end] is named, by check-round-codes.sh's `named()` rule;
+    codes is round_codes()'s pair."""
+    exact, folded = codes
+    after = line[end:].lstrip('`*_"')
+    m = NAMED_AFTER.match(after)
+    word = m.group(1) if m else ""
+    connective = after.lstrip(" \t").startswith(",") and word.lower() in CONNECTIVES
+    if m and not connective and word not in exact and word.lower() not in folded:
+        return True
+    before = line[:start].rstrip('`*_"')
+    return bool(
+        re.search(r"[A-Za-z][^()]*\([ \t]*$", before)
+        and re.match(r"[ \t]*[),;]", after)
+    )
+
+
+def name_first_bare(line, qid, topic, codes):
+    """line with its first bare use of qid named as `qid (topic)`."""
+    for m in re.finditer(rf"\b{qid}\b", line):
+        if not is_named(line, m.start(), m.end(), codes):
+            new = f"{line[: m.start()]}{qid} ({topic}){line[m.end() :]}"
+            return new if is_named(new, m.start(), m.end(), codes) else line
+    return line
 
 
 LEVELS = ("full", "standard", "lightning")
@@ -3583,131 +3823,16 @@ def shown_rounds(rounds_dir):
     }
 
 
-ROUND_COUNTS_HEADING = "## Round counts"
-ROUND_COUNT = re.compile(
-    r"^(?:[-*+][ \t]+)?round ([0-9]+) \| opened ([0-9]+|unknown) \| closed ([0-9]+)[ \t]*$"
-)
-WAYFIND = (
-    "Wayfind: the last two rounds each opened more questions than they settled; "
-    "/planning:wayfind chart can map what is left."
-)
-
-
-def title_key(title):
-    return (
-        re.sub(r"\s+", " ", title.replace("*", ""))
-        .strip()
-        .rstrip("?.!:")
-        .strip()
-        .casefold()
-    )
-
-
-def saved_rounds(rounds_dir):
-    """Round number -> (held-back entries or None, question ids asked) for each round file in
-    rounds_dir; {} without one."""
-    out = {}
-    for n, path in (shown_rounds(rounds_dir) if rounds_dir else {}).items():
-        entries, _, _, asked = read_held_back(read_round(path), path)
-        out[n] = (entries, asked)
-    return out
-
-
-def round_counts(rows, saved, n, new=0):
-    """(opened, closed) of round n. opened counts the questions round n first names: its new
-    register rows (plus `new` not yet registered) and its held-back entries, less those an
-    earlier round's held-back list already named; None when round n has no saved list. closed
-    counts the rows settled while round n was the last round to show them (a row no round file
-    shows, while its register round)."""
-    last = {}
-    for k in sorted(saved):
-        for qid in saved[k][1]:
-            last[qid] = k
-    closed = sum(
-        status in exporters.SETTLED and last.get(f"Q{qn}", rnd) == n
-        for qn, status, rnd, _, _, _ in rows
-    )
-    held = saved.get(n, (None,))[0]
-    if held is None:
-        return None, closed
-    waiting = {
-        title_key(x["title"]) for k, (h, _) in saved.items() if k < n and h for x in h
-    }
-    fresh = [
-        t for _, _, rnd, t, _, _ in rows if rnd == n and title_key(t) not in waiting
-    ]
-    named = {title_key(x["title"]) for x in held} - waiting
-    return len(fresh) + new + len(named), closed
-
-
-def upsert_round_counts(text, counts):
-    """`text` with one `round N | opened A | closed S` line per entry of `counts` (round ->
-    (opened, closed)) under `## Round counts`, merged with the lines already there and kept in
-    round order; the heading is appended at the end when the ledger has none."""
-    lines = text.splitlines(keepends=True)
-    eol = "\r\n" if lines and lines[0].endswith("\r\n") else "\n"
-    at = next(
-        (
-            i
-            for i, line in enumerate(lines)
-            if line.rstrip("\r\n").strip() == ROUND_COUNTS_HEADING
-        ),
-        None,
-    )
-    if at is None:
-        if lines and not lines[-1].endswith("\n"):
-            lines[-1] += eol
-        lines += [eol, ROUND_COUNTS_HEADING + eol, eol]
-        at, end = len(lines) - 2, len(lines)
-    else:
-        end = next(
-            (i for i in range(at + 1, len(lines)) if re.match(r"^#{1,6}\s", lines[i])),
-            len(lines),
-        )
-    merged, keep, slot = {}, [], None
-    for i in range(at + 1, end):
-        m = ROUND_COUNT.match(lines[i].rstrip("\r\n"))
-        if m:
-            opened = None if m.group(2) == "unknown" else int(m.group(2))
-            merged[int(m.group(1))] = (opened, int(m.group(3)))
-            slot = len(keep) if slot is None else slot
-        else:
-            keep.append(lines[i])
-    merged.update(counts)
-    if slot is None:
-        slot = 1 if keep and not keep[0].strip() else 0
-    body = [
-        f"round {n} | opened {'unknown' if o is None else o} | closed {c}{eol}"
-        for n, (o, c) in sorted(merged.items())
-    ]
-    return "".join(lines[: at + 1] + keep[:slot] + body + keep[slot:] + lines[end:])
-
-
 def scope_lines(text, a, new=0):
-    """The round header's `Scope check:` line for round a.round, then a `Wayfind:` line when
-    each of the two rounds before it opened more questions than it settled. Writes those rounds'
-    counts and this round's to the ledger's `## Round counts`."""
+    """The round header's `Scope check:` line for round a.round."""
     if a.round < 1:
         sys.exit(f"refused: --round must be 1 or more, not {a.round}")
-    rows = exporters.parse_register(text)
-    saved = saved_rounds(a.rounds_dir)
-    if a.rounds_dir:
-        earlier = sorted((n for n in saved if n < a.round), reverse=True)
-    else:
-        earlier = range(a.round - 1, 0, -1)
-    counts = {n: round_counts(rows, saved, n) for n in list(earlier)[:2]}
-    fog = len(counts) == 2 and all(o is not None and o > c for o, c in counts.values())
-    counts[a.round] = round_counts(rows, saved, a.round, new)
-    path = Path(a.ledger)
-    replace_text(
-        path,
-        upsert_round_counts(read_input(path, "ledger", newline=""), counts),
-        "counts",
-    )
-    return [
-        f"Scope check: {len(rows) + new} questions asked so far",
-        *([WAYFIND] if fog else []),
-    ]
+    return [scope_line(text, new)]
+
+
+def scope_line(text, new=0):
+    """`Scope check: <n> questions asked so far`, n counting the register's rows plus `new`."""
+    return f"Scope check: {len(exporters.parse_register(text)) + new} questions asked so far"
 
 
 def cmd_scope_check(d, a):
@@ -3779,11 +3904,11 @@ def lock_seconds():
 
 
 @contextlib.contextmanager
-def sidecar_lock(d, seconds=None):
+def sidecar_lock(d, seconds=None, name=LOCK_NAME):
     """OS lock on questions.json.lock, a file never replaced, so os.replace on questions.json stays free.
     Held once per command: never nest it (a second lock from the same process would wait on itself)."""
     seconds = lock_seconds() if seconds is None else seconds
-    path = d / LOCK_NAME
+    path = d / name
     with open(path, "a+b") as f:
         deadline = time.monotonic() + seconds
         while True:
@@ -3800,6 +3925,11 @@ def sidecar_lock(d, seconds=None):
             yield
         finally:
             _unlock(f)
+
+
+def ledger_lock(path):
+    """The sidecar lock on `.<ledger name>.lock` beside a ledger, so two claims never interleave."""
+    return sidecar_lock(path.parent, name=f".{path.name}.lock")
 
 
 def start_server(d, port, nonce):
@@ -4243,11 +4373,8 @@ def main(argv=None):
     s.add_argument(
         "--round",
         type=int,
-        help="also print the round's Scope check: line (and any Wayfind: line) after the ids, "
-        "and record the round counts, as scope-check does with the --count new rows counted in",
-    )
-    s.add_argument(
-        "--rounds-dir", dest="rounds_dir", help="as scope-check --rounds-dir"
+        help="also print the round's Scope check: line after the ids, as scope-check does "
+        "with the --count new rows counted in",
     )
     s.set_defaults(fn=cmd_next_id)
 
@@ -4276,20 +4403,10 @@ def main(argv=None):
     s = sub.add_parser(
         "scope-check",
         help="print the round header's Scope check: line (every register row, as questions "
-        "asked so far), then a Wayfind: line when each of the two rounds before --round opened "
-        "more questions (new rows and held-back entries no earlier round named) than it settled "
-        "(answered, deferred, withdrawn or blocked); record those rounds' counts and this one's "
-        "under the ledger's ## Round counts (no data dir needed)",
+        "asked so far; no data dir needed)",
     )
     s.add_argument("--ledger", required=True, help="ledger markdown file")
     s.add_argument("--round", type=int, required=True, help="the round being shown")
-    s.add_argument(
-        "--rounds-dir",
-        dest="rounds_dir",
-        help="count the two highest rounds below --round that have a round-<N>.md here, "
-        "instead of the two numbers below it, reading each file's held-back block (without "
-        "one, a round's opened count is unknown)",
-    )
     s.set_defaults(fn=cmd_scope_check)
 
     s = sub.add_parser(
@@ -4419,6 +4536,22 @@ def main(argv=None):
     s.set_defaults(fn=cmd_register)
 
     s = sub.add_parser(
+        "init",
+        help="create a topic's ledger claimed by this session, or check its claim: exit 1 "
+        "with owner=, same-host= and age-min= when another session holds it, exit 2 on a bad "
+        "--session or a lock or read failure (no data dir needed)",
+        allow_abbrev=False,
+    )
+    s.add_argument("--ledger", required=True, help="ledger markdown file")
+    s.add_argument("--session", required=True, help="this session's id")
+    s.add_argument(
+        "--takeover",
+        action="store_true",
+        help="replace another session's claim with this one",
+    )
+    s.set_defaults(fn=cmd_init)
+
+    s = sub.add_parser(
         "answer",
         help="apply one reply's register changes from a file in one write, keeping each row's "
         "tag tail (no data dir needed)",
@@ -4519,6 +4652,7 @@ def main(argv=None):
         cmd_register,
         cmd_answer,
         cmd_fmt,
+        cmd_init,
         cmd_show,
         cmd_scope_check,
         cmd_measures,
