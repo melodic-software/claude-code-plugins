@@ -1,5 +1,4 @@
 name: Factory Work
-
 on:
   issues:
     types: [labeled, field_added]
@@ -10,13 +9,10 @@ on:
         required: false
         type: string
         default: ''
-
 permissions: {}
-
 concurrency:
   group: factory-work-${{ inputs.issue-number || github.event.issue.number || 'allocate' }}
   cancel-in-progress: false
-
 jobs:
   gate:
     name: Gate
@@ -30,7 +26,6 @@ jobs:
       app-label: agent-ready
       app-field-name: Work status
       app-field-option-name: agent-ready
-
   work:
     name: Work
     needs: [gate]
@@ -44,6 +39,7 @@ jobs:
     cache-mode: none
     permissions:
       contents: write
+      id-token: write
       issues: write
       pull-requests: write
     uses: melodic-software/ci-workflows/.github/workflows/factory-work.yml@main
@@ -52,6 +48,8 @@ jobs:
       role: automations
       issue-number: ${{ inputs.issue-number || (github.event_name == 'issues' && format('{0}', github.event.issue.number) || '') }}
       lane-transcript-public-key: ${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}
+      broker-url: ${{ vars.LANES_BROKER_URL }}
+      broker-audience: ${{ vars.LANES_BROKER_AUDIENCE }}
     secrets:
       CLAUDE_API_KEY: ${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}

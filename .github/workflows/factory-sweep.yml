@@ -1,5 +1,4 @@
 name: Factory Sweep
-
 on:
   schedule:
     - cron: '23 4 * * *'
@@ -11,14 +10,11 @@ on:
         type: choice
         options: [simplify, replenish, all]
         default: all
-
 permissions:
   contents: read
-
 concurrency:
   group: factory-sweep
   cancel-in-progress: false
-
 jobs:
   sweep:
     name: Sweep
@@ -29,6 +25,7 @@ jobs:
     cache-mode: none
     permissions:
       contents: write
+      id-token: write
       issues: read
       pull-requests: write
     uses: melodic-software/ci-workflows/.github/workflows/factory-sweep.yml@main
@@ -37,6 +34,8 @@ jobs:
       role: automations
       sweep-kind: ${{ inputs.sweep-kind || 'all' }}
       lane-transcript-public-key: ${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}
+      broker-url: ${{ vars.LANES_BROKER_URL }}
+      broker-audience: ${{ vars.LANES_BROKER_AUDIENCE }}
     secrets:
       CLAUDE_API_KEY: ${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}

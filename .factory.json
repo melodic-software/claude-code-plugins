@@ -120,9 +120,10 @@
     },
     "factory-work": {
       "enabled": true,
-      "allowedEffects": ["read", "mutate-issue", "mutate-branch"],
+      "allowedEffects": ["read", "mutate-issue", "mutate-branch", "publish-pr"],
       "activities": {
         "resolve-issue": { "enabled": true, "effect": "mutate-branch" },
+        "open-pr": { "enabled": true, "effect": "publish-pr" },
         "pre-push-simplify": { "enabled": true, "effect": "read" }
       }
     },
@@ -152,9 +153,10 @@
     },
     "factory-sweep": {
       "enabled": true,
-      "allowedEffects": ["read", "mutate-issue", "mutate-branch"],
+      "allowedEffects": ["read", "mutate-issue", "mutate-branch", "publish-pr"],
       "activities": {
         "simplify": { "enabled": true, "effect": "mutate-branch" },
+        "open-pr": { "enabled": true, "effect": "publish-pr" },
         "replenish": { "enabled": true, "effect": "mutate-issue" }
       }
     }
