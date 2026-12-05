@@ -3,6 +3,18 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.6.9] - 2026-12-05
+
+### Fixed
+
+- offer a plugin install at interview start only in a session a person attends
+
+  The surface registry withheld install offers only when the run passed
+  `--unattended`, a flag the model sets. It now also withholds them unless
+  the shared attendance predicate holds (`CLAUDE_CODE_SESSION_ATTENDED=1`
+  and no Agent SDK entrypoint), so an unattended run that leaves the flag
+  off gets no registry install offer another text could accept.
+
 ## [8.6.8] - 2026-12-05
 
 ### Fixed
