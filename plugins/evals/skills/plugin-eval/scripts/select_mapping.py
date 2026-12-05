@@ -186,7 +186,8 @@ def line_flags(text):
         )
 
     starts = [i for i in range(len(lines)) if i == 0 or starts_block(i)]
-    for start, end in zip(starts, starts[1:] + [len(lines)]):
+    for idx, start in enumerate(starts):
+        end = starts[idx + 1] if idx + 1 < len(starts) else len(lines)
         block = " ".join(part.strip() for part in lines[start:end])
         clause = FLAG_CLAUSE_RE.match(LIST_ITEM_RE.sub("", block, count=1))
         if clause and FLAG_RE.search(clause.group(1)):
@@ -201,41 +202,59 @@ def _hunk_neighbors(start, count):
     return before, before + count + 1
 
 
+def _span_flags(lines, flags, first, count):
+    """Flags conditioning every non-blank line in a hunk span, or None if any is unconditioned."""
+    found = set()
+    for index in range(first - 1, min(first - 1 + count, len(lines))):
+        if not lines[index].strip():
+            continue
+        if not flags[index]:
+            return None
+        found.update(flags[index])
+    return found
+
+
+def _neighbor_flags(base, head, hunk):
+    """Flags added when `hunk` alters the condition on an adjacent unchanged line, or None if unconditioned."""
+    base_lines, base_flags = base
+    head_lines, head_flags = head
+    old_start, old_count, new_start, new_count = hunk
+    old_before, old_after = _hunk_neighbors(old_start, old_count)
+    new_before, new_after = _hunk_neighbors(new_start, new_count)
+    found = set()
+    for old_index, new_index in ((old_before, new_before), (old_after, new_after)):
+        if (
+            not (0 <= old_index < len(base_lines) and 0 <= new_index < len(head_lines))
+            or not head_lines[new_index].strip()
+        ):
+            continue
+        old_flags, new_flags = base_flags[old_index], head_flags[new_index]
+        if old_flags == new_flags:
+            continue
+        if not old_flags or not new_flags:
+            return None
+        found.update(old_flags | new_flags)
+    return found
+
+
 def cut_hunks_flags(base_text, head_text, hunks):
     """The flags that condition every line `hunks` cut on both sides, or None when any non-blank
     cut line has no condition. An unchanged line next to a cut whose condition the cut changes
     (a deleted or rewritten flag clause leaving the rest of its paragraph) counts as cut too."""
     base_flags, head_flags = line_flags(base_text), line_flags(head_text)
     base_lines, head_lines = base_text.splitlines(), head_text.splitlines()
+    base, head = (base_lines, base_flags), (head_lines, head_flags)
     found = set()
-    for old_start, old_count, new_start, new_count in hunks:
-        for lines, flags, first, count in (
-            (base_lines, base_flags, old_start, old_count),
-            (head_lines, head_flags, new_start, new_count),
+    for hunk in hunks:
+        old_start, old_count, new_start, new_count = hunk
+        for side_flags in (
+            _span_flags(base_lines, base_flags, old_start, old_count),
+            _span_flags(head_lines, head_flags, new_start, new_count),
+            _neighbor_flags(base, head, hunk),
         ):
-            for index in range(first - 1, min(first - 1 + count, len(lines))):
-                if not lines[index].strip():
-                    continue
-                if not flags[index]:
-                    return None
-                found.update(flags[index])
-        neighbors = zip(
-            _hunk_neighbors(old_start, old_count),
-            _hunk_neighbors(new_start, new_count),
-        )
-        for old_index, new_index in neighbors:
-            if not (
-                0 <= old_index < len(base_lines) and 0 <= new_index < len(head_lines)
-            ):
-                continue
-            if not head_lines[new_index].strip():
-                continue
-            old_flags, new_flags = base_flags[old_index], head_flags[new_index]
-            if old_flags == new_flags:
-                continue
-            if not old_flags or not new_flags:
+            if side_flags is None:
                 return None
-            found.update(old_flags | new_flags)
+            found.update(side_flags)
     return frozenset(found) or None
 
 
