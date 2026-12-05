@@ -47,11 +47,11 @@ and `pr-unblock` never merges
    the record the pr-merge lane merges on at the current head; `close` files an ignore-entry issue and closes the pull
    request, except a security update, which escalates; `escalate` and an invalid verdict hand the
    pull request to a person through `report-escalation`. Basis:
-   [`apply-dependency-verdict.mjs`](../../.github/scripts/pr-unblock/apply-dependency-verdict.mjs);
+   `.github/scripts/pr-unblock/apply-dependency-verdict.mjs`;
    [`activity-rules.json`](../../.github/actions/resolve-config/activity-rules.json).
 4. **The existing dispatcher starts it.** `pr-unblock-dispatch.yml` dispatches `review-dependency`
    from the run that dispatches conflict resolution, so the gate and the broker check it unchanged
-   (ADR 0071). Basis: [`dependency-dispatch.mjs`](../../.github/scripts/pr-unblock/dependency-dispatch.mjs).
+   (ADR 0071). Basis: `.github/scripts/pr-unblock/dependency-dispatch.mjs`.
 5. **Two rounds, then a person.** `loop.dependency-review-rounds` (2) review rounds on one pull
    request, counted from the round markers and the model job's check runs, then
    `dependency-round-cap`. The cap is judgment.
@@ -104,7 +104,7 @@ unattended on the review's verdict, with two limits the runner enforces, not the
 - **A workflow or action file change is an owner merge.** A `merge` verdict on a pull request
   whose files change a workflow or action file (a `github-actions` bump outside the allowlisted
   publishers, say) posts no merge marker and escalates `dependency-workflow-held`. Basis:
-  [`apply-dependency-verdict.mjs`](../../.github/scripts/pr-unblock/apply-dependency-verdict.mjs).
+  `.github/scripts/pr-unblock/apply-dependency-verdict.mjs`.
 
 ## Addendum (2026-10-23): the model job holds no write token
 
@@ -146,7 +146,7 @@ be steered: a `merge` verdict on a pull request that changes a workflow or actio
 merge marker only when that change is a full-SHA pin swap (each changed line a `uses:` line keeping
 its action path, both refs full SHAs, only the SHA and trailing comment differing), else escalates
 `dependency-workflow-unpinned`. The fix rule still keeps every lane fix out of `.github/`. Basis:
-[`apply-dependency-verdict.mjs`](../../.github/scripts/pr-unblock/apply-dependency-verdict.mjs);
+`.github/scripts/pr-unblock/apply-dependency-verdict.mjs`;
 the lanes App merged [#9388](https://github.com/melodic-software/claude-code-plugins/pull/9388),
 which changed three workflow files.
 
@@ -160,4 +160,4 @@ holds for a person. It routes to a failing `pr-unblock/review-dependency` status
 such stops stand on the head; at the cap it records the head and warns. Every other
 review-dependency reason still holds for a person: a Dependabot head moves only when Dependabot
 pushes, and a fresh model session on the same head cannot change their cause. Basis:
-[`dependency-dispatch.mjs`](../../.github/scripts/pr-unblock/dependency-dispatch.mjs).
+`.github/scripts/pr-unblock/dependency-dispatch.mjs`.

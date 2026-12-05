@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/workflows/pr-require-checks.yml
+# test-scope: .github/workflows/pr-require-checks.yml .github/scripts/factory-pr-pipeline/dependabot-policy.mjs .factory.json
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -21,6 +21,22 @@ else
   fail "step condition or fail-closed policy drifted"
 fi
 
+mkdir -p "$TMP_ROOT/standards/components/dependabot-policy"
+cat >"$TMP_ROOT/standards/components/dependabot-policy/policy.json" <<'EOF'
+{
+  "schemaVersion": 2,
+  "fastTrack": { "npm": ["@anthropic-ai/claude-code"], "github-actions": ["anthropics/*"], "own": ["melodic-software/*"] },
+  "autoMerge": {
+    "ecosystems": ["github-actions", "npm", "pip", "uv", "nuget"],
+    "publishers": { "actions/*": { "tier": "auto" }, "github/*": { "tier": "auto" }, "anthropics/*": { "tier": "auto" } },
+    "reviewOnly": [
+      { "repository": "o/r", "ecosystem": "npm", "directory": "/plugins/sql-server", "dependency": "tedious" }
+    ],
+    "excludeSemverMajor": true
+  }
+}
+EOF
+
 cat >"$TMP_ROOT/gh-read.sh" <<'EOF'
 gh_read() {
   local endpoint="$1"
@@ -30,9 +46,17 @@ gh_read() {
       [[ "${STUB_FAIL:-}" != files ]] || return 1
       printf '%s\n' "$STUB_FILES"
       ;;
+    repos/*/pulls/*/commits*)
+      [[ "${STUB_FAIL:-}" != commits ]] || return 1
+      printf '%s\n' "$STUB_COMMITS"
+      ;;
     repos/*/pulls/*)
       [[ "${STUB_FAIL:-}" != pull ]] || return 1
-      printf '{"sha":"%s","repo":"%s","author":"%s","changed_files":%s}\n' "${STUB_PULL_SHA:-}" "${STUB_PULL_REPO:-}" "${STUB_PULL_AUTHOR:-}" "${STUB_PULL_CHANGED:-1}"
+      if [[ "$*" == *"--jq"* ]]; then
+        printf '{"sha":"%s","repo":"%s","author":"%s","changed_files":%s}\n' "${STUB_PULL_SHA:-}" "${STUB_PULL_REPO:-}" "${STUB_PULL_AUTHOR:-}" "${STUB_PULL_CHANGED:-1}"
+      else
+        printf '%s\n' "$STUB_PR_DETAIL"
+      fi
       ;;
     repos/*/actions/workflows/factory-pr-pipeline.yml/runs*)
       [[ "${STUB_FAIL:-}" != runs ]] || return 1
@@ -50,6 +74,7 @@ EOF
 mkdir -p "$TMP_ROOT/bin"
 cat >"$TMP_ROOT/bin/sleep" <<'EOF'
 #!/usr/bin/env bash
+printf '%s\n' "$*" >>"${SLEEP_LOG:-/dev/null}"
 exit 0
 EOF
 chmod +x "$TMP_ROOT/bin/sleep"
@@ -66,17 +91,27 @@ SPOOF_REF_WF='[{"path":"evil/ci-workflows/.github/workflows/factory-pr-pipeline.
 PRS='[{"number":42}]'
 OTHER_PRS='[{"number":99}]'
 
+DEP_PR_AUTO='{"user":{"login":"dependabot[bot]","id":49699333},"title":"chore(deps): Bump mermaid from 12.4.0 to 12.4.1","body":"","head":{"ref":"dependabot/npm_and_yarn/mermaid-12.4.1"},"commits":1,"changed_files":1}'
+DEP_COMMITS_AUTO='[{"sha":"'"$HEAD"'","author":{"id":49699333,"login":"dependabot[bot]"},"committer":{"id":19864447},"commit":{"message":"chore(deps): Bump mermaid from 12.4.0 to 12.4.1\n\nBumps [mermaid](https://example.invalid/mermaid) from 12.4.0 to 12.4.1.\n\n---\nupdated-dependencies:\n- dependency-name: mermaid\n  dependency-version: 12.4.1\n  update-type: version-update:semver-patch\n...","verification":{"verified":true,"reason":"valid"}}}]'
+DEP_PR_REVIEW_ONLY='{"user":{"login":"dependabot[bot]","id":49699333},"title":"chore(deps): Bump tedious from 18.0.0 to 18.0.1","body":"","head":{"ref":"dependabot/npm_and_yarn/plugins/sql-server/tedious-18.0.1"},"commits":1,"changed_files":1}'
+DEP_COMMITS_REVIEW_ONLY='[{"sha":"'"$HEAD"'","author":{"id":49699333,"login":"dependabot[bot]"},"committer":{"id":19864447},"commit":{"message":"chore(deps): Bump tedious from 18.0.0 to 18.0.1\n\nBumps [tedious](https://example.invalid/tedious) from 18.0.0 to 18.0.1.\n\n---\nupdated-dependencies:\n- dependency-name: tedious\n  dependency-version: 18.0.1\n  update-type: version-update:semver-patch\n...","verification":{"verified":true,"reason":"valid"}}}]'
+DEP_PR_MAJOR='{"user":{"login":"dependabot[bot]","id":49699333},"title":"chore(deps): Bump mermaid from 12.4.0 to 13.0.0","body":"","head":{"ref":"dependabot/npm_and_yarn/mermaid-13.0.0"},"commits":1,"changed_files":1}'
+DEP_COMMITS_MAJOR='[{"sha":"'"$HEAD"'","author":{"id":49699333,"login":"dependabot[bot]"},"committer":{"id":19864447},"commit":{"message":"chore(deps): Bump mermaid from 12.4.0 to 13.0.0\n\nBumps [mermaid](https://example.invalid/mermaid) from 12.4.0 to 13.0.0.\n\n---\nupdated-dependencies:\n- dependency-name: mermaid\n  dependency-version: 13.0.0\n  update-type: version-update:semver-major\n...","verification":{"verified":true,"reason":"valid"}}}]'
+
 run_case() {
   local label="$1" want_rc="$2" event="$3" runs_json="$4"
   local out rc
   : >"$TMP_ROOT/log"
+  : >"$TMP_ROOT/sleep.log"
   rm -f "$TMP_ROOT/pr-files.json"
-  out="$(PATH="$TMP_ROOT/bin:$PATH" RUNNER_TEMP="$TMP_ROOT" STUB_LOG="$TMP_ROOT/log" \
+  out="$(PATH="$TMP_ROOT/bin:$PATH" RUNNER_TEMP="$TMP_ROOT" STUB_LOG="$TMP_ROOT/log" SLEEP_LOG="$TMP_ROOT/sleep.log" \
+    STANDARDS_DIR="${CASE_STANDARDS-$TMP_ROOT/standards}" BASE_DIR="${CASE_BASE-$ROOT}" \
     GITHUB_REPOSITORY="o/r" EVENT_NAME="$event" PR_NUMBER="${CASE_PR-42}" \
     PR_HEAD_SHA="${CASE_HEAD-$HEAD}" PR_HEAD_REPO="${CASE_HEAD_REPO-o/r}" \
     PR_AUTHOR="${CASE_AUTHOR-kyle-sexton}" PR_CHANGED_FILES="${CASE_CHANGED-1}" GITHUB_REF="${CASE_REF-$REF}" \
     STUB_PULL_SHA="${CASE_PULL_SHA-$HEAD}" STUB_PULL_REPO="${CASE_PULL_REPO-o/r}" \
     STUB_PULL_AUTHOR="${CASE_PULL_AUTHOR-kyle-sexton}" STUB_PULL_CHANGED="${CASE_CHANGED-1}" STUB_FILES="${CASE_FILES-[]}" \
+    STUB_PR_DETAIL="${CASE_PR_DETAIL-$DEP_PR_AUTO}" STUB_COMMITS="${CASE_COMMITS-$DEP_COMMITS_AUTO}" \
     STUB_FAIL="${CASE_FAIL:-}" STUB_RUNS="$runs_json" STUB_CHECKS="${CASE_CHECKS-$GOOD_CHECKS}" \
     bash -e "$TMP_ROOT/body.sh" 2>&1)" && rc=0 || rc=$?
   if [[ "$rc" -ne "$want_rc" ]]; then
@@ -99,6 +134,8 @@ OTHER_PR_RUN='{"workflow_runs":[{"id":18,"check_suite_id":508,"path":".github/wo
 FORK_RUN='{"workflow_runs":[{"id":16,"check_suite_id":506,"path":".github/workflows/factory-pr-pipeline.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"evil/r"},"event":"pull_request","pull_requests":'"$PRS"',"referenced_workflows":'"$REF_WF"',"status":"completed","conclusion":"success","html_url":"https://github.com/o/r/actions/runs/16"}]}'
 WRONG_SHA='{"workflow_runs":[{"id":13,"check_suite_id":503,"path":".github/workflows/factory-pr-pipeline.yml","head_sha":"'"$BASE"'","head_repository":{"full_name":"o/r"},"event":"pull_request","pull_requests":'"$PRS"',"referenced_workflows":'"$REF_WF"',"status":"completed","conclusion":"success","html_url":"https://github.com/o/r/actions/runs/13"}]}'
 PENDING_RUN='{"workflow_runs":[{"id":14,"check_suite_id":504,"path":".github/workflows/factory-pr-pipeline.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"o/r"},"event":"pull_request","pull_requests":'"$PRS"',"referenced_workflows":'"$REF_WF"',"status":"in_progress","conclusion":null,"html_url":"https://github.com/o/r/actions/runs/14"}]}'
+SKIPPED_RUN='{"workflow_runs":[{"id":19,"check_suite_id":509,"path":".github/workflows/factory-pr-pipeline.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"o/r"},"event":"pull_request","pull_requests":'"$PRS"',"referenced_workflows":'"$REF_WF"',"status":"completed","conclusion":"skipped","html_url":"https://github.com/o/r/actions/runs/19"}]}'
+DUAL_EVENT_SKIPPED_NEWER='{"workflow_runs":[{"id":15,"check_suite_id":505,"path":".github/workflows/factory-pr-pipeline.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"o/r"},"event":"pull_request_target","pull_requests":'"$PRS"',"referenced_workflows":'"$REF_WF"',"status":"completed","conclusion":"success","html_url":"https://github.com/o/r/actions/runs/15"},{"id":25,"check_suite_id":525,"path":".github/workflows/factory-pr-pipeline.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"o/r"},"event":"pull_request","pull_requests":'"$PRS"',"referenced_workflows":'"$REF_WF"',"status":"completed","conclusion":"skipped","html_url":"https://github.com/o/r/actions/runs/25"}]}'
 EMPTY_RUNS='{"workflow_runs":[]}'
 
 run_case "pull_request passes on completed success with pinned referenced_workflows and passing verdict check run" 0 pull_request "$GOOD_RUN" \
@@ -121,12 +158,28 @@ run_case "spoofed referenced_workflows fails closed" 1 pull_request "$SPOOFED_RE
   "no .github/workflows/factory-pr-pipeline.yml run started"
 run_case "other PR number in pull_requests fails closed" 1 pull_request "$OTHER_PR_RUN" \
   "no .github/workflows/factory-pr-pipeline.yml run started"
-CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"package-lock.json"}]' run_case "dependabot non-workflow PR passes" 0 pull_request "$EMPTY_RUNS" \
-  "changes no workflow or trust-root paths"
+CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"package-lock.json"}]' run_case "dependabot auto-tier PR passes when no pipeline run exists" 0 pull_request "$EMPTY_RUNS" \
+  "verified auto-tier"
+CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"package-lock.json"}]' run_case "dependabot auto-tier PR passes when Factory PR Pipeline conclusion is skipped" 0 pull_request "$SKIPPED_RUN" \
+  "accepting skipped .github/workflows/factory-pr-pipeline.yml"
+CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"package-lock.json"}]' run_case "dependabot auto-tier PR still fails closed when Factory PR Pipeline failed" 1 pull_request "$FAILED_RUN" \
+  "completed with conclusion 'failure'"
 CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":".github/workflows/ci.yml"}]' run_case "dependabot workflow PR falls through and fails without pipeline run" 1 pull_request "$EMPTY_RUNS" \
   "requiring Factory PR Pipeline verdict"
+CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":".github/requirements-relock.txt"}]' run_case "dependabot .github/requirements PR fails on skipped pipeline run" 1 pull_request "$SKIPPED_RUN" \
+  "completed with conclusion 'skipped'"
 CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":".github/workflows/ci.yml"}]' run_case "dependabot workflow PR passes when Factory PR Pipeline verdict passes" 0 pull_request "$GOOD_RUN" \
   "Publish Pipeline Verdict passed"
+CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"plugins/sql-server/package-lock.json"}]' CASE_PR_DETAIL="$DEP_PR_REVIEW_ONLY" CASE_COMMITS="$DEP_COMMITS_REVIEW_ONLY" run_case "dependabot reviewOnly package fails closed on skipped pipeline run" 1 pull_request "$SKIPPED_RUN" \
+  "review-only:tedious"
+CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"plugins/sql-server/package-lock.json"}]' CASE_PR_DETAIL="$DEP_PR_REVIEW_ONLY" CASE_COMMITS="$DEP_COMMITS_REVIEW_ONLY" run_case "dependabot reviewOnly package passes when Factory PR Pipeline verdict passes" 0 pull_request "$GOOD_RUN" \
+  "Publish Pipeline Verdict passed"
+CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"package-lock.json"}]' CASE_PR_DETAIL="$DEP_PR_MAJOR" CASE_COMMITS="$DEP_COMMITS_MAJOR" run_case "dependabot major bump fails closed on skipped pipeline run" 1 pull_request "$SKIPPED_RUN" \
+  "semver-major"
+run_case "dual-event skipped twin with higher id does not shadow passing pull_request_target run" 0 pull_request "$DUAL_EVENT_SKIPPED_NEWER" \
+  "Publish Pipeline Verdict passed"
+run_case "non-dependabot PR fails closed when all Factory PR Pipeline runs are skipped" 1 pull_request "$SKIPPED_RUN" \
+  "completed with conclusion 'skipped'"
 CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=2 CASE_FILES=$'[{"filename":".github/workflows/ci.yml"}]\n[{"filename":"package-lock.json"}]' run_case "dependabot multi-page workflow file on page 1 falls through and fails closed" 1 pull_request "$EMPTY_RUNS" \
   "requiring Factory PR Pipeline verdict"
 CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=2 CASE_FILES='[{"filename":"package-lock.json"}]' run_case "dependabot truncated file listing fails closed" 1 pull_request "$EMPTY_RUNS" \
@@ -143,12 +196,22 @@ run_case "pull_request fails closed on fork workflow head_repository" 1 pull_req
   "no .github/workflows/factory-pr-pipeline.yml run started"
 run_case "pull_request fails closed on mismatched head_sha" 1 pull_request "$WRONG_SHA" \
   "no .github/workflows/factory-pr-pipeline.yml run started"
-run_case "pull_request fails closed when run stays in_progress past retry cap" 1 pull_request "$PENDING_RUN" \
+run_case "pull_request fails closed immediately with zero sleep when run is in_progress" 1 pull_request "$PENDING_RUN" \
   "did not complete with success"
+if [[ ! -s "$TMP_ROOT/sleep.log" ]]; then
+  ok "in_progress Factory PR Pipeline run triggers zero sleep calls"
+else
+  fail "expected zero sleep calls for in_progress run, got: $(cat "$TMP_ROOT/sleep.log")"
+fi
 run_case "merge_group fails closed immediately on pending run" 1 merge_group "$PENDING_RUN" \
   "did not complete with success"
 run_case "pull_request fails closed when no run exists" 1 pull_request "$EMPTY_RUNS" \
   "no .github/workflows/factory-pr-pipeline.yml run started"
+if [[ "$(wc -l <"$TMP_ROOT/sleep.log" | tr -d ' ')" -le 2 ]] && ! grep -qx '30' "$TMP_ROOT/sleep.log"; then
+  ok "missing run retries at most twice with short sleep (no 30s polling loop)"
+else
+  fail "expected short bounded retry for missing run, got sleeps: $(tr '\n' ' ' <"$TMP_ROOT/sleep.log")"
+fi
 CASE_HEAD="not-a-sha" run_case "non-40-hex head SHA fails closed" 1 pull_request "$GOOD_RUN" \
   "is not a 40-hex commit SHA"
 CASE_REF="refs/heads/main" run_case "unparsable merge_group ref fails closed" 1 merge_group "$GOOD_RUN" \

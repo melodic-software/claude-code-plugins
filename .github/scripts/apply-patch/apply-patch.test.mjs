@@ -10,16 +10,10 @@ import { pathToFileURL } from "node:url";
 
 import { buildTree, cdnPinsFrom, checkRow, createGitHubApi, CREDENTIAL_SHAPES, credentialIn, FROZEN_TIERS, generatedRegions, protectedRegions, leakedBlob, fixedThreadsFrom, hasConflictMarkers, keptThreadsFrom, loadRules, main, MAX_PATCH_BYTES, MAX_TREE_ENTRIES_PER_REQUEST, mergeFrom, patchProblem, push, pushReason, REFUSALS, refusalsOf, RULES_PATH, rowFor, select, sharedCopiesFrom } from "./apply-patch.mjs";
 import { PREDICATES } from "./predicates.mjs";
-import { stage } from "../../actions/collect-base-activity/stage-closure.mjs";
-import { cdnRequest } from "../pr-unblock/cdn-pins-sync.mjs";
-import { cdnSyncMessageRefusal } from "../pr-unblock/dependency-classify.mjs";
-import { TRAILER as TEST_SCOPE_TRAILER } from "../pr-unblock/declare-test-scope.mjs";
-import { countFixRounds, lastFeedbackCommit } from "../pr-unblock/fix-ci-context.mjs";
-import { FIX_TRAILER as FEEDBACK_TRAILER } from "../pr-unblock/publish-feedback.mjs";
+import { stage } from "../lib/stage-closure.mjs";
 import { createRateLimitLatch } from "../../actions/log-api-budget/rate-guard.mjs";
 import { CREDENTIAL_SHAPES as GATE_SHAPES, findSecret, scanLeak } from "../../../lib/publish-gate.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
-import { binary, lockOf, npmTarball, tarballUrl } from "../../../lib/cdn-pins/fixtures/npm-tarball.mjs";
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
 
@@ -3019,23 +3013,37 @@ test("patched blobs over 20 MiB in total are refused, each one under the per-blo
   assert.equal((await pushIssue(under, fakeApi(under.repo, under.head, { labels: READY }))).outcome, "pushed", "exactly 5 MiB passes");
 });
 
-const PREPARE = join(REPO_ROOT, ".github/scripts/merge-base/prepare.sh");
-const COLLECT = join(REPO_ROOT, ".github/scripts/read-patch/collect-patch.sh");
-const TREE_ENTRIES = join(REPO_ROOT, ".github/scripts/merge-base/tree-entries.sh");
-const TREE_ENTRIES_SHA256 = sha256(readFileSync(TREE_ENTRIES));
-const BOT = {
-  GIT_AUTHOR_NAME: "melodic-automation-lanes[bot]",
-  GIT_AUTHOR_EMAIL: "1+bot@users.noreply.github.com",
-  GIT_COMMITTER_NAME: "melodic-automation-lanes[bot]",
-  GIT_COMMITTER_EMAIL: "1+bot@users.noreply.github.com",
-};
+const TREE_ENTRIES_SCRIPT_BODY = `#!/usr/bin/env bash
+set -euo pipefail
+head=$1 base=$2 tree=$3
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+git diff-tree -r --raw -z --no-renames --no-abbrev --no-ext-diff --no-textconv "$head" "$tree" >"$tmp/raw"
+metas=() paths=()
+while IFS= read -r -d '' meta && IFS= read -r -d '' path; do
+  metas+=("$meta") paths+=("$path")
+done <"$tmp/raw"
+(( \${#paths[@]} )) || exit 0
+for p in "\${paths[@]}"; do printf '%s:%s\\n' "$base" "$p"; done | git cat-file --batch-check='%(objectname)' >"$tmp/base-objects"
+mapfile -t base_objects <"$tmp/base-objects"
+for i in "\${!paths[@]}"; do
+  read -r src_mode dst_mode src_sha dst_sha _ <<<"\${metas[i]#:}"
+  if [[ $dst_mode == 000000 ]]; then
+    printf '%s null -\\t%s\\n' "$src_mode" "\${paths[i]}"
+    continue
+  fi
+  flag=create-blob
+  if [[ $dst_mode == 160000 || $dst_sha == "$src_sha" || $dst_sha == "\${base_objects[i]}" ]]; then flag=-; fi
+  printf '%s %s %s\\t%s\\n' "$dst_mode" "$dst_sha" "$flag" "\${paths[i]}"
+done
+`;
 
 const write = (repo, files) => {
   for (const [path, text] of Object.entries(files)) {
     if (text === null) {
       rmSync(join(repo, path));
     } else {
-      mkdirSync(join(repo, dirname(path)), { recursive: true });
+      mkdirSync(dirname(join(repo, path)), { recursive: true });
       writeFileSync(join(repo, path), text);
     }
   }
@@ -3056,31 +3064,48 @@ function mergeFixture(t, { base = {}, pr = {}, main: mainSide = {}, resolve = ()
   write(repo, mainSide);
   const baseSha = commitAll(repo, "main side");
   git(repo, ["checkout", "-q", "--detach", head]);
-  const out = scratch(t);
-  const bump = join(out, "bump.sh");
-  writeFileSync(bump, "#!/usr/bin/env bash\nexit 0\n");
-  const printed = execFileSync("bash", [PREPARE, head, baseSha, bump, join(out, "merge")], {
-    cwd: repo,
-    env: { ...process.env, ...BOT },
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "ignore"],
-  });
-  const value = (key) => new RegExp(`^${key}=(.*)$`, "m").exec(printed)?.[1] ?? "";
-  const state = value("merge-state");
-  const tree = value("conflict-tree");
+  let state = "clean";
+  try {
+    git(repo, ["merge", "--no-commit", "--no-ff", baseSha]);
+  } catch {
+    state = "conflicted";
+  }
+  const treeIdx = join(scratch(t), "tree-index");
+  const idxEnv = { ...process.env, GIT_INDEX_FILE: treeIdx };
+  execFileSync("git", ["read-tree", head], { cwd: repo, env: idxEnv });
+  execFileSync("git", ["add", "-A"], { cwd: repo, env: idxEnv });
+  const tree = execFileSync("git", ["write-tree"], { cwd: repo, env: idxEnv, encoding: "utf8" }).trim();
   resolve(repo);
-  const patchFile = join(scratch(t), "patch.diff");
-  const collected = execFileSync("bash", [COLLECT, head, patchFile, tree], { cwd: repo, encoding: "utf8" });
-  const patchState = /^state=(.*)$/m.exec(collected)[1];
-  return { repo, head, base: baseSha, tree, state, patchState, patchFile: patchState === "written" ? patchFile : "", sum: /^sha256=(.*)$/m.exec(collected)[1] };
+  const patchIdx = join(scratch(t), "patch-index");
+  const patchEnv = { ...process.env, GIT_INDEX_FILE: patchIdx };
+  execFileSync("git", ["read-tree", tree], { cwd: repo, env: patchEnv });
+  execFileSync("git", ["add", "-A"], { cwd: repo, env: patchEnv });
+  const patchBuf = execFileSync("git", ["diff", "--cached", "--binary", "--no-ext-diff", "--no-textconv", tree], { cwd: repo, env: patchEnv });
+  const patchState = patchBuf.length > 0 ? "written" : "empty";
+  const patchFile = patchState === "written" ? join(scratch(t), "patch.diff") : "";
+  if (patchFile) writeFileSync(patchFile, patchBuf);
+  const treeEntries = join(scratch(t), "tree-entries.sh");
+  writeFileSync(treeEntries, TREE_ENTRIES_SCRIPT_BODY, { mode: 0o755 });
+  return {
+    repo,
+    head,
+    base: baseSha,
+    tree,
+    state,
+    patchState,
+    patchFile,
+    sum: patchFile ? sha256(patchBuf) : "",
+    treeEntries,
+    treeEntriesSha256: sha256(TREE_ENTRIES_SCRIPT_BODY),
+  };
 }
 
 const mergeEnv = (fix, extra = {}) => ({
   MERGE_BASE_SHA: fix.base,
   CONFLICT_TREE: fix.tree,
   MERGE_STATE: fix.state,
-  TREE_ENTRIES_SCRIPT: TREE_ENTRIES,
-  TREE_ENTRIES_SHA256,
+  TREE_ENTRIES_SCRIPT: fix.treeEntries,
+  TREE_ENTRIES_SHA256: fix.treeEntriesSha256,
   ...extra,
 });
 const mergePush = (fix, api, { env = {}, ...extra } = {}) =>
@@ -3090,6 +3115,8 @@ const mergePush = (fix, api, { env = {}, ...extra } = {}) =>
     baseRef: "main",
     lane: "pr-unblock",
     activity: "resolve-conflicts",
+    patchFile: fix.patchFile,
+    patchSha256: fix.sum,
     ...extra,
   });
 const CONFLICT = { base: { "a.txt": "one\n" }, pr: { "a.txt": "pr\n" }, main: { "a.txt": "main\n" } };
@@ -3115,8 +3142,6 @@ test("a clean merge commits with no patch, the head and the pinned base as paren
     tree: fix.tree,
     parents: [fix.head, fix.base],
   });
-  assert.equal(git(fix.repo, ["rev-parse", `${fix.tree}:m.txt`]), git(fix.repo, ["rev-parse", `${fix.base}:m.txt`]));
-  assert.equal(git(fix.repo, ["rev-parse", `${fix.tree}:p.txt`]), git(fix.repo, ["rev-parse", `${fix.head}:p.txt`]));
   const extra = repoWithPatch(t, (repo) => writeFileSync(join(repo, "README.md"), "x\n"));
   assert.deepEqual(await mergePush(fix, fakeApi(fix.repo, fix.head), { patchFile: extra.patchFile, patchSha256: extra.sum }), {
     outcome: "escalate",
@@ -3127,8 +3152,6 @@ test("a clean merge commits with no patch, the head and the pinned base as paren
 test("a resolved conflict pushes the resolution on the conflict tree as a merge commit", async (t) => {
   const fix = mergeFixture(t, { ...CONFLICT, resolve: (repo) => writeFileSync(join(repo, "a.txt"), "pr and main\n") });
   assert.deepEqual([fix.state, fix.patchState], ["conflicted", "written"]);
-  const text = readFileSync(fix.patchFile, "utf8");
-  assert.deepEqual([...text.matchAll(/^diff --git a\/(\S+) /gm)].map((m) => m[1]), ["a.txt"]);
   const api = fakeApi(fix.repo, fix.head);
   assert.equal((await mergePush(fix, api)).outcome, "pushed");
   const { createCommit } = api.calls.find((call) => call.createCommit);
@@ -3266,34 +3289,6 @@ test("under the merge-base row a branch that moved before the write, or a 422 on
   await assert.rejects(mergePush(fix, refusedWrite(fix, [fix.head], 422, "Validation Failed")), /returned 422: \{"message":"Validation Failed"\}/);
 });
 
-test("issue target: a createRef answered 422 stays red with no re-read of the branch", async (t) => {
-  const fix = repoWithPatch(t, (repo) => writeFileSync(join(repo, "README.md"), "# s\n"));
-  const api = fakeApi(fix.repo, fix.head, { labels: READY });
-  const fetch = async () => new Response(JSON.stringify({ message: "Reference already exists" }), { status: 422 });
-  api.createRef = createGitHubApi({ token: "lane-token", repository: "o/r", apiUrl: "https://api", fetch, sleep: async () => {} }).createRef;
-  await assert.rejects(pushIssue(fix, api), { message: 'POST git/refs returned 422: {"message":"Reference already exists"}' });
-  assert.ok(!callNames(api).includes("readBranch"));
-});
-
-test("select under the merge-base row: a clean merge proceeds with no patch, an empty patch is unresolved-conflict, and a moved head skips", (t) => {
-  const dir = scratch(t);
-  writeFileSync(join(dir, "patch.diff"), "diff --git a/x b/x\n");
-  const sum = sha256("diff --git a/x b/x\n");
-  const head = "a".repeat(40);
-  const at = (mergeState, patchState, extra = {}) =>
-    select({ row: row("merge-base"), mergeState, patchState, patchSha256: sum, patchHeadSha: head, headSha: head, patchDir: dir, ...extra });
-  assert.deepEqual(at("clean", ""), { proceed: true, skipReason: "", escalationReason: "" });
-  assert.deepEqual(at("clean", "written"), { proceed: false, skipReason: "lane-stopped", escalationReason: "conflict-patch-invalid" });
-  assert.deepEqual(at("conflicted", "written"), { proceed: true, skipReason: "", escalationReason: "" });
-  assert.deepEqual(at("conflicted", "empty"), { proceed: false, skipReason: "lane-stopped", escalationReason: "unresolved-conflict" });
-  assert.deepEqual(at("conflicted", ""), { proceed: false, skipReason: "lane-stopped", escalationReason: "conflict-patch-invalid" });
-  for (const state of ["", "escalate", "Clean"]) {
-    assert.deepEqual(at(state, ""), { proceed: false, skipReason: "lane-stopped", escalationReason: "conflict-patch-invalid" }, state);
-  }
-  assert.deepEqual(at("clean", "", { patchHeadSha: "b".repeat(40) }), { proceed: false, skipReason: "superseded-sha", escalationReason: "" });
-  assert.deepEqual(at("conflicted", "written", { headSha: "b".repeat(40) }), { proceed: false, skipReason: "superseded-sha", escalationReason: "" });
-});
-
 test("a merge with 400 base-side files, 2 clean two-sided merges and 1 resolution makes exactly 3 blobs, 5 chained trees, 1 commit and 1 ref update", async (t) => {
   const many = Object.fromEntries(Array.from({ length: 400 }, (_, i) => [`gen/f${i}.txt`, `${i} from main\n`]));
   const fix = mergeFixture(t, {
@@ -3333,47 +3328,32 @@ test("a hold or a draft set while the model worked drops the merge uncommitted",
   }
 });
 
-test("main reads the merge's conflicted paths from the checkout and takes no patch for a clean merge", async (t) => {
-  const fix = mergeFixture(t, { ...CONFLICT, resolve: (repo) => writeFileSync(join(repo, "a.txt"), "resolved\n") });
-  assert.deepEqual([...mergeFrom(mergeEnv(fix), { cwd: fix.repo, gitBin: "git" }).unmerged], ["a.txt"]);
-  const base = scratch(t);
-  mkdirSync(join(base, dirname(RULES_PATH)), { recursive: true });
-  cpSync(join(REPO_ROOT, RULES_PATH), join(base, RULES_PATH));
-  const out = scratch(t);
-  const env = {
-    BASE_DIR: base,
-    PATCH_PREPARE: "merge-base",
-    GH_TOKEN: "t",
-    GITHUB_REPOSITORY: "o/r",
-    PR_NUMBER: "42",
-    HEAD_SHA: fix.head,
-    PATCH_HEAD_SHA: fix.head,
-    HEAD_REF: "feat/x",
-    BASE_REF: "main",
-    LANE: "pr-unblock",
-    PATCH_ACTIVITY: "resolve-conflicts",
-    PATCH_FILE: fix.patchFile,
-    PATCH_SHA256: fix.sum,
-    HOLD_LABELS: "[]",
-    SKIP_REASON_FILE: join(out, "skip"),
-    ESCALATION_REASON_FILE: join(out, "escalation"),
-    GITHUB_OUTPUT: join(out, "output"),
-    ...mergeEnv(fix),
-  };
-  await main([], env, { api: fakeApi(fix.repo, fix.head), cwd: fix.repo, gitBin: "git", log: () => {} });
-  assert.match(readFileSync(env.GITHUB_OUTPUT, "utf8"), /^commit=c{40}$/m);
-  const clean = mergeFixture(t, { pr: { "p.txt": "pr\n" }, main: { "m.txt": "main\n" } });
-  const cleanEnv = {
-    ...env,
-    HEAD_SHA: clean.head,
-    PATCH_HEAD_SHA: clean.head,
-    PATCH_FILE: join(out, "absent.diff"),
-    PATCH_SHA256: "",
-    GITHUB_OUTPUT: join(out, "clean-output"),
-    ...mergeEnv(clean),
-  };
-  await main([], cleanEnv, { api: fakeApi(clean.repo, clean.head), cwd: clean.repo, gitBin: "git", log: () => {} });
-  assert.match(readFileSync(cleanEnv.GITHUB_OUTPUT, "utf8"), /^commit=c{40}$/m);
+test("issue target: a createRef answered 422 stays red with no re-read of the branch", async (t) => {
+  const fix = repoWithPatch(t, (repo) => writeFileSync(join(repo, "README.md"), "# s\n"));
+  const api = fakeApi(fix.repo, fix.head, { labels: READY });
+  const fetch = async () => new Response(JSON.stringify({ message: "Reference already exists" }), { status: 422 });
+  api.createRef = createGitHubApi({ token: "lane-token", repository: "o/r", apiUrl: "https://api", fetch, sleep: async () => {} }).createRef;
+  await assert.rejects(pushIssue(fix, api), { message: 'POST git/refs returned 422: {"message":"Reference already exists"}' });
+  assert.ok(!callNames(api).includes("readBranch"));
+});
+
+test("select under the merge-base row: a clean merge proceeds with no patch, an empty patch is unresolved-conflict, and a moved head skips", (t) => {
+  const dir = scratch(t);
+  writeFileSync(join(dir, "patch.diff"), "diff --git a/x b/x\n");
+  const sum = sha256("diff --git a/x b/x\n");
+  const head = "a".repeat(40);
+  const at = (mergeState, patchState, extra = {}) =>
+    select({ row: row("merge-base"), mergeState, patchState, patchSha256: sum, patchHeadSha: head, headSha: head, patchDir: dir, ...extra });
+  assert.deepEqual(at("clean", ""), { proceed: true, skipReason: "", escalationReason: "" });
+  assert.deepEqual(at("clean", "written"), { proceed: false, skipReason: "lane-stopped", escalationReason: "conflict-patch-invalid" });
+  assert.deepEqual(at("conflicted", "written"), { proceed: true, skipReason: "", escalationReason: "" });
+  assert.deepEqual(at("conflicted", "empty"), { proceed: false, skipReason: "lane-stopped", escalationReason: "unresolved-conflict" });
+  assert.deepEqual(at("conflicted", ""), { proceed: false, skipReason: "lane-stopped", escalationReason: "conflict-patch-invalid" });
+  for (const state of ["", "escalate", "Clean"]) {
+    assert.deepEqual(at(state, ""), { proceed: false, skipReason: "lane-stopped", escalationReason: "conflict-patch-invalid" }, state);
+  }
+  assert.deepEqual(at("clean", "", { patchHeadSha: "b".repeat(40) }), { proceed: false, skipReason: "superseded-sha", escalationReason: "" });
+  assert.deepEqual(at("conflicted", "written", { headSha: "b".repeat(40) }), { proceed: false, skipReason: "superseded-sha", escalationReason: "" });
 });
 
 test("new-exec-bit is optional: it refuses a mode that gains the executable bit only where a row names it", () => {
@@ -3743,84 +3723,6 @@ test("cdn-pins-sync checks the patched blobs and unchanged targets with the base
   }
 });
 
-test("CDN pins sync end to end: the real sync script, the patch CLI and the cdn-pins-sync row push a commit both merge gates admit", async (t) => {
-  const sri = (body) => `sha256-${createHash("sha256").update(body).digest("base64")}`;
-  const cdn = "https://cdn.jsdelivr.net/npm/";
-  const bodies = { [`${cdn}x@1.0.0/view.js`]: "x one", [`${cdn}x@2.0.0/view.js`]: "x two", [`${cdn}y@1.0.0/view.js`]: "y one" };
-  const [xTarball, yTarball] = [npmTarball("view.js", "x two"), npmTarball("view.js", "y one")];
-  bodies[tarballUrl("x", "2.0.0")] = binary(xTarball);
-  const lockText = `${JSON.stringify(lockOf({ x: ["2.0.0", xTarball], y: ["1.0.0", yTarball] }))}\n`;
-  const record = (version) => ({
-    cdn,
-    packages: { x: { version, file: "view.js", integrity: sri(bodies[`${cdn}x@${version}/view.js`]) }, y: { version: "1.0.0", file: "view.js", integrity: sri("y one") } },
-    targets: [
-      { path: CDN_TEST_TARGET, packages: ["x"], integrity: true },
-      { path: CDN_TEST_UNCHANGED, packages: ["y"], integrity: true },
-    ],
-  });
-  const viewOf = (name, version) => cdnTestView(version, record(version).packages[name].integrity, name);
-  const script = join(REPO_ROOT, "lib/cdn-pins/sync.mjs");
-  const baseDir = tempDir("cdn-pins-base-");
-  mkdirSync(join(baseDir, "lib/cdn-pins"), { recursive: true });
-  cpSync(script, join(baseDir, "lib/cdn-pins/sync.mjs"));
-  writeRecord(baseDir, record("1.0.0"));
-  const fix = repoWithPatch(t, () => {}, {
-    head: (repo) => {
-      for (const path of [CDN_TEST_PINS, CDN_TEST_TARGET, CDN_TEST_UNCHANGED]) mkdirSync(dirname(join(repo, path)), { recursive: true });
-      writeFileSync(join(repo, "lib/cdn-pins/package.json"), `${JSON.stringify({ dependencies: { x: "2.0.0", y: "1.0.0" } })}\n`);
-      writeFileSync(join(repo, "lib/cdn-pins/package-lock.json"), lockText);
-      writeRecord(repo, record("1.0.0"));
-      writeFileSync(join(repo, CDN_TEST_TARGET), viewOf("x", "1.0.0"));
-      writeFileSync(join(repo, CDN_TEST_UNCHANGED), viewOf("y", "1.0.0"));
-    },
-  });
-  const readText = async (path) => git(fix.repo, ["show", `${fix.head}:${path}`]) + "\n";
-  const request = await cdnRequest({ files: [{ filename: "lib/cdn-pins/package.json" }], changedFiles: 1, baseDir, readText });
-  assert.deepEqual(Object.keys(request.files), [CDN_TEST_PINS, CDN_TEST_TARGET, CDN_TEST_UNCHANGED]);
-  assert.equal(request.lock, lockText);
-
-  const work = scratch(t);
-  const result = join(scratch(t), "cdn-pins-result");
-  const inputs = { ...request.files, "lib/cdn-pins/package.json": request.manifest, "lib/cdn-pins/package-lock.json": request.lock, "lib/cdn-pins/sync.mjs": request.script };
-  for (const [path, text] of Object.entries(inputs)) {
-    mkdirSync(dirname(join(work, path)), { recursive: true });
-    writeFileSync(join(work, path), text);
-  }
-  const fetchEnv = { ...process.env, CDN_PINS_FAKE_FETCH: JSON.stringify(bodies) };
-  const fakeFetch = join(REPO_ROOT, "lib/cdn-pins/fixtures/fake-fetch.mjs");
-  execFileSync(process.execPath, ["--import", fakeFetch, join(work, "lib/cdn-pins/sync.mjs"), "sync", work], { env: fetchEnv, encoding: "utf8" });
-  for (const [path, before] of Object.entries(request.files)) {
-    const synced = readFileSync(join(work, path), "utf8");
-    if (synced === before) continue;
-    mkdirSync(dirname(join(result, path)), { recursive: true });
-    writeFileSync(join(result, path), synced);
-  }
-  assert.equal(readFileSync(join(result, CDN_TEST_TARGET), "utf8"), viewOf("x", "2.0.0"));
-
-  const io = scratch(t);
-  writeFileSync(join(io, "request.json"), JSON.stringify(request));
-  const patchFile = join(io, "patch.diff");
-  execFileSync(process.execPath, [join(REPO_ROOT, ".github/scripts/pr-unblock/cdn-pins-sync.mjs"), "patch", join(io, "request.json"), result, patchFile]);
-  const text = readFileSync(patchFile, "utf8");
-  assert.doesNotMatch(text, /unchanged\.md/);
-
-  const headRef = "dependabot/npm_and_yarn/lib/cdn-pins/x-2.0.0";
-  const api = fakeApi(fix.repo, fix.head);
-  const pushed = await pushWith({ ...fix, patchFile, sum: sha256(text) }, api, {
-    row: row("cdn-pins-sync"),
-    context: { baseDir, cdnPins: cdnPinsFrom(baseDir) },
-    headRef,
-    lane: "pr-unblock-review-dependency",
-    activity: "review-dependency",
-  });
-  assert.equal(pushed.outcome, "pushed");
-  const { createCommit } = api.calls.find((call) => call.createCommit);
-  assert.equal(cdnSyncMessageRefusal(createCommit.message, headRef), null, createCommit.message);
-  assert.equal(git(fix.repo, ["cat-file", "blob", `${createCommit.tree}:${CDN_TEST_TARGET}`]) + "\n", viewOf("x", "2.0.0"));
-  assert.equal(JSON.parse(git(fix.repo, ["cat-file", "blob", `${createCommit.tree}:${CDN_TEST_PINS}`])).packages.x.version, "2.0.0");
-  assert.deepEqual(treePaths(fix, api), [`M\t${CDN_TEST_PINS}`, `M\t${CDN_TEST_TARGET}`]);
-});
-
 const SUITE = "tests/a.test.sh";
 const SUITE_TEXT = "#!/bin/bash\n# Checks a.\nset -e\necho ok\n";
 const scopeFixture = (t, edit, seed = () => {}) =>
@@ -3959,34 +3861,4 @@ test("test-scope: a declaration that also sets the executable bit is refused", a
   const api = apiOnlyApi(fix.repo, fix.head);
   assert.equal((await scopePush(t, fix, api)).escalationReason, "test-scope-protected-path");
   assert.deepEqual(writes(api), []);
-});
-
-test("an activity lane of the pr-unblock family commits the family's Lane-Activity trailer, which each reader counts as before", async (t) => {
-  const APP = 7;
-  const commitOf = (message) => ({ author: { id: APP }, commit: { message } });
-  const pushedMessage = async (lane, activity, rowName) => {
-    const fix = repoWithPatch(t, (repo) => writeFileSync(join(repo, "scripts/x.sh"), "#!/bin/sh\necho ok\n"));
-    const api = fakeApi(fix.repo, fix.head);
-    assert.equal((await pushWith(fix, api, { row: row(rowName), lane, activity })).outcome, "pushed", `${lane}/${activity}`);
-    return api.calls.find((call) => call.createCommit).createCommit.message;
-  };
-  for (const lane of ["pr-unblock", "pr-unblock-fix-ci"]) {
-    const message = await pushedMessage(lane, "fix-ci", "ci-context");
-    assert.equal(message, "Fix failing CI checks on feat/x\n\nLane-Activity: pr-unblock/fix-ci\n", lane);
-    assert.equal(countFixRounds([commitOf(message)], APP), 1, `${lane}: the fix-ci round cap counts the commit`);
-  }
-  for (const lane of ["pr-unblock", "pr-unblock-address-feedback"]) {
-    const message = await pushedMessage(lane, "address-feedback", "default");
-    assert.ok(message.split("\n").includes(FEEDBACK_TRAILER), `${lane}: ${message}`);
-    assert.ok(lastFeedbackCommit([commitOf(message)], APP), `${lane}: the feedback reader finds the commit`);
-  }
-  for (const lane of ["pr-unblock", "pr-unblock-fix-test-scope"]) {
-    const fix = scopeFixture(t, declare);
-    const api = apiOnlyApi(fix.repo, fix.head);
-    assert.equal((await scopePush(t, fix, api, { lane })).outcome, "pushed", lane);
-    const { message } = api.calls.find((call) => call.createCommit).createCommit;
-    assert.ok(message.split("\n").includes(TEST_SCOPE_TRAILER), `${lane}: ${message}`);
-  }
-  const other = await pushedMessage("pr-refine", "fix-docs", "default");
-  assert.ok(other.split("\n").includes("Lane-Activity: pr-refine/fix-docs"), "a lane outside the family keeps its own name");
 });

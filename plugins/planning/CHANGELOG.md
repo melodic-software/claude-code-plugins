@@ -3,6 +3,43 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.6.7] - 2026-12-05
+
+### Fixed
+
+- decide round-1 intake under ask_when stop-list instead of asking it
+
+  With ask_when: stop-list and every stop-list item stated,
+  interview-stop-list-decides' with-plugin replies still asked the problem
+  instance, appetite and variation intent in round 1, so no decided line
+  and no confirmation came in 5 of 5 runs. Those questions are off the stop
+  list: they are now decided from the request and survey, or recorded not
+  assessed, and an unstated quality bar is still asked.
+
+## [8.6.6] - 2026-12-05
+
+### Fixed
+
+- run the plan reviewer when the user asks for it, whatever the verification level
+
+  Under the default verification level light, /planning:plan skipped the
+  reviewer even when the user asked in so many words for a stress-test, so
+  plan-reviewer-flags-spread-fact scored 0.55 with the plugin against 1.00
+  without. An explicit request for a plan review or stress-test is now the
+  reviewer rule's first row; light still skips an unasked one. Review mode
+  now reads DEVIATIONS.md with the Read tool, and names-spread-fact no
+  longer matches "retention" inside a path.
+
+- stop wayfind closure at the fog question instead of writing out the close
+
+  With a Not-yet-specified bullet left, wayfind-map-does-not-close-with-fog-
+  left's with-plugin replies offered the right choices but then wrote out
+  the closing comment and the close for after the answer, in 5 of 5 runs.
+  While a bullet waits on the user's choice, the reply now asks and stops.
+
+- end wayfind work mode at a routed skill's questions instead of writing out steps 6 to 8
+- skip chart's interview offer when the user says the effort was already interviewed
+
 ## [8.6.5] - 2026-12-05
 
 ### Fixed

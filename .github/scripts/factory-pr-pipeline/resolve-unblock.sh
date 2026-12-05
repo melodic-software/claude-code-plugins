@@ -92,7 +92,7 @@ query='query($owner: String!, $repo: String!, $number: Int!) {
       isDraft
       isCrossRepository
       headRefOid
-      author { __typename login }
+      author { __typename login ... on Bot { databaseId } }
       authorAssociation
       headRepository { nameWithOwner }
       baseRepository { nameWithOwner }
@@ -113,11 +113,10 @@ readarray -t summary < <(jq -r --arg repo "$repo" '
     ($pr.isCrossRepository or (($pr.headRepository.nameWithOwner // "") != $repo) or (($pr.baseRepository.nameWithOwner // "") != $repo) | tostring),
     $pr.headRefOid // "",
     ((($pr.author.__typename // "") == "User" and ($pr.authorAssociation == "OWNER" or $pr.authorAssociation == "MEMBER" or $pr.authorAssociation == "COLLABORATOR"))
-      or (($pr.author.__typename // "") == "Bot" and ($pr.author.login // "") == "melodic-automation-lanes") | tostring),
+      or (($pr.author.__typename // "") == "Bot" and (($pr.author.login // "") == "melodic-automation-lanes" or (($pr.author.login // "") == "dependabot" and ($pr.author.databaseId // 0) == 49699333))) | tostring),
     ($pr.labels.pageInfo.hasNextPage | tostring),
     ([$pr.labels.nodes[]?.name | ascii_downcase | select(. == "needs-human" or . == "needs-owner-decision" or . == "security: outside-actor" or . == "do-not-merge" or . == "wip")] | length | tostring),
     ($pr.files.pageInfo.hasNextPage | tostring),
-    ([($pr.files.nodes // [])[]?.path | select(test("^(\\.factory\\.json$|\\.github/(workflows|actions|scripts)/|docs/conventions/pr-pipeline\\.yaml$)"))] | length | tostring),
     ([($pr.reviewThreads.nodes // [])[] | select(.isResolved == false)] | length | tostring),
     ($pr.reviewThreads.pageInfo.hasNextPage // false | tostring),
     ($pr.reviewThreads.pageInfo.endCursor // "")
@@ -132,10 +131,12 @@ trusted_author="${summary[4]:-false}"
 labels_trunc="${summary[5]:-true}"
 hold_count="${summary[6]:-0}"
 files_trunc="${summary[7]:-true}"
-protected_files="${summary[8]:-0}"
-unresolved_count="${summary[9]:-0}"
-threads_has_next="${summary[10]:-false}"
-threads_cursor="${summary[11]:-}"
+unresolved_count="${summary[8]:-0}"
+threads_has_next="${summary[9]:-false}"
+threads_cursor="${summary[10]:-}"
+protected_files="$(jq -c '.data.repository.pullRequest.files.nodes // []' <<<"$gql" |
+  node "${BASH_SOURCE[0]%/*}/dependabot-policy.mjs" --check-protected |
+  jq -r '.count // 1')"
 
 [[ "$pr_state" == "OPEN" ]] || skip "PR #$pr_number state is $pr_state"
 [[ "$is_fork" == "false" ]] || skip "PR #$pr_number is a fork"
@@ -148,6 +149,37 @@ threads_cursor="${summary[11]:-}"
 
 if [[ "$event" == "workflow_run" ]]; then
   [[ "$head_sha" == "$wr_head_sha" ]] || skip "workflow_run head $wr_head_sha is stale (PR head is $head_sha)"
+  if [[ "$wr_run_path" == ".github/workflows/pr-require-checks.yml" && "$wr_conclusion" == "failure" && "$wr_run_id" =~ ^[1-9][0-9]*$ ]]; then
+    set +e
+    prc_jobs="$(gh api "repos/$repo/actions/runs/$wr_run_id/jobs?per_page=100" 2>/dev/null)"
+    prc_jobs_rc=$?
+    set -e
+    [[ "$prc_jobs_rc" -eq 0 && -n "$prc_jobs" ]] || prc_jobs='{}'
+    # shellcheck disable=SC2016
+    only_ci_status="$(jq -r '
+      (.total_count // 999) as $total
+      | (.jobs // []) as $jobs
+      | [$jobs[] | select(.status != "completed" or (.conclusion != "success" and .conclusion != "skipped"))] as $failed
+      | ($total <= 100 and ($failed | length) > 0 and all($failed[]; .name == "CI Status"))
+    ' <<<"$prc_jobs")"
+    if [[ "$only_ci_status" == "true" ]]; then
+      # shellcheck disable=SC2016
+      fp_active="$(gh api "repos/$repo/actions/workflows/factory-pr-pipeline.yml/runs?head_sha=$head_sha&per_page=20" 2>/dev/null |
+        jq -r --arg sha "$head_sha" --arg repo "$repo" --argjson pr "$pr_number" '
+          any(.workflow_runs // [] | .[];
+            .path == ".github/workflows/factory-pr-pipeline.yml"
+            and .head_sha == $sha
+            and .head_repository.full_name == $repo
+            and (.event == "pull_request" or .event == "pull_request_target")
+            and any(.pull_requests // [] | .[]; .number == $pr)
+            and any(.referenced_workflows // [] | .[]; .path == "melodic-software/ci-workflows/.github/workflows/factory-pr-pipeline.yml@main" and .ref == "refs/heads/main")
+            and (.status == "queued" or .status == "in_progress" or .status == "waiting" or .status == "pending" or .status == "requested"))
+        ')"
+      if [[ "$fp_active" == "true" ]]; then
+        skip "PR Require Checks failed only on CI Status while Factory PR Pipeline is still in progress"
+      fi
+    fi
+  fi
   if [[ "$wr_run_path" == ".github/workflows/factory-pr-pipeline.yml" && "$wr_conclusion" == "success" ]]; then
     page=1
     while [[ "$threads_has_next" == "true" && "$unresolved_count" == "0" && -n "$threads_cursor" && "$page" -lt 10 ]]; do

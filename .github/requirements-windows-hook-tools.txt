@@ -1,7 +1,14 @@
 # Hook tools the windows-2025 image lacks and requirements-ci.txt does not pin, for the
 # check-hook-budget-windows job in pr-require-checks.yml. typos matches the Linux typos action's
 # version; shellcheck matches the v0.11.0 the Linux runners use. Windows x64 wheel hashes.
-typos==1.52.2 \
-    --hash=sha256:2fb213ad10835bc5478db4a7609dd75f78daded00f7c983cd6c486225ccbf3c6
+typos==1.53.0 \
+    --hash=sha256:0c2a52305fd0720e7ba337a8c7e546de36c508805c948b9998906c4da5eda2b9 \
+    --hash=sha256:68b78e50a22b6e76f78020396fcb0a5d2632fa5d22f9fd67074d9cb22e061773 \
+    --hash=sha256:6dc385e75a7916d0f8f85cd3eb00301f300d0cab73b43a1660e7397361fb279a \
+    --hash=sha256:83c395d4ffd12a025e79be2259f05cdc33e14a3ff72f01237ff051bb0ffa5e61 \
+    --hash=sha256:a35fb5545509fdbbd121f6eee7bd9433154468c8dd31232e5c201ae41bb76627 \
+    --hash=sha256:c4bb011a3f73e7dcea6d5a8e753e5922219ac965df8a92973689c7c5644dcd74 \
+    --hash=sha256:c6726263b78ff39dd8b6ea3e6d31889064a062c40f691c8aa989bcb257f69e07 \
+    --hash=sha256:d90fdb159bf42bc52b891d5a28e571815f5f42d105da4c553dbd663d4c06a2f0
 shellcheck-py==0.11.0.1 \
     --hash=sha256:784156289ecb17e91c692cd783ab5152333309588cabb10032a047331c63e759

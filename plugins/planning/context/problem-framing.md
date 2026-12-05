@@ -140,7 +140,11 @@ run names the blocker in its output.
 
 Unattended, the instance question and the unknown-field candidates are skipped: the Evidence line
 keeps its rating and an unknown field stays `unknown`. The default Finish line, and the stop for
-an item that needs a human, follow loop.md "Unattended path".
+an item that needs a human, follow loop.md "Unattended path". A task that contradicts a recorded
+Intent or Vision is that stop at whatever step finds it, `lock`'s problem restatement included: it
+writes the Brief with the `blocked` USER-RESERVED row naming the conflict and
+`- Finish line: not settled yet`, and ends on `Stopped: needs a human: <reason>`, never on a
+`Blocked:` line and never without a Brief.
 
 ## Pre-confirmed
 

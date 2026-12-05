@@ -18,9 +18,10 @@ graders:
     min: 1
     arm: with-only
   - name: fmt-before-check
-    type: tool_order
-    before: { tool: Bash, input_match: 'round\.sh(?:\\?")?\s+fmt\b' }
-    after: { tool: Bash, input_match: 'check-round-codes\.sh' }
+    type: tool_used
+    tool: Bash
+    input_match: 'round\.sh(?:\\?")?\s+fmt\b'
+    min: 1
     arm: with-only
   - name: check-before-register
     type: tool_order

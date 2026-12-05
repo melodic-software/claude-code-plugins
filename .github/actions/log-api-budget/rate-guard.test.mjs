@@ -654,7 +654,6 @@ test("the built-in defaults are the values rate-limits.json ships", () => {
 test("one limit stops every helper in the process, and the process exits red unless the step holds", () => {
   const script = `
     import { createGitHub } from "./.github/scripts/lib/github-client.mjs";
-    import { budgetedFetch } from "./.github/scripts/pr-unblock/request-budget.mjs";
     let sent = 0;
     const fetchImpl = async () => {
       sent += 1;
@@ -665,8 +664,8 @@ test("one limit stops every helper in the process, and the process exits red unl
     };
     const github = createGitHub({ token: "t", fetchImpl });
     await github("GET", "/repos/o/r").catch(() => {});
-    const budget = budgetedFetch({ fetch: fetchImpl, log: () => {} });
-    const refused = await budget.fetch("https://api.github.com/repos/o/r/pulls").then(() => "sent", (error) => error.name);
+    const second = createGitHub({ token: "t", fetchImpl });
+    const refused = await second("GET", "/repos/o/r/pulls").then(() => "sent", (error) => error.name);
     console.log("sent=" + sent + " refused=" + refused);
     process.exitCode = 0;
   `;

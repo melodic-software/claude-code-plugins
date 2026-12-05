@@ -61,11 +61,11 @@ The write runner takes a caller input `trusted-base`, `pr-base` by default or `d
   the `pr-unblock-<n>` group and gates the PR's head as it is when it starts. A PR whose mergeable
   state stays `UNKNOWN`, or that falls past the per-run cap, waits for the next push to `main`,
   the dispatcher's half-hourly tick (ADR 0071) or a hand run of the dispatcher. Basis:
-  [`dispatch.mjs`](../../.github/scripts/pr-unblock/dispatch.mjs), `DEFAULTS` and
+  `.github/scripts/pr-unblock/dispatch.mjs`, `DEFAULTS` and
   `dispatchConflicting`;
   `pr-unblock-resolve-conflicts.yml`, the workflow `concurrency` group and each job's `queue: max`;
   [`check-trusted-trigger.mjs:316-320`](../../.github/actions/check-trusted-trigger/check-trusted-trigger.mjs);
   the check run is posted only by the report job (`pr-run-activity-write.yml` job `report`,
-  [`report-check-run.mjs:101`](../../.github/actions/report-check-run/report-check-run.mjs)).
+  `.github/actions/report-check-run/report-check-run.mjs:101`).
 - The caller file is lane-power, and the broker checks it against the tip (`workflow-modified`).
   Basis: ADR 0058 point 3.

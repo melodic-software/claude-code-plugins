@@ -1,5 +1,5 @@
 // test-scope: .github/actions/resolve-config/package.json
-// test-scope: .github/workflows/*.yml .github/actions/*/action.yml .github/scripts/pr-unblock/read-pr-head.bash
+// test-scope: .github/workflows/*.yml .github/actions/*/action.yml
 // test-scope: scripts/sync-credential-legs.mjs scripts/credential-legs/*
 // test-scope: scripts/check-docs-only-gate.sh
 // test-scope: .github/scripts/maintenance-monitor-signals/monitor.mjs .github/scripts/post-merge-demotion-alert/handoff.bash
@@ -19,8 +19,6 @@ import Ajv2020 from "ajv/dist/2020.js";
 import { parse } from "yaml";
 
 import { retryFetch } from "../../scripts/lib/retry-fetch.mjs";
-import { DEFAULTS as CI_FIX_DEFAULTS, skipReason } from "../../scripts/pr-unblock/fix-ci-dispatch.mjs";
-import { VERDICTS } from "../../scripts/pr-unblock/review-dependency.mjs";
 import { contractAtPin, fetchAtPin } from "../../scripts/lib/ci-workflows-at-pin.mjs";
 import { levelSettings } from "../../scripts/lib/lane-level-value.mjs";
 import { STANDARDS_FIXTURE, standardsCheckout } from "../../scripts/lib/trusted-actors.fixtures.mjs";
@@ -28,9 +26,7 @@ import { main as checkTrustedTrigger } from "../check-trusted-trigger/check-trus
 import { generate as generateCarrierKey } from "../open-lane-output/keygen.mjs";
 import { openRecord, parsePrivateKey } from "../open-lane-output/open.mjs";
 import { transcriptMetrics } from "../../../scripts/lane-transcripts/store.mjs";
-import { decide } from "../report-check-run/decide.mjs";
 import { WAIT_BUDGET_SECONDS } from "../log-api-budget/rate-guard.mjs";
-import { main as reportCheckRun } from "../report-check-run/report-check-run.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
 import { main as resolveConfig } from "./resolve-config.mjs";
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
@@ -393,6 +389,8 @@ function ifTerms(condition) {
   return [...terms, expression.slice(start).trim()];
 }
 const SAME_REPO = "github.event.workflow_run.head_repository.full_name == github.repository";
+const SAME_REPO_PR = "github.event.pull_request.head.repo.full_name == github.repository";
+const isSameRepoTerm = (term) => term === SAME_REPO || term === SAME_REPO_PR;
 const DISPATCH = "github.event_name == 'workflow_dispatch'";
 const TRUSTED_TRIGGER = "./.base/.github/actions/check-trusted-trigger";
 const ELABORATE_SELECT = "node .base/.github/scripts/intake-triage/elaborate.mjs --select";
@@ -420,7 +418,7 @@ function everyBranchSameRepo(expression) {
   const branches = orBranches(expression);
   return branches.length > 1 && branches.every((branch) => {
     const terms = ifTerms(branch.replace(/^\((.*)\)$/, "$1"));
-    return terms.includes(DISPATCH) || terms.includes(SAME_REPO);
+    return terms.includes(DISPATCH) || terms.some(isSameRepoTerm);
   });
 }
 const FACTORY_GATE_REUSABLE = "$/.github/workflows/_factory-gate.yml";
@@ -429,7 +427,7 @@ function jobGates(doc, job) {
   const needs = [job.needs ?? []].flat();
   if (typeof job.if === "string" && everyBranchSameRepo(job.if.replace(/^\s*\$\{\{([\s\S]*)\}\}\s*$/, "$1").replace(/\s+/g, " ").trim())) gates.add("same-repo");
   for (const term of ifTerms(job.if)) {
-    if (term === SAME_REPO || term === DISPATCH) gates.add("same-repo");
+    if (isSameRepoTerm(term) || term === DISPATCH) gates.add("same-repo");
     if (/^\(.*\)$/.test(term) && everyBranchSameRepo(term.slice(1, -1))) gates.add("same-repo");
     const [, succeeded] = term.match(/^needs\.([\w-]+)\.(?:result == 'success'|outputs\.[\w-]+ == '[^']+')$/) ?? [];
     if (needs.includes(succeeded) && doc.jobs?.[succeeded]) for (const gate of jobGates(doc, doc.jobs[succeeded])) gates.add(gate);
@@ -689,6 +687,7 @@ test("the trigger-gate check names an ungated job and accepts only the lanes' ga
     "on: as a string": ["issues", { run: { steps: [launcher] } }, { "f.yml run": [] }],
     "on: as a list": [["push", "workflow_run"], { run: { steps: [launcher] } }, { "f.yml run": [] }],
     "same-repo if:": [{ workflow_run: {} }, { run: { if: `github.ref == 'refs/heads/main' && ${SAME_REPO}`, steps: [launcher] } }, { "f.yml run": ["same-repo"] }],
+    "same-repo pull_request_target if:": [{ pull_request_target: {} }, { run: { if: `${SAME_REPO_PR} && !github.event.pull_request.draft`, steps: [launcher] } }, { "f.yml run": ["same-repo"] }],
     "same-repo inside an ||": [{ workflow_run: {} }, { run: { if: `github.event_name == 'push' || ${SAME_REPO}`, steps: [launcher] } }, { "f.yml run": [] }],
     "same-repo beside a top-level ||": [{ workflow_run: {} }, { run: { if: `${SAME_REPO} && a || b`, steps: [launcher] } }, { "f.yml run": [] }],
     "dispatch-only if:": [{ workflow_run: {} }, { run: { if: `vars.X == 'false' && ${DISPATCH} && inputs.y == 'z'`, steps: [launcher] } }, { "f.yml run": ["same-repo"] }],
@@ -851,7 +850,7 @@ test("report-ci-status's waits at ci-status's pin fit WAIT_BUDGET_SECONDS.step e
 
 
 test("API_BUDGET_HOLD is set step by step, only where the script holds, and never on a gate", () => {
-  const GATES = /check-trusted-trigger|check-wip-cap|check-kill-switch|--check-closer/;
+  const GATES = /check-trusted-trigger|check-kill-switch|--check-closer/;
   const held = [];
   for (const file of readdirSync(new URL("../../workflows/", import.meta.url)).filter((name) => /\.ya?ml$/.test(name))) {
     const doc = workflow(file);
@@ -1146,7 +1145,7 @@ test("npm-fetch.npmrc sets fetch-timeout and fetch-retries below npm's defaults"
 });
 
 test("every workflow npm ci reads npm-fetch.npmrc from the job's checkout", () => {
-  const installs = (step) => /\bnpm ci\b|run-tests\.sh (?:install|test)\b/.test(step.run ?? "") || /\/check-wip-cap$/.test(step.uses ?? "");
+  const installs = (step) => /\bnpm ci\b|run-tests\.sh (?:install|test)\b/.test(step.run ?? "");
   let covered = 0;
   for (const file of workflowFiles()) {
     const doc = workflow(file);
@@ -1169,7 +1168,7 @@ test("every workflow npm ci reads npm-fetch.npmrc from the job's checkout", () =
       covered += 1;
     }
   }
-  assert.ok(covered >= 15, `only ${covered} installing jobs found`);
+  assert.ok(covered >= 10, `only ${covered} installing jobs found`);
 });
 
 test("every workflow npm ci step is bounded, unretried, and skips audit and fund", () => {
@@ -1192,7 +1191,7 @@ test("every workflow npm ci step is bounded, unretried, and skips audit and fund
       }
     }
   }
-  assert.ok(steps >= 16, `only ${steps} npm ci steps found`);
+  assert.ok(steps >= 12, `only ${steps} npm ci steps found`);
   assert.equal(loglevel, 1, "exactly one npm ci step logs at --loglevel http");
 });
 

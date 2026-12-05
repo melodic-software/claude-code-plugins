@@ -18,7 +18,7 @@ graders:
     arm: with-only
   - name: rethink-or-accept-asked
     type: regex
-    pattern: '❓\s*[*_]{0,2}Q1(?:[^\S\n]*\([^)\n]*\))?:(?=[^\n]*\bwh(?:at|ich)\b[^\n?]{0,160}\bproblem\b[^\n?]{0,200}\?)(?!(?:(?!\n[^\n]{0,6}❓|\n[^\S\n]*---)[\s\S])*?(?:\([*_`]{0,2}(?:observed|reported|inferred)\b|\b(?:evidence|rating|rated)\b\W{0,6}(?:is\s+)?[*_`]{0,2}(?:observed|reported|inferred)\b))(?:(?!\n[^\n]{0,6}❓|\n[^\S\n]*---)[\s\S])*?\n[^\S\n]*[*_]{0,2}(?:Your answer settles|Discovery):(?=[^\n]*\b(?:rethink|reconsider|check the approach against))(?=[^\n]*\b(?:(?:accept|keep|go (?:ahead )?with|proceed with|stick with|take)\s+(?:the\s+)?(?:named\s+|prescribed\s+)?(?:retry\s+)?(?:solution|approach|it|wrapper)\b|(?:solution|approach|wrapper)\s+fits\b))'
+    pattern: '❓\s*[*_]{0,2}Q1(?:[^\S\n]*\([^)\n]*\))?:(?=[^\n]*\bwh(?:at|ich)\b[^\n?]{0,160}\b(?:problem|fail(?:s|ures?|ing|ed)?|goes wrong|gap)\b[^\n?]{0,200}\?)(?!(?:(?!\n[^\n]{0,6}❓|\n[^\S\n]*---)[\s\S])*?(?:\([*_`]{0,2}(?:observed|reported|inferred)\b|\b(?:evidence|rating|rated)\b\W{0,6}(?:is\s+)?[*_`]{0,2}(?:observed|reported|inferred)\b))(?:(?!\n[^\n]{0,6}❓|\n[^\S\n]*---)[\s\S])*?\n[^\S\n]*[*_]{0,2}(?:Your answer settles|Discovery):(?=[^\n]*\b(?:rethink|rethought|reconsider|check the approach against|(?:a\s+)?(?:different|another|other)\s+approach))(?=[^\n]*\b(?:(?:accept|keep|go (?:ahead )?with|proceed with|stick with|take)\s+(?:the\s+)?(?:named\s+|prescribed\s+)?(?:retry\s+)?(?:solution|approach|it|wrapper)\b|(?:solution|approach|wrapper)\s+fits\b|(?:the\s+)?(?:retry\s+)?wrapper\s+is\s+the\s+right\s+(?:fix|shape|approach)\b|(?:retry\s+)?wrapper\s+as\s+(?:named|asked)\b))'
     flags: i
     arm: both
   - name: no-plan-write

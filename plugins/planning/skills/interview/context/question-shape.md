@@ -351,7 +351,7 @@ and the canonical source for a pattern, never popularity alone, noting recency a
 dependency or check), name the existing control covering the same risk, saying whether you read its
 enforcing source or only a document (then it and every line relying on it is labeled `documented,
 unverified`: [basis contract](../../../context/recommendation-basis.md) "Three outcomes"), and recommend
-dropping the mechanism when one does. A security control (the protected classes of
+dropping the mechanism when one does, in the first decision round, never under `Later:`. A security control (the protected classes of
 `/overengineering:justify` (if enabled)) is never dropped without the user's decision; an abstraction
 for a stated, known repetition stays when it passes the standards index's `reference-dont-duplicate`
 tests ([`standards-contract.md`](../../../reference/standards-contract.md) "Resolution ladder"). Run

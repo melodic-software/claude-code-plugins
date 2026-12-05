@@ -210,17 +210,15 @@ test("rollup: merges, reverts and escapes per path for merges in the window", ()
   );
 });
 
-test("label and rollup hand BASE_PATH and STANDARDS_DIR to postMergeFromBase", (t) => {
+test("label and rollup read .github/lane-config.json under BASE_PATH", (t) => {
   const base = mkdtempSync(join(tmpdir(), "merge-path-base-"));
   t.after(() => rmSync(base, { recursive: true, force: true }));
-  mkdirSync(join(base, ".github/actions/resolve-config"), { recursive: true });
-  writeFileSync(
-    join(base, ".github/actions/resolve-config/resolve-config.mjs"),
-    "export const postMergeFromBase = (args) => { throw new Error(`loaded ${JSON.stringify(args)}`); };\n",
-  );
+  mkdirSync(join(base, ".github"), { recursive: true });
+  writeFileSync(join(base, ".github/lane-config.json"), "{ invalid json");
   const script = fileURLToPath(new URL("./merge-path.mjs", import.meta.url));
   for (const argv of [["label", "--merged", "1", "--reverted", ""], ["rollup", "--since", "2026-10-17", "--until", "2026-10-19"]]) {
-    const run = spawnSync(process.execPath, [script, ...argv], { env: { BASE_PATH: base, STANDARDS_DIR: "/standards", GITHUB_REPOSITORY: "o/r" }, encoding: "utf8" });
-    assert.equal(run.stdout.trim(), `::error::loaded ${JSON.stringify({ BASE_PATH: base, STANDARDS_DIR: "/standards" })}`, `${argv[0]}: ${run.stderr}`);
+    const run = spawnSync(process.execPath, [script, ...argv], { env: { BASE_PATH: base, GITHUB_REPOSITORY: "o/r" }, encoding: "utf8" });
+    assert.equal(run.status, 1, `${argv[0]}: ${run.stderr}`);
+    assert.match(run.stdout.trim(), /^::error::/, `${argv[0]}: ${run.stdout}`);
   }
 });

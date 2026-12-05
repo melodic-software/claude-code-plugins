@@ -1026,128 +1026,6 @@ jobs:
         with:
           ref: ${{ env.STANDARDS_COMMIT || 'main' }}
 
-      - name: Check every inlined rate-limit floor matches its reader contract
-        id: loop_lane_floor_drift
-        continue-on-error: true
-        shell: bash scripts/run-hygiene-gate.sh loop-lane-floor-drift {0}
-        run: scripts/check-loop-lane-floor-drift.sh --check
-
-      - name: Check shipped plugin content names no unexcused organization repository
-        id: org_repo_tokens
-        continue-on-error: true
-        shell: bash scripts/run-hygiene-gate.sh org-repo-tokens {0}
-        run: scripts/check-org-repo-tokens.sh --check
-
-      - name: Check the conformance registry resolves
-        id: conformance_registry
-        continue-on-error: true
-        shell: bash scripts/run-hygiene-gate.sh conformance-registry {0}
-        run: scripts/check-conformance-registry.sh --check
-
-      - name: Check docs/ and markdown filenames are lower-kebab
-        id: docs_naming
-        continue-on-error: true
-        shell: bash scripts/run-hygiene-gate.sh docs-naming {0}
-        run: scripts/check-docs-naming.sh --check
-
-      - name: Check ADR numbers are unique
-        id: adr_numbers
-        continue-on-error: true
-        shell: bash scripts/run-hygiene-gate.sh adr-numbers {0}
-        run: scripts/check-adr-numbers.sh --check
-
-      - name: Check the CLAUDE.md rules index matches .claude/rules/
-        id: rules_index
-        continue-on-error: true
-        shell: bash scripts/run-hygiene-gate.sh rules-index {0}
-        run: bash plugins/instruction-placement/scripts/render-index.sh check --file CLAUDE.md
-
-      - name: Check every as-of date in a skill file has a recheck trigger
-        id: as_of_recheck
-        continue-on-error: true
-        shell: bash scripts/run-hygiene-gate.sh as-of-recheck {0}
-        run: scripts/check-as-of-recheck.sh --check
-
-      - name: Check the lines the branch adds for unknown CLI flags, skill references and deleted paths
-        id: reference_verify
-        continue-on-error: true
-        env:
-          DIFF_BASE: ${{ needs.select-tests.outputs.lane_base }}
-        shell: bash scripts/run-hygiene-gate.sh reference-verify {0}
-        run: |
-          if [ -z "$DIFF_BASE" ]; then
-            echo "::notice::No lane base, so reference-verify has no range to check."
-            exit 0
-          fi
-          sh plugins/guardrails/git-hooks/reference-verify.sh --base "$DIFF_BASE"
-
-      - name: Check no skill, doc or prompt states a cost figure
-        id: cost_figures
-        continue-on-error: true
-        shell: bash scripts/run-hygiene-gate.sh cost-figures {0}
-        run: scripts/check-cost-figures.sh --check
-
-      - name: Validate docs/conventions YAML against its schemas
-        id: convention_yaml_schema
-        continue-on-error: true
-        shell: bash scripts/run-hygiene-gate.sh convention-yaml-schema {0}
-        run: scripts/check-convention-yaml.sh --check
-
-      - name: Check the config-cascade semantics table against the `Implementers` rows
-        id: config_cascade_semantics
-        continue-on-error: true
-        shell: bash scripts/run-hygiene-gate.sh config-cascade-semantics {0}
-        run: python3 scripts/sync-config-cascade-semantics.py --check
-
-      - name: Check the skill gather blocks against `docs/conventions/gather-block/block.md`
-        id: gather_block
-        continue-on-error: true
-        shell: bash scripts/run-hygiene-gate.sh gather-block {0}
-        run: python3 scripts/sync-gather-block.py --check
-
-      - name: Check the code-metrics config reference against its defaults file
-        id: code_metrics_config_reference
-        continue-on-error: true
-        shell: bash scripts/run-hygiene-gate.sh code-metrics-config-reference {0}
-        run: python3 scripts/check-code-metrics-config-reference.py
-
-      - name: Check markdown line citations stay inside the cited file
-        id: line_citations
-        continue-on-error: true
-        shell: bash scripts/run-hygiene-gate.sh line-citations {0}
-        run: python3 scripts/check-line-citations.py
-
-      - name: Warn when behind base on overlapping paths
-        id: stale_base
-        continue-on-error: true
-        env:
-          BASE_REF: ${{ github.base_ref }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        shell: bash scripts/run-hygiene-gate.sh stale-base-overlap {0}
-        run: |
-          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
-            echo "::notice::Declined on a $GITHUB_EVENT_NAME event; there is no branch tip to compare with the base."
-            exit 0
-          fi
-          head_tree="$RUNNER_TEMP/stale-base-head"
-          git worktree remove --force "$head_tree" 2>/dev/null || rm -rf "$head_tree"
-          git worktree add --detach "$head_tree" "$HEAD_SHA"
-          # The worktree is removed whether the detector passes, fails or the
-          # shell dies: a registered worktree left behind would make every later
-          # git command in this job report a stale entry, and the trap is what
-          # keeps the failure path from doing that. Removal is best-effort and
-          # never changes the step's own verdict.
-          cleanup() {
-            status=$?
-            cd "$GITHUB_WORKSPACE" || true
-            git worktree remove --force "$head_tree" 2>/dev/null || rm -rf "$head_tree" || true
-            git worktree prune || true
-            exit "$status"
-          }
-          trap cleanup EXIT
-          cd "$head_tree"
-          "$GITHUB_WORKSPACE/scripts/check-stale-base-overlap.sh" --warn "origin/$BASE_REF"
-
       - name: Lint the comments the change adds
         id: comment_lint
         continue-on-error: true
@@ -1161,36 +1039,6 @@ jobs:
             exit 0
           fi
           bash plugins/code-tidying/git-hooks/comment-lint-ci.sh "$HEAD_SHA" "origin/$BASE_REF"
-
-      - name: Check no changed file crosses the size reference
-        id: size_check
-        continue-on-error: true
-        env:
-          BASE_REF: ${{ github.base_ref }}
-          GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
-        shell: bash scripts/run-hygiene-gate.sh size-check {0}
-        run: |
-          case "$GITHUB_EVENT_NAME" in
-          pull_request) base="origin/$BASE_REF" ;;
-          merge_group) base="$GROUP_BASE_SHA" ;;
-          *)
-            echo "::notice::Declined on a $GITHUB_EVENT_NAME event; there is no change to compare with a base."
-            exit 0
-            ;;
-          esac
-          bash plugins/code-metrics/skills/audit/scripts/audit-size.sh --check --base "$base"
-
-      - name: Check the docs-only scope contract holds in pr-require-checks.yml
-        id: docs_only_contract
-        continue-on-error: true
-        shell: bash scripts/run-hygiene-gate.sh docs-only-contract {0}
-        run: scripts/check-docs-only-gate.sh --check
-
-      - name: Check every pr-require-checks.yml job and gate step is fed to the ci-status aggregate
-        id: lane_coverage
-        continue-on-error: true
-        shell: bash scripts/run-hygiene-gate.sh lane-coverage {0}
-        run: scripts/check-lane-coverage.sh --check
 
       - name: Select the changed markdown
         id: changed_md
@@ -1208,7 +1056,7 @@ jobs:
             fi
           fi
           echo "globs=$globs" >>"$GITHUB_OUTPUT"
-      - name: Put the pinned Node in the tool cache so setup-node reads no manifest
+      - name: Set up Node
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
         with:
           node-version-file: .node-version
@@ -1255,21 +1103,6 @@ jobs:
           exclude: >-
             (^|/)plugins/attribution/skills/audit/evals/fixtures/golden/
             (^|/)scripts/fixtures/hooks-lifecycle-table\.md$
-
-      - name: Check added and changed external links online
-        id: lychee_online
-        continue-on-error: true
-        env:
-          BASE_REF: ${{ github.base_ref }}
-          GITHUB_TOKEN: ${{ github.token }}
-          STANDARDS_DIR: ${{ steps.standards.outputs.path }}
-        shell: bash scripts/run-hygiene-gate.sh lychee-online-changed {0}
-        run: |
-          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
-            echo "::notice::Declined on a $GITHUB_EVENT_NAME event; the pull request run checked its links."
-            exit 0
-          fi
-          scripts/check-changed-links-online.sh "origin/$BASE_REF"
 
       - name: Check editorconfig conformance
         id: editorconfig
@@ -1350,50 +1183,6 @@ jobs:
             :(exclude)plugins/implementation/evals/verification-strict-verifies-mechanical/scaffold.sh
             :(exclude)plugins/implementation/evals/verify-mechanical-phases-on/scaffold.sh
 
-      - name: Check repo-local hooks are wired in settings.json
-        id: hook_wiring
-        continue-on-error: true
-        shell: bash scripts/run-hygiene-gate.sh hook-wiring-liveness {0}
-        run: scripts/check-hook-wiring-liveness.sh
-
-      - name: Check the planning chain's `Next` graph against the workflow ladder
-        id: next_graph
-        continue-on-error: true
-        shell: bash scripts/run-hygiene-gate.sh next-graph {0}
-        run: python3 scripts/check-next-graph.py
-
-      - name: Check every skill-count claim against the tree
-        id: skill_count_claims
-        continue-on-error: true
-        env:
-          DIFF_BASE: ${{ needs.select-tests.outputs.lane_base }}
-        shell: bash scripts/run-hygiene-gate.sh skill-count-claims {0}
-        run: |
-          if [ -n "$DIFF_BASE" ] && changed=$(git diff --name-only "$DIFF_BASE...HEAD" -- \
-            'plugins/*.md' 'plugins/*/.claude-plugin/plugin.json' 'plugins/*/skills/*' \
-            'scripts/check-skill-count-claims.sh' scripts/skill-count-claim-exemptions.txt \
-            .github/workflows/pr-require-checks.yml) && [ -z "$changed" ]; then
-            echo "::notice::No skill-count claim input changed since $DIFF_BASE; the scheduled run scans the whole tree."
-            exit 0
-          fi
-          scripts/check-skill-count-claims.sh --check
-
-      - name: Check the lifecycle map matches marketplace.json and workflows
-        id: lifecycle_map
-        continue-on-error: true
-        env:
-          DIFF_BASE: ${{ needs.select-tests.outputs.lane_base }}
-        shell: bash scripts/run-hygiene-gate.sh lifecycle-map {0}
-        run: |
-          if [ -n "$DIFF_BASE" ] && changed=$(git diff --name-only "$DIFF_BASE...HEAD" -- \
-            .claude-plugin/marketplace.json '.github/workflows' \
-            docs/conventions/lifecycle-map/README.md scripts/check-lifecycle-map.sh \
-            .github/workflows/pr-require-checks.yml) && [ -z "$changed" ]; then
-            echo "::notice::No lifecycle-map input changed since $DIFF_BASE; the scheduled run scans the whole tree."
-            exit 0
-          fi
-          scripts/check-lifecycle-map.sh --check
-
       - name: Report docs-irrelevant checks not applicable to a docs-only diff
         if: needs.select-tests.outputs.run_full == 'false'
         run: echo "Diff is within the docs-only allowlist (scripts/docs-only-paths.txt); the path-scoped linters (actionlint, the dependabot and workflow schemas, zizmor, the runner policy) cannot be affected — reporting success for them. Exec-bit, hook-wiring-liveness, purged-em-dashes, next-graph and vocabulary scan the whole repo and stay unconditional."
@@ -1404,10 +1193,6 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
         run: scripts/ai-slop-report.sh "origin/$BASE_REF"
 
-      - name: Set up Node
-        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-        with:
-          node-version-file: .node-version
       - name: Restore the npm cache
         id: npm_cache
         uses: actions/cache/restore@v6
@@ -1436,85 +1221,31 @@ jobs:
       - name: Install pinned Pyright for per-file lint ratchets
         timeout-minutes: 2
         run: python -m pip install pyright==1.1.414
-      - name: Lint JS and TS with Biome
-        id: biome_lint
+
+      - name: Run repository hygiene gates
+        id: repo_hygiene
         continue-on-error: true
-        timeout-minutes: 2
-        shell: bash scripts/run-hygiene-gate.sh biome-lint {0}
-        run: ./node_modules/.bin/biome lint --error-on-warnings --reporter=github
-      - name: Lint Python with Ruff
-        id: ruff_check
-        continue-on-error: true
-        timeout-minutes: 2
-        shell: bash scripts/run-hygiene-gate.sh ruff-check {0}
-        run: bash scripts/run-ruff.sh check --no-cache --output-format=github .
-      - name: Check per-file lint violation ratchets
-        id: lint_ratchets
-        continue-on-error: true
-        timeout-minutes: 6
-        shell: bash scripts/run-hygiene-gate.sh lint-ratchets {0}
-        run: python3 plugins/performance/scripts/ratchet.py check --file .github/lint-ratchets.json
-      - name: Check critical repo surfaces for hidden bidirectional text
-        id: bidi_unicode
-        continue-on-error: true
+        timeout-minutes: 12
         env:
+          BASE_REF: ${{ github.base_ref }}
+          DIFF_BASE: ${{ needs.select-tests.outputs.lane_base }}
+          GITHUB_TOKEN: ${{ github.token }}
+          GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           STANDARDS_DIR: ${{ steps.standards.outputs.path }}
-        shell: bash scripts/run-hygiene-gate.sh bidi-unicode {0}
-        run: |
-          mapfile -d '' -t bidi_files < <(git ls-files -z -- .github/workflows .github/actions .claude AGENTS.md CLAUDE.md docs)
-          node "$STANDARDS_DIR/components/bidi-unicode/check-bidi-unicode.mjs" --root . "${bidi_files[@]}"
-      - name: Enforce progressive-disclosure context budgets
-        id: context_budget
-        continue-on-error: true
-        env:
-          STANDARDS_DIR: ${{ steps.standards.outputs.path }}
-        shell: bash scripts/run-hygiene-gate.sh context-budget {0}
-        run: node "$STANDARDS_DIR/components/context-budget/check-context-budget.mjs" --root .
-      - name: Audit inline workflow run step line budgets
-        id: inline_run_budget
+        shell: bash scripts/run-hygiene-gate.sh repo-hygiene {0}
+        run: bash scripts/run-lint-repo-hygiene.sh
+
+      - name: Run workflow-scoped hygiene gates
+        id: workflow_hygiene
         if: needs.select-tests.outputs.run_workflows == 'true'
         continue-on-error: true
-        env:
-          STANDARDS_DIR: ${{ steps.standards.outputs.path }}
-        shell: bash scripts/run-hygiene-gate.sh inline-run-budget {0}
-        run: node "$STANDARDS_DIR/components/inline-run-budget/check-inline-run-budget.mjs" --root . --mode advisory
-      - name: Audit hardcoded numeric GitHub IDs
-        id: no_magic_ids
-        continue-on-error: true
-        env:
-          STANDARDS_DIR: ${{ steps.standards.outputs.path }}
-        shell: bash scripts/run-hygiene-gate.sh no-magic-ids {0}
-        run: node "$STANDARDS_DIR/components/no-magic-ids/check-no-magic-ids.mjs" --root . --mode advisory
-      - name: Enforce runner policy
-        id: runner_policy
-        if: needs.select-tests.outputs.run_workflows == 'true'
-        continue-on-error: true
+        timeout-minutes: 4
         env:
           CI_REPOSITORY_VISIBILITY: ${{ github.event.repository.visibility }}
           STANDARDS_DIR: ${{ steps.standards.outputs.path }}
-        shell: bash scripts/run-hygiene-gate.sh runner-policy {0}
-        run: node "$STANDARDS_DIR/components/runner-policy/runner-policy.mjs" --root .
-
-      - name: Check no workflow or action references the lanes App key
-        id: app_key_references
-        if: needs.select-tests.outputs.run_workflows == 'true'
-        continue-on-error: true
-        shell: bash scripts/run-hygiene-gate.sh app-key-references {0}
-        run: scripts/check-app-key-references.sh --check
-
-      - name: Check every artifact upload matches the retention table
-        id: artifact_retention
-        if: needs.select-tests.outputs.run_workflows == 'true'
-        continue-on-error: true
-        shell: bash scripts/run-hygiene-gate.sh artifact-retention {0}
-        run: scripts/check-artifact-retention.sh --check
-
-      - name: Check no workflow nears the known-failing template size
-        id: workflow_template_size
-        if: needs.select-tests.outputs.run_workflows == 'true'
-        continue-on-error: true
-        shell: bash scripts/run-hygiene-gate.sh workflow-template-size {0}
-        run: scripts/check-workflow-template-size.sh --check
+        shell: bash scripts/run-hygiene-gate.sh workflow-hygiene {0}
+        run: bash scripts/run-lint-repo-hygiene.sh --workflows
 
       - name: Check committed GraphQL operations against GitHub's schema
         id: graphql_operations
@@ -1540,40 +1271,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           STEP_LOG_CHECKS: markdown typos gitleaks lychee-offline editorconfig actionlint dependabot-schema workflow-schema exec-bit machine-specific-paths eol-renormalize comment-hygiene workflow-naming graphql-operations
           CHECK_RESULTS: |
-            biome-lint=${{ steps.biome_lint.outcome }}
-            ruff-check=${{ steps.ruff_check.outcome }}
-            lint-ratchets=${{ steps.lint_ratchets.outcome }}
-            bidi-unicode=${{ steps.bidi_unicode.outcome }}
-            context-budget=${{ steps.context_budget.outcome }}
-            inline-run-budget=${{ needs.select-tests.outputs.run_workflows == 'false' && 'success' || steps.inline_run_budget.outcome }}
-            no-magic-ids=${{ steps.no_magic_ids.outcome }}
-            loop-lane-floor-drift=${{ steps.loop_lane_floor_drift.outcome }}
-            org-repo-tokens=${{ steps.org_repo_tokens.outcome }}
-            conformance-registry=${{ steps.conformance_registry.outcome }}
-            docs-naming=${{ steps.docs_naming.outcome }}
-            adr-numbers=${{ steps.adr_numbers.outcome }}
-            rules-index=${{ steps.rules_index.outcome }}
-            as-of-recheck=${{ steps.as_of_recheck.outcome }}
-            reference-verify=${{ steps.reference_verify.outcome }}
-            cost-figures=${{ steps.cost_figures.outcome }}
-            convention-yaml-schema=${{ steps.convention_yaml_schema.outcome }}
-            app-key-references=${{ needs.select-tests.outputs.run_workflows == 'false' && 'success' || steps.app_key_references.outcome }}
-            artifact-retention=${{ needs.select-tests.outputs.run_workflows == 'false' && 'success' || steps.artifact_retention.outcome }}
-            workflow-template-size=${{ needs.select-tests.outputs.run_workflows == 'false' && 'success' || steps.workflow_template_size.outcome }}
-            config-cascade-semantics=${{ steps.config_cascade_semantics.outcome }}
-            gather-block=${{ steps.gather_block.outcome }}
-            code-metrics-config-reference=${{ steps.code_metrics_config_reference.outcome }}
-            line-citations=${{ steps.line_citations.outcome }}
-            stale-base-overlap=${{ steps.stale_base.outcome }}
             comment-lint=${{ steps.comment_lint.outcome }}
-            size-check=${{ steps.size_check.outcome }}
-            docs-only-contract=${{ steps.docs_only_contract.outcome }}
-            lane-coverage=${{ steps.lane_coverage.outcome }}
+            repo-hygiene=${{ steps.repo_hygiene.outcome }}
+            workflow-hygiene=${{ needs.select-tests.outputs.run_workflows == 'false' && 'success' || steps.workflow_hygiene.outcome }}
             markdown=${{ steps.markdown.outcome }}
             typos=${{ steps.typos.outcome }}
             gitleaks=${{ steps.gitleaks.outcome }}
             lychee-offline=${{ steps.lychee.outcome }}
-            lychee-online-changed=${{ steps.lychee_online.outcome }}
             editorconfig=${{ steps.editorconfig.outcome }}
             actionlint=${{ needs.select-tests.outputs.run_workflows == 'false' && 'success' || steps.actionlint.outcome }}
             workflow-naming=${{ needs.select-tests.outputs.run_workflows == 'false' && 'success' || steps.workflow_naming.outcome }}
@@ -1584,11 +1288,6 @@ jobs:
             machine-specific-paths=${{ steps.machine_paths.outcome }}
             eol-renormalize=${{ steps.eol.outcome }}
             comment-hygiene=${{ steps.comment_hygiene.outcome }}
-            hook-wiring-liveness=${{ steps.hook_wiring.outcome }}
-            next-graph=${{ steps.next_graph.outcome }}
-            skill-count-claims=${{ steps.skill_count_claims.outcome }}
-            lifecycle-map=${{ steps.lifecycle_map.outcome }}
-            runner-policy=${{ needs.select-tests.outputs.run_workflows == 'false' && 'success' || steps.runner_policy.outcome }}
         run: scripts/aggregate-hygiene-results.sh
 
       - name: Log the API budget at the end
@@ -4479,6 +4178,8 @@ jobs:
             /plugins/formal-verification/lib/yaml-subset.mjs
             /plugins/formal-verification/defaults.json
             /plugins/formal-verification/schemas/formal-verification.schema.json
+            /.factory.json
+            /.github/scripts/factory-pr-pipeline/dependabot-policy.mjs
           sparse-checkout-cone-mode: false
       - name: Write the source-control trust settings
         if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && steps.tip.outputs.sha != '' && hashFiles('.base/.github/source-control-settings.json') != '' }}
@@ -4525,7 +4226,7 @@ jobs:
           sparse-checkout-cone-mode: false
       - name: Check out the run's standards commit
         id: standards
-        if: ${{ !cancelled() && github.event_name == 'merge_group' }}
+        if: ${{ !cancelled() && (github.event_name == 'merge_group' || github.event.pull_request.user.login == 'dependabot[bot]') }}
         uses: melodic-software/ci-workflows/.github/actions/download-standards@main
         with:
           ref: ${{ env.STANDARDS_COMMIT || 'main' }}
@@ -4803,6 +4504,8 @@ jobs:
           PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
           PR_CHANGED_FILES: ${{ github.event.pull_request.changed_files }}
+          STANDARDS_DIR: ${{ steps.standards.outputs.path }}
+          BASE_DIR: ${{ github.workspace }}/.base
         run: |
           . "$RUNNER_TEMP/gh-read.sh"
           if [ "$EVENT_NAME" = merge_group ]; then
@@ -4838,6 +4541,7 @@ jobs:
             echo "::error::head SHA '$head_sha' is not a 40-hex commit SHA; refusing fail-closed."
             exit 1
           fi
+          dependabot_auto=false
           if [ "$pr_author" = "dependabot[bot]" ]; then
             if [[ ! $changed_files =~ ^[0-9]+$ ]] || [ "$changed_files" -eq 0 ]; then
               echo "::error::#$pr by dependabot[bot] has invalid changed_files count '$changed_files'; refusing fail-closed."
@@ -4863,22 +4567,32 @@ jobs:
               echo "::error::#$pr by dependabot[bot] returned $seen_files file(s) vs changed_files=$changed_files (truncated); refusing fail-closed."
               exit 1
             fi
-            rc=0
-            jq -e 'any(.[]; (.filename // "", .previous_filename // "") | test("^(\\.github/|(.*/)?CODEOWNERS$|(.*/)?\\.gitmodules$|\\.factory\\.json$)"))' <<<"$all_files" >/dev/null || rc=$?
-            if [ "$rc" -gt 1 ]; then
-              echo "::error::#$pr by dependabot[bot] failed protected-path evaluation (jq rc=$rc); refusing fail-closed."
-              exit 1
+            classifier="${BASE_DIR:-}/.github/scripts/factory-pr-pipeline/dependabot-policy.mjs"
+            policy_file="${STANDARDS_DIR:-}/components/dependabot-policy/policy.json"
+            if [ -s "$classifier" ] && [ -s "$policy_file" ]; then
+              pr_detail=$(gh_read "repos/$GITHUB_REPOSITORY/pulls/$pr") || { echo "::error::could not read Dependabot PR #$pr details; refusing fail-closed."; exit 1; }
+              commits_pages=$(gh_read "repos/$GITHUB_REPOSITORY/pulls/$pr/commits?per_page=100" --paginate) || { echo "::error::could not read commits of Dependabot PR #$pr; refusing fail-closed."; exit 1; }
+              all_commits=$(jq -sc 'if all(.[]; type == "array") then add // [] else error("non-array page") end' <<<"$commits_pages") || { echo "::error::could not parse commits of Dependabot PR #$pr; refusing fail-closed."; exit 1; }
+              tier_json=$(jq -cn --arg repo "$GITHUB_REPOSITORY" --arg sha "$head_sha" --arg policy "$policy_file" --arg cfg "${BASE_DIR:-}/.factory.json" \
+                --argjson pr "$pr_detail" --argjson commits "$all_commits" --argjson files "$all_files" \
+                '{repository:$repo,pr:{authorLogin:($pr.user.login // ""),authorId:($pr.user.id // null),title:($pr.title // ""),body:($pr.body // ""),headSha:$sha,headRef:($pr.head.ref // "")},commits:$commits,commitsTruncated:(($commits|length)!=($pr.commits // -1)),files:$files,filesTruncated:false,policyFile:$policy,factoryConfigFile:$cfg}' \
+                | node "$classifier") || { echo "::error::#$pr by dependabot[bot] failed policy tier evaluation; refusing fail-closed."; exit 1; }
+              tier=$(jq -r '.tier // "review"' <<<"$tier_json")
+              tier_reasons=$(jq -r '(.reasons // []) | join(", ")' <<<"$tier_json")
+              if [ "$tier" = auto ]; then
+                dependabot_auto=true
+                echo "#$pr by dependabot[bot] verified auto-tier ($seen_files file(s) checked); AI review is not required."
+              else
+                echo "#$pr by dependabot[bot] classified review-tier (${tier_reasons:-policy}); requiring Factory PR Pipeline verdict."
+              fi
+            else
+              echo "#$pr by dependabot[bot] has no local policy checkout; requiring Factory PR Pipeline verdict."
             fi
-            if [ "$rc" -eq 1 ]; then
-              echo "#$pr by dependabot[bot] changes no workflow or trust-root paths ($seen_files file(s) checked); exempt from Factory PR Pipeline secret lane."
-              exit 0
-            fi
-            echo "#$pr by dependabot[bot] modifies protected paths; requiring Factory PR Pipeline verdict."
           fi
           runs_query="repos/$GITHUB_REPOSITORY/actions/workflows/factory-pr-pipeline.yml/runs?head_sha=$head_sha&per_page=20"
           max_attempts=1
-          if [ "$EVENT_NAME" = pull_request ]; then
-            max_attempts=18
+          if [ "$EVENT_NAME" = pull_request ] && [ "$dependabot_auto" != true ]; then
+            max_attempts=3
           fi
           attempt=0
           while [ "$attempt" -lt "$max_attempts" ]; do
@@ -4887,7 +4601,7 @@ jobs:
               echo "::error::could not read Factory PR Pipeline workflow runs for $head_sha; re-run this run."
               exit 1
             }
-            latest=$(jq -c --arg sha "$head_sha" --arg repo "$GITHUB_REPOSITORY" --argjson pr "$pr" '
+            matched=$(jq -c --arg sha "$head_sha" --arg repo "$GITHUB_REPOSITORY" --argjson pr "$pr" '
               [.workflow_runs // [] | .[] | select(
                 .path == ".github/workflows/factory-pr-pipeline.yml"
                 and .head_sha == $sha
@@ -4895,7 +4609,8 @@ jobs:
                 and (.event == "pull_request" or .event == "pull_request_target")
                 and any(.pull_requests // [] | .[]; .number == $pr)
                 and any(.referenced_workflows // [] | .[]; .path == "melodic-software/ci-workflows/.github/workflows/factory-pr-pipeline.yml@main" and .ref == "refs/heads/main")
-              )] | sort_by(.id) | last // empty' <<<"$runs")
+              )]' <<<"$runs")
+            latest=$(jq -c '([.[] | select(.conclusion != "skipped")] | sort_by(.id) | last) // (sort_by(.id) | last) // empty' <<<"$matched")
             if [ -n "$latest" ]; then
               status=$(jq -r '.status // ""' <<<"$latest")
               conclusion=$(jq -r '.conclusion // ""' <<<"$latest")
@@ -4920,19 +4635,32 @@ jobs:
                 echo "::error::$head_sha: Factory PR Pipeline run ($url) did not execute a passing 'PR Pipeline / Publish Pipeline Verdict' job (status='${verdict_status:-missing}', conclusion='${verdict_conclusion:-missing}'); refusing merge."
                 exit 1
               fi
+              if [ "$status" = completed ] && [ "$conclusion" = skipped ] && [ "$dependabot_auto" = true ]; then
+                echo "$head_sha: #$pr is verified Dependabot auto-tier; accepting skipped .github/workflows/factory-pr-pipeline.yml run ($url)."
+                exit 0
+              fi
               if [ "$status" = completed ]; then
                 echo "::error::$head_sha: .github/workflows/factory-pr-pipeline.yml completed with conclusion '$conclusion' ($url); refusing merge."
                 exit 1
               fi
-              echo "Attempt $attempt/$max_attempts: .github/workflows/factory-pr-pipeline.yml is $status on $head_sha ($url)."
-            elif [ "$EVENT_NAME" = pull_request ] && [ "$attempt" -ge 3 ]; then
+              if [ "$dependabot_auto" = true ]; then
+                echo "$head_sha: #$pr is verified Dependabot auto-tier; not blocking on in-progress .github/workflows/factory-pr-pipeline.yml ($url)."
+                exit 0
+              fi
+              echo "::error::$head_sha: .github/workflows/factory-pr-pipeline.yml is $status ($url) and did not complete with success yet; Factory PR Pipeline Merge will re-run CI Status when it completes."
+              exit 1
+            elif [ "$dependabot_auto" = true ]; then
+              echo "$head_sha: #$pr is verified Dependabot auto-tier; exempt from Factory PR Pipeline AI review."
+              exit 0
+            elif [ "$EVENT_NAME" = pull_request ] && [ "$attempt" -ge "$max_attempts" ]; then
               echo "::error::$head_sha: no .github/workflows/factory-pr-pipeline.yml run started on this head (fork PR or review kill switch active); refusing merge."
               exit 1
+            elif [ "$EVENT_NAME" != pull_request ]; then
+              echo "::error::$head_sha: .github/workflows/factory-pr-pipeline.yml did not complete with success; refusing merge."
+              exit 1
             else
-              echo "Attempt $attempt/$max_attempts: waiting for .github/workflows/factory-pr-pipeline.yml run on $head_sha."
-            fi
-            if [ "$attempt" -lt "$max_attempts" ]; then
-              sleep 30
+              echo "Attempt $attempt/$max_attempts: waiting 5s for .github/workflows/factory-pr-pipeline.yml run registration on $head_sha."
+              sleep 5
             fi
           done
           echo "::error::$head_sha: .github/workflows/factory-pr-pipeline.yml did not complete with success; refusing merge."

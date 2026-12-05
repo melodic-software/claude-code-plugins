@@ -1,5 +1,5 @@
 // test-scope: .github/workflows/*.yml
-// test-scope: .github/scripts/pr-unblock/check-pr-head.sh plugins/guardrails/hooks/fixtures/pr-verify-fail-run-artifacts.json
+// test-scope: plugins/guardrails/hooks/fixtures/pr-verify-fail-run-artifacts.json
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";

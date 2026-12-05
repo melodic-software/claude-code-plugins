@@ -1,14 +1,13 @@
-// test-scope: plugins/architecture/** plugins/improvement/** .github/actions/resolve-config/package.json .github/workflows/maintenance-scan-architecture.yml .github/workflows/maintenance-scan-architecture-find.yml .github/workflows/maintenance-scan-architecture-find-leg.yml docs/conventions/pr-pipeline.yaml docs/conventions/pr-pipeline/pr-pipeline.schema.json .github/scripts/maintenance-scan-architecture/model-tools.json
+// test-scope: plugins/architecture/** plugins/improvement/** .github/lane-config.json .github/actions/resolve-config/package.json .github/workflows/maintenance-scan-architecture.yml .github/workflows/maintenance-scan-architecture-find.yml .github/workflows/maintenance-scan-architecture-find-leg.yml docs/conventions/pr-pipeline.yaml .github/scripts/maintenance-scan-architecture/model-tools.json
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { tempDir } from "../../../lib/test-tmp.mjs";
-import { STANDARDS_FIXTURE } from "../lib/trusted-actors.fixtures.mjs";
 import { runs } from "../lib/model-credential.mjs";
 import { workflowText } from "../lib/workflow-text.mjs";
 import { forge } from "./forge.fixtures.mjs";
@@ -21,7 +20,7 @@ import { LANE, readScans, scansOf } from "./lane.mjs";
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
 
-const { parse, stringify } = createRequire(new URL("../../actions/resolve-config/package.json", import.meta.url))("yaml");
+const { parse } = createRequire(new URL("../../actions/resolve-config/package.json", import.meta.url))("yaml");
 const REPO_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const WORKFLOW_TEXT = readFileSync(join(REPO_ROOT, ".github/workflows/maintenance-scan-architecture.yml"), "utf8");
 const FIND_TEXT = readFileSync(join(REPO_ROOT, ".github/workflows/maintenance-scan-architecture-find.yml"), "utf8");
@@ -30,6 +29,7 @@ const LEG_TEXT = readFileSync(join(REPO_ROOT, ".github/workflows/maintenance-sca
 const LEG_USES = "./.github/workflows/maintenance-scan-architecture-find-leg.yml";
 const legJob = () => parse(LEG_TEXT).jobs.leg;
 const CONFIG = readFileSync(join(REPO_ROOT, "docs/conventions/pr-pipeline.yaml"), "utf8");
+const LANE_CONFIG = JSON.parse(readFileSync(join(REPO_ROOT, ".github/lane-config.json"), "utf8"));
 const ARCHITECTURE = "source: architecture-improve";
 const IMPROVEMENT = "source: improvement-find";
 const SCANS = [
@@ -82,10 +82,10 @@ test("the gate step hands the lane gate this lane, the Scan done job and the dis
   for (const [name, output] of [["LANE_ENABLED", "enabled"], ["EVERY_DAYS", "every-days"], ["LAST_RUN", "last-run"]]) {
     assert.equal(gateStep.env[name], `\${{ steps.kill.outputs.${output} }}`, name);
   }
-  assert.equal(gateStep.env.STANDARDS_DIR, "${{ steps.standards.outputs.path }}", "the gate reads the scan entries through the standards the lane gate read");
+  assert.equal(gateStep.env.STANDARDS_DIR, undefined, "the gate reads scan entries directly from .github/lane-config.json without standards");
   assert.equal(gateStep.env.GITHUB_TOKEN, "${{ github.token }}", "the gate counts each entry's open issues on the job's read-only token");
   assert.deepEqual(parse(WORKFLOW_TEXT).jobs.gate.permissions, { actions: "read", contents: "read", issues: "read" }, "that token reads and writes nothing else");
-  const block = parse(CONFIG).lanes[LANE];
+  const block = LANE_CONFIG.lanes[LANE];
   assert.equal(block["max-open"], undefined, "the shared lane gate counts no single label for this lane");
   assert.deepEqual(scansOf(block).map((entry) => [entry.label, entry.cap]), [[ARCHITECTURE, 5], [IMPROVEMENT, 5]], "the shipped entries: architecture candidates and every other find candidate, each capped at find_open_item_cap's default 5");
 });
@@ -383,12 +383,11 @@ test("a model leg goes red when its scan failed without a handoff or finished wi
   }
 });
 
-test("the gate job installs resolve-config's packages before the lane gate reads the block through them, and the find call and File Findings take the gate's scan entries", () => {
+test("the gate job reads lane-config without installing resolve-config, and the find call and File Findings take the gate's scan entries", () => {
   const { jobs } = parse(WORKFLOW_TEXT);
   const steps = jobs.gate.steps;
   const install = steps.findIndex((step) => /npm ci .*--prefix \.base\/\.github\/actions\/resolve-config$/.test(step.run ?? ""));
-  const kill = steps.findIndex((step) => step.id === "kill");
-  assert.ok(install !== -1 && install < kill, "resolve-config's packages are installed before the lane gate");
+  assert.equal(install, -1, "the gate job no longer installs resolve-config's packages");
   assert.equal(jobs.gate.outputs.scans, "${{ steps.gate.outputs.scans }}");
   assert.equal(jobs.find.with.scans, "${{ needs.gate.outputs.scans }}");
   for (const job of Object.values(parse(FIND_TEXT).jobs).filter((entry) => entry.uses === LEG_USES)) assert.equal(job.with.scans, "${{ inputs.scans }}");
@@ -642,15 +641,14 @@ test("merges since the last scan count first-parent commits after its head", () 
 
 function configRoot({ enabled = true, everyDays = 1, caps = [5, 5] } = {}) {
   const { dir, git, sha } = repo();
-  mkdirSync(join(dir, "docs/conventions/pr-pipeline"), { recursive: true });
-  const doc = parse(CONFIG);
+  mkdirSync(join(dir, ".github"), { recursive: true });
+  const doc = structuredClone(LANE_CONFIG);
   const block = doc.lanes[LANE];
   Object.assign(block, { enabled, "every-days": everyDays });
   block.scans.forEach((entry, index) => {
     entry["max-open"] = caps[index];
   });
-  writeFileSync(join(dir, "docs/conventions/pr-pipeline.yaml"), stringify(doc));
-  copyFileSync(join(REPO_ROOT, "docs/conventions/pr-pipeline/pr-pipeline.schema.json"), join(dir, "docs/conventions/pr-pipeline/pr-pipeline.schema.json"));
+  writeFileSync(join(dir, ".github/lane-config.json"), JSON.stringify(doc, null, 2));
   git("commit", "-q", "--allow-empty", "-m", "merged since the scan");
   return { dir, sha };
 }
@@ -663,11 +661,11 @@ async function runGate(root, { open = 2, scanAt = NOW - 2 * DAY, before = [], en
   const events = { EVENT_NAME: "schedule", ...env };
   const lines = [];
   await killSwitch(
-    { GITHUB_OUTPUT: outputPath, KILL_SWITCH_VALUE: "false", REPO_KILL_SWITCH_VALUE: "false", LANE, BASE_PATH: root.dir, STANDARDS_DIR: STANDARDS_FIXTURE, DONE_JOB: SCAN_DONE_JOB, REPOSITORY: "o/r", ...events },
+    { GITHUB_OUTPUT: outputPath, KILL_SWITCH_VALUE: "false", REPO_KILL_SWITCH_VALUE: "false", LANE, BASE_PATH: root.dir, DONE_JOB: SCAN_DONE_JOB, REPOSITORY: "o/r", ...events },
     { call: fake.call, now: () => NOW, log: (line) => lines.push(line) },
   );
   const kill = readOutputs(readFileSync(outputPath, "utf8"));
-  const scans = await readScanConfig({ basePath: root.dir, standardsDir: STANDARDS_FIXTURE });
+  const scans = await readScanConfig({ basePath: root.dir });
   if (kill.proceed !== "true") {
     return { run: false, reason: kill.cause, scans: scans.map((entry) => ({ ...entry, open: null, room: 0 })), lastScan: kill["last-run"] ? JSON.parse(kill["last-run"]) : null, merges: null, everyDays: Number(kill["every-days"]), enabled: kill.enabled === "true", lines };
   }
@@ -712,7 +710,7 @@ test("gate.mjs gate writes the scan entries the find call and File Findings read
   const root = configRoot({ caps: [7, 2] });
   const output = join(root.dir, ".gate-output");
   writeFileSync(output, "");
-  const env = { BASE_DIR: root.dir, STANDARDS_DIR: STANDARDS_FIXTURE, REPOSITORY: "o/r", GITHUB_OUTPUT: output, READS_CONFINED: "true", EVENT_NAME: "schedule", LANE_ENABLED: "true", EVERY_DAYS: "1", LAST_RUN: JSON.stringify({ at: NOW - 2 * DAY, sha: root.sha, run: 1 }) };
+  const env = { BASE_DIR: root.dir, REPOSITORY: "o/r", GITHUB_OUTPUT: output, READS_CONFINED: "true", EVENT_NAME: "schedule", LANE_ENABLED: "true", EVERY_DAYS: "1", LAST_RUN: JSON.stringify({ at: NOW - 2 * DAY, sha: root.sha, run: 1 }) };
   const log = console.log;
   console.log = () => {};
   try {

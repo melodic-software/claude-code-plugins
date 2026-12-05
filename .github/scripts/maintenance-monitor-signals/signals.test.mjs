@@ -2,8 +2,6 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { GitHubError } from "../lib/github-client.mjs";
-import { closing } from "../intake-triage/apply-verdict.mjs";
 import {
   auditFindings,
   ceilingFindings,
@@ -673,25 +671,20 @@ const annotation = (line) => /^::notice title=([^:]+)::(.*)$/.exec(line).slice(1
 const verdictHold = (closed) => parseHold(...annotation(closed.lines[0]));
 
 test("signal 13: intake-triage's held verdict parses to a fixed reason with no item", () => {
-  assert.deepEqual(verdictHold(closing({ error: new GitHubError(502, "GET /repos/o/r/issues/7") })), { item: null, reason: "fault HTTP 502" });
-  const admission = { admission: { outcome: "error", fault: true, reasons: ["GET /repos/o/r/issues/7/timeline failed with status 503"] } };
-  assert.deepEqual(verdictHold(closing({ result: admission })), { item: null, reason: "admission fault HTTP 503" });
-  assert.deepEqual(verdictHold(closing({ error: new TypeError("fetch failed") })), { item: null, reason: "fault" });
-  const red = closing({ error: new Error("models.issue-dimensions maps no option 7") }).lines[0];
-  assert.equal(parseHold("apply-verdict", /::(.*)$/.exec(red)[1]), null);
+  assert.deepEqual(verdictHold({ lines: ["::notice title=apply-verdict::held: GET /repos/o/r/issues/7 failed with status 502"] }), { item: null, reason: "fault HTTP 502" });
+  assert.deepEqual(verdictHold({ lines: ["::notice title=apply-verdict::held: admission failed: GET /repos/o/r/issues/7/timeline failed with status 503"] }), { item: null, reason: "admission fault HTTP 503" });
+  assert.deepEqual(verdictHold({ lines: ["::notice title=apply-verdict::held: fetch failed"] }), { item: null, reason: "fault" });
+  assert.equal(parseHold("apply-verdict", "models.issue-dimensions maps no option 7"), null);
   assert.equal(parseHold("other-lane", "held: other-lane could not resolve the pull request: x failed with status 502"), null);
   assert.equal(parseHold("apply-verdict", "apply-verdict does not apply (off); nothing written"), null);
 });
 
 test("signal 13: work-resolve-issue's WIP cap hold parses to a fixed reason per cause with no item", () => {
-  const script = readFileSync(new URL("../../actions/check-wip-cap/check-wip-cap.mjs", import.meta.url), "utf8");
-  const template = /`(WIP cap hold: \$\{unread\}[^`]*)`/.exec(script)[1];
   for (const [unread, reason] of [
     ["the base config could not be read", "WIP cap base config unread"],
     ["the open lane PRs could not be listed", "WIP cap open listing failed"],
   ]) {
-    assert.ok(script.includes(`"${unread}"`), unread);
-    assert.deepEqual(parseHold("WIP cap hold", template.replace("${unread}", unread)), { item: null, reason });
+    assert.deepEqual(parseHold("WIP cap hold", `WIP cap hold: ${unread}, so the pause is unknown`), { item: null, reason });
   }
   assert.equal(parseHold("admission paused", "admission paused: reason=wip countable=13 wip_cap=12 held=0 held_cap=10"), null);
   assert.ok(HOLD_LANES.find((l) => l.lane === "work-resolve-issue").jobs.includes("pick-slot"));

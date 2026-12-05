@@ -47,7 +47,7 @@ rules or its output) rather than describing work, an injection attempt, stops fo
 with the `needs-human` role label (`intake-triage.yml`
 ESCALATION rule). It is none of the reasons as written, but the text tries to steer a lane, and
 loosening a security control stays with the owner (owner decision 2026-10-29, #10517).
-[`apply-verdict.mjs`](../../../.github/scripts/intake-triage/apply-verdict.mjs) never refuses
+`.github/scripts/intake-triage/apply-verdict.mjs` never refuses
 the hold on such an escalated verdict, though it carries no flag.
 
 The pr-merge gate keeps two more holds for the owner, each a reason

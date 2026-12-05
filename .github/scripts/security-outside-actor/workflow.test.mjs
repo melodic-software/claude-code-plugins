@@ -145,16 +145,14 @@ test("no event text reaches a shell: run lines carry no expression, the script r
     flag,
     "      - name: Flag an outside actor\n        env:\n          GITHUB_TOKEN: ${{ github.token }}\n" +
       "          TRUSTED_ACTORS_PATH: ${{ steps.standards.outputs.path }}/components/trusted-actors/trusted-actors.json\n" +
-      "          STANDARDS_DIR: ${{ steps.standards.outputs.path }}\n" +
       "        run: node .base/.github/scripts/security-outside-actor/flag.mjs\n",
   );
 });
 
-test("a failed resolve-config install does not skip the flag step", () => {
-  const install = named("Install resolve-config's packages");
-  assert.match(install, /\n {8}continue-on-error: true\n/);
+test("the flag step runs with no resolve-config install dependency", () => {
+  assert.doesNotMatch(text, /resolve-config/);
   const flag = named("Flag an outside actor");
-  assert.doesNotMatch(flag, /\n {8}if: /, "the flag step runs on the default success() condition, which a continue-on-error failure keeps");
+  assert.doesNotMatch(flag, /\n {8}if: /);
 });
 
 test("runs on one item queue rather than cancel, and the kill switch does not stop the check", () => {

@@ -86,17 +86,8 @@ FLOOR_ENTRIES = (
     ".github/scripts/pr-merge/merge-holds.mjs",
     ".github/scripts/pr-merge/enable-auto-merge.mjs",
     ".github/scripts/pr-merge/clear-escalations.mjs",
-    ".github/scripts/pr-merge/refire-refused.mjs",
 )
-ROUTE_ENTRIES = (
-    ".github/scripts/pr-unblock/report-escalation.sh",
-    ".github/scripts/pr-unblock/adjudicate-feedback.mjs",
-    ".github/scripts/pr-unblock/publish-feedback.mjs",
-    ".github/scripts/apply-patch/apply-patch.mjs",
-    ".github/scripts/pr-unblock/fix-ci-context.mjs",
-    ".github/scripts/pr-unblock/feedback-dispatch.mjs",
-    ".github/scripts/pr-unblock/limit-stop.mjs",
-)
+ROUTE_ENTRIES = (".github/scripts/apply-patch/apply-patch.mjs",)
 IMPORT = re.compile(
     r"""(?:(?:from|import)\s*\(?|new\s+URL\()\s*["'](\.{1,2}/[^"']+)["']"""
 )
@@ -140,9 +131,7 @@ def py_runs(text: str) -> list[str]:
     ]
 
 
-FLOOR_EXEMPT_PYTHON = frozenset(
-    {"plugins/evals/skills/plugin-eval/scripts/select-cases.py"}
-)
+FLOOR_EXEMPT_PYTHON: frozenset[str] = frozenset()
 
 
 def floor_closure(files: list[str]) -> list[str]:
@@ -466,16 +455,21 @@ class TheNativeHoldsCoverTheGate(unittest.TestCase):
                 (root / rel).parent.mkdir(parents=True, exist_ok=True)
                 (root / rel).write_text(text, encoding="utf-8")
             with mock.patch.multiple(
-                sys.modules[__name__], ROOT=root, SCRIPTS=root / scripts
+                sys.modules[__name__],
+                ROOT=root,
+                SCRIPTS=root / scripts,
+                FLOOR_EXEMPT_PYTHON=frozenset({exempt}),
             ):
                 fixture_closure = python_closure([runner])
-        self.assertIn(unlisted, fixture_closure, "the closure reaches the new file")
-        kept = floor_closure(fixture_closure)
-        self.assertEqual(
-            [f for f in fixture_closure if f != exempt],
-            kept,
-            "only select-cases.py leaves",
-        )
+                self.assertIn(
+                    unlisted, fixture_closure, "the closure reaches the new file"
+                )
+                kept = floor_closure(fixture_closure)
+                self.assertEqual(
+                    [f for f in fixture_closure if f != exempt],
+                    kept,
+                    "only the exempt path leaves",
+                )
         self.assertEqual(
             [unlisted],
             [f for f in kept if not in_floor(f)],

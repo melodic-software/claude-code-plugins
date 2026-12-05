@@ -251,10 +251,6 @@ jobs:
       pull-requests: write
     env:
       API_BUDGET_TOKEN: github-token
-      npm_config_audit: "false"
-      npm_config_fetch_timeout: "60000"
-      npm_config_fund: "false"
-      npm_config_globalconfig: ${{ github.workspace }}/.base/.github/npm-fetch.npmrc
     steps:
       - name: Check out the default branch tip
         uses: actions/checkout@v7
@@ -263,16 +259,6 @@ jobs:
           path: .base
           persist-credentials: false
 
-      - name: Download standards
-        id: standards
-        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
-        with:
-          ref: ${{ needs.file-demotion-issue.outputs.standards-sha }}
-
-      - name: Install resolve-config's dependencies
-        timeout-minutes: 5
-        run: npm ci --ignore-scripts --omit=dev --prefix .base/.github/actions/resolve-config
-
       - name: Label the merge paths
         timeout-minutes: 5
         env:
@@ -280,7 +266,6 @@ jobs:
           BASE_PATH: .base
           MERGED_PRS: ${{ needs.file-demotion-issue.outputs.merged-prs }}
           REVERTED_PRS: ${{ needs.file-demotion-issue.outputs.reverted-prs }}
-          STANDARDS_DIR: ${{ steps.standards.outputs.path }}
         run: node .base/.github/scripts/post-merge-demotion-alert/merge-path.mjs label --merged "$MERGED_PRS" --reverted "$REVERTED_PRS"
 
       - name: Log the API budget at the end
@@ -405,11 +390,6 @@ jobs:
     concurrency:
       group: red-main-report
       cancel-in-progress: false
-    env:
-      npm_config_audit: "false"
-      npm_config_fetch_timeout: "60000"
-      npm_config_fund: "false"
-      npm_config_globalconfig: ${{ github.workspace }}/.base/.github/npm-fetch.npmrc
     steps:
       - name: Resolve main's tip
         id: tip
@@ -424,12 +404,6 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Download standards
-        id: standards
-        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
-        with:
-          ref: ${{ needs.file-demotion-issue.outputs.standards-sha }}
-
       - name: Set up Node
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
         with:
@@ -442,11 +416,6 @@ jobs:
           value: ${{ vars.CLAUDE_LANES_DISABLED }}
           repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
           stop-notice: "the lanes kill switch stops this report (reason {reason}); nothing read or written"
-
-      - name: Install resolve-config's dependencies
-        timeout-minutes: 5
-        if: steps.kill.outputs.proceed == 'true'
-        run: npm ci --ignore-scripts --omit=dev --prefix .base/.github/actions/resolve-config
 
       - name: Report the culprit and the revert it would open
         if: steps.kill.outputs.proceed == 'true'
@@ -461,7 +430,6 @@ jobs:
           RUN_URL: ${{ needs.file-demotion-issue.outputs.url }}
           RUN_WORKFLOW_ID: ${{ needs.file-demotion-issue.outputs.workflow-id }}
           RUN_CREATED: ${{ needs.file-demotion-issue.outputs.created }}
-          STANDARDS_DIR: ${{ steps.standards.outputs.path }}
         run: node .base/.github/scripts/post-merge-demotion-alert/report.mjs
 
       - name: Log the API budget at the end

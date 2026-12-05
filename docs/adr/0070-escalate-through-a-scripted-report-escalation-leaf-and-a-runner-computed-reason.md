@@ -41,7 +41,7 @@ point 4).
    adds the label before the comment, keys the comment's resume marker to the gated head SHA,
    tries the comment three times, and writes nothing when the label and a lanes-bot marker for the
    same head are already there. Basis:
-   [`report-escalation.sh`](../../.github/scripts/pr-unblock/report-escalation.sh).
+   `.github/scripts/pr-unblock/report-escalation.sh`.
 
 ## Alternatives considered
 
