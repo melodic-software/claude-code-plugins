@@ -104,9 +104,13 @@ stays `type: command` in its plugin's `hooks/hooks.json`; the program removed no
 `async` row, and narrowed no matcher. The guardrails per-Bash-call guards and the per-Write
 verifier guards run through one dispatcher process per event. The formatter plugins carried one
 `if: Edit(*.ext)` row per extension when these figures were taken. Now bash-format, go-format,
-markdown-format, javascript-format, python-format and eol-normalizer each carry one `PostToolBatch`
-row behind `--skip-unless-batch-writes`, so a batch that writes no file of the row's type starts
-only the `node` launcher; powershell-format runs only from its `Stop` row.
+markdown-format, javascript-format and python-format each carry `PostToolUse` handlers on
+`Write|Edit`, one per tool and extension, gated by an `if` such as `Edit(//**/*.py)`, so a tool
+call that is not an edit of that type starts no process (k = 0) and a matching edit starts one
+`node` launcher per plugin; eol-normalizer carries one `PostToolUse` row on exactly
+`Write|Edit|MultiEdit`, since its file set is every file; powershell-format runs only from its
+`Stop` row. `scripts/formatter-hook-rows.test.mjs` checks which tool calls each handler admits,
+since the census below fires a command directly and cannot see `if`.
 
 | Surface (benign payload) | Before (`main` 2026-09-02 morning, S = 33 ms) | After (`main` at `5e3d749cb`, 2026-09-03, S = 18 ms, quiet host) | After at S = 80 ms |
 | --- | --- | --- | --- |
@@ -189,7 +193,7 @@ or starting bash.
 | `--require-true NAME` | Run only when `CLAUDE_PLUGIN_OPTION_NAME` is exactly `true` (a default-off option). |
 | `--run-if-unset-or-true NAME` | Run unless that variable is set to something other than `true` (a default-on option). |
 | `--skip-unless-stdin-contains TEXT` | Buffer stdin; skip when the payload lacks TEXT, else pass the same bytes to the script. Advisory rows only: a stdin stall exits 0 without running the script. |
-| `--skip-unless-batch-writes REGEX` | For a `PostToolBatch` row: buffer stdin; run only when a `Write`, `Edit` or `MultiEdit` call in `tool_calls` names a `tool_input.file_path` the regular expression matches (`^` matches any), so a batch of reads starts no bash. An unparsable payload runs the script; a stall exits 0 without running it. Advisory rows only. |
+| `--skip-unless-batch-writes REGEX` | For a `PostToolBatch` row: buffer stdin; run only when a `Write`, `Edit` or `MultiEdit` call in `tool_calls` names a `tool_input.file_path` the regular expression matches (`^` matches any), so a batch of reads starts no bash. An unparsable payload runs the script; a stall exits 0 without running it. Advisory rows only. No shipped row passes it: a `PostToolUse` handler's `if` keeps the process from starting at all. |
 | `--run-if-any-set A,B,...` | Run when any named variable is non-empty. |
 | `--run-if-settings-mention TEXT` | Run when TEXT appears in the user `settings.json` of a `plugins/cache` install (found from the launcher's own path) or in `managed-settings.json` or a `managed-settings.d/*.json` drop-in. With `--run-if-any-set` it forms one any-of gate. |
 | `--skip-unless-marker SUBDIR` | Buffer stdin and read `session_id`; skip only when `<marker-root>/SUBDIR` exists and neither it nor the tmp fallback `disk-hygiene-SUBDIR` holds `<session>.launched`, or when each `<session>.launched` holds a launch token its `<session>.seen` repeats byte for byte. Anything missing, unreadable or malformed, or a stall, runs the script. |

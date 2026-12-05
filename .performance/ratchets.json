@@ -50,11 +50,11 @@
       "goal": "While another session is away (an away/ folder exists) the step-away Stop row costs a session with no away state only node: plugins/session-flow/hooks/away-gate.mjs finds no away/<session>/state.json and exits before the launcher, bash or Python start. The UserPromptSubmit, PermissionRequest and Elicitation rows share the gate. Stop and UserPromptSubmit fire on every turn in every session. Counted from the code, not yet measured. Correlation: unproven: not measured"
     },
     {
-      "name": "python-format-posttoolbatch-no-python-spawns",
-      "command": "bash scripts/hook-census.sh python-format PostToolBatch python-format.sh '{\"session_id\":\"census\",\"hook_event_name\":\"PostToolBatch\",\"cwd\":\"@DIR@\",\"tool_calls\":[{\"tool_name\":\"Read\",\"tool_input\":{\"file_path\":\"@DIR@/main.py\"},\"tool_use_id\":\"toolu_census\",\"tool_response\":\"1\\timport os\"}]}' --check 'test ! -s \"$HOOK_STDOUT\"'",
+      "name": "python-format-posttooluse-option-off-spawns",
+      "command": "bash scripts/hook-census.sh python-format PostToolUse python-format.sh '{\"session_id\":\"census\",\"hook_event_name\":\"PostToolUse\",\"cwd\":\"@DIR@\",\"tool_name\":\"Edit\",\"tool_input\":{\"file_path\":\"@DIR@/main.py\"},\"tool_use_id\":\"toolu_census\"}' --env CLAUDE_PLUGIN_OPTION_PYTHON_FORMAT_ENABLED=false --check 'test ! -s \"$HOOK_STDOUT\"'",
       "field": "spawns",
       "ceiling": 1,
-      "goal": "The PostToolBatch row has no matcher or if, so it fires on every batch of every session. A batch that writes no .py or .pyi file, here one that only reads a .py file, costs only the node launcher: --skip-unless-batch-writes closes before bash starts. Counted from the code for the read-a-.py payload; a batch without .py measured 1 before the gate on WSL2 Ubuntu with bash 5.3.9, dash as sh, strace 6.19; the ratchet step prints the current versions. Correlation: unproven: not measured"
+      "goal": "The PostToolUse handlers' if fields (Edit and Write of *.py and *.pyi) keep every other tool call from starting a process, k = 0, which the census cannot fire. A .py edit with python_format_enabled off costs only the node launcher: --run-if-unset-or-true closes before bash starts. Counted from the code, not yet measured with this row; the ratchet step prints the current versions. Correlation: unproven: not measured"
     },
     {
       "name": "multi-agent-pretooluse-bash-docs-fetcher-gate-spawns",
@@ -78,18 +78,18 @@
       "goal": "Production JavaScript functions (.js .jsx .mjs .cjs, scoped by scripts/js-complexity-share.py: test files, vendored files and sanctioned copies out) at cyclomatic complexity 20 or above, the code-metrics reference (ISO/IEC 5055:2021 section 8.2.117), stay at most this percent of the functions measured. A no-worse ratchet, not a target. Measured 2.54 (52 of 2046) at 7787be41e with lizard 1.24.0, pinned in .github/requirements-ci.txt; the counter prints its lizard version. Correlation: unproven: a code-shape share, not a runtime cost"
     },
     {
-      "name": "javascript-format-posttoolbatch-no-biome-file-spawns",
-      "command": "bash scripts/hook-census.sh javascript-format PostToolBatch javascript-format.sh '{\"session_id\":\"census\",\"hook_event_name\":\"PostToolBatch\",\"cwd\":\"@DIR@\",\"tool_calls\":[{\"tool_name\":\"Read\",\"tool_input\":{\"file_path\":\"@DIR@/a.ts\"},\"tool_use_id\":\"toolu_census\",\"tool_response\":\"1\\texport const a=1\"}]}' --check 'test ! -s \"$HOOK_STDOUT\"'",
+      "name": "javascript-format-posttooluse-option-off-spawns",
+      "command": "bash scripts/hook-census.sh javascript-format PostToolUse javascript-format.sh '{\"session_id\":\"census\",\"hook_event_name\":\"PostToolUse\",\"cwd\":\"@DIR@\",\"tool_name\":\"Edit\",\"tool_input\":{\"file_path\":\"@DIR@/a.ts\"},\"tool_use_id\":\"toolu_census\"}' --env CLAUDE_PLUGIN_OPTION_JAVASCRIPT_FORMAT_ENABLED=false --check 'test ! -s \"$HOOK_STDOUT\"'",
       "field": "spawns",
       "ceiling": 1,
-      "goal": "The PostToolBatch row has no matcher or if, so it fires on every batch of every session. A batch that writes none of the ten Biome extensions, here one that only reads a .ts file, costs only the node launcher: --skip-unless-batch-writes closes before bash starts. Counted from the code, not yet measured with this row; it measured 3 (node and bash) before the gate on WSL2 Ubuntu with bash 5.3.9, dash as sh, strace 6.19. Correlation: unproven: not measured"
+      "goal": "The PostToolUse handlers' if fields (Edit and Write of the ten Biome extensions) keep every other tool call from starting a process, k = 0, which the census cannot fire. A .ts edit with javascript_format_enabled off costs only the node launcher: --run-if-unset-or-true closes before bash starts. Counted from the code, not yet measured with this row; the ratchet step prints the current versions. Correlation: unproven: not measured"
     },
     {
-      "name": "go-format-posttoolbatch-no-go-spawns",
-      "command": "bash scripts/hook-census.sh go-format PostToolBatch go-format.sh '{\"session_id\":\"census\",\"hook_event_name\":\"PostToolBatch\",\"cwd\":\"@DIR@\",\"tool_calls\":[{\"tool_name\":\"Read\",\"tool_input\":{\"file_path\":\"@DIR@/main.go\"},\"tool_use_id\":\"toolu_census\",\"tool_response\":\"1\\tpackage main\"}]}' --check 'test ! -s \"$HOOK_STDOUT\"'",
+      "name": "go-format-posttooluse-option-off-spawns",
+      "command": "bash scripts/hook-census.sh go-format PostToolUse go-format.sh '{\"session_id\":\"census\",\"hook_event_name\":\"PostToolUse\",\"cwd\":\"@DIR@\",\"tool_name\":\"Edit\",\"tool_input\":{\"file_path\":\"@DIR@/main.go\"},\"tool_use_id\":\"toolu_census\"}' --env CLAUDE_PLUGIN_OPTION_GO_FORMAT_ENABLED=false --check 'test ! -s \"$HOOK_STDOUT\"'",
       "field": "spawns",
       "ceiling": 1,
-      "goal": "The PostToolBatch row has no matcher or if, so it fires on every batch of every session. A batch that writes no .go file, here one that only reads a .go file, costs only the node launcher: --skip-unless-batch-writes closes before bash starts. Counted from the code for the read-a-.go payload; a batch without .go measured 1 before the gate on WSL2 Ubuntu with bash 5.3.9, dash as sh, strace 6.19; the ratchet step prints the current versions. Correlation: unproven: not measured"
+      "goal": "The PostToolUse handlers' if fields (Edit and Write of *.go) keep every other tool call from starting a process, k = 0, which the census cannot fire. A .go edit with go_format_enabled off costs only the node launcher: --run-if-unset-or-true closes before bash starts. Counted from the code, not yet measured with this row; the ratchet step prints the current versions. Correlation: unproven: not measured"
     },
     {
       "name": "go-format-stop-end-of-turn-option-off-spawns",
@@ -99,32 +99,25 @@
       "goal": "With go_format_end_of_turn at its default (false), the Stop row costs only the node launcher: the --require-true gate closes before bash starts. Stop fires on every turn end, so this is what every turn costs a user who never opted in; the row runs with asyncRewake, so the turn end does not wait for it. Measured 1 on WSL2 Ubuntu with bash 5.3.9, dash as sh, strace 6.19; the ratchet step prints the current versions. Correlation: unproven: not measured"
     },
     {
-      "name": "bash-format-posttoolbatch-no-shell-spawns",
-      "command": "bash scripts/hook-census.sh bash-format PostToolBatch bash-format.sh '{\"session_id\":\"census\",\"hook_event_name\":\"PostToolBatch\",\"cwd\":\"@DIR@\",\"tool_calls\":[{\"tool_name\":\"Read\",\"tool_input\":{\"file_path\":\"@DIR@/run.sh\"},\"tool_use_id\":\"toolu_census\",\"tool_response\":\"1\\techo hi\"}]}' --check 'test ! -s \"$HOOK_STDOUT\"'",
+      "name": "bash-format-posttooluse-option-off-spawns",
+      "command": "bash scripts/hook-census.sh bash-format PostToolUse bash-format.sh '{\"session_id\":\"census\",\"hook_event_name\":\"PostToolUse\",\"cwd\":\"@DIR@\",\"tool_name\":\"Edit\",\"tool_input\":{\"file_path\":\"@DIR@/run.sh\"},\"tool_use_id\":\"toolu_census\"}' --env CLAUDE_PLUGIN_OPTION_BASH_FORMAT_ENABLED=false --check 'test ! -s \"$HOOK_STDOUT\"'",
       "field": "spawns",
       "ceiling": 1,
-      "goal": "The PostToolBatch row has no matcher or if, so it fires on every batch of every session. A batch that writes no .sh or .bash file, here one that only reads a .sh file, costs only the node launcher: --skip-unless-batch-writes closes before bash starts. Counted from the code for the read-a-.sh payload; a batch without a shell path measured 1 before the gate on WSL2 Ubuntu with bash 5.3.9, dash as sh, strace 6.19; the ratchet step prints the current versions. Correlation: unproven: not measured"
+      "goal": "The PostToolUse handlers' if fields (Edit and Write of *.sh and *.bash) keep every other tool call from starting a process, k = 0, which the census cannot fire. A .sh edit with bash_format_enabled off costs only the node launcher: --run-if-unset-or-true closes before bash starts. Counted from the code, not yet measured with this row; the ratchet step prints the current versions. Correlation: unproven: not measured"
     },
     {
-      "name": "eol-normalizer-posttoolbatch-no-file-path-spawns",
-      "command": "bash scripts/hook-census.sh eol-normalizer PostToolBatch eol-normalizer.sh '{\"session_id\":\"census\",\"hook_event_name\":\"PostToolBatch\",\"cwd\":\"@DIR@\",\"tool_calls\":[{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"true\"},\"tool_use_id\":\"toolu_census\",\"tool_response\":\"\"}]}' --check 'test ! -s \"$HOOK_STDOUT\"'",
+      "name": "eol-normalizer-posttooluse-option-off-spawns",
+      "command": "bash scripts/hook-census.sh eol-normalizer PostToolUse eol-normalizer.sh '{\"session_id\":\"census\",\"hook_event_name\":\"PostToolUse\",\"cwd\":\"@DIR@\",\"tool_name\":\"Write\",\"tool_input\":{\"file_path\":\"@DIR@/README.md\"},\"tool_use_id\":\"toolu_census\"}' --env CLAUDE_PLUGIN_OPTION_EOL_NORMALIZER_ENABLED=false --setup 'printf \"x\\r\\n\" >README.md && printf \"* text=auto eol=lf\\n\" >.gitattributes' --check 'test ! -s \"$HOOK_STDOUT\" && test \"$(wc -c <README.md)\" -eq 3'",
       "field": "spawns",
       "ceiling": 1,
-      "goal": "The PostToolBatch row has no matcher or if, so it fires on every batch of every session. A batch with no Write, Edit or MultiEdit costs only the node launcher: --skip-unless-batch-writes closes before bash starts. Measured 1 on WSL2 Ubuntu with bash 5.3.9, dash as sh, strace 6.19; the ratchet step prints the current versions. Correlation: unproven: not measured"
+      "goal": "The PostToolUse matcher (exactly Write, Edit and MultiEdit) keeps Read, Grep, Glob, Bash and every other tool call from starting a process, k = 0, which the census cannot fire. A Write with eol_normalizer_enabled off costs only the node launcher: --run-if-unset-or-true closes before bash starts, and the check asserts the CRLF file under an eol=lf .gitattributes was left alone. Counted from the code, not yet measured with this row; the ratchet step prints the current versions. Correlation: unproven: not measured"
     },
     {
-      "name": "eol-normalizer-posttoolbatch-read-only-spawns",
-      "command": "bash scripts/hook-census.sh eol-normalizer PostToolBatch eol-normalizer.sh '{\"session_id\":\"census\",\"hook_event_name\":\"PostToolBatch\",\"cwd\":\"@DIR@\",\"tool_calls\":[{\"tool_name\":\"Read\",\"tool_input\":{\"file_path\":\"@DIR@/README.md\"},\"tool_use_id\":\"toolu_census\",\"tool_response\":\"# readme\"}]}' --setup 'printf \"x\\r\\n\" >README.md && printf \"* text=auto eol=lf\\n\" >.gitattributes' --check 'test ! -s \"$HOOK_STDOUT\" && test \"$(wc -c <README.md)\" -eq 3'",
+      "name": "markdown-format-posttooluse-option-off-spawns",
+      "command": "bash scripts/hook-census.sh markdown-format PostToolUse markdown-format.sh '{\"session_id\":\"census\",\"hook_event_name\":\"PostToolUse\",\"cwd\":\"@DIR@\",\"tool_name\":\"Edit\",\"tool_input\":{\"file_path\":\"@DIR@/README.md\"},\"tool_use_id\":\"toolu_census\"}' --env CLAUDE_PLUGIN_OPTION_MARKDOWN_FORMAT_ENABLED=false --check 'test ! -s \"$HOOK_STDOUT\"'",
       "field": "spawns",
       "ceiling": 1,
-      "goal": "A batch of only a Read names a file_path but writes nothing, so --skip-unless-batch-writes closes before bash starts and the cost is the node launcher. The setup gives the read file CRLF endings under an eol=lf .gitattributes, and the check asserts the Read left them alone. Counted from the code, not yet measured with this row; it measured 3 (node and bash) before the gate on WSL2 Ubuntu with bash 5.3.9, dash as sh, strace 6.19. Correlation: unproven: not measured"
-    },
-    {
-      "name": "markdown-format-posttoolbatch-no-markdown-spawns",
-      "command": "bash scripts/hook-census.sh markdown-format PostToolBatch markdown-format.sh '{\"session_id\":\"census\",\"hook_event_name\":\"PostToolBatch\",\"cwd\":\"@DIR@\",\"tool_calls\":[{\"tool_name\":\"Read\",\"tool_input\":{\"file_path\":\"@DIR@/README.md\"},\"tool_use_id\":\"toolu_census\",\"tool_response\":\"1\\t# readme\"}]}' --check 'test ! -s \"$HOOK_STDOUT\"'",
-      "field": "spawns",
-      "ceiling": 1,
-      "goal": "The PostToolBatch row has no matcher or if, so it fires on every batch of every session. A batch that writes no .md or .mdc file, here one that only reads a .md file, costs only the node launcher: --skip-unless-batch-writes closes before bash starts. Counted from the code for the read-a-.md payload; a batch without .md measured 1 before the gate on WSL2 Ubuntu with bash 5.3.9, dash as sh, strace 6.19; the ratchet step prints the current versions. Correlation: unproven: not measured"
+      "goal": "The PostToolUse handlers' if fields (Edit and Write of *.md and *.mdc) keep every other tool call from starting a process, k = 0, which the census cannot fire. A .md edit with markdown_format_enabled off costs only the node launcher: --run-if-unset-or-true closes before bash starts. Counted from the code, not yet measured with this row; the ratchet step prints the current versions. Correlation: unproven: not measured"
     },
     {
       "name": "powershell-format-stop-end-of-turn-option-off-spawns",

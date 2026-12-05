@@ -1,8 +1,9 @@
 {
-  "description": "Formats JavaScript, TypeScript and JSON with the resolved format command once per batch of tool calls; harness-ops reports a missing adapter tool or a drifted git-hook entry at session start, from this plugin's prerequisites.json.",
+  "description": "Formats JavaScript, TypeScript and JSON with the resolved format command after each Write or Edit of a file with one of its ten extensions; harness-ops reports a missing adapter tool or a drifted git-hook entry at session start, from this plugin's prerequisites.json.",
   "hooks": {
-    "PostToolBatch": [
+    "PostToolUse": [
       {
+        "matcher": "Write|Edit",
         "hooks": [
           {
             "type": "command",
@@ -11,10 +12,237 @@
               "${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs",
               "--run-if-unset-or-true",
               "JAVASCRIPT_FORMAT_ENABLED",
-              "--skip-unless-batch-writes",
-              "\\.(ts|tsx|js|jsx|mjs|cjs|mts|cts|json|jsonc)$",
               "${CLAUDE_PLUGIN_ROOT}/hooks/javascript-format.sh"
             ],
+            "if": "Edit(//**/*.ts)",
+            "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs",
+              "--run-if-unset-or-true",
+              "JAVASCRIPT_FORMAT_ENABLED",
+              "${CLAUDE_PLUGIN_ROOT}/hooks/javascript-format.sh"
+            ],
+            "if": "Write(//**/*.ts)",
+            "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs",
+              "--run-if-unset-or-true",
+              "JAVASCRIPT_FORMAT_ENABLED",
+              "${CLAUDE_PLUGIN_ROOT}/hooks/javascript-format.sh"
+            ],
+            "if": "Edit(//**/*.tsx)",
+            "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs",
+              "--run-if-unset-or-true",
+              "JAVASCRIPT_FORMAT_ENABLED",
+              "${CLAUDE_PLUGIN_ROOT}/hooks/javascript-format.sh"
+            ],
+            "if": "Write(//**/*.tsx)",
+            "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs",
+              "--run-if-unset-or-true",
+              "JAVASCRIPT_FORMAT_ENABLED",
+              "${CLAUDE_PLUGIN_ROOT}/hooks/javascript-format.sh"
+            ],
+            "if": "Edit(//**/*.js)",
+            "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs",
+              "--run-if-unset-or-true",
+              "JAVASCRIPT_FORMAT_ENABLED",
+              "${CLAUDE_PLUGIN_ROOT}/hooks/javascript-format.sh"
+            ],
+            "if": "Write(//**/*.js)",
+            "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs",
+              "--run-if-unset-or-true",
+              "JAVASCRIPT_FORMAT_ENABLED",
+              "${CLAUDE_PLUGIN_ROOT}/hooks/javascript-format.sh"
+            ],
+            "if": "Edit(//**/*.jsx)",
+            "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs",
+              "--run-if-unset-or-true",
+              "JAVASCRIPT_FORMAT_ENABLED",
+              "${CLAUDE_PLUGIN_ROOT}/hooks/javascript-format.sh"
+            ],
+            "if": "Write(//**/*.jsx)",
+            "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs",
+              "--run-if-unset-or-true",
+              "JAVASCRIPT_FORMAT_ENABLED",
+              "${CLAUDE_PLUGIN_ROOT}/hooks/javascript-format.sh"
+            ],
+            "if": "Edit(//**/*.mjs)",
+            "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs",
+              "--run-if-unset-or-true",
+              "JAVASCRIPT_FORMAT_ENABLED",
+              "${CLAUDE_PLUGIN_ROOT}/hooks/javascript-format.sh"
+            ],
+            "if": "Write(//**/*.mjs)",
+            "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs",
+              "--run-if-unset-or-true",
+              "JAVASCRIPT_FORMAT_ENABLED",
+              "${CLAUDE_PLUGIN_ROOT}/hooks/javascript-format.sh"
+            ],
+            "if": "Edit(//**/*.cjs)",
+            "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs",
+              "--run-if-unset-or-true",
+              "JAVASCRIPT_FORMAT_ENABLED",
+              "${CLAUDE_PLUGIN_ROOT}/hooks/javascript-format.sh"
+            ],
+            "if": "Write(//**/*.cjs)",
+            "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs",
+              "--run-if-unset-or-true",
+              "JAVASCRIPT_FORMAT_ENABLED",
+              "${CLAUDE_PLUGIN_ROOT}/hooks/javascript-format.sh"
+            ],
+            "if": "Edit(//**/*.mts)",
+            "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs",
+              "--run-if-unset-or-true",
+              "JAVASCRIPT_FORMAT_ENABLED",
+              "${CLAUDE_PLUGIN_ROOT}/hooks/javascript-format.sh"
+            ],
+            "if": "Write(//**/*.mts)",
+            "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs",
+              "--run-if-unset-or-true",
+              "JAVASCRIPT_FORMAT_ENABLED",
+              "${CLAUDE_PLUGIN_ROOT}/hooks/javascript-format.sh"
+            ],
+            "if": "Edit(//**/*.cts)",
+            "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs",
+              "--run-if-unset-or-true",
+              "JAVASCRIPT_FORMAT_ENABLED",
+              "${CLAUDE_PLUGIN_ROOT}/hooks/javascript-format.sh"
+            ],
+            "if": "Write(//**/*.cts)",
+            "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs",
+              "--run-if-unset-or-true",
+              "JAVASCRIPT_FORMAT_ENABLED",
+              "${CLAUDE_PLUGIN_ROOT}/hooks/javascript-format.sh"
+            ],
+            "if": "Edit(//**/*.json)",
+            "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs",
+              "--run-if-unset-or-true",
+              "JAVASCRIPT_FORMAT_ENABLED",
+              "${CLAUDE_PLUGIN_ROOT}/hooks/javascript-format.sh"
+            ],
+            "if": "Write(//**/*.json)",
+            "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs",
+              "--run-if-unset-or-true",
+              "JAVASCRIPT_FORMAT_ENABLED",
+              "${CLAUDE_PLUGIN_ROOT}/hooks/javascript-format.sh"
+            ],
+            "if": "Edit(//**/*.jsonc)",
+            "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs",
+              "--run-if-unset-or-true",
+              "JAVASCRIPT_FORMAT_ENABLED",
+              "${CLAUDE_PLUGIN_ROOT}/hooks/javascript-format.sh"
+            ],
+            "if": "Write(//**/*.jsonc)",
             "timeout": 15
           }
         ]

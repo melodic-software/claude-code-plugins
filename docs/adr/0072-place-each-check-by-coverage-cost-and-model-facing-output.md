@@ -250,6 +250,33 @@ This amends the 2026-11-28 addendum's "Deadline" for `branch-checks`
 - **An override replaces it.** `PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS`, which the hook budget gate
   sets to its own scaled budget, sets both the warning threshold and the deadline.
 
+## Addendum (2026-12-03): formatters run per matching edit
+
+This amends Decision 2 ([issue #20551](https://github.com/melodic-software/claude-code-plugins/issues/20551),
+owner decision): bash-format, go-format, javascript-format, markdown-format and python-format run
+from `PostToolUse` handlers on `Write|Edit`, one per tool and extension, each gated by an `if` such
+as `Edit(//**/*.py)`; eol-normalizer runs from one `PostToolUse` row on exactly
+`Write|Edit|MultiEdit`, since its file set is every file.
+
+- **Why.** `PostToolBatch` takes no matcher, and an `if` there disables the hook, so each row
+  started `node` on every tool batch, reads included: 132 to 206 ms per row on a Windows host,
+  six rows per batch. Claude Code evaluates a handler's matcher and `if` before starting it, so
+  now a `Read`, `Grep`, `Glob` or `Bash` call, or an edit of another file type, starts no
+  formatter process, and a matching edit starts at most one per plugin.
+- **Same file set for one edit.** The `//**/` anchor matches the file at any path on any drive,
+  as the scripts' own path filters do. In a hook `if`, an `Edit(...)` rule matches only Edit calls
+  and a `Write(...)` rule only Write calls, each at absolute paths outside the working directory
+  under the root-anchored recursive glob (probe on Claude Code 2.1.285, Windows, recorded in
+  [the guardrails README](../../plugins/guardrails/README.md)), hence two handlers per extension. `if` cannot name `MultiEdit`, so the five per-type
+  formatters no longer see it; eol-normalizer's matcher still does.
+- **Cost accepted.** The Context's probe found a per-edit formatter broke 2 to 3 of 5 batched
+  edits to one partly formatted file, because a rewrite landed between sibling edits. That risk
+  returns for parallel edits to one file of a formatted type. A batch that edits several files
+  also runs the formatter once per file: markdown-format's rewrite measured 0.45 s median per
+  fire, and a batch of several Markdown edits pays it once per file.
+- **Recheck** when `PostToolBatch` gains a matcher or `if`, or a batch of edits to one formatted
+  file is seen failing on `old_string` after a rewrite.
+
 ## Addendum (2026-12-04): every change size, and one exempt scan
 
 Owner decisions recorded on

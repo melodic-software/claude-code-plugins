@@ -1,8 +1,8 @@
 # python-format
 
 A Claude Code plugin that formats and lints Python with Ruff, as two separate concerns, wherever
-your repository has opted into Ruff. Formatting runs once per batch of tool calls in a Claude Code
-session and again at git pre-commit for every author; linting reports at pre-commit, on the lines
+your repository has opted into Ruff. Formatting runs after each Claude Code `Write` or `Edit` of a
+`.py` or `.pyi` file and again at git pre-commit for every author; linting reports at pre-commit, on the lines
 the commit adds. No lint autofix runs in either place, and no finding reaches Claude on each edit.
 
 The hooks run only the shipped **Ruff adapter**, when a `.ruff.toml`, `ruff.toml` or `pyproject.toml`
@@ -18,14 +18,16 @@ The plugin ships no rules of its own.
 
 ## Behavior
 
-- **One format per batch, silent.** A `PostToolBatch` row runs after the tool calls of a turn
-  step resolve. It takes the `.py` and `.pyi` files that `Write`, `Edit` or `MultiEdit` calls in
-  the batch named, and runs the Ruff adapter once over those a Ruff config governs. It prints nothing
-  and exits `0`. A file that `Read` named is never rewritten.
-  - The row has no matcher or `if`. Its launcher skips the
-    script unless the payload mentions `.py`, so a batch without Python costs one `node` process.
-  - **Pointer**: when deciding what filters a `PostToolBatch` row, fetch
-    [hooks: PostToolBatch](https://code.claude.com/docs/en/hooks#posttoolbatch) live.
+- **One format per edit, silent.** `PostToolUse` handlers on `Write|Edit` run after a `Write` or
+  `Edit` of a `.py` or `.pyi` file and run the Ruff adapter on that file when a Ruff config governs
+  it. They print nothing and exit `0`. A file that `Read` named is never rewritten.
+  - Each handler's `if` names one tool and one extension (`Edit(//**/*.py)`, `Write(//**/*.pyi)`,
+    and so on), so Claude Code starts no process for any other tool call, and at most one for a
+    matching edit. The `//**/` prefix matches the file at any path, inside or outside the working directory.
+  - Parallel edits to one file in a single batch can see a rewrite between them; see
+    [ADR 0072's 2026-12-03 addendum](../../docs/adr/0072-place-each-check-by-coverage-cost-and-model-facing-output.md#addendum-2026-12-03-formatters-run-per-matching-edit).
+  - **Pointer**: when deciding what an `if` pattern matches, fetch
+    [hooks: filter by tool name and arguments with the `if` field](https://code.claude.com/docs/en/hooks-guide#filter-by-tool-name-and-arguments-with-the-if-field) live.
 - **Ruff adapter opt-in.** The adapter walks up from the file to the repository root for a Ruff
   config. **Known limitation:** a `pyproject.toml` that uses a bare `[tool]` header with an inline
   `ruff = { ... }` table is not recognized, so the adapter skips (a missed opt-in, never a wrong
@@ -68,11 +70,11 @@ marketplace repository.
   Claude Code can run it under Git Bash.
 - **Node.js** on `PATH`. Every hook row launches through `node hooks/exec-bash.mjs`, which
   finds Bash. A missing `node` is a hook launch error, not a skip notice.
-- **jq** on `PATH`. Reads the file paths from the `PostToolBatch` payload. Absent: the batch row
+- **jq** on `PATH`. Reads the file path from the `PostToolUse` payload. Absent: the row
   does nothing, and the SessionStart probe reports it. [Install jq](https://jqlang.org/download/).
 - **Ruff** available to the repo. The Ruff adapter resolves it from the repo's `.venv` (`.venv/bin/ruff`, or `.venv/Scripts/ruff.exe`
   on Windows, walking up from the edited file) or `PATH`, and never downloads it; when it is absent
-  the batch row skips the file. **Ruff 0.12+ is recommended** for the adapter (tested against
+  the session hook skips the file. **Ruff 0.12+ is recommended** for the adapter (tested against
   0.17.4).
 - A SessionStart probe reports a missing `ruff` once per session, from `prerequisites.json`, only
   where a Ruff config sits in the project directory or above it or is tracked anywhere in its
@@ -85,21 +87,18 @@ The hook scripts run on Bash 3.2+.
 ### Hook budget accounting
 
 Per [`docs/contracts/hook-budget/README.md`](../../docs/contracts/hook-budget/README.md),
-the `PostToolBatch` row is always-on: the event has no matcher, so it fires on every batch of every
-session. Its launcher flag `--skip-unless-batch-writes` closes before bash starts unless a
-`Write`, `Edit` or `MultiEdit` call in the batch names a `.py` or `.pyi` file, so a batch that only
-reads Python costs the `node` launcher alone. Measured on WSL2 Ubuntu (bash 5.3.9, ruff 0.17.0,
-node 24) on 2026-10-15, before that flag, with the row launched as `hooks.json` registers it, ten
-fires per case; spawns are from `scripts/hook-census.sh`:
+the `PostToolUse` handlers are not always-on: a tool call that is not a `Write` or `Edit` of a
+`.py` or `.pyi` file fails their `if` and starts no process (k = 0). Measured on WSL2 Ubuntu
+(bash 5.3.9, ruff 0.17.0, node 24) on 2026-10-15, ten fires, spawns from
+`scripts/hook-census.sh`:
 
-| Batch | Median wall | Min-max | Spawns |
+| Fire | Median wall | Min-max | Spawns |
 | --- | --- | --- | --- |
-| No `.py` in the payload | 0.031 s | 0.030-0.033 s | 1 (the `node` launcher) |
-| A `Read` of a `.py` file, nothing to rewrite | 0.039 s | 0.036-0.041 s | 6 (1 with the flag, counted from the code) |
 | One `Edit` of a `.py` file that needs a rewrite | 0.083 s | 0.073-0.107 s | 17 |
 
-The ceiling for a per-batch formatter row is 1 s median per fire. Fences:
-`.performance/ratchets.json` holds a batch that only reads a `.py` file at 1 spawn. The Ruff adapter path measured 20 spawns
+The ceiling for an in-session formatter is 1 s median per fire. Fences:
+`.performance/ratchets.json` holds a `.py` edit with `python_format_enabled` off at 1 spawn, and
+`scripts/formatter-hook-rows.test.mjs` checks which tool calls each handler's `if` admits. The Ruff adapter path measured 20 spawns
 before and after the resolver landed (2026-11-16, WSL2 Ubuntu, bash 5.3.9).
 
 ## Install
