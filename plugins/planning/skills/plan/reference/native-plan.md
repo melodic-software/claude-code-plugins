@@ -6,8 +6,9 @@ worth checking again.
 
 | Claim | Basis | As of | Recheck when |
 |---|---|---|---|
-| `plan` is a built-in command described as "Enable plan mode or view the current session plan", argument `[open\|<description>]`, no alias | The `/harness-ops:inventory` extraction of the installed 2.1.284 binary (`builtin_commands.plan`) | 2026-09-29 | A release renames or removes `plan`, or changes its description or argument |
-| It is user-invocable and not model-invocable, and it is not gated behind a setting | Same extraction: `user_invocable: true`, `model_invocable: false`, `gated: false` | 2026-09-29 | A release changes its invocability or adds a gate |
+| `plan` is a built-in command described as "Turn on plan mode or view the plan", argument `[open\|<description>]`, no alias | A literal string search of the installed 2.1.337 binary for the `plan` command's description and argument hint (the probe `/harness-ops:inventory` runs, read by hand) | 2026-12-05 | A release renames or removes `plan`, or changes its description or argument |
+| This skill offers `/plan` only to enter plan mode; the documented forms are read live | The `/plan` row of [commands: all commands](https://code.claude.com/docs/en/commands#all-commands) |  |  |
+| It is user-invocable and not model-invocable, and it is not gated behind a setting | The `/harness-ops:inventory` extraction of the installed 2.1.284 binary (`builtin_commands.plan`): `user_invocable: true`, `model_invocable: false`, `gated: false` | 2026-09-29 | A release changes its invocability or adds a gate |
 | `/plan` enters plan mode from the prompt and can take a task description; what the description does is read live | The `/plan` row of [commands: all commands](https://code.claude.com/docs/en/commands#all-commands) |  |  |
 
 ## Why the verdict is complementary
