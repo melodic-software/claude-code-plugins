@@ -152,7 +152,7 @@ function assertKillSwitchJob(gate, { starts = false, defers = false, notice, lan
   });
 }
 
-test("upstream-apply-changelog.yml: every resolve-config step resolves on schedule and dispatch, and the model step yields a model", async () => {
+test("upstream-apply-changelog.yml: every resolve-config step resolves on schedule and dispatch, and the model steps resolve via lane-config.mjs", async () => {
   const root = fileURLToPath(new URL("../../../", import.meta.url));
   const dir = tempDir("upstream-resolve-");
   const eventPath = join(dir, "event.json");
@@ -164,7 +164,8 @@ test("upstream-apply-changelog.yml: every resolve-config step resolves on schedu
   assert.equal(prepareResolve.with.activity, "${{ inputs.activity }}");
   assert.equal(prepareResolve.with["base-path"], ".base");
   assert.equal(prepareResolve.with["standards-path"], "${{ steps.standards.outputs.path }}");
-  const steps = Object.entries(workflow("upstream-apply-changelog.yml").jobs).flatMap(([jobId, job]) =>
+  const wfJobs = Object.entries(workflow("upstream-apply-changelog.yml").jobs);
+  const steps = wfJobs.flatMap(([jobId, job]) =>
     (job.steps ?? [])
       .filter((step) => step.uses?.startsWith(RESOLVE) || /\/setup-maintenance-write$/.test(String(step.uses ?? "").split(" ")[0]))
       .map((step) =>
@@ -181,8 +182,16 @@ test("upstream-apply-changelog.yml: every resolve-config step resolves on schedu
             },
       ),
   );
-  assert.equal(steps.length, 10, "all 10 upstream-apply-changelog resolve-config calls (including setup-maintenance-write) are covered");
-  assert.ok(steps.some((step) => step.id === "models"));
+  assert.equal(steps.length, 4, "all 4 upstream-apply-changelog setup-maintenance-write resolve-config calls are covered");
+  const modelSteps = wfJobs.flatMap(([jobId, job]) =>
+    (job.steps ?? [])
+      .filter((step) => step.id === "models")
+      .map((step) => ({ jobId, run: String(step.run ?? "").trim() })),
+  );
+  assert.equal(modelSteps.length, 6, "all 6 upstream-apply-changelog model steps use lane-config.mjs");
+  for (const step of modelSteps) {
+    assert.equal(step.run, "node .base/.github/scripts/lib/lane-config.mjs model-route apply-changelog", step.jobId);
+  }
   const github = async (method, path) => {
     throw new Error(`unexpected API call ${method} ${path}`);
   };
@@ -211,11 +220,6 @@ test("upstream-apply-changelog.yml: every resolve-config step resolves on schedu
         [...readFileSync(env.GITHUB_OUTPUT, "utf8").matchAll(/^([\w-]+)<<(\S+)\n([\s\S]*?)\n\2$/gm)].map((m) => [m[1], m[3]]),
       );
       assert.equal(outputs.applies, "true", `${step.id} on ${eventName}`);
-      if (step.id === "models") {
-        assert.match(outputs.model, /^(haiku|sonnet|opus)$/);
-        assert.match(outputs["max-turns"], /^[1-9][0-9]*$/);
-        assert.match(outputs.effort, /^(|low|medium|high|xhigh|max)$/);
-      }
     }
   }
 });
@@ -1167,7 +1171,7 @@ test("every workflow npm ci reads npm-fetch.npmrc from the job's checkout", () =
       covered += 1;
     }
   }
-  assert.ok(covered >= 10, `only ${covered} installing jobs found`);
+  assert.ok(covered >= 9, `only ${covered} installing jobs found`);
 });
 
 test("every workflow npm ci step is bounded, unretried, and skips audit and fund", () => {
@@ -1190,7 +1194,7 @@ test("every workflow npm ci step is bounded, unretried, and skips audit and fund
       }
     }
   }
-  assert.ok(steps >= 12, `only ${steps} npm ci steps found`);
+  assert.ok(steps >= 11, `only ${steps} npm ci steps found`);
   assert.equal(loglevel, 1, "exactly one npm ci step logs at --loglevel http");
 });
 

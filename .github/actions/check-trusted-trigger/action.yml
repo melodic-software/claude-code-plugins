@@ -183,9 +183,10 @@ inputs:
     default: ""
   app-field-config:
     description: >
-      Path to the trusted pr-pipeline.yaml holding models.issue-status.field-id
-      and options used to resolve app-field-name and app-field-option-name
-      without requiring organization-level API permissions on GITHUB_TOKEN.
+      Path to the trusted config (.github/lane-config.json issueStatus or
+      pr-pipeline.yaml models.issue-status) used to resolve app-field-name and
+      app-field-option-name without requiring organization-level API permissions
+      on GITHUB_TOKEN.
     required: false
     default: ""
   bot-sender-ids:

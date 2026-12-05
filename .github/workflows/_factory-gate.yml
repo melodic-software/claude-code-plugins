@@ -60,7 +60,7 @@ jobs:
             /.github/actions/check-trusted-trigger/
             /.github/actions/log-api-budget/
             /.github/scripts/lib/
-            /docs/conventions/pr-pipeline.yaml
+            /.github/lane-config.json
           sparse-checkout-cone-mode: false
       - name: Download standards
         id: standards
@@ -76,7 +76,7 @@ jobs:
           app-label: ${{ inputs.app-label }}
           app-field-name: ${{ inputs.app-field-name }}
           app-field-option-name: ${{ inputs.app-field-option-name }}
-          app-field-config: .base/docs/conventions/pr-pipeline.yaml
+          app-field-config: .base/.github/lane-config.json
           bot-sender-ids: ${{ inputs.bot-sender-ids }}
       - name: Log the API budget at the end
         if: always()

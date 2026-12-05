@@ -494,8 +494,8 @@ jobs:
           # clears the record. Any failed read, a window past its page bound, or
           # more windows than GREEN_SPANS closes nothing.
           identity="$(gh api -H 'Accept: application/vnd.github.raw' \
-            "repos/$GITHUB_REPOSITORY/contents/docs/conventions/pr-pipeline.yaml?ref=main" |
-            sed -n '/^merge:/,/^[^[:space:]#]/ s/^  agent-identity: \([^[:space:]]*\)[[:space:]]*$/\1/p')" || identity=''
+            "repos/$GITHUB_REPOSITORY/contents/.github/lane-config.json?ref=main" |
+            jq -r '.agentIdentity // ""')" || identity=''
           filers=(github-actions%5Bbot%5D)
           if [[ "$identity" =~ ^[A-Za-z0-9]+(-[A-Za-z0-9]+)*\[bot\]$ ]]; then
             filers+=("${identity%\[bot\]}%5Bbot%5D")

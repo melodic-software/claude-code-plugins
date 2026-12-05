@@ -1863,6 +1863,31 @@ test("app-field-name: resolves Work status and option ids from trusted pr-pipeli
     triggeringActor: "melodic-automation-lanes[bot]",
   });
   assert.deepEqual(missingConfig, STOPPED("list-unreadable"));
+
+  const laneConfigPath = path.resolve(HERE, "../../lane-config.json");
+  const jsonGithub = fakeGitHub({});
+  const jsonOutputs = await gate({
+    eventName: "issues",
+    event: {
+      action: "field_added",
+      issue: { number: 7 },
+      issue_field: { id: 48484079, name: "Work status" },
+      issue_field_value: { option: { id: 84879220, name: "agent-ready" } },
+      sender: LANES_APP,
+      repository: { full_name: REPOSITORY },
+    },
+    github: jsonGithub,
+    requirePr: "false",
+    requireKind: "human",
+    deniedActorIds: "337595936",
+    lanesAppId: "337595936",
+    appFieldName: "Work status",
+    appFieldOptionName: "agent-ready",
+    appFieldConfig: laneConfigPath,
+    triggeringActor: "melodic-automation-lanes[bot]",
+  });
+  assert.deepEqual(jsonOutputs, ACTORS_OK);
+  assert.deepEqual(jsonGithub.calls, [OWN_ROUTE]);
 });
 
 test("app-label: accepts comma-separated command labels for dossier chaining and refuses unlisted labels", async () => {
