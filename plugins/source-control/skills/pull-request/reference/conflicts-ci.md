@@ -23,6 +23,11 @@ its three rules hold, with these changes:
 - **Edit no other file.** The runner refuses a change to any path outside the conflicted set. When
   step 4's sweep finds a file outside it that the merge broke, leave the conflicted path the break
   traces to with its markers, which escalates it, and name the other file in the reply.
+- **Moved text.** When one side moved or shortened text the other side edited, step 3's
+  moved-text rule holds: keep the moving side's shape and port the edit to the text's new home.
+  When that home is a conflicted path, port it there; when it is not, the runner refuses the
+  edit, so leave the path with its markers, which escalates it, and name the new home in the
+  reply. Never take the other side's full text in place of the move.
 - **Version bumps.** A `plugin.json` or `CHANGELOG.md` still conflicted is one the runner's script
   left; resolve it by hand under step 3. When that plugin is in changelog-fragment mode, the
   abort-and-convert route of

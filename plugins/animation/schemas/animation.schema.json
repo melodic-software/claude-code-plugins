@@ -10,6 +10,16 @@
       "type": "boolean",
       "default": false,
       "description": "Whether the SessionStart install-python-deps hook installs animation Python packages (numpy, opencv) into the plugin data directory. A user-layer value in pluginConfigs wins when set; otherwise this repository value overrides the plugin default (false)."
+    },
+    "verification": {
+      "enum": ["off", "light", "standard", "strict"],
+      "default": "light",
+      "description": "How much independent checking this plugin's skills run: off, light (the default: skip the verifier dispatch), standard (run it) or strict (also run the optional passes). Read from the default branch's committed copy only, so a branch cannot lower it. Levels: docs/contracts/verification-level/README.md."
+    },
+    "verification_skills": {
+      "type": "object",
+      "additionalProperties": { "enum": ["off", "light", "standard", "strict"] },
+      "description": "Per-skill verification level, keyed by skill name (for example produce); an entry beats this file's verification value."
     }
   }
 }

@@ -85,6 +85,22 @@ else
 fi
 
 # shellcheck disable=SC2016 # backticks quote literal SKILL.md text
+COPY_CP='`cp "${CLAUDE_SKILL_DIR}/template.ps1" <target>.ps1`'
+# shellcheck disable=SC2016 # backticks quote literal SKILL.md text
+COPY_CAT='`cat "${CLAUDE_SKILL_DIR}/template.ps1" > <target>.ps1`'
+CP_AT="${SKILL_FLAT%%"$COPY_CP"*}"
+CAT_AT="${SKILL_FLAT%%"$COPY_CAT"*}"
+if [[ "$SKILL_FLAT" == *"$COPY_CP"* && "$SKILL_FLAT" == *"$COPY_CAT"* && ${#CP_AT} -lt ${#CAT_AT} &&
+  "$SKILL_FLAT" == *'byte for byte, never retype it'* &&
+  "$SKILL_FLAT" == *'When that copy fails for a reason other than a permission refusal'* &&
+  "$SKILL_FLAT" == *'refuses the copy, report the refusal as-is; do not reshape it'* &&
+  "$SKILL_FLAT" != *'when that copy is refused'* && "$SKILL_FLAT" != *'with exactly'* ]]; then
+  pass "SKILL.md copies template.ps1 with cp first, cat > only on a non-permission failure, never retyped"
+else
+  fail "SKILL.md copies template.ps1 with cp first, cat > only on a non-permission failure, never retyped" "copy ladder wording missing"
+fi
+
+# shellcheck disable=SC2016 # backticks quote literal SKILL.md text
 if grep -Fxq '#requires -Version 7.0' < <(head -n 1 "$TEMPLATE") &&
   [[ "$SKILL_FLAT" == *'requires PowerShell 7 (`pwsh`)'* && "$SKILL_FLAT" == *'`pwsh -File <script>` (Windows PowerShell 5.1 fails at `#requires`)'* ]] &&
   grep -Fq 'winget install --id Microsoft.PowerShell' "$README_MD" &&
