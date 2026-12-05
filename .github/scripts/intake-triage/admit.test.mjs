@@ -11,7 +11,7 @@ import { runCode, stopRoute } from "../work-resolve-issue/stop-routes.mjs";
 import { parseReason, PERSON_REASONS } from "../lib/stop-reason.mjs";
 import { recordBody } from "../lib/admission-record.mjs";
 import { fileURLToPath } from "node:url";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { tempDir } from "../../../lib/test-tmp.mjs";
@@ -19,16 +19,10 @@ import { tempDir } from "../../../lib/test-tmp.mjs";
 import { HUMAN_ID, STATUS_CONFIG, STRANGER_ID, TRUSTED_ACTORS, withFields } from "../../actions/resolve-config/read-status.fixtures.mjs";
 import { statusEvents, statusReader, syntheticFrom } from "../../actions/resolve-config/read-status.mjs";
 import { statusWriter } from "../../actions/resolve-config/write-status.mjs";
-import { ADMISSION_STATUS_READS, ADMIT_MARKER, AGENT_READY, confirmedOnly, DEFERRED, DEFERRED_AHEAD_READS, PAID_EVAL, deferredAhead, elaborateDue, RACE_WINDOW_MS, UNTRUSTED as UNTRUSTED_CLASS, admissionFacts, admissionSettled, admissionsAhead, admissionsSince, admit, authorAdmitted, chargeEditsOf, chargeHits, closedByTrusted, chargePattern, decide, deferralLapsed, doneReason, finishedParent, SIZE_SPLIT_DONE, SIZE_SPLIT_PENDING, loadRules, mergedRefsAfter, mergedRefsReader, noteUnrunnable, openPullsNaming, readSchedule, refsNames, reportCleared, judgedSince, refusalText, retriageText, revisionWraps, roomDeferred, titleWraps, unrunnableCriteria, unrunnableRulesOf, issueUnrunnableRules, untrustedHold, workCharges } from "./admit.mjs";
-import { readRouting } from "../../actions/check-born-triaged/check-born-triaged.mjs";
-import { TRACKER_BINDING_PATH } from "../pr-merge/merge-holds.mjs";
+import { ADMISSION_STATUS_READS, ADMIT_MARKER, AGENT_READY, confirmedOnly, DEFERRED, DEFERRED_AHEAD_READS, PAID_EVAL, deferredAhead, elaborateDue, RACE_WINDOW_MS, UNTRUSTED as UNTRUSTED_CLASS, admissionFacts, admissionSettled, admissionsAhead, admissionsSince, admit, authorAdmitted, chargeEditsOf, chargeHits, closedByTrusted, chargePattern, decide, deferralLapsed, doneReason, finishedParent, SIZE_SPLIT_DONE, SIZE_SPLIT_PENDING, loadRules, mergedRefsAfter, mergedRefsReader, noteUnrunnable, openPullsNaming, readSchedule, refsNames, reportCleared, judgedSince, refusalText, retriageText, revisionWraps, roomDeferred, titleWraps, unrunnableCriteria, unrunnableRulesOf, issueUnrunnableRules, untrustedHold, VERDICT_MARKER, workCharges } from "./admit.mjs";
 import { agentDecisionBody, REFINE_MARKER, render, sizeSplitPending, validateOutput } from "./elaborate.mjs";
 import { AGENT_DECIDED, agentDecision, AGENT_UNSETTLED, noTrustedSpec } from "./admit.mjs";
-import { checkRun, VERDICT_MARKER } from "./apply-verdict.mjs";
-import { main as checkBlockers } from "../work-resolve-issue/check-blockers.mjs";
-import { selectCandidates } from "../maintenance-audit-lane-runs/triage-sweep.mjs";
-import { rmSync } from "node:fs";
-import { standardsAt, standardsCheckout } from "../lib/trusted-actors.fixtures.mjs";
+import { standardsCheckout } from "../lib/trusted-actors.fixtures.mjs";
 
 const VECTORS = JSON.parse(readFileSync(new URL("./split-child.vectors.json", import.meta.url), "utf8"));
 const RULES = loadRules(fileURLToPath(new URL("../../actions/resolve-config/admission-rules.json", import.meta.url)));
@@ -880,11 +874,6 @@ describe("decide", () => {
       }
       writeFileSync(path, JSON.stringify({ ...rest, "parent-container-labels": "spec-container" }));
       assert.throws(() => loadRules(path), /`parent-container-labels` must be a list of strings/);
-    });
-
-    test("the rules' parent-container-labels hold the tracker binding's container label", () => {
-      const binding = fileURLToPath(new URL(`../../../${TRACKER_BINDING_PATH}`, import.meta.url));
-      assert.ok(RULES["parent-container-labels"].includes(readRouting(binding).container), `${readRouting(binding).container} is not in ${RULES["parent-container-labels"]}`);
     });
   });
 
@@ -4399,70 +4388,6 @@ describe("a trusted upstream-drift issue from sweep to the issue lane", () => {
     lastEditedAt: editor ? "2026-10-18T10:00:00Z" : null,
     comments: [],
   });
-  const verdictEnv = { ACTOR_ID: String(ACTIONS_ID), EVENT_NAME: "workflow_dispatch", RUN_ATTEMPT: "1", ISSUE_NUMBER: "7", GITHUB_REPOSITORY: "o/r" };
-  const logins = new Map([["melodic-automation-lanes[bot]", APP]]);
-  const blockersRun = async (admitGithub) => {
-    const github = (method, path, body) =>
-      method === "POST" && path === "/graphql" && body.query.includes("ISSUE_FIELD_ADDED_EVENT") ? { data: { repository: { issue: { timelineItems: { nodes: [] } } } } } : admitGithub(method, path, body);
-    const dir = tempDir("drift-chain-");
-    try {
-      const standards = standardsAt(join(dir, "standards"));
-      const actors = standards.list;
-      writeFileSync(actors, JSON.stringify({ version: 1, actors: [{ kind: "human", id: HUMAN, login: "person" }] }));
-      const outputs = {};
-      const lines = [];
-      const env = { GITHUB_REPOSITORY: "o/r", ISSUE_NUMBER: "7", TRUSTED_ACTORS_PATH: actors, LANES_APP_ID: String(APP), BASE_PATH: fileURLToPath(new URL("../../..", import.meta.url)), STANDARDS_DIR: standards.dir };
-      await checkBlockers({ env, github, log: (line) => lines.push(line), write: (values) => Object.assign(outputs, values) });
-      return { ...outputs, lines };
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  };
-
-  test("an unedited drift issue the sweep leaves to a person reaches the issue lane once intake runs on it", async () => {
-    const swept = selectCandidates({ issues: [filed({ labels: [] })], now: new Date("2026-10-18T12:00:00Z"), authorIds: new Set([String(HUMAN), String(APP)]) });
-    assert.deepEqual(swept, [], "the sweep leaves it to a person, since the token broker refuses its dispatch");
-
-    const fake = fakeGitHub({ issue: filed(), spec: graphSpec() });
-    assert.equal(await checkRun({ env: verdictEnv, humans, logins, github: fake.github, log: () => {} }), true, "intake's verdict is written for it");
-
-    const admitted = await go(fake);
-    assert.equal(admitted.outcome, "admitted");
-    assert.ok(writes(fake.calls).includes(STATUS(AGENT_READY)), writes(fake.calls).join("\n"));
-
-    const lane = await blockersRun(fake.github);
-    assert.equal(lane.proceed, "true", JSON.stringify(lane));
-    assert.equal(lane.outsider, undefined);
-    assert.equal(lane["split-child"], "true", "the lane runs it at split-child-size, never splitting it");
-  });
-
-  test("an unedited vendored-copy drift issue the sweep leaves to a person reaches the issue lane once intake runs on it", async () => {
-    const title = "Upstream drift: playwright/playwright";
-    const body = "Upstream `playwright/playwright` no longer matches the copy vendored here.\n\nRun: 2026-11-18, https://example.test/run\n\n### `playwright:playwright`\n";
-    const vendored = (over = {}) => filed({ title, body, ...over });
-    const spec = { ...graphSpec(), title, body };
-    const swept = selectCandidates({ issues: [vendored({ labels: [] })], now: new Date("2026-10-18T12:00:00Z"), authorIds: new Set([String(HUMAN), String(APP)]) });
-    assert.deepEqual(swept, [], "the sweep leaves it to a person, since the token broker refuses its dispatch");
-
-    const fake = fakeGitHub({ issue: vendored(), spec });
-    assert.equal(await checkRun({ env: verdictEnv, humans, logins, github: fake.github, log: () => {} }), true, "intake's verdict is written for it");
-
-    const admitted = await go(fake);
-    assert.equal(admitted.outcome, "admitted", JSON.stringify(admitted));
-    assert.ok(writes(fake.calls).includes(STATUS(AGENT_READY)), writes(fake.calls).join("\n"));
-
-    const lane = await blockersRun(fake.github);
-    assert.equal(lane.proceed, "true", JSON.stringify(lane));
-    assert.equal(lane.outsider, undefined);
-  });
-
-  test("the same issue a person last edited stops at every gate", async () => {
-    const fake = fakeGitHub({ issue: filed(), spec: graphSpec({ __typename: "User", databaseId: HUMAN }) });
-    assert.equal(await checkRun({ env: verdictEnv, humans, logins, github: fake.github, log: () => {} }), false);
-    assert.notEqual((await go(fake)).outcome, "admitted");
-    assert.equal((await blockersRun(fake.github)).outsider, "true");
-  });
-
   test("Size large is admitted and never parks for a split; a patch over the scan cap goes to a builder", () => {
     const issue = filed();
     const spec = { ...graphSpec(), commentCount: 0 };

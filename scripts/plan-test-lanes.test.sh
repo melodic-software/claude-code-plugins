@@ -339,11 +339,11 @@ plan -- docs/conventions/pr-pipeline/pr-pipeline.schema.json
 is "$(key node_packages)" ".github/actions/resolve-config" && is "$(key node)" true
 check "a change under a package's trigger directory runs that package" $?
 
-plan -- .github/scripts/pr-unblock/feedback-dispatch.mjs
+plan -- docs/conventions/pr-pipeline.yaml
 is "$(key node_packages)" ".github/actions/resolve-config" && is "$(key node)" true
 check "a change to a package's later trigger file runs that package" $?
 
-plan -- .github/scripts/pr-unblock/report-escalation.sh
+plan -- docs/conventions/source-control.yaml
 rc=0
 [[ " $(key node_packages) " != *" .github/actions/resolve-config "* ]] || rc=1
 check "a sibling of a trigger file does not run that package" "$rc"

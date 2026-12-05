@@ -1,6 +1,4 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { laneBranch, laneBranchPattern, laneBranchPrefix, parseLaneBranch, WORK_RESOLVE_ISSUE } from "./lane-branch.mjs";
@@ -53,16 +51,4 @@ test("the issue pattern matches any run and attempt of that issue's branch only"
 test("the issue prefix does not prefix a longer issue number", () => {
   assert.equal(laneBranchPrefix(WORK_RESOLVE_ISSUE, 12), "work-resolve-issue/issue-12-");
   assert.equal("work-resolve-issue/issue-123-345-1".startsWith(laneBranchPrefix(WORK_RESOLVE_ISSUE, 12)), false);
-});
-
-const ISSUE = "12";
-const RUN = "345";
-
-test("collect-base-activity names the changelog fragment's branch as the module formats it", () => {
-  const action = readFileSync(new URL("../../actions/collect-base-activity/action.yml", import.meta.url), "utf8");
-  const [, template] = /^\s*fragment_branch=(work-resolve-issue\/\S+)$/m.exec(action) ?? [];
-  assert.ok(template, "the action assigns fragment_branch from the run's ids");
-  const name = execFileSync("bash", ["-c", `printf '%s' ${template}`], { env: { ...process.env, ISSUE_NUMBER: ISSUE, RUN_ID: RUN, RUN_ATTEMPT: "2" }, encoding: "utf8" });
-  assert.equal(name, laneBranch(WORK_RESOLVE_ISSUE, ISSUE, RUN, 2));
-  assert.deepEqual(parseLaneBranch(name), { lane: WORK_RESOLVE_ISSUE, issue: ISSUE, run: RUN, attempt: "2" });
 });

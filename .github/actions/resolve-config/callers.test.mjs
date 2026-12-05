@@ -1,5 +1,5 @@
 // test-scope: .github/actions/resolve-config/package.json
-// test-scope: .github/workflows/*.yml .github/actions/*/action.yml .github/scripts/pr-unblock/read-pr-head.bash
+// test-scope: .github/workflows/*.yml .github/actions/*/action.yml
 // test-scope: scripts/sync-credential-legs.mjs scripts/credential-legs/*
 // test-scope: scripts/check-docs-only-gate.sh
 // test-scope: .github/scripts/maintenance-monitor-signals/monitor.mjs .github/scripts/post-merge-demotion-alert/handoff.bash
@@ -19,8 +19,6 @@ import Ajv2020 from "ajv/dist/2020.js";
 import { parse } from "yaml";
 
 import { retryFetch } from "../../scripts/lib/retry-fetch.mjs";
-import { DEFAULTS as CI_FIX_DEFAULTS, skipReason } from "../../scripts/pr-unblock/fix-ci-dispatch.mjs";
-import { VERDICTS } from "../../scripts/pr-unblock/review-dependency.mjs";
 import { contractAtPin, fetchAtPin } from "../../scripts/lib/ci-workflows-at-pin.mjs";
 import { levelSettings } from "../../scripts/lib/lane-level-value.mjs";
 import { STANDARDS_FIXTURE, standardsCheckout } from "../../scripts/lib/trusted-actors.fixtures.mjs";
@@ -28,9 +26,7 @@ import { main as checkTrustedTrigger } from "../check-trusted-trigger/check-trus
 import { generate as generateCarrierKey } from "../open-lane-output/keygen.mjs";
 import { openRecord, parsePrivateKey } from "../open-lane-output/open.mjs";
 import { transcriptMetrics } from "../../../scripts/lane-transcripts/store.mjs";
-import { decide } from "../report-check-run/decide.mjs";
 import { WAIT_BUDGET_SECONDS } from "../log-api-budget/rate-guard.mjs";
-import { main as reportCheckRun } from "../report-check-run/report-check-run.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
 import { main as resolveConfig } from "./resolve-config.mjs";
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";

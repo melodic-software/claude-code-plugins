@@ -10,7 +10,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { bodySectionNames, bodyView, CHECK_RUN_PAGES, ciSnapshot, claimsSecurity, copyPathsFor, coveringLanes, createGitHubApi, currentThreads, earlierFailHeadsFrom, localTemplate, main, maxRoundsFrom, needsPerson, planLanes, refreshableSections, runRecord, scanRefusal, select, templateHeadings, trustedHumansFrom, VERIFY_NOTE_MARKER } from "./address-feedback.mjs";
 import { failingChecks } from "./gate-source.mjs";
 import { escalationRoute, ROUTES } from "./escalation-routes.mjs";
-import { stage } from "../../actions/collect-base-activity/stage-closure.mjs";
+import { stage } from "../lib/stage-closure.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
 import { DIFF_TEXT, LISTED, PAGE_TWO } from "../pr-merge/capped-compare.fixture.mjs";
 

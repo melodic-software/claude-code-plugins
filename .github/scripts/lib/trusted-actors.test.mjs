@@ -10,7 +10,6 @@ import { tempDir } from "../../../lib/test-tmp.mjs";
 import { loadTrustedActors as statusList } from "../../actions/resolve-config/read-status.mjs";
 import { loadTrustedActors, loadTrustedList as triggerList } from "../../actions/check-trusted-trigger/check-trusted-trigger.mjs";
 import { reviewerIdFrom, trustedHumansFrom } from "../pr-unblock/address-feedback.mjs";
-import { dependabotIdFrom } from "../pr-unblock/review-dependency.mjs";
 import { readHumans } from "../work-resolve-issue/report-outcome.mjs";
 import { LIST_FIXTURE, listCommits } from "./trusted-actors.fixtures.mjs";
 import { listBlob, listChangedAt, loadTrustedList, readRawTrustedActors, STANDARDS_LIST_PATH, trustedListPath } from "./trusted-actors.mjs";
@@ -81,33 +80,33 @@ const FIXTURES = {
   "no-bots": doc([h]),
 };
 
-const COLUMNS = ["loadTrustedList", "loadTrustedActors", "read-status loadTrustedActors", "trustedHumansFrom", "reviewerIdFrom", "dependabotIdFrom", "report-outcome readHumans", "gate-source trustedHumans"];
+const COLUMNS = ["loadTrustedList", "loadTrustedActors", "read-status loadTrustedActors", "trustedHumansFrom", "reviewerIdFrom", "report-outcome readHumans", "gate-source trustedHumans"];
 const RAW = "raw";
 const U = 2 ** 60;
 const RECORDED_ON_MAIN = {
-  missing: ["!Error", "!Error", "!Error", "!Error", "!Error", "!Error", "!Error", []],
-  "not-json": ["!SyntaxError", "!SyntaxError", "!SyntaxError", "!SyntaxError", "!SyntaxError", "!SyntaxError", "!SyntaxError", []],
-  null: ["!Error", "!Error", RAW, "!TypeError", "!TypeError", "!TypeError", "!Error", []],
-  array: ["!Error", "!Error", RAW, [], "!Error", "!Error", "!Error", []],
-  "empty-object": ["!Error", "!Error", RAW, [], "!Error", "!Error", "!Error", []],
-  "no-actors": ["!Error", "!Error", RAW, [], "!Error", "!Error", "!Error", []],
-  "actors-object": ["!Error", "!Error", RAW, "!TypeError", "!TypeError", "!TypeError", "!Error", []],
-  "no-version": ["!Error", "!Error", RAW, [7], 8, 9, "!Error", [7]],
-  "version-2": ["!Error", "!Error", RAW, [7], 8, 9, "!Error", [7]],
-  "extra-top-key": ["!Error", "!Error", RAW, [7], 8, 9, [7], [7]],
-  empty: [{ ids: [], humans: [], logins: [] }, [], RAW, [], "!Error", "!Error", [], []],
-  "actor-extra-key": ["!Error", "!Error", RAW, [7], 8, 9, [7], [7]],
-  "actor-null": ["!Error", "!Error", RAW, "!TypeError", "!TypeError", "!TypeError", [7], [7]],
-  "id-zero": ["!Error", "!Error", RAW, "!Error", "!Error", "!Error", [0], [0]],
-  "id-negative": ["!Error", "!Error", RAW, "!Error", "!Error", "!Error", [-3], [-3]],
-  "id-string": ["!Error", "!Error", RAW, [7], 8, 9, [], []],
-  "id-float": ["!Error", "!Error", RAW, "!Error", "!Error", "!Error", [], []],
-  "id-unsafe": [{ ids: [U], humans: [U], logins: [["owner", U]] }, [U], RAW, "!Error", "!Error", "!Error", [U], []],
-  "kind-unknown": ["!Error", "!Error", RAW, [], "!Error", "!Error", [], []],
-  "login-number": ["!Error", "!Error", RAW, [7], "!Error", "!Error", [7], [7]],
-  "login-case": [{ ids: [7, 10], humans: [7, 10], logins: [["owner", 10]] }, [7, 10], RAW, [7, 10], "!Error", "!Error", [7, 10], [7, 10]],
-  "bot-as-human": [{ ids: [8, 9], humans: [8, 9], logins: [["claude[bot]", 8], ["dependabot[bot]", 9]] }, [8, 9], RAW, [8, 9], "!Error", "!Error", [8, 9], [8, 9]],
-  "no-bots": [{ ids: [7], humans: [7], logins: [["owner", 7]] }, [7], RAW, [7], "!Error", "!Error", [7], [7]],
+  missing: ["!Error", "!Error", "!Error", "!Error", "!Error", "!Error", []],
+  "not-json": ["!SyntaxError", "!SyntaxError", "!SyntaxError", "!SyntaxError", "!SyntaxError", "!SyntaxError", []],
+  null: ["!Error", "!Error", RAW, "!TypeError", "!TypeError", "!Error", []],
+  array: ["!Error", "!Error", RAW, [], "!Error", "!Error", []],
+  "empty-object": ["!Error", "!Error", RAW, [], "!Error", "!Error", []],
+  "no-actors": ["!Error", "!Error", RAW, [], "!Error", "!Error", []],
+  "actors-object": ["!Error", "!Error", RAW, "!TypeError", "!TypeError", "!Error", []],
+  "no-version": ["!Error", "!Error", RAW, [7], 8, "!Error", [7]],
+  "version-2": ["!Error", "!Error", RAW, [7], 8, "!Error", [7]],
+  "extra-top-key": ["!Error", "!Error", RAW, [7], 8, [7], [7]],
+  empty: [{ ids: [], humans: [], logins: [] }, [], RAW, [], "!Error", [], []],
+  "actor-extra-key": ["!Error", "!Error", RAW, [7], 8, [7], [7]],
+  "actor-null": ["!Error", "!Error", RAW, "!TypeError", "!TypeError", [7], [7]],
+  "id-zero": ["!Error", "!Error", RAW, "!Error", "!Error", [0], [0]],
+  "id-negative": ["!Error", "!Error", RAW, "!Error", "!Error", [-3], [-3]],
+  "id-string": ["!Error", "!Error", RAW, [7], 8, [], []],
+  "id-float": ["!Error", "!Error", RAW, "!Error", "!Error", [], []],
+  "id-unsafe": [{ ids: [U], humans: [U], logins: [["owner", U]] }, [U], RAW, "!Error", "!Error", [U], []],
+  "kind-unknown": ["!Error", "!Error", RAW, [], "!Error", [], []],
+  "login-number": ["!Error", "!Error", RAW, [7], "!Error", [7], [7]],
+  "login-case": [{ ids: [7, 10], humans: [7, 10], logins: [["owner", 10]] }, [7, 10], RAW, [7, 10], "!Error", [7, 10], [7, 10]],
+  "bot-as-human": [{ ids: [8, 9], humans: [8, 9], logins: [["claude[bot]", 8], ["dependabot[bot]", 9]] }, [8, 9], RAW, [8, 9], "!Error", [8, 9], [8, 9]],
+  "no-bots": [{ ids: [7], humans: [7], logins: [["owner", 7]] }, [7], RAW, [7], "!Error", [7], [7]],
 };
 
 const cell = (fn) => {
@@ -147,7 +146,6 @@ async function readers(path, text, tree, n) {
       cell(() => statusList({ STANDARDS_DIR: tree })),
       cell(() => trustedHumansFrom(path)),
       cell(() => reviewerIdFrom(path)),
-      cell(() => dependabotIdFrom(path)),
       cell(() => readHumans(path)),
       cell(() => gate.trustedHumans()),
     ];
@@ -212,7 +210,6 @@ test("on the captured standards list every reader agrees with the validated view
     readRawTrustedActors(path),
     humans,
     list.logins.get("claude[bot]"),
-    list.logins.get("dependabot[bot]"),
     humans,
     humans,
   ]);
