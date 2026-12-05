@@ -3,6 +3,12 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [19.2.3] - 2026-12-05
+
+### Fixed
+
+- Native-surface text matches the current Claude Code docs: `/schedule` creates a cloud scheduled task, the loop-expiry link uses the renamed section anchor, and the pull-request skill names the documented `/ship` and `/steward` commands as user-typed surfaces it does not route to.
+
 ## [19.2.2] - 2026-12-05
 
 ### Fixed
