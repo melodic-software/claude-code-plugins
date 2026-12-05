@@ -53,7 +53,7 @@ export function setOptionField(text, key, field, value) {
 
 const CONSTANTS = { branding: { rel: "lib/view-registry.mjs", name: "BRANDING_USER_CONFIG_OPTION" } };
 const UNCLOSED = Symbol("unclosed");
-const TITLE_LIMIT = 28;
+export const TITLE_LIMIT = 28;
 
 function entryProblem(key, entry) {
   const shaped =

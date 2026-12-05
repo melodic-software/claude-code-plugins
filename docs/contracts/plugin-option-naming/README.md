@@ -134,9 +134,7 @@ matching baseline row; a baseline row whose title now fits, changed, or whose ke
 baseline row the base branch's copy lacks (skipped, with one line saying so, when no base copy is
 readable); a missing or malformed `shared-options.json`, an entry title over 28 characters, an
 entry fewer than two plugins declare, a key two plugins declare with no entry, and a copy that
-differs from its entry. It warns on a title
-that is not
-sentence case, opens with the plugin name, uses a banned boolean word, or differs from another
+differs from its entry. It warns on a title that is not sentence case, opens with the plugin name, uses a banned boolean word, or differs from another
 plugin's title for the same key, and on a description over 300 characters or containing markdown
 or an em dash. Sentence case is judged word by word: a title must start with a capital or digit,
 no word may be six or more capital letters, and a later word may be capitalized only when it is an
