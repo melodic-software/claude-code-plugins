@@ -193,7 +193,7 @@ silently dropped guard.
 
 - **Merge readiness**. `source-control-babysit-merge` is the gate. Safe tier runs it read-only and
   reports; `worker` and `autopilot` add `--merge --expected-head <vetted-head-sha>` only on a
-  vetted head, and an enabled autopilot merge tier layers its own flags on
+  vetted head, after the required-checks gate in the same command, and an enabled autopilot merge tier layers its own flags on
   ([reference/safety.md](reference/safety.md)). When the expected-head pin is missing, or the
   pinned sha no longer matches the live head, the wrapper refuses: re-snapshot and reassess the new
   head instead of using `--allow-unpinned-head`. React
@@ -255,10 +255,10 @@ untriaged material feedback** also gets no worker, only a direct mode-appropriat
 untriaged material findings defers to the snapshot's `needs_worker` signal instead. In default
 (safe) mode, run the gate without `--merge` and report readiness without merging. Pass
 `--merge --expected-head <snapshotted-head-sha>` only in `worker` or `autopilot` mode, or under
-an explicit user order to merge that PR, but an enabled autopilot merge tier adds the tier flags
-([reference/safety.md](reference/safety.md)), never the flagless base command. Use the exact head
-SHA from the snapshot; a missing or stale pin must refuse the merge and send the PR back through
-snapshot and assessment, never an unattended unpinned override.
+an explicit user order to merge that PR, after the required-checks gate, but an enabled autopilot
+merge tier adds the tier flags ([reference/safety.md](reference/safety.md)), never the flagless base
+command. Use the exact head SHA from the snapshot; a missing or stale pin must refuse the merge and
+send the PR back through snapshot and assessment, never an unattended unpinned override.
 
 **Zero-blocker drafts are the exception:** always route them through a worker, never directly
 to the merge gate. In autopilot, that worker assesses whether the draft is complete: a

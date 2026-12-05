@@ -76,7 +76,7 @@ Re-check all check runs for any state changes, then re-check for new comments si
 Default merge mode is squash: one squashed commit per PR onto the default branch. Follow the consuming project's convention when it differs (merge commit / rebase-merge).
 
 Merge with the forge's plain merge command, with the PR number and repository written literally
-(on a triangular flow, the PR's base repository, never the fork the branch was pushed to) and the flags the repository needs ([GitHub](../../../reference/providers/github/pull-request/merge.md#merge-command)).
+(on a triangular flow, the PR's base repository, never the fork the branch was pushed to) and the flags the repository needs; an immediate merge first confirms the required checks passed in the same command, and an auto-merge arm or queue enqueue does not ([GitHub](../../../reference/providers/github/pull-request/merge.md#merge-command)).
 Pinning it to the `HEAD_SHA` captured in 4.1 step 2 (`--match-head-commit`) is optional for an
 immediate merge and required with `--auto`; an armed auto-merge is always reported. Before pushing
 to a PR with auto-merge armed, disarm it, and re-arm it only after the reviews pass on the new head
@@ -162,9 +162,7 @@ refusal is reported and the session moves on, as in 4.2.
 Behind a merge queue (claude-code-plugins) the queue sets the strategy, so pass no strategy flag.
 Pass `--auto` only on a merge-queue or auto-merge base, always pinned to `HEAD_SHA`, and `--admin` only where a code-owner
 review or merge queue blocks an otherwise ready merge and the consumer's policy allows an admin
-merge for the repository, in the required-checks-first form the
-[GitHub merge command](../../../reference/providers/github/pull-request/merge.md#merge-command)
-gives. Confirm queue entry per
+merge for the repository. Confirm queue entry per
 [4.2.2](#422-confirm-queue-entry), then poll the PR's state over REST every 60
 seconds, reading queue membership once when that read changes, until it reads `MERGED` or leaves
 the queue unmerged (run the loop in the background or under
