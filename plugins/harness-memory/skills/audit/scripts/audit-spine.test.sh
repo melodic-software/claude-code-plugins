@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# test-scope: docs/contracts/candidate-handoff/candidate-handoff.schema.json
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -82,5 +83,71 @@ assert_eq "--root without a value exits 2" 2 "$rc"
 rc=0
 bash "$SCRIPT" --bogus >/dev/null 2>&1 || rc=$?
 assert_eq "unknown argument exits 2" 2 "$rc"
+rc=0
+bash "$SCRIPT" --repo "$TEST_TMPDIR/missing" --json >/dev/null 2>&1 || rc=$?
+assert_eq "--repo on a missing directory exits 2" 2 "$rc"
+
+FIND="$TEST_TMPDIR/findings-repo"
+make_repo "$FIND"
+mkdir -p "$FIND/.claude/rules" "$FIND/sub" "$FIND/tests/fixtures/x"
+printf '@AGENTS.md\n' >"$FIND/CLAUDE.md"
+printf '# Root\n' >"$FIND/AGENTS.md"
+printf '# Anonymous\n\nbody\n' >"$FIND/.claude/rules/anonymous.md"
+printf 'nested\n' >"$FIND/sub/AGENTS.md"
+printf '# Notes, no import\n' >"$FIND/sub/CLAUDE.md"
+printf 'fixture\n' >"$FIND/tests/fixtures/x/AGENTS.md"
+printf '# Notes, no import\n' >"$FIND/tests/fixtures/x/CLAUDE.md"
+(cd "$FIND" && git add -A && git commit -q -m fixture)
+CFG="$TEST_TMPDIR/cfg"
+mkdir -p "$CFG/projects/proj/memory"
+printf -- '- [Gone](gone.md)\n' >"$CFG/projects/proj/memory/MEMORY.md"
+printf 'topic\n' >"$CFG/projects/proj/memory/topic.md"
+
+SPY="$TEST_TMPDIR/spy"
+cp -R "$SCRIPT_DIR" "$SPY"
+for s in memory-dir-stats.sh instruction-load-stats.sh nested-agents-check.sh orphan-rule-check.sh memory-index-refs-check.sh; do
+  mv "$SPY/$s" "$SPY/${s%.sh}.real.sh"
+  cat >"$SPY/$s" <<EOF
+#!/usr/bin/env bash
+printf '%s\n' "$s \$*" >>"\$SPY_LOG"
+exec bash "$SPY/${s%.sh}.real.sh" "\$@"
+EOF
+done
+export SPY_LOG="$TEST_TMPDIR/spy.log"
+: >"$SPY_LOG"
+OUT=$(cd "$FIND" && bash "$SPY/audit-spine.sh")
+for s in nested-agents-check.sh orphan-rule-check.sh memory-index-refs-check.sh; do
+  assert_eq "$s runs exactly once per pass" "1" "$(grep -c "^$s" "$SPY_LOG")"
+done
+assert_contains "deduplicated header still counts N1" "$OUT" "Nested AGENTS.md unwired (N1): 1"
+assert_contains "deduplicated header still counts RD1" "$OUT" "Orphan always-loaded rules (RD1): 1"
+assert_contains "deduplicated findings still list N1" "$OUT" "FAIL [N1]: sub/AGENTS.md"
+assert_not_contains "a fixture AGENTS.md is not a spine finding" "$OUT" "tests/fixtures/x/AGENTS.md"
+
+: >"$SPY_LOG"
+rc=0
+OUT=$(cd "$TEST_TMPDIR" && CLAUDE_CONFIG_DIR="$CFG" CLAUDE_CODE_PROJECT_DIR_NAME=proj bash "$SPY/audit-spine.sh" --repo "$FIND" --json --unattended) || rc=$?
+assert_eq "--repo --json --unattended exits 0" 0 "$rc"
+assert_handoff_valid "--json prints a valid candidate-handoff/v1 envelope" "$OUT"
+for s in nested-agents-check.sh orphan-rule-check.sh memory-index-refs-check.sh; do
+  assert_eq "$s runs exactly once under --json" "1" "$(grep -c "^$s" "$SPY_LOG")"
+done
+assert_eq "--json status is ok" "ok" "$(jq -r '.status' <<<"$OUT")"
+assert_eq "--json names the read root" "$(cd "$FIND" && pwd -P)" "$(jq -r '.repo' <<<"$OUT")"
+assert_eq "--json folds N1, RD1 and both M2 kinds in" \
+  "nested-agents-unwired:sub/AGENTS.md orphan-rule:.claude/rules/anonymous.md memory-index-missing:gone.md memory-index-orphan:topic.md" \
+  "$(jq -r '[.candidates[].id] | join(" ")' <<<"$OUT")"
+assert_eq "--json memory-dir candidates point at the whole repository" "." "$(jq -r '.candidates[2].locations[0].path' <<<"$OUT")"
+assert_eq "--json gates the RD1 and M2 candidates" "false true true true" "$(jq -r '[.candidates[].human_gated | tostring] | join(" ")' <<<"$OUT")"
+assert_eq "--json producer is the audit skill" "harness-memory audit skills/audit/scripts/audit-spine.sh" \
+  "$(jq -r '"\(.producer.plugin) \(.producer.skill) \(.producer.script)"' <<<"$OUT")"
+
+NOREPO="$TEST_TMPDIR/norepo"
+mkdir -p "$NOREPO"
+rc=0
+OUT=$(GIT_CEILING_DIRECTORIES="$TEST_TMPDIR" CLAUDE_CONFIG_DIR="$CFG" CLAUDE_CODE_PROJECT_DIR_NAME=empty bash "$SCRIPT" --repo "$NOREPO" --json --unattended) || rc=$?
+assert_eq "--json outside a git repo still exits 0" 0 "$rc"
+assert_handoff_valid "--json outside a git repo is a valid envelope" "$OUT"
+assert_eq "--json outside a git repo is partial with a gap per git-backed check" "partial 2" "$(jq -r '"\(.status) \(.gaps | length)"' <<<"$OUT")"
 
 report_and_exit
