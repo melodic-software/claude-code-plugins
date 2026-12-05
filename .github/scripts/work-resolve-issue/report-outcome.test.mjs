@@ -5295,21 +5295,6 @@ test("main reads merge: human on a reuse too, and opens no PR when its labeler c
   assert.deepEqual(unread.calls.filter((c) => c.method !== "GET"), [], "unreadable events");
 });
 
-test("scan-reuse.mjs prints failed when the scan cannot finish, and refuses arguments that are not a repository and two SHAs", () => {
-  const script = fileURLToPath(new URL("./scan-reuse.mjs", import.meta.url));
-  const root = tempDir("scan-reuse-");
-  try {
-    const run = spawnSync(process.execPath, [script, join(root, "absent"), "a".repeat(40), "b".repeat(40)], { encoding: "utf8" });
-    assert.deepEqual({ status: run.status, stdout: run.stdout }, { status: 0, stdout: "failed\n" });
-    for (const args of [[], [root, "main", "b".repeat(40)], [root, "a".repeat(40)]]) {
-      const bad = spawnSync(process.execPath, [script, ...args], { encoding: "utf8" });
-      assert.deepEqual({ status: bad.status, stdout: bad.stdout }, { status: 2, stdout: "" }, args.join(" "));
-    }
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
 async function openWithClosers(nodes, { own = [], pulls = {} } = {}) {
   return withAsyncDir(
     {

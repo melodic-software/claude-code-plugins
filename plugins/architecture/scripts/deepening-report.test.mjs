@@ -159,7 +159,7 @@ test("the mermaid source quotes every label, styles leaks by edge position and m
 test("the page carries the pinned libraries, the policy, strict mermaid and the cards in their order", () => {
   const page = renderDeepening(parseDeepening(record()));
   assert.ok(page.includes(`<meta http-equiv="Content-Security-Policy" content="${escapeHtml(CSP)}">`));
-  assert.ok(page.includes('<script src="https://cdn.jsdelivr.net/npm/mermaid@12.4.0/dist/mermaid.min.js" integrity="sha256-wIkeTAQT0HEK0ZO0MdjLvp0DFjblHEZ9EdqkchuiIJQ=" crossorigin="anonymous"></script>'));
+  assert.ok(page.includes('<script src="https://cdn.jsdelivr.net/npm/mermaid@12.4.1/dist/mermaid.min.js" integrity="sha256-m1KT/UuT7oQQENEIkUfFhdKimn+WBQcNKg2NPDL5CCA=" crossorigin="anonymous"></script>'));
   assert.ok(page.includes('<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.5/dist/index.global.js" integrity="sha256-LQdTYZ03u0RSdhuHT/xq5kKengUesm9ExayDxzYvx7E=" crossorigin="anonymous"></script>'));
   assert.match(page, /securityLevel: "strict"/);
   assert.match(page, /htmlLabels: false/);
@@ -317,7 +317,7 @@ test("before and after diagrams carry an enlarge button, and the page has one ov
 test("each CDN script carries crossorigin and the SRI hash of its pinned file, and a page without them fails validation", () => {
   const page = renderDeepening(parseDeepening(record()));
   assert.match(page, /<script src="https:\/\/cdn\.jsdelivr\.net\/npm\/@tailwindcss\/browser@4\.3\.5\/dist\/index\.global\.js" integrity="sha256-LQdTYZ03u0RSdhuHT\/xq5kKengUesm9ExayDxzYvx7E=" crossorigin="anonymous"><\/script>/);
-  assert.match(page, /<script src="https:\/\/cdn\.jsdelivr\.net\/npm\/mermaid@12\.4\.0\/dist\/mermaid\.min\.js" integrity="sha256-wIkeTAQT0HEK0ZO0MdjLvp0DFjblHEZ9EdqkchuiIJQ=" crossorigin="anonymous"><\/script>/);
+  assert.match(page, /<script src="https:\/\/cdn\.jsdelivr\.net\/npm\/mermaid@12\.4\.1\/dist\/mermaid\.min\.js" integrity="sha256-m1KT\/UuT7oQQENEIkUfFhdKimn\+WBQcNKg2NPDL5CCA=" crossorigin="anonymous"><\/script>/);
   assert.ok(validateDeepeningPage(page).ok);
   assert.ok(!validateDeepeningPage(page.replace(/ integrity="[^"]*"/, "")).ok);
 });

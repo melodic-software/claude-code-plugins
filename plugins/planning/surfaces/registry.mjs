@@ -3,6 +3,7 @@ import { accessSync, constants, readFileSync, readdirSync, realpathSync, statSyn
 import { delimiter, dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { findOffers, installedPlugins } from '../offers/offer-source.mjs'
+import { sessionAttended } from '../lib/session-attended.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 export const PLUGIN_ROOT = join(here, '..')
@@ -46,6 +47,10 @@ function onPath(name, env) {
 
 export function probeContext(env = process.env) {
   return { has: name => onPath(name, env), env }
+}
+
+export function offersAllowed(opts = {}, env = process.env) {
+  return !opts.unattended && sessionAttended(env)
 }
 
 export async function resolveSurface(request = {}) {
@@ -132,7 +137,7 @@ async function main(argv) {
   const request = { argument: opts.argument, userConfig: { surface: opts.surface }, pacing: opts.pacing, ledger: opts.ledger }
   let out = await resolveSurface(request)
   if (out.decidedBy === 'default') {
-    const found = await findOffers({ installed: installedPlugins(), unattended: opts.unattended, dataDir: opts.dataDir })
+    const found = await findOffers({ installed: installedPlugins(), unattended: !offersAllowed(opts, process.env), dataDir: opts.dataDir })
     out = await resolveSurface({ ...request, ...found })
   }
   console.log(JSON.stringify(out))
