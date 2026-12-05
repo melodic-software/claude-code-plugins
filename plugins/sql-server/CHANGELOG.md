@@ -3,6 +3,16 @@
 All notable changes to the `sql-server` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.10.0] - 2026-12-05
+
+### Added
+
+- `list_objects` takes `schemas`, a list of 1 to 50 schema names (plus `schema` when given), so one call lists several schemas.
+
+### Fixed
+
+- `list_databases` on Azure SQL Database also counts a login whose SID is the SID `dbo` maps to in `master` as seeing every database, and its incomplete reason ends with each `master` check and its value.
+
 ## [0.9.2] - 2026-12-05
 
 ### Fixed
