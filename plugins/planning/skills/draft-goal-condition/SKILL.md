@@ -252,28 +252,31 @@ doctrine and is out of scope.
 
 ## Step 4. Output
 
-Emit the final, counter-passed condition as a paste region the person copies after typing `/goal` and a space
-themselves, since the copied text holds the condition only. One instruction line, then the
-condition alone; no line of the region starts with `/goal`. The instruction line is the `/goal`
-suggestion. Resolve `native_suggestions` (the **Native suggestions** paragraph under Routing) before writing
-the region: when it is
-off, or under `--unattended`, the region is the two rails and the condition with no line above
-them, and nothing elsewhere in the reply tells the person to type `/goal`; under `--unattended`
-write `Withheld suggestion (unattended): /goal`. Otherwise:
+Emit the final, counter-passed condition as a paste region: the two rails and the condition alone,
+no line of it starting with `/goal`, since the person types `/goal` and a space themselves:
 
 ```text
-Type `/goal ` (with a trailing space), then paste everything between the dashed lines. Confirm the `◎ /goal active` indicator appears after you send it; if it is missing, redo it:
-
 ──────────────────────────────────────────────────────────
 <condition>
 ──────────────────────────────────────────────────────────
 ```
 
+Then resolve `native_suggestions` (the **Native suggestions** paragraph under Routing). Only when it
+is on and the run is not `--unattended`, add this instruction line directly above the first rail; it
+is the `/goal` suggestion:
+
+```text
+Type `/goal ` (with a trailing space), then paste everything between the dashed lines. Confirm the `◎ /goal active` indicator appears after you send it; if it is missing, redo it:
+```
+
+When it is off, or under `--unattended`, nothing in the reply tells the person to type `/goal`; under
+`--unattended` write `Withheld suggestion (unattended): /goal`.
+
 In the terminal the rails are literal `─` lines, as shown. On a markdown surface, detected as
 session-flow's
 [Markdown surfaces](https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/session-flow/reference/save-point.md#markdown-surfaces)
-section says, the instruction line ends ``then paste this.`` before its confirm sentence and the
-condition sits in a fenced `text` block. Both shapes match the goal region
+section says, the instruction line, when present, ends ``then paste this.`` before its confirm
+sentence, and the condition always sits in a fenced `text` block. Both shapes match the goal region
 `/session-flow:handoff` (if enabled) writes, so a goal drafted here pastes the same way after a handoff.
 
 When the `SetGoal` tool (formerly `ProposeGoal`, still its alias) resolves in this session, also
