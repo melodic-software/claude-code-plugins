@@ -977,8 +977,10 @@ skill runs its `resolve` or `branding` command and never reads the files itself.
   After merging, the resolver checks every pair an overridden palette role takes part in across
   both schemes (`fg`, `muted` and `link` on `bg` and `panel` at 4.5:1; `focus` on `bg` and `panel`
   at 3:1, per [ADR 0133](../../adr/0133-let-a-consumer-brand-rendered-pages-through-one-shared-token-layer.md)
-  Decision 3); any override that fails a pair reverts to the shipped value with a notice naming the
-  role, scheme, pair and measured ratio.
+  Decision 3). Where the shipped pair itself sits below that floor (shipped light `muted` on `bg`
+  and `panel`), the pair's floor is the shipped pair's own ratio, so an override that keeps or
+  raises that contrast stays. Any override that fails a pair reverts to the shipped value with a
+  notice naming the role, scheme, pair and measured ratio.
 - **Per-user `branding` `userConfig` option shape.** Follows
   [plugin-option-naming](../plugin-option-naming/README.md) (`BRANDING_USER_CONFIG_OPTION` in
   `lib/view-registry.mjs`): key `branding`, `type: "string"`, title
