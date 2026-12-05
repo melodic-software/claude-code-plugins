@@ -274,7 +274,7 @@ const connectionRows = (prefix) => ({
   [`${prefix}/encrypt`]: ENCRYPT_RULE,
 });
 const retryRows = (prefix) => blockRows(prefix, ['maxRetries', 'baseDelayMs', 'maxDelayMs']);
-const breakerRows = (prefix) => blockRows(prefix, ['failureThreshold', 'breakMs', 'maxBreakMs']);
+const breakerRows = (prefix) => blockRows(prefix, ['enabled', 'failureThreshold', 'breakMs', 'maxBreakMs']);
 
 /** The keys an environment may take from the defaults, at the same paths under both. */
 const tierRows = (prefix) => ({
