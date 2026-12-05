@@ -33,9 +33,11 @@ has_fail_line() {
   grep -qE "^- .*: .*${needle}" <<<"$out"
 }
 
+SHARED_OPTIONS="docs/contracts/plugin-option-naming/shared-options.json"
 reset_fixture() {
   rm -rf "$TMP/plugins" "$TMP/docs"
-  mkdir -p "$TMP/plugins"
+  mkdir -p "$TMP/plugins" "$TMP/docs/contracts/plugin-option-naming"
+  printf "{}\n" >"$TMP/$SHARED_OPTIONS"
   write_registry
 }
 
@@ -1923,6 +1925,29 @@ if has_fail_line 'userConfig "output_dir" title is "Output folder", want "Output
   ok "a shared option's copy that differs from shared-options.json fails the validator"
 else
   fail "a shared option's copy that differs from shared-options.json should fail the validator: $out"
+fi
+
+reset_fixture
+long_shared='Twenty-nine characters long x'
+write_plugin_manifest alpha ", \"userConfig\": {\"output_dir\": {\"type\": \"directory\", \"title\": \"$long_shared\"}}"
+write_plugin_manifest beta ", \"userConfig\": {\"output_dir\": {\"type\": \"directory\", \"title\": \"$long_shared\"}}"
+printf '{"output_dir": {"title": "%s"}}\n' "$long_shared" >"$TMP/$SHARED_OPTIONS"
+write_title_baseline "alpha/output_dir $long_shared" "beta/output_dir $long_shared"
+out="$(run_fixture)"
+rm -f "$TMP/$TITLE_BASELINE"
+if has_fail_line "entry \"output_dir\" title \"$long_shared\" is 29 characters, over the 28-character limit; a shared title is never baselined"; then
+  ok "a shared-options.json title over 28 characters fails even when every plugin copy is baselined"
+else
+  fail "a shared-options.json title over 28 characters should fail even with baseline rows: $out"
+fi
+
+reset_fixture
+rm -f "$TMP/$SHARED_OPTIONS"
+out="$(run_fixture)"
+if grep -qxF -- "- $SHARED_OPTIONS: missing" <<<"$out"; then
+  ok "a missing shared-options.json fails the validator"
+else
+  fail "a missing shared-options.json should fail the validator: $out"
 fi
 
 option_case string "Toggle key" "A key."

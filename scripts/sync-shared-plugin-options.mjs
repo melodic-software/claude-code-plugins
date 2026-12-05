@@ -11,6 +11,7 @@ const STRING_VALUE = String.raw`"(?:[^"\\]|\\.)*"`;
 
 function manifests(root) {
   const plugins = path.join(root, "plugins");
+  if (!existsSync(plugins)) return [];
   return readdirSync(plugins, { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
     .map((entry) => `plugins/${entry.name}/.claude-plugin/plugin.json`)
@@ -23,11 +24,11 @@ function closingBrace(text, open) {
   for (let i = open; i < text.length; i++) {
     const c = text[i];
     if (c === '"') {
-      for (i++; text[i] !== '"'; i++) if (text[i] === "\\") i++;
+      for (i++; i < text.length && text[i] !== '"'; i++) if (text[i] === "\\") i++;
     } else if (c === "{") depth++;
     else if (c === "}" && --depth === 0) return i;
   }
-  throw new Error("sync-shared-plugin-options: unbalanced braces");
+  return -1;
 }
 
 export function setOptionField(text, key, field, value) {
@@ -38,6 +39,7 @@ export function setOptionField(text, key, field, value) {
   if (!found) throw new Error(`sync-shared-plugin-options: no userConfig "${key}" object`);
   const open = found.index + found[0].length - 1;
   const close = closingBrace(text, open);
+  if (close === -1) throw new Error(`sync-shared-plugin-options: userConfig "${key}" is not closed`);
   const body = text.slice(open, close + 1);
   const replaced = body.replace(new RegExp(String.raw`("${field}"\s*:\s*)${STRING_VALUE}`), (_, lead) => lead + JSON.stringify(value));
   const result = text.slice(0, open) + replaced + text.slice(close + 1);
@@ -48,18 +50,48 @@ export function setOptionField(text, key, field, value) {
 }
 
 const CONSTANTS = { branding: { rel: "lib/view-registry.mjs", name: "BRANDING_USER_CONFIG_OPTION" } };
+const UNCLOSED = Symbol("unclosed");
+const TITLE_LIMIT = 28;
+
+function entryProblem(key, entry) {
+  const shaped =
+    entry !== null &&
+    typeof entry === "object" &&
+    !Array.isArray(entry) &&
+    typeof entry.title === "string" &&
+    (!Object.hasOwn(entry, "description") || typeof entry.description === "string");
+  if (!shaped) return `entry "${key}" must be an object with a string title and an optional string description`;
+  const length = [...entry.title].length;
+  if (length > TITLE_LIMIT) {
+    return `entry "${key}" title "${entry.title}" is ${length} characters, over the ${TITLE_LIMIT}-character limit; a shared title is never baselined`;
+  }
+  return null;
+}
+
+function readSource(root) {
+  const file = path.join(root, SOURCE);
+  if (!existsSync(file)) return { problem: "missing" };
+  try {
+    const shared = JSON.parse(readFileSync(file, "utf8"));
+    if (shared !== null && typeof shared === "object" && !Array.isArray(shared)) return { shared };
+    return { problem: "must be a JSON object of entries" };
+  } catch (error) {
+    return { problem: `must be a JSON object of entries (${error.message})` };
+  }
+}
 
 function constantBody(text, name) {
   const head = `export const ${name} = Object.freeze(`;
   const at = text.indexOf(head);
   if (at === -1) return null;
   const open = at + head.length;
-  return [open, closingBrace(text, open) + 1];
+  const close = closingBrace(text, open);
+  return close === -1 ? UNCLOSED : [open, close + 1];
 }
 
 function constantFields(text, name) {
   const span = constantBody(text, name);
-  if (!span) return null;
+  if (span === null || span === UNCLOSED) return span;
   const body = text.slice(...span);
   const fields = {};
   for (const field of FIELDS) {
@@ -87,7 +119,11 @@ export function main(argv, root = ROOT, log = (line) => process.stdout.write(`${
     process.stderr.write("usage: node scripts/sync-shared-plugin-options.mjs [--check]\n");
     return 2;
   }
-  const shared = JSON.parse(readFileSync(path.join(root, SOURCE), "utf8"));
+  const { shared, problem } = readSource(root);
+  if (problem) {
+    log(`${SOURCE}: ${problem}`);
+    return 1;
+  }
   const declaredBy = new Map();
   const texts = new Map();
   for (const rel of manifests(root)) {
@@ -108,7 +144,7 @@ export function main(argv, root = ROOT, log = (line) => process.stdout.write(`${
 
   let errors = 0;
   for (const [key, copies] of declaredBy) {
-    if (copies.length >= 2 && !(key in shared)) {
+    if (copies.length >= 2 && !Object.hasOwn(shared, key)) {
       const names = copies.map((copy) => copy.plugin).join(", ");
       log(`${SOURCE}: userConfig "${key}" is declared by ${copies.length} plugins (${names}) but has no entry; add one`);
       errors++;
@@ -116,19 +152,28 @@ export function main(argv, root = ROOT, log = (line) => process.stdout.write(`${
   }
   let stale = 0;
   for (const [key, entry] of Object.entries(shared)) {
+    const problem = entryProblem(key, entry);
+    if (problem) {
+      log(`${SOURCE}: ${problem}`);
+      errors++;
+      continue;
+    }
     const copies = [...(declaredBy.get(key) ?? [])];
     if (copies.length < 2) {
       log(`${SOURCE}: entry "${key}" is declared by ${copies.length} plugins, not two or more; remove the entry`);
       errors++;
       continue;
     }
-    const constant = CONSTANTS[key];
+    const constant = Object.hasOwn(CONSTANTS, key) ? CONSTANTS[key] : null;
     if (constant) {
       const file = path.join(root, constant.rel);
       const text = existsSync(file) ? readFileSync(file, "utf8") : "";
       const fields = constantFields(text, constant.name);
-      if (!fields) {
+      if (fields === null) {
         log(`${constant.rel}: no ${constant.name} constant to hold the "${key}" entry`);
+        errors++;
+      } else if (fields === UNCLOSED) {
+        log(`${constant.rel}: ${constant.name} is not closed`);
         errors++;
       } else {
         texts.set(constant.rel, text);
@@ -141,11 +186,11 @@ export function main(argv, root = ROOT, log = (line) => process.stdout.write(`${
       }
     }
     for (const { rel, label, fields, set } of copies) {
-      for (const field of FIELDS.filter((name) => name in entry)) {
-        if (fields[field] === entry[field]) continue;
+      for (const field of FIELDS.filter((name) => Object.hasOwn(entry, name))) {
+        if (fields?.[field] === entry[field]) continue;
         stale++;
         if (check) {
-          log(`${rel}: ${label} ${field} is ${JSON.stringify(fields[field])}, want ${JSON.stringify(entry[field])} from ${SOURCE}`);
+          log(`${rel}: ${label} ${field} is ${JSON.stringify(fields?.[field])}, want ${JSON.stringify(entry[field])} from ${SOURCE}`);
         } else {
           texts.set(rel, set(texts.get(rel), field, entry[field]));
           writeFileSync(path.join(root, rel), texts.get(rel));

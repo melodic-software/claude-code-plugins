@@ -5,7 +5,7 @@ import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "n
 import { join, relative, sep } from "node:path";
 import process from "node:process";
 
-import { main as checkSharedOptions, SOURCE as SHARED_OPTIONS } from "./sync-shared-plugin-options.mjs";
+import { main as checkSharedOptions } from "./sync-shared-plugin-options.mjs";
 
 const root = process.cwd();
 const failures = [];
@@ -1361,9 +1361,7 @@ for (const [id, held] of titleBaseline) {
     );
   }
 }
-if (existsSync(join(root, SHARED_OPTIONS))) {
-  checkSharedOptions(["--check"], root, (line) => failures.push(line));
-}
+checkSharedOptions(["--check"], root, (line) => failures.push(line));
 for (const [key, titles] of titlesByKey) {
   if (titles.size < 2) continue;
   const spread = [...titles].map(([title, plugins]) => `"${title}" (${plugins.join(", ")})`).join("; ");

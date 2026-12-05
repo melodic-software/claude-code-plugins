@@ -1,6 +1,6 @@
 // test-scope: docs/contracts/plugin-option-naming/shared-options.json
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 
@@ -53,7 +53,7 @@ function fixture({ alpha = ALPHA, beta = BETA, shared = SHARED, registry = VIEW_
     ...(registry === null ? {} : { [REGISTRY]: registry }),
     ...extra,
   };
-  files[SOURCE] = `${JSON.stringify(shared, null, 2)}\n`;
+  files[SOURCE] ??= `${JSON.stringify(shared, null, 2)}\n`;
   for (const [rel, text] of Object.entries(files)) {
     mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
     writeFileSync(path.join(root, rel), text);
@@ -152,4 +152,75 @@ test("a branding entry with no branding constant to write fails", () => {
   const { code, lines } = run(fixture({ registry: null }), "--check");
   assert.equal(code, 1);
   assert.deepEqual(lines, [`${REGISTRY}: no BRANDING_USER_CONFIG_OPTION constant to hold the "branding" entry`]);
+});
+
+const twoPlugins = (key, title) => ({
+  alpha: `{"name": "alpha", "userConfig": {"${key}": {"type": "string", "title": "${title}", "description": "A."}}}\n`,
+  beta: `{"name": "beta", "userConfig": {"${key}": {"type": "string", "title": "${title}", "description": "B."}}}\n`,
+});
+
+test("a key named like an Object.prototype member with no entry still fails as missing", () => {
+  const { code, lines } = run(fixture({ ...twoPlugins("constructor", "Builder"), shared: {}, registry: null }), "--check");
+  assert.equal(code, 1);
+  assert.deepEqual(lines, [`${SOURCE}: userConfig "constructor" is declared by 2 plugins (alpha, beta) but has no entry; add one`]);
+});
+
+test("an entry named like an Object.prototype member is checked as a plain entry", () => {
+  const root = fixture({ ...twoPlugins("toString", "Text form"), shared: { toString: { title: "Text form" } }, registry: null });
+  assert.deepEqual(run(root, "--check"), { code: 0, lines: [] });
+});
+
+test("a malformed entry reports one failure line", () => {
+  for (const entry of ["Output directory", null, { title: 7 }, { title: "Output directory", description: [] }]) {
+    const root = fixture({ shared: { ...SHARED, output_dir: entry } });
+    assert.deepEqual(run(root, "--check"), {
+      code: 1,
+      lines: [`${SOURCE}: entry "output_dir" must be an object with a string title and an optional string description`],
+    });
+  }
+});
+
+test("a source that is not a JSON object reports one failure line", () => {
+  for (const text of ["[1, 2]\n", "{not json\n"]) {
+    const root = fixture({ extra: { [SOURCE]: text } });
+    const lines = [];
+    const code = main(["--check"], root, (line) => lines.push(line));
+    assert.equal(code, 1);
+    assert.equal(lines.length, 1);
+    assert.match(lines[0], new RegExp(`^${SOURCE}: must be a JSON object of entries`));
+  }
+});
+
+test("a branding constant with no closing brace fails instead of hanging", () => {
+  const root = fixture({ registry: 'export const BRANDING_USER_CONFIG_OPTION = Object.freeze({\n  title: "Branding (JSON)",\n  description: "Shared help\n' });
+  for (const argv of [["--check"], []]) {
+    const { code, lines } = run(root, ...argv);
+    assert.equal(code, 1);
+    assert.deepEqual(lines, [`${REGISTRY}: BRANDING_USER_CONFIG_OPTION is not closed`]);
+  }
+});
+
+test("a missing source fails", () => {
+  const root = fixture();
+  rmSync(path.join(root, SOURCE));
+  assert.deepEqual(run(root, "--check"), { code: 1, lines: [`${SOURCE}: missing`] });
+});
+
+test("a shared title over 28 characters fails, since the shared source is never baselined", () => {
+  const long = "Twenty-nine characters long x";
+  const root = fixture({
+    alpha: ALPHA.replace('"Output directory"', `"${long}"`),
+    beta: BETA.replace('"Output directory"', `"${long}"`),
+    shared: { ...SHARED, output_dir: { title: long } },
+  });
+  assert.deepEqual(run(root, "--check"), {
+    code: 1,
+    lines: [`${SOURCE}: entry "output_dir" title "${long}" is 29 characters, over the 28-character limit; a shared title is never baselined`],
+  });
+  const fits = fixture({
+    alpha: ALPHA.replace('"Output directory"', '"Twenty-eight characters long"'),
+    beta: BETA.replace('"Output directory"', '"Twenty-eight characters long"'),
+    shared: { ...SHARED, output_dir: { title: "Twenty-eight characters long" } },
+  });
+  assert.deepEqual(run(fits, "--check"), { code: 0, lines: [] });
 });
