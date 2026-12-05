@@ -67,4 +67,55 @@ else
   fail "release queue: status $LAST_STATUS, $ENQUEUED enqueues, output '$LAST_OUTPUT'"
 fi
 
+OPEN_NAME='Open or update the release pull request'
+ci_step::read "$WORKFLOW" "$OPEN_NAME" "$TMP_ROOT/open-pr.sh" >/dev/null || ci_step::abort "$WORKFLOW" "$OPEN_NAME"
+
+cat >"$BIN/gh" <<'SH'
+#!/usr/bin/env bash
+if [ "$1" = pr ] && [ "$2" = list ]; then
+  exit 0
+fi
+prev=
+for a in "$@"; do
+  if [ "$prev" = --body-file ]; then
+    cp "$a" "$CAPTURED_BODY"
+  fi
+  prev=$a
+done
+SH
+chmod +x "$BIN/gh"
+
+cat >"$TMP_ROOT/report.txt" <<'EOF'
+source-control: 1.0.0 -> 1.0.1 (patch) from 1 fragment(s): .changes/source-control/fix-a.md
+testing: no release; deleted 1 bump: none fragment(s): .changes/testing/chore-b.md
+EOF
+mkdir -p "$TMP_ROOT/runner-temp"
+CAPTURED="$TMP_ROOT/pr-body.md"
+BODY_OUT="$(cd "$ROOT" && env -i PATH="$BIN:$PATH" HOME="$HOME" RUNNER_TEMP="$TMP_ROOT/runner-temp" \
+  GITHUB_REPOSITORY=o/r GH_TOKEN=t MAIN_SHA="$SHA" RELEASED=1 REPORT="$TMP_ROOT/report.txt" \
+  SKIPPED="docs-hygiene" CAPTURED_BODY="$CAPTURED" bash --noprofile --norc -e "$TMP_ROOT/open-pr.sh" 2>&1)"
+BODY_STATUS=$?
+if [[ $BODY_STATUS -eq 0 && -s "$CAPTURED" ]]; then
+  ok "release PR body step succeeds and writes body file"
+else
+  fail "release PR body step failed: status=$BODY_STATUS output='$BODY_OUT'"
+fi
+
+for heading in '## Summary' '## Fix' '## Verification' '## Related'; do
+  if grep -qxF -- "$heading" "$CAPTURED"; then
+    ok "release PR body contains '$heading'"
+  else
+    fail "release PR body missing '$heading'"
+  fi
+done
+# shellcheck disable=SC2016  # literal Markdown backticks
+if grep -qF -- '| `source-control` | 1.0.0 | 1.0.1 | patch | `.changes/source-control/fix-a.md` |' "$CAPTURED" &&
+  grep -qF -- 'Deleted with no release (`bump: none`) for `testing`: `.changes/testing/chore-b.md`' "$CAPTURED" &&
+  grep -qF -- '**Not released:** `docs-hygiene`.' "$CAPTURED" &&
+  ! grep -qE '^#[0-9]+' "$CAPTURED"; then
+  ok "release PR body keeps plugin table, bump-none note, skipped warning, and zero col-0 bare issue refs"
+else
+  fail "release PR body content mismatch: $(cat "$CAPTURED")"
+fi
+
 test_harness::report
