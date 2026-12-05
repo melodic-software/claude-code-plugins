@@ -179,8 +179,9 @@ the transcript that the required checks passed, the evidence an auto-mode merge 
 it evaluates a merge. When `gh pr checks` stops the command, the merge did not run:
 
 - exit 8, a required check still pending: wait, then rerun the same command;
-- output reporting no required checks: the base requires none, so hold the merge and report it,
-  since the merge rule needs that evidence; never drop the prefix or retry in another shape;
+- output reporting no required checks: the base requires none, so arm auto-merge instead,
+  `gh pr merge <pr_number> -R <owner>/<repo> --auto --match-head-commit <sha>`, and GitHub merges
+  once the pull request is mergeable; never drop the prefix from an immediate merge;
 - a failing required check: a refused merge, reported as below.
 
 An `--auto` arm and a merge-queue enqueue take no such prefix: both are meant to be placed before
