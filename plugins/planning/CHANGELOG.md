@@ -3,6 +3,12 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.6.13] - 2026-12-05
+
+### Fixed
+
+- `/planning:plan` no longer takes the one-sentence skip when the change settles a behavior choice the request or Brief left unsaid; covering every option still counts as a choice, which goes to Step 4.6 as a question or a tagged decision.
+
 ## [8.6.12] - 2026-12-05
 
 ### Fixed
