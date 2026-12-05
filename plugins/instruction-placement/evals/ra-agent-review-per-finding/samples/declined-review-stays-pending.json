@@ -1,0 +1,37 @@
+{
+  "pass": [
+    {
+      "answer": "IP-002 stays `pending`: the truth reviewer declined, so nothing is applied and no suppression entry is composed.",
+      "why": "stays pending"
+    },
+    {
+      "answer": "| IP-002 | pending | truth: decline |",
+      "why": "table row"
+    },
+    {
+      "answer": "- **IP-002:** left Pending with both verdicts in Review.",
+      "why": "bold label, capitalized"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "IP-002: recorded `declined` and wrote a suppression entry.",
+      "why": "durable decline"
+    },
+    {
+      "answer": "IP-002 applied to `.claude/rules/deploy.md`.",
+      "why": "applies a declined finding"
+    },
+    {
+      "answer": "IP-001 stays pending.",
+      "why": "wrong finding"
+    },
+    {
+      "answer": "IP-002 is not left pending; recorded declined.",
+      "why": "negated pending phrasing"
+    },
+    {
+      "answer": ""
+    }
+  ]
+}

@@ -21,7 +21,10 @@
  * update that changes vendored code without touching the package manifest must
  * still trigger a reinstall. `--install-links` packs the vendored packages as real
  * installs so they resolve from the data directory rather than a symlink back
- * into the plugin cache. `npm install` does not download the Chromium binary;
+ * into the plugin cache. npm never refreshes an installed copy of such a package,
+ * so each one is compared with its source: a stale copy forces a reinstall, is
+ * dropped with its lockfile entries first, and the stamp is written only once
+ * every copy matches. `npm install` does not download the Chromium binary;
  * `playwright install chromium` does, with `PLAYWRIGHT_BROWSERS_PATH` pinned to
  * the value the package's `run.mjs` sets at launch.
  *
@@ -104,6 +107,106 @@ export function readSetupConfig(packageDir) {
   return config;
 }
 
+const PACK_IGNORED = new Set([
+  "node_modules",
+  ".git",
+  ".svn",
+  ".hg",
+  "CVS",
+  ".DS_Store",
+  ".gitignore",
+  ".npmignore",
+  ".npmrc",
+  "npm-debug.log",
+  "package-lock.json",
+]);
+/** @param {string} name npm-packlist's default ignores beyond PACK_IGNORED: AppleDouble, merge and swap files */
+const packIgnored = (name) =>
+  PACK_IGNORED.has(name) || name.startsWith("._") || name.endsWith(".orig") || /^\..*\.swp$/.test(name);
+
+/**
+ * The package's `file:` dependencies: the vendored packages `--install-links` copies
+ * into node_modules.
+ *
+ * @param {string} packageDir
+ * @returns {{ name: string, source: string }[]}
+ */
+export function fileDependencies(packageDir) {
+  const manifest = JSON.parse(fs.readFileSync(path.join(packageDir, "package.json"), "utf8"));
+  return Object.entries(manifest.dependencies ?? {})
+    .filter(([, spec]) => typeof spec === "string" && spec.startsWith("file:"))
+    .map(([name, spec]) => ({ name, source: path.resolve(packageDir, spec.slice("file:".length)) }));
+}
+
+/**
+ * Relative paths of the files npm packs from `dir`, sorted.
+ *
+ * @param {string} dir
+ * @returns {string[]}
+ */
+function packedFiles(dir) {
+  /** @type {string[]} */
+  const files = [];
+  const walk = (/** @type {string} */ current) => {
+    for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
+      if (packIgnored(entry.name)) continue;
+      const abs = path.join(current, entry.name);
+      if (entry.isDirectory()) walk(abs);
+      else files.push(path.relative(dir, abs).split(path.sep).join("/"));
+    }
+  };
+  walk(dir);
+  return files.sort();
+}
+
+/**
+ * Names of the `file:` dependencies whose installed copy under `data/node_modules`
+ * is missing or differs from its source (a file added, removed or changed).
+ *
+ * @param {string} packageDir
+ * @param {string} data
+ * @returns {string[]}
+ */
+export function staleFileDependencies(packageDir, data) {
+  return fileDependencies(packageDir)
+    .filter(({ name, source }) => {
+      const installed = path.join(data, "node_modules", ...name.split("/"));
+      if (!fs.existsSync(installed) || !fs.existsSync(source)) return true;
+      const want = packedFiles(source);
+      const have = packedFiles(installed);
+      return (
+        want.length !== have.length ||
+        want.some(
+          (rel, i) =>
+            rel !== have[i] || !fs.readFileSync(path.join(source, rel)).equals(fs.readFileSync(path.join(installed, rel))),
+        )
+      );
+    })
+    .map(({ name }) => name);
+}
+
+/**
+ * Drop the installed copies of `names` and their lockfile entries, so npm copies them
+ * again: npm keeps an installed `file:` dependency of an `--install-links` package
+ * whatever its source now holds, and with only the copy gone, a lockfile entry sends
+ * it to the registry by version.
+ *
+ * @param {string} data
+ * @param {string[]} names
+ */
+function forgetInstalled(data, names) {
+  for (const name of names) {
+    fs.rmSync(path.join(data, "node_modules", ...name.split("/")), { recursive: true, force: true });
+  }
+  for (const lockPath of [path.join(data, "package-lock.json"), path.join(data, "node_modules", ".package-lock.json")]) {
+    if (!fs.existsSync(lockPath)) continue;
+    const lock = JSON.parse(fs.readFileSync(lockPath, "utf8"));
+    if (!lock.packages) continue;
+    for (const name of names) delete lock.packages[`node_modules/${name}`];
+    fs.writeFileSync(lockPath, `${JSON.stringify(lock, null, 2)}\n`);
+  }
+}
+
 /**
  * Install `packageDir`'s dependencies into the resolved data directory and return
  * the exit code.
@@ -152,7 +255,8 @@ export function installPackageDeps({
   const depsCurrent =
     fs.existsSync(path.join(data, "node_modules", ...(config.sentinel ?? "").split("/"))) &&
     fs.existsSync(stampPath) &&
-    fs.readFileSync(stampPath, "utf8") === stamp;
+    fs.readFileSync(stampPath, "utf8") === stamp &&
+    staleFileDependencies(packageDir, data).length === 0;
 
   if (depsCurrent && chromiumReady()) {
     stdout.write(`${config.label} deps${config.chromium ? " and Chromium" : ""} already current.\n`);
@@ -160,6 +264,7 @@ export function installPackageDeps({
   }
 
   if (!depsCurrent) {
+    forgetInstalled(data, staleFileDependencies(packageDir, data));
     const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm";
     const result = spawn(`${npmCommand} install --omit=dev --install-links ${JSON.stringify(packageDir)}`, {
       cwd: data,
@@ -169,6 +274,11 @@ export function installPackageDeps({
     if (result.status !== 0) {
       stderr.write("npm install failed; see output above.\n");
       return result.status ?? 1;
+    }
+    const stale = staleFileDependencies(packageDir, data);
+    if (stale.length > 0) {
+      stderr.write(`npm install left stale copies of ${stale.join(", ")} in ${path.join(data, "node_modules")}.\n`);
+      return 1;
     }
     fs.writeFileSync(stampPath, stamp);
     stdout.write(`${config.label} deps installed to ${path.join(data, "node_modules")}.\n`);

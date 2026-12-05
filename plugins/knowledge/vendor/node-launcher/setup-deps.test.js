@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -160,6 +161,121 @@ describe("installPackageDeps", () => {
     assert.equal(code, 5);
     assert.equal(io.err, "npm install failed; see output above.\n");
     assert.equal(fs.existsSync(path.join(data, ".fixture.stamp")), false);
+  });
+
+  describe("vendored file: dependencies", () => {
+    const lockPaths = (data) => [
+      path.join(data, "package-lock.json"),
+      path.join(data, "node_modules", ".package-lock.json"),
+    ];
+    const lockKeys = (lockPath) => Object.keys(JSON.parse(fs.readFileSync(lockPath, "utf8")).packages);
+
+    /** Run the real npm, offline and quiet, against a throwaway cache; `npm.output` keeps its last stderr. */
+    function realNpm(cache) {
+      const env = {
+        ...process.env,
+        npm_config_cache: cache,
+        npm_config_offline: "true",
+        npm_config_audit: "false",
+        npm_config_fund: "false",
+      };
+      const npm = (command, options) => {
+        const result = spawnSync(command, { ...options, stdio: "pipe", encoding: "utf8", env });
+        npm.output = result.stderr;
+        return result;
+      };
+      return npm;
+    }
+
+    /** npm installs the vendored package for real; its source then gains a file the stamp does not see. */
+    function vendoredFixture() {
+      const root = sandbox();
+      const lib = path.join(root, "vendor", "lib");
+      const pkg = path.join(root, "skills", "ext");
+      fs.mkdirSync(lib, { recursive: true });
+      fs.mkdirSync(pkg, { recursive: true });
+      fs.writeFileSync(path.join(lib, "package.json"), '{"name":"@melodic/lib","version":"0.1.0"}');
+      fs.writeFileSync(path.join(lib, "index.js"), "export const v = 1;\n");
+      fs.writeFileSync(
+        path.join(pkg, "package.json"),
+        JSON.stringify({
+          name: "fixture",
+          dependencies: { "@melodic/lib": "file:../../vendor/lib" },
+          setupDeps: { stamp: ".fixture.stamp", label: "fixture extraction", sentinel: "@melodic/lib" },
+        }),
+      );
+      const data = path.join(root, "data");
+      const npm = realNpm(path.join(root, "npm-cache"));
+      const first = streams();
+      const vendorDir = path.join(root, "vendor");
+      const code = installPackageDeps({
+        packageDir: pkg,
+        dataDir: data,
+        env: {},
+        stdout: first.stdout,
+        stderr: first.stderr,
+        spawn: npm,
+        vendorDir,
+      });
+      assert.equal(code, 0, `${first.err}${npm.output}`);
+      const installed = path.join(data, "node_modules", "@melodic", "lib");
+      for (const lockPath of lockPaths(data)) {
+        assert.ok(lockKeys(lockPath).includes("node_modules/@melodic/lib"), lockPath);
+      }
+      fs.writeFileSync(path.join(lib, "clone.js"), "export const c = 1;\n");
+      fs.writeFileSync(path.join(data, ".fixture.stamp"), computeStamp(pkg, vendorDir));
+      return { pkg, data, installed, npm, vendorDir };
+    }
+
+    it("reinstalls a stale installed copy though the stamp matches, dropping the copy and its lock entries first", () => {
+      const { pkg, data, installed, npm, vendorDir } = vendoredFixture();
+      const lockedBefore = lockPaths(data).map(lockKeys);
+      const io = streams();
+      let seenBeforeNpm;
+      const code = installPackageDeps({
+        packageDir: pkg,
+        dataDir: data,
+        env: {},
+        stdout: io.stdout,
+        stderr: io.stderr,
+        vendorDir,
+        spawn: (command, options) => {
+          io.calls.push({ command, options });
+          seenBeforeNpm = { copy: fs.existsSync(installed), locks: lockPaths(data).map(lockKeys) };
+          return npm(command, options);
+        },
+      });
+      assert.equal(code, 0, `${io.err}${npm.output}`);
+      assert.equal(io.calls.length, 1);
+      assert.deepEqual(seenBeforeNpm, {
+        copy: false,
+        locks: lockedBefore.map((keys) => keys.filter((key) => key !== "node_modules/@melodic/lib")),
+      });
+      assert.equal(fs.readFileSync(path.join(installed, "clone.js"), "utf8"), "export const c = 1;\n");
+      assert.equal(io.out, `fixture extraction deps installed to ${path.join(data, "node_modules")}.\n`);
+    });
+
+    it("writes no stamp when npm leaves the installed copy stale", () => {
+      const { pkg, data, installed, vendorDir } = vendoredFixture();
+      fs.writeFileSync(path.join(data, ".fixture.stamp"), "old");
+      const io = streams();
+      const code = installPackageDeps({
+        packageDir: pkg,
+        dataDir: data,
+        env: {},
+        stdout: io.stdout,
+        stderr: io.stderr,
+        vendorDir,
+        spawn: (command, options) => {
+          fs.mkdirSync(installed, { recursive: true });
+          fs.writeFileSync(path.join(installed, "index.js"), "export const v = 1;\n");
+          return io.spawnWith(0)(command, options);
+        },
+      });
+      assert.equal(code, 1);
+      assert.equal(io.err, `npm install left stale copies of @melodic/lib in ${path.join(data, "node_modules")}.\n`);
+      assert.equal(fs.readFileSync(path.join(data, ".fixture.stamp"), "utf8"), "old");
+    });
   });
 
   it("refuses an inherited data directory naming another plugin and writes nothing there", () => {

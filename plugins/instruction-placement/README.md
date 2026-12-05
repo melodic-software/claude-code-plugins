@@ -20,7 +20,7 @@ before proposing it, and executes it behind a human gate.
 | Skill | Verb contract | What it does |
 |---|---|---|
 | `/instruction-placement:audit` | Read-only findings report | Sweeps the instruction layer and ordinary markdown, classifies candidates, emits a diffable findings artifact |
-| `/instruction-placement:realign` | Per-item human-gated apply | Executes accepted findings, with no blanket-approve path |
+| `/instruction-placement:realign` | Per-item gated apply | Executes accepted findings, with no blanket-approve path; each is accepted by the operator, or on a dispatched run by two independent agent reviews of that finding |
 | `/instruction-placement:check` | Deterministic pass/fail gate | Verifies every rule glob resolves and the always-loaded index is current |
 | `/instruction-placement:setup` | Verify prerequisites, report config | Confirms the index target is one Claude Code will actually read, and resolves every setting with its source |
 | `/instruction-placement:delta` | Read-only movement report | Re-runs the audit and reports only what changed since last time, above a noise budget, suppressing every finding the operator already declined |
@@ -28,7 +28,8 @@ before proposing it, and executes it behind a human gate.
 | `/instruction-placement:establish-hub` | Per-change human-gated apply | Discovers the estate and writes the hub repository's own instruction files, asking only what discovery left open; `plan` reports each section and changes nothing |
 
 `realign`, `migrate` and `establish-hub` are the mutating skills; each gates every change on the
-operator.
+operator. A dispatched `realign --agent-review` run gates each finding on its own two agent reviews
+instead.
 
 Run `setup` first on a new repository. It catches the one failure the other gates cannot see, an
 index Claude Code never loads. Then `audit`. Nothing changes until you accept a specific finding in
