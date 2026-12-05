@@ -114,6 +114,24 @@ Present the verdict table, then run only what the user confirms:
 Update the row's `action` in the review file after each. `keep` and `owner` rows take no action.
 Nothing in this procedure deletes a worktree, a branch or a file.
 
+## `review release <path>`: release an owner-kept lane row
+
+The review lane keeps a row it cannot settle as `keep` with reason `needs-owner` (or `uncited`: it
+answered `release` with no evidence). When the user decides such a worktree is abandoned, record
+that decision; never edit the files under `verdicts/` by hand. Ask for the decision in the user's
+words, then run:
+
+```bash
+bash "<scripts-dir>/worktree-review-release.sh" '<path>' --why '<the user decision>'
+```
+
+It rewrites the lane verdict as `release` with the same key, dated now, with the decision as its
+`why` and appended to its `evidence`. It refuses (exit 1) and changes nothing for a path with no
+verdict, a verdict whose key no longer matches the worktree (the lane judges it again), a row other
+than `stranded` or `carried-edited` (an `unknown-work` row is never released), a verdict other than
+`keep`, and any other keep reason. It removes nothing: the next nightly reap removes the worktree
+as `remove released` after every guard and after writing its recovery ref and archive.
+
 ## Lane verdicts
 
 The review lane (`<scripts-dir>/worktree-review-lane.sh`) runs after the nightly reap and judges
