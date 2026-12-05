@@ -15,7 +15,7 @@ permissions: {}
 concurrency:
   group: >-
     factory-pr-pipeline-merge-${{
-      (github.event_name == 'workflow_run' && (github.event.workflow_run.repository.full_name != github.repository || github.event.workflow_run.head_repository.full_name != github.repository || github.event.workflow_run.conclusion == 'skipped' || github.event.workflow_run.conclusion == 'cancelled' || github.event.workflow_run.conclusion == 'neutral' || (github.event.workflow_run.name == 'PR Require Checks' && github.event.workflow_run.conclusion != 'success'))) && format('skip-{0}', github.run_id) ||
+      (github.event_name == 'workflow_run' && (github.event.workflow_run.repository.full_name != github.repository || github.event.workflow_run.head_repository.full_name != github.repository || github.event.workflow_run.conclusion == 'skipped' || github.event.workflow_run.conclusion == 'cancelled' || github.event.workflow_run.conclusion == 'neutral' || (github.event.workflow_run.name == 'PR Require Checks' && github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.conclusion != 'failure'))) && format('skip-{0}', github.run_id) ||
       inputs['pr-number'] || github.event.workflow_run.pull_requests[0].number || github.run_id
     }}
   cancel-in-progress: false
@@ -24,7 +24,7 @@ jobs:
     name: Resolve
     if: >-
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
-      (github.event_name == 'workflow_run' && github.event.workflow_run.repository.full_name == github.repository && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.conclusion != 'skipped' && github.event.workflow_run.conclusion != 'cancelled' && github.event.workflow_run.conclusion != 'neutral' && !(github.event.workflow_run.name == 'PR Require Checks' && github.event.workflow_run.conclusion != 'success'))
+      (github.event_name == 'workflow_run' && github.event.workflow_run.repository.full_name == github.repository && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.conclusion != 'skipped' && github.event.workflow_run.conclusion != 'cancelled' && github.event.workflow_run.conclusion != 'neutral' && !(github.event.workflow_run.name == 'PR Require Checks' && github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.conclusion != 'failure'))
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -63,7 +63,7 @@ jobs:
           sparse-checkout-cone-mode: false
       - name: Download standards
         id: standards
-        if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.path == '.github/workflows/pr-require-checks.yml' }}
+        if: ${{ github.event_name == 'workflow_dispatch' || (github.event.workflow_run.path == '.github/workflows/pr-require-checks.yml' && github.event.workflow_run.conclusion == 'success') }}
         continue-on-error: true
         uses: melodic-software/ci-workflows/.github/actions/download-standards@main
       - name: Resolve PR merge inputs

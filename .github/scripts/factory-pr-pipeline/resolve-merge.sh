@@ -80,7 +80,7 @@ if [[ "$event" == "workflow_run" ]]; then
     skipped | cancelled | neutral) skip "workflow_run conclusion is ${WR_CONCLUSION:-}" ;;
     *) ;;
   esac
-  if [[ "$wr_run_path" == ".github/workflows/pr-require-checks.yml" && "${WR_CONCLUSION:-}" != "success" ]]; then
+  if [[ "$wr_run_path" == ".github/workflows/pr-require-checks.yml" && "${WR_CONCLUSION:-}" != "success" && "${WR_CONCLUSION:-}" != "failure" ]]; then
     skip "PR Require Checks conclusion is ${WR_CONCLUSION:-}"
   fi
   if [[ "${WR_PR_NUMBER:-}" =~ ^[1-9][0-9]*$ ]]; then
@@ -145,6 +145,68 @@ find_trusted_pipeline_run() {
     jq -c --arg sha "$head_sha" --arg repo "$repo" --argjson pr "$pr_number" \
       "[.workflow_runs // [] | .[] | select($TRUSTED_FILTER)] | sort_by(.id) | last // {}"
 }
+
+maybe_rerun_ci_status() {
+  local target_repo="$1" target_run_id="$2" target_attempt="$3"
+  local prc_jobs prc_jobs_rc only_ci_status rerun_rc
+  [[ "$target_run_id" =~ ^[1-9][0-9]*$ && "$target_attempt" -lt 3 ]] || return 1
+  set +e
+  prc_jobs="$(gh api "repos/$target_repo/actions/runs/$target_run_id/attempts/$target_attempt/jobs?per_page=100" 2>/dev/null)"
+  prc_jobs_rc=$?
+  set -e
+  [[ "$prc_jobs_rc" -eq 0 && -n "$prc_jobs" ]] || prc_jobs='{}'
+  # shellcheck disable=SC2016
+  only_ci_status="$(jq -r '
+    (.total_count // 999) as $total
+    | (.jobs // []) as $jobs
+    | [$jobs[] | select(.status != "completed" or (.conclusion != "success" and .conclusion != "skipped"))] as $failed
+    | ($total <= 100 and ($failed | length) > 0 and all($failed[]; .name == "CI Status"))
+  ' <<<"$prc_jobs")"
+  [[ "$only_ci_status" == "true" ]] || return 1
+  set +e
+  gh api -X POST "repos/$target_repo/actions/runs/$target_run_id/rerun-failed-jobs" >/dev/null 2>&1
+  rerun_rc=$?
+  set -e
+  if [[ "$rerun_rc" -eq 0 ]]; then
+    echo "Triggered rerun-failed-jobs on PR Require Checks run $target_run_id (attempt $target_attempt) after Factory PR Pipeline passed."
+    return 0
+  fi
+  echo "::warning::Could not trigger rerun-failed-jobs on PR Require Checks run $target_run_id."
+  return 1
+}
+
+if [[ "$event" == "workflow_run" && "$wr_run_path" == ".github/workflows/pr-require-checks.yml" && "${WR_CONCLUSION:-}" == "failure" ]]; then
+  # shellcheck disable=SC2016
+  CHECKS_FAIL_FILTER='
+    .path == ".github/workflows/pr-require-checks.yml"
+    and .head_sha == $sha
+    and .head_repository.full_name == $repo
+    and .event == "pull_request"
+    and .status == "completed"
+    and .conclusion == "failure"
+    and any(.pull_requests // [] | .[]; .number == $pr)
+  '
+  checks_run="$(gh api "repos/$repo/actions/runs/$wr_run_id" |
+    jq -c --arg sha "$head_sha" --arg repo "$repo" --argjson pr "$pr_number" "select($CHECKS_FAIL_FILTER) // {}")"
+  [[ "$checks_run" != "{}" && -n "$checks_run" ]] || skip "workflow_run $wr_run_id failed trusted failed pr-require-checks verification"
+  prc_attempt="$(jq -r '.run_attempt // 1' <<<"$checks_run")"
+  if [[ "$prc_attempt" -lt 3 ]]; then
+    run_json="$(find_trusted_pipeline_run "$repo" "$head_sha" "$pr_number")"
+    fp_run_id="$(jq -r '.id // empty' <<<"$run_json")"
+    fp_run_attempt="$(jq -r '.run_attempt // 1' <<<"$run_json")"
+    fp_suite_id="$(jq -r '.check_suite_id // empty' <<<"$run_json")"
+    fp_conclusion="$(jq -r '.conclusion // empty' <<<"$run_json")"
+    if [[ -n "$fp_run_id" ]]; then
+      fp_outcome="$(resolve_verdict_from_run "$repo" "$fp_run_id" "$fp_run_attempt" "$fp_suite_id" "$pr_number" "$fp_conclusion")"
+      if [[ "$fp_outcome" == "pass" ]]; then
+        set +e
+        maybe_rerun_ci_status "$repo" "$wr_run_id" "$prc_attempt"
+        set -e
+      fi
+    fi
+  fi
+  skip "PR Require Checks failed; reconciled CI Status rerun eligibility and awaiting green CI Status"
+fi
 
 if [[ "$event" == "workflow_run" && "$wr_run_path" == ".github/workflows/pr-require-checks.yml" ]]; then
   if [[ "$pr_author" != "dependabot[bot]" || "$pr_author_id" != "$DEPENDABOT_BOT_ID" ]]; then
@@ -245,28 +307,8 @@ if [[ "$pipeline_outcome" == "pass" ]]; then
     prc_attempt="$(jq -r '.run_attempt // 1' <<<"$prc_run")"
     if [[ "$prc_run_id" =~ ^[1-9][0-9]*$ && "$prc_status" == "completed" && "$prc_conclusion" == "failure" && "$prc_attempt" -lt 3 ]]; then
       set +e
-      prc_jobs="$(gh api "repos/$repo/actions/runs/$prc_run_id/attempts/$prc_attempt/jobs?per_page=100" 2>/dev/null)"
-      prc_jobs_rc=$?
+      maybe_rerun_ci_status "$repo" "$prc_run_id" "$prc_attempt"
       set -e
-      [[ "$prc_jobs_rc" -eq 0 && -n "$prc_jobs" ]] || prc_jobs='{}'
-      # shellcheck disable=SC2016
-      only_ci_status="$(jq -r '
-        (.total_count // 999) as $total
-        | (.jobs // []) as $jobs
-        | [$jobs[] | select(.status != "completed" or (.conclusion != "success" and .conclusion != "skipped"))] as $failed
-        | ($total <= 100 and ($failed | length) > 0 and all($failed[]; .name == "CI Status"))
-      ' <<<"$prc_jobs")"
-      if [[ "$only_ci_status" == "true" ]]; then
-        set +e
-        gh api -X POST "repos/$repo/actions/runs/$prc_run_id/rerun-failed-jobs" >/dev/null 2>&1
-        rerun_rc=$?
-        set -e
-        if [[ "$rerun_rc" -eq 0 ]]; then
-          echo "Triggered rerun-failed-jobs on PR Require Checks run $prc_run_id (attempt $prc_attempt) after Factory PR Pipeline passed."
-        else
-          echo "::warning::Could not trigger rerun-failed-jobs on PR Require Checks run $prc_run_id."
-        fi
-      fi
     fi
   fi
 fi
