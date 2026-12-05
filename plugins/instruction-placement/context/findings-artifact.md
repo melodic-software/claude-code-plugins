@@ -1,10 +1,11 @@
 # Findings artifact: the audit → realign contract
 
 One markdown file is the whole interface between this plugin's skills. `audit` writes it and mutates
-nothing else. `realign` is the **only writer of operator decisions** into it, and the only skill
-that acts on them; `delta` writes records into it too, never a decision, under the one reset the
-status section below fixes. `check` never reads it at all. It verifies the repository's state
-directly, so a stale artifact can never make a broken repo look healthy.
+nothing else. `realign` is the **only writer of operator decisions** into it, and of the review
+verdicts an agent-reviewed run records, and the only skill that acts on them; `delta` writes records
+into it too, never a decision, under the one reset the status section below fixes. `check` never
+reads it at all. It verifies the repository's state directly, so a stale artifact can never make a
+broken repo look healthy.
 
 `delta` reads the artifact and writes a second, smaller file, the spine baseline, whose shape this
 document also owns, under "The baseline-capture obligation". Operator decisions have a third home:
@@ -33,9 +34,10 @@ This artifact declares `type: instruction-placement-findings` and must never dec
 
 The reasoning is structural. A findings file of that type is located by frontmatter alone, with
 nothing authenticating the writer, and is therefore **auto-applicable by construction**. Every move
-this plugin proposes is consent-gated per item, and every one of them edits a file that steers the
-agent's own behavior. Routing these through an auto-apply relay would bypass exactly the human gate
-that makes the plugin safe to point at a repository nobody has reviewed.
+this plugin proposes is consent-gated per item, by the operator or, on an agent-reviewed `realign`
+run, by two independent reviews of that one finding, and every one of them edits a file that steers
+the agent's own behavior. Routing these through an auto-apply relay would bypass exactly the
+per-item gate that makes the plugin safe to point at a repository nobody has reviewed.
 
 Consequences, so the boundary is not re-litigated field by field: this artifact owes no
 producer-side detector contract, carries no severity vocabulary, and emits no severity crosswalk.
@@ -161,13 +163,21 @@ entry carries the record id, its result and its stored quote; a record that was 
 carries "unverified as of `<date>`". `realign` re-checks exactly the records it names, and a finding
 with no `Mechanics` field at all came from an audit that predates the field.
 
+**`Review` is written by `realign` on an agent-reviewed run only**, under the same
+fields-may-be-added rule, and is absent otherwise. It holds the two reviewer verdicts for this one
+finding verbatim, in the shape `../skills/realign/context/agent-review.md` "The verdict" fixes:
+repository and handle, lens, accept or decline, and the evidence each reviewer checked. A verdict
+never covers a second finding. An `accepted` or `applied` status beside a `Review` field records
+that both verdicts accepted; a decline leaves the finding `pending`, never `declined`.
+
 `Status` moves `pending` → `accepted` | `declined` | `applied` | `blocked`, and back along exactly
 one arc, `accepted` → `pending`. **Every forward move is written by `realign` and by nothing else**,
-because every one of them records an operator's decision. The single backward move is the
-source-changed reset below, written by whichever skill re-derives the record, `audit` on a re-run
-and `delta` on its merge, and it is not a decision but the withdrawal of one whose subject is gone.
-A `declined` finding keeps its record so a later run does not re-propose what the operator already
-rejected. Re-proposing a declined move is the fastest way to train an operator to rubber-stamp.
+because every one of them records a decision about that one finding: the operator's, or on an
+agent-reviewed run its two reviews'. The single backward move is the source-changed reset below,
+written by whichever skill re-derives the record, `audit` on a re-run and `delta` on its merge, and
+it is not a decision but the withdrawal of one whose subject is gone. A `declined` finding keeps its
+record so a later run does not re-propose what the operator already rejected. Re-proposing a
+declined move is the fastest way to train an operator to rubber-stamp.
 
 **One status is reset rather than carried, and only one: `accepted` on a finding whose source
 changed.** An acceptance is scoped to the text the operator read and to the line range they were
@@ -210,9 +220,10 @@ held-back section, nothing here is actionable by `realign`: an advisory has no `
 A second `audit` on the same key merges rather than replacing:
 
 - A finding whose source content is unchanged keeps its identifier and its status.
-- A finding whose source content changed is re-classified and, **if its status was `accepted`,
-  reset to `pending`**; the record notes that it was re-derived. `declined`, `applied`, and
-  `blocked` are carried, per the status section above.
+- A finding whose source content changed is re-classified and, **if its status was `accepted`, reset
+  to `pending`**; the record notes that it was re-derived, and drops any `Review` field, since those
+  verdicts judged text that is gone. `declined`, `applied`, and `blocked` are carried, per the
+  status section above.
 - A finding whose source content no longer exists is marked `stale` and kept for one further run
   before being dropped.
 - A `declined` finding is never resurrected as `pending` by a re-run alone.
