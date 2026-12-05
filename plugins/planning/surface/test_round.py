@@ -6241,7 +6241,7 @@ NEW_STANDARD = [
     "❓ Q14 (audit log): **Should a failed retry write to the audit log?**",
     "",
     "Context:",
-    "1. Each retry runs in its own worker (retry.ts:12)",
+    "1. Each retry runs in its own worker today (retry.ts:12)",
     "2. Your answer to Q4, one write per job, still holds (ledger)",
     "3. The guide batches extra writes (audit-guide.md:80-100)",
     "",
