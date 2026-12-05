@@ -112,6 +112,7 @@ every run.
 | `/ai-slop:audit` | the fix flow's semantic-diff subagent |
 | `/attribution:audit` | the review pass, the refutation pass, and the fix flow's semantic-diff subagent; not the judges |
 | `/explainer-video:produce` | the step 7 fresh-context frame judge on the delivery render: `light` reports the frames as not independently judged |
+| `/animation:produce` | the step 9 fresh-context film reviewer and its SHIP gate: `light` delivers the film reported as not independently judged; the pack check and the builder's 1:1 read run at every level |
 | `/knowledge:video-digest` | the 9.4 vision fidelity spot-check: `light` reports the slice structural complete only |
 | `/knowledge:docpage-digest` | the Phase 4 verifier arms on the single-page path, the product: `light` labels the slice unverified; the batch workflow runs both arms at every level |
 | `/event-storming:simulation` | the fresh-context rubric scorer ("How to Run an Evaluation", step 3), the product: `light` leaves every criterion `unscored` |
