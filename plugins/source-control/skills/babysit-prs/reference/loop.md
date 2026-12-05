@@ -421,7 +421,7 @@ not apply here: an `active` cycle schedules at 300s, never 1200–1800s.
 clamps `delaySeconds` to its ceiling (pointer below), so cadence.md's `idle` = daily (86400s) truncates to the
 3600s ceiling, the same wake interval as `quiet`. This is a documented limitation, not a silent
 truncation: within `/loop`, `idle` and `quiet` both wake hourly. A genuine daily babysit cadence
-needs the durable `/schedule` cron mechanism (a scheduled routine on a real cron interval), not a
+needs the durable `/schedule` cron mechanism (a cloud scheduled task on a real cron interval), not a
 single-session `/loop` wakeup. Reach for `/schedule` when that is what is wanted.
 
 - **Pointer**: when the wakeup range decides a cadence, fetch [Let Claude choose the interval](https://code.claude.com/docs/en/scheduled-tasks#let-claude-choose-the-interval) live. **As of**: 2026-11-10. **Recheck trigger**: that section names a different range, or a release note names `ScheduleWakeup` or self-paced `/loop` scheduling.

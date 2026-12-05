@@ -439,7 +439,7 @@ Two facts decide the invocation form:
     classifier that approves or blocks them; `dontAsk` auto-denies every call that would otherwise
     have prompted, so an uncovered wrapper invocation is refused outright with no classifier and no
     prompt; `bypassPermissions` executes it immediately
-    ([permission modes](https://code.claude.com/docs/en/permission-modes#eliminate-prompts-with-auto-mode)).
+    ([permission modes](https://code.claude.com/docs/en/permission-modes#eliminate-permission-prompts-with-auto-mode)).
     **`--permission-prompts none` is the unattended form that keeps the mode.** From Claude Code
     v2.1.259, `claude -p --permission-mode auto --permission-prompts none` leaves auto mode and its
     classifier in place and denies only a call that would have prompted. It is not `dontAsk` (which
