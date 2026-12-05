@@ -2,7 +2,7 @@ name: Factory PR Pipeline Merge
 on:
   # workflow_run runs this file from the default branch; no PR code is checked out.
   workflow_run: # zizmor: ignore[dangerous-triggers]
-    workflows: [Factory PR Pipeline]
+    workflows: [Factory PR Pipeline, PR Require Checks]
     types: [completed]
     branches-ignore: ['gh-readonly-queue/**']
   workflow_dispatch:
@@ -20,7 +20,7 @@ jobs:
     name: Resolve
     if: >-
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
-      (github.event_name == 'workflow_run' && github.event.workflow_run.repository.full_name == github.repository && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.conclusion != 'skipped' && github.event.workflow_run.conclusion != 'cancelled')
+      (github.event_name == 'workflow_run' && github.event.workflow_run.repository.full_name == github.repository && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.conclusion != 'skipped' && github.event.workflow_run.conclusion != 'cancelled' && !(github.event.workflow_run.name == 'PR Require Checks' && github.event.workflow_run.conclusion != 'success'))
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -53,9 +53,15 @@ jobs:
           path: .base
           persist-credentials: false
           sparse-checkout: |
+            /.factory.json
             /.github/actions/log-api-budget/
             /.github/scripts/factory-pr-pipeline/
           sparse-checkout-cone-mode: false
+      - name: Download standards
+        id: standards
+        if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.path == '.github/workflows/pr-require-checks.yml' }}
+        continue-on-error: true
+        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
       - name: Resolve PR merge inputs
         id: resolve
         env:
@@ -68,6 +74,8 @@ jobs:
           WR_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           WR_PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
           WR_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          STANDARDS_POLICY_FILE: ${{ steps.standards.outputs.path != '' && format('{0}/components/dependabot-policy/policy.json', steps.standards.outputs.path) || '' }}
+          FACTORY_CONFIG_FILE: .base/.factory.json
         run: bash .base/.github/scripts/factory-pr-pipeline/resolve-merge.sh
       - name: Log the API budget at the end
         if: always()

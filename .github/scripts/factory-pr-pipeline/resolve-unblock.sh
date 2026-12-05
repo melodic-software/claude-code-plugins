@@ -92,7 +92,7 @@ query='query($owner: String!, $repo: String!, $number: Int!) {
       isDraft
       isCrossRepository
       headRefOid
-      author { __typename login }
+      author { __typename login ... on Bot { databaseId } }
       authorAssociation
       headRepository { nameWithOwner }
       baseRepository { nameWithOwner }
@@ -113,11 +113,10 @@ readarray -t summary < <(jq -r --arg repo "$repo" '
     ($pr.isCrossRepository or (($pr.headRepository.nameWithOwner // "") != $repo) or (($pr.baseRepository.nameWithOwner // "") != $repo) | tostring),
     $pr.headRefOid // "",
     ((($pr.author.__typename // "") == "User" and ($pr.authorAssociation == "OWNER" or $pr.authorAssociation == "MEMBER" or $pr.authorAssociation == "COLLABORATOR"))
-      or (($pr.author.__typename // "") == "Bot" and ($pr.author.login // "") == "melodic-automation-lanes") | tostring),
+      or (($pr.author.__typename // "") == "Bot" and (($pr.author.login // "") == "melodic-automation-lanes" or (($pr.author.login // "") == "dependabot" and ($pr.author.databaseId // 0) == 49699333))) | tostring),
     ($pr.labels.pageInfo.hasNextPage | tostring),
     ([$pr.labels.nodes[]?.name | ascii_downcase | select(. == "needs-human" or . == "needs-owner-decision" or . == "security: outside-actor" or . == "do-not-merge" or . == "wip")] | length | tostring),
     ($pr.files.pageInfo.hasNextPage | tostring),
-    ([($pr.files.nodes // [])[]?.path | select(test("^(\\.factory\\.json$|\\.github/(workflows|actions|scripts)/|docs/conventions/pr-pipeline\\.yaml$)"))] | length | tostring),
     ([($pr.reviewThreads.nodes // [])[] | select(.isResolved == false)] | length | tostring),
     ($pr.reviewThreads.pageInfo.hasNextPage // false | tostring),
     ($pr.reviewThreads.pageInfo.endCursor // "")
@@ -132,10 +131,12 @@ trusted_author="${summary[4]:-false}"
 labels_trunc="${summary[5]:-true}"
 hold_count="${summary[6]:-0}"
 files_trunc="${summary[7]:-true}"
-protected_files="${summary[8]:-0}"
-unresolved_count="${summary[9]:-0}"
-threads_has_next="${summary[10]:-false}"
-threads_cursor="${summary[11]:-}"
+unresolved_count="${summary[8]:-0}"
+threads_has_next="${summary[9]:-false}"
+threads_cursor="${summary[10]:-}"
+protected_files="$(jq -c '.data.repository.pullRequest.files.nodes // []' <<<"$gql" |
+  node "${BASH_SOURCE[0]%/*}/dependabot-policy.mjs" --check-protected |
+  jq -r '.count // 1')"
 
 [[ "$pr_state" == "OPEN" ]] || skip "PR #$pr_number state is $pr_state"
 [[ "$is_fork" == "false" ]] || skip "PR #$pr_number is a fork"

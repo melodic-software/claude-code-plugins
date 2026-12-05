@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/scripts/factory-pr-pipeline/*.sh .github/scripts/factory-pr-pipeline/fixtures/*.json .github/scripts/factory-pr-pipeline/fixtures/*.jsonl
+# test-scope: .github/scripts/factory-pr-pipeline/*.sh .github/scripts/factory-pr-pipeline/*.mjs .github/scripts/factory-pr-pipeline/fixtures/*.json .github/scripts/factory-pr-pipeline/fixtures/*.jsonl
 set -uo pipefail
 unset RUNNER_TEMP GITHUB_RUN_ID GITHUB_WORKFLOW_REF
 
@@ -41,6 +41,9 @@ while [[ $# -gt 0 ]]; do
 done
 case "$endpoint" in
   repos/*/commits/*/pulls*) cat "$MOCK_COMMIT_PULLS_FILE" ;;
+  repos/*/commits/*/check-runs*) cat "$MOCK_COMMIT_CHECKS_FILE" ;;
+  repos/*/pulls/*/commits*) cat "$MOCK_PR_COMMITS_FILE" ;;
+  repos/*/pulls/*/files*) cat "$MOCK_PR_FILES_FILE" ;;
   repos/*/pulls/*) cat "$MOCK_PR_FILE" ;;
   repos/*/actions/runs/*/jobs*) cat "$MOCK_JOBS_FILE" ;;
   repos/*/actions/runs/*/artifacts*) cat "$MOCK_ARTIFACTS_FILE" ;;
@@ -263,5 +266,77 @@ res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_CLEAN_PASS" \
   EVENT_NAME=workflow_run WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_EVENT=pull_request WR_CONCLUSION=failure WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
 assert_has "$res" "proceed=true" "unblock proceeds on failing PR Require Checks"
 assert_has "$res" "pr-number=21065" "unblock emits pr-number=21065"
+
+POLICY_JSON="$(
+  write_json dependabot-policy.json <<'EOF'
+{
+  "schemaVersion": 2,
+  "fastTrack": { "npm": ["@anthropic-ai/claude-code"], "github-actions": ["anthropics/*"], "own": ["melodic-software/*"] },
+  "autoMerge": {
+    "ecosystems": ["github-actions", "npm", "pip", "uv", "nuget"],
+    "publishers": { "actions/*": { "tier": "auto" }, "github/*": { "tier": "auto" }, "anthropics/*": { "tier": "auto" } },
+    "reviewOnly": [
+      { "repository": "melodic-software/claude-code-plugins", "ecosystem": "npm", "directory": "/plugins/sql-server", "dependency": "tedious" }
+    ],
+    "excludeSemverMajor": true
+  }
+}
+EOF
+)"
+FACTORY_CFG="$REPO_ROOT/.factory.json"
+CHECKS_RUN_PASS="$(jq '.path = ".github/workflows/pr-require-checks.yml" | .conclusion = "success" | .event = "pull_request"' "$FIX_DIR/workflow-run-47405314875.json" | write_json checks-run-pass.json)"
+
+PR_DEP_AUTO="$(jq '.user = {"login":"dependabot[bot]","id":49699333} | .title = "chore(deps): Bump mermaid from 12.4.0 to 12.4.1 in /lib/cdn-pins" | .body = "Updates `mermaid` from 12.4.0 to 12.4.1" | .head.ref = "dependabot/npm_and_yarn/lib/cdn-pins/mermaid-12.4.1" | .commits = 1 | .changed_files = 2' "$PR_VALID" | write_json pr-dep-auto.json)"
+COMMITS_DEP_AUTO="$(jq -n --arg sha "$SHA" '[{"sha":$sha,"author":{"id":49699333,"login":"dependabot[bot]"},"committer":{"id":19864447},"commit":{"message":"chore(deps): Bump mermaid from 12.4.0 to 12.4.1\n\nBumps [mermaid](https://example.invalid/mermaid) from 12.4.0 to 12.4.1.\n\n---\nupdated-dependencies:\n- dependency-name: mermaid\n  dependency-version: 12.4.1\n  update-type: version-update:semver-patch\n...","verification":{"verified":true,"reason":"valid"}}}]' | write_json commits-dep-auto.json)"
+FILES_DEP_AUTO="$(write_json files-dep-auto.json <<<'[{"filename":"lib/cdn-pins/package.json"},{"filename":"lib/cdn-pins/package-lock.json"}]')"
+
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_DEP_AUTO" MOCK_RUN_FILE="$CHECKS_RUN_PASS" MOCK_PR_COMMITS_FILE="$COMMITS_DEP_AUTO" MOCK_PR_FILES_FILE="$FILES_DEP_AUTO" STANDARDS_POLICY_FILE="$POLICY_JSON" FACTORY_CONFIG_FILE="$FACTORY_CFG" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=success)"
+assert_has "$res" "proceed=true" "merge proceeds on PR Require Checks for verified Dependabot auto-tier PR"
+assert_has "$res" "pipeline-outcome=pass" "merge marks verified Dependabot auto-tier PR pass"
+assert_has "$res" "verify-hold=false" "merge clears verify-hold for verified Dependabot auto-tier PR"
+
+FILES_DEP_PROTECTED="$(write_json files-dep-protected.json <<<'[{"filename":".github/requirements-relock.txt"},{"filename":"lib/cdn-pins/package.json"}]')"
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_DEP_AUTO" MOCK_RUN_FILE="$CHECKS_RUN_PASS" MOCK_PR_COMMITS_FILE="$COMMITS_DEP_AUTO" MOCK_PR_FILES_FILE="$FILES_DEP_PROTECTED" STANDARDS_POLICY_FILE="$POLICY_JSON" FACTORY_CONFIG_FILE="$FACTORY_CFG" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=success)"
+assert_has "$res" "proceed=false" "merge skips PR Require Checks for Dependabot PR touching .github/ (review-tier)"
+
+PR_DEP_REVIEW_ONLY="$(jq '.user = {"login":"dependabot[bot]","id":49699333} | .title = "chore(deps): Bump tedious from 18.0.0 to 18.0.1 in /plugins/sql-server" | .body = "" | .head.ref = "dependabot/npm_and_yarn/plugins/sql-server/tedious-18.0.1" | .commits = 1 | .changed_files = 1' "$PR_VALID" | write_json pr-dep-review-only.json)"
+COMMITS_DEP_REVIEW_ONLY="$(jq -n --arg sha "$SHA" '[{"sha":$sha,"author":{"id":49699333,"login":"dependabot[bot]"},"committer":{"id":19864447},"commit":{"message":"chore(deps): Bump tedious from 18.0.0 to 18.0.1\n\nBumps [tedious](https://example.invalid/tedious) from 18.0.0 to 18.0.1.\n\n---\nupdated-dependencies:\n- dependency-name: tedious\n  dependency-version: 18.0.1\n  update-type: version-update:semver-patch\n...","verification":{"verified":true,"reason":"valid"}}}]' | write_json commits-dep-review-only.json)"
+FILES_DEP_REVIEW_ONLY="$(write_json files-dep-review-only.json <<<'[{"filename":"plugins/sql-server/package-lock.json"}]')"
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_DEP_REVIEW_ONLY" MOCK_RUN_FILE="$CHECKS_RUN_PASS" MOCK_PR_COMMITS_FILE="$COMMITS_DEP_REVIEW_ONLY" MOCK_PR_FILES_FILE="$FILES_DEP_REVIEW_ONLY" STANDARDS_POLICY_FILE="$POLICY_JSON" FACTORY_CONFIG_FILE="$FACTORY_CFG" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=success)"
+assert_has "$res" "proceed=false" "merge skips PR Require Checks for reviewOnly Dependabot package"
+
+PR_DEP_MAJOR="$(jq '.title = "chore(deps): Bump mermaid from 12.4.0 to 13.0.0 in /lib/cdn-pins" | .body = "Updates `mermaid` from 12.4.0 to 13.0.0"' "$PR_DEP_AUTO" | write_json pr-dep-major.json)"
+COMMITS_DEP_MAJOR="$(jq -n --arg sha "$SHA" '[{"sha":$sha,"author":{"id":49699333,"login":"dependabot[bot]"},"committer":{"id":19864447},"commit":{"message":"chore(deps): Bump mermaid from 12.4.0 to 13.0.0\n\nBumps [mermaid](https://example.invalid/mermaid) from 12.4.0 to 13.0.0.\n\n---\nupdated-dependencies:\n- dependency-name: mermaid\n  dependency-version: 13.0.0\n  update-type: version-update:semver-major\n...","verification":{"verified":true,"reason":"valid"}}}]' | write_json commits-dep-major.json)"
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_DEP_MAJOR" MOCK_RUN_FILE="$CHECKS_RUN_PASS" MOCK_PR_COMMITS_FILE="$COMMITS_DEP_MAJOR" MOCK_PR_FILES_FILE="$FILES_DEP_AUTO" STANDARDS_POLICY_FILE="$POLICY_JSON" FACTORY_CONFIG_FILE="$FACTORY_CFG" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=success)"
+assert_has "$res" "proceed=false" "merge skips PR Require Checks for major Dependabot bump"
+
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUN_FILE="$CHECKS_RUN_PASS" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=success)"
+assert_has "$res" "proceed=false" "merge skips PR Require Checks for non-Dependabot PR"
+
+GQL_DEP_SAFE="$(jq '.data.repository.pullRequest.author = {"__typename":"Bot","login":"dependabot","databaseId":49699333} | .data.repository.pullRequest.authorAssociation = "NONE" | .data.repository.pullRequest.files.nodes = [{"path":"lib/cdn-pins/package.json"}]' "$GQL_CLEAN_PASS" | write_json gql-dep-safe.json)"
+GQL_DEP_GH_REQ="$(jq '.data.repository.pullRequest.files.nodes = [{"path":".github/requirements-relock.txt"}]' "$GQL_DEP_SAFE" | write_json gql-dep-gh-req.json)"
+GQL_DEP_MIXED_CASE="$(jq '.data.repository.pullRequest.files.nodes = [{"path":".GitHub/workflows/ci.yml"}]' "$GQL_DEP_SAFE" | write_json gql-dep-mixed-case.json)"
+GQL_DEP_SPOOF="$(jq '.data.repository.pullRequest.author.databaseId = 99999' "$GQL_DEP_SAFE" | write_json gql-dep-spoof.json)"
+
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_DEP_SAFE" \
+  EVENT_NAME=workflow_run WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_EVENT=pull_request WR_CONCLUSION=failure WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
+assert_has "$res" "proceed=true" "unblock admits dependabot[bot] PR when protected_files == 0"
+
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_DEP_GH_REQ" \
+  EVENT_NAME=workflow_run WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_EVENT=pull_request WR_CONCLUSION=failure WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
+assert_has "$res" "proceed=false" "unblock blocks dependabot[bot] PR touching .github/requirements-relock.txt"
+
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_DEP_MIXED_CASE" \
+  EVENT_NAME=workflow_run WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_EVENT=pull_request WR_CONCLUSION=failure WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
+assert_has "$res" "proceed=false" "unblock blocks dependabot[bot] PR touching mixed-case .GitHub/workflows/ci.yml"
+
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_DEP_SPOOF" \
+  EVENT_NAME=workflow_run WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_EVENT=pull_request WR_CONCLUSION=failure WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
+assert_has "$res" "proceed=false" "unblock rejects spoofed dependabot Bot with wrong databaseId"
 
 test_harness::report

@@ -6,6 +6,9 @@ set -euo pipefail
 # shellcheck source=./lib-verdict.sh
 . "${BASH_SOURCE[0]%/*}/lib-verdict.sh"
 
+SCRIPT_DIR="${BASH_SOURCE[0]%/*}"
+DEPENDABOT_BOT_ID="49699333"
+
 emit() {
   printf '%s=%s\n' "$1" "$2" >>"${GITHUB_OUTPUT:-/dev/null}"
 }
@@ -17,6 +20,40 @@ skip() {
   exit 0
 }
 
+classify_dependabot_pr() {
+  local repo="$1" pr_number="$2" head_sha="$3" pr_json="$4"
+  local commits_pages commits_json files_pages files_json
+  commits_pages="$(gh api --paginate "repos/$repo/pulls/$pr_number/commits?per_page=100")"
+  commits_json="$(jq -sc 'if all(.[]; type == "array") then add // [] else [] end' <<<"$commits_pages")"
+  files_pages="$(gh api --paginate "repos/$repo/pulls/$pr_number/files?per_page=100")"
+  files_json="$(jq -sc 'if all(.[]; type == "array") then add // [] else [] end' <<<"$files_pages")"
+  jq -cn \
+    --arg repo "$repo" \
+    --arg head_sha "$head_sha" \
+    --arg policy_file "${STANDARDS_POLICY_FILE:-}" \
+    --arg factory_cfg "${FACTORY_CONFIG_FILE:-}" \
+    --argjson pr "$pr_json" \
+    --argjson commits "$commits_json" \
+    --argjson files "$files_json" \
+    '{
+      repository: $repo,
+      pr: {
+        authorLogin: ($pr.user.login // ""),
+        authorId: ($pr.user.id // null),
+        title: ($pr.title // ""),
+        body: ($pr.body // ""),
+        headSha: $head_sha,
+        headRef: ($pr.head.ref // "")
+      },
+      commits: $commits,
+      commitsTruncated: (($commits | length) != ($pr.commits // -1)),
+      files: $files,
+      filesTruncated: (($files | length) != ($pr.changed_files // -1)),
+      policyFile: $policy_file,
+      factoryConfigFile: $factory_cfg
+    }' | node "$SCRIPT_DIR/dependabot-policy.mjs"
+}
+
 repo="${GITHUB_REPOSITORY:-}"
 event="${EVENT_NAME:-}"
 [[ "$repo" == */* ]] || {
@@ -26,12 +63,16 @@ event="${EVENT_NAME:-}"
 
 pr_number=""
 wr_run_id="${WR_RUN_ID:-}"
+wr_run_path="${WR_RUN_PATH:-}"
 wr_head_sha="${WR_HEAD_SHA:-}"
 wr_suite_id=""
 wr_conclusion=""
 
 if [[ "$event" == "workflow_run" ]]; then
-  [[ "${WR_RUN_PATH:-}" == ".github/workflows/factory-pr-pipeline.yml" ]] || skip "unexpected workflow path ${WR_RUN_PATH:-}"
+  case "$wr_run_path" in
+    .github/workflows/factory-pr-pipeline.yml | .github/workflows/pr-require-checks.yml) ;;
+    *) skip "unexpected workflow path $wr_run_path" ;;
+  esac
   [[ "${WR_HEAD_REPO:-}" == "$repo" ]] || skip "fork or mismatched head repository"
   [[ "$wr_head_sha" =~ ^[0-9a-f]{40}$ ]] || skip "missing valid workflow_run head SHA"
   [[ "$wr_run_id" =~ ^[1-9][0-9]*$ ]] || skip "missing valid workflow_run id"
@@ -39,6 +80,9 @@ if [[ "$event" == "workflow_run" ]]; then
     skipped | cancelled | neutral) skip "workflow_run conclusion is ${WR_CONCLUSION:-}" ;;
     *) ;;
   esac
+  if [[ "$wr_run_path" == ".github/workflows/pr-require-checks.yml" && "${WR_CONCLUSION:-}" != "success" ]]; then
+    skip "PR Require Checks conclusion is ${WR_CONCLUSION:-}"
+  fi
   if [[ "${WR_PR_NUMBER:-}" =~ ^[1-9][0-9]*$ ]]; then
     pr_number="$WR_PR_NUMBER"
   else
@@ -62,13 +106,17 @@ readarray -t pr_fields < <(jq -r '
   .head.sha // "",
   .base.ref // "",
   (.draft // false | tostring),
-  (((.head.repo.full_name // "") != $repo or (.base.repo.full_name // "") != $repo) | tostring)
+  (((.head.repo.full_name // "") != $repo or (.base.repo.full_name // "") != $repo) | tostring),
+  (.user.login // ""),
+  (.user.id // 0 | tostring)
 ' --arg repo "$repo" <<<"$pr_json")
 pr_state="${pr_fields[0]:-}"
 head_sha="${pr_fields[1]:-}"
 base_ref="${pr_fields[2]:-}"
 is_draft="${pr_fields[3]:-true}"
 is_fork="${pr_fields[4]:-true}"
+pr_author="${pr_fields[5]:-}"
+pr_author_id="${pr_fields[6]:-0}"
 
 [[ "$pr_state" == "open" ]] || skip "PR #$pr_number is $pr_state"
 [[ "$is_fork" == "false" ]] || skip "PR #$pr_number is from a fork"
@@ -79,6 +127,41 @@ if [[ "$event" == "workflow_run" && "$head_sha" != "$wr_head_sha" ]]; then
   skip "workflow_run head $wr_head_sha is stale (PR head is $head_sha)"
 fi
 
+if [[ "$event" == "workflow_run" && "$wr_run_path" == ".github/workflows/pr-require-checks.yml" ]]; then
+  if [[ "$pr_author" != "dependabot[bot]" || "$pr_author_id" != "$DEPENDABOT_BOT_ID" ]]; then
+    skip "PR Require Checks merge trigger applies only to verified dependabot[bot] auto-tier PRs"
+  fi
+  # shellcheck disable=SC2016
+  CHECKS_RUN_FILTER='
+    .path == ".github/workflows/pr-require-checks.yml"
+    and .head_sha == $sha
+    and .head_repository.full_name == $repo
+    and .event == "pull_request"
+    and .status == "completed"
+    and .conclusion == "success"
+    and any(.pull_requests // [] | .[]; .number == $pr)
+  '
+  checks_run="$(gh api "repos/$repo/actions/runs/$wr_run_id" |
+    jq -c --arg sha "$head_sha" --arg repo "$repo" --argjson pr "$pr_number" "select($CHECKS_RUN_FILTER) // {}")"
+  [[ "$checks_run" != "{}" && -n "$checks_run" ]] || skip "workflow_run $wr_run_id failed trusted pr-require-checks verification"
+
+  tier_json="$(classify_dependabot_pr "$repo" "$pr_number" "$head_sha" "$pr_json")"
+  tier="$(jq -r '.tier // "review"' <<<"$tier_json")"
+  reasons="$(jq -r '(.reasons // []) | join(",")' <<<"$tier_json")"
+  if [[ "$tier" != "auto" ]]; then
+    skip "Dependabot PR #$pr_number is review-tier (${reasons:-policy}); awaiting Factory PR Pipeline verdict"
+  fi
+  emit proceed true
+  emit pr-number "$pr_number"
+  emit head-sha "$head_sha"
+  emit base-ref "$base_ref"
+  emit pipeline-outcome pass
+  emit verify-hold false
+  emit is-fork "$is_fork"
+  emit is-draft "$is_draft"
+  exit 0
+fi
+
 # shellcheck disable=SC2016
 TRUSTED_FILTER='
   .path == ".github/workflows/factory-pr-pipeline.yml"
@@ -86,6 +169,7 @@ TRUSTED_FILTER='
   and .head_repository.full_name == $repo
   and (.event == "pull_request" or .event == "pull_request_target")
   and .status == "completed"
+  and .conclusion != "skipped"
   and any(.pull_requests // [] | .[]; .number == $pr)
   and any(.referenced_workflows // [] | .[]; .path == "melodic-software/ci-workflows/.github/workflows/factory-pr-pipeline.yml@main" and .ref == "refs/heads/main")
 '
@@ -108,7 +192,24 @@ else
   wr_conclusion="$(jq -r '.conclusion // empty' <<<"$run_json")"
 fi
 
-pipeline_outcome="$(resolve_verdict_from_run "$repo" "$wr_run_id" "$wr_run_attempt" "$wr_suite_id" "$pr_number" "$wr_conclusion")"
+if [[ "$event" == "workflow_dispatch" && -z "$wr_run_id" && "$pr_author" == "dependabot[bot]" && "$pr_author_id" == "$DEPENDABOT_BOT_ID" ]]; then
+  tier_json="$(classify_dependabot_pr "$repo" "$pr_number" "$head_sha" "$pr_json")"
+  tier="$(jq -r '.tier // "review"' <<<"$tier_json")"
+  if [[ "$tier" == "auto" ]]; then
+    ci_conclusion="$(gh api "repos/$repo/commits/$head_sha/check-runs?check_name=CI%20Status&filter=latest&per_page=20" |
+      jq -r '[.check_runs // [] | .[] | select(.app.slug == "github-actions" and .status == "completed")] | sort_by(.id) | last | .conclusion // "missing"')"
+    if [[ "$ci_conclusion" == "success" ]]; then
+      pipeline_outcome="pass"
+    else
+      pipeline_outcome="hold"
+    fi
+  else
+    pipeline_outcome="fail"
+  fi
+else
+  pipeline_outcome="$(resolve_verdict_from_run "$repo" "$wr_run_id" "$wr_run_attempt" "$wr_suite_id" "$pr_number" "$wr_conclusion")"
+fi
+
 verify_hold="true"
 if [[ "$pipeline_outcome" == "pass" ]]; then
   verify_hold="false"
