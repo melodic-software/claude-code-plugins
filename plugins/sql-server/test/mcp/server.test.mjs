@@ -559,6 +559,29 @@ describe('tool argument and protocol errors', () => {
     assert.deepEqual(executor.calls, []);
   });
 
+  it('list_objects passes schema and schemas through as one distinct list', async () => {
+    const { executor, call } = setup();
+    const result = await call('list_objects', { schemas: ['sales', 'dbo'], schema: 'dbo' });
+    assert.equal(result.isError, false);
+    assert.deepEqual(executor.calls, [{ method: 'listObjects', request: { database: 'app', schemas: ['sales', 'dbo'] } }]);
+  });
+
+  for (const [label, schemas] of [
+    ['an empty list', []],
+    ['a list holding an empty name', ['dbo', '']],
+    ['a list naming one schema twice', ['dbo', 'dbo']],
+    ['a string in place of a list', 'dbo'],
+    ['a list of 51 names', Array.from({ length: 51 }, (_, i) => `s${i}`)],
+  ]) {
+    it(`list_objects refuses schemas given as ${label}, before any call`, async () => {
+      const { executor, call } = setup();
+      const result = await call('list_objects', { schemas });
+      assert.equal(result.isError, true);
+      assert.match(result.content[0].text, /schemas must be a list of 1 to 50 distinct non-empty strings/);
+      assert.deepEqual(executor.calls, []);
+    });
+  }
+
   it('refuses a missing required argument', async () => {
     const { call } = setup();
     const result = await call('describe_object', {});

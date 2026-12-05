@@ -88,6 +88,17 @@ describe('listDatabases', () => {
     const result = await list({ database: 'app' });
     assert.deepEqual([result.names, result.complete], [['app', 'master'], false]);
     assert.match(result.reason, /not dbo in master/);
+    assert.match(result.reason, /\(master checks: createDatabase=0, dbo=0, dboSid=0, databaseManager=0, definitionReader=0, inMaster=1\)$/);
+  });
+
+  it('on Azure SQL Database, a list from master is complete when the login SID is the one dbo maps to, even where USER_NAME() is not dbo', async () => {
+    const { list } = server({ edition: AZURE_SQL_DATABASE, master: MASTER.adminSidOnly, shows: { app: ['app', 'master'], master: ['app', 'master', 'sales'] } });
+    assert.deepEqual(await list({ database: 'app' }), { names: ['app', 'master', 'sales'], complete: true });
+  });
+
+  it('on Azure SQL Database, an inMaster flag alone never makes a list complete', async () => {
+    const { list } = server({ edition: AZURE_SQL_DATABASE, master: MASTER.noServerRole, shows: { app: ['app', 'master'], master: ['app', 'master', 'sales'] } });
+    assert.equal((await list({ database: 'app' })).complete, false);
   });
 
   for (const [label, number] of [['a failed login (18456)', 18456], ['a refused database (4060), transient on a user database', 4060]]) {

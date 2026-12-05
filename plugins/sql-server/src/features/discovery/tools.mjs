@@ -1,8 +1,11 @@
 import { describeEnvironment } from '../../kernel/config/describe.mjs';
 import { MAX_RESULT_SIZE_CHARS, RESULT_SIZE_CHARS_LIMIT, databaseProperty, environmentProperty, nonEmptyString, schemaProperty } from '../../kernel/policy/tool-registry.mjs';
-import { DATABASE_SCOPE, DESCRIBE_CANDIDATES, DESCRIBE_COLUMNS, DESCRIBE_INDEXES, DESCRIBE_KEYS, LIST_DATABASES, LIST_OBJECTS, LIST_SCHEMAS, MASTER_SCOPE } from './sql.mjs';
+import { DATABASE_SCOPE, DESCRIBE_CANDIDATES, DESCRIBE_COLUMNS, DESCRIBE_INDEXES, DESCRIBE_KEYS, LIST_DATABASES, MASTER_SCOPE, listObjects, listSchemas } from './sql.mjs';
 
 const withSchema = (request, schema) => (schema === undefined ? request : { ...request, schema });
+const MAX_SCHEMAS = 50;
+/** schema and schemas together, distinct, or undefined when neither is given. */
+const schemaList = ({ schema, schemas }) => (schema === undefined && schemas === undefined ? undefined : [...new Set([...(schemas ?? []), ...(schema === undefined ? [] : [schema])])]);
 
 /** @type {import('../../kernel/policy/tool-registry.mjs').ToolEntry} */
 export const DESCRIBE_ENVIRONMENTS = {
@@ -53,9 +56,9 @@ export const DISCOVERY_TOOLS = [
       name: 'list_objects',
       title: 'List schemas, tables and views',
       description:
-        'Lists the schemas, tables and views in one database, or in one schema when schema is given, as far as this ' +
-        "registration's read login can see. Returns schemas (names) and objects (schema, name, type), with truncated true " +
-        'when a list stopped at the registration row cap. It returns no columns; describe_object gives those.',
+        'Lists the schemas, tables and views the read login sees in one database, or in schema or schemas. ' +
+        'Returns schemas and objects (schema, name, type), with truncated true when the row cap cut a list. ' +
+        'No columns; describe_object gives those.',
       inputSchema: {
         type: 'object',
         additionalProperties: false,
@@ -63,13 +66,22 @@ export const DISCOVERY_TOOLS = [
           environment: environmentProperty,
           database: databaseProperty,
           schema: nonEmptyString('List only objects in this schema.'),
+          schemas: {
+            type: 'array',
+            items: { type: 'string' },
+            minItems: 1,
+            maxItems: MAX_SCHEMAS,
+          },
         },
       },
       annotations: { readOnlyHint: true },
       _meta: { [MAX_RESULT_SIZE_CHARS]: RESULT_SIZE_CHARS_LIMIT },
     },
     statementClass: 'read',
-    handler: async ({ executor, database, args, signal, startedAt }) => executor.listObjects(withSchema({ database }, args.schema), { signal, startedAt }),
+    handler: async ({ executor, database, args, signal, startedAt }) => {
+      const schemas = schemaList(args);
+      return executor.listObjects(schemas === undefined ? { database } : { database, schemas }, { signal, startedAt });
+    },
   },
   {
     definition: {
@@ -118,6 +130,7 @@ const SERVER_CATALOG = 'master';
 const ROW_CAP_REASON = 'sys.databases holds more rows than limits.rowCap, so the list stops there';
 const LACKS_VIEW_REASON =
   'the read login holds none of ALTER ANY DATABASE, VIEW ANY DATABASE or CREATE DATABASE in master, so sys.databases shows only databases it owns or is connected to';
+const MASTER_GRANTS = ['createDatabase', 'dbo', 'dboSid', 'databaseManager', 'definitionReader'];
 const LACKS_MASTER_REASON =
   'the read login is not dbo in master and holds neither CREATE DATABASE there nor ##MS_DatabaseManager## or ##MS_DefinitionReader## directly, so the list may leave some out';
 
@@ -153,19 +166,21 @@ export const discoveryOperations = (session) => ({
     }
     const [masterScope, server] = padSets(sets, 2);
     const names = { names: toObjects(server).map((row) => row.name), truncated: anyTruncated([masterScope, server]) };
-    const masterSeesEvery = (masterScope.rows[0] ?? []).some((grant) => grant === 1) ? 1 : 0;
-    return judged(names, masterSeesEvery, LACKS_MASTER_REASON);
+    const checks = toObjects(masterScope)[0] ?? {};
+    const masterSeesEvery = MASTER_GRANTS.some((grant) => checks[grant] === 1) ? 1 : 0;
+    const seen = Object.entries(checks).map(([check, value]) => `${check}=${value}`).join(', ');
+    return judged(names, masterSeesEvery, `${LACKS_MASTER_REASON} (master checks: ${seen || 'no row'})`);
   },
 
-  async listObjects({ database, schema }, { signal, startedAt } = {}) {
-    const params = { schema };
+  async listObjects({ database, schemas = [] }, { signal, startedAt } = {}) {
+    const params = Object.fromEntries(schemas.map((name, i) => [`schema${i}`, name]));
     const sets = await session.run(database, [
-      { sql: LIST_SCHEMAS, params },
-      { sql: LIST_OBJECTS, params },
+      { sql: listSchemas(schemas.length), params },
+      { sql: listObjects(schemas.length), params },
     ], { signal, startedAt });
-    const [schemas, objects] = padSets(sets, 2);
+    const [schemaSet, objects] = padSets(sets, 2);
     return {
-      schemas: toObjects(schemas).map((row) => row.schema),
+      schemas: toObjects(schemaSet).map((row) => row.schema),
       objects: toObjects(objects),
       truncated: anyTruncated(sets),
     };
