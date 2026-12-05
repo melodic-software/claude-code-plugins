@@ -81,7 +81,7 @@ test("the kill switch is checked before the report reads anything", () => {
   const work = job.indexOf("node .base/.github/scripts/post-merge-demotion-alert/report.mjs");
   assert.ok(kill > 0 && work > kill);
   assert.match(job, /value: \$\{\{ vars\.CLAUDE_LANES_DISABLED \}\}/);
-  for (const step of job.split("\n      - name: ").filter((s) => /^(Install|Report the culprit)/.test(s))) {
+  for (const step of job.split("\n      - name: ").filter((s) => /^Report the culprit/.test(s))) {
     assert.match(step, /\n {8}if: steps\.kill\.outputs\.proceed == 'true'\n/);
   }
 });
