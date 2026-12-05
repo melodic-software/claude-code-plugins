@@ -3,6 +3,12 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.6.18] - 2026-12-05
+
+### Fixed
+
+- The round gate `check-round-codes.sh` now prints a `check=<question line>:today-line` self-check when a `My recommendation:` question's Context has no line saying what exists today, and the terminal lane asks that question before the round goes out.
+
 ## [8.6.17] - 2026-12-05
 
 ### Fixed
