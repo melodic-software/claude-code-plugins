@@ -2,7 +2,7 @@
  * The engine edition (5 is Azure SQL Database) and, off Azure SQL Database, whether the login holds a
  * permission that lets sys.databases show it every database: ALTER ANY DATABASE, VIEW ANY DATABASE, or
  * CREATE DATABASE in master. Azure SQL Database accepts no server-level class in HAS_PERMS_BY_NAME, so
- * there it reports no answer and the check runs in master (MASTER_SCOPE).
+ * there it reports no answer.
  */
 export const DATABASE_SCOPE = `IF CAST(SERVERPROPERTY('EngineEdition') AS int) = 5
   SELECT 5 AS [engineEdition], CAST(NULL AS int) AS [seesEvery];
@@ -11,28 +11,6 @@ ELSE
     CASE WHEN HAS_PERMS_BY_NAME(NULL, NULL, 'ALTER ANY DATABASE') = 1
       OR HAS_PERMS_BY_NAME(NULL, NULL, 'VIEW ANY DATABASE') = 1
       OR HAS_PERMS_BY_NAME(N'master', N'DATABASE', N'CREATE DATABASE') = 1 THEN 1 ELSE 0 END AS [seesEvery];`;
-
-const ownServerRole = (role) => `SELECT 1 FROM sys.server_role_members AS m
-    JOIN sys.server_principals AS r ON r.principal_id = m.role_principal_id
-    WHERE r.name = N'${role}' AND m.member_principal_id IN (
-      SELECT principal_id FROM sys.server_principals WHERE sid = SUSER_SID()
-      UNION ALL SELECT principal_id FROM sys.sql_logins WHERE sid = SUSER_SID())`;
-
-/**
- * Run in master on Azure SQL Database, each grant column 1 when it holds: CREATE DATABASE in master;
- * the session is dbo there, or the login's SID is the SID dbo maps to, as for the server admin and
- * the Microsoft Entra admin; the login is a direct member of ##MS_DatabaseManager## (ALTER ANY
- * DATABASE) or ##MS_DefinitionReader## (VIEW ANY DATABASE). inMaster is reported, never a grant.
- * IS_SRVROLEMEMBER is not supported in master, and SQL logins appear in sys.sql_logins, not
- * sys.server_principals: https://learn.microsoft.com/en-us/azure/azure-sql/database/security-server-roles#limitations-of-server-level-roles
- */
-export const MASTER_SCOPE = `SELECT
-  CASE WHEN HAS_PERMS_BY_NAME(NULL, N'DATABASE', N'CREATE DATABASE') = 1 THEN 1 ELSE 0 END AS [createDatabase],
-  CASE WHEN USER_NAME() = N'dbo' THEN 1 ELSE 0 END AS [dbo],
-  CASE WHEN SUSER_SID() = (SELECT sid FROM sys.database_principals WHERE name = N'dbo') THEN 1 ELSE 0 END AS [dboSid],
-  CASE WHEN EXISTS (${ownServerRole('##MS_DatabaseManager##')}) THEN 1 ELSE 0 END AS [databaseManager],
-  CASE WHEN EXISTS (${ownServerRole('##MS_DefinitionReader##')}) THEN 1 ELSE 0 END AS [definitionReader],
-  CASE WHEN DB_NAME() = N'master' THEN 1 ELSE 0 END AS [inMaster];`;
 
 export const LIST_DATABASES = `SELECT name AS [name]
 FROM sys.databases
