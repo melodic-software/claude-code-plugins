@@ -3,6 +3,12 @@
 All notable changes to the `ai-briefing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.13] - 2026-12-05
+
+### Fixed
+
+- `setup apply install-build-deps` now reads its Node.js floor from the build package's `engines.node` instead of a fixed list of majors. It accepts every Node.js at or above that floor, Node.js 25 and 27 included, and fails with a message naming the floor when the running Node.js is below it. The skill and the README now give the same Node.js requirement as the check.
+
 ## [2.0.12] - 2026-12-04
 
 ### Changed
