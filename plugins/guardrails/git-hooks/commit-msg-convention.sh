@@ -61,7 +61,7 @@ done <"$msg_file"
 [ -n "$subject" ] || exit 0
 
 case "$subject" in
-  "fixup! "* | "squash! "* | "amend! "* | "Merge "* | 'Revert "'*) exit 0 ;;
+  "fixup! "* | "squash! "* | "amend! "* | "Merge "* | 'Revert "'* | 'Reapply "'*) exit 0 ;;
   *) ;;
 esac
 

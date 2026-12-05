@@ -246,21 +246,34 @@ emit_tel() {
 
 # shellcheck disable=SC2329  # invoked from check_segment (callback chain)
 first_heredoc_subject() {
-  local cmd="$1" line delim="" in_hd=0 trimmed
-  local start_re='(^|[^<])<<-?[[:space:]]*([^[:space:]<>]+)'
+  local cmd="$1" line delim="" in_hd=0 strip_tabs=0 trimmed subj="" found=0 single=1 rest
+  local start_re='(^|[^<])<<(-?)[[:space:]]*([^[:space:]<>]+)'
   while IFS= read -r line || [[ -n "$line" ]]; do
     if ((in_hd)); then
       trimmed="${line#"${line%%[![:space:]]*}"}"
       trimmed="${trimmed%"${trimmed##*[![:space:]]}"}"
-      [[ "$trimmed" == "$delim" ]] && return 0
-      [[ -n "$trimmed" ]] && {
-        printf '%s' "${line%$'\r'}"
-        return 0
-      }
+      if [[ "$trimmed" == "$delim" ]]; then
+        ((found)) || return 0
+        in_hd=0
+        continue
+      fi
+      if ((! found)) && [[ -n "$trimmed" ]]; then
+        subj="${line%$'\r'}"
+        ((strip_tabs)) && subj="${subj#"${subj%%[!$'\t']*}"}"
+        found=1
+      fi
       continue
     fi
     if [[ "$line" =~ $start_re ]]; then
-      delim="${BASH_REMATCH[2]}"
+      if ((found)); then
+        single=0
+        break
+      fi
+      rest="${line#*"${BASH_REMATCH[0]}"}"
+      delim="${BASH_REMATCH[3]}"
+      strip_tabs=0
+      [[ -n "${BASH_REMATCH[2]}" ]] && strip_tabs=1
+      [[ "$rest" =~ $start_re ]] && single=0
       delim="${delim#\\}"
       delim="${delim#\'}"
       delim="${delim%\'}"
@@ -269,30 +282,40 @@ first_heredoc_subject() {
       in_hd=1
     fi
   done < <(printf '%s\n' "$cmd")
+  ((found)) && printf '%s%s' "$single" "$subj"
   return 0
 }
 
 # First non-empty line of the FIRST PowerShell here-string body (@'…'@ / @"…"@).
 # shellcheck disable=SC2329  # invoked from check_segment (callback chain)
 first_herestring_subject() {
-  local cmd="$1" line in_hs=0 hs_quote="" closer trimmed
+  local cmd="$1" line in_hs=0 hs_quote="" closer trimmed subj="" found=0 single=1
   while IFS= read -r line || [[ -n "$line" ]]; do
     if ((in_hs)); then
       closer="${hs_quote}@"
-      [[ "${line:0:2}" == "$closer" ]] && return 0
+      if [[ "${line:0:2}" == "$closer" ]]; then
+        ((found)) || return 0
+        in_hs=0
+        continue
+      fi
       trimmed="${line#"${line%%[![:space:]]*}"}"
       trimmed="${trimmed%"${trimmed##*[![:space:]]}"}"
-      [[ -n "$trimmed" ]] && {
-        printf '%s' "${line%$'\r'}"
-        return 0
-      }
+      if ((! found)) && [[ -n "$trimmed" ]]; then
+        subj="${line%$'\r'}"
+        found=1
+      fi
       continue
     fi
     if ps::line_confirms_herestring_opener "$line"; then
+      if ((found)); then
+        single=0
+        break
+      fi
       hs_quote="${line: -1}"
       in_hs=1
     fi
   done < <(printf '%s\n' "$cmd")
+  ((found)) && printf '%s%s' "$single" "$subj"
   return 0
 }
 
@@ -475,13 +498,21 @@ check_segment() {
   ((exempt)) && return 0
   sequencer_in_progress "$seg_dir" && return 0
 
-  local subj=""
+  local found="" subj=""
   if [[ "$TOOL_NAME" == "PowerShell" ]]; then
-    subj=$(first_herestring_subject "$COMMAND")
+    found=$(first_herestring_subject "$COMMAND")
   else
-    subj=$(first_heredoc_subject "$COMMAND")
+    found=$(first_heredoc_subject "$COMMAND")
   fi
+  subj="${found:1}"
   [[ -n "$subj" ]] || return 0
+  local only_body="${found:0:1}"
+  if [[ "$only_body" == 1 ]]; then
+    case "$subj" in
+      "fixup! "* | "squash! "* | "amend! "* | "Merge "* | 'Revert "'* | 'Reapply "'*) return 0 ;;
+      *) ;;
+    esac
+  fi
 
   [[ "$subj" =~ $SUBJECT_ERE ]] || block_subject "$subj"
   return 0

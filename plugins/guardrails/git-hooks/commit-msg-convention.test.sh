@@ -99,6 +99,8 @@ expect "Conventional Commits keyword: feat: passes" 0 "$(msg "$REPO" "feat: add 
 expect "Conventional Commits keyword: a plain subject fails" 1 "$(msg "$REPO" "junk subject")"
 expect "Conventional Commits keyword: a git-written Merge subject passes" 0 "$(msg "$REPO" "Merge branch 'x'")"
 expect "Conventional Commits keyword: a git-written Revert subject passes" 0 "$(msg "$REPO" 'Revert "feat: y"')"
+expect "Conventional Commits keyword: a git-written Reapply subject passes" 0 "$(msg "$REPO" 'Reapply "feat: y"')"
+expect "Conventional Commits keyword: Reapply without a quote still fails" 1 "$(msg "$REPO" "Reapply the thing")"
 expect "Conventional Commits keyword: update stuff still fails" 1 "$(msg "$REPO" "update stuff")"
 expect "Conventional Commits keyword: Merging without the git form still fails" 1 "$(msg "$REPO" "Mergers and acquisitions")"
 expect "Conventional Commits keyword: Revert without a quote still fails" 1 "$(msg "$REPO" "Revert the thing")"
