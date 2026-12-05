@@ -3,6 +3,12 @@
 All notable changes to the `sql-server` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.11.0] - 2026-12-05
+
+### Added
+
+- `breaker.enabled`, in an environment or in `defaults`, turns the connect circuit breaker off when `false`: every call tries its connect, however many failed before. An environment's own value wins over the default, and a reload judges the key like the breaker's other settings.
+
 ## [0.10.1] - 2026-12-05
 
 ### Fixed
