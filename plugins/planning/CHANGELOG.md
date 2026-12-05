@@ -3,6 +3,16 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.6.20] - 2026-12-05
+
+### Changed
+
+- The `interview-context-unfamiliar-term-upstream` eval grades a decision question's upstream line and its today line as two checks, `decision-says-upstream` and `decision-says-today`, in place of the one `decision-shows-gap` check.
+
+### Fixed
+
+- `/planning:plan` now states the plan-mode suggestion and `/plan` offer in Step 2 right where it writes the `Scale:` line, so an attended Medium or Large plan with native suggestions on makes the offer before Step 3.
+
 ## [8.6.19] - 2026-12-05
 
 ### Fixed
