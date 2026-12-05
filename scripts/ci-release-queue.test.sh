@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/workflows/release-publish-plugins.yml .github/scripts/release-publish-plugins/ci-status.sh .github/scripts/release-publish-plugins/queue-ahead.sh .github/scripts/pr-verify/fixtures/status-api.json
+# test-scope: .github/workflows/release-publish-plugins.yml .github/scripts/release-publish-plugins/ci-status.sh .github/scripts/release-publish-plugins/queue-ahead.sh .github/scripts/pr-verify/fixtures/status-api.json scripts/release-plugins.sh scripts/lib/changelog-fragments.sh scripts/lib/fixture-tree.sh scripts/test-git-helpers.sh
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
@@ -10,6 +10,10 @@ WORKFLOW="$ROOT/.github/workflows/release-publish-plugins.yml"
 . "$ROOT/scripts/lib/test-harness.sh"
 # shellcheck source=lib/ci-step.sh
 . "$ROOT/scripts/lib/ci-step.sh"
+# shellcheck source=lib/fixture-tree.sh
+. "$ROOT/scripts/lib/fixture-tree.sh"
+# shellcheck source=test-git-helpers.sh
+. "$ROOT/scripts/test-git-helpers.sh"
 
 TMP_ROOT="$(mktemp -d)"
 trap 'rm -rf "$TMP_ROOT"' EXIT
@@ -67,8 +71,42 @@ else
   fail "release queue: status $LAST_STATUS, $ENQUEUED enqueues, output '$LAST_OUTPUT'"
 fi
 
+RELEASE_NAME='Release the pending fragments'
+ci_step::read "$WORKFLOW" "$RELEASE_NAME" "$TMP_ROOT/release.sh" >/dev/null || ci_step::abort "$WORKFLOW" "$RELEASE_NAME"
 OPEN_NAME='Open or update the release pull request'
 ci_step::read "$WORKFLOW" "$OPEN_NAME" "$TMP_ROOT/open-pr.sh" >/dev/null || ci_step::abort "$WORKFLOW" "$OPEN_NAME"
+
+REL_TREE=""
+fixture_tree::build REL_TREE --sut "$ROOT/scripts/release-plugins.sh" --git --plugins --label release-pr-body || exit 1
+for name in alpha beta gamma; do
+  mkdir -p "$REL_TREE/plugins/$name/.claude-plugin"
+  printf '# Changelog\n\nIntro.\n\n## [1.0.0] - 2026-01-01\n\n### Added\n\n- Initial.\n' >"$REL_TREE/plugins/$name/CHANGELOG.md"
+  printf '{\n  "name": "%s",\n  "version": "1.0.0"\n}\n' "$name" >"$REL_TREE/plugins/$name/.claude-plugin/plugin.json"
+done
+printf 'alpha\nbeta\ngamma\n' >"$REL_TREE/scripts/fragment-plugins.txt"
+git_test_config "$REL_TREE" add -A
+git_test_config "$REL_TREE" commit -qm base
+mkdir -p "$REL_TREE/.changes/alpha" "$REL_TREE/.changes/beta" "$REL_TREE/.changes/gamma"
+printf -- '---\nbump: patch\n---\n\n### Fixed\n\n- Alpha fix.\n' >"$REL_TREE/.changes/alpha/fix-a-11111111.md"
+printf -- '---\nbump: none\n---\n\nDocs only.\n' >"$REL_TREE/.changes/beta/chore-b-22222222.md"
+printf -- '---\nbump: bogus\n---\n\nInvalid bump.\n' >"$REL_TREE/.changes/gamma/bad-c-33333333.md"
+git_test_config "$REL_TREE" add -A
+git_test_config "$REL_TREE" commit -qm fragments
+
+mkdir -p "$TMP_ROOT/runner-temp"
+GH_OUT="$TMP_ROOT/github-output.txt"
+: >"$GH_OUT"
+REL_OUT="$(cd "$REL_TREE" && RUNNER_TEMP="$TMP_ROOT/runner-temp" GITHUB_OUTPUT="$GH_OUT" \
+  bash --noprofile --norc -e "$TMP_ROOT/release.sh" 2>&1)"
+REL_STATUS=$?
+if [[ $REL_STATUS -eq 0 ]]; then
+  ok "release step runs release-plugins.sh and captures report and skipped outputs"
+else
+  fail "release step failed: status=$REL_STATUS output='$REL_OUT'"
+fi
+RELEASED_COUNT="$(sed -n 's/^released=//p' "$GH_OUT")"
+REPORT_FILE="$(sed -n 's/^report=//p' "$GH_OUT")"
+SKIPPED_LIST="$(sed -n 's/^skipped=//p' "$GH_OUT")"
 
 cat >"$BIN/gh" <<'SH'
 #!/usr/bin/env bash
@@ -85,15 +123,10 @@ done
 SH
 chmod +x "$BIN/gh"
 
-cat >"$TMP_ROOT/report.txt" <<'EOF'
-source-control: 1.0.0 -> 1.0.1 (patch) from 1 fragment(s): .changes/source-control/fix-a.md
-testing: no release; deleted 1 bump: none fragment(s): .changes/testing/chore-b.md
-EOF
-mkdir -p "$TMP_ROOT/runner-temp"
 CAPTURED="$TMP_ROOT/pr-body.md"
 BODY_OUT="$(cd "$ROOT" && env -i PATH="$BIN:$PATH" HOME="$HOME" RUNNER_TEMP="$TMP_ROOT/runner-temp" \
-  GITHUB_REPOSITORY=o/r GH_TOKEN=t MAIN_SHA="$SHA" RELEASED=1 REPORT="$TMP_ROOT/report.txt" \
-  SKIPPED="docs-hygiene" CAPTURED_BODY="$CAPTURED" bash --noprofile --norc -e "$TMP_ROOT/open-pr.sh" 2>&1)"
+  GITHUB_REPOSITORY=o/r GH_TOKEN=t MAIN_SHA="$SHA" RELEASED="$RELEASED_COUNT" REPORT="$REPORT_FILE" \
+  SKIPPED="$SKIPPED_LIST" CAPTURED_BODY="$CAPTURED" bash --noprofile --norc -e "$TMP_ROOT/open-pr.sh" 2>&1)"
 BODY_STATUS=$?
 if [[ $BODY_STATUS -eq 0 && -s "$CAPTURED" ]]; then
   ok "release PR body step succeeds and writes body file"
@@ -109,9 +142,9 @@ for heading in '## Summary' '## Fix' '## Verification' '## Related'; do
   fi
 done
 # shellcheck disable=SC2016  # literal Markdown backticks
-if grep -qF -- '| `source-control` | 1.0.0 | 1.0.1 | patch | `.changes/source-control/fix-a.md` |' "$CAPTURED" &&
-  grep -qF -- 'Deleted with no release (`bump: none`) for `testing`: `.changes/testing/chore-b.md`' "$CAPTURED" &&
-  grep -qF -- '**Not released:** `docs-hygiene`.' "$CAPTURED" &&
+if grep -qF -- '| `alpha` | 1.0.0 | 1.0.1 | patch | `.changes/alpha/fix-a-11111111.md` |' "$CAPTURED" &&
+  grep -qF -- 'Deleted with no release (`bump: none`) for `beta`: `.changes/beta/chore-b-22222222.md`' "$CAPTURED" &&
+  grep -qF -- '**Not released:** `gamma`.' "$CAPTURED" &&
   ! grep -qE '^#[0-9]+' "$CAPTURED"; then
   ok "release PR body keeps plugin table, bump-none note, skipped warning, and zero col-0 bare issue refs"
 else
