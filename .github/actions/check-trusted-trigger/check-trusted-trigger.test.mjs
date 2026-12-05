@@ -124,6 +124,7 @@ async function gate({
   attemptTimeoutMs,
   faultReason,
   botSenderIds,
+  trustedWorkflowRunPath,
   issueAuthor,
 }) {
   const outputPath = writeJson("output", "");
@@ -177,6 +178,7 @@ async function gate({
       ...(runAttempt === undefined ? {} : { GITHUB_RUN_ATTEMPT: runAttempt }),
       ...(faultReason === undefined ? {} : { FAULT_REASON: faultReason }),
       ...(botSenderIds === undefined ? {} : { BOT_SENDER_IDS: botSenderIds }),
+      ...(trustedWorkflowRunPath === undefined ? {} : { TRUSTED_WORKFLOW_RUN_PATH: trustedWorkflowRunPath }),
       ...(issueAuthor === undefined ? {} : { ISSUE_AUTHOR: issueAuthor }),
     },
     github: withOwnRun,
@@ -4371,4 +4373,138 @@ test("fault-reason: action.yml passes the input as FAULT_REASON, empty by defaul
   const action = readFileSync(path.join(HERE, "action.yml"), "utf8");
   assert.match(action, /\n  fault-reason:\n(?: {4}.*\n)+? {4}default: ""\n/);
   assert.match(action, /\n {8}FAULT_REASON: \$\{\{ inputs\.fault-reason \}\}\n/);
+});
+
+test("trusted-workflow-run-path: admits verified default-branch workflow_run with require-pr false and rejects tampered or untrusted runs", async () => {
+  const MERGE_PATH = ".github/workflows/factory-pr-pipeline-merge.yml";
+  const UPSTREAM_ID = 55000001;
+  const MAIN_SHA = "3333333333333333333333333333333333333333";
+  const upstreamRun = (overrides = {}) => ({
+    id: UPSTREAM_ID,
+    path: MERGE_PATH,
+    head_branch: "main",
+    head_sha: MAIN_SHA,
+    conclusion: "success",
+    repository: { full_name: REPOSITORY },
+    head_repository: { full_name: REPOSITORY },
+    ...overrides,
+  });
+  const wfEvent = (overrides = {}) => ({
+    repository: { default_branch: "main", full_name: REPOSITORY },
+    sender: USERS["melodic-automation-lanes[bot]"],
+    workflow_run: upstreamRun(overrides),
+  });
+  const routes = (overrides = {}) =>
+    fakeGitHub({
+      [`GET /repos/${REPOSITORY}/actions/runs/${UPSTREAM_ID}`]: upstreamRun(),
+      [`GET /repos/${REPOSITORY}/git/ref/heads/main`]: { ref: "refs/heads/main", object: { sha: MAIN_SHA, type: "commit" } },
+      [`GET /repos/${REPOSITORY}/compare/${MAIN_SHA}...${MAIN_SHA}`]: { status: "identical" },
+      ...overrides,
+    });
+  const PROCEED_ACTOR = { proceed: "true", reason: "ok", "pr-number": "", "head-ref": "", "head-sha": "", "base-sha": "", "pr-base-sha": "" };
+
+  assert.deepEqual(
+    await gate({
+      eventName: "workflow_run",
+      event: wfEvent(),
+      requirePr: "false",
+      requireKind: "human",
+      lanesAppId: String(USERS["melodic-automation-lanes[bot]"].id),
+      trustedWorkflowRunPath: MERGE_PATH,
+      triggeringActor: "melodic-automation-lanes[bot]",
+      github: routes(),
+    }),
+    PROCEED_ACTOR,
+    "attempt 1 from lanes App succeeds",
+  );
+
+  assert.deepEqual(
+    await gate({
+      eventName: "workflow_run",
+      event: wfEvent(),
+      requirePr: "false",
+      requireKind: "human",
+      trustedWorkflowRunPath: "",
+      github: routes(),
+    }),
+    STOPPED("no-pr"),
+    "empty trusted-workflow-run-path keeps require-pr false workflow_run closed",
+  );
+
+  for (const [label, override] of [
+    ["wrong path", { path: ".github/workflows/other.yml" }],
+    ["non-success conclusion", { conclusion: "skipped" }],
+    ["non-default head_branch", { head_branch: "feat/fork" }],
+    ["fork head_repository", { head_repository: { full_name: "stranger/claude-code-plugins" } }],
+  ]) {
+    assert.deepEqual(
+      await gate({
+        eventName: "workflow_run",
+        event: wfEvent(override),
+        requirePr: "false",
+        requireKind: "human",
+        trustedWorkflowRunPath: MERGE_PATH,
+        github: routes(),
+      }),
+      STOPPED("untrusted-actor"),
+      label,
+    );
+  }
+
+  assert.deepEqual(
+    await gate({
+      eventName: "workflow_run",
+      event: wfEvent(),
+      requirePr: "false",
+      requireKind: "human",
+      trustedWorkflowRunPath: MERGE_PATH,
+      github: routes({ [`GET /repos/${REPOSITORY}/compare/${MAIN_SHA}...${MAIN_SHA}`]: { status: "diverged" } }),
+    }),
+    STOPPED("untrusted-actor"),
+    "head_sha not on default branch is rejected",
+  );
+
+  assert.deepEqual(
+    await gate({
+      eventName: "workflow_run",
+      event: wfEvent(),
+      requirePr: "false",
+      requireKind: "human",
+      trustedWorkflowRunPath: MERGE_PATH,
+      triggeringActor: "stranger",
+      github: routes(),
+    }),
+    STOPPED("untrusted-rerunner"),
+    "untrusted actor on attempt 1 is rejected",
+  );
+
+  assert.deepEqual(
+    await gate({
+      eventName: "workflow_run",
+      event: wfEvent(),
+      requirePr: "false",
+      requireKind: "human",
+      trustedWorkflowRunPath: MERGE_PATH,
+      runAttempt: "2",
+      triggeringActor: "github-actions[bot]",
+      github: routes(),
+    }),
+    STOPPED("untrusted-rerunner"),
+    "attempt 2 by github-actions[bot] is rejected",
+  );
+
+  assert.deepEqual(
+    await gate({
+      eventName: "workflow_run",
+      event: wfEvent(),
+      requirePr: "false",
+      requireKind: "human",
+      trustedWorkflowRunPath: MERGE_PATH,
+      runAttempt: "2",
+      triggeringActor: "kyle-sexton",
+      github: routes(),
+    }),
+    PROCEED_ACTOR,
+    "attempt 2 by listed human succeeds",
+  );
 });

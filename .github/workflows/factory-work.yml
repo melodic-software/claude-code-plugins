@@ -2,6 +2,11 @@ name: Factory Work
 on:
   issues:
     types: [labeled, field_added]
+  # workflow_run runs this file from the default branch; no PR code is checked out.
+  workflow_run: # zizmor: ignore[dangerous-triggers]
+    workflows: [Factory PR Pipeline Merge]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       issue-number:
@@ -11,11 +16,21 @@ on:
         default: ''
 permissions: {}
 concurrency:
-  group: factory-work-${{ inputs.issue-number || github.event.issue.number || 'allocate' }}
+  group: >-
+    factory-work-${{
+      (github.event_name == 'workflow_run' && (github.event.workflow_run.repository.full_name != github.repository || github.event.workflow_run.head_repository.full_name != github.repository || github.event.workflow_run.head_branch != 'main' || github.event.workflow_run.conclusion != 'success')) && format('skip-{0}', github.run_id) ||
+      inputs.issue-number || github.event.issue.number || 'allocate'
+    }}
   cancel-in-progress: false
 jobs:
   gate:
     name: Gate
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.repository.full_name == github.repository &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.conclusion == 'success')
     cache-mode: none
     permissions:
       actions: read
@@ -26,6 +41,7 @@ jobs:
       app-label: agent-ready
       app-field-name: Work status
       app-field-option-name: agent-ready
+      trusted-workflow-run-path: .github/workflows/factory-pr-pipeline-merge.yml
   work:
     name: Work
     needs: [gate]
@@ -34,10 +50,12 @@ jobs:
       vars.CLAUDE_LANES_DISABLED == 'false' &&
       vars.CLAUDE_LANES_REPO_DISABLED == 'false' &&
       ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.repository.full_name == github.repository && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.conclusion == 'success') ||
       (github.event.action == 'labeled' && github.event.label.name == 'agent-ready') ||
       (github.event.action == 'field_added' && github.event.issue_field.name == 'Work status' && github.event.issue_field_value.option.name == 'agent-ready'))
     cache-mode: none
     permissions:
+      actions: read
       contents: write
       id-token: write
       issues: write

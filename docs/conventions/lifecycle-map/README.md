@@ -68,7 +68,7 @@ So the table has only the step and what it produces.
 
 | Task | Shape | Component | Model | Trigger | Inputs | Outputs | Work per run | Skill use |
 |---|---|---|---|---|---|---|---|---|
-| Factory work (`factory-work.yml`) | own run | git host | yes | `issues` labeled (`agent-ready`), field_added (`agent-ready`); `workflow_dispatch` | `.factory.json`; issue and open PRs | draft PR on `factory/issue-<n>` after pre-push `tidy-diff`; OTel telemetry artifact | no runs yet | `factory-work` in `melodic-software/ci-workflows` |
+| Factory work (`factory-work.yml`) | own run | git host | yes | `issues` labeled (`agent-ready`), field_added (`agent-ready`); `workflow_run` (`Factory PR Pipeline Merge` completed on `main`); `workflow_dispatch` | `.factory.json`; issue and open PRs | draft PR on `factory/issue-<n>` after pre-push `tidy-diff`; OTel telemetry artifact | no runs yet | `factory-work` in `melodic-software/ci-workflows` |
 
 ## Pull request checks and reviews
 
@@ -82,7 +82,7 @@ So the table has only the step and what it produces.
 | One skill-edit eval pass (`maintenance-measure-skill-edit-pass.yml`) | step in `maintenance-measure-skill-edit.yml` or `pr-run-plugin-evals.yml` | runner | yes | called by those workflows | main checkout; an edit patch artifact | pass artifact with scores and verdicts | no runs of its own: it runs inside its callers' runs, so their rows carry it | no source: the eval legs upload no lane transcript |
 | Factory PR pipeline (`factory-pr-pipeline.yml`) | own run | runner | yes | `pull_request` opened, synchronize, ready_for_review, reopened | `.factory.json`; PR diff and review threads | deterministic merge-risk summary; code and security review summaries; bot thread auto-resolve; OTel telemetry artifact | no runs yet | `factory-pr-pipeline` in `melodic-software/ci-workflows` |
 | Factory PR pipeline merge (`factory-pr-pipeline-merge.yml`) | own run | git host | no | `workflow_run` (`Factory PR Pipeline` completed); `workflow_dispatch` | `.factory.json`; `Factory PR Pipeline` verdict; PR state | native auto-merge armed/disarmed, merge-queue enqueued/dequeued, or squash-merged via OIDC broker | no runs yet | none: no model |
-| Factory PR pipeline unblock (`factory-pr-pipeline-unblock.yml`) | own run | git host | yes | `workflow_run` (`Factory PR Pipeline`, `PR Require Checks` completed); `workflow_dispatch` | `.factory.json`; PR checks and unresolved threads | bounded root-cause fix push (at most 3 rounds) or `needs-human` escalation; OTel telemetry artifact | no runs yet | `factory-pr-pipeline-unblock` in `melodic-software/ci-workflows` |
+| Factory PR pipeline unblock (`factory-pr-pipeline-unblock.yml`) | own run | git host | yes | `workflow_run` (`Factory PR Pipeline`, `PR Require Checks` completed); `pull_request_review` (`submitted`); `workflow_dispatch` | `.factory.json`; PR checks and unresolved threads | bounded root-cause fix push (at most 3 rounds) or `needs-human` escalation; OTel telemetry artifact | no runs yet | `factory-pr-pipeline-unblock` in `melodic-software/ci-workflows` |
 
 ## Post-merge
 

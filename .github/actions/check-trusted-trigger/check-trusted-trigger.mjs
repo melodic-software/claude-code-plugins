@@ -718,7 +718,56 @@ async function checkAppLabel({ github, repository, event, list, deniedIds, lanes
   return { ...stopped("ok"), proceed: "true" };
 }
 
-async function evaluateActors({ github, repository, eventName, event, list, deniedIds, requireKind, lanesAppId, appLabel, appField, appFieldName = null, appFieldConfig = "", botSenderIds = new Set(), issueAuthor = false, runId, runAttempt }) {
+async function checkTrustedWorkflowRun({ github, repository, event, list, deniedIds, requireKind, lanesAppId, trustedWorkflowRunPath, runId, runAttempt }) {
+  const defaultBranch = event.repository?.default_branch;
+  const run = event.workflow_run;
+  if (
+    !trustedWorkflowRunPath ||
+    !isPlainObject(run) ||
+    !RUN_ID.test(String(run.id ?? "")) ||
+    typeof defaultBranch !== "string" ||
+    !HEAD_REF.test(defaultBranch) ||
+    run.repository?.full_name !== repository ||
+    run.head_repository?.full_name !== repository ||
+    run.path !== trustedWorkflowRunPath ||
+    run.head_branch !== defaultBranch ||
+    run.conclusion !== "success" ||
+    !SHA.test(run.head_sha ?? "")
+  ) {
+    throw new Stop("untrusted-actor");
+  }
+  const upstream = await readOrRefuse(github, `/repos/${repository}/actions/runs/${run.id}`);
+  if (
+    String(upstream.id) !== String(run.id) ||
+    upstream.repository?.full_name !== repository ||
+    upstream.head_repository?.full_name !== repository ||
+    upstream.path !== trustedWorkflowRunPath ||
+    upstream.head_branch !== defaultBranch ||
+    upstream.head_sha !== run.head_sha ||
+    upstream.conclusion !== "success"
+  ) {
+    throw new Stop("untrusted-actor");
+  }
+  await requireOnDefaultBranch(github, repository, defaultBranch, upstream.head_sha, "untrusted-actor");
+  const rerunnerId = await readRerunner(github, repository, runId, runAttempt);
+  const pool = requireKind === "human" ? list.humans : list.ids;
+  const firstAttemptTrusted =
+    String(runAttempt) === "1" &&
+    (list.ids.has(rerunnerId) || rerunnerId === ACTIONS_BOT_ID) &&
+    !deniedIds.has(rerunnerId);
+  const rerunTrusted =
+    (pool.has(rerunnerId) || (lanesAppId !== null && rerunnerId === lanesAppId && list.ids.has(rerunnerId))) &&
+    !deniedIds.has(rerunnerId);
+  if (!firstAttemptTrusted && !rerunTrusted) {
+    throw new Stop("untrusted-rerunner");
+  }
+  return { ...stopped("ok"), proceed: "true" };
+}
+
+async function evaluateActors({ github, repository, eventName, event, list, deniedIds, requireKind, lanesAppId, appLabel, appField, appFieldName = null, appFieldConfig = "", botSenderIds = new Set(), trustedWorkflowRunPath = "", issueAuthor = false, runId, runAttempt }) {
+  if (eventName === "workflow_run" && trustedWorkflowRunPath !== "") {
+    return checkTrustedWorkflowRun({ github, repository, event, list, deniedIds, requireKind, lanesAppId, trustedWorkflowRunPath, runId, runAttempt });
+  }
   if (eventName !== "workflow_dispatch" && eventName !== "issues" && eventName !== "push") {
     throw new Stop("no-pr");
   }
@@ -772,6 +821,7 @@ export async function evaluateTrigger({
   appFieldName = null,
   appFieldConfig = "",
   botSenderIds = new Set(),
+  trustedWorkflowRunPath = "",
   issueAuthor = false,
   runId = "",
   runAttempt = "",
@@ -787,7 +837,7 @@ export async function evaluateTrigger({
     throw new Stop("no-pr");
   }
   if (requirePr === "false") {
-    return evaluateActors({ github, repository, eventName, event, list, deniedIds, requireKind, lanesAppId, appLabel, appField, appFieldName, appFieldConfig, botSenderIds, issueAuthor, runId, runAttempt });
+    return evaluateActors({ github, repository, eventName, event, list, deniedIds, requireKind, lanesAppId, appLabel, appField, appFieldName, appFieldConfig, botSenderIds, trustedWorkflowRunPath, issueAuthor, runId, runAttempt });
   }
   if (requirePr !== "true") {
     throw new Stop("no-pr");
@@ -979,6 +1029,7 @@ export async function main({ env = process.env, github, sleep = defaultSleep, at
           : null,
       appFieldConfig: (env.APP_FIELD_CONFIG ?? "").trim(),
       botSenderIds,
+      trustedWorkflowRunPath: (env.TRUSTED_WORKFLOW_RUN_PATH ?? "").trim(),
       issueAuthor: env.ISSUE_AUTHOR === "true",
       dispatchedWorkflow: env.DISPATCHED_WORKFLOW ?? "",
       runId: env.GITHUB_RUN_ID ?? "",

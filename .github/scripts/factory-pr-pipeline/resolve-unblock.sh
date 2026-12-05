@@ -17,6 +17,75 @@ skip() {
   exit 0
 }
 
+is_trusted_feedback_author() {
+  local login="${1:-}"
+  local actor_type="${2:-}"
+  local assoc="${3:-}"
+  local assoc_upper="${assoc^^}"
+  case "$assoc_upper" in
+    OWNER | MEMBER | COLLABORATOR) return 0 ;;
+  esac
+  if [[ "$actor_type" == "Bot" ]]; then
+    local base="${login,,}"
+    base="${base%\[bot\]}"
+    case "$base" in
+      claude | chatgpt-codex-connector | github-actions | melodic-automation-lanes) return 0 ;;
+    esac
+  fi
+  return 1
+}
+
+factory_pipeline_in_progress() {
+  local runs_json active
+  set +e
+  runs_json="$(gh api "repos/$repo/actions/workflows/factory-pr-pipeline.yml/runs?head_sha=$head_sha&per_page=20" 2>/dev/null)"
+  local runs_rc=$?
+  set -e
+  [[ "$runs_rc" -eq 0 && -n "$runs_json" ]] || return 1
+  # shellcheck disable=SC2016
+  active="$(jq -r --arg sha "$head_sha" --arg repo "$repo" --argjson pr "$pr_number" '
+    any(.workflow_runs // [] | .[];
+      .path == ".github/workflows/factory-pr-pipeline.yml"
+      and .head_sha == $sha
+      and .head_repository.full_name == $repo
+      and (.event == "pull_request" or .event == "pull_request_target")
+      and any(.pull_requests // [] | .[]; .number == $pr)
+      and any(.referenced_workflows // [] | .[]; .path == "melodic-software/ci-workflows/.github/workflows/factory-pr-pipeline.yml@main" and .ref == "refs/heads/main")
+      and (.status == "queued" or .status == "in_progress" or .status == "waiting" or .status == "pending" or .status == "requested"))
+  ' <<<"$runs_json")"
+  [[ "$active" == "true" ]]
+}
+
+paginate_unresolved_threads() {
+  local page=1
+  while [[ "$threads_has_next" == "true" && "$unresolved_count" == "0" && -n "$threads_cursor" && "$page" -lt 10 ]]; do
+    page=$((page + 1))
+    # shellcheck disable=SC2016
+    local threads_query='query($owner: String!, $repo: String!, $number: Int!, $cursor: String!) {
+      repository(owner: $owner, name: $repo) {
+        pullRequest(number: $number) {
+          reviewThreads(first: 100, after: $cursor) {
+            pageInfo { hasNextPage endCursor }
+            nodes { isResolved }
+          }
+        }
+      }
+    }'
+    local page_gql
+    page_gql="$(gh api graphql -F owner="$owner" -F repo="$name" -F "number=$pr_number" -F cursor="$threads_cursor" -f query="$threads_query")"
+    local -a page_info
+    readarray -t page_info < <(jq -r '
+      .data.repository.pullRequest.reviewThreads as $rt |
+      ([($rt.nodes // [])[] | select(.isResolved == false)] | length | tostring),
+      ($rt.pageInfo.hasNextPage // false | tostring),
+      ($rt.pageInfo.endCursor // "")
+    ' <<<"$page_gql")
+    unresolved_count="${page_info[0]:-0}"
+    threads_has_next="${page_info[1]:-false}"
+    threads_cursor="${page_info[2]:-}"
+  done
+}
+
 repo="${GITHUB_REPOSITORY:-}"
 event="${EVENT_NAME:-}"
 [[ "$repo" == */* ]] || {
@@ -29,6 +98,11 @@ wr_run_path="${WR_RUN_PATH:-}"
 wr_event="${WR_EVENT:-}"
 wr_conclusion="${WR_CONCLUSION:-}"
 wr_head_sha="${WR_HEAD_SHA:-}"
+pr_head_sha="${PR_HEAD_SHA:-}"
+review_state="${REVIEW_STATE:-}"
+review_state="${review_state,,}"
+review_commit_id="${REVIEW_COMMIT_ID:-}"
+review_body_present="${REVIEW_BODY_PRESENT:-}"
 pr_number=""
 
 wr_run_attempt="1"
@@ -72,6 +146,18 @@ if [[ "$event" == "workflow_run" ]]; then
       jq -r '[.[] | select(.state == "open")] | .[0].number // empty')"
     [[ "$pr_number" =~ ^[1-9][0-9]*$ ]] || skip "no open PR for $wr_head_sha"
   fi
+elif [[ "$event" == "pull_request_review" ]]; then
+  [[ "${PR_HEAD_REPO:-}" == "$repo" ]] || skip "fork or mismatched head repository"
+  [[ "${PR_HEAD_REF:-}" != gh-readonly-queue/* ]] || skip "merge queue branch"
+  pr_number="${PR_NUMBER:-}"
+  [[ "$pr_number" =~ ^[1-9][0-9]*$ ]] || skip "missing valid pull_request_review PR number"
+  [[ "$pr_head_sha" =~ ^[0-9a-f]{40}$ ]] || skip "missing valid pull_request_review head SHA"
+  case "$review_state" in
+    commented | changes_requested) ;;
+    *) skip "pull_request_review state is $review_state" ;;
+  esac
+  is_trusted_feedback_author "${REVIEW_AUTHOR_LOGIN:-}" "${REVIEW_AUTHOR_TYPE:-}" "${REVIEW_AUTHOR_ASSOC:-}" ||
+    skip "pull_request_review author is not trusted feedback"
 elif [[ "$event" == "workflow_dispatch" ]]; then
   pr_number="${INPUT_PR:-}"
   [[ "$pr_number" =~ ^[1-9][0-9]*$ ]] || {
@@ -162,56 +248,32 @@ if [[ "$event" == "workflow_run" ]]; then
       | [$jobs[] | select(.status != "completed" or (.conclusion != "success" and .conclusion != "skipped"))] as $failed
       | ($total <= 100 and ($failed | length) > 0 and all($failed[]; .name == "CI Status"))
     ' <<<"$prc_jobs")"
-    if [[ "$only_ci_status" == "true" ]]; then
-      # shellcheck disable=SC2016
-      fp_active="$(gh api "repos/$repo/actions/workflows/factory-pr-pipeline.yml/runs?head_sha=$head_sha&per_page=20" 2>/dev/null |
-        jq -r --arg sha "$head_sha" --arg repo "$repo" --argjson pr "$pr_number" '
-          any(.workflow_runs // [] | .[];
-            .path == ".github/workflows/factory-pr-pipeline.yml"
-            and .head_sha == $sha
-            and .head_repository.full_name == $repo
-            and (.event == "pull_request" or .event == "pull_request_target")
-            and any(.pull_requests // [] | .[]; .number == $pr)
-            and any(.referenced_workflows // [] | .[]; .path == "melodic-software/ci-workflows/.github/workflows/factory-pr-pipeline.yml@main" and .ref == "refs/heads/main")
-            and (.status == "queued" or .status == "in_progress" or .status == "waiting" or .status == "pending" or .status == "requested"))
-        ')"
-      if [[ "$fp_active" == "true" ]]; then
-        skip "PR Require Checks failed only on CI Status while Factory PR Pipeline is still in progress"
-      fi
+    if [[ "$only_ci_status" == "true" ]] && factory_pipeline_in_progress; then
+      skip "PR Require Checks failed only on CI Status while Factory PR Pipeline is still in progress"
     fi
   fi
   if [[ "$wr_run_path" == ".github/workflows/factory-pr-pipeline.yml" && "$wr_conclusion" == "success" ]]; then
-    page=1
-    while [[ "$threads_has_next" == "true" && "$unresolved_count" == "0" && -n "$threads_cursor" && "$page" -lt 10 ]]; do
-      page=$((page + 1))
-      # shellcheck disable=SC2016
-      threads_query='query($owner: String!, $repo: String!, $number: Int!, $cursor: String!) {
-        repository(owner: $owner, name: $repo) {
-          pullRequest(number: $number) {
-            reviewThreads(first: 100, after: $cursor) {
-              pageInfo { hasNextPage endCursor }
-              nodes { isResolved }
-            }
-          }
-        }
-      }'
-      page_gql="$(gh api graphql -F owner="$owner" -F repo="$name" -F "number=$pr_number" -F cursor="$threads_cursor" -f query="$threads_query")"
-      readarray -t page_info < <(jq -r '
-        .data.repository.pullRequest.reviewThreads as $rt |
-        ([($rt.nodes // [])[] | select(.isResolved == false)] | length | tostring),
-        ($rt.pageInfo.hasNextPage // false | tostring),
-        ($rt.pageInfo.endCursor // "")
-      ' <<<"$page_gql")
-      unresolved_count="${page_info[0]:-0}"
-      threads_has_next="${page_info[1]:-false}"
-      threads_cursor="${page_info[2]:-}"
-    done
+    paginate_unresolved_threads
     if [[ "$unresolved_count" == "0" && "$threads_has_next" == "false" ]]; then
       verdict_outcome="$(resolve_verdict_from_run "$repo" "$wr_run_id" "$wr_run_attempt" "$wr_suite_id" "$pr_number" "$wr_conclusion")"
       if [[ "$verdict_outcome" == "pass" ]]; then
         skip "Factory PR Pipeline passed cleanly with zero unresolved threads"
       fi
     fi
+  fi
+elif [[ "$event" == "pull_request_review" ]]; then
+  [[ "$head_sha" == "$pr_head_sha" ]] || skip "pull_request_review head $pr_head_sha is stale (PR head is $head_sha)"
+  if [[ -n "$review_commit_id" ]]; then
+    [[ "$head_sha" == "$review_commit_id" ]] || skip "pull_request_review commit $review_commit_id is stale (PR head is $head_sha)"
+  fi
+  if [[ "$review_state" != "changes_requested" || "$review_body_present" == "false" ]]; then
+    paginate_unresolved_threads
+    if [[ "$unresolved_count" == "0" && "$threads_has_next" == "false" ]]; then
+      skip "pull_request_review ($review_state) has zero unresolved threads"
+    fi
+  fi
+  if factory_pipeline_in_progress; then
+    skip "Factory PR Pipeline is still in progress for $head_sha"
   fi
 fi
 

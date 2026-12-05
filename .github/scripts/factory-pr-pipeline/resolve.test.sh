@@ -455,4 +455,61 @@ res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_CLEAN_PASS" MOCK_J
   EVENT_NAME=workflow_run WR_RUN_ID="$PRC_RUN_ID" WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_EVENT=pull_request WR_CONCLUSION=failure WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
 assert_has "$res" "proceed=true" "unblock proceeds when a non-CI-Status job failed even while Factory PR Pipeline is in progress"
 
+# pull_request_review (late Codex / trusted reviewer feedback) cases
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_UNRESOLVED" MOCK_RUNS_FILE="$RUNS_EMPTY" \
+  EVENT_NAME=pull_request_review PR_NUMBER=21065 PR_HEAD_REPO="$REPO" PR_HEAD_SHA="$SHA" PR_HEAD_REF=feat/demo \
+  REVIEW_STATE=commented REVIEW_COMMIT_ID="$SHA" REVIEW_AUTHOR_LOGIN='chatgpt-codex-connector[bot]' REVIEW_AUTHOR_TYPE=Bot REVIEW_AUTHOR_ASSOC=NONE REVIEW_BODY_PRESENT=false)"
+assert_has "$res" "proceed=true" "unblock proceeds on late chatgpt-codex-connector commented review with unresolved thread"
+assert_has "$res" "pr-number=21065" "pull_request_review emits pr-number=21065"
+
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_PAGE1_PAGINATED" MOCK_GQL_PAGE2_FILE="$GQL_PAGE2_UNRESOLVED" MOCK_RUNS_FILE="$RUNS_EMPTY" \
+  EVENT_NAME=pull_request_review PR_NUMBER=21065 PR_HEAD_REPO="$REPO" PR_HEAD_SHA="$SHA" PR_HEAD_REF=feat/demo \
+  REVIEW_STATE=commented REVIEW_COMMIT_ID="$SHA" REVIEW_AUTHOR_LOGIN='chatgpt-codex-connector[bot]' REVIEW_AUTHOR_TYPE=Bot REVIEW_AUTHOR_ASSOC=NONE REVIEW_BODY_PRESENT=false)"
+assert_has "$res" "proceed=true" "pull_request_review paginates reviewThreads past page 1 to find unresolved thread"
+
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_UNRESOLVED" MOCK_RUNS_FILE="$RUNS_IN_PROGRESS" \
+  EVENT_NAME=pull_request_review PR_NUMBER=21065 PR_HEAD_REPO="$REPO" PR_HEAD_SHA="$SHA" PR_HEAD_REF=feat/demo \
+  REVIEW_STATE=commented REVIEW_COMMIT_ID="$SHA" REVIEW_AUTHOR_LOGIN='chatgpt-codex-connector[bot]' REVIEW_AUTHOR_TYPE=Bot REVIEW_AUTHOR_ASSOC=NONE REVIEW_BODY_PRESENT=false)"
+assert_has "$res" "proceed=false" "pull_request_review skips while Factory PR Pipeline is still in progress to coalesce findings"
+
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_CLEAN_PASS" MOCK_RUNS_FILE="$RUNS_EMPTY" \
+  EVENT_NAME=pull_request_review PR_NUMBER=21065 PR_HEAD_REPO="$REPO" PR_HEAD_SHA="$SHA" PR_HEAD_REF=feat/demo \
+  REVIEW_STATE=changes_requested REVIEW_COMMIT_ID="$SHA" REVIEW_AUTHOR_LOGIN=kyle-sexton REVIEW_AUTHOR_TYPE=User REVIEW_AUTHOR_ASSOC=OWNER REVIEW_BODY_PRESENT=true)"
+assert_has "$res" "proceed=true" "pull_request_review proceeds on trusted OWNER changes_requested review with body even when inline threads are 0"
+
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_CLEAN_PASS" MOCK_RUNS_FILE="$RUNS_EMPTY" \
+  EVENT_NAME=pull_request_review PR_NUMBER=21065 PR_HEAD_REPO="$REPO" PR_HEAD_SHA="$SHA" PR_HEAD_REF=feat/demo \
+  REVIEW_STATE=commented REVIEW_COMMIT_ID="$SHA" REVIEW_AUTHOR_LOGIN='chatgpt-codex-connector[bot]' REVIEW_AUTHOR_TYPE=Bot REVIEW_AUTHOR_ASSOC=NONE REVIEW_BODY_PRESENT=true)"
+assert_has "$res" "proceed=false" "pull_request_review skips commented review when zero unresolved threads exist"
+
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_UNRESOLVED" MOCK_RUNS_FILE="$RUNS_EMPTY" \
+  EVENT_NAME=pull_request_review PR_NUMBER=21065 PR_HEAD_REPO="$REPO" PR_HEAD_SHA="$SHA" PR_HEAD_REF=feat/demo \
+  REVIEW_STATE=approved REVIEW_COMMIT_ID="$SHA" REVIEW_AUTHOR_LOGIN=kyle-sexton REVIEW_AUTHOR_TYPE=User REVIEW_AUTHOR_ASSOC=OWNER REVIEW_BODY_PRESENT=false)"
+assert_has "$res" "proceed=false" "pull_request_review skips approved review"
+
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_UNRESOLVED" MOCK_RUNS_FILE="$RUNS_EMPTY" \
+  EVENT_NAME=pull_request_review PR_NUMBER=21065 PR_HEAD_REPO="$REPO" PR_HEAD_SHA="$SHA" PR_HEAD_REF=feat/demo \
+  REVIEW_STATE=changes_requested REVIEW_COMMIT_ID="$SHA" REVIEW_AUTHOR_LOGIN=stranger REVIEW_AUTHOR_TYPE=User REVIEW_AUTHOR_ASSOC=NONE REVIEW_BODY_PRESENT=true)"
+assert_has "$res" "proceed=false" "pull_request_review skips untrusted external reviewer"
+
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_UNRESOLVED" MOCK_RUNS_FILE="$RUNS_EMPTY" \
+  EVENT_NAME=pull_request_review PR_NUMBER=21065 PR_HEAD_REPO=fork/claude-code-plugins PR_HEAD_SHA="$SHA" PR_HEAD_REF=feat/demo \
+  REVIEW_STATE=commented REVIEW_COMMIT_ID="$SHA" REVIEW_AUTHOR_LOGIN='chatgpt-codex-connector[bot]' REVIEW_AUTHOR_TYPE=Bot REVIEW_AUTHOR_ASSOC=NONE REVIEW_BODY_PRESENT=false)"
+assert_has "$res" "proceed=false" "pull_request_review skips fork PR"
+
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_UNRESOLVED" MOCK_RUNS_FILE="$RUNS_EMPTY" \
+  EVENT_NAME=pull_request_review PR_NUMBER=21065 PR_HEAD_REPO="$REPO" PR_HEAD_SHA="$SHA" PR_HEAD_REF=gh-readonly-queue/main/pr-21065 \
+  REVIEW_STATE=commented REVIEW_COMMIT_ID="$SHA" REVIEW_AUTHOR_LOGIN='chatgpt-codex-connector[bot]' REVIEW_AUTHOR_TYPE=Bot REVIEW_AUTHOR_ASSOC=NONE REVIEW_BODY_PRESENT=false)"
+assert_has "$res" "proceed=false" "pull_request_review skips gh-readonly-queue branch"
+
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_UNRESOLVED" MOCK_RUNS_FILE="$RUNS_EMPTY" \
+  EVENT_NAME=pull_request_review PR_NUMBER=21065 PR_HEAD_REPO="$REPO" PR_HEAD_SHA="$SHA" PR_HEAD_REF=feat/demo \
+  REVIEW_STATE=commented REVIEW_COMMIT_ID="$OLD_SHA" REVIEW_AUTHOR_LOGIN='chatgpt-codex-connector[bot]' REVIEW_AUTHOR_TYPE=Bot REVIEW_AUTHOR_ASSOC=NONE REVIEW_BODY_PRESENT=false)"
+assert_has "$res" "proceed=false" "pull_request_review skips stale review commit_id"
+
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_HOLD_LABEL" MOCK_RUNS_FILE="$RUNS_EMPTY" \
+  EVENT_NAME=pull_request_review PR_NUMBER=21065 PR_HEAD_REPO="$REPO" PR_HEAD_SHA="$SHA" PR_HEAD_REF=feat/demo \
+  REVIEW_STATE=commented REVIEW_COMMIT_ID="$SHA" REVIEW_AUTHOR_LOGIN='chatgpt-codex-connector[bot]' REVIEW_AUTHOR_TYPE=Bot REVIEW_AUTHOR_ASSOC=NONE REVIEW_BODY_PRESENT=false)"
+assert_has "$res" "proceed=false" "pull_request_review skips PR carrying hold label"
+
 test_harness::report

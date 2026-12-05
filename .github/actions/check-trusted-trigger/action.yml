@@ -199,6 +199,14 @@ inputs:
       run with list-unreadable.
     required: false
     default: ""
+  trusted-workflow-run-path:
+    description: >
+      With require-pr false on a workflow_run event, the exact workflow path
+      (for example .github/workflows/factory-pr-pipeline-merge.yml) whose
+      successful default-branch run in this repository may start the lane.
+      Empty keeps every require-pr false workflow_run stopped.
+    required: false
+    default: ""
   issue-author:
     description: >
       `true`, with require-pr false: an issues event starts the lane only
@@ -284,6 +292,7 @@ runs:
         APP_FIELD_CONFIG: ${{ inputs.app-field-config }}
         REQUIRE_PR: ${{ inputs.require-pr }}
         BOT_SENDER_IDS: ${{ inputs.bot-sender-ids }}
+        TRUSTED_WORKFLOW_RUN_PATH: ${{ inputs.trusted-workflow-run-path }}
         ISSUE_AUTHOR: ${{ inputs.issue-author }}
         FAULT_REASON: ${{ inputs.fault-reason }}
         REPOSITORY: ${{ github.repository }}
