@@ -14,7 +14,7 @@ after(() => made.forEach(d => rmSync(d, { recursive: true, force: true })))
 function repo({ team, personal, git = true, files = {} } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'planning-setting-'))
   made.push(dir)
-  if (git) spawnSync('git', ['init', '-q', dir])
+  if (git) spawnSync('git', ['init', '-q', dir], { env: { ...process.env, GIT_CONFIG_GLOBAL: process.env.GIT_CONFIG_GLOBAL || '/dev/null', GIT_CONFIG_NOSYSTEM: '1' } })
   const home = join(dir, 'docs', 'conventions')
   mkdirSync(home, { recursive: true })
   if (team !== undefined) writeFileSync(join(home, 'planning.yaml'), team)
