@@ -1,18 +1,5 @@
 # shellcheck shell=bash
 
-hygiene_runner::resolve_jobs() {
-  local jobs="${HYGIENE_JOBS:-}"
-  if [[ -z "$jobs" ]]; then
-    jobs="$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)"
-    [[ "$jobs" =~ ^[1-9][0-9]*$ ]] || jobs=4
-    ((jobs > 4)) && jobs=4
-  elif [[ ! "$jobs" =~ ^[1-9][0-9]*$ ]]; then
-    echo "hygiene-runner: HYGIENE_JOBS must be a positive integer (got '$jobs')" >&2
-    return 2
-  fi
-  printf '%s\n' "$jobs"
-}
-
 hygiene_runner::run() {
   local script_dir="$1"
   shift
@@ -22,8 +9,15 @@ hygiene_runner::run() {
     mkdir -p "$out_dir" 2>/dev/null || out_dir=""
   fi
 
-  local jobs
-  jobs="$(hygiene_runner::resolve_jobs)" || return $?
+  local jobs="${HYGIENE_JOBS:-}"
+  if [[ -z "$jobs" ]]; then
+    jobs="$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)"
+    [[ "$jobs" =~ ^[1-9][0-9]*$ ]] || jobs=4
+    ((jobs > 4)) && jobs=4
+  elif [[ ! "$jobs" =~ ^[1-9][0-9]*$ ]]; then
+    echo "hygiene-runner: HYGIENE_JOBS must be a positive integer (got '$jobs')" >&2
+    return 2
+  fi
 
   local results="" gate rc
   if ((jobs == 1 || ${#gates[@]} <= 1)); then

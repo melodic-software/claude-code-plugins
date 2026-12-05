@@ -68,13 +68,13 @@ else
   bad "parallel execution (HYGIENE_JOBS=2) preserves declared order, log capture, exit aggregation, and temp cleanup" "rc=$rc leftover=$(ls -A "$par_tmp") out=$out"
 fi
 
-ser_out_dir="$TMP_ROOT/ser-hygiene"
-: >"$TMP_ROOT/ser-summary.md"
-out="$(HYGIENE_JOBS=1 HYGIENE_OUTPUT_DIR="$ser_out_dir" \
-  GITHUB_STEP_SUMMARY="$TMP_ROOT/ser-summary.md" DIFF_BASE="" \
+serial_out_dir="$TMP_ROOT/serial-hygiene"
+: >"$TMP_ROOT/serial-summary.md"
+out="$(HYGIENE_JOBS=1 HYGIENE_OUTPUT_DIR="$serial_out_dir" \
+  GITHUB_STEP_SUMMARY="$TMP_ROOT/serial-summary.md" DIFF_BASE="" \
   LINT_REPO_HYGIENE_ONLY="reference-verify stale-base-overlap" \
   bash "$SCRIPT" 2>&1)" && rc=0 || rc=$?
-if [[ "$rc" -eq 0 && -f "$ser_out_dir/reference-verify.log" && -f "$ser_out_dir/stale-base-overlap.log" ]]; then
+if [[ "$rc" -eq 0 && -f "$serial_out_dir/reference-verify.log" && -f "$serial_out_dir/stale-base-overlap.log" ]]; then
   ok "HYGIENE_JOBS=1 serial fallback succeeds and captures each gate log"
 else
   bad "HYGIENE_JOBS=1 serial fallback succeeds and captures each gate log" "rc=$rc out=$out"
