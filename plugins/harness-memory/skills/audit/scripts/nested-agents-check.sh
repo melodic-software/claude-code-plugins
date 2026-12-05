@@ -30,7 +30,8 @@ four hops. A nested AGENTS.md nothing blocks is read directly and is not a
 finding. Root-level AGENTS.md, the .claude, .codex, .cursor, .github,
 node_modules, vendor, and .git trees, and test-data trees (fixtures,
 __fixtures__, evals, testdata) are not examined. With --json, a directory
-outside any git repository is a gaps[] entry, not an error.
+outside any git repository, or a git index that cannot be read, is a gaps[]
+entry, not an error; without --json, an unreadable index exits 1.
 EOF
 }
 
@@ -124,11 +125,21 @@ finding_line() {
   echo "FAIL [N1]: ${1} is blocked by a CLAUDE.md on its own path and no CLAUDE.md or CLAUDE.local.md imports it, so this file never loads; add a one-line \`@AGENTS.md\` CLAUDE.md beside it."
 }
 
+if ! discovered="$(nested_agents)"; then
+  if [[ "$mode" == "json" ]]; then
+    handoff_envelope "$HANDOFF_SCRIPT" "$(handoff_repo_identity "$repo_root")" "" \
+      "$(handoff_gap index-unreadable git "git ls-files failed in $repo_root, so no tracked AGENTS.md can be listed")" 0
+    exit 0
+  fi
+  echo "nested-agents-check: git ls-files failed; the git index could not be read" >&2
+  exit 1
+fi
+
 findings=()
 while IFS= read -r agents; do
   [[ -n "$agents" ]] || continue
   is_unwired "$agents" && findings+=("$agents")
-done < <(nested_agents)
+done <<<"$discovered"
 
 if [[ "$mode" == "count" ]]; then
   printf '%s\n' "${#findings[@]}"

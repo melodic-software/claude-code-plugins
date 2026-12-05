@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: docs/contracts/candidate-handoff/candidate-handoff.schema.json
+# test-scope: plugins/harness-memory/skills/audit/scripts/*  # the spy fixture copies the whole scripts dir
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -149,5 +150,15 @@ OUT=$(GIT_CEILING_DIRECTORIES="$TEST_TMPDIR" CLAUDE_CONFIG_DIR="$CFG" CLAUDE_COD
 assert_eq "--json outside a git repo still exits 0" 0 "$rc"
 assert_handoff_valid "--json outside a git repo is a valid envelope" "$OUT"
 assert_eq "--json outside a git repo is partial with a gap per git-backed check" "partial 2" "$(jq -r '"\(.status) \(.gaps | length)"' <<<"$OUT")"
+
+CORRUPT="$TEST_TMPDIR/corrupt-index"
+make_repo "$CORRUPT"
+printf 'not an index\n' >"$CORRUPT/.git/index"
+rc=0
+OUT=$(CLAUDE_CONFIG_DIR="$CFG" CLAUDE_CODE_PROJECT_DIR_NAME=empty bash "$SCRIPT" --repo "$CORRUPT" --json --unattended) || rc=$?
+assert_eq "--json with an unreadable index still exits 0" 0 "$rc"
+assert_handoff_valid "--json with an unreadable index is a valid envelope" "$OUT"
+assert_eq "--json with an unreadable index reports N1 as a gap, not a clean pass" "partial nested-agents-check.sh" \
+  "$(jq -r '"\(.status) \([.gaps[].surface] | map(select(. == "nested-agents-check.sh")) | join(" "))"' <<<"$OUT")"
 
 report_and_exit

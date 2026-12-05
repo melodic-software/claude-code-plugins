@@ -246,6 +246,22 @@ OUT=$(GIT_CEILING_DIRECTORIES="$TEST_TMPDIR" bash "$SCRIPT" --repo "$NOREPO" --j
 assert_eq "--json outside a git repo still exits 0" 0 "$rc"
 assert_handoff_valid "--json outside a git repo is a valid gap envelope" "$OUT"
 assert_eq "--json outside a git repo reports status gap" "gap not-a-repository" "$(jq -r '"\(.status) \(.gaps[0].code)"' <<<"$OUT")"
+
+CORRUPT="$TEST_TMPDIR/corrupt-index"
+make_repo "$CORRUPT"
+printf 'not an index\n' >"$CORRUPT/.git/index"
+rc=0
+OUT=$(bash "$SCRIPT" --repo "$CORRUPT" --json --unattended) || rc=$?
+assert_eq "--json with an unreadable index still exits 0" 0 "$rc"
+assert_handoff_valid "--json with an unreadable index is a valid gap envelope" "$OUT"
+assert_eq "--json with an unreadable index reports status gap" "gap index-unreadable 0" \
+  "$(jq -r '"\(.status) \(.gaps[0].code) \(.candidates | length)"' <<<"$OUT")"
+rc=0
+bash "$SCRIPT" --repo "$CORRUPT" >/dev/null 2>&1 || rc=$?
+assert_eq "an unreadable index exits 1 rather than reporting clean" 1 "$rc"
+rc=0
+bash "$SCRIPT" --repo "$CORRUPT" --count >/dev/null 2>&1 || rc=$?
+assert_eq "--count with an unreadable index exits 1" 1 "$rc"
 rc=0
 bash "$SCRIPT" --repo "$TEST_TMPDIR/missing" --json >/dev/null 2>&1 || rc=$?
 assert_eq "--repo on a missing directory exits 2" 2 "$rc"
