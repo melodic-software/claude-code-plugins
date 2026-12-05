@@ -266,8 +266,54 @@ describe('the breaker', () => {
     }
   });
 
+  it('BREAKER a missing database (4060) leaves other databases readable and never opens it', async () => {
+    const h = harness({
+      driver: { connectError: (attempt, target) => (target.database === 'gone' ? { kind: 'login', number: 4060, message: 'Cannot open database "gone".' } : undefined) },
+    });
+    const alpha = bind('alpha', { retry: { maxRetries: 0 }, breaker: { failureThreshold: 2 } });
+    for (let i = 0; i < 5; i += 1) await assert.rejects(h.session(alpha).run('gone', [{ sql: 'SELECT 1 AS n' }]), { code: 'unreachable', phase: 'connect' });
+    await h.session(alpha).run('app', [{ sql: 'SELECT 1 AS n' }]);
+    assert.equal(h.lines.some((line) => line.includes('event=breaker-open')), false);
+  });
+
+  it('BREAKER a throttled sign-in (40501) still opens it and a failed trial doubles the break', async () => {
+    const h = harness({ driver: { connectError: { kind: 'login', number: 40501, message: 'busy' } } });
+    const alpha = bind('alpha', { retry: { maxRetries: 0 }, breaker: { failureThreshold: 2, breakMs: 100, maxBreakMs: 1_000 } });
+    const call = () => h.session(alpha).run('app', [{ sql: 'SELECT 1 AS n' }]);
+    await assert.rejects(call(), { phase: 'connect' });
+    await assert.rejects(call(), { phase: 'connect' });
+    await assert.rejects(call(), { phase: 'breaker' });
+    h.clock.advance(100);
+    await assert.rejects(call(), { phase: 'connect' }, 'the trial reached the driver');
+    h.clock.advance(100);
+    await assert.rejects(call(), { phase: 'breaker' }, 'the failed trial doubled the break to 200 ms');
+  });
+
+  it('BREAKER a database-level refusal neither resets the count nor closes a half-open breaker', async () => {
+    const state = { appFails: true };
+    const h = harness({
+      driver: {
+        connectError: (attempt, target) => {
+          if (target.database === 'gone') return { kind: 'login', number: 40613, message: 'not available' };
+          return state.appFails ? failing : undefined;
+        },
+      },
+    });
+    const alpha = bind('alpha', { retry: { maxRetries: 0 }, breaker: { failureThreshold: 2, breakMs: 100, maxBreakMs: 1_000 } });
+    const app = () => h.session(alpha).run('app', [{ sql: 'SELECT 1 AS n' }]);
+    const gone = () => h.session(alpha).run('gone', [{ sql: 'SELECT 1 AS n' }]);
+    await assert.rejects(app(), { phase: 'connect' });
+    await assert.rejects(gone(), { phase: 'connect' });
+    await assert.rejects(app(), { phase: 'connect' });
+    await assert.rejects(app(), { phase: 'breaker' }, 'the refusal between the two app failures did not reset the count');
+    h.clock.advance(100);
+    await assert.rejects(gone(), { phase: 'connect' }, 'the refused read was the half-open trial');
+    assert.equal(h.lines.some((line) => line.includes('event=breaker-closed')), false);
+    await assert.rejects(app(), { phase: 'connect' }, 'the trial was released, so the next call is the trial');
+  });
+
   describe('an expected refusal (a read of master on Azure SQL Database)', () => {
-    /** app fails to connect while appFails; master always refuses the login with 4060, which counts as unreachable elsewhere. */
+    /** app fails to connect while appFails; master always refuses the login with 4060. */
     function refusing(breaker) {
       const state = { appFails: true };
       const h = harness({
