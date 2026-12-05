@@ -1771,6 +1771,15 @@ pr-verify judges the PR, a merge waits for a PASS at its head until 30 minutes a
 last check finished, then runs with a notice. The guard also blocks removing the
 `pr-verify-failed` label. The merge-guard row under [The guards](#the-guards) lists every condition and merge path.
 
+**`merge_guard_ignored_checks`.** Lists `<app slug>:<check name>` entries the merge guard never
+judges as pending or failing, the only way a failed check is cleared. Adding
+`@<owner>/<repo>:<base branch>` ignores that check only on a pull request into that base branch of
+that repository; `<owner>/<repo>` matches without case (as GitHub repository names do),
+`<base branch>` matches with case (as git refs do), and every entry is still matched whole so a
+check name holding `@` stays matched when unscoped. The default
+(`github-actions:Merge,github-actions:merge`) names the pr-merge lane's merge job, which runs as the
+merger rather than a gate, by display name and by job id. Empty judges every check.
+
 **`secret_pattern_detection_allowed_roots`.** For credentials you keep on purpose in local notes
 that are never committed, such as a notes directory under home that is not a repository. Only you
 set it. It is read from the hook's own environment, never from the tool call. A Write, Edit or
@@ -1982,7 +1991,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `block_credential_read_allow` | string | *(none)* | Comma-separated families block-credential-read permits: credential-fill, gh-auth-token, env-echo, credential-file-read. Empty, the default, blocks all. |
 | `block_cross_domain_enabled` | boolean | `true` | Denies a Bash or PowerShell global git identity write (git config --global user.email and kin, a ~/.gitconfig write). In an identity domain (identity-domains.json) also denies naming another domain's path, using its marker, or gh/az without the domain's config dir. On by default. |
 | `merge_guard_enabled` | boolean | `true` | Blocks a PR merge, auto-merge or merge-queue request while the PR has a hold label, an unresolved review thread, a changes-requested review, a failed check, a pending check (immediate merge only) or no pr-verify PASS where one is due. Fails open, visibly, on an unreadable PR. On by default. |
-| `merge_guard_ignored_checks` | string | `"github-actions:Merge,github-actions:merge"` | Comma-separated `<app slug>:<check name>` pairs the merge guard never judges as pending or failing, the only way a failed check is cleared. An entry `<app slug>:<check name>@<owner>/<repo>:<base branch>` ignores it only on a PR into that base. The default names the pr-merge lane's merge job, which runs as the merger, not a gate, by display name and by job id. Empty judges every check. |
+| `merge_guard_ignored_checks` | string | `"github-actions:Merge,github-actions:merge"` | Comma-separated `<app slug>:<check name>` entries the merge guard never judges as pending or failing; append `@<owner>/<repo>:<base branch>` to scope an entry to one base. The default ignores the pr-merge lane's Merge/merge jobs. Empty judges every check. Details: README Option details. |
 | `block_lane_pr_disable_auto_enabled` | boolean | `true` | Blocks gh pr merge --disable-auto, or the disablePullRequestAutoMerge mutation through gh api graphql, on a pull request the lanes App opened, and says to hold it with the do-not-merge label instead. A target it cannot read is blocked. On by default. |
 | `block_lane_pr_disable_auto_app` | string | *(none)* | The GitHub App login (slug, `app/<slug>` or `<slug>[bot]`) whose pull requests block-lane-pr-disable-auto protects. Empty, the default, blocks a disable on any pull request a GitHub App opened, since the guard cannot tell which App is the lanes App; a pull request a person opened passes. |
 | `block_fix_request_post_enabled` | boolean | `true` | Blocks an agent from posting the PR-fix lane fix request (a line starting "PR-fix lane: please fix this finding") to GitHub through gh, curl or a GitHub MCP write tool. Only the owner posts it, in the GitHub UI. On by default. |

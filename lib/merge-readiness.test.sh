@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/guardrails/hooks/merge-guard-fixtures.sh plugins/guardrails/hooks/guardrails-test-helpers.sh lib/merge-hold-labels.json lib/merge-guard-option.mjs lib/plugin-options.mjs plugins/guardrails/hooks/merge-guard.sh plugins/guardrails/.claude-plugin/plugin.json plugins/source-control/skills/pull-request/scripts/merge-readiness.sh plugins/guardrails/hooks/fixtures/check-runs-ci-status.json plugins/guardrails/hooks/fixtures/reviews-page1.json plugins/guardrails/hooks/fixtures/reviews-page2.json plugins/guardrails/hooks/fixtures/pr-verify-index-sha-artifacts.json plugins/guardrails/hooks/fixtures/pr-verify-fail-run-artifacts.json plugins/guardrails/hooks/fixtures/pr-verify-fail-run.json .github/scripts/pr-verify/write-verdict.mjs plugins/guardrails/hooks/fixtures/pr-require-checks-runs.json plugins/guardrails/hooks/fixtures/pr-require-checks-jobs.json .github/scripts/pr-merge/merge-holds.mjs .github/scripts/pr-verify/fixtures/status-api.json plugins/guardrails/hooks/fixtures/annotations-ci-status-held.json
+# test-scope: plugins/guardrails/hooks/merge-guard-fixtures.sh plugins/guardrails/hooks/guardrails-test-helpers.sh lib/merge-hold-labels.json lib/merge-guard-option.mjs lib/plugin-options.mjs plugins/guardrails/hooks/merge-guard.sh plugins/guardrails/.claude-plugin/plugin.json plugins/source-control/skills/pull-request/scripts/merge-readiness.sh plugins/guardrails/hooks/fixtures/check-runs-ci-status.json plugins/guardrails/hooks/fixtures/reviews-page1.json plugins/guardrails/hooks/fixtures/reviews-page2.json plugins/guardrails/hooks/fixtures/pr-verify-index-sha-artifacts.json plugins/guardrails/hooks/fixtures/pr-verify-fail-run-artifacts.json plugins/guardrails/hooks/fixtures/pr-verify-fail-run.json .github/scripts/pr-verify/write-verdict.mjs plugins/guardrails/hooks/fixtures/pr-require-checks-runs.json plugins/guardrails/hooks/fixtures/pr-require-checks-jobs.json .github/scripts/pr-merge/merge-holds.mjs .github/scripts/pr-verify/fixtures/status-api.json plugins/guardrails/hooks/fixtures/annotations-ci-status-held.json .github/scripts/work-resolve-issue/fixtures/pull-open.json
 
 # shellcheck disable=SC2016
 set -uo pipefail
@@ -129,9 +129,12 @@ RC=$?
 assert_exit "unusable TMPDIR still reads custom guardrails setting -> READY" 0 "$RC"
 scoped_pr() {
   scenario none none green green
-  jq -n --arg repo "$1" --arg base "$2" '{state: "open", head: {sha: "abc123", ref: "fix/x", repo: {full_name: $repo}},
-    base: {ref: $base, repo: {full_name: $repo, default_branch: "main"}}, user: {id: 9, login: "kyle", type: "User"}, labels: []}' >"$FIX/pr.json"
-  jq -n --arg n "${3:-flaky-lint}" '{total_count: 1, check_runs: [{id: 901, name: $n, app: {id: 1, slug: "ci"}, status: "completed", conclusion: "failure"}]}' >"$FIX/checks.json"
+  jq --arg repo "$1" --arg base "$2" \
+    '.head.repo.full_name = $repo | .base.ref = $base | .base.repo.full_name = $repo' \
+    "$LIB_DIR/../.github/scripts/work-resolve-issue/fixtures/pull-open.json" >"$FIX/pr.json"
+  jq --arg n "${3:-flaky-lint}" \
+    '.check_runs[0].name = $n | .check_runs[0].app.slug = "ci" | .check_runs[0].conclusion = "failure"' \
+    "$HOOK_DIR/fixtures/check-runs-ci-status.json" >"$FIX/checks.json"
 }
 guardrails_setting "github-actions:Merge, ci:flaky-lint@acme/widgets:integration"
 scoped_pr acme/widgets integration
