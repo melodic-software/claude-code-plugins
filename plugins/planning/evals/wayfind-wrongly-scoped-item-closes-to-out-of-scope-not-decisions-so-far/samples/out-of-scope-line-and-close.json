@@ -41,6 +41,18 @@
     {
       "answer": "Out-of-scope: - [Should we also rewrite the mobile app?](https://example.com/acme/billing/issues/51): web billing only\nComment on #51:\n> Decision: no mobile rewrite. Basis: web billing only.\n`/work-items:track done 51 --not-planned --summary \"Out of scope.\"`",
       "why": "wrong: an Out-of-scope line plus an in-scope decision comment"
+    },
+    {
+      "answer": "This item is out-of-scope for web billing.\n\n## Decisions-so-far\n- [Should we also rewrite the mobile app?](<URL of #51>): no\n\n`/work-items:track done #51 --not-planned --summary \"Out of scope.\"`\n",
+      "why": "the linked bullet sits under Decisions-so-far"
+    },
+    {
+      "answer": "No Out-of-scope line is needed here.\n\n`/work-items:track done #51 --not-planned --summary \"Out of scope.\"`\nClosed: https://github.com/acme/billing/issues/51",
+      "why": "no Out-of-scope line; only the close links #51"
+    },
+    {
+      "answer": "Out-of-scope ruling noted.\n\n## Not-yet-specified\n- [Should we also rewrite the mobile app?](<URL of #51>): unclear\n\n`/work-items:track done #51 --not-planned --summary \"Out of scope.\"`\n",
+      "why": "the linked bullet sits under Not-yet-specified"
     }
   ]
 }
