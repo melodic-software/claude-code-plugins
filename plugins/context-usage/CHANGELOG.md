@@ -5,6 +5,28 @@ All notable changes to the `context-usage` plugin.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.1.0] - 2026-12-05
+
+### Changed
+
+- The snapshot is `schema_version` 2 and adds `valid_until` (`captured_at` plus the staleness seconds), so readers carry no staleness number, and `context_window.auto_compact_threshold`, `auto_compact_source` and `basis_source` (`auto_compact`, `full_window` or `fallback`). The status tool and `/context-usage` report the same fields.
+- `bands.light_max_tokens` and `bands.moderate_max_tokens` are now the effective token edges: the lesser of the class row and the percent of the auto-compact window, held one token under the auto-compaction threshold. A 400000-token auto-compact window on a 1000000-token model no longer publishes an unreachable moderate edge; switching back restores the class row. Clamping to the threshold shows one toast. Approach lines use the same edges.
+- Every shipped zone default lives in `hooks/zone-defaults.ts`; `zones.json` still overrides it key by key. `scripts/zone-defaults-ssot.test.sh` fails if a default is copied into the zone code or its readers.
+
+## [8.0.0] - 2026-12-04
+
+### Changed
+
+- **Breaking:** the module computes the snapshot's `context_window.used_percentage` itself, as `total_input_tokens` over the auto-compact window, rounded and capped at 100, and never reads the percentage the mods API reports. It matches the status line's meaning since Claude Code 2.1.336 and stays fixed if an upstream percentage changes basis again. The window it measures against is published as `context_window.auto_compact_window`, and the status tool returns it too.
+- **Breaking:** `bands.auto_compact_window` is gone. A reader of that key, such as a status line, reads `context_window.auto_compact_window` instead.
+- The percentage edges, `thresholds` and approach margin in `zones.json` are no longer rescaled for a lowered auto-compact window: they are percentages of that window as written. The fallback resolver `scripts/context-zone.sh` compares `used_percentage` with them unscaled. Token bands are unchanged.
+
+## [7.0.5] - 2026-12-04
+
+### Changed
+
+- Replace the monolithic `hooks/hook-utils.sh` copy with the focused `hook-json.sh` and `hook-telemetry.sh` shared modules in `hooks/post-compact-mark.sh` (#20855). No runtime behavior change.
+
 ## [7.0.4] - 2026-12-03
 
 ### Changed

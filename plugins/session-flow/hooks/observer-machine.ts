@@ -104,7 +104,7 @@ export const readOptions = (raw: Readonly<Record<string, unknown>>): { options: 
     gateCheck: bool('observer_gate_check', false),
     gatePattern: new RegExp(pick('observer_gate_pattern', GATE_PATTERN, regex)),
     gateTimeoutMs: int('observer_gate_timeout_seconds', 30, 1) * 1000,
-    gateRefusals: int('observer_gate_refusals', 1, 0),
+    gateRefusals: int('observer_gate_refusals', 0, 0),
     requestCheck: bool('observer_request_check', false),
     skillCheck: bool('observer_skill_check', false),
     improvementCheck: bool('observer_improvement_check', false),
@@ -119,7 +119,7 @@ export const readOptions = (raw: Readonly<Record<string, unknown>>): { options: 
     toolSlowMs: int('observer_tool_slow_seconds', 60, 1) * 1000,
     toolRepeat: int('observer_tool_repeat', 3, 1),
     loopRepeat: int('observer_loop_repeat', 3, 0),
-    contextPercents: pick('observer_context_percents', [50, 75], v => typeof v === 'string' && /^\s*\d+(\s*,\s*\d+)*\s*$/.test(v), (v: string) => [...new Set(v.split(',').map(Number))].sort((a, b) => a - b)),
+    contextPercents: pick('observer_context_percents', [] as readonly number[], v => typeof v === 'string' && /^\s*\d+(\s*,\s*\d+)*\s*$/.test(v), (v: string) => [...new Set(v.split(',').map(Number))].sort((a, b) => a - b)),
     rateLimitPercent: int('observer_rate_limit_percent', 80, 1),
   }
   return { options, invalid }
@@ -326,6 +326,8 @@ export const step = (s: State, e: Event, o: Options): Result => {
       const parsed = e.reply.isAnswered ? parseReply(e.reply.text, o.fieldMax) : undefined
       if (parsed?.kind === 'finding' && o.deferKinds.includes(parsed.value.category))
         return { state: s, effects: [{ kind: 'record', row: { ...row, outcome: 'deferred', finding: parsed.value.finding, category: parsed.value.category } }] }
+      if (parsed?.kind === 'finding' && o.gateRefusals === 0)
+        return { state: s, effects: [{ kind: 'record', row: { ...row, outcome: 'observed', finding: parsed.value.finding, category: parsed.value.category } }] }
       if (parsed?.kind === 'finding' && times < o.gateRefusals)
         return {
           state: { ...s, refused: { ...s.refused, [e.command]: times + 1 } },

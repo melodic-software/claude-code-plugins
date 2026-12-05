@@ -3,6 +3,7 @@ import { accessSync, constants, readFileSync, readdirSync, realpathSync, statSyn
 import { delimiter, dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { findOffers, installedPlugins } from '../offers/offer-source.mjs'
+import { sessionAttended } from '../lib/session-attended.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 export const PLUGIN_ROOT = join(here, '..')
@@ -48,6 +49,10 @@ export function probeContext(env = process.env) {
   return { has: name => onPath(name, env), env }
 }
 
+export function offersAllowed(opts = {}, env = process.env) {
+  return !opts.unattended && sessionAttended(env)
+}
+
 export async function resolveSurface(request = {}) {
   const env = request.env ?? process.env
   const entries = request.entries ?? (await loadEntries())
@@ -59,10 +64,11 @@ export async function resolveSurface(request = {}) {
     ['argument', request.argument],
     ['userConfig', request.userConfig?.surface],
   ]
+  const defaultEntry = match(request.default ?? pluginDefault())
   let entry
   let decidedBy = 'default'
   for (const [source, value] of sources) {
-    if (isUnset(value)) continue
+    if (isUnset(value) || (source === 'userConfig' && match(value) === defaultEntry)) continue
     entry = match(value)
     if (entry) {
       decidedBy = source
@@ -70,7 +76,7 @@ export async function resolveSurface(request = {}) {
     }
     notices.push(`surface ${JSON.stringify(value)} from ${source} is not registered (${entries.map(e => e.id).join(', ')}); ignored`)
   }
-  if (!entry) entry = match(request.default ?? pluginDefault())
+  if (!entry) entry = defaultEntry
   if (!entry) throw new Error('the plugin default surface has no registered entry')
 
   const available = entry.available(context)
@@ -131,7 +137,7 @@ async function main(argv) {
   const request = { argument: opts.argument, userConfig: { surface: opts.surface }, pacing: opts.pacing, ledger: opts.ledger }
   let out = await resolveSurface(request)
   if (out.decidedBy === 'default') {
-    const found = await findOffers({ installed: installedPlugins(), unattended: opts.unattended, dataDir: opts.dataDir })
+    const found = await findOffers({ installed: installedPlugins(), unattended: !offersAllowed(opts, process.env), dataDir: opts.dataDir })
     out = await resolveSurface({ ...request, ...found })
   }
   console.log(JSON.stringify(out))

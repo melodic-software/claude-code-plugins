@@ -81,8 +81,8 @@ if [[ -z "$passed" && "$signal" != canary ]]; then
   if [[ "$RUN_ATTEMPT" -eq 1 && ("$RUN_TRIGGERING_ACTOR" != 'github-actions[bot]' || "$EVENT_NAME" == workflow_dispatch) ]]; then
     polls=20
     if [[ "$RUN_TRIGGERING_ACTOR" == 'github-actions[bot]' ]]; then
-      polls="$(sed -n '/^red-main:/,/^[^[:space:]#]/ s/^  confirm-wait-minutes: \([0-9]*\).*/\1/p' \
-        .base/docs/conventions/pr-pipeline.yaml 2>/dev/null | head -n 1)" || polls=''
+      polls="$(jq -r '.redMain["confirm-wait-minutes"] // ""' \
+        .base/.github/lane-config.json 2>/dev/null)" || polls=''
       [[ "$polls" =~ ^[1-9][0-9]*$ ]] || polls=40
       ((polls <= 60)) || polls=60
     elif ! gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/rerun-failed-jobs" >/dev/null; then
@@ -291,8 +291,8 @@ load_records() {
   fi
   records_read=1
   configured_identity="$(gh api -H 'Accept: application/vnd.github.raw' \
-    "repos/$GITHUB_REPOSITORY/contents/docs/conventions/pr-pipeline.yaml?ref=main" |
-    sed -n '/^merge:/,/^[^[:space:]#]/ s/^  agent-identity: \([^[:space:]]*\)[[:space:]]*$/\1/p')" || configured_identity=''
+    "repos/$GITHUB_REPOSITORY/contents/.github/lane-config.json?ref=main" |
+    jq -r '.agentIdentity // ""')" || configured_identity=''
   lane_filer="$configured_identity"
   filers=(github-actions%5Bbot%5D)
   if [[ "$lane_filer" =~ ^[A-Za-z0-9]+(-[A-Za-z0-9]+)*\[bot\]$ ]]; then

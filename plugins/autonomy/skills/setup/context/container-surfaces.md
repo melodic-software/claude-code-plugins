@@ -6,8 +6,8 @@ substrate on a local surface is a container. The
 [isolation probe](../templates/isolation-probe.md) owns the checks; this file records how a
 container meets or misses each `L2` clause and what any container picked must pass first. Product
 names are marked examples, never an instance list. Rows of the
-[sandcastle upstream record](../../../../../docs/upstream/mattpocock-sandcastle.md) feed the
-acceptance list below.
+sandcastle upstream record (`docs/upstream/mattpocock-sandcastle.md` in this marketplace) feed
+the acceptance list below.
 
 **Outcome.** The container class can reach `L2` for a local lane. The reference dev container
 (marked example: the one in the `anthropics/claude-code` repository) does not as shipped: it fails

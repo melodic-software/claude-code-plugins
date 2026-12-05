@@ -1,8 +1,9 @@
 # Independent film review
 
-The agent that built the film does not judge it. After the pack check and your own 1:1 read,
-dispatch a fresh-context subagent (the general-purpose agent, not a fork, with a model at least as
-capable as yours) and give it only the artifacts and the rules. Withhold your reasoning, your own
+The agent that built the film does not judge it. This review runs at verification level `standard`
+or `strict` (SKILL.md step 9). After the pack check and your own 1:1 read, dispatch a
+fresh-context subagent (the general-purpose agent, not a fork, with a model at least as capable as
+yours) and give it only the artifacts and the rules. Withhold your reasoning, your own
 review and any claim that a row or a mark is fixed: the reviewer judges the frames, not the story.
 
 Brief to send, filled in:

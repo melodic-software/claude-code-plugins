@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/workflows/release-publish-plugins.yml .github/scripts/release-publish-plugins/ci-status.sh .github/scripts/release-publish-plugins/queue-ahead.sh .github/scripts/pr-verify/fixtures/status-api.json
+# test-scope: .github/workflows/release-publish-plugins.yml .github/scripts/release-publish-plugins/ci-status.sh .github/scripts/release-publish-plugins/queue-ahead.sh .github/scripts/pr-verify/fixtures/status-api.json scripts/release-plugins.sh scripts/lib/changelog-fragments.sh scripts/lib/fixture-tree.sh scripts/test-git-helpers.sh
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
@@ -10,6 +10,10 @@ WORKFLOW="$ROOT/.github/workflows/release-publish-plugins.yml"
 . "$ROOT/scripts/lib/test-harness.sh"
 # shellcheck source=lib/ci-step.sh
 . "$ROOT/scripts/lib/ci-step.sh"
+# shellcheck source=lib/fixture-tree.sh
+. "$ROOT/scripts/lib/fixture-tree.sh"
+# shellcheck source=test-git-helpers.sh
+. "$ROOT/scripts/test-git-helpers.sh"
 
 TMP_ROOT="$(mktemp -d)"
 trap 'rm -rf "$TMP_ROOT"' EXIT
@@ -59,33 +63,92 @@ run() {
   LAST_STATUS=$?
   ENQUEUED="$(grep -c enqueuePullRequest "$TMP_ROOT/gh.log")"
 }
-FIXTURE="$ROOT/.github/scripts/pr-verify/fixtures/status-api.json"
-status() { jq -c --arg state "$1" --argjson id "${2:-41898282}" '[.statuses[0] | .context = "pr-verify" | .state = $state | .creator.id = $id]' "$FIXTURE"; }
-
-for case in '[]|not posted' "$(status pending)|pending" "$(status success 12345)|not posted"; do
-  run "${case%|*}"
-  want="::notice::pr-verify on release pull request #7 is ${case#*|} at $SHA; a later run queues it."
-  if [[ $LAST_STATUS -eq 0 && $ENQUEUED -eq 0 && "$LAST_OUTPUT" == *"$want"* ]]; then
-    ok "pr-verify '${case%|*}' leaves the release unqueued with a notice"
-  else
-    fail "pr-verify '${case%|*}': status $LAST_STATUS, $ENQUEUED enqueues, output '$LAST_OUTPUT'"
-  fi
-done
-for state in failure error; do
-  run "$(status "$state")"
-  want="::warning::pr-verify on release pull request #7 is $state at $SHA; fix or lift it, then a later run queues it."
-  if [[ $LAST_STATUS -eq 0 && $ENQUEUED -eq 0 && "$LAST_OUTPUT" == *"$want"* ]]; then
-    ok "pr-verify $state leaves the release unqueued with a warning"
-  else
-    fail "pr-verify $state: status $LAST_STATUS, $ENQUEUED enqueues, output '$LAST_OUTPUT'"
-  fi
-done
-run "$(status success)"
+run ""
 if [[ $LAST_STATUS -eq 0 && $ENQUEUED -eq 1 && "$(grep enqueuePullRequest "$TMP_ROOT/gh.log")" == *"-f head=$SHA"* &&
 "$LAST_OUTPUT" == *"Queued release pull request #7 at $SHA."* ]]; then
-  ok "pr-verify success from GitHub Actions queues the checked head"
+  ok "clean release pull request queues the checked head without pr-verify"
 else
-  fail "pr-verify success: status $LAST_STATUS, $ENQUEUED enqueues, output '$LAST_OUTPUT'"
+  fail "release queue: status $LAST_STATUS, $ENQUEUED enqueues, output '$LAST_OUTPUT'"
+fi
+
+RELEASE_NAME='Release the pending fragments'
+ci_step::read "$WORKFLOW" "$RELEASE_NAME" "$TMP_ROOT/release.sh" >/dev/null || ci_step::abort "$WORKFLOW" "$RELEASE_NAME"
+OPEN_NAME='Open or update the release pull request'
+ci_step::read "$WORKFLOW" "$OPEN_NAME" "$TMP_ROOT/open-pr.sh" >/dev/null || ci_step::abort "$WORKFLOW" "$OPEN_NAME"
+
+REL_TREE=""
+fixture_tree::build REL_TREE --sut "$ROOT/scripts/release-plugins.sh" --git --plugins --label release-pr-body || exit 1
+for name in alpha beta gamma; do
+  mkdir -p "$REL_TREE/plugins/$name/.claude-plugin"
+  printf '# Changelog\n\nIntro.\n\n## [1.0.0] - 2026-01-01\n\n### Added\n\n- Initial.\n' >"$REL_TREE/plugins/$name/CHANGELOG.md"
+  printf '{\n  "name": "%s",\n  "version": "1.0.0"\n}\n' "$name" >"$REL_TREE/plugins/$name/.claude-plugin/plugin.json"
+done
+printf 'alpha\nbeta\ngamma\n' >"$REL_TREE/scripts/fragment-plugins.txt"
+git_test_config "$REL_TREE" add -A
+git_test_config "$REL_TREE" commit -qm base
+mkdir -p "$REL_TREE/.changes/alpha" "$REL_TREE/.changes/beta" "$REL_TREE/.changes/gamma"
+printf -- '---\nbump: patch\n---\n\n### Fixed\n\n- Alpha fix.\n' >"$REL_TREE/.changes/alpha/fix-a-11111111.md"
+printf -- '---\nbump: none\n---\n\nDocs only.\n' >"$REL_TREE/.changes/beta/chore-b-22222222.md"
+printf -- '---\nbump: bogus\n---\n\nInvalid bump.\n' >"$REL_TREE/.changes/gamma/bad-c-33333333.md"
+git_test_config "$REL_TREE" add -A
+git_test_config "$REL_TREE" commit -qm fragments
+
+mkdir -p "$TMP_ROOT/runner-temp"
+GH_OUT="$TMP_ROOT/github-output.txt"
+: >"$GH_OUT"
+REL_OUT="$(cd "$REL_TREE" && RUNNER_TEMP="$TMP_ROOT/runner-temp" GITHUB_OUTPUT="$GH_OUT" \
+  bash --noprofile --norc -e "$TMP_ROOT/release.sh" 2>&1)"
+REL_STATUS=$?
+if [[ $REL_STATUS -eq 0 ]]; then
+  ok "release step runs release-plugins.sh and captures report and skipped outputs"
+else
+  fail "release step failed: status=$REL_STATUS output='$REL_OUT'"
+fi
+RELEASED_COUNT="$(sed -n 's/^released=//p' "$GH_OUT")"
+REPORT_FILE="$(sed -n 's/^report=//p' "$GH_OUT")"
+SKIPPED_LIST="$(sed -n 's/^skipped=//p' "$GH_OUT")"
+
+cat >"$BIN/gh" <<'SH'
+#!/usr/bin/env bash
+if [ "$1" = pr ] && [ "$2" = list ]; then
+  exit 0
+fi
+prev=
+for a in "$@"; do
+  if [ "$prev" = --body-file ]; then
+    cp "$a" "$CAPTURED_BODY"
+  fi
+  prev=$a
+done
+SH
+chmod +x "$BIN/gh"
+
+CAPTURED="$TMP_ROOT/pr-body.md"
+BODY_OUT="$(cd "$ROOT" && env -i PATH="$BIN:$PATH" HOME="$HOME" RUNNER_TEMP="$TMP_ROOT/runner-temp" \
+  GITHUB_REPOSITORY=o/r GH_TOKEN=t MAIN_SHA="$SHA" RELEASED="$RELEASED_COUNT" REPORT="$REPORT_FILE" \
+  SKIPPED="$SKIPPED_LIST" CAPTURED_BODY="$CAPTURED" bash --noprofile --norc -e "$TMP_ROOT/open-pr.sh" 2>&1)"
+BODY_STATUS=$?
+if [[ $BODY_STATUS -eq 0 && -s "$CAPTURED" ]]; then
+  ok "release PR body step succeeds and writes body file"
+else
+  fail "release PR body step failed: status=$BODY_STATUS output='$BODY_OUT'"
+fi
+
+for heading in '## Summary' '## Fix' '## Verification' '## Related'; do
+  if grep -qxF -- "$heading" "$CAPTURED"; then
+    ok "release PR body contains '$heading'"
+  else
+    fail "release PR body missing '$heading'"
+  fi
+done
+# shellcheck disable=SC2016  # literal Markdown backticks
+if grep -qF -- '| `alpha` | 1.0.0 | 1.0.1 | patch | `.changes/alpha/fix-a-11111111.md` |' "$CAPTURED" &&
+  grep -qF -- 'Deleted with no release (`bump: none`) for `beta`: `.changes/beta/chore-b-22222222.md`' "$CAPTURED" &&
+  grep -qF -- '**Not released:** `gamma`.' "$CAPTURED" &&
+  ! grep -qE '^#[0-9]+' "$CAPTURED"; then
+  ok "release PR body keeps plugin table, bump-none note, skipped warning, and zero col-0 bare issue refs"
+else
+  fail "release PR body content mismatch: $(cat "$CAPTURED")"
 fi
 
 test_harness::report

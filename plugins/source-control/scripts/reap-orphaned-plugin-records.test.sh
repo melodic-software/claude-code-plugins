@@ -24,6 +24,8 @@ cat >"$STUB_DIR/claude" <<'STUB'
 set -uo pipefail
 here="$(pwd -W 2>/dev/null || pwd -P)"
 if [[ "${1:-}" == "plugin" && "${2:-}" == "list" ]]; then
+  # STUB_MAKE_WORKTREE simulates `git worktree add` claiming the recreated path mid-reap.
+  [[ -z "${STUB_MAKE_WORKTREE:-}" ]] || printf 'gitdir: elsewhere\n' >"$here/.git"
   jq -c '{installed: .}' "$STUB_STATE"
   exit 0
 fi
@@ -149,6 +151,18 @@ assert_contains "--remove-on-failure: the failure says what was removed" "$OUT" 
 assert_eq "--remove-on-failure: the recreated path and its parents are gone" "no" \
   "$([[ -e "$ROOT_NATIVE/gone-h" ]] && echo yes || echo no)"
 assert_eq "--remove-on-failure: the record stays for the next run" "1" "$(jq 'length' "$STATE")"
+
+W="$ROOT_NATIVE/raced"
+seed_state "$(jq -n --arg w "$W" '[{id:"p@m",scope:"project",projectPath:$w}]')"
+reset_log
+OUT="$(cd "$TEST_TMPDIR" && PATH="$STUB_DIR:$PATH" STUB_STATE="$STATE" STUB_CALL_LOG="$LOG" \
+  STUB_MAKE_WORKTREE=1 bash "$REMEDY" --remove-on-failure "$W" 2>&1)"
+RC=$?
+assert_exit "a worktree created at the path mid-reap stops the reap" 1 "$RC"
+assert_contains "the stop names the new worktree" "$OUT" "a worktree was created at the path"
+assert_eq "no uninstall ran against the new worktree" "" "$(cat "$LOG")"
+assert_file_exists "the new worktree's files are left in place" "$W/.git"
+assert_eq "the record stays for a person" "1" "$(jq 'length' "$STATE")"
 
 F="$ROOT_NATIVE/dead-f"
 seed_state "$(jq -n --arg f "$F" '[{id:"p@m",scope:"project",projectPath:$f}]')"

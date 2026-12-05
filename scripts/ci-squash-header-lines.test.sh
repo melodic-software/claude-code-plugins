@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/workflows/pr-require-checks.yml
+# test-scope: .github/workflows/pr-require-checks.yml scripts/ci-squash-header-lines.sh
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
@@ -38,7 +38,7 @@ fi
 
 expect() {
   local label="$1" want_rc="$2" out rc
-  out="$(LC_ALL=C.UTF-8 GITHUB_EVENT_NAME="$3" TEXT="$4" bash -e "$TMP_ROOT/body.sh" 2>&1)" && rc=0 || rc=$?
+  out="$(LC_ALL=C.UTF-8 BASE_DIR="$ROOT" GITHUB_EVENT_NAME="$3" TEXT="$4" bash -e "$TMP_ROOT/body.sh" 2>&1)" && rc=0 || rc=$?
   if [[ "$rc" -ne "$want_rc" ]]; then
     fail "$label: expected rc=$want_rc got rc=$rc out='$out'"
   elif [[ -n "${5:-}" && "$out" != *"$5"* ]]; then

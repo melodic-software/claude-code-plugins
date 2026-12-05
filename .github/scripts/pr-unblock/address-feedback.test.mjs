@@ -1,5 +1,5 @@
-// test-scope: .github/actions/resolve-config/package.json .github/scripts/pr-refine/plan-passes.mjs
-// test-scope: .github/scripts/pr-unblock/* docs/upstream/* .github/scripts/lib/conflict-record.mjs
+// test-scope: .github/actions/resolve-config/package.json
+// test-scope: .github/scripts/pr-unblock/* docs/upstream/* .github/scripts/pr-require-checks/dependency-relock.mjs .github/scripts/pr-require-checks/install-script-pin.mjs
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -10,7 +10,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { bodySectionNames, bodyView, CHECK_RUN_PAGES, ciSnapshot, claimsSecurity, copyPathsFor, coveringLanes, createGitHubApi, currentThreads, earlierFailHeadsFrom, localTemplate, main, maxRoundsFrom, needsPerson, planLanes, refreshableSections, runRecord, scanRefusal, select, templateHeadings, trustedHumansFrom, VERIFY_NOTE_MARKER } from "./address-feedback.mjs";
 import { failingChecks } from "./gate-source.mjs";
 import { escalationRoute, ROUTES } from "./escalation-routes.mjs";
-import { stage } from "../../actions/collect-base-activity/stage-closure.mjs";
+import { stage } from "../lib/stage-closure.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
 import { DIFF_TEXT, LISTED, PAGE_TWO } from "../pr-merge/capped-compare.fixture.mjs";
 
@@ -1340,7 +1340,7 @@ test("listActivity rejects when a later page answers an error, never returning t
 test("listActivity loads its cursor reader from the staged layout a script activity runs in", async () => {
   const root = tempDir("base-activity-");
   try {
-    stage(fileURLToPath(new URL("../../..", import.meta.url)), ".github/scripts/pr-unblock/apply-dependency-verdict.mjs", root);
+    stage(fileURLToPath(new URL("../../..", import.meta.url)), ".github/scripts/pr-unblock/address-feedback.mjs", root);
     const { createGitHubApi: staged } = await import(pathToFileURL(join(root, ".github/scripts/pr-unblock/address-feedback.mjs")).href);
     const api = staged({ token: "tok", repository: "o/r", apiUrl: "https://api", graphqlUrl: "https://gql", fetch: activityFetch([rows(100), rows(1)]) });
     assert.equal((await api.listActivity("b")).length, 101);
@@ -2483,11 +2483,11 @@ test("select records the ci snapshot for run.json; with no snapshot function it 
   assert.equal(Object.hasOwn(JSON.parse(runRecord(plain.file, plain.reviewedHeads, plain.ci)), "ci"), false);
 });
 
-const HOOK_UTILS = new URL("../../../lib/hook-utils.sh", import.meta.url);
-test("copyPathsFor lists the registered copies of the canonicals a PR changes", { skip: !existsSync(HOOK_UTILS) && "no lib/hook-utils.sh canonical in this repository" }, () => {
-  const copies = copyPathsFor([{ filename: "lib/hook-utils.sh" }, { filename: "README.md" }]);
-  assert.ok(copies.includes("plugins/source-control/hooks/hook-utils.sh"), copies.join(" "));
-  assert.ok(copies.length >= 20 && copies.every((path) => /^plugins\/[^/]+\/.+\/hook-utils\.sh$/.test(path)), copies.join(" "));
+const HOOK_JSON = new URL("../../../lib/hook-json.sh", import.meta.url);
+test("copyPathsFor lists the registered copies of the canonicals a PR changes", { skip: !existsSync(HOOK_JSON) && "no lib/hook-json.sh canonical in this repository" }, () => {
+  const copies = copyPathsFor([{ filename: "lib/hook-json.sh" }, { filename: "README.md" }]);
+  assert.ok(copies.includes("plugins/source-control/hooks/hook-json.sh"), copies.join(" "));
+  assert.ok(copies.length >= 15 && copies.every((path) => /^plugins\/[^/]+\/.+\/hook-json\.sh$/.test(path)), copies.join(" "));
   assert.deepEqual(copyPathsFor([{ filename: "README.md" }]), []);
 });
 

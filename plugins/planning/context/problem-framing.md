@@ -48,8 +48,9 @@ A request that names a solution and no problem ("add a retry wrapper") gets its 
 back out: what failure or gap would this solution fix? State that problem with its evidence
 rating, then ask one question: rethink the approach against the problem, or accept the prescribed
 solution. An attended run always asks, however obvious the problem looks; in `/planning:interview`
-outside `lock` this is the intake round's problem question, asked open in discovery shape
-([`../skills/interview/context/lookups.md`](../skills/interview/context/lookups.md) "The intake
+outside `lock` this is the intake round's problem question, asked open in discovery shape, with no
+worked-back problem or rating anywhere in its round
+([`../skills/interview/context/question-shape.md`](../skills/interview/context/question-shape.md) "The intake
 round"). A request that states its problem is restated and confirmed, and gets no
 rethink-or-accept question: its named solution is accepted. No question reopens it, including one that asks to choose or settle the mechanism
 against an alternative (a durable queue instead of the named wrapper); questions about the
@@ -140,7 +141,11 @@ run names the blocker in its output.
 
 Unattended, the instance question and the unknown-field candidates are skipped: the Evidence line
 keeps its rating and an unknown field stays `unknown`. The default Finish line, and the stop for
-an item that needs a human, follow loop.md "Unattended path".
+an item that needs a human, follow loop.md "Unattended path". A task that contradicts a recorded
+Intent or Vision is that stop at whatever step finds it, `lock`'s problem restatement included: it
+writes the Brief with the `blocked` USER-RESERVED row naming the conflict and
+`- Finish line: not settled yet`, and ends on `Stopped: needs a human: <reason>`, never on a
+`Blocked:` line and never without a Brief.
 
 ## Pre-confirmed
 

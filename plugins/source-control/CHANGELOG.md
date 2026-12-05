@@ -3,6 +3,81 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [19.2.3] - 2026-12-05
+
+### Fixed
+
+- Native-surface text matches the current Claude Code docs: `/schedule` creates a cloud scheduled task, the loop-expiry link uses the renamed section anchor, and the pull-request skill names the documented `/ship` and `/steward` commands as user-typed surfaces it does not route to.
+
+## [19.2.2] - 2026-12-05
+
+### Fixed
+
+- A base merge no longer undoes a refactor that moved or shortened text: when one side moved text out of a conflicted region (a split into a spoke, a row cut to a pointer) and the other side edited that text, the resolution keeps the moved shape and ports the edit to the text's new home instead of taking the longer side. `conflicts --ci`, which may edit only conflicted paths, ports the edit when the new home is conflicted and otherwise leaves the path with its markers and names the new home, so the run escalates rather than silently reverting the move. A new `pull-request` eval case covers a moved-text table conflict.
+
+## [19.2.1] - 2026-12-05
+
+### Fixed
+
+- The promotion-evidence publisher (`publish-promotion-evidence.mjs`) now reads the pin-holds policy with `python3 -I`, so a `json.py` or `subprocess.py` in the working directory cannot run with the operator's `gh` credentials. Every other inline Python call in the plugin already ran isolated.
+
+## [19.2.0] - 2026-12-05
+
+### Added
+
+- `/source-control:worktree review release <path>` records the owner's decision to release a worktree the review lane kept as `needs-owner` (or `uncited`), through the new `scripts/worktree-review-release.sh <path> --why <decision>`. It rewrites the lane verdict as `release` with the same key, dated now, with the decision as its `why` and appended to its evidence, so the next nightly reap removes the worktree as `remove released` after writing its recovery ref. It refuses and changes nothing for a path with no verdict, a verdict whose key no longer matches the worktree, a row other than `stranded` or `carried-edited` (such as `unknown-work`), a verdict other than `keep`, and any other keep reason. It removes nothing itself.
+
+## [19.1.7] - 2026-12-04
+
+### Fixed
+
+- The daily worktree reap's recovery archive now keeps the files under folders a repository names in `worktree_regenerable_folders`. Those names still stop files from holding a worktree, but an entry such as `.work` no longer also drops those files from the archive before `git worktree remove` deletes them. Those files now count toward `worktree_recovery_max_archive_mib`, so a worktree whose archive passes that cap is kept.
+- The daily worktree reap now reaps a worktree's project-scope plugin records only after `git worktree remove` succeeds, from an empty directory recreated at the path. A worktree that holds a local-scope plugin record is kept as `local-plugin-records`, since only a project-scope uninstall is shown to work from a recreated directory; uninstall those records from inside the worktree and the next reap removes it. This keep also holds on Windows with Python but no `jq`, where a carriage return at the end of each listed record path no longer hides the record. A refused Windows rename (`rename-refused`) or a failed removal (`remove-failed`) now keeps the worktree's plugin records along with the worktree. When the record reap fails after a removal, the run reports how many records it left and why, and a reap that matched no record under the recreated path's spelling is reported as leaving them, not as reaping them.
+- `reap-orphaned-plugin-records.sh` stops at once, leaving the path as it is, when a worktree is created at a path it recreated while its reap runs, so the new worktree's `.claude` folder and records are not removed.
+
+- The WorktreeCreate hook's timeout is now 300 s, up from 60 s, matching the WorktreeRemove hook. On a slow host, the 5 s fetch cap and the 45 s dependency-provisioning cap (`WORKTREE_CREATE_DEPS_CAP_SECONDS`) left about 10 s for `git worktree add`. A create that ran past 60 s was cancelled, and `EnterWorktree` failed with "Hook cancelled".
+- The WorktreeCreate gate lowers a `WORKTREE_CREATE_DEPS_CAP_SECONDS` above 240 to 240 and says so on stderr, so a raised cap cannot outlast the 300 s hook timeout. A test checks that the timeout covers the fetch cap, that ceiling and a 30 s margin.
+
+## [19.1.6] - 2026-12-04
+
+### Fixed
+
+- The convention resolver run in a linked worktree with no personal convention file of its own now reads `docs/conventions/source-control.local.yaml` from the repository's main checkout, and `--layer` reports that file's absolute path. A worktree's own entry at that path still wins (a symlink or other non-regular entry disables enforcement with its diagnostic instead of falling back), the main checkout is the one `core.worktree` names when it is set (its ignore rules are checked against its repository even when it has no `.git` entry of its own), a repository reached only through `GIT_DIR` and `GIT_WORK_TREE` still reads its own personal file, and a bare repository's worktree reads no fallback ([#20548](https://github.com/melodic-software/claude-code-plugins/issues/20548)).
+
+## [19.1.5] - 2026-12-04
+
+### Changed
+
+- Migrate all source-control hooks and helper scripts from monolithic `hooks/hook-utils.sh` to focused `hook-{json,git,shell-words,bash-parse,stdin,output,telemetry,git-parse}.sh` modules, pick up `sudo`, `hook-stdin.sh` readonly, and soft-mode fixes, and remove `hooks/hook-utils.sh` (#20855).
+
+## [19.1.4] - 2026-12-04
+
+### Removed
+
+- **babysit-loop: delete `promotion-evidence-implementation-plan.md`.** It was the phased plan for [#4588](https://github.com/melodic-software/claude-code-plugins/issues/4588), which closed as superseded on 2026-10-17. `promotion-evidence-resolution.md` no longer links to the plan, and it now says the issue closed instead of calling it the tracker for remaining work.
+
+## [19.1.3] - 2026-12-04
+
+### Fixed
+
+- `babysit-prs`: widen `FULL_RUN_ALLOWANCE` from 50 to 80 minutes (135-minute default lane rerun lookback) so hourly `pr-merge.yml` sweeps do not miss failing full runs on main.
+
+## [19.1.2] - 2026-12-03
+
+### Fixed
+
+- The GitHub access module (`lib/gh-reads.sh`) no longer caches a 200 reply whose Content-Type is JSON and whose body opens as JSON but does not parse (a reply cut off in transit); before, one such reply was replayed on every "not modified" answer. Filtered (`--jq`, `--template`) and non-JSON replies cache as before. The cache key changed, so existing entries are not read again (one cold cache). Needs `jq`; without it, JSON replies are not cached.
+
+- Guard `git show '<sha>:docs/conventions/workspace-environment.md'` with `git ls-tree --name-only` in `/source-control:worktree` so repositories without that optional file do not hit exit-128 errors.
+- Clarify in the GitHub provider reference that `isInMergeQueue`, `mergeQueueEntry`, and `reviewThreads` are GraphQL-only (`gh api graphql`) and are not valid `gh pr view --json` fields.
+
+## [19.1.1] - 2026-12-03
+
+### Fixed
+
+- `/source-control:setup check` can now run its neutral-SSOT drift probe: the plugin ships the commit-convention resolver at `lib/resolve-convention-pattern.sh`, a synced copy of the repository's canonical, and `setup`, its apply reference and `config-resolution.md` cite that installed path. The probe text and the apply reference no longer describe a `convention_source` pointer, which the resolver does not read. A new test runs the probe's command against broken neutral files and checks that the resolver's diagnostics come through.
+- `/source-control:worktree`: the dated probe runs behind the `${CLAUDE_PLUGIN_ROOT}` context-file rule, the headless `EnterWorktree(path:)` denial and the sandboxed native route moved from the skill body to `reference/native-worktree.md`. Each rule and its reason stay in the body.
+
 ## [19.1.0] - 2026-12-03
 
 ### Added

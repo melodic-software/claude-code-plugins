@@ -1,0 +1,72 @@
+// test-scope: .github/lane-config.json
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+import { tempDir } from "../../../lib/test-tmp.mjs";
+import { CONFIG_PATH, readIssueStatus, readLaneBlock, readLaneConfig, readModelRoute, readPostMerge, readRedMain } from "./lane-config.mjs";
+
+const REPO = fileURLToPath(new URL("../../..", import.meta.url));
+const SCRIPT = fileURLToPath(new URL("./lane-config.mjs", import.meta.url));
+
+test("the shipped .github/lane-config.json holds valid issueStatus, postMerge, redMain, modelRoutes and lanes", () => {
+  const config = readLaneConfig(REPO);
+  assert.match(config.agentIdentity, /^[A-Za-z0-9]+(-[A-Za-z0-9]+)*\[bot\]$/);
+  const status = readIssueStatus(REPO);
+  assert.equal(status["field-id"], 48484079);
+  assert.equal(status.options["86380005"], "needs-human");
+  const postMerge = readPostMerge(REPO);
+  assert.equal(postMerge.agentIdentity, config.agentIdentity);
+  assert.deepEqual(postMerge.paths["owner-agent"], { mode: "record", enqueuers: ["kyle-sexton"] });
+  const redMain = readRedMain(REPO);
+  assert.equal(redMain.agentIdentity, config.agentIdentity);
+  assert.equal(redMain.redMain["confirm-wait-minutes"], 55);
+  assert.deepEqual(readModelRoute(REPO, "resolve-issue"), { profile: "code-fix", model: "opus", effort: "high", "max-turns": "75" });
+  assert.deepEqual(readModelRoute(REPO, "verify-pr"), { profile: "review", model: "opus", effort: "high", "max-turns": "60" });
+  assert.deepEqual(readModelRoute(REPO, "apply-changelog"), { profile: "apply-changelog", model: "opus", effort: "high", "max-turns": "150" });
+  for (const lane of ["maintenance-measure-skill-edit", "maintenance-scan-architecture", "maintenance-tidy-code-upkeep", "post-merge-test-mutation", "pr-run-plugin-evals", "upstream-apply-changelog"]) {
+    assert.equal(readLaneBlock(REPO, lane).enabled, true, lane);
+  }
+  assert.equal(readLaneBlock(REPO, "upstream-apply-changelog")["daily-cap"], 3);
+});
+
+test("readLaneConfig refuses symlinks resolving outside base-path", () => {
+  const outside = tempDir("lane-config-outside-");
+  const base = tempDir("lane-config-base-");
+  try {
+    writeFileSync(path.join(outside, "escape.json"), '{"agentIdentity":"evil[bot]"}');
+    mkdirSync(path.join(base, ".github"), { recursive: true });
+    symlinkSync(path.join(outside, "escape.json"), path.join(base, CONFIG_PATH));
+    assert.throws(() => readLaneConfig(base), /resolves outside base-path/);
+  } finally {
+    rmSync(outside, { recursive: true, force: true });
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test("readModelRoute validates model, effort and max-turns, and CLI writes GITHUB_OUTPUT", () => {
+  const dir = tempDir("lane-config-cli-");
+  try {
+    const out = path.join(dir, "github-output");
+    writeFileSync(out, "");
+    const res = spawnSync(process.execPath, [SCRIPT, "model-route", "verify-pr"], {
+      env: { PATH: process.env.PATH, BASE_PATH: REPO, GITHUB_OUTPUT: out },
+      encoding: "utf8",
+    });
+    assert.equal(res.status, 0, res.stderr);
+    const written = Object.fromEntries(readFileSync(out, "utf8").trim().split("\n").map((line) => line.split("=")));
+    assert.deepEqual(written, { profile: "review", model: "opus", effort: "high", "max-turns": "60" });
+    mkdirSync(path.join(dir, ".github"), { recursive: true });
+    writeFileSync(path.join(dir, CONFIG_PATH), JSON.stringify({ modelRoutes: { bad: { model: "Bad Model", effort: "high", "max-turns": 10 } } }));
+    assert.throws(() => readModelRoute(dir, "bad"), /not a valid model name/);
+    writeFileSync(path.join(dir, CONFIG_PATH), JSON.stringify({ modelRoutes: { bad: { model: "opus", effort: "bogus", "max-turns": 10 } } }));
+    assert.throws(() => readModelRoute(dir, "bad"), /not a valid effort level/);
+    writeFileSync(path.join(dir, CONFIG_PATH), JSON.stringify({ modelRoutes: { bad: { model: "opus", effort: "high", "max-turns": 0 } } }));
+    assert.throws(() => readModelRoute(dir, "bad"), /positive integer/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

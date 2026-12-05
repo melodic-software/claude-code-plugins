@@ -1034,7 +1034,7 @@ class LaneMode(Unattended):
     def test_a_trusted_persons_gate_path_clears_on_a_clean_security_review(
         self,
     ) -> None:
-        gate = ".github/scripts/pr-merge/who.mjs"
+        gate = ".github/scripts/pr-merge/rotation.mjs"
         self.config = dataclasses.replace(
             self.config, adoption_idle_hours=24, denied_paths=()
         )

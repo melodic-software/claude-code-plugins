@@ -1,5 +1,56 @@
 # Changelog: session-flow plugin
 
+## [11.2.0] - 2026-12-05
+
+### Added
+
+- The `/session-flow:step-away` launch message reports each usage window's use and reset time from `mcp__rate-limits__status`, as facts for the person: usage never calls for pausing or for lowering model, effort or review depth, and switching accounts stays the person's call. When the tool is absent, one line says the usage check was skipped, and the launch asks nothing more. The new `sa-usage-tool-absent-line` eval covers the absent-tool case.
+
+## [11.1.0] - 2026-12-05
+
+### Changed
+
+- The observer context check (`observer_harness_check`) now follows the zone context-usage publishes. With `observer_context_percents` empty, the new default, it reports each rise of that zone, measured against the auto-compact window, instead of fixed crossings of the full window. A non-empty list is still honored and is compared with the published `used_percentage`. With no fresh context-usage snapshot, no context finding is raised.
+- The continuation router (`/session-flow:workflow continue`) follows the Claude Code context docs: within one task with no natural break it lets automatic compaction run, with no command to type; one plan phase into the next, or the start of a long new phase of the same task, routes to `/compact <focus>` restating early constraints; a handoff then `/clear` is kept for work leaving the session and for milestones of multi-session work (interview into design, design into plan, a finished spec or plan into execution).
+
+## [11.0.1] - 2026-12-04
+
+### Changed
+
+- `audit-friction` agents opening a session's transcripts now find `**/<session_id>.jsonl` (skipping `.orphaned-*.jsonl`) and `**/<session_id>/**/*.jsonl` via Glob under each verbatim local `projects_roots` path (`<config>/projects`, fixed in `friction.py` for `--source` config directories), handling Glob truncation on workflow subagents and absent/remote roots without local widening. Searches stay scoped to those named files or that one session directory with Grep or `timeout`/`gtimeout` below the Bash tool's timeout, carried in every classify, plan and verify brief, and backed by deterministic `af-search-scope-bounded` eval graders.
+
+## [11.0.0] - 2026-12-03
+
+### Added
+
+- `save_point.py amend` takes the `fill` keys `goal-new`, `trail-new`, `rules-new` and `preferences-new`, each adding its lines below the section's last line, so one new rule no longer needs a full `sections` rewrite of Current rules.
+- The `continue-in-background --cloud` launch report says that user-level settings with their hooks and permission rules, user-only plugins and MCP servers, and the user `~/.claude/CLAUDE.md` stay behind, while the repository's `CLAUDE.md`, its `.claude/settings.json` hooks and permission rules in a session with one repository, and server-managed settings apply.
+
+- Add opt-in `--relay` sibling handoff auto-launch to `/session-flow:handoff`, `save_point.py emit --relay`, and `save_point.py launch --relay`, writing `<handoff>.prompt.txt` and passing a one-line pointer prompt (`Read <prompt-file> and resume from that handoff.`) so interactive sibling sessions keep a TTY and stay under Windows `ENAMETOOLONG` limits (honored only from the user's own `/session-flow:handoff` invocation).
+
+### Changed
+
+- `validate` no longer warns on a GitHub reference paired with a terminal state (`closed`, `merged`, `reverted`), which does not go stale; a negated one ("not merged", "hasn't been merged") and live states such as "open" still warn.
+
+- **Breaking:** `observer_gate_refusals` now defaults to `0` so `observer_gate_check` records gate findings as `outcome: "observed"` (with `finding` and `category`) without emitting mid-turn `<tool_use_error>` refusals during normal tool execution. Set `observer_gate_refusals: 1` (or higher) to restore mid-turn blocking refusals.
+- Update `/session-flow:workflow` worker relay guidance (`continuation.md`) to bound delegated subagents with explicit `maxTurns` and `autoCompactWindow` frontmatter because `context-usage` zone lines reach only the main conversation.
+
+### Fixed
+
+- check score history with Glob and Read, not shell probes
+
+  trends runs chained cd, pwd -W and ls of the plugin data directory into
+  one Bash call, which the eval sandbox denies. Slug discovery now runs
+  `pwd -W 2>/dev/null || pwd` on its own, score files are found with Glob
+  or Read, and the ~/.claude/projects fallback applies only when other
+  project score files exist; lane files are loaded either way.
+
+## [10.21.7] - 2026-12-03
+
+### Changed
+
+- `audit-friction` states a search scope for every agent brief: search transcripts with the skill's own scripts or Grep rooted at one session directory, never a recursive `grep` over a transcript folder; search plugin sources with Grep or Glob rooted at one installed plugin version, never the whole plugin cache; and bound any shell walk with `timeout` below the Bash tool's own. It points at #20533 for the report behind the rule. Investigator subagents running `grep -r` over transcript folders had left grep processes with no parent on a Windows host.
+
 ## [10.21.6] - 2026-12-03
 
 ### Fixed

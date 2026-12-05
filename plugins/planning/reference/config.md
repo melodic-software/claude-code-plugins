@@ -19,9 +19,12 @@ Decision 8):
 first publish, then a per-run `--reader` argument.
 
 No `~/.claude` file, `.claude/` file or personal override sets these keys. The reading skill resolves
-each key in its own text, with no reader script, and reports one line naming the value and the
-layer that supplied it. `/planning:setup apply <key>=<value>` writes the repository file after
-validating it against the schema, and shows the diff and asks before it changes an existing one.
+each key in its own text, and reports one line naming the value and the layer that supplied it.
+`native_suggestions` has a reader script instead: `node "<plugin-root>/scripts/setting.mjs" get
+native_suggestions --user '<user value>'` prints `native_suggestions=<value> (<layer>)`, the layer
+`default`, `user`, `team` or `personal`, then one line for each dropped layer or skipped file pair.
+`/planning:setup apply <key>=<value>` writes the repository file after validating it against the
+schema, and shows the diff and asks before it changes an existing one.
 
 **Root rule.** The repository file is read only when the working directory is inside a git working
 tree whose root is neither `$HOME` nor an ancestor of it. Otherwise the repository layer is skipped
@@ -60,7 +63,7 @@ never used in its place. An invalid value never stops the run.
 | `shared_session.accent` | `teal`, `indigo`, `violet`, `amber` | `teal` | retired: no effect. The page offers one theme choice, the canonical chrome's System/Light/Dark toggle, so no session or team setting sets its accent; a file that still sets the key stays valid | none |
 | `shared_session.prototype_tiers` | a list of `screenshot`, `snapshot`, `live`, each at most once; `[]` shows prototype questions as text | `[screenshot, snapshot]` | same: which prototype views guests get | repository file over default |
 | `shared_session_open_browser` | `true`, `false` | `true` | same: opens the owner's page in the browser at start | user config over default |
-| `verification`, `verification_skills.<skill>` | `off`, `light`, `standard`, `strict` | `light` | `/planning:plan` Step 3: the plan-reviewer dispatch, through `lib/read-verification.sh` | repository file only, read from the default branch; no user option; a skill entry beats the plugin value ([verification level](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/verification-level/README.md)) |
+| `verification`, `verification_skills.<skill>` | `off`, `light`, `standard`, `strict` | `light` | `/planning:plan` Step 3: the plan-reviewer dispatch, through `lib/read-verification.sh`; a user's explicit request for a review or stress-test runs it under `light` | repository file only, read from the default branch; no user option; a skill entry beats the plugin value ([verification level](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/verification-level/README.md)) |
 
 `phase_order` values, in phase order:
 
@@ -156,7 +159,7 @@ lowest first: the default, the `userConfig` option of the same name, the team fi
 | Key | Values | Default | Reader |
 |---|---|---|---|
 | `question_pacing` | `round`, `single`, `auto` | `round` | `/planning:interview`, first round: `round` asks a round's ready questions as one set, `single` one question per message, `auto` picks `single` for a broad, open-ended topic and `round` otherwise. A request in the session ("one at a time") overrides it for that session |
-| `question_detail` | `full`, `standard`, `lightning` | `standard` | `/planning:interview`, every round: how much of each question `round.sh show` prints from the saved round file, which always holds the full block. `standard` drops `Origin:`, `Basis:`, `Checked against:` and the `Source:` quote's body; `lightning` prints each question as a condensed entry, raises the round cap to 8 and sends a whole round in one message, every gate and the full confirmation kept (the interview skill's `context/lightning.md`); no level hides a line the interview skill's "Save the full block; print it at the detail level" protects. `minimal` reads as `lightning`, and so does `interview_style: lightning` in a `planning.yaml` that sets no `question_detail` at the same or a higher layer. A request in the session ("full round", "lightning", "stop lightning") overrides it for that session |
+| `question_detail` | `full`, `standard`, `lightning` | `standard` | `/planning:interview`, every round: how much of each question `round.sh show` prints from the saved round file, which always holds the full block. `standard` drops `Origin:`, `Basis:`, `Checked against:` and the `Source:` quote's body; `lightning` prints each question as a condensed entry, raises the round cap to 8 and sends a whole round in one message, every gate and the full confirmation kept (the interview skill's `context/lightning.md`); no level hides a line the interview skill's `context/lane-terminal.md` "Detail levels" protects. `minimal` reads as `lightning`, and so does `interview_style: lightning` in a `planning.yaml` that sets no `question_detail` at the same or a higher layer. A request in the session ("full round", "lightning", "stop lightning") overrides it for that session |
 | `ask_when` | `decision`, `stop-list` | `decision` | `/planning:interview`, terminal lane, every round: `decision` asks every choice with a live alternative; `stop-list` asks only the items on the interview skill's stop list (its "Gates" section) and decides the rest from evidence, each shown as one line the user can reopen. A request in the session overrides it for that session ("ask me everything" sets `decision`, "decide what you can" sets `stop-list`). The page and shared-session lanes, the unattended path and `lock` ignore it |
 | `questions_per_round` | an integer, `1` or more | `4` | `/planning:interview`, every round in every lane: the most questions one round asks; ready questions over it go to the next round in blast-radius order. `check-round-codes.sh --cap` and `round.sh add-round --cap` take the resolved value; a shared session holds at most `8` whatever it says. A request in the session overrides it for that session |
 | `citation_links` | `plain`, `vscode`, `file` | `plain` | `/planning:interview`, every round: how `round.sh show --links` prints a file citation from the saved round file, which keeps plain labels. `plain` prints `file.md:48`; `vscode` a link that opens the line, in the WSL remote form when `WSL_DISTRO_NAME` is set; `file` a `file://` link with no line. With no Bash the plain form prints |
@@ -208,10 +211,10 @@ repository root (`<plugin-root>` per the reading skill's "Spoke paths"). Exit 0 
 Exit 1 means no pointer is bound, and exit 4 that the repository declined a home: in both cases
 use the default home, `docs/conventions`, the directory `/planning:setup apply` writes
 `planning.yaml` to in those states. Exit 5 is the root rule above: both file layers are skipped.
-Any other exit (2 or 3) skips both file layers, with the cause named in the one-line report. The
+Any other exit (2 or 3) skips both file layers, with the cause named in the report. The
 root rule above applies to the two file layers, and the unset and invalid-value rules to every
 layer. Report the value and the layer that supplied it in
-one line.
+one line, followed by any dropped-layer or skipped-layer notes.
 
 ## Probe topics
 

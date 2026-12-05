@@ -1,10 +1,12 @@
 # CI runner routing
 
 This repository is public, so every lane runs on GitHub-hosted runners, free for
-public repositories: `ubuntu-24.04` for all of them except the informational
-Windows lane `test-windows`, which runs `windows-2025` in its own workflow,
-`.github/workflows/pr-test-platforms.yml`, and that workflow's informational
-`test-macos-planning-shared` job, which runs `macos-26`. The organization's
+public repositories: `ubuntu-24.04` for all of them except three. The
+`check-hook-budget-windows` job in `.github/workflows/pr-require-checks.yml`
+times the git hooks in Git Bash on `windows-2025` and gates `ci-status` (ADR 0072).
+The informational Windows lane `test-windows` runs `windows-2025` in its own
+workflow, `.github/workflows/pr-test-platforms.yml`, and that workflow's
+informational `test-macos-planning-shared` job runs `macos-26`. The organization's
 runner-policy engine refuses a governed fleet label here outright, reporting
 `public-self-hosted-routing`. There is no observer credential and no
 self-hosted exception inventory in this repository.
@@ -37,20 +39,17 @@ explicitly (`ubuntu-24.04`).
 
 The `ci-status` required check depends on every **required** workload lane
 (`mark-lanes`, `select-tests`, `lint-repo`, `lint-shell`, `check-plugins`, `check-catalog`,
-`check-skills`, `test-bash`, `test-python`, `test-node`,
+`check-skills`, `test-bash`, `verify-test-scope`, `test-python`, `test-node`,
 `check-tests`) and requires
 each result to be `success`, failing closed through execution
 (`!cancelled()`, never a success-guard, so a skipped lane cannot report
 success to branch protection). The one exception is an ordered skip: a test
-lane, `lint-shell` or `check-tests` the change gives no work
+lane, `verify-test-scope`, `lint-shell` or `check-tests` the change gives no work
 skips as a job, and `ci-status` counts that skip as `success` only when
-`select-tests` succeeded and its row for that lane (`run_bash`, `run_python`,
-`run_node`, `run_shell`, `run_check_tests`) is `false`; any
+`select-tests` succeeded and its row for that lane (`run_bash`, `run_selection`,
+`run_python`, `run_node`, `run_shell`, `run_check_tests`) is `false`; any
 other skip stays red. The selection trace (`scripts/selection-audit.sh trace`) runs
-on the first `test-bash` legs, leg k tracing shard k, before that leg's suites:
-`select-tests` plans at least one `test-bash` leg per trace shard
-(`plan-test-lanes.sh --trace-legs`), so `run_bash` is `true` whenever
-`run_selection` is, and a skipped `test-bash` with suites to trace stays red.
+in `verify-test-scope`, sharded by `selection_shards` (`shard k` of `N`).
 On a draft pull request every lane but
 `select-tests` carries a draft gate, so a draft run lints and tests nothing, and its
 `ci-status` passes those skips with the notice `draft: lanes not run; the

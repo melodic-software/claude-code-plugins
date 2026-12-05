@@ -50,8 +50,8 @@ command.
   goimports' plain default grouping when `go` is absent or the file isn't in a resolvable module.
 - **Opt-in end-of-turn check.** With `go_format_end_of_turn` set to `true`, a `Stop` row parses
   the Go files changed since the last commit (untracked files included) and rewrites nothing. It
-  runs in the background (`asyncRewake`), so the turn ends without waiting for it; a file
-  `goimports` cannot parse wakes Claude with the parse error. Off by default.
+  runs in the background (`async` with `asyncRewake`), so the turn ends without waiting for it; a
+  file `goimports` cannot parse wakes Claude with the parse error. Off by default.
 
 ## Git pre-commit entry
 

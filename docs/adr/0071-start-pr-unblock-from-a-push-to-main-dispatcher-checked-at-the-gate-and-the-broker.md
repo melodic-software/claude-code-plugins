@@ -25,7 +25,7 @@ from any workflow in the repository holding `actions: write`.
 ## Decision
 
 1. **A scripted dispatcher.**
-   [`pr-unblock-dispatch.yml`](../../.github/workflows/pr-unblock-dispatch.yml) runs on a push to
+   `pr-unblock-dispatch.yml` runs on a push to
    `main`, on a half-hourly schedule five minutes after the lost-run reconciler's :04 and :34
    ticks, and on a listed human's `workflow_dispatch`, only on `refs/heads/main`, with no model
    and no App token:
@@ -33,17 +33,17 @@ from any workflow in the repository holding `actions: write`.
    hand run or any re-run with `check-trusted-trigger` (`require-pr: false`,
    `require-kind: human`; that mode handles no `schedule` event, so a scheduled run's re-run stops
    and the next tick replaces it), then runs
-   [`dispatch.mjs`](../../.github/scripts/pr-unblock/dispatch.mjs): open, non-draft,
+   `.github/scripts/pr-unblock/dispatch.mjs`: open, non-draft,
    same-repository PRs into `main` that GitHub reports `CONFLICTING`, re-querying `UNKNOWN` up to 5
    times 10 s apart, skipping a PR whose head already has a `pr-unblock-resolve-conflicts / resolve-conflicts` check
    from the GitHub Actions app, and dispatching `pr-unblock-resolve-conflicts.yml` for at most 3 per run with
    `pr-number` and `dispatcher-run-id`. It filters no labels or authors; the lane decides those
    once, from its own config and gate. Basis:
-   [`pr-unblock-dispatch.yml`](../../.github/workflows/pr-unblock-dispatch.yml), its triggers and
-   job `dispatch`; [`dispatch.mjs`](../../.github/scripts/pr-unblock/dispatch.mjs), `DEFAULTS`,
+   `pr-unblock-dispatch.yml`, its triggers and
+   job `dispatch`; `.github/scripts/pr-unblock/dispatch.mjs`, `DEFAULTS`,
    `listAll` and `dispatchConflicting`. The retry count and delay and the cap of 3 (`DEFAULTS`) are judgment.
 2. **The lane runs on `workflow_dispatch` only**, from the dispatcher or a listed human. Basis:
-   [`pr-unblock-resolve-conflicts.yml`](../../.github/workflows/pr-unblock-resolve-conflicts.yml).
+   `pr-unblock-resolve-conflicts.yml`.
 3. **The gate checks the dispatcher run.** A `workflow_dispatch` sent by `github-actions[bot]`
    proceeds only when the `dispatcher-run-id` it carries names a run of the dispatcher on the
    default branch, started by a push, a schedule or a listed human, with a listed human on any
@@ -62,7 +62,7 @@ from any workflow in the repository holding `actions: write`.
    `melodic-software/azure-iac` `src/lanes-token-broker/src/dispatcher.mjs:40-77`.
 5. **The skill step admits the bot only then.** claude-code-action gets
    `allowed_bots: github-actions` only when `dispatcher-run-id` is set. Basis:
-   [`pr-run-activity-write.yml:546-549`](../../.github/workflows/pr-run-activity-write.yml).
+   `pr-run-activity-write.yml:546-549`.
 
 ## Alternatives considered
 

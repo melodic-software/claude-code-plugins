@@ -200,7 +200,7 @@ while IFS= read -r row; do
     fourth=$(jq -r ".args[$at]" <<<"$row")
     [[ "$fourth" == *"/hooks/run-guards.sh" ]] || fail "args[$at] is not run-guards.sh: $fourth"
     if ((at == 5)); then
-      [[ "$(jq -r '.args[4]' <<<"$row")" == *"/hooks/hook-utils.sh" ]] || fail "--bps-seed does not name hook-utils.sh"
+      [[ "$(jq -r '.args[4]' <<<"$row")" == *"/hooks/hook-bash-parse.sh" ]] || fail "--bps-seed does not name hook-bash-parse.sh"
       [[ "$(jq -r '.args[6]' <<<"$row")" == "--bps-seeded" ]] || fail "a --bps-seed row's run-guards.sh lacks --bps-seeded"
       [[ "$(jq -r '._matcher' <<<"$row")" == "Bash|PowerShell" ]] || fail "--bps-seed on a row other than Bash|PowerShell"
     else

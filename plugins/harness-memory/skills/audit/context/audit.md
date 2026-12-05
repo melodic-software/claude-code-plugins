@@ -90,9 +90,10 @@ each discovered file. Apply by entity type:
   `bash "<skill-dir>/scripts/file-provenance.sh" <path>`. A `synced` file
   keeps its finding, and the fix line names the sync's source (criteria.md, "Provenance routing")
 - **One invocation for the whole spine**: `bash "<skill-dir>/scripts/audit-spine.sh"`
-  (`--root <dir>` audits a directory other than the working one) prints the header the skill pre-computes plus every spine finding (N1, RD1, M2) in one block. It
+  (`--repo <dir>` audits a directory other than the working one) prints the header the skill pre-computes plus every spine finding (N1, RD1, M2) in one block. It
   is the same output as the per-check scripts above, so re-running it after a fix is the cheapest
-  way to confirm the spine is clean
+  way to confirm the spine is clean. `--json --unattended` prints the same findings as a
+  `candidate-handoff/v1` envelope for a ranking consumer
 - **REPO checks**: any additional criteria or documented exemptions the consuming repo's own
   `CLAUDE.md` / `.claude/rules/` declare for its instruction layer (see SKILL.md
   "Consumer-convention extension seam")

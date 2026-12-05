@@ -3,6 +3,30 @@
 All notable changes to the `review` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.5.2] - 2026-12-04
+
+### Changed
+
+- Shortened the `fanout-sweep` workflow's `meta` `whenToUse` so its listing text stays under 350 characters; the argument list stays in run-everything mode's launch call.
+
+## [13.5.1] - 2026-12-03
+
+### Fixed
+
+- council: the report quotes its stop reason in the stopping step's words
+
+  The report printed the run outcome and a paraphrased reason, so a
+  check for "no new blocking finding" or "max rounds reached" failed
+  a correct run. The report now quotes the reason as the step that
+  stopped the run words it.
+
+- name no /ultrareview in the council report when suggestions are off
+
+  With native_suggestions off, the council report ended with an
+  /ultrareview offer or a "not suggested" status line, because the
+  Report section ordered that line with no exception, and an unattended
+  run wrote the withheld line. Off now leaves both out.
+
 ## [13.5.0] - 2026-12-03
 
 ### Changed

@@ -1,0 +1,54 @@
+name: Factory Dossier
+on:
+  issues:
+    types: [labeled, closed]
+  workflow_dispatch:
+    inputs:
+      issue-number:
+        description: Positive integer issue number owning the dossier branch.
+        required: true
+        type: string
+      command-label:
+        description: Command trigger (needs-exploration, needs-research, needs-prototype, all, or prune).
+        required: false
+        type: choice
+        options: [needs-exploration, needs-research, needs-prototype, all, prune]
+        default: needs-exploration
+permissions: {}
+concurrency:
+  group: factory-dossier-${{ inputs.issue-number || github.event.issue.number || github.run_id }}
+  cancel-in-progress: false
+jobs:
+  gate:
+    name: Gate
+    cache-mode: none
+    permissions:
+      actions: read
+      contents: read
+      issues: read
+    uses: $/.github/workflows/_factory-gate.yml
+  dossier:
+    name: Dossier
+    needs: [gate]
+    if: >-
+      needs.gate.outputs.proceed == 'true' && vars.CLAUDE_LANES_DISABLED == 'false' && vars.CLAUDE_LANES_REPO_DISABLED == 'false' &&
+      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event_name == 'issues' && (github.event.action == 'closed' ||
+      (github.event.action == 'labeled' && contains(fromJSON('["needs-exploration","needs-research","needs-prototype"]'), github.event.label.name)))))
+    cache-mode: none
+    permissions:
+      contents: write
+      id-token: write
+      issues: write
+    uses: melodic-software/ci-workflows/.github/workflows/factory-dossier.yml@main
+    with:
+      runner: ubuntu-24.04
+      issue-number: ${{ inputs.issue-number || format('{0}', github.event.issue.number) }}
+      command-label: ${{ inputs.command-label || (github.event.action == 'closed' && 'prune' || github.event.label.name) }}
+      role: automations
+      lane-transcript-public-key: ${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}
+      broker-url: ${{ vars.LANES_BROKER_URL }}
+      broker-audience: ${{ vars.LANES_BROKER_AUDIENCE }}
+    secrets:
+      CLAUDE_API_KEY: ${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
+      FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}

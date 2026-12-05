@@ -1,5 +1,33 @@
 # Changelog for the PR pipeline convention
 
+## [17.0.0] - 2026-12-04
+
+### Changed
+
+- Activate live triggers with `check-trusted-trigger` gates on `factory-intake.yml`, `factory-dossier.yml`, `factory-work.yml`, and `factory-sweep.yml`, and update `.factory.json` and `.github/lane-funding.json` (`#20855`, Slice 4b-2).
+
+### Removed
+
+- Retire 12 legacy intake, work, prototype, read/write, and polling maintenance workflows (`intake-triage.yml`, `intake-triage-elaborate-leg.yml`, `intake-reenter.yml`, `work-resolve-issue.yml`, `work-unblock.yml`, `work-prototype-issue.yml`, `work-prototype-issue-build.yml`, `maintenance-audit-lane-runs.yml`, `maintenance-reconcile-lost-runs.yml`, `maintenance-monitor-signals.yml`, `pr-run-activity-read.yml`, `pr-run-activity-write.yml`) and `scripts/check-read-caller-keys.{sh,mjs,test.sh}` (`#20855`, Slice 4b-2).
+
+## [16.0.0] - 2026-12-04
+
+### Removed
+
+- Retire 14 legacy PR activity and merge-risk workflows (`pr-unblock-address-feedback.yml`, `pr-unblock-dispatch.yml`, `pr-unblock-fix-ci.yml`, `pr-unblock-fix-test-scope.yml`, `pr-unblock-handoff.yml`, `pr-unblock-not-run.yml`, `pr-unblock-resolve-conflicts.yml`, `pr-unblock-review-dependency.yml`, `pr-unblock-select.yml`, `pr-unblock-subscription-handoff.yml`, `pr-unblock-sync-shared-copies.yml`, `pr-refine.yml`, `pr-rate-merge-risk.yml`, `pr-rate-merge-risk-leg.yml`) and their activity definitions and model routes from `docs/conventions/pr-pipeline.yaml` and `docs/conventions/pr-pipeline/README.md` (`#20855`, Slice 4b-1).
+
+## [15.1.0] - 2026-12-04
+
+### Added
+
+- Add Tier-2 `.factory.json` and four thin `<100`-LOC factory workflow callers (`factory-intake.yml`, `factory-work.yml`, `factory-pr-pipeline.yml`, `factory-sweep.yml`; `factory-dossier.yml` deferred to Slice 2 while `work-prototype-issue.yml` remains active) targeting `melodic-software/ci-workflows` `@main` while keeping `pr-require-checks.yml` (`CI Status`), `pr-review-hosted.yml`, `pr-review-security-hosted.yml`, `pr-verify.yml`, and `pr-merge.yml` intact for Slice 1 live verification.
+
+## [15.0.3] - 2026-12-03
+
+### Fixed
+
+- Paginate `clear-escalations` stale-hold comparisons past 250 commits and fix-commit file listings past 300 files (up to GitHub's 3,000-file cap), with diff fallback for critical-security line checks past 300 compared files.
+
 ## [15.0.2] - 2026-12-03
 
 ### Changed
@@ -4177,7 +4205,7 @@
 
 - central lane grant file, and a refusal that keeps lane patches off it and the trusted-actor list
 
-  `.github/actions/resolve-config/lane-grants.json` holds one row per repository the lanes token broker admits, keyed by repository id ([ADR 0085](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/adr/0085-run-org-lanes-from-ci-workflows-under-one-lanes-app-with-central-grants.md) Decision 2): the lanes and activities it may run with each activity's effect, its trusted-actor additions and the ci-workflows commits whose reusables may mint. The rows for claude-code-plugins and pr-pipeline-sandbox reproduce what each repository's own configuration grants today. Nothing reads the file yet; the broker reads it after its one-time change (Decision 7). Every `patch-rules.json` row must now refuse the new `lane-grants` class, which covers that file and `.github/standards/trusted-actors/trusted-actors.json` in any case and through any `..` segment, a rename into either included, so no lane patch can change who may start a lane or what it may mint (Decision 6). The issue lane's model is denied `Edit` on both paths. A patch-rules row without the class fails `checkPatchRules`. ([#7656](https://github.com/melodic-software/claude-code-plugins/issues/7656))
+  `.github/actions/resolve-config/lane-grants.json` holds one row per repository the lanes token broker admits, keyed by repository id ([ADR 0085](https://github.com/melodic-software/claude-code-plugins/blob/ef8b95f69d2ce8f48ee4efd43e4959face5c885b/docs/adr/0085-run-org-lanes-from-ci-workflows-under-one-lanes-app-with-central-grants.md) Decision 2): the lanes and activities it may run with each activity's effect, its trusted-actor additions and the ci-workflows commits whose reusables may mint. The rows for claude-code-plugins and pr-pipeline-sandbox reproduce what each repository's own configuration grants today. Nothing reads the file yet; the broker reads it after its one-time change (Decision 7). Every `patch-rules.json` row must now refuse the new `lane-grants` class, which covers that file and `.github/standards/trusted-actors/trusted-actors.json` in any case and through any `..` segment, a rename into either included, so no lane patch can change who may start a lane or what it may mint (Decision 6). The issue lane's model is denied `Edit` on both paths. A patch-rules row without the class fails `checkPatchRules`. ([#7656](https://github.com/melodic-software/claude-code-plugins/issues/7656))
 
 - `address-feedback` also serves an adopted owner PR: one a `kind: human` account on the base's trusted-actors list opened, under an `adoption` section, with no `Hold:` body line, once the PR and its head commit are `adoption.idle-hours` old, the rule fix-ci adopts by. Its replies post as the lanes App, so the owner's babysit worker tier can tell a lane answer from the person's and resolve the outdated threads the lane answered ([#10763](https://github.com/melodic-software/claude-code-plugins/issues/10763)). The half-hourly sweep sends one such idle PR per tick whose reviewed head has no round yet, since its review usually finishes while the session is still active; it decides such a head only within two hours of the PR turning idle, and clears a failing address-feedback stop once the owner has resolved every thread. Lanes App PRs, and every other author's PRs, are dispatched as before.
 - On an owner PR, `publish-feedback` posts each answer and leaves the thread open, since the lanes App cannot resolve a thread on a PR it did not open, and the select job skips a thread the person wrote or answered with no stop instead of escalating `feedback-untaken-threads`.

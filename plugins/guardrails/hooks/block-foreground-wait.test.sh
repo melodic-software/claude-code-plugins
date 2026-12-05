@@ -14,7 +14,7 @@ source "$HOOK_DIR/guardrails-test-helpers.sh"
 jq_crlf_free
 unset CLAUDE_PLUGIN_OPTION_BLOCK_FOREGROUND_WAIT_ENABLED
 
-REASON_UNTIL='BLOCKED: This `until` loop waits in the foreground. Run it with run_in_background set to true, or as a Monitor command, and read the result when it finishes.'
+REASON_UNTIL="BLOCKED: This \`until\` loop waits in the foreground. Run it with run_in_background set to true, or as a Monitor command, and read the result when it finishes. To wait on a background task's output file, put the same loop in a Monitor command and do not start the task again. To wait on a build that has not started, run it in the foreground with a longer Bash timeout. A loop moved into a script file still waits in the foreground."
 REASON_WATCH='BLOCKED: This `--watch` command waits in the foreground. Run it with run_in_background set to true, or as a Monitor command, and read the result when it finishes.'
 NL=$'\n'
 
@@ -60,6 +60,13 @@ deny_watch "npm run forwards --watch after --" 'npm run test -- --watch'
 deny_watch "pnpm forwards --watch after --" 'pnpm vitest -- --watch'
 deny_watch "a configured runner forwards --watch after --" 'make test -- --watch' \
   -- CLAUDE_PLUGIN_OPTION_BLOCK_FOREGROUND_WAIT_SCRIPT_RUNNERS=make
+
+SKILL_UNTIL=$(jq -cn '{hook_event_name:"PreSkillShellCommand",tool_name:"Bash",tool_input:{command:"until [ -f done ]; do sleep 1; done"}}')
+for via in direct dispatched; do
+  guard_invoke --via "$via" --payload "$SKILL_UNTIL"
+  assert_exit "an injected skill command's until loop ($via)" 2 "$GUARD_RC"
+  assert_contains "an injected skill command's until loop ($via): the same reason as a Bash call" "$GUARD_ERR" "$REASON_UNTIL"
+done
 
 BG_UNTIL=$(payload 'until test -f x; do sleep 1; done' true)
 BG_WATCH=$(payload 'gh pr checks 42 --watch' true)

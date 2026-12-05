@@ -150,7 +150,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `surface` | string | `"terminal"` | Where /planning:interview asks its rounds: terminal (default, inline) or page (a local 127.0.0.1 page the session watches). Unset: terminal, and the interview names the other available surfaces in one line. |
+| `surface` | string | `"terminal"` | Where /planning:interview asks its rounds: terminal (default, inline) or page (a local 127.0.0.1 page the session watches). Unset or terminal: terminal, and the interview names the other available surfaces in one line. |
 | `question_pacing` | string | `"round"` | How /planning:interview asks a round's ready questions: round (default, one message), single (one question per message, largest blast radius first) or auto (single for a broad, open-ended topic, else round). A session request overrides it there; a repository's planning.yaml overrides this value. |
 | `question_detail` | string | `"standard"` | How much of each question /planning:interview prints: standard (default; hides Origin, Basis, Checked against and the source quote), full (the whole block) or lightning (condensed entries, up to 8 a round in one message). The round file keeps the full block. |
 | `ask_when` | string | `"decision"` | Which choices /planning:interview asks in the terminal: decision (default, every choice with a live alternative) or stop-list (only the interview's stop list; the rest is decided from evidence and shown as one line you can reopen). A session request or planning.yaml overrides it. |

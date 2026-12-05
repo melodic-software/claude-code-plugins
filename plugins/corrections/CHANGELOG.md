@@ -3,6 +3,12 @@
 All notable changes to the `corrections` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.11.21] - 2026-12-03
+
+### Fixed
+
+- A `mkdir` lock no longer admits two holders under uutils `mkdir` 0.10 (Ubuntu 26.04), which exits 0 after losing a race: the lock is held only once a file created under `noclobber` succeeds.
+
 ## [1.11.20] - 2026-12-02
 
 ### Fixed

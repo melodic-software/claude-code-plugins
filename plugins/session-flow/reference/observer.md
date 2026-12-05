@@ -128,11 +128,13 @@ to stop sending, turn auto-send off.
 check that sees the command. The check reads the transcript as the main thread last sent it, which
 ends before the message that made the command, so it is also given the calls that message made
 before the command, each marked `ok`, `pending` or `failed` (refused or errored), and told to count
-only an `ok` one as a step the command needs. A finding refuses the command, and the agent reads the observer's note
-as the error; the same command is refused at most `observer_gate_refusals` times (default 1), after
-which it runs and its row carries `repeat: true`, so the usage file shows refused commands retried
-unchanged. No finding, a fork error or `observer_gate_timeout_seconds` (default 30) lets the command
-run: an observer fault never blocks work.
+only an `ok` one as a step the command needs. With `observer_gate_refusals` at its default `0`, the
+command runs without blocking while a background check records any finding as `observed` (with
+`finding` and `category`) with no mid-turn tool error. When set to `1` or higher, the gate holds
+the command until the check returns and refuses it with the observer's note at most
+`observer_gate_refusals` times, after which it runs and its row carries `repeat: true`, so the usage
+file shows refused commands retried unchanged. No finding, a fork error or
+`observer_gate_timeout_seconds` (default 30) lets the command run: an observer fault never blocks work.
 
 **Harness checks.** With `observer_harness_check` on (off by default), the pure module
 `hooks/observer-harness.ts` (event in, findings out) runs seven scripted checks on the main thread
@@ -160,7 +162,11 @@ that call no model, so they cost no tokens:
   the same error (its whole text, digits masked, so failures that differ under the same exit-code
   line are not a loop) is reported once per tool and error in a session, its finding quoting the
   error, so a different loop on the same tool is never hidden as a repeat; a success resets the count. `0` turns it off.
-- *Context*: each upward crossing of an `observer_context_percents` value.
+- *Context*: each rise of the zone context-usage publishes in its snapshot (light, moderate, heavy
+  as its `zones.json` and the live auto-compact window set them), or, when `observer_context_percents`
+  lists values, each upward crossing of one by the snapshot's `used_percentage` (a percent of the
+  auto-compact window, or of the full window when auto-compaction is off). With no fresh snapshot
+  for this session, nothing is reported.
 - *Rate limit*: a window at or past `observer_rate_limit_percent`, once per reset, carried across
   `/clear` in the same process.
 - *Codify*: after a live finding is shown, counts the `shown` usage rows of this machine's sessions
@@ -207,7 +213,7 @@ disputed, dismissed, ignored, resolved, and the answers after Dismiss) appends o
 finding's `category` and `key` (8 hex digits of the FNV-1a hash of its lowercased text). Auto-send adds
 `auto_sent` rows (delivery `append` or `submit`, note length in `chars`, and `stepsLate` for an
 append), `auto_send_failed` rows with the error, and one row per observer turn with its token usage;
-gate rows carry trigger `gate`, outcome `refused`, `deferred` (a finding of an `observer_defer_kinds` category, which never refuses), `none`, `timeout`, `error` or
+gate rows carry trigger `gate`, outcome `refused`, `observed` (with `finding` and `category` when `observer_gate_refusals` is `0`), `deferred` (a finding of an `observer_defer_kinds` category, which never refuses), `none`, `timeout`, `error` or
 `allowed_after_refusals`, and `repeat`. A `parse_failed` row, check or gate, adds `reason`
 (`no_finding`, `no_rule`, `bad_category` or `field_too_long:finding`) and, when the reply had a
 finding, the `lengths` of its finding, rule and evidence; never the reply text. A `shown` check row
@@ -383,7 +389,7 @@ Declared in the plugin manifest; the module and the SessionStart hook read the s
 | `observer_gate_check` | `false` | Hold matching Bash commands until a check returns (see "Gate"). |
 | `observer_gate_pattern` | `git push`, `gh pr create\|merge\|comment\|review`, `gh issue create\|comment`, `gh api` with a writing method | Regular expression for the held commands. |
 | `observer_gate_timeout_seconds` | `30` | Longest hold; the command then runs. |
-| `observer_gate_refusals` | `1` | Times the same command is refused before it runs. |
+| `observer_gate_refusals` | `0` | Times the same command is refused before it runs; `0` (default) records findings as `observed` without refusing, and `1` or higher blocks. |
 | `observer_request_check` | `false` | Add the `request` category to the live checks. |
 | `observer_skill_check` | `false` | Add the `skill` category; the repository's `observer.skill_check` wins. |
 | `observer_improvement_check` | `false` | Add the `improvement` category; the repository's `observer.improvement_check` wins. |
@@ -397,7 +403,7 @@ Declared in the plugin manifest; the module and the SessionStart hook read the s
 | `observer_tool_slow_seconds` | `60` | Seconds after which a tool call counts as slow. |
 | `observer_tool_repeat` | `3` | Slow calls of one tool before it is reported. |
 | `observer_loop_repeat` | `3` | Failures in a row with the same error before a tool is reported as a loop; `0` is off. |
-| `observer_context_percents` | `50,75` | Context-window percentages whose upward crossing is reported. |
+| `observer_context_percents` | empty | Empty follows context-usage's published zone; a list gives percentages of context-usage's published used_percentage (auto-compact window, or full window when auto-compaction is off) whose upward crossing is reported. |
 | `observer_rate_limit_percent` | `80` | Rate-limit window percent used that is reported, once per reset. |
 | `observer_clear_after_prompts` | `2` | Prompts a shown finding survives unanswered. |
 | `observer_ignored_free` | `2` | Ignored findings before the backoff starts skipping checks. |

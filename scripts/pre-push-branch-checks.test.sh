@@ -27,10 +27,7 @@ TMP_OVERRIDE=""
 windows_host=0
 uncommitted_left="the working tree has uncommitted changes, so the whole-branch checks are left to CI"
 case "$(uname -s 2>/dev/null)" in
-  MINGW* | MSYS* | CYGWIN*)
-    windows_host=1
-    uncommitted_left="on Windows only the fragment checks run"
-    ;;
+  MINGW* | MSYS* | CYGWIN*) windows_host=1 ;;
   *) ;;
 esac
 
@@ -45,7 +42,6 @@ snapshot() {
     git_test_config "$dir" symbolic-ref HEAD refs/heads/main &&
     git_test_config "$dir" read-tree -u --reset HEAD || return 1
   cp "$HOOK" "$dir/scripts/pre-push-branch-checks.sh"
-  cp "$SELF_DIR/lib/host-reference.sh" "$dir/scripts/lib/host-reference.sh"
   git_test_config "$dir" add -A && git_test_config "$dir" commit -q --allow-empty -m hook &&
     git_test_config "$dir" update-ref refs/remotes/origin/main HEAD
 }
@@ -101,13 +97,11 @@ windows_cases() {
   printf '#!/bin/sh\necho MINGW64_NT-10.0-26100\n' >"$stub/uname"
   chmod +x "$stub/uname"
   PATH_OVERRIDE="$stub:$PATH"
-  run_hook
-  expect "on Windows the whole-branch checks are left to CI" 0 "on Windows only the fragment checks run"
-  git_test_config "$f" checkout -q -f -B topic main
+  topic
   printf '\nTopic.\n' >>"$f/$README"
   commit "$f" windows-no-fragment
   run_hook
-  expect "on Windows a missing fragment still stops the push" 1 "fix the fragment finding" "on Windows only the fragment checks run"
+  expect "on Windows a shipped change with no fragment is left to CI" 0 "on Windows the pre-push checks are left to CI"
   PATH_OVERRIDE=""
 }
 
@@ -138,6 +132,13 @@ for v in PLAIN OPTIONS_PLUGIN HINT_PLUGIN PARITY_PLUGIN; do
   [[ -n "${!v}" ]] || fail "no fragment-mode plugin in HEAD has the shape $v needs"
 done
 
+windows_cases
+if ((windows_host)); then
+  printf 'SKIP: on Windows the hook leaves every pre-push check to CI, so the fragment and whole-branch cases have nothing to run here; Linux CI covers them (no coverage here, not a pass)\n'
+  test_harness::report
+  exit
+fi
+
 h="$(git -C "$f" rev-parse HEAD)"
 run_hook "(delete) $ZERO refs/heads/topic $h"
 expect "a deleted ref is not checked" 0
@@ -156,9 +157,7 @@ fragment "$PLAIN" 0000000a
 commit "$f" clean
 run_hook
 expect "a clean branch with its fragment passes all seven checks" 0
-if ((windows_host)); then
-  expect "on Windows the clean branch runs only the fragment checks" 0 "on Windows only the fragment checks run"
-elif [[ "$out" != *"left to CI"* && "$out" != *failed* ]]; then
+if [[ "$out" != *"left to CI"* && "$out" != *failed* ]]; then
   ok "the clean branch ran every check and none failed"
 else
   fail "the clean branch skipped or failed a check: $out"
@@ -197,14 +196,6 @@ git -C "$f" config --unset status.showUntrackedFiles
 rm -f "$f/.changes/$PLAIN/topic-89abcdef.md"
 run_hook
 expect "the valid branch passes once the untracked fragment is gone" 0
-
-if ((windows_host)); then
-  printf 'SKIP: on Windows the hook runs only the fragment checks, so the whole-branch cases (CHANGELOG headings, options docs, plugin contracts, marketplace, catalog, cheat sheet, missing node or python3, the deadline) have nothing to run here; Linux CI covers them (no coverage here, not a pass)\n'
-  windows_cases
-  unfetched_base_case
-  test_harness::report
-  exit
-fi
 
 topic
 fragment "$PARITY_PLUGIN" 0000000b
@@ -335,22 +326,7 @@ DEADLINE_MS=600000
 TMP_OVERRIDE=""
 unset STUB_PIDS
 
-here="${HOSTNAME:-}/${OSTYPE:-}"
-cache="$f/.git/pre-push-host-reference.${here//[^A-Za-z0-9._-]/_}"
-cached_reference() {
-  local ms at _key
-  read -r ms at _key 2>/dev/null <"$cache" && [[ "$ms" =~ ^[1-9][0-9]*$ && "$ms $at" != "1 0" ]] && ((at >= $1))
-}
 topic
-printf 'scratch\n' >"$f/scripts/host-reference-scratch.txt"
-commit "$f" host-reference
-rm -f "$cache"
-run_hook
-if [[ ! -e "$cache" ]]; then
-  ok "a push with the deadline set times no host reference"
-else
-  fail "a push with the deadline set wrote a host reference: $(<"$cache")"
-fi
 DEADLINE_MS=""
 awk 'NR == 2 { print "sleep 2" } { print }' "$f/scripts/check-changelog-fragments.sh" >"$f/.git/gate.tmp" &&
   cat "$f/.git/gate.tmp" >"$f/scripts/check-changelog-fragments.sh"
@@ -358,28 +334,14 @@ commit "$f" slow-fragment-gate
 printf 'scratch\n' >"$f/scratch.txt"
 run_hook
 rm -f "$f/scratch.txt"
-if [[ ! -e "$cache" ]]; then
-  ok "a push from a dirty tree, which runs only the fragment checks, times no host reference"
-else
-  fail "a push from a dirty tree timed a host reference: $(<"$cache")"
-fi
-if [[ "$out" != *"over the"* ]]; then
-  ok "a dirty-tree push with no cached host reference and 4 s of fragment checks prints no budget warning"
-else
-  fail "a dirty-tree push with no cached host reference warned against an unscaled budget: $out"
-fi
-printf '0 %s %s\n' "$(date +%s)" "$here" >"$cache"
-printf 'scratch\n' >"$f/scratch.txt"
-run_hook
-rm -f "$f/scratch.txt" "$cache"
 if [[ "$out" == *"over the 3000 ms hook budget"* ]]; then
-  ok "a dirty-tree push after a cached reference failure keeps the unscaled 3000 ms budget and warns past it"
+  ok "a dirty-tree push with 4 s of fragment checks warns past the 3000 ms hook budget"
 else
-  fail "a dirty-tree push after a cached reference failure did not warn past 3000 ms: $out"
+  fail "a dirty-tree push with 4 s of fragment checks did not warn past 3000 ms: $out"
 fi
 topic
-printf 'scratch\n' >"$f/scripts/host-reference-scratch.txt"
-commit "$f" host-reference
+printf 'scratch\n' >"$f/scripts/deadline-scratch.txt"
+commit "$f" deadline
 DEADLINE_MS=5s
 run_hook
 expect "a deadline that is not a whole number of ms is ignored with a notice" 0 \
@@ -411,51 +373,94 @@ else
   fail "a push that checked nothing warned: $out"
 fi
 
-windows_stub="$f/.git/windows-stub"
-mkdir -p "$windows_stub"
-printf '#!/bin/sh\necho MINGW64_NT-10.0-26100\n' >"$windows_stub/uname"
-chmod +x "$windows_stub/uname"
-rm -f "$f/.git/pre-push-host-reference"*
-PATH_OVERRIDE="$windows_stub:$PATH"
-run_hook
-PATH_OVERRIDE=""
-if ! compgen -G "$f/.git/pre-push-host-reference*" >/dev/null; then
-  ok "a Windows push, which runs only the fragment checks, times no host reference"
-else
-  fail "a Windows push timed a host reference: $(compgen -G "$f/.git/pre-push-host-reference*")"
-fi
-
-rm -f "$cache"
-before="$(date +%s)"
-run_hook
-if cached_reference "$before" && [[ "$out" != *"No such file"* ]]; then
-  ok "a push with no cached host reference times one and caches it without an error"
-else
-  fail "a push with no cached host reference left the cache as '$(cat "$cache" 2>&1)' and printed: $out"
-fi
-printf '1 0\n' >"$cache"
-run_hook
-if cached_reference "$before"; then
-  ok "a push with an hour-old host reference times it again"
-else
-  fail "a push with a stale host reference left the cache as: $(cat "$cache" 2>&1)"
-fi
-
 printf 'setTimeout(() => {}, 3500);\n' >"$f/scripts/generate-cheatsheet.mjs"
 commit "$f" check-over-3s
-printf '1000 %s %s\n' "$(date +%s)" "$here" >"$cache"
-run_hook
-expect "a 3.5 s check within a host's 30000 ms scaled budget (reference 1000 ms) passes" 0
-if [[ "$out" != *"over the"* ]]; then
-  ok "a push over 3 s but within the host's 30000 ms scaled budget prints no budget warning and leaves no check to CI"
-else
-  fail "a push within the host's 30000 ms scaled budget warned or left a check to CI: $out"
-fi
-printf '10 %s %s\n' "$(date +%s)" "$here" >"$cache"
-run_hook
-expect "a push past a host's 300 ms scaled budget (reference 10 ms) warns and leaves the slow check to CI" 0 \
-  "cheatsheet is left to CI (over the 300 ms hook budget)" "over the 300 ms hook budget (owner-decisions L413)"
+here="${HOSTNAME:-}/${OSTYPE:-}"
+cache="$f/.git/pre-push-host-reference.${here//[^A-Za-z0-9._-]/_}"
+for state in missing stale fresh; do
+  rm -f "$f/.git/pre-push-host-reference"*
+  case "$state" in
+    stale) printf '10 0 %s\n' "$here" >"$cache" ;;
+    fresh) printf '10 %s %s\n' "$(date +%s)" "$here" >"$cache" ;;
+    *) ;;
+  esac
+  before="$(cat "$cache" 2>/dev/null)"
+  run_hook
+  expect "a 3.5 s check is left to CI past the fixed 3000 ms budget with a $state 10 ms host reference cache" 0 \
+    "cheatsheet is left to CI (over the 3000 ms hook budget)" "over the 3000 ms hook budget (owner-decisions L413)"
+  after="$(cat "$cache" 2>/dev/null)"
+  if [[ "$after" == "$before" ]] && { [[ "$state" != missing ]] || ! compgen -G "$f/.git/pre-push-host-reference*" >/dev/null; }; then
+    ok "a push with a $state host reference cache writes no cache file"
+  else
+    fail "a push with a $state host reference cache changed it from '$before' to '$after': $(compgen -G "$f/.git/pre-push-host-reference*")"
+  fi
+done
+rm -f "$cache"
 DEADLINE_MS=600000
+
+orig_origin_main="$(git -C "$f" rev-parse refs/remotes/origin/main)"
+topic
+printf '#!/usr/bin/env bash\nexit 1\n' >"$f/scripts/check-changelog-parity.sh"
+chmod +x "$f/scripts/check-changelog-parity.sh"
+printf 'import sys\nsys.exit(1)\n' >"$f/scripts/sync-plugin-options-docs.py"
+printf 'process.exit(1);\n' >"$f/scripts/validate-plugin-contracts.mjs"
+printf 'process.exit(1);\n' >"$f/scripts/generate-marketplace.mjs"
+printf 'process.exit(1);\n' >"$f/scripts/generate-catalog.mjs"
+printf 'process.exit(1);\n' >"$f/scripts/generate-cheatsheet.mjs"
+commit "$f" stub-whole-branch-base
+stub_base="$(git -C "$f" rev-parse HEAD)"
+git_test_config "$f" update-ref refs/remotes/origin/main "$stub_base"
+mkdir -p "$f/.github/workflows"
+printf 'name: CI\n' >"$f/.github/workflows/ci.yml"
+commit "$f" non-plugin-change
+run_hook
+expect "a non-plugin branch skips whole-branch checks" 0
+printf 'scratch\n' >"$f/scratch-nonplugin.txt"
+run_hook
+if ((rc == 0)) && [[ "$out" != *"$uncommitted_left"* ]]; then
+  ok "a non-plugin branch with an untracked non-.changes file skips full-repo dirty scan"
+else
+  fail "a non-plugin branch ran full-repo dirty scan unexpectedly (rc=$rc): $out"
+fi
+rm -f "$f/scratch-nonplugin.txt"
+printf '\nTopic.\n' >>"$f/$README"
+fragment "$PLAIN" 0000000f
+commit "$f" plugin-change
+run_hook
+expect "a plugin branch triggers changelog-parity and plugin-contracts" 1 "changelog-parity failed" "plugin-contracts failed"
+git_test_config "$f" reset --hard "$stub_base" >/dev/null
+mkdir -p "$f/docs/contracts/sample"
+printf '# Changelog\n' >"$f/docs/contracts/sample/CHANGELOG.md"
+commit "$f" contract-changelog-change
+run_hook
+expect "a docs/contracts/*/CHANGELOG.md branch triggers changelog-parity" 1 "changelog-parity failed"
+git_test_config "$f" reset --hard "$stub_base" >/dev/null
+mkdir -p "$f/docs"
+printf '# Catalog\n' >"$f/docs/catalog.md"
+commit "$f" catalog-only-change
+run_hook
+expect "a docs/catalog.md branch triggers catalog only" 1 "catalog failed"
+if [[ "$out" != *"plugin-contracts failed"* && "$out" != *"changelog-parity failed"* && "$out" != *"cheatsheet failed"* ]]; then
+  ok "a docs/catalog.md branch skips unrelated whole-branch checks"
+else
+  fail "a docs/catalog.md branch ran unrelated whole-branch checks: $out"
+fi
+git_test_config "$f" reset --hard "$stub_base" >/dev/null
+mkdir -p "$f/docs/upstream"
+printf '# Upstream\n' >"$f/docs/upstream/cursor-pstack.md"
+commit "$f" upstream-cheatsheet-change
+run_hook
+expect "a docs/upstream/* branch triggers cheatsheet" 1 "cheatsheet failed"
+git_test_config "$f" reset --hard "$stub_base" >/dev/null
+mkdir -p "$f/plugins/$PLAIN/.claude-plugin"
+printf '{"name":"%s"}\n' "$PLAIN" >"$f/plugins/$PLAIN/.claude-plugin/plugin.json"
+fragment "$PLAIN" 00000010
+commit "$f" manifest-change
+run_hook
+expect "a plugin.json branch triggers all six whole-branch checks" 1 \
+  "changelog-parity failed" "plugin-options-docs failed" "plugin-contracts failed" \
+  "marketplace failed" "catalog failed" "cheatsheet failed"
+git_test_config "$f" update-ref refs/remotes/origin/main "$orig_origin_main"
 
 unfetched_base_case
 

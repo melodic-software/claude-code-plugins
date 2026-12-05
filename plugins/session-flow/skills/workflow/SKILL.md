@@ -185,7 +185,8 @@ its ordered router; recommend exactly one mechanism with its rationale, zone-inf
 context-usage's zone report (its `mcp__context-usage__status` tool, or its snapshot) has data and
 conservative when it does not. Mid-stage with a healthy window,
 skip this, the default is simply to continue. Mid-stage with a bloated window, walk the router
-too. Within one task it suggests `/compact <focus>`; at a phase or task boundary, next in
+too. Within one task with no natural break it lets automatic compaction run; at a phase
+boundary inside one task past a light zone, `/compact <focus>`; at a milestone of multi-session work, next in
 sequence, a handoff then `/clear` (`context/continuation.md`).
 For an active `/goal` or `/loop`, follow the [continuation router's handoff rule](context/continuation.md#the-router-ask-in-order-first-yes-wins).
 
@@ -206,7 +207,8 @@ mark completed stages `completed` and the current one `in_progress`. With `TodoW
 keep the same stage list in `TodoWrite`. A stage that will not run stays listed as
 `skip: <reason>`, never deleted. With neither, the checklist
 file below (or the plan artifact that replaces it) is the only progress tracker. For durable
-cross-`/clear` tracking,
+cross-`/clear` tracking, a handoff carries the open tasks
+([tasks across `/clear`](../handoff/SKILL.md#tasks-across-clear)), and
 also copy `templates/checklist.md` into the artifact location (see "Consumer conventions") as
 `workflow-checklist.md` and tick boxes as stages produce their outputs. Skip the file when the
 consuming repo already tracks the same stages in its own plan artifact, never mirror progress in
@@ -292,7 +294,7 @@ the menu. When a request could be either, "what comes next" is a stage question 
 
 - Full ranked menu of installed skills: /session-flow:recommend-skills.
 - Read-only current-state briefing: /session-flow:orient.
-- Save-point before /clear at phase boundary: /session-flow:handoff.
+- Save-point before /clear at a multi-session milestone: /session-flow:handoff.
 - Background continuation at phase boundary: /session-flow:continue-in-background.
 
 ## Gotchas

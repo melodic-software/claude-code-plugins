@@ -334,9 +334,14 @@ assert_contains "a configured haiku fallback is ignored for opus" \
   "$(CLAUDE_PLUGIN_OPTION_TEST_JUDGE_MODEL=sonnet CLAUDE_PLUGIN_OPTION_TEST_JUDGE_FALLBACK_MODEL=haiku pick "$PK/s1.jsonl" '[]')" "picked:opus"
 assert_contains "a configured haiku model still runs, for the calibration sweep" \
   "$(CLAUDE_PLUGIN_OPTION_TEST_JUDGE_MODEL=haiku pick "$PK/none.jsonl" '[]')" "picked:haiku"
-assert_not_contains "the judge never sees the labels" "$args" "labels.tsv"
-assert_not_contains "the judge never sees a case id" "$args" "case-1"
-check "the judge reads the case under its real name" "grep -q 'Judge these test blocks in .*/add.test.ts (block' <<<\"\$args\""
+stdins="$(for i in $(seq 1 "$(stub_calls)"); do
+  stub_stdin "$i"
+  printf '\n'
+done)"
+assert_not_contains "the judge never sees the labels" "$args"$'\n'"$stdins" "labels.tsv"
+assert_not_contains "the judge never sees a case id" "$args"$'\n'"$stdins" "case-1"
+assert_not_contains "the judge prompt is piped over stdin, not argv" "$args" "Judge these test blocks in"
+check "the judge reads the case under its real name on stdin" "grep -q 'Judge these test blocks in .*/add.test.ts (block' <<<\"\$stdins\""
 check "the code under test keeps its repository path" "grep -qx './src/add.ts' \"\$STUB_DIR\"/ls-*"
 check "only the case's own files reach the judge's repo" "compgen -G \"\$STUB_DIR/ls-*\" >/dev/null && ! grep -qvx -e ./src/add.ts -e ./test/add.test.ts -e ./flag.test.sh \"\$STUB_DIR\"/ls-*"
 check "per-arm verdicts are kept" "[[ -f \"\$SW/sweep/opus-medium.tsv\" ]]"

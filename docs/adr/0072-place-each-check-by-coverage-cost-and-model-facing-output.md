@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-10-15
 - Related: [guard defaults by measured precision](../plugin-philosophy.md#classifying-a-hook),
-  [ADR 0019](0019-share-code-across-plugins-by-vendoring-with-a-sync-gate.md)
+  ADR 0019
   (vendored shared code), [ADR 0048](0048-release-plugins-from-changelog-fragments-through-a-bot-maintained-release-pr.md) (changelog
   fragments). The rubric, the registration contract and the duration budgets are in
   [`docs/contracts/check-placement/README.md`](../contracts/check-placement/README.md).
@@ -185,8 +185,12 @@ alone can trip it. Each run times four reference parts that run no hook code and
 grow with the repository: a pwsh start compiling a one-line type with Add-Type, bare starts
 of python3, node, bash and git, a fixed git and node file part, and one short process
 spawn. Each hook's budget is 3 s x its reference ratio: each part's time / its time on the
-desk that set the budget (Linux on WSL2, 2026-11-24), weighted by the share of that hook's
-time the same kind of work takes. pre-commit is about a quarter pwsh; pre-push runs none
+desk that set the budget (Linux on WSL2, 2026-11-24; under Windows Git Bash, a Windows 11
+desk, 2026-12-03), weighted by the share of that hook's
+time the same kind of work takes. The Windows desk keeps Windows' costlier process starts from
+widening the budget. An informational `windows-2025` job in `pr-test-platforms.yml` times the
+hooks there too and becomes required once both hooks pass on Windows. Required once: #20945.
+pre-commit is about a quarter pwsh; pre-push runs none
 and is mostly short process spawns, so one reference cannot track both. A slower runner therefore does not flake; each run also prints the hooks'
 own ratio to that desk, and CI warns when the two ratios differ by more than 30%. It fails a
 hook over that budget, an entry whose tool is missing, and a pre-push entry that skips a check
@@ -222,27 +226,29 @@ the recommended option (a): "go w/ recommendations". This amends the 2026-11-24 
   2026-11-28). With the cuts and the deadline, base against head: 7,911 ms to 3,265 ms at 25%
   and 19,981 ms to 4,069 ms at 10%, where the fragment checks alone took 3,028 ms.
 
-## Addendum (2026-12-03): the push budget scales with the host
+## Addendum (2026-12-03): the push budget is a fixed 3 s
 
 This amends the 2026-11-28 addendum's "Deadline" for `branch-checks`
 ([issue #20780](https://github.com/melodic-software/claude-code-plugins/issues/20780)):
 
-- **Scaled budget.** The push-time warning and the deadline are both 3 s times the host's
-  reference ratio: the reference workload in `scripts/lib/host-reference.sh` timed on this host
-  over its 100 ms on the desk host, capped at ten times the desk (30 s) so one slow measurement
-  cannot switch the deadline off. `scripts/pre-push-timing.test.sh` scales its budget by the
-  same workload, so a host where that test passes gets no over-budget warning on a push and
-  leaves no check to CI for time.
-- **Cached.** The hook reads the reference from a `pre-push-host-reference.<host>_<os>` file per
-  host in the clone's common git directory, and takes the median of three runs again when the
-  file is missing or over an hour old. A failed run is cached too, so the unscaled 3 s applies
-  for that hour without retrying. The time spent timing it is subtracted from the hook's time,
-  so it never counts against the budget. An interrupted timing caches nothing. A push from a
-  dirty tree or on Windows runs no deadline, so it only reads the cache and, with no fresh
-  reference and no cached failure, warns only past the 30 s cap. A push that runs no check prints no warning.
-- **An override skips it.** `PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS`, which the hook budget gate
-  sets to its own scaled budget, sets both the warning threshold and the deadline, and no
-  reference is timed.
+- **Fixed budget.** The push-time warning and the deadline are both 3000 ms on every host, and
+  the push times no host reference. The owner's rule of 2026-12-03 is "pre push hooks should be
+  rare, and if we do have them, they need to be under 3 seconds (MAX)". A budget scaled by the
+  host was capped at 3 s, so scaling could only shrink it, which on a fast host left checks to CI
+  sooner for no gain. Timing the reference ran before the deadline's watchdog with no bound, so a
+  push that re-timed it could pass 3 s on its own (a measured re-timing push took 1,998 ms
+  against its 1,980 ms scaled budget).
+- **The timing test scales only itself.** `scripts/pre-push-timing.test.sh` times the reference
+  workload in `scripts/lib/host-reference.sh` to size its own expected time, so a slower host is
+  not held to the desk host's numbers. Where it checks the hook's deadline, it reads the time the
+  hook reports from its own start and allows 3 s plus the whole-branch time the hook reports when
+  its checks are stopped at once, the cost of starting and stopping them. Windows runs no
+  deadline and only the fragment checks, so on a slower Windows host the time the hook reports
+  must itself be within 3 s.
+- **A push that runs no check prints no warning.** A push from a dirty tree or on Windows runs
+  no deadline and warns past 3 s.
+- **An override replaces it.** `PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS`, which the hook budget gate
+  sets to its own scaled budget, sets both the warning threshold and the deadline.
 
 ## Addendum (2026-12-03): formatters run per matching edit
 
@@ -270,3 +276,27 @@ as `Edit(//**/*.py)`; eol-normalizer runs from one `PostToolUse` row on exactly
   fire, and a batch of several Markdown edits pays it once per file.
 - **Recheck** when `PostToolBatch` gains a matcher or `if`, or a batch of edits to one formatted
   file is seen failing on `old_string` after a rewrite.
+
+## Addendum (2026-12-04): every change size, and one exempt scan
+
+Owner decisions recorded on
+[issue #20945](https://github.com/melodic-software/claude-code-plugins/issues/20945). This
+amends the 2026-11-22 addendum's "Budgets" and "Over budget":
+
+- **A ceiling for every size.** "Git pre-commit hooks: 3-second max", proven "with a variety of
+  large file sizes" ([comment](https://github.com/melodic-software/claude-code-plugins/issues/20945#issuecomment-7393906786)).
+  The hook budget gate (`scripts/check-git-hook-time-budget.sh`) runs each hook at 120, 2,000 and
+  10,000 lines per file of a 10-file change and fails a hook over budget at any of them.
+- **Over budget moves to CI here.** A pre-commit job that does not fit leaves the local hook
+  through the root `lefthook.yml` `exclude_tags`, and `scripts/check-excluded-hook-jobs.sh` runs
+  every excluded job in CI on each pull request's diff. Pre-push `branch-checks` does not fit
+  beside the content scan on Windows only, so there it leaves every check to Check Plugins and
+  Check Catalog; elsewhere it runs them.
+- **One exemption, at the largest size only.** The guardrails content scan (secrets and
+  machine-specific paths, pre-commit and pre-push) stays in the hook even past 3 s on very large
+  changes: at the gate's largest size it runs outside the hook's total
+  (`scripts/git-hook-budget-exempt.txt`), and at every smaller size it counts toward it: a leaked secret cannot be taken back once pushed, and a
+  faster secret scanner alone does not fit, since the scan's largest costs are the changed-line
+  work its machine-path checks share ([comment](https://github.com/melodic-software/claude-code-plugins/issues/20945#issuecomment-7398359436)).
+  [Issue #20992](https://github.com/melodic-software/claude-code-plugins/issues/20992) moves both
+  checks to one gitleaks pass and ends the exemption.

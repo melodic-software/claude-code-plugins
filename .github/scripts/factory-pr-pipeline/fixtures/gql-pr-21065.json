@@ -1,0 +1,114 @@
+{
+  "data": {
+    "repository": {
+      "pullRequest": {
+        "state": "OPEN",
+        "isDraft": false,
+        "isCrossRepository": false,
+        "headRefOid": "96b72594731263298f2ced30eaa3517a1fc77a2f",
+        "author": {
+          "__typename": "User",
+          "login": "kyle-sexton"
+        },
+        "authorAssociation": "MEMBER",
+        "headRepository": {
+          "nameWithOwner": "melodic-software/claude-code-plugins"
+        },
+        "baseRepository": {
+          "nameWithOwner": "melodic-software/claude-code-plugins"
+        },
+        "labels": {
+          "pageInfo": {
+            "hasNextPage": false
+          },
+          "nodes": []
+        },
+        "files": {
+          "pageInfo": {
+            "hasNextPage": false
+          },
+          "nodes": [
+            {
+              "path": ".factory.json"
+            },
+            {
+              "path": ".github/actions/resolve-config/callers.test.mjs"
+            },
+            {
+              "path": ".github/actions/resolve-config/lane-ids.test.mjs"
+            },
+            {
+              "path": ".github/lane-funding.json"
+            },
+            {
+              "path": ".github/scripts/factory-pr-pipeline/resolve-merge.sh"
+            },
+            {
+              "path": ".github/scripts/factory-pr-pipeline/resolve-unblock.sh"
+            },
+            {
+              "path": ".github/scripts/factory-pr-pipeline/resolve.test.sh"
+            },
+            {
+              "path": ".github/scripts/pr-merge/merge-holds.mjs"
+            },
+            {
+              "path": ".github/workflows/factory-pr-pipeline-merge.yml"
+            },
+            {
+              "path": ".github/workflows/factory-pr-pipeline-unblock.yml"
+            },
+            {
+              "path": ".performance/ratchets.json"
+            },
+            {
+              "path": "docs/conventions/lifecycle-map/README.md"
+            },
+            {
+              "path": "docs/conventions/pr-pipeline.yaml"
+            },
+            {
+              "path": "scripts/lane-transcripts/pull-listing.test.mjs"
+            },
+            {
+              "path": "scripts/lane-transcripts/pull.mjs"
+            },
+            {
+              "path": "scripts/lane-transcripts/pull.test.mjs"
+            }
+          ]
+        },
+        "reviewThreads": {
+          "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": "Y3Vyc29yOnYyOpK0MjAyNi0xMi0wNFQxOToxMjowMlrOv91bCA=="
+          },
+          "nodes": [
+            {
+              "isResolved": false
+            },
+            {
+              "isResolved": false
+            }
+          ]
+        },
+        "comments": {
+          "nodes": [
+            {
+              "author": {
+                "login": "chatgpt-codex-connector"
+              },
+              "body": "<!-- codex-pull-request-review-summary -->\n<!-- codex-review-state:v1 {\"code_review\":{\"commit_sha\":\"96b72594731263298f2ced30eaa3517a1fc77a2f\",\"has_any_findings\":true,\"has_unresolved_findings\":true,\"status\":\"completed\"},\"security_review\":{\"commit_sha\":null,\"has_any_findings\":null,\"has_unresolved_findings\":null,\"status\":null}} -->\n\n<details>\n<summary><strong>Codex Review Summary</strong>: ✅ Completed</summary>\n\nThis comment shows the latest Codex review activity on this pull request.\n\n| Review | Status | Commit | Review trigger |\n| --- | --- | --- | --- |\n| 📝 **Code Review** | ✅ **Completed** <relative-time datetime=\"2026-12-04T19:12:04.925774Z\">2026-12-04T19:12:04.925774Z</relative-time> | `96b7259` | PR opened |\n\n\n\n<details> <summary>ℹ️ About Codex in GitHub</summary>\n<br/>\n\n[Your team has set up Codex to review pull requests in this repo](https://chatgpt.com/codex/cloud/settings/general). Reviews are triggered when you\n- Open a pull request for review\n- Mark a draft as ready\n- Comment \"@codex review\" or \"@codex security review\".\n\nCodex reacts with 👀 while any review is running, comments if it has suggestions, and reacts with 👍 once all reviews finish with no findings.\n\n</details>\n\n</details>"
+            },
+            {
+              "author": {
+                "login": "github-actions"
+              },
+              "body": "<!-- factory-pr-pipeline-verdict -->\n### Factory PR Pipeline — `hold` (`96b7259`)\n\n- **Code review:** `pass` (4 finding(s))\n- **Security review:** `escalate` (6 finding(s))\n- **Coverage:** `full` (1 shard(s)) · **Risk:** `critical` (90/100)"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

@@ -5,7 +5,7 @@
   producer inside the test. Flag a hand-built fixture whose shape (column count, field set, a count
   field) nothing ties to the producer. Examples:
   - The test at [`declare-test-scope.test.mjs` L151](https://github.com/melodic-software/claude-code-plugins/blob/a8974fef5986e05c7c43ac645179431434052ce6/.github/scripts/pr-unblock/declare-test-scope.test.mjs#L151)
-    ([file](../../.github/scripts/pr-unblock/declare-test-scope.test.mjs)) runs
+    (`.github/scripts/pr-unblock/declare-test-scope.test.mjs`) runs
     [`scripts/selection-audit.sh`](../../scripts/selection-audit.sh) with only strace and the
     selector stubbed, and reads both rows the script writes to `$out/suites/$key` and puts together
     into `suites.tsv`: a traced suite's ([L147](https://github.com/melodic-software/claude-code-plugins/blob/a8974fef5986e05c7c43ac645179431434052ce6/scripts/selection-audit.sh#L147)) and, with `--budget 1`, a not-traced one's

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the lane hold-floor copies from diff_risk and pr-pipeline.yaml.
+"""Generate the lane hold-floor copies from diff_risk, pr-pipeline.yaml and the lib/*.json lists.
 
     python3 -I scripts/sync-hold-floor.py           rewrite every copy
     python3 -I scripts/sync-hold-floor.py --check   print the diff and exit 1 if a copy is stale
@@ -8,8 +8,8 @@ The table is `diff_risk.FLOOR_CLASSES` joined to pr-pipeline.yaml's
 `merge.diff-check.floor-paths` rows (with `COST_PATHS`). This script derives the config's workflow
 rows from the workflow files with `diff_risk.gated_workflow` and writes them into its
 `GATE_WORKFLOWS` block. Row order has no effect on what holds. Each copy below sits between
-`BEGIN hold-floor <name>` and `END hold-floor <name>` comment lines and is never edited by
-hand: change the table, then run this script. test_merge_holds_sync.py runs `--check`.
+`BEGIN <label>` and `END <label>` comment lines (the labels are the keys of `BLOCKS`) and is
+never edited by hand: change its source, then run this script. test_merge_holds_sync.py runs `--check`.
 
 - merge-holds.mjs `COST_PATHS` and `HOLD_PATH_CLASSES` rows: literals, because ci-status
   runs that file alone and it imports no repository file.
@@ -22,6 +22,8 @@ hand: change the table, then run this script. test_merge_holds_sync.py runs `--c
 - the built-in merge-hold labels, `lib/merge-hold-labels.json`, as merge-holds.mjs's and
   babysit_merge_policy.py's `MERGE_HOLD_LABELS`: literals, since both files run alone
   (ci-status, sparse checkouts). The guards' copies of the JSON are shared copies.
+- the globs whose change stops an approval carrying, `lib/carry-refuses.json`, as
+  merge-holds.mjs's and babysit_merge_policy.py's `CARRY_REFUSES`: literals, for the same reason.
 - pr-require-checks.yml's `API_BUDGET_SH` blocks (`api-budget <job>`): api-budget.bash without its full-line
   comments, since ci-status and mark-lanes have no checkout to source it from.
 """
@@ -194,6 +196,48 @@ def py_hold_labels(indent: str) -> list[str]:
     ]
 
 
+CARRY_REFUSES_JSON = "lib/carry-refuses.json"
+CARRY_REFUSES_CORE = (
+    ".github/workflows/**",
+    ".github/actions/**",
+    ".github/scripts/**",
+    "scripts/**",
+    "lib/**",
+)
+
+
+def carry_refuses() -> list[str]:
+    globs = json.loads((ROOT / CARRY_REFUSES_JSON).read_text(encoding="utf-8"))
+    if (
+        not isinstance(globs, list)
+        or not all(isinstance(x, str) and x.strip() == x and x for x in globs)
+        or len(set(globs)) != len(globs)
+    ):
+        raise SystemExit(
+            f"sync-hold-floor: {CARRY_REFUSES_JSON} is not a list of distinct trimmed globs"
+        )
+    missing = [g for g in CARRY_REFUSES_CORE if g not in globs]
+    if missing:
+        raise SystemExit(
+            f"sync-hold-floor: {CARRY_REFUSES_JSON} drops the core globs every lane run loads: "
+            + ", ".join(missing)
+        )
+    return globs
+
+
+def js_carry_refuses(indent: str) -> list[str]:
+    listed = ", ".join(json.dumps(x) for x in carry_refuses())
+    return [f"{indent}export const CARRY_REFUSES = Object.freeze([{listed}]);"]
+
+
+def py_carry_refuses(indent: str) -> list[str]:
+    return [
+        f"{indent}CARRY_REFUSES: tuple[str, ...] = (",
+        *(f"{indent}    {json.dumps(x)}," for x in carry_refuses()),
+        f"{indent})",
+    ]
+
+
 MERGE_HOLDS = ".github/scripts/pr-merge/merge-holds.mjs"
 BLOCKS = {
     PIPELINE: {"hold-floor GATE_WORKFLOWS": gate_workflow_rows},
@@ -201,16 +245,13 @@ BLOCKS = {
         "hold-floor COST_PATHS": cost_rows,
         "hold-floor HOLD_PATH_CLASSES": class_rows,
         "merge-hold-labels MERGE_HOLD_LABELS": js_hold_labels,
+        "carry-refuses CARRY_REFUSES": js_carry_refuses,
     },
     "plugins/source-control/skills/babysit-prs/scripts/babysit_merge_policy.py": {
-        "merge-hold-labels MERGE_HOLD_LABELS": py_hold_labels
-    },
-    ".github/workflows/pr-review-hosted.yml": {"hold-floor hold-paths": hold_paths},
-    ".github/workflows/pr-review-security-hosted.yml": {
-        "hold-floor hold-paths": hold_paths
+        "merge-hold-labels MERGE_HOLD_LABELS": py_hold_labels,
+        "carry-refuses CARRY_REFUSES": py_carry_refuses,
     },
     ".github/workflows/pr-require-checks.yml": {
-        "hold-floor hold_patterns": hold_patterns,
         "api-budget mark-lanes": api_budget_sh,
         "api-budget ci-status": api_budget_sh,
     },

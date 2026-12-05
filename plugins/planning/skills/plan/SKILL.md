@@ -6,7 +6,7 @@ disable-model-invocation: false
 metadata:
   workflow-stage: plan
   summary: Produce a structured implementation plan with an approval gate
-allowed-tools: ["Workflow(planning:plan-panel)"]
+allowed-tools: ["Workflow(planning:plan-panel)", 'Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/setting.mjs" get native_suggestions:*)']
 ---
 
 # Plan
@@ -35,7 +35,7 @@ Every implementation starts with a clear design, evidence, a test strategy, and 
 
 **Level this skill decides: files and symbols**, which files change and which functions, types and tests each phase touches; behavior is the interview's Brief, and interfaces and interface contracts are `/planning:design`'s.
 
-**Skip the plan when one sentence covers the change.** First try to write the whole diff as one sentence. The test passes when no design question is open and that sentence describes every edit. How this skill was reached decides what happens next:
+**Skip the plan when one sentence covers the change.** First try to write the whole diff as one sentence. The test passes when no design question is open and that sentence describes every edit. A behavior choice the request or Brief leaves unsaid (when, how often or under what condition the changed code acts, such as whether a cache entry is refreshed on read or on write) is an open design question even when you would pick an answer or the sentence covers both options: the test fails, and the choice goes to Step 4.6 as a question or a tagged decision. Names, formatting and which file or function holds an edit are the sentence's own detail, not such a choice. How this skill was reached decides what happens next:
 
 - **Invoked proactively** (nobody asked for a plan): say the change fits one sentence, give the sentence, and skip the plan. No checklist, no plan-reviewer, no PLAN.md draft.
 - **Invoked on an explicit request** (`/planning:plan`, "plan this"): say the change fits one sentence, give the sentence, and ask whether to plan it anyway. Write a plan only after a yes; then the Trivial row of the Step 2 scale table applies. A run with nobody to ask records the sentence and skips the plan.
@@ -68,7 +68,7 @@ These hold after a compaction re-attach. Later steps say how to carry them out.
 
 **Verification.** These gates sit near the top so they stay inside the part of this skill that is re-attached after auto-compaction; `tests/reattach-slice.test.sh` stands in for that part with the first 20,000 bytes. How much is re-attached: [Skill content lifecycle](https://code.claude.com/docs/en/skills#skill-content-lifecycle).
 
-- **Reviewer.** Before presenting, dispatch a fresh-context plan-reviewer sub-agent only when the first matching rule says so: the `verification` level (Step 3) `light` or `off` skips it; `plan_stress_test` (Step 3) `devils-advocate` for the draft's mode skips it; `reviewer` or `both`, or the `verification` level `strict`, runs it; under `auto` it runs when the Step 3b blast radius is MEDIUM or higher, any stress-test trigger matches, or the user asks for a plan review or stress-test (a `/planning:plan review` re-plan included), and is skipped otherwise. A skip is stated, never filled by the producing thread self-attacking the plan inline. A change skipped under the one-sentence rule (Purpose) has no plan to review.
+- **Reviewer.** Before presenting, dispatch a fresh-context plan-reviewer sub-agent only when the first matching rule says so: the `verification` level (Step 3) `light` or `off` skips it, unless the user's own words in this request ask for a plan review or stress-test (a `/planning:plan review` re-plan, or a request to run numbered steps, is not such a request); `plan_stress_test` (Step 3) `devils-advocate` for the draft's mode skips it; `reviewer` or `both`, or the `verification` level `strict`, runs it; under `auto` it runs when the Step 3b blast radius is MEDIUM or higher, any stress-test trigger matches, or the user asks for a plan review or stress-test (here a `/planning:plan review` re-plan counts as asking), and is skipped otherwise. A skip is stated, never filled by the producing thread self-attacking the plan inline. A change skipped under the one-sentence rule (Purpose) has no plan to review.
 - **Hard-to-reverse decisions escalate EARLY** regardless of confidence. Below-bar judgment calls go to an interview round before the plan locks.
 - **Agent teams.** Route a phase to an agent team only when the parallel-safe workers must message each other and agent teams are enabled; otherwise use sub-agent workers or sequential. Disjoint file ownership between teammates is mandatory; for why, see [agent teams: avoid file conflicts](https://code.claude.com/docs/en/agent-teams#avoid-file-conflicts).
 
@@ -148,7 +148,7 @@ We use built-in plan mode to keep planning from editing (what it permits: [Analy
 - **During stress-test (Step 4):** plan mode is appropriate
 - **After approval (Step 5):** exit plan mode to begin execution. The user's approval is the gate
 
-The skill does not enter plan mode itself; the user controls permission modes. Before planning a complex change outside plan mode, suggest it: "Consider entering plan mode for safe exploration while we design this." How the person switches modes: [Switch permission modes](https://code.claude.com/docs/en/permission-modes#switch-permission-modes).
+The skill does not enter plan mode itself; the user controls permission modes. Plan mode is for a Medium or Large change. Step 2 states its scale as one line, `Scale: <tier>`. When native suggestions are on ("Native suggestions" below), the session is not in plan mode, the run is attended and that line names Medium or Large (full planning or a plan from a map; never `review` or `close-out`), write this line directly after it, followed by the `/plan` offer Routing names, before Step 3 starts: "Consider entering plan mode for safe exploration while we design this." A Trivial or Small change gets no suggestion and no offer. Under `--unattended`, at any scale, write the Withheld line Routing names instead. How the person switches modes: [Switch permission modes](https://code.claude.com/docs/en/permission-modes#switch-permission-modes).
 
 Entering plan mode licenses a **scoping confirm**: a short round of questions that settle what this plan covers, no more than one `AskUserQuestion` call holds (the per-call question limit: <https://code.claude.com/docs/en/agent-sdk/user-input#limitations>), as one numbered round before proposing it. The round renders via `AskUserQuestion` only when the plugin's `use_ask_user_question` user config is on and the questions are independent. Inline prose otherwise.
 
@@ -161,7 +161,11 @@ The command and this skill share a name, so "plan this" can mean either.
 - **`/plan` (built-in command)**: enters plan mode. Its forms are in the `/plan` row of [All commands](https://code.claude.com/docs/en/commands#all-commands). This skill offers it to the person and never runs it.
 - **This skill (marketplace plugin).** The planning discipline: stress-test, blast radius, an approval gate, and a persisted PLAN.md a cleared session can execute.
 
-**Native suggestions** are on unless `native_suggestions` resolves `off`: a personal `<home>/planning.local.yaml` value wins over the team `<home>/planning.yaml` value (`<home>` resolved as in [`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](../../reference/config.md) "Convention-home keys"), which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the offer below and write nothing in its place, not even a note that it was skipped or why.
+**Native suggestions** are on unless `native_suggestions` resolves `off`, the value the line below prints: a personal `<home>/planning.local.yaml` value wins over the team `<home>/planning.yaml` value (`<home>` resolved as in [`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](../../reference/config.md) "Convention-home keys"), which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the plan-mode suggestion (Plan Mode Integration) and the offer below and write nothing in their place, not even a note that they were skipped or why; under `--unattended` write only the Withheld line Routing names.
+
+Resolved `native_suggestions` (a line naming a dropped layer is reported as is): !`node "${CLAUDE_PLUGIN_ROOT}/scripts/setting.mjs" get native_suggestions --user '${user_config.native_suggestions}' || echo "native_suggestions unresolved (exit $?)"`
+
+Make the suggestion and the offer only when that line prints `on`; when it prints no value, withhold both.
 
 **Routing.** Where Plan Mode Integration says to suggest plan mode, offer it to the person: If /plan is available in your session (gate basis: the records in [reference/native-plan.md](reference/native-plan.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), you can run it alongside this skill (other ways to switch modes: [Switch permission modes](https://code.claude.com/docs/en/permission-modes#switch-permission-modes)). Prefer this skill for the plan itself. When the caller passes `--unattended`, omit the offer, write `Withheld suggestion (unattended): /plan` in the output, and do not ask; without that flag it asks.
 

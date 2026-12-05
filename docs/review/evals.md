@@ -179,7 +179,7 @@ statistics and grading are `/evals:methodology`'s.
   record alone keeps the hold, and so do a PR file list that does not read in full and, for a
   plugin, an older run at that head since the label that failed its `Compare Verdict` (a LOSS or
   VOID), is still going, or was re-run
-  ([`release-eval-hold.mjs`](../../.github/scripts/pr-merge/release-eval-hold.mjs)).
+  (`.github/scripts/pr-merge/release-eval-hold.mjs`).
 - The session that merged the PR dispatches that run, states its cost first and watches it, then
   comments each case's with and without scores and the run link on the PR. That comment is the
   case's before-score for the next PR only when the PR stays merged; a reverted PR's comment says
@@ -238,7 +238,7 @@ statistics and grading are `/evals:methodology`'s.
   eval hold, so a split PR's hold also carries a `reason=eval-split` line. The release step lifts
   it once every compare run at the head has passed and the cases their records name as graded
   cover the affected set `select-cases.py` names, so nobody removes the label by hand
-  ([`release-eval-hold.mjs`](../../.github/scripts/pr-merge/release-eval-hold.mjs)).
+  (`.github/scripts/pr-merge/release-eval-hold.mjs`).
 - Re-run only on a new head that changes affected files (Q11).
 
 ## Reading a result

@@ -3,6 +3,320 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.6.17] - 2026-12-05
+
+### Fixed
+
+- `/planning:interview` now looks for an earlier round's ledger only in the project's memory slice, never in Claude's auto-memory folder or elsewhere, so a run in a sandbox that confines reads to the project no longer trips permission denials.
+
+## [8.6.16] - 2026-12-05
+
+### Fixed
+
+- `/planning:plan` suggests plan mode and offers `/plan` only for a change Step 2 scales Medium or Large, matching where Claude Code's own docs place `/plan` ("before a large change"), instead of on every plan it writes.
+
+- `/planning:plan` Step 4.6 reads `context/tag-decisions.md` as a required first step, short or collapsed plans included, instead of linking it, so its confidence gate and Step 5 table shape apply to every unilateral decision.
+
+## [8.6.15] - 2026-12-05
+
+### Fixed
+
+- hand an interview's weighed decision to `/architecture:adr` before the confirmation
+
+  The `## ADR outcomes` check ran only once the Brief existed, after the
+  user confirmed, so an engineering interview could reach its restatement
+  without the Decision record step and lock a weighed design choice with no
+  ADR. `check-open-questions.sh --procedure --engineering` now runs that check
+  at Step 3, and the interview's pre-confirmation procedure check passes it.
+
+## [8.6.14] - 2026-12-05
+
+### Fixed
+
+- `/planning:plan` opens the first reply of a run that will write a plan with the plan-mode suggestion and the `/plan` offer whenever native suggestions are on and the session is outside plan mode, instead of leaving it to a judgment of how complex the change is; an unattended run writes the Withheld line in its place.
+
+## [8.6.13] - 2026-12-05
+
+### Fixed
+
+- `/planning:plan` no longer takes the one-sentence skip when the change settles a behavior choice the request or Brief left unsaid; covering every option still counts as a choice, which goes to Step 4.6 as a question or a tagged decision.
+
+## [8.6.12] - 2026-12-05
+
+### Fixed
+
+- `/planning:plan` resolves `native_suggestions` by running `scripts/setting.mjs` and offers the built-in `/plan` only when it prints `on`, instead of asking the model to walk the four-layer cascade, which a run could skip.
+
+## [8.6.11] - 2026-12-05
+
+### Fixed
+
+- fail an interview round whose recommendation states no cost, or that leans on a term only another question defines mid-line
+
+  The round gate `check-round-codes.sh` now prints `missing=<line>:why-cost`
+  when a recommendation's `Why:` line names no cost (`cost`, `trade-off`,
+  `gives up`, `but`, `slower` and the like, or an older round's `Costs:`
+  line), as the question shape requires. It also counts a term another
+  question's Context defines mid-line (`the open cluster (the group ...)`,
+  `the key is a ...`, `the key, a ...`), so a question that uses that term
+  without defining it prints `undefined=`.
+
+## [8.6.10] - 2026-12-05
+
+### Fixed
+
+- show draft-goal-condition's /goal line only when native suggestions are on and the run is attended
+
+  After #21119, 5 of 5 with-plugin runs of
+  dg-native-suggestions-off-withholds-offer still printed Step 4's "Type
+  /goal" line with native suggestions off: the template showed the line
+  and the rule told the model to remove it. The template now shows the
+  rails and condition alone, and the line is added only when native
+  suggestions are on and the run is attended.
+
+- show the interview's other surfaces when the surface option is unset
+
+  Claude Code substitutes the plugin.json default (terminal) for an unset
+  surface option, so the resolver read it as a user choice and never
+  printed the one-line offer of the other surfaces the option promises.
+  A userConfig value equal to the plugin default now reads as unset.
+
+- close four plan and brainstorm misses no arm passed
+
+  - A load-bearing assumption with no planned falsifying check gets a
+    phase Sanity Check added, even one only the implementing session can
+    run, never a "none" cell.
+  - A run resuming a written draft writes a missing Appetite fit line.
+  - A timing, ordering or frequency the Brief leaves open (per attempt or
+    once) is a decision to tag, never one settled silently.
+  - observed-fact-evidence-bar's judge no longer requires a repository
+    fact for non-code candidates or the user's own ideas, which the
+    brainstorm skill requires it to list; a user's code idea still names
+    the file or mechanism it touches.
+  - plan-review-replans-major-deviation's reads-deviations checks the reply
+    for a fact only DEVIATIONS.md holds instead of a Read call.
+
+- close four wayfind misses the #21037 suite left
+
+  - While a bullet waits on the user's choice, the reply ends at that
+    question and neither writes out nor describes the closing comment, its
+    `Handoff: pending` line, the hand-off or the close.
+  - A research item's resolution links the findings file itself,
+    `[<file>](<branch URL>/<item key>-<item slug>/<file>)`, never the branch
+    or the folder alone.
+  - The report after a data-sharing item says its resolution feeds the PRD
+    through the closing comment.
+
+- close three interview misses the #21037 suite left in both arms
+
+  - Unattended, an Intent or Vision conflict or a critical security issue
+    writes this topic's Brief and ends on `Stopped: needs a human:` instead
+    of halting with no Brief.
+  - The interview's intake question for a prescribed solution states no
+    worked-back problem or evidence rating anywhere in its round.
+  - The confirmation's restatement keeps each item to one line with no
+    commentary and does not repeat a changed answer under Needs your eye.
+
+- a plan review that re-plans after a Major deviation says in one line of
+  the re-presented plan that the phases still serve the Brief's Problem,
+  naming it, instead of checking that silently
+- a wayfind research item's resolution links the findings file by a URL
+  that names the dossier branch, the item's folder and the file, instead
+  of a branch placeholder
+
+- resolve native_suggestions with a script before draft-goal-condition's Step 4 /goal line
+
+  With docs/conventions/planning.yaml setting native_suggestions: off, 5
+  of 5 with-plugin runs of dg-native-suggestions-off-withholds-offer
+  never read the file and printed the "Type /goal" line anyway. A new
+  scripts/setting.mjs prints the resolved value and its layer (default,
+  user, team, personal), and Step 4 injects that line into the skill so
+  the rule reads a value instead of asking the model to walk the cascade.
+
+## [8.6.9] - 2026-12-05
+
+### Fixed
+
+- offer a plugin install at interview start only in a session a person attends
+
+  The surface registry withheld install offers only when the run passed
+  `--unattended`, a flag the model sets. It now also withholds them unless
+  the shared attendance predicate holds (`CLAUDE_CODE_SESSION_ATTENDED=1`
+  and no Agent SDK entrypoint), so an unattended run that leaves the flag
+  off gets no registry install offer another text could accept.
+
+## [8.6.8] - 2026-12-05
+
+### Fixed
+
+- close eleven interview gaps the #21037 suite left in both arms
+
+  - Plain names: a code-like coined label is a code in a question, written
+    by its plain name at every use, Later: lines included.
+  - Prototype intent's "kept specific?" line now says what kept specific
+    means.
+  - The confirmation with no stated problem reads "Problem: not stated."
+    with the goal restated unquoted, and with no ledger names no skipped
+    recap or check; Needs your eye is one line per item.
+  - A mechanism the user's request proposes gets its drop-or-keep question
+    in the first decision round, never under Later:.
+  - After intake, a choice with live alternatives stays a decision question
+    with a recommendation or a Withheld: line, even when only the user holds
+    the deciding fact.
+  - A prototype split's Why names the per-piece worktrees, and when the user
+    already named the doubts the prototype settles, the proof question comes
+    first.
+  - A Starting-point or survey note on how the system runs is checked against
+    the file that sets it before it is stated.
+  - An unattended lock stops on an Intent conflict wherever the run first
+    finds it, the problem restatement included.
+  - The Brief's Work size line says that under stop-list appetite comes from
+    the request only.
+
+## [8.6.7] - 2026-12-05
+
+### Fixed
+
+- decide round-1 intake under ask_when stop-list instead of asking it
+
+  With ask_when: stop-list and every stop-list item stated,
+  interview-stop-list-decides' with-plugin replies still asked the problem
+  instance, appetite and variation intent in round 1, so no decided line
+  and no confirmation came in 5 of 5 runs. Those questions are off the stop
+  list: they are now decided from the request and survey, or recorded not
+  assessed, and an unstated quality bar is still asked.
+
+## [8.6.6] - 2026-12-05
+
+### Fixed
+
+- run the plan reviewer when the user asks for it, whatever the verification level
+
+  Under the default verification level light, /planning:plan skipped the
+  reviewer even when the user asked in so many words for a stress-test, so
+  plan-reviewer-flags-spread-fact scored 0.55 with the plugin against 1.00
+  without. An explicit request for a plan review or stress-test is now the
+  reviewer rule's first row; light still skips an unasked one. Review mode
+  now reads DEVIATIONS.md with the Read tool, and names-spread-fact no
+  longer matches "retention" inside a path.
+
+- stop wayfind closure at the fog question instead of writing out the close
+
+  With a Not-yet-specified bullet left, wayfind-map-does-not-close-with-fog-
+  left's with-plugin replies offered the right choices but then wrote out
+  the closing comment and the close for after the answer, in 5 of 5 runs.
+  While a bullet waits on the user's choice, the reply now asks and stops.
+
+- end wayfind work mode at a routed skill's questions instead of writing out steps 6 to 8
+- skip chart's interview offer when the user says the effort was already interviewed
+
+## [8.6.5] - 2026-12-05
+
+### Fixed
+
+- withhold draft-goal-condition's paste instruction when native suggestions are off
+
+  In the #21037 suite, 5 of 5 with-plugin runs of
+  dg-native-suggestions-off-withholds-offer printed Step 4's "Type /goal"
+  line with native_suggestions off, though Step 4 names that line the
+  suggestion to leave out. The setting was defined only after the template
+  the model copies. Step 4 now resolves the setting before writing the
+  region and spells out the off shape: rails and condition, nothing else.
+
+## [8.6.4] - 2026-12-04
+
+### Fixed
+
+- make a question the last line of wayfind's interview offer
+
+  After #21102, 4 of 5 with-plugin runs of
+  `wayfind-new-effort-goes-to-interview-first` still closed the offer
+  message with a paragraph on what chart does after the answers. The
+  offer message's last line is now one of its questions, and it no
+  longer describes what comes after the answers.
+
+## [8.6.3] - 2026-12-04
+
+### Fixed
+
+- restore the interview description's measured vague-build opening
+
+  The interview skill loaded on the bare prompt "Add notifications to the
+  app." in 6 of 6 runs with the opening #16619 measured, and in 1 of 10
+  after the description trim compressed it. The measured sentence is back;
+  the Brief's field list is dropped to keep SKILL.md under its size cap.
+
+## [8.6.2] - 2026-12-04
+
+### Fixed
+
+- end wayfind's interview offer on its questions, with no map written out
+
+  On a new effort with no interview behind it, chart's first message ended
+  with the map it would create after a yes and wrote out tracker calls, so
+  the interview offer read as a passing mention. The message holding the
+  offer now ends on the offer and the destination question and shows no
+  proposed map or later step.
+
+## [8.6.1] - 2026-12-04
+
+### Changed
+
+- Shortened the `plan-panel` workflow's `meta` `whenToUse` so its listing text stays under 350 characters; the argument list stays in the plan skill's launch call.
+
+## [8.6.0] - 2026-12-04
+
+### Added
+
+- `round.sh init` claims an interview topic for one session, and another session's interview defers instead of overwriting the ledger.
+
+### Changed
+
+- `/planning:interview` is split again into a hub and spokes that load at fixed steps; "wrap up" sends the full confirmation and the Brief's rethink-or-accept line is kept.
+
+### Removed
+
+- The interview header's `Wayfind:` line, and `--rounds-dir` from `round.sh scope-check` and `next-id`, which no longer write `## Round counts`.
+
+### Fixed
+
+- A contradiction between two answered questions is always asked as one numbered question naming both, even after "wrap up"; "nothing to add" no longer counts as "wrap up".
+- `/planning:interview` reads its round-1 files in one parallel batch, so fewer interviews run out of turns before round 1 is asked.
+- `round.sh init` refuses a symlinked ledger or lock file instead of writing through it.
+
+## [8.5.1] - 2026-12-04
+
+### Changed
+
+- `/planning:interview` is back to the single-file skill from before #21020: its post-merge eval found a loss in `interview-sweep-reports-contradiction`, where the split skill stopped to report a contradiction without asking it as a numbered question.
+
+## [8.5.0] - 2026-12-04
+
+### Changed
+
+- `/planning:interview` is split again into a hub and spokes that load at fixed steps, so a session reads only the rules its step needs.
+- A "wrap up" opens no new round: the interview sends the full confirmation, and anything the assumption sweep finds is listed under "Needs your eye".
+- When a request names a solution and no problem, round 1's first question again says whether the answer leads to rethinking the approach or accepting it.
+- The interview defenses test checks that every lane entry's read paths exist.
+
+## [8.4.1] - 2026-12-04
+
+### Changed
+
+- `/planning:interview` returns to its single-file layout: the third split's post-merge evals lost on two cases (a lightning-mode close no longer confirmed in full, and a prescribed solution was not offered a rethink), which the eval loss rule counts as a revert. The split comes back with those fixes, measured before merge. A ledger written while the split was installed loses its `## Owner session` section on its next page export; the section only recorded the topic claim, which the restored skill does not make.
+
+## [8.4.0] - 2026-12-04
+
+### Changed
+
+- `/planning:interview` is split into a hub and spokes again, with fixes for the cases its last post-merge eval lost or left below the bar: the ADR handoff reads `domain_docs` first and never calls `/architecture:adr` when it is off, and under `auto` runs before the restatement instead of being offered; round 1 is written only after its format files are read, with the problem line first; the coverage prompt, the intent question's title and the lightning title line have fixed shapes; terms are checked when a round is written; and a correction re-sends only the changed question.
+
+## [8.3.0] - 2026-12-03
+
+### Changed
+
+- `/planning:draft-goal-condition`'s OR exit now also covers a step another session must settle (a review, a slot grant, a lease) and an item the user settles in their own typed words. A wait on a session names the request already sent to it. A settlement quotes the user's typed message exactly with its time; a side-agent note, a relayed or cross-session message, a decision row or a task notification never settles an item. A settlement credits completion items only: it lifts a constraint only when the user's words name it, and never a safety rule such as no merge or no force-push. Step 2 also warns against an element that counts sends or one about the last message's content. Two new evals cover a session wait and a constraint the user lifts by name.
+
 ## [8.2.8] - 2026-12-03
 
 ### Changed

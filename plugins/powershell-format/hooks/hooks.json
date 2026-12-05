@@ -16,6 +16,7 @@
               "${CLAUDE_PLUGIN_ROOT}/hooks/powershell-format.sh",
               "--end-of-turn"
             ],
+            "async": true,
             "asyncRewake": true,
             "timeout": 30,
             "statusMessage": "Checking PowerShell in uncommitted changes..."

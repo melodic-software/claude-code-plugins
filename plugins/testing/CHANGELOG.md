@@ -3,6 +3,39 @@
 All notable changes to the `testing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.0.9] - 2026-12-04
+
+### Changed
+
+- Migrate `hooks/test-scan.sh` and `hooks/test-weaken.sh` from monolithic `hooks/hook-utils.sh` to focused `hook-{json,path,git,stdin,file-path,output,telemetry,lifecycle}.sh` modules, restore `HOOK_STDIN_READ_TIMEOUT_MIN_MICROS` readonly in `hook-stdin.sh`, and remove `hooks/hook-utils.sh` (#20855).
+
+## [8.0.8] - 2026-12-04
+
+### Changed
+
+- Shortened the `fix-until-green` workflow's `meta` `description` and `whenToUse` to under 350 characters combined; the argument list stays in `fix-failing`'s launch call.
+
+## [8.0.7] - 2026-12-03
+
+### Fixed
+
+- Pipe the `judge-lib.sh` prompt over stdin instead of argv to avoid `ENAMETOOLONG` failures on large test files on Windows.
+- Guard `git show '<sha>:docs/conventions/workspace-environment.md'` with `git ls-tree --name-only` in `/testing:run-e2e` so repositories without that optional file do not hit exit-128 errors.
+
+## [8.0.6] - 2026-12-03
+
+### Changed
+
+- state the testing.md config block's status as a legacy layer
+
+  The README, `/testing:setup` and `resolve-config.sh --help` said the
+  `yaml config` block in `<home>/testing.md` is "read for one more
+  release", naming no release. All three now call it a legacy layer
+  that `testing.yaml` wins over when both exist. The README upgrade
+  note now says the block is read only while `testing.yaml` is absent,
+  so `e2e_driver` and `reuse_running_instance` go in a personal layer
+  until every member has upgraded. No behavior change.
+
 ## [8.0.5] - 2026-12-03
 
 ### Changed

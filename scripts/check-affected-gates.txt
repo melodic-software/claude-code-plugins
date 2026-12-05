@@ -1,4 +1,4 @@
-# Every hygiene gate the CI jobs lint-repo, lint-repo-tree, lint-shell, check-plugins and
+# Every hygiene gate the CI jobs lint-repo, lint-shell, check-plugins and
 # check-skills feed to the aggregator, and how scripts/check-affected.sh covers it.
 #
 #   <gate> run <runner check>     the runner runs it, under that check name
@@ -64,8 +64,11 @@ precompute-compose ci-only whole-repo scanner, scripts/check-skill-precompute-co
 adr-numbers ci-only whole-repo scanner, scripts/check-adr-numbers.sh --check
 app-key-references ci-only whole-repo scanner, scripts/check-app-key-references.sh --check
 artifact-retention ci-only whole-repo scanner, scripts/check-artifact-retention.sh --check
+bidi-unicode ci-only whole-repo scanner, node standards/components/bidi-unicode/check-bidi-unicode.mjs --root . .github/workflows .github/actions .claude AGENTS.md CLAUDE.md docs
+biome-lint ci-only whole-repo scanner, ./node_modules/.bin/biome lint --error-on-warnings --reporter=github
 code-metrics-config-reference ci-only whole-repo scanner, python3 scripts/check-code-metrics-config-reference.py
 config-cascade-semantics ci-only whole-repo scanner, python3 scripts/sync-config-cascade-semantics.py --check
+context-budget ci-only whole-repo scanner, node standards/components/context-budget/check-context-budget.mjs --root .
 gather-block ci-only whole-repo scanner, python3 scripts/sync-gather-block.py --check
 conformance-registry ci-only whole-repo scanner, scripts/check-conformance-registry.sh --check
 contract-clause-coverage ci-only whole-repo scanner, python3 scripts/check-contract-clause-coverage.py
@@ -83,19 +86,22 @@ hook-exec-form ci-only whole-repo scanner, scripts/check-hook-exec-form.sh
 hook-slow-shapes ci-only whole-repo scanner, scripts/check-hook-slow-shapes.sh
 hook-wiring-liveness ci-only whole-repo scanner, scripts/check-hook-wiring-liveness.sh
 hooks-description ci-only whole-repo scanner, scripts/check-hooks-description.sh
+inline-run-budget ci-only whole-repo scanner, node standards/components/inline-run-budget/check-inline-run-budget.mjs --root . --mode advisory
 killswitch-hoist ci-only whole-repo scanner, scripts/check-killswitch-hoist.sh
 lane-coverage ci-only whole-repo scanner, scripts/check-lane-coverage.sh --check
 lifecycle-map ci-only whole-repo scanner, scripts/check-lifecycle-map.sh --check
 line-citations ci-only whole-repo scanner, python3 scripts/check-line-citations.py
+lint-ratchets ci-only whole-repo scanner, python3 plugins/performance/scripts/ratchet.py check --file .github/lint-ratchets.json
 loop-lane-floor-drift ci-only whole-repo scanner, scripts/check-loop-lane-floor-drift.sh --check
 manifest-duplicate-keys ci-only whole-repo scanner, python3 scripts/check-manifest-duplicate-keys.py
 next-graph ci-only whole-repo scanner, python3 scripts/check-next-graph.py
+no-magic-ids ci-only whole-repo scanner, node standards/components/no-magic-ids/check-no-magic-ids.mjs --root . --mode advisory
 orphaned-fixtures ci-only whole-repo scanner, scripts/check-orphaned-fixtures.sh --check
 pipefail-grep-q ci-only whole-repo scanner, scripts/check-pipefail-grep-q.sh
 plugin-catalog-enablement ci-only whole-repo scanner, scripts/check-plugin-catalog-enablement.sh
 plugin-manifest-presence ci-only whole-repo scanner, scripts/check-plugin-manifest-presence.sh
 purged-em-dashes ci-only whole-repo scanner, scripts/check-purged-em-dashes.sh
-read-caller-keys ci-only whole-repo scanner, scripts/check-read-caller-keys.sh --check
+ruff-check ci-only whole-repo scanner, bash scripts/run-ruff.sh check --no-cache --output-format=github .
 rules-index ci-only whole-repo scanner, bash plugins/instruction-placement/scripts/render-index.sh check --file CLAUDE.md
 selector-live ci-only whole-repo scanner, bash scripts/affected-tests-live.sh
 silent-skips ci-only whole-repo scanner, scripts/check-silent-skips.sh

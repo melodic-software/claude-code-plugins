@@ -441,17 +441,15 @@ test("a note is no report: its run stays unreported and unlogged, and it neither
   assert.equal(decisionOf(result.body), "auto-revert", "two decisions and a note stay under the cap of three");
 });
 
-test("main hands BASE_PATH and STANDARDS_DIR to redMainFromBase", (t) => {
+test("main reads .github/lane-config.json under BASE_PATH", (t) => {
   const base = mkdtempSync(join(tmpdir(), "report-base-"));
   t.after(() => rmSync(base, { recursive: true, force: true }));
-  mkdirSync(join(base, ".github/actions/resolve-config"), { recursive: true });
-  writeFileSync(
-    join(base, ".github/actions/resolve-config/resolve-config.mjs"),
-    "export const redMainFromBase = (args) => { throw new Error(`loaded ${JSON.stringify(args)}`); };\n",
-  );
+  mkdirSync(join(base, ".github"), { recursive: true });
+  writeFileSync(join(base, ".github/lane-config.json"), "{ invalid json");
   const run = spawnSync(process.execPath, [fileURLToPath(new URL("./report.mjs", import.meta.url))], {
-    env: { BASE_PATH: base, STANDARDS_DIR: "/standards", REPOSITORY: REPO, RUN_SHA: "a".repeat(40), RUN_ID: "41", RUN_CREATED: "2026-10-21T12:00:00Z" },
+    env: { BASE_PATH: base, REPOSITORY: REPO, RUN_SHA: "a".repeat(40), RUN_ID: "41", RUN_CREATED: "2026-10-21T12:00:00Z" },
     encoding: "utf8",
   });
-  assert.equal(run.stdout.trim(), `::error::loaded ${JSON.stringify({ BASE_PATH: base, STANDARDS_DIR: "/standards" })}`, run.stderr);
+  assert.equal(run.status, 1, run.stderr);
+  assert.match(run.stdout.trim(), /^::error::/, run.stdout);
 });

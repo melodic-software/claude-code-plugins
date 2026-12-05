@@ -147,10 +147,10 @@ inputs:
     default: ""
   app-label:
     description: >
-      With require-kind human on an issues event, the one label the lanes App
-      (lanes-app-id) may apply to start the lane, with that App or a listed
-      human as re-runner. Any other App event stops. Empty keeps every App
-      event stopped.
+      With require-kind human on an issues event, one or more comma- or
+      space-separated label names the lanes App (lanes-app-id) may apply to
+      start the lane, with that App or a listed human as re-runner. Any other
+      App event stops. Empty keeps every App event stopped.
     required: false
     default: ""
   app-field-id:
@@ -167,6 +167,28 @@ inputs:
       The single-select option id of app-field-id that starts the lane.
     required: false
     default: ""
+  app-field-name:
+    description: >
+      With require-kind human on an issues event, the org issue field name
+      (for example Work status) resolved from app-field-config alongside
+      app-field-option-name so callers do not hardcode numeric field or option
+      ids.
+    required: false
+    default: ""
+  app-field-option-name:
+    description: >
+      The single-select option name of app-field-name (for example
+      agent-ready) resolved from app-field-config alongside app-field-name.
+    required: false
+    default: ""
+  app-field-config:
+    description: >
+      Path to the trusted config (.github/lane-config.json issueStatus or
+      pr-pipeline.yaml models.issue-status) used to resolve app-field-name and
+      app-field-option-name without requiring organization-level API permissions
+      on GITHUB_TOKEN.
+    required: false
+    default: ""
   bot-sender-ids:
     description: >
       With require-pr false, bot ids (comma- or space-separated positive
@@ -175,6 +197,14 @@ inputs:
       lanes App. Such a sender is also its first attempt's triggering actor.
       Re-runners are still held to that pool. Malformed stops the
       run with list-unreadable.
+    required: false
+    default: ""
+  trusted-workflow-run-path:
+    description: >
+      With require-pr false on a workflow_run event, the exact workflow path
+      (for example .github/workflows/factory-pr-pipeline-merge.yml) whose
+      successful default-branch run in this repository may start the lane.
+      Empty keeps every require-pr false workflow_run stopped.
     required: false
     default: ""
   issue-author:
@@ -257,8 +287,12 @@ runs:
         APP_LABEL: ${{ inputs.app-label }}
         APP_FIELD_ID: ${{ inputs.app-field-id }}
         APP_FIELD_OPTION: ${{ inputs.app-field-option }}
+        APP_FIELD_NAME: ${{ inputs.app-field-name }}
+        APP_FIELD_OPTION_NAME: ${{ inputs.app-field-option-name }}
+        APP_FIELD_CONFIG: ${{ inputs.app-field-config }}
         REQUIRE_PR: ${{ inputs.require-pr }}
         BOT_SENDER_IDS: ${{ inputs.bot-sender-ids }}
+        TRUSTED_WORKFLOW_RUN_PATH: ${{ inputs.trusted-workflow-run-path }}
         ISSUE_AUTHOR: ${{ inputs.issue-author }}
         FAULT_REASON: ${{ inputs.fault-reason }}
         REPOSITORY: ${{ github.repository }}

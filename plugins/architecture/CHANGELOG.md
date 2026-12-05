@@ -3,6 +3,20 @@
 All notable changes to the `architecture` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.2.14] - 2026-12-05
+
+### Changed
+
+- Sync pinned mermaid CDN asset and SRI hash to 12.4.1 (#21075).
+
+## [7.2.13] - 2026-12-04
+
+### Fixed
+
+- `/architecture:setup` lists `component_layers` in its description and argument-hint, and its Purpose covers every `map-*` skill instead of `map-landscape` alone. The hint now writes its three keys as one repeatable `key=value` slot to stay within the 100-character hint budget, and the `apply` step names the accepted `landscape_dialect` values. A new `**Arguments.**` line gives each key's full value form, and `apply` refuses a key passed more than once, `home=` included, before any step writes the pointer region or the topic doc.
+- `/architecture:setup` replaces its "Read or migrate a retired layer" bullet with a plain rule against reading or migrating values from any other architecture config file, `.claude/architecture*` included.
+- `reference/config.md` names all three readers of `component_layers`: `map-components --group-by layer`, `improve`'s boundaries lens and `improve-layout`'s co-change lens.
+
 ## [7.2.12] - 2026-12-03
 
 ### Changed

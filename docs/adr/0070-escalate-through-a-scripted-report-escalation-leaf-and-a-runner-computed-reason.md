@@ -15,7 +15,7 @@ contract: the human-gated role label plus a machine-marked comment
 `mutate-branch` grant holds `pull-requests: read` and `issues: read`, so it cannot label or comment
 ([`effect-grants.json`](../../.github/actions/resolve-config/effect-grants.json)). The activity's
 `verdict.json` is written after untrusted processing in the same job and is never trusted
-([ADR 0053](0053-run-each-pipeline-activity-as-a-model-job-and-a-scripted-report-job.md),
+([ADR 0148](0148-adopt-composable-ci-workflows-factory-architecture.md) Decision 6, formerly ADR 0053
 point 4).
 
 ## Decision
@@ -23,25 +23,25 @@ point 4).
 1. **A separate scripted leaf.** `report-escalation` is a script leaf with effect
    `publish-artifact`, no model, `reads-untrusted: false`. Its row in `activity-rules.json`
    forbids `mutate-branch` and `merge`
-   ([ADR 0067](0067-hold-per-activity-never-rules-in-a-trust-root-file.md)). The pr-unblock caller
+   ([ADR 0148](0148-adopt-composable-ci-workflows-factory-architecture.md) Decision 6, formerly ADR 0067). The pr-unblock caller
    runs it as its own job after `resolve-conflicts`, only when that job set a reason and was not
    cancelled. Basis: [`pr-pipeline.yaml:33-39`](../conventions/pr-pipeline.yaml);
    [`activity-rules.json:5-8`](../../.github/actions/resolve-config/activity-rules.json);
-   [`pr-unblock-resolve-conflicts.yml`](../../.github/workflows/pr-unblock-resolve-conflicts.yml), job `report-escalation`.
+   `pr-unblock-resolve-conflicts.yml`, job `report-escalation`.
 2. **The reason comes from runner steps only.** The write runner's `escalation-reason` output is
    one of `protected-path-conflict`, `workflow-staged`, `repeat-cap` or `unresolved-conflict`, set
    by `prepare.sh` before any model turn or by `post.sh` after it, never from model text. The
    skill escalates by leaving the conflict unresolved. The caller passes the value as the
    escalation job's `escalation-reason` input, which the runner's first step checks against that
    enum, and hands the script as `ESCALATION_REASON`. Basis:
-   [`pr-run-activity-write.yml`](../../.github/workflows/pr-run-activity-write.yml): the
+   `pr-run-activity-write.yml`: the
    `escalation-reason` input and output, the enum check in the `Assert the lanes App sender id, default branch and
    inputs are set` step, and `ESCALATION_REASON` in the `Run the script activity` step.
 3. **The script writes nothing from the model.** It reads only the trusted base and the API,
    adds the label before the comment, keys the comment's resume marker to the gated head SHA,
    tries the comment three times, and writes nothing when the label and a lanes-bot marker for the
    same head are already there. Basis:
-   [`report-escalation.sh`](../../.github/scripts/pr-unblock/report-escalation.sh).
+   `.github/scripts/pr-unblock/report-escalation.sh`.
 
 ## Alternatives considered
 
@@ -53,7 +53,7 @@ point 4).
   the item, so the loop-lane contract is not met. Basis: loop-lane README, "2. Escalation
   contract".
 - **An `escalation` object in `verdict.json`.** Rejected: the verdict is untrusted, so its reason
-  and resume key would be model-influenced text in a comment. Basis: ADR 0053 point 4.
+  and resume key would be model-influenced text in a comment. Basis: [ADR 0148](0148-adopt-composable-ci-workflows-factory-architecture.md) Decision 6 (formerly ADR 0053 point 4).
 
 ## Consequences
 

@@ -7,9 +7,9 @@
       "integrity": "sha256-LQdTYZ03u0RSdhuHT/xq5kKengUesm9ExayDxzYvx7E="
     },
     "mermaid": {
-      "version": "12.4.0",
+      "version": "12.4.1",
       "file": "dist/mermaid.min.js",
-      "integrity": "sha256-wIkeTAQT0HEK0ZO0MdjLvp0DFjblHEZ9EdqkchuiIJQ="
+      "integrity": "sha256-m1KT/UuT7oQQENEIkUfFhdKimn+WBQcNKg2NPDL5CCA="
     }
   },
   "targets": [

@@ -37,7 +37,8 @@ reference() { host_reference::run "$REFERENCE_DIR"; }
 
 median() { printf '%s\n' "$@" | sort -n | sed -n "$((($# + 1) / 2))p"; }
 
-push_line() { printf 'refs/heads/topic %s refs/heads/topic %s\n' "$(git -C "$f" rev-parse HEAD)" "$ZERO"; }
+target=topic
+push_line() { printf 'refs/heads/topic %s refs/heads/%s %s\n' "$(git -C "$f" rev-parse HEAD)" "$target" "$ZERO"; }
 
 hook_once() { (cd "$f" && push_line | bash scripts/pre-push-branch-checks.sh origin >/dev/null 2>"${1:-/dev/null}"); }
 
@@ -60,9 +61,23 @@ measure() {
   printf '%s %s %s\n' "$(median "${hooks[@]}")" "$ref" "$(host_reference::scale "$BUDGET_DESK_MS" "$ref")"
 }
 
-here="${HOSTNAME:-}/${OSTYPE:-}"
-push_with_cached_reference() {
-  printf '%s %s %s\n' "$1" "$(date +%s)" "$here" >"$f/.git/pre-push-host-reference.${here//[^A-Za-z0-9._-]/_}"
+reported_ms() {
+  local r err runs=() deadline=(-u PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS)
+  [[ -z "$1" ]] || deadline=("PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS=$1")
+  for ((r = 0; r < ROUNDS; r++)); do
+    err="$(cd "$f" && push_line | env "${deadline[@]}" bash scripts/pre-push-branch-checks.sh origin 2>&1 >/dev/null)"
+    if [[ "$err" =~ $2 ]]; then
+      runs+=("${BASH_REMATCH[1]}")
+    elif [[ -z "$1" && "$err" != *"report it so the slow check"* ]]; then
+      runs+=("$BUDGET_DESK_MS")
+    else
+      return 1
+    fi
+  done
+  median "${runs[@]}"
+}
+
+push_at_hook_budget() {
   out="$(cd "$f" && push_line | env -u PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS bash scripts/pre-push-branch-checks.sh origin 2>&1)"
 }
 
@@ -83,7 +98,6 @@ if ! { git_test_config "$f" update-ref refs/heads/main "$REAL_HEAD" &&
   test_harness::report || exit 1
 fi
 cp "$HOOK" "$f/scripts/pre-push-branch-checks.sh"
-cp "$SELF_DIR/lib/host-reference.sh" "$f/scripts/lib/host-reference.sh"
 git_test_config "$f" add -A && git_test_config "$f" commit -q --allow-empty -m hook &&
   git_test_config "$f" update-ref refs/remotes/origin/main HEAD &&
   git_test_config "$f" checkout -q -B topic main
@@ -95,7 +109,7 @@ elif ((hook_ms <= budget_ms)); then
   ok "the pre-push hook ran in ${hook_ms} ms, within its ${budget_ms} ms budget (reference ${ref_ms} ms, desk ${host_reference_desk_ms} ms)"
   clean=0 warned=0 warned_out=""
   while ((clean * 2 <= ROUNDS && warned * 2 <= ROUNDS)); do
-    push_with_cached_reference "$ref_ms"
+    push_at_hook_budget
     if [[ "$out" == *"over the "*" ms hook budget"* ]]; then
       warned=$((warned + 1)) warned_out=$out
     else
@@ -103,9 +117,18 @@ elif ((hook_ms <= budget_ms)); then
     fi
   done
   if ((clean > warned)); then
-    ok "with this host's ${ref_ms} ms reference cached, most pushes print no budget warning and leave no check to CI for time (${clean} clean, ${warned} warned)"
+    ok "with the hook's ${BUDGET_DESK_MS} ms budget, most pushes print no budget warning and leave no check to CI for time (${clean} clean, ${warned} warned)"
   else
-    fail "with this host's ${ref_ms} ms reference cached, most pushes within the ${budget_ms} ms budget warned or left a check to CI (${warned} of $((clean + warned))): $warned_out"
+    fail "with the hook's ${BUDGET_DESK_MS} ms budget, most pushes within the ${budget_ms} ms budget warned or left a check to CI (${warned} of $((clean + warned))): $warned_out"
+  fi
+elif ((ref_ms > host_reference_desk_ms)); then
+  full_ms=$hook_ms
+  took_ms="$(reported_ms "" "checks took ([0-9]+) ms")"
+  stop_ms="$(reported_ms 0 "whole-branch checks ([0-9]+) ms")"
+  if [[ -n "$took_ms" && -n "$stop_ms" ]] && ((took_ms <= BUDGET_DESK_MS + stop_ms)); then
+    ok "on this host (reference ${ref_ms} ms) every check takes ${full_ms} ms, and with its deadline the hook reports ${took_ms} ms, within its ${BUDGET_DESK_MS} ms budget plus the ${stop_ms} ms it takes to start and stop the checks, by leaving the rest to CI"
+  else
+    fail "on this host (reference ${ref_ms} ms) the pre-push hook reports ${took_ms:-?} ms with its deadline, over its ${BUDGET_DESK_MS} ms budget plus the ${stop_ms:-?} ms it takes to start and stop the checks (owner-decisions L413)"
   fi
 else
   fail "the pre-push hook took ${hook_ms} ms, over its ${budget_ms} ms budget (reference ${ref_ms} ms, desk ${host_reference_desk_ms} ms): make the slow check fit or move it to CI (owner-decisions L413)"
@@ -134,12 +157,12 @@ else
   fail "a check slowed past the budget did not fail the guard: ${slow_ms:-?} ms against ${sized_ms} ms"
 fi
 if [[ -n "${ref_ms:-}" ]]; then
-  push_with_cached_reference "$ref_ms"
-  if [[ "$out" == *"whole-branch checks "*" ms), over the ${sized_ms} ms hook budget"* &&
-    "$out" == *"changelog-parity is left to CI (over the ${sized_ms} ms hook budget)"* ]]; then
-    ok "with this host's ${ref_ms} ms reference cached, a push slowed past the ${sized_ms} ms budget warns with the time split by phase and leaves the slow check to CI"
+  push_at_hook_budget
+  if [[ "$out" == *"checks took "*" ms (git state and fragment checks "*"whole-branch checks "*" ms), over the ${BUDGET_DESK_MS} ms hook budget"* &&
+    "$out" == *"changelog-parity is left to CI (over the ${BUDGET_DESK_MS} ms hook budget)"* ]]; then
+    ok "a push slowed past the hook's ${BUDGET_DESK_MS} ms budget warns with the time split by phase and leaves the slow check to CI"
   else
-    fail "with this host's ${ref_ms} ms reference cached, a push slowed past the ${sized_ms} ms budget did not warn and stop the slow check: $out"
+    fail "a push slowed past the hook's ${BUDGET_DESK_MS} ms budget did not warn and stop the slow check: $out"
   fi
 fi
 

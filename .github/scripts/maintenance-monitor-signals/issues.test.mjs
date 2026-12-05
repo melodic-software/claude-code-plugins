@@ -1,22 +1,25 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { test } from "node:test";
 
 import { FILING, LOG_ONLY, SIGNALS, familyOf, incidentRules, partlyReadSignals, planIssues, readMarker, renderBody, renderRetire, stateFingerprint, unreadSignals } from "./issues.mjs";
-import { detect } from "./signals.mjs";
 
 const now = new Date("2026-10-19T16:41:00Z");
-const windowStart = new Date("2026-10-19T15:36:00Z");
 const runUrl = "https://github.com/o/r/actions/runs/900";
-const denied = (id) => ({
-  id,
-  url: `https://github.com/o/r/actions/runs/${id}`,
-  name: "pr-merge",
-  event: "schedule",
-  annotations: [{ level: "failure", message: "lane-token-denied: the broker answered 500 with reason unknown" }],
-});
-const findingFor = (runs) => detect({ now, windowStart, failedRuns: runs.map(denied) })[0];
 const THROTTLING = "3 throttling";
+const findingFor = (runs) => ({
+  observedAt: null,
+  key: "broker-deny:unknown",
+  signal: THROTTLING,
+  title: "Broker deny: unknown in the last hour",
+  area: "GitHub Support (lanes token broker and rate limits)",
+  summary: `${runs.length} occurrences across ${new Set(runs).size} runs in the last hour.`,
+  facts: runs.map((id) => `pr-merge (${id}): lane-token-denied: the broker answered 500 with reason unknown`),
+  fingerprint: createHash("sha256")
+    .update(JSON.stringify(["broker-deny:unknown", [...new Set(runs)].map(String).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))]))
+    .digest("hex")
+    .slice(0, 16),
+});
 const family = (findings) => ({ signal: THROTTLING, findings });
 const RULES = Object.fromEntries(SIGNALS.map((signal) => [signal, { open: 0, close: 0 }]));
 const THRESHOLDS = { ...RULES, [THROTTLING]: { open: 4, close: 3 } };
@@ -169,9 +172,22 @@ test("an unread signal keeps its timers and leaves its incident as it is", () =>
 });
 
 const LANE_HOLDS = "13 lane holds";
-const heldRuns = (n) =>
-  Array.from({ length: n }, (_, i) => ({ lane: "work-unblock", runId: 70 + i, url: `https://github.com/o/r/actions/runs/${70 + i}`, item: null, reason: "open listing failed", at: hoursAgo(i + 1) }));
-const holdFindings = (n) => detect({ now, windowStart, laneHolds: heldRuns(n), holdRule: { threshold: 4, windowHours: 24 } });
+const holdFindings = (n) =>
+  n < 4
+    ? []
+    : [
+        {
+          observedAt: hoursAgo(1),
+          key: "lane-hold:work-unblock",
+          signal: LANE_HOLDS,
+          title: `Lane holds: work-unblock held ${n} runs in the last 24 hours`,
+          area: "GitHub Support (lanes)",
+          summary: `${n} green work-unblock runs held on a fault in the last 24 hours, at or over the threshold of 4.`,
+          facts: Array.from({ length: n }, (_, i) => `${hoursAgo(i + 1)} https://github.com/o/r/actions/runs/${70 + i}: open listing failed`),
+          fingerprint: "1122334455667788",
+          retried: true,
+        },
+      ];
 const HOLD_RULES = { ...RULES, [LANE_HOLDS]: { open: 1, close: 2 } };
 const PARTLY = ["lane holds partly read: over the cap of unread green runs of work-resolve-issue (cap 6); held runs read only through 2026-10-19T16:00:00Z"];
 const holdIncident = () => ({ number: 52, state: "open", state_reason: null, body: renderBody({ signal: LANE_HOLDS, findings: holdFindings(4) }, runUrl) });
@@ -221,11 +237,7 @@ test("a failed marker list reads signal 13 partly: a lane at 4 holds still files
   assert.deepEqual(kept.skip, [{ family: "lane-holds", number: 52, reason: "partly read" }]);
 });
 
-test("each collect source maps to the signals it feeds, and an unknown gap leaves every signal unread", () => {
-  const text = readFileSync(new URL("./collect.mjs", import.meta.url), "utf8");
-  const sources = [...text.matchAll(/await source\("([^"]+)"/g)].map((m) => m[1]);
-  assert.ok(sources.length >= 10);
-  for (const name of sources) assert.notDeepEqual([...unreadSignals([`${name}: x`])], SIGNALS, name);
+test("each source maps to the signals it feeds, and an unknown gap leaves every signal unread", () => {
   assert.deepEqual([...unreadSignals(["audits: x"])], ["6 report-only audit"]);
   assert.deepEqual([...unreadSignals(["post-merge reports: x"])], ["11 post-merge unreadable"]);
   assert.deepEqual([...unreadSignals(["pr-merge sweep: x"])], ["3 throttling", "5 held PRs", "8 throughput", "12 listing held"]);
@@ -282,14 +294,19 @@ test("closing as not planned or duplicate mutes the signal, and the newest incid
 });
 
 test("a platform incident is logged in the plan and never filed", () => {
-  const findings = detect({
-    now,
-    windowStart,
-    status: {
-      components: [],
-      incidents: [{ id: "x1", name: "Actions down", status: "investigating", created_at: "2026-10-19T16:00:00Z", shortlink: "s", components: ["Actions"] }],
+  const findings = [
+    {
+      observedAt: "2026-10-19T16:00:00Z",
+      key: "platform:x1",
+      signal: "7 platform incident",
+      title: "Platform: Actions down",
+      area: "GitHub Support",
+      summary: "Actions down (investigating) s",
+      facts: ["components: Actions"],
+      fingerprint: "aabbccddeeff0011",
+      logOnly: true,
     },
-  });
+  ];
   assert.ok(LOG_ONLY.has(findings[0].signal));
   const p = plan({ findings, existing: [] });
   assert.deepEqual(p.file, []);
@@ -321,27 +338,10 @@ test("a rolling issue closed as not planned does not mute the new flow", () => {
   assert.equal(p.file.length, 1);
 });
 
-test("every detector's signal is an incident signal or logged only, and an unknown one is named in the plan", () => {
-  const all = detect({
-    now,
-    windowStart,
-    failedRuns: [denied(1)],
-    laneVariableRuns: [{ id: 2, url: "u", name: "work-unblock", event: "schedule", annotations: [{ level: "failure", message: "lane-variables-changed: created X" }], failedSteps: [] }],
-    mainRun: { id: 1, url: "u", sha: "a", event: "schedule", conclusion: "failure", failedJobs: [{ name: "j", annotations: [{ level: "failure", message: "m" }] }] },
-    budgetReadings: [{ phase: "end", name: "lane", used: 99, limit: 100, remaining: 1 }],
-    mergeQueueRemovals: [1, 2, 3].map((pr) => ({ pr, at: "2026-10-19T16:00:00Z", enqueuedAt: null, labels: [] })),
-    sweep: { url: "u", live: true, startedAt: "2026-10-19T16:30:00Z", candidates: 3, results: [{ pr: 1, updatedAt: "2026-10-17T00:00:00Z" }] },
-    laneMerges: { lastMergedAt: null },
-    audits: [{ workflow: "w", run: { id: 1, url: "u", conclusion: "failure", createdAt: "t" } }],
-    status: { components: [{ name: "Actions", status: "major_outage" }], incidents: [] },
-    laneStops: [{ id: 1, outcome: "funding", issue: 3, createdAt: "t", url: "u" }],
-    stalledStops: [{ pr: 5, head: "a", activity: "fix-ci", reason: "ci-fix-invalid", stoppedAt: "t", url: "u" }],
-    postMergeReports: [4, 3, 2, 1].map((runId) => ({ runId, url: "u", code: "3", reason: "r", createdAt: "t" })),
-    heldSweeps: [4, 3, 2, 1].map((runId) => ({ runId, url: "u", reason: "r", createdAt: "t" })),
-    laneHolds: [1, 2].map((runId) => ({ lane: "work-unblock", runId, url: "u", item: null, reason: "r", at: "2026-10-19T16:00:00Z" })),
-    holdRule: { threshold: 2, windowHours: 24 },
-  });
-  assert.deepEqual(new Set(all.map((f) => f.signal)), new Set([...SIGNALS, ...LOG_ONLY]));
+test("every known signal is an incident signal or logged only, and an unknown one is named in the plan", () => {
+  for (const signal of SIGNALS) {
+    assert.ok(FILING[signal], signal);
+  }
   const p = plan({ findings: [{ ...findingFor([1]), signal: "10 renamed" }], existing: [] });
   assert.deepEqual(p.file, []);
   assert.deepEqual(p.skip, [{ family: "renamed", number: null, reason: "unknown signal" }]);

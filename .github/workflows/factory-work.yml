@@ -1,0 +1,74 @@
+name: Factory Work
+on:
+  issues:
+    types: [labeled, field_added]
+  # workflow_run runs this file from the default branch; no PR code is checked out.
+  workflow_run: # zizmor: ignore[dangerous-triggers]
+    workflows: [Factory PR Pipeline Merge]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      issue-number:
+        description: Optional explicit issue number; blank allocates next eligible WIP slot.
+        required: false
+        type: string
+        default: ''
+permissions: {}
+concurrency:
+  group: >-
+    factory-work-${{
+      (github.event_name == 'workflow_run' && (github.event.workflow_run.repository.full_name != github.repository || github.event.workflow_run.head_repository.full_name != github.repository || github.event.workflow_run.head_branch != 'main' || github.event.workflow_run.conclusion != 'success')) && format('skip-{0}', github.run_id) ||
+      inputs.issue-number || github.event.issue.number || 'allocate'
+    }}
+  cancel-in-progress: false
+jobs:
+  gate:
+    name: Gate
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.repository.full_name == github.repository &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.conclusion == 'success')
+    cache-mode: none
+    permissions:
+      actions: read
+      contents: read
+      issues: read
+    uses: $/.github/workflows/_factory-gate.yml
+    with:
+      app-label: agent-ready
+      app-field-name: Work status
+      app-field-option-name: agent-ready
+      trusted-workflow-run-path: .github/workflows/factory-pr-pipeline-merge.yml
+  work:
+    name: Work
+    needs: [gate]
+    if: >-
+      needs.gate.outputs.proceed == 'true' &&
+      vars.CLAUDE_LANES_DISABLED == 'false' &&
+      vars.CLAUDE_LANES_REPO_DISABLED == 'false' &&
+      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.repository.full_name == github.repository && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.conclusion == 'success') ||
+      (github.event.action == 'labeled' && github.event.label.name == 'agent-ready') ||
+      (github.event.action == 'field_added' && github.event.issue_field.name == 'Work status' && github.event.issue_field_value.option.name == 'agent-ready'))
+    cache-mode: none
+    permissions:
+      actions: read
+      contents: write
+      id-token: write
+      issues: write
+      pull-requests: write
+    uses: melodic-software/ci-workflows/.github/workflows/factory-work.yml@main
+    with:
+      runner: ubuntu-24.04
+      role: automations
+      issue-number: ${{ inputs.issue-number || (github.event_name == 'issues' && format('{0}', github.event.issue.number) || '') }}
+      lane-transcript-public-key: ${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}
+      broker-url: ${{ vars.LANES_BROKER_URL }}
+      broker-audience: ${{ vars.LANES_BROKER_AUDIENCE }}
+    secrets:
+      CLAUDE_API_KEY: ${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
+      FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}

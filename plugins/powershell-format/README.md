@@ -40,8 +40,8 @@ request.
   finding reported per edit costs the model attention without helping it finish. Formatting
   happens at commit, and findings arrive in CI or from the end-of-turn check.
 - **Opt-in end-of-turn check.** With `powershell_format_end_of_turn` on, a Stop row runs the
-  `lint` script over the uncommitted changes in the background (`asyncRewake`), so the turn ends
-  without waiting for it; findings wake Claude. Off by default.
+  `lint` script over the uncommitted changes in the background (`async` with `asyncRewake`), so
+  the turn ends without waiting for it; findings wake Claude. Off by default.
 - **Opt-in on a settings file.** PSScriptAnalyzer runs **only on a file a
   `PSScriptAnalyzerSettings.psd1` governs**, found by walking up from the file to the
   repository root and stopping at the closest one, and the entries pass that file to the
@@ -124,7 +124,7 @@ Per [`docs/contracts/hook-budget/README.md`](../../docs/contracts/hook-budget/RE
 the plugin's always-on hook is the Stop row. With `powershell_format_end_of_turn` at its
 default (false) the `--require-true` gate closes inside the `node` launcher, so a turn end
 costs one process (`.performance/ratchets.json` holds that at 1 spawn). The row runs with
-`asyncRewake`, so the turn end never waits for it, whichever way the option is set.
+`async` and `asyncRewake`, so the turn end never waits for it, whichever way the option is set.
 
 There is no `PostToolBatch` row. A row that rewrites the PowerShell a batch wrote has to start
 `pwsh` and load PSScriptAnalyzer, and the measured cost is over the 1 s per-batch ceiling.

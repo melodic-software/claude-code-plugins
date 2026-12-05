@@ -5,6 +5,18 @@ topology, the escalation contract, the capability-tier vocabulary, or any loop-l
 major bump, and additive guidance is a minor bump. A new model release re-audits the capability-tier
 table (§3); drift found by that audit is recorded here.
 
+## [21.4.0] - 2026-12-03
+
+Minor. Layout and discovery update; no topology, escalation-contract mechanism, capability-tier, or loop-layer invariant changed.
+
+- **Progressive-disclosure vertical-slice split.** Split `README.md` (`130 KB`) into a `<5 KB` hub and `41` `<5 KB` vertical-slice spokes, replacing inline `§1`-`§9` numbered sections with direct spoke links while preserving legacy `###` anchor headings on the hub.
+
+## [21.3.0] - 2026-12-03
+
+Minor. Additive guidance; no topology, escalation-contract mechanism, capability-tier or §4 invariant changed.
+
+- **Shared Factory Glossary lookup pointer.** Added `## Shared factory glossary` linking to `standards/process/factory-glossary.md` for canonical cross-repository factory vocabulary lookup.
+
 ## [21.2.0] - 2026-11-29
 
 Minor.

@@ -112,6 +112,9 @@ async function gate({
   appLabel,
   appFieldId,
   appFieldOption,
+  appFieldName,
+  appFieldOptionName,
+  appFieldConfig,
   reconcilerWorkflow,
   ciStatusRerunWorkflow,
   runAttempt = "1",
@@ -166,6 +169,9 @@ async function gate({
       ...(appLabel === undefined ? {} : { APP_LABEL: appLabel }),
       ...(appFieldId === undefined ? {} : { APP_FIELD_ID: appFieldId }),
       ...(appFieldOption === undefined ? {} : { APP_FIELD_OPTION: appFieldOption }),
+      ...(appFieldName === undefined ? {} : { APP_FIELD_NAME: appFieldName }),
+      ...(appFieldOptionName === undefined ? {} : { APP_FIELD_OPTION_NAME: appFieldOptionName }),
+      ...(appFieldConfig === undefined ? {} : { APP_FIELD_CONFIG: appFieldConfig }),
       ...(reconcilerWorkflow === undefined ? {} : { RECONCILER_WORKFLOW: reconcilerWorkflow }),
       ...(ciStatusRerunWorkflow === undefined ? {} : { CI_STATUS_RERUN_WORKFLOW: ciStatusRerunWorkflow }),
       ...(runAttempt === undefined ? {} : { GITHUB_RUN_ATTEMPT: runAttempt }),
@@ -1786,6 +1792,115 @@ test("app-field: the App's agent-ready label stops with bot-actor when only the 
 test("app-field: a listed human's field write proceeds on the sender; a stranger's stops", async () => {
   assert.deepEqual((await appField({ sender: KYLE, triggeringActor: "kyle-sexton" })).outputs, ACTORS_OK);
   assert.deepEqual((await appField({ sender: STRANGER, triggeringActor: "stranger" })).outputs, STOPPED("untrusted-actor"));
+});
+
+test("app-field-name: resolves Work status and option ids from trusted pr-pipeline.yaml without org API calls", async () => {
+  const configPath = path.resolve(HERE, "../../../docs/conventions/pr-pipeline.yaml");
+  const github = fakeGitHub({});
+  const outputs = await gate({
+    eventName: "issues",
+    event: {
+      action: "field_added",
+      issue: { number: 7 },
+      issue_field: { id: 48484079, name: "Work status" },
+      issue_field_value: { option: { id: 84879220, name: "agent-ready" } },
+      sender: LANES_APP,
+      repository: { full_name: REPOSITORY },
+    },
+    github,
+    requirePr: "false",
+    requireKind: "human",
+    deniedActorIds: "337595936",
+    lanesAppId: "337595936",
+    appFieldName: "Work status",
+    appFieldOptionName: "agent-ready",
+    appFieldConfig: configPath,
+    triggeringActor: "melodic-automation-lanes[bot]",
+  });
+  assert.deepEqual(outputs, ACTORS_OK);
+  assert.deepEqual(github.calls, [OWN_ROUTE]);
+
+  const wrongOption = await gate({
+    eventName: "issues",
+    event: {
+      action: "field_added",
+      issue: { number: 7 },
+      issue_field: { id: 48484079, name: "Work status" },
+      issue_field_value: { option: { id: 86380002, name: "confirmed" } },
+      sender: LANES_APP,
+      repository: { full_name: REPOSITORY },
+    },
+    github: fakeGitHub({}),
+    requirePr: "false",
+    requireKind: "human",
+    deniedActorIds: "337595936",
+    lanesAppId: "337595936",
+    appFieldName: "Work status",
+    appFieldOptionName: "agent-ready",
+    appFieldConfig: configPath,
+    triggeringActor: "melodic-automation-lanes[bot]",
+  });
+  assert.deepEqual(wrongOption, STOPPED("bot-actor"));
+
+  const missingConfig = await gate({
+    eventName: "issues",
+    event: {
+      action: "field_added",
+      issue: { number: 7 },
+      issue_field: { id: 48484079, name: "Work status" },
+      issue_field_value: { option: { id: 84879220, name: "agent-ready" } },
+      sender: LANES_APP,
+      repository: { full_name: REPOSITORY },
+    },
+    github: fakeGitHub({}),
+    requirePr: "false",
+    requireKind: "human",
+    deniedActorIds: "337595936",
+    lanesAppId: "337595936",
+    appFieldName: "Work status",
+    appFieldOptionName: "agent-ready",
+    appFieldConfig: path.join(dir, "missing.yaml"),
+    triggeringActor: "melodic-automation-lanes[bot]",
+  });
+  assert.deepEqual(missingConfig, STOPPED("list-unreadable"));
+
+  const laneConfigPath = path.resolve(HERE, "../../lane-config.json");
+  const jsonGithub = fakeGitHub({});
+  const jsonOutputs = await gate({
+    eventName: "issues",
+    event: {
+      action: "field_added",
+      issue: { number: 7 },
+      issue_field: { id: 48484079, name: "Work status" },
+      issue_field_value: { option: { id: 84879220, name: "agent-ready" } },
+      sender: LANES_APP,
+      repository: { full_name: REPOSITORY },
+    },
+    github: jsonGithub,
+    requirePr: "false",
+    requireKind: "human",
+    deniedActorIds: "337595936",
+    lanesAppId: "337595936",
+    appFieldName: "Work status",
+    appFieldOptionName: "agent-ready",
+    appFieldConfig: laneConfigPath,
+    triggeringActor: "melodic-automation-lanes[bot]",
+  });
+  assert.deepEqual(jsonOutputs, ACTORS_OK);
+  assert.deepEqual(jsonGithub.calls, [OWN_ROUTE]);
+});
+
+test("app-label: accepts comma-separated command labels for dossier chaining and refuses unlisted labels", async () => {
+  const ok = await appLabel({
+    appLabel: "needs-exploration,needs-research,needs-prototype",
+    label: "needs-research",
+  });
+  assert.deepEqual(ok.outputs, ACTORS_OK);
+  const bad = await appLabel({
+    appLabel: "needs-exploration,needs-research,needs-prototype",
+    label: "agent-ready",
+  });
+  assert.deepEqual(bad.outputs, STOPPED("bot-actor"));
 });
 
 test("require-pr: a value other than true or false stops with no-pr, even for a valid PR", async () => {

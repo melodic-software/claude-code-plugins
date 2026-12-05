@@ -5,13 +5,13 @@ This page records what this repository takes from, adapts, already has, or rejec
 choosing the services a software factory runs on and designing the tasks it performs, from scheduled
 producers to a long unattended build of a whole spec. Our counterparts are the
 [loop-lane convention](../contracts/loop-lane/README.md), the intake lane
-([`intake-triage.yml`](../../.github/workflows/intake-triage.yml)), the implement lane
-([`work-resolve-issue.yml`](../../.github/workflows/work-resolve-issue.yml)),
+(`intake-triage.yml`), the implement lane
+(`work-resolve-issue.yml`),
 [`/improvement:find`](../../plugins/improvement/skills/find/SKILL.md),
 [`/planning:interview`](../../plugins/planning/skills/interview/SKILL.md), and the lane rules in
 [ADR 0049](../adr/0049-run-ci-lanes-on-github-hosted-runners-under-trigger-and-token-hardening.md),
 [ADR 0062](../adr/0062-allow-api-keys-from-the-operator-s-own-linked-console-orgs.md),
-[ADR 0085](../adr/0085-run-org-lanes-from-ci-workflows-under-one-lanes-app-with-central-grants.md),
+ADR 0085,
 [branch-update criteria](../../plugins/source-control/reference/branch-update-criteria.md) and
 [ADR 0111](../adr/0111-admit-own-agent-filings-sized-small-or-medium-under-a-per-producer-cap.md).
 Rows hold our decisions and our own descriptions of each idea, under the upstream-drift
@@ -119,20 +119,20 @@ are paid and not linked.
 
 | Idea | What it does | Upstream problem | Our problem | Disposition | Landed |
 |---|---|---|---|---|---|
-| Update every open pull request nightly | Brings each branch up to date before the working day | Inference: stale branches conflict when someone returns to them | Each update costs a CI run | **reject** here: each push to main [dispatches an update](../../.github/workflows/pr-unblock-dispatch.yml) only for conflicting pull requests; **deferred** as a ci-workflows option for a repository without a merge queue | none |
+| Update every open pull request nightly | Brings each branch up to date before the working day | Inference: stale branches conflict when someone returns to them | Each update costs a CI run | **reject** here: each push to main `dispatches an update` only for conflicting pull requests; **deferred** as a ci-workflows option for a repository without a merge queue | none |
 | A script first, an agent only on conflict | Spends no tokens when a scripted update works | Inference: most updates need no judgment | Same | **already have**: the branch-update criteria, and the behind-only update pins the expected head | none |
 | A force push to finish the update | Rewrites the branch, protected by a lease | Inference: a rebase needs a rewrite | Unattended runs must not rewrite a pushed head | **reject**: the branch-update criteria keep unattended runs off rewrites | none |
-| Filter to out-of-date, unblocked pull requests | Skips anything labeled blocked | Inference: a blocked item should not consume runs | Same | **already have**: the [dispatcher](../../.github/scripts/pr-unblock/dispatch.mjs) re-queries an unknown merge state, then skips it for a later run | none |
+| Filter to out-of-date, unblocked pull requests | Skips anything labeled blocked | Inference: a blocked item should not consume runs | Same | **already have**: the dispatcher (`.github/scripts/pr-unblock/dispatch.mjs`) re-queries an unknown merge state, then skips it for a later run | none |
 | One runner per pull request | Isolates each update | Inference: one failure should not stop the rest | Same | **already have**: pr-unblock is dispatched per pull request | none |
 | A label as a second trigger | Starts an update between scheduled runs | Inference: a nightly run is sometimes too slow | The push-to-main event reaches these sooner | **already have** in effect | none |
-| The unhappy path, superseded work included | Sends a hard conflict or an obsolete pull request to a person | Inference: an agent should not force a resolution it cannot judge | Nothing tested whether main already held a pull request's change | **adapt**: [`superseded-by-main.mjs`](../../.github/scripts/pr-unblock/superseded-by-main.mjs) runs before the conflict agent and hands a match to a person | [#17001](https://github.com/melodic-software/claude-code-plugins/pull/17001) |
+| The unhappy path, superseded work included | Sends a hard conflict or an obsolete pull request to a person | Inference: an agent should not force a resolution it cannot judge | Nothing tested whether main already held a pull request's change | **adapt**: `superseded-by-main.mjs` (since retired) runs before the conflict agent and hands a match to a person | [#17001](https://github.com/melodic-software/claude-code-plugins/pull/17001) |
 | Matching ticket state to pull request state | Scripts the sync when the two are separate products | Inference: split tools drift apart | Both are GitHub for us | **already have** | none |
 
 ### Lesson 7: The Slow-Query Monitor
 
 | Idea | What it does | Upstream problem | Our problem | Disposition | Landed |
 |---|---|---|---|---|---|
-| Outside monitors as an input | Reads application metrics to find work | Inference: production data shows problems no reviewer sees | We have no product database to monitor | **already have** for factory signals: [`maintenance-monitor-signals.yml`](../../.github/workflows/maintenance-monitor-signals.yml) | none |
+| Outside monitors as an input | Reads application metrics to find work | Inference: production data shows problems no reviewer sees | We have no product database to monitor | **already have** for factory signals: `maintenance-monitor-signals.yml` | none |
 | An input of unknown rate must not flood the factory | Avoids starting one run per alert | Inference: alert volume is outside the factory's control | No push-started agent run exists | **already have**: spending limits and lane kill switches | none |
 | Queue alerts and pull them on a schedule | Sets the pace from the consumer's side | Inference: a pull cannot be overrun | Same | **already have**: the monitor lane pulls on a schedule | none |
 | Group alerts and remove duplicates | Files one ticket per group, checked against existing tickets | Inference: repeated alerts become repeated tickets | Two places judged duplicates | **adapt**: intake triage alone decides a duplicate; a producer's search only skips an obvious repeat | [#16995](https://github.com/melodic-software/claude-code-plugins/pull/16995) |

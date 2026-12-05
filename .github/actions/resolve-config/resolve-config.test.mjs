@@ -1023,7 +1023,7 @@ function withAppliedBy(env) {
     ),
   );
   copyFileSync(LIVE_VOCABULARY, join(env.STANDARDS_DIR, STANDARDS_VOCABULARY));
-  env.LANE = "pr-unblock-fix-ci";
+  env.LANE = "pr-unblock";
   env.ACTIVITY = "fix-ci";
   env.PREPARE_SUPPORTED = "true";
 }

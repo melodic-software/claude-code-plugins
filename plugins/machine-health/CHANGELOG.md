@@ -3,6 +3,16 @@
 All notable changes to the `machine-health` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.30.3] - 2026-12-04
+
+### Changed
+
+- The setup skill's schedule step describes the default of no plugin profile as a run without a profile.
+
+### Fixed
+
+- The audit skill's rendered-views content classes link now points at the document on GitHub, so it resolves in an installed copy.
+
 ## [0.30.2] - 2026-12-02
 
 ### Fixed

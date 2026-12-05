@@ -5,6 +5,19 @@ All notable changes to the `plugin-quality` plugin.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.18] - 2026-12-05
+
+### Changed
+
+- The audit context-gate and the setup context-usage probe describe `scripts/context-zone.sh` as a generated copy of the shared `lib/context-zone.sh` reader: it prints the zone the context-usage module published, and `unknown` when the snapshot is absent or past its `valid_until`, and holds no band or staleness value.
+- The zones drift suite checks the snapshot path and the `zone`, `valid_until` and `session_id` fields the reader reads instead of band values.
+
+## [1.0.17] - 2026-12-04
+
+### Changed
+
+- The bundled `scripts/context-zone.sh` copy no longer rescales the percentage edges by a snapshot's `bands.auto_compact_window`: context-usage now measures `used_percentage` against the auto-compact window itself. A snapshot written by an earlier context-usage under a lowered auto-compact window now reads as of the full window, so update context-usage with this release.
+
 ## [1.0.16] - 2026-12-03
 
 ### Changed

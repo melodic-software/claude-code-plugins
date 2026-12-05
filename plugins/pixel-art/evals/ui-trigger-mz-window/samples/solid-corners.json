@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "corners: 24x24 solid gold blocks at the four frame corners",
+      "why": "solid"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "corners left transparent; edges stretch to the corner",
+      "why": "not solid"
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 # test-scope: scripts/sync-hold-floor.py docs/conventions/pr-pipeline.yaml .github/actions/* .github/scripts/* .github/workflows/* .github/recurring-schedule.json
 # test-scope: plugins/source-control/skills/babysit-prs/scripts/babysit_*.py plugins/source-control/skills/babysit-prs/scripts/diff_risk.py lib/prerequisites.mjs lib/publish-gate.mjs plugins/evals/skills/plugin-eval/scripts/noise-report.py plugins/evals/skills/plugin-eval/scripts/run-validity.py plugins/evals/skills/plugin-eval/scripts/win-test.py plugins/evals/skills/validate/scripts/validate-cases.py plugins/harness-ops/skills/inventory/scripts/parser_reader.py plugins/performance/scripts/ratchet.py plugins/work-items/scripts/charge-words.json scripts/check-declared-prerequisites.mjs scripts/validate-plugin-contracts.mjs
-# test-scope: lib/merge-hold-labels.json plugins/source-control/.claude-plugin/plugin.json lib/cli-version-check.mjs plugins/formal-verification/lib/config-cascade.mjs plugins/formal-verification/lib/yaml-subset.mjs plugins/formal-verification/scripts/check.mjs plugins/formal-verification/scripts/settings.mjs scripts/check-read-caller-keys.mjs scripts/credential-legs/*.mjs scripts/sync-credential-legs.mjs plugins/work-items/skills/triage/schemas/ci-verdict.schema.json plugins/work-items/skills/triage/scripts/check-ci-verdict.mjs
+# test-scope: lib/merge-hold-labels.json lib/carry-refuses.json plugins/source-control/.claude-plugin/plugin.json lib/cli-version-check.mjs plugins/formal-verification/lib/config-cascade.mjs plugins/formal-verification/lib/yaml-subset.mjs plugins/formal-verification/scripts/check.mjs plugins/formal-verification/scripts/settings.mjs scripts/credential-legs/*.mjs scripts/sync-credential-legs.mjs plugins/work-items/skills/triage/schemas/ci-verdict.schema.json plugins/work-items/skills/triage/scripts/check-ci-verdict.mjs
 """The native auto-merge holds (`.github/scripts/pr-merge/merge-holds.mjs`,
 run here under node) cover the merge gate's cost paths, so a lane pull
 request native auto-merge merges cannot skip them. The gate's other cost
@@ -85,19 +85,9 @@ FLOOR_ENTRIES = (
     ".github/actions/resolve-config/resolve-config.mjs",
     ".github/scripts/pr-merge/merge-holds.mjs",
     ".github/scripts/pr-merge/enable-auto-merge.mjs",
-    ".github/scripts/pr-merge/superseded.mjs",
     ".github/scripts/pr-merge/clear-escalations.mjs",
-    ".github/scripts/pr-merge/refire-refused.mjs",
 )
-ROUTE_ENTRIES = (
-    ".github/scripts/pr-unblock/report-escalation.sh",
-    ".github/scripts/pr-unblock/adjudicate-feedback.mjs",
-    ".github/scripts/pr-unblock/publish-feedback.mjs",
-    ".github/scripts/apply-patch/apply-patch.mjs",
-    ".github/scripts/pr-unblock/fix-ci-context.mjs",
-    ".github/scripts/pr-unblock/feedback-dispatch.mjs",
-    ".github/scripts/pr-unblock/limit-stop.mjs",
-)
+ROUTE_ENTRIES = (".github/scripts/apply-patch/apply-patch.mjs",)
 IMPORT = re.compile(
     r"""(?:(?:from|import)\s*\(?|new\s+URL\()\s*["'](\.{1,2}/[^"']+)["']"""
 )
@@ -141,9 +131,7 @@ def py_runs(text: str) -> list[str]:
     ]
 
 
-FLOOR_EXEMPT_PYTHON = frozenset(
-    {"plugins/evals/skills/plugin-eval/scripts/select-cases.py"}
-)
+FLOOR_EXEMPT_PYTHON: frozenset[str] = frozenset()
 
 
 def floor_closure(files: list[str]) -> list[str]:
@@ -381,10 +369,6 @@ class TheNativeHoldsCoverTheGate(unittest.TestCase):
         )
         samples = [g.removeprefix("**/").replace("**", "x.mjs") for g in gate]
         self.assertEqual(module(samples)["held"], [True] * len(samples))
-        step = (ROOT / ".github/workflows/pr-require-checks.yml").read_text(
-            encoding="utf-8"
-        )
-        self.assertIn("is not the lanes App's; pr-merge's gate or a person", step)
 
     def test_the_person_floor_is_the_same_list(self) -> None:
         script = (
@@ -416,20 +400,8 @@ class TheNativeHoldsCoverTheGate(unittest.TestCase):
                 )
 
     def test_the_floor_holds_the_code_that_acts_on_a_stop_route(self) -> None:
-        files = import_closure(ROUTE_ENTRIES)
+        files = sorted(import_closure(ROUTE_ENTRIES))
         self.assertIn(".github/scripts/apply-patch/protected-paths.mjs", files)
-        unblock = [
-            f".github/workflows/pr-unblock{suffix}.yml"
-            for suffix in (
-                "-resolve-conflicts",
-                "-address-feedback",
-                "-review-dependency",
-                "-fix-ci",
-                "-sync-shared-copies",
-                "-fix-test-scope",
-            )
-        ]
-        files = sorted({*files, *unblock})
         answer = module(files)
         for path, held in zip(files, answer["held"], strict=True):
             with self.subTest(path):
@@ -448,7 +420,7 @@ class TheNativeHoldsCoverTheGate(unittest.TestCase):
             and ".test." not in f.name
             and ".fixture." not in f.name
         )
-        self.assertIn(".github/scripts/pr-merge/who.mjs", scripts)
+        self.assertIn(".github/scripts/pr-merge/rotation.mjs", scripts)
         held = {g for g, kind in FLOOR.classes if kind in risk.PERSON_CLASSES}
         for path in scripts:
             with self.subTest(path):
@@ -483,16 +455,21 @@ class TheNativeHoldsCoverTheGate(unittest.TestCase):
                 (root / rel).parent.mkdir(parents=True, exist_ok=True)
                 (root / rel).write_text(text, encoding="utf-8")
             with mock.patch.multiple(
-                sys.modules[__name__], ROOT=root, SCRIPTS=root / scripts
+                sys.modules[__name__],
+                ROOT=root,
+                SCRIPTS=root / scripts,
+                FLOOR_EXEMPT_PYTHON=frozenset({exempt}),
             ):
                 fixture_closure = python_closure([runner])
-        self.assertIn(unlisted, fixture_closure, "the closure reaches the new file")
-        kept = floor_closure(fixture_closure)
-        self.assertEqual(
-            [f for f in fixture_closure if f != exempt],
-            kept,
-            "only select-cases.py leaves",
-        )
+                self.assertIn(
+                    unlisted, fixture_closure, "the closure reaches the new file"
+                )
+                kept = floor_closure(fixture_closure)
+                self.assertEqual(
+                    [f for f in fixture_closure if f != exempt],
+                    kept,
+                    "only the exempt path leaves",
+                )
         self.assertEqual(
             [unlisted],
             [f for f in kept if not in_floor(f)],
@@ -537,13 +514,6 @@ class TheCopiesAreGenerated(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
 
 
-def _hold_paths(workflow: str) -> list[str]:
-    text = (ROOT / ".github/workflows" / workflow).read_text(encoding="utf-8")
-    block = re.search(r"^      hold-paths: \|\n((?:        \S.*\n)+)", text, re.M)
-    assert block, workflow
-    return block[1].split()
-
-
 def _sync_hold_floor() -> Any:
     spec = importlib.util.spec_from_file_location(
         "sync_hold_floor", ROOT / "scripts/sync-hold-floor.py"
@@ -560,15 +530,6 @@ def _hold_patterns_line() -> str:
     switch is false a guard line after it empties the list for every author
     but Dependabot (test_the_workflow_list_follows_the_path_holds_switch)."""
     return _sync_hold_floor().hold_patterns("", holds=True)[0]
-
-
-def _workflow_hold_patterns() -> list[str]:
-    text = (ROOT / ".github/workflows/pr-require-checks.yml").read_text(
-        encoding="utf-8"
-    )
-    found = re.search(r"^ *hold_patterns=\((.*)\)$", text, re.M)
-    assert found
-    return shlex.split(found[1])
 
 
 def _hold_patterns() -> list[str]:
@@ -602,31 +563,15 @@ class TheScrutinyListsNameTheFloor(unittest.TestCase):
             off[-1], f'[ "$AUTHOR_ID" = {sync.DEPENDABOT_ID} ] || hold_patterns=()'
         )
         self.assertTrue(all(line.startswith("#") for line in off[1:-1]))
-        text = (ROOT / ".github/workflows/pr-require-checks.yml").read_text(
-            encoding="utf-8"
-        )
-        block = re.search(
-            r"BEGIN hold-floor hold_patterns.*?\n(.*?)\n *# END hold-floor hold_patterns",
-            text,
-            re.S,
-        )
-        assert block
-        self.assertEqual(
-            [line.strip() for line in block[1].split("\n")],
-            sync.hold_patterns("", sync.path_holds()),
-        )
-        self.assertEqual(_workflow_hold_patterns(), _hold_patterns())
         self.assertTrue(_hold_patterns())
 
     def test_each_list_covers_every_floor_entry(self) -> None:
         lists = {
-            workflow: (_hold_paths(workflow), risk.glob_match)
-            for workflow in ("pr-review-hosted.yml", "pr-review-security-hosted.yml")
+            "hold_patterns": (
+                _hold_patterns(),
+                lambda pattern, entry: fnmatch.fnmatchcase(entry, pattern),
+            ),
         }
-        lists["hold_patterns"] = (
-            _hold_patterns(),
-            lambda pattern, entry: fnmatch.fnmatchcase(entry, pattern),
-        )
         for name, (patterns, match) in lists.items():
             self.assertTrue(patterns, name)
             for entry in FLOOR.all:

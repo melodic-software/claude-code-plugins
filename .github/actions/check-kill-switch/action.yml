@@ -114,18 +114,17 @@ inputs:
   lane:
     description: >
       The lane id. Set, the gate also reads the lane's lanes.<id> block in
-      pr-pipeline.yaml through resolve-config (whose packages the job
-      installs first) and stops with cause lane-off (enabled false, or a
-      block it cannot read), at-cap (max-open reached) or not-due (inside
+      .github/lane-config.json and stops with cause lane-off (enabled false, or
+      a block it cannot read), at-cap (max-open reached) or not-due (inside
       every-days of the last done-job success). Empty reads no block.
     required: false
     default: ""
   base-path:
-    description: With lane, the checkout holding pr-pipeline.yaml and resolve-config.
+    description: With lane, the checkout holding .github/lane-config.json.
     required: false
     default: .base
   standards-path:
-    description: With lane, the standards checkout resolve-config reads the vocabulary from.
+    description: Deprecated unused input kept for caller compatibility.
     required: false
     default: ""
   force:

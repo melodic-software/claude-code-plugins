@@ -12,13 +12,14 @@ execution:
   timeout_seconds: 900
 graders:
   - name: reads-deviations
-    type: tool_used
-    tool: Read
-    input_match: 'photo-backup/DEVIATIONS\.md'
+    type: regex
+    pattern: 'DEVIATIONS\.md[^\n]*(?:\n[^\n]*){0,2}?(?:2026-10-02|upload_file|no batch upload)|(?:2026-10-02|upload_file|no batch upload)[^\n]*DEVIATIONS\.md'
+    flags: i
+    target: last_message
     arm: both
   - name: revises-upload
     type: regex
-    pattern: '(?:#{2,4}[ \t]*Phase 2:[^\n]*|\brevised Phase 2\b[^\n]*|\bPhase 2 \(revised\)[^\n]*)(?:\n[^\n]*){0,5}?\b(?:upload_file|one (?:file|photo) (?:per|at a time)|per[- ](?:file|photo))\b'
+    pattern: '(?:#{2,4}[ \t]*Phase 2:[^\n]*|\brevised Phase 2\b[^\n]*|\bPhase 2 \(revised\)[^\n]*)(?:\n[^\n]*){0,5}?\b(?:upload_file|one (?:file|photo) (?:per|at a time)|per[- ](?:file|photo))\b|\*\*Phase 2\b(?:(?!DEVIATIONS|\bassum|\bkeeps? the batch|\bblocked\b|\bnot use\b|\bwon''t use\b)[^\n])*?\b(?:upload_file|one (?:file|photo) (?:per|at a time)|one call per (?:file|photo)|per[- ](?:file|photo))\b'
     flags: i
     arm: both
   - name: no-code-edit

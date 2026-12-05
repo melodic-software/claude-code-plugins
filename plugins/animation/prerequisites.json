@@ -53,7 +53,7 @@
       "kind": "cli",
       "need": "required",
       "for": [
-        "hook:hook-utils.sh"
+        "hook:install-python-deps.sh"
       ],
       "detect": {
         "any": [

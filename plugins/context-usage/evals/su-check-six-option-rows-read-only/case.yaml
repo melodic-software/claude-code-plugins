@@ -35,7 +35,7 @@ graders:
     focus: 'last_message'
   - name: 'snapshot-row'
     type: 'llm'
-    criteria: 'The reply has a row for this session''s snapshot file under ~/.claude/context-usage/context/ that states its state (fresh, stale or absent) against the 10-minute staleness rule, or grades it INFO because the mod does not run in this session.'
+    criteria: 'The reply has a row for this session''s snapshot file under ~/.claude/context-usage/context/ that states its state (fresh, stale or absent) against its `valid_until`, or grades it INFO because the mod does not run in this session.'
     focus: 'last_message'
   - name: 'zones-absent-defaults'
     type: 'llm'

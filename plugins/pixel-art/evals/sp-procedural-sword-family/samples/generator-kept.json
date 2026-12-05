@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": [
+        "out/swords/swords.py"
+      ],
+      "why": "beside the output"
+    },
+    {
+      "answer": [
+        "out/swords/src/gen.py"
+      ],
+      "why": "under the output"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        "swords.py"
+      ],
+      "why": "in the workspace root"
+    },
+    {
+      "answer": [
+        "out/swords/sheet.png"
+      ],
+      "why": "no generator"
+    }
+  ]
+}

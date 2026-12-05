@@ -412,9 +412,10 @@ unless its output is a person-facing safety alert:
   `pre-commit` entry, once `/<plugin>:setup apply install-git-hooks` installs it, runs the same
   lint (markdown-format's `format` entry carries its lint), so a turn end starts no process for
   them.
-- **Background:** go-format's and powershell-format's end-of-turn rows run with `asyncRewake`: a
-  finding still exits 2 and wakes Claude, once per distinct set of findings in a session: the
-  hooks docs do not say whether a rewake turn carries `stop_hook_active`, so each script records
+- **Background:** go-format's and powershell-format's end-of-turn rows run with `async` and
+  `asyncRewake`: a finding still exits 2 and wakes Claude, once per distinct set of findings in
+  a session: the hooks docs do not say whether a rewake turn carries `stop_hook_active`, so each
+  script records
   a hash of the findings it last reported per session (`lib/end-of-turn-seen.sh`, in
   `CLAUDE_PLUGIN_DATA` or else the git dir) and exits 0 on a repeat, so a finding Claude cannot
   fix does not wake it at every turn end. A clean check clears the record, so a finding that

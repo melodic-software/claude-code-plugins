@@ -3,6 +3,24 @@
 All notable changes to the `go-format` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.0.11] - 2026-12-04
+
+### Fixed
+
+- The setup skill's plugin-philosophy link now points at the document's "Install subactions and refusal" section on GitHub, so it resolves in an installed copy.
+
+## [3.0.10] - 2026-12-04
+
+### Changed
+
+- Replace the monolithic `hooks/hook-utils.sh` copy with the focused `hook-json.sh`, `hook-path.sh`, `hook-git.sh`, and `hook-file-path.sh` shared modules in `hooks/go-format.sh` (#20855). No runtime behavior change.
+
+## [3.0.9] - 2026-12-03
+
+### Fixed
+
+- The end-of-turn Stop row now sets `async: true` beside `asyncRewake`, so it runs in the background: on Claude Code 2.1.335 `asyncRewake` alone left the turn waiting for the hook. The exit-2 wake on a finding is unchanged ([#20916](https://github.com/melodic-software/claude-code-plugins/issues/20916)).
+
 ## [3.0.8] - 2026-12-03
 
 ### Changed

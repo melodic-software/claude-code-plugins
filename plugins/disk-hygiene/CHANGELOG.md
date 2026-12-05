@@ -3,6 +3,12 @@
 All notable changes to the `disk-hygiene` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.11] - 2026-12-04
+
+### Changed
+
+- Clean, audit and the fan-out worker brief now say to size a tree with the engine scan, not a hand-written `du`, `ls -R`, `find` or `robocopy` walk. Both skills link a new `bounded-walks.md` reference, the one copy of the rules for a Windows walk outside the engine and outside an open run: a `/usr/bin/timeout` bound, at most 2 walks at once, `command ls` for large folders, `robocopy /L` at `/MT:4` or lower with a Windows-form source, and a `taskkill` stop for leftover walks. A tree the skills gate (a confirmation-required status, an OS-managed root, a symlink or reparse point) keeps its existing flow and is never walked by hand. While a run is open, or in audit-only mode with the clean skill loaded, the belt denies those wrappers, so the reference allows only the engine scan and one-directory listings there.
+
 ## [2.0.10] - 2026-12-03
 
 ### Changed

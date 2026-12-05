@@ -7,13 +7,13 @@ per step. The workshop sandboxes the agents on hosted runners, sets up their cre
 triggers, builds an implementer and a separate reviewer, runs a retrospective on their runs, adds
 a triage step in front, and chains the steps together. Our counterparts are the
 [loop-lane convention](../contracts/loop-lane/README.md), the [glossary](../glossary.md), the intake
-lane ([`intake-triage.yml`](../../.github/workflows/intake-triage.yml)), the implement lane
-([`work-resolve-issue.yml`](../../.github/workflows/work-resolve-issue.yml)), the review lanes,
+lane (`intake-triage.yml`), the implement lane
+(`work-resolve-issue.yml`), the review lanes,
 [`/session-flow:retro`](../../plugins/session-flow/skills/retro/SKILL.md),
 [`/autonomy:setup`](../../plugins/autonomy/skills/setup/SKILL.md), and the lane rules in
 [ADR 0049](../adr/0049-run-ci-lanes-on-github-hosted-runners-under-trigger-and-token-hardening.md),
 [ADR 0058](../adr/0058-mint-lane-app-tokens-through-an-oidc-broker.md) and
-[ADR 0085](../adr/0085-run-org-lanes-from-ci-workflows-under-one-lanes-app-with-central-grants.md).
+ADR 0085.
 Rows hold our decisions and our own descriptions of each idea, under the upstream-drift
 convention's [What a row may describe](../contracts/upstream-drift/README.md#what-a-row-may-describe).
 The course is paid and account-gated, so no lesson text is recorded or linked here; the library
@@ -66,7 +66,7 @@ not linked.
 | Idea | What it does | Upstream problem | Our problem | Disposition | Landed |
 |---|---|---|---|---|---|
 | One personal access token for every forge write | Lets a token that can start workflows chain the steps | Inference: events the built-in token causes start no workflow | A person-bound token makes that person the actor for every agent write | **reject**: lane writes run as one GitHub App ([loop-lane convention](../contracts/loop-lane/README.md)), with one-hour tokens minted through an OIDC broker (ADR 0058) | none |
-| A label per step starts each workflow | Uses a label as both trigger and status | Inference: labels are the cheapest state GitHub offers | Same | **already have**: implement starts from a Work status field write counted only from a listed human or the lanes App ([`work-resolve-issue.yml`](../../.github/workflows/work-resolve-issue.yml)); prefixed labels: no change | none |
+| A label per step starts each workflow | Uses a label as both trigger and status | Inference: labels are the cheapest state GitHub offers | Same | **already have**: implement starts from a Work status field write counted only from a listed human or the lanes App (`work-resolve-issue.yml`); prefixed labels: no change | none |
 | The model credential as a job environment variable | Gives the remote agent its provider key | Inference: a remote agent has no login | Same | **already have**: [ADR 0062](../adr/0062-allow-api-keys-from-the-operator-s-own-linked-console-orgs.md) orders an API key, then the role's subscription token, then the fallback | none |
 | Only collaborators may open issues and pull requests | Narrows who can start an agent | Inference: on a public repository anyone can file text an agent reads | Same | **already have**: on for the organization; the trusted-actor gate in ADR 0049 bounds what reaches a lane | none |
 | Test a workflow change by pushing it to the default branch | Relies on issue and label events running only from the default branch | Inference: those events cannot run a branch's copy | Pushing to the default branch is on our stop list ([AGENTS.md](../../AGENTS.md)) | **reject** the push; **adapt**: the pipeline convention documents `gh workflow run <workflow> --ref <branch>` and what such a run does not exercise | [#16709](https://github.com/melodic-software/claude-code-plugins/pull/16709) |
@@ -86,7 +86,7 @@ not linked.
 
 | Idea | What it does | Upstream problem | Our problem | Disposition | Landed |
 |---|---|---|---|---|---|
-| The model commits; scripted steps push and open the pull request | Keeps the push token out of the agent's step | Inference: the agent should not hold write power | Same, but his agent and push steps share one runner | **already have**, stronger: our model job holds no write token, leaves a patch, and a script with no model applies it in another job ([ADR 0053](../adr/0053-run-each-pipeline-activity-as-a-model-job-and-a-scripted-report-job.md)) | none |
+| The model commits; scripted steps push and open the pull request | Keeps the push token out of the agent's step | Inference: the agent should not hold write power | Same, but his agent and push steps share one runner | **already have**, stronger: our model job holds no write token, leaves a patch, and a script with no model applies it in another job (ADR 0053) | none |
 | Protected paths held by prompt lines | Tells the agent not to touch workflows or hook files | Inference: an agent could rewrite its own checks | A prompt line is not enforcement | **reject** prompt-only guards: [`protected-paths.mjs`](../../.github/scripts/apply-patch/protected-paths.mjs) refuses those paths and the lane token cannot write workflows | none |
 | Every agent pull request opens as a draft | Marks agent output as unread | Inference: the person left the build but not the merge | A draft here skips the test and review lanes | **reject**: this repository opens ready pull requests ([`source-control.yaml`](../conventions/source-control.yaml)); the review lanes and verifier carry the unread meaning | none |
 | A fresh branch per run | Keeps retries from colliding | Inference: a retry must not reuse a branch | Same | **already have**: the implement lane's branch names carry the run id and attempt | none |

@@ -19,10 +19,10 @@ const telemetry = (publicLine, runId, jobId) => {
 function runArtifacts(publicLine) {
   const withTelemetry = (id, runId, jobId) => artifact(id, { runId, jobId, entries: { [ENTRY]: sealed(publicLine, { runId, jobId }), [TELEMETRY_ENTRY]: telemetry(publicLine, runId, jobId) } });
   return [
-    withTelemetry(1, 77, "assess-units-a1"),
-    withTelemetry(2, 77, "assess-units-a1"),
+    withTelemetry(1, 77, "apply-changelog"),
+    withTelemetry(2, 77, "apply-changelog"),
     { ...artifact(3, { runId: 77, record: "x" }), name: "unit-findings-a1" },
-    withTelemetry(4, 78, "assess-units-a1"),
+    withTelemetry(4, 78, "apply-changelog"),
   ];
 }
 

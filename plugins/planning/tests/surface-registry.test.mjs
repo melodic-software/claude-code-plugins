@@ -1,11 +1,11 @@
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { ENTRIES_DIR, loadEntries, resolveSurface } from '../surfaces/registry.mjs'
+import { ENTRIES_DIR, loadEntries, offersAllowed, resolveSurface } from '../surfaces/registry.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const REGISTRY = join(here, '..', 'surfaces', 'registry.mjs')
@@ -69,6 +69,23 @@ test('AC13 through the CLI: one JSON line whose opening carries --pacing and --l
   ])
 })
 
+test('the CLI reads a substituted default --surface terminal as unset and prints the offer line', () => {
+  const { root } = emptyProject()
+  const bin = join(root, 'bin')
+  mkdirSync(bin)
+  for (const name of ['python3', 'curl', 'bash']) {
+    writeFileSync(join(bin, name), '#!/bin/sh\n')
+    chmodSync(join(bin, name), 0o755)
+  }
+  const out = execFileSync(process.execPath, [REGISTRY, 'resolve', '--surface', 'terminal', '--unattended'], {
+    env: { PATH: bin, HOME: join(root, 'home') },
+    encoding: 'utf8',
+  })
+  const r = JSON.parse(out)
+  assert.deepEqual([r.surface, r.decidedBy], ['terminal', 'default'])
+  assert.equal(r.line, 'Asking here, one round at a time. A local page is also available; say which to switch.')
+})
+
 test('the CLI still prints its JSON line when the plugin path passes through a symlink', () => {
   const { root } = emptyProject()
   const link = join(root, 'planning')
@@ -106,8 +123,11 @@ test('order: argument, then userConfig, then the default; a repository file neve
   writeFileSync(join(root, '.claude', 'interview-surface.json'), JSON.stringify({ surface: 'page', port: 0 }))
   const unset = await resolveSurface({ userConfig: { surface: UNSET }, env, context: ALL })
   assert.deepEqual([unset.surface, unset.decidedBy], ['terminal', 'default'])
-  const user = await resolveSurface({ userConfig: { surface: 'terminal' }, env, context: ALL })
-  assert.deepEqual([user.surface, user.decidedBy], ['terminal', 'userConfig'])
+  const user = await resolveSurface({ userConfig: { surface: 'page' }, env, context: ALL })
+  assert.deepEqual([user.surface, user.decidedBy], ['page', 'userConfig'])
+  const substituted = await resolveSurface({ userConfig: { surface: 'terminal' }, env, context: ALL })
+  assert.deepEqual([substituted.surface, substituted.decidedBy], ['terminal', 'default'])
+  assert.equal(substituted.line, 'Asking here, one round at a time. A local page or a shared session is also available; say which to switch.')
   const arg = await resolveSurface({ argument: 'share', userConfig: { surface: 'terminal' }, env, context: ALL })
   assert.deepEqual([arg.surface, arg.decidedBy], ['shared-session', 'argument'])
 })
@@ -120,6 +140,12 @@ test('a configured surface that cannot run stays chosen and says why, so its spo
   assert.match(r.available.reason, /Python 3, curl, bash/)
   assert.equal(r.notices.length, 1)
   assert.deepEqual(r.read, ['skills/interview/context/lane-page.md', 'skills/interview/context/surface.md'])
+})
+
+test('the inline lane reads its own spoke and the question shape', async () => {
+  const { env } = emptyProject()
+  const r = await resolveSurface({ userConfig: { surface: 'terminal' }, env, context: NONE })
+  assert.deepEqual(r.read, ['skills/interview/context/lane-terminal.md', 'skills/interview/context/question-shape.md'])
 })
 
 test('every surface the offer line names can be asked for by that name', async () => {
@@ -278,4 +304,31 @@ test('a malformed or duplicate entry is refused at load', async () => {
   cpSync(join(ENTRIES_DIR, 'terminal.mjs'), join(dup, 'one.mjs'))
   cpSync(join(ENTRIES_DIR, 'terminal.mjs'), join(dup, 'two.mjs'))
   await assert.rejects(loadEntries(dup), /duplicate surface id terminal/)
+})
+
+test('install offers reach only an attended session, whatever --unattended says', () => {
+  const attended = { CLAUDE_CODE_SESSION_ATTENDED: '1', CLAUDE_CODE_ENTRYPOINT: 'cli' }
+  assert.equal(offersAllowed({}, attended), true)
+  assert.equal(offersAllowed({ unattended: true }, attended), false)
+  assert.equal(offersAllowed({}, {}), false, 'no attended signal: an unattended run that omits --unattended')
+  assert.equal(offersAllowed({}, { ...attended, CLAUDE_CODE_SESSION_ATTENDED: '0' }), false)
+  assert.equal(offersAllowed({}, { ...attended, CLAUDE_CODE_ENTRYPOINT: 'sdk-cli' }), false, 'an Agent SDK session')
+})
+
+test('the CLI makes no offer lookup outside an attended session, even without --unattended', () => {
+  for (const extra of [{}, { CLAUDE_CODE_SESSION_ATTENDED: '1', CLAUDE_CODE_ENTRYPOINT: 'sdk-cli' }]) {
+    const { root } = emptyProject()
+    const bin = join(root, 'bin')
+    mkdirSync(bin)
+    writeFileSync(join(bin, 'claude'), '#!/bin/sh\necho "[]"\n')
+    chmodSync(join(bin, 'claude'), 0o755)
+    const data = join(root, 'data')
+    mkdirSync(data)
+    const out = execFileSync(process.execPath, [REGISTRY, 'resolve', '--surface', UNSET, '--data-dir', data], {
+      env: { PATH: bin, HOME: join(root, 'home'), ...extra },
+      encoding: 'utf8',
+    })
+    assert.deepEqual(JSON.parse(out).offers, [])
+    assert.equal(existsSync(join(data, 'offer-cache')), false, 'a lookup writes its cache file before the network call')
+  }
 })

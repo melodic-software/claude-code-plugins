@@ -128,6 +128,21 @@ tracked. The `update` default still takes the catalog-direction check below. Whe
 blocks it, the row is emitted as BLOCKED and uninstall is not offered as a way around it, because
 the warned committed-entry removal is the opposite of a safe fallback.
 
+When the settings file is tracked and holds the entry, the uninstall command, whether default or
+alternative, restores the file from `HEAD` after the uninstall, unless the file already had uncommitted
+edits. Its warning says that only such edits lose the entry. A row whose check could not be read
+(`unknown`) gets no restore.
+
+**A sibling linked-worktree record flips that default.** When any linked worktree holds a record of
+the id, `update -s project` from a main checkout can update that sibling instead and then report
+`already at the latest version` on every later run
+([scope-semantics.md](scope-semantics.md#project-scope-the-cli-keys-on-the-cwd-fleet-statesh-matches-on-the-checkout-root)).
+For a tracked committed-enable row whose user scope holds the highest version, the default becomes
+the uninstall with the restore, so the project falls through to user scope and keeps its committed
+entry. Update is the alternative, warned that it can land on the sibling. When a `project`/`local`
+scope holds the highest version, no uninstall brings the row current, so update stays the default and
+Step 4's read-back reports a misfire.
+
 Every preview row states why its default was chosen, in a `Why:` clause, for example:
 
 ```text
@@ -292,7 +307,11 @@ update a sibling worktree's record of the same id instead of the cwd's
    different path is a misfire. A missing or unparsable path decides nothing, so go on to the next check.
 2. Re-run `fleet-state.sh` and read the record for `(id, scope, projectPath)`. Its `version` must equal
    the version the update was expected to install (the catalog version). Also compare every other record
-   of that id with the read taken just before this mutation, and name any whose `version` or `lastUpdated` changed.
+   of that id in the report's `installed` list with the read taken just before this mutation, and name
+   any whose `version`, `gitCommitSha` or `installPath` changed. `fleet-state.sh` reports no
+   per-record update time, so a sibling record the CLI rewrote in place with all three unchanged (same
+   version, no git SHA, same cache directory) cannot be seen by this check: unless check 1 already
+   caught it from the printed path, that case is reported as "did not move".
 3. Report a misfire as its own row, never as success, and do not retry the same command (it can hit the
    same sibling again):
 
@@ -302,7 +321,9 @@ update a sibling worktree's record of the same id instead of the cwd's
 ```
 
 A record that did not move and no other record that did is a **failure**, never "ok": report it as
-"did not move", with the CLI's output, and count it with the failed rows. This holds whatever the CLI
+"did not move", with the CLI's output, and count it with the failed rows. Do not retry a "did not
+move" row with the same command either: it may be an in-place sibling misfire that check 2 cannot
+see, so tell the user to check sibling worktrees' records first. This holds whatever the CLI
 printed, including "already at the latest version" and `updated from X to Y`, because the exit status
 and the CLI's line are not evidence that the record changed. The re-read is the only evidence.
 

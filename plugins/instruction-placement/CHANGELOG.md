@@ -3,6 +3,12 @@
 All notable changes to the `instruction-placement` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.0.17] - 2026-12-04
+
+### Fixed
+
+- The migrate skill's upstream-drift convention link now points at the document on GitHub, so it resolves in an installed copy.
+
 ## [3.0.16] - 2026-12-03
 
 ### Changed

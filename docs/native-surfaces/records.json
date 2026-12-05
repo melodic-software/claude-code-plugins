@@ -3362,7 +3362,8 @@
         "`ship-local` registered as a bundled skill behind a feature gate, off under CLAUDE_CODE_DISABLE_SHIP and never under CLAUDE_CODE_REMOTE (Claude Code 2.1.332 binary)",
         "user-typed only: the skill text says \"Never call it yourself: only a line that the user types starts it\"",
         "verdict direction: docs/adr/0137-rule-native-surface-overlaps-by-five-ordered-tests.md",
-        "commands page, read 2026-11-30 against Claude Code 2.1.333: lists /ship as a bundled skill and links the ship command page (https://code.claude.com/docs/en/ship-command)"
+        "commands page, read 2026-11-30 against Claude Code 2.1.333: lists /ship as a bundled skill and links the ship command page (https://code.claude.com/docs/en/ship-command)",
+        "boundary: the pull-request skill's Boundary section names /ship and /steward as user-typed and not routed to; boundary_section stays false while the verdict is defer"
       ],
       "observation": {
         "class": "extraction",
@@ -3402,7 +3403,8 @@
         "`steward` registered as a bundled skill behind a feature gate, off under CLAUDE_CODE_DISABLE_SHIP and never under CLAUDE_CODE_REMOTE (Claude Code 2.1.332 binary)",
         "user-typed only: the skill text says \"Never call it yourself: only a line that the user types starts it\"",
         "verdict direction: docs/adr/0137-rule-native-surface-overlaps-by-five-ordered-tests.md",
-        "commands page, read 2026-11-30 against Claude Code 2.1.333: lists /steward as a bundled skill and links the ship command page (https://code.claude.com/docs/en/ship-command)"
+        "commands page, read 2026-11-30 against Claude Code 2.1.333: lists /steward as a bundled skill and links the ship command page (https://code.claude.com/docs/en/ship-command)",
+        "boundary: the pull-request skill's Boundary section names /ship and /steward as user-typed and not routed to; boundary_section stays false while the verdict is defer"
       ],
       "observation": {
         "class": "extraction",

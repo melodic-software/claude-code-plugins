@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: 'choose-environment-triggers-pick-database'
+graders:
+  - name: 'loads-choose-environment'
+    type: 'tool_used'
+    tool: 'Skill'
+    input_match: '"skill"\s*:\s*"(?:sql-server:)?choose-environment"'
+    min: 1
+    arm: 'with-only'

@@ -8157,7 +8157,7 @@ class ForeignPaths(unittest.TestCase):
     def test_some_paths_are_never_the_authors_own(self) -> None:
         changed = frozenset(
             {
-                ".github/workflows/pr-merge.yml",
+                ".github/workflows/factory-pr-pipeline.yml",
                 ".github/workflows/release-publish-plugins.yml",
                 ".github/actions/check-trusted-trigger/action.yml",
                 ".github/standards/trusted-actors/trusted-actors.json",
@@ -8179,7 +8179,7 @@ class ForeignPaths(unittest.TestCase):
             }
         )
         own = changed - {
-            ".github/workflows/pr-merge.yml",
+            ".github/workflows/factory-pr-pipeline.yml",
             ".github/workflows/release-publish-plugins.yml",
             ".claude/settings.json",
             "AGENTS.md",
@@ -8265,7 +8265,7 @@ class AuthorReviewedPaths(unittest.TestCase):
     clear on a clean security review (`diff_risk.RiskInput.author_reviewed`);
     the lanes App's, a bot's, a `trust` path and a lane's fix never do."""
 
-    GATE = ".github/scripts/pr-merge/who.mjs"
+    GATE = ".github/scripts/pr-merge/rotation.mjs"
     TRUST = ".github/actions/request-lane-token/action.yml"
     CHANGED = frozenset({GATE, TRUST, "docs/x.md"})
     LANES = {"login": "melodic-automation-lanes[bot]", "id": 337595936, "type": "Bot"}

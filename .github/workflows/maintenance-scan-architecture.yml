@@ -41,10 +41,6 @@ jobs:
       standards-sha: ${{ steps.standards.outputs.sha }}
     env:
       API_BUDGET_TOKEN: github-token
-      npm_config_audit: "false"
-      npm_config_fetch_timeout: "60000"
-      npm_config_fund: "false"
-      npm_config_globalconfig: ${{ github.workspace }}/.base/.github/npm-fetch.npmrc
     steps:
       - name: Check out the default branch tip
         uses: actions/checkout@v7
@@ -64,10 +60,6 @@ jobs:
         with:
           node-version-file: .base/.node-version
 
-      - name: Install resolve-config's packages
-        timeout-minutes: 5
-        run: npm ci --ignore-scripts --omit=dev --prefix .base/.github/actions/resolve-config
-
       - name: Check the kill switch and the lane's settings
         id: kill
         uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
@@ -76,7 +68,6 @@ jobs:
           repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
           budget: "true"
           lane: maintenance-scan-architecture
-          standards-path: ${{ steps.standards.outputs.path }}
           force: ${{ github.event_name == 'workflow_dispatch' && inputs.force && 'true' || 'false' }}
           done-job: Scan
           stop-notice: "{why} this run (reason {reason}, cause {cause}); nothing filed"
@@ -104,7 +95,6 @@ jobs:
           LANE_ENABLED: ${{ steps.kill.outputs.enabled }}
           EVERY_DAYS: ${{ steps.kill.outputs.every-days }}
           LAST_RUN: ${{ steps.kill.outputs.last-run }}
-          STANDARDS_DIR: ${{ steps.standards.outputs.path }}
           GITHUB_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
         run: node .base/.github/scripts/maintenance-scan-architecture/gate.mjs gate

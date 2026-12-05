@@ -88,7 +88,7 @@ round decided.md \
   '' \
   '➡️ My recommendation: **no; a lane retries silently.**' \
   'Basis: verified, `src/retry.ts:12`' \
-  '- Why: retries are silent today (`src/retry.ts:12`).' \
+  '- Why: retries are silent today (`src/retry.ts:12`); it costs a slower response to a failing receiver.' \
   '' \
   'Alternatives:' \
   '- (a) Page on every failure: gains fast response; costs noisy nights (judgment).' \
@@ -106,13 +106,33 @@ run "a bare shorthand term fails" 1 bare.md '^bare=2:lane$'
 run "a code beside another code is bare" 1 bare.md '^bare=3:C1$'
 run "the last code in a list is bare" 1 bare.md '^bare=3:C3$'
 run "the summary counts each bare code" 1 bare.md 'bare=4 status=fail'
+run "a bare code prints one fix hint for its kind" 1 bare.md '^fix=bare: give each listed code its name'
+if [[ "$(bash "$SUT" --ledger "$TMP/ledger.md" "$TMP/bare.md" | grep -c '^fix=bare:')" -eq 1 ]]; then
+  pass "four bare codes print the bare fix hint once"
+else
+  fail "four bare codes print the bare fix hint once"
+fi
+if grep -q '^fix=' < <(bash "$SUT" --ledger "$TMP/ledger.md" "$TMP/named.md"); then
+  fail "a passing round prints no fix hint"
+else
+  pass "a passing round prints no fix hint"
+fi
 
 round blocks.md \
   'Q15: Retry budget, C3 (scoped change), applies here?' \
-  'Context: C3 again is fine in the same block.' \
+  'Context: C3, scoped change, holds in the same block.' \
   'Q16: Does the same hold?' \
   'Context: C3 holds here too.'
 run "each question block names a code on its own" 1 blocks.md '^bare=4:C3$'
+run "a code named at each use passes there" 1 blocks.md 'bare=1 status=fail'
+
+round later-use.md \
+  'Q15: Should a failed retry page the on-call?' \
+  'Context: the retry budget is three tries (your answer to Q14, retry budget), within a scoped change (C3).' \
+  'Evidence: verified, your answers to Q14 and C3.' \
+  'Alternatives: (a) page every time (Q15 stays open).'
+run "a ledger id named at first use is bare at a later bare use" 1 later-use.md '^bare=3:Q14$'
+run "every later bare use of a ledger id counts" 1 later-use.md 'bare=2 status=fail'
 
 round own-ids.md \
   'Q20: Which store?' \
@@ -175,7 +195,7 @@ round walk-overlap.md \
   'Checked against: S1'
 out="$(bash "$SUT" --ledger "$TMP/sweep-ledger.md" "$TMP/walk-overlap.md" 2>&1)"
 got=$?
-if [[ "$got" -eq 1 ]] && grep -q '^bare=3:S1$' <<<"$out" && grep -q 'bare=1 status=fail' <<<"$out"; then
+if [[ "$got" -eq 1 ]] && grep -q '^bare=3:S1$' <<<"$out" && grep -q '^bare=4:S1$' <<<"$out" && grep -q 'bare=2 status=fail' <<<"$out"; then
   pass "a scenario opened with a bare S<N>: that is also a sweep id fails"
 else
   fail "a scenario opened with a bare S<N>: that is also a sweep id fails ($out)"
@@ -308,6 +328,7 @@ round no-scope.md \
   '❓ Q15: **Should a failed retry page the on-call?**' \
   '➡️ **My recommendation:** no; a retry stays silent (verified, src/retry.ts:12).'
 run "a header with no Scope check: line fails" 1 no-scope.md '^missing=1:scope-check$'
+run "a missing Scope check: line prints its own fix hint" 1 no-scope.md '^fix=missing:scope-check: add the header'
 run "a bold recommendation label after a marker counts" 1 no-scope.md 'structure=1$'
 round two-recs.md \
   'Scope check: 2 of 27 questions registered' \
@@ -377,7 +398,6 @@ runx "under round pacing the same header note passes" 0 ledger.md single-preambl
 round single-header.md \
   '## Round 2, one question at a time' \
   'Scope check: 4 of 27 questions registered' \
-  'Wayfind: the last two rounds each opened more questions than they settled; /planning:wayfind chart can map what is left.' \
   'Open: the alert threshold, waiting on the principle map' \
   'Next round (over the cap of 4): the log format' \
   'Later: replay controls' \
@@ -390,6 +410,16 @@ round single-header.md \
 runx "under single pacing the prescribed header lines pass" 0 ledger.md single-header.md 'structure=0$' --pacing single
 runx "single pacing prints its self-check at line 1" 0 ledger.md single-header.md '^check=1:single-pacing$' --pacing single
 nox "round pacing prints no single-pacing self-check" ledger.md single-header.md 'single-pacing'
+round wayfind-header.md \
+  'Round 3' \
+  'Scope check: 4 questions asked so far' \
+  'Wayfind: the last two rounds each opened more questions than they settled.' \
+  '' \
+  '❓ Q4: **After the last failed attempt, should the sender keep the event?**' \
+  'Context:' \
+  '- Webhooks are delivered at least once (user, round 1).' \
+  '➡️ My recommendation: **Yes: keep it.** Dropping breaks at-least-once delivery (verified, user, round 1).'
+runx "a Wayfind: header line is no longer an allowed label" 1 ledger.md wayfind-header.md '^extra=3:header$'
 Q4_BLOCK=(
   '❓ Q4: **After the last failed attempt, should the sender keep the event?**'
   'Context:'
@@ -588,7 +618,7 @@ round bullet-flips.md \
   'Scope check: 1 questions asked so far' \
   '❓ Q15 (store): **Which store?**' \
   '➡️ My recommendation: **the shared store** (verified, src/store.ts:4)' \
-  '- Why: it already holds the jobs.' \
+  '- Why: it already holds the jobs, at the cost of one more reader on it.' \
   '- Flips if: the shared store starts dropping writes.'
 runx "a - Flips if: bullet prints its flips-if-fact self-check" 0 ledger.md bullet-flips.md '^check=5:flips-if-fact$'
 
@@ -817,7 +847,7 @@ round basis-ctx-plural-items.md \
   'Basis: verified, Context items 2, 1'
 runx "Basis citing plural Context items passes when any cited line is sourced" 0 empty-ledger.md basis-ctx-plural-items.md 'bare=0 status=ok structure=0$'
 
-TERMS_SAMPLES="$EVALS_DIR/interview-context-unfamiliar-term-upstream/samples/answerable-without-follow-up.json"
+TERMS_SAMPLES="$EVALS_DIR/interview-context-unfamiliar-term-upstream/samples/terms-defined-in-question.json"
 for kind in pass fail; do
   count="$(python3 -c 'import json, sys; print(len(json.load(open(sys.argv[1], encoding="utf-8"))[sys.argv[2]]))' "$TERMS_SAMPLES" "$kind")"
   for ((idx = 0; idx < count; idx++)); do
@@ -885,6 +915,103 @@ round ctx-term-defined.md "${CLUSTER_Q1[@]}" \
   'My recommendation: **yes** (verified, user, round 1).'
 runx "the same mention passes once Q2's own Context defines the term" 0 empty-ledger.md ctx-term-defined.md 'bare=0 status=ok structure=0$'
 
+MIDLINE_Q1=(
+  'Scope check: 2 questions asked so far'
+  'Q1: **Should triage group repeat crash reports?**'
+  'Context:'
+  '- Upstream attaches each report to the open cluster (the group of reports sharing one fingerprint) (vendor/upstream-triage/README.md:8-10).'
+  '- Its pager fires when the first error line is the same for ten reports (vendor/upstream-triage/README.md:11).'
+  'My recommendation: **yes** (verified, user, round 1).'
+  '---'
+  'Q2: **Should a repeat report join the open cluster instead of opening an issue?**'
+  'Context:'
+)
+round midline-undefined.md "${MIDLINE_Q1[@]}" \
+  '- Intake keys each issue by its first error line (triage/intake.py:12).' \
+  'My recommendation: **yes** (verified, user, round 1).'
+runx "a term Q1 defines mid-line with (the ...) that Q2 uses undefined fails undefined=" 1 empty-ledger.md midline-undefined.md '^undefined=8:open cluster$'
+nox "a generic noun before a mid-line 'is the' (first error line) registers no term" empty-ledger.md midline-undefined.md '^undefined=[0-9]+:.*line$'
+
+round midline-defined.md "${MIDLINE_Q1[@]}" \
+  '- Upstream attaches the report to the open cluster, the group of reports sharing one fingerprint (vendor/upstream-triage/README.md:8-10).' \
+  'My recommendation: **yes** (verified, user, round 1).'
+runx "the same use passes once Q2 defines the term with the ', the' shape" 0 empty-ledger.md midline-defined.md 'bare=0 status=ok structure=0$'
+
+round midline-is.md \
+  'Scope check: 2 questions asked so far' \
+  'Q1: **Should triage group repeat crash reports?**' \
+  'Context:' \
+  '- Upstream groups them, and the `dedupe key` is a hash of the first error line (vendor/upstream-triage/README.md:7).' \
+  'My recommendation: **yes** (verified, user, round 1).' \
+  '---' \
+  'Q2: **Should the dedupe key ignore line numbers?**' \
+  'Context:' \
+  '- Intake keys nothing today (triage/intake.py:12).' \
+  'My recommendation: **yes** (verified, user, round 1).'
+runx "a backticked term Q1 defines mid-line with 'is a' that Q2 uses undefined fails undefined=" 1 empty-ledger.md midline-is.md '^undefined=7:dedupe key$'
+
+midline_pair() {
+  round "$1" \
+    'Scope check: 2 questions asked so far' \
+    'Q1: **Should triage group repeat crash reports?**' \
+    'Context:' \
+    "$2" \
+    'My recommendation: **yes** (verified, user, round 1).' \
+    '---' \
+    "Q2: **$3**" \
+    'Context:' \
+    '- Intake keys nothing today (triage/intake.py:12).' \
+    'My recommendation: **yes** (verified, user, round 1).'
+}
+midline_pair midline-comma.md '- Each report gets a dedupe key, a SHA-1 of its first error line (vendor/upstream-triage/README.md:7).' 'Should the dedupe key ignore line numbers?'
+runx "a term Q1 defines with the appositive ', a' that Q2 uses undefined fails undefined=" 1 empty-ledger.md midline-comma.md '^undefined=7:dedupe key$'
+midline_pair midline-plain-is.md '- Upstream hashes each report, and the dedupe key is a SHA-1 of its first error line (vendor/upstream-triage/README.md:7).' 'Should the dedupe key ignore line numbers?'
+runx "a plain-word term Q1 defines with 'is a' that Q2 uses undefined fails undefined=" 1 empty-ledger.md midline-plain-is.md '^undefined=7:dedupe key$'
+midline_pair midline-possessive.md '- Intake would group by upstream'\''s dedupe key (a SHA-1 of the first error line) (vendor/upstream-triage/README.md:7).' 'Should the dedupe key ignore line numbers?'
+runx "a term Q1 defines after a possessive that Q2 uses undefined fails undefined=" 1 empty-ledger.md midline-possessive.md '^undefined=7:dedupe key$'
+midline_pair midline-default.md '- The default is a 30-second backoff (src/retry.ts:9).' 'Should the default backoff change?'
+nox "'The default is a ...' registers no term (a header label word)" empty-ledger.md midline-default.md '^undefined='
+midline_pair midline-problem.md '- The problem is the silent retry (src/retry.ts:12).' 'Is the problem urgent?'
+nox "'The problem is the ...' registers no term (a header label word)" empty-ledger.md midline-problem.md '^undefined='
+midline_pair midline-intro-the.md '- For the webhook, the receiver acks within five seconds (src/hook.ts:3).' 'Should the webhook sender page on-call?'
+nox "'For the webhook, the receiver ...' registers no term (', the' is no appositive)" empty-ledger.md midline-intro-the.md '^undefined='
+midline_pair midline-intro-a.md '- For the webhook, a receiver acks within five seconds (src/hook.ts:3).' 'Should the webhook sender page on-call?'
+nox "'For the webhook, a receiver ...' registers no term (a comma after a prepositional phrase)" empty-ledger.md midline-intro-a.md '^undefined='
+midline_pair midline-stop.md '- Workers write the new cache, a shared Redis (src/cache.ts:4).' 'Should the new cache hold sessions?'
+nox "'the new cache, a ...' registers no term (a stop word in the term)" empty-ledger.md midline-stop.md '^undefined='
+
+WHY_HEAD=(
+  'Scope check: 1 questions asked so far'
+  'Q1: **Should failed jobs retry?**'
+  'Context:'
+  '- Jobs fail on network blips today (src/jobs.ts:12).'
+  'My recommendation: **yes, three tries** (verified, src/jobs.ts:12).'
+)
+round why-no-cost.md "${WHY_HEAD[@]}" '- Why: most failures are network blips that clear in seconds.'
+runx "a Why: line that states no cost fails missing=<line>:why-cost" 1 empty-ledger.md why-no-cost.md '^missing=6:why-cost$'
+runx "the why-cost failure prints its fix= hint naming the shape section" 1 empty-ledger.md why-no-cost.md '^fix=missing:why-cost: .*question-shape\.md "The shape"'
+
+round why-plain-no-cost.md "${WHY_HEAD[@]}" 'Why: most failures are network blips that clear in seconds.'
+runx "an unbulleted Why: line that states no cost fails too" 1 empty-ledger.md why-plain-no-cost.md '^missing=6:why-cost$'
+
+round why-cost.md "${WHY_HEAD[@]}" '- Why: most failures are network blips that clear in seconds; it costs up to a minute before a real outage surfaces.'
+runx "a Why: line that states the recommendation's cost passes" 0 empty-ledger.md why-cost.md 'bare=0 status=ok structure=0$'
+
+round why-but.md "${WHY_HEAD[@]}" '- Why: most failures clear in seconds, but a real outage surfaces a minute later.'
+runx "a Why: line that names the cost after 'but' passes" 0 empty-ledger.md why-but.md 'bare=0 status=ok structure=0$'
+
+round why-costs-line.md "${WHY_HEAD[@]}" '- Why: most failures are network blips that clear in seconds.' '- Costs: a real outage surfaces a minute later.'
+runx "an older round's separate Costs: line under the recommendation satisfies the cost" 0 empty-ledger.md why-costs-line.md 'bare=0 status=ok structure=0$'
+
+round why-alt-cost.md "${WHY_HEAD[@]}" '- Why: most failures are network blips that clear in seconds.' 'Alternatives:' '- (a) No retries: gains simpler code; costs every blip fails the job.'
+runx "an alternative's cost does not stand in for the recommendation's" 1 empty-ledger.md why-alt-cost.md '^missing=6:why-cost$'
+
+round why-though.md "${WHY_HEAD[@]}" '- Why: retries clear most blips, though a real outage surfaces a minute later.'
+runx "a Why: line that names the cost after 'though' passes" 0 empty-ledger.md why-though.md 'bare=0 status=ok structure=0$'
+
+round why-label-cost.md "${WHY_HEAD[@]}" '- Why: most failures are network blips that clear in seconds (cost-model.md:4).'
+runx "a cost word only inside a parenthesized source label states no cost" 1 empty-ledger.md why-label-cost.md '^missing=6:why-cost$'
+
 cp "$TMP/ledger.md" "$TMP/ledger.before" && cp "$TMP/no-scope.md" "$TMP/no-scope.before"
 bash "$SUT" --ledger "$TMP/ledger.md" "$TMP/no-scope.md" >/dev/null 2>&1
 if cmp -s "$TMP/ledger.md" "$TMP/ledger.before" && cmp -s "$TMP/no-scope.md" "$TMP/no-scope.before"; then
@@ -892,6 +1019,37 @@ if cmp -s "$TMP/ledger.md" "$TMP/ledger.before" && cmp -s "$TMP/no-scope.md" "$T
 else
   fail "a failing run changed the round or the ledger it read"
 fi
+
+round no-today.md \
+  'Scope check: 2 questions asked so far' \
+  '' \
+  '❓ Q3 (proof): **What must the prototype prove?**' \
+  'Context:' \
+  '1. Intake turns every crash report into its own issue (triage/intake.py:11-13)' \
+  '2. Upstream groups reports that share a fingerprint (README.md:8-10)' \
+  '➡️ My recommendation: **that repeats collapse into one issue** (verified, README.md:8-10)'
+runx "a recommended question whose Context says nothing of today prints its today-line self-check" 0 empty-ledger.md no-today.md '^check=3:today-line$'
+runx "the today-line self-check leaves the round passing" 0 empty-ledger.md no-today.md 'bare=0 status=ok structure=0$'
+sed 's|^1\. Intake turns|1. Intake today turns|' "$TMP/no-today.md" >"$TMP/has-today.md"
+nox "a Context line saying what exists today prints no today-line self-check" empty-ledger.md has-today.md 'today-line'
+sed 's|^1\. Intake turns every crash report into its own issue|1. Intake has no grouping step|' "$TMP/no-today.md" >"$TMP/has-no.md"
+nox "a Context line saying what is absent counts as the today line" empty-ledger.md has-no.md 'today-line'
+round term-agree.md \
+  'Scope check: 2 questions asked so far' \
+  '' \
+  '❓ Q3: **Does the cluster step mean what you mean by it?**' \
+  'Context:' \
+  '1. Cluster step: upstream attaches a report to the open cluster with the same fingerprint (README.md:8-10)' \
+  '➡️ My recommendation: **agree as written** (verified, README.md:8-10)'
+nox "a question asking what a term means needs no today line" empty-ledger.md term-agree.md 'today-line'
+sed 's|^❓ Q3: .*|❓ Q3: **Agree the term cluster step?**|' "$TMP/term-agree.md" >"$TMP/term-agree-row.md"
+nox "a question agreeing a term needs no today line" empty-ledger.md term-agree-row.md 'today-line'
+sed 's|^❓ Q3: .*|❓ Q3: **Should the mean latency budget drop?**|' "$TMP/term-agree.md" >"$TMP/mean-latency.md"
+runx "a title using mean in another sense is still checked" 0 empty-ledger.md mean-latency.md '^check=3:today-line$'
+sed "s|^1\\. Intake turns every crash report into its own issue|1. There's no grouping step in intake|" "$TMP/no-today.md" >"$TMP/theres-no.md"
+nox "a Context line with there's no counts as the today line" empty-ledger.md theres-no.md 'today-line'
+sed 's|^➡️ My recommendation: \*\*that repeats|➡️ My recommendation: **today, that repeats|' "$TMP/no-today.md" >"$TMP/today-outside.md"
+runx "a today word outside the Context block does not count" 0 empty-ledger.md today-outside.md '^check=3:today-line$'
 
 if [[ "$fails" -gt 0 ]]; then
   printf '%d failure(s)\n' "$fails" >&2

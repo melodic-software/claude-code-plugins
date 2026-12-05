@@ -122,7 +122,7 @@ and the pr-unblock legs (its dispatcher and pr-refine), which fix existing pull 
 which a person or a pull request starts, keep it too.
 
 Set `defer: "true"` instead on a gate that finishes existing work only where a later run that never
-defers recovers it: pr-merge's PR-scoped arm run (`inputs.pr`), whose work the 30-minute sweep does,
+defers recovers it: pr-merge's PR-scoped arm run (`inputs.pr`), whose work the hourly sweep does,
 the two hosted review callers' gates, whose stop notice prints `cause=defer reset=<epoch>`, and
 pr-verify's Check Intent, whose second gate runs after the resolver and the trigger gate (so a run
 that would skip never defers), with the switches already read, and whose `Note the deferral` step
@@ -163,7 +163,7 @@ A lane job that uses this gate:
 - Sets `permissions: contents: read, pull-requests: read`, both read-only. claude-code-action
   passes the job's `GITHUB_TOKEN` into the model's environment, so a job that runs a model holds
   no App token or other write credential
-  ([ADR 0085](../../../docs/adr/0085-run-org-lanes-from-ci-workflows-under-one-lanes-app-with-central-grants.md);
+  ([ADR 0148](../../../docs/adr/0148-adopt-composable-ci-workflows-factory-architecture.md) Decision 6, formerly ADR 0085;
   [`model-job-permissions.test.mjs`](../../scripts/lib/model-job-permissions.test.mjs) fails one
   that does). Every write runs in a separate job with no model, under the lane's App token.
 - Runs this gate and [`check-trusted-trigger`](../check-trusted-trigger/README.md) with no

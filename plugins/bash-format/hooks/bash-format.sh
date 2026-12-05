@@ -14,8 +14,14 @@ command -v shfmt >/dev/null 2>&1 || exit 0
 PATHS=$(jq -r '(.tool_calls[]? // .) | select(.tool_name == "Write" or .tool_name == "Edit" or .tool_name == "MultiEdit") | .tool_input.file_path? | strings | select(test("\\.(sh|bash)$"))' <<<"$INPUT" 2>/dev/null) || exit 0
 [[ -n "$PATHS" ]] || exit 0
 
-# shellcheck source=hook-utils.sh
-source "$HOOK_DIR/hook-utils.sh"
+# shellcheck source=hook-json.sh
+source "$HOOK_DIR/hook-json.sh"
+# shellcheck source=hook-path.sh
+source "$HOOK_DIR/hook-path.sh"
+# shellcheck source=hook-git.sh
+source "$HOOK_DIR/hook-git.sh"
+# shellcheck source=hook-file-path.sh
+source "$HOOK_DIR/hook-file-path.sh"
 # shellcheck source=../git-hooks/shfmt-rewrite.sh
 source "$HOOK_DIR/../git-hooks/shfmt-rewrite.sh"
 # shellcheck source=../lib/git-hooks/resolve-tool.sh

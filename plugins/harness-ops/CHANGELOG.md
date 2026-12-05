@@ -3,6 +3,55 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.1.4] - 2026-12-05
+
+### Fixed
+
+- default converge to an uninstall that keeps the committed entry when a sibling worktree holds the id
+
+  From a main checkout, `claude plugin update <id> -s project` can update
+  a linked worktree's record of the same id, and then report "already at
+  the latest version" on every later run, so converge's update default
+  never brought the row current. When a linked worktree holds a record of
+  the id, user scope holds the highest version, and the tracked
+  .claude/settings.json holds the entry, converge-plan.sh now defaults to
+  `uninstall --keep-data` and restores a clean settings file from HEAD
+  afterwards. Update remains the alternative, with a warning. Every
+  committed-enable uninstall now gets the same restore.
+
+## [13.1.3] - 2026-12-04
+
+### Fixed
+
+- The inventory skill's on-demand dependencies link and the behavior-probes skill's guardrails README link now point at the documents on GitHub, so they resolve in an installed copy.
+
+## [13.1.2] - 2026-12-04
+
+### Fixed
+
+- `/harness-ops:plugins converge` Step 4 now compares the other records of an updated id on `version`, `gitCommitSha` and `installPath`, which `fleet-state.sh` reports for each installed record. It no longer asks for a per-record `lastUpdated`, which that report does not carry, and it says that a sibling record rewritten in place with those three fields unchanged cannot be seen, so that case is reported as "did not move", not as a misfire.
+
+## [13.1.1] - 2026-12-04
+
+### Changed
+
+- Replace the monolithic `hooks/hook-utils.sh` copy with the focused `hook-path.sh` shared module in `skills/plugins/scripts/fleet-state.sh` (#20855). No runtime behavior change.
+
+## [13.1.0] - 2026-12-03
+
+### Added
+
+- **`behavior-probes` cases can load an MCP server.** A case's new `mcp_config` field names a config file in its own directory, which the runner passes as `--mcp-config <file> --strict-mcp-config`; validation refuses a path that leaves the case directory.
+- **`behavior-probes` has an `mcp-tools` area.** Its cases load a toy stdio server with one no-op tool flagged `_meta["anthropic/requiresUserInteraction"]: true` and one unflagged, and check that under `claude -p` in default mode the flagged call is denied while the unflagged control runs. The skill states that interactive-terminal outcomes for these tools are out of the runner's reach.
+
+### Fixed
+
+- The GitHub access module (`lib/gh-reads.sh`) no longer caches a 200 reply whose Content-Type is JSON and whose body opens as JSON but does not parse (a reply cut off in transit); before, one such reply was replayed on every "not modified" answer. Filtered (`--jq`, `--template`) and non-JSON replies cache as before. The cache key changed, so existing entries are not read again (one cold cache). Needs `jq`; without it, JSON replies are not cached.
+
+- A `mkdir` lock no longer admits two holders under uutils `mkdir` 0.10 (Ubuntu 26.04), which exits 0 after losing a race: the lock is held only once a file created under `noclobber` succeeds.
+
+- Remove unused ORPHAN_SWEEP_DAYS import and mark SecretReadRefused as an explicit re-export in plugins/harness-ops/skills/audit-install-state/scripts/install_state.py so ruff check (F401) passes without ignoring unused imports.
+
 ## [13.0.1] - 2026-12-03
 
 ### Fixed

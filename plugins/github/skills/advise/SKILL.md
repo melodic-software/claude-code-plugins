@@ -23,9 +23,23 @@ Route the request through the area router at `${CLAUDE_PLUGIN_ROOT}/reference/ar
 - `$ARGUMENTS` (or the user's phrasing when model-invoked) names the topic; map it to one or more
   area keys.
 - A topic spanning several areas is fine. Name the areas involved and advise across them.
-- No topic given: ask what the user wants to design or set up. Do not pick one.
-- `--unattended`, anywhere in the arguments, is not the topic: it is the caller declaring that nobody is present,
-  which governs the `/install-github-app` offer under "Boundary". Take it out before mapping.
+- No topic given: ask what the user wants to design or set up. Do not pick one. Under
+  `--unattended`, report that no topic was given instead.
+- `--unattended`, anywhere in the arguments, is not the topic: it is the caller declaring that nobody is present.
+  Take it out before mapping. The reply then asks nothing: state each open decision as a decision
+  point (the options and the evidence that would settle it), never phrased as a question. That
+  covers every place this skill or its references would ask or confirm:
+  - An ambiguous mapping is reported with its candidate area keys; a request for every area is
+    reported as one, not swept.
+  - `--apply` resolves to `propose`, and a target it would ask for is a decision point.
+  - No browser-automation offer; fall through to the guided manual steps.
+  - A proactive suggestion is a statement, not an offer.
+  - A `gh` that is not installed, that this session cannot run (no shell tool), or whose read is
+    denied or unauthenticated is a gate under step 2's Honest degradation: name it (the method
+    ladder's preflight message for a missing `gh`), leave the step 3 anchor unread, and finish
+    the reply with its decision points and any withheld line below. A blocked doc fetch takes step
+    2's Refusal branch.
+  - The `/install-github-app` offer, under "Boundary".
 
 ## 2. Ground every recommendation
 
@@ -93,7 +107,7 @@ repository, offer it to the person: If /install-github-app is available in your 
 [reference/native-install-github-app.md](reference/native-install-github-app.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), you can run it
 instead of or alongside this skill. Keep this skill for the surrounding policy: Actions permissions, secrets scope, rulesets,
 and app access. When the caller passes `--unattended`, omit the offer, write
-`Withheld suggestion (unattended): /install-github-app` in the output, and do not ask; without that flag it asks.
+`Withheld suggestion (unattended): /install-github-app` in the output, and ask nothing (step 1); without that flag it asks.
 
 **Mutation gate.** `/install-github-app` changes the repository outside this skill's gate. This
 skill never runs it on the person's behalf, and `--apply` never stands in for it.
@@ -118,7 +132,8 @@ enterprise targets are asked, never silently inferred), then the consumer's effe
 `propose` (emit exact commands/diff, execute nothing), `guided-apply` (per-step user confirms,
 each step naming the exact command/payload and its doc provenance, post-write read-back), or
 `handoff` (emit a change request for the consumer's declared channel). Unconfigured consumers
-resolve to `propose`. Every path keeps the user in the loop.
+resolve to `propose`, and so does every target under `--unattended` (step 1). Every path keeps the
+user in the loop.
 
 ## Read-only contract (hard)
 
@@ -142,7 +157,7 @@ When the method ladder lands on a UI-only surface, a browser-automation **offer*
 The gates, preference order, offer template, and read-back verification live in
 `${CLAUDE_PLUGIN_ROOT}/reference/browser-automation.md`. The consumer's standing offer gate
 `offer_browser_automation` is currently `${user_config.offer_browser_automation}`; when `false`,
-extend no offer and fall through to guided manual steps with a deep link. An executable offer
+or under `--unattended`, extend no offer and fall through to guided manual steps with a deep link. An executable offer
 additionally requires the consumer's resolved change routing for the target to be `guided-apply`.
 Under `propose` or `handoff` (including the unconfigured default), report the UI-only status
 and route per that posture instead; never execute.

@@ -31,7 +31,7 @@ this order when you run several:
    independently shippable ticket; each ticket quotes its part of the design.
 
 Notes: the sequencing is chat-portable. Every pass works as plain conversation, and the
-artifact form is optional. Each pass ends at a phase boundary, where `/session-flow:workflow` suggests a handoff then
+artifact form is optional. Each pass ends at a stage milestone, where `/session-flow:workflow` suggests a handoff then
 `/clear`, so the next pass, and execution of a finished plan, starts in a fresh session with the
 artifacts carried forward.
 

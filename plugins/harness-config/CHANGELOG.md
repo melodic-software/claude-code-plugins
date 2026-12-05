@@ -5,6 +5,28 @@ All notable changes to the `harness-config` plugin are documented here. Format f
 
 Versions 0.51.8 to 0.51.9 and 0.51.11 to 0.51.14 were reserved by parallel branches and never released.
 
+## [7.3.11] - 2026-12-05
+
+### Fixed
+
+- `audit-automation-gaps`' `inventory.sh` skips git-ignored paths at a git working tree's top level, as `permission-rule-check.sh` does, so a gitignored scratch copy or nested clone no longer adds plugin roots, skills, agents, hook manifests, hook scripts or `.mcp.json` servers to the counts. Files under the project's own `.claude/` are still counted, because Claude Code loads them whether or not git ignores them, and managed-settings drop-ins outside the repository are still read. A note states how many git-ignored paths the walks skipped. When git cannot check a walk, as with an embedded repository or submodule, that walk keeps every path it found and a note says so.
+- `inventory.sh` reads a v2 module-format `hooks/hooks.json`, one with a `modules` list and no `hooks` key, as a manifest with no settings hooks instead of reporting its hooks block as the wrong shape and flooring the `plugin-hooks-json` row. A note counts the manifests that load modules, whose handlers are registered in code this script does not read.
+
+## [7.3.10] - 2026-12-04
+
+### Fixed
+
+- The audit engine's `A/key-deprecated` check fires again. The settings-reference docs page now marks a deprecated key with a `> [!WARNING]` blockquote alert whose text line reads `> Deprecated since vX`. The engine matched only a `Deprecated` line with no `>` marker, so it reported every deprecated key, `includeCoAuthoredBy` among them, as documented. The engine now reads the alert shape, with or without bold on `Deprecated`, and the older `<Warning>` block; a `Deprecated` line in any other alert, such as `> [!NOTE]`, is not read as a deprecation.
+- The audit engine's `D/hook-path` check no longer reports `hook-path-missing` for a hook command that opens with shell variable assignments, such as `p=/path/to/python x=1; ...`. It path-checks the program after the assignments, so `NODE_ENV=prod /missing.sh` is still an error, and gives a command with no program after them a `shell-assignment` skip row. A value that mixes `"` and `'`, or holds `$(...)` or backticks, stays one word, quotes inside a quoted substitution such as `ROOT="$(git -C "$CLAUDE_PROJECT_DIR" rev-parse --show-toplevel)"` no longer end the outer quote, and a `~/` program resolves under `$HOME`. A command that ends inside an open quote, `$(` or backtick gets an `unparsed-command` skip row instead of no row.
+- The `D/hook-path` check reads an exec-form hook's `command` (one with `args`) as one whole path, so a path that contains a space, such as `C:/Program Files/...`, is no longer cut at the space.
+- The `E/marketplace-known` check no longer reports `unknown-marketplace` for Claude Code's built-in mods (`cc-plugin-*@builtin`).
+
+## [7.3.9] - 2026-12-03
+
+### Changed
+
+- `audit-pass`, `audit-permission-grants`, `audit-permission-state` and `audit-prompting-postures` state a search scope for the run and every subagent brief: search plugin sources with Grep or Glob rooted at the installed version directory of the plugin in question, never the whole plugin cache; search transcripts with Grep rooted at one session directory; and bound any shell walk with `timeout` below the Bash tool's own. Each points at #20533 for the report behind the rule. Unscoped recursive searches from audit subagents had left grep processes with no parent on a Windows host.
+
 ## [7.3.8] - 2026-12-03
 
 ### Changed

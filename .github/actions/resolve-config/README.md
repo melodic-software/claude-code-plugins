@@ -23,13 +23,13 @@ own base checkout.
 ## Central lane grants
 
 [`lane-grants.json`](lane-grants.json) holds one row per repository the lanes token broker admits,
-keyed by repository id ([ADR 0085](../../../docs/adr/0085-run-org-lanes-from-ci-workflows-under-one-lanes-app-with-central-grants.md)
+keyed by repository id ([ADR 0148](../../../docs/adr/0148-adopt-composable-ci-workflows-factory-architecture.md) Decision 6, formerly ADR 0085
 Decision 2): `repository` (a label for readers; the id is the key), `lanes` (each lane the
 repository may run, mapping each activity to its effect, which `effect-grants.json` turns into
 permissions) and `trusted-actors` (actors trusted in that repository beyond the trusted-actor
 list, in its `actors` entry shape). A repository with no row, or a lane or activity missing from its row, gets no
 token. Today's rows reproduce what each repository's own configuration grants; this action does
-not read the file, and the broker reads it only after its one-time change (ADR 0085 Decision 7).
+not read the file; per [ADR 0129](../../../docs/adr/0129-reference-first-party-actions-at-main-and-vendor-actions-by-major-tag.md), the deployed broker does not read `lane-grants.json` either (it mirrors repository config only), and the planned cutover was dropped in favor of `repo_property_lanes_broker` per [ADR 0148](../../../docs/adr/0148-adopt-composable-ci-workflows-factory-architecture.md) Decision 1 (Decision 6 holds the retained transitional invariant).
 No lane patch can change it or the trusted-actor list: every [patch rules](patch-rules.json) row
 refuses both (`lane-grants`).
 

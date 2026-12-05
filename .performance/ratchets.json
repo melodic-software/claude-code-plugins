@@ -158,6 +158,20 @@
         "plugins/user-interface/skills/write-css/reference/spacing-and-shape.md": 4,
         "plugins/user-interface/skills/write-css/reference/text-and-media.md": 5
       }
+    },
+    {
+      "name": "github-workflows-loc",
+      "command": "python3 scripts/github-workflow-loc.py",
+      "field": "workflows",
+      "goal": "Total lines across tracked .github/workflows/*.yml and *.yaml files stay at or below this ceiling (#20855).",
+      "ceiling": 15677
+    },
+    {
+      "name": "github-actions-loc",
+      "command": "python3 scripts/github-workflow-loc.py",
+      "field": "actions",
+      "goal": "Total lines across tracked .github/actions/**/action.{yml,yaml} files stay at or below this ceiling (#20855). Slice 4d drops the ceiling from 4646 to 3463 by deleting 5 orphaned legacy composite actions.",
+      "ceiling": 3463
     }
   ],
   "break_glass": false

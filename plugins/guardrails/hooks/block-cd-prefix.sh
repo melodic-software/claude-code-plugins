@@ -9,8 +9,14 @@ _HOOK_SELF="${BASH_SOURCE[0]%/*}"
 # shellcheck source=abort-boundary.sh
 source "$_HOOK_SELF/abort-boundary.sh"
 guard::abort_boundary block-cd-prefix PreToolUse open 0 2
-# shellcheck source=hook-utils.sh
-source "$_HOOK_SELF/hook-utils.sh" || exit 70
+# shellcheck source=hook-json.sh
+source "$_HOOK_SELF/hook-json.sh" || exit 70
+# shellcheck source=hook-bash-parse.sh
+source "$_HOOK_SELF/hook-bash-parse.sh" || exit 70
+# shellcheck source=hook-stdin.sh
+source "$_HOOK_SELF/hook-stdin.sh" || exit 70
+# shellcheck source=hook-output.sh
+source "$_HOOK_SELF/hook-output.sh" || exit 70
 
 hook::buffer_stdin_to INPUT || exit 0
 
@@ -53,6 +59,37 @@ cdp::relative_target() {
   return 0
 }
 
+# $1 is a word's text, $2 its quoting (0 = none). A ~/ path expands only unquoted.
+# shellcheck disable=SC2329  # invoked by cdp::git_pinned
+cdp::abs_literal() {
+  [[ "$1" == *['$`<>*?[{']* ]] && return 1
+  case "$1" in
+    /* | [A-Za-z]:/* | [A-Za-z]:\\*) return 0 ;;
+    \~/*) [[ "$2" == 0 ]] ;;
+    *) return 1 ;;
+  esac
+}
+
+# shellcheck disable=SC2329  # invoked by cdp::segment
+cdp::git_pinned() {
+  local i=$1 n=0
+  shift
+  local -a w=("$@")
+  for ((i++; i < ${#w[@]}; i++)); do
+    case "${w[i]}" in
+      -C)
+        i=$((i + 1))
+        cdp::abs_literal "${w[i]-}" "${HOOK_SEG_WORD_QUOTED[i]-1}" || return 1
+        n=$((n + 1))
+        ;;
+      -c | --git-dir | --work-tree | --namespace | --config-env | --super-prefix | --attr-source) i=$((i + 1)) ;;
+      -*) ;;
+      *) break ;;
+    esac
+  done
+  ((n > 0))
+}
+
 CDP_SEG=0
 CDP_DIR=""
 CDP_HIT=""
@@ -64,12 +101,14 @@ cdp::segment() {
     return 0
   fi
   [[ -n "$CDP_DIR" && "$CDP_HIT" != git ]] || return 0
+  local -a words=("$@")
   local w i
-  for w in "$@"; do
+  for ((i = 0; i < $#; i++)); do
+    w="${words[i]}"
     [[ "$w" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] && continue
     w="${w##*/}"
     w="${w##*\\}"
-    [[ "${w%.exe}" == git ]] && CDP_HIT=git
+    [[ "${w%.exe}" == git ]] && ! cdp::git_pinned "$i" "$@" && CDP_HIT=git
     break
   done
   for ((i = 0; i < ${#HOOK_SEG_REDIR_OP[@]}; i++)); do
@@ -97,7 +136,7 @@ fi
 
 # shellcheck disable=SC2016  # the backticks are literal text in the reasons
 if [[ "$CDP_HIT" == git ]]; then
-  echo 'BLOCKED: Run `git -C <abs path> ...` with absolute paths instead of `cd`; for a multi-line commit message, Write the message to a file and use `git commit -F <file>`.' >&2
+  echo 'BLOCKED: drop the leading `cd <dir>`; give each git call `-C <abs path of its repo>` (a git call that already has -C needs no cd) and use absolute paths for everything else; for a multi-line commit message, pass it on stdin with `git -C <abs path> commit -F - --cleanup=verbatim` and a quoted heredoc, not a message file.' >&2
 else
   echo 'BLOCKED: Write to an absolute path, and run the command with its own directory option (for example `make -C <abs path>`) or an absolute path instead of `cd`.' >&2
 fi

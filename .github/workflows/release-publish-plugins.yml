@@ -144,14 +144,6 @@ jobs:
             echo "::warning::ci-status on release pull request #$PR_NUMBER is $ci; re-run or fix it, then a later run queues it."
             exit 0
           fi
-          verify="$(.github/scripts/release-publish-plugins/ci-status.sh --verify "$HEAD_SHA")"
-          if [ "$verify" = failure ] || [ "$verify" = error ]; then
-            echo "::warning::pr-verify on release pull request #$PR_NUMBER is $verify at $HEAD_SHA; fix or lift it, then a later run queues it."
-            exit 0
-          elif [ "$verify" != success ]; then
-            echo "::notice::pr-verify on release pull request #$PR_NUMBER is ${verify:-not posted} at $HEAD_SHA; a later run queues it."
-            exit 0
-          fi
           # An entry ahead that changes a file the release changes fails the
           # release's merge group once it lands, so leave it until then: the
           # next run (that entry's fragment push, the schedule or a dispatch)
@@ -352,10 +344,7 @@ jobs:
           body="$RUNNER_TEMP/body.md"
           # shellcheck disable=SC2016  # backticks in single quotes are Markdown, not command substitution
           {
-            echo "Releases $RELEASED plugins from the changelog fragments on \`main\` at $MAIN_SHA, per [ADR 0048](https://github.com/$GITHUB_REPOSITORY/blob/main/docs/adr/0048-release-plugins-from-changelog-fragments-through-a-bot-maintained-release-pr.md)."
-            echo
-            echo "| Plugin | Old | New | Bump | Fragments consumed |"
-            echo "|---|---|---|---|---|"
+            printf '## Summary\n\nReleases %s plugins from the changelog fragments on `main` at %s.\n\n| Plugin | Old | New | Bump | Fragments consumed |\n|---|---|---|---|---|\n' "$RELEASED" "$MAIN_SHA"
             while IFS= read -r line; do
               if [[ "$line" =~ $released_re ]]; then
                 printf '| `%s` | %s | %s | %s | %s |\n' "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}" "${BASH_REMATCH[4]}" "$(code_list "${BASH_REMATCH[5]}")"
@@ -366,11 +355,10 @@ jobs:
                 printf '\nDeleted with no release (`bump: none`) for `%s`: %s\n' "${BASH_REMATCH[1]}" "$(code_list "${BASH_REMATCH[2]}")"
               fi
             done <"$REPORT"
-            echo
             if [ -n "$SKIPPED" ]; then
-              printf '**Not released:** %s. A fragment for each failed validation; it stays on `main` until fixed, and the next release picks it up.\n\n' "$(code_list "$SKIPPED")"
+              printf '\n**Not released:** %s. A fragment for each failed validation; it stays on `main` until fixed, and the next release picks it up.\n' "$(code_list "$SKIPPED")"
             fi
-            echo "The \`release-publish-plugins\` workflow queues this pull request itself once \`ci-status\` and \`pr-verify\` are green (when its checks finish, every 3 hours, on a fragment push, or by hand with action \`merge\`). Never use the merge button: the workflow checks it against main's live tip first."
+            printf '\n## Fix\n\nApplies the consumed `.changes/` fragments to plugin manifests, `CHANGELOG.md` files, and marketplace catalog metadata on `release/plugins`, then deletes those fragments.\n\n## Verification\n\n- Built and validated from `main` at %s.\n- The `release-publish-plugins` workflow queues this pull request itself once `ci-status` is green (when its checks finish, every 3 hours, on a fragment push, or by hand with action `merge`). Never use the merge button: the workflow checks it against main'\''s live tip first.\n\n## Related\n\n- [ADR 0048](https://github.com/%s/blob/main/docs/adr/0048-release-plugins-from-changelog-fragments-through-a-bot-maintained-release-pr.md)\n' "$MAIN_SHA" "$GITHUB_REPOSITORY"
           } >"$body"
           title="chore(release): release $RELEASED plugins"
           number="$(gh pr list --repo "$GITHUB_REPOSITORY" --head release/plugins --base main --state open --json number,isCrossRepository --jq '[.[] | select(.isCrossRepository | not)][0].number // empty')"

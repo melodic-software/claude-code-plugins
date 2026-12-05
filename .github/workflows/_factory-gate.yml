@@ -1,0 +1,93 @@
+name: Factory Gate
+
+on:
+  workflow_call:
+    inputs:
+      app-label:
+        description: Comma- or space-separated label names the lanes App may apply to trigger the caller.
+        required: false
+        type: string
+        default: ""
+      app-field-name:
+        description: Org issue field name resolved dynamically via GET /orgs/{owner}/issue-fields.
+        required: false
+        type: string
+        default: ""
+      app-field-option-name:
+        description: Org issue field option name resolved dynamically alongside app-field-name.
+        required: false
+        type: string
+        default: ""
+      bot-sender-ids:
+        description: Comma- or space-separated bot user IDs admitted on first attempt.
+        required: false
+        type: string
+        default: ""
+      trusted-workflow-run-path:
+        description: Workflow path whose successful default-branch workflow_run in this repo may trigger the caller.
+        required: false
+        type: string
+        default: ""
+    outputs:
+      proceed:
+        description: "`true` when the trigger passes trusted-actor checks."
+        value: ${{ jobs.gate.outputs.proceed }}
+
+permissions: {}
+
+jobs:
+  gate:
+    name: Gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+      issues: read
+    env:
+      API_BUDGET_TOKEN: github-token
+    outputs:
+      proceed: ${{ steps.gate.outputs.proceed }}
+    steps:
+      - name: Resolve main's tip
+        id: tip
+        uses: melodic-software/ci-workflows/.github/actions/resolve-branch-tip@main
+        with:
+          branch: main
+      - name: Check out trusted trigger action
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.tip.outputs.sha }}
+          path: .base
+          persist-credentials: false
+          sparse-checkout: |
+            /.github/actions/check-kill-switch/
+            /.github/actions/check-trusted-trigger/
+            /.github/actions/log-api-budget/
+            /.github/scripts/lib/
+            /.github/lane-config.json
+          sparse-checkout-cone-mode: false
+      - name: Download standards
+        id: standards
+        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
+      - name: Check the trigger
+        id: gate
+        uses: ./.base/.github/actions/check-trusted-trigger # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        with:
+          standards-path: ${{ steps.standards.outputs.path }}
+          require-pr: "false"
+          require-kind: human
+          lanes-app-id: ${{ vars.AUTOMATION_LANES_APP_SENDER_ID }}
+          app-label: ${{ inputs.app-label }}
+          app-field-name: ${{ inputs.app-field-name }}
+          app-field-option-name: ${{ inputs.app-field-option-name }}
+          app-field-config: .base/.github/lane-config.json
+          bot-sender-ids: ${{ inputs.bot-sender-ids }}
+          trusted-workflow-run-path: ${{ inputs.trusted-workflow-run-path }}
+      - name: Log the API budget at the end
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
+        with:
+          tokens: github-token

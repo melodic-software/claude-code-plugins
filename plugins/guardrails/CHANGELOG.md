@@ -3,6 +3,72 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [6.3.8] - 2026-12-05
+
+### Changed
+
+- block-cd-prefix lets a `cd <dir>` command through when every later git call has a `-C` among its global options and every such `-C` names a literal absolute path (`/…`, `X:/…`, `X:\…`, or an unquoted `~/…`), and no segment writes to a relative path. A git call with no `-C`, or with a `-C` that is relative, `.`, quoted `~/`, or holds a variable or substitution, is still refused, as is a `-C` that comes after the subcommand ([#20554](https://github.com/melodic-software/claude-code-plugins/issues/20554)).
+
+## [6.3.7] - 2026-12-05
+
+### Fixed
+
+- The PreToolUse convention guard (`block-convention-violation.sh`) no longer refuses a heredoc commit whose subject opens the way git itself writes one: `Merge`, `fixup!`, `squash!` or `amend!` followed by a space, or `Revert` or `Reapply` followed by a space and a double quote. It skips the same prefixes as the commit-msg git hook `commit-msg-convention.sh`, which now skips `Reapply "` too, the subject git 2.43 and later writes when it reverts a revert. So a merge, revert or fixup commit written through a heredoc passes even when the guard sees no merge, rebase or other git operation in progress. The guard skips only when the command holds a single heredoc, so an earlier heredoc's first line cannot excuse the commit's own subject, and it reads a `<<-` heredoc's subject without the leading tabs the shell strips. A subject such as `Mergers and acquisitions` is still checked against `subject_pattern`.
+
+## [6.3.6] - 2026-12-04
+
+### Changed
+
+- block-cd-prefix: the reason says to drop the leading `cd`, that a git call that already has `-C` needs no `cd`, and to pass a multi-line commit message on stdin with `git -C <abs path> commit -F - --cleanup=verbatim` and a quoted heredoc, not a message file.
+- block-foreground-wait: the `until` reason adds that a wait on a background task's output file goes in a Monitor command without starting the task again, a build that has not started runs in the foreground with a longer Bash timeout, and a loop moved into a script file still waits in the foreground. The reason is the same for a command a skill injects (PreSkillShellCommand), since no guard's text depends on which event fired. The `--watch` reason is unchanged.
+- merge-guard, block-github-post-content and block-fix-request-post: a PowerShell command that does not parse as bash is still refused, in the same single parse a Bash command gets, and the reason now names the PowerShell construct found outside quoted text (an `@(...)` array, a splatted `& gh @var`, or `(...)` grouping or a method call) in place of advice to install shfmt. When the command names gh or holds an array or splat, it says to run gh posts and merges from the Bash tool with literal arguments. A shfmt line:col that counts in a rewritten copy of the command is left out.
+
+## [6.3.5] - 2026-12-04
+
+### Fixed
+
+- In a linked worktree with no personal convention file of its own, the commit-msg convention hook and the PreToolUse subject check now read `docs/conventions/source-control.local.yaml` from the repository's main checkout, so a `subject_pattern` set there is enforced instead of silently off. A worktree's own entry at that path still wins, even a symlink or other non-regular entry, which disables the check with its diagnostic instead of falling back. The main checkout is the one `core.worktree` names when it is set. The main checkout's file must still be ignored by git and not a symlink, and the rejection message names the main checkout's file as your personal convention. The PreToolUse check's cached pattern refreshes when the main checkout's file changes, when a dangling symlink appears at the worktree's own path, and when the ignore state of whichever personal file is in play may have changed (its checkout's `.gitignore` files down to `docs/conventions/`, `info/exclude`, index and `core.excludesFile`). For the repository's own file it watches the ones the resolver's ignore check reads: the git dir and index an inherited `GIT_DIR` or `GIT_INDEX_FILE` names, a linked worktree's own `core.excludesFile` from its `config.worktree`, and a relative `core.excludesFile` taken from the top of the work tree. The check finds the main checkout with the same git environment cleared as the resolver, and a main checkout named by `core.worktree` without a `.git` entry of its own is checked against its own ignore rules. Carriage returns in the git output those paths come from are stripped, so a CRLF-emitting git cannot leave the cache watching paths that never exist ([#20548](https://github.com/melodic-software/claude-code-plugins/issues/20548)).
+
+## [6.3.4] - 2026-12-04
+
+### Changed
+
+- Migrate all guardrails hooks, git-hooks assets, and dispatcher from monolithic `hooks/hook-utils.sh` to focused `hook-{json,path,git,shell-words,bash-parse,stdin,file-path,output,telemetry,git-parse}.sh` modules, fix `HOOK_BPS_PARSES` / extglob soft-mode handling and `sudo` flag handling, and remove `hooks/hook-utils.sh` (#20855).
+
+## [6.3.3] - 2026-12-04
+
+### Changed
+
+- On Windows, `block-windows-drive-tmp` learns whether POSIX `/tmp` is the user temp directory from the `/tmp` line of `/proc/mounts` (its `usertemp` option, or a source equal to `%TEMP%`) instead of running `cygpath` twice and `mount`, so a Bash call that names a temp path no longer forks them. When `/proc/mounts` is unreadable or has no `/tmp` line, the guard runs the old probes. A host where `mount` and `/proc/mounts` disagree about `/tmp` now follows `/proc/mounts` ([#20556](https://github.com/melodic-software/claude-code-plugins/issues/20556)).
+
+### Fixed
+
+- On Windows, `block-windows-drive-tmp` now blocks a copy, move or creation into a drive-root temp path in three forms it let through: a trailing redirect or a `find -exec ... \;` terminator taken as the destination (`cp ./a /c/tmp/x 2>&1`, `cp a C:/tmp/x >/dev/null`, `find . -exec cp {} /c/tmp/ \;`), a write on one line of a multi-line command (`cp ./a /c/tmp/x` then `echo done`), and a write inside a subshell, an unquoted `$(...)` or backticks (`(mkdir -p /c/tmp/x)`, `echo $(touch C:/tmp/y)`). The new checks skip heredoc bodies and `#` comments, which are checked as before.
+
+## [6.3.2] - 2026-12-03
+
+### Changed
+
+- On Windows, `block-windows-drive-tmp` splits a command that names `/tmp` into segments in the same shell instead of a process substitution, so a Bash call that mentions a temp path starts one process fewer. Every verdict is unchanged: `hooks/block-windows-drive-tmp.test.sh`, which covers multi-segment commands, and `hooks/bash-row-parity.test.sh`'s 246 recorded decisions both pass unchanged ([#20556](https://github.com/melodic-software/claude-code-plugins/issues/20556)).
+
+## [6.3.1] - 2026-12-03
+
+### Changed
+
+- `pre-push-content` scans every non-merge commit of a push in one pass instead of one scan per commit, so a 50-commit push of 1,000-line files drops from about 5.5 s to about 1.8 s; it still judges each commit's own added lines, names the commit that adds each finding, and scans merges against every parent as before.
+
+- The `pre-commit-content` and `pre-push-content` git hooks judge machine-specific paths for all files in one batch instead of one full path scan per file over 32 KB or holding non-ASCII text, so a push of 100 new 1,000-line files drops from about 4.3 s to about 0.9 s and a 675-file push from about 4.1 s to about 1.9 s; each file keeps the same findings.
+
+### Fixed
+
+- The GitHub access module (`lib/gh-reads.sh`) no longer caches a 200 reply whose Content-Type is JSON and whose body opens as JSON but does not parse (a reply cut off in transit); before, one such reply was replayed on every "not modified" answer. Filtered (`--jq`, `--template`) and non-JSON replies cache as before. The cache key changed, so existing entries are not read again (one cold cache). Needs `jq`; without it, JSON replies are not cached.
+
+## [6.3.0] - 2026-12-03
+
+### Added
+
+- `warn-plugin-cache-walk` warns, and never blocks, when a Bash or PowerShell command runs `grep -r`, `rg`, `find` or `du` over the whole plugin cache: the `.claude/plugins` directory, its `cache`, or a marketplace or plugin directory in it, rather than one `<marketplace>/<plugin>/<version>` directory. The warning, in `additionalContext` with no permission decision, points at the Grep or Glob tool rooted at the plugin's `installPath` and at `timeout` on shell walks. On a Windows host, audit subagents running such walks left grep processes with no parent when the Bash tool timed out, which kept CPU near 99% for hours. It runs inside the existing Bash/PowerShell guard row, with pure bash string tests and no extra process. An `rg --files` listing of the cache warns too. A `find` with `-maxdepth` 4 or less passes. Kill switch: `warn_plugin_cache_walk_enabled`, on by default.
+
 ## [6.2.0] - 2026-12-03
 
 ### Added

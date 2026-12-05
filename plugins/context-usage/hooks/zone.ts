@@ -1,17 +1,16 @@
+import { TOKEN_SEMANTICS_MIN_VERSION, ZONE_DEFAULTS } from './zone-defaults.ts'
+
 export type Word = 'light' | 'moderate' | 'heavy' | 'unknown'
 export type Zone = Exclude<Word, 'unknown'>
 export type Bands = { light: number; moderate: number; tokens: [number, number, number][] }
 
-export const STALENESS_SECONDS = 600
-const TOKEN_SEMANTICS_MIN_VERSION = '2.1.132'
-export const DEFAULT_BANDS: Bands = {
-  light: 50,
-  moderate: 75,
-  tokens: [
-    [200_000, 100_000, 150_000],
-    [1_000_000, 128_000, 500_000],
-  ],
-}
+const defaultBands = (): Bands => ({
+  light: ZONE_DEFAULTS.light_max_used_percentage,
+  moderate: ZONE_DEFAULTS.moderate_max_used_percentage,
+  tokens: Object.entries(ZONE_DEFAULTS.token_bands)
+    .map(([key, row]) => [Number(key), row.light_max_tokens, row.moderate_max_tokens] as [number, number, number])
+    .sort((x, y) => x[0] - y[0]),
+})
 export const RANK: Record<Zone, number> = { light: 0, moderate: 1, heavy: 2 }
 const ZONES: Zone[] = ['light', 'moderate', 'heavy']
 
@@ -28,7 +27,7 @@ const parse = (text: string): { ok: true; value: unknown } | { ok: false } => {
   }
 }
 
-const KNOWN_KEYS = ['token_bands', 'actions', 'approach_margin', 'thresholds']
+const KNOWN_KEYS = ['token_bands', 'actions', 'approach_margin', 'thresholds', 'staleness_seconds']
 
 export const alias = (o: Json, next: string, old: string): Json => {
   const { [old]: was, ...rest } = o
@@ -45,11 +44,11 @@ const normalize = (z: unknown): unknown => {
 }
 
 export const readBands = (zones: string | null): { bands: Bands; notices: string[] } => {
-  if (zones === null) return { bands: DEFAULT_BANDS, notices: [] }
+  if (zones === null) return { bands: defaultBands(), notices: [] }
   const parsed = parse(zones)
-  if (!parsed.ok) return { bands: DEFAULT_BANDS, notices: ['percent', 'token_bands'] }
+  if (!parsed.ok) return { bands: defaultBands(), notices: ['percent', 'token_bands'] }
   const z = normalize(parsed.value)
-  const bands: Bands = { ...DEFAULT_BANDS }
+  const bands: Bands = defaultBands()
   const notices: string[] = []
   const l = isObject(z) ? orNull(z.light_max_used_percentage) : null
   const m = isObject(z) ? orNull(z.moderate_max_used_percentage) : null
@@ -97,21 +96,26 @@ const versionAtLeast = (candidate: string, min: string) => {
 const band = (value: number, light: number, moderate: number): Zone => (value <= light ? 'light' : value <= moderate ? 'moderate' : 'heavy')
 export const worse = (a: Zone, b: Zone): Zone => (RANK[a] >= RANK[b] ? a : b)
 
-const epochOf = (capturedAt: string): number | undefined => {
-  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})Z$/.exec(capturedAt)
-  if (!m) return undefined
-  const d = new Date(0)
-  d.setUTCFullYear(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
-  d.setUTCHours(Number(m[4]), Number(m[5]), Number(m[6]), 0)
-  const ms = d.getTime()
-  if (!Number.isFinite(ms)) return undefined
-  const back = d.toISOString().replace(/\.\d{3}Z$/, 'Z')
-  return back === capturedAt ? ms / 1000 : undefined
-}
-
+export type Edges = { light: number; moderate: number; clampedToThreshold: boolean }
 export type TokenShape = { used: number; size: number; light: number; moderate: number }
 
-export const tokenShape = (w: Json, cliVersion: unknown, bands: Bands): TokenShape | undefined => {
+const usableThreshold = (threshold: unknown, size: number): number | undefined =>
+  isNumber(threshold) && threshold > 1 && threshold <= size ? threshold : undefined
+
+export const effectiveEdges = (bands: Bands, size: unknown, basis: unknown, threshold?: unknown): Edges | undefined => {
+  if (!isNumber(basis) || basis <= 0) return undefined
+  const full = isNumber(size) && size > 0 ? size : basis
+  const row = bands.tokens.filter(([cls]) => cls <= full).at(-1)
+  const edge = (pct: number, cap: number | undefined) => Math.min(cap ?? Infinity, Math.floor((pct * basis) / 100))
+  const light = edge(bands.light, row?.[1])
+  const moderate = edge(bands.moderate, row?.[2])
+  const t = usableThreshold(threshold, full)
+  if (t === undefined) return { light, moderate, clampedToThreshold: false }
+  const cap = t - 1
+  return { light: Math.min(light, cap), moderate: Math.min(moderate, cap), clampedToThreshold: light > cap || moderate > cap }
+}
+
+export const tokenShape = (w: Json, cliVersion: unknown, bands: Bands, basis: unknown, threshold?: unknown): TokenShape | undefined => {
   const input = orNull(w.total_input_tokens)
   const output = orNull(w.total_output_tokens)
   const size = orNull(w.context_window_size)
@@ -120,62 +124,41 @@ export const tokenShape = (w: Json, cliVersion: unknown, bands: Bands): TokenSha
     !versionAtLeast(typeof cliVersion === 'string' ? cliVersion : '', TOKEN_SEMANTICS_MIN_VERSION)
   ) return undefined
   const used = input + output
-  const row = bands.tokens.filter(([cls]) => cls <= size).at(-1)
-  return used <= size && row !== undefined ? { used, size, light: row[1], moderate: row[2] } : undefined
+  const edges = effectiveEdges(bands, size, basis, threshold)
+  return used <= size && edges !== undefined ? { used, size, light: edges.light, moderate: edges.moderate } : undefined
+}
+
+export const basisOf = (w: Json): number | undefined => {
+  const size = orNull(w.context_window_size)
+  if (!isNumber(size) || size <= 0) return undefined
+  return compactWindowOf(size, orNull(w.auto_compact_window) as number | undefined) ?? size
 }
 
 export const zoneOfWindow = (w: Json, cliVersion: unknown, bands: Bands): Zone | undefined => {
   const p = orNull(w.used_percentage)
   const pz = isNumber(p) && p >= 0 && p <= 100 ? band(p, bands.light, bands.moderate) : undefined
-  const t = tokenShape(w, cliVersion, bands)
+  const t = tokenShape(w, cliVersion, bands, basisOf(w), orNull(w.auto_compact_threshold))
   const tz = t && band(t.used, t.light, t.moderate)
   return pz && tz ? worse(pz, tz) : (pz ?? tz)
 }
 
-export const ofWindow = (percent: number, window: number, compactWindow: number | undefined) =>
-  compactWindow !== undefined && window > 0 && compactWindow > 0 && compactWindow < window ? (percent * compactWindow) / window : percent
+export const compactWindowOf = (window: number, raw: number | undefined): number | undefined =>
+  isNumber(raw) && raw > 0 && raw <= window ? raw : undefined
 
-export const followWindow = (bands: Bands, window: number, compactWindow: number | undefined): Bands => ({
-  ...bands,
-  light: ofWindow(bands.light, window, compactWindow),
-  moderate: ofWindow(bands.moderate, window, compactWindow),
-})
+export type BasisSource = 'auto_compact' | 'full_window' | 'fallback'
 
-const windowSize = (w: Json) => {
-  const size = orNull(w.context_window_size)
-  return isNumber(size) ? size : 0
+export const basisFrom = (
+  window: number,
+  breakdown: { rawMaxTokens?: unknown; isAutoCompactEnabled?: unknown } | undefined,
+): { compactWindow: number | undefined; basis_source: BasisSource } => {
+  if (breakdown?.isAutoCompactEnabled === false) return { compactWindow: compactWindowOf(window, window), basis_source: 'full_window' }
+  const raw = compactWindowOf(window, breakdown?.rawMaxTokens as number | undefined)
+  return raw === undefined ? { compactWindow: undefined, basis_source: 'fallback' } : { compactWindow: raw, basis_source: 'auto_compact' }
 }
 
-const publishedWindow = (s: Json) => {
-  const b = orNull(s.bands)
-  const acw = isObject(b) ? orNull(b.auto_compact_window) : null
-  return isNumber(acw) ? acw : undefined
-}
-
-export const resolveZone = (args: {
-  sid: string
-  snapshot: string | null
-  zones: string | null
-  nowSec: number
-  follow?: (bands: Bands) => Bands
-}): { word: Word; notices: string[] } => {
-  const unknown = (notices: string[] = []) => ({ word: 'unknown' as const, notices })
-  if (!/^[A-Za-z0-9_-]+$/.test(args.sid) || args.snapshot === null) return unknown()
-  const { bands: read, notices } = readBands(args.zones)
-  const parsed = parse(args.snapshot)
-  if (!parsed.ok || !isObject(parsed.value)) return unknown(notices)
-  const s = parsed.value
-  if (typeof orNull(s.captured_at) !== 'string') return unknown(notices)
-  if (orNull(s.session_id) !== args.sid) return unknown(notices)
-  const w = orNull(s.context_window)
-  if (!isObject(w) || orNull(w.current_usage) === null) return unknown(notices)
-  const at = epochOf(s.captured_at as string)
-  if (at === undefined) return unknown(notices)
-  const age = args.nowSec - at
-  if (age < -60 || age > STALENESS_SECONDS) return unknown(notices)
-  const bands = args.follow ? args.follow(read) : followWindow(read, windowSize(w), publishedWindow(s))
-  const zone = zoneOfWindow(w, s.cli_version, bands)
-  return zone === undefined ? unknown(notices) : { word: zone, notices }
+export const usedPercent = (tokens: number | undefined, window: number, compactWindow: number | undefined): number | undefined => {
+  const basis = compactWindowOf(window, compactWindow) ?? window
+  return isNumber(tokens) && tokens >= 0 && basis > 0 ? Math.min(100, Math.round((tokens * 100) / basis)) : undefined
 }
 
 export const isZone = (word: unknown): word is Zone => ZONES.includes(word as Zone)

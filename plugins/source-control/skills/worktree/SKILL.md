@@ -10,7 +10,7 @@ metadata:
 
 # Worktree
 
-**Arguments.** `[create|status|cleanup|audit|review] [args]`. e.g., /worktree create feat/my-feature, /worktree status, /worktree cleanup [`<path>`...] [--dry-run], /worktree audit, /worktree review
+**Arguments.** `[create|status|cleanup|audit|review] [args]`. e.g., /worktree create feat/my-feature, /worktree status, /worktree cleanup [`<path>`...] [--dry-run], /worktree audit, /worktree review, /worktree review release `<path>`
 
 ## Repository context. Gather first
 
@@ -63,7 +63,7 @@ This skill is self-contained: every action runs on plain `git`, plus the forge C
 | `status` | Inventory | List all worktrees with PR status and staleness |
 | `cleanup [<path>...] [--dry-run]` | Remove stale | Prune orphans, detect merged PRs and stale locks, remove with confirmation; named paths limit it to exactly those worktrees |
 | `audit` | Health check | Run status + verify configuration health |
-| `review` | Judge reap review rows | Read the newest reap run file's `review` rows, write a cited verdict per worktree, resolve only by push or `sync-back`; never deletes. The unattended review lane judges `stranded` and `carried-edited` rows as `release`, `keep` with a reason, or `publish` (a PR of the unlanded commits, held as a draft or ready per `worktree_review_publish_mode`, off until `worktree_review_publish_owners` names the owner): [context/review.md](context/review.md) |
+| `review` | Judge reap review rows | Read the newest reap run file's `review` rows, write a cited verdict per worktree, resolve only by push or `sync-back`; never deletes. The unattended review lane judges `stranded` and `carried-edited` rows as `release`, `keep` with a reason, or `publish` (a PR of the unlanded commits, held as a draft or ready per `worktree_review_publish_mode`, off until `worktree_review_publish_owners` names the owner). `review release <path>` records the user's release of a row the lane kept as `needs-owner`: [context/review.md](context/review.md) |
 
 ---
 

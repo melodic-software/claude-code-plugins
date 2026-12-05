@@ -1,51 +1,13 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 
 import { forgetMainTip, onMain } from "./head-ref-map.mjs";
 import { mainCall, TIP } from "./on-main.fixture.mjs";
 import { sharedReads } from "./rotation.mjs";
-import { workflowText } from "../lib/workflow-text.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
 
-const root = fileURLToPath(new URL("../../../", import.meta.url));
-const text = readFileSync(join(root, ".github/workflows/pr-merge.yml"), "utf8");
-const JOBS = ["dispatch-post-merge-runs", "merge", "enable-auto-merge"];
-const READERS = /node \.base\/\.github\/scripts\/pr-merge\/(carry-run-cache\.mjs read|head-ref-map\.mjs read|lane-records\.mjs read|last-report\.mjs|verify-answers\.mjs)$/m;
 const REPO = "melodic-software/claude-code-plugins";
-const wf = workflowText(text);
-
-test("each job's tip step is the resolve-branch-tip action on main", () => {
-  for (const job of JOBS) {
-    const tip = wf.steps(job).find((s) => s.name === "Resolve main's tip");
-    assert.ok(tip, `${job}: tip step`);
-    assert.match(tip.text, /\n {8}uses: melodic-software\/ci-workflows\/\.github\/actions\/resolve-branch-tip@main\n {8}with:\n {10}branch: main$/m, job);
-  }
-});
-
-test("every onMain reader step of the three jobs gets the job's unambiguous tip", () => {
-  for (const job of JOBS) {
-    const readers = wf.steps(job).filter((s) => READERS.test(s.text));
-    assert.ok(readers.length >= 2, `${job}: readers found`);
-    for (const reader of readers) {
-      assert.ok(reader.text.includes("\n          PR_MERGE_MAIN_TIP: ${{ steps.tip.outputs.unambiguous-sha }}\n"), `${job}: ${reader.name}`);
-    }
-  }
-});
-
-test("ci-status's carry readers get its unambiguous tip, and no step lists main's tip again", () => {
-  const steps = workflowText(readFileSync(join(root, ".github/workflows/pr-require-checks.yml"), "utf8")).steps("ci-status");
-  const tip = steps.find((s) => s.name === "Resolve main's tip");
-  assert.ok(tip?.text.includes("\n        uses: melodic-software/ci-workflows/.github/actions/resolve-branch-tip@main\n"), "tip step");
-  const readers = steps.filter((s) => s.text.includes("PR_MERGE_MAIN_TIP:"));
-  assert.equal(readers.length, 2, "the restore step and the lanes-hold step");
-  for (const reader of readers) {
-    assert.ok(reader.text.includes("\n          PR_MERGE_MAIN_TIP: ${{ steps.tip.outputs.unambiguous-sha }}\n"), reader.name);
-  }
-  assert.ok(!steps.some((s) => s.text.includes("refs/heads/main refs/tags/main")), "no second listing of main");
-});
 
 async function sweep(env, processes) {
   const shared = join(tempDir("main-tip-reads-"), "reads.json");

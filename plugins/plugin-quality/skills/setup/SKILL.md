@@ -29,12 +29,13 @@ against that contract rather than restating it.
    gate surfaces this same account before any `gh issue create`, a surprise here is a
    cross-pollination incident later, so surface it at setup time too. `gh` absent → INFO, not
    FAIL: the sink ladder ends in the local markdown fallback, so audits still work.
-2. **Context-usage seam**. Run the same resolver the audit's context-gate runs, this plugin's own
-   copy, synced byte-identical from the context-usage canonical:
+2. **Context-usage seam**. Run the same reader the audit's context-gate runs, this plugin's own
+   generated copy of the shared `lib/context-zone.sh`:
    `bash "${CLAUDE_PLUGIN_ROOT}/scripts/context-zone.sh" "${CLAUDE_SESSION_ID}"`. One argument,
    the session id; exit code always 0; the one word on stdout is the answer, `light` /
-   `moderate` / `heavy` / `unknown`, and anything else is `unknown`. Its stderr carries
-   `zones.json` band-configuration notices only, so it never tells one `unknown` from another.
+   `moderate` / `heavy` / `unknown`, and anything else is `unknown`. Every failure path (no
+   snapshot, another session's snapshot, past `valid_until`, unreadable zone) prints the same
+   `unknown` with nothing on stderr, so it never tells one `unknown` from another.
    Report the dispatch mode the audit will run in:
    - `light` / `moderate` / `heavy` → **zone-informed dispatch** (report the zone too).
    - `unknown`, or the `${CLAUDE_SESSION_ID}` substitution surviving unexpanded → **conservative

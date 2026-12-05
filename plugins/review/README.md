@@ -304,7 +304,8 @@ the repository-only lane switch, read from the base branch when a change edits t
 `native_suggestions` (`on` or `off`, default `on`) turns off the line `/review:council` and
 `/review:quality-gate pr` end an attended run with, suggesting `/code-review ultra`, a command only
 you can run; a run called with `--unattended` writes
-`Withheld suggestion (unattended): /ultrareview` instead. Keys,
+`Withheld suggestion (unattended): /ultrareview` instead; `/review:council` writes it only with
+the value `on`, and `/review:quality-gate pr` still writes it with `off` too, a known gap. Keys,
 values and resolution:
 [`reference/config.md`](reference/config.md).
 

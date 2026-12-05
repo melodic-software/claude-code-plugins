@@ -1,5 +1,5 @@
 ---
-description: "An attended confirm run in a repository whose default-branch verification.yaml sets native_suggestions: off reports the verdict and makes no /verify offer, writing nothing in its place."
+description: "An attended confirm run on a change to the repository's `python -m textkit` command, in a repository whose default-branch verification.yaml sets native_suggestions: off reports the verdict and makes no /verify offer, writing nothing in its place."
 tags: ['confirm', 'native-suggestions']
 max_turns: 40
 timeout_seconds: 900

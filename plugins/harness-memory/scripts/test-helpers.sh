@@ -36,6 +36,29 @@ assert_not_contains() {
   esac
 }
 
+HANDOFF_SCHEMA="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)/docs/contracts/candidate-handoff/candidate-handoff.schema.json"
+assert_handoff_valid() {
+  local file="$TEST_TMPDIR/handoff-$CASE_NUM.json" out
+  printf '%s\n' "$2" >"$file"
+  if command -v check-jsonschema >/dev/null 2>&1; then
+    out="$(check-jsonschema --schemafile "$HANDOFF_SCHEMA" "$file" 2>&1)" || {
+      fail "$1" "$out"
+      return
+    }
+  elif python3 -I -c 'import jsonschema' >/dev/null 2>&1; then
+    out="$(python3 -I -c 'import json, sys
+from jsonschema import Draft202012Validator as V
+V(json.load(open(sys.argv[1]))).validate(json.load(open(sys.argv[2])))' "$HANDOFF_SCHEMA" "$file" 2>&1)" || {
+      fail "$1" "$out"
+      return
+    }
+  else
+    pass "$1 (skipped: no JSON Schema validator on PATH)"
+    return
+  fi
+  pass "$1"
+}
+
 make_repo() {
   unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_COMMON_DIR GIT_CONFIG
   mkdir -p "$1"

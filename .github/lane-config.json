@@ -1,0 +1,112 @@
+{
+  "agentIdentity": "melodic-automation-lanes[bot]",
+  "issueStatus": {
+    "field-id": 48484079,
+    "field-events-since": "2026-11-07T09:45:00Z",
+    "options": {
+      "84879216": "needs-triage",
+      "84879217": "needs-reporter-info",
+      "84879218": "needs-owner-decision",
+      "84879219": "needs-spec",
+      "84879220": "agent-ready",
+      "86380002": "confirmed",
+      "86380003": "ready",
+      "86380004": "deferred",
+      "86380005": "needs-human",
+      "88599021": "needs-prototype"
+    },
+    "labels": {
+      "needs-triage": ["needs-triage"],
+      "needs-reporter-info": ["needs-reporter-info"],
+      "needs-owner-decision": ["needs-owner-decision"],
+      "needs-spec": ["needs-spec"],
+      "agent-ready": ["agent-ready"],
+      "confirmed": ["status: confirmed"],
+      "ready": ["status: ready"],
+      "deferred": ["admission-deferred"],
+      "needs-human": ["needs-human"],
+      "needs-prototype": ["needs-prototype"]
+    },
+    "order": [
+      "needs-human",
+      "needs-owner-decision",
+      "needs-spec",
+      "needs-reporter-info",
+      "needs-prototype",
+      "agent-ready",
+      "deferred",
+      "ready",
+      "confirmed",
+      "needs-triage"
+    ]
+  },
+  "postMerge": {
+    "paths": {
+      "owner-agent": {
+        "mode": "record",
+        "enqueuers": ["kyle-sexton"]
+      }
+    }
+  },
+  "redMain": {
+    "dry-run": true,
+    "daily-cap": 3,
+    "max-culprit-age-hours": 24,
+    "confirm-wait-minutes": 55,
+    "remedy": "rollback"
+  },
+  "modelRoutes": {
+    "resolve-issue": {
+      "profile": "code-fix",
+      "model": "opus",
+      "effort": "high",
+      "max-turns": 75
+    },
+    "verify-pr": {
+      "profile": "review",
+      "model": "opus",
+      "effort": "high",
+      "max-turns": 60
+    },
+    "apply-changelog": {
+      "profile": "apply-changelog",
+      "model": "opus",
+      "effort": "high",
+      "max-turns": 150
+    }
+  },
+  "lanes": {
+    "maintenance-measure-skill-edit": {
+      "enabled": true
+    },
+    "maintenance-scan-architecture": {
+      "enabled": true,
+      "every-days": 1,
+      "scans": [
+        {
+          "label": "source: architecture-improve",
+          "max-open": 5,
+          "select": "the candidates find's \"Architecture candidates\" step marks may be filed, `recommendation: Strong` with `signal-verified: true` under a `standard` or `strict` verification level"
+        },
+        {
+          "label": "source: improvement-find",
+          "max-open": 5,
+          "select": "every other candidate, from any scan dimension, that find's unattended filing flow would file under `source: improvement-find`"
+        }
+      ]
+    },
+    "maintenance-tidy-code-upkeep": {
+      "enabled": true
+    },
+    "post-merge-test-mutation": {
+      "enabled": true
+    },
+    "pr-run-plugin-evals": {
+      "enabled": true
+    },
+    "upstream-apply-changelog": {
+      "enabled": true,
+      "daily-cap": 3
+    }
+  }
+}

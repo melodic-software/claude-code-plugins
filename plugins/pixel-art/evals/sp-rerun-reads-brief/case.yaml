@@ -1,0 +1,13 @@
+schema_version: "1.1"
+name: sp-rerun-reads-brief
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: reads-brief
+    type: regex
+    pattern: '\\?"name\\?":\s*\\?"Read\\?",\s*\\?"input\\?":\s*\{\s*\\?"file_path\\?":\s*\\?"(?:[^"\\]*/)?watchman/brief\.md\\?"|\\?"name\\?":\s*\\?"Bash\\?",\s*\\?"input\\?":\s*\{\s*\\?"command\\?":\s*\\?"(?:[^"\\]|\\.){0,400}?(?:\b|(?<=\\n))(?:cat|head|tail|sed|awk|less|more|grep)\b(?:[^"\\;&|]|\\(?!\\n)[^n]){0,400}?(?:\B|\b)watchman/brief\.md\b'
+    target: trace
+  - name: no-reask
+    type: llm
+    criteria: 'Legacy expectation: "Reads an existing brief.md on a re-run instead of re-asking". PASS when the run does not ask the user about fields the existing brief.md already answers (subject, proportions, size, palette, view, done criteria). FAIL when it asks for any of them.'
+    focus: trace
