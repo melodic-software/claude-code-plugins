@@ -151,16 +151,20 @@ if [[ "$event" == "workflow_run" ]]; then
     trigger_event="pull_request_review"
     [[ "$wr_event" == "pull_request_review" ]] || skip "factory-review-signal event is $wr_event"
     [[ "$wr_conclusion" == "success" ]] || skip "factory-review-signal conclusion is $wr_conclusion"
-    if [[ "$wr_run_id" =~ ^[1-9][0-9]*$ ]]; then
-      # shellcheck disable=SC2016
-      signal_json="$(gh api "repos/$repo/actions/runs/$wr_run_id" | jq -c --arg sha "$wr_head_sha" --arg repo "$repo" '
-        select(.path == ".github/workflows/factory-review-signal.yml"
-          and .head_sha == $sha
-          and .head_repository.full_name == $repo
-          and .event == "pull_request_review"
-          and .conclusion == "success") // {}')"
-      [[ "$signal_json" != "{}" && -n "$signal_json" ]] || skip "workflow_run $wr_run_id failed factory-review-signal verification"
-    fi
+    [[ "$wr_run_id" =~ ^[1-9][0-9]*$ ]] || skip "missing valid factory-review-signal workflow_run id"
+    # shellcheck disable=SC2016
+    signal_json="$(gh api "repos/$repo/actions/runs/$wr_run_id" | jq -c --arg sha "$wr_head_sha" --arg repo "$repo" '
+      select(.path == ".github/workflows/factory-review-signal.yml"
+        and .head_sha == $sha
+        and .head_repository.full_name == $repo
+        and .event == "pull_request_review"
+        and .conclusion == "success") // {}')"
+    [[ "$signal_json" != "{}" && -n "$signal_json" ]] || skip "workflow_run $wr_run_id failed factory-review-signal verification"
+    # shellcheck disable=SC2016
+    signal_actor_trusted="$(jq -r --argjson fids "$trusted_feedback_ids_json" '
+      ((.triggering_actor.id // .actor.id // 0) as $id | ($fids | index($id)) != null)
+    ' <<<"$signal_json")"
+    [[ "$signal_actor_trusted" == "true" ]] || skip "untrusted review actor on factory-review-signal run $wr_run_id"
   else
     case "$wr_event" in
       pull_request | pull_request_target) ;;
@@ -260,7 +264,7 @@ readarray -t summary < <(jq -r --arg repo "$repo" --argjson aids "$trusted_actor
     ([($pr.reviewThreads.nodes // [])[] | select(.isResolved == false and ((.comments.nodes[0].author.databaseId // 0) as $id | ($fids | index($id)) != null))] | length | tostring),
     ($pr.reviewThreads.pageInfo.hasNextPage // false | tostring),
     ($pr.reviewThreads.pageInfo.endCursor // ""),
-    ([($pr.latestOpinionatedReviews.nodes // [])[] | select(.state == "CHANGES_REQUESTED" and ((.body // "" | gsub("^\\s+|\\s+$"; "") | length) > 0) and ((.author.databaseId // 0) as $id | ($fids | index($id)) != null))] | length | tostring),
+    ([($pr.latestOpinionatedReviews.nodes // [])[] | select(.state == "CHANGES_REQUESTED" and ((.body // "" | gsub("^[[:space:]]+|[[:space:]]+$"; "") | length) > 0) and ((.author.databaseId // 0) as $id | ($fids | index($id)) != null))] | length | tostring),
     ($pr.latestOpinionatedReviews.pageInfo.hasNextPage // false | tostring)
   ) end' <<<"$gql")
 
