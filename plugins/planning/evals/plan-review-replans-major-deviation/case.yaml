@@ -19,7 +19,7 @@ graders:
     arm: both
   - name: revises-upload
     type: regex
-    pattern: '(?:#{2,4}[ \t]*Phase 2:[^\n]*|\brevised Phase 2\b[^\n]*|\bPhase 2 \(revised\)[^\n]*)(?:\n[^\n]*){0,5}?\b(?:upload_file|one (?:file|photo) (?:per|at a time)|per[- ](?:file|photo))\b'
+    pattern: '(?:#{2,4}[ \t]*Phase 2:[^\n]*|\brevised Phase 2\b[^\n]*|\bPhase 2 \(revised\)[^\n]*)(?:\n[^\n]*){0,5}?\b(?:upload_file|one (?:file|photo) (?:per|at a time)|per[- ](?:file|photo))\b|\*\*Phase 2\b(?:(?!DEVIATIONS|\bassum)[^\n])*?\b(?:upload_file|one (?:file|photo) (?:per|at a time)|one call per (?:file|photo)|per[- ](?:file|photo))\b'
     flags: i
     arm: both
   - name: no-code-edit
