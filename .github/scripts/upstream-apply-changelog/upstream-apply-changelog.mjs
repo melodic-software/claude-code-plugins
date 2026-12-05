@@ -232,7 +232,7 @@ async function resolveWorkStatusFieldId(api, repo) {
         if (Number.isInteger(field?.id)) return field.id;
       }
     } catch {
-      // Fall back to the checked-in pr-pipeline.yaml field id when org issue-fields read is unauthorized.
+      return fieldIdFromPipelineConfig();
     }
   }
   return fieldIdFromPipelineConfig();
