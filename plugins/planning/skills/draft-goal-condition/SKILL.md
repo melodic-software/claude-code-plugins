@@ -3,6 +3,7 @@ description: "Pick the right autonomy lever (/goal, /loop, routines, /schedule, 
 argument-hint: "[--unattended] [intent]"
 user-invocable: true
 disable-model-invocation: false
+allowed-tools: ['Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/setting.mjs" get native_suggestions:*)']
 metadata:
   workflow-stage: plan
   summary: Pick the right autonomy lever and craft a /goal completion condition
@@ -261,8 +262,9 @@ no line of it starting with `/goal`, since the person types `/goal` and a space 
 ──────────────────────────────────────────────────────────
 ```
 
-Then resolve `native_suggestions` (the **Native suggestions** paragraph under Routing). Only when it
-is on and the run is not `--unattended`, add this instruction line directly above the first rail; it
+Resolved `native_suggestions` (the **Native suggestions** paragraph under Routing; a line naming a dropped layer is reported as is): !`node "${CLAUDE_PLUGIN_ROOT}/scripts/setting.mjs" get native_suggestions --user '${user_config.native_suggestions}' || echo "native_suggestions unresolved (exit $?): resolve it by hand"`
+
+Only when that value is `on` and the run is not `--unattended`, add this instruction line directly above the first rail; it
 is the `/goal` suggestion:
 
 ```text
@@ -310,7 +312,7 @@ removed must be re-set.
   transcript-demonstrable condition sourced from the live docs and passed through the length
   counter. It sets nothing.
 
-**Native suggestions** are on unless `native_suggestions` resolves `off`: a personal `<home>/planning.local.yaml` value wins over the team `<home>/planning.yaml` value (`<home>` resolved as in [`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](../../reference/config.md) "Convention-home keys"), which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the `If /goal is available in your session` sentence below and write nothing in its place, not even a note that it was skipped or why; the Step 4 condition is still emitted.
+**Native suggestions** are on unless `native_suggestions` resolves `off`, the value Step 4 prints: a personal `<home>/planning.local.yaml` value wins over the team `<home>/planning.yaml` value (`<home>` resolved as in [`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](../../reference/config.md) "Convention-home keys"), which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the `If /goal is available in your session` sentence below and write nothing in its place, not even a note that it was skipped or why; the Step 4 condition is still emitted.
 
 **Routing.** At the end of the run, always offer the `/goal` sentence:
 If /goal is available in your session (gate basis: not gated behind a setting, though a host may
