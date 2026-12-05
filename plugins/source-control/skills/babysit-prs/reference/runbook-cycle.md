@@ -48,7 +48,7 @@ instead of this runbook.
 6. In worker mode, after a worker's fix is pushed and its checks are green, take a fresh post-push
    snapshot (or use the exact pushed commit after the worker has vetted that commit), then run the
    merge gate with `--merge --expected-head <post-push-head-sha>`, after
-   `gh pr checks <N> -R owner/repo --required &&` in the same command ([safety.md](safety.md)), only when it reports ready. Never
+   `gh pr checks <N> -R owner/repo --required &&` in the same command for an immediate merge ([safety.md](safety.md)), only when it reports ready. Never
    reuse the pre-worker snapshot pin after the head moves, except a lane-pinned invocation
    ([safety.md](safety.md), "Lane-pinned merge authorization"), which reports the moved head instead
    of re-pinning, at every merge-capable tier. Resolve pre-push-outdated bot threads that block the
