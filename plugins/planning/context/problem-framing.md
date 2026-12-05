@@ -45,8 +45,8 @@ the Brief.
 ## Prescribed solution
 
 A request that names a solution and no problem ("add a retry wrapper") gets its problem worked
-back out: what failure or gap would this solution fix? In `lock` and unattended runs, state that
-problem with its evidence rating; then ask one question: rethink the approach against the problem, or accept the prescribed
+back out: what failure or gap would this solution fix? State that problem with its evidence
+rating, then ask one question: rethink the approach against the problem, or accept the prescribed
 solution. An attended run always asks, however obvious the problem looks; in `/planning:interview`
 outside `lock` this is the intake round's problem question, asked open in discovery shape, with no
 worked-back problem or rating anywhere in its round
