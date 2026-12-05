@@ -6,6 +6,11 @@ wrote: anything that can move the page after the reader has started reading it. 
 components, tokens and conventions win over every rule here; suggest a change to them, never
 override them.
 
+Fix a shift once, at its cause: in the shared component, layout or style every page inherits, not
+with a patch on the page where it was seen. Hiding the content until it settles, fading it in or
+delaying its render is never a fix: it moves the jump out of sight or later and leaves the reader
+looking at blank space. Reserve the final box instead.
+
 The CSS that implements these rules is in `/user-interface:write-css`: its `text-and-media.md`
 recipes, named by id beside the rule that uses them.
 
@@ -19,8 +24,8 @@ number column and the variable weight axis; switching themes is the `theming` co
 padding is the `touch` concern; stacking order and inert decorative layers are the `web-layout`
 concern; image outlines are the `shape-and-depth` concern.
 
-Contents: 1 a worked example, 2 reserve the space, 3 numbers and labels that change, 4 weight that
-stays put, 5 persisted state on first paint, 6 late UI, 7 long content.
+Contents: 1 a worked example, 2 reserve the space, 3 numbers and labels that change, 4 weight and
+borders that stay put, 5 persisted state on first paint, 6 late UI, 7 long content.
 
 ## 1. A worked example
 
@@ -48,14 +53,23 @@ is the `states` concern.
 .row-skeleton { height: 48px; }   /* the loaded row's height, not a guess */
 ```
 
+A skeleton for a line of text takes the line's full height, its `line-height`, not its font size:
+a 16px bar standing in for 16px text set on a 24px line leaves 8px per line to jump when the text
+lands.
+
+A new filter, sort or page keeps the last results on screen until the new ones arrive, rather than
+clearing the list to a loading state and growing it back. How the view marks those results as
+updating is the `states` concern.
+
 A form's error line works the same way: it is reserved before the error shows, so the page doesn't
 jump when it appears (the `forms` concern renders it). Recipe for media whose file you do not
 control: `image-box-that-holds-any-upload`.
 
 Hunt for: `<img>`, `<video>` and `<iframe>` with no `width` and `height` or `aspect-ratio`; a value
 fetched after mount rendered into the flow with nothing in its place until it lands; skeletons with
-a different height or row count than the loaded content; `next/image` with `fill` inside a parent
-that has no size; embeds and ad slots.
+a different height or row count than the loaded content, or text bars as tall as the font size
+rather than the line; a list or table that empties on every filter, sort or page change;
+`next/image` with `fill` inside a parent that has no size; embeds and ad slots.
 
 **Audit: Blocking.** A dynamic number or async value with no reserved space or tabular numbers: it
 will shift the layout. Blocking applies where it arrives after first paint and moves content that is
@@ -65,8 +79,9 @@ already on screen.
 on screen: an image, video, `<iframe>`, embed or ad slot with no dimensions or `aspect-ratio`, or a
 `next/image` with `fill` in a parent that has no size, placed in the first viewport.
 
-**Audit: Important.** The same media placed below the first viewport, or a skeleton or placeholder
-whose box differs from the loaded content.
+**Audit: Important.** The same media placed below the first viewport, a skeleton or placeholder
+whose box differs from the loaded content, or a list that empties and regrows on every filter, sort
+or page change.
 
 Preload fonts so text doesn't reflow when they land:
 
@@ -126,7 +141,7 @@ digits takes the Blocking tag of section 2.
 **Audit: Important.** A button or call to action whose label changes with no fixed or minimum width,
 or percentages and pagination that change between views with proportional digits.
 
-## 4. Font weight never changes on interaction
+## 4. Interaction never changes an element's size
 
 No font-weight change on hover/active/selected: swapping weight reflows the text by a pixel. Use
 color, background, or a non-reflowing indicator instead.
@@ -149,15 +164,27 @@ is the `typography` concern's rule. How a hover transitions, how far a press sca
 keeping the focus ring visible is the `accessibility` concern; a `::selection` tint is the
 `typography` concern.
 
+A border that appears only on hover, focus or selection adds its width the same way. Give the
+element the border in every state, transparent until a state colors it:
+
+```css
+.tab { border-bottom: 2px solid transparent; }
+.tab[aria-selected="true"] { border-bottom-color: var(--gray-12); }
+```
+
 Hunt for: `font-weight` inside `:hover`, `.active`, `.selected`, `[aria-selected]`,
 `[data-state="active"]`; `hover:font-medium`, `data-[state=active]:font-semibold`. The last two are
-Tailwind class names to search for.
+Tailwind class names to search for. Also a `border` or `border-width` set only in one of those
+states.
 
 **Audit: Important.** Font weight that changes on hover or when active: the text reflows by a pixel.
 The same holds for a selected or current state (`.active`, `.selected`, `[aria-selected]`,
 `[data-state="active"]` on a tab, a nav item or a list row), outside the variable-font exception
 above. It is Important, not Blocking: a one-pixel reflow does not break the interaction or the
 accessibility floor.
+
+**Audit: Important.** A border added only on hover, focus or selection, so the element grows and
+pushes its neighbors.
 
 ## 5. Persisted state is correct on first paint
 
@@ -205,13 +232,19 @@ on first paint and corrects itself after.
 Anything that mounts after load and takes up space in the flow moves the page under the user: a
 cookie banner, an announcement bar, an "install the app" prompt, a verify-your-email strip.
 
-Hunt for: banners rendered conditionally at the top of the layout after a client-side check.
+Hunt for: banners rendered conditionally at the top of the layout after a client-side check; a list
+that prepends items while the reader is scrolled into it, with no scroll adjustment.
 
 Fix: overlay it (`position: fixed`, with safe-area padding), or reserve its space from the first
 paint by deciding on the server whether it shows. The safe-area padding is the `touch` concern's.
 
+Items inserted above the reader move the page the same way: older messages loaded at the top of a
+thread, or new entries added above a feed the reader has scrolled into. Keep what they were reading
+where it was. Where the browser's scroll anchoring does not hold it in a browser the project
+targets, measure the height added above and scroll by that much before the next paint.
+
 **Audit: Important.** A banner, bar or prompt that mounts after load in the flow and pushes the page
-down.
+down, or items inserted above the reader that move what they were reading.
 
 ## 7. Long content is handled
 
