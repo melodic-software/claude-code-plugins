@@ -3187,6 +3187,14 @@ test("a merge resolution with a blob-only credential beside a symlink escalates 
   assert.doesNotMatch(lines.join("\n"), /symlink/);
 });
 
+test("a model may delete a conflicted path", async (t) => {
+  const fix = mergeFixture(t, { ...CONFLICT, resolve: (repo) => rmSync(join(repo, "a.txt")) });
+  const api = fakeApi(fix.repo, fix.head);
+  assert.equal((await mergePush(fix, api)).outcome, "pushed");
+  const { createCommit } = api.calls.find((call) => call.createCommit);
+  assert.throws(() => git(fix.repo, ["rev-parse", "--verify", "-q", `${createCommit.tree}:a.txt`]));
+});
+
 test("a patch that edits a path outside the conflicted set escalates unexpected-path-staged before any API call", async (t) => {
   const fix = mergeFixture(t, {
     ...CONFLICT,
@@ -3217,6 +3225,26 @@ test("a base-side workflow change is admitted only when the merged workflows are
   const api = fakeApi(both.repo, both.head);
   assert.deepEqual(await mergePush(both, api, NO_PATCH), { outcome: "escalate", escalationReason: "workflow-staged" });
   assert.deepEqual(api.calls, []);
+  const added = mergeFixture(t, {
+    base: { ".github/workflows/a.yml": "on: push\n" },
+    pr: { ".github/workflows/new.yml": "on: push\n" },
+    main: { ".github/workflows/a.yml": "on: pull_request\n" },
+  });
+  assert.deepEqual(await mergePush(added, fakeApi(added.repo, added.head), NO_PATCH), { outcome: "escalate", escalationReason: "workflow-staged" });
+});
+
+test("a workflow main deleted or renamed is dropped from the merge when the PR changes no workflow", async (t) => {
+  const workflows = { ".github/workflows/a.yml": "on: push\n", ".github/workflows/b.yml": "on: pull_request\n" };
+  for (const [name, mainSide, kept] of [
+    ["delete", { ".github/workflows/b.yml": null }, [".github/workflows/a.yml"]],
+    ["rename", { ".github/workflows/b.yml": null, ".github/workflows/c.yml": "on: pull_request\n" }, [".github/workflows/a.yml", ".github/workflows/c.yml"]],
+  ]) {
+    const fix = mergeFixture(t, { base: workflows, pr: { "p.txt": "pr\n" }, main: mainSide });
+    const api = fakeApi(fix.repo, fix.head);
+    assert.equal((await mergePush(fix, api, NO_PATCH)).outcome, "pushed", name);
+    const { createCommit } = api.calls.find((call) => call.createCommit);
+    assert.deepEqual(git(fix.repo, ["ls-tree", "-r", "--name-only", createCommit.tree, "--", ".github/workflows/"]).split("\n"), kept, name);
+  }
 });
 
 test("a merge row with no pinned base, conflict tree, state or base tree-entries.sh throws before any write", async (t) => {
@@ -3227,6 +3255,45 @@ test("a merge row with no pinned base, conflict tree, state or base tree-entries
   const api = fakeApi(fix.repo, fix.head);
   await assert.rejects(mergePush(fix, api, { env: { TREE_ENTRIES_SHA256: "0".repeat(64) } }), /tree-entries\.sh does not match/);
   assert.deepEqual(api.calls, []);
+});
+
+test("a merge with 400 base-side files, 2 clean two-sided merges and 1 resolution makes exactly 3 blobs, 5 chained trees, 1 commit and 1 ref update", async (t) => {
+  const many = Object.fromEntries(Array.from({ length: 400 }, (_, i) => [`gen/f${i}.txt`, `${i} from main\n`]));
+  const fix = mergeFixture(t, {
+    base: { "a.txt": "one\n", "two/x.txt": "1\n2\n3\n4\n5\n", "two/y.txt": "1\n2\n3\n4\n5\n" },
+    pr: { "a.txt": "pr\n", "two/x.txt": "1 pr\n2\n3\n4\n5\n", "two/y.txt": "1 pr\n2\n3\n4\n5\n" },
+    main: { ...many, "a.txt": "main\n", "two/x.txt": "1\n2\n3\n4\n5 main\n", "two/y.txt": "1\n2\n3\n4\n5 main\n" },
+    resolve: (repo) => writeFileSync(join(repo, "a.txt"), "pr and main\n"),
+  });
+  const api = fakeApi(fix.repo, fix.head);
+  assert.equal((await mergePush(fix, api)).outcome, "pushed");
+  assert.deepEqual(callNames(api), ["getPull", "listLabels", "readBranch", "createBlob", "createBlob", "createBlob", ...Array(5).fill("createTree"), "createCommit", "updateRef", "readBranch"]);
+  const { createCommit } = api.calls.find((call) => call.createCommit);
+  assert.deepEqual(createCommit.parents, [fix.head, fix.base]);
+  assert.equal(git(fix.repo, ["rev-parse", `${createCommit.tree}:gen/f399.txt`]), git(fix.repo, ["rev-parse", `${fix.base}:gen/f399.txt`]));
+  assert.equal(git(fix.repo, ["cat-file", "-p", `${createCommit.tree}:two/x.txt`]), "1 pr\n2\n3\n4\n5 main");
+  const twoConflicts = mergeFixture(t, {
+    base: { "a.txt": "one\n", "b.txt": "one\n" },
+    pr: { "a.txt": "pr\n", "b.txt": "pr\n" },
+    main: { "a.txt": "main\n", "b.txt": "main\n" },
+    resolve: (repo) => write(repo, { "a.txt": "a\n", "b.txt": "b\n" }),
+  });
+  const overFiles = fakeApi(twoConflicts.repo, twoConflicts.head);
+  assert.deepEqual(await mergePush(twoConflicts, overFiles, { row: row("merge-base", { "max-files": 1 }) }), { outcome: "escalate", escalationReason: "conflict-patch-invalid" });
+  assert.deepEqual(overFiles.calls, []);
+  const overBlobs = fakeApi(fix.repo, fix.head);
+  assert.deepEqual(await mergePush(fix, overBlobs, { row: row("merge-base", { "max-blobs": 2 }) }), { outcome: "escalate", escalationReason: "conflict-patch-invalid" });
+  assert.deepEqual(overBlobs.calls, []);
+  assert.deepEqual([RULES["merge-base"]["max-files"], RULES["merge-base"]["max-blobs"]], [300, 300]);
+});
+
+test("a hold or a draft set while the model worked drops the merge uncommitted", async (t) => {
+  const fix = mergeFixture(t, { ...CONFLICT, resolve: (repo) => writeFileSync(join(repo, "a.txt"), "resolved\n") });
+  for (const overrides of [{ labels: [{ name: "needs-human" }] }, { pull: { draft: true, head: { repo: { full_name: "o/r" } } } }]) {
+    const api = fakeApi(fix.repo, fix.head, overrides);
+    assert.deepEqual(await mergePush(fix, api), { outcome: "held" });
+    assert.deepEqual(writes(api), []);
+  }
 });
 
 test("issue target: a createRef answered 422 stays red with no re-read of the branch", async (t) => {
@@ -3488,6 +3555,66 @@ test("shared-copies: select takes a written patch or an empty run on a clean mer
   assert.deepEqual(sel("clean", "empty"), { proceed: true, skipReason: "", escalationReason: "" });
   assert.throws(() => checkRow({ ...row("shared-copies"), allow: ["merge-result"] }), /shared-copies alone/);
   assert.throws(() => checkRow({ ...row("default"), "clean-patch": true }), /does not commit a merge/);
+});
+
+const disjointFixture = (t) =>
+  mergeFixture(t, {
+    base: { "lib/shared.sh": "1\n2\n3\n4\n5\n", [COPY]: "1\n2\n3\n4\n5\n" },
+    pr: { "lib/shared.sh": "1 pr\n2\n3\n4\n5\n", [COPY]: "1 pr\n2\n3\n4\n5\n" },
+    main: { "lib/shared.sh": "1\n2\n3\n4\n5 main\n", [COPY]: "1\n2\n3\n4\n5 main\n" },
+  });
+
+test("shared-copies: an empty regeneration on a refused head pushes the clean merge alone, a stray patch still checked", async (t) => {
+  const fix = disjointFixture(t);
+  assert.deepEqual([fix.state, fix.patchState], ["clean", "empty"]);
+  const api = fakeApi(fix.repo, fix.head);
+  assert.deepEqual(await copyPush(fix, api, new Set([COPY]), NO_PATCH), { outcome: "pushed", commit: "c".repeat(40), branch: "feat/x" });
+  const { createCommit } = api.calls.find((call) => call.createCommit);
+  assert.deepEqual(createCommit.parents, [fix.head, fix.base]);
+  assert.equal(createCommit.tree, fix.tree);
+  assert.equal(git(fix.repo, ["cat-file", "-p", `${fix.tree}:${COPY}`]), "1 pr\n2\n3\n4\n5 main");
+  const missing = fakeApi(fix.repo, fix.head);
+  assert.deepEqual(await copyPush(fix, missing, new Set([COPY]), { patchFile: "", patchSha256: "a".repeat(64) }), { outcome: "escalate", escalationReason: "shared-copy-patch-invalid" });
+  assert.equal(missing.calls.some((call) => call.createCommit), false);
+});
+
+test("shared-copies: main pushes the written patch on a clean merge, and the merge alone for an empty run", async (t) => {
+  const base = scratch(t);
+  mkdirSync(join(base, dirname(RULES_PATH)), { recursive: true });
+  cpSync(join(REPO_ROOT, RULES_PATH), join(base, RULES_PATH));
+  mkdirSync(join(base, "scripts"));
+  writeFileSync(join(base, "scripts/shared-copies.txt"), `lib/shared.sh ${COPY}\n`);
+  const out = scratch(t);
+  const envFor = (fix, name, patch) => ({
+    BASE_DIR: base,
+    PATCH_PREPARE: "shared-copies",
+    GH_TOKEN: "t",
+    GITHUB_REPOSITORY: "o/r",
+    PR_NUMBER: "42",
+    HEAD_SHA: fix.head,
+    PATCH_HEAD_SHA: fix.head,
+    HEAD_REF: "feat/x",
+    BASE_REF: "main",
+    LANE: "pr-unblock",
+    PATCH_ACTIVITY: "sync-shared-copies",
+    HOLD_LABELS: "[]",
+    SKIP_REASON_FILE: join(out, `${name}-skip`),
+    ESCALATION_REASON_FILE: join(out, `${name}-escalation`),
+    GITHUB_OUTPUT: join(out, `${name}-output`),
+    ...patch,
+    ...mergeEnv(fix),
+  });
+  const written = copyFixture(t, (repo) => writeFileSync(join(repo, COPY), "two\n"));
+  const writtenEnv = envFor(written, "written", { PATCH_FILE: written.patchFile, PATCH_SHA256: written.sum });
+  const writtenApi = fakeApi(written.repo, written.head);
+  await main([], writtenEnv, { api: writtenApi, cwd: written.repo, gitBin: "git", log: () => {} });
+  assert.match(readFileSync(writtenEnv.GITHUB_OUTPUT, "utf8"), /^commit=c{40}$/m);
+  const { createCommit } = writtenApi.calls.find((call) => call.createCommit);
+  assert.equal(git(written.repo, ["cat-file", "-p", `${createCommit.tree}:${COPY}`]), "two");
+  const empty = disjointFixture(t);
+  const emptyEnv = envFor(empty, "empty", { PATCH_FILE: join(out, "absent.diff"), PATCH_SHA256: "" });
+  await main([], emptyEnv, { api: fakeApi(empty.repo, empty.head), cwd: empty.repo, gitBin: "git", log: () => {} });
+  assert.match(readFileSync(emptyEnv.GITHUB_OUTPUT, "utf8"), /^commit=c{40}$/m);
 });
 
 const CDN_TEST_TARGET = "plugins/example/skills/report/reference/view.md";
