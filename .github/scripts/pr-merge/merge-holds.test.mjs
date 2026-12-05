@@ -408,13 +408,12 @@ const FLOOR_FILES = [
   "vendor/sub/.gitmodules",
   ".github/scripts/pr-merge/merge-holds.mjs",
   ".github/scripts/pr-merge/enable-auto-merge.mjs",
-  ".github/scripts/pr-merge/superseded.mjs",
   ".github/scripts/pr-merge/clear-escalations.mjs",
   ".github/scripts/pr-merge/verifier.mjs",
-  ".github/scripts/pr-merge/gate-check.mjs",
-  ".github/scripts/pr-merge/who.mjs",
-  ".github/scripts/pr-merge/rate-stop.bash",
-  ".github/scripts/pr-merge/retry-call.bash",
+  ".github/scripts/pr-merge/head-ref-map.mjs",
+  ".github/scripts/pr-merge/rotation.mjs",
+  ".github/scripts/pr-require-checks/rate-stop.bash",
+  ".github/scripts/pr-require-checks/retry-call.bash",
   "plugins/source-control/skills/babysit-prs/scripts/babysit_merge.py",
   "plugins/source-control/skills/babysit-prs/scripts/babysit_merge_policy.py",
   "plugins/source-control/skills/babysit-prs/scripts/diff_risk.py",
@@ -433,17 +432,12 @@ const ENFORCEMENT_FILES = [
   ".github/scripts/work-resolve-issue/report-outcome.mjs",
   ".github/scripts/work-resolve-issue/limits.mjs",
   ".github/scripts/lib/lane-hold-marker.mjs",
-  ".github/scripts/pr-unblock/report-escalation.sh",
-  ".github/scripts/pr-unblock/adjudicate-feedback.mjs",
-  ".github/scripts/pr-unblock/publish-feedback.mjs",
-  ".github/scripts/pr-unblock/request-budget.mjs",
   ".github/scripts/pr-unblock/dependency-classify.mjs",
   ".github/scripts/apply-patch/apply-patch.mjs",
   ".github/scripts/apply-patch/predicates.mjs",
   ".github/scripts/apply-patch/protected-paths.mjs",
   ".github/scripts/lib/run-main.mjs",
   ".github/scripts/lib/github-rest.mjs",
-  ".github/scripts/pr-unblock/fix-ci-context.mjs",
   ".github/scripts/maintenance-reconcile-lost-runs/infra-failure.mjs",
   ".github/scripts/work-resolve-issue/stop-routes.json",
   ".github/scripts/work-resolve-issue/stop-routes.mjs",
@@ -463,9 +457,9 @@ test("ci-status leaves an enforcement path to the merge gate's security review",
     const passed = await ci([{ filename: path, status: "modified" }]);
     assert.equal(passed.code, 0, `${path}: ${passed.out}`);
   }
-  const both = await ci([{ filename: ENFORCEMENT_FILES[0], status: "modified" }, { filename: ".github/scripts/pr-merge/who.mjs", status: "modified" }]);
+  const both = await ci([{ filename: ENFORCEMENT_FILES[0], status: "modified" }, { filename: ".github/scripts/pr-merge/rotation.mjs", status: "modified" }]);
   assert.equal(both.code, 1, both.out);
-  assert.ok(both.out.includes("it changes .github/scripts/pr-merge/who.mjs, a hold path"), both.out);
+  assert.ok(both.out.includes("it changes .github/scripts/pr-merge/rotation.mjs, a hold path"), both.out);
 });
 test("a held file name from the PR head cannot start its own workflow command line", async () => {
   const held = await ci([{ filename: ".github/actions/resolve-config/a%\n::error::forged", status: "modified" }]);
@@ -475,7 +469,7 @@ test("a held file name from the PR head cannot start its own workflow command li
 });
 
 test("with merge.diff-check.path-holds absent, unreadable or false, no path holds, an unread list included, and each skip is logged", async () => {
-  const path = ".github/scripts/pr-merge/who.mjs";
+  const path = ".github/scripts/pr-merge/rotation.mjs";
   for (const switches of [{}, { PATH_HOLDS: "false" }, { PATH_HOLDS: "" }, { PATH_HOLDS: "yes" }]) {
     const passed = await ci([{ filename: path, status: "modified" }], { switches });
     assert.equal(passed.code, 0, `${JSON.stringify(switches)}: ${passed.out}`);
@@ -2174,21 +2168,6 @@ test("the verify-state entry prints verifyState over the combined status file it
   }
   const missing = spawnSync(process.execPath, [new URL("./merge-holds.mjs", import.meta.url).pathname, "verify-state", "41"], { input: JSON.stringify(headStatus()), encoding: "utf8" });
   assert.notEqual(missing.status, 0, "no status file, even with the status on stdin");
-});
-
-test("every verify-state and verify_hold call passes the combined status as a file, never on stdin", () => {
-  const root = new URL("../../../", import.meta.url);
-  const calls = [".github/workflows/pr-verify.yml", ".github/workflows/pr-dispatch-feedback.yml", ".github/workflows/pr-require-checks.yml", ".github/scripts/pr-dispatch-feedback/rerun-ci-status.sh"].flatMap((path) =>
-    readFileSync(new URL(path, root), "utf8")
-      .split("\n")
-      .filter((line) => /merge-holds\.mjs" verify-state|merge-holds\.mjs verify-state|\bverify_hold "/.test(line))
-      .map((line) => [path, line.trim()]),
-  );
-  assert.equal(calls.length, 4, JSON.stringify(calls));
-  for (const [path, line] of calls) {
-    assert.match(line, /(verify-state|verify_hold) ("[^"]+" ){1,2}"[^"]*status[^"]*"/, `${path}: ${line}`);
-    assert.doesNotMatch(line, /\|\s*node|<<</, `${path}: ${line}`);
-  }
 });
 
 test("verify-state reads its status file while stdin is a non-blocking pipe whose writer has not written yet", async () => {

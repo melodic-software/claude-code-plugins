@@ -70,7 +70,7 @@ $subject
 EOF
 layer="$(sh "$resolver" --layer "$repo_root" subject_pattern 2>/dev/null)" || layer=""
 case "$layer" in
-  docs/conventions/source-control.local.yaml)
+  docs/conventions/source-control.local.yaml | */docs/conventions/source-control.local.yaml)
     owner="your personal convention"
     fix="edit $layer, which only you read"
     ;;

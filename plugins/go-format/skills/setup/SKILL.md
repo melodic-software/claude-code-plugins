@@ -85,7 +85,7 @@ pre-commit entry needs keeps the grade it gets with the toggle on while that ent
 (step 10 reports it as a `tool` line beside an `ok`, `stale` or `modified` entry): the entry runs at
 commit outside Claude Code and reads no toggle.
 
-1. **Bash version.** Check against the hooks' floor, Bash 3.2 or newer (`${CLAUDE_PLUGIN_ROOT}/hooks/hook-utils.sh`).
+1. **Bash version.** Check against the hooks' floor, Bash 3.2 or newer (`${CLAUDE_PLUGIN_ROOT}/hooks/hook-file-path.sh`).
 2. **`jq`.** The pre-computed `jq` row. FAIL if absent: the batch hook then does nothing,
    since it reads the file paths with `jq`.
 3. **`node`.** The pre-computed `node` row. FAIL if absent: every hook row launches through
@@ -158,7 +158,7 @@ entry. A decline of the earlier `goimports-format` entry carries to `format`.
 
 Run `check`, then for each FAIL print remediation guidance. Never install anything. There is
 no `apply install-goimports` write path. This skill follows the refusal template in
-[docs/plugin-philosophy.md](../../../../docs/plugin-philosophy.md) `### Install subactions and refusal`
+[docs/plugin-philosophy.md](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/plugin-philosophy.md#install-subactions-and-refusal) `### Install subactions and refusal`
 and prints the consumer-run command instead. Reason 1 applies: the adapter resolves `goimports`
 on `PATH` only, so the install it can use is a machine-level one, and a `go.mod` tool line is not
 one the adapter finds.

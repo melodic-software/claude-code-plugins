@@ -39,6 +39,7 @@ import {
   pathLifters,
   PIN_RE,
   UNPIN_RE,
+  VERIFY_AUTHORS,
   readHoldSwitches,
   readStatuses,
   trackerBindingText,
@@ -774,7 +775,7 @@ export const laneSourceReason = (paths) =>
 
 export const REPIN_REASON = "already armed; its new head was judged again and holds nothing";
 
-export function decideTrusted(pull, humanGated, facts = {}, bot = undefined, holds = HOLD_LABELS, { pinHold = true, laneSourceHold = true } = {}) {
+export function decideTrusted(pull, humanGated, facts = {}, bot = undefined, holds = HOLD_LABELS, { pinHold = true, laneSourceHold = true, verifyAuthors = "lane-or-owner" } = {}) {
   const none = (reason) => ({ action: "none", reason });
   const queue = pull.isInMergeQueue === true ? "it is in the merge queue" : "its merge queue state did not read";
   if (pull.autoMergeRequest != null) {
@@ -799,7 +800,7 @@ export function decideTrusted(pull, humanGated, facts = {}, bot = undefined, hol
       return { action: "disarm", reason: held };
     }
     if (moved !== null) {
-      const judged = judgeUnheld(pull, humanGated, facts, bot, holds, laneSourceHold);
+      const judged = judgeUnheld(pull, humanGated, facts, bot, holds, laneSourceHold, verifyAuthors);
       return judged.action === "arm" ? { action: "repin", reason: REPIN_REASON } : judged.action === "none" ? { action: "disarm", reason: judged.reason } : { ...judged, rejudge: true };
     }
     if (!("verify" in facts)) {
@@ -821,7 +822,7 @@ export function decideTrusted(pull, humanGated, facts = {}, bot = undefined, hol
           : !SHA.test(String(pull.headRefOid))
             ? "its head is not a commit SHA"
             : trustedHoldReason(pull, humanGated, holds);
-  const judged = held === null ? judgeUnheld(pull, humanGated, facts, bot, holds, laneSourceHold) : none(held);
+  const judged = held === null ? judgeUnheld(pull, humanGated, facts, bot, holds, laneSourceHold, verifyAuthors) : none(held);
   if (judged.action !== "none") {
     return judged;
   }
@@ -861,8 +862,12 @@ function stalePin(comments, bot, head) {
   return pin === undefined || UNPIN_RE.test(firstLine(pin.body)) ? null : `its newest lanes App pin names ${head}, a head it stays unarmed at`;
 }
 
-function judgeUnheld(pull, humanGated, facts, bot, holds, laneSourceHold) {
+function judgeUnheld(pull, humanGated, facts, bot, holds, laneSourceHold, verifyAuthors = "lane-or-owner") {
   const none = (reason) => ({ action: "none", reason });
+  const isLanesBot = Boolean(bot && pull.author?.__typename === "Bot" && pull.author?.login === bot);
+  if (verifyAuthors === "lane" && !isLanesBot) {
+    return none("verify-authors is lane, so pr-verify does not judge its author");
+  }
   if (!("files" in facts)) {
     return { action: "files", reason: "its changed files are not read yet" };
   }
@@ -1239,7 +1244,16 @@ export async function main({ env = process.env, github, actions, laneReads, veri
     const switches = readHoldSwitches(env.RESOLVED_CONFIG ?? "");
     const pathHolds = switches["merge.diff-check.path-holds"];
     const pinHold = switches["merge.pin-hold"];
-    const trustedSwitches = { pinHold, laneSourceHold: switches["merge.lane-source-hold"] };
+    const hasVerifyAuthors = "VERIFY_AUTHORS" in env && env.VERIFY_AUTHORS !== undefined;
+    const rawVerifyAuthors = env.VERIFY_AUTHORS?.trim() ?? "";
+    const validVerifyAuthors = VERIFY_AUTHORS.includes(rawVerifyAuthors);
+    if (hasVerifyAuthors && !validVerifyAuthors) {
+      console.log(
+        `::warning::enable-auto-merge: ${rawVerifyAuthors ? `unknown VERIFY_AUTHORS=${JSON.stringify(rawVerifyAuthors)}` : "empty VERIFY_AUTHORS"}; falling back to lane-or-owner`,
+      );
+    }
+    const verifyAuthors = validVerifyAuthors ? rawVerifyAuthors : "lane-or-owner";
+    const trustedSwitches = { pinHold, laneSourceHold: switches["merge.lane-source-hold"], verifyAuthors };
     const freezeOnComment = switches["merge.escalation-freeze-on-comment"];
     if (holdPaths === null && pathHolds === false) {
       console.log("enable-auto-merge: the hold paths did not read, but path holds are off (merge.diff-check.path-holds), so that holds nothing");

@@ -97,7 +97,10 @@ shown, check each open recommendation: its `Basis:` cites a source read this ses
 row, and rests on no artifact the constraint ledger now excludes. A consequential one that fails is
 held for a lookup ([`lookups.md`](lookups.md) "Held questions"). A constraint added mid-interview is
 written `confirmed` at once and every open `Checked against:` line rechecked against it; revise the
-recommendations it changes and say which.
+recommendations it changes and say which. A ledger `## Starting point` or survey note on how the
+system runs (instance or replica count, version, owner) is checked against the file that sets it (a
+manifest, config or the code) before a Context or `Checked against:` line states it; a doc that
+disagrees is named as outdated and the setting file cited.
 
 **Schema version.** The schemas under `<plugin-root>/shared/schema/` are the source of truth for
 every persisted and wire shape. Only the server stamps `pluginVersion` and `rev`; never write them

@@ -14,7 +14,7 @@ hook::read_supports_nchars() {
   ((BASH_VERSINFO[0] > 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] >= 1)))
 }
 
-HOOK_STDIN_READ_TIMEOUT_MIN_MICROS=10
+readonly HOOK_STDIN_READ_TIMEOUT_MIN_MICROS=10
 
 # A fractional read -t timeout needs bash 4.0:
 # https://tiswww.case.edu/php/chet/bash/NEWS

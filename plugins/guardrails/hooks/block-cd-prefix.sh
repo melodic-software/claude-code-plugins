@@ -9,8 +9,14 @@ _HOOK_SELF="${BASH_SOURCE[0]%/*}"
 # shellcheck source=abort-boundary.sh
 source "$_HOOK_SELF/abort-boundary.sh"
 guard::abort_boundary block-cd-prefix PreToolUse open 0 2
-# shellcheck source=hook-utils.sh
-source "$_HOOK_SELF/hook-utils.sh" || exit 70
+# shellcheck source=hook-json.sh
+source "$_HOOK_SELF/hook-json.sh" || exit 70
+# shellcheck source=hook-bash-parse.sh
+source "$_HOOK_SELF/hook-bash-parse.sh" || exit 70
+# shellcheck source=hook-stdin.sh
+source "$_HOOK_SELF/hook-stdin.sh" || exit 70
+# shellcheck source=hook-output.sh
+source "$_HOOK_SELF/hook-output.sh" || exit 70
 
 hook::buffer_stdin_to INPUT || exit 0
 
@@ -97,7 +103,7 @@ fi
 
 # shellcheck disable=SC2016  # the backticks are literal text in the reasons
 if [[ "$CDP_HIT" == git ]]; then
-  echo 'BLOCKED: Run `git -C <abs path> ...` with absolute paths instead of `cd`; for a multi-line commit message, Write the message to a file and use `git commit -F <file>`.' >&2
+  echo 'BLOCKED: drop the leading `cd <dir>`; give each git call `-C <abs path of its repo>` (a git call that already has -C needs no cd) and use absolute paths for everything else; for a multi-line commit message, pass it on stdin with `git -C <abs path> commit -F - --cleanup=verbatim` and a quoted heredoc, not a message file.' >&2
 else
   echo 'BLOCKED: Write to an absolute path, and run the command with its own directory option (for example `make -C <abs path>`) or an absolute path instead of `cd`.' >&2
 fi

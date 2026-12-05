@@ -141,13 +141,13 @@ assert_exit "PowerShell tool blocks a git global option with a separate value" 2
   "$(guard_exit "git --git-dir /r/.git reset --hard" PowerShell)"
 
 parsed_words="$(
-  # shellcheck source=hook-utils.sh
-  source "$SCRIPT_DIR/hook-utils.sh"
+  # shellcheck source=hook-bash-parse.sh
+  source "$SCRIPT_DIR/hook-bash-parse.sh"
   # shellcheck disable=SC2329  # invoked indirectly as the parser callback
   report() { printf '%s|' "$#" "$5"; }
   hook::bash_parse_segments "gh issue comment --body 'git branch -D x'" report
 )"
-assert_contains "generated hook-utils copy parses a quoted argument as one word" "$parsed_words" "5|git branch -D x|"
+assert_contains "generated hook-bash-parse copy parses a quoted argument as one word" "$parsed_words" "5|git branch -D x|"
 
 rm -f "$LIVE_MARKER"
 assert_exit "no marker: git branch -D x is allowed" 0 "$(guard_exit "git branch -D x")"
@@ -263,16 +263,32 @@ assert_exit "repo-hygiene-<marketplace> data dir with no marker allows" 0 \
 assert_exit "repo-hygiene-<marketplace> data dir with a trailing slash and no marker allows" 0 \
   "$(data_dir_exit "$TEST_ROOT/repo-hygiene-market/")"
 
-NOHU_DIR="$TEST_ROOT/no-hook-utils"
-mkdir -p "$NOHU_DIR/lib"
-cp "$SCRIPT" "$NOHU_DIR/destructive-guard.sh"
-cp "$SCRIPT_DIR/lib/run-marker.sh" "$NOHU_DIR/lib/run-marker.sh"
-no_hook_utils=$(
+NO_MODULES_DIR="$TEST_ROOT/no-hook-modules"
+mkdir -p "$NO_MODULES_DIR/lib"
+cp "$SCRIPT" "$NO_MODULES_DIR/destructive-guard.sh"
+cp "$SCRIPT_DIR/lib/run-marker.sh" "$NO_MODULES_DIR/lib/run-marker.sh"
+no_hook_modules=$(
   jq -n --arg s "$SESSION_ID" '{tool_name:"Bash", session_id:$s, tool_input:{command:"git stash drop"}}' |
-    bash "$NOHU_DIR/destructive-guard.sh" >/dev/null 2>&1
+    bash "$NO_MODULES_DIR/destructive-guard.sh" >/dev/null 2>&1
   echo $?
 )
-assert_exit "missing hook-utils.sh exits 2" 2 "$no_hook_utils"
+assert_exit "missing hook-shell-words.sh exits 2" 2 "$no_hook_modules"
+
+cp "$SCRIPT_DIR/hook-shell-words.sh" "$NO_MODULES_DIR/hook-shell-words.sh"
+no_bash_parse=$(
+  jq -n --arg s "$SESSION_ID" '{tool_name:"Bash", session_id:$s, tool_input:{command:"git stash drop"}}' |
+    bash "$NO_MODULES_DIR/destructive-guard.sh" >/dev/null 2>&1
+  echo $?
+)
+assert_exit "missing hook-bash-parse.sh exits 2" 2 "$no_bash_parse"
+
+cp "$SCRIPT_DIR/hook-bash-parse.sh" "$NO_MODULES_DIR/hook-bash-parse.sh"
+no_git_parse=$(
+  jq -n --arg s "$SESSION_ID" '{tool_name:"Bash", session_id:$s, tool_input:{command:"git stash drop"}}' |
+    bash "$NO_MODULES_DIR/destructive-guard.sh" >/dev/null 2>&1
+  echo $?
+)
+assert_exit "missing hook-git-parse.sh exits 2" 2 "$no_git_parse"
 no_session=$(
   jq -n '{tool_name:"Bash", tool_input:{command:"git branch -D x"}}' | bash "$SCRIPT" >/dev/null 2>&1
   echo $?

@@ -4,7 +4,7 @@ Read-only access to SQL Server-family databases (a local SQL Server container, A
 for agents. The design is [ADR 0086](../../docs/adr/0086-bound-the-sql-server-read-tier-by-a-read-only-principal-and-fixed-registrations.md).
 
 This release ships the versioned config schema, its loader, the single-statement reject list, the
-stdio MCP server with its six tools, the executor that runs each call on SQL Server through
+stdio MCP server with its ten tools, the executor that runs each call on SQL Server through
 `tedious`, the `setup` skill that checks a config and registers its environments, and four
 usage skills (`choose-environment`, `query-safely`, `write-rows` and `run-scripts`), which the
 server also serves over MCP as `skill://` resources. A registration is read-only unless it opts in
@@ -23,73 +23,119 @@ to [writes](#writes), which a person approves on every call. The plugin is off b
    [reference/azure-sql-database.md](reference/azure-sql-database.md), which also covers a free
    database for a trial).
 2. Write a config file outside your project directory (see [Config](#config)).
-3. Run `/sql-server:setup check --config <path>`, then `/sql-server:setup apply --config <path>`.
-   `apply` installs the server into the plugin's data directory, which keeps its path across
-   plugin updates, and prints one `claude mcp add` command per environment, which it runs once you
-   confirm. The command names each credential by reference, `--env 'NAME=${NAME}'`, never by
-   value (for a `command` reference, the names its `allowedEnv` lists), and `apply` reads each
-   registration back to confirm it. Project scope is refused, because
-   the agent can edit the repository. The printed command does not pass `--data-dir` yet: to
-   use the [last-known-good cache](#the-last-known-good-cache), add
-   `--data-dir <absolute path>` after `--environment` yourself.
+3. Run `/sql-server:setup check --config <path>`, then `/sql-server:setup init --config <path>`.
+   `init` installs the server into the plugin's data directory, which keeps its path across
+   plugin updates and keeps one previous copy for `rollback`, then prints one `claude mcp add`
+   command, per shell, for one registration (`sql-server` unless you pass `--name`) with one
+   `--environment` per environment and `--data-dir`. You run that command: setup never runs a
+   registration that reaches further than the one stored. The command names each credential by
+   reference, `--env 'NAME=${NAME}'`, never by value (the variables of every read and write
+   principal; for a `command` reference, the names its `allowedEnv` lists), adds `--write` when an
+   environment takes writes or scripts, and adds `--no-approval` only when you ask for it and every
+   write-enabled environment declares `local: true`. Project scope is refused, because the agent
+   can edit the repository; for local scope, change `--scope user` in the printed command.
 
-The check is a script you can run on its own. From a checkout of this repository:
+The setup actions are one script you can run on its own. From a checkout of this repository:
 
 ```bash
-node plugins/sql-server/skills/setup/scripts/check-setup.mjs --config <path> [--environment <name>] [--data-dir <dir>]
+node plugins/sql-server/skills/setup/scripts/check-setup.mjs --help
+node plugins/sql-server/skills/setup/scripts/check-setup.mjs check --config <path> [--environment <name>] [--data-dir <dir>] [--connect] [--effective] [--strict]
 ```
 
-It prints one PASS, FAIL or INFO row for Node.js, the config, each environment, each credential
-variable (set or not, never its value) and, with `--data-dir`, the installed server copy, then each
-environment's `claude mcp add` command. It exits 1 when a row fails, as it does for a config with a
-literal password, and writes nothing.
+`check` prints one PASS, FAIL, WARN or INFO row for the registration and the node it runs, the
+config, the server copy, any widening a running server holds, each environment, each credential
+(by variable or helper command, never its value), each unresolved pending audit record, and
+whether an Edit deny rule covers each file that controls the registration's reach. It exits 1 when
+a row fails, as it does for a config with a literal password, and changes nothing; `--strict` also
+fails on a WARN. `--connect` signs in to each environment as each principal with read statements
+only, and fails a read principal that can change data or any principal that can open a database
+outside the allow-list.
+
+`--effective` adds, after the rows, one line per environment, `EFFECTIVE  <env>: <json>`, holding
+its settings after `defaults` are merged: server and port, databases and default database, `local`,
+read mode and validation, `expect`, write mode and ceilings, script mode and limits, accepted
+clients, audit text flags, every limit and the connection settings. A secret reference is never
+printed and `caFile` shows only as set or not. Each line is one JSON object, so two configs diff
+with `grep '^EFFECTIVE'` over each output.
+
+A change to the config of a registered server goes through the `apply_config` tool: `diff` shows
+it, `apply`, `add-environment`, `edit-environment` and `remove-environment` print the tool's
+arguments, and nothing is written until the approved call. `apply_config` applies only narrowing
+changes; a widening change (a new environment, server, port, TLS setting or secret reference) is a
+hand edit of the config file and a restart, and setup prints that instead. With no registration naming the
+config, those actions write it directly once rerun with `--yes`, keeping the replaced text as
+`<config>.previous` for `rollback --target config`. A plain `claude plugin uninstall` removes the
+plugin's data directory and with it the server copy every registration names; uninstall with
+`--keep-data` to keep it. `check` fails a registration whose server is missing.
+
+Optional per-environment gate: every data tool takes an `environment` argument, so a consumer
+[PreToolUse hook](https://code.claude.com/docs/en/hooks#pretooluse) with the matcher
+`mcp__sql-server__.*` can read `tool_input.environment` and answer `ask` or `deny` for the
+environments it names (for example, ask before any call to a production environment). The plugin
+ships no such hook; it is yours to write in your own settings.
 
 ## The server
 
 One process serves one registration over stdio:
 
 ```bash
-node plugins/sql-server/src/launch.mjs --config <path> --environment <name> [--environment <name> ...] [--write] [--data-dir <absolute path>]
+node plugins/sql-server/src/launch.mjs --config <path> --environment <name> [--environment <name> ...] [--write] [--no-approval] [--data-dir <absolute path>]
 ```
 
 The `--environment` values are the registration's allow-list: each names an environment of the
 config, one server and its database allow-list. A launch line with one `--environment` serves that
 one environment, as it always has. `--data-dir` names the directory that holds the
-[last-known-good cache](#the-last-known-good-cache); a relative path is a usage error. Every
-registration exposes the same six tools, whatever its allow-list and whether or not it passes
-`--write` or `--data-dir`, and `tools/list` returns the same list every
-time. The `tools` capability declares `listChanged` false.
+[last-known-good cache](#the-last-known-good-cache) and the [reload state](#config-reload); a
+relative path is a usage error. `--no-approval` removes the approval flag from `write`,
+`script_dry_run` and `script_commit` only when the registration passes `--write` and every allowed
+environment that takes writes declares `local: true` in the config in force at start; otherwise the
+flag stays, and one stderr line names each reason. It never removes the flag from `apply_config`.
+Every registration exposes the same ten tools, whatever its allow-list and whether or not it passes
+`--write`, `--no-approval` or `--data-dir`, and `tools/list` returns the same list every time, a
+config reload included; only a valid `--no-approval` changes the `_meta` of `write`,
+`script_dry_run` and `script_commit`. The `tools` capability declares `listChanged` false.
 
 | Tool | Arguments | Returns |
 | --- | --- | --- |
-| `describe_environments` | none | Each allowed environment's database names and patterns, default database, read mode, `local`, whether reads go through the reject list, write and script modes, and the limits in force |
+| `describe_environments` | none | Each allowed environment's database names and patterns, default database, read mode, `local`, whether reads go through the reject list, write and script modes, and the limits in force; and the `fingerprint` of the config in force |
 | `query` | `sql` (one `SELECT`, optionally led by `WITH`), `environment`, `database` | The rows |
+| `list_databases` | `environment` | `databases`: the names on the environment's server its allow-list admits, sorted; `complete`, false with a `reason` when the server may hold more: the row cap stopped the list; off Azure SQL Database, the login holds none of `ALTER ANY DATABASE`, `VIEW ANY DATABASE` or `CREATE DATABASE` in `master`; on Azure SQL Database, where it reads `master`, the login cannot sign in to `master`, or there it is not `dbo` (as the server admin and the Microsoft Entra admin are), holds no `CREATE DATABASE`, and is not a direct member of `##MS_DatabaseManager##` or `##MS_DefinitionReader##`. It runs in the default database, so an environment without one refuses it |
 | `list_objects` | `environment`, `database`, `schema` | Schemas, tables and views |
 | `describe_object` | `name`, `schema`, `environment`, `database` | Columns, keys and indexes |
-| `preview_write` | `name`, `schema`, `environment`, `database` | The triggers on a table, the foreign keys that cascade from it, and the triggers on each table a cascade reaches |
-| `write` | `sql` (one `INSERT`, `UPDATE`, `DELETE` or `MERGE`, optionally led by `WITH`), `expectedRows`, `environment`, `database` | The committed row count; refused without `--write` |
+| `preview_write` | `name`, `schema`, `environment`, `database`, and `sql` with `expectedRows` | The triggers on a table, the foreign keys that cascade from it, and the triggers on each table a cascade reaches; given `sql` and `expectedRows`, a `previewToken` when `write.confirmAbove` asks for one |
+| `write` | `sql` (one `INSERT`, `UPDATE`, `DELETE` or `MERGE`, optionally led by `WITH`), `expectedRows`, `environment`, `database`, `previewToken` | `outcome` `committed` and the row count; refused without `--write` |
+| `apply_config` | `configText`, `expectedFingerprint` | Writes `configText` over the config file when the file's fingerprint is still `expectedFingerprint`; refuses a change that widens the config in force (`config-widening`); returns by pointer the narrowing keys that apply on the next call, any environment the change closes until the next server start, and the new fingerprint |
 
 `environment` is optional on a registration that serves one environment. On one that serves more,
 every tool refuses a call that leaves it out, naming the allowed set, so what a person approves
 names where it runs. `database` is optional for reads, which run in the environment's default
 database; `write` must name it when the environment allows more than one database (a pattern
 counts as more than one). An environment or database outside the allow-list is refused before
-any connection opens, and a call cannot name a server. A refusal or a failed call comes back as a
+any connection opens, and a call cannot name a server. The one connection to a database the
+allow-list need not name is `list_databases` on Azure SQL Database, which reads `sys.databases` in
+`master` with fixed SQL that takes no caller input. Under `impersonated-reader` that read runs as
+`read.reader` too, so the call fails when that user does not exist in `master`. A refusal or a failed call comes back as a
 tool error (`isError: true`) whose text is the reason, then one JSON line holding a stable `code`
 from the table below, the `environment` when one was resolved, the `phase` for `busy`, `timeout`
 and `unreachable`, and a `next` step. `structuredContent` holds the same fields and the reason as
-`message`. An error a `write` hits after its batch was sent keeps its text and carries no code yet.
+`message`. A `write` that does not commit carries its outcome as the code (see [Writes](#writes)),
+and `auditFailed: true` when the audit sink could not record that outcome.
 
 ### Outcome and refusal codes
 
 | Code | Next step |
 | --- | --- |
+| `audit-unavailable` | set audit.dir to an existing directory outside the project that this user can write, or fix the cause the message names; nothing was sent |
 | `auth-failed` | check that the login the config names exists, is enabled and that its secret reference yields its current password; for entra-default, sign in again with the credential source it uses |
 | `busy` | every connection the environment allows was in use for the whole time budget; retry, or raise connection.poolMax or limits.wallClockMs |
+| `client-not-accepted` | the environment's acceptedClients does not list this client's name; use a listed client, or change acceptedClients |
 | `committed` | nothing to do: the write committed |
-| `config-invalid` | fix the config file the message names, then restart the server |
+| `config-fingerprint-mismatch` | the config file changed since its fingerprint was read; take the current fingerprint from a result's configHeld or configInvalid note when it carries one, else from describe_environments, rebuild the change on the current file, and apply it again |
+| `config-invalid` | fix the config file the message names; the fix's narrowing keys apply on the next call and its widening keys wait for the next server start, and a first valid config after an invalid start waits whole |
+| `config-widening` | apply_config writes only changes that narrow the config in force; a person makes a widening change in the config file by hand and restarts the server (an /mcp reconnect), and when the widening named is a hand edit already in the file and waiting for that restart, restarting first lets the narrowing change apply |
 | `database-not-allowed` | use a database the environment allows; describe_environments lists its names and patterns |
 | `database-required` | name the database in the database argument; describe_environments lists what the environment allows |
+| `environment-closed` | a config change closed this environment, so it refuses every call until the next server start; an /mcp reconnect serves it from the config file again, and other environments are unaffected |
 | `environment-not-allowed` | use an environment from the allow-list; reaching another takes a registration a person makes |
 | `environment-required` | name one of the allowed environments in the environment argument; describe_environments lists them |
 | `expected-rows-above-max` | split the write so each call expects no more rows than the environment's write.maxRows |
@@ -99,12 +145,22 @@ and `unreachable`, and a `next` step. `structuredContent` holds the same fields 
 | `invalid-arguments` | match the tool's input schema |
 | `lock-timeout` | another session held a lock past limits.lockTimeoutMs; retry later or read less |
 | `policy-error` | the policy check failed, so the call was refused; report the message |
-| `refused` | the call was refused before it reached the database; read the message for the rule |
+| `preview-token-expired` | the preview token is past its lifetime; run preview_write again |
+| `preview-token-mismatch` | a preview token is good once, for the environment, database, sql and expectedRows it was issued for; run preview_write again for this write |
+| `preview-token-required` | run preview_write with the same environment, database, sql and expectedRows, and pass the previewToken it returns; the environment's write.confirmAbove asks for one above it |
+| `project-not-allowed` | start the session from a project directory inside one of the environment's allowedProjectRoots; changing that list is a config change a person makes |
+| `refused` | the call was refused before its statement ran and changed nothing; read the message for the rule |
 | `refused-identity` | the server is not the one the environment's expect block names; check the config's server and expect |
 | `result-too-wide` | select fewer or shorter-named columns, or raise limits.maxResultChars |
 | `rolled-back` | the write rolled back and changed nothing; read the message, then retry |
 | `rolled-back-count-mismatch` | the write affected a different row count than expected and rolled back; check the WHERE clause |
 | `rolled-back-signature-mismatch` | the script changed something its approval did not cover and rolled back; preview it again |
+| `script-refused` | rewrite the script so the rule the message names accepts it; nothing was sent |
+| `script-token-expired` | the script token is past its lifetime; run script_dry_run again |
+| `script-token-mismatch` | a script token is good only for the script, environment, database, server, login and config of its dry run; run script_dry_run again |
+| `script-token-reused` | a script token is good once; run script_dry_run again |
+| `script-token-unknown` | run script_dry_run for this script and pass the token it returns |
+| `scripts-not-opted-in` | run scripts on an environment that sets scripts.mode approve, from a registration started with --write |
 | `server-error` | the server answered with an error; read the message, fix the statement or the name it gives, and retry |
 | `statement-refused` | rewrite the statement so the reject list accepts it |
 | `timeout` | the call ran past its time budget in the phase it names; retry, or raise the limit for that phase |
@@ -118,9 +174,8 @@ credentials), `connect`, `execute`, or `breaker` (the environment's breaker held
 `command` secret helper that runs past its timeout ends the call with `timeout` in the `secret`
 phase; any other helper failure is `auth-failed` there, and its message names the reference's
 config pointer and the provider's error code (see [Secret references](#secret-references)).
-`committed`, `failed-before-send`, `refused`, `rolled-back`, `rolled-back-count-mismatch`,
-`rolled-back-signature-mismatch` and `unknown` are reserved for the audited write and script
-outcomes; no call returns them yet.
+No call returns `rolled-back` as an error: a dry run's normal result is `rolled-back`, and a write whose batch the server answers with an error
+reports `unknown`, since a trigger can commit before the error.
 
 ### Cancellation
 
@@ -134,14 +189,126 @@ promptly. The server never sends `notifications/cancelled` itself.
 
 A config that is missing, cannot be parsed or breaks a rule when the server starts does not stop
 it: the server starts with no environment, keeps the same `tools/list`, and refuses every call
-with `config-invalid`, naming the file and the first problem. A bad launch line (a missing
+with `config-invalid`, naming the file and the first problem in a `configInvalid` note that also
+carries the file's fingerprint when it could be read. A bad launch line (a missing
 `--config` or `--environment`, an unknown argument) exits 2.
+
+### Config reload
+
+The server notices a change to its config file on the next call, with no reconnect: each call
+compares the file's modification time, change time and size with the last read (a read close to
+the file's modification time is repeated, so two writes in one clock tick are both seen), and a
+directory watch with a poll fallback marks the file changed between calls. Only bytes with a new
+fingerprint are parsed and checked again, with the same real-path, outside-the-project,
+literal-secret, schema and cross-key checks as at start. Each call runs on the config in force when
+it starts and finishes on it.
+
+A valid change is compared with the config in force, key by key. Narrowing keys apply on the next
+call; widening keys, including any key the server does not classify as narrowing, wait for the next
+server start (an `/mcp` reconnect or a new session), each named. So an edit that revokes writes to
+one environment and adds a database to another revokes the writes at once and holds the database.
+The config put in force is the config in force with each narrowing key taken from the file, checked
+against the config in force before it applies, and it is never wider than the config in force. For
+databases and limits it is never wider than the file either:
+
+- A `databases` edit that drops names applies on the next call, even when it moves the default
+  database or leaves one name where there were several; one that also adds names applies the
+  removal and holds the addition. Adding a name or a pattern waits, and so does a reorder alone that
+  moves the default.
+- A removal that would leave nothing to serve closes its environment: a `databases` list that keeps
+  no name of the one in force (a renamed single database, say, or `["app"]` replaced by `["app*"]`,
+  since the server never infers that a pattern covers a name), or an edit that keeps no environment
+  in force (every environment replaced). From the next call until the next start, every tool call
+  to a closed environment, reads included, refuses with `environment-closed`, naming the reason and
+  that a restart resolves it; other environments are unaffected, and the added names or
+  environments wait like any addition. A later edit never reopens a closed environment, even one
+  that restores its old list; only the next start does.
+- Where a call that names no database runs never moves before the next start. When the edit removes
+  the default database in force, a call in that environment that names no database refuses with
+  `database-required`, naming the reason, until the next start; a call that names an allowed
+  database runs. When the environment allowed more than one database at start, a write still names
+  its database.
+- A limit is judged on each environment the key feeds, so lowering it in one environment applies
+  while raising it in another in the same edit waits. A limit key that raises some environment
+  against the file still applies when, with the held keys kept, it raises none: a lowered default
+  whose only raise comes from another environment's removed override, which waits.
+- The write and script settings `defaults` can carry are judged the same way, on what each
+  environment that takes them gets after the merge: a raised `maxRows`, `confirmAbove`,
+  `scripts.maxBytes` or script limit, an added client in `acceptedClients` or a removed list, and
+  `keepText` turned on each widen; the opposite narrows. A default change reaches only the
+  environments with that tier's block that do not set the key themselves, and a default lowered
+  in the same edit that removes an environment's own lower value applies while that removal waits.
+  When an applied change turns an environment's `audit.keepText` or `audit.scripts.keepText` off,
+  the audit directory gets one `text-dropped` line naming the environment, the flag and the
+  fingerprint of the config now in force, never statement text; with no audit directory, or one
+  that cannot record, a stderr line (`event=audit-text-dropped-not-recorded`) says so.
+- Leaving a local-only relaxation narrows: `local: true` removed, `read.validate: false` turned
+  back on, and `connection.encrypt: optional` replaced, each judged on what the environment gets
+  after the defaults merge. Entering one widens, and so does any other `encrypt` change.
+
+Two cases stay wider than the file until the next start. A `wallClockMs` an environment derives
+from `requestTimeoutMs` plus `connectTimeoutMs` stays above the file's while a key it derives from
+waits: a lowered `connectTimeoutMs`, whose direction is not classified, or a removed defaults
+`wallClockMs` that raises another environment. And when the narrowing keys alone would not make a
+valid config, the whole change waits. A narrowing key that would widen access without a widening
+key held beside it waits with it. A first valid config after a start on an invalid one waits whole.
+While a key is held, every tool result carries `pendingWidening`, the pointer of each widening key,
+and a `configHeld` note naming them and, under `narrowingHeld` with a `reason`, any narrowing key
+held with them. While an environment is closed, `configHeld` also names it under `closed` with its
+reason, `describe_environments` lists it under `closed` instead of among the environments it
+serves, the `apply_config` result names it under `closed`, and the closing pointer applies with the
+rule `environment-closed`. A reload never adds an environment the launch line does not name.
+
+A config file that turns invalid after a valid start keeps the config in force for reads: every
+result carries a `configInvalid` note with the file, its first problem, the generation in force and
+the fingerprint of the file on disk, and `write` refuses with `config-invalid` until the file is fixed. Each reload attempt writes one
+stderr line naming the generation, the outcome (`applied`, `partial` when narrowing keys applied
+and others are held, `held`, `invalid` or `unchanged`), the keys or the reason, and under `closed`
+each environment closed until the next start, never a value.
+`describe_environments` reports the fingerprint of the config in force: the file's while the file
+is in force, and, while only part of a change applied, `configFingerprint` of that config, which no
+file holds. When a change removes an environment, its calls refuse at
+once; when it changes an environment's server, port, databases, principal or TLS settings, that
+environment's open connections take no new call and close when their calls end, and its remembered
+secrets are dropped.
+
+With a data directory (`--data-dir`, else `CLAUDE_PLUGIN_DATA`), the held keys and closed
+environments are also written to `reload-state.json` there (the fingerprint in force, the widening
+pointers as `pending`, empty when only an environment is closed, any held narrowing pointers as
+`narrowingHeld`, each closed environment's name under `closed`, and since when), owner-only on POSIX
+(on Windows it takes the data directory's permissions), so another process can report it. Each
+reload attempt rewrites the file, keeping it while any environment is closed even with nothing
+pending, and removes it when nothing is held or closed; a start does not touch it, so after a
+restart it still describes the previous process until the first reload attempt.
+
+Known issue: because a start leaves the file alone, it can outlive the restart that applied what it
+lists, and setup's check then reports a widening as still held, or an environment as still closed,
+when it is already in force or open again. The file is for reporting only: the server never reads
+it, so it changes nothing the server allows. Registrations that share a data directory also share
+the file. Keying it per registration is a follow-up.
+
+`apply_config` is setup's path for writing the config. It takes the whole new file as
+`configText` and the fingerprint of the file the change was made from: the `configHeld` or
+`configInvalid` note's fingerprint while a result carries one (the file on disk then differs from the
+config in force), otherwise the one `describe_environments` reports; `fileFingerprint` in
+`src/kernel/session/config-fingerprint.mjs` computes it from the file's bytes. It writes nothing
+unless the text parses and passes every check, no key of it widens the config in force
+(`config-widening`; with no config in force every config widens), and the file's fingerprint
+still matches; then it
+writes a temporary file beside the config and renames it over, and the next call reloads it under
+the rules above. The rename keeps the file's POSIX mode; on Windows the new file takes its
+directory's inherited permissions, so a permission set on the file alone is lost. It reaches no database, runs while the
+file on disk is invalid so a bad file can be fixed through it while a config is in force, and carries the approval flag on every
+registration, `--no-approval` included.
+
+### Protocol revisions, annotations and skills
 
 The server answers the stateless 2026-07-28 MCP protocol (`server/discover` and per-request
 `_meta`) and the `initialize`-based 2025-11-25 protocol, with the same `tools/list` in both. A
 successful call returns its result as JSON text only, with no `structuredContent`. Annotations mark
-the five tools that reach no write `readOnlyHint` and `write` `destructiveHint`; they are hints a
-client may ignore, and the approval flag on `write` stays the control. `query`, `list_objects` and
+the five tools that reach no write `readOnlyHint` and `write`, `script_dry_run`, `script_commit`
+and `apply_config` `destructiveHint`; they are hints a client may ignore, and the approval flag on
+those four stays the control. `query`, `list_objects` and
 `describe_object` declare `anthropic/maxResultSizeChars` at the default `limits.maxResultChars`
 (50000), which exempts them from `MAX_MCP_OUTPUT_TOKENS`, so a `query` result within that default
 bound stays inline; `list_objects` and `describe_object` have no character bound of their own.
@@ -165,36 +332,217 @@ The write tier is off by default. A registration opts in with `--write`, and its
 hold a `write` block naming a write principal: a second login or Entra identity, separate from
 the read principal in `auth` (see [Config](#config)). The read tools keep connecting as the read
 principal. Without `--write`, `write` refuses every call before it connects. The setup skill's
-registration commands leave `--write` out, so add it yourself to a registration you want to write
-through. They also forward only the read principal's credential variables. For a `sql-login`
-write principal, add one `--env 'NAME=${NAME}'` entry for each variable its `write.auth` names
-(an env reference's variable, or the names a `command` reference's `allowedEnv` lists),
-such as `--env 'SQL_WRITER_USER=${SQL_WRITER_USER}' --env 'SQL_WRITER_PASSWORD=${SQL_WRITER_PASSWORD}'`,
-or the first approved `write` fails because the variable is not set. An `entra-default` write
-identity needs no extra `--env` entry: its `clientId` comes from the config.
+registration command adds `--write` when an environment's `write` or `scripts` mode is not off,
+and forwards the write principal's variables along with the read principal's. An `entra-default`
+write identity needs no `--env` entry: its `clientId` comes from the config.
 
 - **Approval on every call.** `write` carries `_meta["anthropic/requiresUserInteraction"]: true`,
   so Claude Code shows its permission prompt on every call in every permission mode, and no allow
   rule skips it. In `dontAsk` mode Claude Code denies the call, and a `--permission-prompt-tool`
-  cannot approve it. The other five tools stay unflagged.
-- **One guarded batch.** The server runs `BEGIN TRANSACTION`, the statement, a comparison of
-  `@@ROWCOUNT` with `expectedRows`, and `COMMIT` or `ROLLBACK` as one batch, after the same
-  per-call guards as a read and before the same `@@TRANCOUNT` check. A different count rolls back
-  and returns a tool error naming both counts. No transaction stays open while the prompt waits.
+  cannot approve it. The other five tools stay unflagged. The one exception is a valid
+  `--no-approval` (see [The server](#the-server)): every allowed environment that takes writes
+  declares `local: true`, so the flag is dropped from `write`, and a write to an environment whose
+  config in force no longer declares `local: true` is refused (`write-not-opted-in`). Removing
+  `local: true` from an environment narrows, so it applies on the next call: from then on the
+  environment takes no write without approval, its reads go through the reject list, and its login
+  is sent with TLS, since the file can hold none of those without `local`. Setting `local: true`
+  widens and waits for the next start. A write without
+  approval is also refused (outcome `refused`) while the server has any linked server, since a
+  four-part name, a synonym or a remote query could carry it off the local server; the check reads
+  `sys.servers` as the write login, which sees every linked server unless its public login mapping
+  was removed.
+- **The server bounds the rows.** The server adds `TOP (expectedRows + 1)` right after the
+  statement's `INSERT`, `UPDATE`, `DELETE` or `MERGE`, so a statement whose predicate matches more
+  rows touches at most one more than `expectedRows` before it rolls back. A `TOP` the statement
+  carries itself is refused, since it could change that bound; a `TOP` inside a subquery or the
+  source `SELECT` of an `INSERT` stays. This applies to every `write` block, with or without
+  `write.mode`. A `MERGE` counts the rows of all its actions together. Rows a trigger or a cascading
+  foreign key changes are neither bounded nor counted.
+- **COMMIT on its own round trip.** The write batch runs the statement in a transaction, reads
+  `ROWCOUNT_BIG()`, rolls back when it differs from `expectedRows`, and returns the count; `COMMIT`
+  follows as a separate round trip that sends nothing when the batch rolled back. Both follow the
+  same per-call guards as a read and precede the same `@@TRANCOUNT` check. No transaction stays
+  open while the prompt waits. The batch first refuses (outcome `refused`) while the database holds
+  any enabled `INSTEAD OF` trigger for the statement's action (any action for `MERGE`): such a
+  trigger runs in place of the statement, so neither the bound nor the count would describe what
+  changed.
+- **Outcomes.** A `write` that commits returns `outcome: committed` and `rowCount`. Every other
+  outcome is the error's code: `refused-identity`, `busy` or `failed-before-send` when the write
+  batch was never sent; `refused` when one of the batch's checks stopped it before the statement
+  ran; `rolled-back-count-mismatch` naming both counts; and `unknown` for anything else after the
+  batch was sent (a server error in the batch, since a trigger can commit before the error ends it,
+  a killed session, a timeout, a lost connection, a verdict cut by `rowCap`, any failure in the
+  `COMMIT` round trip). After `unknown`, read the table before trying again. A write is never sent twice.
 - **The write reject list.** It accepts one `INSERT`, `UPDATE`, `DELETE` or `MERGE`, optionally
   led by `WITH`, and refuses every other statement kind, a second statement (a `SELECT` after
   `INSERT ... VALUES` included), transaction control, `SELECT ... INTO`, `OUTPUT`, `OPENROWSET`,
-  `OPENQUERY` and `OPENDATASOURCE`. Like the read list it is a heuristic; the write principal's
-  grants bound what a write can change. `expectedRows` is at most 2147483647, the largest
-  `@@ROWCOUNT`.
-- **An outcome the server cannot know.** When the request timeout cancels a write, or a trigger
-  returns more rows than `rowCap`, the tool error says whether the write committed is not known.
-  Read the table before trying again.
-- **Preview first.** The row-count check reads `@@ROWCOUNT`, which per #5940's Evidence counts
-  only the target table's rows, not the rows a trigger or a cascading foreign key changes. Call
-  `preview_write` on the target table before `write`. It runs
-  as the read principal and lists only what that principal can see, so a trigger or foreign key on
-  a table it cannot see is missing from the preview.
+  `OPENQUERY` and `OPENDATASOURCE`. It lexes the statement once more in strict mode before adding
+  the bound, which refuses text the first pass accepted only loosely. Like the read list it is a
+  heuristic; the write principal's grants bound what a write can change. `expectedRows` is at most
+  2147483647.
+- **Audit.** With a top-level `audit.dir`, each write appends a pending line, synced to disk before
+  the write is sent, and an outcome line after, to an owner-only JSON-lines file in the `sql-server`
+  folder the server makes in that directory (one file per process and day). The folder is made
+  owner-only before any file is opened in it: mode 0700, refused on POSIX when another user owns it
+  or it is open to others, and on Windows open to the user and SYSTEM only, as the last-known-good
+  cache is; each file is mode 0600 and, on Windows, owner-only too. The configured directory itself
+  is never changed. A line holds the
+  environment, database, tool, statement kind, expected and actual rows, the expect identity, the
+  outcome and the SHA-256 digest of the statement's shape with every literal replaced by a
+  placeholder. The digest identifies the statement's shape, not its values, and it is not
+  anonymization: names and structure stay. The statement text is kept only where the environment
+  sets `audit.keepText: true`, and it can hold row values. A write to an environment without
+  `local: true` is refused (`audit-unavailable`) while no audit directory is set, while the
+  directory is missing or inside the project, or when the pending line cannot be written and
+  synced; nothing is sent then. When only the outcome line fails, the result carries the true
+  outcome and `auditFailed: true`, and the pending line stays. At start, the server writes one
+  stderr line (`event=audit-unresolved`, the environment, id and time) for each pending line no
+  outcome closes, from any process writing to the directory. Before-images are not kept yet, and
+  nothing is pruned.
+- **Stats.** With a top-level `stats.dir`, each tool call appends one line, best effort and never
+  waited on, to an owner-only JSON-lines file in a `sql-server` folder there, made as the audit
+  folder is: the tool, environment, client name, outcome,
+  duration, row count and truncation, never SQL text. A failed line is dropped with one stderr line.
+- **Larger writes.** `write.maxRows` refuses a `write` expecting more rows before it connects.
+  Above `write.confirmAbove`, a `write` needs the `previewToken` that `preview_write` returns when
+  given the same `sql` and `expectedRows`: the token is held in memory, good once, for that
+  environment, database, statement and count, until `write.previewTokenLifetimeMs`.
+  `preview_write` is a read-class tool by design: it runs as the read principal and carries no
+  approval flag, so its token approves nothing. The token only binds what a later `write` must
+  match, and that `write` carries the approval. A write refused before it is sent, for a missing
+  audit directory or an audit line that cannot be written, leaves the token unspent.
+- **Accepted clients.** `acceptedClients` refuses a `write` from a client whose self-reported
+  name (`clientInfo.name`, sent per request on 2026-07-28 and at `initialize` on 2025-11-25) it
+  does not list, or that reports none. Any client can report any name, so this is a heuristic,
+  never a control.
+- **Preview first.** The row-count check counts only the target table's rows, not the rows a
+  trigger or a cascading foreign key changes. Call `preview_write` on the target table before
+  `write`. It runs as the read principal and lists only what that principal can see, so a trigger
+  or foreign key on a table it cannot see is missing from the preview.
+
+## Scripts
+
+`script_dry_run { scriptText, environment?, database? }` runs a T-SQL deployment script and rolls
+it back; `script_commit { scriptText, token, environment?, database? }` runs it again and commits only
+when it did the same thing. Both are write-class tools: they need `--write`, a write block whose mode
+is not `off`, `scripts.mode: "approve"` and `expect` on the environment, and they run as the write
+login. Both carry the approval flag and `destructiveHint`; a valid `--no-approval` drops the flag on
+both, as on `write`, and a script that runs without approval is refused while the server has a
+linked server.
+
+**A dry run is not free.** It runs every statement for real inside a transaction it always rolls
+back: it takes and holds locks while it runs, fires triggers, and consumes identity and sequence
+values, which stay consumed. It cannot undo anything outside the transaction.
+
+**How a run goes.** The server splits the script on `GO` lines and checks every batch before it
+connects (the static rules below). It then reads the definitions of every trigger in the database
+and every server-level trigger, disabled ones included, of every procedure the script calls by
+name, and of every procedure those call, at any depth. It refuses the script if any holds its own
+`COMMIT`, `ROLLBACK`, `BEGIN TRAN` or `SAVE TRAN`, dynamic SQL (`EXEC (...)` or `EXEC @name`), or a
+call to a procedure named with a database part, and when a name it reaches is a synonym, a CLR or
+extended procedure, or no module in the database at all (a missing, system or temporary name)
+unless the script creates that procedure. A call the script itself makes to a procedure named with
+a database part is refused before connecting, since the check reads the target database only. It opens two
+transaction levels plus one for each `COMMIT` word in the script, so no `COMMIT` the script runs,
+whichever `BEGIN TRAN` an `IF`, an error or a `RETURN` skipped, can commit the runner's outermost
+transaction, and sends each batch as its own request. Before the
+first batch and after each one, a probe request sets `XACT_ABORT ON`, `IMPLICIT_TRANSACTIONS OFF`
+and the script lock timeout again, and reads `@@TRANCOUNT` and this session's log record count per
+database from `sys.dm_tran_session_transactions` and `sys.dm_tran_database_transactions`. A batch
+that leaves `@@TRANCOUNT` below the runner's levels ends the run. The connection is discarded when
+the call ends, so no transaction stays open while a person decides whether to commit.
+
+**What the module check does not read.** It never reads a user-defined function the script calls.
+A function can call an extended procedure, whose effect no rollback undoes, and after the script's
+own `ROLLBACK` a statement allowed there (`ROLLBACK; PRINT dbo.f()`) runs such a function outside
+any transaction. That needs a function that already calls an extended procedure and `EXECUTE` on
+that procedure, which already lets the login do the same through any `write` or `script_commit`.
+It also never reads objects that already exist in the target database and reach another one: a view
+or synonym over another database's table, or a trigger or procedure that writes one. A write through
+them can fire triggers in that other database, which the check does not read either. The static
+rule covers the script's own text only.
+
+**Outcomes.** A refusal before the first batch is sent changes nothing (`script-refused`,
+`scripts-not-opted-in`, a token code, or `refused` for the module check and the linked-server
+guard). Once any batch is sent, every failure is `unknown`, a dry run's included: read the database
+before running the script again. A dry run that finishes returns `rolled-back` and a token; a commit
+returns `committed`, or `rolled-back-signature-mismatch` with both signatures. On Azure SQL
+Database, the first dry run of a schema change has logged more records than the commit after it, so
+the commit rolled back with `rolled-back-signature-mismatch`; run a fresh `script_dry_run` right
+before `script_commit`.
+
+**The token.** It binds SHA-256 of the exact script, the environment, the database, the server
+`expect` names, the write login and the environment's config in force. It is good once, consumed
+when presented whatever the result, held in memory only (a restart voids it), and expires after a
+fixed lifetime. A reload that changes only another environment leaves it good.
+
+**The signature.** Per batch: the log records each database gained (tempdb left out), whether the
+batch finished without an error, and the column names and row count of each result set. A commit
+matches only when every record count and shape equals the dry run's; log bytes are reported as
+advisory and never decide. A dry run returns these counts and shapes, never rows. The signature
+cannot see a change of values that writes the same number of log records, nor anything outside the
+transaction log. The container suite checks a dry run and its commit match for a trigger, a cascade,
+a minimally logged `SELECT ... INTO` and a result set beside a write. One exclusion: an update that
+writes a large `nvarchar(max)` value can log a different number of records each time, so its
+commit rolls back with `rolled-back-signature-mismatch`; run such a change with `write` instead.
+
+**Permission.** Reading the transaction views needs `VIEW SERVER PERFORMANCE STATE` (SQL Server 2022
+and later) or `VIEW SERVER STATE` (SQL Server 2019) for the write login. Without it the probe fails
+before the first batch, so the run ends `failed-before-send`. Either is a server-level grant: it also
+lets the write login read every session's requests and SQL text on the server
+(`sys.dm_exec_requests`, `sys.dm_exec_sql_text`), and a script can carry what it reads out in an
+error message or in the row counts and log records a dry run returns. Grant it only where the write
+login may see the other applications' queries on that server. The module check needs `VIEW
+DEFINITION` on the database and, except on Azure SQL Database, which has no server-level triggers,
+`VIEW ANY DEFINITION` on the server, which lets the write login read the definitions of modules in
+every database: without them, or when a trigger or called procedure is encrypted so its definition
+cannot be read, the script is refused before it runs.
+
+**Static rules.** Refused before anything is sent: a byte order mark or text with no UTF-8 form, a
+Unicode bidirectional control character anywhere (it can make the text an approver reads differ
+from the text that runs), a script over `scripts.maxBytes`, `GO` with a count, sqlcmd commands and `$(variables)`, text the
+strict lexer cannot read, four-part names, `OPENROWSET`, `OPENQUERY` and `OPENDATASOURCE`, the
+external REST procedure, `EXECUTE` of a system or extended procedure or of a name in a variable, a
+synonym for one, a call to a procedure named with a database part (`db.dbo.p` or `db..p`, the
+target database's own name included), a write or DDL on an object named with a database part (the
+object `INSERT`, `UPDATE`, `DELETE`, `MERGE`, any `INTO`, `TRUNCATE TABLE`, `BULK INSERT`, `CREATE`,
+`ALTER` or `DROP` of a `TABLE`, `EXTERNAL TABLE`, `SEQUENCE` or `QUEUE`, `UPDATE STATISTICS`,
+`RECEIVE ... FROM` or `DBCC CHECKIDENT` names, or an `INDEX`, `STATISTICS` or `TRIGGER` statement
+names after `ON`, in each item of a `DROP INDEX` list and in `FULLTEXT INDEX` too), a sequence value
+drawn from one (`NEXT VALUE FOR`, which no rollback returns), a write through a stand-in for one (a
+common table expression over one or over another such expression, and for `UPDATE` or `DELETE` the
+alias of one, of such an expression or of a derived table over either, or the exposed name of one
+written with no alias, in the target's own query scope; a subquery, derived table or common table
+expression body is its own scope, and a statement ends at a semicolon, a top-level `INSERT`,
+`UPDATE`, `DELETE` or `MERGE` that starts one, or a top-level `SELECT`, `DECLARE`, `PRINT`, `IF`,
+`EXEC`, `RETURN` or `RAISERROR` after an `UPDATE` or `DELETE`), a synonym, view or inline
+table-valued function over one (a view inside `CREATE SCHEMA` included; any table source of three
+or more parts counts, the target database's own name and a method called on a column in a `FROM`
+or `APPLY` entry included),
+statements that cannot run in a transaction (`BACKUP`, `RESTORE`, `RECONFIGURE`,
+database DDL), `USE`, dynamic SQL, `WHILE` and `GOTO`, `BEGIN DISTRIBUTED TRANSACTION`, a `COMMIT`
+beyond the script's `BEGIN TRAN` count, transaction control in a module body, `SET
+IMPLICIT_TRANSACTIONS ON` and `SET ANSI_DEFAULTS ON`, `EXECUTE AS LOGIN` or `USER` and `SETUSER`
+outside a module body, `SHUTDOWN`, `KILL`, `BULK INSERT`, external data sources, tables and file
+formats, and DBCC commands outside a read-and-check list, with the `CLEAR` or `REPAIR_` options, or
+`CHECKIDENT` of a variable.
+
+In a batch, after its first `COMMIT` or `ROLLBACK` outside a module body, a statement may only be
+`RAISERROR`, `THROW`, `PRINT`, `COMMIT` or `ROLLBACK` until the batch ends. Around those the server
+reads `BEGIN` and `END` (bare, or with `TRY` or `CATCH`), `ELSE`, and `IF` with a condition that
+holds no statement, so `BEGIN TRY ... COMMIT END TRY BEGIN CATCH IF @@TRANCOUNT > 0 ROLLBACK; THROW
+END CATCH` passes. `END CONVERSATION`, `BEGIN DIALOG`, `BEGIN TRAN` and any other statement there are
+refused, and no expression there may draw `NEXT VALUE FOR`. A later batch takes any statement the
+other rules allow: no `COMMIT` can end the runner's outermost level, so a later batch runs inside
+the runner's transaction, and a batch that leaves `@@TRANCOUNT` below the runner's levels, as a
+`ROLLBACK` does, ends the run before the next batch is sent.
+
+**Config.** Per environment: `scripts { mode, maxBytes, limits { batchTimeoutMs, totalMs,
+lockTimeoutMs } }` and `audit.scripts.keepText`, which keeps each script's whole text in its audit
+line, credential literals such as a `CREATE LOGIN ... PASSWORD` included. A remote script environment needs `audit.dir`:
+each run writes a pending line before the first batch and an outcome after, and a commit's line
+names its dry run's. `describe_environments` reports each environment's script mode, and, when it
+is on, the size cap and limits in force.
 
 ## What keeps a registration read-only
 
@@ -266,7 +614,9 @@ the most calls in flight to one server and port. A read whose connect fails with
 error retries once on a new connection after `retry.baseDelayMs` (with up to 20% added), inside
 its budget; a write never retries. After `breaker.failureThreshold` connect failures in a row an
 environment's breaker fails its calls at once with `unreachable` for `breaker.breakMs`, then lets
-one call try, doubling the break up to `breaker.maxBreakMs` while that call fails. Every session
+one call try, doubling the break up to `breaker.maxBreakMs` while that call fails. A sign-in one
+database refuses (4060 cannot open database, 40613 database unavailable) leaves the breaker alone,
+so a dropped database does not hold off reads of the others. Every session
 carries the application name `sql-server-plugin (agent session)`, or `connection.appName`, so a
 server's session list shows which sessions an agent opened. `sql-login` resolves the user and
 password through their [secret references](#secret-references) when a connection opens.
@@ -288,8 +638,10 @@ exits non-zero.
 The executor loads `tedious` and `@azure/identity`, the dependencies in `package.json`, on the
 first call, so the server starts without them and a call made before they are installed fails
 with a tool error saying so. `package-lock.json` pins their whole tree. Claude Code installs that
-tree when it copies the plugin into its cache, and `/sql-server:setup apply` installs it with
-`npm ci` into the server copy in the plugin's data directory, the copy a registration runs.
+tree when it copies the plugin into its cache, and `/sql-server:setup init` installs it with
+`npm ci` into the server copy in the plugin's data directory, the copy a registration runs. A
+server started before an install loads those dependencies from the new copy on its first call,
+so reconnect running registrations (`/mcp`) after an install.
 
 ### The reject list
 
@@ -396,7 +748,12 @@ is 5000 or half of `requestTimeoutMs`, whichever is smaller), `rowCap`,
 `wallClockMs` (at least `requestTimeoutMs`), `deadlockPriority`, `maxDop`, `maxGrantPercent`,
 `maxQueue` and `maxResultChars`. `defaults` takes the same limits, at its top level or under
 `limits`, plus `readMode`, `read`, `connection`, `retry` and `breaker`; an environment's own value
-wins. Values neither sets take the chosen row of
+wins. `defaults` also takes the write and script settings an environment would otherwise repeat:
+`write.maxRows`, `write.confirmAbove`, `acceptedClients` and `audit.keepText` reach each
+environment that has its own `write` block, and `scripts.maxBytes`, `scripts.limits` and
+`audit.scripts.keepText` each one that has its own `scripts` block. No default turns a tier on:
+`defaults` refuses `write.mode`, `write.auth`, `write.previewTokenLifetimeMs` and `scripts.mode`,
+and an environment without the block takes none of them. Values neither sets take the chosen row of
 [reference/read-safety-measurement.md](reference/read-safety-measurement.md#chosen-defaults). An
 environment may
 add `"write": { "auth": { ... } }`, the write principal a `--write` registration's `write` tool
@@ -422,10 +779,10 @@ The rest of an environment's keys are optional:
 | `defaultDatabase` | Where a read that names no database runs; it must match an item of `databases`. Without it, the first item is the default when it is a name. |
 | `readMode` | `read-only-principal` (the default): `auth` has read grants only. `filtered-admin`: `auth` has more, so the reject list is the read control and the environment **is not read-only**. `impersonated-reader`: `auth` has more, and each read runs as the database user `read.reader` (`EXECUTE AS USER`, reverted with a cookie only the server process holds, then the session reset), so the server holds the read to that user's grants. |
 | `read.reader` | Under `impersonated-reader`, the database user reads run as; required there, never `dbo`. |
-| `local` | `true` declares the database is on this machine: `localhost`, an address in `127.0.0.0/8` or `::1`, read as written with no lookup. It needs `expect`, and it is what allows `read.validate: false`, `connection.trustServerCertificate` and `connection.encrypt: optional`. |
+| `local` | `true` declares the database is on this machine: `localhost`, an address in `127.0.0.0/8` or `::1`, read as written with no lookup. It needs `expect`, and it is what allows `read.validate: false`, `connection.encrypt: optional` and writes from a `--no-approval` registration. |
 | `read.validate` | `false` sends reads without the reject list; only with `local: true`. |
 | `connection.encrypt` | `mandatory` (the default) encrypts after the prelogin; `strict` uses TDS 8.0 (SQL Server 2022 and later, Azure SQL), and an older server fails the connect with `tls`; `optional` sends the login without TLS, only with `local: true`. |
-| `connection.trustServerCertificate` | `true` accepts the server's certificate unchecked; only with `local: true`, and not with `encrypt: strict`. |
+| `connection.trustServerCertificate` | `true` accepts the server's certificate unchecked; only when `server` is a loopback host (`localhost`, `127.0.0.0/8` or `::1`, such as the local end of a tunnel), with or without `local: true`, and not with `encrypt: strict`. |
 | `connection.caFile` | An absolute path to a PEM file whose certificates replace the default trusted CAs for this environment, read at each connect; the route for a private CA on a remote host. An unreadable file fails the call naming the key, not the path. |
 | `connection.hostNameInCertificate` | The name the server certificate must carry when it differs from `server`; it changes the TLS name check, not where the connection goes. |
 | `connection.connectTimeoutMs` | Each connect attempt's limit (default `CONNECT_TIMEOUT_MS`). |
@@ -437,12 +794,35 @@ The rest of an environment's keys are optional:
 | `limits.maxResultChars` | The size bound of a `query` result's JSON text (default `MAX_RESULT_CHARS`). |
 | `retry` | `{ "maxRetries": 0 or 1, "baseDelayMs", "maxDelayMs" }`: the read connect retry. |
 | `breaker` | `{ "failureThreshold", "breakMs", "maxBreakMs" }`: the environment's breaker. |
-| `expect` | `{ "serverName": ..., "engineEdition": ... }`, the identity the server must report, checked in each call's first batch. |
+| `expect` | `{ "serverName": ..., "engineEdition": ... }`, the identity the server must report, checked in each call's first batch: `serverName` (`@@SERVERNAME`), `engineEdition` (`SERVERPROPERTY('EngineEdition')`), or both, at least one; each one given is checked, and every rule that requires `expect` accepts either, except that a `local: true` environment that takes writes or scripts needs `serverName`. |
 | `write.mode` | `off` refuses every write to the environment, even on a `--write` registration. `approve` requires `expect`. Either value, under `read-only-principal`, requires a write principal separate from `auth`. A `write` block without `mode` keeps the behavior it had before `mode` existed. |
 | `write.maxRows` | The most rows one write may expect to affect: a `write` whose `expectedRows` is larger is refused before connecting. At most `expectedRows`'s own ceiling. |
+| `write.confirmAbove` | A `write` expecting more rows than this needs a `previewToken` from `preview_write`. |
+| `write.previewTokenLifetimeMs` | How long a preview token stays good (default `PREVIEW_TOKEN_LIFETIME_MS`). |
+| `acceptedClients` | The client names a `write` is taken from, as each client reports its own name: a heuristic, never a control. |
+| `audit.keepText` | `true` keeps each write's statement text in its audit line beside the digest; the text can hold row values. Off by default. |
+| `allowedProjectRoots` | This environment's project fence; it replaces the top-level list for this environment (see [Project fence](#project-fence)). |
 
 The config's top level may hold `limits` with `maxPools` and `maxInFlightPerHost`, the caps across
-environments described under [The executor](#the-executor).
+environments described under [The executor](#the-executor); `audit` with `dir`, the absolute path of
+an existing directory outside the project where writes are recorded, required for a write to an
+environment without `local: true`; `stats` with `dir`, where one line per tool call goes (see
+[Writes](#writes)); and `allowedProjectRoots`, the project fence below.
+
+### Project fence
+
+`allowedProjectRoots` lists absolute directories, at the top level and per environment (an
+environment's list replaces the top-level one; with neither, no fence). Roots resolve through links,
+junctions and short names once per config load or applied reload; one that does not resolve is kept
+as its text (setup's `check` and `status` name it) and matches once created. Before connecting, each
+call resolves the project directory (`CLAUDE_PROJECT_DIR`, else the working one) and refuses with
+`project-not-allowed` unless it lies inside a root, naming the project and root counts, never a root.
+`describe_environments` omits a fenced environment. `apply_config` is refused while any environment
+of the config in force fences the project, served or not, or, with none in force, any of the new
+config's would. On reload, adding the key or dropping a root applies on the next call; adding a root
+or removing the key waits for the next start, as does a list that both adds and drops. The fence
+guards against running from the wrong project; it is not a security boundary against an agent that
+can rewrite the project's parent directory or links on the path.
 
 `describe_environments` reports each environment's `expect`, `write.mode`, `write.maxRows`, every
 limit in force and its connection settings (`caFile` only as set or not). A credential variable that is unset, empty
@@ -577,11 +957,11 @@ and explicit entries removed and an access list granting only the current user a
 each file gets the same list of its own; any directory or file another principal owns (an
 elevated server's new files belong to Administrators) is given to the current user and checked
 again. Every write goes to a temporary file in that directory and is then renamed over the old
-one, so two writers leave one whole file. Every read checks the file's protection again (on Windows:
-protected, no inherited entry, only allow entries for the current user and SYSTEM, owned by the
-current user). The directory is checked on every read on POSIX and once per server process on
-Windows. A file that fails the check, is torn or cannot be read counts as a miss, never
-as an error that shows its content.
+one, so two writers leave one whole file. Every read checks the file's protection again (on
+Windows: protected, no inherited entry, only allow entries for the current user and SYSTEM, owned
+by the current user). The directory is checked on every read on POSIX and once per server process
+on Windows. A file that fails the check, is torn or cannot be read counts as a miss, never as an
+error that shows its content.
 
 Residual risks: another process running as the same user, and an administrator, can read the
 cache.
@@ -589,8 +969,8 @@ cache.
 ## Tests
 
 The server, its setup scripts and its tests need Node.js 22.20 or later (`engines` in
-`package.json`); CI runs the tests on the version the repository's `.node-version` pins, on Linux
-and Windows. The unit tests need no database or installed dependencies: the executor's tests drive
+`package.json`); CI runs the tests on the version the repository's `.node-version` pins, on Linux.
+The unit tests need no database or installed dependencies: the executor's tests drive
 it through a fake `tedious` connection.
 
 ```bash
@@ -616,7 +996,7 @@ node plugins/sql-server/integration/read-path.mjs
 
 The script starts a `mcr.microsoft.com/mssql/server:2022-latest` container (Developer edition)
 on a random local port, with a self-signed certificate for `localhost` that only this run trusts.
-It creates three databases, `app`, `other` and `beta`, a read-only login that can read `app` and
+It creates four databases, `app`, `other`, `beta` and `bounds`, a read-only login that can read `app` and
 `beta` but not `other`, and a write login that can read and write `app`. It starts the server on a
 registration confined to `app`, first without `--write` and then with it, then on one serving
 two environments, `local` (`app`) and `beta`, from a config whose environments name the variables
@@ -630,9 +1010,11 @@ allow-list check B1/S140, and prints one line per check:
 | Check | What passes |
 | --- | --- |
 | S1/S2 | Every write, DDL and session-state statement sent through `query` is refused, in each of two rounds. A statement the reject list lets through, such as `SELECT NEXT VALUE FOR` on a sequence, must meet a permission refusal. Each write is also sent straight to the server as the read-only login, past the reject list, and must meet a permission refusal there. After each attempt, a probe call shows the isolation level and lock timeout in force and no open transaction in its own session, and no plugin session holds a transaction. On the container, a fourth registration serves a `local` environment on `127.0.0.1` whose reads skip the reject list: each session-state statement is sent to the server there, and the next call must still run with `XACT_ABORT ON`, implicit transactions off, the pinned isolation and lock timeout, and `@@TRANCOUNT` 0. The database, read as `sa`, is unchanged at the end. |
-| S4 | `write` carries `_meta["anthropic/requiresUserInteraction"]: true` and the other tools do not. Without `--write`, the server refuses `write` for the missing opt-in even though the write login's variables are set, and the database stays unchanged. With `--write`, `query` still runs as the read-only login. A `write` that affects `expectedRows` rows commits. A `write` that affects 3 rows when `expectedRows` is 1 rolls back with a tool error and leaves the table unchanged. After either write, no plugin session holds a transaction. |
+| S4 | `write` carries `_meta["anthropic/requiresUserInteraction"]: true` and the other tools do not. Without `--write`, the server refuses `write` for the missing opt-in even though the write login's variables are set, and the database stays unchanged. With `--write`, `query` still runs as the read-only login. A `write` that affects `expectedRows` rows commits. A `write` whose predicate matches 3 rows when `expectedRows` is 1 stops at the server's bound of 2, rolls back with `rolled-back-count-mismatch` and leaves the table unchanged. After either write, no plugin session holds a transaction. |
+| S98 | The run's config names an audit directory. Each of the two writes sent left one pending line closed by its outcome line (`committed`, `rolled-back-count-mismatch`); every line parses, and each pending line holds a SHA-256 digest and no statement text. |
+| S88/S99 | In a fourth database, through its own `--write` registration: an `UPDATE` on a table whose AFTER trigger writes two rows per row, a `DELETE` whose foreign key cascades, and a `MERGE` that updates one row and inserts one each commit with a count equal to the rows their target changed, read as `sa`; the same shapes with a wrong `expectedRows` roll back and leave the tables unchanged; an `INSERT ... VALUES` commits with the bound placed after `INSERT`; an `INSERT` while an `INSTEAD OF INSERT` trigger is enabled is refused with nothing inserted; and a write whose session `sa` kills while its trigger waits returns `unknown`, records `unknown` in the audit, and leaves the row unchanged; a write from the same environment's `--write --no-approval` registration while the linked server `lnk` exists is refused and changes nothing. Local container only. |
 | S5 | Each tool refuses `database: "other"` before connecting. A three-part name into `other` is refused because the login cannot access that database. `list_objects` shows only `app`. |
-| S6 | No password appears in the plugin's files, in the config and registration files the run wrote, or in the output of either server. |
+| S6 | No password appears in the plugin's files, in the config, registration and audit files the run wrote, or in the output of either server. |
 | S7 | `tools/list` returns the same list after every tool call of the run, with and without `--write`, serving one environment or two. The `tools` capability declares `listChanged` false. |
 | B1/S140 | Serving two environments, the server refuses an environment outside its allow-list, a database outside the named environment's list and a call that names no environment, each with its refusal code, and the server's own session list and login counter, read as `sa`, show no new connection. Two consecutive reads, one in each environment, then succeed from the same process, and `describe_environments` lists both. Local container only. |
 | S82 | A server process started without `NODE_EXTRA_CA_CERTS` reads through an environment whose `connection.caFile` names the run's generated certificate, and its call to an environment with neither `caFile` nor `trustServerCertificate` fails with `tls`. Local container only. |

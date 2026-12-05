@@ -18,8 +18,8 @@ hook_enabled::resolve "$PYDEPS_PLUGIN" install_python_deps_enabled false || rc=$
 ((rc != 1)) || exit 0
 
 notice() {
-  # shellcheck source=hook-utils.sh
-  source "$SCRIPT_DIR/hook-utils.sh"
+  # shellcheck source=hook-output.sh
+  source "$SCRIPT_DIR/hook-output.sh"
   hook::emit_skip_notice SessionStart "" "$1"
 }
 

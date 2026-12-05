@@ -14,10 +14,13 @@ import { ifOf as ifOfIndented, workflowText } from "../lib/workflow-text.mjs";
 
 import {
   alreadyProcessed,
+  batchIssue,
+  batchMarker,
   branchFor,
   changesHoldPath,
   checkRawLog,
   commitNetTree,
+  DEFAULT_WORK_STATUS,
   driftKeyOf,
   fetchSynthetic,
   fileHandoffs,
@@ -31,7 +34,6 @@ import {
   newestRelease,
   publishText,
   readNetChanges,
-  readHoldPaths,
   readPlan,
   readSynthetic,
   refuseBinary,
@@ -48,6 +50,7 @@ import {
   SYNTHETIC_MESSAGE,
   syntheticBundle,
   validatePlan,
+  WORK_STATUS_FIELD_NAME,
 } from "./upstream-apply-changelog.mjs";
 import { BODY_HOLD } from "../intake-triage/admit.mjs";
 
@@ -265,9 +268,9 @@ test("the publish text holds every pull request, row issue and summary string pu
   const f = trackerApi();
   const lines = [];
   await fileHandoffs({ repo: REPO, release: "2.1.300", handoffs: v.handoffs, api: f.api, summary: (l) => lines.push(l) });
-  const posted = f.writes().map((w) => w.body);
-  assert.equal(posted.length, 2);
-  assert.deepEqual(posted, v.handoffs.slice(0, 2).map(rowIssue));
+  const posted = f.issueWrites().map((w) => w.body);
+  assert.equal(posted.length, 1);
+  assert.deepEqual(posted, [batchIssue("2.1.300", v.handoffs.slice(0, 2))]);
   for (const issue of posted) assert.ok(text.includes(issue.title) && text.includes(issue.body));
   assert.equal(lines.length, 1);
   assert.ok(text.includes(lines[0]));
@@ -380,7 +383,7 @@ test("the key reaches the probe's run-claude-cli step alone, and that step runs 
   assert.match(probe, /^ {10}CAPTURE_PROBE_EXTRA_NAMES: ISSUE_LANE_CLAUDE_API_KEY$/m);
   assert.match(probe, /^ {10}permission-mode: dontAsk$/m);
   assert.match(probe, /^ {8}continue-on-error: true$/m);
-  assert.deepEqual(/^ {10}allowed-tools: \|\n((?: {12}.*\n)+)/m.exec(probe)[1].trim().split("\n").map((line) => line.trim()), ["Bash(node .base/.github/scripts/pr-verify/capture-probe.mjs)"]);
+  assert.deepEqual(/^ {10}allowed-tools: \|\n((?: {12}.*\n)+)/m.exec(probe)[1].trim().split("\n").map((line) => line.trim()), ["Bash(node .base/.github/scripts/upstream-apply-changelog/capture-probe.mjs)"]);
   for (const rule of ["Read(//proc/**)", "Read(/${{ runner.temp }}/**)", "Edit", "Write", "Agent"]) {
     assert.ok(probe.includes(`            ${rule}\n`), rule);
   }
@@ -401,9 +404,9 @@ test("the check names the release and hit names on every failure, never a value,
   const run = stepIn(PROBE_JOB, CHECK_STEP).split(/^ {8}run: \|\n/m)[1].replace(/^ {10}/gm, "");
   const dir = mkdtempSync(join(tmpdir(), "scrub-probe-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const scripts = join(dir, ".base/.github/scripts/pr-verify");
+  const scripts = join(dir, ".base/.github/scripts/upstream-apply-changelog");
   mkdirSync(scripts, { recursive: true });
-  writeFileSync(join(scripts, "capture-probe.mjs"), readFileSync(new URL("../pr-verify/capture-probe.mjs", import.meta.url)));
+  writeFileSync(join(scripts, "capture-probe.mjs"), readFileSync(new URL("./capture-probe.mjs", import.meta.url)));
   const RESULT = join(dir, "capture-probe.json");
   const EXECUTION_FILE = join(dir, "execution.json");
   const GITHUB_STEP_SUMMARY = join(dir, "summary");
@@ -710,17 +713,17 @@ test("a commit outside its plugin, or writing a link or submodule, is refused", 
 const SECURITY_SKILL = "plugins/review/skills/security-review/SKILL.md";
 const RISK_SCORER = "plugins/source-control/skills/babysit-prs/scripts/diff_risk.py";
 
-test("the hold paths come from the security review's generated hold-paths block, and a missing or empty block throws", () => {
+test("the hold paths come from merge-holds HOLD_PATH_CLASSES and scrutiny paths", () => {
   const globs = loadHoldPaths();
   assert.ok(globs.includes("plugins/review/skills/security-review/**"));
+  assert.ok(globs.includes("plugins/review/evals/security-review-*/**"));
   assert.ok(globs.includes(RISK_SCORER));
-  assert.throws(() => readHoldPaths("jobs: {}\n"), /hold-paths block was not found/);
-  assert.throws(() => readHoldPaths("  # BEGIN hold-floor hold-paths: x\n  hold-paths: |\n  # END hold-floor hold-paths\n"), /lists no path/);
 });
 
 test("a diff touching the security review skill or the risk scorer changes a hold path; an ordinary plugin path does not", () => {
   const raw = (path) => `:100644 100644 1 2 M\t${path}`;
   assert.equal(changesHoldPath(raw(SECURITY_SKILL)), true);
+  assert.equal(changesHoldPath(raw("plugins/review/evals/security-review-x/fixture.txt")), true);
   assert.equal(changesHoldPath(raw(RISK_SCORER)), true);
   assert.equal(changesHoldPath(raw("plugins/Review/Skills/Security-Review/skill.md")), true);
   assert.equal(changesHoldPath(`:100644 100644 1 2 R100\t${SECURITY_SKILL}\tplugins/review/skills/x.md`), true);
@@ -784,7 +787,7 @@ test("the scan stops a release whose planned branch changes a hold path, naming 
   assert.ok(notice.body.includes("stop_reason `hold-path`): a planned branch changed a hold path"));
   const text = publishText(stopped, "2.1.300");
   assert.ok(text.includes(notice.body));
-  assert.ok(text.includes(rowIssue(stopped.handoffs[0]).body));
+  assert.ok(text.includes(batchIssue("2.1.300", stopped.handoffs).body));
 });
 
 test("only the done marker skips a release, so a run after a failed publish finishes the work", () => {
@@ -955,11 +958,21 @@ const issueApi = (items = []) => {
   return { api, calls, writes: () => calls.filter((c) => c.method !== "GET") };
 };
 
-const trackerApi = (issues = []) => {
+const CAPTURED_ORG_FIELDS = JSON.parse(readFileSync(new URL("./fixtures/org-issue-fields.json", import.meta.url), "utf8"));
+const WORK_STATUS_ID = CAPTURED_ORG_FIELDS.find((f) => f.name === WORK_STATUS_FIELD_NAME).id;
+
+const trackerApi = (issues = [], orgFields = CAPTURED_ORG_FIELDS) => {
   const calls = [];
+  const fieldValues = new Map();
+  for (const i of issues) {
+    if (i.workStatus) fieldValues.set(i.number, [{ issue_field_id: WORK_STATUS_ID, single_select_option: { name: i.workStatus } }]);
+  }
   const api = async (path, opts = {}) => {
     const method = opts.method ?? "GET";
-    calls.push({ path, method, body: opts.body });
+    calls.push({ path, method, body: opts.body, apiVersion: opts.apiVersion });
+    if (path.startsWith("/orgs/") && path.endsWith("/issue-fields")) {
+      return orgFields;
+    }
     if (path.startsWith("/search/issues")) {
       const q = decodeURIComponent(path.match(/q=([^&]+)/)[1]);
       const phrase = q.match(/"([^"]+)"/)[1];
@@ -973,9 +986,27 @@ const trackerApi = (issues = []) => {
       issues.push(filed);
       return filed;
     }
+    const fvMatch = /^\/repos\/[^/]+\/[^/]+\/issues\/(\d+)\/issue-field-values$/.exec(path);
+    if (fvMatch) {
+      const num = Number(fvMatch[1]);
+      if (method === "GET") return fieldValues.get(num) ?? [];
+      if (method === "POST") {
+        const rows = (opts.body?.issue_field_values ?? []).map((v) => ({ issue_field_id: v.field_id, single_select_option: { name: v.value } }));
+        fieldValues.set(num, rows);
+        return rows;
+      }
+    }
     return method === "GET" ? [] : {};
   };
-  return { api, calls, issues, writes: () => calls.filter((c) => c.method !== "GET") };
+  return {
+    api,
+    calls,
+    issues,
+    fieldValues,
+    writes: () => calls.filter((c) => c.method !== "GET"),
+    issueWrites: () => calls.filter((c) => c.method === "POST" && c.path === `/repos/${REPO}/issues`),
+    fieldWrites: () => calls.filter((c) => c.method === "POST" && c.path.endsWith("/issue-field-values")),
+  };
 };
 const searches = (f, phrase) => f.calls.filter((c) => c.path.startsWith("/search/issues") && decodeURIComponent(c.path).includes(phrase));
 const KEY_PHRASE = `upstream-apply-changelog key=changelog:${REL}..${REL}`;
@@ -987,38 +1018,45 @@ test("no handoffs files nothing and makes no call", async () => {
   assert.equal(f.calls.length, 0);
 });
 
-test("one handoff files one issue with its key marker, its lens and reason, and the one source label", async () => {
+test("one handoff files one batched issue with its key marker, lens, reason, source label, and dynamic Work status", async () => {
   const f = trackerApi();
   await fileHandoffs({ repo: REPO, release: REL, handoffs: [handoff(1, { reason: "adopting is a decision" })], api: f.api });
-  const [w] = f.writes();
-  assert.equal(f.writes().length, 1);
+  const [w] = f.issueWrites();
+  assert.equal(f.issueWrites().length, 1);
   assert.equal(w.path, `/repos/${REPO}/issues`);
   assert.equal(w.method, "POST");
-  assert.equal(w.body.title, "adopt 1");
+  assert.equal(w.body.title, `harness-ops changelog v${REL}: review 1 handoff item`);
   assert.deepEqual(w.body.labels, [SOURCE_LABEL]);
   assert.equal(SOURCE_LABEL, "source: upstream-apply-changelog");
   assert.equal(w.body.type, "Task");
-  assert.ok(w.body.body.startsWith(`${handoffMarker(handoff(1).key)}\n`));
+  assert.ok(w.body.body.startsWith(`${batchMarker(REL)}\n`));
+  assert.ok(w.body.body.includes(handoffMarker(handoff(1).key)));
   assert.ok(w.body.body.includes("Lens: `adopt`"));
   assert.ok(w.body.body.includes("Handoff reason (`adopt`): adopting is a decision"));
   assert.ok(w.body.body.includes("body 1\nline two"));
-  assert.equal(BODY_HOLD.test(w.body.body), false, "an ordinary row carries no hold; intake and review decide one");
+  assert.equal(BODY_HOLD.test(w.body.body), false, "an ordinary batch carries no hold; intake and review decide one");
+  assert.equal(f.fieldWrites().length, 1);
+  assert.equal(f.fieldWrites()[0].path, `/repos/${REPO}/issues/100/issue-field-values`);
+  assert.equal(f.fieldWrites()[0].apiVersion, "2026-03-10");
+  assert.deepEqual(f.fieldWrites()[0].body, { issue_field_values: [{ field_id: 48484079, value: DEFAULT_WORK_STATUS }] });
 });
 
-test("several handoffs file one issue each, in plan order, and no release issue", async () => {
+test("several handoffs file one batched release issue containing every row in plan order", async () => {
   const f = trackerApi();
   const hs = [handoff(1), handoff(2, { kind: "security" }), handoff(3, { kind: "unverified" })];
   const said = await fileHandoffs({ repo: REPO, release: REL, handoffs: hs, api: f.api });
-  const writes = f.writes();
-  assert.equal(writes.length, 3);
-  assert.deepEqual(writes.map((w) => w.body.body.split("\n")[0]), hs.map((h) => handoffMarker(h.key)));
-  for (const w of writes) {
-    assert.deepEqual(w.body.labels, [SOURCE_LABEL]);
-    assert.equal(w.body.body.includes(releaseMarker(REL)), false);
-  }
-  assert.ok(writes[1].body.body.includes("Handoff reason (`security`)"));
-  assert.match(said, /filed 3 handoff issues/);
+  const writes = f.issueWrites();
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].body.title, `harness-ops changelog v${REL}: review 3 handoff items`);
+  assert.deepEqual(writes[0].body.labels, [SOURCE_LABEL]);
+  assert.ok(writes[0].body.body.startsWith(`${batchMarker(REL)}\n`));
+  assert.equal(writes[0].body.body.includes(releaseMarker(REL)), false, "batch marker stays distinct from stop-notice releaseMarker");
+  const positions = hs.map((h) => writes[0].body.body.indexOf(handoffMarker(h.key)));
+  assert.ok(positions.every((p) => p >= 0) && positions[0] < positions[1] && positions[1] < positions[2]);
+  assert.ok(writes[0].body.body.includes("Handoff reason (`security`)"));
+  assert.match(said, /filed 1 batched handoff issue \(3 rows\)/);
   assert.equal(searches(f, KEY_PHRASE).length, 1, "one key search covers the whole release");
+  assert.equal(f.fieldWrites().length, 1);
 });
 
 test("the route comes from the key's lens or the handoff's kind", () => {
@@ -1032,10 +1070,10 @@ test("the route comes from the key's lens or the handoff's kind", () => {
   }
 });
 
-test("a replace row is filed as a nomination for audit-native-overlap, held by a Hold: line with no agent-ready path", async () => {
+test("a replace row is filed in the batch held by a Hold: line with no agent-ready path", async () => {
   const f = trackerApi();
   await fileHandoffs({ repo: REPO, release: REL, handoffs: [lensRow("replace", "nomination")], api: f.api });
-  const [w] = f.writes();
+  const [w] = f.issueWrites();
   assert.deepEqual(w.body.labels, [SOURCE_LABEL]);
   assert.ok(BODY_HOLD.test(w.body.body), "admission refuses a body line opening with Hold:");
   assert.ok(w.body.body.split("\n").includes(NOMINATION_HOLD));
@@ -1065,8 +1103,9 @@ test("a key already on an open lanes App issue, a per-release checklist included
   const legacy = { number: 7, user: APP, state: "open", body: `${releaseMarker(REL)}\n\n- [ ] adopt: adopt 1\n\n  ${handoffMarker(handoff(1).key)}\n` };
   const f = trackerApi([legacy]);
   await fileHandoffs({ repo: REPO, release: REL, handoffs: [handoff(1), handoff(2)], api: f.api });
-  assert.equal(f.writes().length, 1);
-  assert.ok(f.writes()[0].body.body.startsWith(handoffMarker(handoff(2).key)));
+  assert.equal(f.issueWrites().length, 1);
+  assert.ok(f.issueWrites()[0].body.body.includes(handoffMarker(handoff(2).key)));
+  assert.equal(f.issueWrites()[0].body.body.includes(handoffMarker(handoff(1).key)), false);
   assert.ok(logs.some((l) => l.includes(`${handoff(1).key}: already open in #7`)));
   const q = decodeURIComponent(searches(f, KEY_PHRASE)[0].path.match(/q=([^&]+)/)[1]);
   assert.match(q, /(^| )is:open( |$)/);
@@ -1082,7 +1121,9 @@ test("a key held only in a lanes App comment on a legacy release issue files not
   const f = trackerApi([legacy]);
   const api = async (path, opts) => (path.startsWith(`/repos/${REPO}/issues/7/comments`) ? comments : f.api(path, opts));
   await fileHandoffs({ repo: REPO, release: REL, handoffs: [handoff(1), handoff(3)], api });
-  assert.deepEqual(f.writes().map((w) => w.body.body.split("\n")[0]), [handoffMarker(handoff(3).key)]);
+  assert.equal(f.issueWrites().length, 1);
+  assert.ok(f.issueWrites()[0].body.body.includes(handoffMarker(handoff(3).key)));
+  assert.equal(f.issueWrites()[0].body.body.includes(handoffMarker(handoff(1).key)), false);
 });
 
 test("a legacy release issue's comments are read in full or the filing throws", async () => {
@@ -1130,12 +1171,12 @@ test("a key on a closed issue, an outsider's issue, or only as a prefix of anoth
     { number: 3, user: APP, state: "open", body: longer },
   ]);
   await fileHandoffs({ repo: REPO, release: REL, handoffs: [handoff(1)], api: f.api });
-  assert.equal(f.writes().length, 1);
+  assert.equal(f.issueWrites().length, 1);
 });
 
 test("the key search reads every page, and one past the page cap or not a list files nothing", async () => {
   const filler = Array.from({ length: 100 }, (_, i) => ({ number: 200 + i, user: APP, state: "open", body: handoffMarker(handoff(`f${i}`).key) }));
-  const f = trackerApi([...filler, { number: 9, user: APP, state: "open", body: handoffMarker(handoff(1).key) }]);
+  const f = trackerApi([...filler, { number: 9, user: APP, state: "open", workStatus: DEFAULT_WORK_STATUS, body: handoffMarker(handoff(1).key) }]);
   await fileHandoffs({ repo: REPO, release: REL, handoffs: [handoff(1)], api: f.api });
   assert.equal(f.writes().length, 0);
   assert.equal(searches(f, KEY_PHRASE).length, 2);
@@ -1165,7 +1206,7 @@ test("a reason over several lines is posted as one line, so it cannot open a Hol
 test("a stopped plan with no handoffs files one stop notice naming its stop_reason, with no label", async () => {
   const f = trackerApi();
   await fileHandoffs({ repo: REPO, release: REL, handoffs: [], stop: "hold-path", api: f.api });
-  const writes = f.writes();
+  const writes = f.issueWrites();
   assert.equal(writes.length, 1);
   assert.equal(writes[0].path, `/repos/${REPO}/issues`);
   assert.deepEqual(writes[0].body, stopIssue(REL, "hold-path"));
@@ -1176,27 +1217,27 @@ test("a stopped plan with no handoffs files one stop notice naming its stop_reas
   assert.equal(writes[0].body.body.includes("upstream-apply-changelog key="), false);
 });
 
-test("a stopped plan with handoffs files its stop notice and one issue per row", async () => {
+test("a stopped plan with handoffs files its stop notice and one batched release issue", async () => {
   const f = trackerApi();
   await fileHandoffs({ repo: REPO, release: REL, handoffs: [handoff(1)], stop: "cap-exceeded", api: f.api });
-  const writes = f.writes();
+  const writes = f.issueWrites();
   assert.equal(writes.length, 2);
   assert.deepEqual(writes[0].body, stopIssue(REL, "cap-exceeded"));
-  assert.deepEqual(writes[1].body, rowIssue(handoff(1)));
+  assert.deepEqual(writes[1].body, batchIssue(REL, [handoff(1)]));
 });
 
 test("a stop notice already filed by the lanes App, open or closed, is not filed again; an outsider's is ignored", async () => {
   for (const state of ["open", "closed"]) {
     const f = trackerApi([{ number: 7, user: APP, state, body: stopIssue(REL, "cap-exceeded").body }]);
     await fileHandoffs({ repo: REPO, release: REL, handoffs: [], stop: "cap-exceeded", api: f.api });
-    assert.equal(f.writes().length, 0, state);
+    assert.equal(f.issueWrites().length, 0, state);
   }
   const f = trackerApi([{ number: 7, user: OUTSIDER, state: "open", body: stopIssue(REL, "cap-exceeded").body }]);
   await fileHandoffs({ repo: REPO, release: REL, handoffs: [], stop: "cap-exceeded", api: f.api });
-  assert.equal(f.writes().length, 1);
+  assert.equal(f.issueWrites().length, 1);
   const other = trackerApi([{ number: 8, user: APP, state: "open", body: `${releaseMarker("2.1.30")}\n` }]);
   await fileHandoffs({ repo: REPO, release: REL, handoffs: [], stop: "cap-exceeded", api: other.api });
-  assert.equal(other.writes().length, 1, "another release's marker does not count");
+  assert.equal(other.issueWrites().length, 1, "another release's marker does not count");
 });
 
 test("a filing that fails rejects, so publish fails and the release is retried", async () => {
@@ -1209,7 +1250,7 @@ test("a filing that fails rejects, so publish fails and the release is retried",
   await assert.rejects(fileHandoffs({ repo: REPO, release: REL, handoffs: [handoff(1)], api: failing }), /answered 502/);
 });
 
-test("a release with rows of every lens files the expected issues and labels, and a second run files nothing new", async () => {
+test("a release with rows of every lens files one batched issue and a second run files nothing new", async () => {
   const rows = [
     lensRow("correct", "unverified"),
     lensRow("adopt", "adopt"),
@@ -1225,19 +1266,19 @@ test("a release with rows of every lens files the expected issues and labels, an
   const f = trackerApi();
   const lines = [];
   await fileHandoffs({ repo: REPO, release: REL, handoffs: v.handoffs, api: f.api, summary: (l) => lines.push(l) });
-  const filed = f.writes().map((w) => w.body);
+  const filed = f.issueWrites().map((w) => w.body);
   const expected = rows.filter((h) => h.kind !== "docs-lag");
-  assert.equal(filed.length, expected.length);
-  assert.deepEqual(filed.map((b) => b.body.split("\n")[0]), expected.map((h) => handoffMarker(h.key)));
-  for (const b of filed) assert.deepEqual(b.labels, [SOURCE_LABEL]);
-  assert.deepEqual(filed.filter((b) => BODY_HOLD.test(b.body)).map((b) => b.title), ["nomination replace"]);
+  assert.equal(filed.length, 1);
+  assert.deepEqual(filed[0].labels, [SOURCE_LABEL]);
+  for (const h of expected) assert.ok(filed[0].body.includes(handoffMarker(h.key)), h.key);
+  assert.ok(BODY_HOLD.test(filed[0].body), "batch containing a replace nomination carries Hold:");
   assert.equal(lines.length, 1);
   assert.ok(lines[0].includes(rows[5].key));
   const text = publishText(v, REL);
-  for (const b of filed) assert.ok(text.includes(b.title) && text.includes(b.body));
-  const before = f.writes().length;
+  assert.ok(text.includes(filed[0].title) && text.includes(filed[0].body));
+  const before = f.issueWrites().length;
   const again = await fileHandoffs({ repo: REPO, release: REL, handoffs: v.handoffs, api: f.api, summary: () => {} });
-  assert.equal(f.writes().length, before, "the second run files nothing new");
+  assert.equal(f.issueWrites().length, before, "the second run files nothing new");
   assert.match(again, /8 already open/);
 });
 
@@ -1261,7 +1302,7 @@ test("two releases producing the same drift key end with one open issue holding 
   assert.equal(f.issues.length, 2, "the second release files only its handoff with no open drift key");
   assert.equal(holdsDrift(f.issues[1]), false);
   assert.ok(f.issues[1].body.includes(handoffMarker(handoff(9).key)));
-  assert.match(second, /filed 1 handoff issue/);
+  assert.match(second, /filed 1 batched handoff issue \(1 row\)/);
   assert.ok(logs.some((l) => l.includes(`drift key ${DRIFT} is already open in #100`)));
 });
 
@@ -1269,12 +1310,12 @@ test("a release whose only handoff's drift key is open files nothing; a stopped 
   const open = { number: 5, user: APP, state: "open", body: `x\n\n  Drift key: ${DRIFT}\n` };
   const f = trackerApi([open]);
   const said = await fileHandoffs({ repo: REPO, release: REL, handoffs: [driftHandoff(REL)], api: f.api });
-  assert.equal(f.writes().length, 0);
+  assert.equal(f.issueWrites().length, 0);
   assert.match(said, /1 drift key already open/);
   const s = trackerApi([{ ...open }]);
   await fileHandoffs({ repo: REPO, release: REL, handoffs: [driftHandoff(REL)], stop: "cap-exceeded", api: s.api });
-  assert.equal(s.writes().length, 1);
-  assert.equal(s.writes()[0].body.title, `Claude Code v${REL} changelog: plan stopped (cap-exceeded)`);
+  assert.equal(s.issueWrites().length, 1);
+  assert.equal(s.issueWrites()[0].body.title, `Claude Code v${REL} changelog: plan stopped (cap-exceeded)`);
 });
 
 test("a drift key counts as filed only on an open lanes App issue holding the exact line", async () => {
@@ -1285,11 +1326,29 @@ test("a drift key counts as filed only on an open lanes App issue holding the ex
   ];
   const f = trackerApi(others);
   await fileHandoffs({ repo: REPO, release: REL, handoffs: [driftHandoff(REL)], api: f.api });
-  assert.equal(f.writes().length, 1);
-  assert.equal(f.writes()[0].path, `/repos/${REPO}/issues`);
+  assert.equal(f.issueWrites().length, 1);
+  assert.equal(f.issueWrites()[0].path, `/repos/${REPO}/issues`);
   const q = decodeURIComponent(f.calls[0].path.match(/q=([^&]+)/)[1]);
   assert.match(q, /(^| )is:open( |$)/);
   assert.match(q, /(^| )author:app\/melodic-automation-lanes( |$)/);
+});
+
+test("a failed Work status write rejects so publish retries, and the retry reconciles the missing field without duplicating the issue", async () => {
+  const f = trackerApi();
+  let failOnce = true;
+  const flaky = async (path, opts = {}) => {
+    if (opts.method === "POST" && path.endsWith("/issue-field-values") && failOnce) {
+      failOnce = false;
+      throw new Error("POST /repos/o/r/issues/100/issue-field-values answered 502");
+    }
+    return f.api(path, opts);
+  };
+  await assert.rejects(fileHandoffs({ repo: REPO, release: REL, handoffs: [handoff(1)], api: flaky }), /answered 502/);
+  assert.equal(f.issueWrites().length, 1);
+  assert.equal(f.fieldValues.has(100), false);
+  await fileHandoffs({ repo: REPO, release: REL, handoffs: [handoff(1)], api: flaky });
+  assert.equal(f.issueWrites().length, 1, "retry does not duplicate the batch issue");
+  assert.equal(f.fieldValues.get(100)?.[0]?.issue_field_id, WORK_STATUS_ID);
 });
 
 test("a drift key outside the searchable shape is not searched, and its handoff is filed", async () => {
@@ -1299,5 +1358,5 @@ test("a drift key outside the searchable shape is not searched, and its handoff 
   const f = trackerApi();
   await fileHandoffs({ repo: REPO, release: REL, handoffs: [driftHandoff(REL, 'native-drift:x:"q":y')], api: f.api });
   assert.equal(f.calls.filter((c) => c.path.includes("Drift%20key")).length, 0);
-  assert.equal(f.writes().length, 1);
+  assert.equal(f.issueWrites().length, 1);
 });

@@ -3,12 +3,12 @@
 Two reusable workflows run one activity of one lane each and end in one check run named
 `<lane> / <activity>`: `success`, `failure`, or `neutral` with a skip reason.
 
-- [`pr-run-activity-read.yml`](../../../.github/workflows/pr-run-activity-read.yml) runs an
+- `pr-run-activity-read.yml` runs an
   activity whose effect is `read`. It declares no App key secret. Only its `check-broker` job,
   which runs no head code, holds `id-token: write`, to ask the lanes token broker's check endpoint
   whether the lane may run ([below](#the-check-broker-job)). It fails red with `effect-not-read`
   before the head checkout for any other effect.
-- [`pr-run-activity-write.yml`](../../../.github/workflows/pr-run-activity-write.yml) runs every
+- `pr-run-activity-write.yml` runs every
   other effect. It declares no App key either: its run job holds `id-token: write` and gets the
   effect's token from the lanes token broker before any head checkout. It runs scripts only: a
   skill's effect is always `read` (the config reader refuses any other), and the file fails red
@@ -20,8 +20,8 @@ activity runs, with what model, turn budget and token grant, comes from the base
 [`pr-pipeline.yaml`](README.md), read by
 [`resolve-config`](../../../.github/actions/resolve-config/README.md). Both files share the steps
 before the head checkout through local composite actions
-([`check-trusted-base`](../../../.github/actions/check-trusted-base/action.yml),
-[`collect-base-activity`](../../../.github/actions/collect-base-activity/action.yml),
+(`check-trusted-base`,
+`.github/actions/collect-base-activity/action.yml`,
 [`setup-runner-isolation`](../../../.github/actions/setup-runner-isolation/action.yml)) run from `.base`. Steps
 after the head checkout stay in each file: the checkout replaces `.base`, so a `./.base/...` action
 there would load from the PR head.
@@ -642,7 +642,7 @@ leaf whose `applied-by` sets any other key fails red before the head checkout. A
 set `applied-by`, and an issue-mode activity must set it. The steps:
 
 1. Before the head checkout, the base's
-   [`collect-patch.sh`](../../../.github/scripts/read-patch/collect-patch.sh) is copied to
+   `.github/scripts/read-patch/collect-patch.sh` is copied to
    `$RUNNER_TEMP/read-patch`.
 2. After an act step that succeeded, in place of the clean-tree check, the collector writes
    everything the activity changed against the gated head (committed, staged, unstaged and
@@ -1838,22 +1838,22 @@ tip, with full history, to `.base`, then checks out the run job's `base-sha` out
 SHA is an ancestor of the tip; otherwise it stays on the tip. It never checks out the event's base
 SHA, so a PR into another branch cannot choose the actions that write its check. It then downloads
 the verdict (`continue-on-error`: a missing verdict is already decided below), runs
-[`check-signed-commits`](../../../.github/actions/check-signed-commits/README.md) with its
+`check-signed-commits` with its
 `GITHUB_TOKEN` unless `can-commit` is `false`, reads the PR's current head SHA with its
 `GITHUB_TOKEN` (empty when there is no PR or the read fails; in the write file, when the branch's
 `git/ref` is readable, `GET /pulls/{n}` is re-read until its head matches it, at most 5 reads 2 s
 apart, since it can lag the promote step's push), and posts the check with
-[`report-check-run`](../../../.github/actions/report-check-run/README.md), passing that SHA as
+`.github/actions/report-check-run/README.md`, passing that SHA as
 `pr-head-sha`. Why the check is written by this job and not the run job:
 [ADR 0148](../../adr/0148-adopt-composable-ci-workflows-factory-architecture.md) Decision 6 (formerly ADR 0053).
 
 Last, when there is a PR, it writes the lane run report,
-[`lane-run-report/post.mjs`](../../../.github/scripts/lane-run-report/post.mjs). A clean report
+`lane-run-report/post.mjs`. A clean report
 (the run job's result and `act-outcome` each `success` or `skipped`, and no failed GitHub API call) goes to the
 job summary only. Any other report posts or edits one comment per workflow run through the
-[PR-message module](../../../.github/scripts/lib/pr-messages/pr-messages.mjs) (its
+retired PR-message module (`pr-messages.mjs` and its
 `lane-run-report` kind in
-[`message-kinds.json`](../../../.github/scripts/lib/pr-messages/message-kinds.json)). The comment
+`message-kinds.json`). The comment
 is the newest of `github-actions[bot]`'s comments whose first line is
 `<!-- lane-run-report run=<run id> -->`, skipping one a person edited or one that is
 minimized; a skipped comment is left as it is and the next report posts a fresh one. The comment
@@ -1969,7 +1969,7 @@ job sets its own permissions, without `id-token`, so its head code holds neither
 OIDC token. `id-token: write` in the read file is allowed only in its `check-broker` job, which
 runs no head code, on its own runner. The run job lacks the permission, so its runner gets no OIDC
 request URL.
-[`scripts/check-read-caller-keys.sh`](../../../scripts/check-read-caller-keys.sh) enforces the
+`scripts/check-read-caller-keys.sh` enforces the
 key rule in `lint-repo`: it parses every workflow, walks up from `pr-run-activity-read.yml` to every workflow
 whose run can reach it (a job-level `uses:` in `./` or `melodic-software/claude-code-plugins/...@ref`
 form, any case) and down through every reusable workflow those runs call. It fails when a file of
@@ -2234,7 +2234,7 @@ Step 14 revokes the token as soon as the activity is done. Residuals:
 ## Issue mode
 
 The `issue-number` input of both files runs a lane on an issue instead of a PR. Its one caller is
-[`work-resolve-issue.yml`](../../../.github/workflows/work-resolve-issue.yml): the `agent-ready`
+`work-resolve-issue.yml`: the `agent-ready`
 label on an issue runs `resolve-issue` (`/work-items:work --issue <n> --ci`) in the read file
 in [patch output mode](#patch-output-mode), so the model job holds no write token, then `apply-issue-patch` and
 `report-outcome` (scripts) in the write file. The write file refuses any skill red
@@ -2614,7 +2614,7 @@ that a listed human re-files the work as a new issue. What changes from the PR f
 ### Verdict mode
 
 `issue-verdict: true`, with `issue-number`, runs an intake activity whose `applied-by` names
-`triage-verdict`. Its one caller is [`intake-triage.yml`](../../../.github/workflows/intake-triage.yml),
+`triage-verdict`. Its one caller is `intake-triage.yml`,
 whose `triage-issue` runs `/work-items:triage --issue <n> --ci` in three calls, one credential each
 ([Two calls on one credential each](#two-calls-on-one-credential-each)). It differs from issue mode
 here:

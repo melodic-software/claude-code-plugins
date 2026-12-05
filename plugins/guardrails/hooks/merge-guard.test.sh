@@ -742,7 +742,7 @@ quiet "gh pr -R repo view is not a merge" 'gh pr -R acme/widgets view 42'
 
 SHORT="$TEST_TMPDIR/short-budget"
 mkdir -p "$SHORT"
-ln -sf "$HOOK_DIR/abort-boundary.sh" "$HOOK_DIR/hook-utils.sh" "$HOOK_DIR/merge-hold-labels.json" "$HOOK_DIR/yaml-subset.awk" "$HOOK_DIR/pr-verify-run.jq" "$HOOK_DIR/gh.sh" "$HOOK_DIR/gh-reads.sh" "$HOOK" "$SHORT/"
+ln -sf "$HOOK_DIR/abort-boundary.sh" "$HOOK_DIR"/hook-*.sh "$HOOK_DIR/merge-hold-labels.json" "$HOOK_DIR/yaml-subset.awk" "$HOOK_DIR/pr-verify-run.jq" "$HOOK_DIR/gh.sh" "$HOOK_DIR/gh-reads.sh" "$HOOK" "$SHORT/"
 sed 's/^MG_BUDGET_S=35$/MG_BUDGET_S=2/' "$HOOK_DIR/merge-readiness.sh" >"$SHORT/merge-readiness.sh"
 assert_eq "the short-budget copy rewrote the budget line" "1" \
   "$(grep -c '^MG_BUDGET_S=2$' "$SHORT/merge-readiness.sh")"
@@ -794,6 +794,29 @@ run_ps "PowerShell: a backtick escape is not a substitution" 'gh pr merge 42 -R 
 scenario unresolved requested failed failed
 run_ps "PowerShell: merge in a quoted Write-Host" 'Write-Host "gh pr merge 42"' 0
 assert_eq "PowerShell quoted mention -> no gh call" "" "$(calls)"
+scenario none none green green
+run_ps "PowerShell: a splatted gh merge is refused" "\$a=@('pr','merge','1'); & gh @a" 2
+assert_contains "PowerShell splat -> names the construct" "$ERR" "a splatted argument list"
+assert_contains "PowerShell splat -> names the Bash tool" "$ERR" "from the Bash tool with literal arguments"
+assert_absent "PowerShell splat -> no shfmt install advice" "$ERR" "install shfmt"
+assert_eq "PowerShell splat -> no gh call" "" "$(calls)"
+scenario none none green green
+run_ps "PowerShell: a COM call naming merge in a path is refused" "\$x = New-Object -ComObject Excel.Application; \$wb = \$x.Workbooks.Open('C:\\r\\xlsx-merge-report.xlsx'); [void]\$wb.Close(\$false); \$x.Quit()" 2
+assert_contains "PowerShell COM call -> names the construct" "$ERR" "grouping or a method call"
+assert_absent "PowerShell COM call -> no gh advice, it names no gh" "$ERR" "from the Bash tool with literal arguments"
+assert_absent "PowerShell COM call -> no array advice" "$ERR" "loop-built array"
+assert_absent "PowerShell COM call -> no shfmt install advice" "$ERR" "install shfmt"
+scenario none none green green
+run_ps "PowerShell: an @mention inside a quoted body is not a splat" "gh pr merge 5 --body 'thanks @octocat'; \$r.Close()" 2
+assert_contains "PowerShell quoted @mention -> names the method call" "$ERR" "grouping or a method call"
+assert_absent "PowerShell quoted @mention -> names no splat" "$ERR" "a splatted argument list"
+assert_contains "PowerShell quoted @mention -> names the Bash tool" "$ERR" "from the Bash tool with literal arguments."
+assert_absent "PowerShell quoted @mention -> no array advice" "$ERR" "loop-built array"
+assert_eq "PowerShell quoted @mention -> no gh call" "" "$(calls)"
+scenario none none green green
+run_ps "PowerShell: a parse failure in a rewritten copy is refused" "\$x.Quit(); gh pr merge 1 --body \"a\`nb\"" 2
+assert_contains "PowerShell rewritten copy -> says its line:col is left out" "$ERR" "its line:col counts in a copy the guard rewrote"
+assert_absent "PowerShell rewritten copy -> passes on no shfmt position" "$ERR" "<standard input>:"
 
 scenario unresolved none green green
 run "switched off" 'gh pr merge 42' 0 CLAUDE_PLUGIN_OPTION_MERGE_GUARD_ENABLED=false

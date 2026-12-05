@@ -191,15 +191,15 @@
 {"id":191,"decision":"pass","lines":["guardrails merge-guard: could not check {owner}/{repo}#12 for unresolved review threads, change requests or failing checks (the tracker binding's merge_hold_labels could not be read (gh api exited 1)), so this merge will run unchecked. Read the PR's review threads and checks yourself before relying on it."]}
 {"id":192,"decision":"pass","lines":[]}
 {"id":193,"decision":"pass","lines":[]}
-{"id":194,"decision":"deny","lines":["BLOCKED: Run `git -C <abs path> ...` with absolute paths instead of `cd`; for a multi-line commit message, Write the message to a file and use `git commit -F <file>`."]}
-{"id":195,"decision":"deny","lines":["BLOCKED: Run `git -C <abs path> ...` with absolute paths instead of `cd`; for a multi-line commit message, Write the message to a file and use `git commit -F <file>`."]}
-{"id":196,"decision":"deny","lines":["BLOCKED: Run `git -C <abs path> ...` with absolute paths instead of `cd`; for a multi-line commit message, Write the message to a file and use `git commit -F <file>`."]}
+{"id":194,"decision":"deny","lines":["BLOCKED: drop the leading `cd <dir>`; give each git call `-C <abs path of its repo>` (a git call that already has -C needs no cd) and use absolute paths for everything else; for a multi-line commit message, pass it on stdin with `git -C <abs path> commit -F - --cleanup=verbatim` and a quoted heredoc, not a message file."]}
+{"id":195,"decision":"deny","lines":["BLOCKED: drop the leading `cd <dir>`; give each git call `-C <abs path of its repo>` (a git call that already has -C needs no cd) and use absolute paths for everything else; for a multi-line commit message, pass it on stdin with `git -C <abs path> commit -F - --cleanup=verbatim` and a quoted heredoc, not a message file."]}
+{"id":196,"decision":"deny","lines":["BLOCKED: drop the leading `cd <dir>`; give each git call `-C <abs path of its repo>` (a git call that already has -C needs no cd) and use absolute paths for everything else; for a multi-line commit message, pass it on stdin with `git -C <abs path> commit -F - --cleanup=verbatim` and a quoted heredoc, not a message file."]}
 {"id":197,"decision":"deny","lines":["BLOCKED: Write to an absolute path, and run the command with its own directory option (for example `make -C <abs path>`) or an absolute path instead of `cd`."]}
 {"id":198,"decision":"pass","lines":[]}
-{"id":199,"decision":"deny","lines":["BLOCKED: Run `git -C <abs path> ...` with absolute paths instead of `cd`; for a multi-line commit message, Write the message to a file and use `git commit -F <file>`."]}
+{"id":199,"decision":"deny","lines":["BLOCKED: drop the leading `cd <dir>`; give each git call `-C <abs path of its repo>` (a git call that already has -C needs no cd) and use absolute paths for everything else; for a multi-line commit message, pass it on stdin with `git -C <abs path> commit -F - --cleanup=verbatim` and a quoted heredoc, not a message file."]}
 {"id":200,"decision":"pass","lines":[]}
-{"id":201,"decision":"deny","lines":["BLOCKED: This `until` loop waits in the foreground. Run it with run_in_background set to true, or as a Monitor command, and read the result when it finishes."]}
-{"id":202,"decision":"deny","lines":["BLOCKED: This `until` loop waits in the foreground. Run it with run_in_background set to true, or as a Monitor command, and read the result when it finishes."]}
+{"id":201,"decision":"deny","lines":["BLOCKED: This `until` loop waits in the foreground. Run it with run_in_background set to true, or as a Monitor command, and read the result when it finishes. To wait on a background task's output file, put the same loop in a Monitor command and do not start the task again. To wait on a build that has not started, run it in the foreground with a longer Bash timeout. A loop moved into a script file still waits in the foreground."]}
+{"id":202,"decision":"deny","lines":["BLOCKED: This `until` loop waits in the foreground. Run it with run_in_background set to true, or as a Monitor command, and read the result when it finishes. To wait on a background task's output file, put the same loop in a Monitor command and do not start the task again. To wait on a build that has not started, run it in the foreground with a longer Bash timeout. A loop moved into a script file still waits in the foreground."]}
 {"id":203,"decision":"pass","lines":[]}
 {"id":204,"decision":"pass","lines":[]}
 {"id":205,"decision":"pass","lines":[]}
@@ -244,3 +244,11 @@
 {"id":244,"decision":"pass","lines":[]}
 {"id":245,"decision":"deny","lines":["BLOCKED: git push -f overwrites remote commits. Use --force-with-lease=<ref>:<full-sha>; or the user adds push-force to block_dangerous_git_allow."]}
 {"id":246,"decision":"deny","lines":["BLOCKED: git push -f overwrites remote commits. Use --force-with-lease=<ref>:<full-sha>; or the user adds push-force to block_dangerous_git_allow."]}
+{"id":247,"decision":"deny","lines":["BLOCKED: write target is a drive-root temp path (<drive>:\\tmp), not the platform temp directory.","Fix: write under %TEMP% / $TEMP / $env:TEMP (or $TMP / $TMPDIR when they point there); /var/tmp also works."]}
+{"id":248,"decision":"deny","lines":["BLOCKED: write target is a drive-root temp path (<drive>:\\tmp), not the platform temp directory.","Fix: write under %TEMP% / $TEMP / $env:TEMP (or $TMP / $TMPDIR when they point there); /var/tmp also works."]}
+{"id":249,"decision":"deny","lines":["BLOCKED: write target is a drive-root temp path (<drive>:\\tmp), not the platform temp directory.","Fix: write under %TEMP% / $TEMP / $env:TEMP (or $TMP / $TMPDIR when they point there); /var/tmp also works."]}
+{"id":250,"decision":"deny","lines":["BLOCKED: write target is a drive-root temp path (<drive>:\\tmp), not the platform temp directory.","Fix: write under %TEMP% / $TEMP / $env:TEMP (or $TMP / $TMPDIR when they point there); /var/tmp also works."]}
+{"id":251,"decision":"deny","lines":["BLOCKED: write target is a drive-root temp path (<drive>:\\tmp), not the platform temp directory.","Fix: write under %TEMP% / $TEMP / $env:TEMP (or $TMP / $TMPDIR when they point there); /var/tmp also works."]}
+{"id":252,"decision":"deny","lines":["BLOCKED: write target is a drive-root temp path (<drive>:\\tmp), not the platform temp directory.","Fix: write under %TEMP% / $TEMP / $env:TEMP (or $TMP / $TMPDIR when they point there); /var/tmp also works."]}
+{"id":253,"decision":"pass","lines":[]}
+{"id":254,"decision":"pass","lines":[]}

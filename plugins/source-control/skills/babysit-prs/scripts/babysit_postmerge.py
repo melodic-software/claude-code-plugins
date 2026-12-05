@@ -147,7 +147,7 @@ _ATTEMPT_KEY = re.compile(r"[1-9][0-9]{0,15}:[1-9][0-9]{0,2}")
 ATTEMPT_JOBS_MAX_AGE = timedelta(days=30)
 ATTEMPT_JOBS_MAX = 400
 ATTEMPT_JOBS_BYTES = 32_768
-FULL_RUN_ALLOWANCE = timedelta(minutes=50)
+FULL_RUN_ALLOWANCE = timedelta(minutes=80)
 DISPATCH_DEADLINE = timedelta(hours=6)
 DEMOTION_FILERS = ("github-actions[bot]",)
 HUMAN_GATED_ROLE = "human-gated"

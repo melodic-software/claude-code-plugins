@@ -1,5 +1,5 @@
 // test-scope: .github/scripts/plugin-eval/last-messages.mjs .github/scripts/plugin-eval/summarize.mjs plugins/evals/skills/plugin-eval/scripts/run-validity.py
-// test-scope: plugins/evals/vendor/gitleaks/gitleaks-rules.json plugins/evals/scripts/redact.py
+// test-scope: plugins/evals/vendor/gitleaks/gitleaks-rules.json plugins/evals/scripts/redact.py .github/actions/log-api-budget/api-budget.bash lib/publish-gate.mjs
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -55,18 +55,24 @@ test("a pull request run proves the policy denies the reads before any case runs
 
 test("each summary also reaches the job log and the results folder, with workflow commands off", () => {
   const summarize = step("Summarize the results");
-  assert.match(summarize, /summarize\.mjs "\$results" [^\n]*>"\$summary" \|\| failed=1\n/);
+  assert.match(summarize, /summarize\.mjs "\$results" [^\n]*>"\$summary" \|\| summarize_rc=\$\?\n/);
+  assert.match(summarize, /ADVISORY: \$\{\{ inputs\.advisory == true \}\}\n/);
+  assert.match(summarize, /grep -qx 'Result: FAIL' "\$summary"/);
   assert.match(summarize, /summary="\$OUT\/\$name\/summary\.md"\n/);
   assert.match(summarize, /cat "\$summary" >>"\$GITHUB_STEP_SUMMARY"\n/);
   assert.match(summarize, /echo "::stop-commands::\$token"\n\s+cat "\$summary"\n\s+echo "::\$token::"\n/);
 });
 
-test("a red summary names the failed cases or the suite that did not run in one ::error", () => {
+test("a red summary names the failed cases or the suite that did not run in one ::error or advisory ::warning", () => {
   const summarize = step("Summarize the results");
   assert.match(summarize, /summarize\.mjs "\$results" [^\n]*--annotation "\$annotation" >"\$summary"/);
-  assert.ok(summarize.indexOf('echo "::$token::"') < summarize.indexOf('head -n 1 "$annotation"'));
+  assert.ok(summarize.indexOf('echo "::$token::"') < summarize.indexOf('line="$(head -n 1 "$annotation")"'));
+  assert.match(summarize, /\$\{line\/#::error \/::warning \}/);
   assert.match(summarize, /echo "::error title=Plugin eval did not run%3A \$\{name\/\/\[\$'\\r\\n%:,'\]\/_\}::No result was written/);
   assert.match(summarize, /elif \[ ! -e "\$annotation" \]; then\n\s+echo "::error title=Plugin eval did not run%3A [^\n]*::The result could not be read\."/);
+  const { job } = workflowText(text);
+  assert.match(job("run-eval"), /advisory: \$\{\{ github\.event_name == 'workflow_dispatch' && inputs\.advisory == true \}\}/);
+  assert.match(job("run-eval-subscription"), /advisory: \$\{\{ github\.event_name == 'workflow_dispatch' && inputs\.advisory == true \}\}/);
 });
 
 test("a dispatched run writes the validity bash ran and verdict lines and the noise report into its uploaded results", () => {
@@ -193,37 +199,10 @@ test("only the compare record job writes, after the verdict and a fresh head che
   assert.match(record, /\n {4}if: \$\{\{ needs\.compare-verdict\.outputs\.verdict == 'PASS' \}\}\n/);
 });
 
-test("the record job's name is the one the release requires to have succeeded", async () => {
-  const { RECORD_JOB } = await import("../pr-merge/release-eval-hold.mjs");
-  assert.match(job("compare-record"), new RegExp(`^ {2}compare-record:\\n {4}name: ${RECORD_JOB}\\n`));
-});
-
-test("the verdict job's name is the one whose failure keeps a cannot-start release back", async () => {
-  const { VERDICT_JOB } = await import("../pr-merge/release-eval-hold.mjs");
-  assert.match(job("compare-verdict"), new RegExp(`^ {2}compare-verdict:\\n {4}name: ${VERDICT_JOB}\\n`));
-});
-
-test("compare mode leaves the suite legs out, and its run name is the one the release reads back", async () => {
+test("compare mode leaves the suite legs out and formats the compare run name", () => {
   assert.match(text, /name: Check Key Credit\n(?: {4}#[^\n]*\n)* {4}if: >-\n {6}vars\.CLAUDE_EVALS_DISABLED == 'false' && \(\(github\.event_name == 'workflow_dispatch' && inputs\.mode != 'compare'\n/);
   assert.match(job("compare-prepare"), /if: >-\n {6}vars\.CLAUDE_EVALS_DISABLED == 'false'\n {6}&& github\.event_name == 'workflow_dispatch' && inputs\.mode == 'compare'\n/);
   assert.match(text, /format\('eval-compare pr=\{0\} head=\{1\} target=\{2\}', inputs\.pr, inputs\.head-sha, inputs\.target\)/);
-  const { runVouches } = await import("../pr-merge/release-eval-hold.mjs");
-  const head = "d".repeat(40);
-  const run = {
-    path: ".github/workflows/pr-run-plugin-evals.yml",
-    event: "workflow_dispatch",
-    head_branch: "main",
-    status: "completed",
-    conclusion: "success",
-    run_attempt: 1,
-    head_sha: "f".repeat(40),
-    display_title: `eval-compare pr=12 head=${head} target=plugins/demo`,
-    repository: { full_name: "o/r" },
-    head_repository: { full_name: "o/r" },
-  };
-  assert.deepEqual(runVouches(run, "o/r", "main"), { pr: 12, head, plugin: "demo" });
-  assert.deepEqual(runVouches({ ...run, display_title: `eval-compare pr=12 head=${head} target=plugins/demo/` }, "o/r", "main"), { pr: 12, head, plugin: "demo" });
-  assert.equal(runVouches({ ...run, display_title: `eval-compare pr=12 head=${head} target=demo` }, "o/r", "main"), null);
 });
 
 test("a compare run records that compare mode refuses the pull request, after its dispatcher, input and head checks, and runs no arm", async () => {
@@ -277,8 +256,8 @@ test("a compare run records that compare mode refuses the pull request, after it
     assert.equal(evaluate(jobIf(name), ctx("compare-selection-not-granted")), false, name);
     assert.equal(evaluate(jobIf(name), ctx("compare-key-stopped")), false, name);
   }
-  const { CANNOT_START_JOB, CANNOT_START_CAUSES } = await import("../pr-merge/release-eval-hold.mjs");
-  assert.deepEqual(CANNOT_START_CAUSES, ["compare-refused", "compare-tool-not-granted", "compare-key-stopped"]);
+  const CANNOT_START_JOB = "Compare Cannot Start";
+  const CANNOT_START_CAUSES = ["compare-refused", "compare-tool-not-granted", "compare-key-stopped"];
   const recorded = [...CANNOT_START_CAUSES, "compare-selection-not-granted"];
   assert.ok(!CANNOT_START_CAUSES.includes("compare-selection-not-granted"), "a selection-only refusal is recorded but never releases the hold");
   assert.match(job("compare-cannot-start"), new RegExp(`^ {2}compare-cannot-start:\\n {4}name: "${CANNOT_START_JOB}: \\$\\{\\{ needs\\.compare-prepare\\.outputs\\.cannot-start \\}\\}"\\n {4}needs: compare-prepare\\n`));

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
-import { meetsNodeFloor } from '../skills/setup/scripts/check-setup.mjs';
+import { meetsNodeFloor } from '../skills/setup/scripts/node-row.mjs';
 
 const pluginText = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 

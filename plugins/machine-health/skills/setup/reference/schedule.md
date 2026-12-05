@@ -52,8 +52,8 @@ changes the wrapper leaves the copy stale, and `check` step 6 FAILs it and offer
    runs it only while the owner is logged on (`/it`), and runs
    `pwsh -NoProfile -File <StateBase>/scheduler/monthly-run.ps1` on the schedule its `/sc`, `/d`
    and `/st` arguments set; and the owner's allow rules read above. Ask whether the run should
-   start in a plugin profile (`/plugin-profiles:profile` (if enabled) lists them; the default is none, the run
-   as it is today). The profile must include machine-health, or the run does not start; with one
+   start in a plugin profile (`/plugin-profiles:profile` (if enabled) lists them; the default is none, which
+   runs without a profile). The profile must include machine-health, or the run does not start; with one
    named, the wrapper's `-PluginProfile` parameter applies it at each run,
    and its help in `<StateBase>/scheduler/monthly-run.ps1` says how. Refuse
    the fallback when `<plugin-data>` ends in `-inline`: a `--plugin-dir` session's data directory is not

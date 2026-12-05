@@ -1,0 +1,46 @@
+name: Factory PR Pipeline
+
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review, reopened]
+  # pull_request_target runs main's workflow so Dependabot PRs get read-only review secrets.
+  pull_request_target: # zizmor: ignore[dangerous-triggers]
+    types: [opened, synchronize, ready_for_review, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: factory-pr-pipeline-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  pr-pipeline:
+    name: PR Pipeline
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.head.repo.id == github.repository_id &&
+      !github.event.pull_request.draft &&
+      vars.CLAUDE_LANES_DISABLED == 'false' &&
+      vars.CLAUDE_LANES_REPO_DISABLED == 'false' &&
+      vars.CLAUDE_REVIEW_DISABLED != 'true' &&
+      vars.CLAUDE_SECURITY_REVIEW_DISABLED != 'true' &&
+      ((github.event_name == 'pull_request' && github.event.sender.id != 49699333) ||
+      (github.event_name == 'pull_request_target' && github.event.sender.id == 49699333 && github.event.pull_request.user.id == 49699333))
+    cache-mode: none
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    uses: melodic-software/ci-workflows/.github/workflows/factory-pr-pipeline.yml@main
+    with:
+      runner: ubuntu-24.04
+      pr-number: ${{ format('{0}', github.event.pull_request.number) }}
+      head-sha: ${{ github.event.pull_request.head.sha }}
+      base-ref: ${{ github.event.pull_request.base.ref }}
+      role: reviews
+      lane-transcript-public-key: ${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}
+    secrets:
+      CLAUDE_API_KEY: ${{ secrets.REVIEWS_CLAUDE_API_KEY }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.REVIEWS_CLAUDE_CODE_OAUTH_TOKEN }}
+      FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}

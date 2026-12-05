@@ -1,12 +1,12 @@
 # Loop-lane launch prompts
 
-Reusable templates for the three-lane topology plus on-demand parked-decision burn-down (3b).
-Load only the spokes for the lane you are launching, and fill every `{{...}}` variable per
-[variables-and-injection.md](variables-and-injection.md) before pasting a block.
+Templates for the three-lane topology and parked-decision burn-down (3b). Load only the spokes
+needed for your lane and fill every `{{...}}` variable per
+[variables-and-injection.md](variables-and-injection.md).
 
 ## Shared factory glossary
 
-Look up canonical factory terms on demand before naming workflows, labels, or sections:
+Canonical terms:
 [Shared factory glossary](https://github.com/melodic-software/standards/blob/main/standards/process/factory-glossary.md).
 
 ## Launch effort pins
@@ -50,5 +50,4 @@ claude --model opus --effort high     # attended queue
 ### Known gaps and filled profiles
 
 [known-gaps.md](known-gaps.md), [loop-lane-profile-claude-code-plugins.md](loop-lane-profile-claude-code-plugins.md).
-Adopting a new repository: follow [adopting-a-repository.md](adopting-a-repository.md) and write a
-sibling `loop-lane-profile-<repo>.md` file rather than editing the shared templates.
+New repo: follow [adopting-a-repository.md](adopting-a-repository.md) and add a sibling `loop-lane-profile-<repo>.md`.

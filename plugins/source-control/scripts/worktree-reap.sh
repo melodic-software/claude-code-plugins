@@ -27,7 +27,8 @@ removed as "remove aged".
 
 Recovery: before each removal the reap writes refs/reaped/<utc>/<branch> at the
 analyzed HEAD and <utc>-<branch>.tar.gz of every untracked and ignored file
-outside dependency caches, build output included, with MANIFEST.txt, to the
+outside dependency caches, with MANIFEST.txt. Build output and the folders a
+repository names in worktree_regenerable_folders go in the archive. It is written to the
 main checkout's .work/reaped/ when git ignores it there, else reaped/<repo> in
 the log's directory. An archive over worktree_recovery_max_archive_mib is
 written again without build output. An archive it cannot write and verify, one
@@ -407,11 +408,17 @@ while IFS= read -r -d '' target; do
   done
 done < <(holders_proc_targets_z "$proc_root" "$find_printf")
 
-declare -A plugin_records=()
+declare -A plugin_records=() local_records=()
 installed_plugins="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/installed_plugins.json"
-while IFS= read -r p; do
+while IFS=$'\t' read -r p_scope p; do
+  p="${p%$'\r'}"
+  [[ -n "$p" ]] || continue
   p_canon="$(canon_dir "$p")" || p_canon="$p"
-  plugin_records["$p_canon"]=$((${plugin_records["$p_canon"]:-0} + 1))
+  if [[ "$p_scope" == local ]]; then
+    local_records["$p_canon"]=$((${local_records["$p_canon"]:-0} + 1))
+  else
+    plugin_records["$p_canon"]=$((${plugin_records["$p_canon"]:-0} + 1))
+  fi
 done < <(bash "$scripts/reap-stale-plugin-records.sh" --list-paths --installed "$installed_plugins")
 
 declare -A repos=()
@@ -577,7 +584,7 @@ for repo in "${repo_list[@]}"; do
   $dry_run || recovery_expire "$repo" "$recovery_dir" "$now"
   recovery_count "$repo" "$recovery_dir"
   lane_regen_args "$repo" "$base" "$SCRIPT_DIR/../lib/yaml-subset.awk"
-  mapfile -t regen_names < <(bash "$scripts/worktree-held-files.sh" --print-regenerable ${REGEN_ARGS[@]+"${REGEN_ARGS[@]}"})
+  mapfile -t regen_names < <(bash "$scripts/worktree-held-files.sh" --print-regenerable)
   ((${#RECOVERY_BUILD_OUTPUT[@]})) || mapfile -t RECOVERY_BUILD_OUTPUT < <(bash "$scripts/worktree-held-files.sh" --print-build-output)
 
   declare -A gone=() own=()
@@ -798,6 +805,11 @@ for repo in "${repo_list[@]}"; do
       emit_record "$path" "$repo" "$branch" "$head" "${DECISION%% *}" "${DECISION#* }" kept
       continue
     fi
+    if ((${local_records[$path]:-0})); then
+      DETAIL["$path"]="${local_records[$path]} local-scope plugin record(s); run claude plugin uninstall <id> -s local --keep-data inside it first"
+      emit_record "$path" "$repo" "$branch" "$head" keep local-plugin-records kept
+      continue
+    fi
     if [[ "${cand_locked[$path]:-no}" == "yes" ]]; then
       printf '  stale lock %s: %s\n' "$path" "${stale_note[$path]}"
     fi
@@ -806,7 +818,7 @@ for repo in "${repo_list[@]}"; do
     records="${plugin_records[$path]:-0}"
     if $dry_run; then
       printf '  would remove %s (branch %s, %s KiB)\n' "$path" "$branch" "$kib"
-      ((records)) && printf '    leaves %s project/local-scope plugin record(s)\n' "$records"
+      ((records)) && printf '    leaves %s project-scope plugin record(s)\n' "$records"
       would=$((would + 1))
       would_kib=$((would_kib + kib))
       emit_record "$path" "$repo" "$branch" "$head" remove "${DECISION#* }" would-remove
@@ -868,14 +880,6 @@ for repo in "${repo_list[@]}"; do
       fi
     fi
 
-    if ((records)) &&
-      ! reap_out="$(bash "$scripts/reap-project-plugin-records.sh" --worktree-path "$path" 2>&1)"; then
-      relock "$path"
-      DETAIL["$path"]="its plugin records could not be reaped: $(printf '%s' "$reap_out" | tail -n 1)"
-      emit_record "$path" "$repo" "$branch" "$head" remove reap-failed kept
-      continue
-    fi
-
     gone_path="$path"
     if $on_windows; then
       gone_path="$path.reap-$$"
@@ -910,7 +914,21 @@ for repo in "${repo_list[@]}"; do
     fi
     [[ -z "${REL_FOR[$path]+x}" ]] || rm -f -- "$(lane_verdict_file "$state_dir" "$path")"
     printf '  removed %s (branch %s, %s KiB)\n' "$path" "$branch" "$kib"
-    ((records)) && printf '    reaped its %s project/local-scope plugin record(s)\n' "$records"
+    if ((records)); then
+      if [[ "$outcome" == husk ]]; then
+        printf '    leaves %s project-scope plugin record(s): a husk remains\n' "$records"
+      elif reap_out="$(bash "$scripts/reap-orphaned-plugin-records.sh" --remove-on-failure "$path" 2>&1)" &&
+        ! grep -q 'nothing to reap' <<<"$reap_out"; then
+        printf '    reaped its %s project-scope plugin record(s)\n' "$records"
+      else
+        reap_why="$(grep -m 1 '^error: \[' <<<"$reap_out")" || reap_why=''
+        if [[ -z "$reap_why" ]] && grep -q 'nothing to reap' <<<"$reap_out"; then
+          reap_why="the helper matched no record to the recreated path's spelling"
+        fi
+        [[ -n "$reap_why" ]] || reap_why="$(printf '%s\n' "$reap_out" | tail -n 1)"
+        printf '    leaves %s project-scope plugin record(s): %s\n' "$records" "${reap_why:-the helper gave no reason}"
+      fi
+    fi
     removed=$((removed + 1))
     removed_kib=$((removed_kib + kib))
     emit_record "$path" "$repo" "$branch" "$head" remove "${verdict#* }" "$outcome"

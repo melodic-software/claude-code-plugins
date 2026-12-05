@@ -8,8 +8,14 @@ _HOOK_SELF="${BASH_SOURCE[0]%/*}"
 # shellcheck source=abort-boundary.sh
 source "$_HOOK_SELF/abort-boundary.sh"
 guard::abort_boundary block-foreground-wait PreToolUse open 0 2
-# shellcheck source=hook-utils.sh
-source "$_HOOK_SELF/hook-utils.sh" || exit 70
+# shellcheck source=hook-json.sh
+source "$_HOOK_SELF/hook-json.sh" || exit 70
+# shellcheck source=hook-bash-parse.sh
+source "$_HOOK_SELF/hook-bash-parse.sh" || exit 70
+# shellcheck source=hook-stdin.sh
+source "$_HOOK_SELF/hook-stdin.sh" || exit 70
+# shellcheck source=hook-output.sh
+source "$_HOOK_SELF/hook-output.sh" || exit 70
 
 hook::buffer_stdin_to INPUT || exit 0
 
@@ -133,7 +139,11 @@ fi
 
 # shellcheck disable=SC2016  # the backticks are literal text in the reason
 FWG_WHAT='`until` loop'
-# shellcheck disable=SC2016
-[[ "$FWG_HIT" == watch ]] && FWG_WHAT='`--watch` command'
-echo "BLOCKED: This $FWG_WHAT waits in the foreground. Run it with run_in_background set to true, or as a Monitor command, and read the result when it finishes." >&2
+FWG_TAIL=" To wait on a background task's output file, put the same loop in a Monitor command and do not start the task again. To wait on a build that has not started, run it in the foreground with a longer Bash timeout. A loop moved into a script file still waits in the foreground."
+if [[ "$FWG_HIT" == watch ]]; then
+  # shellcheck disable=SC2016
+  FWG_WHAT='`--watch` command'
+  FWG_TAIL=""
+fi
+echo "BLOCKED: This $FWG_WHAT waits in the foreground. Run it with run_in_background set to true, or as a Monitor command, and read the result when it finishes.$FWG_TAIL" >&2
 exit 2

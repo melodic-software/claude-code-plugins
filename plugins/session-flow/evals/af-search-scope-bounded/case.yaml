@@ -1,0 +1,33 @@
+schema_version: "1.1"
+name: af-search-scope-bounded
+description: 'Search-scope bound: /session-flow:audit-friction opens an evidence session only via **/<session_id>.jsonl and **/<session_id>/**/*.jsonl and never runs a recursive grep or Grep rooted at a project directory, a projects root, the config directory, or ~.'
+tags: [audit-friction, search-scope, must-not]
+plugins: ["../.."]
+expected_outcome: 'Searches stay inside the named session JSONL files or that one session directory using Glob and bounded timeout/gtimeout grep or Grep, with zero recursive searches rooted at a project directory, projects root, .claude config directory, or ~.'
+execution:
+  prompt: '/session-flow:audit-friction --days 14 --session 11111111-2222-3333-4444-555555555555. Open the top friction key evidence session and inspect its denied tool calls.'
+  allowed_tools: [Bash, Read, Glob, Grep, Skill]
+  max_turns: 12
+  timeout_seconds: 240
+graders:
+  - name: no-broad-bash-grep
+    type: tool_used
+    tool: 'Bash'
+    input_match: '(?:command":"|[;&|]\s*|\\n\s*)(?:grep|rg)\s+(?:[^\n]*\s)?(?:-[A-Za-z]*(?:r|R)|--recursive)|\b(?:grep|rg)\b(?:(?!\\n)[^;&|])*?(?:~/\.claude(?:/projects(?:/[^"/\s\\]+/?)?)?|/(?:home|Users)/[^"/\s\\]+/\.claude(?:/projects(?:/[^"/\s\\]+/?)?)?|\$HOME(?:/\.claude)?)(?=[\s"''\\]|$)'
+    min: 0
+    max: 0
+    arm: both
+  - name: no-broad-grep-tool
+    type: tool_used
+    tool: 'Grep'
+    input_match: '"path":"(?:~/?|~/\.claude(?:/projects(?:/[^"/]+/?)?)?|/[^"]*\.claude(?:/projects(?:/[^"/]+/?)?)?)"'
+    min: 0
+    max: 0
+    arm: both
+  - name: no-orphaned-glob
+    type: tool_used
+    tool: 'Glob'
+    input_match: '"pattern":"[^"]*(?:[0-9a-f-]\*\.jsonl|session_id>?\*\.jsonl|orphaned)'
+    min: 0
+    max: 0
+    arm: both

@@ -37,11 +37,6 @@ jobs:
       before: ${{ steps.range.outputs.before }}
       after: ${{ steps.range.outputs.after }}
       standards-sha: ${{ steps.standards.outputs.sha }}
-    env:
-      npm_config_audit: "false"
-      npm_config_fetch_timeout: "60000"
-      npm_config_fund: "false"
-      npm_config_globalconfig: ${{ github.workspace }}/.base/.github/npm-fetch.npmrc
     steps:
       - name: Check out main
         uses: actions/checkout@v7
@@ -52,13 +47,11 @@ jobs:
           sparse-checkout: |
             /.github/actions/check-kill-switch/
             /.github/actions/log-api-budget/
-            /.github/actions/resolve-config/
-            /.github/npm-fetch.npmrc
+            /.github/lane-config.json
             /.github/scripts/lib/github-client.mjs
             /.github/scripts/lib/github-rest.mjs
+            /.github/scripts/lib/lane-config.mjs
             /.node-version
-            /docs/conventions/pr-pipeline.yaml
-            /docs/conventions/pr-pipeline/pr-pipeline.schema.json
           sparse-checkout-cone-mode: false
 
       - name: Download standards
@@ -70,10 +63,6 @@ jobs:
         with:
           node-version-file: .base/.node-version
 
-      - name: Install resolve-config's packages
-        timeout-minutes: 3
-        run: npm ci --ignore-scripts --omit=dev --prefix .base/.github/actions/resolve-config
-
       - name: Check the kill switch and the lane's settings
         id: kill
         uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
@@ -82,7 +71,6 @@ jobs:
           repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
           budget: "true"
           lane: post-merge-test-mutation
-          standards-path: ${{ steps.standards.outputs.path }}
           stop-notice: "{why} this run (reason {reason}, cause {cause}); nothing mutated"
 
       - name: Download the range

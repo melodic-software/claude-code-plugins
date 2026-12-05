@@ -33,13 +33,8 @@ jobs:
     outputs:
       planned: ${{ steps.plan.outputs.planned }}
       candidates: branch-cleanup-candidates-${{ github.run_id }}-${{ github.run_attempt }}
-      standards-sha: ${{ steps.standards.outputs.sha }}
     env:
       API_BUDGET_TOKEN: github-token
-      npm_config_audit: "false"
-      npm_config_fetch_timeout: "60000"
-      npm_config_fund: "false"
-      npm_config_globalconfig: ${{ github.workspace }}/.base/.github/npm-fetch.npmrc
     steps:
       - name: Check out the run's main commit
         uses: actions/checkout@v7
@@ -47,10 +42,6 @@ jobs:
           ref: ${{ github.sha }}
           path: .base
           persist-credentials: false
-
-      - name: Download standards
-        id: standards
-        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
 
       - name: Set up Node
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
@@ -66,11 +57,6 @@ jobs:
           budget: "true"
           stop-notice: "{why} this run (reason {reason}, cause {cause}); nothing read or deleted"
 
-      - name: Install resolve-config's dependencies
-        timeout-minutes: 5
-        if: steps.kill.outputs.proceed == 'true'
-        run: npm ci --ignore-scripts --omit=dev --prefix .base/.github/actions/resolve-config
-
       - name: Plan the deletes
         id: plan
         if: steps.kill.outputs.proceed == 'true'
@@ -78,11 +64,9 @@ jobs:
           STAGE: plan
           GITHUB_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
-          BASE_PATH: .base
           CALL_BUDGET: "600"
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && format('{0}', inputs.dry-run) || 'false' }}
           CANDIDATES_PATH: ${{ runner.temp }}/branch-cleanup-candidates.json
-          STANDARDS_DIR: ${{ steps.standards.outputs.path }}
         run: node .base/.github/scripts/branch-cleanup/cleanup.mjs
 
       - name: Upload the candidate list
@@ -117,10 +101,6 @@ jobs:
       pull-requests: read
     env:
       API_BUDGET_TOKEN: github-token
-      npm_config_audit: "false"
-      npm_config_fetch_timeout: "60000"
-      npm_config_fund: "false"
-      npm_config_globalconfig: ${{ github.workspace }}/.base/.github/npm-fetch.npmrc
     steps:
       - name: Check out the run's main commit
         uses: actions/checkout@v7
@@ -128,12 +108,6 @@ jobs:
           ref: ${{ github.sha }}
           path: .base
           persist-credentials: false
-
-      - name: Download standards
-        id: standards
-        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
-        with:
-          ref: ${{ needs.select-stale-branches.outputs.standards-sha }}
 
       - name: Set up Node
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
@@ -148,11 +122,6 @@ jobs:
           repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
           stop-notice: "the lanes kill switch stops this run (reason {reason}); nothing deleted"
 
-      - name: Install resolve-config's dependencies
-        timeout-minutes: 5
-        if: steps.kill.outputs.proceed == 'true'
-        run: npm ci --ignore-scripts --omit=dev --prefix .base/.github/actions/resolve-config
-
       - name: Download the candidate list
         if: steps.kill.outputs.proceed == 'true'
         uses: actions/download-artifact@v8
@@ -166,11 +135,9 @@ jobs:
           STAGE: delete
           GITHUB_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
-          BASE_PATH: .base
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && format('{0}', inputs.dry-run) || 'false' }}
           CANDIDATES_PATH: ${{ runner.temp }}/branch-cleanup-candidates/branch-cleanup-candidates.json
           LEDGER_PATH: ${{ runner.temp }}/branch-cleanup-ledger.jsonl
-          STANDARDS_DIR: ${{ steps.standards.outputs.path }}
         run: |
           : > "$LEDGER_PATH"
           node .base/.github/scripts/branch-cleanup/cleanup.mjs

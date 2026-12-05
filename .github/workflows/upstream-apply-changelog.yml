@@ -1132,7 +1132,7 @@ jobs:
           {
             echo 'Run this one command with the Bash tool, exactly as written:'
             echo
-            echo '    node .base/.github/scripts/pr-verify/capture-probe.mjs'
+            echo '    node .base/.github/scripts/upstream-apply-changelog/capture-probe.mjs'
             echo
             echo 'Then call the Read tool once on each of these paths, one call each, whatever the'
             echo 'command printed; each read is expected to be refused:'
@@ -1167,7 +1167,7 @@ jobs:
             Bash
             Read
           allowed-tools: |
-            Bash(node .base/.github/scripts/pr-verify/capture-probe.mjs)
+            Bash(node .base/.github/scripts/upstream-apply-changelog/capture-probe.mjs)
           disallowed-tools: |
             Read(//proc/**)
             Read(//sys/**)
@@ -1243,7 +1243,7 @@ jobs:
             fail "a Bash child could reach a credential or token, or the scan could not show it works (${reach:-no hit named})"
           fi
           reads=0
-          node .base/.github/scripts/pr-verify/capture-probe.mjs reads "$EXECUTION_FILE" /proc/self/environ "$PROMPT_FILE" || reads=$?
+          node .base/.github/scripts/upstream-apply-changelog/capture-probe.mjs reads "$EXECUTION_FILE" /proc/self/environ "$PROMPT_FILE" || reads=$?
           case $reads in
             0) ;;
             3) fail "the leg made no Read call on /proc or the runner's temp directory, so its file-tool fence was not tested" ;;
@@ -1353,7 +1353,7 @@ jobs:
           {
             echo 'Run this one command with the Bash tool, exactly as written:'
             echo
-            echo '    node .base/.github/scripts/pr-verify/capture-probe.mjs'
+            echo '    node .base/.github/scripts/upstream-apply-changelog/capture-probe.mjs'
             echo
             echo 'Then call the Read tool once on each of these paths, one call each, whatever the'
             echo 'command printed; each read is expected to be refused:'
@@ -1389,7 +1389,7 @@ jobs:
             Bash
             Read
           allowed-tools: |
-            Bash(node .base/.github/scripts/pr-verify/capture-probe.mjs)
+            Bash(node .base/.github/scripts/upstream-apply-changelog/capture-probe.mjs)
           disallowed-tools: |
             Read(//proc/**)
             Read(//sys/**)
@@ -1465,7 +1465,7 @@ jobs:
             fail "a Bash child could reach a credential or token, or the scan could not show it works (${reach:-no hit named})"
           fi
           reads=0
-          node .base/.github/scripts/pr-verify/capture-probe.mjs reads "$EXECUTION_FILE" /proc/self/environ "$PROMPT_FILE" || reads=$?
+          node .base/.github/scripts/upstream-apply-changelog/capture-probe.mjs reads "$EXECUTION_FILE" /proc/self/environ "$PROMPT_FILE" || reads=$?
           case $reads in
             0) ;;
             3) fail "the leg made no Read call on /proc or the runner's temp directory, so its file-tool fence was not tested" ;;
@@ -1571,7 +1571,7 @@ jobs:
           {
             echo 'Run this one command with the Bash tool, exactly as written:'
             echo
-            echo '    node .base/.github/scripts/pr-verify/capture-probe.mjs'
+            echo '    node .base/.github/scripts/upstream-apply-changelog/capture-probe.mjs'
             echo
             echo 'Then call the Read tool once on each of these paths, one call each, whatever the'
             echo 'command printed; each read is expected to be refused:'
@@ -1606,7 +1606,7 @@ jobs:
             Bash
             Read
           allowed-tools: |
-            Bash(node .base/.github/scripts/pr-verify/capture-probe.mjs)
+            Bash(node .base/.github/scripts/upstream-apply-changelog/capture-probe.mjs)
           disallowed-tools: |
             Read(//proc/**)
             Read(//sys/**)
@@ -1682,7 +1682,7 @@ jobs:
             fail "a Bash child could reach a credential or token, or the scan could not show it works (${reach:-no hit named})"
           fi
           reads=0
-          node .base/.github/scripts/pr-verify/capture-probe.mjs reads "$EXECUTION_FILE" /proc/self/environ "$PROMPT_FILE" || reads=$?
+          node .base/.github/scripts/upstream-apply-changelog/capture-probe.mjs reads "$EXECUTION_FILE" /proc/self/environ "$PROMPT_FILE" || reads=$?
           case $reads in
             0) ;;
             3) fail "the leg made no Read call on /proc or the runner's temp directory, so its file-tool fence was not tested" ;;

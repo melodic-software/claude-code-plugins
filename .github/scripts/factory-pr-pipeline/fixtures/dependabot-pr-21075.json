@@ -1,0 +1,41 @@
+{
+  "capturedFrom": "melodic-software/claude-code-plugins#21075",
+  "capturedAt": "2026-12-04T20:41:59Z",
+  "repository": "melodic-software/claude-code-plugins",
+  "pr": {
+    "authorLogin": "dependabot[bot]",
+    "authorId": 49699333,
+    "title": "chore(deps): Bump mermaid from 12.4.0 to 12.4.1 in /lib/cdn-pins in the npm-minor-patch group",
+    "body": "Bumps the npm-minor-patch group in /lib/cdn-pins with 1 update: [mermaid](https://github.com/mermaid-js/mermaid).\n\nUpdates `mermaid` from 12.4.0 to 12.4.1\n<details>\n<summary>Release notes</summary>\n<p><em>Sourced from <a href=\"https://github.com/mermaid-js/mermaid/releases\">mermaid's releases</a>.</em></p>\n</details>\n",
+    "headSha": "085ffaa43d9fe927d16ec9798acbdf458185b4bc",
+    "headRef": "dependabot/npm_and_yarn/lib/cdn-pins/npm-minor-patch-5619990068"
+  },
+  "commits": [
+    {
+      "sha": "085ffaa43d9fe927d16ec9798acbdf458185b4bc",
+      "author": {
+        "id": 49699333,
+        "login": "dependabot[bot]"
+      },
+      "committer": {
+        "id": 19864447,
+        "login": "web-flow"
+      },
+      "commit": {
+        "message": "chore(deps): Bump mermaid in /lib/cdn-pins in the npm-minor-patch group\n\nBumps the npm-minor-patch group in /lib/cdn-pins with 1 update: [mermaid](https://github.com/mermaid-js/mermaid).\n\n\nUpdates `mermaid` from 12.4.0 to 12.4.1\n- [Release notes](https://github.com/mermaid-js/mermaid/releases)\n- [Commits](https://github.com/mermaid-js/mermaid/compare/mermaid@12.4.0...mermaid@12.4.1)\n\n---\nupdated-dependencies:\n- dependency-name: mermaid\n  dependency-version: 12.4.1\n  dependency-type: direct:production\n  update-type: version-update:semver-patch\n  dependency-group: npm-minor-patch\n...\n\nSigned-off-by: dependabot[bot] <support@github.com>",
+        "verification": {
+          "verified": true,
+          "reason": "valid"
+        }
+      }
+    }
+  ],
+  "files": [
+    {
+      "filename": "lib/cdn-pins/package-lock.json"
+    },
+    {
+      "filename": "lib/cdn-pins/package.json"
+    }
+  ]
+}

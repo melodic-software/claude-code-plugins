@@ -1,5 +1,11 @@
 # Changelog: session-flow plugin
 
+## [11.0.1] - 2026-12-04
+
+### Changed
+
+- `audit-friction` agents opening a session's transcripts now find `**/<session_id>.jsonl` (skipping `.orphaned-*.jsonl`) and `**/<session_id>/**/*.jsonl` via Glob under each verbatim local `projects_roots` path (`<config>/projects`, fixed in `friction.py` for `--source` config directories), handling Glob truncation on workflow subagents and absent/remote roots without local widening. Searches stay scoped to those named files or that one session directory with Grep or `timeout`/`gtimeout` below the Bash tool's timeout, carried in every classify, plan and verify brief, and backed by deterministic `af-search-scope-bounded` eval graders.
+
 ## [11.0.0] - 2026-12-03
 
 ### Added

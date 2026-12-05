@@ -1,0 +1,29 @@
+{
+  "source": "MASTER_SCOPE run in master on a box SQL Server 2022 container (mcr.microsoft.com/mssql/server:2022-latest) by integration/read-path.mjs; the Azure SQL Database behavior, the server admin as dbo in master, rests on the Microsoft docs and is checked live after release",
+  "rows": {
+    "serverAdmin": {
+      "createDatabase": 1,
+      "dbo": 1,
+      "databaseManager": 0,
+      "definitionReader": 0
+    },
+    "noServerRole": {
+      "createDatabase": 0,
+      "dbo": 0,
+      "databaseManager": 0,
+      "definitionReader": 0
+    },
+    "definitionReader": {
+      "createDatabase": 0,
+      "dbo": 0,
+      "databaseManager": 0,
+      "definitionReader": 1
+    },
+    "databaseManager": {
+      "createDatabase": 1,
+      "dbo": 0,
+      "databaseManager": 1,
+      "definitionReader": 0
+    }
+  }
+}

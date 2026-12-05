@@ -35,6 +35,26 @@ Survey output is a one-paragraph summary in your reply: "Here is what I see in t
 Engineering sessions only; a general session and the `scope` action skip this section. Each rule
 names the stumble it answers.
 
+**Under `ask_when: stop-list`** (the interactive terminal lane; unattended and `lock` runs keep
+their own rules below), once the quality bar is stated, the questions this section and round 1
+would ask are off the stop list unless one is on it (SKILL.md's first Gate), and none is asked:
+
+- Variation intent part 1 is decided from the request and the survey, registered `answered`
+  with `decided-by: agent` and shown in the Gate's Decided block; the Brief line reads
+  `second variant = <answer> (decided)`, never `(confirmed)`.
+- Quality requirements are decided the same way, or recorded as `- Quality requirements deferred
+  (stop-list): <reason>` in the shape a prototype's deferral uses ("Quality requirements" below). A Security
+  requirement of a task that changes who may do what or touches sensitive data is a
+  trust-boundary item on the stop list, asked, never deferred.
+- Appetite is taken only from the request, never derived; with none stated, Work size records
+  `appetite: not assessed (stop-list, none stated)`.
+- A reported-only problem's last-instance question is not asked; the evidence stays rated
+  reported-only in the Brief.
+
+An unstated quality bar stays on the stop list and is asked first. Stumble: with every stop-list
+item stated, round 1 still asked the problem instance, appetite and variation intent, in 5 of 5
+runs of `interview-stop-list-decides`.
+
 **The quality bar sets the depth.** The bar ([`question-shape.md`](question-shape.md) "Ask the quality bar in round 1"; a proof of
 concept or R&D spike counts as `prototype`) scales every default below. Record it under the Brief's
 `### Captured assumptions` as `- Quality bar: prototype | internal | production`. Stumble:
@@ -63,13 +83,13 @@ standard elsewhere in the Brief does not replace it.
 Stumble: `/planning:plan` grounds in the consumer's standards, the interview did not, so a Brief
 could lock a default the plan then had to overturn.
 
-**The variation-intent question.** Asked in every engineering session, first in the first decision
+**The variation-intent question.** Asked in every engineering session (under `ask_when: stop-list`, decided instead, per "Under `ask_when: stop-list`" above), first in the first decision
 round after the bar is settled ([`question-shape.md`](question-shape.md) "Fixed in the first decision round"), in three
 parts:
 
 1. **Repeat or vary**: is a second variant known, a category, or speculative, titled with the variant named (`Is a second <provider, client or country> known, a category, or speculative?`) (the vocabulary of
    [`variation-points.md`](../../../reference/variation-points.md) "The two questions")? This part
-   is the user's decision: a register question whose recommendation rests on parts 2 and 3 and the
+   is the user's decision (under `ask_when: stop-list`, decided instead, as above): a register question whose recommendation rests on parts 2 and 3 and the
    reuse default.
 2. **Existing structure**: what the product already does here. A fact: the self-answer gate
    resolves and states it.
@@ -77,7 +97,7 @@ parts:
    through the self-answer gate and the skill that owns each source.
 
 When the request or an upstream artifact already states part 1 (naming one system does not), ask it as a one-line confirmation.
-A prototype gets one line, `<the named system> only, kept specific?`, recommending yes, its one
+A prototype gets one line, `<the named system> only, kept specific (built for that one system, with no room made for a second)?`, recommending yes, its one
 alternative the other answer, and the same round states quality requirements as deferred.
 Classify a bug fix or refactor from the request and confirm it in one line, "Variation intent: not applicable?"; a refactor that extracts a new abstraction asks the full question.
 Under `lock`, a part 1 answer the user's own request states, or a bug fix or refactor it names as
@@ -138,7 +158,9 @@ call.
 
 When the action is `auto` (default), insert between Step 1 (Survey) and Step 2 (Q&A loop). Goal: skip Q&A when nothing is actually open.
 
-The clear and fuzzy signals and the three outcomes are SKILL.md Step 1.5's.
+The clear and fuzzy signals and the three outcomes are SKILL.md Step 1.5's. This file adds two
+phrase lists: clear, "write it", "spec this" and "just brief it"; fuzzy, "I'm not sure", "help me
+think" and "fuzzy".
 
 When `lock` is invoked explicitly, skip auto-detect and synthesize. If a true gap is detected during synthesis, STOP and surface: *"Found gap: `<X>`. Want me to ask, or capture as assumption with recheck trigger?"* Never fudge.
 
@@ -157,7 +179,11 @@ Run rounds until the stop condition is met. Each round:
 1. **Write the round header** ([`lane-terminal.md`](lane-terminal.md) "The round header"): the `Scope check:` line `round.sh` prints ([`question-shape.md`](question-shape.md) "Ids and the scope check"), then the `Open:` line when it has something to say, and the held-back block that `round.sh show` prints as the `Next round` and `Later:` lines. It restates no earlier decision: after a handoff, resume or long gap, the ledger holds the decided set and each question's own Context carries what it rests on. When a question is held for a running lookup ([`lookups.md`](lookups.md) "Held questions"), the `Open:` line names it in plain words with what it waits on. A decision the evidence leaves one viable answer is a fact, not a header line ("Self-answer gate" below)
 2. **Pick the ready questions:** list the open decisions and drop any that is not ready by [the readiness test](../../../context/frontier.md); a dropped question comes back once its input is answered. Order the round: questions a returned fact reopened first ([`lookups.md`](lookups.md) "A returned fact that contradicts an answer"), then questions unanswered from the previous round, labeled as such, then held questions a returned lookup released, then new questions by blast radius, so the answer that would change the most downstream work goes first. In a round grouped by topic, these classes order the questions inside each group, and the groups go in order of the earliest class each holds, then by the largest blast radius each holds. The round takes the first `questions_per_round` questions in that order (SKILL.md "Settings"); the rest wait for the next round, which takes them first among the new questions, and the header's `Next round` line names their topics. This is the one statement of round order: every other rule about where a question sits in a round points here
 3. **Self-answer gate per ready question:** run the self-answer step ([`self-answer.md`](../../../context/self-answer.md)) over prior owner decisions, codebase, docs and history, connected tools, and research. A fact a source answers is STATED with its source tag, not asked, and its dependents become ready now (see "Self-answer gate" below). A fact that needs more than a quick read is a lookup: when it runs and which questions it holds are in [`lookups.md`](lookups.md)
-4. **Ask them as one numbered set:** each question opening with its Context block and carrying a recommended answer whose facts you checked before the round goes out ([`question-shape.md`](question-shape.md) "Check each recommendation's facts before the round goes out"; a discovery question carries its `No recommendation:` and `Your answer settles:` lines instead), and its evidence: each fact it rests on, in the Context block with its source (a `file:line`, a URL fetched this session, a session-transcript finding, or tool output), the recommendation's `Why:` line saying why those facts together lead to this answer for this user and its `Evidence:` line giving its evidence label and source, and, in the saved round file, a `Basis: verified` line naming the sources the answer rests on ([`question-shape.md`](question-shape.md) "Recommended answers"); and, when a condition would change this recommendation, one `Flips if:` line naming it, checkable against a fact the user can confirm ("Flips if: partners share keys across regions"), in addition to the round's closing probe (eval evidence: `<plugin-root>/evals/interview-recommendation-basis-and-flip/`). A `judgment` label alone is no basis here, consequential or not: a question with no fact to cite is researched first (the self-answer gate in item 3, and [`question-shape.md`](question-shape.md) "Ground before recommending" for a consequential one), and one research cannot settle is asked open with a `Withheld:` line naming the evidence that would settle it instead of a recommendation. Order the round as item 2 says. Each recommendation and alternative names its origin: the user, a named source with its link, or new (ours). Each question's title names its topic. Under `single` pacing the same ordered questions go out one per message ([`question-shape.md`](question-shape.md) "Name each question's topic in its title"; [`lane-terminal.md`](lane-terminal.md) "Pacing")
+4. **Ask them as one numbered set:** each question opening with its Context block and carrying a recommended answer whose facts you checked before the round goes out ([`question-shape.md`](question-shape.md) "Check each recommendation's facts before the round goes out"; a discovery question carries its `No recommendation:` and `Your answer settles:` lines instead), and its evidence: each fact it rests on, in the Context block with its source (a `file:line`, a URL fetched this session, a session-transcript finding, or tool output), the recommendation's `Why:` line saying why those facts together lead to this answer for this user and its `Evidence:` line giving its evidence label and source, and, in the saved round file, a `Basis: verified` line naming the sources the answer rests on ([`question-shape.md`](question-shape.md) "Recommended answers"); and, when a condition would change this recommendation, one `Flips if:` line naming it, checkable against a fact the user can confirm ("Flips if: partners share keys across regions"), in addition to the round's closing probe (eval evidence: `<plugin-root>/evals/interview-recommendation-basis-and-flip/`). A `judgment` label alone is no basis here, consequential or not: a question with no fact to cite is researched first (the self-answer gate in item 3, and [`question-shape.md`](question-shape.md) "Ground before recommending" for a consequential one), and one research cannot settle is asked open with a `Withheld:` line naming the evidence that would settle it instead of a recommendation. After the intake round, a choice with live alternatives stays a
+decision question even when only the user holds the deciding fact (an accounting rule, a time
+zone): it carries a recommendation from the stated facts or a `Withheld:` line, plus
+`Alternatives:`; `No recommendation:` is for discovery questions about the problem, users, scope,
+start or direction. Unattended, a choice whose deciding fact only the user holds takes rung 3 ("Unattended path"). Order the round as item 2 says. Each recommendation and alternative names its origin: the user, a named source with its link, or new (ours). Each question's title names its topic. Under `single` pacing the same ordered questions go out one per message ([`question-shape.md`](question-shape.md) "Name each question's topic in its title"; [`lane-terminal.md`](lane-terminal.md) "Pacing")
 5. **Capture the answers.** When the Brief is written, in each mode, is [`confirm.md`](confirm.md) "When the Brief is persisted". The open-question register is written earlier still, at ask-time, in every mode (in the terminal lane by `round.sh register`, and each reply's changes by `round.sh answer`: [`lane-terminal.md`](lane-terminal.md) "Write, check, register, send" and [`replies.md`](replies.md) "Record each reply through the register"), except for the acceptance-criteria coverage prompt, which gets no row ([`coverage-prompt.md`](coverage-prompt.md)). Partial replies are normal: resolve what was answered, keep the rest OPEN, and never default an unanswered question to its recommendation. Honor accept-shorthands ("accept all recommendations", "yes to Q5 to Q7"); a hedged reply is not an accept-shorthand (see "Hedged flag")
 6. **Recompute the tree.** What subtrees did these answers eliminate? What new branches opened? Which blocked questions just became ready? Name what was pruned
 7. **Domain check:** when the task touches domain concepts, run the glossary challenge (its two triggers, any domain term the user uses two ways and any term that collides with an existing definition, each get a probe) and scenario exploration (a made-up concrete case that tests where one concept stops and the next starts). Restate each term this round's answers settled, as a registered question, and mark it `agreed` once the user confirms the restatement ([`domain.md`](domain.md) "Agree a term where it first appears"; which glossary each term goes to: [`domain.md`](domain.md) "Three glossaries, and who writes each"). **Engineering sessions only, per `domain_docs` (`ask` asks first; `off` records instead of writing):** for each agreed term, invoke `/domain-driven-design:ubiquitous-language curate` via the Skill tool for the inline vocabulary update if that plugin is enabled, else the ledger's `## Terminology matrix` keeps it, since a general session writes no repo docs ([`domain.md`](domain.md) "Probes during the rounds")
@@ -262,6 +288,10 @@ The read-only decision table (the degrade):
 ### Session-shorthand glossary
 
 When a round coins or leans on session-local shorthand, a label, abbreviation, or cross-repo term the user may not share, record it here, so later rounds and a resumed session have its definition, and define it inline in each question that uses it ([`question-shape.md`](question-shape.md) "Name every code; define every term where it is used"); `check-round-codes.sh` flags a use with no name beside it. It is the session shorthand of [`domain.md`](domain.md) "Three glossaries, and who writes each".
+
+A code-like coined label (`R-cap`, `S2-path`) is a code in a question: write its plain name
+(`rerun cap`) at every use, in the round, its `Later:` line and the lines around it; the label
+stays in the ledger and this glossary.
 
 A question whose recommendation, option or `Commits you to:` part coins a name writes its glossary line to the ledger in the same step as its register row at ask-time, on every surface (on the page, also send the `glossary` op, [`surface.md`](surface.md)), and defines the name in the question itself. The assumption sweep reports a coined name missing from the glossary as a `coined-term` item ([`assumption-sweep.md`](assumption-sweep.md)).
 
@@ -422,7 +452,7 @@ The ladder, in order:
 
 **The quality bar takes rung 3 in either form.** Unattended, a quality-bar row still `open` is `blocked`, written into the Brief's `### Deferred questions` led by its `Q<N>` id and tagged **arbiter: USER-RESERVED**, and named as a blocker, even when the survey's evidence gave it a recommendation ([`question-shape.md`](question-shape.md) "Ask the quality bar in round 1"); that recommendation goes into the deferred question's text, and the row is never `auto-resolved (unattended)`. A bar the request states is settled and is not blocked.
 
-**The instance question and the Finish line stop only for a human's call.** At these two steps the run stops when the item contradicts a recorded Intent or Vision (the Goal lines of a confirmed Brief or PRD, or of the item itself) or raises a critical security issue. It exits the way rung 3 records a blocker: it writes the Brief with a `blocked` row, **arbiter: USER-RESERVED**, naming the reason, and the Goal line `- Finish line: not settled yet`; it runs neither the Step 4 lock nor the Step 4 gate; and its last line reads `Stopped: needs a human: <reason>`. Only these two classes write a `Stopped:` line; every other blocker keeps rung 3 and its own last line. An intent nobody recorded is no contradiction; it takes rung 3. Any other item skips the instance question ([`problem-framing.md`](../../../context/problem-framing.md) "Unattended") and its Goal reads `- Finish line: merged — checked by <check> via the pull request's checks (filled automatically: unattended)`, `<check>` being the resolved `unattended_finish_check` ([`config.md`](../../../reference/config.md)). Only an item that names a release or use in production as its outcome reads `- Finish line: not settled yet` instead, with a rung 3 `blocked` USER-RESERVED row asking for it, and exits the same way as a stop: no Step 4 lock or gate, ending on its `Blocked:` line. Basis for the two stop classes: judgment.
+**The instance question and the Finish line stop only for a human's call.** At these two steps, or wherever the run first finds it (`lock`'s problem restatement included), the run stops when the item contradicts a recorded Intent or Vision (the Goal lines of a confirmed Brief or PRD, or of the item itself) or raises a critical security issue. It exits the way rung 3 records a blocker: it writes the Brief with a `blocked` row, **arbiter: USER-RESERVED**, naming the reason, and the Goal line `- Finish line: not settled yet`; it runs neither the Step 4 lock nor the Step 4 gate; and its last line reads `Stopped: needs a human: <reason>`. Only these two classes write a `Stopped:` line; every other blocker keeps rung 3 and its own last line. An intent nobody recorded is no contradiction; it takes rung 3. Any other item skips the instance question ([`problem-framing.md`](../../../context/problem-framing.md) "Unattended") and its Goal reads `- Finish line: merged — checked by <check> via the pull request's checks (filled automatically: unattended)`, `<check>` being the resolved `unattended_finish_check` ([`config.md`](../../../reference/config.md)). Only an item that names a release or use in production as its outcome reads `- Finish line: not settled yet` instead, with a rung 3 `blocked` USER-RESERVED row asking for it, and exits the same way as a stop: no Step 4 lock or gate, ending on its `Blocked:` line. Basis for the two stop classes: judgment.
 
 ### Gate before locking
 
@@ -478,7 +508,7 @@ Each section in the PLAN.md Brief captures a specific shape. Keep tight.
 - ✅ "Users can reset their password via email" (outcome)
 - ❌ "Add PasswordResetHandler with IDispatcher" (implementation)
 
-**Work size:** appetite (asked, never derived), size, uncertainty and split signals, `not assessed` where unassessed, per [`problem-framing.md`](../../../context/problem-framing.md) "Work size" and "Large size".
+**Work size:** appetite (asked, never derived; under `ask_when: stop-list`, from the request only), size, uncertainty and split signals, `not assessed` where unassessed, per [`problem-framing.md`](../../../context/problem-framing.md) "Work size" and "Large size".
 
 **Constraints:** bullet list. What the solution must respect OR avoid. Sub-categories worth probing:
 

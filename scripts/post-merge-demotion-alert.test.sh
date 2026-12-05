@@ -437,7 +437,7 @@ field_input() {
   [[ -n "$n" ]] && sed -n 's/^input=//p' "$TMP_ROOT/stub/post.$n"
 }
 fixes() { grep -c '^POST repos/o/r/issues$' <<<"$LOG" | awk '{ print $1 - 1 < 0 ? 0 : $1 - 1 }'; }
-dispatches() { grep -c '^POST repos/o/r/actions/workflows/intake-triage.yml/dispatches$' <<<"$LOG"; }
+dispatches() { grep -c '^POST repos/o/r/actions/workflows/factory-intake.yml/dispatches$' <<<"$LOG"; }
 marked() {
   local n
   while read -r n; do
@@ -1464,7 +1464,7 @@ else
 fi
 
 JUDGE=0 JUDGE_QUARANTINE='[77, 78]' RUNS="$(baseline_run 4141 success)" run_step "$FULL" schedule failure main o/r "$SHA" '[]'
-sent="$(grep -n '^POST repos/o/r/actions/workflows/intake-triage.yml/dispatches$' <<<"$LOG" | cut -d: -f1 |
+sent="$(grep -n '^POST repos/o/r/actions/workflows/factory-intake.yml/dispatches$' <<<"$LOG" | cut -d: -f1 |
   while read -r n; do sed -n 's/^inputs\[issue-number\]=//p' "$TMP_ROOT/stub/post.$n"; done | paste -sd ' ')"
 lock77="$(grep -n '^PUT repos/o/r/issues/77/lock$' <<<"$LOG" | cut -d: -f1)"
 first_sent="$(grep -n '/dispatches$' <<<"$LOG" | head -1 | cut -d: -f1)"
@@ -1566,7 +1566,7 @@ fi
 record_number() { echo $((900 + $(grep -n '^POST repos/o/r/issues$' <<<"$LOG" | head -1 | cut -d: -f1))); }
 fix_number() { echo $((900 + $(grep -n '^POST repos/o/r/issues$' <<<"$LOG" | sed -n "$(($1 + 1))p" | cut -d: -f1))); }
 dispatch_post() {
-  cat "$TMP_ROOT/stub/post.$(grep -n '^POST repos/o/r/actions/workflows/intake-triage.yml/dispatches$' <<<"$LOG" | sed -n "${1}p" | cut -d: -f1)"
+  cat "$TMP_ROOT/stub/post.$(grep -n '^POST repos/o/r/actions/workflows/factory-intake.yml/dispatches$' <<<"$LOG" | sed -n "${1}p" | cut -d: -f1)"
 }
 fix_text() {
   local k out=''
@@ -1739,7 +1739,7 @@ fi
 
 JOBS="$(job 1 'Test Bash' 'Run the bash tests')" run_step "$FULL" schedule failure main o/r "$SHA" '[]'
 lock_at="$(grep -n "^PUT repos/o/r/issues/$(fix_number 1)/lock$" <<<"$LOG" | cut -d: -f1)"
-dispatch_at="$(grep -n '^POST repos/o/r/actions/workflows/intake-triage.yml/dispatches$' <<<"$LOG" | cut -d: -f1)"
+dispatch_at="$(grep -n '^POST repos/o/r/actions/workflows/factory-intake.yml/dispatches$' <<<"$LOG" | cut -d: -f1)"
 if [[ "$RC" -eq 0 && -n "$lock_at" && -n "$dispatch_at" && "$lock_at" -lt "$dispatch_at" ]]; then
   ok "a fix issue is locked before it is sent to intake triage"
 else
@@ -1833,7 +1833,7 @@ posted_mark() {
 }
 next_run() { STEP_BODY="$TMP_ROOT/retry.sh" run_step "$CANARY" push success main o/r "$SHA" "$1"; }
 sent_numbers() {
-  grep -n '^POST repos/o/r/actions/workflows/intake-triage.yml/dispatches$' <<<"$LOG" | cut -d: -f1 |
+  grep -n '^POST repos/o/r/actions/workflows/factory-intake.yml/dispatches$' <<<"$LOG" | cut -d: -f1 |
     while read -r n; do sed -n 's/^inputs\[issue-number\]=//p' "$TMP_ROOT/stub/post.$n"; done | paste -sd ' '
 }
 line_of() { grep -nx "$1" <<<"$LOG" | head -1 | cut -d: -f1; }
@@ -1851,7 +1851,7 @@ QUARANTINE_ISSUE="$(open_with_comments "$(issue 77 "$QUARANTINE_BODY")")"
 ISSUE_COMMENTS=([77]="[$(from "$BOT" 5001 "$quarantine_mark")]")
 next_run "[$QUARANTINE_ISSUE]"
 lock_at="$(line_of 'PUT repos/o/r/issues/77/lock')"
-send_at="$(line_of 'POST repos/o/r/actions/workflows/intake-triage.yml/dispatches')"
+send_at="$(line_of 'POST repos/o/r/actions/workflows/factory-intake.yml/dispatches')"
 if [[ "$RC" -eq 0 && "$(sent_numbers)" == 77 && -n "$lock_at" && -n "$send_at" && "$lock_at" -lt "$send_at" && -n "$quarantine_mark" ]] &&
   grep -qx 'DELETE repos/o/r/issues/comments/5001' <<<"$LOG" && ! grep -q '/labels$' <<<"$LOG" &&
   [[ "$(line_of 'DELETE repos/o/r/issues/comments/5001')" -gt "$send_at" ]]; then
@@ -1991,7 +1991,7 @@ Fix the check on main. Closing this issue changes nothing on demotion record #$r
 filed_at="$(line_of 'POST repos/o/r/issues')"
 filed_n=$((900 + filed_at))
 lock_at="$(line_of "PUT repos/o/r/issues/$filed_n/lock")"
-send_at="$(line_of 'POST repos/o/r/actions/workflows/intake-triage.yml/dispatches')"
+send_at="$(line_of 'POST repos/o/r/actions/workflows/factory-intake.yml/dispatches')"
 if [[ "$RC" -eq 0 && "$(cat "$TMP_ROOT/stub/post.$filed_at")" == "$expected" && "$(sent_numbers)" == "$filed_n" &&
 -n "$lock_at" && "$lock_at" -lt "$send_at" && "$(grep -c '^POST repos/o/r/issues$' <<<"$LOG")" -eq 1 ]] &&
   grep -qx 'DELETE repos/o/r/issues/comments/5004' <<<"$LOG" && ! grep -q '/labels$' <<<"$LOG"; then
@@ -2002,7 +2002,7 @@ fi
 
 next_run "[$RECORD_ISSUE, $FIX_OPEN]"
 lock_at="$(line_of 'PUT repos/o/r/issues/60/lock')"
-send_at="$(line_of 'POST repos/o/r/actions/workflows/intake-triage.yml/dispatches')"
+send_at="$(line_of 'POST repos/o/r/actions/workflows/factory-intake.yml/dispatches')"
 if [[ "$RC" -eq 0 && "$(sent_numbers)" == 60 && -n "$lock_at" && "$lock_at" -lt "$send_at" ]] && ! grep -qx 'POST repos/o/r/issues' <<<"$LOG" &&
   ! grep -qE 'PATCH|issues/60/comments' <<<"$LOG" && grep -qx 'DELETE repos/o/r/issues/comments/5004' <<<"$LOG"; then
   ok "an open fix issue for the check stops the retry from filing a duplicate; it is sent, and the marker clears"
@@ -2039,7 +2039,7 @@ else
 fi
 next_run "[$RECORD_ISSUE, $(issue "$filed_n" "<!-- post-merge-fix check=Test Bash -->")]"
 lock_at="$(line_of "PUT repos/o/r/issues/$filed_n/lock")"
-send_at="$(line_of 'POST repos/o/r/actions/workflows/intake-triage.yml/dispatches')"
+send_at="$(line_of 'POST repos/o/r/actions/workflows/factory-intake.yml/dispatches')"
 if [[ "$RC" -eq 0 && "$(sent_numbers)" == "$filed_n" && -n "$lock_at" && "$lock_at" -lt "$send_at" ]] &&
   ! grep -qx 'POST repos/o/r/issues' <<<"$LOG" && grep -qx 'DELETE repos/o/r/issues/comments/5004' <<<"$LOG"; then
   ok "the next run delivers the issue that retry left unsent and unmarked, then clears the check marker"

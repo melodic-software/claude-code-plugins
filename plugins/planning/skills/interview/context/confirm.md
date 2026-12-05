@@ -25,8 +25,15 @@ restate. Any `open` row it adds returns the run to Step 2, and the next sweep co
 new answers changed; Step 3 is reached when a sweep adds no `open` row; under `ask_when: stop-list`
 only a stop-list item becomes `open`, so one sweep is the norm. A run that asked no question skips
 it, and so does `lock`; unattended, an item that is the user's decision is `blocked`. The
-acceptance-criteria coverage prompt is never a sweep item. Scope, item shape, disposition and the
-sweep-round label: [`assumption-sweep.md`](assumption-sweep.md).
+acceptance-criteria coverage prompt is never a sweep item. A contradiction between two answered
+rows is asked under every `ask_when`, even after "wrap up", before any Brief: one question in the
+question-shape title form, naming both rows and asking which holds or how they reconcile;
+unattended it is `blocked`. It is asked once: a "wrap up" in reply defers it like any open row.
+"Nothing to add" or "carry on" is not "wrap up". After the user says "wrap up", nothing else
+opens a round: each row still `open` or `discussing` and each sweep item that would be `open` is written
+`deferred`, **arbiter: USER-RESERVED**, so the confirmation lists it under "Needs your eye", and is
+sent in full. Scope, item shape, disposition and the sweep-round
+label: [`assumption-sweep.md`](assumption-sweep.md).
 
 ## Step 3. The stop condition
 
@@ -64,13 +71,16 @@ not a question for this purpose, and no question asked beside it or later shares
 **Confirmation gate (`auto`):** that no question is left to ask does not end the interview on its own. Before persisting the contract or handing off, restate the shared understanding, opening with the one-line problem, and get the user's explicit confirmation that it is reached. Do not act on the interview's output until they confirm. `lock` confirms the problem with one question, registered like any row; its invocation confirms the rest (its STOP-on-gap rule still applies).
 
 **Where the one-line problem comes from.** The ledger's `## Problems` section or a register answer
-that states it; with neither, say the problem is not stated, never write one of your own.
+that states it; with neither, say the problem is not stated, never write one of your own. With no
+problem stated, the Problem part reads `Problem: not stated.` and the goal line restates the request
+in your own words, never quoted. With no ledger on disk, the restatement says nothing about the
+ledger, recap, gates, checks or persistence: no line on what did not run.
 
 **The confirmation's parts, in order (`auto`).** Each only when it has a line, bold only on the part
 labels, no script name or exit code, no line cut short:
 
 1. **Problem**: the one-line problem, then the goal in one line with its Finish line ([`loop.md`](loop.md) "Brief template (the literal shape)").
-2. **Needs your eye**: `Q<N> <topic>: <what is needed>` for each row whose answer is not a firm yes (unanswered, blocked, hedged and reopened rows, rows deferred to the user, unconfirmed commitments), then the captured assumptions with their revisit triggers.
+2. **Needs your eye**: one line each, `Q<N> <topic>: <what is needed>` for each row whose answer is not a firm yes (unanswered, blocked, hedged and reopened rows, rows deferred to the user, unconfirmed commitments), then the captured assumptions with their revisit triggers.
 3. **Decided**: `<topic>: <answer> (Q<N>)` for every other answered row, its topic being its row's `topic::` tag, else its title up to the first comma, colon or question mark within eight words, never the question text, its answer carrying no provenance or quotes, agent-decided rows included; then one count line for the self-answered facts, naming the ledger. The user can reopen any line by topic or `Q<N>`.
 4. **Deferred**: `<topic> -> <arbiter>` for each row deferred to someone other than the user.
 5. **Changed after you first saw it**: `Q<N> <topic>: <now> (changed from <was>)` for each answer whose status, question or answer changed since the first confirmation showed it.

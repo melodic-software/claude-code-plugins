@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { readPostMerge } from "../lib/lane-config.mjs";
 import { DEMOTION, parseRecordMarker } from "./demotion-record.mjs";
 
 export const PATH_LABEL_PREFIX = "merge-path: ";
@@ -249,17 +250,14 @@ function option(argv, name) {
   return i >= 0 ? argv[i + 1] : undefined;
 }
 
-async function loadConfig(basePath, standardsDir) {
-  const { postMergeFromBase } = await import(
-    pathToFileURL(`${basePath}/.github/actions/resolve-config/resolve-config.mjs`).href
-  );
-  return postMergeFromBase({ BASE_PATH: basePath, STANDARDS_DIR: standardsDir });
+function loadConfig(basePath) {
+  return readPostMerge(basePath);
 }
 
 async function main(argv = process.argv.slice(2), env = process.env) {
   const [command] = argv;
   if (command === "label") {
-    const config = await loadConfig(env.BASE_PATH || ".base", env.STANDARDS_DIR);
+    const config = loadConfig(env.BASE_PATH || ".base");
     const { failed } = label({
       repo: env.GITHUB_REPOSITORY,
       merged: numbersOf(option(argv, "--merged")),
@@ -276,7 +274,7 @@ async function main(argv = process.argv.slice(2), env = process.env) {
       throw new Error("rollup needs --since and --until as YYYY-MM-DD, since no later than until");
     }
     const root = env.BASE_PATH || resolve(fileURLToPath(import.meta.url), "../../../..");
-    const config = await loadConfig(root, env.STANDARDS_DIR);
+    const config = loadConfig(root);
     const repo = option(argv, "--repo") || defaultGh(["repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"]).trim();
     const result = readRollup({ repo, since, until, identity: config.agentIdentity });
     console.log(argv.includes("--json") ? JSON.stringify(result, null, 2) : formatRollup(result));
