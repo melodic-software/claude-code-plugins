@@ -34,6 +34,11 @@ UNCONDITIONAL_GATES=(
   bidi-unicode
   context-budget
   no-magic-ids
+  contract-clause-coverage
+  test-plan-corpus
+  selector-live
+  purged-em-dashes
+  vocabulary
 )
 
 WORKFLOW_GATES=(
@@ -145,6 +150,36 @@ gate_bidi_unicode() {
   node "${STANDARDS_DIR:-}/components/bidi-unicode/check-bidi-unicode.mjs" --root . "${bidi_files[@]}"
 }
 
+gate_test_plan_corpus() {
+  local rc=0 plan bash_plan python_plan
+  plan="$(bash scripts/plan-test-lanes.sh 2>/dev/null)" || {
+    echo "::error::the whole-tree plan failed"
+    return 1
+  }
+  bash_plan="$(sed -n 's/^bash_plan=//p' <<<"$plan")"
+  python_plan="$(sed -n 's/^python_plan=//p' <<<"$plan")"
+  diff <(jq -r '.[][]' <<<"$bash_plan" | LC_ALL=C sort) <(bash scripts/run-plugin-tests.sh --list | LC_ALL=C sort) || {
+    echo "::error::the whole-tree bash plan is not the bash runner's corpus, each suite once"
+    rc=1
+  }
+  diff <(jq -r '.[][]' <<<"$python_plan" | LC_ALL=C sort) <(git ls-files --cached --others --exclude-standard |
+    awk '{ b = $0; sub(/.*\//, "", b) } b ~ /^test_.*\.py$/ && !/\/evals\/fixtures\//' | LC_ALL=C sort) || {
+    echo "::error::the whole-tree Python plan is not every test module but the eval fixtures"
+    rc=1
+  }
+  [[ "$(jq '[.[] | length > 0] | all' <<<"$bash_plan")" == true && "$(jq '[.[] | length > 0] | all' <<<"$python_plan")" == true ]] || {
+    echo "::error::a leg of the whole-tree plan is empty"
+    rc=1
+  }
+  local -a node_suites=()
+  mapfile -t node_suites < <(git ls-files | grep -E '\.test\.(js|mjs|cjs)$')
+  bash scripts/plan-test-lanes.sh -- "${node_suites[@]}" >/dev/null || {
+    echo "::error::a Node suite runs through neither a wrapper nor a Node package"
+    rc=1
+  }
+  return "$rc"
+}
+
 run_one_gate() {
   local gate="$1"
   case "$gate" in
@@ -177,6 +212,11 @@ run_one_gate() {
     bidi-unicode) gate_bidi_unicode ;;
     context-budget) node "${STANDARDS_DIR:-}/components/context-budget/check-context-budget.mjs" --root . ;;
     no-magic-ids) node "${STANDARDS_DIR:-}/components/no-magic-ids/check-no-magic-ids.mjs" --root . --mode advisory ;;
+    contract-clause-coverage) python3 scripts/check-contract-clause-coverage.py ;;
+    test-plan-corpus) gate_test_plan_corpus ;;
+    selector-live) bash scripts/affected-tests-live.sh ;;
+    purged-em-dashes) scripts/check-purged-em-dashes.sh ;;
+    vocabulary) python3 -I scripts/check-vocabulary.py ;;
     inline-run-budget) node "${STANDARDS_DIR:-}/components/inline-run-budget/check-inline-run-budget.mjs" --root . --mode advisory ;;
     runner-policy) node "${STANDARDS_DIR:-}/components/runner-policy/runner-policy.mjs" --root . ;;
     app-key-references) scripts/check-app-key-references.sh --check ;;
@@ -199,34 +239,6 @@ else
   gates=("${UNCONDITIONAL_GATES[@]}")
 fi
 
-out_dir="${HYGIENE_OUTPUT_DIR:-${RUNNER_TEMP:+$RUNNER_TEMP/hygiene}}"
-if [[ -n "$out_dir" ]]; then
-  mkdir -p "$out_dir" 2>/dev/null || out_dir=""
-fi
-
-results=""
-for gate in "${gates[@]}"; do
-  echo "::group::$gate"
-  rc=0
-  if [[ -n "$out_dir" ]]; then
-    (
-      set -e
-      run_one_gate "$gate"
-    ) 2>&1 | tee "$out_dir/$gate.log"
-    rc="${PIPESTATUS[0]}"
-  else
-    (
-      set -e
-      run_one_gate "$gate"
-    )
-    rc=$?
-  fi
-  echo "::endgroup::"
-  if [[ "$rc" -eq 0 ]]; then
-    results+="${gate}=success"$'\n'
-  else
-    results+="${gate}=failure"$'\n'
-  fi
-done
-
-CHECK_RESULTS="$results" STEP_LOG_CHECKS="" bash "$SCRIPT_DIR/aggregate-hygiene-results.sh"
+# shellcheck source=lib/hygiene-runner.sh
+. "$SCRIPT_DIR/lib/hygiene-runner.sh"
+hygiene_runner::run "$SCRIPT_DIR" "${gates[@]}"

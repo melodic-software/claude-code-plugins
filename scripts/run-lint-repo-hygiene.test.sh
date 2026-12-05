@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: scripts/run-lint-repo-hygiene.sh scripts/aggregate-hygiene-results.sh
+# test-scope: scripts/run-lint-repo-hygiene.sh scripts/lib/hygiene-runner.sh scripts/aggregate-hygiene-results.sh
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -13,13 +13,13 @@ trap 'rm -rf "$TMP_ROOT"' EXIT
 
 gates="$(bash "$SCRIPT" --list-gates)"
 count="$(printf '%s\n' "$gates" | grep -c '[^[:space:]]')"
-if [[ "$count" -eq 34 ]]; then
-  ok "--list-gates prints all 34 consolidated lint-repo hygiene gates"
+if [[ "$count" -eq 39 ]]; then
+  ok "--list-gates prints all 39 consolidated lint-repo hygiene gates"
 else
-  bad "--list-gates prints all 34 consolidated lint-repo hygiene gates" "got count=$count"
+  bad "--list-gates prints all 39 consolidated lint-repo hygiene gates" "got count=$count"
 fi
 
-if grep -qx 'adr-numbers' <<<"$gates" && grep -qx 'runner-policy' <<<"$gates" && grep -qx 'lint-ratchets' <<<"$gates"; then
+if grep -qx 'adr-numbers' <<<"$gates" && grep -qx 'runner-policy' <<<"$gates" && grep -qx 'lint-ratchets' <<<"$gates" && grep -qx 'vocabulary' <<<"$gates" && grep -qx 'test-plan-corpus' <<<"$gates"; then
   ok "--list-gates includes both unconditional and workflow-gated checks"
 else
   bad "--list-gates includes both unconditional and workflow-gated checks" "$gates"
