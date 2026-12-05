@@ -3,6 +3,12 @@
 All notable changes to the `themes` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.7.0] - 2026-12-05
+
+### Changed
+
+- The television's context band follows the zone the context-usage plugin publishes for the session (older zone words included) instead of its own percent thresholds. With context-usage absent, or its snapshot past `valid_until`, the band stays off.
+
 ## [0.6.0] - 2026-11-28
 
 ### Added
