@@ -31,7 +31,7 @@ fi
     elif (.session_id? // null) != $sid then "unknown"
     elif ((.valid_until? // null) | type) != "string" then "unknown"
     elif ((.valid_until | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$")) | not) then "unknown"
-    elif ((try (.valid_until | fromdateiso8601) catch null) as $v | $v == null or $now >= $v) then "unknown"
+    elif ((try (.valid_until | fromdateiso8601) catch null) as $v | $v == null or ($v | todateiso8601) != .valid_until or $now >= $v) then "unknown"
     elif ((.zone? // null) | type) != "string" then "unknown"
     else .zone as $z | if ($words | has($z)) then $words[$z] else "unknown" end
     end' "$snap"); } 2>/dev/null || unknown

@@ -68,7 +68,7 @@ fi
 self_check() {
   local sample="$1" want="$2" hit=0 pattern
   for pattern in "${PATTERNS[@]}"; do
-    if printf '%s\n' "$sample" | grep -q -E -- "$pattern"; then hit=1; fi
+    if grep -q -E -- "$pattern" <<<"$sample"; then hit=1; fi
   done
   if [[ "$hit" == "$want" ]]; then
     pass "pattern self-check: [$sample] -> $want"
