@@ -1,6 +1,8 @@
 import type { EngineInterface, PromptOrigin, Register, Timer } from 'claude-code'
 import { desktopNotice, type DesktopCrossing } from './desktop-notice.tsx'
-import { alias, compactWindowOf, RANK, readBands, resolveZone, tokenShape, usedPercent, type Bands, type TokenShape, type Zone } from './zone.ts'
+import { parseZone } from './context-zone-reader.ts'
+import { alias, basisFrom, effectiveEdges, RANK, readBands, tokenShape, usedPercent, zoneOfWindow, type Bands, type BasisSource, type TokenShape, type Zone } from './zone.ts'
+import { ZONE_DEFAULTS } from './zone-defaults.ts'
 
 const CONTRACT_DIR = 'context-usage'
 const EARLIER_DIR = 'context-guard'
@@ -12,6 +14,7 @@ const REOFFER_MS = 5_000
 const FLOOR_MS = 60_000
 const WRITE_TIMER_MS = 15_000
 const HELPER = 'lib/write-snapshot.mjs'
+const SCHEMA_VERSION = 2
 const DATA_ITEMS = ['zone', 'percent', 'tokens', 'window']
 const ACTIONS = ['none', 'save-state', 'handoff'] as const
 const ACTION_TEXT: Record<Action, string> = {
@@ -23,7 +26,7 @@ const ACTION_TEXT: Record<Action, string> = {
 type Action = (typeof ACTIONS)[number]
 type Rule = { action: Action; text?: string }
 type Threshold = Rule & { at: number; at_percent: number }
-type Settings = { bands: Bands; notices: string[]; margin: number; actions: Partial<Record<Zone, Rule>>; thresholds: Threshold[] }
+type Settings = { bands: Bands; notices: string[]; margin: number; staleness: number; actions: Partial<Record<Zone, Rule>>; thresholds: Threshold[] }
 type Config = {
   enabled: boolean
   lines: boolean
@@ -33,7 +36,9 @@ type Config = {
   toast: boolean
 }
 type Snapshot = {
+  schema_version: number
   captured_at: string
+  valid_until: string
   session_id: string
   cli_version?: string
   context_window: {
@@ -41,6 +46,9 @@ type Snapshot = {
     total_output_tokens?: number
     context_window_size: number
     auto_compact_window?: number
+    auto_compact_threshold?: number
+    auto_compact_source?: string
+    basis_source: BasisSource
     used_percentage: number | null
     remaining_percentage: number | null
     current_usage: { input_tokens: number; output_tokens: number; cache_creation_input_tokens: number; cache_read_input_tokens: number } | null
@@ -155,6 +163,8 @@ export const parseSettings = (zones: string | null): Settings => {
   } catch {
   }
   const margin = typeof z.approach_margin === 'number' ? z.approach_margin : NaN
+  const s = z.staleness_seconds
+  const staleness = typeof s === 'number' && s >= FLOOR_MS / 1000 && s <= ZONE_DEFAULTS.staleness_max_seconds ? s : ZONE_DEFAULTS.staleness_seconds
   const actionsRaw = typeof z.actions === 'object' && z.actions !== null && !Array.isArray(z.actions) ? (z.actions as Record<string, unknown>) : {}
   const actionsIn = alias(alias(alias(actionsRaw, 'light', 'smart'), 'moderate', 'acceptable'), 'heavy', 'dumb')
   const actions: Partial<Record<Zone, Rule>> = {}
@@ -170,7 +180,7 @@ export const parseSettings = (zones: string | null): Settings => {
     })
     .filter((t): t is Threshold => t !== undefined)
     .sort((a, b) => a.at - b.at)
-  return { bands, notices, margin: Number.isFinite(margin) && margin >= 0 && margin < 100 ? margin : 5, actions, thresholds }
+  return { bands, notices, margin: Number.isFinite(margin) && margin >= 0 && margin < 100 ? margin : ZONE_DEFAULTS.approach_margin, staleness, actions, thresholds }
 }
 
 const newSession = (restate: Session['restate']): Session => ({
@@ -310,6 +320,15 @@ const homeDir = async ($: EngineInterface) => (await $.env.get('HOME')) || (awai
 
 const zonesToastText = (path: string, notices: string[]) =>
   `${path}: shipped defaults replace malformed ${notices.join(' and ')} · /context-usage:setup check`
+const clampToastText = (threshold: number) =>
+  `context-usage: auto-compaction runs at ${threshold} tokens, inside a zone band; the band edges stop below it · /context-usage`
+
+function toastClamp($: EngineInterface, st: State, threshold: number) {
+  const key = `threshold-clamp:${threshold}`
+  if (!st.zonesToast || st.zonesToasted.has(key)) return
+  st.zonesToasted.add(key)
+  $.ui.toast(clampToastText(threshold))
+}
 
 async function loadSettings($: EngineInterface, st: State, home: string | undefined) {
   if (home === undefined) return st.settings
@@ -363,11 +382,15 @@ async function refresh($: EngineInterface, st: State) {
     loadSettings($, st, home),
   ])
   const c = usage.context
-  const api = c.breakdown?.apiUsage ?? null
-  const compactWindow = compactWindowOf(c.window, c.breakdown?.isAutoCompactEnabled === false ? c.window : c.breakdown?.rawMaxTokens)
+  const b = c.breakdown
+  const api = b?.apiUsage ?? null
+  const { compactWindow, basis_source } = basisFrom(c.window, b)
+  const threshold = b?.isAutoCompactEnabled === false ? undefined : b?.autoCompactThreshold
   const percent = usedPercent(c.tokens, c.window, compactWindow)
   const body: Snapshot = {
+    schema_version: SCHEMA_VERSION,
     captured_at: isoSeconds(now),
+    valid_until: isoSeconds(now + settings.staleness * 1000),
     session_id: sid,
     ...(version?.version ? { cli_version: version.version } : {}),
     context_window: {
@@ -375,6 +398,9 @@ async function refresh($: EngineInterface, st: State) {
       ...(api ? { total_output_tokens: api.output_tokens } : {}),
       context_window_size: c.window,
       ...(compactWindow === undefined ? {} : { auto_compact_window: compactWindow }),
+      ...(typeof threshold === 'number' ? { auto_compact_threshold: threshold } : {}),
+      ...(typeof b?.autocompactSource === 'string' ? { auto_compact_source: b.autocompactSource } : {}),
+      basis_source,
       used_percentage: percent ?? null,
       remaining_percentage: percent === undefined ? null : 100 - percent,
       current_usage: api
@@ -387,28 +413,26 @@ async function refresh($: EngineInterface, st: State) {
         : null,
     },
   }
-  const { word } = resolveZone({
-    sid,
-    snapshot: JSON.stringify(body),
-    zones: st.zonesText,
-    nowSec: Math.floor(now / 1000),
-  })
   if (!s.compacted && home !== undefined && SESSION_ID.test(sid)) {
     s.compacted = await $.fs.exists(`${home}/.claude/${CONTRACT_DIR}/context/${sid}.compacted`).catch(() => false)
       || await $.fs.exists(`${home}/.claude/${EARLIER_DIR}/context/${sid}.compacted`).catch(() => false)
     if (s.compacted) s.restate = true
   }
-  const zone = word === 'unknown' ? undefined : word
-  const token = tokenShape(body.context_window, body.cli_version, settings.bands)
+  const w = body.context_window
+  const zone = SESSION_ID.test(sid) && w.used_percentage !== null ? zoneOfWindow(w, body.cli_version, settings.bands) : undefined
+  const basis = compactWindow ?? c.window
+  const token = tokenShape(w, body.cli_version, settings.bands, basis, w.auto_compact_threshold)
+  const edges = effectiveEdges(settings.bands, c.window, basis, w.auto_compact_threshold)
+  if (edges?.clampedToThreshold && w.auto_compact_threshold !== undefined) toastClamp($, st, w.auto_compact_threshold)
   body.zone = zone ?? 'unknown'
   body.evidence_degraded = s.compacted
   body.bands = {
     light_max_used_percentage: settings.bands.light,
     moderate_max_used_percentage: settings.bands.moderate,
-    light_max_tokens: token?.light ?? null,
-    moderate_max_tokens: token?.moderate ?? null,
+    light_max_tokens: edges?.light ?? null,
+    moderate_max_tokens: edges?.moderate ?? null,
   }
-  const reading: Reading = { zone, degraded: s.compacted, percent, tokens: c.tokens, window: c.window, basis: compactWindow ?? c.window, token }
+  const reading: Reading = { zone, degraded: s.compacted, percent, tokens: c.tokens, window: c.window, basis, token }
   recordReading(s, reading, settings)
   if (body.context_window.used_percentage !== null || s.body === undefined || s.body.context_window.used_percentage === null) s.body = body
   else if (s.compacted) s.body = { ...s.body, evidence_degraded: true }
@@ -579,13 +603,16 @@ async function statusText($: EngineInterface, st: State, cfg: Config) {
   const zonesAt = st.zonesPath ?? `${home}/.claude/${CONTRACT_DIR}/zones.json`
   const zones = home === undefined ? 'zones.json: no home directory' : `${zonesAt} (${st.zonesText === null ? 'absent' : 'present'})`
   const { light, moderate } = settings.bands
-  const t = tokenShape(w, body.cli_version, settings.bands)
+  const t = r?.token
   const bands = t
     ? `Bands (the worse decides): light up to ${light}% and ${t.light} tokens, moderate up to ${moderate}% and ${t.moderate} tokens`
     : `Bands: light up to ${light}%, moderate up to ${moderate}%`
+  const source = w.auto_compact_source === undefined ? '' : `, window set by ${w.auto_compact_source}`
+  const compactAt = w.auto_compact_threshold === undefined ? 'no auto-compaction threshold reported' : `auto-compaction at ${w.auto_compact_threshold} tokens`
   return [
     `${verdict}, ${figures}`,
     `${bands}; approach margin ${settings.margin} points`,
+    `Basis: ${w.basis_source}${source}; ${compactAt}`,
     `This session: band row ${st.bandShown ? 'on' : 'off'}, zone-change toast ${cfg.toast ? 'on' : 'off'}`,
     `Settings: ${zones}`,
   ].join('\n')
@@ -604,6 +631,11 @@ async function statusJson($: EngineInterface, st: State, cfg: Config) {
     total_output_tokens: w.total_output_tokens ?? null,
     context_window_size: w.context_window_size,
     auto_compact_window: w.auto_compact_window ?? null,
+    auto_compact_threshold: w.auto_compact_threshold ?? null,
+    auto_compact_source: w.auto_compact_source ?? null,
+    basis_source: w.basis_source,
+    schema_version: body.schema_version,
+    valid_until: body.valid_until,
     bands: body.bands,
     approach_margin: settings.margin,
   })
@@ -624,11 +656,11 @@ async function writeSnapshot($: EngineInterface, st: State, read: boolean) {
   const home = await homeDir($)
   if (home === undefined || !SESSION_ID.test(sid)) return
   const now = await $.clock.now()
-  const sig = JSON.stringify({ ...body, captured_at: undefined })
+  const sig = JSON.stringify({ ...body, captured_at: undefined, valid_until: undefined })
   const same = s.written?.sig === sig
   if (same && s.written !== undefined && now - s.written.at < FLOOR_MS) return
   const target = `${home}/.claude/${CONTRACT_DIR}/context/${sid}.json`
-  if (body.context_window.used_percentage === null && (await diskHasFigures($, target))) return
+  if (body.context_window.used_percentage === null && (await diskHasFigures($, target, sid, now))) return
   const argv = ['node', `${$.plugin.root}/${HELPER}`, target, '--prune', ...(same ? ['--floor', String(FLOOR_MS / 1000)] : [])]
   try {
     const run = await $.process.run(argv, { stdin: JSON.stringify(body), timeoutMs: 10_000 })
@@ -639,14 +671,9 @@ async function writeSnapshot($: EngineInterface, st: State, read: boolean) {
   }
 }
 
-async function diskHasFigures($: EngineInterface, target: string) {
+async function diskHasFigures($: EngineInterface, target: string, sid: string, nowMs: number) {
   const text = await $.fs.read(target).then(String).catch(() => null)
-  if (text === null) return false
-  try {
-    return typeof JSON.parse(text)?.context_window?.used_percentage === 'number'
-  } catch {
-    return false
-  }
+  return text !== null && typeof parseZone(text, sid, nowMs)?.used_percentage === 'number'
 }
 
 function queueWrite($: EngineInterface, st: State, read = false) {
@@ -659,7 +686,7 @@ async function registerSurfaces($: EngineInterface, st: State) {
     $.tool.register({
       name: 'status',
       description:
-        "Returns this session's context-window reading as JSON: `zone` (light, moderate, heavy or unknown; the worse of the percent and token bands decides it), `used_percentage` (input tokens as a whole percentage of `auto_compact_window`, the window auto-compaction runs against, or of `context_window_size` when that is null), input and output token totals, `context_window_size`, `auto_compact_window`, the band edges and approach margin in force, `evidence_degraded` (true after a compaction; the zone still reports room only). Figures come from the last API response: before the first response and right after a compaction, `used_percentage` and the token totals are null and the zone is unknown, and they never include text added since that response, so they change only when a response arrives. With the model_notices option on (off by default), context-usage also adds lines to the next prompt or tool result when the zone worsens, nears a boundary or passes a zones.json threshold, and restates the zone after a resume, reload or compaction. Read-only.",
+        "Returns this session's context-window reading as JSON: `zone` (light, moderate, heavy or unknown; the worse of the percent and token bands decides it), `used_percentage` (input tokens as a whole percentage of `auto_compact_window`, the window auto-compaction runs against, or of `context_window_size` when that is null), input and output token totals, `context_window_size`, `auto_compact_window`, `auto_compact_threshold` (the token count auto-compaction runs at, null when not reported), `auto_compact_source`, `basis_source` (auto_compact, full_window or fallback: what the percentages are of), the band edges in force (token edges already held under the auto-compaction threshold) and approach margin, `valid_until`, `evidence_degraded` (true after a compaction; the zone still reports room only). Figures come from the last API response: before the first response and right after a compaction, `used_percentage` and the token totals are null and the zone is unknown, and they never include text added since that response, so they change only when a response arrives. With the model_notices option on (off by default), context-usage also adds lines to the next prompt or tool result when the zone worsens, nears a boundary or passes a zones.json threshold, and restates the zone after a resume, reload or compaction. Read-only.",
       inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     }),
     $.command.register({

@@ -119,7 +119,7 @@ export const readOptions = (raw: Readonly<Record<string, unknown>>): { options: 
     toolSlowMs: int('observer_tool_slow_seconds', 60, 1) * 1000,
     toolRepeat: int('observer_tool_repeat', 3, 1),
     loopRepeat: int('observer_loop_repeat', 3, 0),
-    contextPercents: pick('observer_context_percents', [50, 75], v => typeof v === 'string' && /^\s*\d+(\s*,\s*\d+)*\s*$/.test(v), (v: string) => [...new Set(v.split(',').map(Number))].sort((a, b) => a - b)),
+    contextPercents: pick('observer_context_percents', [] as readonly number[], v => typeof v === 'string' && /^\s*\d+(\s*,\s*\d+)*\s*$/.test(v), (v: string) => [...new Set(v.split(',').map(Number))].sort((a, b) => a - b)),
     rateLimitPercent: int('observer_rate_limit_percent', 80, 1),
   }
   return { options, invalid }

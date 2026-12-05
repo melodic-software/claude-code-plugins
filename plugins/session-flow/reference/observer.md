@@ -162,7 +162,11 @@ that call no model, so they cost no tokens:
   the same error (its whole text, digits masked, so failures that differ under the same exit-code
   line are not a loop) is reported once per tool and error in a session, its finding quoting the
   error, so a different loop on the same tool is never hidden as a repeat; a success resets the count. `0` turns it off.
-- *Context*: each upward crossing of an `observer_context_percents` value.
+- *Context*: each rise of the zone context-usage publishes in its snapshot (light, moderate, heavy
+  as its `zones.json` and the live auto-compact window set them), or, when `observer_context_percents`
+  lists values, each upward crossing of one by the snapshot's `used_percentage` (a percent of the
+  auto-compact window, or of the full window when auto-compaction is off). With no fresh snapshot
+  for this session, nothing is reported.
 - *Rate limit*: a window at or past `observer_rate_limit_percent`, once per reset, carried across
   `/clear` in the same process.
 - *Codify*: after a live finding is shown, counts the `shown` usage rows of this machine's sessions
@@ -399,7 +403,7 @@ Declared in the plugin manifest; the module and the SessionStart hook read the s
 | `observer_tool_slow_seconds` | `60` | Seconds after which a tool call counts as slow. |
 | `observer_tool_repeat` | `3` | Slow calls of one tool before it is reported. |
 | `observer_loop_repeat` | `3` | Failures in a row with the same error before a tool is reported as a loop; `0` is off. |
-| `observer_context_percents` | `50,75` | Context-window percentages whose upward crossing is reported. |
+| `observer_context_percents` | empty | Empty follows context-usage's published zone; a list gives percentages of context-usage's published used_percentage (auto-compact window, or full window when auto-compaction is off) whose upward crossing is reported. |
 | `observer_rate_limit_percent` | `80` | Rate-limit window percent used that is reported, once per reset. |
 | `observer_clear_after_prompts` | `2` | Prompts a shown finding survives unanswered. |
 | `observer_ignored_free` | `2` | Ignored findings before the backoff starts skipping checks. |

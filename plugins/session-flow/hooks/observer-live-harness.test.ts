@@ -1,5 +1,6 @@
 import { expect } from 'claude-code/testing'
 
+import { snapshotPath } from './context-zone-reader.ts'
 import SAMPLE from './observer-harness.transcript.ts'
 import { BAND, DATA, FINDING, PROJECT, SID, type World, answer, complete, ledgerFiles, live, settle, start, steps, test, turn, world } from './observer-live-test-helpers.ts'
 
@@ -8,9 +9,13 @@ const HOOK_TRANSCRIPT = '/transcripts/hooks.jsonl'
 const hookLines = (label: string, ms: number[]) =>
   ms.map(d => JSON.stringify({ isSidechain: false, type: 'attachment', attachment: { type: 'hook_success', hookEvent: 'PreToolUse', command: label, durationMs: d } })).join('\n') + '\n'
 const measure = ($: any, tokens: number, percent = 10, rateLimits: object[] = []) => $.session.measure({ context: { tokens, window: 1_000_000, percent }, rateLimits, changed: ['context'] }).then(settle)
+const HOME = '/srv/u'
+const publish = (w: World, zone: string, used_percentage: number) => {
+  w.files[snapshotPath(HOME, SID)] = JSON.stringify({ session_id: SID, valid_until: '2100-01-01T00:00:00Z', zone, context_window: { used_percentage, basis_source: 'auto_compact' } })
+}
 
 test('harness checks read hook timing from the transcript at turn end and context from session.measure, call no model, and reach the ledger and band with a command in the repository root', HARNESS, async ($, on) => {
-  const w = world(on)
+  const w = world(on, { HOME })
   on('session.measure', ($: unknown, e: { changed: string[] }) => ({ changed: e.changed }))
   on('session.info', () => ({ value: { platform: 'wsl', transcriptPath: HOOK_TRANSCRIPT } }))
   w.toplevel = '/repo'
@@ -27,8 +32,28 @@ test('harness checks read hook timing from the transcript at turn end and contex
   expect(await ui.find({ type: 'Text', text: /observer · harness \(hook-latency\) · Hook PreToolUse: merge-guard is slow/ })).toBeDefined()
   await ui.unmount()
   await measure($, 600_000, 60)
+  expect(live(w).filter(r => r.harness === 'context')).toEqual([])
+  publish(w, 'moderate', 60)
+  await measure($, 600_000, 60)
   expect(live(w)).toContainEqual(expect.objectContaining({ harness: 'context' }))
   expect(w.forks).toEqual([])
+})
+
+test('a zone rise context-usage publishes during a measure is reported on that same measure', HARNESS, async ($, on) => {
+  const w = world(on, { HOME })
+  let next: [string, number] | undefined
+  on('session.measure', async ($: unknown, e: { changed: string[] }) => {
+    await Promise.resolve()
+    if (next) publish(w, ...next)
+    return { changed: e.changed }
+  })
+  await start($)
+  next = ['light', 10]
+  await measure($, 100_000, 10)
+  expect(live(w).filter(r => r.harness === 'context')).toEqual([])
+  next = ['moderate', 60]
+  await measure($, 600_000, 60)
+  expect(live(w).filter(r => r.harness === 'context').map(r => r.subject)).toEqual(['600000 tokens, 60% of the auto-compact window, moderate zone'])
 })
 
 test('with harness checks off no harness hook reads the transcript or records a row', async ($, on) => {
@@ -134,13 +159,16 @@ for (const [name, info, setup] of [
 }
 
 test('a resumed session does not show its context crossing or rate-limit window again', HARNESS, async ($, on) => {
-  const w = world(on)
+  const w = world(on, { HOME })
   on('session.measure', ($: unknown, e: { changed: string[] }) => ({ changed: e.changed }))
   const window = (resetsAt: string) => [{ kind: 'five_hour', percentUsed: 85, resetsAt }]
   await start($)
+  publish(w, 'moderate', 60)
   await measure($, 600_000, 60, window('r1'))
   await start($)
+  publish(w, 'moderate', 61)
   await measure($, 610_000, 61, window('r1'))
+  publish(w, 'heavy', 80)
   await measure($, 800_000, 80, window('r2'))
-  expect(live(w).filter(r => r.harness === 'context' || r.harness === 'rate-limit').map(r => r.subject)).toEqual(['600000 tokens, 60% of the window', 'five_hour: 85% used, resets r1', '800000 tokens, 80% of the window', 'five_hour: 85% used, resets r2'])
+  expect(live(w).filter(r => r.harness === 'context' || r.harness === 'rate-limit').map(r => r.subject)).toEqual(['600000 tokens, 60% of the auto-compact window, moderate zone', 'five_hour: 85% used, resets r1', '800000 tokens, 80% of the auto-compact window, heavy zone', 'five_hour: 85% used, resets r2'])
 })

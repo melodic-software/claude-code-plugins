@@ -1,4 +1,24 @@
 import { expect, mock, test as kitTest } from 'claude-code/testing'
+import { ZONE_DEFAULTS } from './zone-defaults.ts'
+
+const ROWS = Object.entries(ZONE_DEFAULTS.token_bands).map(([k, v]) => ({ window: Number(k), ...v }))
+const SMALL_ROW = ROWS[0]
+const LARGE_ROW = ROWS.at(-1) as (typeof ROWS)[number]
+const SHIPPED_PERCENTS = {
+  light_max_used_percentage: ZONE_DEFAULTS.light_max_used_percentage,
+  moderate_max_used_percentage: ZONE_DEFAULTS.moderate_max_used_percentage,
+}
+const edgeOf = (pct: number, basis: number, cap = Infinity) => Math.min(cap, Math.floor((pct * basis) / 100))
+const shippedBands = (window: number, basis = window) => {
+  const row = ROWS.filter(r => r.window <= window).at(-1)
+  return {
+    ...SHIPPED_PERCENTS,
+    light_max_tokens: edgeOf(ZONE_DEFAULTS.light_max_used_percentage, basis, row?.light_max_tokens),
+    moderate_max_tokens: edgeOf(ZONE_DEFAULTS.moderate_max_used_percentage, basis, row?.moderate_max_tokens),
+  }
+}
+const WALK_BANDS = { light_max_used_percentage: 50, moderate_max_used_percentage: 75, approach_margin: 5 }
+const isoAt = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z')
 
 const test = (name: string, ...rest: [any] | [any, any]) =>
   rest.length === 1 ? kitTest(name, { options: { model_notices: true } }, rest[0]) : kitTest(name, { ...rest[0], options: { model_notices: true, ...rest[0].options } }, rest[1])
@@ -26,6 +46,9 @@ type World = {
   compactWindow?: number
   upstreamPercent?: number
   autoCompactOff?: boolean
+  threshold?: number
+  autoCompactSource?: string
+  noBreakdown?: boolean
   version: string
   sid: string
   surfaces: string[]
@@ -87,11 +110,17 @@ const world = (stub: any, init: Partial<World> = {}, env: Record<string, string>
         context: {
           window: w.window,
           ...(known ? { percent: w.upstreamPercent ?? Math.round(((tokens as number) * 100) / w.window), tokens } : {}),
-          breakdown: {
-            rawMaxTokens: w.compactWindow ?? w.window,
-            isAutoCompactEnabled: w.autoCompactOff !== true,
-            apiUsage: known ? { input_tokens: 5, output_tokens: w.output, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } : null,
-          },
+          ...(w.noBreakdown
+            ? {}
+            : {
+                breakdown: {
+                  rawMaxTokens: w.compactWindow ?? w.window,
+                  isAutoCompactEnabled: w.autoCompactOff !== true,
+                  ...(w.threshold === undefined ? {} : { autoCompactThreshold: w.threshold }),
+                  ...(w.autoCompactSource === undefined ? {} : { autocompactSource: w.autoCompactSource }),
+                  apiUsage: known ? { input_tokens: 5, output_tokens: w.output, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } : null,
+                },
+              }),
         },
       },
     }
@@ -315,6 +344,7 @@ test('lines: an operator threshold passed in the light zone gets its line and no
 
 test('lines: a crossing that lands inside the approach margin says so once, in the crossing line', async ($, on) => {
   const { w } = world(on)
+  zonesFile(w, WALK_BANDS)
   expect(await walk($, w, [30, 72])).toEqual([[], [approach('moderate', 'heavy')]])
 })
 
@@ -351,6 +381,7 @@ const zonesFile = (w: World, zones: unknown, mtimeMs = 1) => {
 
 test('approach: one line 5 points before each boundary, then the crossing', async ($, on) => {
   const { w } = world(on)
+  zonesFile(w, WALK_BANDS)
   expect(await walk($, w, [30, 45, 47, 60, 70, 72, 76])).toEqual([
     [],
     [approach('light', 'moderate')],
@@ -378,9 +409,9 @@ test('approach: a reading that jumps past a boundary gets only the crossing', as
 
 test('zones.json: approach_margin moves the approach line, and 0 turns it off', async ($, on) => {
   const { w } = world(on)
-  zonesFile(w, { approach_margin: 10 })
+  zonesFile(w, { ...WALK_BANDS, approach_margin: 10 })
   expect((await walk($, w, [30, 39, 41])).flat()).toEqual([approach('light', 'moderate')])
-  zonesFile(w, { approach_margin: 0 }, 2)
+  zonesFile(w, { ...WALK_BANDS, approach_margin: 0 }, 2)
   expect((await walk($, w, [70, 74, 75])).flat()).toEqual([crossing('moderate')])
 })
 
@@ -415,7 +446,7 @@ test('zones.json: an action at the moderate zone appears at that crossing and no
 
 test('zones.json: a crossing inside the approach margin with an action sends Claude one line', async ($, on) => {
   const { w } = world(on)
-  zonesFile(w, { actions: { moderate: { action: 'handoff' } } })
+  zonesFile(w, { ...WALK_BANDS, actions: { moderate: { action: 'handoff' } } })
   expect(await walk($, w, [30, 72])).toEqual([
     [],
     [`${approach('moderate', 'heavy')} context-usage (operator setting for the moderate zone): handoff.`],
@@ -536,15 +567,89 @@ test('compaction window: with auto-compact off the percentage is of the model wi
   expect([answer.used_percentage, answer.auto_compact_window]).toEqual([50, 1_000_000])
 })
 
-test('compaction window: the status tool publishes the shipped edges and margin unscaled', async ($, on) => {
-  world(on, { window: 1_000_000, compactWindow: 400_000, percent: 9 })
-  const answer = JSON.parse(String((await $.tool.call({ tool: 'mcp__context-usage__status' } as any)).result))
-  expect([answer.zone, answer.used_percentage, answer.bands, answer.approach_margin]).toEqual([
+const statusOf = async ($: any) => JSON.parse(String((await $.tool.call({ tool: 'mcp__context-usage__status' } as any)).result))
+const lowered = LARGE_ROW.window * 0.4
+
+test('compaction window: the status tool publishes the shipped percents and margin, and token edges held to the lowered window', async ($, on) => {
+  world(on, { window: LARGE_ROW.window, compactWindow: lowered, percent: 9 })
+  const answer = await statusOf($)
+  expect([answer.zone, answer.used_percentage, answer.bands, answer.approach_margin, answer.basis_source]).toEqual([
     'light',
     9,
-    { light_max_used_percentage: 50, moderate_max_used_percentage: 75, light_max_tokens: 128_000, moderate_max_tokens: 500_000 },
-    5,
+    {
+      ...SHIPPED_PERCENTS,
+      light_max_tokens: edgeOf(ZONE_DEFAULTS.light_max_used_percentage, lowered, LARGE_ROW.light_max_tokens),
+      moderate_max_tokens: edgeOf(ZONE_DEFAULTS.moderate_max_used_percentage, lowered, LARGE_ROW.moderate_max_tokens),
+    },
+    ZONE_DEFAULTS.approach_margin,
+    'auto_compact',
   ])
+})
+
+test('edges: a full window publishes its class row; switching the auto-compact window back restores it with no code change', async ($, on) => {
+  const { w } = world(on, { window: LARGE_ROW.window, percent: 9 })
+  expect((await statusOf($)).bands).toEqual(shippedBands(LARGE_ROW.window))
+  w.compactWindow = lowered
+  expect((await statusOf($)).bands.moderate_max_tokens).toBe(edgeOf(ZONE_DEFAULTS.moderate_max_used_percentage, lowered, LARGE_ROW.moderate_max_tokens))
+  w.compactWindow = undefined
+  expect((await statusOf($)).bands).toEqual(shippedBands(LARGE_ROW.window))
+})
+
+test('edges: on a lowered auto-compact window the zone turns heavy one token past the published moderate edge', async ($, on) => {
+  const { w } = world(on, { window: LARGE_ROW.window, compactWindow: lowered, percent: 9 })
+  const edge = (await statusOf($)).bands.moderate_max_tokens as number
+  w.tokens = edge
+  expect((await statusOf($)).zone).toBe('moderate')
+  w.tokens = edge + 1
+  expect((await statusOf($)).zone).toBe('heavy')
+})
+
+test('basis: auto-compaction off publishes full_window, no breakdown publishes fallback', async ($, on) => {
+  const { w } = world(on, { window: LARGE_ROW.window, compactWindow: lowered, autoCompactOff: true, percent: 9 })
+  const off = await statusOf($)
+  expect([off.basis_source, off.auto_compact_window, off.auto_compact_threshold]).toEqual(['full_window', LARGE_ROW.window, null])
+  w.autoCompactOff = false
+  w.noBreakdown = true
+  const none = await statusOf($)
+  const { light_max_used_percentage: light, moderate_max_used_percentage: moderate } = SHIPPED_PERCENTS
+  const used = none.used_percentage as number
+  const want = used <= light ? 'light' : used <= moderate ? 'moderate' : 'heavy'
+  expect([none.basis_source, none.auto_compact_window, typeof used, none.zone]).toEqual(['fallback', null, 'number', want])
+})
+
+test('threshold: published with its source, in the status tool and the /context-usage text', async ($, on) => {
+  const threshold = lowered - 1
+  world(on, { window: LARGE_ROW.window, compactWindow: lowered, threshold, autoCompactSource: 'settings', percent: 9 })
+  const answer = await statusOf($)
+  expect([answer.auto_compact_threshold, answer.auto_compact_source, answer.basis_source]).toEqual([threshold, 'settings', 'auto_compact'])
+  const text = String((await $.command.run({ command: 'context-usage', args: '' } as any)).text)
+  expect(text).toContain(`Basis: auto_compact, window set by settings; auto-compaction at ${threshold} tokens`)
+  expect(text).toContain(`a ${lowered}-token auto-compact window (of ${LARGE_ROW.window})`)
+})
+
+test('threshold: one below the moderate edge clamps it under the threshold and toasts once', async ($, on) => {
+  const moderate = shippedBands(SMALL_ROW.window).moderate_max_tokens
+  const threshold = moderate - 1000
+  const { w } = world(on, { window: SMALL_ROW.window, threshold, percent: 10 })
+  const answer = await statusOf($)
+  expect(answer.bands.moderate_max_tokens).toBe(threshold - 1)
+  await walk($, w, [11, 12])
+  const clampToasts = w.toasts.filter(t => t.includes(`auto-compaction runs at ${threshold} tokens`))
+  expect(clampToasts).toHaveLength(1)
+  w.tokens = threshold
+  expect((await statusOf($)).zone).toBe('heavy')
+})
+
+test('threshold: one above both edges changes nothing and toasts nothing', async ($, on) => {
+  const { w } = world(on, { window: SMALL_ROW.window, threshold: SMALL_ROW.window - 1, percent: 10 })
+  expect((await statusOf($)).bands).toEqual(shippedBands(SMALL_ROW.window))
+  expect(w.toasts).toEqual([])
+})
+
+test('zones.json: token_bands and percents still override the shipped edges', async ($, on) => {
+  const { w } = world(on, { window: LARGE_ROW.window, percent: 9 })
+  zonesFile(w, { light_max_used_percentage: 30, moderate_max_used_percentage: 60, token_bands: { '1000000': { light_max_tokens: 210_000, moderate_max_tokens: 410_000 } } })
+  expect((await statusOf($)).bands).toEqual({ light_max_used_percentage: 30, moderate_max_used_percentage: 60, light_max_tokens: 210_000, moderate_max_tokens: 410_000 })
 })
 
 const TOKEN_EDGES = { token_bands: { '1000000': { light_max_tokens: 210_000, moderate_max_tokens: 410_000 } } }
@@ -598,7 +703,7 @@ test('approach, token shape: the margin scales with the window (5 points of 2000
 
 test('approach, token shape: a 200000 window keeps the percentage-shape lines', async ($, on) => {
   const { w } = world(on)
-  zonesFile(w, { token_bands: { '200000': { light_max_tokens: 100_000, moderate_max_tokens: 160_000 }, ...TOKEN_EDGES.token_bands } })
+  zonesFile(w, { ...WALK_BANDS, token_bands: { '200000': { light_max_tokens: 100_000, moderate_max_tokens: 160_000 }, ...TOKEN_EDGES.token_bands } })
   expect(await walk($, w, [30, 45, 47, 60, 70, 72, 76])).toEqual([
     [],
     [approach('light', 'moderate')],
@@ -1447,7 +1552,7 @@ test('command: no argument prints the status and details', async ($, on) => {
   expect(text).not.toContain('context-usage: ')
   for (const part of [
     '60% of a 200000-token window used (120000 tokens)',
-    'Bands (the worse decides): light up to 50% and 100000 tokens, moderate up to 75% and 150000 tokens',
+    `Bands (the worse decides): light up to ${ZONE_DEFAULTS.light_max_used_percentage}% and ${shippedBands(SMALL_ROW.window).light_max_tokens} tokens, moderate up to ${ZONE_DEFAULTS.moderate_max_used_percentage}% and ${shippedBands(SMALL_ROW.window).moderate_max_tokens} tokens`,
     'approach margin 4 points',
     'band row off',
     'zone-change toast on',
@@ -1540,8 +1645,13 @@ test('pull tool: the latest figures and zone, with no line attached, whatever th
     total_output_tokens: 900,
     context_window_size: 200_000,
     auto_compact_window: 200_000,
-    bands: { light_max_used_percentage: 50, moderate_max_used_percentage: 75, light_max_tokens: 100_000, moderate_max_tokens: 150_000 },
-    approach_margin: 5,
+    auto_compact_threshold: null,
+    auto_compact_source: null,
+    basis_source: 'auto_compact',
+    schema_version: 2,
+    valid_until: isoAt(T0 + ZONE_DEFAULTS.staleness_seconds * 1000),
+    bands: shippedBands(SMALL_ROW.window),
+    approach_margin: ZONE_DEFAULTS.approach_margin,
   })
 })
 
@@ -1652,7 +1762,9 @@ test('snapshot: the snapshot body the helper reads on stdin, the per-session tar
   expect(w.runs.map(r => r.argv)).toEqual([['node', expect.stringMatching(/\/lib\/write-snapshot\.mjs$/), TARGET, '--prune']])
   expect(w.runs[0]?.stdin).toBe(
     JSON.stringify({
+      schema_version: 2,
       captured_at: '2026-10-03T18:00:00Z',
+      valid_until: isoAt(T0 + ZONE_DEFAULTS.staleness_seconds * 1000),
       session_id: 'sess-1',
       cli_version: '2.1.288',
       context_window: {
@@ -1660,13 +1772,14 @@ test('snapshot: the snapshot body the helper reads on stdin, the per-session tar
         total_output_tokens: 0,
         context_window_size: 200_000,
         auto_compact_window: 200_000,
+        basis_source: 'auto_compact',
         used_percentage: 30,
         remaining_percentage: 70,
         current_usage: { input_tokens: 5, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 },
       },
       zone: 'light',
       evidence_degraded: false,
-      bands: { light_max_used_percentage: 50, moderate_max_used_percentage: 75, light_max_tokens: 100_000, moderate_max_tokens: 150_000 },
+      bands: shippedBands(SMALL_ROW.window),
     }),
   )
 })
@@ -1698,7 +1811,7 @@ kitTest('snapshot: a compaction whose reading has no figures still publishes deg
 test('snapshot: before the first response the body carries the nulls the status line does', async ($, on) => {
   const { w } = world(on, { percent: undefined })
   await bash($)
-  expect(bodies(w)[0].context_window).toEqual({ context_window_size: 200_000, auto_compact_window: 200_000, used_percentage: null, remaining_percentage: null, current_usage: null })
+  expect(bodies(w)[0].context_window).toEqual({ context_window_size: 200_000, auto_compact_window: 200_000, basis_source: 'auto_compact', used_percentage: null, remaining_percentage: null, current_usage: null })
 })
 
 test('floor: an unchanged body is not rewritten within 60 s, then is, floor-bound; a changed one writes at once', async ($, on) => {
@@ -1809,11 +1922,48 @@ for (const reason of ['clear', 'resume', 'logout', 'prompt_input_exit', 'bypass_
 
 test('snapshot: a fresh module whose first reading is empty writes nothing over a populated file', async ($, on) => {
   const { w } = world(on, { percent: undefined, turns: 3 })
-  w.files[TARGET] = { text: JSON.stringify({ session_id: 'sess-1', context_window: { used_percentage: 42 } }), mtimeMs: T0 }
+  w.files[TARGET] = { text: JSON.stringify({ session_id: 'sess-1', zone: 'light', valid_until: isoAt(T0 + 1000), context_window: { used_percentage: 42 } }), mtimeMs: T0 }
   await $.session.start({ surface: 'terminal', isInteractive: true, cwd: '/work' })
   await bash($)
   expect(w.runs).toEqual([])
 })
+
+test('snapshot: an expired populated file is overwritten by an empty reading', async ($, on) => {
+  const { w } = world(on, { percent: undefined, turns: 3 })
+  w.files[TARGET] = { text: JSON.stringify({ session_id: 'sess-1', zone: 'light', valid_until: isoAt(T0), context_window: { used_percentage: 42 } }), mtimeMs: T0 }
+  await $.session.start({ surface: 'terminal', isInteractive: true, cwd: '/work' })
+  await bash($)
+  expect(bodies(w).map(b => b.context_window.used_percentage)).toEqual([null])
+})
+
+test('snapshot: schema_version 2, and valid_until is captured_at plus the staleness seconds', async ($, on) => {
+  const { w, clock } = world(on)
+  await clock.advance(12_345)
+  await bash($)
+  const body = bodies(w)[0]
+  expect(body.schema_version).toBe(2)
+  expect((Date.parse(body.valid_until) - Date.parse(body.captured_at)) / 1000).toBe(ZONE_DEFAULTS.staleness_seconds)
+})
+
+test('snapshot: zones.json staleness_seconds sets valid_until without a malformed-settings toast', async ($, on) => {
+  const { w } = world(on)
+  const staleness = ZONE_DEFAULTS.staleness_seconds + 60
+  zonesFile(w, { staleness_seconds: staleness })
+  await bash($)
+  const body = bodies(w)[0]
+  expect((Date.parse(body.valid_until) - Date.parse(body.captured_at)) / 1000).toBe(staleness)
+  expect(w.toasts).toEqual([])
+})
+
+for (const staleness of [59, ZONE_DEFAULTS.staleness_max_seconds + 1, 1e13]) {
+  test(`snapshot: zones.json staleness_seconds ${staleness} is out of range and keeps the default`, async ($, on) => {
+    const { w } = world(on)
+    zonesFile(w, { staleness_seconds: staleness })
+    await bash($)
+    const body = bodies(w)[0]
+    expect((Date.parse(body.valid_until) - Date.parse(body.captured_at)) / 1000).toBe(ZONE_DEFAULTS.staleness_seconds)
+  })
+}
 
 test('snapshot: with no file on disk an empty reading writes its null-figure body', async ($, on) => {
   const { w } = world(on, { percent: undefined })

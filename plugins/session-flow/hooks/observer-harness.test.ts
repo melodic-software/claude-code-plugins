@@ -1,6 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
-import { accountFrom, codify, commandKey, errorKey, harness, harnessInitial, harnessResume, type HarnessEvent, type HarnessState, hookRunsFrom, p95, READ_MAX, sessionCommand, transcriptScan, type Where } from './observer-harness.ts'
+import { RANK_OF_WORD } from './context-zone-reader.ts'
+import { accountFrom, codify, commandKey, type ContextZone, errorKey, harness, harnessInitial, harnessResume, type HarnessEvent, type HarnessState, hookRunsFrom, p95, READ_MAX, sessionCommand, transcriptScan, type Where } from './observer-harness.ts'
 import { fixText, ledgerSection, noteFor, summarize } from './observer-live.ts'
 import { initial, readOptions, step } from './observer-machine.ts'
 import HOOK_TIMING from './observer-harness.hook-timing.ts'
@@ -23,10 +24,11 @@ const turn = (start: number, end: number, written: number, extra: Record<string,
   { kind: 'turn-started', at: start },
   { kind: 'turn-completed', at: end, usage: { cache_read_input_tokens: 1000, cache_creation_input_tokens: written, model: 'm1', ...extra } },
 ]
-const measured = (tokens: number, percent = 10, rateLimits: { kind: string; percentUsed: number; resetsAt?: string }[] = []): HarnessEvent => ({ kind: 'measured', tokens, percent, rateLimits })
+const measured = (tokens: number, context?: ContextZone, rateLimits: { kind: string; percentUsed: number; resetsAt?: string }[] = []): HarnessEvent => ({ kind: 'measured', tokens, context, rateLimits })
+const zone = (word: string, used_percentage: number | null, basis_source = 'auto_compact'): ContextZone => ({ zone: word, rank: RANK_OF_WORD[word]!, used_percentage, basis_source })
 
 test('every check stays silent with observer_harness_check off', () => {
-  const r = run([hooks('slow', [5000, 5000, 5000, 5000, 5000]), measured(1, 99, [{ kind: 'five_hour', percentUsed: 99 }])], { observer_harness_check: false })
+  const r = run([hooks('slow', [5000, 5000, 5000, 5000, 5000]), measured(1, zone('heavy', 99), [{ kind: 'five_hour', percentUsed: 99 }])], { observer_harness_check: false })
   expect(r.findings).toEqual([])
   expect(r.rows).toEqual([])
 })
@@ -244,32 +246,52 @@ test('commandKey keeps a non-Bash tool by name', () => {
   expect(commandKey('Bash', '  git   status --short')).toBe('Bash: git status')
 })
 
-test('context crossings report each upward threshold and fire again after compaction drops below it', () => {
-  const r = run([measured(1, 40), measured(1, 55), measured(1, 60), measured(1, 80), measured(1, 30), measured(1, 52)])
+test('with no percent list each rise of the published zone is reported once, naming the zone and its window', () => {
+  const r = run([measured(1, zone('light', 40)), measured(1, zone('moderate', 55)), measured(1, zone('moderate', 60)), measured(1, zone('heavy', 80)), measured(1, zone('light', 30)), measured(1, zone('moderate', 52, 'full_window'))])
   expect(r.findings.map(f => f.finding.finding)).toEqual([
-    'Context use crossed 50%: it is at 55% of the window.',
-    'Context use crossed 75%: it is at 80% of the window.',
-    'Context use crossed 50%: it is at 52% of the window.',
+    'Context reached the moderate zone: 55% of the auto-compact window.',
+    'Context reached the heavy zone: 80% of the auto-compact window.',
+    'Context reached the moderate zone: 52% of the full window.',
   ])
+  expect(r.rows.filter(row => (row as { harness?: string }).harness === 'context').map(row => (row as { zone?: number }).zone)).toEqual([RANK_OF_WORD.moderate, RANK_OF_WORD.heavy, RANK_OF_WORD.moderate])
 })
 
-test('a jump past two thresholds reports the higher one', () => {
-  expect(run([measured(1, 90)]).findings.map(f => f.finding.finding)).toEqual(['Context use crossed 75%: it is at 90% of the window.'])
+test('the same zone again gives no finding', () => {
+  expect(run([measured(1, zone('moderate', 55)), measured(1, zone('moderate', 70))]).findings).toHaveLength(1)
+})
+
+test('with no fresh snapshot there is no context finding and the stored zone stays', () => {
+  const before = run([measured(1, zone('moderate', 55))])
+  const after = run([measured(1)], {}, before.state)
+  expect(after.findings).toEqual([])
+  expect(after.state.zone).toBe(before.state.zone)
+})
+
+test('a percent list is compared with the published used_percentage, reporting the highest crossing', () => {
+  const raw = { observer_context_percents: '30,60' }
+  const r = run([measured(1, zone('light', 20)), measured(1, zone('light', 35)), measured(1, zone('heavy', 90)), measured(1, zone('heavy', null))], raw)
+  expect(r.findings.map(f => f.finding.finding)).toEqual([
+    'Context use crossed 30%: it is at 35% of the auto-compact window.',
+    'Context use crossed 60%: it is at 90% of the auto-compact window.',
+  ])
+  expect(r.state.zone).toBe(2)
 })
 
 test('a rate-limit window at its percent is reported once per reset', () => {
-  const w = (percentUsed: number, resetsAt: string) => measured(1, 10, [{ kind: 'five_hour', percentUsed, resetsAt }])
+  const w = (percentUsed: number, resetsAt: string) => measured(1, undefined, [{ kind: 'five_hour', percentUsed, resetsAt }])
   const r = run([w(79.9, 'r1'), w(80, 'r1'), w(95, 'r1'), w(85, 'r2')])
   expect(r.findings.map(f => f.finding.evidence)).toEqual(['five_hour: 80% used, resets r1', 'five_hour: 85% used, resets r2'])
 })
 
-test('readOptions reads the harness thresholds and rejects a malformed percent list', () => {
-  const o = opts({ observer_tool_slow_seconds: 30, observer_context_percents: '75, 50,75' })
+test('readOptions reads the harness thresholds, defaults to following the zone and rejects a malformed percent list', () => {
+  const o = opts({ observer_tool_slow_seconds: 30, observer_context_percents: '60, 30,60' })
   expect(o.toolSlowMs).toBe(30_000)
-  expect(o.contextPercents).toEqual([50, 75])
+  expect(o.contextPercents).toEqual([30, 60])
+  expect(readOptions({}).options.contextPercents).toEqual([])
+  expect(readOptions({ observer_context_percents: '' }).options.contextPercents).toEqual([])
   const bad = readOptions({ observer_context_percents: '50%' })
   expect(bad.invalid).toEqual(['observer_context_percents'])
-  expect(bad.options.contextPercents).toEqual([50, 75])
+  expect(bad.options.contextPercents).toEqual([])
   expect(readOptions({}).options.harnessCheck).toBe(false)
 })
 
@@ -349,13 +371,14 @@ test('steps a minute apart inside a turn leave a rewrite a prefix change', () =>
 
 test('a state resumed from a session\'s rows does not report its context crossing, rate-limit window or cache-miss cause again', () => {
   const window = (percentUsed: number, resetsAt: string) => ({ kind: 'five_hour', percentUsed, resetsAt })
-  const first = run([measured(1, 60, [window(85, 'r1')]), ...turn(0, 1000, 20_000), measured(100_000), ...turn(60_000, 61_000, 160_000), measured(110_000)])
+  const first = run([measured(1, zone('moderate', 60), [window(85, 'r1')]), ...turn(0, 1000, 20_000), measured(100_000), ...turn(60_000, 61_000, 160_000), measured(110_000)])
   expect(first.findings.map(f => f.check)).toEqual(['context', 'rate-limit', 'cache-miss'])
   const resumed = harnessResume(first.rows)
-  const again = run([measured(1, 62, [window(90, 'r1')]), ...turn(100_000, 101_000, 20_000), measured(120_000), ...turn(160_000, 161_000, 160_000), measured(130_000)], {}, resumed)
+  const again = run([measured(1, zone('moderate', 62), [window(90, 'r1')]), ...turn(100_000, 101_000, 20_000), measured(120_000), ...turn(160_000, 161_000, 160_000), measured(130_000)], {}, resumed)
   expect(again.findings).toEqual([])
-  const later = run([measured(1, 80, [window(85, 'r2')])], {}, resumed)
-  expect(later.findings.map(f => f.finding.evidence)).toEqual(['1 tokens, 80% of the window', 'five_hour: 85% used, resets r2'])
+  const later = run([measured(1, zone('heavy', 80), [window(85, 'r2')])], {}, resumed)
+  expect(resumed.zone).toBe(RANK_OF_WORD.moderate)
+  expect(later.findings.map(f => f.finding.evidence)).toEqual(['1 tokens, 80% of the auto-compact window, heavy zone', 'five_hour: 85% used, resets r2'])
 })
 
 test('a resumed state starts its turn count at zero, so the first turn after a resume is never a miss', () => {

@@ -1277,6 +1277,9 @@ lib/mod-hook-enabled.ts plugins/context-budget/hooks/mod-hook-enabled.ts
 lib/mod-hook-enabled.ts plugins/display-redaction/hooks/mod-hook-enabled.ts
 lib/mod-hook-enabled.ts plugins/plugin-profiles/hooks/mod-hook-enabled.ts
 lib/mod-hook-enabled.ts plugins/themes/hooks/mod-hook-enabled.ts
+lib/context-zone-reader.ts plugins/context-usage/hooks/context-zone-reader.ts
+lib/context-zone-reader.ts plugins/session-flow/hooks/context-zone-reader.ts
+lib/context-zone-reader.ts plugins/themes/hooks/context-zone-reader.ts
 lib/hook-enabled.mjs plugins/discovery/lib/hook-enabled.mjs
 lib/hook-enabled.mjs plugins/fleet/lib/hook-enabled.mjs
 lib/hook-enabled.mjs plugins/plugin-profiles/lib/hook-enabled.mjs

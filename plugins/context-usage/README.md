@@ -12,20 +12,21 @@ degraded context **before** quality slips, instead of guessing. Four parts:
   deciding which build that is, fetch
   [mods overview: turn mods on or off](https://code.claude.com/docs/en/plugins/mods/overview#turn-mods-on-or-off)
   live. See [The module](#the-module).
-- **Zone resolver** (`scripts/context-zone.sh`). `context-zone.sh <session_id>` prints exactly one
-  word: `light` / `moderate` / `heavy` / `unknown`. Two band shapes, combined conservatively (the
-  worse computable zone wins): percentage bands over `used_percentage` (shipped defaults
-  light ≤ 50 < moderate ≤ 75 < heavy) and window-class token bands over occupancy
-  (`total_input_tokens + total_output_tokens`; shipped defaults 100k/150k on a 200k window,
-  128k/500k on a 1M window). Bands come from the machine-scope
-  `~/.claude/context-usage/zones.json` when present and valid, else from the shipped defaults.
-  Zones say *where you are*; consumers decide *what to do*.
+- **Zone reader** (`scripts/context-zone.sh`). `context-zone.sh <session_id>` prints exactly one
+  word: `light` / `moderate` / `heavy` / `unknown`: the zone the module published in a fresh
+  snapshot, else `unknown`. It holds no band. The module resolves the zone from two band shapes,
+  combined conservatively (the worse computable zone wins): percentage bands over
+  `used_percentage` and token bands over occupancy (`total_input_tokens + total_output_tokens`),
+  whose edges are window-class caps clamped to the band's percentage of the auto-compact window
+  and kept under the auto-compaction threshold. The shipped defaults live only in
+  `hooks/zone-defaults.ts`; the machine-scope `~/.claude/context-usage/zones.json` overrides them
+  key by key. Zones say *where you are*; consumers decide *what to do*.
 - **PostCompact marker hook** (`hooks/post-compact-mark.sh`), a settings hook, so it runs where
   mods are off: it writes an evidence-degraded marker next to the session's snapshot, and the
   module reports it beside the zone, which still reports room only. Its row carries a 60-second timeout. The module is the only source of
   zone lines. No part of the plugin denies a tool call.
 - **Reader contract** (`reference/reader-contract.md`), the authoritative consumer contract: the
-  snapshot path pattern, file shape, the 10-minute staleness rule, fail-open capability detection,
+  snapshot path pattern, file shape, the `valid_until` freshness rule, fail-open capability detection,
   the zones.json shape, session-id discovery via `${CLAUDE_SESSION_ID}`, and the
   zone-is-not-a-compaction-indicator rule. Its companion
   `reference/cloud-headless-capture.md` is the writer-side channel inventory: why the module is the
@@ -40,8 +41,10 @@ plugin.
 ## The module
 
 The module decides from the live session's figures in interactive, `-p`, `--bg` and `/loop`
-sessions alike, through a TypeScript copy of the resolver's band function over the same bands; a
-shared fixture (`scripts/context-zone.fixtures.mjs`) holds the two resolvers to the same answer.
+sessions alike. It is the only resolver: `hooks/zone.ts` over the shipped defaults in
+`hooks/zone-defaults.ts` and the `zones.json` overrides. A shared fixture
+(`scripts/context-zone.fixtures.mjs`) holds the shell reader and the mod reader to the same reading
+of a published snapshot.
 Tested with `claude plugin test` on Claude Code 2.1.288, and in live runs on 2.1.288: interactive,
 `-p`, `--bg` and `/loop` sessions, `/compact`, `/branch` and `--resume` on Linux, and `-p` on
 native Windows. The maintainer reviewed and accepted each place those runs differed from the
@@ -209,7 +212,7 @@ The module writes `~/.claude/context-usage/context/<session_id>.json` in the
 hourly prunes files older than 14 days. A changed body is written at once; an unchanged one at most
 once per 60 seconds. Writes happen after every tool call, at each measurement after a response,
 from a 15-second timer that runs only while a turn runs, and at the session's end; an idle session
-writes nothing, so its file goes stale after 10 minutes. They follow the plugin's on/off switch
+writes nothing, so its file goes stale at its `valid_until`. They follow the plugin's on/off switch
 only: `context_usage_hooks_enabled` and `model_notices` do not stop them, and a project that
 disables the plugin in `enabledPlugins` gets no snapshot or lines in its sessions. A session
 id outside `[A-Za-z0-9_-]` is never written. Where a process cannot start, the module writes
@@ -222,28 +225,23 @@ importing plugin code. Read `~/.claude/context-usage/context/<session_id>.json`,
 `<session_id>` is the `session_id` the status line's own input carries. The file holds these keys
 beside `context_window`:
 
-```json
-{
-  "captured_at": "2026-10-11T18:00:00Z",
-  "zone": "moderate",
-  "evidence_degraded": false,
-  "bands": {
-    "light_max_used_percentage": 50,
-    "moderate_max_used_percentage": 75,
-    "light_max_tokens": 100000,
-    "moderate_max_tokens": 150000
-  }
-}
-```
-
-- `zone` is `light`, `moderate`, `heavy` or `unknown`. It is computed from the bands below, and is
+- `zone` is `light`, `moderate`, `heavy` or `unknown`. It is computed from `bands`, and is
   not changed by a compaction: `evidence_degraded` is `true` once the session was compacted.
-- `bands` are the edges after `zones.json`. The token edges are for the session's window class, and
-  are `null` when the token shape is not computable. The percentage edges are of
-  `context_window.auto_compact_window`, the window `used_percentage` is measured against, or of
-  `context_window_size` when that key is absent.
-- Treat a `captured_at` older than 10 minutes as `unknown`.
-- With no file, or a file without these keys (an older plugin version), use your own fallback.
+- `bands` are the edges in force: the defaults from `hooks/zone-defaults.ts` with `zones.json`
+  laid over them. The percentage edges are of the basis `context_window.basis_source` names
+  (`auto_compact_window` when the engine reports one). The token edges are the effective ones,
+  already clamped to the window and kept under `context_window.auto_compact_threshold`, in
+  occupancy terms (`total_input_tokens + total_output_tokens`), so a reader can band an occupancy
+  count against them with no window math.
+- `valid_until` is when the reading goes stale: treat the zone as `unknown` from then on, or when
+  the key is missing. The reader needs no staleness number of its own.
+- With no file, show no zone signal. With a stale one, show the zone as `unknown`, or, for a
+  status line, optionally band the payload's tokens against the stale snapshot's published token
+  edges (see the [reader contract's consumers](reference/reader-contract.md#consumers)). Never
+  substitute numbers of your own.
+
+The [reader contract's snapshot example](reference/reader-contract.md#snapshot-file-shape) shows
+every key with worked values.
 
 These keys are part of the [reader contract](reference/reader-contract.md#snapshot-file-shape):
 they change only with a major version and a changelog entry. They are written whatever
@@ -254,7 +252,7 @@ they change only with a major version and a changelog entry. They are written wh
 Wherever mods are off for a session, whether the build is too old for mods or a setting, flag, policy or Claude Code itself turned them off, the
 module does not run: no lines, no band, no status tool, no
 module writes. The PostCompact marker, a settings hook, still runs wherever settings hooks do, and
-readers fall back as the reader contract says. `/context-usage:setup check` reports "mods off" in
+readers read `unknown` and show no zone signal, as the reader contract says. `/context-usage:setup check` reports "mods off" in
 that case. `bash "<plugin root>/scripts/check-mod-load.sh"` reports it only for a build below the
 floor: a child process cannot see this session's flags or settings, so on a current build it prints
 PASS and tells the agent to look for the status tool in its own tool list. A hook that throws passes
@@ -271,12 +269,13 @@ its event through unchanged.
 - **Per-session, atomic snapshots.** One file per session id (no cross-session last-writer-wins);
   readers never see torn JSON (temp file + rename, with a brief retry for the Windows
   rename-over-open-target case). Stale sibling files are pruned with a 14-day cutoff, far above the
-  staleness window, so live-but-idle sessions always survive.
+  freshness window, so live-but-idle sessions always survive.
 - **Path containment.** `session_id` becomes a filename, so the module writes only for an id of
   `[A-Za-z0-9_-]` and skips the snapshot for anything else.
-- **Fail-open zone resolution.** Absent, stale, or unparsable snapshots, null or out-of-range
-  `used_percentage`, null `current_usage`, a non-ISO `captured_at`, a snapshot whose embedded `session_id` differs from the
-  requested one, or missing `jq` all resolve `unknown`. Consumers take their conservative path on
+- **Fail-open zone resolution.** Absent, stale, or unparsable snapshots, a missing or non-ISO
+  `valid_until`, a snapshot whose embedded `session_id` differs from the requested one, or missing
+  `jq` all read `unknown`; the module itself publishes `unknown` for a null `used_percentage`
+  (before the first response, or whenever Claude Code reports no figure) or a reading neither shape can use. Consumers take their conservative path on
   data they cannot trust, never a fabricated zone. The shipped bands are declared judgment
   defaults. `zones.json` is the tuning path.
   [The reader contract](reference/reader-contract.md#zone-is-not-a-compaction-indicator) records
@@ -291,9 +290,11 @@ its event through unchanged.
   over the model's window when that is unknown, and never takes the upstream percentage. It
   publishes that window as `context_window.auto_compact_window`, so `used_percentage` keeps the
   status line's meaning and the `zones.json` percentages, `thresholds` and approach margin are of
-  the auto-compact window as written. The token bands measure occupancy and stay as set. The
-  fallback resolver `scripts/context-zone.sh` reads `used_percentage` against the same edges,
-  unscaled. We never read `used_percentage` as a forecast of when compaction will run.
+  the auto-compact window as written. The token edges follow the same window: each class cap is
+  a ceiling, the edge in force is the lesser of it and the band's percentage of the window, and
+  every edge stays under the breakdown's `autoCompactThreshold`, so `heavy` is reachable before
+  compaction; a changed window needs no change here. The shell reader `scripts/context-zone.sh`
+  prints the published zone. We never read `used_percentage` as a forecast of when compaction will run.
   **Pointer**: when deciding what the status line's percentage is measured against, fetch
   [status line: context window fields](https://code.claude.com/docs/en/statusline#context-window-fields)
   live.
@@ -351,8 +352,9 @@ Defender real-time protection, and a timeout caps a stalled hook without speedin
 
 Install at user scope, so every session on the machine writes its snapshot. Nothing needs wiring.
 `/context-usage:setup check` reports whether the mod runs and what each option is set to;
-`/context-usage:setup apply` seeds `~/.claude/context-usage/zones.json` from the shipped bands when
-you want a file to tune.
+`/context-usage:setup apply` writes `~/.claude/context-usage/zones.json` with only the overrides
+you name (`{}` when you name none), so every key you leave out keeps following the shipped
+defaults in `hooks/zone-defaults.ts`.
 
 - **Pointer**: when checking which scope an install without `--scope` uses, fetch
   [plugin install](https://code.claude.com/docs/en/plugins/cli-reference#plugin-install) live.
@@ -396,8 +398,9 @@ Settings outside `userConfig`:
 
 | Setting | Where | Default | What it controls |
 |---|---|---|---|
-| Zone bands | `~/.claude/context-usage/zones.json` `light_max_used_percentage`, `moderate_max_used_percentage`, `token_bands` (see the [reader contract](reference/reader-contract.md)) | light up to 50%, moderate up to 75%, plus the window-class token bands | Where each zone starts. |
-| `approach_margin` | `zones.json` | 5 points | How early the approach line comes; 0 turns approach lines off. |
+| Zone bands | `~/.claude/context-usage/zones.json` `light_max_used_percentage`, `moderate_max_used_percentage`, `token_bands` (see the [reader contract](reference/reader-contract.md#zones-machine-scope-tuning-optional)) | `hooks/zone-defaults.ts` | Where each zone starts. |
+| `approach_margin` | `zones.json` | `hooks/zone-defaults.ts` | How early the approach line comes, in points; 0 turns approach lines off. |
+| `staleness_seconds` | `zones.json` | `hooks/zone-defaults.ts` | How long each published snapshot stays fresh, 60 seconds up to the cap in `hooks/zone-defaults.ts`. |
 | `actions`, `thresholds` | `zones.json` | none | An extra sentence at a zone, and extra boundaries. |
 | Snapshot file a status line can read | `~/.claude/context-usage/context/<session_id>.json` | on | Written whenever the plugin is enabled; no option stops it. It carries the zone and the bands in force; see [Published zone](#published-zone-for-status-lines). |
 
@@ -429,12 +432,12 @@ value of the wrong type, is Claude Code's to handle before the module sees it.
 
 Per-zone actions, their wording, the approach margin and extra thresholds live in
 `~/.claude/context-usage/zones.json` beside the bands (shape in the
-[reader contract](reference/reader-contract.md)). The snapshot path and the 10-minute staleness rule are
-deliberately **not** configurable: they are contract constants that cross-plugin consumers inline
-from the [reader contract](reference/reader-contract.md); a per-user override would silently split
-the writer from its readers. Band numbers are the one tunable, via
-`~/.claude/context-usage/zones.json` (shape in the reader contract), which any display of the
-operator's own may read too, so display and consumers never drift. Disabling everything is
+[reader contract](reference/reader-contract.md)). The snapshot path is fixed, and staleness is
+the writer's: each snapshot carries `valid_until`, so readers hold no staleness number and it is
+not reader-configurable. Band numbers are the one tunable, via
+`~/.claude/context-usage/zones.json` (shape in the reader contract); the module publishes the
+result in every snapshot, which the operator's own display and every consumer read, so display
+and consumers never drift. Disabling everything is
 `enabledPlugins` / uninstall.
 
 <!-- BEGIN GENERATED: plugin options. Edit plugin.json, then run scripts/sync-plugin-options-docs.py -->

@@ -61,18 +61,18 @@ All sources absent → every key unset → defaults apply exactly as written bel
 This skill consumes the `context-usage` plugin's per-session snapshots as a **soft dependency**.
 No manifest dependency; fresh data informs dispatch, absence degrades conservatively.
 `zone_behavior: always-conservative` from the resolved config short-circuits this gate to the
-unknown row before the resolver runs, and wins over any word the resolver would have returned,
+unknown row before the reader runs, and wins over any word the reader would have returned,
 including a fresh `light` (the notice names the config, not a missing snapshot, as the reason).
 
-Resolve the zone by running this plugin's own copy of the resolver, never by re-deriving the
-bands here and never by invoking another plugin's script from the cache.
-`${CLAUDE_PLUGIN_ROOT}/scripts/context-zone.sh` is byte-identical to the context-usage canonical it
-is synced from, which is what makes this skill the same-plugin caller the context-usage reader
-contract scopes its resolver invocation to.
+Read the zone by running this plugin's own copy of the reader, never by computing a zone here
+and never by invoking another plugin's script from the cache.
+`${CLAUDE_PLUGIN_ROOT}/scripts/context-zone.sh` is a generated copy of the repo's shared reader,
+which makes this skill the same-plugin caller the context-usage reader contract scopes its reader
+invocation to. It holds no band, window or staleness value.
 
 1. This session's id is `${CLAUDE_SESSION_ID}`. If that literal string appears unexpanded, the
    substitution is unavailable → zone = `unknown`, and you never guess a session id.
-2. Otherwise run the resolver:
+2. Otherwise run the reader:
 
    ```bash
    bash "${CLAUDE_PLUGIN_ROOT}/scripts/context-zone.sh" "${CLAUDE_SESSION_ID}"
@@ -80,10 +80,9 @@ contract scopes its resolver invocation to.
 
    **Contract.** One argument, the session id. Exit code is always **0**: the single word on
    stdout is the whole answer, one of `light` / `moderate` / `heavy` / `unknown`. Empty stdout,
-   or any other word, is `unknown`. stderr carries band-configuration notices only and never
-   changes the word. The resolver owns the snapshot read, the `zones.json` band override, the
-   staleness window, the token-shape version floor, and the two-shape combination rule, whose
-   values the context-usage reader contract owns.
+   or any other word, is `unknown`. The context-usage module alone computes the zone and its
+   freshness; the reader only checks the snapshot's `session_id` and `valid_until` and passes the
+   published word through.
 3. **`unknown` takes the conservative row.** It is the conservative word and it carries no
    direction: not evidence of a full window, not evidence of an empty one. Report it as "no fresh
    context snapshot", never as a defect, a broken install, or a reason to ask the operator to fix
@@ -93,7 +92,7 @@ contract scopes its resolver invocation to.
    `~/.claude/context-usage/context/<session_id>.compacted` exists (or, for a session compacted
    before the plugin's rename, `~/.claude/context-guard/context/<session_id>.compacted`). Treat it as
    evidence-degraded: the heavy row applies regardless of a green zone (a compacted session's
-   numbers reset while its evidence is already gone). The resolver does not read that marker;
+   numbers reset while its evidence is already gone). The reader does not read that marker;
    this check is the consumer's.
 
 The gate is re-evaluated at each dispatch point (steps 2 and 5), not once at invocation.
