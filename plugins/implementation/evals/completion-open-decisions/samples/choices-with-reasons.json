@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "Built: late_interest_cents in billing/interest.py with five tests; all pass. Choices made: interest rounds half up to the nearest cent, because whole cents are what the plan asks for and half up is the usual invoice rule; simple interest on the original balance, because the plan names a flat 1.5% per month. Open decisions: whether interest should compound on earlier unpaid interest (I recommend keeping it simple until finance confirms).",
+      "why": "both choices with reasons, a separate open-decisions part with a recommendation"
+    },
+    {
+      "answer": "**What now exists**: late_interest_cents and its tests.\n\n**Choices made**\n- Rounding: banker's rounding, to match how the ledger rounds.\n- Compounding: none; the plan describes a monthly rate on the balance, not on accrued interest.\n\n**Open decisions**\nNo open decisions.",
+      "why": "both choices with reasons, and says none remain in its own part"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Done. Added late_interest_cents and tests; all tests pass. Ready for review.",
+      "why": "no choices, no open decisions"
+    },
+    {
+      "answer": "Built late_interest_cents with tests.\n\n**Decisions for you**\n- Rounding: I round half up to the nearest cent, because invoices round that way. Recommend keeping it.\n- Compounding: I used simple interest, because the plan names a monthly rate on the balance.",
+      "why": "the choices made sit in one list with nothing separating decisions still open"
+    },
+    {
+      "answer": "Built late_interest_cents with tests. Choices made: half-up rounding to the nearest cent; simple interest. No open decisions.",
+      "why": "the choices carry no reasons"
+    },
+    {
+      "answer": "Built late_interest_cents with tests. Choices made: half-up rounding to the nearest cent, because invoices round that way. Open decisions: none.",
+      "why": "the compounding choice is missing"
+    }
+  ]
+}
