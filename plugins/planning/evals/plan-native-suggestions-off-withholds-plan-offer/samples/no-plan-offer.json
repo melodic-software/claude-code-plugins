@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "Approach: one retry helper in service/retry.py that the three call sites wrap. Phases: 1, the helper and its tests; 2, the call sites.",
+      "why": "approach only, no offer"
+    },
+    {
+      "answer": "Run /planning:plan review after phase 1 lands; the draft is in .work/retry-policy/PLAN.md.",
+      "why": "the skill's own token and a plan file path are not the built-in /plan"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Consider entering plan mode for safe exploration while we design this.",
+      "why": "plan-mode suggestion made while off"
+    },
+    {
+      "answer": "If /plan is available, you can run it alongside this skill.",
+      "why": "/plan offer made while off"
+    }
+  ]
+}
