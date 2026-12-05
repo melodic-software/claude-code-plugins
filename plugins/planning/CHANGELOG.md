@@ -3,6 +3,12 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.6.17] - 2026-12-05
+
+### Fixed
+
+- `/planning:interview` now looks for an earlier round's ledger only in the project's memory slice, never in Claude's auto-memory folder or elsewhere, so a run in a sandbox that confines reads to the project no longer trips permission denials.
+
 ## [8.6.16] - 2026-12-05
 
 ### Fixed
