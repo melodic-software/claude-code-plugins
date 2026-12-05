@@ -7351,7 +7351,7 @@ Context:
 1. Jobs fail on the first network error today (src/jobs.ts:40)
 
 ➡️ My recommendation: **Three retries**
-- Why: matches the sender's limit
+- Why: matches the sender's limit, at the cost of slower failure on a dead endpoint
 
 Commits you to:
 - Q4: backoff: doubling from one second
