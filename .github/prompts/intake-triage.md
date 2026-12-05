@@ -21,8 +21,8 @@ Classify one incoming repository issue into normalized Issue Type, priority, siz
    - Never emit `agent-ready`, `duplicate`, `provenance: untrusted`, `governance-managed`, or `status:*` labels. Native `Work status`, `Issue Type`, `Sub-issues`, and `blockedBy` own lifecycle and relations.
    - When read-only codebase exploration, external research, or a throwaway prototype is needed before an owner decision, propose the corresponding imperative command label (`needs-exploration`, `needs-research`, or `needs-prototype`); the dossier lane consumes it and emits the past-tense event (`explored`, `researched`, or `prototyped`).
 5. Check whether the issue duplicates an existing open issue or recently merged pull request and record `duplicate_of` when confirmed.
-6. Return valid JSON matching `packages/factory-core/src/slices/intake/intake-triage.schema.json` with no prose outside the JSON payload.
+6. Return valid JSON matching the intake output schema bundled by `melodic-software/ci-workflows` (`packages/factory-core/src/slices/intake/intake-triage.schema.json`) with no prose outside the JSON payload.
 
 ## Output
 
-Emit one JSON object conforming to `packages/factory-core/src/slices/intake/intake-triage.schema.json`.
+Emit one JSON object conforming to `melodic-software/ci-workflows` `packages/factory-core/src/slices/intake/intake-triage.schema.json`.

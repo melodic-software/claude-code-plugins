@@ -958,8 +958,15 @@ const issueApi = (items = []) => {
   return { api, calls, writes: () => calls.filter((c) => c.method !== "GET") };
 };
 
-const trackerApi = (issues = [], orgFields = [{ id: 48484079, name: WORK_STATUS_FIELD_NAME }]) => {
+const CAPTURED_ORG_FIELDS = JSON.parse(readFileSync(new URL("./fixtures/org-issue-fields.json", import.meta.url), "utf8"));
+const WORK_STATUS_ID = CAPTURED_ORG_FIELDS.find((f) => f.name === WORK_STATUS_FIELD_NAME).id;
+
+const trackerApi = (issues = [], orgFields = CAPTURED_ORG_FIELDS) => {
   const calls = [];
+  const fieldValues = new Map();
+  for (const i of issues) {
+    if (i.workStatus) fieldValues.set(i.number, [{ issue_field_id: WORK_STATUS_ID, single_select_option: { name: i.workStatus } }]);
+  }
   const api = async (path, opts = {}) => {
     const method = opts.method ?? "GET";
     calls.push({ path, method, body: opts.body, apiVersion: opts.apiVersion });
@@ -979,8 +986,15 @@ const trackerApi = (issues = [], orgFields = [{ id: 48484079, name: WORK_STATUS_
       issues.push(filed);
       return filed;
     }
-    if (method === "POST" && path.endsWith("/issue-field-values")) {
-      return opts.body;
+    const fvMatch = /^\/repos\/[^/]+\/[^/]+\/issues\/(\d+)\/issue-field-values$/.exec(path);
+    if (fvMatch) {
+      const num = Number(fvMatch[1]);
+      if (method === "GET") return fieldValues.get(num) ?? [];
+      if (method === "POST") {
+        const rows = (opts.body?.issue_field_values ?? []).map((v) => ({ issue_field_id: v.field_id, single_select_option: { name: v.value } }));
+        fieldValues.set(num, rows);
+        return rows;
+      }
     }
     return method === "GET" ? [] : {};
   };
@@ -988,6 +1002,7 @@ const trackerApi = (issues = [], orgFields = [{ id: 48484079, name: WORK_STATUS_
     api,
     calls,
     issues,
+    fieldValues,
     writes: () => calls.filter((c) => c.method !== "GET"),
     issueWrites: () => calls.filter((c) => c.method === "POST" && c.path === `/repos/${REPO}/issues`),
     fieldWrites: () => calls.filter((c) => c.method === "POST" && c.path.endsWith("/issue-field-values")),
@@ -1161,7 +1176,7 @@ test("a key on a closed issue, an outsider's issue, or only as a prefix of anoth
 
 test("the key search reads every page, and one past the page cap or not a list files nothing", async () => {
   const filler = Array.from({ length: 100 }, (_, i) => ({ number: 200 + i, user: APP, state: "open", body: handoffMarker(handoff(`f${i}`).key) }));
-  const f = trackerApi([...filler, { number: 9, user: APP, state: "open", body: handoffMarker(handoff(1).key) }]);
+  const f = trackerApi([...filler, { number: 9, user: APP, state: "open", workStatus: DEFAULT_WORK_STATUS, body: handoffMarker(handoff(1).key) }]);
   await fileHandoffs({ repo: REPO, release: REL, handoffs: [handoff(1)], api: f.api });
   assert.equal(f.writes().length, 0);
   assert.equal(searches(f, KEY_PHRASE).length, 2);
@@ -1316,6 +1331,24 @@ test("a drift key counts as filed only on an open lanes App issue holding the ex
   const q = decodeURIComponent(f.calls[0].path.match(/q=([^&]+)/)[1]);
   assert.match(q, /(^| )is:open( |$)/);
   assert.match(q, /(^| )author:app\/melodic-automation-lanes( |$)/);
+});
+
+test("a failed Work status write rejects so publish retries, and the retry reconciles the missing field without duplicating the issue", async () => {
+  const f = trackerApi();
+  let failOnce = true;
+  const flaky = async (path, opts = {}) => {
+    if (opts.method === "POST" && path.endsWith("/issue-field-values") && failOnce) {
+      failOnce = false;
+      throw new Error("POST /repos/o/r/issues/100/issue-field-values answered 502");
+    }
+    return f.api(path, opts);
+  };
+  await assert.rejects(fileHandoffs({ repo: REPO, release: REL, handoffs: [handoff(1)], api: flaky }), /answered 502/);
+  assert.equal(f.issueWrites().length, 1);
+  assert.equal(f.fieldValues.has(100), false);
+  await fileHandoffs({ repo: REPO, release: REL, handoffs: [handoff(1)], api: flaky });
+  assert.equal(f.issueWrites().length, 1, "retry does not duplicate the batch issue");
+  assert.equal(f.fieldValues.get(100)?.[0]?.issue_field_id, WORK_STATUS_ID);
 });
 
 test("a drift key outside the searchable shape is not searched, and its handoff is filed", async () => {

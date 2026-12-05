@@ -114,6 +114,7 @@ async function gate({
   appFieldOption,
   appFieldName,
   appFieldOptionName,
+  appFieldConfig,
   reconcilerWorkflow,
   ciStatusRerunWorkflow,
   runAttempt = "1",
@@ -170,6 +171,7 @@ async function gate({
       ...(appFieldOption === undefined ? {} : { APP_FIELD_OPTION: appFieldOption }),
       ...(appFieldName === undefined ? {} : { APP_FIELD_NAME: appFieldName }),
       ...(appFieldOptionName === undefined ? {} : { APP_FIELD_OPTION_NAME: appFieldOptionName }),
+      ...(appFieldConfig === undefined ? {} : { APP_FIELD_CONFIG: appFieldConfig }),
       ...(reconcilerWorkflow === undefined ? {} : { RECONCILER_WORKFLOW: reconcilerWorkflow }),
       ...(ciStatusRerunWorkflow === undefined ? {} : { CI_STATUS_RERUN_WORKFLOW: ciStatusRerunWorkflow }),
       ...(runAttempt === undefined ? {} : { GITHUB_RUN_ATTEMPT: runAttempt }),
@@ -1792,10 +1794,9 @@ test("app-field: a listed human's field write proceeds on the sender; a stranger
   assert.deepEqual((await appField({ sender: STRANGER, triggeringActor: "stranger" })).outputs, STOPPED("untrusted-actor"));
 });
 
-test("app-field-name: dynamically resolves org issue field and option ids without hardcoded magic ids", async () => {
-  const fieldsRoute = "GET /orgs/melodic-software/issue-fields";
-  const orgFields = [{ id: 48484079, name: "Work status", options: [{ id: 84879220, name: "agent-ready" }] }];
-  const github = fakeGitHub({ [fieldsRoute]: orgFields });
+test("app-field-name: resolves Work status and option ids from trusted pr-pipeline.yaml without org API calls", async () => {
+  const configPath = path.resolve(HERE, "../../../docs/conventions/pr-pipeline.yaml");
+  const github = fakeGitHub({});
   const outputs = await gate({
     eventName: "issues",
     event: {
@@ -1813,33 +1814,35 @@ test("app-field-name: dynamically resolves org issue field and option ids withou
     lanesAppId: "337595936",
     appFieldName: "Work status",
     appFieldOptionName: "agent-ready",
+    appFieldConfig: configPath,
     triggeringActor: "melodic-automation-lanes[bot]",
   });
   assert.deepEqual(outputs, ACTORS_OK);
-  assert.deepEqual(github.calls, [fieldsRoute, OWN_ROUTE]);
+  assert.deepEqual(github.calls, [OWN_ROUTE]);
 
-  const missingOption = await gate({
+  const wrongOption = await gate({
     eventName: "issues",
     event: {
       action: "field_added",
       issue: { number: 7 },
       issue_field: { id: 48484079, name: "Work status" },
-      issue_field_value: { option: { id: 999999, name: "other" } },
+      issue_field_value: { option: { id: 86380002, name: "confirmed" } },
       sender: LANES_APP,
       repository: { full_name: REPOSITORY },
     },
-    github: fakeGitHub({ [fieldsRoute]: orgFields }),
+    github: fakeGitHub({}),
     requirePr: "false",
     requireKind: "human",
     deniedActorIds: "337595936",
     lanesAppId: "337595936",
     appFieldName: "Work status",
     appFieldOptionName: "agent-ready",
+    appFieldConfig: configPath,
     triggeringActor: "melodic-automation-lanes[bot]",
   });
-  assert.deepEqual(missingOption, STOPPED("bot-actor"));
+  assert.deepEqual(wrongOption, STOPPED("bot-actor"));
 
-  const apiDown = await gate({
+  const missingConfig = await gate({
     eventName: "issues",
     event: {
       action: "field_added",
@@ -1849,16 +1852,17 @@ test("app-field-name: dynamically resolves org issue field and option ids withou
       sender: LANES_APP,
       repository: { full_name: REPOSITORY },
     },
-    github: fakeGitHub({ [fieldsRoute]: new GitHubError(500, fieldsRoute) }),
+    github: fakeGitHub({}),
     requirePr: "false",
     requireKind: "human",
     deniedActorIds: "337595936",
     lanesAppId: "337595936",
     appFieldName: "Work status",
     appFieldOptionName: "agent-ready",
+    appFieldConfig: path.join(dir, "missing.yaml"),
     triggeringActor: "melodic-automation-lanes[bot]",
   });
-  assert.deepEqual(apiDown, STOPPED("list-unreadable"));
+  assert.deepEqual(missingConfig, STOPPED("list-unreadable"));
 });
 
 test("app-label: accepts comma-separated command labels for dossier chaining and refuses unlisted labels", async () => {

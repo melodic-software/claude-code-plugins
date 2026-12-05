@@ -1,0 +1,269 @@
+[
+  {
+    "id": 15462270,
+    "node_id": "IFSS_kgDOAOvvfg",
+    "name": "Size",
+    "description": "Estimated amount of change. Large means split into sub-issues. Empty: not assessed.",
+    "data_type": "single_select",
+    "created_at": "2026-05-04T10:32:46.019-04:00",
+    "updated_at": "2026-10-18T19:11:41.812-04:00",
+    "visibility": "organization_members_only",
+    "options": [
+      {
+        "id": 27053566,
+        "name": "large",
+        "description": "Too big for one run: split into sub-issues.",
+        "color": "red",
+        "priority": 3,
+        "created_at": "2026-05-04T10:32:46.019-04:00",
+        "updated_at": "2026-11-08T19:23:38.277-05:00"
+      },
+      {
+        "id": 27053567,
+        "name": "medium",
+        "description": "A moderate change.",
+        "color": "yellow",
+        "priority": 2,
+        "created_at": "2026-05-04T10:32:46.019-04:00",
+        "updated_at": "2026-11-08T19:23:38.263-05:00"
+      },
+      {
+        "id": 27053568,
+        "name": "small",
+        "description": "A small, contained change.",
+        "color": "green",
+        "priority": 1,
+        "created_at": "2026-05-04T10:32:46.019-04:00",
+        "updated_at": "2026-11-08T19:23:38.246-05:00"
+      }
+    ]
+  },
+  {
+    "id": 48484079,
+    "node_id": "IFSS_kgDOAuPO7w",
+    "name": "Work status",
+    "description": "Work-item status",
+    "data_type": "single_select",
+    "created_at": "2026-10-16T09:35:59.127-04:00",
+    "updated_at": "2026-10-16T09:35:59.127-04:00",
+    "visibility": "all",
+    "options": [
+      {
+        "id": 84879220,
+        "name": "agent-ready",
+        "description": null,
+        "color": "green",
+        "priority": 5,
+        "created_at": "2026-10-16T09:35:59.242-04:00",
+        "updated_at": "2026-10-16T09:35:59.242-04:00"
+      },
+      {
+        "id": 86380002,
+        "name": "confirmed",
+        "description": "Verified; not yet briefed (status: confirmed)",
+        "color": "purple",
+        "priority": 6,
+        "created_at": "2026-11-01T18:57:39.980-05:00",
+        "updated_at": "2026-11-01T18:57:39.980-05:00"
+      },
+      {
+        "id": 86380004,
+        "name": "deferred",
+        "description": "Admitted but over the WIP cap or an open PR exists (admission-deferred)",
+        "color": "gray",
+        "priority": 8,
+        "created_at": "2026-11-01T18:57:40.016-05:00",
+        "updated_at": "2026-11-01T18:57:40.016-05:00"
+      },
+      {
+        "id": 86380005,
+        "name": "needs-human",
+        "description": "Needs a person's judgment; only a listed human clears it (needs-human)",
+        "color": "red",
+        "priority": 9,
+        "created_at": "2026-11-01T18:57:40.034-05:00",
+        "updated_at": "2026-11-01T18:57:40.034-05:00"
+      },
+      {
+        "id": 84879218,
+        "name": "needs-owner-decision",
+        "description": null,
+        "color": "orange",
+        "priority": 3,
+        "created_at": "2026-10-16T09:35:59.198-04:00",
+        "updated_at": "2026-10-16T09:35:59.198-04:00"
+      },
+      {
+        "id": 88599021,
+        "name": "needs-prototype",
+        "description": "Routed to a prototype run before the spec",
+        "color": "purple",
+        "priority": 10,
+        "created_at": "2026-11-29T10:10:38.141-05:00",
+        "updated_at": "2026-11-29T10:10:38.141-05:00"
+      },
+      {
+        "id": 84879217,
+        "name": "needs-reporter-info",
+        "description": null,
+        "color": "yellow",
+        "priority": 2,
+        "created_at": "2026-10-16T09:35:59.176-04:00",
+        "updated_at": "2026-10-16T09:35:59.176-04:00"
+      },
+      {
+        "id": 84879219,
+        "name": "needs-spec",
+        "description": null,
+        "color": "blue",
+        "priority": 4,
+        "created_at": "2026-10-16T09:35:59.218-04:00",
+        "updated_at": "2026-10-16T09:35:59.218-04:00"
+      },
+      {
+        "id": 84879216,
+        "name": "needs-triage",
+        "description": null,
+        "color": "gray",
+        "priority": 1,
+        "created_at": "2026-10-16T09:35:59.153-04:00",
+        "updated_at": "2026-10-16T09:35:59.153-04:00"
+      },
+      {
+        "id": 86380003,
+        "name": "ready",
+        "description": "Briefed; awaiting admission (status: ready)",
+        "color": "pink",
+        "priority": 7,
+        "created_at": "2026-11-01T18:57:39.998-05:00",
+        "updated_at": "2026-11-01T18:57:39.998-05:00"
+      }
+    ]
+  },
+  {
+    "id": 48625720,
+    "node_id": "IFSS_kgDOAuX4OA",
+    "name": "Complexity",
+    "description": "How hard to get right. A starting estimate for model and effort. Empty: not assessed.",
+    "data_type": "single_select",
+    "created_at": "2026-10-18T19:11:42.427-04:00",
+    "updated_at": "2026-10-18T19:11:42.427-04:00",
+    "visibility": "organization_members_only",
+    "options": [
+      {
+        "id": 85127653,
+        "name": "high",
+        "description": "Hard to get right; needs the most capable setup.",
+        "color": "red",
+        "priority": 3,
+        "created_at": "2026-10-18T19:11:42.475-04:00",
+        "updated_at": "2026-11-08T19:23:58.025-05:00"
+      },
+      {
+        "id": 85127651,
+        "name": "low",
+        "description": "Routine, well-trodden work.",
+        "color": "green",
+        "priority": 1,
+        "created_at": "2026-10-18T19:11:42.444-04:00",
+        "updated_at": "2026-11-08T19:23:57.999-05:00"
+      },
+      {
+        "id": 85127652,
+        "name": "medium",
+        "description": "Needs care or several connected changes.",
+        "color": "yellow",
+        "priority": 2,
+        "created_at": "2026-10-18T19:11:42.460-04:00",
+        "updated_at": "2026-11-08T19:23:58.012-05:00"
+      }
+    ]
+  },
+  {
+    "id": 48625721,
+    "node_id": "IFSS_kgDOAuX4OQ",
+    "name": "Uncertainty",
+    "description": "How well cause and effect are understood before starting. Empty: not assessed.",
+    "data_type": "single_select",
+    "created_at": "2026-10-18T19:11:43.039-04:00",
+    "updated_at": "2026-10-18T19:11:43.039-04:00",
+    "visibility": "organization_members_only",
+    "options": [
+      {
+        "id": 85127655,
+        "name": "knowable",
+        "description": "Analysis or research will find it: plan or research first.",
+        "color": "yellow",
+        "priority": 2,
+        "created_at": "2026-10-18T19:11:43.085-04:00",
+        "updated_at": "2026-11-08T19:24:17.954-05:00"
+      },
+      {
+        "id": 85127654,
+        "name": "known",
+        "description": "The answer is clear: run it.",
+        "color": "green",
+        "priority": 1,
+        "created_at": "2026-10-18T19:11:43.064-04:00",
+        "updated_at": "2026-11-08T19:24:17.943-05:00"
+      },
+      {
+        "id": 85127656,
+        "name": "unknown",
+        "description": "Only trying will tell: probe or spike first.",
+        "color": "orange",
+        "priority": 3,
+        "created_at": "2026-10-18T19:11:43.104-04:00",
+        "updated_at": "2026-11-08T19:24:17.964-05:00"
+      }
+    ]
+  },
+  {
+    "id": 49622037,
+    "node_id": "IFSS_kgDOAvUsFQ",
+    "name": "Priority",
+    "description": "Urgency tier; one value per issue.",
+    "data_type": "single_select",
+    "created_at": "2026-11-08T10:54:21.182-05:00",
+    "updated_at": "2026-11-08T10:54:21.182-05:00",
+    "visibility": "all",
+    "options": [
+      {
+        "id": 86878220,
+        "name": "critical",
+        "description": "Production broken, data loss, active exploit, or release blocker.",
+        "color": "red",
+        "priority": 1,
+        "created_at": "2026-11-08T10:54:21.209-05:00",
+        "updated_at": "2026-11-08T10:54:21.209-05:00"
+      },
+      {
+        "id": 86878221,
+        "name": "high",
+        "description": "Significant impact, or blocks an imminent release; staff this cycle.",
+        "color": "orange",
+        "priority": 2,
+        "created_at": "2026-11-08T10:54:21.233-05:00",
+        "updated_at": "2026-11-08T10:54:21.233-05:00"
+      },
+      {
+        "id": 86878223,
+        "name": "low",
+        "description": "Nice-to-have, cosmetic, or speculative; opportunistic.",
+        "color": "gray",
+        "priority": 4,
+        "created_at": "2026-11-08T10:54:21.288-05:00",
+        "updated_at": "2026-11-08T10:54:21.288-05:00"
+      },
+      {
+        "id": 86878222,
+        "name": "medium",
+        "description": "Real value, no hard deadline; normal backlog flow.",
+        "color": "yellow",
+        "priority": 3,
+        "created_at": "2026-11-08T10:54:21.263-05:00",
+        "updated_at": "2026-11-08T10:54:21.263-05:00"
+      }
+    ]
+  }
+]

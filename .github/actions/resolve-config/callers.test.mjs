@@ -438,7 +438,16 @@ function jobGates(doc, job) {
     const gateJob = doc.jobs?.[need] ?? {};
     if (gateJob.uses === FACTORY_GATE_REUSABLE && output === "proceed") {
       const reusable = workflow("_factory-gate.yml");
-      if ((reusable.jobs?.gate?.steps ?? []).some((step) => step.uses === TRUSTED_TRIGGER)) gates.add("author");
+      const wfOut = String(reusable.on?.workflow_call?.outputs?.proceed?.value ?? "").trim();
+      const jobOut = String(reusable.jobs?.gate?.outputs?.proceed ?? "").trim();
+      const [, innerStepId] = jobOut.match(/^\$\{\{\s*steps\.([\w-]+)\.outputs\.proceed\s*\}\}$/) ?? [];
+      if (
+        wfOut === "${{ jobs.gate.outputs.proceed }}" &&
+        innerStepId &&
+        (reusable.jobs?.gate?.steps ?? []).some((step) => step.id === innerStepId && step.uses === TRUSTED_TRIGGER)
+      ) {
+        gates.add("author");
+      }
     }
     const [, stepId] =
       String(gateJob.outputs?.[output] ?? "").match(/^\$\{\{\s*steps\.([\w-]+)\.outputs\.proceed\s*(?:== 'true' && [^|]+)?\}\}$/) ?? [];

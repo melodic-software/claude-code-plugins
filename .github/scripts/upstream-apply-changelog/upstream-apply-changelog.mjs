@@ -211,31 +211,48 @@ function checkFiled(filed, labeled) {
   if (labeled && !(filed?.labels ?? []).some((l) => l?.name === SOURCE_LABEL)) console.log(`::warning::#${filed?.number} came back without the label ${SOURCE_LABEL}`);
 }
 
-async function resolveWorkStatusFieldId(api, repo) {
-  const owner = String(repo ?? "").split("/")[0];
-  if (!owner) return null;
+function fieldIdFromPipelineConfig() {
   try {
-    const fields = await api(`/orgs/${owner}/issue-fields`, { allow404: true, apiVersion: FIELD_API_VERSION });
-    if (!Array.isArray(fields)) return null;
-    const field = fields.find((f) => f?.name === WORK_STATUS_FIELD_NAME);
-    return Number.isInteger(field?.id) ? field.id : null;
-  } catch (error) {
-    console.log(`::warning::could not resolve ${WORK_STATUS_FIELD_NAME} field id: ${String(error.message).replace(/[\r\n]+/g, " ")}`);
+    const configPath = new URL("../../../docs/conventions/pr-pipeline.yaml", import.meta.url);
+    const text = readFileSync(configPath, "utf8");
+    const m = /^ {2}issue-status:\s*\n {4}field-id:\s*"?([1-9][0-9]{0,14})"?/m.exec(text);
+    return m ? Number(m[1]) : null;
+  } catch {
     return null;
   }
 }
 
-async function setWorkStatus(api, repo, number, value, fieldId) {
-  if (!Number.isInteger(number) || !Number.isInteger(fieldId)) return;
-  try {
-    await api(`/repos/${repo}/issues/${number}/issue-field-values`, {
-      method: "POST",
-      apiVersion: FIELD_API_VERSION,
-      body: { issue_field_values: [{ field_id: fieldId, value }] },
-    });
-  } catch (error) {
-    console.log(`::warning::#${number} could not set ${WORK_STATUS_FIELD_NAME} to ${value}: ${String(error.message).replace(/[\r\n]+/g, " ")}`);
+async function resolveWorkStatusFieldId(api, repo) {
+  const owner = String(repo ?? "").split("/")[0];
+  if (owner) {
+    try {
+      const fields = await api(`/orgs/${owner}/issue-fields`, { allow404: true, apiVersion: FIELD_API_VERSION });
+      if (Array.isArray(fields)) {
+        const field = fields.find((f) => f?.name === WORK_STATUS_FIELD_NAME);
+        if (Number.isInteger(field?.id)) return field.id;
+      }
+    } catch {
+      // Fall back to the checked-in pr-pipeline.yaml field id when org issue-fields read is unauthorized.
+    }
   }
+  return fieldIdFromPipelineConfig();
+}
+
+async function setWorkStatus(api, repo, number, value, fieldId) {
+  if (!Number.isInteger(number) || !Number.isInteger(fieldId)) return false;
+  await api(`/repos/${repo}/issues/${number}/issue-field-values`, {
+    method: "POST",
+    apiVersion: FIELD_API_VERSION,
+    body: { issue_field_values: [{ field_id: fieldId, value }] },
+  });
+  return true;
+}
+
+async function ensureWorkStatus(api, repo, number, value, fieldId) {
+  if (!Number.isInteger(number) || !Number.isInteger(fieldId)) return false;
+  const rows = await api(`/repos/${repo}/issues/${number}/issue-field-values`, { allow404: true, apiVersion: FIELD_API_VERSION });
+  if (Array.isArray(rows) && rows.some((r) => r?.issue_field_id === fieldId)) return true;
+  return setWorkStatus(api, repo, number, value, fieldId);
 }
 
 async function fileStopNotice(api, repo, release, stop, getFieldId) {
@@ -243,11 +260,16 @@ async function fileStopNotice(api, repo, release, stop, getFieldId) {
   const q = encodeURIComponent(`repo:${repo} is:issue ${APP_AUTHOR} in:body "upstream-apply-changelog release=${release}"`);
   const found = await api(`/search/issues?q=${q}&per_page=20`);
   const issue = (found?.items ?? []).find((i) => i?.user?.login === LANES_APP_LOGIN && typeof i.body === "string" && i.body.includes(marker));
-  if (issue) return `the stop notice #${issue.number} is already filed`;
+  if (issue) {
+    if (issue.state === "open" && Number.isInteger(issue.number)) {
+      await ensureWorkStatus(api, repo, issue.number, DEFAULT_WORK_STATUS, await getFieldId());
+    }
+    return `the stop notice #${issue.number} is already filed`;
+  }
   const filed = await api(`/repos/${repo}/issues`, { method: "POST", body: stopIssue(release, stop) });
   checkFiled(filed, false);
-  if (Number.isInteger(filed?.number)) await setWorkStatus(api, repo, filed.number, DEFAULT_WORK_STATUS, await getFieldId());
-  return `filed the stop notice (${stop})`;
+  const set = Number.isInteger(filed?.number) ? await setWorkStatus(api, repo, filed.number, DEFAULT_WORK_STATUS, await getFieldId()) : false;
+  return set ? `filed the stop notice (${stop})` : `filed the stop notice (${stop}; work status not set)`;
 }
 
 const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -265,21 +287,32 @@ export async function fileHandoffs({ repo, release, handoffs: planned, stop = nu
   const { kept, skipped } = await withoutOpenDrift(api, repo, planned.filter((h) => routeOf(h) !== "log"));
   const open = kept.length ? await openKeys(api, repo, release) : new Map();
   const toFile = [];
+  const openIssueNumbers = new Set();
   for (const h of kept) {
     if (open.has(h.key)) {
-      console.log(`${h.key}: already open in #${open.get(h.key)}; not filed again`);
+      const existingNumber = open.get(h.key);
+      if (Number.isInteger(existingNumber)) openIssueNumbers.add(existingNumber);
+      console.log(`${h.key}: already open in #${existingNumber}; not filed again`);
       continue;
     }
     toFile.push(h);
   }
+  for (const existingNumber of openIssueNumbers) {
+    await ensureWorkStatus(api, repo, existingNumber, DEFAULT_WORK_STATUS, await getFieldId());
+  }
   let filed = 0;
+  let statusSet = true;
   if (toFile.length) {
     const created = await api(`/repos/${repo}/issues`, { method: "POST", body: batchIssue(release, toFile) });
     checkFiled(created, true);
-    if (Number.isInteger(created?.number)) await setWorkStatus(api, repo, created.number, DEFAULT_WORK_STATUS, await getFieldId());
+    statusSet = Number.isInteger(created?.number) ? await setWorkStatus(api, repo, created.number, DEFAULT_WORK_STATUS, await getFieldId()) : false;
     filed = 1;
   }
-  said.push(filed ? `filed 1 batched handoff issue (${count(toFile.length, "row")})` : "filed 0 handoff issues");
+  said.push(
+    filed
+      ? `filed 1 batched handoff issue (${count(toFile.length, "row")}${statusSet ? "" : "; work status not set"})`
+      : "filed 0 handoff issues",
+  );
   if (kept.length > toFile.length) said.push(`${kept.length - toFile.length} already open`);
   if (skipped) said.push(`${count(skipped, "drift key")} already open`);
   if (logged.length) said.push(`${count(logged.length, "docs-lag row")} logged`);

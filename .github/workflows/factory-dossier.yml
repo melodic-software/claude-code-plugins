@@ -31,9 +31,6 @@ jobs:
       contents: read
       issues: read
     uses: $/.github/workflows/_factory-gate.yml
-    with:
-      app-label: 'needs-exploration,needs-research,needs-prototype'
-      bot-sender-ids: "41898282"
 
   dossier:
     name: Dossier
