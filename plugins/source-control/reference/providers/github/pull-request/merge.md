@@ -180,8 +180,10 @@ it evaluates a merge. When `gh pr checks` stops the command, the merge did not r
 
 - exit 8, a required check still pending: wait, then rerun the same command;
 - output reporting no required checks: the base requires none, so arm auto-merge instead,
-  `gh pr merge <pr_number> -R <owner>/<repo> --auto --match-head-commit <sha>`, and GitHub merges
-  once the pull request is mergeable; never drop the prefix from an immediate merge;
+  `gh pr merge <pr_number> -R <owner>/<repo> --squash --auto --match-head-commit <sha>`, and GitHub
+  merges once the pull request is mergeable. Keep the repository's strategy flag (`--squash` above):
+  gh refuses `--auto` without one when not running interactively, and only a merge-queue base,
+  where the queue sets the strategy, omits it; never drop the prefix from an immediate merge;
 - a failing required check: a refused merge, reported as below.
 
 An `--auto` arm and a merge-queue enqueue take no such prefix: both are meant to be placed before
