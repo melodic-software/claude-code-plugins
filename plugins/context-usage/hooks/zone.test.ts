@@ -4,7 +4,7 @@ import { readZone } from './context-zone-reader.ts'
 import { basisFrom, compactWindowOf, effectiveEdges, readBands, tokenShape, usedPercent, zoneOfWindow, type Zone } from './zone.ts'
 import { TOKEN_SEMANTICS_MIN_VERSION, ZONE_DEFAULTS } from './zone-defaults.ts'
 
-type Case = { name: string; sid: string; now: number; snapshot: unknown; expect: string; dir?: string }
+type Case = { name: string; sid: string; now: number; snapshot: unknown; expect: string; dir?: string; plant?: Record<string, unknown> }
 
 const HOME = '/srv/u'
 const fakeEngine = (files: Record<string, string>) =>
@@ -29,6 +29,7 @@ for (const c of cases as Case[]) {
       const raw = c.snapshot as { raw?: string }
       files[`${HOME}/.claude/${c.dir ?? 'context-usage'}/context/${c.sid}.json`] = typeof raw.raw === 'string' ? raw.raw : JSON.stringify(c.snapshot)
     }
+    for (const [rel, planted] of Object.entries(c.plant ?? {})) files[`${HOME}/.claude/${rel}`] = JSON.stringify(planted)
     const got = await readZone(fakeEngine(files), c.sid, c.now * 1000)
     expect(got?.zone ?? 'unknown').toBe(c.expect)
   })

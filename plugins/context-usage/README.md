@@ -274,8 +274,8 @@ its event through unchanged.
   `[A-Za-z0-9_-]` and skips the snapshot for anything else.
 - **Fail-open zone resolution.** Absent, stale, or unparsable snapshots, a missing or non-ISO
   `valid_until`, a snapshot whose embedded `session_id` differs from the requested one, or missing
-  `jq` all read `unknown`; the module itself publishes `unknown` for null `current_usage` or a
-  reading neither shape can use. Consumers take their conservative path on
+  `jq` all read `unknown`; the module itself publishes `unknown` for a null `used_percentage`
+  (before the first response, or whenever Claude Code reports no figure) or a reading neither shape can use. Consumers take their conservative path on
   data they cannot trust, never a fabricated zone. The shipped bands are declared judgment
   defaults. `zones.json` is the tuning path.
   [The reader contract](reference/reader-contract.md#zone-is-not-a-compaction-indicator) records

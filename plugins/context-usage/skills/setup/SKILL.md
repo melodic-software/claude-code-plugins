@@ -86,9 +86,9 @@ paths this skill names, with the `Read` tool; never Glob or Grep the plugin dire
    - Exists, and its `valid_until` is still ahead of the current UTC time → PASS
      (zone-informed consumers get real data). Also report the zone:
      `bash "${CLAUDE_PLUGIN_ROOT}/scripts/context-zone.sh" ${CLAUDE_SESSION_ID}`.
-   - Fresh but `used_percentage` or `current_usage` null → INFO: the state before the session's
-     first response or right after `/compact`; the resolver correctly answers `unknown`. Not a
-     defect.
+   - Fresh but `used_percentage` null → INFO: the state before the session's first response, or
+     a reading with no figure; the resolver correctly answers `unknown`. Not a defect. A null
+     `current_usage` with a known percentage still has a zone, with `basis_source: fallback`.
    - Absent or stale (including no `valid_until`, an older module's file) while step 3 reported mods off → INFO "mods off": no module runs here to
      write it, and readers take their conservative path. Not a missing instrument and not a
      wiring defect.
@@ -110,7 +110,7 @@ paths this skill names, with the `Read` tool; never Glob or Grep the plugin dire
    token, or a `cat:` error in place of the contents, is the fourth state: the file exists and
    cannot be read, which is a defect the absent branch would hide. Report the read error and route
    the operator to the file's permissions, not to `apply`. Also report the module's keys when
-   present (`approach_margin`, `actions`, `thresholds`; the reader contract's "Zones"
+   present (`approach_margin`, `actions`, `thresholds`, `staleness_seconds`; the reader contract's "Zones"
    section defines them); an absent or invalid one means its default, never a defect. An old key
    name (`smart_max_*`, `acceptable_max_*`, or `smart`, `acceptable` or `dumb` under `actions`) is
    INFO: read as its new name for one release; remediation `apply`, which renames it. The module
@@ -230,7 +230,7 @@ when the operator confirms. The `defaults` argument changes only how a present f
      keep the new one and drop the old. Report each rename.
    - Both modes **preserve every unrecognized key semantically**: same keys, same JSON values
      (the operator's own tools may extend the file). The module's own keys
-     (`approach_margin`, `actions`, `thresholds`) are kept the same way. Preservation is
+     (`approach_margin`, `actions`, `thresholds`, `staleness_seconds`) are kept the same way. Preservation is
      value-level, not lexical: a `jq` merge reserializes the document, so formatting and escape
      spellings may normalize (`"blue"` → `"blue"`); consumers of this file must parse it as
      JSON, never depend on its raw bytes. Use `jq` to merge so the result stays valid JSON. If

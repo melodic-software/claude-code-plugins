@@ -252,7 +252,8 @@ dropped straight to `unknown` on a single missing field would contradict it:
 
 | Observation (module) | Effect |
 |---|---|
-| `current_usage` null or missing (early-session or post-`/compact` state) | **unknown** (snapshot-wide: a compacted session's numbers are not evidence for either shape) |
+| `used_percentage` null (before the first response, or whenever Claude Code reports no figure) | **unknown** (snapshot-wide: a compacted session's numbers are not evidence for either shape) |
+| `current_usage` null with `used_percentage` known (no usage breakdown) | zone from the percentage, `basis_source: fallback` |
 | `used_percentage` null / missing / non-numeric / outside 0–100 | **percentage shape not computable** |
 | `total_input_tokens` / `total_output_tokens` null, missing, non-numeric, or negative | **token shape not computable** |
 | `context_window_size` null, missing, non-positive, or below every configured band class | **token shape not computable** |
