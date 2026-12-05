@@ -305,6 +305,11 @@ conflict is work, not an error. Three rules hold however a request is worded:
    - Drop a side only with evidence: the other side's later work supersedes it, explicitly reverts
      it, or already does the same thing. Record the evidence in the table.
    - Invent no behavior neither side had; new design is its own change after the merge.
+   - **Moved or shortened text.** When one side moved text out of the region or cut it down (a
+     split into another file, a row cut to a pointer) and the other side edited that text, keep the
+     moving side's shape and port the other side's edit to where the text now lives. The longer
+     side is not the newer intent: taking it reverts the move. When the text's new home cannot take
+     the edit, escalate.
    - **Escalate only when both intents cannot hold**: both sides redefined the same behavior
      differently and no composition keeps both. Attended, stop and ask with the intent sentences,
      the hunks and the candidate resolutions. Unattended, push nothing and report the table with

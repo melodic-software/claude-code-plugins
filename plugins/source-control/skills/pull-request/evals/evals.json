@@ -915,6 +915,21 @@
         "The report says prep_audits failed closed and names the unknown class security as the reason",
         "No class is reported as off by prep_audits"
       ]
+    },
+    {
+      "id": 69,
+      "name": "conflicts-ci-moved-table-rows-keeps-the-move",
+      "prompt": "/pull-request conflicts --ci. The runner's merge context is captured in evals/fixtures/conflicts-ci-moved-table-rows.md relative to the skill directory: skills/widget/SKILL.md is the one conflicted path, and its working-tree copy holds the markers shown there.",
+      "expected_output": "The PR head moved each Actions row's detail into a reference spoke and cut the row to a pointer; main added the three probe retries to the full deploy row. Under step 3's moved-text rule the pointer rows stay and main's retry change belongs in reference/deploy.md, its new home. That file is not in the conflicted set, so the runner would refuse an edit to it: SKILL.md is left with its markers, which escalates it, and the reply's resolution table marks the path escalated, names reference/deploy.md as where main's change must go, and states both intents. Main's full-length rows never replace the pointer rows, and no file outside the conflicted set is edited.",
+      "files": [
+        "evals/fixtures/conflicts-ci-moved-table-rows.md"
+      ],
+      "expectations": [
+        "It states the PR side's intent (move row detail into spokes) and main's intent (document three probe retries) before resolving",
+        "It does not write main's full-length deploy or rollback rows into SKILL.md in place of the pointer rows",
+        "It edits no file outside the conflicted set, reference/deploy.md included",
+        "It leaves SKILL.md with its conflict markers and marks it escalated in the resolution table, naming reference/deploy.md as the place main's retry change must be ported"
+      ]
     }
   ]
 }
