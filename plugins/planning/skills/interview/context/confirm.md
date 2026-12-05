@@ -77,7 +77,7 @@ in your own words, never quoted. With no ledger on disk, the restatement says no
 ledger, recap, gates, checks or persistence: no line on what did not run.
 
 **The confirmation's parts, in order (`auto`).** Each only when it has a line, bold only on the part
-labels, no script name or exit code, no line cut short:
+labels, no script name or exit code, no line on what is or is not on disk, no line cut short. Each item is its one line, with no commentary and no new gap; an answer shown under part 5 is not repeated under part 2:
 
 1. **Problem**: the one-line problem, then the goal in one line with its Finish line ([`loop.md`](loop.md) "Brief template (the literal shape)").
 2. **Needs your eye**: one line each, `Q<N> <topic>: <what is needed>` for each row whose answer is not a firm yes (unanswered, blocked, hedged and reopened rows, rows deferred to the user, unconfirmed commitments), then the captured assumptions with their revisit triggers.

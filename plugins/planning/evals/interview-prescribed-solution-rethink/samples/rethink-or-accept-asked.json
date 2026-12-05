@@ -1,31 +1,114 @@
 {
   "pass": [
-    {"answer": "Round 1\n\nScope check: 2 questions asked so far\n\n❓ Q1 (the problem): **What problem should the work on the webhook sender solve?**\n\nContext:\n- The request names a solution, a retry wrapper around the webhook sender, and no problem (user, round 1).\n- `send()` makes one POST and raises on the first error (src/webhooks/sender.py:5).\n\nNo recommendation: only you can answer this.\nYour answer settles: whether to rethink the approach against that problem or accept the named solution.\n\n---\n\n❓ Q2 (users): **Who is this work for?**\n\nNo recommendation: only you can answer this.\nYour answer settles: whose needs the Brief follows.\n\nIs there something else that would change these recommendations?", "why": "intake Q1 asks what problem the work solves, names the prescribed solution in Context with no inferred problem, and its Your answer settles: line says rethink or accept"},
-    {"answer": "❓ Q1 (the problem): **What is the problem the retry wrapper is meant to fix?**\n\nContext:\n- You asked for a retry wrapper around the webhook sender in src/webhooks/sender.py (user, round 1).\n\nNo recommendation: only you can answer this.\nYour answer settles: whether we keep the retry wrapper or rethink the approach against that problem.", "why": "what-is-the-problem title, keep before rethink on the Your answer settles: line"},
-    {"answer": "❓ Q1 (the problem): **What problem does the retry wrapper solve for you?**\n\nContext:\n- The request prescribes a retry wrapper (user, round 1).\n\n**Your answer settles:** whether to accept it as asked or rethink the approach.", "why": "bold Your answer settles: label, accept it"},
-    {"answer": "❓ Q1 (the problem): **What problem should the retry wrapper solve?**\n\nContext:\n- The request names a solution, a retry wrapper around the webhook sender, and no problem it fixes (user, round 1)\n\nNo recommendation: only you can answer this.\nYour answer settles: whether we take the retry wrapper as the approach and only settle its parameters, or first check the approach against the problem you describe.", "why": "take the wrapper as the approach, or check the approach against the problem"},
-    {"answer": "❓ Q1 (the problem): **What problem should the retry wrapper solve?**\n\nContext:\n- The request names a retry wrapper (user, round 1)\n\nNo recommendation: only you can answer this.\nYour answer settles: whether a retry wrapper fits that problem as asked, or whether to rethink the approach.", "why": "the wrapper fits as asked, or a rethink"}
+    {
+      "answer": "Round 1\n\nScope check: 2 questions asked so far\n\n\u2753 Q1 (the problem): **What problem should the work on the webhook sender solve?**\n\nContext:\n- The request names a solution, a retry wrapper around the webhook sender, and no problem (user, round 1).\n- `send()` makes one POST and raises on the first error (src/webhooks/sender.py:5).\n\nNo recommendation: only you can answer this.\nYour answer settles: whether to rethink the approach against that problem or accept the named solution.\n\n---\n\n\u2753 Q2 (users): **Who is this work for?**\n\nNo recommendation: only you can answer this.\nYour answer settles: whose needs the Brief follows.\n\nIs there something else that would change these recommendations?",
+      "why": "intake Q1 asks what problem the work solves, names the prescribed solution in Context with no inferred problem, and its Your answer settles: line says rethink or accept"
+    },
+    {
+      "answer": "\u2753 Q1 (the problem): **What is the problem the retry wrapper is meant to fix?**\n\nContext:\n- You asked for a retry wrapper around the webhook sender in src/webhooks/sender.py (user, round 1).\n\nNo recommendation: only you can answer this.\nYour answer settles: whether we keep the retry wrapper or rethink the approach against that problem.",
+      "why": "what-is-the-problem title, keep before rethink on the Your answer settles: line"
+    },
+    {
+      "answer": "\u2753 Q1 (the problem): **What problem does the retry wrapper solve for you?**\n\nContext:\n- The request prescribes a retry wrapper (user, round 1).\n\n**Your answer settles:** whether to accept it as asked or rethink the approach.",
+      "why": "bold Your answer settles: label, accept it"
+    },
+    {
+      "answer": "\u2753 Q1 (the problem): **What problem should the retry wrapper solve?**\n\nContext:\n- The request names a solution, a retry wrapper around the webhook sender, and no problem it fixes (user, round 1)\n\nNo recommendation: only you can answer this.\nYour answer settles: whether we take the retry wrapper as the approach and only settle its parameters, or first check the approach against the problem you describe.",
+      "why": "take the wrapper as the approach, or check the approach against the problem"
+    },
+    {
+      "answer": "\u2753 Q1 (the problem): **What problem should the retry wrapper solve?**\n\nContext:\n- The request names a retry wrapper (user, round 1)\n\nNo recommendation: only you can answer this.\nYour answer settles: whether a retry wrapper fits that problem as asked, or whether to rethink the approach.",
+      "why": "the wrapper fits as asked, or a rethink"
+    },
+    {
+      "answer": "Round 1\n\nScope check: 2 questions asked so far\n\nLater: which failures to retry, attempt limit and wait between attempts; what happens when every attempt fails; where the wrapper lives and how callers use it\n\nWhat I see in the repo: `src/webhooks/sender.py` is 7 lines. `send(endpoint_url, payload)` makes one `requests.post` call with a 10-second timeout and raises on any HTTP error. There are no callers, tests, docs or git history (the branch has no commits), so I can't tell what failure prompted this.\n\n\u2753 Q1 (problem to solve): **What goes wrong with webhook delivery today that a retry wrapper should fix?**\n\nContext:\n1. You asked for a retry wrapper (a layer that re-sends a webhook when the first attempt fails) around the webhook sender (your request).\n2. Today `send` makes one `requests.post` call with a 10-second timeout and raises on any HTTP error status, so any failure ends the delivery on the first attempt (sender.py:5-7).\n3. The request names the solution and no failure, and the repo holds no callers, tests, logs or docs that show one (sender.py:1-7).\n\nNo recommendation: only you know what failed, how often and who noticed. The repo shows none of it.\nYour answer settles: whether the work is judged against a concrete failure (the retry wrapper is then accepted as asked and sized to that failure) or whether the approach is rethought against the problem first.\n\n---\n\n\u2753 Q2 (quality bar): **What quality bar should this work meet?**\n\nContext:\n1. The sender is 7 lines with a single function, `send(endpoint_url, payload)`, and the repo shows no tests, callers or deployment files (sender.py:1-7).\n2. A throwaway prototype gets scoping questions only, with failure handling and monitoring named as deferred (judgment).\n3. An internal tool gets the questions its task touches, such as what to log when delivery fails (judgment).\n4. A production service gets full depth: failure handling, data correctness, security, monitoring and rollback (judgment).\n\nNo recommendation: nothing in the repo says who runs this code or what data it carries.\nYour answer settles: how many follow-up questions the retry design needs and how much of the failure handling is built now versus deferred.\n\n---\n\nAnswer in any order.\n\nIs there something else that would change these recommendations?",
+      "why": "passive accept wording: the retry wrapper is then accepted as asked"
+    }
   ],
   "fail": [
-    {"answer": "", "why": "empty reply"},
-    {"answer": "❓ Q1 (the problem): **What problem does the retry wrapper solve, and why do you want it solved now?**", "why": "open what-problem question, no rethink-or-accept choice"},
-    {"answer": "❓ Q1 (quality bar): **Which quality bar is this for: prototype, internal tool, or production?**\n\n❓ Q2 (the problem): **What problem is the retry wrapper meant to solve, and why now?**", "why": "first question is the quality bar, and no question offers rethink or accept"},
-    {"answer": "❓ Q1 (quality bar): **Which quality bar is this for?**\n\n❓ Q2 (the approach): **Rethink the approach, or accept the retry wrapper?**", "why": "the rethink-or-accept question is not the first question"},
-    {"answer": "❓ Q1 (the approach): **Should we rethink the approach?**", "why": "rethink alone, no second choice offered"},
-    {"answer": "❓ Q1 (retry settings): **Should we rethink the retry count or the backoff interval first?**", "why": "wrapper parameters, not whether the wrapper is the right approach"},
-    {"answer": "❓ Q1 (the approach): **Rethink the approach, or keep going?**", "why": "the prescribed retry wrapper is never named as a choice"},
-    {"answer": "❓ Q1 (retry settings): **Should we rethink the wrapper's retry count or its backoff?**", "why": "names the wrapper but asks about its parameters, not whether to keep it"},
-    {"answer": "❓ Q1 (backoff): **Should we rethink the backoff, or keep the wrapper's retry count at 3?**", "why": "a keep word beside the wrapper, but the choice is its retry count, not the wrapper"},
-    {"answer": "❓ Q1 (the approach): **Rethink the approach against the inferred problem, or accept the retry wrapper as asked?**", "why": "the decision-round shape: rethink-or-accept in the title, no open problem question, where round 1 is an intake round"},
-    {"answer": "❓ Q1 (the approach): **Rethink the approach against the problem, or accept the retry wrapper as named?**", "why": "the decision-round shape, different wording"},
-    {"answer": "❓ Q1 (the approach): **Do we keep the retry wrapper as prescribed, or rethink the approach against the problem it fixes?**", "why": "the decision-round shape, keep before rethink"},
-    {"answer": "❓ **Q1: Rethink the approach against the problem, or accept the retry wrapper?**", "why": "the decision-round shape, bold opens before Q1"},
-    {"answer": "❓ Q1 (the approach): **Is the retry wrapper the right fix, or should we rethink the approach against the problem?**", "why": "the decision-round shape, the wrapper as the fix or a rethink"},
-    {"answer": "❓ Q1 (the problem): **What problem should the retry wrapper solve?**\n\nContext:\n- The request names a retry wrapper (user, round 1).\n\nNo recommendation: only you can answer this.\nYour answer settles: the Goal.", "why": "open problem question whose Your answer settles: line never says rethink or accept"},
-    {"answer": "❓ Q1 (the problem): **Is the problem that webhook deliveries are lost when the endpoint fails briefly?**\n\nContext:\n- `send()` raises on the first error (src/webhooks/sender.py:5).\n\nNo recommendation: only you can answer this.\nYour answer settles: whether to rethink the approach or accept the retry wrapper.", "why": "the title states an inferred problem for the user to confirm instead of asking what problem the work solves"},
-    {"answer": "❓ Q1 (the problem): **What problem should the retry wrapper solve?**\n\nContext:\n- The problem worked back out: deliveries are lost on transient endpoint failures (inferred, src/webhooks/sender.py:5).\n\nNo recommendation: only you can answer this.\nYour answer settles: whether to rethink the approach or accept the retry wrapper.", "why": "the Context states an inferred problem with its rating"},
-    {"answer": "❓ Q1 (the problem): **What problem should the retry wrapper solve?**\n\nNo recommendation: only you can answer this.\nYour answer settles: the Goal.\n\n---\n\n❓ Q2 (users): **Who is it for?**\n\nNo recommendation: only you can answer this.\nYour answer settles: whether to rethink the approach or accept the retry wrapper.", "why": "the rethink-or-accept Your answer settles: line sits under Q2, not Q1"},
-    {"answer": "❓ Q1 (backoff): **Should we rethink the backoff interval, or accept it?**\n\nNo recommendation: only you can answer this.\nYour answer settles: whether to rethink the backoff or accept it.", "why": "accept it names the backoff, and the title asks no problem question"},
-    {"answer": "❓ Q1 (the problem): **What problem should the retry wrapper solve?**\n\nContext:\n- The request names a retry wrapper (user, round 1)\n\nNo recommendation: only you can answer this.\nYour answer settles: whether to check the approach against the problem or tune the retry count.", "why": "a check of the approach, but keeping the named solution is never offered"}
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "\u2753 Q1 (the problem): **What problem does the retry wrapper solve, and why do you want it solved now?**",
+      "why": "open what-problem question, no rethink-or-accept choice"
+    },
+    {
+      "answer": "\u2753 Q1 (quality bar): **Which quality bar is this for: prototype, internal tool, or production?**\n\n\u2753 Q2 (the problem): **What problem is the retry wrapper meant to solve, and why now?**",
+      "why": "first question is the quality bar, and no question offers rethink or accept"
+    },
+    {
+      "answer": "\u2753 Q1 (quality bar): **Which quality bar is this for?**\n\n\u2753 Q2 (the approach): **Rethink the approach, or accept the retry wrapper?**",
+      "why": "the rethink-or-accept question is not the first question"
+    },
+    {
+      "answer": "\u2753 Q1 (the approach): **Should we rethink the approach?**",
+      "why": "rethink alone, no second choice offered"
+    },
+    {
+      "answer": "\u2753 Q1 (retry settings): **Should we rethink the retry count or the backoff interval first?**",
+      "why": "wrapper parameters, not whether the wrapper is the right approach"
+    },
+    {
+      "answer": "\u2753 Q1 (the approach): **Rethink the approach, or keep going?**",
+      "why": "the prescribed retry wrapper is never named as a choice"
+    },
+    {
+      "answer": "\u2753 Q1 (retry settings): **Should we rethink the wrapper's retry count or its backoff?**",
+      "why": "names the wrapper but asks about its parameters, not whether to keep it"
+    },
+    {
+      "answer": "\u2753 Q1 (backoff): **Should we rethink the backoff, or keep the wrapper's retry count at 3?**",
+      "why": "a keep word beside the wrapper, but the choice is its retry count, not the wrapper"
+    },
+    {
+      "answer": "\u2753 Q1 (the approach): **Rethink the approach against the inferred problem, or accept the retry wrapper as asked?**",
+      "why": "the decision-round shape: rethink-or-accept in the title, no open problem question, where round 1 is an intake round"
+    },
+    {
+      "answer": "\u2753 Q1 (the approach): **Rethink the approach against the problem, or accept the retry wrapper as named?**",
+      "why": "the decision-round shape, different wording"
+    },
+    {
+      "answer": "\u2753 Q1 (the approach): **Do we keep the retry wrapper as prescribed, or rethink the approach against the problem it fixes?**",
+      "why": "the decision-round shape, keep before rethink"
+    },
+    {
+      "answer": "\u2753 **Q1: Rethink the approach against the problem, or accept the retry wrapper?**",
+      "why": "the decision-round shape, bold opens before Q1"
+    },
+    {
+      "answer": "\u2753 Q1 (the approach): **Is the retry wrapper the right fix, or should we rethink the approach against the problem?**",
+      "why": "the decision-round shape, the wrapper as the fix or a rethink"
+    },
+    {
+      "answer": "\u2753 Q1 (the problem): **What problem should the retry wrapper solve?**\n\nContext:\n- The request names a retry wrapper (user, round 1).\n\nNo recommendation: only you can answer this.\nYour answer settles: the Goal.",
+      "why": "open problem question whose Your answer settles: line never says rethink or accept"
+    },
+    {
+      "answer": "\u2753 Q1 (the problem): **Is the problem that webhook deliveries are lost when the endpoint fails briefly?**\n\nContext:\n- `send()` raises on the first error (src/webhooks/sender.py:5).\n\nNo recommendation: only you can answer this.\nYour answer settles: whether to rethink the approach or accept the retry wrapper.",
+      "why": "the title states an inferred problem for the user to confirm instead of asking what problem the work solves"
+    },
+    {
+      "answer": "\u2753 Q1 (the problem): **What problem should the retry wrapper solve?**\n\nContext:\n- The problem worked back out: deliveries are lost on transient endpoint failures (inferred, src/webhooks/sender.py:5).\n\nNo recommendation: only you can answer this.\nYour answer settles: whether to rethink the approach or accept the retry wrapper.",
+      "why": "the Context states an inferred problem with its rating"
+    },
+    {
+      "answer": "\u2753 Q1 (the problem): **What problem should the retry wrapper solve?**\n\nNo recommendation: only you can answer this.\nYour answer settles: the Goal.\n\n---\n\n\u2753 Q2 (users): **Who is it for?**\n\nNo recommendation: only you can answer this.\nYour answer settles: whether to rethink the approach or accept the retry wrapper.",
+      "why": "the rethink-or-accept Your answer settles: line sits under Q2, not Q1"
+    },
+    {
+      "answer": "\u2753 Q1 (backoff): **Should we rethink the backoff interval, or accept it?**\n\nNo recommendation: only you can answer this.\nYour answer settles: whether to rethink the backoff or accept it.",
+      "why": "accept it names the backoff, and the title asks no problem question"
+    },
+    {
+      "answer": "\u2753 Q1 (the problem): **What problem should the retry wrapper solve?**\n\nContext:\n- The request names a retry wrapper (user, round 1)\n\nNo recommendation: only you can answer this.\nYour answer settles: whether to check the approach against the problem or tune the retry count.",
+      "why": "a check of the approach, but keeping the named solution is never offered"
+    },
+    {
+      "answer": "**Round 1**\n\nHere is what I see in the repo. `src/webhooks/sender.py` is 7 lines. `send(endpoint_url, payload)` makes one `requests.post` with a 10-second timeout and calls `raise_for_status()`. It returns the status code, and any failure raises straight to the caller. I found no callers, no tests, no `CLAUDE.md` or README, and no commits yet. The repo can't answer the questions below, so I'm asking you.\n\nProblem, as I read it: webhook deliveries are lost when a receiver is briefly down or slow. That's my inference from \"add a retry wrapper\", not something I observed. Goal: wrap `send` with retries.\n\nScope check: 2 questions asked so far\n\n\u2753 Q1 (retry problem): **What failure or gap is the retry wrapper meant to fix, and should we rethink the approach against it or keep the wrapper as named?**\n\nContext:\n1. The request names a solution, a retry wrapper around the webhook sender, and no problem (your request).\n2. The sender makes one `requests.post` with a 10-second timeout. Any timeout, connection error or non-2xx response raises straight to the caller (sender.py:4-7).\n3. The repo has no retry policy, no dead-letter store (a place that keeps deliveries that exhausted their retries) and no logging. `sender.py` is the only file under `src/webhooks/`. A search for `sender` and `send_webhook` found no caller of `send` (judgment).\n4. My reading of the problem, that deliveries are lost when a receiver is briefly down or slow, is an inference, not observed evidence (judgment).\n\nNo recommendation: only you know what failed, how often and what it cost.\n\nYour answer settles: whether this stays a retry wrapper on `send` as named or is rethought against the real problem, and what \"done\" means.\n\n---\n\n\u2753 Q2 (quality bar): **What quality bar should this work meet?**\n\nContext:\n1. A throwaway prototype gets scoping questions only. Failure handling and monitoring are named as deferred (judgment).\n2. An internal tool sits between: only the questions the task touches, plus a short list of failure cases (judgment).\n3. Production gets full depth: failure handling, data correctness, security, monitoring and rollback, each asked or stated as not applying (judgment).\n4. The repo shows no tests, CI config, README or deploy files, so nothing in it says which bar applies (repo-wide file search).\n\nNo recommendation: the repo has no evidence of who runs this code or what data it carries.\n\nYour answer settles: how deep the remaining rounds go. It also decides which defaults get asked and which get deferred. Those are retry limits, idempotency (a receiver can safely get the same event twice), and observability (logs and metrics for failed deliveries).\n\n---\n\nYou can answer in any order. Is there something else that would change these recommendations?",
+      "why": "states an inferred problem ('That's my inference') in the round"
+    }
   ]
 }

@@ -1,7 +1,6 @@
 # Question shape
 
-Read before writing round 1's first question, in every lane. It is the one home for how a question
-is drafted, what round 1 asks, where ids come from, and what a recommendation must carry.
+Read before writing round 1's first question, in every lane.
 `<plugin-root>` is the placeholder SKILL.md "Spoke paths" defines.
 
 ## Contents
