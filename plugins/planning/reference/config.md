@@ -19,9 +19,12 @@ Decision 8):
 first publish, then a per-run `--reader` argument.
 
 No `~/.claude` file, `.claude/` file or personal override sets these keys. The reading skill resolves
-each key in its own text, with no reader script, and reports one line naming the value and the
-layer that supplied it. `/planning:setup apply <key>=<value>` writes the repository file after
-validating it against the schema, and shows the diff and asks before it changes an existing one.
+each key in its own text, and reports one line naming the value and the layer that supplied it.
+`native_suggestions` has a reader script instead: `node "<plugin-root>/scripts/setting.mjs" get
+native_suggestions --user '<user value>'` prints `native_suggestions=<value> (<layer>)`, the layer
+`default`, `user`, `team` or `personal`, then one line for each dropped layer or skipped file pair.
+`/planning:setup apply <key>=<value>` writes the repository file after validating it against the
+schema, and shows the diff and asks before it changes an existing one.
 
 **Root rule.** The repository file is read only when the working directory is inside a git working
 tree whose root is neither `$HOME` nor an ancestor of it. Otherwise the repository layer is skipped
@@ -208,10 +211,10 @@ repository root (`<plugin-root>` per the reading skill's "Spoke paths"). Exit 0 
 Exit 1 means no pointer is bound, and exit 4 that the repository declined a home: in both cases
 use the default home, `docs/conventions`, the directory `/planning:setup apply` writes
 `planning.yaml` to in those states. Exit 5 is the root rule above: both file layers are skipped.
-Any other exit (2 or 3) skips both file layers, with the cause named in the one-line report. The
+Any other exit (2 or 3) skips both file layers, with the cause named in the report. The
 root rule above applies to the two file layers, and the unset and invalid-value rules to every
 layer. Report the value and the layer that supplied it in
-one line.
+one line, followed by any dropped-layer or skipped-layer notes.
 
 ## Probe topics
 
