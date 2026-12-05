@@ -1,0 +1,64 @@
+const HEAD_REF = /^[A-Za-z0-9._/-]+$/;
+const SHA = /^[0-9a-f]{40}$/;
+const RUN_ID = /^[1-9][0-9]{0,19}$/;
+const ACTIONS_BOT_ID = 41898282;
+
+const isPlainObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+
+export async function checkTrustedWorkflowRun({
+  github,
+  repository,
+  event,
+  list,
+  deniedIds,
+  requireKind,
+  lanesAppId,
+  trustedWorkflowRunPath,
+  runId,
+  runAttempt,
+  helpers: { readOrRefuse, requireOnDefaultBranch, readRerunner, Stop, stopped },
+}) {
+  const defaultBranch = event.repository?.default_branch;
+  const run = event.workflow_run;
+  if (
+    !trustedWorkflowRunPath ||
+    !isPlainObject(run) ||
+    !RUN_ID.test(String(run.id ?? "")) ||
+    typeof defaultBranch !== "string" ||
+    !HEAD_REF.test(defaultBranch) ||
+    run.repository?.full_name !== repository ||
+    run.head_repository?.full_name !== repository ||
+    run.path !== trustedWorkflowRunPath ||
+    run.head_branch !== defaultBranch ||
+    run.conclusion !== "success" ||
+    !SHA.test(run.head_sha ?? "")
+  ) {
+    throw new Stop("untrusted-actor");
+  }
+  const upstream = await readOrRefuse(github, `/repos/${repository}/actions/runs/${run.id}`);
+  if (
+    String(upstream.id) !== String(run.id) ||
+    upstream.repository?.full_name !== repository ||
+    upstream.head_repository?.full_name !== repository ||
+    upstream.path !== trustedWorkflowRunPath ||
+    upstream.head_branch !== defaultBranch ||
+    upstream.head_sha !== run.head_sha ||
+    upstream.conclusion !== "success"
+  ) {
+    throw new Stop("untrusted-actor");
+  }
+  await requireOnDefaultBranch(github, repository, defaultBranch, upstream.head_sha, "untrusted-actor");
+  const rerunnerId = await readRerunner(github, repository, runId, runAttempt);
+  const pool = requireKind === "human" ? list.humans : list.ids;
+  const firstAttemptTrusted =
+    String(runAttempt) === "1" &&
+    (list.ids.has(rerunnerId) || rerunnerId === ACTIONS_BOT_ID) &&
+    !deniedIds.has(rerunnerId);
+  const rerunTrusted =
+    (pool.has(rerunnerId) || (lanesAppId !== null && rerunnerId === lanesAppId && list.ids.has(rerunnerId))) &&
+    !deniedIds.has(rerunnerId);
+  if (!firstAttemptTrusted && !rerunTrusted) {
+    throw new Stop("untrusted-rerunner");
+  }
+  return { ...stopped("ok"), proceed: "true" };
+}

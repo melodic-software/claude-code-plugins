@@ -147,20 +147,28 @@ ZIP_WRONG_RUN="$(make_telemetry_zip "$TELEMETRY_WRONG_RUN" telemetry-wrong-run.z
 ZIP_WRONG_PR="$(make_telemetry_zip "$TELEMETRY_WRONG_PR" telemetry-wrong-pr.zip)"
 ZIP_MISSING_MEMBER="$(make_telemetry_zip "$TELEMETRY_PASS" telemetry-wrong-member.zip other.jsonl)"
 
-GQL_SAFE="$(jq '.data.repository.pullRequest.files.nodes = [{"path":"plugins/example/README.md"}]' "$FIX_DIR/gql-pr-21065.json" | write_json gql-safe.json)"
-GQL_CLEAN_PASS="$(jq '.data.repository.pullRequest.reviewThreads.nodes = [{"isResolved":true}]' "$GQL_SAFE" | write_json gql-clean-pass.json)"
-GQL_UNRESOLVED="$(jq '.data.repository.pullRequest.reviewThreads.nodes = [{"isResolved":false}]' "$GQL_CLEAN_PASS" | write_json gql-unresolved.json)"
+TRUSTED_ACTORS_FIXTURE="$REPO_ROOT/.github/actions/check-trusted-trigger/fixtures/trusted-actors.json"
+PIPELINE_CFG="$REPO_ROOT/docs/conventions/pr-pipeline.yaml"
+
+GQL_SAFE="$(jq '.data.repository.pullRequest.author.databaseId = 153232337 | .data.repository.pullRequest.files.nodes = [{"path":"plugins/example/README.md"}] | .data.repository.pullRequest.latestOpinionatedReviews = {"pageInfo":{"hasNextPage":false},"nodes":[]}' "$FIX_DIR/gql-pr-21065.json" | write_json gql-safe.json)"
+GQL_CLEAN_PASS="$(jq '.data.repository.pullRequest.reviewThreads.nodes = [{"isResolved":true,"comments":{"nodes":[{"author":{"__typename":"Bot","databaseId":199175422}}]}}]' "$GQL_SAFE" | write_json gql-clean-pass.json)"
+GQL_UNRESOLVED="$(jq '.data.repository.pullRequest.reviewThreads.nodes = [{"isResolved":false,"comments":{"nodes":[{"author":{"__typename":"Bot","databaseId":199175422}}]}}]' "$GQL_CLEAN_PASS" | write_json gql-unresolved.json)"
+GQL_UNTRUSTED_THREAD="$(jq '.data.repository.pullRequest.reviewThreads.nodes = [{"isResolved":false,"comments":{"nodes":[{"author":{"__typename":"User","databaseId":9999001}}]}}]' "$GQL_CLEAN_PASS" | write_json gql-untrusted-thread.json)"
+GQL_CHANGES_REQUESTED="$(jq --arg sha "$SHA" '.data.repository.pullRequest.latestOpinionatedReviews.nodes = [{"state":"CHANGES_REQUESTED","body":"Fix null check before merge","commit":{"oid":$sha},"author":{"__typename":"User","databaseId":153232337}}]' "$GQL_CLEAN_PASS" | write_json gql-changes-requested.json)"
+GQL_CHANGES_REQUESTED_STALE="$(jq --arg sha "$OLD_SHA" '.data.repository.pullRequest.latestOpinionatedReviews.nodes = [{"state":"CHANGES_REQUESTED","body":"Fix null check before merge","commit":{"oid":$sha},"author":{"__typename":"User","databaseId":153232337}}]' "$GQL_CLEAN_PASS" | write_json gql-changes-requested-stale.json)"
+GQL_CHANGES_REQUESTED_EMPTY="$(jq --arg sha "$SHA" '.data.repository.pullRequest.latestOpinionatedReviews.nodes = [{"state":"CHANGES_REQUESTED","body":"   ","commit":{"oid":$sha},"author":{"__typename":"User","databaseId":153232337}}]' "$GQL_CLEAN_PASS" | write_json gql-changes-requested-empty.json)"
+GQL_CHANGES_REQUESTED_UNTRUSTED="$(jq --arg sha "$SHA" '.data.repository.pullRequest.latestOpinionatedReviews.nodes = [{"state":"CHANGES_REQUESTED","body":"Untrusted review","commit":{"oid":$sha},"author":{"__typename":"User","databaseId":9999001}}]' "$GQL_CLEAN_PASS" | write_json gql-changes-requested-untrusted.json)"
 GQL_HOLD_LABEL="$(jq '.data.repository.pullRequest.labels.nodes = [{"name":"needs-human"}]' "$GQL_CLEAN_PASS" | write_json gql-hold-label.json)"
-GQL_OUTSIDER="$(jq '.data.repository.pullRequest.authorAssociation = "CONTRIBUTOR"' "$GQL_SAFE" | write_json gql-outsider.json)"
-GQL_PAGE1_PAGINATED="$(jq '.data.repository.pullRequest.reviewThreads = {"pageInfo":{"hasNextPage":true,"endCursor":"CUR1"},"nodes":[{"isResolved":true}]}' "$GQL_CLEAN_PASS" | write_json gql-page1.json)"
-GQL_PAGE2_UNRESOLVED="$(jq '.data.repository.pullRequest.reviewThreads = {"pageInfo":{"hasNextPage":false,"endCursor":"CUR2"},"nodes":[{"isResolved":false}]}' "$GQL_CLEAN_PASS" | write_json gql-page2.json)"
+GQL_OUTSIDER="$(jq '.data.repository.pullRequest.author.databaseId = 9999001' "$GQL_SAFE" | write_json gql-outsider.json)"
+GQL_PAGE1_PAGINATED="$(jq '.data.repository.pullRequest.reviewThreads = {"pageInfo":{"hasNextPage":true,"endCursor":"CUR1"},"nodes":[{"isResolved":true,"comments":{"nodes":[{"author":{"__typename":"Bot","databaseId":199175422}}]}}]}' "$GQL_CLEAN_PASS" | write_json gql-page1.json)"
+GQL_PAGE2_UNRESOLVED="$(jq '.data.repository.pullRequest.reviewThreads = {"pageInfo":{"hasNextPage":false,"endCursor":"CUR2"},"nodes":[{"isResolved":false,"comments":{"nodes":[{"author":{"__typename":"Bot","databaseId":199175422}}]}}]}' "$GQL_CLEAN_PASS" | write_json gql-page2.json)"
 
 run_resolve() {
   local script="$1"
   shift
   local out="$TMP_ROOT/out.txt"
   : >"$out"
-  PATH="$TMP_ROOT/bin:$PATH" GITHUB_REPOSITORY="$REPO" GITHUB_OUTPUT="$out" "$@" bash "$SELF_DIR/$script" >/dev/null
+  PATH="$TMP_ROOT/bin:$PATH" GITHUB_REPOSITORY="$REPO" GITHUB_OUTPUT="$out" TRUSTED_ACTORS_FILE="$TRUSTED_ACTORS_FIXTURE" PIPELINE_CONFIG_FILE="$PIPELINE_CFG" "$@" bash "$SELF_DIR/$script" >/dev/null
   cat "$out"
 }
 
@@ -454,5 +462,86 @@ assert_has "$res" "proceed=false" "unblock skips CI Status-only failure while Fa
 res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_CLEAN_PASS" MOCK_JOBS_FILE="$PRC_JOBS_OTHER_FAIL" MOCK_RUNS_FILE="$RUNS_IN_PROGRESS" \
   EVENT_NAME=workflow_run WR_RUN_ID="$PRC_RUN_ID" WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_EVENT=pull_request WR_CONCLUSION=failure WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
 assert_has "$res" "proceed=true" "unblock proceeds when a non-CI-Status job failed even while Factory PR Pipeline is in progress"
+
+RUN_SIGNAL_PASS="$(jq '.path = ".github/workflows/factory-pr-pipeline-review-signal.yml" | .event = "pull_request_review" | .conclusion = "success"' "$FIX_DIR/workflow-run-47405314875.json" | write_json run-signal-pass.json)"
+RUN_SIGNAL_TAMPERED="$(jq '.path = ".github/workflows/other.yml"' "$RUN_SIGNAL_PASS" | write_json run-signal-tampered.json)"
+RUN_SIGNAL_UNTRUSTED_ACTOR="$(jq '.triggering_actor.id = 9999001 | .actor.id = 9999001' "$RUN_SIGNAL_PASS" | write_json run-signal-untrusted-actor.json)"
+RUN_SIGNAL_OLD_SHA="$(jq --arg sha "$OLD_SHA" '.head_sha = $sha' "$RUN_SIGNAL_PASS" | write_json run-signal-old-sha.json)"
+
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_UNRESOLVED" MOCK_RUN_FILE="$RUN_SIGNAL_PASS" MOCK_RUNS_FILE="$RUNS_EMPTY" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/factory-pr-pipeline-review-signal.yml WR_EVENT=pull_request_review WR_CONCLUSION=success WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
+assert_has "$res" "proceed=true" "unblock proceeds on Factory Review Signal when trusted reviewer-id bot leaves unresolved thread"
+assert_has "$res" "pr-number=21065" "Factory Review Signal emits pr-number=21065"
+assert_has "$res" "trigger-event=pull_request_review" "Factory Review Signal emits trigger-event=pull_request_review"
+
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_PAGE1_PAGINATED" MOCK_GQL_PAGE2_FILE="$GQL_PAGE2_UNRESOLVED" MOCK_RUN_FILE="$RUN_SIGNAL_PASS" MOCK_RUNS_FILE="$RUNS_EMPTY" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/factory-pr-pipeline-review-signal.yml WR_EVENT=pull_request_review WR_CONCLUSION=success WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
+assert_has "$res" "proceed=true" "Factory Review Signal paginates reviewThreads past page 1 to find trusted unresolved thread"
+
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_UNRESOLVED" MOCK_RUN_FILE="$RUN_SIGNAL_PASS" MOCK_RUNS_FILE="$RUNS_IN_PROGRESS" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/factory-pr-pipeline-review-signal.yml WR_EVENT=pull_request_review WR_CONCLUSION=success WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
+assert_has "$res" "proceed=false" "Factory Review Signal skips while Factory PR Pipeline is still in progress to coalesce findings"
+
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_CHANGES_REQUESTED" MOCK_RUN_FILE="$RUN_SIGNAL_PASS" MOCK_RUNS_FILE="$RUNS_EMPTY" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/factory-pr-pipeline-review-signal.yml WR_EVENT=pull_request_review WR_CONCLUSION=success WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
+assert_has "$res" "proceed=true" "Factory Review Signal proceeds on trusted body-only changes_requested review even when inline threads are 0"
+assert_has "$res" "trigger-event=pull_request_review" "body-only changes_requested emits trigger-event=pull_request_review"
+
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_CHANGES_REQUESTED" MOCK_RUN_FILE="$RUN_PASS" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_PASS" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/factory-pr-pipeline.yml WR_EVENT=pull_request WR_CONCLUSION=success WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
+assert_has "$res" "proceed=true" "Factory PR Pipeline pass completion preserves coalesced body-only changes_requested review"
+assert_has "$res" "trigger-event=workflow_run" "Factory PR Pipeline completion emits trigger-event=workflow_run"
+
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_CHANGES_REQUESTED_EMPTY" MOCK_RUN_FILE="$RUN_SIGNAL_PASS" MOCK_RUNS_FILE="$RUNS_EMPTY" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/factory-pr-pipeline-review-signal.yml WR_EVENT=pull_request_review WR_CONCLUSION=success WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
+assert_has "$res" "proceed=false" "Factory Review Signal skips changes_requested with empty body and zero unresolved threads"
+
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_CHANGES_REQUESTED_STALE" MOCK_RUN_FILE="$RUN_PASS" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_PASS" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/factory-pr-pipeline.yml WR_EVENT=pull_request WR_CONCLUSION=success WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
+assert_has "$res" "proceed=false" "Factory PR Pipeline pass completion ignores stale-commit changes_requested review"
+
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_CLEAN_PASS" MOCK_RUN_FILE="$RUN_SIGNAL_PASS" MOCK_RUNS_FILE="$RUNS_EMPTY" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/factory-pr-pipeline-review-signal.yml WR_EVENT=pull_request_review WR_CONCLUSION=success WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
+assert_has "$res" "proceed=false" "Factory Review Signal skips when zero actionable trusted threads or reviews exist"
+
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_UNTRUSTED_THREAD" MOCK_RUN_FILE="$RUN_SIGNAL_PASS" MOCK_RUNS_FILE="$RUNS_EMPTY" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/factory-pr-pipeline-review-signal.yml WR_EVENT=pull_request_review WR_CONCLUSION=success WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
+assert_has "$res" "proceed=false" "Factory Review Signal ignores unresolved thread from untrusted numeric actor id"
+
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_CHANGES_REQUESTED_UNTRUSTED" MOCK_RUN_FILE="$RUN_SIGNAL_PASS" MOCK_RUNS_FILE="$RUNS_EMPTY" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/factory-pr-pipeline-review-signal.yml WR_EVENT=pull_request_review WR_CONCLUSION=success WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
+assert_has "$res" "proceed=false" "Factory Review Signal ignores changes_requested from untrusted numeric actor id"
+
+res="$(run_resolve resolve-unblock.sh env TRUSTED_ACTORS_FILE="$TMP_ROOT/missing.json" MOCK_GQL_FILE="$GQL_UNRESOLVED" MOCK_RUN_FILE="$RUN_SIGNAL_PASS" MOCK_RUNS_FILE="$RUNS_EMPTY" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/factory-pr-pipeline-review-signal.yml WR_EVENT=pull_request_review WR_CONCLUSION=success WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
+assert_has "$res" "proceed=false" "unblock fails closed when TRUSTED_ACTORS_FILE is missing"
+
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_UNRESOLVED" MOCK_RUN_FILE="$RUN_SIGNAL_PASS" MOCK_RUNS_FILE="$RUNS_EMPTY" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/factory-pr-pipeline-review-signal.yml WR_EVENT=pull_request WR_CONCLUSION=success WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
+assert_has "$res" "proceed=false" "Factory Review Signal skips non-pull_request_review event"
+
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_UNRESOLVED" MOCK_RUN_FILE="$RUN_SIGNAL_TAMPERED" MOCK_RUNS_FILE="$RUNS_EMPTY" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/factory-pr-pipeline-review-signal.yml WR_EVENT=pull_request_review WR_CONCLUSION=success WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
+assert_has "$res" "proceed=false" "Factory Review Signal skips when upstream API verification fails"
+
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_UNRESOLVED" MOCK_RUN_FILE="$RUN_SIGNAL_PASS" MOCK_RUNS_FILE="$RUNS_EMPTY" \
+  EVENT_NAME=workflow_run WR_RUN_PATH=.github/workflows/factory-pr-pipeline-review-signal.yml WR_EVENT=pull_request_review WR_CONCLUSION=success WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
+assert_has "$res" "proceed=false" "Factory Review Signal skips when WR_RUN_ID is missing"
+
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_UNRESOLVED" MOCK_RUN_FILE="$RUN_SIGNAL_UNTRUSTED_ACTOR" MOCK_RUNS_FILE="$RUNS_EMPTY" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/factory-pr-pipeline-review-signal.yml WR_EVENT=pull_request_review WR_CONCLUSION=success WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
+assert_has "$res" "proceed=false" "Factory Review Signal skips when triggering_actor.id is not in trusted feedback ids"
+
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_UNRESOLVED" MOCK_RUN_FILE="$RUN_SIGNAL_PASS" MOCK_RUNS_FILE="$RUNS_EMPTY" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/factory-pr-pipeline-review-signal.yml WR_EVENT=pull_request_review WR_CONCLUSION=success WR_HEAD_REPO=fork/claude-code-plugins WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
+assert_has "$res" "proceed=false" "Factory Review Signal skips fork PR"
+
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_UNRESOLVED" MOCK_RUN_FILE="$RUN_SIGNAL_OLD_SHA" MOCK_RUNS_FILE="$RUNS_EMPTY" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/factory-pr-pipeline-review-signal.yml WR_EVENT=pull_request_review WR_CONCLUSION=success WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$OLD_SHA" WR_PR_NUMBER=21065)"
+assert_has "$res" "proceed=false" "Factory Review Signal skips stale head SHA"
+
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_HOLD_LABEL" MOCK_RUN_FILE="$RUN_SIGNAL_PASS" MOCK_RUNS_FILE="$RUNS_EMPTY" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/factory-pr-pipeline-review-signal.yml WR_EVENT=pull_request_review WR_CONCLUSION=success WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
+assert_has "$res" "proceed=false" "Factory Review Signal skips PR carrying hold label"
 
 test_harness::report

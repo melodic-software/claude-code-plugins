@@ -16,6 +16,7 @@
       "yaml"
     ],
     "affectedTestCommand": "scripts/check-affected.sh --tests",
+    "tools": ["shfmt", "typos", "ruff", "shellcheck", "zip"],
     "ratchets": {
       "maxInlineRunLines": 25,
       "maxParams": 5,
@@ -26,6 +27,9 @@
         "spokes": 5
       }
     }
+  },
+  "reviewers": {
+    "trustedBots": ["claude", "chatgpt-codex-connector"]
   },
   "stages": {
     "checks": { "enabled": true },

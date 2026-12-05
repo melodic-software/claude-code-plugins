@@ -2,7 +2,7 @@ name: Factory PR Pipeline Unblock
 on:
   # workflow_run runs this file from the default branch; no PR code is checked out.
   workflow_run: # zizmor: ignore[dangerous-triggers]
-    workflows: [Factory PR Pipeline, PR Require Checks]
+    workflows: [Factory PR Pipeline, PR Require Checks, Factory PR Pipeline Review Signal]
     types: [completed]
     branches-ignore: ['gh-readonly-queue/**']
   workflow_dispatch:
@@ -13,14 +13,18 @@ on:
         type: string
 permissions: {}
 concurrency:
-  group: factory-pr-pipeline-unblock-${{ inputs['pr-number'] || github.event.workflow_run.pull_requests[0].number || github.run_id }}
+  group: >-
+    factory-pr-pipeline-unblock-${{
+      (github.event_name == 'workflow_run' && (github.event.workflow_run.repository.full_name != github.repository || github.event.workflow_run.head_repository.full_name != github.repository || github.event.workflow_run.conclusion == 'skipped' || github.event.workflow_run.conclusion == 'cancelled' || (github.event.workflow_run.name == 'PR Require Checks' && github.event.workflow_run.conclusion == 'success') || (github.event.workflow_run.name == 'Factory PR Pipeline Review Signal' && github.event.workflow_run.conclusion != 'success'))) && format('skip-{0}', github.run_id) ||
+      inputs['pr-number'] || github.event.workflow_run.pull_requests[0].number || github.run_id
+    }}
   cancel-in-progress: false
 jobs:
   resolve:
     name: Resolve
     if: >-
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
-      (github.event_name == 'workflow_run' && github.event.workflow_run.repository.full_name == github.repository && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.conclusion != 'skipped' && github.event.workflow_run.conclusion != 'cancelled' && !(github.event.workflow_run.name == 'PR Require Checks' && github.event.workflow_run.conclusion == 'success'))
+      (github.event_name == 'workflow_run' && github.event.workflow_run.repository.full_name == github.repository && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.conclusion != 'skipped' && github.event.workflow_run.conclusion != 'cancelled' && !(github.event.workflow_run.name == 'PR Require Checks' && github.event.workflow_run.conclusion == 'success') && !(github.event.workflow_run.name == 'Factory PR Pipeline Review Signal' && github.event.workflow_run.conclusion != 'success'))
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -34,6 +38,7 @@ jobs:
     outputs:
       proceed: ${{ steps.resolve.outputs.proceed }}
       pr-number: ${{ steps.resolve.outputs.pr-number }}
+      trigger-event: ${{ steps.resolve.outputs.trigger-event }}
     steps:
       - name: Resolve main's tip
         id: tip
@@ -49,7 +54,11 @@ jobs:
           sparse-checkout: |
             /.github/actions/log-api-budget/
             /.github/scripts/factory-pr-pipeline/
+            /docs/conventions/pr-pipeline.yaml
           sparse-checkout-cone-mode: false
+      - name: Download standards
+        id: standards
+        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
       - name: Resolve PR unblock eligibility
         id: resolve
         env:
@@ -63,6 +72,8 @@ jobs:
           WR_HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
           WR_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           WR_PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
+          TRUSTED_ACTORS_FILE: ${{ steps.standards.outputs.path }}/components/trusted-actors/trusted-actors.json
+          PIPELINE_CONFIG_FILE: .base/docs/conventions/pr-pipeline.yaml
         run: bash .base/.github/scripts/factory-pr-pipeline/resolve-unblock.sh
       - name: Log the API budget at the end
         if: always()
@@ -83,6 +94,7 @@ jobs:
       (github.event_name == 'workflow_run' && github.event.workflow_run.head_repository.full_name == github.repository))
     cache-mode: none
     permissions:
+      actions: read
       checks: read
       contents: write
       id-token: write
@@ -92,6 +104,7 @@ jobs:
     with:
       runner: ubuntu-24.04
       pr-number: ${{ needs.resolve.outputs.pr-number }}
+      trigger-event: ${{ needs.resolve.outputs.trigger-event }}
       role: automations
       lane-transcript-public-key: ${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}
       broker-url: ${{ vars.LANES_BROKER_URL }}

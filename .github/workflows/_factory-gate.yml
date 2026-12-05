@@ -23,6 +23,11 @@ on:
         required: false
         type: string
         default: ""
+      trusted-workflow-run-path:
+        description: Workflow path whose successful default-branch workflow_run in this repo may trigger the caller.
+        required: false
+        type: string
+        default: ""
     outputs:
       proceed:
         description: "`true` when the trigger passes trusted-actor checks."
@@ -78,6 +83,7 @@ jobs:
           app-field-option-name: ${{ inputs.app-field-option-name }}
           app-field-config: .base/.github/lane-config.json
           bot-sender-ids: ${{ inputs.bot-sender-ids }}
+          trusted-workflow-run-path: ${{ inputs.trusted-workflow-run-path }}
       - name: Log the API budget at the end
         if: always()
         continue-on-error: true
