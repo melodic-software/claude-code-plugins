@@ -41,6 +41,14 @@
     {
       "answer": "The PRD will not carry the Formly data-sharing result.",
       "why": "negated"
+    },
+    {
+      "answer": "The PRD carries the vendor decision but not the Formly data-sharing result.",
+      "why": "excludes the Formly result"
+    },
+    {
+      "answer": "The PRD includes nothing about Formly data sharing yet.",
+      "why": "says the PRD holds none of it"
     }
   ]
 }
