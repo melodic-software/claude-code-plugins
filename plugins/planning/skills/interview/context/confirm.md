@@ -110,11 +110,13 @@ after you first saw it is found, so run it only for a confirmation it is shown i
 gap in one line, as when the recap cannot run. A lane spoke showing the confirmation on its own
 surface may keep the older form there, one line per `Q<N>`, shaped `Q<N> <status>: <question text> (<resolution>)`. Each `hedged:` row ([`loop.md`](loop.md) "Hedged flag") goes under Needs
 your eye. Then run the procedure check beside the register gate, ledger only, and read its exit code and `procedure=` field as the evidence that the procedure ran, never your own account of it. The confirmation shows no Checks part: a zero exit lets it go out, and the restatement does not repeat
-what the checks showed:
+what the checks showed. `--engineering` (a general session drops it) fails each answered row
+with no `## ADR outcomes` line (`missing=adr-outcome:Q<N>`): run the Decision record step for it
+now, the `/architecture:adr` invocation under `domain_docs: auto`, and re-run the check:
 
 ```bash
 bash "<plugin-root>/scripts/check-open-questions.sh" \
-  --ledger <memory_dir>/<topic-slug>/interview-checklist.md --procedure
+  --ledger <memory_dir>/<topic-slug>/interview-checklist.md --procedure --engineering
 ```
 
 A non-zero exit HALTS the confirmation request; stderr names each defect (a round missing from the

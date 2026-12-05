@@ -1318,6 +1318,16 @@ right_of_bar="$(records_ledger "$glossary"$'\n## ADR outcomes\n\nQ1 was weighed 
 if [[ "$(stderr_of --ledger "$right_of_bar" --brief "$record_brief" --procedure)" == *"missing=adr-outcome:Q1"* ]]; then pass "a Q id right of '|' or on a line with no '|' is no outcome"; else fail "a Q id right of '|' or on a line with no '|' is no outcome"; fi
 expect_exit "a Q id inside a longer one is no outcome for it -> 1" 1 --ledger "$(records_ledger "$glossary"$'\n## ADR outcomes\n\n- Q13 (other) | declined: x\n- Q3 (format) | record: y\n')" --brief "$record_brief" --procedure
 
+no_outcomes="$(records_ledger "$glossary")"
+expect_exit "no ADR outcomes under --procedure without --brief or --engineering -> 0" 0 --ledger "$no_outcomes" --procedure
+expect_exit "no ADR outcomes under --procedure --engineering before the Brief exists -> 1" 1 --ledger "$no_outcomes" --procedure --engineering
+expect_stdout "a missing ADR outcome before the Brief reports procedure=fail" "status=incomplete procedure=fail" --ledger "$no_outcomes" --procedure --engineering
+pre_brief_err="$(stderr_of --ledger "$no_outcomes" --procedure --engineering)"
+if [[ "$pre_brief_err" == *"missing=adr-outcome:Q1"* && "$pre_brief_err" == *"missing=adr-outcome:Q3"* && "$pre_brief_err" == *"/architecture:adr"* ]]; then pass "--engineering names every answered row with no ADR outcome before the Brief"; else fail "--engineering names every answered row with no ADR outcome before the Brief (stderr: '$pre_brief_err')"; fi
+expect_exit "--procedure --engineering with an outcome per answered row -> 0" 0 --ledger "$(records_ledger "$glossary$all_outcomes")" --procedure --engineering
+expect_exit "--engineering before the Brief leaves the glossary record to the Step 4 check -> 0" 0 --ledger "$no_glossary" --procedure --engineering
+expect_exit "--engineering without --procedure -> 2" 2 --ledger "$no_outcomes" --engineering
+
 session_ledger="$SCRIPT_DIR/testdata/interview-ledger-glossary.md"
 session_brief="$TMP/session-brief.md"
 sed 's/^- Q1: x$/- Q38: x/' "$proc_brief_full" >"$session_brief"

@@ -41,12 +41,13 @@ Exit 2 = ungradeable: no ledger, no register section, a duplicate register or
          outside the register section (any heading ends the section, a
          sub-heading inside it included), a named `--brief` that is
          missing, or a `--surface` that is missing, comes without `--brief`
-         and `--procedure`, or cannot be exported. Row errors are collected
-         in one pass, each on stderr with its own ledger line, and the
-         verdict keeps the counts of the rows that parsed.
+         and `--procedure`, or cannot be exported, or an `--engineering`
+         without `--procedure`. Row errors are collected in one pass, each
+         on stderr with its own ledger line, and the verdict keeps the
+         counts of the rows that parsed.
 
 Usage:
-  bash check-open-questions.sh --ledger <interview-checklist.md> [--brief <PLAN.md>] [--procedure] [--surface <data_dir>]
+  bash check-open-questions.sh --ledger <interview-checklist.md> [--brief <PLAN.md>] [--procedure [--engineering]] [--surface <data_dir>]
   bash check-open-questions.sh --help
 
 Register row shape (inside the ledger's `## Open-question register` section):
@@ -135,6 +136,9 @@ a caller that omits it keeps every verdict and exit code above unchanged:
     of its first `|` (`- Q<N> (<decision>) | record: <why>`), else
     `missing=adr-outcome:Q<N>`, unless a line there starts
     `every other decision`, which covers every row
+  - with --engineering and no --brief (the Step 3 check of an engineering
+    session, before the restatement), the same `## ADR outcomes` check, so
+    the Decision record step runs before the confirmation, not after it
 Each defect is named on stderr. Without --procedure the verdict says
 `procedure=unchecked`, the same convention as `brief=unchecked`. A gradeable
 register with a procedure defect exits 1 with `status=incomplete` (`open` when
@@ -366,10 +370,13 @@ live_section_lines() {
   printf '%s' "$out"
 }
 
-check_records() {
-  local outcomes="" line id
+check_glossary_lookup() {
   [[ -n "$(live_section_lines '^#+[[:space:]]+glossary lookup[[:space:]]*$')" ]] ||
     proc_problem "missing=glossary-lookup: no line under '## Glossary lookup'; record the glossary read and the terms it held or lacked, 'none found' with the paths searched, or 'off (domain_docs)'"
+}
+
+check_adr_outcomes() {
+  local outcomes="" line id
   while IFS= read -r line; do
     [[ "$line" =~ ^[[:space:]]*([-*+][[:space:]]+)?[Ee]very\ other\ decision ]] && return
     [[ "$line" == *"|"* ]] || continue
@@ -385,6 +392,7 @@ ledger=""
 brief=""
 brief_named=0
 procedure_on=0
+engineering=0
 surface=""
 surface_named=0
 
@@ -435,6 +443,10 @@ while [[ $# -gt 0 ]]; do
       procedure_on=1
       shift
       ;;
+    --engineering)
+      engineering=1
+      shift
+      ;;
     --surface)
       surface="${2-}"
       surface_named=1
@@ -464,6 +476,7 @@ if [[ "$surface_named" -eq 1 ]]; then
     die_ungradeable "--surface needs --brief and --procedure"
   [[ -d "$surface" ]] || die_ungradeable "--surface not found: $surface"
 fi
+[[ "$engineering" -eq 0 || "$procedure_on" -eq 1 ]] || die_ungradeable "--engineering needs --procedure"
 
 headings_or_die 'open-question register' "$ledger"
 register_matches="$matches"
@@ -813,7 +826,8 @@ if [[ "$procedure_on" -eq 1 ]]; then
       *) ;;
     esac
 
-    check_records
+    check_glossary_lookup
+    check_adr_outcomes
 
     if [[ "$surface_named" -eq 1 ]]; then
       expected_brief="$(mktemp)" || die_ungradeable "could not create a temp file for the --surface export"
@@ -836,6 +850,8 @@ if [[ "$procedure_on" -eq 1 ]]; then
       done <<<"$(heading_texts 1 "$export_hi" "$expected_brief")"
       check_decisions
     fi
+  elif [[ "$engineering" -eq 1 ]]; then
+    check_adr_outcomes
   fi
 
   if [[ -n "$proc_problems" ]]; then
