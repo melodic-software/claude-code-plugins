@@ -4,7 +4,7 @@ import { describe, it } from 'node:test';
 import { discoveryOperations } from '../../../src/features/discovery/tools.mjs';
 import { DriverError } from '../../../src/kernel/session/driver-error.mjs';
 import { CallCancelled } from '../../../src/kernel/session/pool-registry.mjs';
-import { bind, harness } from '../../kernel/session/harness.mjs';
+import { bind, harness, requests } from '../../kernel/session/harness.mjs';
 
 const BOX_EDITION = 3;
 const AZURE_SQL_DATABASE = 5;
@@ -59,12 +59,16 @@ describe('listDatabases', () => {
   });
 
   it('on Azure SQL Database, reads sys.databases in master with no permission check and calls the list complete', async () => {
-    const { list, databases } = server({
+    const { list, databases, h } = server({
       edition: AZURE_SQL_DATABASE,
       shows: { app: ['app', 'master'], master: ['app', 'master', 'reporting', 'shop_east'] },
     });
     assert.deepEqual(await list({ database: 'app' }), { names: ['app', 'master', 'reporting', 'shop_east'], complete: true });
-    assert.deepEqual(databases(), ['app', 'master'], 'the fake answers only the scope and list statements, so master ran no other');
+    assert.deepEqual(databases(), ['app', 'master']);
+    const masterConnection = h.driver.log.find((entry) => entry.event === 'open' && entry.target.database === 'master').id;
+    const statements = requests(h.driver).filter((entry) => entry.id === masterConnection && !entry.batch).map((entry) => entry.sql);
+    assert.equal(statements.length, 1);
+    assert.match(statements[0], /FROM sys\.databases/);
   });
 
   it('on Azure SQL Database, marks a master list the row cap stopped as incomplete', async () => {

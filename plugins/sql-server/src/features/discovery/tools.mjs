@@ -132,9 +132,7 @@ const LACKS_VIEW_REASON =
   'the read login holds none of ALTER ANY DATABASE, VIEW ANY DATABASE or CREATE DATABASE in master, so sys.databases shows only databases it owns or is connected to';
 
 /**
- * Who may see a database's row in sys.databases, and that on Azure SQL Database master's
- * sys.databases holds every database on the server, which the public role's default VIEW ANY
- * DATABASE lets every login see:
+ * Who may see a database's row in sys.databases:
  * https://learn.microsoft.com/en-us/sql/relational-databases/system-catalog-views/sys-databases-transact-sql#permissions
  */
 const judged = ({ names, truncated }, seesEvery, lacking) => {
@@ -163,8 +161,11 @@ export const discoveryOperations = (session) => ({
       if (!refusedSignIn(error)) throw error;
       return { names: shown.names, complete: false, reason: 'the read login cannot sign in to master, so only what the default database shows is listed' };
     }
+    // master lists every database, which public's VIEW ANY DATABASE shows to all: only the row cap cuts it.
+    // https://learn.microsoft.com/en-us/sql/relational-databases/system-catalog-views/sys-databases-transact-sql#remarks
     const [server] = padSets(sets, 1);
-    return judged({ names: toObjects(server).map((row) => row.name), truncated: server.truncated }, 1);
+    const names = toObjects(server).map((row) => row.name);
+    return server.truncated ? { names, complete: false, reason: ROW_CAP_REASON } : { names, complete: true };
   },
 
   async listObjects({ database, schemas = [] }, { signal, startedAt } = {}) {
