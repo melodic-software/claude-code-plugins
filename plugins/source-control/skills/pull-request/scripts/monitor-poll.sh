@@ -392,12 +392,6 @@ ev_note_pid() {
 ev_stop() {
   local p line ev_pr
   if [[ "$ev_fd_open" -eq 1 ]]; then
-    # Every worker prints its __PID__ line before anything else, so a stop that
-    # lands mid-attach (one stream ended, or the attach timed out) first reads
-    # the stream on until all npr workers are known; closing fd 3 alone does not
-    # stop a silent listener. EOF means the supervisor and every worker are
-    # gone; the per-line timeout only bounds the wait if the supervisor died
-    # before launching the rest, so a stop can never hang the watch.
     while ((ev_npids < npr)) && IFS= read -r -t "$EV_ATTACH_TIMEOUT" line <&3; do
       ev_split "$line"
       [[ "$line" == __PID__:* ]] && ev_note_pid "${line#__PID__:}"
