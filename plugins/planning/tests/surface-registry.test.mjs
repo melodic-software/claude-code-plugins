@@ -5,7 +5,7 @@ import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlin
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { ENTRIES_DIR, loadEntries, resolveSurface } from '../surfaces/registry.mjs'
+import { ENTRIES_DIR, loadEntries, offersAllowed, resolveSurface } from '../surfaces/registry.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const REGISTRY = join(here, '..', 'surfaces', 'registry.mjs')
@@ -284,4 +284,13 @@ test('a malformed or duplicate entry is refused at load', async () => {
   cpSync(join(ENTRIES_DIR, 'terminal.mjs'), join(dup, 'one.mjs'))
   cpSync(join(ENTRIES_DIR, 'terminal.mjs'), join(dup, 'two.mjs'))
   await assert.rejects(loadEntries(dup), /duplicate surface id terminal/)
+})
+
+test('install offers reach only an attended session, whatever --unattended says', () => {
+  const attended = { CLAUDE_CODE_SESSION_ATTENDED: '1', CLAUDE_CODE_ENTRYPOINT: 'cli' }
+  assert.equal(offersAllowed({}, attended), true)
+  assert.equal(offersAllowed({ unattended: true }, attended), false)
+  assert.equal(offersAllowed({}, {}), false, 'no attended signal: an unattended run that omits --unattended')
+  assert.equal(offersAllowed({}, { ...attended, CLAUDE_CODE_SESSION_ATTENDED: '0' }), false)
+  assert.equal(offersAllowed({}, { ...attended, CLAUDE_CODE_ENTRYPOINT: 'sdk-cli' }), false, 'an Agent SDK session')
 })
