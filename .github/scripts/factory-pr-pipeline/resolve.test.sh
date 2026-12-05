@@ -320,6 +320,7 @@ assert_has "$res" "proceed=false" "merge skips PR Require Checks for non-Dependa
 
 GQL_DEP_SAFE="$(jq '.data.repository.pullRequest.author = {"__typename":"Bot","login":"dependabot","databaseId":49699333} | .data.repository.pullRequest.authorAssociation = "NONE" | .data.repository.pullRequest.files.nodes = [{"path":"lib/cdn-pins/package.json"}]' "$GQL_CLEAN_PASS" | write_json gql-dep-safe.json)"
 GQL_DEP_GH_REQ="$(jq '.data.repository.pullRequest.files.nodes = [{"path":".github/requirements-relock.txt"}]' "$GQL_DEP_SAFE" | write_json gql-dep-gh-req.json)"
+GQL_DEP_MIXED_CASE="$(jq '.data.repository.pullRequest.files.nodes = [{"path":".GitHub/workflows/ci.yml"}]' "$GQL_DEP_SAFE" | write_json gql-dep-mixed-case.json)"
 GQL_DEP_SPOOF="$(jq '.data.repository.pullRequest.author.databaseId = 99999' "$GQL_DEP_SAFE" | write_json gql-dep-spoof.json)"
 
 res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_DEP_SAFE" \
@@ -329,6 +330,10 @@ assert_has "$res" "proceed=true" "unblock admits dependabot[bot] PR when protect
 res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_DEP_GH_REQ" \
   EVENT_NAME=workflow_run WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_EVENT=pull_request WR_CONCLUSION=failure WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
 assert_has "$res" "proceed=false" "unblock blocks dependabot[bot] PR touching .github/requirements-relock.txt"
+
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_DEP_MIXED_CASE" \
+  EVENT_NAME=workflow_run WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_EVENT=pull_request WR_CONCLUSION=failure WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
+assert_has "$res" "proceed=false" "unblock blocks dependabot[bot] PR touching mixed-case .GitHub/workflows/ci.yml"
 
 res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_DEP_SPOOF" \
   EVENT_NAME=workflow_run WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_EVENT=pull_request WR_CONCLUSION=failure WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"

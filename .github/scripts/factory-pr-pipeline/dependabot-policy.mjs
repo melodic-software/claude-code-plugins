@@ -41,6 +41,16 @@ export const PROTECTED_PATH_PATTERNS = Object.freeze([
   /^docs\/conventions\/pr-pipeline\.yaml$/iu,
 ]);
 
+const MANIFEST_PATTERNS = Object.freeze({
+  npm: /(?:^|\/)(?:package\.json|package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml)$/iu,
+  pip: /(?:^|\/)(?:requirements[^/]*\.(?:txt|in)|pyproject\.toml|uv\.lock|setup\.cfg|setup\.py|Pipfile(?:\.lock)?|poetry\.lock|pdm\.lock)$/iu,
+  uv: /(?:^|\/)(?:pyproject\.toml|uv\.lock|requirements[^/]*\.(?:txt|in))$/iu,
+  nuget:
+    /(?:^|\/)(?:[^/]+\.(?:cs|fs|vb)proj|Directory\.(?:Packages|Build)\.props|packages\.config|packages\.lock\.json|global\.json)$/iu,
+  "github-actions":
+    /(?:^|\/)action\.ya?ml$|^\.github\/workflows\/[^/]+\.ya?ml$/iu,
+});
+
 const isObject = (value) =>
   value !== null && typeof value === "object" && !Array.isArray(value);
 
@@ -251,7 +261,7 @@ function evaluateUpdate(update, parsedPolicy, ctx) {
   const reasons = [];
   const { dependencyName: name, packageEcosystem: eco, updateType } = update;
   if (!parsedPolicy.ecosystems.has(eco)) reasons.push(`ecosystem-not-allowed:${eco}`);
-  if (ctx.overrideReviewOnly.has(name)) reasons.push(`review-only-override:${name}`);
+  if (ctx.configReviewOnly.has(name)) reasons.push(`review-only-config:${name}`);
   const hitReviewOnly = parsedPolicy.reviewOnly.some((entry) => {
     if (entry.repository.toLowerCase() !== ctx.repoLower || entry.dependency !== name) return false;
     if (entry.ecosystem && entry.ecosystem !== eco) return false;
@@ -293,12 +303,18 @@ export function classifyDependabotPolicy(input) {
   }
 
   const reasons = [];
-  const overrides = isObject(input.overrides) ? input.overrides : {};
-  if (overrides.autoTierEnabled === false) reasons.push("auto-tier-disabled-by-config");
+  const rawConfig = input.repoConfig ?? input.overrides;
+  const repoConfig = isObject(rawConfig) ? rawConfig : {};
+  if (input.factoryConfigError) {
+    reasons.push(`factory-config-unreadable:${input.factoryConfigError}`);
+  }
+  if (repoConfig.autoTierEnabled === false) {
+    reasons.push("auto-tier-disabled-by-config");
+  }
 
   const files = Array.isArray(input.files) ? input.files : [];
   const filePaths = collectFilePaths(files);
-  const protectedFiles = findProtectedPaths(files, overrides.protectedPathPrefixes ?? []);
+  const protectedFiles = findProtectedPaths(files, repoConfig.protectedPathPrefixes ?? []);
   if (input.filesTruncated === true || files.length === 0) reasons.push("files-unavailable-or-truncated");
   for (const p of protectedFiles) reasons.push(`protected-path:${p}`);
 
@@ -321,10 +337,17 @@ export function classifyDependabotPolicy(input) {
   }
 
   if (!("error" in parsedPolicy) && updates.length > 0) {
+    const activeEcosystems = [...new Set(updates.map((u) => u.packageEcosystem))];
+    for (const filePath of filePaths) {
+      const allowedManifest = activeEcosystems.some(
+        (eco) => MANIFEST_PATTERNS[eco]?.test(filePath) === true,
+      );
+      if (!allowedManifest) reasons.push(`non-manifest-file:${filePath}`);
+    }
     const ctx = {
       repoLower: String(input.repository ?? "").toLowerCase(),
       filePaths,
-      overrideReviewOnly: new Set(overrides.reviewOnlyDependencies ?? []),
+      configReviewOnly: new Set(repoConfig.reviewOnlyDependencies ?? []),
     };
     for (const update of updates) {
       reasons.push(...evaluateUpdate(update, parsedPolicy, ctx));
@@ -351,6 +374,16 @@ function loadJsonIfPresent(filePath) {
 }
 
 function main() {
+  if (process.argv[2] === "--check-protected") {
+    const raw = process.argv[3] ? readFileSync(process.argv[3], "utf8") : readFileSync(0, "utf8");
+    const parsed = JSON.parse(raw);
+    const items = Array.isArray(parsed)
+      ? parsed.map((entry) => (typeof entry === "string" ? { path: entry } : entry))
+      : [];
+    const protectedFiles = findProtectedPaths(items);
+    process.stdout.write(`${JSON.stringify({ count: protectedFiles.length, protectedFiles })}\n`);
+    return;
+  }
   const inputFile = process.argv[2];
   const raw = inputFile ? readFileSync(inputFile, "utf8") : readFileSync(0, "utf8");
   const payload = JSON.parse(raw);
@@ -362,14 +395,29 @@ function main() {
     else if (loaded.error) policyError = loaded.error;
     else policy = loaded.value;
   }
-  let overrides = payload.overrides;
-  if (overrides === undefined && payload.factoryConfigFile) {
+  let repoConfig = payload.repoConfig ?? payload.overrides;
+  let factoryConfigError = payload.factoryConfigError ?? "";
+  if (!factoryConfigError && repoConfig === undefined && payload.factoryConfigFile) {
     const loadedCfg = loadJsonIfPresent(payload.factoryConfigFile);
-    if (loadedCfg.value && isObject(loadedCfg.value.dependabot)) {
-      overrides = loadedCfg.value.dependabot;
+    if (loadedCfg.missing) {
+      factoryConfigError = "factory-config-missing";
+    } else if (loadedCfg.error) {
+      factoryConfigError = loadedCfg.error;
+    } else if (!isObject(loadedCfg.value)) {
+      factoryConfigError = "factory-config-not-object";
+    } else if (loadedCfg.value.dependabot !== undefined && !isObject(loadedCfg.value.dependabot)) {
+      factoryConfigError = "factory-config-dependabot-invalid";
+    } else if (isObject(loadedCfg.value.dependabot)) {
+      repoConfig = loadedCfg.value.dependabot;
     }
   }
-  const decision = classifyDependabotPolicy({ ...payload, policy, policyError, overrides });
+  const decision = classifyDependabotPolicy({
+    ...payload,
+    policy,
+    policyError,
+    repoConfig,
+    factoryConfigError,
+  });
   process.stdout.write(`${JSON.stringify(decision)}\n`);
 }
 
