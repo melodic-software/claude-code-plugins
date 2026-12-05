@@ -1032,6 +1032,11 @@ lib/config-root.sh plugins/explainer-video/lib/config-root.sh
 lib/yaml-subset.awk plugins/explainer-video/lib/yaml-subset.awk
 lib/resolve-convention-home.sh plugins/explainer-video/lib/resolve-convention-home.sh
 lib/default-branch-file.sh plugins/explainer-video/lib/default-branch-file.sh
+lib/read-verification.sh plugins/animation/lib/read-verification.sh
+lib/config-root.sh plugins/animation/lib/config-root.sh
+lib/yaml-subset.awk plugins/animation/lib/yaml-subset.awk
+lib/resolve-convention-home.sh plugins/animation/lib/resolve-convention-home.sh
+lib/default-branch-file.sh plugins/animation/lib/default-branch-file.sh
 lib/default-branch-file.sh plugins/verification/lib/default-branch-file.sh
 lib/default-branch-file.sh plugins/implementation/lib/default-branch-file.sh
 lib/default-branch-file.sh plugins/docs-hygiene/lib/default-branch-file.sh
