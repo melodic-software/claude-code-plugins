@@ -57,16 +57,20 @@ ev_json() {
 cat >"$STUB_DIR/gh" <<'STUB_EOF'
 #!/usr/bin/env bash
 if [[ "$1 $2" == "event listen" ]]; then
-  [[ -n "${STUB_EV_ARGS:-}" ]] && printf '%s\n' "$*" >"$STUB_EV_ARGS"
-  [[ -n "${STUB_EV_PID:-}" ]] && printf '%s\n' "$$" >"$STUB_EV_PID"
-  case "${STUB_EV_MODE:-}" in
+  # One stream per PR: STUB_EV_MODE_<n> overrides STUB_EV_MODE, STUB_EV_FEED_DIR/<n> STUB_EV_FEED.
+  ev_pr=$* ev_pr=${ev_pr##*/pull/} ev_pr=${ev_pr%% *}
+  [[ -n "${STUB_EV_ARGS:-}" ]] && printf '%s\n' "$*" >>"$STUB_EV_ARGS"
+  [[ -n "${STUB_EV_PID:-}" ]] && printf '%s\n' "$$" >>"$STUB_EV_PID"
+  ev_mode_var=STUB_EV_MODE_$ev_pr
+  ev_feed=${STUB_EV_FEED_DIR:+$STUB_EV_FEED_DIR/$ev_pr}
+  case "${!ev_mode_var:-${STUB_EV_MODE:-}}" in
   feed)
     [[ -n "${STUB_EV_LOG:-}" ]] && echo "attached" >>"$STUB_EV_LOG"
     cat "$EV_BANNER_FIXTURE" >&2
     while IFS= read -r ev_line; do
       [[ "$ev_line" == "__EOF__" ]] && exit 0
       printf '%s\n' "$ev_line"
-    done <"$STUB_EV_FEED"
+    done <"${ev_feed:-$STUB_EV_FEED}"
     exit 0
     ;;
   silent)
@@ -161,15 +165,20 @@ if [[ -n "$checks_kind" ]]; then
   checks_body "$checks_kind"
   exit 0
 fi
+# PR 5 counts its reads in GH_STUB_COUNT and reads STUB_MERGE_FILE; any other PR <n> uses <file>.<n>.
+pr_n=$* pr_n=${pr_n##*/pulls/}
 case "$*" in
-*/pulls/5)
-  n=$(cat "$GH_STUB_COUNT" 2>/dev/null || echo 0)
+*/pulls/[0-9]*)
+  [[ "$pr_n" =~ ^[0-9]+$ ]] || { reply '[]'; exit 0; }
+  sfx=""
+  [[ "$pr_n" == 5 ]] || sfx=.$pr_n
+  n=$(cat "$GH_STUB_COUNT$sfx" 2>/dev/null || echo 0)
   n=$((n + 1))
-  echo "$n" >"$GH_STUB_COUNT"
+  echo "$n" >"$GH_STUB_COUNT$sfx"
   [[ -n "${STUB_EV_LOG:-}" ]] && echo "poll:$n" >>"$STUB_EV_LOG"
   merge_at=${STUB_MERGE_AT:-2}
-  if [[ -n "${STUB_MERGE_FILE:-}" && -f "$STUB_MERGE_FILE" ]]; then
-    merge_at=$(cat "$STUB_MERGE_FILE")
+  if [[ -n "${STUB_MERGE_FILE:-}" && -f "$STUB_MERGE_FILE$sfx" ]]; then
+    merge_at=$(cat "$STUB_MERGE_FILE$sfx")
   fi
   [[ "$n" -lt "$merge_at" ]] && merged=false || merged=true
   head_sha=1111111111111111111111111111111111111111
@@ -568,6 +577,99 @@ exec 7>&-
 assert_exit "bash 3.2 mid-watch EOF: degrades to sleep and exits 0 on merge" 0 "$rc"
 assert_eq "bash 3.2 mid-watch EOF: slept --interval instead of busy-spinning (>= 2s)" "yes" \
   "$( ((elapsed >= 2)) && echo yes || echo "no (${elapsed}s)")"
+
+all_gone() {
+  local p
+  while IFS= read -r p; do
+    kill -0 "$p" 2>/dev/null && echo "running $p" && return
+  done <"$1"
+  echo gone
+}
+
+EVM="$TEST_TMPDIR/ev-multi"
+mkdir -p "$EVM/feed"
+mkfifo "$EVM/feed/5" "$EVM/feed/6"
+exec 4<>"$EVM/feed/5" 5<>"$EVM/feed/6"
+echo 99 >"$EVM/merge_at"
+echo 99 >"$EVM/merge_at.6"
+(cd "$OUTSIDE" && PATH="$STUB_DIR:$PATH" \
+  GH_STUB_COUNT="$EVM/count" \
+  STUB_EV_MODE=feed \
+  STUB_EV_FEED_DIR="$EVM/feed" \
+  STUB_EV_ARGS="$EVM/args" \
+  STUB_EV_PID="$EVM/pid" \
+  STUB_MERGE_FILE="$EVM/merge_at" \
+  timeout 30 bash "$POLL" --pr 5,6 --interval 1 --safety-interval 60 --checkout "$CHECKOUT" >"$EVM/out" 2>&1) &
+mp_pid=$!
+wait_count "$EVM/count.6" 1
+sleep 2.5
+assert_eq "two PRs, event streams: one gh event listen per PR" "2" "$(grep -c . "$EVM/args" 2>/dev/null || echo 0)"
+assert_contains "two PRs, event streams: PR 5's stream" "$(cat "$EVM/args" 2>/dev/null)" "--resource https://github.com/acme/app/pull/5 "
+assert_contains "two PRs, event streams: PR 6's stream" "$(cat "$EVM/args" 2>/dev/null)" "--resource https://github.com/acme/app/pull/6 "
+assert_eq "two PRs, event streams: no --interval poll of PR 5 while both streams are up" "1" "$(cat "$EVM/count" 2>/dev/null || echo 0)"
+assert_eq "two PRs, event streams: no --interval poll of PR 6 while both streams are up" "1" "$(cat "$EVM/count.6" 2>/dev/null || echo 0)"
+cat "$EV_CHECK_SUITE_FIXTURE" >&5
+wait_count "$EVM/count.6" 2
+sleep 0.4
+assert_eq "two PRs, event streams: PR 6's event polls PR 6" "2" "$(cat "$EVM/count.6" 2>/dev/null || echo 0)"
+assert_eq "two PRs, event streams: PR 6's event does not poll PR 5" "1" "$(cat "$EVM/count" 2>/dev/null || echo 0)"
+echo 2 >"$EVM/merge_at"
+echo 3 >"$EVM/merge_at.6"
+ev_json "com.github.pull_request.state.changed.v1" >&4
+wait_count "$EVM/count" 2
+ev_json "com.github.pull_request.state.changed.v1" >&5
+wait "$mp_pid"
+assert_exit "two PRs, event streams: the watch exits 0 once both merge" 0 "$?"
+assert_contains "two PRs, event streams: PR 5 completes" "$(cat "$EVM/out")" "PR #5 MERGED — watch complete"
+assert_contains "two PRs, event streams: PR 6 completes" "$(cat "$EVM/out")" "PR #6 MERGED — watch complete"
+sleep 0.2
+assert_eq "two PRs, event streams: every gh event listen is cleaned up on exit" "gone" "$(all_gone "$EVM/pid")"
+exec 4>&- 5>&-
+
+EVMS="$TEST_TMPDIR/ev-multi-safety"
+mkdir -p "$EVMS"
+out=$(cd "$OUTSIDE" && PATH="$STUB_DIR:$PATH" \
+  GH_STUB_COUNT="$EVMS/count" \
+  STUB_EV_MODE=silent \
+  STUB_EV_PID="$EVMS/pid" \
+  STUB_MERGE_AT=3 \
+  timeout 15 bash "$POLL" --pr 5,6 --interval 60 --safety-interval 1 --checkout "$CHECKOUT" 2>&1)
+assert_exit "two PRs, silent streams: the safety poll reaches both PRs and the watch exits 0" 0 "$?"
+assert_contains "two PRs, silent streams: PR 6 completes on a safety poll" "$out" "PR #6 MERGED — watch complete"
+sleep 0.2
+assert_eq "two PRs, silent streams: every gh event listen is cleaned up on exit" "gone" "$(all_gone "$EVMS/pid")"
+
+EVMD="$TEST_TMPDIR/ev-multi-drop"
+mkdir -p "$EVMD/feed"
+mkfifo "$EVMD/feed/5" "$EVMD/feed/6"
+exec 4<>"$EVMD/feed/5" 5<>"$EVMD/feed/6"
+(cd "$OUTSIDE" && PATH="$STUB_DIR:$PATH" \
+  GH_STUB_COUNT="$EVMD/count" \
+  STUB_EV_MODE=feed \
+  STUB_EV_FEED_DIR="$EVMD/feed" \
+  STUB_EV_PID="$EVMD/pid" \
+  STUB_MERGE_AT=3 \
+  timeout 15 bash "$POLL" --pr 5,6 --interval 1 --safety-interval 60 --checkout "$CHECKOUT" >"$EVMD/out" 2>&1) &
+mp_pid=$!
+wait_count "$EVMD/count.6" 1
+printf '__EOF__\n' >&4
+wait "$mp_pid"
+rc=$?
+exec 4>&- 5>&-
+assert_exit "two PRs, one stream drops: the watch falls back to --interval polling and exits 0" 0 "$rc"
+assert_contains "two PRs, one stream drops: PR 6, whose stream stayed up, still completes" "$(cat "$EVMD/out")" \
+  "PR #6 MERGED — watch complete"
+sleep 0.2
+assert_eq "two PRs, one stream drops: the other stream is stopped" "gone" "$(all_gone "$EVMD/pid")"
+
+EVMF="$TEST_TMPDIR/ev-multi-fail"
+mkdir -p "$EVMF"
+out=$(STUB_EV_MODE=silent STUB_EV_MODE_6=403 STUB_EV_PID="$EVMF/pid" run_poll --pr 6 --safety-interval 60)
+assert_exit "two PRs, one stream refused: falls back to --interval polling and exits 0" 0 "$?"
+assert_contains "two PRs, one stream refused: PR 6 completes" "$out" "PR #6 MERGED — watch complete"
+assert_not_contains "two PRs, one stream refused: zero error output to callers" "$out" "403"
+sleep 0.2
+assert_eq "two PRs, one stream refused: the attached stream is stopped" "gone" "$(all_gone "$EVMF/pid")"
 
 [[ $FAILED -eq 0 ]] || exit 1
 exit 0
