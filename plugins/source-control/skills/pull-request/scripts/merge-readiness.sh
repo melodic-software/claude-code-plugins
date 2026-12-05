@@ -871,8 +871,11 @@ merge_readiness::check() {
   [[ -r "$_mg_policy" ]] || _mg_unchecked "the check-run policy $_mg_policy could not be read"
   # Each run enters the rule twice: as itself, and alone under a workflow no real run carries, for its own bucket.
   # shellcheck disable=SC2016
-  _mg_rows="$(jq -c --arg s "${CLAUDE_PLUGIN_OPTION_MERGE_GUARD_IGNORED_CHECKS-github-actions:Merge,github-actions:merge}" '
-    ($s | split(",") | map(gsub("^ +| +$"; "") | select(length > 0))) as $ign
+  _mg_rows="$(jq -c --arg s "${CLAUDE_PLUGIN_OPTION_MERGE_GUARD_IGNORED_CHECKS-github-actions:Merge,github-actions:merge}" \
+    --arg repo "$MG_REPO" --arg base "$_mg_base" '
+    ($s | split(",") | map(gsub("^ +| +$"; "") | select(length > 0))) as $all
+    | ($all + [$all[] | capture("^(?<c>.+)@(?<r>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+):(?<b>.+)$")
+        | select((.r | ascii_downcase) == ($repo | ascii_downcase) and .b == $base) | .c]) as $ign
     | [.[] | select(("\(.app.slug // ""):\(.name)") | IN($ign[]) | not)
       | {id, name, app: {id: .app.id, slug: .app.slug}, check_suite: {id: .check_suite.id}, status, conclusion, started_at, completed_at, details_url}]
     | ., ([.[] | {kind: "run", name: (.name // ""), workflow: "", event: "", app: (.app.id // 0 | tostring), id: (.id // "" | tostring),
