@@ -7,13 +7,10 @@ finding counts as accepted.
 ## Dispatch
 
 One reviewer per lens per finding: two subagents for each finding, none shared with another finding.
-Dispatch each via `Agent(Explore)` (which excludes file-edit tools) and instruct it not to modify
-files or run mutating commands. Any Bash or other tool access available to a reviewer is bounded by
-the session or unattended lane's permission policy; do not assume `Explore` alone blocks shell
-writes in a permissive session. Pointer: for current built-in subagent behavior and override rules,
-fetch
-[sub-agents § Built-in subagents](https://code.claude.com/docs/en/sub-agents#built-in-subagents)
-live.
+Dispatch each via `Agent(instruction-placement:placement-reviewer)`, which restricts the reviewer's
+tools to `Read`, `Grep`, and `Glob` only. Never fall back to another agent type: if
+`instruction-placement:placement-reviewer` cannot be dispatched, leave the finding `pending` and
+report the block.
 
 The brief carries exactly one finding: its repository and `IP-<n>`, the full record as the
 artifact holds it, the run's quote-check result for each record its `Mechanics` field names (with
@@ -68,12 +65,15 @@ and mechanics records) grounds the decision in checked facts regardless of revie
 - **A decline** keeps its verdicts in `Review`, leaves the finding `pending`, and is reported with
   its evidence. No `declined` status, no suppression entry.
 - **Everything else holds.** The quote check, suppression sweep and staleness checks run before any
-  reviewer is dispatched. A drifted `Mechanics` record still blocks the finding. A held-back item
-  gets no reviewer, since no review can give it a destination. `realign` always dispatches fresh
-  reviewers for each finding and never counts a stored `Review` field as satisfying the gate. A
-  finding whose source changed drops its `Review` field regardless of status (`accepted` or
-  `pending`), returns to `pending` if `accepted`, and needs two fresh reviews. A dirty tree is
-  reported and stops the run before the first edit.
+  reviewer is dispatched. A drifted `Mechanics` record still blocks the finding, and an `unverified`
+  `Mechanics` record fails closed on an agent-reviewed run: it cannot ground an accept, so the
+  finding is not applied and stays `pending`. A held-back item gets no reviewer, since no review
+  can give it a destination. `realign` always dispatches fresh reviewers for each finding and never
+  counts a stored `Review` field as satisfying the gate. A finding whose source changed drops its
+  `Review` field regardless of status (`accepted` or `pending`), returns to `pending` if `accepted`,
+  and needs two fresh reviews. The dirty-tree check runs once per repository worktree before that
+  repository's first edit: a dirty worktree is reported with no edits made there (stopping a
+  single-repository run, or skipping that repository on a multi-repository run).
 - **Proof of loading.** Run `verify-load.sh` (`SKILL.md` "Execution" step 5) on each repository's
   first applied finding that creates or updates a loadable destination (Recipes A–D) and on any
   such finding whose loading verdict asks for it. `VERDICT UNKNOWN` leaves the finding `blocked`. A

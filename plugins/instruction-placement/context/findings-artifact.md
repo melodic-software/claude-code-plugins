@@ -168,9 +168,12 @@ fields-may-be-added rule, and is absent otherwise. It holds the two reviewer ver
 finding verbatim, in the shape `../skills/realign/context/agent-review.md` "The verdict" fixes:
 repository and handle, lens, accept or decline, and the evidence each reviewer checked. A verdict
 never covers a second finding. An `accepted` or `applied` status beside a `Review` field records
-that both verdicts accepted; a decline leaves the finding `pending`, never `declined`. `realign`
-always dispatches fresh reviewers on an agent-reviewed run and never counts a stored `Review` field
-as satisfying the gate.
+that both verdicts accepted; a decline leaves the finding `pending`, never `declined`. When an
+operator later accepts or declines that finding on an interactive run, `realign` drops the stored
+`Review` field so the operator's decision supersedes the prior agent review and an `accepted`,
+`applied`, or `declined` finding never sits beside a declined `Review`. `realign` always dispatches
+fresh reviewers on an agent-reviewed run and never counts a stored `Review` field as satisfying the
+gate.
 
 `Status` moves `pending` → `accepted` | `declined` | `applied` | `blocked`, and back along exactly
 one arc, `accepted` → `pending`. **Every forward move is written by `realign` and by nothing else**,
