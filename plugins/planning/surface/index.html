@@ -1433,17 +1433,18 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     const a = S.armed;
     return a ? cs.find(c => c.kind === a.kind && (c.alt ?? null) === a.alt && !!c.re === a.re && !!c.wn === !!a.wn && !!c.who === !!a.who) : undefined;
   }
-  function proposalHtml(q){
+  /** A proposed question's detail: head, card and thread; key is the card without its edit box's text. */
+  function proposalParts(q){
     const g = groupById(q.group), from = (q.proposed || {}).fromSeq, edit = S.propEdit === q.id, msg = S.propMsg && S.propMsg.id === q.id ? S.propMsg.text : "";
-    let h = '<div class="dhead"><div class="dids"><b>' + esc(q.id) + "</b><span>" + esc(roundLabel(q)) + "</span>" + groupSpan(q, g) + '<span class="chip s-prop">' + LABEL.prop + "</span></div></div>";
-    h += '<section class="blk proposal" id="proposal" aria-labelledby="propHead"><h4 id="propHead">Needs you</h4><p>Claude proposes adding: <b>' + lineHtml(q.title) + "</b></p>" +
+    const head = '<div class="dhead"><div class="dids"><b>' + esc(q.id) + "</b><span>" + esc(roundLabel(q)) + "</span>" + groupSpan(q, g) + '<span class="chip s-prop">' + LABEL.prop + "</span></div></div>";
+    const card = text => '<section class="blk proposal" id="proposal" aria-labelledby="propHead"><h4 id="propHead">Needs you</h4><p>Claude proposes adding: <b>' + lineHtml(q.title) + "</b></p>" +
       (from ? '<p class="kbd">From your question (#' + esc(String(from)) + ").</p>" : "") +
-      (edit ? '<label class="kbd" for="propText">Ask it as</label><textarea id="propText" rows="2" maxlength="' + LINE_CAP + '">' + esc(S.propDraft ?? q.title) + "</textarea>" : "") +
+      (edit ? '<label class="kbd" for="propText">Ask it as</label><textarea id="propText" rows="2" maxlength="' + LINE_CAP + '">' + text + "</textarea>" : "") +
       '<div class="arow">' + (edit
         ? '<button class="act primary" data-proposal="edit" data-submit="1">Send edit</button><button class="act" data-proposal="cancel">Cancel</button>'
         : '<button class="act primary" data-proposal="accept" data-submit="1">Accept</button><button class="act" data-proposal="open-edit">Edit</button><button class="act" data-proposal="decline" data-submit="1">Not this</button>') +
       '</div><p class="kbd" id="propMsg" role="status">' + esc(msg) + "</p></section>";
-    return h + threadHtml(q);
+    return {head, card: card(esc(S.propDraft ?? q.title)), key: card(""), thread: threadHtml(q)};
   }
   async function proposalAct(act){
     const q = Q[S.sel]; if (!q || stateOf(q) !== "prop" || S.busy) return;
@@ -1472,9 +1473,18 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     const q = Q[S.sel];
     if (!q) { el.innerHTML = '<p class="empty">' + (S.loaded ? "Pick a question." : "Loading questions.") + "</p>"; renderAnswer(); return; }
     if (stateOf(q) === "prop") {
-      const ta = $("propText"), typing = ta && document.activeElement === ta, from = typing && ta.selectionStart, to = typing && ta.selectionEnd;
-      el.innerHTML = proposalHtml(q); el.scrollTop = opts.top ? 0 : top; $("answer").hidden = true;
-      const nt = typing && $("propText"); if (nt) { nt.focus(); nt.setSelectionRange(from, to); }
+      const p = proposalParts(q), cur = $("proposal"), ta = $("propText"), typing = ta && document.activeElement === ta;
+      if (typing && cur.parentNode === el && el._propKey === p.key) {
+        while (cur.previousSibling) cur.previousSibling.remove();
+        while (cur.nextSibling) cur.nextSibling.remove();
+        cur.insertAdjacentHTML("beforebegin", p.head); cur.insertAdjacentHTML("afterend", p.thread);
+        el.scrollTop = opts.top ? 0 : top;
+      } else {
+        const from = typing && ta.selectionStart, to = typing && ta.selectionEnd;
+        el.innerHTML = p.head + p.card + p.thread; el._propKey = p.key; el.scrollTop = opts.top ? 0 : top;
+        const nt = typing && $("propText"); if (nt) { nt.focus(); nt.setSelectionRange(from, to); }
+      }
+      $("answer").hidden = true;
       return;
     }
     const st = stateOf(q), d = decisionOf(q), aa = live(q) && afterAnswer(q), vis = visualsFor(q), g = groupById(q.group), lock = q.group ? lockedBy(q.group) : [];
