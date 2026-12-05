@@ -1059,6 +1059,14 @@ lib/cli-version-check.mjs
 lib/cli-version-check.mjs -> plugins/*/lib/cli-version-check.mjs
 
 # Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/open-file.mjs.
+lib/open-file.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
+# duplication audit: the root canonical and the copies.
+lib/open-file.mjs -> plugins/*/lib/open-file.mjs
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
 # docs/contracts/config-cascade/locations.md.
 reference/config-locations.md
 
