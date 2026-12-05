@@ -59,3 +59,25 @@ jobs:
       CLAUDE_API_KEY: ${{ secrets.ISSUE_LANE_CLAUDE_API_KEY }}
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN }}
       FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
+
+  dossier:
+    name: Dossier
+    needs: [gate, intake]
+    if: ${{ !cancelled() && needs.gate.outputs.proceed == 'true' && needs.intake.outputs.dossier-command != '' && vars.CLAUDE_LANES_DISABLED == 'false' && vars.CLAUDE_LANES_REPO_DISABLED == 'false' }}
+    cache-mode: none
+    permissions:
+      contents: write
+      id-token: write
+      issues: write
+    uses: melodic-software/ci-workflows/.github/workflows/factory-dossier.yml@main
+    with:
+      runner: ubuntu-24.04
+      issue-number: ${{ inputs.issue-number || format('{0}', github.event.issue.number) }}
+      command-label: ${{ needs.intake.outputs.dossier-command }}
+      role: automations
+      traceparent: ${{ needs.intake.outputs.traceparent }}
+      lane-transcript-public-key: ${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}
+    secrets:
+      CLAUDE_API_KEY: ${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
+      FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
