@@ -35,6 +35,12 @@ Survey output is a one-paragraph summary in your reply: "Here is what I see in t
 Engineering sessions only; a general session and the `scope` action skip this section. Each rule
 names the stumble it answers.
 
+**Under `ask_when: stop-list`.** The questions this section and round 1 would ask (variation
+intent, appetite, quality requirements, a reported-only problem's last instance) are off the stop
+list unless one is on it (SKILL.md's first Gate): each is decided from the request and the survey
+and shown as a decided line, and a part nothing settles is recorded `not assessed` with its
+reason, never asked. An unstated quality bar stays on the stop list.
+
 **The quality bar sets the depth.** The bar ([`question-shape.md`](question-shape.md) "Ask the quality bar in round 1"; a proof of
 concept or R&D spike counts as `prototype`) scales every default below. Record it under the Brief's
 `### Captured assumptions` as `- Quality bar: prototype | internal | production`. Stumble:
