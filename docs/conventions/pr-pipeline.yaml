@@ -622,6 +622,10 @@ merge:
         class: trust
       - glob: ".github/actions/resolve-config/**"
         class: trust
+      - glob: ".github/scripts/lib/lane-config.mjs"
+        class: trust
+      - glob: ".github/lane-config.json"
+        class: trust
       - glob: ".github/actions/check-kill-switch/**"
         class: trust
       - glob: ".github/actions/request-lane-token/**"
