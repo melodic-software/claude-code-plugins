@@ -378,11 +378,11 @@ or primer page is written:
 - **`SendUserFile` (built-in tool)**: sends a file from the session to the person's device. The
   model invokes it. Record: [reference/native-senduserfile.md](reference/native-senduserfile.md).
 - **This skill (marketplace plugin)**: writes the lesson file or primer page, hands back its path,
-  and offers a local open command (context/lessons.md "Open-lesson affordance").
+  and opens it locally (context/lessons.md "Open-lesson affordance").
 
 **Routing:** when `SendUserFile` resolves in this session, send the lesson file or primer page
 with it as well as handing back the path, unless the mutation gate below keeps it on the machine;
-otherwise hand back the path and make the open offer only. The workspace file stays the source of truth either way.
+otherwise hand back the path and open the file locally only. The workspace file stays the source of truth either way.
 
 **Mutation gate:** sending changes no file on this host but delivers a copy off it, so a resolved
 medium whose `publishes` is false keeps the lesson on the machine, and only the lesson file or
