@@ -3,6 +3,12 @@
 All notable changes to the `education` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.3.0] - 2026-12-05
+
+### Changed
+
+- `/education:teach` now opens a lesson it writes instead of offering to: `lesson.html` opens in the default browser and `lesson.md` in VS Code when its `code` command is available, through the shared `lib/open-file.mjs` helper, which also works under WSL. Remote, web and SSH sessions, and unattended runs, hand back the path only.
+
 ## [3.2.10] - 2026-12-03
 
 ### Changed

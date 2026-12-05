@@ -126,10 +126,9 @@ surfaced to the user, never merged.
    `${CLAUDE_PLUGIN_DATA}/workspace-root` (never a `pluginConfigs` write), a machine-local cache
    that also records the migration-offer outcome, and recommend making it durable via
    `/education:setup`. Read the pointer file with the Read tool in a call of its own, never
-   through Bash and never chained with `list-workspaces.sh` or another command: the eval sandbox
-   denied that chained call in some runs of the `te-root-declared-substitution` eval. Non-interactive
-   or headless sessions skip this rung silently; when plugin data is unavailable, fall through
-   silently.
+   through Bash and never chained with `list-workspaces.sh` or another command: a chained call can
+   be denied by a sandbox or permission rule, which loses the read. Non-interactive or headless
+   sessions skip this rung silently; when plugin data is unavailable, fall through silently.
 4. **OS Documents default, `topic` mode only.** Run
    `bash "${CLAUDE_PLUGIN_ROOT}/skills/teach/scripts/list-workspaces.sh" --default-root`. It
    resolves the platform Documents directory (Windows: the Documents known folder resolved
@@ -378,11 +377,11 @@ or primer page is written:
 - **`SendUserFile` (built-in tool)**: sends a file from the session to the person's device. The
   model invokes it. Record: [reference/native-senduserfile.md](reference/native-senduserfile.md).
 - **This skill (marketplace plugin)**: writes the lesson file or primer page, hands back its path,
-  and offers a local open command (context/lessons.md "Open-lesson affordance").
+  and opens it locally (context/lessons.md "Open-lesson affordance").
 
 **Routing:** when `SendUserFile` resolves in this session, send the lesson file or primer page
 with it as well as handing back the path, unless the mutation gate below keeps it on the machine;
-otherwise hand back the path and make the open offer only. The workspace file stays the source of truth either way.
+otherwise hand back the path and open the file locally only. The workspace file stays the source of truth either way.
 
 **Mutation gate:** sending changes no file on this host but delivers a copy off it, so a resolved
 medium whose `publishes` is false keeps the lesson on the machine, and only the lesson file or

@@ -471,11 +471,11 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
 - **Evidence:**
   - `plan` present in the extraction as builtin-command
   - markers: model-invocation-disabled
-  - native description: Enable plan mode or view the current session plan
-  - argument hint: [`open|<description>`]
+  - native description (binary 2.1.337, 2026-12-05): Turn on plan mode or view the plan
+  - argument hint (binary 2.1.337): [`open|<description>`]
+  - docs cross-check (commands reference, 2026-12-05): documents only the /plan [description] form
   - invocation mode (2026-09-29, Claude Code 2.1.284): user-invocable only, model invocation disabled (command type `local-jsx`)
   - detect: origin discovered, score 0.6733, invocable_by user-only, recommended integration suggest
-  - docs cross-check (commands reference, 2026-09-29): documented
 - **Observation:** extraction: extracted from binary v2.1.284 on 2026-09-29 (the /harness-ops:inventory extraction of the installed native build; integrity ok on every lane, counts are totals) (2026-09-29)
 - **Recheck trigger:** a Claude Code release renames or removes `/plan`, changes what it persists, or makes it model-invocable (verified 2026-09-29)
 - **Baked:** description phrase no · Boundary section yes · Native step no · suggest sentence yes

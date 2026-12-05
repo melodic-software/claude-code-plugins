@@ -2,7 +2,7 @@
 
 A Claude Code plugin that formats and lints JavaScript, TypeScript, JSX and JSON with
 [Biome](https://biomejs.dev/), as two separate concerns, wherever your repository has opted into
-Biome. Formatting runs once per batch of tool calls in a Claude Code session and again at git
+Biome. Formatting runs after each Claude Code `Write` or `Edit` of a covered file and again at git
 pre-commit for every author; linting reports at pre-commit, on the lines the commit adds. No lint
 fix runs in either place, and no finding reaches Claude on each edit. Both cover `.ts`, `.tsx`,
 `.js`, `.jsx`, `.mjs`, `.cjs`, `.mts`, `.cts`, `.json` and `.jsonc` files.
@@ -21,17 +21,18 @@ The plugin ships no rules of its own.
 
 ## Behavior
 
-- **One format per batch, silent.** A `PostToolBatch` row runs after the tool calls of a turn
-  step resolve. It takes the files that `Write`, `Edit` or `MultiEdit` calls in the batch named and
-  runs the Biome adapter once per config directory over all of them. It prints nothing and exits
-  `0`: no finding and no notice goes to Claude or the user. A file that `Read` named is never
-  rewritten.
-  - The row has no matcher or `if` (neither applies to `PostToolBatch`), and the launcher's text
-    filter takes one string, which cannot cover ten extensions. The script therefore decides in a
-    pattern match before any other process starts, so a batch without a Biome file costs the `node`
-    launcher and one `bash`.
-  - **Pointer**: when deciding what filters a `PostToolBatch` row, fetch
-    [hooks: PostToolBatch](https://code.claude.com/docs/en/hooks#posttoolbatch) live.
+- **One format per edit, silent.** `PostToolUse` handlers on `Write|Edit` run after a `Write` or
+  `Edit` of a file with one of the ten extensions and run the Biome adapter on it. They print
+  nothing and exit `0`: no finding and no notice goes to Claude or the user. A file that `Read`
+  named is never rewritten.
+  - `if` holds one rule, so there are twenty handlers, one per tool and extension
+    (`Edit(//**/*.ts)`, `Write(//**/*.jsonc)`, and so on). Claude Code starts no process for any
+    other tool call, and at most one for a matching edit. The `//**/` prefix matches the file at
+    any path, inside or outside the working directory.
+  - Parallel edits to one file in a single batch can see a rewrite between them; see
+    [ADR 0072's 2026-12-03 addendum](../../docs/adr/0072-place-each-check-by-coverage-cost-and-model-facing-output.md#addendum-2026-12-03-formatters-run-per-matching-edit).
+  - **Pointer**: when deciding what an `if` pattern matches, fetch
+    [hooks: filter by tool name and arguments with the `if` field](https://code.claude.com/docs/en/hooks-guide#filter-by-tool-name-and-arguments-with-the-if-field) live.
 - **Opt-in on `biome.json`.** The adapter runs **only when a `biome.json` or `biome.jsonc` governs
   the edited file**, found by walking up from the file to the repository root. A repo without a
   Biome config is left untouched rather than rewritten to Biome's built-in defaults. (The hidden
@@ -84,10 +85,10 @@ marketplace repository.
   Claude Code can run it under Git Bash.
 - **Node.js** on `PATH`. Every hook row launches through `node hooks/exec-bash.mjs`, which
   finds Bash. A missing `node` is a hook launch error, not a skip notice.
-- **jq** on `PATH`. Reads the file paths from the `PostToolBatch` payload. Absent: the batch row
+- **jq** on `PATH`. Reads the file path from the `PostToolUse` payload. Absent: the session hook
   does nothing, and the SessionStart probe reports it. [Install jq](https://jqlang.org/download/).
 - **Biome** available to the repo, in its `node_modules` or on `PATH`. Biome is never downloaded on
-  the fly; if it is not present while a Biome config governs the repo, the batch row skips the
+  the fly; if it is not present while a Biome config governs the repo, the session hook skips the
   file. **Biome 2.x is recommended** (tested against 2.6.7): the adapter passes `--write`,
   `--linter-enabled=false`, `--error-on-warnings`, `--reporter=concise`, `--max-diagnostics=none`
   and `--no-errors-on-unmatched`, and on much older releases those flags may be absent.
@@ -104,22 +105,18 @@ The hook scripts run on Bash 3.2+.
 ### Hook budget accounting
 
 Per [`docs/contracts/hook-budget/README.md`](../../docs/contracts/hook-budget/README.md),
-the `PostToolBatch` row is always-on: the event has no matcher, so it fires on every batch of every
-session. Its launcher flag `--skip-unless-batch-writes` closes before bash starts unless a
-`Write`, `Edit` or `MultiEdit` call in the batch names a file with one of the ten Biome extensions,
-so a batch that only reads costs the `node` launcher alone. Measured on WSL2 Ubuntu (bash 5.3.9,
-Biome 2.5.15 behind a `node` launcher script like npm's, node 24) on 2026-10-15, before that flag,
-with the row launched as `hooks.json` registers it, ten fires per case; spawns are from
-`scripts/hook-census.sh`:
+the `PostToolUse` handlers are not always-on: a tool call that is not a `Write` or `Edit` of a
+file with one of the ten extensions fails their `if` and starts no process (k = 0). Measured on
+WSL2 Ubuntu (bash 5.3.9, Biome 2.5.15 behind a `node` launcher script like npm's, node 24) on
+2026-10-15, ten fires, spawns from `scripts/hook-census.sh`:
 
-| Batch | Median wall | Min-max | Spawns |
+| Fire | Median wall | Min-max | Spawns |
 | --- | --- | --- | --- |
-| No Biome file in the payload | 0.029 s | 0.027-0.036 s | 3 (the `node` launcher and one `bash`; 1 with the flag, counted from the code) |
-| A `Read` of a `.ts` file, nothing to rewrite | 0.029 s | 0.026-0.034 s | 6 (1 with the flag, counted from the code) |
 | One `Edit` of a `.ts` file that needs a rewrite | 0.091 s | 0.086-0.103 s | 16 |
 
-The ceiling for a per-batch formatter row is 1 s median per fire. Fences:
-`.performance/ratchets.json` holds a batch that only reads a `.ts` file at 1 spawn. The Biome adapter path, one `Edit`
+The ceiling for an in-session formatter is 1 s median per fire. Fences:
+`.performance/ratchets.json` holds a `.ts` edit with `javascript_format_enabled` off at 1 spawn,
+and `scripts/formatter-hook-rows.test.mjs` checks which tool calls each handler's `if` admits. The Biome adapter path, one `Edit`
 of a `.ts` file under a `biome.json` with the native Biome binary on `PATH`, measured 16 spawns
 before and after the resolver landed (2026-11-17, WSL2 Ubuntu, bash 5.3.9).
 

@@ -1,8 +1,8 @@
 # go-format
 
 A Claude Code plugin that formats Go files with
-[goimports](https://pkg.go.dev/golang.org/x/tools/cmd/goimports) in two places: once per batch of
-tool calls in a Claude Code session, and again at git pre-commit for every author. Both run
+[goimports](https://pkg.go.dev/golang.org/x/tools/cmd/goimports) in two places: after each Claude Code
+`Write` or `Edit` of a `.go` file, and again at git pre-commit for every author. Both run
 `goimports -format-only`: `gofmt` formatting plus import grouping and ordering. No import is
 added or removed, since that is a lint fix, not formatting. A file goimports cannot parse is the
 only failure, and the pre-commit entry reports it.
@@ -15,16 +15,18 @@ command.
 
 ## Behavior
 
-- **One rewrite per batch, silent.** A `PostToolBatch` row runs after the tool calls of a turn
-  step resolve. It takes the `.go` files that `Write`, `Edit` or `MultiEdit` calls in the batch
-  named, and runs the goimports adapter once over all of them (`git-hooks/adapters.sh`, through
-  the vendored `lib/git-hooks/resolve-tool.sh`). It prints nothing and exits `0`: no
+- **One rewrite per edit, silent.** `PostToolUse` handlers on `Write|Edit` run after a `Write` or
+  `Edit` of a `.go` file and run the goimports adapter on it (`git-hooks/adapters.sh`, through
+  the vendored `lib/git-hooks/resolve-tool.sh`). They print nothing and exit `0`: no
   finding and no notice goes to Claude or the user. A file that `Read` named is never rewritten,
   and a file `goimports` cannot parse is left as it is.
-  - The row has no matcher or `if`. Its launcher skips the
-    script unless the payload mentions `.go`, so a batch without Go costs one `node` process.
-  - **Pointer**: when deciding what filters a `PostToolBatch` row, fetch
-    [hooks: PostToolBatch](https://code.claude.com/docs/en/hooks#posttoolbatch) live.
+  - The two handlers' `if` fields, `Edit(//**/*.go)` and `Write(//**/*.go)`, keep Claude Code from
+    starting a process for any other tool call, and start at most one for a matching edit. The
+    `//**/` prefix matches the file at any path, inside or outside the working directory.
+  - Parallel edits to one file in a single batch can see a rewrite between them; see
+    [ADR 0072's 2026-12-03 addendum](../../docs/adr/0072-place-each-check-by-coverage-cost-and-model-facing-output.md#addendum-2026-12-03-formatters-run-per-matching-edit).
+  - **Pointer**: when deciding what an `if` pattern matches, fetch
+    [hooks: filter by tool name and arguments with the `if` field](https://code.claude.com/docs/en/hooks-guide#filter-by-tool-name-and-arguments-with-the-if-field) live.
 - **No consumer-config opt-in gate.** Unlike the sibling formatter plugin `python-format`, this
   plugin needs no repository configuration to run on a `.go` file.
   `goimports`' own docs describe it as "a replacement for your editor's gofmt-on-save hook" and it
@@ -78,10 +80,10 @@ fails with the install command, a person gets a one-line notice, and
   Claude Code can run it under Git Bash.
 - **Node.js** on `PATH`. Every hook row launches through `node hooks/exec-bash.mjs`. Without
   node the hooks do not start and nothing is enforced.
-- **jq** on `PATH`. The batch row reads the file paths with it. Absent: the row does nothing.
+- **jq** on `PATH`. The session hook reads the file path with it. Absent: the row does nothing.
   [Install jq](https://jqlang.org/download/).
-- **goimports** on `PATH`. It is never downloaded on the fly; if it is not present, the batch
-  row skips the files, and the SessionStart probe reports the gap. For how to install it, see
+- **goimports** on `PATH`. It is never downloaded on the fly; if it is not present, the session
+  hook skips the file, and the SessionStart probe reports the gap. For how to install it, see
   [goimports: Overview](https://pkg.go.dev/golang.org/x/tools/cmd/goimports#pkg-overview).
 - **`go` on `PATH` (optional).** Used only to resolve the `-local` grouping
   prefix (`go list -m`). Absent: `goimports` still formats and orders imports, just
@@ -94,26 +96,23 @@ its bundled checker. It installs nothing.
 ### Hook budget accounting
 
 Per [`docs/contracts/hook-budget/README.md`](../../docs/contracts/hook-budget/README.md),
-the `PostToolBatch` row is always-on: the event has no matcher, so it fires on every batch of every
-session. Its launcher flag `--skip-unless-batch-writes` closes before bash starts unless a
-`Write`, `Edit` or `MultiEdit` call in the batch names a `.go` file, so a batch that only reads Go
-costs the `node` launcher alone. Measured on WSL2 Ubuntu (bash 5.3.9, goimports 0.52.0, go 1.27.2,
-node 24) on 2026-10-15, before that flag, with the row launched as `hooks.json` registers it, ten
-fires per case; spawns are from `scripts/hook-census.sh`:
+the `PostToolUse` handlers are not always-on: a tool call that is not a `Write` or `Edit` of a
+`.go` file fails their `if` and starts no process (k = 0). Measured on WSL2 Ubuntu (bash 5.3.9,
+goimports 0.52.0, go 1.27.2, node 24) on 2026-10-15, ten fires, spawns from
+`scripts/hook-census.sh`:
 
-| Batch | Median wall | Min-max | Spawns |
+| Fire | Median wall | Min-max | Spawns |
 | --- | --- | --- | --- |
-| No `.go` in the payload | 0.042 s | 0.040-0.050 s | 1 (the `node` launcher) |
-| A `Read` of a `.go` file, nothing to rewrite | 0.052 s | 0.043-0.063 s | 6 (1 with the flag, counted from the code) |
 | One `Edit` of a `.go` file that needs a rewrite | 0.129 s | 0.111-0.166 s | 24 |
 
 Spawn counts after the switch to the shared resolver (`scripts/hook-census.sh`, 2026-11-17,
 same host, goimports 0.52.0, go 1.27.4): one batch editing two files of one module costs 30
 spawns, down from 34, because `go list -m` now runs once per directory instead of once per file.
-The ceiling for a per-batch formatter row is 1 s median per fire. The pre-commit entry on one
+The ceiling for an in-session formatter is 1 s median per fire. The pre-commit entry on one
 staged `.go` file that needs a rewrite takes a median 0.078 s (0.068-0.083 s). Fences:
-`.performance/ratchets.json` holds a batch that only reads a `.go` file at 1 spawn, and the Stop row with
-`go_format_end_of_turn` off (its default) at 1 spawn.
+`.performance/ratchets.json` holds a `.go` edit with `go_format_enabled` off at 1 spawn, and the
+Stop row with `go_format_end_of_turn` off (its default) at 1 spawn;
+`scripts/formatter-hook-rows.test.mjs` checks which tool calls each handler's `if` admits.
 
 ## Install
 

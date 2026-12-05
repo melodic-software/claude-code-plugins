@@ -3,6 +3,12 @@
 All notable changes to the `visualization` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.4.1] - 2026-12-05
+
+### Fixed
+
+- `/visualization:visualize` opens a rich page through the shared `lib/open-file.mjs` helper, so the page also opens under WSL, and the path is still reported when no opener exists. Unattended runs only report the path.
+
 ## [2.4.0] - 2026-12-05
 
 ### Changed

@@ -310,6 +310,9 @@ scan_malformed_rule() {
   local text="$1" src="$2" rest tok
   rest="${text#"${text%%[![:space:]]*}"}"
   [[ -n "$rest" ]] || return 0
+  # https://code.claude.com/docs/en/permissions.md accepts a tool glob after a literal mcp__<server>__ prefix.
+  local mcp_glob_ere='^mcp__[A-Za-z0-9_-]+__[A-Za-z0-9_*-]*$'
+  [[ "$rest" =~ $mcp_glob_ere ]] && return 0
   tok="$(printf '%s\n' "$rest" | grep -oE "^${CCPERM_TOOL_TOKEN_ERE}" 2>/dev/null | head -n 1 || true)"
   if [[ -z "$tok" ]]; then
     emit error P5 "$src" "malformed Tool(content) rule '$text' — it is not Tool or Tool(specifier). Claude Code reports this shape as invalid settings."

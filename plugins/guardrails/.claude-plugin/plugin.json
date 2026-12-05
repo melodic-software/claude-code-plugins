@@ -103,7 +103,7 @@
     "merge_guard_ignored_checks": {
       "type": "string",
       "title": "Merge guard ignored checks",
-      "description": "Comma-separated <app slug>:<check name> pairs the merge guard never judges as pending or failing, the only way a failed check is cleared. The default names the pr-merge lane's merge job, which runs as the merger, not a gate, by display name and by job id. Empty judges every check.",
+      "description": "Comma-separated <app slug>:<check name> entries the merge guard never judges as pending or failing; append @<owner>/<repo>:<base branch> to scope an entry to one base. The default ignores the pr-merge lane's Merge/merge jobs. Empty judges every check. Details: README Option details.",
       "default": "github-actions:Merge,github-actions:merge"
     },
     "block_lane_pr_disable_auto_enabled": {
@@ -264,5 +264,5 @@
       "default": ""
     }
   },
-  "version": "6.3.8"
+  "version": "6.4.0"
 }

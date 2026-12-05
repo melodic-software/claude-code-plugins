@@ -3,6 +3,18 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [6.4.0] - 2026-12-05
+
+### Added
+
+- `merge_guard_ignored_checks` accepts a scoped entry, `<app slug>:<check name>@<owner>/<repo>:<base branch>`, which ignores that check only on a pull request into that base branch of that repository; a merge of the same pull request shape into any other base or repository still blocks on it. The repository compares without case, as GitHub's names do, and the base branch with case, as git's refs do. An unscoped `<app slug>:<check name>` entry behaves exactly as before, and the default is unchanged. The merge guard and `/source-control:pull-request merge` read the rule from the same `merge-readiness.sh`, so a long-lived integration branch that already carries known-failing checks no longer forces turning the guard off or ignoring those checks on every pull request.
+
+## [6.3.9] - 2026-12-05
+
+### Changed
+
+- block-root-delete-target judges an `mv` source that resolves at hook time to an existing regular file the way it judges a non-recursive `rm` of that file, so moving one file out of another checkout, such as `mv <other checkout>/README.md <other checkout>/.work/README.md` or the same move through a variable bound to a literal earlier in the command, no longer asks with a reason that calls it a recursive delete. A directory, glob, symlink or junction, missing or `.git` source still asks, as do a source under `~/.claude`, a `block_root_delete_target_protected_trees` entry or another session's scratchpad, a destination left with an unresolved variable, and a `-t` move or one `xargs` or `parallel` feeds.
+
 ## [6.3.8] - 2026-12-05
 
 ### Changed

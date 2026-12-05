@@ -139,8 +139,10 @@ A failed check clears only by passing or through the guardrails `merge_guard_ign
 setting. The script reads the operator's guardrails entry from their settings files
 (`merge-guard-option.mjs`), the value Claude Code hands the merge guard, and otherwise applies the
 option's default (`github-actions:Merge,github-actions:merge`); a settings file it cannot read is
-`UNCHECKED`, and so is a machine without `node`. On a triangular flow, name the base
-repository in place of `$REPO`, as the top of this file says.
+`UNCHECKED`, and so is a machine without `node`. An entry
+`<app slug>:<check name>@<owner>/<repo>:<base branch>` ignores that check only on a pull request
+into that base of that repository, the same rule the merge guard applies. On a triangular flow,
+name the base repository in place of `$REPO`, as the top of this file says.
 
 ## Wait for a known merge state
 

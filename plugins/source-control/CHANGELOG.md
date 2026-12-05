@@ -3,6 +3,18 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [19.4.0] - 2026-12-05
+
+### Added
+
+- `merge_guard_ignored_checks` accepts a scoped entry, `<app slug>:<check name>@<owner>/<repo>:<base branch>`, which ignores that check only on a pull request into that base branch of that repository; a merge of the same pull request shape into any other base or repository still blocks on it. The repository compares without case, as GitHub's names do, and the base branch with case, as git's refs do. An unscoped `<app slug>:<check name>` entry behaves exactly as before, and the default is unchanged. The merge guard and `/source-control:pull-request merge` read the rule from the same `merge-readiness.sh`, so a long-lived integration branch that already carries known-failing checks no longer forces turning the guard off or ignoring those checks on every pull request.
+
+## [19.3.0] - 2026-12-05
+
+### Changed
+
+- The pull-request monitor's watch over several PRs (`monitor-poll.sh --pr <N>,<M>`) now attaches one `gh event listen` stream per PR and reads a PR only when its own stream wakes, instead of polling every PR on `--interval`. The `--safety-interval` safety poll still reads every PR. When any PR's stream fails to attach (for example at the account's subscription limit) or ends mid-watch, the watch stops the other streams and polls every PR on `--interval`, as before.
+
 ## [19.2.3] - 2026-12-05
 
 ### Fixed

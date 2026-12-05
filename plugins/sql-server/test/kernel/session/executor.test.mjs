@@ -356,7 +356,6 @@ describe('list_databases', () => {
     fakeTedious({
       answer: (request, connection) => {
         if (/SERVERPROPERTY\('EngineEdition'\)/.test(request.sql)) connection.respond([{ engineEdition: edition, seesEvery: edition === 5 ? null : 1 }]);
-        else if (/'CREATE DATABASE'/.test(request.sql)) connection.respond([{ createDatabase: 1, dbo: 1, dboSid: 1, databaseManager: 0, definitionReader: 0, inMaster: 1 }]);
         else connection.respond(shows[connection.config.options.database].map((name) => ({ name })));
       },
     });

@@ -68,6 +68,7 @@ error everywhere; codes 10 and up carry the meanings below; any other non-zero c
 | `guard.sh <base-sha> <pr-snapshot-file>` | Checks a step stayed on the branch and opened no PR | 10 stop (prints `branch-changed`, `base-not-ancestor`, `new-pr` lines); 11 prints `squash git reset --soft <base-sha>` |
 
 The page template is `${CLAUDE_PLUGIN_ROOT}/reference/repo-sweep-plan-page.html`.
+`<plugin-root>` in the reference files is `${CLAUDE_PLUGIN_ROOT}`.
 
 `<plugin-repo>` in the reference files is the `owner/repo` this plugin ships from: the path of the
 GitHub URL in the `repository` field of `${CLAUDE_PLUGIN_ROOT}/.claude-plugin/plugin.json`

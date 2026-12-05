@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/guardrails/hooks/merge-guard-fixtures.sh plugins/guardrails/hooks/guardrails-test-helpers.sh lib/merge-hold-labels.json lib/merge-guard-option.mjs lib/plugin-options.mjs plugins/guardrails/hooks/merge-guard.sh plugins/guardrails/.claude-plugin/plugin.json plugins/source-control/skills/pull-request/scripts/merge-readiness.sh plugins/guardrails/hooks/fixtures/check-runs-ci-status.json plugins/guardrails/hooks/fixtures/reviews-page1.json plugins/guardrails/hooks/fixtures/reviews-page2.json plugins/guardrails/hooks/fixtures/pr-verify-index-sha-artifacts.json plugins/guardrails/hooks/fixtures/pr-verify-fail-run-artifacts.json plugins/guardrails/hooks/fixtures/pr-verify-fail-run.json .github/scripts/pr-verify/write-verdict.mjs plugins/guardrails/hooks/fixtures/pr-require-checks-runs.json plugins/guardrails/hooks/fixtures/pr-require-checks-jobs.json .github/scripts/pr-merge/merge-holds.mjs .github/scripts/pr-verify/fixtures/status-api.json plugins/guardrails/hooks/fixtures/annotations-ci-status-held.json
+# test-scope: plugins/guardrails/hooks/merge-guard-fixtures.sh plugins/guardrails/hooks/guardrails-test-helpers.sh lib/merge-hold-labels.json lib/merge-guard-option.mjs lib/plugin-options.mjs plugins/guardrails/hooks/merge-guard.sh plugins/guardrails/.claude-plugin/plugin.json plugins/source-control/skills/pull-request/scripts/merge-readiness.sh plugins/guardrails/hooks/fixtures/check-runs-ci-status.json plugins/guardrails/hooks/fixtures/reviews-page1.json plugins/guardrails/hooks/fixtures/reviews-page2.json plugins/guardrails/hooks/fixtures/pr-verify-index-sha-artifacts.json plugins/guardrails/hooks/fixtures/pr-verify-fail-run-artifacts.json plugins/guardrails/hooks/fixtures/pr-verify-fail-run.json .github/scripts/pr-verify/write-verdict.mjs plugins/guardrails/hooks/fixtures/pr-require-checks-runs.json plugins/guardrails/hooks/fixtures/pr-require-checks-jobs.json .github/scripts/pr-merge/merge-holds.mjs .github/scripts/pr-verify/fixtures/status-api.json plugins/guardrails/hooks/fixtures/annotations-ci-status-held.json .github/scripts/work-resolve-issue/fixtures/pull-open.json
 
 # shellcheck disable=SC2016
 set -uo pipefail
@@ -127,6 +127,53 @@ guardrails_setting "github-actions:Merge, ci:flaky-lint"
 OUT=$(env TMPDIR="$TEST_TMPDIR/no-such-tmp" PATH="$BIN:$PATH" FAKE_GH_DIR="$FIX" bash "$SKILL_COPY/merge-readiness.sh" acme/widgets 42 2>&1)
 RC=$?
 assert_exit "unusable TMPDIR still reads custom guardrails setting -> READY" 0 "$RC"
+scoped_pr() {
+  scenario none none green green
+  jq --arg repo "$1" --arg base "$2" \
+    '.head.repo.full_name = $repo | .base.ref = $base | .base.repo.full_name = $repo' \
+    "$LIB_DIR/../.github/scripts/work-resolve-issue/fixtures/pull-open.json" >"$FIX/pr.json"
+  jq --arg n "${3:-flaky-lint}" \
+    '.check_runs[0].name = $n | .check_runs[0].app.slug = "ci" | .check_runs[0].conclusion = "failure"' \
+    "$HOOK_DIR/fixtures/check-runs-ci-status.json" >"$FIX/checks.json"
+}
+guardrails_setting "github-actions:Merge, ci:flaky-lint@acme/widgets:integration"
+scoped_pr acme/widgets integration
+skill_check
+assert_exit "a scoped entry names the failure and this base -> the skill reads READY" 0 "$RC"
+guard_check "a scoped entry names the failure and this base -> the guard lets the merge run" 0
+scoped_pr acme/widgets main
+skill_check
+assert_exit "a scoped entry for another base -> the skill holds" 1 "$RC"
+assert_contains "a scoped entry for another base -> the failure is named" "$OUT" "Failing checks: flaky-lint"
+guard_check "a scoped entry for another base -> the guard refuses" 2
+scoped_pr acme/gadgets integration
+skill_check
+assert_exit "a scoped entry for another repository, same base name -> the skill holds" 1 "$RC"
+guard_check "a scoped entry for another repository, same base name -> the guard refuses" 2
+guardrails_setting "ci:flaky-lint@Acme/Widgets:integration"
+scoped_pr acme/widgets integration
+skill_check
+assert_exit "a scoped entry's repository compares without case, as GitHub's does -> READY" 0 "$RC"
+guardrails_setting "ci:flaky-lint@acme/widgets:Integration"
+skill_check
+assert_exit "a scoped entry's base branch compares with case, as git's does -> held" 1 "$RC"
+guardrails_setting "ci:flaky-lint@acme/widgets:release/v2@rc"
+scoped_pr acme/widgets release/v2@rc
+skill_check
+assert_exit "a scoped entry whose base holds a slash and an @ -> READY" 0 "$RC"
+guardrails_setting "ci:other@acme/widgets:integration"
+scoped_pr acme/widgets integration
+skill_check
+assert_exit "a scoped entry for another check on this base -> held" 1 "$RC"
+guardrails_setting "ci:test (node@20)"
+scoped_pr acme/widgets integration "test (node@20)"
+skill_check
+assert_exit "an unscoped entry whose check name holds an @ -> still ignored everywhere" 0 "$RC"
+guardrails_setting "ci:flaky-lint@acme/widgets:integration"
+scoped_pr acme/widgets integration "flaky-lint@acme/widgets:integration"
+skill_check
+assert_exit "an entry is still matched whole, as an unscoped one is today" 0 "$RC"
+guardrails_setting "github-actions:Merge, ci:flaky-lint"
 assert_eq "the built-in default is the guardrails option's declared default" \
   "$(jq -r '.userConfig.merge_guard_ignored_checks.default' "$LIB_DIR/../plugins/guardrails/.claude-plugin/plugin.json")" \
   "$(grep -o 'MERGE_GUARD_IGNORED_CHECKS-[^}]*' "$LIB_DIR/merge-readiness.sh" | cut -d- -f2-)"

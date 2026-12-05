@@ -36,16 +36,17 @@ if ! command -v jq >/dev/null 2>&1 || ! command -v node >/dev/null 2>&1; then
 fi
 
 # shellcheck disable=SC2016 # the CLAUDE_PLUGIN_ROOT placeholders are literal manifest text
-EXPECTED_ROW='["${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs","--run-if-unset-or-true","EOL_NORMALIZER_ENABLED","--skip-unless-batch-writes","^","${CLAUDE_PLUGIN_ROOT}/hooks/eol-normalizer.sh"]'
-expect "hooks.json: no PostToolUse row" "0" "$(jq '[.hooks.PostToolUse // [] | .[]] | length' "$HOOKS_JSON")"
+EXPECTED_ROW='["${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs","--run-if-unset-or-true","EOL_NORMALIZER_ENABLED","${CLAUDE_PLUGIN_ROOT}/hooks/eol-normalizer.sh"]'
+expect "hooks.json: no PostToolBatch row" "0" "$(jq '[.hooks.PostToolBatch // [] | .[]] | length' "$HOOKS_JSON")"
 expect "hooks.json: no Stop row (the entry reports nothing, so there is no end-of-turn mode)" "0" "$(jq '[.hooks.Stop // [] | .[]] | length' "$HOOKS_JSON")"
 expect "hooks.json: one hook command outside SessionStart" "1" "$(jq '[.hooks | del(.SessionStart)[][].hooks[]] | length' "$HOOKS_JSON")"
-expect "hooks.json: one PostToolBatch group with one handler" "1 1" "$(jq -r '.hooks.PostToolBatch | "\(length) \(.[0].hooks | length)"' "$HOOKS_JSON")"
-expect "hooks.json: the batch handler is exec form with no matcher, no if, no async, no shell" \
-  "node true true true true $EXPECTED_ROW" \
-  "$(jq -r '.hooks.PostToolBatch[0] as $g | $g.hooks[0] | "\(.command) \($g | has("matcher") | not) \(has("if") | not) \(has("async") | not) \(has("shell") | not) \(.args | tojson)"' "$HOOKS_JSON")"
+expect "hooks.json: one PostToolUse group with one handler, matching exactly Write, Edit and MultiEdit, so Read, Grep, Glob, Bash and NotebookEdit start nothing" \
+  "1 1 Write|Edit|MultiEdit" "$(jq -r '.hooks.PostToolUse | "\(length) \(.[0].hooks | length) \(.[0].matcher)"' "$HOOKS_JSON")"
+expect "hooks.json: the handler is exec form with no if, no async, no shell" \
+  "node true true true $EXPECTED_ROW" \
+  "$(jq -r '.hooks.PostToolUse[0].hooks[0] | "\(.command) \(has("if") | not) \(has("async") | not) \(has("shell") | not) \(.args | tojson)"' "$HOOKS_JSON")"
 
-ROW_JSON=$(jq -c '.hooks.PostToolBatch[0].hooks[0]' "$HOOKS_JSON")
+ROW_JSON=$(jq -c '.hooks.PostToolUse[0].hooks[0]' "$HOOKS_JSON")
 
 # shellcheck disable=SC2016  # the literal text of the script's kill-switch line
 PRED_LINE=$(grep -m1 -F '[[ "${CLAUDE_PLUGIN_OPTION_EOL_NORMALIZER_ENABLED:-true}" == "true" ]] || exit 0' "$HOOK")
@@ -62,7 +63,7 @@ printf '%s\n' '#!/usr/bin/env bash' ': >"$ROWGATE_OUT/started"' 'cat >"$ROWGATE_
   >"$ROWGATE/root/hooks/eol-normalizer.sh"
 chmod +x "$ROWGATE/root/hooks/eol-normalizer.sh"
 cp "$HOOK_DIR/exec-bash.mjs" "$ROWGATE/root/hooks/exec-bash.mjs"
-printf '{"session_id":"row-1","hook_event_name":"PostToolBatch","tool_calls":[{"tool_name":"Write","tool_input":{"file_path":"x.txt"}}]}\n' >"$ROWGATE/payload"
+printf '{"session_id":"row-1","hook_event_name":"PostToolUse","tool_name":"Write","tool_input":{"file_path":"x.txt"}}\n' >"$ROWGATE/payload"
 ROW_ARGS_RUN=()
 while IFS= read -r row_arg; do
   # shellcheck disable=SC2016  # the placeholder is matched literally, as Claude Code substitutes it
@@ -135,25 +136,6 @@ for how in SHELLOPTS BASH_ENV; do
   fi
 done
 
-case_dir="$ROWGATE/no-file-path"
-mkdir -p "$case_dir"
-row_out=$(run_opt "$case_dir" true node "${ROW_ARGS_RUN[@]}" <<<'{"session_id":"row-2","hook_event_name":"PostToolBatch","tool_calls":[{"tool_name":"Bash","tool_input":{"command":"ls"}}]}')
-if [[ ! -e "$case_dir/started" && $? -eq 0 && -z "$row_out" ]]; then
-  ok "row-gate: a batch with no file_path never starts the script"
-else
-  fail "row-gate: a batch with no file_path started the script or printed output ($row_out)"
-fi
-
-case_dir="$ROWGATE/read-only"
-mkdir -p "$case_dir"
-row_out=$(run_opt "$case_dir" true node "${ROW_ARGS_RUN[@]}" <<<'{"session_id":"row-3","hook_event_name":"PostToolBatch","tool_calls":[{"tool_name":"Read","tool_input":{"file_path":"a.py"}},{"tool_name":"Grep","tool_input":{"pattern":"x","path":"b.ts"}},{"tool_name":"Glob","tool_input":{"pattern":"*.md"}}]}')
-row_rc=$?
-if [[ ! -e "$case_dir/started" && $row_rc -eq 0 && -z "$row_out" ]]; then
-  ok "row-gate: a Read, Grep and Glob batch never starts bash"
-else
-  fail "row-gate: a Read, Grep and Glob batch started bash or printed output (rc=$row_rc out=$row_out)"
-fi
-
 if ! command -v git >/dev/null 2>&1; then
   echo "SKIP: git not on PATH -- eol-normalizer behavior tests skipped"
   echo "PASS=$PASS FAIL=$FAIL"
@@ -171,11 +153,15 @@ new_repo() {
   git -C "$r" config user.name t
 }
 
-mapfile -t ROW_ARGS < <(jq -r '.hooks.PostToolBatch[0].hooks[0].args[]' "$HOOKS_JSON" | sed "s#\${CLAUDE_PLUGIN_ROOT}#$PLUGIN_ROOT#g")
+mapfile -t ROW_ARGS < <(jq -r '.hooks.PostToolUse[0].hooks[0].args[]' "$HOOKS_JSON" | sed "s#\${CLAUDE_PLUGIN_ROOT}#$PLUGIN_ROOT#g")
 
 payload() {
   local tool="$1"
   shift
+  if (($# == 1)); then
+    jq -n --arg t "$tool" --arg f "$1" '{session_id: "s", hook_event_name: "PostToolUse", tool_name: $t, tool_input: {file_path: $f}, tool_use_id: "toolu_x"}'
+    return
+  fi
   jq -n --arg t "$tool" '{session_id: "s", hook_event_name: "PostToolBatch", tool_calls: [$ARGS.positional[] | {tool_name: $t, tool_input: {file_path: .}, tool_use_id: "toolu_x", tool_response: "ok"}]}' --args "$@"
 }
 
@@ -330,10 +316,10 @@ expect "jq absent: silent exit 0 and the file untouched" "0|1" "$?|$(cr_count "$
 
 CENSUS="$REPO_ROOT/scripts/hook-census.sh"
 if [[ -f "$CENSUS" ]] && command -v strace >/dev/null 2>&1 && strace -qq -o /dev/null -e trace=execve true 2>/dev/null; then
-  out="$(bash "$CENSUS" eol-normalizer PostToolBatch eol-normalizer.sh \
-    '{"session_id":"census","hook_event_name":"PostToolBatch","cwd":"@DIR@","tool_calls":[{"tool_name":"Bash","tool_input":{"command":"true"},"tool_use_id":"toolu_census","tool_response":"ok"}]}' \
-    --check 'test ! -s "$HOOK_STDOUT"')"
-  expect "spawn budget: a batch with no file path costs only the node launcher" "spawns=1" "${out%% *}"
+  out="$(bash "$CENSUS" eol-normalizer PostToolUse eol-normalizer.sh \
+    '{"session_id":"census","hook_event_name":"PostToolUse","cwd":"@DIR@","tool_name":"Write","tool_input":{"file_path":"@DIR@/a.txt"},"tool_use_id":"toolu_census"}' \
+    --env CLAUDE_PLUGIN_OPTION_EOL_NORMALIZER_ENABLED=false --check 'test ! -s "$HOOK_STDOUT"')"
+  expect "spawn budget: with eol_normalizer_enabled off, a Write costs only the node launcher" "spawns=1" "${out%% *}"
 else
   echo "NOTE: a working strace or scripts/hook-census.sh is absent; the spawn budget case did not run."
 fi

@@ -1,8 +1,8 @@
 # eol-normalizer
 
 A Claude Code plugin that normalizes the working-tree line endings of the files
-Claude writes. Once per batch of tool calls, for each file a `Write`, `Edit` or
-`MultiEdit` in the batch named, it resolves the file's `.gitattributes` `eol=`
+Claude writes. After each `Write`, `Edit` or `MultiEdit`, for the file the call
+named, it resolves the file's `.gitattributes` `eol=`
 value via [`git check-attr`](https://git-scm.com/docs/git-check-attr) and
 rewrites the file's line endings to match. Symmetric CRLF↔LF, idempotent,
 best-effort, and silent: nothing it does reaches the model.
@@ -72,24 +72,24 @@ The hook itself runs on Bash 3.2+.
 ### Hook budget accounting
 
 Per [`docs/contracts/hook-budget/README.md`](../../docs/contracts/hook-budget/README.md),
-the `PostToolBatch` row is always-on: the event has no matcher, so it fires on every batch of every
-session. Its launcher flag `--skip-unless-batch-writes '^'` closes before bash starts unless a
-`Write`, `Edit` or `MultiEdit` call in the batch names a file path, so a batch that only reads costs
-the `node` launcher alone. The row has no `if` and its pattern matches every path, and that is
-deliberate (#3411): which files it normalizes is decided by the consuming repository's
-`.gitattributes` through `git check-attr eol text`, not by file type, so the set a filter would have
-to reproduce is every file. Measured on WSL2 Ubuntu (bash 5.3.9, node 24, jq 1.8.2) on 2026-10-15,
-before that flag, with the row launched as `hooks.json` registers it, ten fires per case, repository
-`.gitattributes` saying `eol=lf`; spawns are from `scripts/hook-census.sh`:
+the `PostToolUse` row runs on a matcher of exactly `Write|Edit|MultiEdit`, so Claude Code starts
+no process for a `Read`, `Grep`, `Glob`, `Bash`, `NotebookEdit` or any other tool call (k = 0),
+and one `node` launcher per write. The row has no `if`, and that is deliberate (#3411): which files
+it normalizes is decided by the consuming repository's `.gitattributes` through
+`git check-attr eol text`, not by file type, so the set an `if` would have to reproduce is every
+file, which the matcher already gives. Parallel writes to one file in a single batch can see a
+rewrite between them; see
+[ADR 0072's 2026-12-03 addendum](../../docs/adr/0072-place-each-check-by-coverage-cost-and-model-facing-output.md#addendum-2026-12-03-formatters-run-per-matching-edit).
+Measured on WSL2 Ubuntu (bash 5.3.9, node 24, jq 1.8.2) on 2026-10-15, ten fires, repository
+`.gitattributes` saying `eol=lf`, spawns from `scripts/hook-census.sh`:
 
-| Batch | Median wall | Min-max | Spawns |
+| Fire | Median wall | Min-max | Spawns |
 | --- | --- | --- | --- |
-| A `Bash` call only (no file path) | 0.047 s | 0.044-0.054 s | 1 (the `node` launcher) |
-| A `Read` of a governed file | 0.051 s | 0.045-0.058 s | 3 (1 with the flag, counted from the code) |
 | One `Edit` of a CRLF file that needs a rewrite | 0.078 s | 0.068-0.094 s | 16 |
 
-The ceiling for a per-batch formatter row is 1 s median per fire. Fences:
-`.performance/ratchets.json` holds the no-file-path batch and the Read-only batch at 1 spawn each.
+The ceiling for an in-session formatter is 1 s median per fire. Fences:
+`.performance/ratchets.json` holds a `Write` with `eol_normalizer_enabled` off at 1 spawn, and
+`scripts/formatter-hook-rows.test.mjs` checks which tool calls the matcher admits.
 
 ## Install
 

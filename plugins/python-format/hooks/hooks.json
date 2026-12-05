@@ -1,8 +1,9 @@
 {
-  "description": "Formats Python with the resolved format command once per batch of tool calls; harness-ops reports a missing adapter tool or a drifted git-hook entry at session start, from this plugin's prerequisites.json.",
+  "description": "Formats Python with the resolved format command after each Write or Edit of a .py or .pyi file; harness-ops reports a missing adapter tool or a drifted git-hook entry at session start, from this plugin's prerequisites.json.",
   "hooks": {
-    "PostToolBatch": [
+    "PostToolUse": [
       {
+        "matcher": "Write|Edit",
         "hooks": [
           {
             "type": "command",
@@ -11,10 +12,45 @@
               "${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs",
               "--run-if-unset-or-true",
               "PYTHON_FORMAT_ENABLED",
-              "--skip-unless-batch-writes",
-              "\\.pyi?$",
               "${CLAUDE_PLUGIN_ROOT}/hooks/python-format.sh"
             ],
+            "if": "Edit(//**/*.py)",
+            "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs",
+              "--run-if-unset-or-true",
+              "PYTHON_FORMAT_ENABLED",
+              "${CLAUDE_PLUGIN_ROOT}/hooks/python-format.sh"
+            ],
+            "if": "Write(//**/*.py)",
+            "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs",
+              "--run-if-unset-or-true",
+              "PYTHON_FORMAT_ENABLED",
+              "${CLAUDE_PLUGIN_ROOT}/hooks/python-format.sh"
+            ],
+            "if": "Edit(//**/*.pyi)",
+            "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs",
+              "--run-if-unset-or-true",
+              "PYTHON_FORMAT_ENABLED",
+              "${CLAUDE_PLUGIN_ROOT}/hooks/python-format.sh"
+            ],
+            "if": "Write(//**/*.pyi)",
             "timeout": 15
           }
         ]

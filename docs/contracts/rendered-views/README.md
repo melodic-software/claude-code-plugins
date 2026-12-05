@@ -406,6 +406,39 @@ notice. What decided it is `argument`, `userConfig`, `team`, `personal override`
 default`, or `fell back: <medium> unreachable: <reason>`, so a skill never prints a dead file path
 without saying why.
 
+## Opening a rendered file
+
+A producer that writes a local file for a person to see opens it with `lib/open-file.mjs` (each
+such plugin carries a generated copy in its `lib/`, listed in `scripts/shared-copies.txt`), never
+with a platform command written into its own instructions. The skill decides when to open; the
+helper owns how.
+
+- **HTML opens automatically** in the default browser once the file is written, in a local
+  interactive session. A remote, web or CI session opens nothing and hands back the path (see the
+  reachability table above).
+- **An unattended session opens nothing.** With no person present (a loop, a lane, CI, a
+  background run or a `dontAsk` run), the producer skips the helper and only prints the path or
+  link.
+- **Markdown and code open in the editor.** The producer passes `--editor`: VS Code's `code`
+  command when it is on `PATH`, otherwise the default opener.
+- **The path is always the delivery.** The helper prints the absolute path first. With no opener it
+  says so on stderr and still exits 0, so the skill hands back the path.
+- **One ordered platform table** (`OPENERS` in `lib/open-file.mjs`) picks the opener: WSL, macOS,
+  native Windows, other Linux, in that order, a later matching row serving as the fallback when an
+  earlier launch fails. On WSL the helper converts the path with `wslpath -w`, hands it to
+  `explorer.exe`, and counts exit 1 as opened; it also prints a `file://wsl.localhost/<distro>/...`
+  link for Windows Terminal.
+
+- **Pointer**: when changing the WSL row, fetch
+  <https://learn.microsoft.com/en-us/windows/wsl/filesystems#view-your-current-directory-in-windows-file-explorer>
+  live.
+- **Pointer**: when changing which `explorer.exe` exit codes count as opened, read
+  <https://github.com/microsoft/WSL/issues/6565>.
+- **Pointer**: when changing the WSL link form, read
+  <https://github.com/microsoft/terminal/issues/14116>.
+- **Pointer**: when changing editor mode on WSL, fetch
+  <https://code.visualstudio.com/docs/remote/wsl#_open-a-remote-folder-or-workspace> live.
+
 ## Shipped fallback chain and its reconciliation
 
 The shipped fallback chain for the existing emitting surfaces that publish
@@ -944,8 +977,10 @@ skill runs its `resolve` or `branding` command and never reads the files itself.
   After merging, the resolver checks every pair an overridden palette role takes part in across
   both schemes (`fg`, `muted` and `link` on `bg` and `panel` at 4.5:1; `focus` on `bg` and `panel`
   at 3:1, per [ADR 0133](../../adr/0133-let-a-consumer-brand-rendered-pages-through-one-shared-token-layer.md)
-  Decision 3); any override that fails a pair reverts to the shipped value with a notice naming the
-  role, scheme, pair and measured ratio.
+  Decision 3). Where the shipped pair itself sits below that floor (shipped light `muted` on `bg`
+  and `panel`), the pair's floor is the shipped pair's own ratio, so an override that keeps or
+  raises that contrast stays. Any override that fails a pair reverts to the shipped value with a
+  notice naming the role, scheme, pair and measured ratio.
 - **Per-user `branding` `userConfig` option shape.** Follows
   [plugin-option-naming](../plugin-option-naming/README.md) (`BRANDING_USER_CONFIG_OPTION` in
   `lib/view-registry.mjs`): key `branding`, `type: "string"`, title

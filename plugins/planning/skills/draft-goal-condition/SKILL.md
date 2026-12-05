@@ -33,9 +33,9 @@ stops from the pointer below, and if that does not fit the intent, route instead
   <https://code.claude.com/docs/en/goal#compare-ways-to-keep-a-session-running>, for when `/goal`,
   `/loop` and a Stop hook start the next turn and when each stops.
 
-A lever that repeats build-and-check rounds (a metric hill-climb, or a `/goal`, `/loop` or routine
-that edits each round) pays off only when the task repeats and the agent can run what it builds and
-see the result. When either is missing, prompt once instead.
+A lever that repeats build-and-check rounds (a metric hill-climb, or a `/goal`, `/loop` or cloud
+scheduled task (`/schedule`) that edits each round) pays off only when the task repeats and the
+agent can run what it builds and see the result. When either is missing, prompt once instead.
 
 - **Metric hill-climb** (one editable target, a scorer the agent cannot edit, keep a round's change
   when the score improves and revert it otherwise, log every round) → no new runner. For runtime
@@ -44,7 +44,7 @@ see the result. When either is missing, prompt once instead.
   which says when the bundled `claude-api` skill's hillclimb fits and who starts it.
 - **Interval-driven** ("every 5 minutes", "poll until") → `/loop`, not `/goal`.
 - **Cloud / sessionless / scheduled** ("nightly", "each morning", runs with no session open) →
-  routines / `/schedule`. Before recommending them, read their release status on
+  cloud scheduled tasks (`/schedule`). Before recommending them, read their release status on
   `https://code.claude.com/docs/en/routines` during the Step 1 fetch, and name it in the
   recommendation, so the user knows whether the surface may still change.
 - **Custom per-turn logic across all sessions** (deterministic script check, settings-scoped) → a
@@ -110,7 +110,8 @@ Fetch the current official `/goal` documentation and extract, from the page itse
 
 Primary source: `https://code.claude.com/docs/en/goal`. If Step 0 routing is in question,
 cross-check the scheduling comparison via the pages that doc links (`/en/scheduled-tasks`,
-routines) and the workflow row against `https://code.claude.com/docs/en/workflows`.
+`/en/routines` for cloud scheduled tasks) and the workflow row against
+`https://code.claude.com/docs/en/workflows`.
 
 Read each page through the docs lookup: follow
 `${CLAUDE_PLUGIN_ROOT}/reference/docs-lookup-procedure.md` with `<scripts>` =
@@ -315,8 +316,9 @@ removed must be re-set.
 **Native suggestions** are on unless `native_suggestions` resolves `off`, the value Step 4 prints: a personal `<home>/planning.local.yaml` value wins over the team `<home>/planning.yaml` value (`<home>` resolved as in [`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](../../reference/config.md) "Convention-home keys"), which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the `If /goal is available in your session` sentence below and write nothing in its place, not even a note that it was skipped or why; the Step 4 condition is still emitted.
 
 **Routing.** At the end of the run, always offer the `/goal` sentence:
-If /goal is available in your session (gate basis: not gated behind a setting, though a host may
-lack it; records in [reference/native-goal.md](reference/native-goal.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), you can run `/goal <condition>` with the
+If /goal is available in your session (when it is not:
+[goal: requirements](https://code.claude.com/docs/en/goal#requirements); records in
+[reference/native-goal.md](reference/native-goal.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), you can run `/goal <condition>` with the
 drafted text, instead of or alongside continuing by hand. Also
 propose it with `SetGoal`, leaving `ask_user` true, only when all of these hold: the tool
 resolves in this session, the session is the main thread of an interactive local session (not a

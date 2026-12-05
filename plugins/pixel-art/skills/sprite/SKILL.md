@@ -84,8 +84,12 @@ or earlier at the user's direction.
 ## 6. Deliver
 
 Report `sheet.png` (the engine asset), `sheet.json`, the preview, and the gallery `index.html`.
-Give the user a way to see it: the gallery path (via `wslpath -w` when the session runs in WSL),
-or the preview file sent with a file-sending tool when one exists.
+Give the user a way to see it: open the gallery with
+`node "${CLAUDE_PLUGIN_ROOT}/lib/open-file.mjs" "<gallery index.html>"` and report the path it
+prints (an unattended run, such as a loop, lane, CI, background or `dontAsk` run, skips the
+helper and reports the path only; the rest of when to open is in
+[rendered-views, "Opening a rendered file"](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/rendered-views/README.md#opening-a-rendered-file)),
+or send the preview file with a file-sending tool when one exists.
 
 ## Next
 

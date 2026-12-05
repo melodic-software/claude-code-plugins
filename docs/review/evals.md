@@ -122,6 +122,10 @@ statistics and grading are `/evals:methodology`'s.
 
 - The affected cases of the changed skills, in any plugin, and no others (Q8, Q30). For a cut to
   an agent body, the affected cases of each skill that dispatches that agent (Q61).
+- A `SKILL.md` cut whose every cut line sits in a paragraph or list item opening with
+  "With `--flag`, ...", before and after the edit, runs only the affected cases whose prompt
+  passes one of those flags. When none does, `select` lists the skill and its flags under
+  `uncovered:`, so the author adds a case (Q45, #20633).
 - `/evals:plugin-eval select <diff-base>` names them, with the agent-run count; its `cases:` line
   is the eval workflows' `cases` input, so one dispatch runs exactly that set (Q5). No known
   mapping drops an affected case. A plugin-wide file (`hooks/`, `.mcp.json`, `plugin.json`,
