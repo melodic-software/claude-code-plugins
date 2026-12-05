@@ -94,7 +94,7 @@ item").
 
 - **Research:** the pick and why, worded as a recommendation when a later interview item owns the
   choice; its costs; how the alternatives compare; what could not be verified; what later items
-  inherit from it; a link to the full findings file in the item's folder on the dossier branch, written `[<file>](<repo URL>/blob/<dossier branch>/<item key>-<item slug>/<file>)` with the branch and folder named as SKILL.md "Shared files" names them (the item key as the tracker gives it) and the index file the research returned (`RESEARCH.md` from `/discovery:research` (if enabled)), never the branch or the folder alone.
+  inherit from it; a link to the full findings file itself, its URL naming the dossier branch, the item's folder `<item key>-<item slug>` and the file as SKILL.md "Shared files" names them (the item key as the tracker gives it), in the forge's own file-link form, with the index file the research returned (`RESEARCH.md` from `/discovery:research` (if enabled)), never the branch or the folder alone.
 - **Interview:** the agreed result as a table, then out of scope, deferred, glossary changes and
   what later items inherit from it.
 - **Prototype:** the verdict (each pass check passed or failed), what it confirms or reverses,
