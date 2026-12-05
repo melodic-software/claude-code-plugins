@@ -5,7 +5,7 @@ import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "n
 import { join, relative, sep } from "node:path";
 import process from "node:process";
 
-import { main as checkSharedOptions } from "./sync-shared-plugin-options.mjs";
+import { main as checkSharedOptions, TITLE_LIMIT } from "./sync-shared-plugin-options.mjs";
 
 const root = process.cwd();
 const failures = [];
@@ -1265,7 +1265,6 @@ for (const path of argumentSkills) {
 
 const OPTION_NAMING_DOC = "docs/contracts/plugin-option-naming/README.md";
 const DESCRIPTION_BUDGET = 300;
-const TITLE_LIMIT = 28;
 const optionWarn = (path, message) => warn(path, `${message} (${OPTION_NAMING_DOC})`);
 const spacedLower = (text) => text.toLowerCase().replace(/[-\s]+/g, " ").trim();
 const TITLE_PROPER_NOUNS = new Set(["Windows", "Linux", "Claude", "Python", "Playwright", "Go"]);
