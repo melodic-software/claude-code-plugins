@@ -2,7 +2,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -42,9 +42,29 @@ test("fails closed on a range it cannot read as a single floor", () => {
   }
 });
 
-test("CLI accepts the running Node against the build package's engines", () => {
+test("CLI exits 0 when the running Node meets the manifest's floor", () => {
+  const dir = mkdtempSync(join(tmpdir(), "node-floor-"));
+  try {
+    const pkg = join(dir, "package.json");
+    writeFileSync(pkg, JSON.stringify({ engines: { node: ">=1" } }));
+    const r = spawnSync(process.execPath, [CLI, pkg], { encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("CLI evaluates the running Node against the build package's engines", () => {
+  const range = JSON.parse(readFileSync(BUILD_PKG, "utf8")).engines?.node;
+  assert.equal(checkNodeFloor(range, "999.0.0").ok, true, String(range));
+  const expected = checkNodeFloor(range, process.versions.node);
   const r = spawnSync(process.execPath, [CLI, BUILD_PKG], { encoding: "utf8" });
-  assert.equal(r.status, 0, r.stderr);
+  if (expected.ok) {
+    assert.equal(r.status, 0, r.stderr);
+  } else {
+    assert.equal(r.status, 1, r.stderr);
+    assert.match(r.stderr, /requires Node\.js >=/);
+  }
 });
 
 test("CLI exits 1 naming the floor when the running Node is below it", () => {
