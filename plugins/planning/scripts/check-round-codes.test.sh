@@ -950,6 +950,37 @@ round midline-is.md \
   'My recommendation: **yes** (verified, user, round 1).'
 runx "a backticked term Q1 defines mid-line with 'is a' that Q2 uses undefined fails undefined=" 1 empty-ledger.md midline-is.md '^undefined=7:dedupe key$'
 
+# Q1's Context holds the given line; Q2 (line 7) uses the given title and defines nothing.
+midline_pair() {
+  round "$1" \
+    'Scope check: 2 questions asked so far' \
+    'Q1: **Should triage group repeat crash reports?**' \
+    'Context:' \
+    "$2" \
+    'My recommendation: **yes** (verified, user, round 1).' \
+    '---' \
+    "Q2: **$3**" \
+    'Context:' \
+    '- Intake keys nothing today (triage/intake.py:12).' \
+    'My recommendation: **yes** (verified, user, round 1).'
+}
+midline_pair midline-comma.md '- Each report gets a dedupe key, a SHA-1 of its first error line (vendor/upstream-triage/README.md:7).' 'Should the dedupe key ignore line numbers?'
+runx "a term Q1 defines with the appositive ', a' that Q2 uses undefined fails undefined=" 1 empty-ledger.md midline-comma.md '^undefined=7:dedupe key$'
+midline_pair midline-plain-is.md '- Upstream hashes each report, and the dedupe key is a SHA-1 of its first error line (vendor/upstream-triage/README.md:7).' 'Should the dedupe key ignore line numbers?'
+runx "a plain-word term Q1 defines with 'is a' that Q2 uses undefined fails undefined=" 1 empty-ledger.md midline-plain-is.md '^undefined=7:dedupe key$'
+midline_pair midline-possessive.md '- Intake would group by upstream'\''s dedupe key (a SHA-1 of the first error line) (vendor/upstream-triage/README.md:7).' 'Should the dedupe key ignore line numbers?'
+runx "a term Q1 defines after a possessive that Q2 uses undefined fails undefined=" 1 empty-ledger.md midline-possessive.md '^undefined=7:dedupe key$'
+midline_pair midline-default.md '- The default is a 30-second backoff (src/retry.ts:9).' 'Should the default backoff change?'
+nox "'The default is a ...' registers no term (a header label word)" empty-ledger.md midline-default.md '^undefined='
+midline_pair midline-problem.md '- The problem is the silent retry (src/retry.ts:12).' 'Is the problem urgent?'
+nox "'The problem is the ...' registers no term (a header label word)" empty-ledger.md midline-problem.md '^undefined='
+midline_pair midline-intro-the.md '- For the webhook, the receiver acks within five seconds (src/hook.ts:3).' 'Should the webhook sender page on-call?'
+nox "'For the webhook, the receiver ...' registers no term (', the' is no appositive)" empty-ledger.md midline-intro-the.md '^undefined='
+midline_pair midline-intro-a.md '- For the webhook, a receiver acks within five seconds (src/hook.ts:3).' 'Should the webhook sender page on-call?'
+nox "'For the webhook, a receiver ...' registers no term (a comma after a prepositional phrase)" empty-ledger.md midline-intro-a.md '^undefined='
+midline_pair midline-stop.md '- Workers write the new cache, a shared Redis (src/cache.ts:4).' 'Should the new cache hold sessions?'
+nox "'the new cache, a ...' registers no term (a stop word in the term)" empty-ledger.md midline-stop.md '^undefined='
+
 WHY_HEAD=(
   'Scope check: 1 questions asked so far'
   'Q1: **Should failed jobs retry?**'
@@ -975,6 +1006,12 @@ runx "an older round's separate Costs: line under the recommendation satisfies t
 
 round why-alt-cost.md "${WHY_HEAD[@]}" '- Why: most failures are network blips that clear in seconds.' 'Alternatives:' '- (a) No retries: gains simpler code; costs every blip fails the job.'
 runx "an alternative's cost does not stand in for the recommendation's" 1 empty-ledger.md why-alt-cost.md '^missing=6:why-cost$'
+
+round why-though.md "${WHY_HEAD[@]}" '- Why: retries clear most blips, though a real outage surfaces a minute later.'
+runx "a Why: line that names the cost after 'though' passes" 0 empty-ledger.md why-though.md 'bare=0 status=ok structure=0$'
+
+round why-label-cost.md "${WHY_HEAD[@]}" '- Why: most failures are network blips that clear in seconds (cost-model.md:4).'
+runx "a cost word only inside a parenthesized source label states no cost" 1 empty-ledger.md why-label-cost.md '^missing=6:why-cost$'
 
 cp "$TMP/ledger.md" "$TMP/ledger.before" && cp "$TMP/no-scope.md" "$TMP/no-scope.before"
 bash "$SUT" --ledger "$TMP/ledger.md" "$TMP/no-scope.md" >/dev/null 2>&1

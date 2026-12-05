@@ -75,17 +75,19 @@ Structure checks run beside the bare-code check:
                   Context defines a term with `<term>: ...`, a line-opening
                   `<term> means` or `A <term> is`, or mid-line after an
                   article or possessive: `<term> is a|an|the`,
-                  `<term> (a|an|the` or `<term>, a|an|the`, where the term
-                  is one to three lower-case words with no stop word and
-                  no generic last word (`line`, `issue`, `step`), or one
-                  backticked span
+                  `<term> (a|an|the` or `<term>, a|an` (not after a
+                  preposition), where the term is one to three lower-case
+                  words with no stop word, no header label word
+                  (`default`, `problem`) and no generic last word (`line`,
+                  `issue`, `step`), or one backticked span
   why cost        a `Why:` line (a `- Why:` bullet included) under a
                   `My recommendation:` line, before `Alternatives:`, states
                   the recommendation's cost with `cost`, `costs`, `costly`,
-                  `price`, `trade-off`, `downside`, `drawback`, `at the
-                  expense of`, `gives up`, `but` or `slower`, or a `Costs:`
-                  line (older rounds) sits there too; else it prints
-                  `missing=<why line>:why-cost`
+                  `price`, `expensive`, `overhead`, `trade-off`, `downside`,
+                  `drawback`, `at the expense of`, `gives up`, `but`,
+                  `though`, `however` or `slower` outside inline code and
+                  parentheses, or a `Costs:` line (older rounds) sits there
+                  too; else it prints `missing=<why line>:why-cost`
   basis and flip  each `My recommendation:` question carries a checkable basis
                   (a file:line, URL, user-stated fact, session tool check with
                   what it showed, or a sourced Context reference — never bare
@@ -487,7 +489,7 @@ out="$(LC_ALL=C awk '
         if (nw >= 1 && nw <= 4 && length(t) >= 3 &&
           t !~ /^[qcfsp][0-9]+$/ && t !~ /^q[0-9]+\.s[0-9]+$/ &&
           t !~ /^(the|a|an|this|that|these|those|your|our|my|today|if|when|after|before|how|what|why|where|who)[ \t]/ &&
-          t !~ /^(gap|note|example|today|upstream|current|problem|context|basis|why|gains|costs|evidence|flips if|origin|source|alternatives|my recommendation|recommendation|withheld|discovery|no recommendation|your answer settles|checked against|departs from|commits you to|scope check|wayfind|open|later|term|summary|result|warning|caveat|tradeoff|trade-off|status|default|option|answer)$/) {
+          !label_word(t)) {
           add_term(t)
         }
       }
@@ -509,28 +511,35 @@ out="$(LC_ALL=C awk '
     }
     extract_midline_terms(low)
   }
+  function label_word(t) {
+    return t ~ /^(gap|note|example|today|upstream|current|problem|context|basis|why|gains|costs|evidence|flips if|origin|source|alternatives|my recommendation|recommendation|withheld|discovery|no recommendation|your answer settles|checked against|departs from|commits you to|scope check|wayfind|open|later|term|summary|result|warning|caveat|tradeoff|trade-off|status|default|option|answer)$/
+  }
   function generic_noun(t) {
     return t ~ /^(question|answer|decision|round|change|file|line|user|fact|option|choice|reason|reply|check|test|tool|rule|step|list|group|value|name|item|case|part|way|time|day|run|job|log|gap|bug|fix|issue|retry|store|queue|event|report|sender|receiver|reader|limit|window|error|alert|delay|burst|count|table|header|block|label|field|row|code|term|link|path|url|page|card|lane|mode|plan|spec|brief|task|work|note|doc|draft|scope|goal|bar|set)$/
   }
   # A term a Context line defines mid-line: an article or possessive, one to
   # three lower-case words (or one backticked span), then ` is a|an|the `,
-  # ` (a|an|the ` or `, a|an|the `, as in "a report joins the open cluster (the
-  # group of reports ...)". The last word must not be a generic noun and no
-  # word a stop word, so "the line is a ..." registers nothing.
-  function extract_midline_terms(low,    rest, m, t, nw, tw, k, ok) {
+  # ` (a|an|the ` or the appositive `, a|an ` (not after a preposition), as
+  # in "a report joins the open cluster (the group of reports ...)". A stop
+  # word, a header label word (`default`, `problem`) or a generic last word
+  # registers nothing, so "the line is a ..." and "for the webhook, a ..."
+  # define no term.
+  function extract_midline_terms(low,    rest, pre, m, t, nw, tw, k, ok) {
     rest = low
-    while (match(rest, /(^|[^a-z0-9_'\''-])(a|an|the|[a-z0-9_-]+'\''s)[ \t]+(`[^`]+`|[a-z][a-z0-9_-]*( [a-z][a-z0-9_-]*){0,2})([ \t]+is[ \t]+|[ \t]*\([ \t]*|,[ \t]+)(a|an|the)[ \t]/)) {
+    while (match(rest, /(^|[^a-z0-9_'\''-])(a|an|the|[a-z0-9_-]+'\''s)[ \t]+(`[^`]+`|[a-z][a-z0-9_-]*( [a-z][a-z0-9_-]*){0,2})([ \t]+is[ \t]+(a|an|the)|[ \t]*\([ \t]*(a|an|the)|,[ \t]+(a|an))[ \t]/)) {
+      pre = substr(rest, 1, RSTART)
       m = substr(rest, RSTART, RLENGTH)
       rest = substr(rest, RSTART + RLENGTH)
-      sub(/^[^a-z0-9_]*/, "", m)
+      if (m ~ /,[ \t]+(a|an)[ \t]$/ && pre ~ /(^|[^a-z])(for|in|on|at|with|without|after|before|under|from|by|to|during|into|over)[^a-z]*$/) continue
+      sub(/^[^a-z0-9_`]*/, "", m)
       sub(/^(a|an|the|[a-z0-9_-]+'\''s)[ \t]+/, "", m)
-      sub(/([ \t]+is[ \t]+|[ \t]*\([ \t]*|,[ \t]+)(a|an|the)[ \t]$/, "", m)
+      sub(/([ \t]+is[ \t]+(a|an|the)|[ \t]*\([ \t]*(a|an|the)|,[ \t]+(a|an))[ \t]$/, "", m)
       t = m
       gsub(/`/, "", t)
       gsub(/^[ \t]+|[ \t]+$/, "", t)
       nw = split(t, tw, /[ \t]+/)
       if (nw < 1 || length(t) < 4) continue
-      ok = (m ~ /^`/) || !generic_noun(stem_word(tw[nw]))
+      ok = (m ~ /^`/) || (!generic_noun(stem_word(tw[nw])) && !label_word(tw[nw]))
       for (k = 1; ok && k <= nw; k++) if (tw[k] in stop) ok = 0
       if (ok) add_term(t)
     }
@@ -624,8 +633,12 @@ out="$(LC_ALL=C awk '
     if (has_file_line(s) || has_url(s) || has_user_source(low) || has_tool_check_with_result(low)) return 1
     return 0
   }
+  # Inline code and parenthesized source labels ("(cost-model.md:4)") are
+  # dropped first, so a cost word there states no cost.
   function states_cost(low) {
-    return low ~ /(^|[^a-z])(costs?|costly|costing|price|trade-?offs?|downsides?|drawbacks?|at the expense of|gives? up|giving up|but|slower)([^a-z]|$)/
+    gsub(/`[^`]*`/, "", low)
+    gsub(/\([^()]*\)/, "", low)
+    return low ~ /(^|[^a-z])(costs?|costly|costing|price|expensive|overhead|trade-?offs?|downsides?|drawbacks?|at the expense of|gives? up|giving up|but|though|however|slower)([^a-z]|$)/
   }
   function is_uncheckable_flip(body,    s) {
     s = tolower(body)
