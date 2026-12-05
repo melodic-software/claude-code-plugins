@@ -3,6 +3,12 @@
 All notable changes to the `sql-server` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.10.1] - 2026-12-05
+
+### Fixed
+
+- `list_databases` on Azure SQL Database calls a list read from `master` complete unless the row cap stopped it, and no longer runs a permission check there. On Azure SQL Database `master` holds every database and the `public` role's default `VIEW ANY DATABASE` shows them to every login; the removed check could not see that permission, so it marked whole lists incomplete for every login that held none of the grants it checked.
+
 ## [0.10.0] - 2026-12-05
 
 ### Added
