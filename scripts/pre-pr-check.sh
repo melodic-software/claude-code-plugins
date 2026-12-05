@@ -129,9 +129,28 @@ add_path() {
 }
 
 if ((staged)); then
+  declare -A wt_dirty=()
+  declare -a staged_mismatch=()
   while IFS= read -r -d '' p; do
-    add_path "$p"
+    [[ -n "$p" ]] && wt_dirty[$p]=1
+  done < <(git diff --name-only -z 2>/dev/null)
+  while IFS= read -r -d '' p; do
+    if [[ ! -e "$p" ]]; then
+      staged_mismatch+=("$p (missing from working tree)")
+    elif [[ -n "${wt_dirty[$p]:-}" ]]; then
+      staged_mismatch+=("$p (partially staged)")
+    else
+      add_path "$p"
+    fi
   done < <(git diff --cached --name-only -z --diff-filter=ACMRT 2>/dev/null)
+  if ((${#staged_mismatch[@]} > 0)); then
+    echo "pre-pr-check: --staged cannot check files whose working tree differs from the index:" >&2
+    for p in "${staged_mismatch[@]}"; do
+      printf '  %s\n' "$p" >&2
+    done
+    echo "pre-pr-check: stage or stash the remaining working-tree edits, then re-run." >&2
+    exit 1
+  fi
   while IFS= read -r -d '' p; do
     if [[ -z "${seen_all[$p]:-}" ]]; then
       seen_all[$p]=1
@@ -518,10 +537,18 @@ run_one() {
       bash "$ROOT/scripts/check-loop-lane-floor-drift.sh" --check >"$out" 2>&1 || rc=$?
       ;;
     changelog-fragments)
-      {
-        bash "$ROOT/scripts/check-changelog-fragments.sh" --check &&
-          bash "$ROOT/scripts/check-changelog-fragments.sh" --check-required "$mb"
-      } >"$out" 2>&1 || rc=$?
+      if [[ -n "$(git status --porcelain --untracked-files=normal -- plugins .changes 2>/dev/null)" ]]; then
+        {
+          echo "pre-pr-check: uncommitted changes under plugins/ or .changes/ cannot be verified by check-changelog-fragments.sh --check-required (which compares merge-base..HEAD)."
+          echo "Commit the plugin and fragment changes, then re-run scripts/pre-pr-check.sh."
+        } >"$out"
+        rc=1
+      else
+        {
+          bash "$ROOT/scripts/check-changelog-fragments.sh" --check &&
+            bash "$ROOT/scripts/check-changelog-fragments.sh" --check-required "$mb"
+        } >"$out" 2>&1 || rc=$?
+      fi
       ;;
     changelog-parity)
       {

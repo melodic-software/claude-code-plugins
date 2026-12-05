@@ -195,5 +195,54 @@ if ((rc == 1)) && [[ "$out" == *"FAIL  plugin-contracts"* && "$out" == *"a contr
 else
   fail "plugin-contracts warning should fail (rc=$rc): $out"
 fi
+if [[ "$out" == *"FAIL  changelog-fragments"* && "$out" == *"uncommitted changes under plugins/ or .changes/"* ]]; then
+  ok "uncommitted plugin edits fail changelog-fragments instead of silently passing on HEAD"
+else
+  fail "uncommitted plugin edits should fail changelog-fragments: $out"
+fi
+
+printf 'process.exit(0);\n' >"$repo/scripts/validate-plugin-contracts.mjs"
+git_test_config "$repo" add plugins/demo/README.md scripts/validate-plugin-contracts.mjs
+git_test_config "$repo" commit -q -m "docs(demo): commit plugin change"
+rc=0
+out="$(cd "$repo" && PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
+if ((rc == 0)) && [[ "$out" == *"PASS  changelog-fragments"* ]]; then
+  ok "committed plugin edits run and pass changelog-fragments"
+else
+  fail "committed plugin edits should pass changelog-fragments (rc=$rc): $out"
+fi
+
+repo="$TMP/staged-guard"
+make_repo "$repo"
+printf '#!/usr/bin/env bash\necho v1\n' >"$repo/part.sh"
+git_test_config "$repo" add part.sh
+printf '#!/usr/bin/env bash\necho v2\n' >"$repo/part.sh"
+rc=0
+out="$(cd "$repo" && PATH="$stub:$PATH" bash "$SCRIPT" --staged 2>&1)" || rc=$?
+if ((rc == 1)) && [[ "$out" == *"part.sh (partially staged)"* ]]; then
+  ok "--staged rejects partially staged files"
+else
+  fail "--staged should reject partially staged file (rc=$rc): $out"
+fi
+
+git_test_config "$repo" add part.sh
+rm -f "$repo/part.sh"
+rc=0
+out="$(cd "$repo" && PATH="$stub:$PATH" bash "$SCRIPT" --staged 2>&1)" || rc=$?
+if ((rc == 1)) && [[ "$out" == *"part.sh (missing from working tree)"* ]]; then
+  ok "--staged rejects staged files missing from the working tree"
+else
+  fail "--staged should reject working-tree-missing staged file (rc=$rc): $out"
+fi
+
+git_test_config "$repo" checkout -- part.sh
+printf 'dirty\n' >"$repo/unstaged.py"
+rc=0
+out="$(cd "$repo" && PATH="$stub:$PATH" bash "$SCRIPT" --staged 2>&1)" || rc=$?
+if ((rc == 0)) && [[ "$out" == *"PASS  shfmt"* && "$out" != *"ruff-lint"* ]]; then
+  ok "--staged passes when staged files match the working tree even with unrelated dirty files"
+else
+  fail "--staged clean staged file failed (rc=$rc): $out"
+fi
 
 test_harness::report
