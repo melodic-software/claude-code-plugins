@@ -189,7 +189,15 @@ checkout, `claude plugin update <id> -s project` updated the record keyed to a l
 same repository for one of five ids, and the main checkout's record stayed behind. The CLI's output
 named the worktree's path as the scope it updated. The matching rule is not known (a match by
 repository rather than by literal cwd, or first record in file order, are both consistent with it) and
-the other four ids hit the cwd's record. Do not trust the cwd to select the record: read the record
+the other four ids hit the cwd's record. Observed again on Claude Code 2.1.334 (harness-ops 12.1.0,
+2026-12-02; issue #20572): for five of twelve ids, `sync --update-other-paths` run from the main checkout
+updated a linked worktree's record, the first project record `fleet-state.sh` lists for each id (that the
+CLI picks the first matching record is unverified). A `converge` `update` of the same rows then printed
+`already at the latest version`, and the main checkout's records stayed behind. `converge-plan.sh`
+therefore does not default to `update` for a main-checkout row when any linked worktree holds a record
+of the id and user scope holds the highest version: it defaults to `uninstall --keep-data` with the
+tracked settings restore ([converge.md](converge.md) Step 2). `uninstall` from a main checkout leaves
+a sibling worktree's record alone (verified on 2.1.228). Do not trust the cwd to select the record: read the record
 back after the call, per [converge.md](converge.md) Step 4 and the in-repo step in
 [sync.md](sync.md). The same applies to `-s local`. **Recheck trigger**: a Claude Code release note
 that fixes #7445 or changes how `update -s project` selects a record, or a re-probe from a main
