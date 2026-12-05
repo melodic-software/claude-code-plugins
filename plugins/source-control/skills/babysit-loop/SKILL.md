@@ -159,7 +159,7 @@ the lane-telemetry contract below. Seam keys and defaults in the config referenc
 toward the `ScheduleWakeup` ceiling. The `/loop` expiry (30 days for a loop created on Claude Code
 2.1.330 or later, 7 days for an older one) bounds a standing lane per the convention: `loop_started_at` in durable state makes the approaching expiry visible, and an expiry hit is handled exactly like a budget hit (restart-request + clean stop).
 
-- **Pointer**: when the wakeup ceiling or the loop expiry matters, fetch [Let Claude choose the interval](https://code.claude.com/docs/en/scheduled-tasks#let-claude-choose-the-interval), [Seven-day expiry](https://code.claude.com/docs/en/scheduled-tasks#seven-day-expiry) and the [2.1.330 changelog entry](https://code.claude.com/docs/en/changelog#2-1-330) live; the changelog entry governs where the two disagree on the figure.
+- **Pointer**: when the wakeup ceiling or the loop expiry matters, fetch [Let Claude choose the interval](https://code.claude.com/docs/en/scheduled-tasks#let-claude-choose-the-interval), [Recurring task expiry](https://code.claude.com/docs/en/scheduled-tasks#recurring-task-expiry) and the [2.1.330 changelog entry](https://code.claude.com/docs/en/changelog#2-1-330) live; the changelog entry governs where the two disagree on the figure.
 
 **Drain (`--drain`).** The lane stops when the cycle-start snapshot shows **0 open PRs and 0 open
 issues** in the target repository. This deliberately outlives the worker lane's exit (all issues
