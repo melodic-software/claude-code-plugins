@@ -85,6 +85,7 @@ jobs:
     permissions:
       checks: read
       contents: write
+      id-token: write
       issues: write
       pull-requests: write
     uses: melodic-software/ci-workflows/.github/workflows/factory-pr-pipeline-unblock.yml@main
@@ -93,6 +94,8 @@ jobs:
       pr-number: ${{ needs.resolve.outputs.pr-number }}
       role: automations
       lane-transcript-public-key: ${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}
+      broker-url: ${{ vars.LANES_BROKER_URL }}
+      broker-audience: ${{ vars.LANES_BROKER_AUDIENCE }}
     secrets:
       CLAUDE_API_KEY: ${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
