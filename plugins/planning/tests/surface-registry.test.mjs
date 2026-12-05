@@ -69,6 +69,23 @@ test('AC13 through the CLI: one JSON line whose opening carries --pacing and --l
   ])
 })
 
+test('the CLI reads a substituted default --surface terminal as unset and prints the offer line', () => {
+  const { root } = emptyProject()
+  const bin = join(root, 'bin')
+  mkdirSync(bin)
+  for (const name of ['python3', 'curl', 'bash']) {
+    writeFileSync(join(bin, name), '#!/bin/sh\n')
+    chmodSync(join(bin, name), 0o755)
+  }
+  const out = execFileSync(process.execPath, [REGISTRY, 'resolve', '--surface', 'terminal', '--unattended'], {
+    env: { PATH: bin, HOME: join(root, 'home') },
+    encoding: 'utf8',
+  })
+  const r = JSON.parse(out)
+  assert.deepEqual([r.surface, r.decidedBy], ['terminal', 'default'])
+  assert.equal(r.line, 'Asking here, one round at a time. A local page is also available; say which to switch.')
+})
+
 test('the CLI still prints its JSON line when the plugin path passes through a symlink', () => {
   const { root } = emptyProject()
   const link = join(root, 'planning')
@@ -106,8 +123,11 @@ test('order: argument, then userConfig, then the default; a repository file neve
   writeFileSync(join(root, '.claude', 'interview-surface.json'), JSON.stringify({ surface: 'page', port: 0 }))
   const unset = await resolveSurface({ userConfig: { surface: UNSET }, env, context: ALL })
   assert.deepEqual([unset.surface, unset.decidedBy], ['terminal', 'default'])
-  const user = await resolveSurface({ userConfig: { surface: 'terminal' }, env, context: ALL })
-  assert.deepEqual([user.surface, user.decidedBy], ['terminal', 'userConfig'])
+  const user = await resolveSurface({ userConfig: { surface: 'page' }, env, context: ALL })
+  assert.deepEqual([user.surface, user.decidedBy], ['page', 'userConfig'])
+  const substituted = await resolveSurface({ userConfig: { surface: 'terminal' }, env, context: ALL })
+  assert.deepEqual([substituted.surface, substituted.decidedBy], ['terminal', 'default'])
+  assert.equal(substituted.line, 'Asking here, one round at a time. A local page or a shared session is also available; say which to switch.')
   const arg = await resolveSurface({ argument: 'share', userConfig: { surface: 'terminal' }, env, context: ALL })
   assert.deepEqual([arg.surface, arg.decidedBy], ['shared-session', 'argument'])
 })
