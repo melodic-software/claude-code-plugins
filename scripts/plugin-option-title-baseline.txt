@@ -1,0 +1,148 @@
+# userConfig titles that were already over the 28-character limit when the title
+# length check of validate-plugin-contracts.mjs landed.
+#
+# The rule: docs/contracts/plugin-option-naming/README.md "Titles". A row exempts
+# one option's title from the limit while the title stays exactly as written here.
+#
+# The list can only SHRINK: the validator FAILs on a row whose title now fits the
+# limit, whose title changed, or whose key no plugin declares (remove the row).
+# Never add a row or edit a title here to quiet a failure: shorten the title.
+#
+# Format: `<plugin>/<key> <title>`, the title being the rest of the line.
+actionlint/actionlint_enabled Session-start prerequisite notice
+autonomy/lane_stop_gate_marker Lane-stop completion marker file
+autonomy/lane_stop_gate_arm_id Lane-stop arm ID (launcher-managed)
+bash-format/bash_format_enabled Format shell scripts after edits
+code-metrics/config_file Your code-metrics settings file
+code-tidying/encode_constraints_unattended Encode constraints unattended
+code-tidying/apply_local_renames Local renames without a test net
+context-usage/context_usage_hooks_enabled Zone notices and compaction marker
+corrections/review_mining_prs Review mining window (merged PRs)
+corrections/findings_buffer_adapter_repository Findings-buffer adapter repository
+desktop-notification/desktop_notification_terminal_notify_enabled Terminal-notify channel (OSC 9)
+discipline/batch_exclude Posture batch excluded correctors
+discipline/batch_promote Posture batch always-run correctors
+discipline/batch_demote Posture batch relevance-gated correctors
+discipline/research_deep_verification Deep research verification depth
+discovery/research_corroborators Research corroborators per claim
+discovery/research_recency_active_days Research recency window, active project (days)
+discovery/research_recency_standard_days Research recency window, standard tool (days)
+discovery/research_recency_guide_days Research recency window, architecture guide (days)
+docs-hygiene/compress_revert_below_pct Compress revert threshold (percent)
+docs-naming/file_names Your file-name settings (JSON)
+education/report_library_dir Quiz report library directory
+eol-normalizer/eol_normalizer_enabled Normalize line endings on edit
+evals/interval_method Interval method for pass counts
+fleet/ssh_client SSH client for other machines
+go-format/go_format_end_of_turn Check Go in uncommitted changes at turn end
+guardrails/secret_pattern_detection_enabled Secret-pattern-detection guard
+guardrails/secret_pattern_detection_allowed_roots Secret-pattern-detection allowed roots
+guardrails/secret_pattern_detection_skip_gitignored Secret-pattern-detection skips gitignored files
+guardrails/block_no_verify_hook_manager_prefixes Block-no-verify hook-manager prefixes
+guardrails/block_dangerous_git_allow Block-dangerous-git allow-list
+guardrails/block_dangerous_git_unpinned_lease Unpinned force-with-lease push
+guardrails/block_credential_read_allow Block-credential-read allow-list
+guardrails/block_lane_pr_disable_auto_enabled Block-lane-PR-disable-auto guard
+guardrails/block_github_post_content_enabled Block-github-post-content guard
+guardrails/block_body_format_violation_enabled Block-body-format-violation guard
+guardrails/block_windows_drive_tmp_enabled Block-Windows-drive-tmp guard
+guardrails/block_exported_msys_pathconv_enabled Block-exported-MSYS-pathconv guard
+guardrails/block_main_checkout_edit_enabled Block-main-checkout-edit guard
+guardrails/block_foreground_wait_script_runners Block-foreground-wait script runners
+guardrails/block_root_delete_target_enabled Block-root-delete-target guard
+guardrails/block_root_delete_target_allowed_roots Block-root-delete-target allowed roots
+guardrails/block_root_delete_target_protected_trees Block-root-delete-target protected trees
+guardrails/block_noncanonical_commit_enabled Block-noncanonical-commit guard
+guardrails/block_noncanonical_commit_allow Block-noncanonical-commit allow-list
+guardrails/block_convention_gate_enabled Block-convention-violation guard
+guardrails/workflow_resilience_check_enabled Workflow-resilience-check guard
+guardrails/flag_commit_pr_skill_bypass_enabled Flag-commit-PR-skill-bypass guard
+guardrails/deny_on_crash Guards that deny the call when they crash
+harness-config/audit_pass_suppressions_file Personal audit-pass suppressions file
+harness-ops/registry_dir Known-issues registry directory
+harness-ops/quiet_auto_update_marketplaces Marketplaces without the autoUpdate hint
+harness-ops/otel_collector_config_ref OTEL collector config reference
+harness-ops/otel_dashboards_compose_ref OTEL dashboard stack reference
+implementation/verify_mechanical_phases Fresh verifier on mechanical phases
+improvement/churn_exclude_defaults Exclude mechanical files from churn
+improvement/find_run_item_cap Items filed per unattended run
+improvement/find_suppress_dismissed Suppress dismissed candidates
+improvement/find_dismissal_breaker_percent Dismissal breaker threshold (percent)
+instruction-placement/breadth_max Over-broad glob ceiling (percent)
+javascript-format/javascript_format_enabled Format JS/TS/JSON after edits
+knowledge/yt_dlp_js_runtimes JavaScript runtime for yt-dlp
+knowledge/max_concurrent_acquires Concurrent video acquisitions
+knowledge/asr_python Python interpreter for faster-whisper
+planning/questions_per_round Interview questions per round
+planning/use_ask_user_question AskUserQuestion question rounds
+planning/use_emoji_question_markers Interview question emoji anchors
+planning/shared_session_open_browser Open the shared interview page
+planning/tunnel_hostname Shared interview tunnel hostname
+planning/tunnel_token_file Shared interview tunnel token file
+planning/tunnel_api_token_file Shared interview tunnel API token file
+plugin-profiles/remember_folder_profile Remember each folder's profile
+powershell-format/powershell_format_end_of_turn Check PowerShell in uncommitted changes at turn end
+rate-limits/rate_limits_enabled Rate-limit stop hook and snapshot writes
+rate-limits/rate_limit_line_threshold Rate-limit line threshold (percent)
+rate-limits/rate_limit_approach_pct Rate-limit approach mark (percent)
+repo-hygiene/clean_destructive_guard_enabled Clean destructive-command guard
+review/loosened_check_patterns Loosened-check patterns (JSON)
+session-flow/observer_turn_end_check Observer live check at turn end
+session-flow/observer_step_every Observer steps between step checks
+session-flow/observer_gate_timeout_seconds Observer gate timeout (seconds)
+session-flow/observer_gate_refusals Observer gate refusals per command
+session-flow/observer_hook_p95_ms Observer hook p95 budget (ms)
+session-flow/observer_clear_after_prompts Observer finding lifetime (prompts)
+session-flow/observer_ignored_free Observer ignored findings before backoff
+session-flow/observer_feedback_seconds Observer feedback row seconds
+session-flow/observer_analysis_bare Bare mode for the analysis run
+session-flow/observer_min_lines Observer minimum session size (lines)
+session-flow/observer_idle_seconds Observer ended-session threshold (seconds)
+session-flow/audit_sessions_retention_days Session store retention (days)
+session-flow/audit_sessions_excerpt_chars Turn excerpt length (characters)
+session-flow/audit_sessions_drift_versions Drift vanish window (versions)
+session-flow/recall_report_kinds Recall incident and report kinds
+session-flow/away_report_by_workday Away report-by time, workdays
+session-flow/away_report_by_day_off Away report-by time, days off
+source-control/linkage_gate_uses_pattern PR-linkage hooks workflow pattern (ERE)
+source-control/branch_issue_pattern Branch-to-issue pattern (ERE)
+source-control/fetch_logs_max_bytes CI log fetch size cap (bytes)
+source-control/worktree_held_release_days Held worktree release age (days)
+source-control/worktree_recovery_max_archive_mib Reaper recovery archive cap (MiB)
+source-control/worktree_recovery_min_free_percent Reaper free-space floor (percent)
+source-control/worktree_review_cap Review lane judgments per run
+source-control/worktree_review_recheck_days Review lane keep recheck (days)
+source-control/worktree_review_publish_cap Review lane publishes per night
+source-control/leave_merged_worktree_to_reaper Merged worktrees left to the reaper
+source-control/monitor_poll_background_gate_enabled Monitor-poll-background-gate hook
+source-control/worktree_add_containment_gate_enabled Worktree-add-containment-gate hook
+source-control/session_end_release_claims_enabled Session-end-release-claims hook
+source-control/babysit_self_logins Babysit extra self identities
+source-control/babysit_intended_write_identity Babysit intended write identity
+source-control/babysit_review_trigger_phrase Babysit review trigger phrase
+source-control/babysit_review_settle_minutes Babysit review settle window (minutes)
+source-control/babysit_extra_dependency_manager_logins Babysit extra dependency-manager logins
+source-control/babysit_approval_downgrade_logins Babysit approval-downgrade logins
+source-control/babysit_skip_downgrade_logins Babysit skip-downgrade logins
+source-control/babysit_max_quiet_recheck_seconds Babysit max quiet recheck (seconds)
+source-control/babysit_stuck_check_age_seconds Babysit stuck-check age (seconds)
+source-control/babysit_advisory_fix_round_cap Babysit advisory fix-round cap
+source-control/babysit_worker_concurrency_cap Babysit worker concurrency cap
+source-control/promotion_evidence_binding Promotion-evidence security binding
+source-control/promotion_evidence_root Promotion-evidence probe root
+source-control/promotion_evidence_source Promotion-evidence events file
+source-control/promotion_evidence_credential_roots Promotion-evidence credential roots
+source-control/promotion_evidence_max_age_hours Promotion-evidence maximum age (hours)
+source-control/setup_inference_window Setup inference history window
+source-control/setup_inference_recency_days Setup inference recency split (days)
+source-control/setup_inference_min_commits Setup inference floor (commits)
+spelling/spelling_enabled Session-start prerequisite notice
+testing/pixel_tolerance Visual parity pixel tolerance
+themes/lightning Bedroom: lightning in a storm
+themes/signal Bedroom: television reacts to Claude
+work-items/decompose_container_publish Decompose spec-container preselect
+work-items/triage_objection_window_hours Triage objection window (hours)
+work-items/work_dispatch_concurrency_cap Autonomous dispatch concurrency cap
+work-items/work_loop_frontier_item_cap_ceiling Work-loop frontier item cap ceiling
+work-items/work_loop_no_progress_threshold Work-loop stall threshold (cycles)
+work-items/work_loop_in_flight_stale_days Work-loop stale in-flight PR age (days)
