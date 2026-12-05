@@ -177,7 +177,18 @@ confirms the required checks passed:
 where `<flags>` are the flags above (`--squash`, `--admin`), so a permission rule can see from the
 command itself that the required checks passed. An `--auto` arm and a merge-queue enqueue take no
 such prefix: `gh pr checks` exits 8 while a check is pending, and both are meant to be placed
-before the checks finish. Write the PR number and `-R <owner>/<repo>` literally, never as a
+before the checks finish. The prefix has two exceptions, and both still follow a `READY` from
+[check merge readiness](#check-merge-readiness), which holds on any failed or pending check:
+
+- **No required checks.** When the prefixed command stops on gh's `no required checks reported`
+  message, the base requires no checks and the merge never ran: run the same merge once without
+  the prefix. Any other stop (a failed check, exit 8 for a pending one, or a read error) is a hold.
+- **GraphQL refused.** In a [sandboxed session](../README.md#sandboxed-sessions-graphql-is-unavailable)
+  `gh pr checks` and `gh pr merge` both run over GraphQL and cannot run. Merge through the
+  [async merge API](#async-merge-api) without the prefix: `merge-readiness.sh` reads the checks
+  over REST, and `bypass_rules=false` keeps GitHub's required-check rules in force on the merge.
+
+Write the PR number and `-R <owner>/<repo>` literally, never as a
 variable, command substitution or loop: the guardrails merge guard reads the target from them and
 blocks a merge whose target it cannot resolve. `--match-head-commit <sha>`, with the sha written
 literally, makes GitHub refuse the merge if the head moved. It is optional for an immediate merge
@@ -238,10 +249,11 @@ gh pr checks <pr_number> -R <owner>/<repo> --required && gh api -X PUT "repos/<o
 ```
 
 For a merge queue send `-f merge_action=merge_queue`, drop `merge_method` and the
-`gh pr checks` prefix (an enqueue, per the [merge command](#merge-command)). Take the request
-`uuid` from the response. A 409 response carries the `uuid` of a request already pending for the
-PR, perhaps from an earlier run: poll that one and send no other request while it is pending, so
-there is one result to poll. Poll
+`gh pr checks` prefix (an enqueue, per the [merge command](#merge-command)). Where GraphQL is
+refused, drop the prefix from the direct merge too, as the merge command's exceptions say. Take
+the request `uuid` from the response. A 409 response carries the `uuid` of a request already
+pending for the PR, perhaps from an earlier run: poll that one and send no other request while it
+is pending, so there is one result to poll. Poll
 `gh api "repos/<owner>/<repo>/pulls/<pr_number>/merge-async/<uuid>" --jq .status` every 90 s until
 it reads one of the end statuses this procedure stops on: `merged`, `enqueued` or `failed`.
 

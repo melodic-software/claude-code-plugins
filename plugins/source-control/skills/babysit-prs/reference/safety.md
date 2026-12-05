@@ -565,7 +565,8 @@ auto-mode safety classifier and blocks the call before the wrapper runs.
 - An immediate `--merge` run (neither `--auto`, which arms auto-merge, nor `--unattended`, which
   enqueues) follows `gh pr checks <N> -R <owner>/<repo> --required &&` in the same command, the
   required-checks-first form of the
-  [merge command](../../../reference/providers/github/pull-request/merge.md#merge-command).
+  [merge command](../../../reference/providers/github/pull-request/merge.md#merge-command), with
+  its two exceptions: a base with no required checks, and a session where GraphQL is refused.
 - The merge wrapper never uses `--admin`, and it cannot resolve threads, post replies, or
   force-push. It merges or it refuses.
 - The merge CLI refuses a dependency-manager-authored PR absent `--allow-dependency`, and refuses
