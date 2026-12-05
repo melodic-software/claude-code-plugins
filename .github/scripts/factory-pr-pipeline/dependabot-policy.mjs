@@ -2,8 +2,8 @@ import { existsSync, readFileSync } from "node:fs";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
-export const DEPENDABOT_ID = 49699333; // magic-id: allow GitHub dependabot[bot] actor ID
-export const WEB_FLOW_ID = 19864447; // magic-id: allow GitHub web-flow committer ID
+export const DEPENDABOT_ID = 49699333;
+export const WEB_FLOW_ID = 19864447;
 export const DEPENDABOT_LOGIN = "dependabot[bot]";
 
 const ACTIONS_ECOSYSTEM = "github-actions";
@@ -373,9 +373,18 @@ function loadJsonIfPresent(filePath) {
   }
 }
 
-function main() {
+async function readInput(filePath) {
+  if (filePath) return readFileSync(filePath, "utf8");
+  const chunks = [];
+  for await (const chunk of process.stdin) {
+    chunks.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk);
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+async function main() {
   if (process.argv[2] === "--check-protected") {
-    const raw = process.argv[3] ? readFileSync(process.argv[3], "utf8") : readFileSync(0, "utf8");
+    const raw = await readInput(process.argv[3]);
     const parsed = JSON.parse(raw);
     const items = Array.isArray(parsed)
       ? parsed.map((entry) => (typeof entry === "string" ? { path: entry } : entry))
@@ -384,8 +393,7 @@ function main() {
     process.stdout.write(`${JSON.stringify({ count: protectedFiles.length, protectedFiles })}\n`);
     return;
   }
-  const inputFile = process.argv[2];
-  const raw = inputFile ? readFileSync(inputFile, "utf8") : readFileSync(0, "utf8");
+  const raw = await readInput(process.argv[2]);
   const payload = JSON.parse(raw);
   let policy = payload.policy;
   let policyError = payload.policyError ?? "";
@@ -422,5 +430,5 @@ function main() {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  main();
+  await main();
 }
