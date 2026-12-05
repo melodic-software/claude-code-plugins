@@ -174,10 +174,18 @@ or a merge queue blocks an otherwise ready merge and the consumer's own policy a
 merge for that repository. An immediate merge, admin or not, runs as one command that first
 confirms the required checks passed:
 `gh pr checks <pr_number> -R <owner>/<repo> --required && gh pr merge <pr_number> -R <owner>/<repo> <flags>`,
-where `<flags>` are the flags above (`--squash`, `--admin`), so a permission rule can see from the
-command itself that the required checks passed. An `--auto` arm and a merge-queue enqueue take no
-such prefix: `gh pr checks` exits 8 while a check is pending, and both are meant to be placed
-before the checks finish. Write the PR number and `-R <owner>/<repo>` literally, never as a
+where `<flags>` are the flags above (`--squash`, `--admin`), so the command and its output show in
+the transcript that the required checks passed, the evidence an auto-mode merge rule asks for when
+it evaluates a merge. When `gh pr checks` stops the command, the merge did not run:
+
+- exit 8, a required check still pending: wait, then rerun the same command;
+- output reporting no required checks: the base requires none, so hold the merge and report it,
+  since the merge rule needs that evidence; never drop the prefix or retry in another shape;
+- a failing required check: a refused merge, reported as below.
+
+An `--auto` arm and a merge-queue enqueue take no such prefix: both are meant to be placed before
+the checks finish, while `gh pr checks` still exits 8. Exit codes:
+[gh pr checks](https://cli.github.com/manual/gh_pr_checks). Write the PR number and `-R <owner>/<repo>` literally, never as a
 variable, command substitution or loop: the guardrails merge guard reads the target from them and
 blocks a merge whose target it cannot resolve. `--match-head-commit <sha>`, with the sha written
 literally, makes GitHub refuse the merge if the head moved. It is optional for an immediate merge
@@ -233,8 +241,7 @@ for it yet, so call it with `gh api`, pinned to the head verified before merge a
 
 ```bash
 : "${HEAD_SHA:?set HEAD_SHA in 4.1 step 2}"
-gh pr checks <pr_number> -R <owner>/<repo> --required && gh api -X PUT "repos/<owner>/<repo>/pulls/<pr_number>/merge-async" \
-  -f sha="$HEAD_SHA" -f merge_action=direct_merge -f merge_method=squash -F bypass_rules=false
+gh pr checks <pr_number> -R <owner>/<repo> --required && gh api -X PUT "repos/<owner>/<repo>/pulls/<pr_number>/merge-async" -f sha="$HEAD_SHA" -f merge_action=direct_merge -f merge_method=squash -F bypass_rules=false
 ```
 
 For a merge queue send `-f merge_action=merge_queue`, drop `merge_method` and the

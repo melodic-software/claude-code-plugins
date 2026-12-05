@@ -562,10 +562,12 @@ auto-mode safety classifier and blocks the call before the wrapper runs.
   exists. The pin is carried through to GitHub's own server-side head match (the async merge API's
   `sha`, or the CLI merge's head match, [GitHub](../../../reference/providers/github/babysit-prs/safety.md#cli-merge)), so the refusal holds on GitHub's side as well as in
   the wrapper. Which API merges is in §Async Merge Path below.
-- An immediate `--merge` run (neither `--auto`, which arms auto-merge, nor `--unattended`, which
-  enqueues) follows `gh pr checks <N> -R <owner>/<repo> --required &&` in the same command, the
-  required-checks-first form of the
-  [merge command](../../../reference/providers/github/pull-request/merge.md#merge-command).
+- An immediate `--merge` run follows `gh pr checks <N> -R <owner>/<repo> --required &&` in the
+  same command, the required-checks-first form of the
+  [merge command](../../../reference/providers/github/pull-request/merge.md#merge-command), which
+  also says what to do when that prefix stops the merge. A run that arms (`--auto`) or enqueues
+  (`--unattended`, or any run on a base that requires a merge queue, per **Merge queue** below)
+  is not immediate and takes no prefix.
 - The merge wrapper never uses `--admin`, and it cannot resolve threads, post replies, or
   force-push. It merges or it refuses.
 - The merge CLI refuses a dependency-manager-authored PR absent `--allow-dependency`, and refuses
