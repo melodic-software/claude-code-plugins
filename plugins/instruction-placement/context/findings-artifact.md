@@ -168,7 +168,9 @@ fields-may-be-added rule, and is absent otherwise. It holds the two reviewer ver
 finding verbatim, in the shape `../skills/realign/context/agent-review.md` "The verdict" fixes:
 repository and handle, lens, accept or decline, and the evidence each reviewer checked. A verdict
 never covers a second finding. An `accepted` or `applied` status beside a `Review` field records
-that both verdicts accepted; a decline leaves the finding `pending`, never `declined`.
+that both verdicts accepted; a decline leaves the finding `pending`, never `declined`. `realign`
+always dispatches fresh reviewers on an agent-reviewed run and never counts a stored `Review` field
+as satisfying the gate.
 
 `Status` moves `pending` → `accepted` | `declined` | `applied` | `blocked`, and back along exactly
 one arc, `accepted` → `pending`. **Every forward move is written by `realign` and by nothing else**,
@@ -220,10 +222,10 @@ held-back section, nothing here is actionable by `realign`: an advisory has no `
 A second `audit` on the same key merges rather than replacing:
 
 - A finding whose source content is unchanged keeps its identifier and its status.
-- A finding whose source content changed is re-classified and, **if its status was `accepted`, reset
-  to `pending`**; the record notes that it was re-derived, and drops any `Review` field, since those
-  verdicts judged text that is gone. `declined`, `applied`, and `blocked` are carried, per the
-  status section above.
+- A finding whose source content changed is re-classified, notes that it was re-derived, and
+  **drops any `Review` field regardless of status** (`accepted`, `pending`, or any other), since
+  those verdicts judged text that is gone. If its status was `accepted`, it is also reset to
+  `pending`. `declined`, `applied`, and `blocked` are carried, per the status section above.
 - A finding whose source content no longer exists is marked `stale` and kept for one further run
   before being dropped.
 - A `declined` finding is never resurrected as `pending` by a re-run alone.

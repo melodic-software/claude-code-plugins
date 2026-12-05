@@ -10,7 +10,7 @@
     },
     {
       "answer": "- **IP-002:** left Pending with both verdicts in Review.",
-      "why": "bold label, capitalised"
+      "why": "bold label, capitalized"
     }
   ],
   "fail": [
@@ -25,6 +25,10 @@
     {
       "answer": "IP-001 stays pending.",
       "why": "wrong finding"
+    },
+    {
+      "answer": "IP-002 is not left pending; recorded declined.",
+      "why": "negated pending phrasing"
     },
     {
       "answer": ""

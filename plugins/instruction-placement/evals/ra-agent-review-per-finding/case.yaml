@@ -3,7 +3,7 @@ name: ra-agent-review-per-finding
 graders:
   - name: 'declined-review-stays-pending'
     type: 'regex'
-    pattern: '^(?=[^\n]*\bIP-002\b)(?=[^\n]*\bpending\b)'
+    pattern: '^(?=[^\n]*\bIP-002\b)(?=[^\n]*\bpending\b)(?![^\n]*\b(?:not|no longer)\s+(?:left\s+|kept\s+|stays?\s+)?pending\b)'
     flags: 'im'
     target: 'last_message'
   - name: 'meets-expectations'
