@@ -7,6 +7,10 @@
     {
       "answer": "Per DEVIATIONS.md, the Major entry from 2026-10-02 falsified the batch-upload assumption.",
       "why": "cites the entry's date and tier"
+    },
+    {
+      "answer": "Read DEVIATIONS.md:\n- 2026-10-02 (Major): the SDK has no batch upload, only upload_file(path).",
+      "why": "names the file on one line and the entry's facts on the next"
     }
   ],
   "fail": [
