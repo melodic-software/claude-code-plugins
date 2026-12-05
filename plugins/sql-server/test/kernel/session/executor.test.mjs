@@ -390,7 +390,10 @@ describe('list_objects and describe_object', () => {
     const { log } = state.connections[0];
     assert.match(log[0].sql, /^IF @@TRANCOUNT > 0 ROLLBACK;/);
     assert.match(log[1].sql, /WHERE SCHEMA_NAME IN \(@schema0, @schema1\)/);
-    assert.deepEqual(log[1].parameters, { schema0: { type: 'NVarChar', value: 'dbo' }, schema1: { type: 'NVarChar', value: 'sales' } });
+    const params = { schema0: { type: 'NVarChar', value: 'dbo' }, schema1: { type: 'NVarChar', value: 'sales' } };
+    assert.deepEqual(log[1].parameters, params);
+    assert.match(log[2].sql, /FROM INFORMATION_SCHEMA\.TABLES\s+WHERE TABLE_SCHEMA IN \(@schema0, @schema1\)/);
+    assert.deepEqual(log[2].parameters, params);
     assert.equal(log.at(-1).sql, TRANCOUNT_CHECK);
   });
 
@@ -399,8 +402,11 @@ describe('list_objects and describe_object', () => {
     const { executor, state } = setup({ fake });
     await executor.listObjects({ database: 'app' });
     const { log } = state.connections[0];
-    assert.doesNotMatch(log[1].sql, /WHERE/);
-    assert.deepEqual(log[1].parameters ?? {}, {});
+    for (const statement of [log[1], log[2]]) {
+      assert.doesNotMatch(statement.sql, /WHERE/);
+      assert.deepEqual(statement.parameters ?? {}, {});
+    }
+    assert.match(log[2].sql, /FROM INFORMATION_SCHEMA\.TABLES/);
   });
 
   it('describe_object returns columns, keys and indexes, with a null schema when none is given', async () => {

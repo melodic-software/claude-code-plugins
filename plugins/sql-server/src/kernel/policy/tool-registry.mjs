@@ -148,8 +148,8 @@ function checkArguments(tool, args) {
       }
     } else if (property.type === 'array') {
       const names = Array.isArray(value) && value.length >= property.minItems && value.length <= property.maxItems;
-      if (!names || value.some((item) => typeof item !== 'string' || item === '') || new Set(value).size !== value.length) {
-        throw new ToolInputError(`${key} must be a list of ${property.minItems} to ${property.maxItems} distinct non-empty strings`);
+      if (!names || value.some((item) => typeof item !== 'string')) {
+        throw new ToolInputError(`${key} must be a list of ${property.minItems} to ${property.maxItems} strings`);
       }
     } else if (typeof value !== 'string' || value === '') {
       throw new ToolInputError(`${key} must be a non-empty string`);

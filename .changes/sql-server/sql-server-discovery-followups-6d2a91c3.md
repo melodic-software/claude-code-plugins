@@ -4,7 +4,7 @@ bump: minor
 
 ### Added
 
-- `list_objects` takes `schemas`, a list of 1 to 50 distinct schema names, combined with `schema`, so one call lists several schemas.
+- `list_objects` takes `schemas`, a list of 1 to 50 schema names (plus `schema` when given), so one call lists several schemas.
 
 ### Fixed
 
