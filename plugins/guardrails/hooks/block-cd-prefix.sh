@@ -59,6 +59,37 @@ cdp::relative_target() {
   return 0
 }
 
+# $1 is a word's text, $2 its quoting (0 = none). A ~/ path expands only unquoted.
+# shellcheck disable=SC2329  # invoked by cdp::git_pinned
+cdp::abs_literal() {
+  [[ "$1" == *['$`<>*?[{']* ]] && return 1
+  case "$1" in
+    /* | [A-Za-z]:/* | [A-Za-z]:\\*) return 0 ;;
+    \~/*) [[ "$2" == 0 ]] ;;
+    *) return 1 ;;
+  esac
+}
+
+# shellcheck disable=SC2329  # invoked by cdp::segment
+cdp::git_pinned() {
+  local i=$1 n=0
+  shift
+  local -a w=("$@")
+  for ((i++; i < ${#w[@]}; i++)); do
+    case "${w[i]}" in
+      -C)
+        i=$((i + 1))
+        cdp::abs_literal "${w[i]-}" "${HOOK_SEG_WORD_QUOTED[i]-1}" || return 1
+        n=$((n + 1))
+        ;;
+      -c | --git-dir | --work-tree | --namespace | --config-env | --super-prefix | --attr-source) i=$((i + 1)) ;;
+      -*) ;;
+      *) break ;;
+    esac
+  done
+  ((n > 0))
+}
+
 CDP_SEG=0
 CDP_DIR=""
 CDP_HIT=""
@@ -70,12 +101,14 @@ cdp::segment() {
     return 0
   fi
   [[ -n "$CDP_DIR" && "$CDP_HIT" != git ]] || return 0
+  local -a words=("$@")
   local w i
-  for w in "$@"; do
+  for ((i = 0; i < $#; i++)); do
+    w="${words[i]}"
     [[ "$w" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] && continue
     w="${w##*/}"
     w="${w##*\\}"
-    [[ "${w%.exe}" == git ]] && CDP_HIT=git
+    [[ "${w%.exe}" == git ]] && ! cdp::git_pinned "$i" "$@" && CDP_HIT=git
     break
   done
   for ((i = 0; i < ${#HOOK_SEG_REDIR_OP[@]}; i++)); do
