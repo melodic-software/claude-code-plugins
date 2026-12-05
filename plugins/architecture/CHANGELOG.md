@@ -3,6 +3,12 @@
 All notable changes to the `architecture` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.2.15] - 2026-12-05
+
+### Fixed
+
+- `/architecture:improve` opens the deepening report through the shared `lib/open-file.mjs` helper, so the report also opens under WSL, and the path is still reported when no opener exists. Unattended runs only report the path.
+
 ## [7.2.14] - 2026-12-05
 
 ### Changed

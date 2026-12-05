@@ -4,6 +4,12 @@ All notable changes to the `playbooks` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [0.37.15] - 2026-12-05
+
+### Fixed
+
+- `/playbooks:repo-sweep` opens its plan page through the shared `lib/open-file.mjs` helper instead of looking for `wslview`, `xdg-open` or `open`, so the page opens under WSL where those are absent. Unattended runs only report the path.
+
 ## [0.37.14] - 2026-12-03
 
 ### Changed

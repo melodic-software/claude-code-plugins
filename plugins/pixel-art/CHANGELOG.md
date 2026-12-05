@@ -3,6 +3,12 @@
 All notable changes to the `pixel-art` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.7.40] - 2026-12-05
+
+### Changed
+
+- `/pixel-art:sprite` and `/pixel-art:scene` open the gallery page through the shared `lib/open-file.mjs` helper and report the path it prints, instead of only handing back a `wslpath -w` path under WSL. Unattended runs only report the path.
+
 ## [0.7.39] - 2026-12-04
 
 ### Changed
