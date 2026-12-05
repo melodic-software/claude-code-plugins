@@ -389,6 +389,8 @@ function ifTerms(condition) {
   return [...terms, expression.slice(start).trim()];
 }
 const SAME_REPO = "github.event.workflow_run.head_repository.full_name == github.repository";
+const SAME_REPO_PR = "github.event.pull_request.head.repo.full_name == github.repository";
+const isSameRepoTerm = (term) => term === SAME_REPO || term === SAME_REPO_PR;
 const DISPATCH = "github.event_name == 'workflow_dispatch'";
 const TRUSTED_TRIGGER = "./.base/.github/actions/check-trusted-trigger";
 const ELABORATE_SELECT = "node .base/.github/scripts/intake-triage/elaborate.mjs --select";
@@ -416,7 +418,7 @@ function everyBranchSameRepo(expression) {
   const branches = orBranches(expression);
   return branches.length > 1 && branches.every((branch) => {
     const terms = ifTerms(branch.replace(/^\((.*)\)$/, "$1"));
-    return terms.includes(DISPATCH) || terms.includes(SAME_REPO);
+    return terms.includes(DISPATCH) || terms.some(isSameRepoTerm);
   });
 }
 function jobGates(doc, job) {
@@ -424,7 +426,7 @@ function jobGates(doc, job) {
   const needs = [job.needs ?? []].flat();
   if (typeof job.if === "string" && everyBranchSameRepo(job.if.replace(/^\s*\$\{\{([\s\S]*)\}\}\s*$/, "$1").replace(/\s+/g, " ").trim())) gates.add("same-repo");
   for (const term of ifTerms(job.if)) {
-    if (term === SAME_REPO || term === DISPATCH) gates.add("same-repo");
+    if (isSameRepoTerm(term) || term === DISPATCH) gates.add("same-repo");
     if (/^\(.*\)$/.test(term) && everyBranchSameRepo(term.slice(1, -1))) gates.add("same-repo");
     const [, succeeded] = term.match(/^needs\.([\w-]+)\.(?:result == 'success'|outputs\.[\w-]+ == '[^']+')$/) ?? [];
     if (needs.includes(succeeded) && doc.jobs?.[succeeded]) for (const gate of jobGates(doc, doc.jobs[succeeded])) gates.add(gate);
@@ -671,6 +673,7 @@ test("the trigger-gate check names an ungated job and accepts only the lanes' ga
     "on: as a string": ["issues", { run: { steps: [launcher] } }, { "f.yml run": [] }],
     "on: as a list": [["push", "workflow_run"], { run: { steps: [launcher] } }, { "f.yml run": [] }],
     "same-repo if:": [{ workflow_run: {} }, { run: { if: `github.ref == 'refs/heads/main' && ${SAME_REPO}`, steps: [launcher] } }, { "f.yml run": ["same-repo"] }],
+    "same-repo pull_request_target if:": [{ pull_request_target: {} }, { run: { if: `${SAME_REPO_PR} && !github.event.pull_request.draft`, steps: [launcher] } }, { "f.yml run": ["same-repo"] }],
     "same-repo inside an ||": [{ workflow_run: {} }, { run: { if: `github.event_name == 'push' || ${SAME_REPO}`, steps: [launcher] } }, { "f.yml run": [] }],
     "same-repo beside a top-level ||": [{ workflow_run: {} }, { run: { if: `${SAME_REPO} && a || b`, steps: [launcher] } }, { "f.yml run": [] }],
     "dispatch-only if:": [{ workflow_run: {} }, { run: { if: `vars.X == 'false' && ${DISPATCH} && inputs.y == 'z'`, steps: [launcher] } }, { "f.yml run": ["same-repo"] }],

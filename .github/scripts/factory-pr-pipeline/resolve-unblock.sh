@@ -113,7 +113,7 @@ readarray -t summary < <(jq -r --arg repo "$repo" '
     ($pr.isCrossRepository or (($pr.headRepository.nameWithOwner // "") != $repo) or (($pr.baseRepository.nameWithOwner // "") != $repo) | tostring),
     $pr.headRefOid // "",
     ((($pr.author.__typename // "") == "User" and ($pr.authorAssociation == "OWNER" or $pr.authorAssociation == "MEMBER" or $pr.authorAssociation == "COLLABORATOR"))
-      or (($pr.author.__typename // "") == "Bot" and (($pr.author.login // "") == "melodic-automation-lanes" or (($pr.author.login // "") == "dependabot" and ($pr.author.databaseId // 0) == 49699333))) | tostring),
+      or (($pr.author.__typename // "") == "Bot" and (($pr.author.login // "") == "melodic-automation-lanes" or (($pr.author.login // "") == "dependabot" and ($pr.author.databaseId // 0) == 49699333))) | tostring), # magic-id: allow GitHub dependabot[bot] actor ID
     ($pr.labels.pageInfo.hasNextPage | tostring),
     ([$pr.labels.nodes[]?.name | ascii_downcase | select(. == "needs-human" or . == "needs-owner-decision" or . == "security: outside-actor" or . == "do-not-merge" or . == "wip")] | length | tostring),
     ($pr.files.pageInfo.hasNextPage | tostring),

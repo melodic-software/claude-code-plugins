@@ -73,10 +73,11 @@ function mutateCapturedSingle(fixture, { name, from, to, updateType, headRef, fi
   if (headRef) sample.pr.headRef = headRef;
   if (files) sample.files = files;
   const msg = sample.commits[0].commit.message
-    .replaceAll("uv", name)
-    .replaceAll("0.13.10", from)
-    .replaceAll("0.13.11", to)
-    .replace("version-update:semver-patch", updateType);
+    .replace(/^chore\(deps\): Bump uv from 0\.13\.10 to 0\.13\.11/m, `chore(deps): Bump ${name} from ${from} to ${to}`)
+    .replace(/^Bumps \[uv\]\([^)]+\) from 0\.13\.10 to 0\.13\.11\.$/m, `Bumps [${name}](https://example.invalid/${name}) from ${from} to ${to}.`)
+    .replace(/^- dependency-name: uv$/m, `- dependency-name: ${name}`)
+    .replace(/^ {2}dependency-version: 0\.13\.11$/m, `  dependency-version: ${to}`)
+    .replace(/^ {2}update-type: version-update:semver-patch$/m, `  update-type: ${updateType}`);
   sample.commits[0].commit.message = msg;
   return sample;
 }

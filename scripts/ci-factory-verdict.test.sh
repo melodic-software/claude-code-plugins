@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/workflows/pr-require-checks.yml .github/scripts/factory-pr-pipeline/dependabot-policy.mjs
+# test-scope: .github/workflows/pr-require-checks.yml .github/scripts/factory-pr-pipeline/dependabot-policy.mjs .factory.json
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

@@ -2,8 +2,8 @@ import { existsSync, readFileSync } from "node:fs";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
-export const DEPENDABOT_ID = 49699333;
-export const WEB_FLOW_ID = 19864447;
+export const DEPENDABOT_ID = 49699333; // magic-id: allow GitHub dependabot[bot] actor ID
+export const WEB_FLOW_ID = 19864447; // magic-id: allow GitHub web-flow committer ID
 export const DEPENDABOT_LOGIN = "dependabot[bot]";
 
 const ACTIONS_ECOSYSTEM = "github-actions";
@@ -365,11 +365,11 @@ export function classifyDependabotPolicy(input) {
 }
 
 function loadJsonIfPresent(filePath) {
-  if (!filePath || !existsSync(filePath)) return { missing: true };
+  if (!filePath || !existsSync(filePath)) return { status: "missing" };
   try {
-    return { value: JSON.parse(readFileSync(filePath, "utf8")) };
+    return { status: "ok", value: JSON.parse(readFileSync(filePath, "utf8")) };
   } catch (error) {
-    return { error: error instanceof Error ? error.message : String(error) };
+    return { status: "error", error: error instanceof Error ? error.message : String(error) };
   }
 }
 
@@ -391,17 +391,17 @@ function main() {
   let policyError = payload.policyError ?? "";
   if (!policyError && policy === undefined) {
     const loaded = loadJsonIfPresent(payload.policyFile);
-    if (loaded.missing) policyError = "policy-file-missing";
-    else if (loaded.error) policyError = loaded.error;
+    if (loaded.status === "missing") policyError = "policy-file-missing";
+    else if (loaded.status === "error") policyError = loaded.error;
     else policy = loaded.value;
   }
   let repoConfig = payload.repoConfig ?? payload.overrides;
   let factoryConfigError = payload.factoryConfigError ?? "";
   if (!factoryConfigError && repoConfig === undefined && payload.factoryConfigFile) {
     const loadedCfg = loadJsonIfPresent(payload.factoryConfigFile);
-    if (loadedCfg.missing) {
+    if (loadedCfg.status === "missing") {
       factoryConfigError = "factory-config-missing";
-    } else if (loadedCfg.error) {
+    } else if (loadedCfg.status === "error") {
       factoryConfigError = loadedCfg.error;
     } else if (!isObject(loadedCfg.value)) {
       factoryConfigError = "factory-config-not-object";
