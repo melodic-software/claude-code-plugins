@@ -3,6 +3,12 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.6.14] - 2026-12-05
+
+### Fixed
+
+- `/planning:plan` opens the first reply of a run that will write a plan with the plan-mode suggestion and the `/plan` offer whenever native suggestions are on and the session is outside plan mode, instead of leaving it to a judgment of how complex the change is; an unattended run writes the Withheld line in its place.
+
 ## [8.6.13] - 2026-12-05
 
 ### Fixed
