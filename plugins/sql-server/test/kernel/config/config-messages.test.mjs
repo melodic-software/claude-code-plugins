@@ -86,6 +86,7 @@ const INVALID = {
   'breaker.failureThreshold': withAlpha({ breaker: { failureThreshold: SENTINEL } }),
   'breaker.breakMs': withAlpha({ breaker: { breakMs: SENTINEL } }),
   'breaker.maxBreakMs': withAlpha({ breaker: { maxBreakMs: SENTINEL } }),
+  'breaker.enabled': withAlpha({ breaker: { enabled: SENTINEL } }),
   'read.reader': withAlpha({ readMode: 'impersonated-reader', read: { reader: `${SENTINEL} x` } }),
   'limits.maxPools': withAlpha({}, { limits: { maxPools: SENTINEL } }),
   'limits.maxInFlightPerHost': withAlpha({}, { limits: { maxInFlightPerHost: SENTINEL } }),

@@ -616,7 +616,8 @@ its budget; a write never retries. After `breaker.failureThreshold` connect fail
 environment's breaker fails its calls at once with `unreachable` for `breaker.breakMs`, then lets
 one call try, doubling the break up to `breaker.maxBreakMs` while that call fails. A sign-in one
 database refuses (4060 cannot open database, 40613 database unavailable) leaves the breaker alone,
-so a dropped database does not hold off reads of the others. Every session
+so a dropped database does not hold off reads of the others. `breaker.enabled: false` turns an
+environment's breaker off, so every call tries its connect however many failed before. Every session
 carries the application name `sql-server-plugin (agent session)`, or `connection.appName`, so a
 server's session list shows which sessions an agent opened. `sql-login` resolves the user and
 password through their [secret references](#secret-references) when a connection opens.
@@ -793,7 +794,7 @@ The rest of an environment's keys are optional:
 | `limits.maxQueue` | The most calls that may wait for one pool's connection; unset, waits are bounded only by the budget. |
 | `limits.maxResultChars` | The size bound of a `query` result's JSON text (default `MAX_RESULT_CHARS`). |
 | `retry` | `{ "maxRetries": 0 or 1, "baseDelayMs", "maxDelayMs" }`: the read connect retry. |
-| `breaker` | `{ "failureThreshold", "breakMs", "maxBreakMs" }`: the environment's breaker. |
+| `breaker` | `{ "enabled", "failureThreshold", "breakMs", "maxBreakMs" }`: the environment's breaker; `enabled: false` turns it off. |
 | `expect` | `{ "serverName": ..., "engineEdition": ... }`, the identity the server must report, checked in each call's first batch: `serverName` (`@@SERVERNAME`), `engineEdition` (`SERVERPROPERTY('EngineEdition')`), or both, at least one; each one given is checked, and every rule that requires `expect` accepts either, except that a `local: true` environment that takes writes or scripts needs `serverName`. |
 | `write.mode` | `off` refuses every write to the environment, even on a `--write` registration. `approve` requires `expect`. Either value, under `read-only-principal`, requires a write principal separate from `auth`. A `write` block without `mode` keeps the behavior it had before `mode` existed. |
 | `write.maxRows` | The most rows one write may expect to affect: a `write` whose `expectedRows` is larger is refused before connecting. At most `expectedRows`'s own ceiling. |

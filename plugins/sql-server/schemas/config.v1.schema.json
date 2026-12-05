@@ -210,6 +210,7 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "enabled": { "description": "false turns the breaker off: every call tries its connect, however many failed before.", "type": "boolean" },
         "failureThreshold": { "type": "integer", "minimum": 1 },
         "breakMs": { "type": "integer", "minimum": 1 },
         "maxBreakMs": { "type": "integer", "minimum": 1 }

@@ -23,7 +23,7 @@ import { ConfigError } from './model.mjs';
  *   connectTimeoutMs?: number, appName?: string, poolMax?: number, idleTimeoutMs?: number, maxLifetimeMs?: number }} connection
  *   What the config sets; the server's defaults fill the rest at use.
  * @property {{ maxRetries?: number, baseDelayMs?: number, maxDelayMs?: number }} [retry]
- * @property {{ failureThreshold?: number, breakMs?: number, maxBreakMs?: number }} [breaker]
+ * @property {{ enabled?: boolean, failureThreshold?: number, breakMs?: number, maxBreakMs?: number }} [breaker]
  * @property {{ auth: object, mode?: string, maxRows?: number, confirmAbove?: number, previewTokenLifetimeMs?: number }} [write]
  *   Present only when bound with --write.
  * @property {readonly string[]} [allowedProjectRoots] The roots a session's project directory must lie inside: the

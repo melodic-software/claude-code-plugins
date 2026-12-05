@@ -257,6 +257,14 @@ describe('the breaker', () => {
     }
   });
 
+  it('BREAKER enabled false never holds a call off, however many connects fail', async () => {
+    const h = harness({ driver: { connectError: failing } });
+    const alpha = bind('alpha', { retry: { maxRetries: 0 }, breaker: { enabled: false, failureThreshold: 1 } });
+    for (let i = 0; i < 10; i += 1) await assert.rejects(h.session(alpha).run('app', [{ sql: 'SELECT 1 AS n' }]), { code: 'unreachable', phase: 'connect' });
+    assert.equal(h.driver.attempts(), 10, 'every call reached the driver');
+    assert.equal(h.lines.some((line) => line.includes('event=breaker-open')), false);
+  });
+
   it('BREAKER auth, TLS and config failures do not count', async () => {
     for (const kind of ['login', 'tls', 'config']) {
       const h = harness({ driver: { connectError: { kind, number: kind === 'login' ? 18456 : undefined, message: 'refused' } } });
