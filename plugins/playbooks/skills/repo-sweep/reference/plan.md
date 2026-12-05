@@ -47,7 +47,7 @@ Run `S/state.sh` and act on its exit code:
    headless run still shows the full plan.
 2. Run `S/render.sh --page C W/recs.tsv` and write its stdout to `W/plan-page.html` with the Write
    tool, not a shell redirect. Open it with
-   `node "${CLAUDE_PLUGIN_ROOT}/lib/open-file.mjs" "W/plan-page.html"` and give the absolute path it
+   `node "<plugin-root>/lib/open-file.mjs" "W/plan-page.html"` and give the absolute path it
    prints (when it finds no opener, the user opens that path). An unattended or headless run (loop,
    lane, CI, background, `dontAsk`) skips the helper and gives the path only; the rest of when to
    open is in [rendered-views, "Opening a rendered file"](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/rendered-views/README.md#opening-a-rendered-file). When the
