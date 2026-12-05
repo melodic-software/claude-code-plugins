@@ -460,8 +460,9 @@ The register is bookkeeping, so it gets a mechanical check rather than a promise
 
 ```bash
 # Step 3, before the Brief is persisted. It does not exist yet.
+# --engineering: each answered row needs an ADR outcome line; a general session drops it.
 bash "<plugin-root>/scripts/check-open-questions.sh" \
-  --ledger <memory_dir>/<topic-slug>/interview-checklist.md --procedure
+  --ledger <memory_dir>/<topic-slug>/interview-checklist.md --procedure --engineering
 
 # Step 4, immediately after writing the Brief (engineering sessions only).
 bash "<plugin-root>/scripts/check-open-questions.sh" \
@@ -476,7 +477,7 @@ bash "<plugin-root>/scripts/check-open-questions.sh" \
 
 `--surface` checks the Brief against the page's export; [`surface.md`](surface.md) "Wrap-up" lists what it fails.
 
-Passing `--brief` at Step 3 would name a file Step 4 has not written yet, and the gate exits 2 on a named-but-missing `--brief`, so a first-time interview would deadlock before it could persist anything. A general session writes no Brief and runs only the first form.
+Passing `--brief` at Step 3 would name a file Step 4 has not written yet, and the gate exits 2 on a named-but-missing `--brief`, so a first-time interview would deadlock before it could persist anything. A general session writes no Brief and runs only the first form, without `--engineering`.
 
 Exit 0 = clean; exit 1 = a row is `open`, `discussing` or `superseded-by-plan` (do not lock the Brief or summary, do not hand off; resolve or explicitly retire an `open` row; a `superseded-by-plan` row leaves only on the user's reply to it, an "approve" of the approval request that listed it included, see "Superseded by plan"), or the verdict carries `stale=<n>` (a row of any status whose resolution ends `stale:: C<N>` was not checked against that constraint: revise or reconfirm it, see "Constraint ledger" Re-check, then export the ledger again), or `--procedure` found a defect (a round missing from the register, a retired row with no resolution, or on the Step 4 run a missing Brief template heading; stderr names each one, so fix the ledger or Brief and re-run), or `--brief` names a Brief stamped `Restatement: UNCONFIRMED` (`brief=unconfirmed`: the user confirms the latest `restate`, then the Brief is exported again; the gate reads only the stamp, so it cannot see a Brief edited after a Confirm, and after such an edit you post a new `restate`, get a fresh Confirm and export again); exit 2 = ungradeable (missing ledger, missing register, malformed row, unknown status, duplicate or gapped `Q<N>`, or a `deferred`/`blocked` row the Brief never records), which is treated as a halt, never as a pass. On the Step 4 run a missing question means the **Brief** is incomplete: fix the Brief, never retire the row to quiet the gate.
 
