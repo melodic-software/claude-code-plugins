@@ -50,10 +50,12 @@ resolve_verdict_from_run() {
     printf 'hold\n'
     return 0
   fi
-  if ! telemetry_jsonl="$(unzip -p "$tmp_dir/artifact.zip" factory-pr-pipeline-telemetry.jsonl 2>/dev/null)"; then
-    rm -rf "$tmp_dir"
-    printf 'hold\n'
-    return 0
+  if ! telemetry_jsonl="$(unzip -p "$tmp_dir/artifact.zip" telemetry.jsonl 2>/dev/null)" || [[ -z "$telemetry_jsonl" ]]; then
+    if ! telemetry_jsonl="$(unzip -p "$tmp_dir/artifact.zip" factory-pr-pipeline-telemetry.jsonl 2>/dev/null)"; then
+      rm -rf "$tmp_dir"
+      printf 'hold\n'
+      return 0
+    fi
   fi
   rm -rf "$tmp_dir"
   [[ -n "$telemetry_jsonl" ]] || {
