@@ -4,7 +4,7 @@ bump: patch
 
 ### Fixed
 
-- show draft-goal-condition's paste region without the /goal line by default
+- show draft-goal-condition's /goal line only when native suggestions are on and the run is attended
 
   After #21119, 5 of 5 with-plugin runs of
   dg-native-suggestions-off-withholds-offer still printed Step 4's "Type
