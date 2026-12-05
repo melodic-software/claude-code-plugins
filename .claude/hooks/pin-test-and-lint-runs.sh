@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# PreToolUse(Bash): pins how sessions here run node tests, Python tests and ruff.
 set -uo pipefail
 
 CAP=4
@@ -46,8 +45,6 @@ check_invocation() {
 
 LC_ALL=C
 nl=$'\n'
-# The tokenizer below walks the command one character at a time, which is slow on a long command
-# (a PR body), so it runs only when one of the tools sits where a command word can.
 qt='["'"'"']?'
 anywhere="(^|[${nl};&|(\`])[[:space:]]*${word}${qt}([^[:space:]]*/)?(node|ruff|pytest|py\.test|uvx|uv|pipx|python[0-9.]*)${qt}([[:space:]]|$)"
 [[ "$cmd" =~ $anywhere ]] || exit 0
