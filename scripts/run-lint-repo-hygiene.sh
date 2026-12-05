@@ -14,6 +14,7 @@ UNCONDITIONAL_GATES=(
   as-of-recheck
   reference-verify
   cost-figures
+  no-bypass-mode
   convention-yaml-schema
   config-cascade-semantics
   gather-block
@@ -192,6 +193,7 @@ run_one_gate() {
     as-of-recheck) scripts/check-as-of-recheck.sh --check ;;
     reference-verify) gate_reference_verify ;;
     cost-figures) scripts/check-cost-figures.sh --check ;;
+    no-bypass-mode) scripts/check-no-bypass-mode.sh --check ;;
     convention-yaml-schema) scripts/check-convention-yaml.sh --check ;;
     config-cascade-semantics) python3 scripts/sync-config-cascade-semantics.py --check ;;
     gather-block) python3 scripts/sync-gather-block.py --check ;;
