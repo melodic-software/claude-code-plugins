@@ -1,7 +1,7 @@
 // test-scope: plugins/bash-format/hooks/hooks.json plugins/go-format/hooks/hooks.json plugins/javascript-format/hooks/hooks.json
 // test-scope: plugins/markdown-format/hooks/hooks.json plugins/python-format/hooks/hooks.json plugins/eol-normalizer/hooks/hooks.json
 // test-scope: plugins/bash-format/hooks/bash-format.sh plugins/go-format/hooks/go-format.sh plugins/javascript-format/hooks/javascript-format.sh
-// test-scope: plugins/markdown-format/hooks/markdown-format.sh plugins/python-format/hooks/python-format.sh plugins/eol-normalizer/hooks/eol-normalizer.sh
+// test-scope: plugins/markdown-format/hooks/markdown-format.sh plugins/python-format/hooks/python-format.sh
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -16,7 +16,7 @@ function jqPathFilter(plugin) {
   const m = /\| select\(test\("((?:[^"\\]|\\.)*)"\)\)' <<<"\$INPUT"/.exec(script)
   return m ? new RegExp(JSON.parse(`"${m[1]}"`)) : null
 }
-const fileSet = (plugin) => jqPathFilter(plugin) ?? /^/
+const fileSet = (plugin) => (plugin === 'eol-normalizer' ? /^/ : jqPathFilter(plugin))
 
 function filterExtensions(re) {
   const body = re.source.replace(/^\\\./, '').replace(/\$$/, '')
@@ -79,9 +79,9 @@ test('each per-type script exposes the jq path filter its file set is read from'
 
 for (const plugin of PER_TYPE) {
   test(`${plugin}: the Edit and Write if fields name exactly the extensions of the script's jq path filter`, () => {
-    const want = [...filterExtensions(jqPathFilter(plugin))].sort()
-    assert.deepEqual([...ifExtensions(plugin, 'Edit')].sort(), want)
-    assert.deepEqual([...ifExtensions(plugin, 'Write')].sort(), want)
+    const want = filterExtensions(jqPathFilter(plugin))
+    assert.deepEqual(ifExtensions(plugin, 'Edit'), want)
+    assert.deepEqual(ifExtensions(plugin, 'Write'), want)
   })
 }
 
