@@ -3,6 +3,12 @@
 All notable changes to the `autonomy` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [6.0.8] - 2026-12-04
+
+### Fixed
+
+- The setup skill names the sandcastle upstream record by its marketplace path instead of a relative link that is dead in an installed copy.
+
 ## [6.0.7] - 2026-12-04
 
 ### Changed
