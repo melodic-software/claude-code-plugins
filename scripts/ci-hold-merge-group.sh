@@ -4,6 +4,8 @@ set -eo pipefail
 : "${GITHUB_REF:?GITHUB_REF is required}"
 : "${GITHUB_REPOSITORY:?GITHUB_REPOSITORY is required}"
 : "${RUNNER_TEMP:?RUNNER_TEMP is required}"
+# shellcheck source=/dev/null
+declare -F gh_read >/dev/null || . "$RUNNER_TEMP/gh-read.sh"
 BASE_SHA="${BASE_SHA:-}"
 BASE_CONFIG="${BASE_CONFIG:-}"
 LANES_APP_ID="${LANES_APP_ID:-}"

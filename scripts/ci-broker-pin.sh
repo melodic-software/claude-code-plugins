@@ -5,6 +5,9 @@ set -eo pipefail
 : "${PR_NUMBER:?PR_NUMBER is required}"
 : "${RUNNER_TEMP:?RUNNER_TEMP is required}"
 
+# shellcheck source=/dev/null
+declare -F gh_read >/dev/null || . "$RUNNER_TEMP/gh-read.sh"
+
 BROKER_PATHS='.github/actions/resolve-config/package.json
 .github/actions/resolve-config/package-lock.json'
 pages=$(gh_read "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files?per_page=100" --paginate) || {

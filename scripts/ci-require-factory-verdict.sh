@@ -3,6 +3,8 @@ set -eo pipefail
 
 : "${GITHUB_REPOSITORY:?GITHUB_REPOSITORY is required}"
 : "${RUNNER_TEMP:?RUNNER_TEMP is required}"
+# shellcheck source=/dev/null
+declare -F gh_read >/dev/null || . "$RUNNER_TEMP/gh-read.sh"
 EVENT_NAME="${EVENT_NAME:-}"
 GITHUB_REF="${GITHUB_REF:-}"
 PR_NUMBER="${PR_NUMBER:-}"
