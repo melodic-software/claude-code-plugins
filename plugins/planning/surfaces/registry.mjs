@@ -59,11 +59,11 @@ export async function resolveSurface(request = {}) {
     ['argument', request.argument],
     ['userConfig', request.userConfig?.surface],
   ]
+  const defaultEntry = match(request.default ?? pluginDefault())
   let entry
   let decidedBy = 'default'
   for (const [source, value] of sources) {
-    const isSubstitutedDefault = source === 'userConfig' && norm(value) === norm(request.default ?? pluginDefault())
-    if (isUnset(value) || isSubstitutedDefault) continue
+    if (isUnset(value) || (source === 'userConfig' && match(value) === defaultEntry)) continue
     entry = match(value)
     if (entry) {
       decidedBy = source
@@ -71,7 +71,7 @@ export async function resolveSurface(request = {}) {
     }
     notices.push(`surface ${JSON.stringify(value)} from ${source} is not registered (${entries.map(e => e.id).join(', ')}); ignored`)
   }
-  if (!entry) entry = match(request.default ?? pluginDefault())
+  if (!entry) entry = defaultEntry
   if (!entry) throw new Error('the plugin default surface has no registered entry')
 
   const available = entry.available(context)
