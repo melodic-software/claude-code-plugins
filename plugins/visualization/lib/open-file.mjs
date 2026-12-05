@@ -18,16 +18,13 @@ function viaCmd(host, line) {
   return cmd && { command: cmd, args: ["/d", "/v:off", "/s", "/c", `"${line}"`], verbatim: true };
 }
 
-// cmd expands %VAR% even inside quotes, so such a path is never handed to it.
-const cmdSafe = (file) => !/["%]/.test(file);
+const holdsNoCmdQuoteOrVariable = (text) => !/["%]/.test(text);
 
 function tool(host, name, file) {
   const command = host.find(name);
   return command && { command, args: [file] };
 }
 
-// Ordered: the first row whose `applies` holds and whose `build` finds its tools is tried first;
-// later matching rows are fallbacks when an earlier launch fails.
 const OPENERS = [
   {
     name: "editor",
@@ -35,8 +32,7 @@ const OPENERS = [
     build: (host, file) => {
       const code = host.find("code");
       if (!code) return null;
-      // cmd searches the current directory before PATH, so it gets the resolved path, never a bare name.
-      if (host.platform === "win32") return cmdSafe(code) && cmdSafe(file) && viaCmd(host, `"${code}" "${file}"`);
+      if (host.platform === "win32") return holdsNoCmdQuoteOrVariable(code) && holdsNoCmdQuoteOrVariable(file) && viaCmd(host, `"${code}" "${file}"`);
       return { command: code, args: [file] };
     },
   },
@@ -51,7 +47,7 @@ const OPENERS = [
     },
   },
   { name: "macos", applies: (host) => host.platform === "darwin", build: (host, file) => tool(host, "open", file) },
-  { name: "windows", applies: (host) => host.platform === "win32", build: (host, file) => cmdSafe(file) && viaCmd(host, `start "" "${file}"`) },
+  { name: "windows", applies: (host) => host.platform === "win32", build: (host, file) => holdsNoCmdQuoteOrVariable(file) && viaCmd(host, `start "" "${file}"`) },
   { name: "linux", applies: (host) => host.platform === "linux", build: (host, file) => tool(host, "xdg-open", file) },
 ];
 
@@ -65,19 +61,22 @@ export function openerPlans(file, host) {
   return plans;
 }
 
+function isExecutableFile(candidate) {
+  try {
+    accessSync(candidate, constants.X_OK);
+    return statSync(candidate).isFile();
+  } catch {
+    return false;
+  }
+}
+
 function findOnPath(name, env, platform) {
   const exts = platform === "win32" ? [...(env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD").split(";").filter(Boolean), ""] : [""];
   for (const dir of (env.PATH ?? env.Path ?? "").split(delimiter)) {
     if (!dir) continue;
     for (const ext of exts) {
       const candidate = join(dir, name + ext);
-      try {
-        if (!statSync(candidate).isFile()) continue;
-        accessSync(candidate, constants.X_OK);
-        return candidate;
-      } catch {
-        // not here; keep searching PATH
-      }
+      if (isExecutableFile(candidate)) return candidate;
     }
   }
   return null;
