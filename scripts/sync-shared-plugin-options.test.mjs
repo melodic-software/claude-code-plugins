@@ -1,0 +1,105 @@
+// test-scope: docs/contracts/plugin-option-naming/shared-options.json
+import assert from "node:assert/strict";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { test } from "node:test";
+
+import { tempDir } from "../lib/test-tmp.mjs";
+import { main } from "./sync-shared-plugin-options.mjs";
+
+const SOURCE = "docs/contracts/plugin-option-naming/shared-options.json";
+
+const ALPHA = `{
+  "name": "alpha",
+  "version": "1.0.0",
+  "userConfig": {
+    "output_dir": {
+      "type": "directory",
+      "title": "Output directory",
+      "description": "Where alpha writes."
+    },
+    "branding": { "type": "string", "title": "Branding (JSON)", "description": "Shared help." }
+  }
+}
+`;
+
+const BETA = `{"name": "beta", "userConfig": {"branding": {"type": "string", "title": "Branding (JSON)", "description": "Shared help."},
+  "output_dir": {"type": "directory", "title": "Output directory", "description": "Where beta writes."}}}
+`;
+
+const SHARED = {
+  branding: { title: "Branding (JSON)", description: "Shared help." },
+  output_dir: { title: "Output directory" },
+};
+
+function fixture({ alpha = ALPHA, beta = BETA, shared = SHARED, extra = {} } = {}) {
+  const root = tempDir("shared-options-");
+  const files = { "plugins/alpha/.claude-plugin/plugin.json": alpha, "plugins/beta/.claude-plugin/plugin.json": beta, ...extra };
+  files[SOURCE] = `${JSON.stringify(shared, null, 2)}\n`;
+  for (const [rel, text] of Object.entries(files)) {
+    mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+    writeFileSync(path.join(root, rel), text);
+  }
+  return root;
+}
+
+function run(root, ...argv) {
+  const lines = [];
+  const code = main(argv, root, (line) => lines.push(line));
+  return { code, lines };
+}
+
+const readBeta = (root) => readFileSync(path.join(root, "plugins/beta/.claude-plugin/plugin.json"), "utf8");
+
+test("--check passes when every copy matches the source", () => {
+  assert.deepEqual(run(fixture(), "--check"), { code: 0, lines: [] });
+});
+
+test("--check fails, naming the copy, when one plugin's title is edited by hand", () => {
+  const root = fixture({ beta: BETA.replace('"title": "Branding (JSON)"', '"title": "Branding JSON"') });
+  assert.deepEqual(run(root, "--check"), {
+    code: 1,
+    lines: [
+      `plugins/beta/.claude-plugin/plugin.json: userConfig "branding" title is "Branding JSON", want "Branding (JSON)" from ${SOURCE}`,
+      "sync-shared-plugin-options: 1 copy stale; run node scripts/sync-shared-plugin-options.mjs",
+    ],
+  });
+});
+
+test("--check fails when one plugin's description of a shared option is edited by hand", () => {
+  const root = fixture({ alpha: ALPHA.replace('"Shared help."', '"Alpha help."') });
+  const { code, lines } = run(root, "--check");
+  assert.equal(code, 1);
+  assert.equal(
+    lines[0],
+    `plugins/alpha/.claude-plugin/plugin.json: userConfig "branding" description is "Alpha help.", want "Shared help." from ${SOURCE}`,
+  );
+});
+
+test("a title-only entry leaves each plugin's own description alone", () => {
+  const root = fixture({ beta: BETA.replace("Where beta writes.", "Somewhere else entirely.") });
+  assert.deepEqual(run(root, "--check"), { code: 0, lines: [] });
+});
+
+test("the write mode restores the source text and changes no other byte", () => {
+  const root = fixture({ beta: BETA.replace('"title": "Output directory"', '"title": "Output folder"') });
+  const { code } = run(root);
+  assert.equal(code, 0);
+  assert.equal(readBeta(root), BETA);
+  assert.deepEqual(run(root, "--check"), { code: 0, lines: [] });
+});
+
+test("a key two plugins declare with no source entry fails", () => {
+  const { code, lines } = run(fixture({ shared: { branding: SHARED.branding } }), "--check");
+  assert.equal(code, 1);
+  assert.deepEqual(lines, [
+    `${SOURCE}: userConfig "output_dir" is declared by 2 plugins (alpha, beta) but has no entry; add one`,
+  ]);
+});
+
+test("a source entry fewer than two plugins declare fails", () => {
+  const shared = { ...SHARED, gone_key: { title: "Gone" } };
+  const { code, lines } = run(fixture({ shared }), "--check");
+  assert.equal(code, 1);
+  assert.deepEqual(lines, [`${SOURCE}: entry "gone_key" is declared by 0 plugins, not two or more; remove the entry`]);
+});

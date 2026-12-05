@@ -5,6 +5,8 @@ import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "n
 import { join, relative, sep } from "node:path";
 import process from "node:process";
 
+import { main as checkSharedOptions, SOURCE as SHARED_OPTIONS } from "./sync-shared-plugin-options.mjs";
+
 const root = process.cwd();
 const failures = [];
 const warnings = [];
@@ -1358,6 +1360,9 @@ for (const [id, held] of titleBaseline) {
       `${stale} the title is now "${title}"; a changed title must fit ${TITLE_LIMIT} characters, so remove the row and shorten it`,
     );
   }
+}
+if (existsSync(join(root, SHARED_OPTIONS))) {
+  checkSharedOptions(["--check"], root, (line) => failures.push(line));
 }
 for (const [key, titles] of titlesByKey) {
   if (titles.size < 2) continue;

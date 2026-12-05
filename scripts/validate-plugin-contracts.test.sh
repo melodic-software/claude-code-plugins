@@ -1912,6 +1912,19 @@ else
   fail "the title baseline should silence held titles and fail stale or malformed rows: $out"
 fi
 
+reset_fixture
+write_plugin_manifest alpha ', "userConfig": {"output_dir": {"type": "directory", "title": "Output directory", "description": "A."}}'
+write_plugin_manifest beta ', "userConfig": {"output_dir": {"type": "directory", "title": "Output folder", "description": "B."}}'
+mkdir -p "$TMP/docs/contracts/plugin-option-naming"
+printf '{"output_dir": {"title": "Output directory"}}\n' >"$TMP/docs/contracts/plugin-option-naming/shared-options.json"
+out="$(run_fixture)"
+if has_fail_line 'userConfig "output_dir" title is "Output folder", want "Output directory" from docs/contracts/plugin-option-naming/shared-options.json' &&
+  grep -q '^- plugins/beta/.claude-plugin/plugin.json: userConfig "output_dir" title' <<<"$out"; then
+  ok "a shared option's copy that differs from shared-options.json fails the validator"
+else
+  fail "a shared option's copy that differs from shared-options.json should fail the validator: $out"
+fi
+
 option_case string "Toggle key" "A key."
 if grep -q 'boolean title uses' <<<"$out"; then
   fail "a non-boolean title should not draw the boolean-word warning: $out"
