@@ -35,9 +35,10 @@ section below; any other `apply` runs the zones.json section.
 
 The code is the source of truth for its own behavior. Read `${CLAUDE_PLUGIN_ROOT}/hooks/register.tsx`
 and `${CLAUDE_PLUGIN_ROOT}/scripts/context-zone.sh` when a finding depends on what they do, rather
-than reciting this file. The consumer-facing constants (snapshot path pattern, staleness rule,
-default zone bands, zones.json shape) are owned by
-`${CLAUDE_PLUGIN_ROOT}/reference/reader-contract.md`. Open plugin files by the `${CLAUDE_PLUGIN_ROOT}`
+than reciting this file. The shipped zone defaults (bands, staleness seconds, approach margin)
+live only in `${CLAUDE_PLUGIN_ROOT}/hooks/zone-defaults.ts`; read them there when a report needs
+a value. The consumer-facing interface (snapshot path pattern, `valid_until` freshness rule,
+zones.json shape) is owned by `${CLAUDE_PLUGIN_ROOT}/reference/reader-contract.md`. Open plugin files by the `${CLAUDE_PLUGIN_ROOT}`
 paths this skill names, with the `Read` tool; never Glob or Grep the plugin directory.
 
 ## `check` (read-only)
@@ -82,16 +83,16 @@ paths this skill names, with the `Read` tool; never Glob or Grep the plugin dire
    writes after every tool call, so this check's own Bash calls have each given it a chance to
    write before you read the file. Read
    `~/.claude/context-usage/context/${CLAUDE_SESSION_ID}.json` with the `Read` tool:
-   - Exists and `captured_at` is within the reader contract's 10-minute staleness window → PASS
+   - Exists, and its `valid_until` is still ahead of the current UTC time → PASS
      (zone-informed consumers get real data). Also report the zone:
      `bash "${CLAUDE_PLUGIN_ROOT}/scripts/context-zone.sh" ${CLAUDE_SESSION_ID}`.
    - Fresh but `used_percentage` or `current_usage` null → INFO: the state before the session's
      first response or right after `/compact`; the resolver correctly answers `unknown`. Not a
      defect.
-   - Absent or stale while step 3 reported mods off → INFO "mods off": no module runs here to
+   - Absent or stale (including no `valid_until`, an older module's file) while step 3 reported mods off → INFO "mods off": no module runs here to
      write it, and readers take their conservative path. Not a missing instrument and not a
      wiring defect.
-   - Absent or stale while step 3 found the mod running → FAIL: the module ran but its write did
+   - Absent or stale (including no `valid_until`, an older module's file) while step 3 found the mod running → FAIL: the module ran but its write did
      not land. Check step 2 (`node`), then the debug log for "context-usage: snapshot write failed"
      or "context-usage: snapshot write did not run", then name the permissions of
      `~/.claude/context-usage/context/` as the operator's next check; never write or touch a file
@@ -99,13 +100,13 @@ paths this skill names, with the `Read` tool; never Glob or Grep the plugin dire
    - If the literal string `${CLAUDE_SESSION_ID}` appears unexpanded above, report that this
      Claude Code version lacks the substitution and consumers will take the conservative path;
      probe the newest file in `~/.claude/context-usage/context/` instead, labeled as such.
-5. **zones.json state**, a read-only report over the pre-computed `zones.json` value: absent
-   (shipped defaults in effect, percentage 50/75 plus the window-class token bands; valid
-   zero-config state, not a defect), present and valid
-   (report the bands in effect, both shapes), or present with a malformed shape (report per
-   shape: the resolver validates percentage keys and `token_bands` independently and falls back
-   per shape with a stderr notice; a percentage-only file without `token_bands` is valid, with
-   shipped token bands silently in effect; remediation: `apply`). A `(present but unreadable)`
+5. **zones.json state**, a read-only report over the pre-computed `zones.json` value: absent or
+   `{}` (shipped defaults from `hooks/zone-defaults.ts` in effect; valid zero-config state, not a
+   defect), present and valid (report each override it sets, and the effective `bands` from the
+   step 4 snapshot when it is fresh), or present with a malformed shape (report per shape: the
+   module validates percentage keys and `token_bands` independently and falls back per shape to
+   the shipped defaults with a toast; a file without `token_bands` is valid, with the shipped
+   token bands in effect; remediation: `apply`). A `(present but unreadable)`
    token, or a `cat:` error in place of the contents, is the fourth state: the file exists and
    cannot be read, which is a defect the absent branch would hide. Report the read error and route
    the operator to the file's permissions, not to `apply`. Also report the module's keys when
@@ -113,8 +114,7 @@ paths this skill names, with the `Read` tool; never Glob or Grep the plugin dire
    section defines them); an absent or invalid one means its default, never a defect. An old key
    name (`smart_max_*`, `acceptable_max_*`, or `smart`, `acceptable` or `dumb` under `actions`) is
    INFO: read as its new name for one release; remediation `apply`, which renames it. The module
-   resolves zones with the same bands from the live session, so a machine with no snapshot files
-   still gets lines.
+   resolves zones from the live session, so a machine with no snapshot files still gets lines.
 6. **Cache-line copy** (INFO only). When `~/.claude/context-usage/cache-line.mjs` exists, compare
    it byte for byte with `${CLAUDE_PLUGIN_ROOT}/scripts/cache-line.mjs`: identical → INFO current;
    different → INFO stale, remediation `apply cache-line`. Absent → INFO not installed, which is
@@ -159,8 +159,8 @@ paths this skill names, with the `Read` tool; never Glob or Grep the plugin dire
    session compacted before the rename; the module still reads them there until they move), and say
    whether the user `settings.json` `statusLine` command names that directory. When it holds
    `zones.json` and `~/.claude/context-usage/zones.json` is absent, add the drift line "zones.json
-   still in the earlier directory": the module and the resolver read the operator's bands from there
-   until `apply` moves them. Remediation: `apply`, which moves it (see "Earlier-name directory" below).
+   still in the earlier directory": the module reads the operator's overrides from there until
+   `apply` moves them. Remediation: `apply`, which moves it (see "Earlier-name directory" below).
    A session still running the plugin under its earlier name recreates `context/` there until it
    ends.
 
@@ -184,41 +184,44 @@ Runs first, on every `apply` form, when `~/.claude/context-guard/` exists:
    compacted.
 4. Remove `~/.claude/context-guard/` (its snapshots are per-session state the module writes
    afresh) unless step 1 stopped, a marker could not move, the `statusLine` still names it, or a
-   file in its `context/` changed within the reader contract's 10-minute staleness window (a
-   session still running the plugin under its earlier name; a later `apply` finishes it). Report
+   file in its `context/` changed within the staleness seconds in
+   `${CLAUDE_PLUGIN_ROOT}/hooks/zone-defaults.ts` (a session still running the plugin under its earlier name; a later `apply` finishes it). Report
    what moved, what was copied and what was removed.
 
 ### Zone bands
 
-Seed or refresh `~/.claude/context-usage/zones.json` from the shipped defaults
-(`light_max_used_percentage: 50`, `moderate_max_used_percentage: 75`, and the window-class
-`token_bands`, the reader contract owns these numbers; read them from
-`${CLAUDE_PLUGIN_ROOT}/reference/reader-contract.md` rather than this file if they ever disagree).
-The `defaults` argument changes only how a present file is treated:
+`zones.json` holds the operator's overrides only. The module lays it over the shipped defaults in
+`${CLAUDE_PLUGIN_ROOT}/hooks/zone-defaults.ts` key by key, so a key the file leaves out follows the
+defaults, including any later change to them. Never copy a default into the file: a copied default
+stops following the shipped value. The `zones.json` shape and validity rules are in
+`${CLAUDE_PLUGIN_ROOT}/reference/reader-contract.md` ("Zones"). The overrides to write are the ones
+the operator named in this request (for example "light at 40, moderate at 70"); there are none by
+default. The two percentage keys are overridden together, because the validity rules need both:
+when the operator names only one and the file does not already set the other, do not write it;
+show the other key's current value from `zone-defaults.ts` and ask the operator to name it too
+(naming it, even at the current default, makes it their override). A present, valid `token_bands`
+replaces the whole class table, so when the operator names one class or one cap, do not write a
+partial table (a class left out would lose its token shape, with no toast); write the full table
+only after showing that the untouched rows and caps come from their current values in
+`zone-defaults.ts` and that those copied values stop following later default changes, and only
+when the operator confirms. The `defaults` argument changes only how a present file is treated:
 
-1. **File absent**. Create the directory if needed and write exactly:
-
-   ```json
-   {
-     "light_max_used_percentage": 50,
-     "moderate_max_used_percentage": 75,
-     "token_bands": {
-       "200000": { "light_max_tokens": 100000, "moderate_max_tokens": 150000 },
-       "1000000": { "light_max_tokens": 128000, "moderate_max_tokens": 500000 }
-     }
-   }
-   ```
+1. **File absent**. Create the directory if needed and write the named overrides as one JSON
+   object, or `{}` when none were named.
 
 2. **File present**. Behavior is mode-explicit, never ambiguous:
-   - `apply` (no argument): repair-only. Valid recognized band values are left untouched and
-     reported; recognized keys that are missing or invalid (non-numeric, inverted, out of range; for `token_bands`, invalid per the reader contract's per-shape validity rules) are set to the
-     shipped defaults. An absent `token_bands` is repaired by adding the shipped token bands
-     (absence is valid zero-config for the resolver, but the seeded SSOT should carry the full
-     tunable surface). An operator's custom-but-valid thresholds are never overwritten by a
-     bare `apply`.
-   - `apply defaults`: set all recognized band keys (both percentage keys and `token_bands`) to
-     the shipped defaults explicitly. This converges forward to a known state; it is not teardown,
-     and it never removes the file or any key it does not recognize.
+   - `apply` (no argument): repair-only. Valid override values are left untouched and reported;
+     a recognized band key that is invalid (non-numeric, inverted, out of range, one percentage
+     key without the other; for `token_bands`, invalid per the reader contract's per-shape
+     validity rules) is removed, so the shipped default applies, and reported with its old value.
+     A missing key stays missing. Overrides named in this request are set. A valid value equal to
+     the current shipped default is reported as INFO (it no longer follows the default;
+     `apply defaults` removes it). An operator's custom-but-valid values are never overwritten by
+     a bare `apply` unless named in the request.
+   - `apply defaults`: remove every recognized band key (both percentage keys and `token_bands`),
+     so every shipped default applies. This converges forward to a known state; it is not
+     teardown, and it never removes the file, the module's own keys, or any key it does not
+     recognize.
    - Both modes rename the old key names first, keeping their values: `smart_max_used_percentage`
      → `light_max_used_percentage`, `acceptable_max_used_percentage` →
      `moderate_max_used_percentage`, and in each `token_bands` row `smart_max_tokens` →
@@ -226,17 +229,18 @@ The `defaults` argument changes only how a present file is treated:
      `smart` → `light`, `acceptable` → `moderate` and `dumb` → `heavy`. Where both names are set,
      keep the new one and drop the old. Report each rename.
    - Both modes **preserve every unrecognized key semantically**: same keys, same JSON values
-     (the file is a shared SSOT the operator's own tools may extend). The module's own keys
+     (the operator's own tools may extend the file). The module's own keys
      (`approach_margin`, `actions`, `thresholds`) are kept the same way. Preservation is
      value-level, not lexical: a `jq` merge reserializes the document, so formatting and escape
      spellings may normalize (`"blue"` → `"blue"`); consumers of this file must parse it as
      JSON, never depend on its raw bytes. Use `jq` to merge so the result stays valid JSON. If
      `jq` is absent while the file exists, FAIL with the jq install remediation
      (<https://jqlang.org/download/>) instead of attempting a merge, never risk clobbering the
-     operator's keys with a jq-less rewrite. (Step 1's template write needs no jq.)
+     operator's keys with a jq-less rewrite. (Step 1's write needs no jq.)
 3. **Idempotent**, a second identical `apply` produces no content change; say so.
-4. **Report exactly what was written** (old bands → new bands, unrecognized keys preserved), and
-   remind that consumers re-read the file on their next zone decision. No restart needed.
+4. **Report exactly what was written** (old overrides → new overrides, unrecognized keys
+   preserved), and remind that the module re-reads the file on its next reading and publishes the
+   result in the snapshot. No restart needed.
 
 `apply` never touches `settings.json`, the snapshot directory (beyond the earlier-name
 migration's marker move), or anything in `~/.claude/context-usage/` other than `zones.json` and

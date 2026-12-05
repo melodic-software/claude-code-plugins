@@ -2,7 +2,7 @@
 
 ## Contents
 
-- [Operable floor (consumers inline these values verbatim)](#operable-floor-consumers-inline-these-values-verbatim)
+- [Reader interface](#reader-interface)
 - [Snapshot file shape](#snapshot-file-shape)
 - [Capability detection (fail-open)](#capability-detection-fail-open)
 - [Occupancy and combination rule](#occupancy-and-combination-rule)
@@ -19,15 +19,17 @@
 The consumer-facing contract for the per-session context-window snapshots this plugin produces.
 The writer is the plugin's module (`hooks/register.tsx`, a Claude Code mod), which writes through
 `lib/write-snapshot.mjs` in interactive, `-p` and `--bg` sessions alike.
-`scripts/context-zone.sh` is the bundled resolver over the same data. Readers are sibling-plugin sessions (e.g. an audit skill deciding
-whether to dispatch deep work to a fresh subagent). An installed plugin cannot read a sibling
-plugin's files at runtime, so **consumers inline the operable floor below verbatim** and cite this
-file for provenance only.
+`scripts/context-zone.sh` is the bundled shell reader over the same data. Readers are sibling-plugin sessions (e.g. an audit skill deciding
+whether to dispatch deep work to a fresh subagent), mods and status lines.
 
-**Inline-floor ownership:** this file owns the operable floor: the snapshot path pattern, the
-staleness value, and the default zone bands. Inlined copies in consumers must stay
-**byte-identical** to the values printed here; a consumer lane carries a drift check that
-grep-matches its inlined values against this file.
+**One resolver, one source of numbers.** Only the module computes a zone. The shipped zone
+defaults (percentage edges, window-class token caps, staleness seconds, approach margin, the
+token-shape version floor) live only in `hooks/zone-defaults.ts`; the operator's overrides live in
+`~/.claude/context-usage/zones.json`, laid over those defaults key by key. Every other reader
+consumes the published snapshot (or the status tool) and holds no band, window or staleness
+number of its own, so a changed default, override or auto-compact window reaches every reader
+with no reader change. Outside the labeled snapshot example, this file states no default value; it
+describes the fields and the rules.
 
 **Recheck trigger for every dated record in this file:** re-read the record's pointer, re-derive
 the decision, and re-date the record when any of these change. The status line's documented
@@ -46,26 +48,27 @@ prompting-guide revision or a change to the mods overview moves the last two. Th
 the transcript-history check and the capture measurements, are re-run rather than re-read, on the
 same triggers. These stamps are probe results with a date, not standing facts.
 
-## Operable floor (consumers inline these values verbatim)
+## Reader interface
 
 - **Snapshot path pattern (fixed):** `~/.claude/context-usage/context/<session_id>.json`
-- **Zones file (fixed path, optional):** `~/.claude/context-usage/zones.json`
-- **Staleness rule:** a snapshot whose `captured_at` is older than **10 minutes** is stale. Treat
-  the zone as **unknown** for that decision.
-- **Default percentage bands (over `context_window.used_percentage`, uppers inclusive):**
-  `light` ≤ **50** < `moderate` ≤ **75** < `heavy`. These shipped defaults apply only when
-  `zones.json` is absent or malformed; when the file is present and valid, its bands win (see
-  Zones below).
-- **Default token bands (over occupancy = `total_input_tokens` + `total_output_tokens`, uppers
-  inclusive, selected by window class as described under "Occupancy and combination rule"):**
-  window class **200000**: `light` ≤ **100000** < `moderate` ≤ **150000** < `heavy`;
-  window class **1000000**: `light` ≤ **128000** < `moderate` ≤ **500000** < `heavy`.
-- **Token-shape version floor (fixed):** the token shape is computable only when the snapshot's
-  `cli_version` is present, purely numeric dotted, and **≥ 2.1.132**, the release from which the
-  token fields mean current occupancy rather than cumulative session totals.
-- **Combination rule (verbatim, consumers inline this sentence):** when both shapes are
-  computable, the worse zone wins (conservative-min); when only one is computable, it stands
-  alone; when neither is, the zone is unknown.
+- **Zones file (fixed path, optional):** `~/.claude/context-usage/zones.json`, the operator's
+  overrides. Readers never read it; the module does.
+- **Freshness rule:** a snapshot is fresh when its `session_id` equals the requested id and the
+  reader's clock is before its `valid_until`. A snapshot without `valid_until`, or past it, is
+  stale: treat the zone as **unknown** for that decision. The writer sets `valid_until` from the
+  staleness seconds in `hooks/zone-defaults.ts`; readers carry no staleness number, and staleness
+  is not reader-configurable.
+- **Zone and edges:** read `zone` and `bands` from a fresh snapshot. Never recompute a zone from
+  `context_window` or `zones.json`, and never inline a default.
+- **Stale-edge exception (status lines only):** a status line holding a stale snapshot of its own
+  session whose `bands.*_max_tokens` are numeric may band its payload's
+  `context_window.total_input_tokens` against those edges for display. This is an input-only
+  approximation of the module's occupancy measure, so it reads at most as full as the module
+  would; it uses the published edges only, with no version check, window math or number of its
+  own. Every other reader treats a stale snapshot as **unknown**.
+- **Combination rule (how the module decides):** when both shapes are computable, the worse zone
+  wins (conservative-min); when only one is computable, it stands alone; when neither is, the zone
+  is unknown.
 - **Evidence-degraded marker (fixed path, optional):**
   `~/.claude/context-usage/context/<session_id>.compacted`. Presence means the session was
   compacted. It is read beside the zone, which reports room only; it never changes the zone.
@@ -83,23 +86,33 @@ timer that runs only while a turn runs, and when the session ends. Each write ru
 `node lib/write-snapshot.mjs`, so where `node` is missing or the module cannot start a process,
 nothing is written and readers read `unknown`, as with no file.
 
+Example only: a session on a model with a 1000000-token window whose auto-compact window is
+400000 tokens, with no `zones.json`. The values were computed from the shipped defaults when this
+was written, to show the arithmetic; `hooks/zone-defaults.ts` holds the defaults in force, and a
+reader takes every value from the file, never from this example.
+
 ```json
 {
+  "schema_version": 2,
   "captured_at": "2026-12-04T05:32:48Z",
+  "valid_until": "2026-12-04T05:42:48Z",
   "session_id": "abc123",
   "cli_version": "2.1.337",
   "context_window": {
-    "total_input_tokens": 42000,
+    "total_input_tokens": 60000,
     "total_output_tokens": 3100,
-    "context_window_size": 200000,
-    "auto_compact_window": 200000,
-    "used_percentage": 21,
-    "remaining_percentage": 79,
+    "context_window_size": 1000000,
+    "auto_compact_window": 400000,
+    "auto_compact_threshold": 387000,
+    "auto_compact_source": "settings",
+    "basis_source": "auto_compact",
+    "used_percentage": 15,
+    "remaining_percentage": 85,
     "current_usage": {
       "input_tokens": 6000,
       "output_tokens": 3100,
       "cache_creation_input_tokens": 9000,
-      "cache_read_input_tokens": 27000
+      "cache_read_input_tokens": 45000
     }
   },
   "zone": "light",
@@ -107,39 +120,53 @@ nothing is written and readers read `unknown`, as with no file.
   "bands": {
     "light_max_used_percentage": 50,
     "moderate_max_used_percentage": 75,
-    "light_max_tokens": 100000,
-    "moderate_max_tokens": 150000
+    "light_max_tokens": 128000,
+    "moderate_max_tokens": 300000
   }
 }
 ```
 
+In the example, `used_percentage` is 60000 of 400000. The token edges are each band's percentage
+of the 400000-token basis, held under the 1000000 class row's caps and one token under the
+threshold: the light edge is the class cap (below 50% of the basis), and the moderate edge is 75%
+of the basis (below the class cap), so `heavy` arrives before auto-compaction. Under the full
+window the same class row would publish its own moderate cap with no change anywhere.
+
 **The published zone (public consumer contract).** `zone`, `evidence_degraded` and `bands` let a
 reader such as a status line show the zone and its edges without re-implementing the band lookup
-or importing plugin code. A reader that predates these fields, or reads a file an older module
-wrote, falls back to its own lookup over `context_window` and `zones.json` as this contract
-describes; the fields are additive, and a reader ignores keys it does not know.
+or importing plugin code. The fields are additive, and a reader ignores keys it does not know. A
+file without `valid_until` (an older module) is stale: the module rewrites it within one refresh.
 
+- `schema_version`: `2` for this shape. A reader that needs a field checks for the field, not the
+  number.
 - `zone`: `light`, `moderate`, `heavy` or `unknown`, as the module resolved this body: the
   combination rule over the bands below. It reports room only: a compaction does not change it,
   and `evidence_degraded` reports the compaction beside it. It is as of `captured_at`, so the
-  staleness rule still applies: a stale file means `unknown`. A reader also accepts
+  freshness rule still applies: a stale file means `unknown`. A reader also accepts
   `smart`, `acceptable` and `dumb` as `light`, `moderate` and `heavy`: a session still running
   the earlier module writes them, with `bands` under the old key names
   (`smart_max_*`, `acceptable_max_*`).
 - `evidence_degraded`: `true` once the module saw a compaction or the marker for this session,
   whatever `zone` says.
-- `bands`: the edges in force after `zones.json`: `light_max_used_percentage` and
-  `moderate_max_used_percentage` always; `light_max_tokens` and `moderate_max_tokens` for
-  the session's window class, `null` when the token shape is not computable (see "Version
-  floor"). The percentage edges are as `zones.json` sets them, of the window
-  `context_window.auto_compact_window` names, so a reader running its own lookup compares
-  `used_percentage` with them unscaled.
+- `bands`: the edges in force after `zones.json`. `light_max_used_percentage` and
+  `moderate_max_used_percentage` are always present, as `zones.json` (or the shipped default) sets
+  them, of the basis the `context_window.basis_source` names. `light_max_tokens` and
+  `moderate_max_tokens` are the **effective** token edges in occupancy terms
+  (`total_input_tokens + total_output_tokens`, see "Occupancy"): for each band, the
+  lesser of the window-class cap and that band's percentage of the basis, and, when
+  `auto_compact_threshold` is present, at most one token under it (see "Window-class selection").
+  A reader can band an occupancy count against them without window math. They are `null` only
+  when the basis is unknown. When the window is smaller than every configured class (no class
+  row, see "Window-class selection"), they stay numeric as the percentage edges alone, and the
+  module does not use them for the zone.
 - They are written whenever the snapshot is, whatever the `model_notices` option says.
 
-- `captured_at`: ISO-8601 UTC write time; always present. Drives the staleness rule. A write
+- `valid_until`: ISO-8601 UTC seconds (`YYYY-MM-DDTHH:MM:SSZ`), `captured_at` plus the writer's
+  staleness seconds; always present from schema version 2. Drives the freshness rule.
+- `captured_at`: ISO-8601 UTC write time; always present. A write
   whose other fields are unchanged since the last one happens at most once per 60 seconds (the
   writer's no-change floor), and the timer ticks every 15 seconds, so during a turn `captured_at`
-  trails the latest reading by up to 75 seconds, well inside the 10-minute window.
+  trails the latest reading by up to 75 seconds, well inside the freshness window.
 - `session_id`: always present; also the filename stem. The module writes only for an id of
   `[A-Za-z0-9_-]`, and an id outside that class gets no file.
 - `cli_version`: the Claude Code version the session reports, present only when it is a
@@ -165,6 +192,14 @@ describes; the fields are additive, and a reader ignores keys it does not know.
   window is not lowered. Absent when the engine
   reports no window, a non-positive one, or one above `context_window_size`; `used_percentage`
   is then of `context_window_size`. A reader that labels the percentage names this window.
+- `context_window.basis_source`: what the percentages and the effective token edges are of:
+  `auto_compact` (the engine's auto-compact window), `full_window` (the breakdown reports
+  auto-compact off, so the basis is `context_window_size`), or `fallback` (no usable breakdown;
+  the basis is `context_window_size`, and the reading is degraded). Always present.
+- `context_window.auto_compact_threshold`: the token count at which auto-compaction runs, as the
+  breakdown reports it; absent when it is not reported or auto-compact is off.
+- `context_window.auto_compact_source`: which surface set the auto-compact window (the
+  breakdown's `autocompactSource`, such as `env` or `settings`); absent when not reported.
 
 > **Why the module computes the percentage.** The status line's `used_percentage` changed basis
 > in Claude Code 2.1.336, from `context_window_size` to the auto-compact window, while on
@@ -188,8 +223,8 @@ describes; the fields are additive, and a reader ignores keys it does not know.
   read only `<session_id>.json` and `<session_id>.compacted` and ignore every file whose name
   starts with a dot.
 - Treat all values as **untrusted data**: parse with a JSON parser; validate any value against its
-  documented format before handing it to a lenient parser (the bundled resolver format-gates
-  `captured_at` to strict ISO-8601 before date parsing, and requires the embedded `session_id` to
+  documented format before handing it to a lenient parser (the bundled shell reader format-gates
+  `valid_until` to strict ISO-8601 before date parsing, and requires the embedded `session_id` to
   equal the requested one); never pass snapshot values to anything that executes them (`eval`,
   `sh -c`, a string-built jq program) and never string-interpolate them into a prompt.
 - **No writer authentication exists.** The directory is owner-only where POSIX modes work
@@ -201,17 +236,23 @@ describes; the fields are additive, and a reader ignores keys it does not know.
 
 ## Capability detection (fail-open)
 
-A consumer classifies before every zone-informed decision. Capability is **per shape**, because the
-combination rule below already says what to do when only one shape is computable. A row that
-dropped straight to `unknown` on a single missing field would contradict it. Only the snapshot-wide
-rows answer `unknown` on their own:
+A reader checks only the snapshot-wide rows before every zone-informed decision; on any of them
+the zone is **unknown**, and otherwise it is the published `zone`:
 
-| Observation | Effect |
+| Observation (reader) | Effect |
 |---|---|
-| Snapshot absent, stale, or unparsable | **unknown** (snapshot-wide) |
-| Embedded `session_id` not equal to the requested id | **unknown** (snapshot-wide) |
+| Snapshot absent, stale (no `valid_until`, or now at or past it), or unparsable | **unknown** |
+| Embedded `session_id` not equal to the requested id | **unknown** |
+| jq (or equivalent JSON parsing) unavailable to the consumer | **unknown** |
+| `zone` missing or not a zone word | **unknown** |
+
+The module classifies the rest when it resolves `zone`. Capability is **per shape**, because the
+combination rule below already says what to do when only one shape is computable. A row that
+dropped straight to `unknown` on a single missing field would contradict it:
+
+| Observation (module) | Effect |
+|---|---|
 | `current_usage` null or missing (early-session or post-`/compact` state) | **unknown** (snapshot-wide: a compacted session's numbers are not evidence for either shape) |
-| jq (or equivalent JSON parsing) unavailable to the consumer | **unknown** (snapshot-wide) |
 | `used_percentage` null / missing / non-numeric / outside 0–100 | **percentage shape not computable** |
 | `total_input_tokens` / `total_output_tokens` null, missing, non-numeric, or negative | **token shape not computable** |
 | `context_window_size` null, missing, non-positive, or below every configured band class | **token shape not computable** |
@@ -236,25 +277,37 @@ questions. Never equate them without normalizing:
 - **Token shape**: **occupancy**, defined as `total_input_tokens + total_output_tokens`, against
   the window-class token bands. Occupancy counts both directions because both occupy the window,
   and we treat quality loss as tracking **absolute tokens in context, not window fraction**. It
-  answers *distance to quality loss*. That is also why the token bands are absolute numbers
+  answers *distance to quality loss*. That is also why the token caps are absolute numbers
   selected by window class rather than percentages: 50% of a 1M window is a materially different
   cognitive state than 50% of a 200k window. This is a declared judgment: no published study
   compares absolute tokens with window fraction, and Anthropic publishes no context-quality
   threshold. Recheck trigger: Anthropic publishes a context-quality threshold, or a study compares
   the two.
 
-**Window-class selection:** use the band row whose class key is the **largest one ≤
-`context_window_size`**. A window smaller than every configured class has no row, so the token
+**Window-class selection:** the module uses the band row whose class key is the **largest one ≤
+`context_window_size`** (the full window, because context rot is a property of the model, not of
+where compaction is set). A window smaller than every configured class has no row, so the token
 shape is then not computable (never borrow a larger class's looser bands).
 
-**Combination rule (consumers inline this sentence verbatim):** when both shapes are computable,
+**Effective token edges.** A class row's values are **ceilings**, not the edges themselves. Each
+band's token edge is the lesser of its class cap and that band's percentage of the basis
+(`pct × basis / 100`, the basis `context_window.basis_source` names), and, when
+`auto_compact_threshold` is present, at most one token under that threshold. The token shape can
+therefore only bring a zone earlier than the percentage shape, never hold it back, and `heavy` is
+reachable before auto-compaction runs. Lowering or raising the auto-compact window moves the
+edges with it; no edge is ever published past the point compaction runs. When the threshold
+clamps an edge, the module shows one toast. The published `bands.*_max_tokens` are these
+effective edges.
+
+**Combination rule:** when both shapes are computable,
 the worse zone wins (conservative-min); when only one is computable, it stands alone; when
 neither is, the zone is unknown. Rationale: the two shapes disagree exactly when one measure has
 information the other lacks (a deep window made mostly of cache reads, a small window near compaction), and
 a routing hint must degrade toward caution, never toward optimism.
 
 **Version floor:** we read `total_input_tokens` / `total_output_tokens` as *current context
-occupancy* only from Claude Code **2.1.132** on (the source note below gives the basis). Before
+occupancy* only from the version floor on (`TOKEN_SEMANTICS_MIN_VERSION` in
+`hooks/zone-defaults.ts`; the source note below gives the basis). Before
 that they were cumulative session totals, which would misfire the token bands badly. Cumulative
 semantics are **not observable from the numbers**: a cumulative 170k in a 200k window is a
 perfectly plausible current occupancy, sits inside the window, and resolves `heavy` while the live
@@ -264,8 +317,9 @@ reports to the module (Pointer: `$.session.version()` in
 <https://code.claude.com/docs/en/plugins/mods/reference#mods-api-methods>. As of: 2026-10-03,
 Claude Code 2.1.288. Recheck trigger: that table renames or drops the method). **The token shape is
 computable only when
-`cli_version` is present, purely numeric dotted, and ≥ 2.1.132**; absent, malformed, or older
-leaves the percentage shape to stand alone.
+`cli_version` is present, purely numeric dotted, and at or above the floor**
+(`TOKEN_SEMANTICS_MIN_VERSION` in `hooks/zone-defaults.ts`); absent, malformed, or older leaves
+the percentage shape to stand alone.
 
 > **Source of the 2.1.132 floor.** We do not trust `total_input_tokens` /
 > `total_output_tokens` as current occupancy below Claude Code 2.1.132, the release whose
@@ -281,29 +335,32 @@ leaves the percentage shape to stand alone.
 **Plausibility guard (independent, retained):** **occupancy greater than `context_window_size`
 also marks the token shape not-computable**. That is corrupt or forged data, and it catches what
 a version field cannot (there is no writer authentication, so `cli_version` is untrusted like
-every other snapshot value). The bundled resolver implements both gates.
+every other snapshot value). The module implements both gates.
 
-**Band provenance:** the shipped token bands are **declared judgment**, not benchmark-derived
-constants. Anthropic's system cards for the current Claude models give no per-length
-long-context scores (the pointer below names the sections); as observed 2026-10-09, and again
-for the Fable 5.2 card on 2026-11-09, each card reports one aggregate ProgramBench score, an
-agentic task whose episodes run up to the full 1M window. The published per-length data is retrieval and graph traversal, not agentic work, and no
-study we found links those scores to agentic task quality. We read two such sources, both at the
-pointer below. As observed 2026-10-09: on GraphWalks BFS, run by Google at max reasoning and
-published with Gemini 4 Argon, Opus 5.5 scored 90.6% up to 128K and 66.8% from 256K to 1M, and
-Fable 5.1 91.4% and 65.0%; on Context Arena's 8-needle MRCR (max effort), Claude Opus 5 scored
-0.913 at 128K, 0.656 at 256K and 0.425 at 512K, and Claude Sonnet 5 0.529, 0.522 and 0.320. The 1M
-row's `light` edge, 128000, is the last length at which those current-model scores were still near
-their best when we set it. Its `moderate` edge,
-500000, sits below 512K, the first MRCR length at which both Claude rows scored under one half.
-Between the two, scores sag without a measured cliff, so a reading there is `moderate`, not `heavy`: a
-`moderate` edge of 250000 would read `heavy` at 26% of a 1M window, with no evidence for current models
-or agentic work. The 200k row's `moderate` edge, 150000, is a declared judgment
-default with no measured basis. `zones.json` is the correction path, and
-the numeric agreement of the 200k row's percentage translation with the shipped 50/75 percentage
-defaults is coincidence, not validation.
+**Band provenance:** the shipped class caps in `hooks/zone-defaults.ts` are **declared
+judgment**, not benchmark-derived constants, and they are ceilings: the effective edge is the
+lesser of a cap and the band's percentage of the basis (see "Effective token edges"), so a cap
+bites only when the basis is large. Anthropic's system cards for the current Claude models give no
+per-length long-context scores (the pointer below names the sections); as observed 2026-10-09,
+and again for the Fable 5.2 card on 2026-11-09, each card reports one aggregate ProgramBench
+score, an agentic task whose episodes run up to the full 1M window. The published per-length data
+is retrieval and graph traversal, not agentic work, and no study we found links those scores to
+agentic task quality. We read two such sources, both at the pointer below, and set the 1M-class
+caps by two rules:
 
-- **Pointer**: when re-deriving a 1M band edge, fetch live:
+- The `light` cap is the last benchmark length at which current-model scores were still near
+  their best when we set it.
+- The `moderate` cap sits below the first MRCR length at which both Claude rows scored under one
+  half. Between the two caps, scores sag without a measured cliff, so a reading there is
+  `moderate`, not `heavy`; a lower `moderate` cap would read `heavy` early in a 1M window with no
+  evidence for current models or agentic work.
+
+The 200k-class caps are declared judgment defaults with no measured basis. `zones.json` is the
+correction path. Where a 200k-class cap and the matching percentage of a 200k basis agree, that is
+coincidence, not validation. Read the current caps from `hooks/zone-defaults.ts`; this file does
+not restate them.
+
+- **Pointer**: when re-deriving a 1M-class cap, fetch live:
   [Context Arena, 8 needles](https://contextarena.ai/api/needle-summary?needles=8), the Claude
   Opus 5 and Claude Sonnet 5 rows; [Gemini models](https://deepmind.google/models/gemini), the
   Gemini 4 Argon table's Opus 5.5 and Fable 5.1 GraphWalks BFS rows; the absence of per-length data, the
@@ -323,11 +380,13 @@ defaults is coincidence, not validation.
 
 The plugin's module (`hooks/register.tsx`, a Claude Code mod, so it needs a Claude Code build that
 can run mods) is the
-first shipped consumer. It decides from the live session's figures, the same ones it writes to the
-snapshot, through a TypeScript copy of the resolver's band function; the shared fixture
+first shipped consumer and the only resolver. It decides from the live session's figures, the
+same ones it writes to the snapshot (`hooks/zone.ts`, over the defaults in
+`hooks/zone-defaults.ts` and the `zones.json` overrides). The shared reader fixture
 `scripts/context-zone.fixtures.mjs` (generated from the repo's `lib/context-zone.fixtures.mjs`)
-holds the two resolvers to the same word and notices. Where mods cannot load (see the setup
-skill's module check), none of the following runs except the PostCompact marker.
+holds the shell reader and the mod reader to the same reading of a published snapshot. Where mods
+cannot load (see the setup skill's module check), none of the following runs except the
+PostCompact marker.
 
 - **Pointer**: when deciding which Claude Code builds can run mods, fetch
   [mods overview: turn mods on or off](https://code.claude.com/docs/en/plugins/mods/overview#turn-mods-on-or-off)
@@ -407,9 +466,11 @@ skill's module check), none of the following runs except the PostCompact marker.
   and the verdict is restated once at any zone, so the marker is never write-only. The zone itself
   stays the room reading.
 - **Status tool** `mcp__context-usage__status`: returns the session's latest figures (the last API
-  response's), its zone, whether the evidence is degraded, the bands in force (the token edges of
-  the session's window class as `light_max_tokens` and `moderate_max_tokens`, `null` when the
-  token shape is not computable), as JSON. A zone lookup for a session that has the module loaded; it has no switch.
+  response's), its zone, whether the evidence is degraded, the bands in force (the effective token
+  edges as `light_max_tokens` and `moderate_max_tokens`, `null` when the basis is unknown), the
+  approach margin, and the same `valid_until`, `schema_version`, `auto_compact_threshold`,
+  `auto_compact_source` and `basis_source` the snapshot carries, as JSON. A zone lookup for a
+  session that has the module loaded; it has no switch.
 
 Module state (last-seen zone, armed rank) lives in the module's memory, per session
 id; it is plugin-private and not part of this contract. The module adds no new snapshot
@@ -473,7 +534,10 @@ entire transcript history; the largest session ran to 308k total input tokens un
 1M-class window. So the shipped bands keep the provenance stated under "Band provenance" above,
 with a declared margin: the heavy band leads the default trigger that table gives for the model in
 use. The trigger is **model- and environment-dependent**, so no single band set is
-correct everywhere; `zones.json` is the correction path if compaction is ever observed earlier.
+correct everywhere. The module reads the live threshold rather than assuming one: wherever the
+breakdown reports `autoCompactThreshold`, every token edge is held under it (see "Effective token
+edges"). `zones.json` remains the correction path if compaction is ever observed earlier where no
+threshold is reported.
 
 Two adjacent decisions. A gap between the statusline percentage and `/context` is never read as a
 fault in either one. With auto-compact turned off, the heavy band is the *only* tripwire, so it
@@ -515,22 +579,29 @@ precedence itself: it reads the window the engine settled on, the `rawMaxTokens`
 which surface set it (`env`, `settings`, the model's default, and the rest). It measures
 `used_percentage` against that window and publishes it as `context_window.auto_compact_window`,
 so the `zones.json` percentage edges, `thresholds` and approach margin apply to the auto-compact
-window as written, with no rescaling. Token bands measure occupancy and do not move. Without a
-breakdown, or with a window above the model's, the percentage is of `context_window_size`. A probe on Claude Code
+window as written, with no rescaling. The token edges follow the same window through the clamp
+under "Effective token edges": a class cap stays a ceiling, and the edge in force is the lesser of
+it and the band's percentage of that window, held under `auto_compact_threshold`. Without a
+breakdown, or with a window above the model's, the percentage is of `context_window_size` and
+`basis_source` is `fallback`. A probe on Claude Code
 2.1.317 (2026-11-03, one `claude -p` turn on a 1000000-token model) read `rawMaxTokens` 400000 with
 source `env` under `CLAUDE_CODE_AUTO_COMPACT_WINDOW=400000`, 300000 with source `settings` under a
 top-level `autoCompactWindow`, and 250000 under a per-model `modelSettings` value, where a
 `$.settings.read` of the top-level key returned nothing.
 
-The shell resolver (`scripts/context-zone.sh`) and its copies compare the snapshot's
-`used_percentage` with the `zones.json` edges unscaled, so under a lowered window they reach the
-module's `zone`. The shared fixture holds both a lowered and a default window.
+The shell reader (`scripts/context-zone.sh`) and its copies print the module's published `zone`
+from a fresh snapshot, so under any window they report what the module resolved; they hold no
+edges of their own.
 
 - **Pointer**: when a decision depends on where the window is stored or which value wins for the
   active model, fetch
   <https://code.claude.com/docs/en/settings-reference#modelsettings> and
   <https://code.claude.com/docs/en/model-config#set-the-auto-compact-window> live; for the
-  breakdown's fields, the per-build mod types (`SessionContextBreakdown`).
+  breakdown's fields (`rawMaxTokens`, `autoCompactThreshold`, `autocompactSource`,
+  `isAutoCompactEnabled`), the per-build mod types (`SessionContextBreakdown`); for what the
+  status line's percentage is of,
+  [status line: context window fields](https://code.claude.com/docs/en/statusline#context-window-fields)
+  and [changelog 2.1.336](https://code.claude.com/docs/en/changelog#2-1-336).
 
 A dated observation, not the order of record (the pointers above hold that, and no decision here
 depends on it): on Claude Code 2.1.296, in a throwaway config directory, `/autocompact` saved the
@@ -554,8 +625,10 @@ different questions and must never be equated (see "Occupancy and combination ru
 trigger belongs to the **percentage** shape's accounting, not the token shape's: `used_percentage`
 is input-token-based and answers *distance to compaction*, while the token bands measure
 **occupancy** (`total_input_tokens + total_output_tokens`) and answer *distance to quality loss*.
-A configured window is a fill threshold, so compare it against the percentage shape and let the
-occupancy bands move independently.
+A configured window is a fill threshold, so the module compares it against the percentage shape.
+It touches the token shape only as a bound: each token edge is clamped to `pct × basis` and kept
+under `auto_compact_threshold`, so an occupancy edge is never published where compaction would
+already have run, and `heavy` is reachable before compaction.
 
 We read `used_percentage` as a share of the auto-compact window, and compaction runs a little
 before that window's cap, so **we never read the percentage as a forecast of when compaction will
@@ -567,15 +640,16 @@ machine, the `heavy` band should be reached first. A zone reading exists so the 
 boundary decision while that decision is still being made deliberately, through the operator menu
 above. If auto-compact fires first, the harness has already made a lossy choice
 on the session's behalf and the boundary was reached too late. We read a firing diagnostically,
-as **a missed boundary**, not as a sign that the window was managed. Lowering the window moves the trigger, and the percentage
-moves with it, since it is measured against that window. A 400000-token window on a 1M-class model
-caps the window at **40% of the full window**, and compaction runs a little before that cap (the
-`auto` default on many current 1M models is this window already: see
-<https://code.claude.com/docs/en/model-config#default-auto-compact-thresholds>); with the shipped
-bands the edges sit at 50 and 75 percent of 400000, so the percentage shape reaches `heavy` before
-auto-compact fires. The window is never compared against the token bands' occupancy edges, which
-measure a different quantity. Pulling `zones.json` edges down by hand for a lowered window would
-count the window twice.
+as **a missed boundary**, not as a sign that the window was managed. Lowering the window moves the
+trigger, and the percentage moves with it, since it is measured against that window. Compaction
+runs a little before the window's cap (for the per-model `auto` defaults, see
+<https://code.claude.com/docs/en/model-config#default-auto-compact-thresholds>). When the threshold sits above the
+`moderate` percentage edge, the percentage shape reaches `heavy` first; either way the token
+edges follow: each is clamped to its band's percentage of the lowered window and kept one token
+under `auto_compact_threshold`, so a class cap above the lowered window never leaves `heavy`
+unreachable. Raising the window again restores the cap with no change anywhere. The module does
+this arithmetic and publishes the result in `bands`; pulling `zones.json` edges down by hand for a
+lowered window would count the window twice.
 Pointer: for what a hook can do before an automatic compaction, see
 <https://code.claude.com/docs/en/hooks#precompact>.
 
@@ -616,52 +690,57 @@ instead.
 
 ## Zones (machine-scope tuning, optional)
 
-`~/.claude/context-usage/zones.json` is the single source of truth for band tuning on a machine.
-The operator's own statusline display may read the same file, which eliminates band drift between
-what the human sees and what consumers decide on. Zones say *where you are*; consumers decide
-*what to do*.
+`~/.claude/context-usage/zones.json` holds the operator's overrides only. The module lays it over
+the shipped defaults in `hooks/zone-defaults.ts` key by key: a key the file does not set keeps its
+default, so an absent file or `{}` means every default is in force, and a changed default reaches
+every machine that did not override it. A present, valid `token_bands` replaces the whole class
+table, not single rows. The module publishes the result in each snapshot's `bands`, which the
+operator's status line and every consumer read, so what the human sees and what consumers decide
+on never drift. Zones say *where you are*; consumers decide *what to do*.
+
+An override example (not the defaults), moving only the percentage edges:
 
 ```json
 {
-  "light_max_used_percentage": 50,
-  "moderate_max_used_percentage": 75,
-  "token_bands": {
-    "200000": { "light_max_tokens": 100000, "moderate_max_tokens": 150000 },
-    "1000000": { "light_max_tokens": 128000, "moderate_max_tokens": 500000 }
-  }
+  "light_max_used_percentage": 40,
+  "moderate_max_used_percentage": 70
 }
 ```
+
+`token_bands`, when set, maps each decimal window-class string to an object with
+`light_max_tokens` and `moderate_max_tokens`, the class caps; `hooks/zone-defaults.ts` shows the
+shipped table in the same shape.
 
 Validity is **per shape, independently**:
 
 - **Percentage keys:** both values numeric, `0 < light_max < moderate_max ≤ 100`. Malformed
   (unparsable file, not an object, non-numeric, inverted, out of range, one key without the
   other, or both absent from an object holding a key outside `token_bands`, `actions`,
-  `approach_margin` and `thresholds`) → shipped percentage defaults with a visible stderr notice
-  from the resolver. An object with neither key and only those four keys keeps the shipped
-  percentage defaults silently.
+  `approach_margin` and `thresholds`) → shipped percentage defaults with a visible toast from
+  the module. An object with neither key and only those four keys keeps the shipped
+  percentage defaults silently. The two percentage keys are overridden together.
 - **`token_bands` (optional):** when present, an object whose every key is a decimal window-class
   string and every value carries numeric `light_max_tokens` and `moderate_max_tokens` with
   `0 < light < moderate ≤ class`. Malformed as a whole → shipped token bands with its own
-  visible stderr notice. **Absent is zero-config** (shipped token bands, silently): a
+  visible toast. **Absent is zero-config** (shipped token bands, silently): a
   percentage-only file is valid.
 
 **Earlier key names.** Before validation, `smart_max_used_percentage`,
 `acceptable_max_used_percentage`, and `smart_max_tokens` and `acceptable_max_tokens` in a
 `token_bands` row, read as their `light_`/`moderate_` names, and `actions.smart`,
 `.acceptable` and `.dumb` as `actions.light`, `.moderate` and `.heavy`. Where both names are set
-the new one wins; the old key is then ignored. A consumer that re-implements the lookup applies
-the same rule.
+the new one wins; the old key is then ignored.
 
-Unrecognized keys are permitted and preserved (the setup skill's `apply` seeds/refreshes this
-file idempotently; the resolver only reads it).
+Unrecognized keys are permitted and preserved (the setup skill's `apply` seeds this file with
+the operator's chosen overrides only, `{}` by default, and repairs it idempotently; the module only
+reads it).
 
-**The module's keys (optional).** The module reads three more keys; the resolver ignores them, and
-an absent or invalid one means its default, so a file without them keeps working:
+**The module's keys (optional).** The module reads three more keys; an absent or invalid one
+means its default, so a file without them keeps working. An override example (not the defaults):
 
 ```json
 {
-  "approach_margin": 5,
+  "approach_margin": 3,
   "actions": {
     "moderate": { "action": "none" },
     "heavy": { "action": "save-state" }
@@ -671,10 +750,11 @@ an absent or invalid one means its default, so a file without them keeps working
 ```
 
 - `approach_margin`: percentage points before each boundary (each zone edge and each threshold)
-  for the one approach line; a number from 0 (no approach lines) to below 100. Default 5. Where a
-  token band edge sits below the percentage edge, that boundary's approach line comes the same
-  points of the window early in tokens (50000 tokens at 5 on a 1000000-token window); with no
-  known window size there is no token-shape approach line.
+  for the one approach line; a number from 0 (no approach lines) to below 100. The default is in
+  `hooks/zone-defaults.ts`. Where an effective token edge sits below the percentage edge, that
+  boundary's approach line comes the same points of the basis early in tokens (at a margin of 4 on
+  a 400000-token basis, 16000 tokens before the edge); with no known basis there is no
+  token-shape approach line.
 - `actions.<zone>`: `action` is `none`, `save-state` or `handoff`; `block` reads as `none` with its text dropped, and any other value is ignored. Optional `text`
   replaces the default wording, which names the action. The
   action's sentence appears at that zone's crossing and
@@ -684,10 +764,11 @@ an absent or invalid one means its default, so a file without them keeps working
   100), each with an `action` and optional `text`; each fires once per cycle like a zone
   boundary and has its own approach line.
 
-**Consumers read `zones.json` directly** (it is a shared data file): under plugin cache isolation a
-consumer cannot invoke this plugin's `context-zone.sh`, so it re-implements the band lookup:
-file present and valid → its bands; absent or malformed → the inlined default bands above. The
-byte-identity rule covers the inlined defaults only.
+**Consumers never read `zones.json`.** They read the published `zone` and `bands` from a fresh
+snapshot (or the status tool), which already reflect the file and the defaults. A consumer that
+cannot invoke this plugin's `context-zone.sh` under plugin cache isolation carries a generated copy
+of the shell reader (`lib/context-zone.sh`) or the mod reader (`lib/context-zone-reader.ts`),
+neither of which holds a number.
 
 Resolver invocation (for same-plugin or path-provisioned callers):
 
@@ -708,8 +789,8 @@ id. It takes the **unknown/conservative path** exactly as if the snapshot were a
 ## Idle sessions
 
 The module writes only while something happens: after a tool call, after a response, during a
-turn and at the session's end. A live-but-idle session's snapshot therefore goes stale by the
-10-minute rule and resolves `unknown` until the next turn writes it again. That is correct
+turn and at the session's end. A live-but-idle session's snapshot therefore passes its
+`valid_until` and resolves `unknown` until the next turn writes it again. That is correct
 fail-open behavior, not a bug. An idle session asking for a zone gets a fresh snapshot from its
 next tool call, which the question itself usually is. A session that has ended keeps its last real
 reading on disk until it ages out. The writer's stale-file pruning cutoff (14 days) is deliberately
@@ -792,10 +873,11 @@ writer side: whether the module runs in the session. A session with the module l
   session Monitor on their snapshot path. The plugin ships no `experimental.monitors` entry.
   Monitors is an experimental Claude Code component, and this plugin takes no dependency on one
   until it stabilizes.
-- **Fixed staleness constant.** The 10-minute value is a contract constant, deliberately not
-  configurable: cross-plugin consumers inline the documented value, so a per-user override would
-  silently split writer and readers. Band numbers are the one tunable, via `zones.json`, which
-  display and consumers share.
+- **Staleness is the writer's, never the reader's.** The writer stamps `valid_until` from the
+  staleness seconds in `hooks/zone-defaults.ts`; readers compare their clock with it and carry no
+  staleness number, so writer and readers cannot split. It is not reader-configurable. Band
+  numbers are tuned in `zones.json`, and the module publishes the result for display and
+  consumers alike.
 
 ## Consumers
 
@@ -803,8 +885,23 @@ writer side: whether the module runs in the session. A session with the module l
   `mcp__context-usage__status` tool, which any session with the module loaded can call as its
   zone lookup.
 - The `plugin-quality` audit skill (context-gate: zone-informed dispatch and evidence-flush
-  decisions, conservative on `unknown`). It resolves the zone through a generated copy
+  decisions, conservative on `unknown`). It reads the zone through a generated copy
   of this plugin's `scripts/context-zone.sh`. Its co-located `zones-inline-drift.test.sh` lane,
-  which runs in the repo's plugin-gate CI job, checks that resolver copy and the evidence-degraded
-  marker path in its skill body against the values this file prints. That the copy matches
+  which runs in the repo's plugin-gate CI job, checks that reader copy's path and fields and the
+  evidence-degraded marker path in its skill body against this file. That the copy matches
   its canonical, `lib/context-zone.sh`, is a separate gate, `scripts/sync-shared-copies.sh --check`.
+- The `session-flow` observer (if enabled). On each measurement it reads the snapshot through its
+  generated copy of the mod reader and reports each rise of the published zone, or, when
+  `observer_context_percents` lists values, each upward crossing of the published
+  `used_percentage`. It reads no host percentage and holds no band.
+- The `themes` claude-tv piece (if enabled), whose context band shows the rank of the published
+  zone word through its generated copy of the mod reader.
+- Status lines outside this repository, such as an operator's chezmoi-managed status line, which
+  color the context segment from the published `zone` and, for a stale snapshot of the same
+  session, may band the status line's own `total_input_tokens` against the published
+  `bands.*_max_tokens` (the stale-edge exception in "Reader interface").
+
+Every reader above shows **no signal** when the snapshot is absent, or stale without that
+exception applying: no finding, no band, a neutral color. None falls back to numbers of its own,
+so installing
+context-usage is what turns their zone signal on.

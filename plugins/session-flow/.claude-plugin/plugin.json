@@ -174,7 +174,7 @@
     "observer_harness_check": {
       "type": "boolean",
       "title": "Observer harness checks",
-      "description": "Run the scripted harness checks (hook latency, prompt-cache misses, slow repeated tools, context-zone crossings, rate-limit approach) beside the live checks. They call no model. Off by default.",
+      "description": "Run the scripted harness checks (hook latency, prompt-cache misses, slow repeated tools, rises of the zone context-usage publishes, rate-limit approach) beside the live checks. They call no model. Off by default.",
       "default": false
     },
     "observer_collision_check": {
@@ -228,8 +228,8 @@
     "observer_context_percents": {
       "type": "string",
       "title": "Observer context thresholds",
-      "description": "Comma-separated context-window percentages; report each upward crossing. Default 50,75.",
-      "default": "50,75"
+      "description": "Empty (default) reports each rise of the zone context-usage publishes. Comma-separated percentages report each upward crossing of its published used_percentage instead. Needs context-usage; with no fresh snapshot nothing is reported. See reference/observer.md.",
+      "default": ""
     },
     "observer_rate_limit_percent": {
       "type": "number",

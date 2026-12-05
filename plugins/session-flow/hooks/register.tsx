@@ -1,5 +1,6 @@
 import type { EngineInterface, Register } from 'claude-code'
 
+import { readZone } from './context-zone-reader.ts'
 import { askedRow, band } from './observer-band.tsx'
 import { type CheckRequest, type Effect, type Event, type Options, type Rate, initial, optionalKinds, readOptions, step } from './observer-machine.ts'
 import { about, type BatchCall, batchLines, buildPrompt, type Finding, type FinishDetail, isKnown, ledgerHeader, ledgerLine, ledgerSection, remember, summarize, type Trigger } from './observer-live.ts'
@@ -511,8 +512,11 @@ export const register: Register = (on, options) => {
     })
 
     on('session.measure', async ($, e, next) => {
-      await runHarness($, { kind: 'measured', tokens: e.context.tokens, percent: e.context.percent, rateLimits: e.rateLimits })
-      return next(e)
+      const result = await next(e)
+      const z = await readZone($, await $.session.id(), await $.clock.now()).catch(() => undefined)
+      const context = z && { zone: z.zone, rank: z.rank, used_percentage: z.used_percentage, basis_source: z.basis_source }
+      await runHarness($, { kind: 'measured', tokens: e.context.tokens, context, rateLimits: e.rateLimits })
+      return result
     }).catch(($, e, next) => next(e))
 
     on('session.compact', async ($, e, next) => {
