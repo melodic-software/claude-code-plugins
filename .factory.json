@@ -51,8 +51,7 @@
         "adapter": "claude",
         "model": "sonnet",
         "effort": "medium",
-        "maxTurns": 20,
-        "prompt": ".github/prompts/intake-triage.md"
+        "maxTurns": 20
       },
       "dossier": {
         "adapter": "claude",
