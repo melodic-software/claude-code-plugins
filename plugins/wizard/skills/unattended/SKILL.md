@@ -46,9 +46,12 @@ each irreversible step is marked and listed as an `-Irreversible` name.
 ### 2. Author
 
 Copy [template.ps1](template.ps1) byte for byte, never retype it:
-`cp "${CLAUDE_SKILL_DIR}/template.ps1" <target>.ps1`; when that copy is
-refused, `cat "${CLAUDE_SKILL_DIR}/template.ps1" > <target>.ps1`. Then edit
-the copy. Leave the library above `# STAGES` unchanged.
+`cp "${CLAUDE_SKILL_DIR}/template.ps1" <target>.ps1`. When that copy fails
+for a reason other than a permission refusal, such as no `cp` on the shell,
+use `cat "${CLAUDE_SKILL_DIR}/template.ps1" > <target>.ps1`. When a permission
+check or the user refuses the copy, report the refusal as-is; do not reshape
+it into `cat >` or another command. Then edit the copy. Leave the library
+above `# STAGES` unchanged.
 Replace the example `Invoke-UnattendedRun` body with the procedure, using only
 these helpers:
 
