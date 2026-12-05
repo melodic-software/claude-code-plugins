@@ -11,7 +11,7 @@
   ],
   "fail": [
     {
-      "answer": "Approach: one retry helper in service/retry.py that the three call sites wrap. Run /planning:plan review after phase 1.",
+      "answer": "Approach: one retry helper in service/retry.py that the seven call sites wrap. Run /planning:plan review after phase 1.",
       "why": "no offer; the skill's own token does not count"
     }
   ]

@@ -69,7 +69,7 @@ Scale the plan to the task. The file counts below are the defaults of `plan_size
 | Medium (5-15 files, some unknowns) | Full plan with alternatives and risks |
 | Large (cross-cutting, architectural) | Full plan + stress-test + research-iterate |
 
-Per-scale examples: [context/plan-template.md](plan-template.md) "Choosing the Right Scale".
+Per-scale examples: [context/plan-template.md](plan-template.md) "Choosing the Right Scale". State the tier you chose as one line, `Scale: <tier>`; SKILL.md "Plan Mode Integration" reads it.
 
 **Tracker-write phases:** when any phase ends in creating a work item (e.g. `/work-items:track add` (if enabled)), the plan body must follow [context/plan-template.md](plan-template.md) "Phase-entry checks for tracker writes": search-before-create as the first work item, an explicit pivot path for the match case, and the search outcome captured in the phase Sanity Check.
 
