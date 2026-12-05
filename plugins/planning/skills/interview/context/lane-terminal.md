@@ -53,7 +53,7 @@ states its justification in one line ([`loop.md`](loop.md) "Where a round may fi
    [`question-shape.md`](question-shape.md) "Read each question alone" lists them?
    `flips-if-fact`: does `Flips if:` name a fact the user can confirm? `existing-control`: is the
    existing control covering this answer's added mechanism named, and the mechanism dropped when it
-   does? `single-pacing`: does the message name, count or preview no other question of the round?).
+   does? `today-line`: does a numbered Context line say what exists today where the change acts? `single-pacing`: does the message name, count or preview no other question of the round?).
    Exit 2, or no Bash, is named in one line and the round still goes out.
 4. `bash "<plugin-root>/surface/round.sh" register --ledger <memory_dir>/<topic-slug>/interview-checklist.md --round <N> <memory_dir>/<topic-slug>/round-<N>.md`
    writes one `open` row per new question, commitment part and decided line before any reply

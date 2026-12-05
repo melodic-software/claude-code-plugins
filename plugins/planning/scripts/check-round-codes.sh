@@ -138,6 +138,12 @@ never change the exit code:
   flips-if-fact      at each `Flips if:` line, a `- Flips if:` bullet included
   existing-control   at each `My recommendation:` line
   single-pacing      at line 1, with `--pacing single`
+  today-line         at each `My recommendation:` question with a `Context:`
+                     block whose Context holds none of `today`, `currently`,
+                     `at present`, `as it stands`, `right now`, `already`,
+                     `existing`, `exist(s)`, `there is no`, `has no`, `have no`
+                     or `nothing`, other than one asking what a term means or
+                     to agree a term
 TXT
 }
 
@@ -771,6 +777,9 @@ out="$(LC_ALL=C awk '
         missing++
         printf "missing=%d:flips-if\n", rec_line
       }
+      if (has_ctx && !ctx_today && block_title !~ /(^|[^a-z])((do|does) [^?]* mean( [^?]*)?\?|agree (a|the) term)([^a-z]|$)/) {
+        printf "check=%d:today-line\n", block_line
+      }
     }
   }
   function is_answer(line) {
@@ -809,6 +818,9 @@ out="$(LC_ALL=C awk '
       why_cost = 0
       ctx_has_source = 0
       ctx_open_fact = 0
+      ctx_today = 0
+      has_ctx = 0
+      block_title = tolower($0)
       in_alt = 0
       delete ctx_line_sourced
       delete ctx_paths
@@ -821,7 +833,7 @@ out="$(LC_ALL=C awk '
       if (++n_blocks > 1) printf "check=%d:own-context-terms\n", FNR
     }
     if (block_line) {
-      if ($0 ~ /^[^ -~]*[ \t]*(\*\*|__)?Context(\*\*|__)?:/) in_ctx = 1
+      if ($0 ~ /^[^ -~]*[ \t]*(\*\*|__)?Context(\*\*|__)?:/) { in_ctx = 1; has_ctx = 1 }
       else if (is_answer($0)) in_ctx = 0
       if ($0 ~ /^[^ -~]*[ \t]*(\*\*|__)?Alternatives(\*\*|__)?:|([ \t]|^)Alternatives:/) in_alt = 1
       if (in_ctx) {
@@ -839,6 +851,7 @@ out="$(LC_ALL=C awk '
             ctx_line_sourced[ck + 0] = csrc
           }
           clow = tolower(ctx_body)
+          if (clow ~ /(^|[^a-z])(today|currently|at present|as it stands|right now|already|existing|exists?|there is no|there'\''s no|(has|have) no|nothing)([^a-z]|$)/) ctx_today = 1
           if (clow ~ /(^|[^a-z])(not[ \t]+yet[ \t]+(known|verified|confirmed|measured|checked)|not[ \t]+known[ \t]+whether|unknown[ \t]+whether|unclear[ \t]+whether|unverified[ \t]+whether|uncertain[ \t]+whether|(has|have)[ \t]+not[ \t]+been[ \t]+(verified|confirmed|measured|checked)|do[ \t]+not[ \t]+know[ \t]+whether|don'\''t[ \t]+know[ \t]+whether|none[ \t]+of[ \t]+your[ \t]+answers[ \t]+so[ \t]+far[ \t]+says[ \t]+whether)([^a-z]|$)/) {
             ctx_open_fact = 1
           }

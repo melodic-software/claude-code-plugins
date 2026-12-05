@@ -1020,6 +1020,37 @@ else
   fail "a failing run changed the round or the ledger it read"
 fi
 
+round no-today.md \
+  'Scope check: 2 questions asked so far' \
+  '' \
+  '❓ Q3 (proof): **What must the prototype prove?**' \
+  'Context:' \
+  '1. Intake turns every crash report into its own issue (triage/intake.py:11-13)' \
+  '2. Upstream groups reports that share a fingerprint (README.md:8-10)' \
+  '➡️ My recommendation: **that repeats collapse into one issue** (verified, README.md:8-10)'
+runx "a recommended question whose Context says nothing of today prints its today-line self-check" 0 empty-ledger.md no-today.md '^check=3:today-line$'
+runx "the today-line self-check leaves the round passing" 0 empty-ledger.md no-today.md 'bare=0 status=ok structure=0$'
+sed 's|^1\. Intake turns|1. Intake today turns|' "$TMP/no-today.md" >"$TMP/has-today.md"
+nox "a Context line saying what exists today prints no today-line self-check" empty-ledger.md has-today.md 'today-line'
+sed 's|^1\. Intake turns every crash report into its own issue|1. Intake has no grouping step|' "$TMP/no-today.md" >"$TMP/has-no.md"
+nox "a Context line saying what is absent counts as the today line" empty-ledger.md has-no.md 'today-line'
+round term-agree.md \
+  'Scope check: 2 questions asked so far' \
+  '' \
+  '❓ Q3: **Does the cluster step mean what you mean by it?**' \
+  'Context:' \
+  '1. Cluster step: upstream attaches a report to the open cluster with the same fingerprint (README.md:8-10)' \
+  '➡️ My recommendation: **agree as written** (verified, README.md:8-10)'
+nox "a question asking what a term means needs no today line" empty-ledger.md term-agree.md 'today-line'
+sed 's|^❓ Q3: .*|❓ Q3: **Agree the term cluster step?**|' "$TMP/term-agree.md" >"$TMP/term-agree-row.md"
+nox "a question agreeing a term needs no today line" empty-ledger.md term-agree-row.md 'today-line'
+sed 's|^❓ Q3: .*|❓ Q3: **Should the mean latency budget drop?**|' "$TMP/term-agree.md" >"$TMP/mean-latency.md"
+runx "a title using mean in another sense is still checked" 0 empty-ledger.md mean-latency.md '^check=3:today-line$'
+sed "s|^1\\. Intake turns every crash report into its own issue|1. There's no grouping step in intake|" "$TMP/no-today.md" >"$TMP/theres-no.md"
+nox "a Context line with there's no counts as the today line" empty-ledger.md theres-no.md 'today-line'
+sed 's|^➡️ My recommendation: \*\*that repeats|➡️ My recommendation: **today, that repeats|' "$TMP/no-today.md" >"$TMP/today-outside.md"
+runx "a today word outside the Context block does not count" 0 empty-ledger.md today-outside.md '^check=3:today-line$'
+
 if [[ "$fails" -gt 0 ]]; then
   printf '%d failure(s)\n' "$fails" >&2
   exit 1
