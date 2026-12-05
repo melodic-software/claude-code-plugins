@@ -54,6 +54,7 @@ REGISTRY=(
   "check-lane-coverage.sh|-|-|-"
   "check-lifecycle-map.sh|jq|--check|lifecycle_map"
   "check-loop-lane-floor-drift.sh|git|-|-"
+  "check-no-bypass-mode.sh|-|-|-"
   "check-org-repo-tokens.sh|git|-|-"
   "check-orphaned-fixtures.sh|-|-|-"
   "check-pipefail-grep-q.sh|awk|-|pipefail_grep_q"
