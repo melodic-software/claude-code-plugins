@@ -40,7 +40,7 @@ SUMMARY="$TMP_ROOT/summary.md"
 expect() {
   local label="$1" want_rc="$2" out rc
   : >"$SUMMARY"
-  out="$(PR_BODY="$3" FAIL_ON_UNMARKED_FOLLOW_UPS="$BLOCKING" GITHUB_STEP_SUMMARY="$SUMMARY" \
+  out="$(BASE_DIR="$ROOT" PR_BODY="$3" FAIL_ON_UNMARKED_FOLLOW_UPS="$BLOCKING" GITHUB_STEP_SUMMARY="$SUMMARY" \
     bash -e "$TMP_ROOT/body.sh" 2>&1)" && rc=0 || rc=$?
   out_last=$out
   if [[ "$rc" -ne "$want_rc" ]]; then

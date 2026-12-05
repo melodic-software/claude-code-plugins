@@ -1,5 +1,5 @@
 // test-scope: plugins/source-control/skills/babysit-prs/scripts/*.py plugins/source-control/lib/yaml-subset.awk plugins/source-control/lib/parse-concern-value.sh
-// test-scope: lib/merge-readiness.sh lib/parse-concern-value.sh .github/workflows/pr-require-checks.yml plugins/source-control/.claude-plugin/plugin.json
+// test-scope: lib/merge-readiness.sh lib/parse-concern-value.sh .github/workflows/pr-require-checks.yml scripts/ci-hold-merge-group.sh plugins/source-control/.claude-plugin/plugin.json
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -138,16 +138,23 @@ test("every gate reads each hold switch the same way for true, false, absent, a 
   );
 });
 
-test("pr-require-checks.yml reads hold switches only through merge-holds.mjs switches, by keys HOLD_SWITCHES has", () => {
-  const lines = readFileSync(join(ROOT, ".github/workflows/pr-require-checks.yml"), "utf8").split("\n");
+test("pr-require-checks.yml and ci-hold-merge-group.sh read hold switches only through merge-holds.mjs switches, by keys HOLD_SWITCHES has", () => {
+  const files = [".github/workflows/pr-require-checks.yml", "scripts/ci-hold-merge-group.sh"];
+  const lines = files.flatMap((file) =>
+    readFileSync(join(ROOT, file), "utf8")
+      .split("\n")
+      .map((line, index) => ({ file, index: index + 1, line })),
+  );
   const leaves = Object.keys(HOLD_SWITCHES).map((key) => key.split(".").at(-1));
-  const yqReads = lines.flatMap((line, index) =>
-    /\byq\b/.test(line) && !line.trimStart().startsWith("#") && leaves.some((leaf) => line.includes(leaf)) ? [`${index + 1}: ${line.trim()}`] : [],
+  const yqReads = lines.flatMap(({ file, index, line }) =>
+    /\byq\b/.test(line) && !line.trimStart().startsWith("#") && leaves.some((leaf) => line.includes(leaf)) ? [`${file}:${index}: ${line.trim()}`] : [],
   );
   assert.deepEqual(yqReads, [], "no yq expression reads a merge.* hold switch");
-  const lookups = lines.flatMap((line, index) => [...line.matchAll(/\."(merge\.[^"]+)"/g)].map(([, key]) => ({ key, at: index + 1 })));
+  const lookups = lines.flatMap(({ file, index, line }) =>
+    [...line.matchAll(/\."(merge\.[^"]+)"/g)].map(([, key]) => ({ key, at: `${file}:${index}` })),
+  );
   for (const { key, at } of lookups) {
-    assert.ok(key in HOLD_SWITCHES, `line ${at} looks up ${key}, which HOLD_SWITCHES does not have`);
+    assert.ok(key in HOLD_SWITCHES, `${at} looks up ${key}, which HOLD_SWITCHES does not have`);
   }
   assert.deepEqual(
     [...new Set(lookups.map(({ key }) => key))].sort(),
