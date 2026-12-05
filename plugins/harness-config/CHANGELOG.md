@@ -5,6 +5,12 @@ All notable changes to the `harness-config` plugin are documented here. Format f
 
 Versions 0.51.8 to 0.51.9 and 0.51.11 to 0.51.14 were reserved by parallel branches and never released.
 
+## [7.3.12] - 2026-12-05
+
+### Fixed
+
+- `/harness-config:audit-permission-grants` no longer reports an MCP tool-glob allow rule such as `mcp__github__get_*` or `mcp__srv__*` as a malformed P5 rule. The permissions docs accept a tool glob after a literal `mcp__<server>__` prefix. Rules with a globbed server segment (`mcp__*`, `mcp__a*__b`) are still P5.
+
 ## [7.3.11] - 2026-12-05
 
 ### Fixed
