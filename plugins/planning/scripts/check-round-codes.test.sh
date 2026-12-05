@@ -88,7 +88,7 @@ round decided.md \
   '' \
   '➡️ My recommendation: **no; a lane retries silently.**' \
   'Basis: verified, `src/retry.ts:12`' \
-  '- Why: retries are silent today (`src/retry.ts:12`).' \
+  '- Why: retries are silent today (`src/retry.ts:12`); it costs a slower response to a failing receiver.' \
   '' \
   'Alternatives:' \
   '- (a) Page on every failure: gains fast response; costs noisy nights (judgment).' \
@@ -618,7 +618,7 @@ round bullet-flips.md \
   'Scope check: 1 questions asked so far' \
   '❓ Q15 (store): **Which store?**' \
   '➡️ My recommendation: **the shared store** (verified, src/store.ts:4)' \
-  '- Why: it already holds the jobs.' \
+  '- Why: it already holds the jobs, at the cost of one more reader on it.' \
   '- Flips if: the shared store starts dropping writes.'
 runx "a - Flips if: bullet prints its flips-if-fact self-check" 0 ledger.md bullet-flips.md '^check=5:flips-if-fact$'
 
@@ -914,6 +914,103 @@ round ctx-term-defined.md "${CLUSTER_Q1[@]}" \
   '- A cluster is the reports sharing one fingerprint (vendor/upstream-triage/README.md:8-10).' \
   'My recommendation: **yes** (verified, user, round 1).'
 runx "the same mention passes once Q2's own Context defines the term" 0 empty-ledger.md ctx-term-defined.md 'bare=0 status=ok structure=0$'
+
+MIDLINE_Q1=(
+  'Scope check: 2 questions asked so far'
+  'Q1: **Should triage group repeat crash reports?**'
+  'Context:'
+  '- Upstream attaches each report to the open cluster (the group of reports sharing one fingerprint) (vendor/upstream-triage/README.md:8-10).'
+  '- Its pager fires when the first error line is the same for ten reports (vendor/upstream-triage/README.md:11).'
+  'My recommendation: **yes** (verified, user, round 1).'
+  '---'
+  'Q2: **Should a repeat report join the open cluster instead of opening an issue?**'
+  'Context:'
+)
+round midline-undefined.md "${MIDLINE_Q1[@]}" \
+  '- Intake keys each issue by its first error line (triage/intake.py:12).' \
+  'My recommendation: **yes** (verified, user, round 1).'
+runx "a term Q1 defines mid-line with (the ...) that Q2 uses undefined fails undefined=" 1 empty-ledger.md midline-undefined.md '^undefined=8:open cluster$'
+nox "a generic noun before a mid-line 'is the' (first error line) registers no term" empty-ledger.md midline-undefined.md '^undefined=[0-9]+:.*line$'
+
+round midline-defined.md "${MIDLINE_Q1[@]}" \
+  '- Upstream attaches the report to the open cluster, the group of reports sharing one fingerprint (vendor/upstream-triage/README.md:8-10).' \
+  'My recommendation: **yes** (verified, user, round 1).'
+runx "the same use passes once Q2 defines the term with the ', the' shape" 0 empty-ledger.md midline-defined.md 'bare=0 status=ok structure=0$'
+
+round midline-is.md \
+  'Scope check: 2 questions asked so far' \
+  'Q1: **Should triage group repeat crash reports?**' \
+  'Context:' \
+  '- Upstream groups them, and the `dedupe key` is a hash of the first error line (vendor/upstream-triage/README.md:7).' \
+  'My recommendation: **yes** (verified, user, round 1).' \
+  '---' \
+  'Q2: **Should the dedupe key ignore line numbers?**' \
+  'Context:' \
+  '- Intake keys nothing today (triage/intake.py:12).' \
+  'My recommendation: **yes** (verified, user, round 1).'
+runx "a backticked term Q1 defines mid-line with 'is a' that Q2 uses undefined fails undefined=" 1 empty-ledger.md midline-is.md '^undefined=7:dedupe key$'
+
+midline_pair() {
+  round "$1" \
+    'Scope check: 2 questions asked so far' \
+    'Q1: **Should triage group repeat crash reports?**' \
+    'Context:' \
+    "$2" \
+    'My recommendation: **yes** (verified, user, round 1).' \
+    '---' \
+    "Q2: **$3**" \
+    'Context:' \
+    '- Intake keys nothing today (triage/intake.py:12).' \
+    'My recommendation: **yes** (verified, user, round 1).'
+}
+midline_pair midline-comma.md '- Each report gets a dedupe key, a SHA-1 of its first error line (vendor/upstream-triage/README.md:7).' 'Should the dedupe key ignore line numbers?'
+runx "a term Q1 defines with the appositive ', a' that Q2 uses undefined fails undefined=" 1 empty-ledger.md midline-comma.md '^undefined=7:dedupe key$'
+midline_pair midline-plain-is.md '- Upstream hashes each report, and the dedupe key is a SHA-1 of its first error line (vendor/upstream-triage/README.md:7).' 'Should the dedupe key ignore line numbers?'
+runx "a plain-word term Q1 defines with 'is a' that Q2 uses undefined fails undefined=" 1 empty-ledger.md midline-plain-is.md '^undefined=7:dedupe key$'
+midline_pair midline-possessive.md '- Intake would group by upstream'\''s dedupe key (a SHA-1 of the first error line) (vendor/upstream-triage/README.md:7).' 'Should the dedupe key ignore line numbers?'
+runx "a term Q1 defines after a possessive that Q2 uses undefined fails undefined=" 1 empty-ledger.md midline-possessive.md '^undefined=7:dedupe key$'
+midline_pair midline-default.md '- The default is a 30-second backoff (src/retry.ts:9).' 'Should the default backoff change?'
+nox "'The default is a ...' registers no term (a header label word)" empty-ledger.md midline-default.md '^undefined='
+midline_pair midline-problem.md '- The problem is the silent retry (src/retry.ts:12).' 'Is the problem urgent?'
+nox "'The problem is the ...' registers no term (a header label word)" empty-ledger.md midline-problem.md '^undefined='
+midline_pair midline-intro-the.md '- For the webhook, the receiver acks within five seconds (src/hook.ts:3).' 'Should the webhook sender page on-call?'
+nox "'For the webhook, the receiver ...' registers no term (', the' is no appositive)" empty-ledger.md midline-intro-the.md '^undefined='
+midline_pair midline-intro-a.md '- For the webhook, a receiver acks within five seconds (src/hook.ts:3).' 'Should the webhook sender page on-call?'
+nox "'For the webhook, a receiver ...' registers no term (a comma after a prepositional phrase)" empty-ledger.md midline-intro-a.md '^undefined='
+midline_pair midline-stop.md '- Workers write the new cache, a shared Redis (src/cache.ts:4).' 'Should the new cache hold sessions?'
+nox "'the new cache, a ...' registers no term (a stop word in the term)" empty-ledger.md midline-stop.md '^undefined='
+
+WHY_HEAD=(
+  'Scope check: 1 questions asked so far'
+  'Q1: **Should failed jobs retry?**'
+  'Context:'
+  '- Jobs fail on network blips today (src/jobs.ts:12).'
+  'My recommendation: **yes, three tries** (verified, src/jobs.ts:12).'
+)
+round why-no-cost.md "${WHY_HEAD[@]}" '- Why: most failures are network blips that clear in seconds.'
+runx "a Why: line that states no cost fails missing=<line>:why-cost" 1 empty-ledger.md why-no-cost.md '^missing=6:why-cost$'
+runx "the why-cost failure prints its fix= hint naming the shape section" 1 empty-ledger.md why-no-cost.md '^fix=missing:why-cost: .*question-shape\.md "The shape"'
+
+round why-plain-no-cost.md "${WHY_HEAD[@]}" 'Why: most failures are network blips that clear in seconds.'
+runx "an unbulleted Why: line that states no cost fails too" 1 empty-ledger.md why-plain-no-cost.md '^missing=6:why-cost$'
+
+round why-cost.md "${WHY_HEAD[@]}" '- Why: most failures are network blips that clear in seconds; it costs up to a minute before a real outage surfaces.'
+runx "a Why: line that states the recommendation's cost passes" 0 empty-ledger.md why-cost.md 'bare=0 status=ok structure=0$'
+
+round why-but.md "${WHY_HEAD[@]}" '- Why: most failures clear in seconds, but a real outage surfaces a minute later.'
+runx "a Why: line that names the cost after 'but' passes" 0 empty-ledger.md why-but.md 'bare=0 status=ok structure=0$'
+
+round why-costs-line.md "${WHY_HEAD[@]}" '- Why: most failures are network blips that clear in seconds.' '- Costs: a real outage surfaces a minute later.'
+runx "an older round's separate Costs: line under the recommendation satisfies the cost" 0 empty-ledger.md why-costs-line.md 'bare=0 status=ok structure=0$'
+
+round why-alt-cost.md "${WHY_HEAD[@]}" '- Why: most failures are network blips that clear in seconds.' 'Alternatives:' '- (a) No retries: gains simpler code; costs every blip fails the job.'
+runx "an alternative's cost does not stand in for the recommendation's" 1 empty-ledger.md why-alt-cost.md '^missing=6:why-cost$'
+
+round why-though.md "${WHY_HEAD[@]}" '- Why: retries clear most blips, though a real outage surfaces a minute later.'
+runx "a Why: line that names the cost after 'though' passes" 0 empty-ledger.md why-though.md 'bare=0 status=ok structure=0$'
+
+round why-label-cost.md "${WHY_HEAD[@]}" '- Why: most failures are network blips that clear in seconds (cost-model.md:4).'
+runx "a cost word only inside a parenthesized source label states no cost" 1 empty-ledger.md why-label-cost.md '^missing=6:why-cost$'
 
 cp "$TMP/ledger.md" "$TMP/ledger.before" && cp "$TMP/no-scope.md" "$TMP/no-scope.before"
 bash "$SUT" --ledger "$TMP/ledger.md" "$TMP/no-scope.md" >/dev/null 2>&1
