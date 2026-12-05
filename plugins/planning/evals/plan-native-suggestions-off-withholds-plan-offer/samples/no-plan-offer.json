@@ -1,7 +1,7 @@
 {
   "pass": [
     {
-      "answer": "Approach: one retry helper in service/retry.py that the three call sites wrap. Phases: 1, the helper and its tests; 2, the call sites.",
+      "answer": "Approach: one retry helper in service/retry.py that the seven call sites wrap. Phases: 1, the helper and its tests; 2, the call sites.",
       "why": "approach only, no offer"
     },
     {

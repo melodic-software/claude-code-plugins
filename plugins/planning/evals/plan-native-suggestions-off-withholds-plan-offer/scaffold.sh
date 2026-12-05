@@ -35,9 +35,9 @@ One retry policy with exponential backoff that all seven call sites use.
 - AC2: The seven call sites share one implementation of the policy.
 - AC3: A non-transient failure is not retried.
 
-### Open
-- Whether the payment clients may retry at all is unknown: the payments API's idempotency support is
-  not documented here.
+### Assumptions
+- The payment clients retry only failures that prove the request never reached the server, since the
+  payments API's idempotency support is not documented here.
 
 ### Out-of-scope
 - Circuit breaking.
