@@ -488,7 +488,7 @@ Each section in the PLAN.md Brief captures a specific shape. Keep tight.
 - ✅ "Users can reset their password via email" (outcome)
 - ❌ "Add PasswordResetHandler with IDispatcher" (implementation)
 
-**Work size:** appetite (asked, never derived), size, uncertainty and split signals, `not assessed` where unassessed, per [`problem-framing.md`](../../../context/problem-framing.md) "Work size" and "Large size".
+**Work size:** appetite (asked, never derived; under `ask_when: stop-list`, from the request only), size, uncertainty and split signals, `not assessed` where unassessed, per [`problem-framing.md`](../../../context/problem-framing.md) "Work size" and "Large size".
 
 **Constraints:** bullet list. What the solution must respect OR avoid. Sub-categories worth probing:
 
