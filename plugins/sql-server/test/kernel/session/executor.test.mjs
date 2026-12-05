@@ -356,7 +356,7 @@ describe('list_databases', () => {
     fakeTedious({
       answer: (request, connection) => {
         if (/SERVERPROPERTY\('EngineEdition'\)/.test(request.sql)) connection.respond([{ engineEdition: edition, seesEvery: edition === 5 ? null : 1 }]);
-        else if (/'CREATE DATABASE'/.test(request.sql)) connection.respond([{ seesEvery: 1 }]);
+        else if (/'CREATE DATABASE'/.test(request.sql)) connection.respond([{ createDatabase: 1, dbo: 1, dboSid: 1, databaseManager: 0, definitionReader: 0, inMaster: 1 }]);
         else connection.respond(shows[connection.config.options.database].map((name) => ({ name })));
       },
     });
@@ -379,18 +379,34 @@ describe('list_databases', () => {
 });
 
 describe('list_objects and describe_object', () => {
-  it('list_objects passes the schema as a parameter and runs inside the same guards', async () => {
+  it('list_objects passes each schema as its own parameter and runs inside the same guards', async () => {
     const fake = fakeTedious({
       answer: (request, connection) =>
-        connection.respond(/SCHEMATA/.test(request.sql) ? [{ schema: 'dbo' }] : [{ schema: 'dbo', name: 'orders', type: 'BASE TABLE' }]),
+        connection.respond(/SCHEMATA/.test(request.sql) ? [{ schema: 'dbo' }, { schema: 'sales' }] : [{ schema: 'dbo', name: 'orders', type: 'BASE TABLE' }]),
     });
     const { executor, state } = setup({ fake });
-    const result = await executor.listObjects({ database: 'app', schema: 'dbo' });
-    assert.deepEqual(result, { schemas: ['dbo'], objects: [{ schema: 'dbo', name: 'orders', type: 'BASE TABLE' }], truncated: false });
+    const result = await executor.listObjects({ database: 'app', schemas: ['dbo', 'sales'] });
+    assert.deepEqual(result, { schemas: ['dbo', 'sales'], objects: [{ schema: 'dbo', name: 'orders', type: 'BASE TABLE' }], truncated: false });
     const { log } = state.connections[0];
     assert.match(log[0].sql, /^IF @@TRANCOUNT > 0 ROLLBACK;/);
-    assert.deepEqual(log[1].parameters, { schema: { type: 'NVarChar', value: 'dbo' } });
+    assert.match(log[1].sql, /WHERE SCHEMA_NAME IN \(@schema0, @schema1\)/);
+    const params = { schema0: { type: 'NVarChar', value: 'dbo' }, schema1: { type: 'NVarChar', value: 'sales' } };
+    assert.deepEqual(log[1].parameters, params);
+    assert.match(log[2].sql, /FROM INFORMATION_SCHEMA\.TABLES\s+WHERE TABLE_SCHEMA IN \(@schema0, @schema1\)/);
+    assert.deepEqual(log[2].parameters, params);
     assert.equal(log.at(-1).sql, TRANCOUNT_CHECK);
+  });
+
+  it('list_objects with no schema sends no filter and no parameter', async () => {
+    const fake = fakeTedious({ answer: (request, connection) => connection.respond([]) });
+    const { executor, state } = setup({ fake });
+    await executor.listObjects({ database: 'app' });
+    const { log } = state.connections[0];
+    for (const statement of [log[1], log[2]]) {
+      assert.doesNotMatch(statement.sql, /WHERE/);
+      assert.deepEqual(statement.parameters ?? {}, {});
+    }
+    assert.match(log[2].sql, /FROM INFORMATION_SCHEMA\.TABLES/);
   });
 
   it('describe_object returns columns, keys and indexes, with a null schema when none is given', async () => {

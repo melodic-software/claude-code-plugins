@@ -19,30 +19,35 @@ const ownServerRole = (role) => `SELECT 1 FROM sys.server_role_members AS m
       UNION ALL SELECT principal_id FROM sys.sql_logins WHERE sid = SUSER_SID())`;
 
 /**
- * Run in master on Azure SQL Database, each column 1 when it holds: CREATE DATABASE in master; the
- * session is dbo there, as the server admin and the Microsoft Entra admin are; the login is a direct
- * member of ##MS_DatabaseManager## (ALTER ANY DATABASE) or ##MS_DefinitionReader## (VIEW ANY DATABASE).
+ * Run in master on Azure SQL Database, each grant column 1 when it holds: CREATE DATABASE in master;
+ * the session is dbo there, or the login's SID is the SID dbo maps to, as for the server admin and
+ * the Microsoft Entra admin; the login is a direct member of ##MS_DatabaseManager## (ALTER ANY
+ * DATABASE) or ##MS_DefinitionReader## (VIEW ANY DATABASE). inMaster is reported, never a grant.
  * IS_SRVROLEMEMBER is not supported in master, and SQL logins appear in sys.sql_logins, not
  * sys.server_principals: https://learn.microsoft.com/en-us/azure/azure-sql/database/security-server-roles#limitations-of-server-level-roles
  */
 export const MASTER_SCOPE = `SELECT
   CASE WHEN HAS_PERMS_BY_NAME(NULL, N'DATABASE', N'CREATE DATABASE') = 1 THEN 1 ELSE 0 END AS [createDatabase],
   CASE WHEN USER_NAME() = N'dbo' THEN 1 ELSE 0 END AS [dbo],
+  CASE WHEN SUSER_SID() = (SELECT sid FROM sys.database_principals WHERE name = N'dbo') THEN 1 ELSE 0 END AS [dboSid],
   CASE WHEN EXISTS (${ownServerRole('##MS_DatabaseManager##')}) THEN 1 ELSE 0 END AS [databaseManager],
-  CASE WHEN EXISTS (${ownServerRole('##MS_DefinitionReader##')}) THEN 1 ELSE 0 END AS [definitionReader];`;
+  CASE WHEN EXISTS (${ownServerRole('##MS_DefinitionReader##')}) THEN 1 ELSE 0 END AS [definitionReader],
+  CASE WHEN DB_NAME() = N'master' THEN 1 ELSE 0 END AS [inMaster];`;
 
 export const LIST_DATABASES = `SELECT name AS [name]
 FROM sys.databases
 ORDER BY name;`;
 
-export const LIST_SCHEMAS = `SELECT SCHEMA_NAME AS [schema]
-FROM INFORMATION_SCHEMA.SCHEMATA
-WHERE @schema IS NULL OR SCHEMA_NAME = @schema
+/** `WHERE <column> IN (@schema0, ...)` for count schema parameters, or nothing for none. */
+const inSchemas = (column, count) =>
+  count === 0 ? '' : `\nWHERE ${column} IN (${Array.from({ length: count }, (_, i) => `@schema${i}`).join(', ')})`;
+
+export const listSchemas = (count) => `SELECT SCHEMA_NAME AS [schema]
+FROM INFORMATION_SCHEMA.SCHEMATA${inSchemas('SCHEMA_NAME', count)}
 ORDER BY SCHEMA_NAME;`;
 
-export const LIST_OBJECTS = `SELECT TABLE_SCHEMA AS [schema], TABLE_NAME AS [name], TABLE_TYPE AS [type]
-FROM INFORMATION_SCHEMA.TABLES
-WHERE @schema IS NULL OR TABLE_SCHEMA = @schema
+export const listObjects = (count) => `SELECT TABLE_SCHEMA AS [schema], TABLE_NAME AS [name], TABLE_TYPE AS [type]
+FROM INFORMATION_SCHEMA.TABLES${inSchemas('TABLE_SCHEMA', count)}
 ORDER BY TABLE_SCHEMA, TABLE_NAME;`;
 
 /**

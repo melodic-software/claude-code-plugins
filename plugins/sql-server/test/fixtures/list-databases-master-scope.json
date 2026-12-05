@@ -4,26 +4,34 @@
     "serverAdmin": {
       "createDatabase": 1,
       "dbo": 1,
+      "dboSid": 1,
       "databaseManager": 0,
-      "definitionReader": 0
+      "definitionReader": 0,
+      "inMaster": 1
     },
     "noServerRole": {
       "createDatabase": 0,
       "dbo": 0,
+      "dboSid": 0,
       "databaseManager": 0,
-      "definitionReader": 0
+      "definitionReader": 0,
+      "inMaster": 1
     },
     "definitionReader": {
       "createDatabase": 0,
       "dbo": 0,
+      "dboSid": 0,
       "databaseManager": 0,
-      "definitionReader": 1
+      "definitionReader": 1,
+      "inMaster": 1
     },
     "databaseManager": {
       "createDatabase": 1,
       "dbo": 0,
+      "dboSid": 0,
       "databaseManager": 1,
-      "definitionReader": 0
+      "definitionReader": 0,
+      "inMaster": 1
     }
   }
 }

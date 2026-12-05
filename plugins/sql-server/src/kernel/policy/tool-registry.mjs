@@ -13,7 +13,7 @@ import { ToolInputError, WRITE_NOT_OPTED_IN } from './refusals.mjs';
  * @property {(request: { database: string, sql: string }, context?: object) => Promise<object>} query
  * @property {(request: { database: string }) => Promise<{ names: string[], complete: boolean, reason?: string }>} listDatabases
  *   Every database name the server shows the read login, before the allow-list filters them.
- * @property {(request: { database: string, schema?: string }) => Promise<object>} listObjects
+ * @property {(request: { database: string, schemas?: string[] }) => Promise<object>} listObjects
  *   Schemas, tables and views.
  * @property {(request: { database: string, schema?: string, name: string }) => Promise<object>} describeObject
  *   Columns, keys and indexes of one table or view.
@@ -145,6 +145,11 @@ function checkArguments(tool, args) {
     if (property.type === 'integer') {
       if (!Number.isInteger(value) || value < property.minimum || value > property.maximum) {
         throw new ToolInputError(`${key} must be a non-negative integer no larger than ${property.maximum}`);
+      }
+    } else if (property.type === 'array') {
+      const names = Array.isArray(value) && value.length >= property.minItems && value.length <= property.maxItems;
+      if (!names || value.some((item) => typeof item !== 'string')) {
+        throw new ToolInputError(`${key} must be a list of ${property.minItems} to ${property.maxItems} strings`);
       }
     } else if (typeof value !== 'string' || value === '') {
       throw new ToolInputError(`${key} must be a non-empty string`);

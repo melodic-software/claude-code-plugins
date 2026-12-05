@@ -69,7 +69,7 @@
   {
     "name": "list_objects",
     "title": "List schemas, tables and views",
-    "description": "Lists the schemas, tables and views in one database, or in one schema when schema is given, as far as this registration's read login can see. Returns schemas (names) and objects (schema, name, type), with truncated true when a list stopped at the registration row cap. It returns no columns; describe_object gives those.",
+    "description": "Lists the schemas, tables and views the read login sees in one database, or in schema or schemas. Returns schemas and objects (schema, name, type), with truncated true when the row cap cut a list. No columns; describe_object gives those.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -88,6 +88,14 @@
           "type": "string",
           "minLength": 1,
           "description": "List only objects in this schema."
+        },
+        "schemas": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "maxItems": 50
         }
       }
     },

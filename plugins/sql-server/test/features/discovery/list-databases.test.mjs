@@ -19,7 +19,9 @@ const { rows: MASTER } = JSON.parse(readFileSync(new URL('../../fixtures/list-da
  * master's scope statement answers with a captured row (the server admin's by default). sys.databases
  * shows each database the names listed for it, or fails with the error listed.
  */
-function server({ edition, seesEvery = 1, master = MASTER.serverAdmin, shows, connectError, onLoginFailure }) {
+function server({ edition, seesEvery = 1, shows, connectError, onLoginFailure, ...rest }) {
+  if (Object.hasOwn(rest, 'master') && rest.master === undefined) throw new Error('master row is undefined: a captured fixture key is missing');
+  const master = rest.master ?? MASTER.serverAdmin;
   const answer = (sql, { batch, connection }) => {
     if (batch) return undefined;
     if (/SERVERPROPERTY\('EngineEdition'\)/.test(sql)) return [{ engineEdition: edition, seesEvery: edition === AZURE_SQL_DATABASE ? null : seesEvery }];
@@ -88,6 +90,20 @@ describe('listDatabases', () => {
     const result = await list({ database: 'app' });
     assert.deepEqual([result.names, result.complete], [['app', 'master'], false]);
     assert.match(result.reason, /not dbo in master/);
+    assert.match(result.reason, /\(master checks: createDatabase=0, dbo=0, dboSid=0, databaseManager=0, definitionReader=0, inMaster=1\)$/);
+  });
+
+  /** Constructed rows, not captured: one grant or flag set and every other column 0. */
+  const only = (column) => ({ createDatabase: 0, dbo: 0, dboSid: 0, databaseManager: 0, definitionReader: 0, inMaster: 0, [column]: 1 });
+
+  it('on Azure SQL Database, a list from master is complete when the login SID is the one dbo maps to, even where USER_NAME() is not dbo', async () => {
+    const { list } = server({ edition: AZURE_SQL_DATABASE, master: only('dboSid'), shows: { app: ['app', 'master'], master: ['app', 'master', 'sales'] } });
+    assert.deepEqual(await list({ database: 'app' }), { names: ['app', 'master', 'sales'], complete: true });
+  });
+
+  it('on Azure SQL Database, an inMaster flag alone never makes a list complete', async () => {
+    const { list } = server({ edition: AZURE_SQL_DATABASE, master: only('inMaster'), shows: { app: ['app', 'master'], master: ['app', 'master', 'sales'] } });
+    assert.equal((await list({ database: 'app' })).complete, false);
   });
 
   for (const [label, number] of [['a failed login (18456)', 18456], ['a refused database (4060), transient on a user database', 4060]]) {

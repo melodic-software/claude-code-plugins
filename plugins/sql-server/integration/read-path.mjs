@@ -502,8 +502,8 @@ async function main() {
         databaseManager: await readerInRole('##MS_DatabaseManager##'),
       };
       const expected = [
-        ['serverAdmin', 'sa', { dbo: 1, createDatabase: 1 }],
-        ['noServerRole', `${READER} with no server role`, { createDatabase: 0, dbo: 0, databaseManager: 0, definitionReader: 0 }],
+        ['serverAdmin', 'sa', { dbo: 1, dboSid: 1, createDatabase: 1, inMaster: 1 }],
+        ['noServerRole', `${READER} with no server role`, { createDatabase: 0, dbo: 0, dboSid: 0, databaseManager: 0, definitionReader: 0, inMaster: 1 }],
         ['definitionReader', `${READER} in ##MS_DefinitionReader##`, { definitionReader: 1 }],
         ['databaseManager', `${READER} in ##MS_DatabaseManager##`, { databaseManager: 1 }],
       ];

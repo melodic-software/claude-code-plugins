@@ -559,6 +559,35 @@ describe('tool argument and protocol errors', () => {
     assert.deepEqual(executor.calls, []);
   });
 
+  for (const [label, args, schemas] of [
+    ['schema alone', { schema: 'dbo' }, ['dbo']],
+    ['schemas and a distinct schema', { schemas: ['sales'], schema: 'dbo' }, ['sales', 'dbo']],
+    ['schemas and a schema it already names', { schemas: ['sales', 'dbo'], schema: 'dbo' }, ['sales', 'dbo']],
+    ['schemas naming one schema twice', { schemas: ['dbo', 'dbo'] }, ['dbo']],
+  ]) {
+    it(`list_objects passes ${label} through as one distinct list`, async () => {
+      const { executor, call } = setup();
+      const result = await call('list_objects', args);
+      assert.equal(result.isError, false);
+      assert.deepEqual(executor.calls, [{ method: 'listObjects', request: { database: 'app', schemas } }]);
+    });
+  }
+
+  for (const [label, schemas] of [
+    ['an empty list', []],
+    ['a list holding a number', ['dbo', 7]],
+    ['a string in place of a list', 'dbo'],
+    ['a list of 51 names', Array.from({ length: 51 }, (_, i) => `s${i}`)],
+  ]) {
+    it(`list_objects refuses schemas given as ${label}, before any call`, async () => {
+      const { executor, call } = setup();
+      const result = await call('list_objects', { schemas });
+      assert.equal(result.isError, true);
+      assert.match(result.content[0].text, /schemas must be a list of 1 to 50 strings/);
+      assert.deepEqual(executor.calls, []);
+    });
+  }
+
   it('refuses a missing required argument', async () => {
     const { call } = setup();
     const result = await call('describe_object', {});
