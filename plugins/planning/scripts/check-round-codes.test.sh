@@ -88,7 +88,7 @@ round decided.md \
   '' \
   '➡️ My recommendation: **no; a lane retries silently.**' \
   'Basis: verified, `src/retry.ts:12`' \
-  '- Why: retries are silent today (`src/retry.ts:12`).' \
+  '- Why: retries are silent today (`src/retry.ts:12`); it costs a slower response to a failing receiver.' \
   '' \
   'Alternatives:' \
   '- (a) Page on every failure: gains fast response; costs noisy nights (judgment).' \
@@ -618,7 +618,7 @@ round bullet-flips.md \
   'Scope check: 1 questions asked so far' \
   '❓ Q15 (store): **Which store?**' \
   '➡️ My recommendation: **the shared store** (verified, src/store.ts:4)' \
-  '- Why: it already holds the jobs.' \
+  '- Why: it already holds the jobs, at the cost of one more reader on it.' \
   '- Flips if: the shared store starts dropping writes.'
 runx "a - Flips if: bullet prints its flips-if-fact self-check" 0 ledger.md bullet-flips.md '^check=5:flips-if-fact$'
 
@@ -914,6 +914,67 @@ round ctx-term-defined.md "${CLUSTER_Q1[@]}" \
   '- A cluster is the reports sharing one fingerprint (vendor/upstream-triage/README.md:8-10).' \
   'My recommendation: **yes** (verified, user, round 1).'
 runx "the same mention passes once Q2's own Context defines the term" 0 empty-ledger.md ctx-term-defined.md 'bare=0 status=ok structure=0$'
+
+MIDLINE_Q1=(
+  'Scope check: 2 questions asked so far'
+  'Q1: **Should triage group repeat crash reports?**'
+  'Context:'
+  '- Upstream attaches each report to the open cluster (the group of reports sharing one fingerprint) (vendor/upstream-triage/README.md:8-10).'
+  '- Its pager fires when the first error line is the same for ten reports (vendor/upstream-triage/README.md:11).'
+  'My recommendation: **yes** (verified, user, round 1).'
+  '---'
+  'Q2: **Should a repeat report join the open cluster instead of opening an issue?**'
+  'Context:'
+)
+round midline-undefined.md "${MIDLINE_Q1[@]}" \
+  '- Intake keys each issue by its first error line (triage/intake.py:12).' \
+  'My recommendation: **yes** (verified, user, round 1).'
+runx "a term Q1 defines mid-line with (the ...) that Q2 uses undefined fails undefined=" 1 empty-ledger.md midline-undefined.md '^undefined=8:open cluster$'
+nox "a generic noun before a mid-line 'is the' (first error line) registers no term" empty-ledger.md midline-undefined.md '^undefined=[0-9]+:.*line$'
+
+round midline-defined.md "${MIDLINE_Q1[@]}" \
+  '- Upstream attaches the report to the open cluster, the group of reports sharing one fingerprint (vendor/upstream-triage/README.md:8-10).' \
+  'My recommendation: **yes** (verified, user, round 1).'
+runx "the same use passes once Q2 defines the term with the ', the' shape" 0 empty-ledger.md midline-defined.md 'bare=0 status=ok structure=0$'
+
+round midline-is.md \
+  'Scope check: 2 questions asked so far' \
+  'Q1: **Should triage group repeat crash reports?**' \
+  'Context:' \
+  '- Upstream groups them, and the `dedupe key` is a hash of the first error line (vendor/upstream-triage/README.md:7).' \
+  'My recommendation: **yes** (verified, user, round 1).' \
+  '---' \
+  'Q2: **Should the dedupe key ignore line numbers?**' \
+  'Context:' \
+  '- Intake keys nothing today (triage/intake.py:12).' \
+  'My recommendation: **yes** (verified, user, round 1).'
+runx "a backticked term Q1 defines mid-line with 'is a' that Q2 uses undefined fails undefined=" 1 empty-ledger.md midline-is.md '^undefined=7:dedupe key$'
+
+WHY_HEAD=(
+  'Scope check: 1 questions asked so far'
+  'Q1: **Should failed jobs retry?**'
+  'Context:'
+  '- Jobs fail on network blips today (src/jobs.ts:12).'
+  'My recommendation: **yes, three tries** (verified, src/jobs.ts:12).'
+)
+round why-no-cost.md "${WHY_HEAD[@]}" '- Why: most failures are network blips that clear in seconds.'
+runx "a Why: line that states no cost fails missing=<line>:why-cost" 1 empty-ledger.md why-no-cost.md '^missing=6:why-cost$'
+runx "the why-cost failure prints its fix= hint naming the shape section" 1 empty-ledger.md why-no-cost.md '^fix=missing:why-cost: .*question-shape\.md "The shape"'
+
+round why-plain-no-cost.md "${WHY_HEAD[@]}" 'Why: most failures are network blips that clear in seconds.'
+runx "an unbulleted Why: line that states no cost fails too" 1 empty-ledger.md why-plain-no-cost.md '^missing=6:why-cost$'
+
+round why-cost.md "${WHY_HEAD[@]}" '- Why: most failures are network blips that clear in seconds; it costs up to a minute before a real outage surfaces.'
+runx "a Why: line that states the recommendation's cost passes" 0 empty-ledger.md why-cost.md 'bare=0 status=ok structure=0$'
+
+round why-but.md "${WHY_HEAD[@]}" '- Why: most failures clear in seconds, but a real outage surfaces a minute later.'
+runx "a Why: line that names the cost after 'but' passes" 0 empty-ledger.md why-but.md 'bare=0 status=ok structure=0$'
+
+round why-costs-line.md "${WHY_HEAD[@]}" '- Why: most failures are network blips that clear in seconds.' '- Costs: a real outage surfaces a minute later.'
+runx "an older round's separate Costs: line under the recommendation satisfies the cost" 0 empty-ledger.md why-costs-line.md 'bare=0 status=ok structure=0$'
+
+round why-alt-cost.md "${WHY_HEAD[@]}" '- Why: most failures are network blips that clear in seconds.' 'Alternatives:' '- (a) No retries: gains simpler code; costs every blip fails the job.'
+runx "an alternative's cost does not stand in for the recommendation's" 1 empty-ledger.md why-alt-cost.md '^missing=6:why-cost$'
 
 cp "$TMP/ledger.md" "$TMP/ledger.before" && cp "$TMP/no-scope.md" "$TMP/no-scope.before"
 bash "$SUT" --ledger "$TMP/ledger.md" "$TMP/no-scope.md" >/dev/null 2>&1
