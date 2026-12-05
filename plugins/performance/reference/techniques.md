@@ -129,6 +129,11 @@ When: a composite score is green while the symptom is visible. Counter: raw even
 magnitude. Fails when: the raw events are summed back into the same composite. Used by:
 `/performance:goal` §1 and Gotchas.
 
+The browser's shift events miss some movement: a move made with a transform, movement inside a
+cross-origin frame, an element that grows without moving its own start (only what it pushes is
+reported), and a shift outside the viewport that the reader meets on scrolling. Only a screen
+recording of the run shows those, so check one when the events are clean but movement is visible.
+
 - **Pointer**: when a layout score is green but movement is visible, fetch the post's [The loop, thread by thread section][loop] live.
 
 **Instrumentation parity.** Every surface compared in one ranking carries the same start and end
