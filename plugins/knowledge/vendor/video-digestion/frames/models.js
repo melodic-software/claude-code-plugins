@@ -28,7 +28,8 @@
 
 /**
  * @typedef {Object} ContactSheet
- * @property {string} outputPath - Path to generated contact sheet image
+ * @property {string} outputPath - Path to the first generated contact sheet image
+ * @property {string[]} pagePaths - Every generated sheet, one per `tile` grid of frames
  * @property {string[]} inputPaths - Source frame paths included in the sheet
  * @property {string} tile - Montage tile layout (e.g. "4x4")
  * @property {number} frameCount - Number of frames composited
