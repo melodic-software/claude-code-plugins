@@ -69,6 +69,15 @@ test('edges: each edge is the lesser of the class row and the percent of the bas
   expect(matrix.map(m => effectiveEdges(shipped, m.size, m.basis))).toEqual(matrix.map(m => expected(m.size, m.basis)))
 })
 
+test('edges: hand-worked values for fixed bands, independent of the formula', () => {
+  const bands = { light: 50, moderate: 75, tokens: [[200_000, 100_000, 150_000], [1_000_000, 128_000, 500_000]] as [number, number, number][] }
+  expect(effectiveEdges(bands, 200_000, 200_000)).toEqual({ light: 100_000, moderate: 150_000, clampedToThreshold: false })
+  expect(effectiveEdges(bands, 1_000_000, 1_000_000)).toEqual({ light: 128_000, moderate: 500_000, clampedToThreshold: false })
+  expect(effectiveEdges(bands, 1_000_000, 400_000)).toEqual({ light: 128_000, moderate: 300_000, clampedToThreshold: false })
+  expect(effectiveEdges(bands, 1_000_000, 333_333)).toEqual({ light: 128_000, moderate: 249_999, clampedToThreshold: false })
+  expect(effectiveEdges(bands, 1_000_000, 400_000, 280_000)).toEqual({ light: 128_000, moderate: 279_999, clampedToThreshold: true })
+})
+
 const win = (size: number, basis: number, input: number, extra: Record<string, unknown> = {}) => ({
   total_input_tokens: input,
   total_output_tokens: 0,

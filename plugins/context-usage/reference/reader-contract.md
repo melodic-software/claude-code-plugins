@@ -735,7 +735,7 @@ Unrecognized keys are permitted and preserved (the setup skill's `apply` seeds t
 the operator's chosen overrides only, `{}` by default, and repairs it idempotently; the module only
 reads it).
 
-**The module's keys (optional).** The module reads three more keys; an absent or invalid one
+**The module's keys (optional).** The module reads four more keys; an absent or invalid one
 means its default, so a file without them keeps working. An override example (not the defaults):
 
 ```json
@@ -763,6 +763,10 @@ means its default, so a file without them keeps working. An override example (no
 - `thresholds`: extra boundaries at a percentage that is not a zone edge (`at_percent`, 0 to
   100), each with an `action` and optional `text`; each fires once per cycle like a zone
   boundary and has its own approach line.
+- `staleness_seconds`: how long each snapshot stays fresh, which sets its `valid_until`; a
+  number from the writer's 60-second rewrite floor up to `staleness_max_seconds`. The default and
+  the cap are in `hooks/zone-defaults.ts`. The one-day cap is judgment, not a measured limit: it
+  keeps `valid_until` a real date and bounds how long a dead session's zone reads as fresh.
 
 **Consumers never read `zones.json`.** They read the published `zone` and `bands` from a fresh
 snapshot (or the status tool), which already reflect the file and the defaults. A consumer that
@@ -874,8 +878,9 @@ writer side: whether the module runs in the session. A session with the module l
   Monitors is an experimental Claude Code component, and this plugin takes no dependency on one
   until it stabilizes.
 - **Staleness is the writer's, never the reader's.** The writer stamps `valid_until` from the
-  staleness seconds in `hooks/zone-defaults.ts`; readers compare their clock with it and carry no
-  staleness number, so writer and readers cannot split. It is not reader-configurable. Band
+  staleness seconds (`zones.json` `staleness_seconds`, else `hooks/zone-defaults.ts`); readers
+  compare their clock with it and carry no staleness number, so writer and readers cannot split.
+  It is not reader-configurable. Band
   numbers are tuned in `zones.json`, and the module publishes the result for display and
   consumers alike.
 

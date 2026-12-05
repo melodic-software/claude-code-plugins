@@ -1955,6 +1955,16 @@ test('snapshot: zones.json staleness_seconds sets valid_until without a malforme
   expect(w.toasts).toEqual([])
 })
 
+for (const staleness of [59, ZONE_DEFAULTS.staleness_max_seconds + 1, 1e13]) {
+  test(`snapshot: zones.json staleness_seconds ${staleness} is out of range and keeps the default`, async ($, on) => {
+    const { w } = world(on)
+    zonesFile(w, { staleness_seconds: staleness })
+    await bash($)
+    const body = bodies(w)[0]
+    expect((Date.parse(body.valid_until) - Date.parse(body.captured_at)) / 1000).toBe(ZONE_DEFAULTS.staleness_seconds)
+  })
+}
+
 test('snapshot: with no file on disk an empty reading writes its null-figure body', async ($, on) => {
   const { w } = world(on, { percent: undefined })
   await bash($)

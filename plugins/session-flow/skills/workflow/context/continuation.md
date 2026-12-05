@@ -166,16 +166,17 @@ boundary.
    sibling-session delivery instead of the `/clear`: the user starts a fresh session from the
    resume prompt ([sibling-session-delivery.md](../../../reference/sibling-session-delivery.md)).
 6. **Is this a phase boundary inside one task or effort (one plan phase into the next, or the
-   start of a long new phase of the same task), and do you know what the next phase needs to
-   keep?** → `/compact <focus>`, typed by the user, the focus naming what the summary must keep.
+   start of a long new phase of the same task)?** → `/compact <focus>`, typed by the user, the
+   focus naming what the summary must keep; when you cannot yet name it, ask the user before
+   they compact.
    *Asked after question 5 because a boundary that ends a multi-session milestone or leaves the
    session hands off; a boundary inside the task keeps the session's context and only sheds the
    finished phase's detail. A focus chosen at the boundary beats a summary taken wherever the
    window happens to fill. Compaction loses detail, most of all constraints stated once and early,
    so the focus restates those. A light zone at the boundary has already continued at question 3.
    On a long session `/compact` is itself a large request, since it reads the whole conversation,
-   more so once the prompt cache has expired; when the next phase needs a fresh start rather than
-   continuity, `/clear` costs nothing.*
+   more so once the prompt cache has expired; a next phase that needs a fresh start rather than
+   continuity is question 4's or question 5's case, not this one.*
    - **Pointer**: compact with a focus before a long new task,
      <https://code.claude.com/docs/en/context-window#when-your-context-fills-up>; before writing the
      focus in an attended session, read

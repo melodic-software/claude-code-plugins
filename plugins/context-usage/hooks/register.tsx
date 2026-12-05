@@ -163,7 +163,8 @@ export const parseSettings = (zones: string | null): Settings => {
   } catch {
   }
   const margin = typeof z.approach_margin === 'number' ? z.approach_margin : NaN
-  const staleness = typeof z.staleness_seconds === 'number' && Number.isFinite(z.staleness_seconds) && z.staleness_seconds > 0 ? z.staleness_seconds : ZONE_DEFAULTS.staleness_seconds
+  const s = z.staleness_seconds
+  const staleness = typeof s === 'number' && s >= FLOOR_MS / 1000 && s <= ZONE_DEFAULTS.staleness_max_seconds ? s : ZONE_DEFAULTS.staleness_seconds
   const actionsRaw = typeof z.actions === 'object' && z.actions !== null && !Array.isArray(z.actions) ? (z.actions as Record<string, unknown>) : {}
   const actionsIn = alias(alias(alias(actionsRaw, 'light', 'smart'), 'moderate', 'acceptable'), 'heavy', 'dumb')
   const actions: Partial<Record<Zone, Rule>> = {}

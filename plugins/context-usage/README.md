@@ -400,6 +400,7 @@ Settings outside `userConfig`:
 |---|---|---|---|
 | Zone bands | `~/.claude/context-usage/zones.json` `light_max_used_percentage`, `moderate_max_used_percentage`, `token_bands` (see the [reader contract](reference/reader-contract.md#zones-machine-scope-tuning-optional)) | `hooks/zone-defaults.ts` | Where each zone starts. |
 | `approach_margin` | `zones.json` | `hooks/zone-defaults.ts` | How early the approach line comes, in points; 0 turns approach lines off. |
+| `staleness_seconds` | `zones.json` | `hooks/zone-defaults.ts` | How long each published snapshot stays fresh, 60 seconds up to the cap in `hooks/zone-defaults.ts`. |
 | `actions`, `thresholds` | `zones.json` | none | An extra sentence at a zone, and extra boundaries. |
 | Snapshot file a status line can read | `~/.claude/context-usage/context/<session_id>.json` | on | Written whenever the plugin is enabled; no option stops it. It carries the zone and the bands in force; see [Published zone](#published-zone-for-status-lines). |
 

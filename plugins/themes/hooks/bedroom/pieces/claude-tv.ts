@@ -11,7 +11,7 @@ import { failed } from '../core/telemetry.js'
  * The television reacting to Claude. work is 1 from the main turn's turn.start until 4 s after its turn.complete (a
  * subagent's turn, which carries agentId, is passed over), and 0 at a Stop. zone is the rank of the zone word the
  * context-usage plugin publishes for this session (light 0, moderate 1, heavy 2), read at each session.measure and once
- * at load; the published word already carries the bands and their hysteresis. zone is 0 when context-usage is absent or
+ * at load; the published word already carries the bands in force. zone is 0 when context-usage is absent or
  * its snapshot is stale. With the signal setting off both are 0.
  */
 /** work stays 1 this long after the main turn ends, so turns a moment apart read as one stretch of work. */

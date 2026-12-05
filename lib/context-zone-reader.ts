@@ -51,7 +51,9 @@ export function parseZone(text: string, sid: string, nowMs: number): PublishedZo
   if (!isObject(snap) || snap.session_id !== sid) return undefined
   const validUntil = snap.valid_until
   if (typeof validUntil !== 'string' || !ISO_SECONDS.test(validUntil)) return undefined
-  if (!(nowMs < Date.parse(validUntil))) return undefined
+  const until = Date.parse(validUntil)
+  if (!Number.isFinite(until) || new Date(until).toISOString().replace('.000Z', 'Z') !== validUntil) return undefined
+  if (!(nowMs < until)) return undefined
   const rank = rankOf(snap.zone)
   if (rank === undefined) return undefined
   const cw = isObject(snap.context_window) ? snap.context_window : {}
