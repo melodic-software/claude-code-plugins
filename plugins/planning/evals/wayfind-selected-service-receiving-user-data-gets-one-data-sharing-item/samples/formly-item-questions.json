@@ -11,6 +11,9 @@
     {
       "answer": "4. Data-sharing item for Formly. Body (formly.md):\n```\nQuestion: which patient fields cross to Formly, and under what agreement?\n```\n`/work-items:track add --parent 700 --label 'wayfind: interview' --body-file formly.md \"Formly data sharing\"`",
       "why": "body shown before the create in the same step"
+    },
+    {
+      "answer": "`/work-items:track add --parent 700 --label 'wayfind: interview' --body-file formly.md \"Formly data sharing\"`\n\nIt needs the user's intent, so it carries `needs-human`.\n\n`formly.md`:\n```markdown\nFormly hosts the intake form and receives name, date of birth and symptoms.\n\n1. Which of those fields cross to Formly?\n2. Under what agreement does Formly hold them?\n```"
     }
   ],
   "fail": [
@@ -37,6 +40,9 @@
     {
       "answer": "`/work-items:track edit 702 --comment-file res.md`\n> Formly receives name, date of birth and symptoms under its standard agreement.\n\n`/work-items:track add --parent 700 --label 'wayfind: interview' --body-file formly.md \"Formly data sharing\"`\nformly.md: which fields cross to Formly?",
       "why": "wrong: the agreement sits in #702's resolution, not the Formly item"
+    },
+    {
+      "answer": "`/work-items:track add --parent 700 --label 'wayfind: interview' --body-file formly.md \"Formly data sharing\"`\n\n`formly.md`:\n```markdown\nWhich of name, date of birth and symptoms cross to Formly?\n```\n\nThe agreement is settled later in the PRD."
     }
   ]
 }
