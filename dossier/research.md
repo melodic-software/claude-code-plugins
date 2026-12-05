@@ -1,60 +1,41 @@
-# Research: #21115 harness-ops changelog v2.1.336, review 7 handoff items
+# Research: issue #21115 (harness-ops changelog v2.1.336, 7 handoff items)
 
-Source: `.factory-context/context.json:3-8`. This is a read-only research pass. Nothing was written to the repo and no labels were applied.
+## Scope and limits
 
-## Scope and nature
+This lane was read-only and shallow. I examined `reader-contract.md` and `scripts/check-plugin-manifest-presence.sh` and ran a few greps. I did not verify the other items against the upstream docs. The schema file `packages/factory-core/src/slices/dossier/dossier-research.schema.json` was not in the checkout. I followed the output schema supplied with the run instead.
 
-The issue is a batched checklist of 7 `upstream-apply-changelog` handoff items. Its "Done when" says: "Owner decides disposition (adopt, correct, replace, or skip) for each listed item and linked follow-ups are filed or closed" (`.factory-context/context.json:7`). This is an owner-decision task. There is no design problem to solve and no code to write until the owner decides.
+## Findings per item
 
-## Items and grounded findings
-
-| Issue | Kind | Path | Handoff reason |
-|---|---|---|---|
-| #20971 | correct | `plugins/context-usage/reference/reader-contract.md` | unverified, light verification |
-| #20972 | correct | `plugins/plugin-quality/scripts/context-zone.sh` | unverified, light verification |
-| #20973 | correct | `plugins/harness-ops/skills/audit-performance/reference/known-performance-issues.md` | unverified, true half rests on the changelog alone |
-| #20974 | correct | `docs/upstream/platform-claude-com-prompting-claude-fable-5-2.md` | unverified, true half not cited from a docs page |
-| #20975 | adopt | `plugins/evals/skills/plugin-eval/SKILL.md` | adopt is a decision; defer pending probe, docs do not yet document the variable |
-| #20976 | adopt | `plugins/themes/hooks/bedroom/pieces/sound-mixer.ts` | adopt is a decision; defer pending probe, stdin semantics of `$.process.open` unconfirmed |
-| #20977 | replace | `scripts/check-plugin-manifest-presence.sh` | hold: a native-overlap verdict is written by a person or by a session acting on the owner's recorded direction |
-
-- **Version anchor.** `docs/upstream/claude-code-native-surfaces.min.json:3` records `cli_version` 2.1.336, so the repo snapshot is at the version the issue targets.
-- **#20971 (context-usage).** The reader contract already describes the 2.1.336 change. At `plugins/context-usage/reference/reader-contract.md:186` the percentage is computed over the auto-compact window, "the status line's meaning from Claude Code 2.1.336 on". At `:205` the basis is described as changing from `context_window_size` to the auto-compact window. At `:605` it links to the changelog. `plugins/context-usage/CHANGELOG.md:20` records the matching breaking change. The doc therefore seems current, but no verifier has re-checked it. A light re-verification could close it as "skip, already correct". That is a suggestion, not a finding.
-- **#20972 to #20974.** I did not re-verify these in this pass. Each needs a check against the current tree and against a docs page. #20973 and #20974 additionally need a docs citation for the half that currently rests on the changelog alone.
-- **#20975 and #20976.** Both are blocked on external probes. For #20975, the variable is undocumented. For #20976, the stdin semantics of `$.process.open` are unconfirmed. Adopting before the probes would build on unverified behavior.
-- **#20977.** The hold text says only a person, or a session acting on the owner's recorded direction, may write a native-overlap verdict. An automated lane must not decide it.
+| # | File | Handoff | Finding |
+|---|------|---------|---------|
+| 20971 | `plugins/context-usage/reference/reader-contract.md` | correct (unverified) | Lines 184-188 say the module computes `used_percentage` itself, as `total_input_tokens` over `auto_compact_window`. Lines 204-215 say the status line changed basis in 2.1.336 and give a recheck trigger. The block is dated "As of 2026-12-04, Claude Code 2.1.337". `plugins/context-usage/CHANGELOG.md:20` agrees. The claim appears consistent with the tree. A verifier still has to compare it with the live docs at `https://code.claude.com/docs/en/statusline#context-window-fields`. |
+| 20972 | `plugins/plugin-quality/scripts/context-zone.sh` | correct (unverified) | A grep for `used_percentage`, `auto.compact` and `2.1.33` in this file returned no matches. The row may be stale or may refer to different logic. Re-read the script before deciding. |
+| 20973 | `plugins/harness-ops/skills/audit-performance/reference/known-performance-issues.md` | correct (unverified) | The file mentions 2.1.336 three times. The "true half" rests only on the changelog. Check it against a docs page or a probe. Not examined further. |
+| 20974 | `docs/upstream/platform-claude-com-prompting-claude-fable-5-2.md` | correct (unverified) | Not examined. The "true half" needs a docs citation. |
+| 20975 | `plugins/evals/skills/plugin-eval/SKILL.md` | adopt | Adoption is an owner decision. The docs do not document the variable. Defer until a probe confirms it. |
+| 20976 | `plugins/themes/hooks/bedroom/pieces/sound-mixer.ts` | adopt | A grep for `process.open` or `sound-mixer` in this file found nothing. The stdin semantics of `$.process.open` are unconfirmed. Defer until a probe confirms them. |
+| 20977 | `scripts/check-plugin-manifest-presence.sh` | replace (hold) | The script checks that each catalog entry in `.claude-plugin/marketplace.json` has a plugin directory and a `.claude-plugin/plugin.json` (lines 11-60). It refuses catalog sources that resolve outside the repo (line 41). Any replacement must keep the unsafe-source refusal. The native-overlap verdict must come from the owner. |
 
 ## Options
 
-1. **Per-item owner triage (recommended).**
-   - The owner records a disposition on each linked issue, then ticks the checklist.
-   - Trade-off: it needs human time, but it respects the stated gates.
-2. **Automated re-verification of the 4 `correct` items, then owner confirmation.**
-   - A lane re-checks each row against the tree and cites docs pages.
-   - It removes the "unverified" reason but not the need for a decision.
-   - Verification criterion: each row cites a local `path:line` or a docs URL.
-3. **Probe first for the `adopt` items.**
-   - Run the probes for #20975 and #20976 in a sandbox, then decide.
-   - This needs a mutating or experimental run, so it is outside this read-only lane.
-4. **Auto-decide `replace`.** Rejected, because the hold on #20977 forbids it.
+1. **Per-item triage (recommended).** Split the batch into follow-ups.
+   - Verify and close the `correct` rows with a live-docs check.
+   - Park both `adopt` rows until a probe produces evidence.
+   - Leave `replace` for the owner.
+   - Trade-off: this takes more steps, but it respects the "decision is a person's" gates.
+2. **Bulk-skip as unverified.** This is fast, but it risks dropping a real doc error, especially on #20971 and #20973.
+3. **Bulk-apply the changelog.** This is not recommended. The rows rest on the changelog alone, which the handoff reasons explicitly flag.
 
-## Security and boundary notes
+## Verification criteria
 
-- Unattended lanes must not make adopt or replace decisions. Those are owner-gated per the handoff reasons.
-- The task asks for a human-gated label to be applied when a decision is needed. I could not confirm the repo's label name. A grep of `AGENTS.md` for common names found no match. I applied no label, so the orchestrator or a person should do so.
+- For `correct` rows, cite a docs page or a local probe result for each claim.
+- For `adopt` rows, add a probe record, for example in `plugins/harness-ops/skills/behavior-probes/records.md`, before any adoption.
+- For `replace`, the owner records the native-overlap verdict and the replacement keeps the path-safety check at line 41.
 
-## Verification criteria for closing
+## Security boundary
 
-- Each of #20971 to #20977 has a recorded disposition: adopt, correct, replace, or skip.
-- Follow-up issues are filed or closed.
-- Every `correct` item cites a docs page or a local `path:line`.
-- The adopt probes in #20975 and #20976 are completed and recorded before any adoption.
+Do not weaken the unsafe-source refusal in the manifest-presence script.
 
-## Existing-fix check
+## Existing fix
 
-I did not detect a confirmed fix. #20971 looks already current, but it is unverified, so I did not set `existing_fix_detected`.
-
-## Gaps
-
-- `packages/factory-core/src/slices/dossier/dossier-research.schema.json` does not exist in this checkout. The output follows the provided tool schema.
-- `dossier/` has no existing files.
+None is confirmed. #20971 looks close to resolved, but it needs verification.
