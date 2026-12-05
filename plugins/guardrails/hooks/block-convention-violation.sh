@@ -257,7 +257,7 @@ first_heredoc_subject() {
         in_hd=0
         continue
       fi
-      if ((!found)) && [[ -n "$trimmed" ]]; then
+      if ((! found)) && [[ -n "$trimmed" ]]; then
         subj="${line%$'\r'}"
         ((strip_tabs)) && subj="${subj#"${subj%%[!$'\t']*}"}"
         found=1
@@ -300,7 +300,7 @@ first_herestring_subject() {
       fi
       trimmed="${line#"${line%%[![:space:]]*}"}"
       trimmed="${trimmed%"${trimmed##*[![:space:]]}"}"
-      if ((!found)) && [[ -n "$trimmed" ]]; then
+      if ((! found)) && [[ -n "$trimmed" ]]; then
         subj="${line%$'\r'}"
         found=1
       fi
