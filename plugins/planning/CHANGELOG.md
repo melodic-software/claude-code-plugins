@@ -3,6 +3,12 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.6.12] - 2026-12-05
+
+### Fixed
+
+- `/planning:plan` resolves `native_suggestions` by running `scripts/setting.mjs` and offers the built-in `/plan` only when it prints `on`, instead of asking the model to walk the four-layer cascade, which a run could skip.
+
 ## [8.6.11] - 2026-12-05
 
 ### Fixed
