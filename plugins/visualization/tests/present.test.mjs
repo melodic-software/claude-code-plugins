@@ -336,3 +336,25 @@ describe("no enumerated medium list in the plugin's skills or evals", () => {
     });
   }
 });
+
+describe("visualize keeps a page local unless the medium publishes", () => {
+  const skill = readFileSync(join(PLUGIN, "skills/visualize/SKILL.md"), "utf8").replace(/\s+/g, " ");
+  test("auto writes a warranted page as a local HTML file and publishes nothing", () => {
+    assert.match(skill, /3\. \*\*Auto\*\*\.[^]*?Auto never publishes: a page it warrants is a local HTML file, whether or not the Artifact surface is available/);
+  });
+  test("the surface gate publishes only when the resolver returned publishes true", () => {
+    assert.match(skill, /publish an Artifact only when the resolver returned `publishes` true and that surface is available/);
+    assert.doesNotMatch(skill, /publish an Artifact only if that surface is available/);
+  });
+  test("the design canvas is offered only under a publishing medium", () => {
+    assert.match(skill, /offer it only when the resolver returned `publishes` true/);
+  });
+  test("the untrusted-content exception names no future state and still overrides every layer", () => {
+    assert.doesNotMatch(skill, /as today|until this skill is wired/);
+    assert.match(skill, /another repository's files are never rendered to HTML, and never written to a diagram file\. That exception overrides layer 1, the preference and `diagram_target`/);
+  });
+  test("the plugin's medium option says auto never publishes", () => {
+    const { userConfig } = JSON.parse(readFileSync(join(PLUGIN, ".claude-plugin/plugin.json"), "utf8"));
+    assert.match(userConfig.medium.description, /auto \(default\)[^;]*a local HTML file, never published/);
+  });
+});

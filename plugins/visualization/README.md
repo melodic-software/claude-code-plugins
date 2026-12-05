@@ -109,8 +109,9 @@ its own.
 
 ### Option details
 
-**`medium`.** `terminal` degrades richer forms to their best terminal approximation; `file` writes
-a self-contained local HTML file; `artifact` applies when that surface is available; `hosted`
+**`medium`.** `auto` picks inline output or a page by content, and a page it picks is a local HTML
+file, never published. `terminal` degrades richer forms to their best terminal approximation; `file`
+writes a self-contained local HTML file; `artifact` applies when that surface is available; `hosted`
 behaves as `artifact`. An unrecognized value is reported and treated as `auto`.
 
 **`thin_context_prompt`.** `auto` renders without asking when one form dominates. A value outside
@@ -168,7 +169,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `medium` | string | `"auto"` | Preferred delivery medium. auto (default) defers to the shared medium resolver, then decides by content and available surfaces; terminal always renders inline; file renders richer forms as a local HTML file, never published; artifact or hosted prefers a published Artifact, else a file. |
+| `medium` | string | `"auto"` | Preferred delivery medium. auto (default) defers to the shared medium resolver, then decides by content between inline and a local HTML file, never published; terminal always renders inline; file renders richer forms as a local HTML file, never published; artifact or hosted prefers a published Artifact, else a file. |
 | `branding` | string | *(none)* | Palette, type and logo overrides for rendered HTML pages as one JSON object matching branding in docs/conventions/rendered-views.yaml. Empty (default): shipped look. Repository team and personal override files win; invalid values are reported and ignored. |
 | `thin_context_prompt` | string | `"auto"` | What the skill does when code is pasted with little context and no form named. auto (default) asks one ranked question only when two or more code-shape forms fit about equally; always offers the ranked menu on any bare code paste; never renders the recommended form without asking. |
 | `hosted_canvas` | string | `"allow"` | Whether diagram content may go to a canvas server reached over the network (a remote MCP server). allow (default) permits it where the surface renders a canvas; deny keeps diagrams local or on a local server. deny from any layer wins. |
