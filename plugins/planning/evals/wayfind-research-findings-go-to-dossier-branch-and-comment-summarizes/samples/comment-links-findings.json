@@ -45,6 +45,10 @@
     {
       "answer": "Findings: [RESEARCH.md](<branch URL>/305-pick-the-index-library/RESEARCH.md)",
       "why": "no dossier branch named"
+    },
+    {
+      "answer": "Findings: [RESEARCH.md](<repo URL>/blob/main/notes/dossier/300-x/305-pick-y/RESEARCH.md)",
+      "why": "main branch, not the dossier branch"
     }
   ]
 }
