@@ -10,6 +10,7 @@ const THROTTLED_FLOOR_MS = 10_000;
 const JITTER = 0.2;
 
 const TRANSIENT = new Set(ALL_TRANSIENT_ERRORS);
+const DATABASE_REFUSALS = new Set([4060, 40613]);
 
 /** A call the client cancelled; never reported as an outcome, only logged. */
 export class CallCancelled extends Error {
@@ -401,7 +402,7 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
         }
         // A database-level refusal (4060 cannot open database, 40613 database unavailable) says nothing
         // about the environment's other databases, so it neither counts toward nor resets the breaker.
-        if (refused || (raw?.kind === 'login' && TRANSIENT.has(raw.number))) {
+        if (refused || (raw?.kind === 'login' && DATABASE_REFUSALS.has(raw.number))) {
           if (trial) breakerFor(environment, settings).trial = false;
         } else {
           recordConnect(environment, settings, trial, countsForBreaker(error) ? 'failure' : 'reachable');
