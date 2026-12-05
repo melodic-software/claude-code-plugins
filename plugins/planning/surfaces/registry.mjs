@@ -62,7 +62,8 @@ export async function resolveSurface(request = {}) {
   let entry
   let decidedBy = 'default'
   for (const [source, value] of sources) {
-    if (isUnset(value)) continue
+    const isSubstitutedDefault = source === 'userConfig' && norm(value) === norm(request.default ?? pluginDefault())
+    if (isUnset(value) || isSubstitutedDefault) continue
     entry = match(value)
     if (entry) {
       decidedBy = source
