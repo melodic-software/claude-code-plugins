@@ -33,14 +33,14 @@ from any workflow in the repository holding `actions: write`.
    hand run or any re-run with `check-trusted-trigger` (`require-pr: false`,
    `require-kind: human`; that mode handles no `schedule` event, so a scheduled run's re-run stops
    and the next tick replaces it), then runs
-   [`dispatch.mjs`](../../.github/scripts/pr-unblock/dispatch.mjs): open, non-draft,
+   `.github/scripts/pr-unblock/dispatch.mjs`: open, non-draft,
    same-repository PRs into `main` that GitHub reports `CONFLICTING`, re-querying `UNKNOWN` up to 5
    times 10 s apart, skipping a PR whose head already has a `pr-unblock-resolve-conflicts / resolve-conflicts` check
    from the GitHub Actions app, and dispatching `pr-unblock-resolve-conflicts.yml` for at most 3 per run with
    `pr-number` and `dispatcher-run-id`. It filters no labels or authors; the lane decides those
    once, from its own config and gate. Basis:
    `pr-unblock-dispatch.yml`, its triggers and
-   job `dispatch`; [`dispatch.mjs`](../../.github/scripts/pr-unblock/dispatch.mjs), `DEFAULTS`,
+   job `dispatch`; `.github/scripts/pr-unblock/dispatch.mjs`, `DEFAULTS`,
    `listAll` and `dispatchConflicting`. The retry count and delay and the cap of 3 (`DEFAULTS`) are judgment.
 2. **The lane runs on `workflow_dispatch` only**, from the dispatcher or a listed human. Basis:
    `pr-unblock-resolve-conflicts.yml`.

@@ -12,10 +12,8 @@ import { linesDigest, partitionProblem, renderSplitRecord, SCOPE_PREFIX, SIZE_SP
 import { applySizeDecline, applySizeSplit, baseHolds, namedUnits, quotedNames, SIZE_DECLINE_MARKER, sizeSplitPending, sizeSplitSettings } from "./elaborate.mjs";
 import { GitHubError } from "../lib/github-client.mjs";
 
-import { ADMIT_MARKER, heldRefusalText, elaborationExact, refusalText, splitItemsLine, unrunnableCriteria, unrunnableReason, withoutItems } from "./admit.mjs";
-import { MARKER, UNRECORDED, VERDICT_MARKER } from "./apply-verdict.mjs";
-import { agentAnswered, decide, loadRules } from "./admit.mjs";
-import { agentSettled, DECISION_REPLY, REFINE_MARKER, applyElaboration, bodyVersion, isThin, movedTexts, render, searchTerms, selectElaboration, splitOf, titleLine, validateOutput } from "./elaborate.mjs";
+import { ADMIT_MARKER, agentAnswered, decide, elaborationExact, heldRefusalText, loadRules, refusalText, splitItemsLine, unrunnableCriteria, unrunnableReason, UNRECORDED, VERDICT_MARKER, withoutItems } from "./admit.mjs";
+import { agentSettled, DECISION_REPLY, MARKER, REFINE_MARKER, applyElaboration, bodyVersion, isThin, movedTexts, render, searchTerms, selectElaboration, splitOf, titleLine, validateOutput } from "./elaborate.mjs";
 import { standardsCheckout } from "../lib/trusted-actors.fixtures.mjs";
 import { STOP_REASONS } from "../lib/stop-reason.mjs";
 
@@ -1310,10 +1308,12 @@ describe("size split", () => {
       if (route === "/repos/o/r/issues/7/sub_issues") {
         return subIssues;
       }
-      if ((match = /^\/repos\/o\/r\/issues\/(\d+)\/dependencies\/blocked_by$/.exec(route))) {
+      match = /^\/repos\/o\/r\/issues\/(\d+)\/dependencies\/blocked_by$/.exec(route);
+      if (match) {
         return blockedBy[match[1]] ?? [];
       }
-      if ((match = /^\/repos\/o\/r\/issues\/(\d+)\/dependencies\/blocking$/.exec(route))) {
+      match = /^\/repos\/o\/r\/issues\/(\d+)\/dependencies\/blocking$/.exec(route);
+      if (match) {
         return blocking[match[1]] ?? [];
       }
       throw new Error(`unexpected ${method} ${path}`);

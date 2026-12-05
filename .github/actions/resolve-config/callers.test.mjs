@@ -1,5 +1,5 @@
 // test-scope: .github/actions/resolve-config/package.json
-// test-scope: .github/workflows/*.yml .github/actions/*/action.yml .github/scripts/pr-unblock/read-pr-head.bash
+// test-scope: .github/workflows/*.yml .github/actions/*/action.yml
 // test-scope: scripts/sync-credential-legs.mjs scripts/credential-legs/*
 // test-scope: scripts/check-docs-only-gate.sh
 // test-scope: .github/scripts/maintenance-monitor-signals/monitor.mjs .github/scripts/post-merge-demotion-alert/handoff.bash
@@ -19,8 +19,6 @@ import Ajv2020 from "ajv/dist/2020.js";
 import { parse } from "yaml";
 
 import { retryFetch } from "../../scripts/lib/retry-fetch.mjs";
-import { DEFAULTS as CI_FIX_DEFAULTS, skipReason } from "../../scripts/pr-unblock/fix-ci-dispatch.mjs";
-import { VERDICTS } from "../../scripts/pr-unblock/review-dependency.mjs";
 import { contractAtPin, fetchAtPin } from "../../scripts/lib/ci-workflows-at-pin.mjs";
 import { levelSettings } from "../../scripts/lib/lane-level-value.mjs";
 import { STANDARDS_FIXTURE, standardsCheckout } from "../../scripts/lib/trusted-actors.fixtures.mjs";
@@ -28,9 +26,7 @@ import { main as checkTrustedTrigger } from "../check-trusted-trigger/check-trus
 import { generate as generateCarrierKey } from "../open-lane-output/keygen.mjs";
 import { openRecord, parsePrivateKey } from "../open-lane-output/open.mjs";
 import { transcriptMetrics } from "../../../scripts/lane-transcripts/store.mjs";
-import { decide } from "../report-check-run/decide.mjs";
 import { WAIT_BUDGET_SECONDS } from "../log-api-budget/rate-guard.mjs";
-import { main as reportCheckRun } from "../report-check-run/report-check-run.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
 import { main as resolveConfig } from "./resolve-config.mjs";
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
@@ -854,7 +850,7 @@ test("report-ci-status's waits at ci-status's pin fit WAIT_BUDGET_SECONDS.step e
 
 
 test("API_BUDGET_HOLD is set step by step, only where the script holds, and never on a gate", () => {
-  const GATES = /check-trusted-trigger|check-wip-cap|check-kill-switch|--check-closer/;
+  const GATES = /check-trusted-trigger|check-kill-switch|--check-closer/;
   const held = [];
   for (const file of readdirSync(new URL("../../workflows/", import.meta.url)).filter((name) => /\.ya?ml$/.test(name))) {
     const doc = workflow(file);
@@ -1149,7 +1145,7 @@ test("npm-fetch.npmrc sets fetch-timeout and fetch-retries below npm's defaults"
 });
 
 test("every workflow npm ci reads npm-fetch.npmrc from the job's checkout", () => {
-  const installs = (step) => /\bnpm ci\b|run-tests\.sh (?:install|test)\b/.test(step.run ?? "") || /\/check-wip-cap$/.test(step.uses ?? "");
+  const installs = (step) => /\bnpm ci\b|run-tests\.sh (?:install|test)\b/.test(step.run ?? "");
   let covered = 0;
   for (const file of workflowFiles()) {
     const doc = workflow(file);

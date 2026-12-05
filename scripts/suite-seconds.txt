@@ -867,15 +867,11 @@ scripts/vendor-gitleaks-rules.test.sh 2
 # whole-tree main runs 44831673047 (attempt 1), 44833276355 and 44837432948
 # (attempt 1), 2026-11-20; a package a cancelled attempt had not finished
 # counts the runs that did. A package not listed counts the mean of these rows.
-.github/actions/check-born-triaged 2
 .github/actions/check-kill-switch 1
 .github/actions/check-trusted-trigger 4
 .github/actions/check-upstream-status 1
-.github/actions/check-wip-cap 10
-.github/actions/collect-base-activity 13
 .github/actions/log-api-budget 6
 .github/actions/open-lane-output 2
-.github/actions/report-check-run 1
 .github/actions/request-lane-token 4
 .github/actions/resolve-config 106
 .github/actions/seal-lane-output 1
@@ -885,7 +881,6 @@ scripts/vendor-gitleaks-rules.test.sh 2
 .github/scripts/branch-cleanup 6
 .github/scripts/intake-triage 3
 .github/scripts/lib 8
-.github/scripts/maintenance-audit-lane-runs 3
 .github/scripts/maintenance-measure-skill-edit 3
 .github/scripts/maintenance-monitor-signals 1
 .github/scripts/maintenance-reconcile-lost-runs 1

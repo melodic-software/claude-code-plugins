@@ -10,16 +10,27 @@ import { createGitHub, GitHubError, paginate } from "../lib/github-client.mjs";
 import { loadTrustedList } from "../../actions/check-trusted-trigger/check-trusted-trigger.mjs";
 import { isDecisionComment, selectTrustedIssueComments } from "../../actions/select-trusted-text/select-trusted-text.mjs";
 import { readMarker } from "../maintenance-monitor-signals/issues.mjs";
-import { ACTIONS_BOT_ID, ADMIT_MARKER, admissionParked, AGENT_DECISION, ATTENDED, authorAdmitted, carriesSplit, CONFIRMED, confirmedOnly, decisionStays, EXTERNAL_STATE, hasTrustedCriteria, HOST_RUN, ELABORATION_FOOTERS, REFINE_MARKER, refusalText, SPLIT_PENDING, splitItemsLine, unrunnableReason } from "./admit.mjs";
+import { ACTIONS_BOT_ID, ADMIT_MARKER, admissionParked, AGENT_DECISION, ATTENDED, authorAdmitted, carriesSplit, CONFIRMED, confirmedOnly, decisionStays, EXTERNAL_STATE, hasTrustedCriteria, HOST_RUN, ELABORATION_FOOTERS, REFINE_MARKER, refusalText, SPLIT_PENDING, splitItemsLine, unrunnableReason, VERDICT_FLAGS } from "./admit.mjs";
 import { bodyVersion, countedElaboration, loadRules, ownedLines, SCOPE_PREFIX, SPEC_COMMENTS, specOf, SPLIT_CHILD_MARKER, splitChildHeader, taskItems, taskText, unrunnableCriteria } from "./issue-spec.mjs";
 import { partitionProblem, renderSplitRecord, SIZE_SPLIT_MARKER, splitDigest, splitRecord, splitTaskLines, subsetProblem } from "./size-split.mjs";
-import { knownFlags, LANES_APP_LOGIN, MARKER, typedFlags } from "./apply-verdict.mjs";
-import { AGENT_READY, NEEDS_DECISION, NEEDS_HUMAN, READY } from "../lib/lane-vocabulary.mjs";
+import { AGENT_READY, LANES_APP_LOGIN, NEEDS_DECISION, NEEDS_HUMAN, READY } from "../lib/lane-vocabulary.mjs";
 import { reasonLine, STOP_REASONS } from "../lib/stop-reason.mjs";
 import { carried, DECISION_LABELS, INFO_LABELS, statusReader } from "../../actions/resolve-config/read-status.mjs";
 import { statusWriter } from "../../actions/resolve-config/write-status.mjs";
 
 export { bodyVersion, REFINE_MARKER };
+export const MARKER = "<!-- claude-lane intake-triage -->";
+const UNTRUSTED_FLAG = "untrusted";
+const knownFlags = (flags) => flags.every((flag) => VERDICT_FLAGS.has(flag) || flag === UNTRUSTED_FLAG) && new Set(flags).size === flags.length;
+function typedFlags(text) {
+  let flags;
+  try {
+    flags = JSON.parse(String(text ?? ""))?.flags;
+  } catch {
+    return null;
+  }
+  return Array.isArray(flags) && knownFlags(flags) ? flags : null;
+}
 const TASK = "- [ ] ";
 const LANE_BOT = "github-actions[bot]";
 const NEEDS_TRIAGE = "needs-triage";

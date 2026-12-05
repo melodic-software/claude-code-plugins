@@ -1,15 +1,11 @@
 # Node packages outside the sub-projects that already have CI steps
 # (scripts/node-subprojects.txt). The runner executes each directory's own `npm test`. It does not guess
 # `node --test` versus vitest. #3703
-.github/actions/check-born-triaged
 .github/actions/check-kill-switch
 .github/actions/check-trusted-trigger
 .github/actions/check-upstream-status
-.github/actions/check-wip-cap
-.github/actions/collect-base-activity
 .github/actions/log-api-budget
 .github/actions/open-lane-output
-.github/actions/report-check-run
 .github/actions/request-lane-token
 .github/actions/seal-lane-output
 .github/actions/select-trusted-text
@@ -18,7 +14,6 @@
 .github/scripts/branch-cleanup
 .github/scripts/intake-triage
 .github/scripts/lib
-.github/scripts/maintenance-audit-lane-runs
 .github/scripts/maintenance-measure-skill-edit
 .github/scripts/maintenance-monitor-signals
 .github/scripts/maintenance-reconcile-lost-runs

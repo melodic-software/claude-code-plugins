@@ -8,9 +8,6 @@ import { fileURLToPath } from "node:url";
 import { createGitHub } from "../../scripts/lib/github-client.mjs";
 import { countRequests, createRateLimitLatch } from "./rate-guard.mjs";
 import { guardedFetch, createGitHubApi as addressFeedbackApi } from "../../scripts/pr-unblock/address-feedback.mjs";
-import { createGitHubApi as dispatchApi } from "../../scripts/pr-unblock/dispatch.mjs";
-import { createGitHubApi as feedbackDispatchApi } from "../../scripts/pr-unblock/feedback-dispatch.mjs";
-import { budgetedFetch } from "../../scripts/pr-unblock/request-budget.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
 import { STANDARDS_FIXTURE } from "../../scripts/lib/trusted-actors.fixtures.mjs";
 
@@ -141,39 +138,10 @@ test("address-feedback's guardedFetch sends nothing while the job's stop file ho
   }
 });
 
-test("dispatch's client counts each request, and once when handed budgetedFetch", () =>
-  withBudget({ API_BUDGET_TOKEN: "github-token" }, async (lines) => {
-    const pulls = { data: { repository: { pullRequests: { nodes: [] } } } };
-    const raw = dispatchApi({ token: "t", repository: "o/r", apiUrl: API, graphqlUrl: `${API}/graphql`, fetch: fake(pulls).fetch });
-    assert.deepEqual(await raw.listOpenPulls({ base: "main" }), { nodes: [] });
-    assert.equal(lines("github-token"), LINE);
-    const budgeted = dispatchApi({ token: "t", repository: "o/r", apiUrl: API, graphqlUrl: `${API}/graphql`, fetch: budgetedFetch({ fetch: fake(pulls).fetch, latch: quietLatch(), log: () => {} }).fetch });
-    await budgeted.listOpenPulls({ base: "main" });
-    assert.equal(lines("github-token"), LINE + LINE);
-  }));
-
-test("feedback-dispatch's client counts each request, and once when handed budgetedFetch", () =>
-  withBudget({ API_BUDGET_TOKEN: "github-token" }, async (lines) => {
-    const raw = feedbackDispatchApi({ token: "t", repository: "o/r", apiUrl: API, graphqlUrl: `${API}/graphql`, fetch: fake({ permission: "write" }).fetch });
-    assert.equal(await raw.getPermission("someone"), "write");
-    assert.equal(lines("github-token"), LINE);
-    const budgeted = feedbackDispatchApi({
-      token: "t",
-      repository: "o/r",
-      apiUrl: API,
-      graphqlUrl: `${API}/graphql`,
-      fetch: budgetedFetch({ fetch: fake({ permission: "read" }).fetch, latch: quietLatch(), log: () => {} }).fetch,
-    });
-    assert.equal(await budgeted.getPermission("someone"), "read");
-    assert.equal(lines("github-token"), LINE + LINE);
-  }));
-
 const ROOT = new URL("../../../", import.meta.url).pathname;
 const SHA = "a".repeat(40);
 for (const [name, run] of [
   ["address-feedback select", async (env) => (await import("../../scripts/pr-unblock/address-feedback.mjs")).main(["select"], env, { log: () => {} })],
-  ["fix-ci-context", async (env) => (await import("../../scripts/pr-unblock/fix-ci-context.mjs")).main({ ...env, FIX_CI_ROUNDS: "3" }, { log: () => {} })],
-  ["review-dependency select", async (env) => (await import("../../scripts/pr-unblock/review-dependency.mjs")).main(["select"], env, { log: () => {} })],
 ]) {
   test(`${name}'s main counts each request its client sends`, () =>
     withBudget({ API_BUDGET_TOKEN: "github-token" }, async (lines) => {

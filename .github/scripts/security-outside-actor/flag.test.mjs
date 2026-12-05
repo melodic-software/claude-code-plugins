@@ -6,7 +6,6 @@ import { test } from "node:test";
 
 import { OPTION, STATUS_CONFIG, TRUSTED_ACTORS, withFields } from "../../actions/resolve-config/read-status.fixtures.mjs";
 import { statusReader } from "../../actions/resolve-config/read-status.mjs";
-import { selectCandidates } from "../maintenance-audit-lane-runs/triage-sweep.mjs";
 import { ACTIONS_BOT_ID, LABEL, main, markerFor, NEEDS_HUMAN, readEvent } from "./flag.mjs";
 import { standardsAt } from "../lib/trusted-actors.fixtures.mjs";
 
@@ -347,10 +346,6 @@ test("an outside issue's needs-human, written by github-actions[bot], reads back
   assert.deepEqual(fields[5], { state: "needs-human", setter: 41898282 });
   const names = await statusReader({ github, repository: REPO, config: STATUS_CONFIG, trustedActors: TRUSTED_ACTORS, log: () => {} })(5, []);
   assert.deepEqual(names, ["needs-human"]);
-  const candidate = { number: 5, user: { id: LISTED.id }, labels: [{ name: LABEL }], body: "x", created_at: "2026-10-18T09:00:00Z" };
-  const select = (statusLabels) => selectCandidates({ issues: [candidate], now: new Date("2026-10-18T12:00:00Z"), authorIds: new Set([String(LISTED.id)]), statusLabels });
-  assert.equal(select(new Map()).length, 1);
-  assert.deepEqual(select(new Map([[5, [LABEL, ...names]]])), []);
 });
 
 test("readEvent takes the comment's author before the issue's and the review's before the pull request's", () => {

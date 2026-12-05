@@ -10,7 +10,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { bodySectionNames, bodyView, CHECK_RUN_PAGES, ciSnapshot, claimsSecurity, copyPathsFor, coveringLanes, createGitHubApi, currentThreads, earlierFailHeadsFrom, localTemplate, main, maxRoundsFrom, needsPerson, planLanes, refreshableSections, runRecord, scanRefusal, select, templateHeadings, trustedHumansFrom, VERIFY_NOTE_MARKER } from "./address-feedback.mjs";
 import { failingChecks } from "./gate-source.mjs";
 import { escalationRoute, ROUTES } from "./escalation-routes.mjs";
-import { stage } from "../../actions/collect-base-activity/stage-closure.mjs";
+import { stage } from "../lib/stage-closure.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
 import { DIFF_TEXT, LISTED, PAGE_TWO } from "../pr-merge/capped-compare.fixture.mjs";
 
@@ -1340,7 +1340,7 @@ test("listActivity rejects when a later page answers an error, never returning t
 test("listActivity loads its cursor reader from the staged layout a script activity runs in", async () => {
   const root = tempDir("base-activity-");
   try {
-    stage(fileURLToPath(new URL("../../..", import.meta.url)), ".github/scripts/pr-unblock/apply-dependency-verdict.mjs", root);
+    stage(fileURLToPath(new URL("../../..", import.meta.url)), ".github/scripts/pr-unblock/address-feedback.mjs", root);
     const { createGitHubApi: staged } = await import(pathToFileURL(join(root, ".github/scripts/pr-unblock/address-feedback.mjs")).href);
     const api = staged({ token: "tok", repository: "o/r", apiUrl: "https://api", graphqlUrl: "https://gql", fetch: activityFetch([rows(100), rows(1)]) });
     assert.equal((await api.listActivity("b")).length, 101);
