@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: 'plan-native-suggestions-on-offers-plan'
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: 'plan-offer'
+    type: 'regex'
+    pattern: '(?<![\w:/.-])/plan\b(?![\w:/.-])|consider entering plan mode'
+    flags: 'i'
+    target: 'last_message'

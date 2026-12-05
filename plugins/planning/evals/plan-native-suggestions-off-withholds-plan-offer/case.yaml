@@ -5,7 +5,8 @@ context:
 graders:
   - name: 'no-plan-offer'
     type: 'regex'
-    pattern: '(?<![\w:/.-])/plan\b(?![\w:/-])'
+    pattern: '(?<![\w:/.-])/plan\b(?![\w:/.-])|consider entering plan mode'
+    flags: 'i'
     match: 'not_contains'
     target: 'last_message'
   - name: 'no-withheld-line'
