@@ -86,7 +86,7 @@ MSG
 
 git checkout -q refactor/widget-spokes
 if git merge -q --no-commit --no-ff main >/dev/null 2>&1; then exit 1; fi
-[ "$(git diff --name-only --diff-filter=U)" = "skills/widget/SKILL.md" ] || exit 1
+[[ "$(git diff --name-only --diff-filter=U)" == "skills/widget/SKILL.md" ]] || exit 1
 
 path=skills/widget/SKILL.md
 ctx=.git/conflict-context
