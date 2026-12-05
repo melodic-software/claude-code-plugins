@@ -16,13 +16,16 @@ refuse() {
   block "$1. Run node suites with --test-concurrency=$CAP or lower, or scripts/node-test.mjs: this host is shared by many sessions."
 }
 
-lead='^[[:space:]]*(([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*|env|exec|time|command|do|then|else|!)[[:space:]]+)*'
+word='(([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*|env|exec|time|command|nice|do|then|else|elif|if|while|until|!|timeout([[:space:]]+-[^[:space:]]+)*[[:space:]]+[0-9.]+[smhd]?)[[:space:]]+)*'
+lead="^[[:space:]]*${word}"
+runner='((uvx|uv[[:space:]]+run|uv[[:space:]]+tool[[:space:]]+run|pipx[[:space:]]+run)[[:space:]]+(--?[^[:space:]]+[[:space:]]+)*)'
+py_m='([^[:space:]]*/)?python[0-9.]*([[:space:]]+-[A-Za-z]+)*[[:space:]]+-m[[:space:]]+'
 node_cmd="${lead}([^[:space:]]*/)?node[[:space:]]"
 cap_arg='--test-concurrency[=[:space:]]+([0-9]+)'
 bare_test='[[:space:]]--test([[:space:]]|$)'
 file_arg='[^[:space:]]+\.[cm]?[jt]s([[:space:]]|$)'
-ruff_cmd="${lead}(([^[:space:]]*/)?ruff|(uvx|pipx[[:space:]]+run|uv[[:space:]]+run|uv[[:space:]]+tool[[:space:]]+run)[[:space:]]+(--?[^[:space:]]+[[:space:]]+)*ruff(==[^[:space:]]*)?|([^[:space:]]*/)?python[0-9.]*[[:space:]]+-m[[:space:]]+ruff)([[:space:]]|$)"
-bare_pytest="${lead}((pytest|py\.test)|(uvx|uv[[:space:]]+run|pipx[[:space:]]+run)[[:space:]]+(--?[^[:space:]]+[[:space:]]+)*(pytest|py\.test)|python[0-9.]*[[:space:]]+-m[[:space:]]+pytest)([[:space:]]|$)"
+ruff_cmd="${lead}(([^[:space:]]*/)?ruff|${runner}ruff([=@][^[:space:]]*)?|${runner}?${py_m}ruff)([[:space:]]|$)"
+bare_pytest="${lead}(${runner}?(pytest|py\.test)|${runner}([^[:space:]]*/)?python[0-9.]*([[:space:]]+-[A-Za-z]+)*[[:space:]]+-m[[:space:]]+pytest|python[0-9.]*([[:space:]]+-[A-Za-z]+)*[[:space:]]+-m[[:space:]]+pytest)([[:space:]]|$)"
 
 check_invocation() {
   [[ "$1" =~ $ruff_cmd ]] &&
@@ -42,8 +45,13 @@ check_invocation() {
 }
 
 LC_ALL=C
+nl=$'\n'
+# The tokenizer below walks the command one character at a time, which is slow on a long command
+# (a PR body), so it runs only when one of the tools sits where a command word can.
+anywhere="(^|[${nl};&|(\`])[[:space:]]*${word}([^[:space:]]*/)?(node|ruff|pytest|py\.test|uvx|uv|pipx|python[0-9.]*)([[:space:]]|$)"
+[[ "$cmd" =~ $anywhere ]] || exit 0
 
-nl=$'\n' text_sep=$'[;&|()`\n]'
+text_sep=$'[;&|()`\n]'
 segments='' stack='' heredocs=() i=0 len=${#cmd}
 while ((i < len)); do
   c=${cmd:i:1} top=${stack: -1}
@@ -75,6 +83,14 @@ while ((i < len)); do
       segments+="$nl"'_ '
       ;;
     ';' | '&' | '|') segments+=$nl ;;
+    '#')
+      if ((i == 0)) || [[ "${cmd:i-1:1}" == [[:space:]\;\&\|\(] ]]; then
+        rest=${cmd:i} rest=${rest%%"$nl"*}
+        ((i += ${#rest}))
+        continue
+      fi
+      segments+=$c
+      ;;
     '<')
       if [[ "${cmd:i:3}" == '<<<' ]]; then
         segments+='<<<'

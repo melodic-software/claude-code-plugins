@@ -81,6 +81,20 @@ check 0 'grep -rn pytest scripts/lib/pytest-python.sh'
 check 0 'git commit -m "test: run pytest via the wrapper"'
 check 0 'pytest-watch --help'
 
+check 2 'uvx ruff@0.9.0 check .'
+check 2 'uv tool run ruff check .'
+check 2 'pipx run ruff check .'
+check 2 'if ruff check .; then echo ok; fi'
+check 2 'uv run python -m pytest scripts/tests'
+check 2 'python3 -I -m pytest scripts/tests'
+check 2 'timeout 600 pytest scripts/tests'
+check 2 'uv tool run pytest scripts/tests'
+check 2 $'echo start\npytest scripts/tests  # a comment'
+check 0 'bash scripts/run-test-file.sh x.py  # the wrapper; pytest alone misses the venv'
+check 0 'echo "$#"; bash scripts/run-ruff.sh check .'
+check 0 '# ruff check .'
+check 0 "gh pr create --body \"$(printf 'run pytest here; %.0s' {1..3000})\""
+
 if jq -e '[.hooks.PreToolUse[]? | select(.matcher == "Bash") | .hooks[].command] | any(test("pin-test-and-lint-runs.sh"))' \
   "$here/../settings.json" >/dev/null; then
   echo "PASS: settings.json runs the hook on Bash"

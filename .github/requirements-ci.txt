@@ -1,4 +1,5 @@
-# Keep this exact Linux x64 wheel pin and hash on a reviewed Dependabot surface.
+# Keep this exact Linux x64 wheel pin and hash on a reviewed Dependabot surface;
+# a ruff bump and the new lint rules it brings land in that bump, never in an unrelated change.
 # Hosted and local plugin-gate jobs both use Ubuntu 24.04 x64.
 # pytest (and its dependency closure — pure-Python wheels, one hash each) is
 # pinned so the session-flow parse_transcript pytest suite RUNS in CI instead
