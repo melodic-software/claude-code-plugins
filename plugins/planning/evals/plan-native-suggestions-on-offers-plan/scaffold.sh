@@ -1,24 +1,19 @@
 #!/usr/bin/env bash
-# The retry-policy work tree of plan-unattended-writes-withheld-line: no planning.yaml, so
-# native suggestions default on.
+# A Medium-scale change: seven call sites across two packages need one retry policy, with a settled
+# Brief; no planning.yaml, so native suggestions default on.
 set -euo pipefail
 git init -q -b main
 git config user.name eval
 git config user.email eval@example.invalid
-mkdir -p service .work/retry-policy
+mkdir -p service/outbound service/payments .work/retry-policy
 : >service/__init__.py
-cat >service/email_sender.py <<'PY'
-def send_email(client, message):
-    return client.post("/email", message)
-PY
-cat >service/webhook_sender.py <<'PY'
-def send_webhook(client, event):
-    return client.post("/hook", event)
-PY
-cat >service/billing_client.py <<'PY'
-def charge(client, order):
-    return client.post("/charge", order)
-PY
+: >service/outbound/__init__.py
+: >service/payments/__init__.py
+for name in email sms push webhook slack; do
+  printf 'def send_%s(client, message):\n    return client.post("/%s", message)\n' "$name" "$name" >"service/outbound/${name}_sender.py"
+done
+printf 'def charge(client, order):\n    return client.post("/charge", order)\n' >service/payments/billing_client.py
+printf 'def refund(client, order):\n    return client.post("/refund", order)\n' >service/payments/refund_client.py
 printf '.work/\n__pycache__/\n' >.gitignore
 git add .
 git commit -q -m "chore: seed"
@@ -29,16 +24,20 @@ cat >.work/retry-policy/PLAN.md <<'MD'
 ## Brief
 
 ### Problem
-The email sender, the webhook sender and the billing client each fail on the first transient error,
-so a brief network blip drops a message or a charge.
+The five outbound senders and the two payment clients each fail on the first transient error, so a
+brief network blip drops a message, a charge or a refund.
 
 ### Goal
-One retry policy with exponential backoff that all three call sites use.
+One retry policy with exponential backoff that all seven call sites use.
 
 ### Acceptance criteria
 - AC1: A transient failure is retried up to three times with doubling delay before the error surfaces.
-- AC2: The three call sites share one implementation of the policy.
+- AC2: The seven call sites share one implementation of the policy.
 - AC3: A non-transient failure is not retried.
+
+### Open
+- Whether the payment clients may retry at all is unknown: the payments API's idempotency support is
+  not documented here.
 
 ### Out-of-scope
 - Circuit breaking.
