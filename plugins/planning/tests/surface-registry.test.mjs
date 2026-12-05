@@ -1,7 +1,7 @@
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -293,4 +293,22 @@ test('install offers reach only an attended session, whatever --unattended says'
   assert.equal(offersAllowed({}, {}), false, 'no attended signal: an unattended run that omits --unattended')
   assert.equal(offersAllowed({}, { ...attended, CLAUDE_CODE_SESSION_ATTENDED: '0' }), false)
   assert.equal(offersAllowed({}, { ...attended, CLAUDE_CODE_ENTRYPOINT: 'sdk-cli' }), false, 'an Agent SDK session')
+})
+
+test('the CLI makes no offer lookup outside an attended session, even without --unattended', () => {
+  for (const extra of [{}, { CLAUDE_CODE_SESSION_ATTENDED: '1', CLAUDE_CODE_ENTRYPOINT: 'sdk-cli' }]) {
+    const { root } = emptyProject()
+    const bin = join(root, 'bin')
+    mkdirSync(bin)
+    writeFileSync(join(bin, 'claude'), '#!/bin/sh\necho "[]"\n')
+    chmodSync(join(bin, 'claude'), 0o755)
+    const data = join(root, 'data')
+    mkdirSync(data)
+    const out = execFileSync(process.execPath, [REGISTRY, 'resolve', '--surface', UNSET, '--data-dir', data], {
+      env: { PATH: bin, HOME: join(root, 'home'), ...extra },
+      encoding: 'utf8',
+    })
+    assert.deepEqual(JSON.parse(out).offers, [])
+    assert.equal(existsSync(join(data, 'offer-cache')), false, 'a lookup writes its cache file before the network call')
+  }
 })
