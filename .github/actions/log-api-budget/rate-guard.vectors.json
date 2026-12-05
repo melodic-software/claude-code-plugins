@@ -532,7 +532,7 @@
     { "name": "a 503", "text": "HTTP 503: unavailable", "matches": ["server_error"] },
     { "name": "no connection", "text": "error connecting to api.github.com", "matches": [] },
     { "name": "a cut-off body", "text": "unexpected end of JSON input", "matches": [] },
-    { "name": "a client timeout: read-pr-head.bash's transient reads it, pr-require-checks.yml's network list does not", "text": "Get \"https://api.github.com/repos/o/r/pulls/7\": net/http: request canceled (Client.Timeout exceeded while awaiting headers)", "matches": [] },
+    { "name": "a client timeout: pr-require-checks.yml's network list does not read it", "text": "Get \"https://api.github.com/repos/o/r/pulls/7\": net/http: request canceled (Client.Timeout exceeded while awaiting headers)", "matches": [] },
     { "name": "git's 5xx", "text": "fatal: unable to access 'https://github.com/o/r/': The requested URL returned error: 503", "matches": ["server_error"] },
     { "name": "a 404", "text": "gh: Not Found (HTTP 404)", "matches": [] },
     { "name": "the guard's refusal on a rate limit", "text": "::error::'gh api x' was not sent: GitHub's core API rate limit holds until 2026-11-04T05:00:00Z", "matches": ["limit", "gh_limit", "named_limit", "guard_line", "message"] },

@@ -1,4 +1,4 @@
-// test-scope: .github/actions/resolve-config/package.json
+// test-scope: .github/actions/resolve-config/package.json docs/conventions/work-items.yaml
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { bodyVersion, personChecks, splitItemsLine } from "./admit.mjs";
@@ -22,6 +22,7 @@ import { statusWriter } from "../../actions/resolve-config/write-status.mjs";
 import { ADMISSION_STATUS_READS, ADMIT_MARKER, AGENT_READY, confirmedOnly, DEFERRED, DEFERRED_AHEAD_READS, PAID_EVAL, deferredAhead, elaborateDue, RACE_WINDOW_MS, UNTRUSTED as UNTRUSTED_CLASS, admissionFacts, admissionSettled, admissionsAhead, admissionsSince, admit, authorAdmitted, chargeEditsOf, chargeHits, closedByTrusted, chargePattern, decide, deferralLapsed, doneReason, finishedParent, SIZE_SPLIT_DONE, SIZE_SPLIT_PENDING, loadRules, mergedRefsAfter, mergedRefsReader, noteUnrunnable, openPullsNaming, readSchedule, refsNames, reportCleared, judgedSince, refusalText, retriageText, revisionWraps, roomDeferred, titleWraps, unrunnableCriteria, unrunnableRulesOf, issueUnrunnableRules, untrustedHold, VERDICT_MARKER, workCharges } from "./admit.mjs";
 import { agentDecisionBody, REFINE_MARKER, render, sizeSplitPending, validateOutput } from "./elaborate.mjs";
 import { AGENT_DECIDED, agentDecision, AGENT_UNSETTLED, noTrustedSpec } from "./admit.mjs";
+import { TRACKER_BINDING_PATH, trackerBindingText } from "../pr-merge/merge-holds.mjs";
 import { standardsCheckout } from "../lib/trusted-actors.fixtures.mjs";
 
 const VECTORS = JSON.parse(readFileSync(new URL("./split-child.vectors.json", import.meta.url), "utf8"));
@@ -874,6 +875,13 @@ describe("decide", () => {
       }
       writeFileSync(path, JSON.stringify({ ...rest, "parent-container-labels": "spec-container" }));
       assert.throws(() => loadRules(path), /`parent-container-labels` must be a list of strings/);
+    });
+
+    test("the rules' parent-container-labels hold the tracker binding's container label", () => {
+      const binding = fileURLToPath(new URL(`../../../${TRACKER_BINDING_PATH}`, import.meta.url));
+      const parsed = JSON.parse(trackerBindingText(binding));
+      const container = parsed?.tracker?.config?.container_label ?? "spec-container";
+      assert.ok(RULES["parent-container-labels"].includes(container), `${container} is not in ${RULES["parent-container-labels"]}`);
     });
   });
 

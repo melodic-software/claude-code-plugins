@@ -1340,7 +1340,7 @@ test("listActivity rejects when a later page answers an error, never returning t
 test("listActivity loads its cursor reader from the staged layout a script activity runs in", async () => {
   const root = tempDir("base-activity-");
   try {
-    stage(fileURLToPath(new URL("../../..", import.meta.url)), ".github/scripts/pr-unblock/apply-dependency-verdict.mjs", root);
+    stage(fileURLToPath(new URL("../../..", import.meta.url)), ".github/scripts/pr-unblock/address-feedback.mjs", root);
     const { createGitHubApi: staged } = await import(pathToFileURL(join(root, ".github/scripts/pr-unblock/address-feedback.mjs")).href);
     const api = staged({ token: "tok", repository: "o/r", apiUrl: "https://api", graphqlUrl: "https://gql", fetch: activityFetch([rows(100), rows(1)]) });
     assert.equal((await api.listActivity("b")).length, 101);

@@ -829,7 +829,7 @@ test("report-ci-status's waits at ci-status's pin fit WAIT_BUDGET_SECONDS.step e
 
 
 test("API_BUDGET_HOLD is set step by step, only where the script holds, and never on a gate", () => {
-  const GATES = /check-trusted-trigger|check-wip-cap|check-kill-switch|--check-closer/;
+  const GATES = /check-trusted-trigger|check-kill-switch|--check-closer/;
   const held = [];
   for (const file of readdirSync(new URL("../../workflows/", import.meta.url)).filter((name) => /\.ya?ml$/.test(name))) {
     const doc = workflow(file);
@@ -1124,7 +1124,7 @@ test("npm-fetch.npmrc sets fetch-timeout and fetch-retries below npm's defaults"
 });
 
 test("every workflow npm ci reads npm-fetch.npmrc from the job's checkout", () => {
-  const installs = (step) => /\bnpm ci\b|run-tests\.sh (?:install|test)\b/.test(step.run ?? "") || /\/check-wip-cap$/.test(step.uses ?? "");
+  const installs = (step) => /\bnpm ci\b|run-tests\.sh (?:install|test)\b/.test(step.run ?? "");
   let covered = 0;
   for (const file of workflowFiles()) {
     const doc = workflow(file);
