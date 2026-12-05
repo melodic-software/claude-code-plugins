@@ -3,6 +3,12 @@
 All notable changes to the `instruction-placement` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.1.0] - 2026-12-05
+
+### Added
+
+- `/instruction-placement:realign --agent-review` lets a dispatched or unattended run apply findings with no operator attached (`disable-model-invocation: true` keeps the model from invoking the skill itself). Each finding gets two independent `instruction-placement:placement-reviewer` subagents (`Read`, `Grep`, and `Glob` only), one asking whether the destination still loads where the content is needed and one asking whether the finding is true. A finding is applied only when both accept, and both verdicts are recorded in its new `Review` field in the findings artifact. A reviewer decline or unverified mechanics record leaves the finding `pending`, never `declined`, and composes no suppression entry. No review covers more than one finding, held-back items get no reviewer, and an interactive run keeps the per-finding human gate unchanged.
+
 ## [3.0.17] - 2026-12-04
 
 ### Fixed

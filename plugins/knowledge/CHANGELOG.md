@@ -4,6 +4,12 @@ All notable changes to the `knowledge` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [3.7.15] - 2026-12-05
+
+### Fixed
+
+- Extraction setup no longer reports deps "already current" while `node_modules` holds stale copies of the bundled `@melodic/*` packages, which crashed `analyze-code-repo.js` with `ERR_PACKAGE_PATH_NOT_EXPORTED`. Setup now compares each installed copy with the plugin's bundled source, replaces a stale one, and records the install only once every copy matches.
+
 ## [3.7.14] - 2026-12-05
 
 ### Fixed
