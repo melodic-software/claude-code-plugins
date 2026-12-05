@@ -17,6 +17,7 @@ readonly WORK
 trap 'rm -rf "$WORK"' EXIT
 
 run() { capture "$HARNESS_PYTHON" "$FINDINGS" "$@"; }
+native() { cygpath -m "$1" 2>/dev/null || printf '%s' "$1"; }
 
 AREAS=(session-work how-you-work skills orchestration instructions hooks plugins-startup
   model-cache permissions gates ci-cd pr-review git bash-windows machine tests)
@@ -267,6 +268,8 @@ row() {
 printf '%s\n%s\n' "$HDR" "$(row fsmonitor HIGH no https://git-scm.com/docs 2026-09-01 'git 3.0 ships')" >"$CAT/git.md"
 run lint-catalog "$CAT"
 assert_eq "a well-formed catalog passes" "0" "$RUN_RC"
+capture bash -c "cd / && '$HARNESS_PYTHON' '$FINDINGS' lint-catalog --repo '$WORK' catalog"
+assert_eq "lint-catalog --repo resolves a relative path under that repository" "0" "$RUN_RC"
 lint_case() {
   printf '%s\n%s\n' "$HDR" "$3" >"$CAT/bad.md"
   run lint-catalog "$CAT/bad.md"
@@ -484,6 +487,15 @@ assert_eq "the median of two samples is their mean" "true" "$(jq '(.samples_ms |
 assert_eq "the trace is kept in the data folder" "yes" "$([[ -s "$DT/trace2-status.txt" ]] && echo yes || echo no)"
 capture bash -c "cd '$WORK' && '$HARNESS_PYTHON' '$FINDINGS' status-timing --data '$DT' --runs 1"
 assert_eq "outside a repository it is an input error" "2" "$RUN_RC"
+stable_status() { jq -c '{label, command, git_version, trace, n: (.samples_ms | length)}' <<<"$RUN_OUT"; }
+capture bash -c "cd '$REPO' && '$HARNESS_PYTHON' '$FINDINGS' status-timing --data '$DT' --runs 2"
+inside_status="$(stable_status)"
+capture bash -c "cd '$WORK' && '$HARNESS_PYTHON' '$FINDINGS' status-timing --repo '$REPO' --data '$DT' --runs 2"
+assert_eq "status-timing --repo exits 0 from outside the repository" "0" "$RUN_RC"
+assert_eq "status-timing --repo matches a run from inside it" "$inside_status" "$(stable_status)"
+capture bash -c "cd '$REPO' && '$HARNESS_PYTHON' '$FINDINGS' status-timing --repo '$WORK/missing' --data '$DT' --runs 1"
+assert_eq "a --repo that is not a directory is an input error" "2" "$RUN_RC"
+assert_contains "the error names the --repo" "--repo $WORK/missing" "$RUN_OUT"
 
 PERM='{"id":"permissions-1","key":"permissions/ask-rules","area":"permissions","title":"3 ask rules prompt before Bash","status":"flag-only","horizon":"now","reason":"a permission rule that asks or denies is a safety guard; loosening it is yours to decide"}'
 doc "$WORK/perm.json" "$PERM"
@@ -533,6 +545,7 @@ if [[ "${GH_CONFIG_DIR:-}" != fake-gh-config ]]; then
   printf 'To get started with GitHub CLI, please run:  gh auth login\nAlternatively, populate the GH_TOKEN environment variable.\n' >&2
   exit 4
 fi
+pwd -P >"$FAKE_GH/gh-cwd"
 case "$1 $2" in
   "run list")
     limit=20 since=""
@@ -657,6 +670,15 @@ assert_eq "PR size is the median of additions plus deletions" "32.5 count 4" \
 assert_eq "the pr list command is the gh line it ran" \
   "gh pr list --state merged --limit 20 --json number,createdAt,mergedAt,reviews,additions,deletions,changedFiles" \
   "$(q .first_review.command)"
+GHREPO="$WORK/gh-repo"
+mkdir -p "$GHREPO"
+inside_pr="$(cd "$GHREPO" && env PATH="$SHIM:$PATH" GH_CONFIG_DIR=fake-gh-config FAKE_GH="$FIX" "$HARNESS_PYTHON" "$FINDINGS" pr-timing 2>&1)"
+gh_run pr-timing --repo "$(native "$GHREPO")"
+assert_eq "pr-timing --repo exits 0 from outside that directory" "0" "$RUN_RC"
+assert_eq "pr-timing --repo prints what a run from inside it prints" "$inside_pr" "$RUN_OUT"
+assert_eq "pr-timing --repo runs gh in that directory" "$(cd "$GHREPO" && pwd -P)" "$(cat "$FIX/gh-cwd")"
+gh_run pr-timing --repo "$WORK/missing"
+assert_eq "pr-timing with a --repo that is not a directory is an input error" "2" "$RUN_RC"
 printf '[]\n' >"$FIX/prs.json"
 gh_run pr-timing
 assert_eq "no merged PRs is exit 0 with zero samples and no value" "0|0|null" "$RUN_RC|$(q .prs)|$(q .open_to_merge.value)"
@@ -837,7 +859,6 @@ run run-start --data "$BLOCKED" --session s1 --mode attended --session-evidence 
 assert_eq "an unwritable data folder exits 3 on run-start" "3" "$RUN_RC"
 assert_contains "run-start names the file it could not write" "findings.json" "$RUN_OUT"
 
-native() { cygpath -m "$1" 2>/dev/null || printf '%s' "$1"; }
 denied() {
   assert_eq "$1 exits 3" "3" "$RUN_RC"
   assert_eq "$1 says one line naming $2" "yes" \
@@ -1194,6 +1215,10 @@ assert_eq "each file gets its ask and deny counts and a status" \
   "read 2 1|missing|invalid|read 0 0|unreadable" \
   "$(q '[.files[] | if .status == "read" then "read \(.ask) \(.deny)" else .status end] | join("|")')"
 assert_eq "each file is named as given" "$(native "$PC/settings.json")" "$(q '.files[0].file')"
+capture bash -c "cd / && '$HARNESS_PYTHON' '$FINDINGS' permission-counts --repo '$(native "$PC")' --file settings.json --file missing.json"
+assert_eq "permission-counts --repo reads a relative --file under that repository, named as given" \
+  "settings.json read 2 1|missing.json missing" \
+  "$(q '[.files[] | "\(.file) \(.status)" + (if .status == "read" then " \(.ask) \(.deny)" else "" end)] | join("|")')"
 scrubbed=${RUN_OUT//"$(native "$PC")"/}
 for leak in ghp_SECRETVALUE ghp_BROKEN 'git push' 'Bash(ls' API_KEY env; do
   assert_not_contains "no other settings text is printed: $leak" "$leak" "$scrubbed"
