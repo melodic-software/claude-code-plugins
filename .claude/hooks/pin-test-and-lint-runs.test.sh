@@ -93,6 +93,9 @@ check 2 $'echo start\npytest scripts/tests  # a comment'
 check 0 'bash scripts/run-test-file.sh x.py  # the wrapper; pytest alone misses the venv'
 check 0 'echo "$#"; bash scripts/run-ruff.sh check .'
 check 0 '# ruff check .'
+check 2 '"node" --test --test-concurrency=12 .github/scripts/'
+check 2 "'ruff' check ."
+check 2 '"pytest" scripts/tests'
 check 0 "gh pr create --body \"$(printf 'run pytest here; %.0s' {1..3000})\""
 
 if jq -e '[.hooks.PreToolUse[]? | select(.matcher == "Bash") | .hooks[].command] | any(test("pin-test-and-lint-runs.sh"))' \

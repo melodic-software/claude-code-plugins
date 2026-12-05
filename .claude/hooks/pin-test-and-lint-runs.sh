@@ -48,7 +48,8 @@ LC_ALL=C
 nl=$'\n'
 # The tokenizer below walks the command one character at a time, which is slow on a long command
 # (a PR body), so it runs only when one of the tools sits where a command word can.
-anywhere="(^|[${nl};&|(\`])[[:space:]]*${word}([^[:space:]]*/)?(node|ruff|pytest|py\.test|uvx|uv|pipx|python[0-9.]*)([[:space:]]|$)"
+qt='["'"'"']?'
+anywhere="(^|[${nl};&|(\`])[[:space:]]*${word}${qt}([^[:space:]]*/)?(node|ruff|pytest|py\.test|uvx|uv|pipx|python[0-9.]*)${qt}([[:space:]]|$)"
 [[ "$cmd" =~ $anywhere ]] || exit 0
 
 text_sep=$'[;&|()`\n]'
