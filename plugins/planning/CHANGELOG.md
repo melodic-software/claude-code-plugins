@@ -3,6 +3,14 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.6.16] - 2026-12-05
+
+### Fixed
+
+- `/planning:plan` suggests plan mode and offers `/plan` only for a change Step 2 scales Medium or Large, matching where Claude Code's own docs place `/plan` ("before a large change"), instead of on every plan it writes.
+
+- `/planning:plan` Step 4.6 reads `context/tag-decisions.md` as a required first step, short or collapsed plans included, instead of linking it, so its confidence gate and Step 5 table shape apply to every unilateral decision.
+
 ## [8.6.15] - 2026-12-05
 
 ### Fixed
