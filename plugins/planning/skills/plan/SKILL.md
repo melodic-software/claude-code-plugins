@@ -148,7 +148,7 @@ We use built-in plan mode to keep planning from editing (what it permits: [Analy
 - **During stress-test (Step 4):** plan mode is appropriate
 - **After approval (Step 5):** exit plan mode to begin execution. The user's approval is the gate
 
-The skill does not enter plan mode itself; the user controls permission modes. Before planning a complex change outside plan mode, and only when native suggestions are on ("Native suggestions" below), suggest it: "Consider entering plan mode for safe exploration while we design this." How the person switches modes: [Switch permission modes](https://code.claude.com/docs/en/permission-modes#switch-permission-modes).
+The skill does not enter plan mode itself; the user controls permission modes. When native suggestions are on ("Native suggestions" below), the run is not `--unattended`, the session is not in plan mode and a plan is being written (not the one-sentence skip), open the reply that presents the Step 2 approach with this line: "Consider entering plan mode for safe exploration while we design this." How the person switches modes: [Switch permission modes](https://code.claude.com/docs/en/permission-modes#switch-permission-modes).
 
 Entering plan mode licenses a **scoping confirm**: a short round of questions that settle what this plan covers, no more than one `AskUserQuestion` call holds (the per-call question limit: <https://code.claude.com/docs/en/agent-sdk/user-input#limitations>), as one numbered round before proposing it. The round renders via `AskUserQuestion` only when the plugin's `use_ask_user_question` user config is on and the questions are independent. Inline prose otherwise.
 
