@@ -23,6 +23,6 @@
     "glob": "14.0.6"
   },
   "allowScripts": {
-    "@anthropic-ai/claude-code@2.1.336": true
+    "@anthropic-ai/claude-code@2.1.337": true
   }
 }
