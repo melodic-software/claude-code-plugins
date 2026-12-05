@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
+SCRIPT_DIR=.
+[[ "${BASH_SOURCE[0]}" != */* ]] || SCRIPT_DIR="${BASH_SOURCE[0]%/*}"
+SCRIPT_DIR="$(cd "$SCRIPT_DIR" && pwd)" || exit 2
+# shellcheck source=lib/gate-entry.sh
+. "$SCRIPT_DIR/lib/gate-entry.sh" || exit 2
+
 usage() {
   cat >&2 <<'EOF'
 Run batched, parallel CI lint, format, and contract checks on changed files before opening or pushing a PR.
@@ -133,13 +139,12 @@ if ((staged)); then
     fi
   done < <(git diff --cached --name-only -z 2>/dev/null)
 else
-  if ! git rev-parse --verify --quiet "${base}^{commit}" >/dev/null 2>&1; then
-    if ((! base_set)) && git rev-parse --verify --quiet "HEAD^{commit}" >/dev/null 2>&1; then
+  if ! changed_files::verify_base "$base"; then
+    if ((! base_set)) && changed_files::verify_base HEAD; then
       echo "pre-pr-check: $base is not fetched; comparing working tree against HEAD" >&2
       base="HEAD"
     else
-      echo "pre-pr-check: base ref '$base' does not resolve to a commit" >&2
-      exit 2
+      gate_entry::require_base "$base" "pre-pr-check: base ref '$base' does not resolve to a commit"
     fi
   fi
   mb="$(git merge-base "$base" HEAD 2>/dev/null)" || {
