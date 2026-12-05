@@ -18,6 +18,9 @@ MIN_PYTHON = (3, 8)
 
 DESC_TOKEN_RE = re.compile(r"\w+|[^\w\s]")
 YAML_TOP_KEY_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_.\-]*)[ \t]*:(?:[ \t]+(.*))?$")
+LIST_ITEM_RE = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+")
+FLAG_CLAUSE_RE = re.compile(r"With\s+(.*?),(?!\s*`)")
+FLAG_RE = re.compile(r"`(--[A-Za-z0-9][\w-]*)")
 
 SCRIPT_EXTENSIONS = frozenset(
     [
@@ -166,7 +169,53 @@ def git_show(repo_root, rev, rel_path):
     return done.stdout
 
 
-def _diff_has_cut_hunks(
+def line_flags(text):
+    """Per line of `text`, the flags whose leading "With `--flag`, ..." clause conditions the
+    paragraph or list item holding it; empty for a line no such clause conditions."""
+    lines = text.splitlines()
+    flags = [frozenset()] * len(lines)
+
+    def starts_block(index):
+        prev, line = lines[index - 1].strip(), lines[index]
+        return (
+            not prev
+            or not line.strip()
+            or prev.startswith("#")
+            or line.lstrip().startswith("#")
+            or LIST_ITEM_RE.match(line)
+        )
+
+    starts = [i for i in range(len(lines)) if i == 0 or starts_block(i)]
+    for start, end in zip(starts, starts[1:] + [len(lines)]):
+        block = " ".join(part.strip() for part in lines[start:end])
+        clause = FLAG_CLAUSE_RE.match(LIST_ITEM_RE.sub("", block, count=1))
+        if clause and FLAG_RE.search(clause.group(1)):
+            found = frozenset(FLAG_RE.findall(clause.group(1)))
+            flags[start:end] = [found] * (end - start)
+    return flags
+
+
+def cut_hunks_flags(base_text, head_text, hunks):
+    """The flags that condition every line `hunks` cut on both sides, or None when any non-blank
+    cut line has no condition."""
+    base_flags, head_flags = line_flags(base_text), line_flags(head_text)
+    base_lines, head_lines = base_text.splitlines(), head_text.splitlines()
+    found = set()
+    for old_start, old_count, new_start, new_count in hunks:
+        for lines, flags, first, count in (
+            (base_lines, base_flags, old_start, old_count),
+            (head_lines, head_flags, new_start, new_count),
+        ):
+            for index in range(first - 1, min(first - 1 + count, len(lines))):
+                if not lines[index].strip():
+                    continue
+                if not flags[index]:
+                    return None
+                found.update(flags[index])
+    return frozenset(found) or None
+
+
+def _cut_hunks(
     diff_text,
     skip_old_lines_upto=0,
     skip_old_ranges=(),
@@ -174,7 +223,9 @@ def _diff_has_cut_hunks(
     pairs=(),
     comment_style=None,
 ):
-    """A hunk that edits an existing line is a cut unless every old word survives, in order, in
+    """`(old_start, old_count, new_start, new_count)` of each cut hunk, or None for a binary diff.
+
+    A hunk that edits an existing line is a cut unless every old word survives, in order, in
     its new lines and no inserted word flips their meaning: a re-wrap or a pure insertion. A hunk
     whose old lines all sit inside one of `skip_old_ranges` (inclusive line pairs) is not a cut,
     nor one that only swaps glossary-decided terms (`pairs`) or only deletes whole comment lines
@@ -182,7 +233,7 @@ def _diff_has_cut_hunks(
     hunks = []
     for line in diff_text.splitlines():
         if line.startswith("Binary files "):
-            return True
+            return None
         match = no_run_text.HUNK_HEADER_RE.match(line)
         if match:
             old_start = int(match.group(1))
@@ -192,7 +243,9 @@ def _diff_has_cut_hunks(
                 lo <= old_start and old_end <= hi for lo, hi in skip_old_ranges
             )
             keep = old_count > 0 and old_end > skip_old_lines_upto and not skipped
-            hunks.append([keep, [], [], [], [], old_start])
+            new_count = 1 if match.group(4) is None else int(match.group(4))
+            span = (old_start, old_count, int(match.group(3)), new_count)
+            hunks.append([keep, [], [], [], [], old_start, span])
         elif hunks and line.startswith("-") and not line.startswith("---"):
             hunks[-1][1].extend(line[1:].split())
             hunks[-1][3].append(line[1:])
@@ -228,10 +281,15 @@ def _diff_has_cut_hunks(
                 return True
         return index != len(old)
 
-    return any(edits and is_cut(old, new) for edits, old, new, *_ in hunks)
+    return [hunk[6] for hunk in hunks if hunk[0] and is_cut(hunk[1], hunk[2])]
 
 
-def diff_has_cut(
+def _diff_has_cut_hunks(diff_text, **options):
+    cuts = _cut_hunks(diff_text, **options)
+    return cuts is None or bool(cuts)
+
+
+def diff_cut_hunks(
     repo_root,
     diff_base,
     rel_path,
@@ -239,8 +297,8 @@ def diff_has_cut(
     skip_old_ranges=(),
     allow_heading_renames=False,
 ):
-    """True when any `-U0` hunk modifies or removes an existing line past the skipped prefix and
-    outside the skipped ranges."""
+    """The `-U0` hunks that modify or remove an existing line past the skipped prefix and outside
+    the skipped ranges, as `_cut_hunks` returns them; None when git fails or the diff is binary."""
     done = _git(
         repo_root,
         "diff",
@@ -251,10 +309,10 @@ def diff_has_cut(
         rel_path,
     )
     if done.returncode != 0:
-        return True
+        return None
     merge_base = resolve_merge_base(repo_root, diff_base)
     base = git_show(repo_root, merge_base, rel_path) or ""
-    return _diff_has_cut_hunks(
+    return _cut_hunks(
         done.stdout,
         skip_old_lines_upto=skip_old_lines_upto,
         skip_old_ranges=skip_old_ranges,
@@ -262,6 +320,12 @@ def diff_has_cut(
         pairs=decided_term_pairs(repo_root, merge_base),
         comment_style=no_run_text.comment_style(rel_path, base),
     )
+
+
+def diff_has_cut(repo_root, diff_base, rel_path):
+    """True when any `-U0` hunk modifies or removes an existing line."""
+    cuts = diff_cut_hunks(repo_root, diff_base, rel_path)
+    return cuts is None or bool(cuts)
 
 
 def diff_blobs_has_cut(repo_root, merge_base, old_path, new_path):
@@ -466,17 +530,18 @@ def _classify_other_frontmatter(base_fm, head_fm, pairs=()):
 
 
 def classify_skill_md(repo_root, diff_base, merge_base, rel_path):
-    """Return (body_class, desc_class) for a changed SKILL.md."""
+    """Return (body_class, desc_class, cut_flags) for a changed SKILL.md; `cut_flags` names the
+    flags that condition every cut line when the body cut is the only cut, else None."""
     base_text = git_show(repo_root, merge_base, rel_path)
     head_text = git_show(repo_root, "HEAD", rel_path)
     if head_text is None:
         base_fm = _parse_frontmatter_loose(_split_frontmatter_loose(base_text or "")[0])
         desc = "cut" if any(k in base_fm for k in DESCRIPTION_KEYS) else None
-        return "cut", desc
+        return "cut", desc, None
     if base_text is None:
         head_fm = _parse_frontmatter_loose(_split_frontmatter_loose(head_text)[0])
         desc = "additive" if any(k in head_fm for k in DESCRIPTION_KEYS) else None
-        return "additive", desc
+        return "additive", desc, None
 
     base_fm_raw, base_body = _split_frontmatter_loose(base_text)
     head_fm_raw, head_body = _split_frontmatter_loose(head_text)
@@ -490,19 +555,19 @@ def classify_skill_md(repo_root, diff_base, merge_base, rel_path):
     other_fm_class = _classify_other_frontmatter(base_fm, head_fm, pairs)
 
     body_class = None
+    cut_flags = None
     if base_body != head_body:
-        body_class = (
-            "cut"
-            if diff_has_cut(
-                repo_root,
-                diff_base,
-                rel_path,
-                skip_old_lines_upto=_frontmatter_end_line(base_text),
-                skip_old_ranges=no_run_text._no_run_section_lines(base_text),
-                allow_heading_renames=True,
-            )
-            else "additive"
+        cuts = diff_cut_hunks(
+            repo_root,
+            diff_base,
+            rel_path,
+            skip_old_lines_upto=_frontmatter_end_line(base_text),
+            skip_old_ranges=no_run_text._no_run_section_lines(base_text),
+            allow_heading_renames=True,
         )
+        body_class = "cut" if cuts is None or cuts else "additive"
+        if cuts and other_fm_class != "cut":
+            cut_flags = cut_hunks_flags(base_text, head_text, cuts)
 
     if "cut" in (body_class, other_fm_class):
         combined_body = "cut"
@@ -510,7 +575,7 @@ def classify_skill_md(repo_root, diff_base, merge_base, rel_path):
         combined_body = "additive"
     else:
         combined_body = None
-    return combined_body, desc_class
+    return combined_body, desc_class, cut_flags
 
 
 def _comment_lines(text):
@@ -748,6 +813,14 @@ def _case_covers_skill(case, skill_key):
     plugin, name = skill_key
     return skill_key in case.skills or any(
         rp == plugin and name.startswith(prefix) for rp, prefix in case.skill_prefixes
+    )
+
+
+def case_passes_flag(case, flags):
+    """True when the case prompt passes any of `flags`, alone or as `--flag=value`."""
+    return any(
+        re.search(r"(?<![\w-])" + re.escape(flag) + r"(?![\w-])", case.prompt)
+        for flag in flags
     )
 
 

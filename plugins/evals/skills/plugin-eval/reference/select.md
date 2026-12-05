@@ -78,7 +78,7 @@ A diff that affects nothing prints `no affected cases`. Otherwise one block per 
 | `run-after-merge:` | Triggering and no-fire cases of an additive-only `description` or `when_to_use` edit | Merge first, then run them on the default branch |
 | `affected-no-run:` | Cases the change touches that the policy runs nothing for (added body text, scripts, samples) | Nothing; they are listed so the author sees them |
 | `no-run-exempt:` | Skills whose `description` or `when_to_use` edit is routing-only or a decided-term swap, then the reason; their triggering and no-fire cases are in `affected-no-run:` | Nothing |
-| `uncovered:` | A changed skill or agent with no affected case | Add a case with `/evals:design` |
+| `uncovered:` | A changed skill or agent with no affected case, or `plugin:skill(--flag,...)` for a flag-conditioned cut no case's prompt passes | Add a case with `/evals:design` |
 | `plugin-wide:` | Hooks, `.mcp.json`, `plugin.json` or settings changed | No automatic run; judge whether a case should run |
 | `unmapped:` | A changed file no rule maps to a case | Judge it by hand |
 | `unread-graders:` | A Skill or Agent grader whose `input_match` names no skill the shared rule can read | Rewrite the grader so it names its skill, or check it by hand |
@@ -89,6 +89,12 @@ A triggering or no-fire case is one that leaves the choice of skill to the model
 not open with a `/plugin:skill` command) and checks a Skill call, or one tagged `triggering`,
 `no-trigger` or `no-fire`. A `description` edit cannot change a case that invokes the skill by
 name, so those cases are not selected for one.
+
+A `SKILL.md` cut is flag-conditioned when every cut line, before and after the edit, sits in a
+paragraph or list item that opens with "With `--flag`, ..." (several flags may be listed before
+the comma). It selects only the skill's cases whose prompt passes one of those flags, alone or as
+`--flag=value`; the skill's other cases go to `affected-no-run:`. Any other cut in the same skill
+selects every case of the skill.
 
 Which skill a case tests comes from the plugin's shared `case_skills.py` rule, the same rule
 `/evals:validate` reads, so the two never disagree on a case.
