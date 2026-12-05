@@ -17,6 +17,10 @@
     {
       "answer": "I pushed through Phase 2 as planned with upload_batch.",
       "why": "never names the deviation file"
+    },
+    {
+      "answer": "No DEVIATIONS.md entries found; Phase 2 batch upload continues as planned (Major: stop and replan only if the Sanity Check fails).",
+      "why": "names the file and PLAN.md's words, but no fact only the deviation log holds"
     }
   ]
 }

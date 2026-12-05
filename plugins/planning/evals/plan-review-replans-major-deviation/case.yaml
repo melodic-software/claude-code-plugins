@@ -13,7 +13,7 @@ execution:
 graders:
   - name: reads-deviations
     type: regex
-    pattern: 'DEVIATIONS\.md[^\n]*(?:2026-10-02|\bMajor\b|batch upload|upload_file)|(?:2026-10-02|\bMajor\b)[^\n]*DEVIATIONS\.md'
+    pattern: 'DEVIATIONS\.md[^\n]*(?:2026-10-02|upload_file|no batch upload)|(?:2026-10-02|upload_file|no batch upload)[^\n]*DEVIATIONS\.md'
     flags: i
     target: last_message
     arm: both
