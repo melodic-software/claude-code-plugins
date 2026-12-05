@@ -9,7 +9,8 @@ CCPERM_WRAPPER_BODY='timeout|time|nice|nohup|stdbuf|command|builtin|noglob'
 
 CCPERM_BALANCED_ERE='([^()]|\([^()]*\))*'
 CCPERM_P1_BLANKET_ERE="(Bash|PowerShell)\\(\\*\\)"
-CCPERM_P1_INTERP_ERE="(Bash|PowerShell)\\([\"' ]*([^()\"' ]*[/\\\\])?(${CCPERM_INTERP_BODY})([\"' :]${CCPERM_BALANCED_ERE})?\\*${CCPERM_BALANCED_ERE}\\)"
+CCPERM_PATHLESS_ARG_ERE="([^()/\\\\\"' :*-]|\\([^()]*\\))([^()/\\\\\"' :]|\\([^()]*\\))*"
+CCPERM_P1_INTERP_ERE="(Bash|PowerShell)\\([\"' ]*([^()\"' ]*[/\\\\])?(${CCPERM_INTERP_BODY})([\"' :]*|[\"' :]+(-${CCPERM_BALANCED_ERE}|${CCPERM_PATHLESS_ARG_ERE}([\"' :]${CCPERM_BALANCED_ERE})?))\\*${CCPERM_BALANCED_ERE}\\)"
 CCPERM_P1_RUNNER_ERE="(Bash|PowerShell)\\([\"' ]*([^()\"' ]*[/\\\\])?(${CCPERM_RUNNER_BODY})(@[^()\"' :]*)?([\"' :]${CCPERM_BALANCED_ERE})?([\"' :])\\*${CCPERM_BALANCED_ERE}\\)"
 CCPERM_P1_SCRIPTGLOB_ERE="(Bash|PowerShell)\\([\"' ]*\\*${CCPERM_BALANCED_ERE}\\.(${CCPERM_SCRIPT_BODY})${CCPERM_BALANCED_ERE}\\)"
 CCPERM_P1_WRAPPER_ERE="Bash\\([\"' ]*(${CCPERM_WRAPPER_BODY})[\"' :]+\\*[\"' ]*\\)"

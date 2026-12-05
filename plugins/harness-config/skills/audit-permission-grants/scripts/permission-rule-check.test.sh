@@ -100,7 +100,8 @@ jq -n '{permissions:{allow:[
   "Bash(node-gyp:*)","Bash(ruby-lsp:*)","Bash(npm-check-updates:*)",
   "Bash(echo $(date) Agent)","Bash(node -e \"console.log()\" PowerShell)",
   "Bash(/usr/bin/npm test)","Bash(pnpm@9 install)","Bash(timeout 30 git status)",
-  "Bash(git log *)","Bash($HOME/bin/deploy.sh)"
+  "Bash(git log *)","Bash($HOME/bin/deploy.sh)",
+  "Bash(bash tools/repo-grep.sh *)","Bash(bash .claude/hooks/*.test.sh *)"
 ]}}' >"$D3/.claude/settings.json"
 OUT=$(run "$D3")
 assert_contains "clean narrow ruleset reports none" "$OUT" "No fragile permission grants"
