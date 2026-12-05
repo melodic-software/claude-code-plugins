@@ -107,7 +107,22 @@ export function readSetupConfig(packageDir) {
   return config;
 }
 
-const PACK_IGNORED = new Set(["node_modules", ".git", ".DS_Store", ".gitignore", ".npmignore", "package-lock.json"]);
+const PACK_IGNORED = new Set([
+  "node_modules",
+  ".git",
+  ".svn",
+  ".hg",
+  "CVS",
+  ".DS_Store",
+  ".gitignore",
+  ".npmignore",
+  ".npmrc",
+  "npm-debug.log",
+  "package-lock.json",
+]);
+/** @param {string} name npm-packlist's default ignores beyond PACK_IGNORED: AppleDouble, merge and swap files */
+const packIgnored = (name) =>
+  PACK_IGNORED.has(name) || name.startsWith("._") || name.endsWith(".orig") || /^\..*\.swp$/.test(name);
 
 /**
  * The package's `file:` dependencies: the vendored packages `--install-links` copies
@@ -134,7 +149,7 @@ function packedFiles(dir) {
   const files = [];
   const walk = (/** @type {string} */ current) => {
     for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
-      if (PACK_IGNORED.has(entry.name)) continue;
+      if (packIgnored(entry.name)) continue;
       const abs = path.join(current, entry.name);
       if (entry.isDirectory()) walk(abs);
       else files.push(path.relative(dir, abs).split(path.sep).join("/"));
