@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# test-scope: docs/contracts/candidate-handoff/candidate-handoff.schema.json
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -205,5 +206,70 @@ printf '# Root\n' >"$NONE/CLAUDE.md"
 commit_all "$NONE"
 OUT=$(cd "$NONE" && bash "$SCRIPT" --count)
 assert_eq "no nested AGENTS.md => 0" "0" "$OUT"
+
+FIX="$TEST_TMPDIR/fixtures"
+make_repo "$FIX"
+for d in pkg/tests/fixtures/case evals/case src/__fixtures__/case go/testdata/case src/real my-fixtures; do
+  mkdir -p "$FIX/$d"
+  printf 'nested\n' >"$FIX/$d/AGENTS.md"
+  printf '# Notes, no import\n' >"$FIX/$d/CLAUDE.md"
+done
+commit_all "$FIX"
+
+OUT=$(cd "$FIX" && bash "$SCRIPT")
+assert_not_contains "a tests/fixtures AGENTS.md is not examined" "$OUT" "pkg/tests/fixtures/case/AGENTS.md"
+assert_not_contains "an evals AGENTS.md is not examined" "$OUT" "evals/case/AGENTS.md"
+assert_not_contains "a __fixtures__ AGENTS.md is not examined" "$OUT" "src/__fixtures__/case/AGENTS.md"
+assert_not_contains "a testdata AGENTS.md is not examined" "$OUT" "go/testdata/case/AGENTS.md"
+assert_contains "a production-tree AGENTS.md is still flagged" "$OUT" "FAIL [N1]: src/real/AGENTS.md"
+assert_contains "only an exact fixtures segment is excluded" "$OUT" "FAIL [N1]: my-fixtures/AGENTS.md"
+OUT=$(cd "$FIX" && bash "$SCRIPT" --count)
+assert_eq "--count excludes the fixture trees" "2" "$OUT"
+
+rc=0
+OUT=$(cd "$TEST_TMPDIR" && bash "$SCRIPT" --repo "$FIX" --json --unattended) || rc=$?
+assert_eq "--repo --json --unattended exits 0" 0 "$rc"
+assert_handoff_valid "--json prints a valid candidate-handoff/v1 envelope" "$OUT"
+assert_eq "--json lists one candidate per finding" "2" "$(jq '.candidates | length' <<<"$OUT")"
+assert_eq "--json status is ok" "ok" "$(jq -r '.status' <<<"$OUT")"
+assert_eq "--json names the read root" "$(cd "$FIX" && pwd -P)" "$(jq -r '.repo' <<<"$OUT")"
+assert_eq "--json ids are stable and path-derived" "nested-agents-unwired:my-fixtures/AGENTS.md nested-agents-unwired:src/real/AGENTS.md" \
+  "$(jq -r '[.candidates[].id] | join(" ")' <<<"$OUT")"
+assert_eq "--json locations are repo-relative" "src/real/AGENTS.md" "$(jq -r '.candidates[1].locations[0].path' <<<"$OUT")"
+assert_eq "--json names the producer script" "skills/audit/scripts/nested-agents-check.sh" "$(jq -r '.producer.script' <<<"$OUT")"
+OUT=$(cd "$NONE" && bash "$SCRIPT" --json)
+assert_handoff_valid "--json on a clean repo is valid" "$OUT"
+assert_eq "--json on a clean repo has no candidates" "0" "$(jq '.candidates | length' <<<"$OUT")"
+
+rc=0
+OUT=$(GIT_CEILING_DIRECTORIES="$TEST_TMPDIR" bash "$SCRIPT" --repo "$NOREPO" --json --unattended) || rc=$?
+assert_eq "--json outside a git repo still exits 0" 0 "$rc"
+assert_handoff_valid "--json outside a git repo is a valid gap envelope" "$OUT"
+assert_eq "--json outside a git repo reports status gap" "gap not-a-repository" "$(jq -r '"\(.status) \(.gaps[0].code)"' <<<"$OUT")"
+
+CORRUPT="$TEST_TMPDIR/corrupt-index"
+make_repo "$CORRUPT"
+printf 'not an index\n' >"$CORRUPT/.git/index"
+rc=0
+OUT=$(bash "$SCRIPT" --repo "$CORRUPT" --json --unattended) || rc=$?
+assert_eq "--json with an unreadable index still exits 0" 0 "$rc"
+assert_handoff_valid "--json with an unreadable index is a valid gap envelope" "$OUT"
+assert_eq "--json with an unreadable index reports status gap" "gap index-unreadable 0" \
+  "$(jq -r '"\(.status) \(.gaps[0].code) \(.candidates | length)"' <<<"$OUT")"
+rc=0
+bash "$SCRIPT" --repo "$CORRUPT" >/dev/null 2>&1 || rc=$?
+assert_eq "an unreadable index exits 1 rather than reporting clean" 1 "$rc"
+rc=0
+bash "$SCRIPT" --repo "$CORRUPT" --count >/dev/null 2>&1 || rc=$?
+assert_eq "--count with an unreadable index exits 1" 1 "$rc"
+rc=0
+bash "$SCRIPT" --repo "$TEST_TMPDIR/missing" --json >/dev/null 2>&1 || rc=$?
+assert_eq "--repo on a missing directory exits 2" 2 "$rc"
+rc=0
+bash "$SCRIPT" --repo >/dev/null 2>&1 || rc=$?
+assert_eq "--repo without a value exits 2" 2 "$rc"
+rc=0
+bash "$SCRIPT" --json --count >/dev/null 2>&1 || rc=$?
+assert_eq "--json with --count exits 2" 2 "$rc"
 
 report_and_exit
