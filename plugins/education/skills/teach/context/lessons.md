@@ -155,6 +155,7 @@ bash "<skill-dir>/scripts/splice-assets.sh" "<workspace>/concepts/<concept>/less
 After writing a lesson file, open it for the learner when [rendered-views, "Opening a rendered file"](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/rendered-views/README.md#opening-a-rendered-file) says to open, reusing the host check from "Lesson format" above:
 
 - **Remote/web/cloud/SSH hosts:** do not open it. Opening is meaningless there, so hand back the path instead.
+- **Unattended runs** (loop, lane, CI, background, `dontAsk`): do not open it; hand back the path.
 - **Any other host:** run `node "<plugin-root>/lib/open-file.mjs" "<path>"` for `lesson.html`, or `node "<plugin-root>/lib/open-file.mjs" --editor "<path>"` for `lesson.md`. The helper picks the host's opener, prints the absolute path, and says so when no opener exists; hand back that path either way.
 
 When `SendUserFile` resolves in this session, also send the lesson file with it

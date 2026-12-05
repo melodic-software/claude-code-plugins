@@ -27,7 +27,8 @@ a user-scoped temp under
 `%LOCALAPPDATA%\Temp`. One file per run. The path is handed back to the user, so
 do not delete it. It must still be readable when they open it. Open it for the
 user with `node "<plugin-root>/lib/open-file.mjs" "<path>"`, which picks the host's opener, and
-report the absolute path it prints; when to open is in
+report the absolute path it prints. An unattended run (loop, lane, CI, background, `dontAsk`)
+skips the helper and reports the path only; the rest of when to open is in
 [rendered-views, "Opening a rendered file"](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/rendered-views/README.md#opening-a-rendered-file). When the `SendUserFile` tool resolves in this session, also send the page with it, as the skill's Boundary section says.
 
 A **mermaid diagram** is the sharp case. A local HTML file renders it only if the
