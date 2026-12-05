@@ -1261,6 +1261,7 @@ for (const path of argumentSkills) {
 
 const OPTION_NAMING_DOC = "docs/contracts/plugin-option-naming/README.md";
 const DESCRIPTION_BUDGET = 300;
+const TITLE_LIMIT = 28;
 const optionWarn = (path, message) => warn(path, `${message} (${OPTION_NAMING_DOC})`);
 const spacedLower = (text) => text.toLowerCase().replace(/[-\s]+/g, " ").trim();
 const TITLE_PROPER_NOUNS = new Set(["Windows", "Linux", "Claude", "Python", "Playwright", "Go"]);
@@ -1298,6 +1299,19 @@ function optionDescriptionProblems(description) {
   return problems;
 }
 
+const TITLE_BASELINE = "scripts/plugin-option-title-baseline.txt";
+const titleBaseline = new Map();
+const titleBaselinePath = join(root, TITLE_BASELINE);
+if (existsSync(titleBaselinePath)) {
+  for (const raw of read(titleBaselinePath).split(/\r?\n/)) {
+    if (!raw.trim() || raw.startsWith("#")) continue;
+    const match = /^([^\s/]+\/\S+) (\S.*)$/.exec(raw);
+    if (!match) failures.push(`${TITLE_BASELINE}: malformed row, want \`<plugin>/<key> <title>\`: ${raw}`);
+    else titleBaseline.set(match[1], match[2]);
+  }
+}
+const declaredTitles = new Map();
+
 const titlesByKey = new Map();
 for (const path of pluginManifests) {
   const manifest = JSON.parse(read(path));
@@ -1310,6 +1324,14 @@ for (const path of pluginManifests) {
   for (const [key, option] of Object.entries(userConfig)) {
     if (!option || typeof option !== "object") continue;
     if (typeof option.title === "string") {
+      const length = [...option.title].length;
+      declaredTitles.set(`${plugin}/${key}`, option.title);
+      if (length > TITLE_LIMIT && titleBaseline.get(`${plugin}/${key}`) !== option.title) {
+        fail(
+          path,
+          `userConfig "${key}" title "${option.title}" is ${length} characters, over the ${TITLE_LIMIT}-character limit (${OPTION_NAMING_DOC})`,
+        );
+      }
       for (const problem of optionTitleProblems(plugin, option)) {
         optionWarn(path, `userConfig "${key}" title "${option.title}": ${problem}`);
       }
@@ -1323,6 +1345,18 @@ for (const path of pluginManifests) {
         optionWarn(path, `userConfig "${key}" description ${problem}`);
       }
     }
+  }
+}
+for (const [id, held] of titleBaseline) {
+  const title = declaredTitles.get(id);
+  const stale = `${TITLE_BASELINE}: stale row for ${id}:`;
+  if (title === undefined) failures.push(`${stale} no plugin declares that key now; remove the row`);
+  else if ([...title].length <= TITLE_LIMIT) {
+    failures.push(`${stale} its title is ${TITLE_LIMIT} characters or fewer now; remove the row`);
+  } else if (title !== held) {
+    failures.push(
+      `${stale} the title is now "${title}"; a changed title must fit ${TITLE_LIMIT} characters, so remove the row and shorten it`,
+    );
   }
 }
 for (const [key, titles] of titlesByKey) {

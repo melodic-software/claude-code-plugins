@@ -1834,7 +1834,7 @@ string	CI ID	Plain text with a [bracket] and a (paren).
 boolean	Optimization report	Master is fine in a description; enabled too.
 string	Optfixer mode	Starts with the plugin name only as a prefix of a longer word.
 string	API URL	Two acronyms side by side.
-boolean	Block-Windows-drive-tmp guard	A proper noun after the first word.
+boolean	Block-Windows-tmp guard	A proper noun after the first word.
 string	Allow-list	Permits ps-unparsable-* tokens and a bare * alone.
 GOOD
 
@@ -1874,6 +1874,42 @@ if grep -qF 'title "Opt fix mode": opens with the plugin name' <<<"$out"; then
   ok "a title opening with the hyphenated plugin name spelled with a space warns"
 else
   fail "a title opening with the plugin name spelled with a space should warn: $out"
+fi
+
+option_case string "Twenty-nine characters long x" "A title one over the limit."
+if has_fail_line 'userConfig "opt" title "Twenty-nine characters long x" is 29 characters, over the 28-character limit'; then
+  ok "a 29-character title not in the baseline fails, naming plugin, key, title and length"
+else
+  fail "a 29-character title not in the baseline should fail: $out"
+fi
+option_case string "Twenty-eight characters long" "A title at the limit."
+if grep -q 'character limit' <<<"$out"; then
+  fail "a 28-character title is inside the limit: $out"
+else
+  ok "a 28-character title is inside the limit"
+fi
+
+TITLE_BASELINE='scripts/plugin-option-title-baseline.txt'
+write_title_baseline() {
+  mkdir -p "$TMP/scripts"
+  printf '%s\n' '# fixture baseline' "$@" >"$TMP/$TITLE_BASELINE"
+}
+reset_fixture
+write_plugin_manifest alpha ', "userConfig": {"held": {"type": "string", "title": "Twenty-nine characters long x"}, "fixed": {"type": "string", "title": "Short now"}, "renamed": {"type": "string", "title": "Thirty characters long title x"}}'
+write_title_baseline 'alpha/held Twenty-nine characters long x' 'alpha/fixed Twenty-nine characters long was' \
+  'alpha/renamed Twenty-nine characters long y' 'alpha/gone Twenty-nine characters long z' 'beta/opt' 'not-a-row'
+out="$(run_fixture)"
+rm -f "$TMP/$TITLE_BASELINE"
+if ! grep -q 'title "Twenty-nine characters long x" is 29 characters' <<<"$out" &&
+  has_fail_line "stale row for alpha/fixed: its title is 28 characters or fewer now; remove the row" &&
+  has_fail_line "stale row for alpha/renamed: the title is now \"Thirty characters long title x\"; a changed title must fit 28 characters, so remove the row and shorten it" &&
+  has_fail_line 'title "Thirty characters long title x" is 30 characters' &&
+  has_fail_line "stale row for alpha/gone: no plugin declares that key now; remove the row" &&
+  has_fail_line "malformed row, want \`<plugin>/<key> <title>\`: beta/opt" &&
+  has_fail_line "malformed row, want \`<plugin>/<key> <title>\`: not-a-row"; then
+  ok "a baseline row holding a title's current text silences it; a fixed, renamed, removed or malformed row fails"
+else
+  fail "the title baseline should silence held titles and fail stale or malformed rows: $out"
 fi
 
 option_case string "Toggle key" "A key."
