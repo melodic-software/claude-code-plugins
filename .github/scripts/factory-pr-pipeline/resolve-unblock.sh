@@ -150,7 +150,11 @@ protected_files="$(jq -c '.data.repository.pullRequest.files.nodes // []' <<<"$g
 if [[ "$event" == "workflow_run" ]]; then
   [[ "$head_sha" == "$wr_head_sha" ]] || skip "workflow_run head $wr_head_sha is stale (PR head is $head_sha)"
   if [[ "$wr_run_path" == ".github/workflows/pr-require-checks.yml" && "$wr_conclusion" == "failure" && "$wr_run_id" =~ ^[1-9][0-9]*$ ]]; then
-    prc_jobs="$(gh api "repos/$repo/actions/runs/$wr_run_id/jobs?per_page=100" 2>/dev/null || echo '{}')"
+    set +e
+    prc_jobs="$(gh api "repos/$repo/actions/runs/$wr_run_id/jobs?per_page=100" 2>/dev/null)"
+    prc_jobs_rc=$?
+    set -e
+    [[ "$prc_jobs_rc" -eq 0 && -n "$prc_jobs" ]] || prc_jobs='{}'
     # shellcheck disable=SC2016
     only_ci_status="$(jq -r '
       (.total_count // 999) as $total

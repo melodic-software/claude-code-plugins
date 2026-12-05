@@ -218,7 +218,8 @@ for gate in "${gates[@]}"; do
     (
       set -e
       run_one_gate "$gate"
-    ) || rc=$?
+    )
+    rc=$?
   fi
   echo "::endgroup::"
   if [[ "$rc" -eq 0 ]]; then

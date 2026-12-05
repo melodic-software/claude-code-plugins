@@ -244,7 +244,11 @@ if [[ "$pipeline_outcome" == "pass" ]]; then
     prc_conclusion="$(jq -r '.conclusion // ""' <<<"$prc_run")"
     prc_attempt="$(jq -r '.run_attempt // 1' <<<"$prc_run")"
     if [[ "$prc_run_id" =~ ^[1-9][0-9]*$ && "$prc_status" == "completed" && "$prc_conclusion" == "failure" && "$prc_attempt" -lt 3 ]]; then
-      prc_jobs="$(gh api "repos/$repo/actions/runs/$prc_run_id/attempts/$prc_attempt/jobs?per_page=100" 2>/dev/null || echo '{}')"
+      set +e
+      prc_jobs="$(gh api "repos/$repo/actions/runs/$prc_run_id/attempts/$prc_attempt/jobs?per_page=100" 2>/dev/null)"
+      prc_jobs_rc=$?
+      set -e
+      [[ "$prc_jobs_rc" -eq 0 && -n "$prc_jobs" ]] || prc_jobs='{}'
       # shellcheck disable=SC2016
       only_ci_status="$(jq -r '
         (.total_count // 999) as $total
@@ -253,7 +257,11 @@ if [[ "$pipeline_outcome" == "pass" ]]; then
         | ($total <= 100 and ($failed | length) > 0 and all($failed[]; .name == "CI Status"))
       ' <<<"$prc_jobs")"
       if [[ "$only_ci_status" == "true" ]]; then
-        if gh api -X POST "repos/$repo/actions/runs/$prc_run_id/rerun-failed-jobs" >/dev/null 2>&1; then
+        set +e
+        gh api -X POST "repos/$repo/actions/runs/$prc_run_id/rerun-failed-jobs" >/dev/null 2>&1
+        rerun_rc=$?
+        set -e
+        if [[ "$rerun_rc" -eq 0 ]]; then
           echo "Triggered rerun-failed-jobs on PR Require Checks run $prc_run_id (attempt $prc_attempt) after Factory PR Pipeline passed."
         else
           echo "::warning::Could not trigger rerun-failed-jobs on PR Require Checks run $prc_run_id."
