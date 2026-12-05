@@ -3,6 +3,17 @@
 All notable changes to the `education` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.3.1] - 2026-12-05
+
+### Changed
+
+- `/education:teach` still reads the `workspace-root` pointer file with the Read tool in a call of its own, but now gives the current reason (a chained call can be denied by a sandbox or permission rule, which loses the read) instead of citing an eval incident.
+- `/education:teach` HTML lessons now list a cream or off-white background among the default styles to leave out, alongside italic accent words, "01 / 02 / 03" labels, monospace labels, and pill-shaped buttons.
+
+### Fixed
+
+- A rendered-view branding override that raises contrast, such as a light `bg` or `panel` of `#FFFFFF`, is no longer reverted to the shipped value. Each pair's contrast floor is now its WCAG minimum or the shipped pair's own ratio, whichever is lower, so shipped light `muted` (below 4.5:1) no longer blocks a brighter surface.
+
 ## [3.3.0] - 2026-12-05
 
 ### Changed
