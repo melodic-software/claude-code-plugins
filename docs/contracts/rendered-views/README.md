@@ -416,6 +416,9 @@ helper owns how.
 - **HTML opens automatically** in the default browser once the file is written, in a local
   interactive session. A remote, web or CI session opens nothing and hands back the path (see the
   reachability table above).
+- **An unattended session opens nothing.** With no person present (a loop, a lane, CI, a
+  background run or a `dontAsk` run), the producer skips the helper and only prints the path or
+  link.
 - **Markdown and code open in the editor.** The producer passes `--editor`: VS Code's `code`
   command when it is on `PATH`, otherwise the default opener.
 - **The path is always the delivery.** The helper prints the absolute path first. With no opener it

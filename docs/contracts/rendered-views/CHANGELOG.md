@@ -9,7 +9,9 @@ versioned; this log records each change to it.
   `lib/open-file.mjs` helper instead of naming platform commands: HTML opens automatically in the
   default browser, markdown and code open in the editor with `--editor`, and on WSL the helper
   goes through `wslpath -w` and `explorer.exe` and prints a `file://wsl.localhost/<distro>/...`
-  link. The section points at the upstream WSL, Windows Terminal and VS Code sources.
+  link. An unattended session (loop, lane, CI, background or `dontAsk` run) opens nothing and
+  only prints the path or link. The section points at the upstream WSL, Windows Terminal and VS
+  Code sources.
 
 ## Planning's iframe pin helper stays under the UI-feedback harness exception, 2026-11-28
 

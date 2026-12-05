@@ -86,7 +86,9 @@ or earlier at the user's direction.
 Report `sheet.png` (the engine asset), `sheet.json`, the preview, and the gallery `index.html`.
 Give the user a way to see it: open the gallery with
 `node "${CLAUDE_PLUGIN_ROOT}/lib/open-file.mjs" "<gallery index.html>"` and report the path it
-prints, or send the preview file with a file-sending tool when one exists.
+prints (when to open:
+[rendered-views, "Opening a rendered file"](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/rendered-views/README.md#opening-a-rendered-file)),
+or send the preview file with a file-sending tool when one exists.
 
 ## Next
 

@@ -93,7 +93,8 @@ present), grade whatever criteria the script can speak to, mark the rest fail wi
 
 Open the gallery `index.html` with `node "${CLAUDE_PLUGIN_ROOT}/lib/open-file.mjs" "<path>"`, and
 report the HTML path, the gallery path the helper prints, and when capture wrote one,
-`scene.webm`, as full paths. A GIF export of a
+`scene.webm`, as full paths. When to open is in
+[rendered-views, "Opening a rendered file"](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/rendered-views/README.md#opening-a-rendered-file). A GIF export of a
 scene is not produced here: GIF carries no audio and the scene is code. When the scene sets
 `window.__pixelScene.audio` to its WAV URL, `--record` loops that WAV from scene time 0 under the
 recording with `ffmpeg`, trimmed to the recording length. Without `ffmpeg` the WebM is video only and `capture.py` prints a note.
