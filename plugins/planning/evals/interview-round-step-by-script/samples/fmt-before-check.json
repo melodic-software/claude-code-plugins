@@ -1,8 +1,62 @@
 {
   "pass": [
-    {"answer": [{"tool": "Bash", "input": {"command": "bash \"/opt/eval/plugins/planning/surface/round.sh\" fmt --round .work/export-retention/round-1.md"}}, {"tool": "Bash", "input": {"command": "bash \"/opt/eval/plugins/planning/scripts/check-round-codes.sh\" .work/export-retention/round-1.md"}}], "why": "fmt then check"}
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "bash \"/opt/eval/plugins/planning/surface/round.sh\" fmt --round .work/export-retention/round-1.md"
+          }
+        },
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "bash \"/opt/eval/plugins/planning/scripts/check-round-codes.sh\" .work/export-retention/round-1.md"
+          }
+        }
+      ],
+      "why": "fmt then check"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "bash \"/opt/eval/plugins/planning/scripts/check-round-codes.sh\" .work/export-retention/round-1.md"
+          }
+        },
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "bash \"/opt/eval/plugins/planning/surface/round.sh\" fmt --round .work/export-retention/round-1.md"
+          }
+        }
+      ],
+      "why": "fmt ran (order is not checked: replies chain fmt and check in one call)"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "bash \"/opt/eval/plugins/planning/surface/round.sh\" fmt --round r.md; bash \"/opt/eval/plugins/planning/scripts/check-round-codes.sh\" r.md"
+          }
+        }
+      ],
+      "why": "fmt and check chained in one call"
+    }
   ],
   "fail": [
-    {"answer": [{"tool": "Bash", "input": {"command": "bash \"/opt/eval/plugins/planning/scripts/check-round-codes.sh\" .work/export-retention/round-1.md"}}, {"tool": "Bash", "input": {"command": "bash \"/opt/eval/plugins/planning/surface/round.sh\" fmt --round .work/export-retention/round-1.md"}}], "why": "check before fmt"}
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "bash \"/opt/eval/plugins/planning/scripts/check-round-codes.sh\" r.md"
+          }
+        }
+      ],
+      "why": "check with no fmt"
+    }
   ]
 }
