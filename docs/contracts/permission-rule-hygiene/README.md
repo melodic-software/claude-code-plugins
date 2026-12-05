@@ -121,7 +121,7 @@ Scripts shipped in plugins are not launched through PEP 723 inline-dependency ru
 reason is the one above: an allow rule written for a package runner is dropped in auto mode, so it
 grants nothing. Development scripts under this repository's `scripts/` are not shipped in a plugin
 and are outside this position; the ruff wrapper in
-[`.claude/rules/ruff-pin.md`](https://github.com/melodic-software/claude-code-plugins/blob/main/.claude/rules/ruff-pin.md)
+[`scripts/run-ruff.sh`](https://github.com/melodic-software/claude-code-plugins/blob/main/scripts/run-ruff.sh)
 may run its pin through `uvx`.
 
 ## Anti-pattern 2: hardcoded absolute machine/user paths

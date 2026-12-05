@@ -1,23 +1,34 @@
 #!/usr/bin/env bash
+# PreToolUse(Bash): pins how sessions here run node tests, Python tests and ruff.
 set -uo pipefail
 
 CAP=4
 input=$(cat)
-[[ "$input" == *--test* ]] || exit 0
+[[ "$input" == *--test* || "$input" == *ruff* || "$input" == *py*test* ]] || exit 0
 command -v jq >/dev/null 2>&1 || exit 0
 cmd=$(jq -r '.tool_input.command // empty' <<<"$input" 2>/dev/null) || exit 0
 
-refuse() {
-  printf 'BLOCKED: %s. Run node suites with --test-concurrency=%s or lower (AGENTS.md "Running tests locally"): this host is shared by many sessions.\n' "$1" "$CAP" >&2
+block() {
+  printf 'BLOCKED: %s\n' "$1" >&2
   exit 2
 }
+refuse() {
+  block "$1. Run node suites with --test-concurrency=$CAP or lower, or scripts/node-test.mjs: this host is shared by many sessions."
+}
 
-node_cmd='^[[:space:]]*(([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*|env|exec|time|command|do|then|else|!)[[:space:]]+)*([^[:space:]]*/)?node[[:space:]]'
+lead='^[[:space:]]*(([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*|env|exec|time|command|do|then|else|!)[[:space:]]+)*'
+node_cmd="${lead}([^[:space:]]*/)?node[[:space:]]"
 cap_arg='--test-concurrency[=[:space:]]+([0-9]+)'
 bare_test='[[:space:]]--test([[:space:]]|$)'
 file_arg='[^[:space:]]+\.[cm]?[jt]s([[:space:]]|$)'
+ruff_cmd="${lead}(([^[:space:]]*/)?ruff|(uvx|pipx[[:space:]]+run|uv[[:space:]]+run|uv[[:space:]]+tool[[:space:]]+run)[[:space:]]+(--?[^[:space:]]+[[:space:]]+)*ruff(==[^[:space:]]*)?|([^[:space:]]*/)?python[0-9.]*[[:space:]]+-m[[:space:]]+ruff)([[:space:]]|$)"
+bare_pytest="${lead}((pytest|py\.test)|(uvx|uv[[:space:]]+run|pipx[[:space:]]+run)[[:space:]]+(--?[^[:space:]]+[[:space:]]+)*(pytest|py\.test)|python[0-9.]*[[:space:]]+-m[[:space:]]+pytest)([[:space:]]|$)"
 
 check_invocation() {
+  [[ "$1" =~ $ruff_cmd ]] &&
+    block "ruff outside scripts/run-ruff.sh can disagree with the CI pin. Run bash scripts/run-ruff.sh <ruff args> (it passes arguments through and resolves the pinned version)."
+  [[ "$1" =~ $bare_pytest ]] &&
+    block "a bare pytest misses the repository venv. Run bash scripts/run-test-file.sh <path/to/test_*.py>, or name the interpreter (.work/venv/bin/python -m pytest ...)."
   [[ "$1" =~ $node_cmd ]] || return 0
   if [[ "$1" =~ $cap_arg ]]; then
     local n=$((10#${BASH_REMATCH[1]}))
@@ -30,7 +41,6 @@ check_invocation() {
   return 0
 }
 
-[[ "$cmd" == *node* ]] || exit 0
 LC_ALL=C
 
 nl=$'\n' text_sep=$'[;&|()`\n]'

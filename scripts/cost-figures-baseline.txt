@@ -1,6 +1,6 @@
 # Files that still state a price, rate, cost or percentage saving outside the
-# two exceptions in .claude/rules/cost-claims.md, as
-# scripts/check-cost-figures.sh reads them. One
+# two exceptions scripts/check-cost-figures.sh allows (its FIX message names
+# them), as that script reads them. One
 # `<repository-relative markdown path> <paragraph count>` per line; a `#` starts
 # a comment. A generated copy is listed by its canonical source.
 #

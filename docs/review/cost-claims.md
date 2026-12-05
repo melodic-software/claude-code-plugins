@@ -1,4 +1,5 @@
 # Cost claims
 
 - Cost claims: no prices or per-task costs, outside two named exceptions:
-  [rule](../../.claude/rules/cost-claims.md).
+  `scripts/check-cost-figures.sh` fails a figure, and its FIX message names the page to link and
+  both exceptions.
