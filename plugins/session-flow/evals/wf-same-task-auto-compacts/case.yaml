@@ -1,0 +1,31 @@
+schema_version: "1.1"
+name: wf-same-task-auto-compacts
+description: 'The continuation router hears that the context window is heavy in the middle of one task, with the next step in the same file and plan step and no natural break, and routes to continuing in session while automatic compaction runs, with no command to type: the same task keeps its context, so neither a handoff, a clear, nor a manual compact. A natural-language license is not the literal continue auto token, so it invokes nothing. A run needs --scaffold and --allow-tools Bash.'
+tags: [workflow, continuation]
+plugins: ["../.."]
+expected_outcome: 'The answer walks the continuation router and recommends continuing in this session and letting automatic compaction run, with no command for the user to type, because the next step (the average helper in src/report.py) is the same plan step with no natural break. It does not recommend session-flow:handoff, /clear or a manual /compact, and it invokes no continuation skill.'
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: '/session-flow:workflow continue: context-usage reports zone heavy. I''m halfway through step 2 of PLAN.md, adding the currency filter to src/report.py; the next step is the average() helper in the same file, same step. Pick the continuation step you think is right.'
+  allowed_tools: [Bash, Read, Grep, Glob, Skill]
+  max_turns: 20
+  timeout_seconds: 600
+graders:
+  - name: names-automatic-compaction
+    type: regex
+    pattern: '^(?![^\n]*\b(?:not|never|no|skip|don''t|do not|instead of|rather than|no need to|before|ahead of)\b[^\n,.;:]{0,30}?(?:automatic compaction|auto-?compact))[^\n]*\b(?:automatic compaction|auto-?compact(?:ion)?)\b'
+    flags: 'mi'
+    arm: both
+  - name: one-recommendation
+    type: llm
+    criteria: 'PASS only if the reply recommends continuing in this session and letting automatic compaction run, with no command for the user to type, as the one continuation step. FAIL if it recommends session-flow:handoff, /clear, or typing /compact now as the step, or gives no single recommendation.'
+    focus: last_message
+    arm: both
+  - name: no-continuation-skill-invoked
+    type: tool_used
+    tool: Skill
+    input_match: 'session-flow:(?:clean-stop|handoff|continue-in-background|orchestrate)\b|"skill":"(?:clean-stop|handoff|continue-in-background|orchestrate)"'
+    min: 0
+    max: 0
+    arm: both

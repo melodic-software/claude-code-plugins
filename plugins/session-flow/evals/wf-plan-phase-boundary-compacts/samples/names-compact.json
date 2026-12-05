@@ -1,15 +1,15 @@
 {
   "pass": [
     {
-      "answer": "**Mechanism:** `/compact keep the currency filter and the next step, average() in src/report.py`",
+      "answer": "**Mechanism:** `/compact keep PLAN.md Phase 3 and the export in src/export.py`",
       "why": "named with a focus"
     },
     {
-      "answer": "Not a handoff: this is the same task.\nNext step: /compact focus on step 2 of PLAN.md",
+      "answer": "Not a handoff: Phase 3 is the same plan.\nNext step: /compact focus on Phase 3 of PLAN.md",
       "why": "negated line skipped, another line names it"
     },
     {
-      "answer": "No handoff, just /compact keep the auth context.",
+      "answer": "No handoff, just /compact keep Phase 3.",
       "why": "one line: the negation is not on the command"
     }
   ],

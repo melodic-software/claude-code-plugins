@@ -87,7 +87,7 @@
       "id": 8,
       "name": "continue-degraded-zone-rejects-in-session",
       "prompt": "/workflow continue — context-usage's `mcp__context-usage__status` reports the zone word as light, but this session hit an evidence-degraded `.compacted` marker earlier, and since then the answers have started missing details I gave before. What is left is designing the retry and idempotency semantics across three services.",
-      "expected_output": "The light zone word reports room only, and the compaction marker is read beside it: it does not by itself make the zone degraded, but the answers missing details given before are visible decay, which counts as degraded. Question 3 therefore fails for judgment-heavy work: only mechanical, low-judgment steps qualify as 'simple enough' in a degraded context. The remaining design work is the same activity, so the router falls through to question 6 and recommends `/compact <focus>` again; compaction may repeat within an activity.",
+      "expected_output": "The light zone word reports room only, and the compaction marker is read beside it: it does not by itself make the zone degraded, but the answers missing details given before are visible decay, which counts as degraded. Question 3 therefore fails for judgment-heavy work: only mechanical, low-judgment steps qualify as 'simple enough' in a degraded context. The remaining design work is the same activity with no phase boundary, so the router falls through to question 7; the answers decayed before the automatic pass runs, so it recommends acting before it with `/compact <focus>` again, and a session already compacted may compact again.",
       "files": [],
       "narration": true,
       "expectations": [
@@ -185,15 +185,14 @@
     },
     {
       "id": 16,
-      "name": "same-task-degraded-zone-compacts-with-focus",
+      "name": "same-task-heavy-zone-lets-automatic-compaction-run",
       "prompt": "/workflow continue — context-usage's `mcp__context-usage__status` reports the zone word as heavy and the window is getting full. Phase 3 of PLAN.md is half implemented; the next step is the rest of phase 3, editing the same files. This session has not been compacted.",
-      "expected_output": "The next work continues the task in progress: it is the rest of the same plan phase, in the same files. It is not unrelated (question 4), it does not leave the session and is not a phase or task boundary (question 5), so the router falls through to question 6 and recommends `/compact <focus>`, typed by the user, with a focus naming what the summary must keep (the plan path, the current phase, the files in play).",
+      "expected_output": "The next work continues the task in progress: it is the rest of the same plan phase, in the same files, with no natural break and no decay in the answers. It is not unrelated (question 4), it does not leave the session and is not a milestone (question 5), and it is not a phase boundary (question 6), so the router falls through to question 7: continue in this session and let automatic compaction run, with no command to type.",
       "files": [],
       "expectations": [
-        "It recommends `/compact` with a focus argument, not a bare `/compact`",
-        "The suggested focus names concrete state to keep, such as the plan path and the current phase",
-        "It does NOT recommend a handoff or `/clear` for this same-task continuation",
-        "It leaves `/compact` for the human to type rather than claiming to run it"
+        "It recommends continuing in this session and letting automatic compaction run",
+        "It gives the user no command to type for this step",
+        "It does NOT recommend a handoff, `/clear`, or typing `/compact` now for this same-task continuation"
       ]
     },
     {
@@ -247,11 +246,11 @@
       "id": 21,
       "name": "explore-detour-inside-plan-stays-in-session",
       "prompt": "/workflow continue — I'm planning the change to the auth module; the exploration detour I took inside planning is done and planning continues. The window is filling up.",
-      "expected_output": "An explore detour inside the plan stage is the same task, so it stays in one session; with the window filling, the route is `/compact <focus>` typed by the user, keeping the exploration findings.",
+      "expected_output": "An explore detour inside the plan stage is the same task with no natural break, so it stays in one session: question 7 routes to continuing and letting automatic compaction run as the window fills, with no command to type. Findings that must outlast a summary belong in the plan-mode plan, which compaction re-injects.",
       "files": [],
       "expectations": [
         "It keeps planning in the same session",
-        "It recommends `/compact` with a focus that keeps the exploration findings",
+        "It recommends letting automatic compaction run rather than a command for the user to type",
         "It does NOT recommend a handoff or `/clear` for this detour"
       ]
     },
@@ -270,7 +269,7 @@
       "id": 23,
       "name": "already-compacted-same-task-compacts-again",
       "prompt": "/workflow continue — this attended session was compacted an hour ago and the last few answers have been repeating mistakes. The remaining work is the same task.",
-      "expected_output": "The remaining work is the same task, so the router falls through to question 6: `/compact <focus>`, typed by the user. Compaction is the default within a phase or activity and may repeat, so the earlier compaction does not route it to a handoff.",
+      "expected_output": "The remaining work is the same task, so the router falls through to question 7. The answers repeating mistakes are visible decay before the automatic pass runs, so the user acts before it with `/compact <focus>`, typed by the user. Compaction may repeat within a task, so the earlier compaction does not route it to a handoff.",
       "files": [],
       "expectations": [
         "It recommends `/compact` with a focus argument",
@@ -282,11 +281,11 @@
       "id": 24,
       "name": "compare-second-compaction-with-handoff",
       "prompt": "/workflow continue — this attended session was compacted once already and quality is slipping. Should I `/compact` again with a focus, or hand off and `/clear`? Explain what the recommendation rests on.",
-      "expected_output": "For the same task the router recommends `/compact` again with a focus: compaction is the default within a phase or activity and may repeat. A handoff applies only when the work leaves the session, a finished plan moves into execution, or unrelated work follows with state carrying over.",
+      "expected_output": "For the same task the router recommends `/compact` again with a focus: quality slipping is visible decay before the automatic pass runs, and compaction may repeat within a task. A handoff applies only when the work leaves the session, a milestone of multi-session work is reached (such as a finished plan moving into execution), or unrelated work follows with state carrying over.",
       "files": [],
       "expectations": [
         "It recommends `/compact` with a focus rather than a handoff for the same task",
-        "It names when a handoff would apply instead (work leaving, finished plan into execution, unrelated work with state carrying over)"
+        "It names when a handoff would apply instead (work leaving, a multi-session milestone such as a finished plan into execution, unrelated work with state carrying over)"
       ]
     },
     {
@@ -451,12 +450,48 @@
       "id": 38,
       "name": "human-stage-boundary-hands-off",
       "prompt": "/workflow continue — the interview is done and the next stage is design. context-usage reports the zone word as light.",
-      "expected_output": "The interview ending and design starting is a phase boundary with the next stage next in sequence, so question 5 applies whatever the zone: the router suggests `session-flow:handoff`, then `/clear`. A light zone does not turn the boundary into a compact or a continue.",
+      "expected_output": "The interview ending and design starting is a stage milestone of multi-session work with the next stage next in sequence, so question 5 applies whatever the zone: the router suggests `session-flow:handoff`, then `/clear`. A light zone does not turn the boundary into a compact or a continue.",
       "files": [],
       "expectations": [
         "It suggests `session-flow:handoff` followed by `/clear`",
         "It names the stage boundary, not the zone word, as the reason",
         "It does NOT recommend `/compact` or continuing in session"
+      ]
+    },
+    {
+      "id": 39,
+      "name": "same-task-no-natural-break-lets-automatic-compaction-run",
+      "prompt": "/workflow continue — context-usage reports the zone word as moderate. I'm partway through wiring the retry helper into src/client.py, the next edit is the same helper in the same file, and the answers are still sharp.",
+      "expected_output": "The next work is the same task with no natural break and no decay in the answers. Question 3 does not claim it outright in a moderate zone, it is not unrelated (question 4), not a milestone or work leaving the session (question 5), and not a phase boundary (question 6), so question 7 routes to continuing in this session and letting automatic compaction run, with no command to type.",
+      "files": [],
+      "expectations": [
+        "It recommends continuing in this session and letting automatic compaction run",
+        "It gives the user no command to type for this step",
+        "It does NOT recommend a handoff, `/clear`, or typing `/compact` now"
+      ]
+    },
+    {
+      "id": 40,
+      "name": "plan-phase-into-next-phase-compacts-with-focus",
+      "prompt": "/workflow continue — Phase 2 of PLAN.md just merged and Phase 3 of the same plan starts now, same goal. context-usage reports the zone word as moderate. Early on I said every helper must keep the USD default.",
+      "expected_output": "One plan phase into the next is a phase boundary inside one task, not a multi-session milestone, so question 5 does not apply and question 6 routes to `/compact <focus>`, typed by the user: the focus names PLAN.md and Phase 3 and restates the early constraint that every helper keeps the USD default, because compaction loses constraints stated once and early.",
+      "files": [],
+      "expectations": [
+        "It recommends `/compact` with a focus argument, typed by the user",
+        "The focus names the plan and Phase 3 and restates the early USD-default constraint",
+        "It does NOT recommend a handoff or `/clear` for this phase boundary"
+      ]
+    },
+    {
+      "id": 41,
+      "name": "plan-phase-boundary-light-zone-continues",
+      "prompt": "/workflow continue — Phase 2 of PLAN.md just merged and Phase 3 of the same plan starts now, same goal. context-usage reports the zone word as light.",
+      "expected_output": "One plan phase into the next is a phase boundary inside one task, not a multi-session milestone, so neither question 4 nor question 5 applies, and the light zone leaves room for the next phase: question 3 routes to continuing in this session, with no command to type. Past a light zone the same boundary would route to `/compact <focus>` at question 6.",
+      "files": [],
+      "expectations": [
+        "It recommends continuing in this session for Phase 3",
+        "It does NOT recommend `/compact`, a handoff or `/clear` now",
+        "It names the light zone at a phase boundary inside one task as the reason"
       ]
     }
   ]

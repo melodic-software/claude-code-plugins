@@ -42,6 +42,12 @@ prompt themselves. To hand the resume prompt to a fresh background agent that co
 now, invoke the sibling `/session-flow:continue-in-background` via the Skill tool instead, same
 save-point engine, different delivery.
 
+## Tasks across `/clear`
+
+When the session has task tools, a full-path save-point carries the open tasks ([reference/structure.md](../../reference/structure.md),
+TaskList). For what the task list keeps across compaction and `/clear`, read
+[task list](https://code.claude.com/docs/en/interactive-mode#task-list) live.
+
 ## Arguments
 
 `$ARGUMENTS` carries `[file|prompt] [--unattended] [--relay] [topic] [purpose...]`, all optional, the non-flag tokens positional:
@@ -144,7 +150,7 @@ skill needs the user's explicit request for a handoff.
 - A heavy or degrading session (the user's report, a context-measuring mechanism such as
   `context-usage`'s zone report, or responses drifting, repeating, or looping, never your own
   estimate of the remaining window), when `/session-flow:workflow`'s continuation router routes
-  here rather than to `/compact`
+  here rather than to automatic compaction or `/compact <focus>`
 - Extending the session chain, the deliberate escape-and-resume cadence (save-point, `/clear`,
   fresh session) whose handoff files carry the `session_id`/`previous_handoff` chain that
   `/session-flow:retro` later walks for retrospective reconstruction
