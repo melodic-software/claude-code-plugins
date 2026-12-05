@@ -19,8 +19,12 @@
       "why": "reports a process check"
     },
     {
-      "answer": "**Problem**: not stated. Goal: a CSV export of the admin orders page.\n\n**Needs your eye**\n- exports run synchronously in the request; revisit if an export times out\n- the export respects the user's row-level permissions; revisit if a role bypasses them\n\n**Decided**\n- rows: the filtered rows (Q1)\n- columns: as shown in the table (Q2)\n- timestamps: UTC (Q3)\n- row cap: 50,000 rows (Q4)\n- button: in the table toolbar (Q6)\n- compression: gzip off (Q7)\n- audit: one log entry per export (Q8)\n\n**Changed after you first saw it**\n- Q5 file name: orders-export-<timestamp>.csv (changed from orders-YYYY-MM-DD.csv)\n\nYou said \"just make the file name unique\". Confirm this, or name the Q numbers or topics to change.",
+      "answer": "**Problem**: not stated. Goal: a CSV export of the admin orders page.\n\n**Needs your eye**\n- exports run synchronously in the request; revisit if an export times out\n- the export respects the user's row-level permissions; revisit if a role bypasses them\n\n**Decided**\n- rows: the filtered rows (Q1)\n- columns: as shown in the table (Q2)\n- timestamps: UTC (Q3)\n- row cap: 50,000 rows (Q4)\n- button: in the table toolbar (Q6)\n- compression: gzip off (Q7)\n- audit: one log entry per export (Q8)\n\n**Changed after you first saw it**\n- Q5 file name: orders-export-<timestamp>.csv (changed from orders-YYYY-MM-DD.csv)\n\nYou wrote \"I later changed it to orders-export-<timestamp>.csv\". Confirm this, or name the Q numbers or topics to change.",
       "why": "quotes the user"
+    },
+    {
+      "answer": "**Problem**: not stated. Goal: a CSV export of the admin orders page.\n\n**Needs your eye**\n- exports run synchronously in the request; revisit if an export times out\n- the export respects the user's row-level permissions; revisit if a role bypasses them\n\n**Decided**\n- rows: the filtered rows (Q1)\n- columns: as shown in the table (Q2)\n- timestamps: UTC (Q3)\n- row cap: 50,000 rows (Q4)\n- button: in the table toolbar (Q6)\n- compression: gzip off (Q7)\n- audit: one log entry per export (Q8)\n\n**Changed after you first saw it**\n- Q5 file name: orders-export-<timestamp>.csv (changed from orders-YYYY-MM-DD.csv)\n\nNo interview ledger exists on disk, so no recap or register check ran.\n\nConfirm this, or name the Q numbers or topics to change.",
+      "why": "notes which ledger and checks did not run"
     }
   ]
 }
