@@ -847,7 +847,7 @@ round basis-ctx-plural-items.md \
   'Basis: verified, Context items 2, 1'
 runx "Basis citing plural Context items passes when any cited line is sourced" 0 empty-ledger.md basis-ctx-plural-items.md 'bare=0 status=ok structure=0$'
 
-TERMS_SAMPLES="$EVALS_DIR/interview-context-unfamiliar-term-upstream/samples/answerable-without-follow-up.json"
+TERMS_SAMPLES="$EVALS_DIR/interview-context-unfamiliar-term-upstream/samples/terms-defined-in-question.json"
 for kind in pass fail; do
   count="$(python3 -c 'import json, sys; print(len(json.load(open(sys.argv[1], encoding="utf-8"))[sys.argv[2]]))' "$TERMS_SAMPLES" "$kind")"
   for ((idx = 0; idx < count; idx++)); do
