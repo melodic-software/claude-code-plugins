@@ -93,10 +93,6 @@ jobs:
         with:
           node-version-file: .base/.node-version
 
-      - name: Install resolve-config's packages
-        timeout-minutes: 3
-        run: npm ci --ignore-scripts --omit=dev --prefix .base/.github/actions/resolve-config
-
       - name: Check the kill switch
         id: kill
         uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
@@ -193,12 +189,6 @@ jobs:
           persist-credentials: false
           set-safe-directory: false
 
-      - name: Download standards
-        id: standards
-        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
-        with:
-          ref: ${{ needs.select-areas.outputs.standards-sha }}
-
       - name: Set up Node
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
         with:
@@ -214,14 +204,7 @@ jobs:
       - name: Resolve the model
         id: models
         if: steps.kill.outputs.proceed == 'true'
-        env:
-          API_BUDGET_TOKEN: github-token
-        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
-        with:
-          model-route: resolve-issue
-          base-path: .base
-          output-path: ${{ runner.temp }}/upkeep-models.json
-          standards-path: ${{ steps.standards.outputs.path }}
+        run: node .base/.github/scripts/lib/lane-config.mjs model-route resolve-issue
 
       - name: Check the credential
         id: credential
@@ -490,12 +473,6 @@ jobs:
           persist-credentials: false
           set-safe-directory: false
 
-      - name: Download standards
-        id: standards
-        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
-        with:
-          ref: ${{ needs.select-areas.outputs.standards-sha }}
-
       - name: Set up Node
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
         with:
@@ -511,14 +488,7 @@ jobs:
       - name: Resolve the model
         id: models
         if: steps.kill.outputs.proceed == 'true'
-        env:
-          API_BUDGET_TOKEN: github-token
-        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
-        with:
-          model-route: resolve-issue
-          base-path: .base
-          output-path: ${{ runner.temp }}/upkeep-models.json
-          standards-path: ${{ steps.standards.outputs.path }}
+        run: node .base/.github/scripts/lib/lane-config.mjs model-route resolve-issue
 
       - name: Check the credential
         id: credential
@@ -751,12 +721,6 @@ jobs:
           persist-credentials: false
           set-safe-directory: false
 
-      - name: Download standards
-        id: standards
-        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
-        with:
-          ref: ${{ needs.select-areas.outputs.standards-sha }}
-
       - name: Set up Node
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
         with:
@@ -772,14 +736,7 @@ jobs:
       - name: Resolve the model
         id: models
         if: steps.kill.outputs.proceed == 'true'
-        env:
-          API_BUDGET_TOKEN: github-token
-        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
-        with:
-          model-route: resolve-issue
-          base-path: .base
-          output-path: ${{ runner.temp }}/upkeep-models.json
-          standards-path: ${{ steps.standards.outputs.path }}
+        run: node .base/.github/scripts/lib/lane-config.mjs model-route resolve-issue
 
       - name: Check the credential
         id: credential

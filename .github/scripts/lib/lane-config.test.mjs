@@ -26,9 +26,11 @@ test("the shipped .github/lane-config.json holds valid issueStatus, postMerge, r
   assert.equal(redMain.redMain["confirm-wait-minutes"], 55);
   assert.deepEqual(readModelRoute(REPO, "resolve-issue"), { profile: "code-fix", model: "opus", effort: "high", "max-turns": "75" });
   assert.deepEqual(readModelRoute(REPO, "verify-pr"), { profile: "review", model: "opus", effort: "high", "max-turns": "60" });
+  assert.deepEqual(readModelRoute(REPO, "apply-changelog"), { profile: "apply-changelog", model: "opus", effort: "high", "max-turns": "150" });
   for (const lane of ["maintenance-measure-skill-edit", "maintenance-scan-architecture", "maintenance-tidy-code-upkeep", "post-merge-test-mutation", "pr-run-plugin-evals", "upstream-apply-changelog"]) {
     assert.equal(readLaneBlock(REPO, lane).enabled, true, lane);
   }
+  assert.equal(readLaneBlock(REPO, "upstream-apply-changelog")["daily-cap"], 3);
 });
 
 test("readLaneConfig refuses symlinks resolving outside base-path", () => {

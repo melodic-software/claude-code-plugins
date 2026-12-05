@@ -61,10 +61,6 @@ jobs:
         with:
           node-version-file: .base/.node-version
 
-      - name: Install resolve-config's packages
-        timeout-minutes: 3
-        run: npm ci --ignore-scripts --omit=dev --prefix .base/.github/actions/resolve-config
-
       - name: Check the kill switch
         id: kill
         uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
@@ -102,7 +98,7 @@ jobs:
             bash plugins/harness-ops/skills/changelog/scripts/changelog-status.sh --ledger docs/upstream/claude-code.md \
               --cap-releases 1000 --cap-items 1000000 >"$STATUS_FILE"
           fi
-          DAILY_CAP=$(yq '.limits."upstream-apply-changelog-per-day" // 3' docs/conventions/pr-pipeline.yaml)
+          DAILY_CAP=$(jq -r '.lanes["upstream-apply-changelog"]["daily-cap"] // 3' .github/lane-config.json)
           export DAILY_CAP
           node .github/scripts/upstream-apply-changelog/upstream-apply-changelog.mjs gate
 
@@ -184,12 +180,6 @@ jobs:
           persist-credentials: false
           set-safe-directory: false
 
-      - name: Download standards
-        id: standards
-        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
-        with:
-          ref: ${{ needs.select-release.outputs.standards-sha }}
-
       - name: Set up Node
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
         with:
@@ -205,19 +195,11 @@ jobs:
       - name: Resolve the model
         id: models
         if: steps.kill.outputs.proceed == 'true'
-        env:
-          API_BUDGET_TOKEN: github-token
-        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
-        with:
-          lane: upstream-apply-changelog
-          activity: apply-changelog
-          base-path: .base
-          output-path: ${{ runner.temp }}/upstream-apply-changelog-models.json
-          standards-path: ${{ steps.standards.outputs.path }}
+        run: node .base/.github/scripts/lib/lane-config.mjs model-route apply-changelog
 
       - name: Check the credential
         id: credential
-        if: steps.models.outcome == 'success' && steps.models.outputs.applies == 'true'
+        if: steps.models.outcome == 'success'
         uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
         with:
           leg: key
@@ -226,7 +208,7 @@ jobs:
           key-off: ${{ vars.CLAUDE_API_KEYS_DISABLED == 'true' }}
 
       - name: Stage the base plugins
-        if: steps.models.outcome == 'success' && steps.models.outputs.applies == 'true'
+        if: steps.models.outcome == 'success'
         env:
           STAGE: ${{ runner.temp }}/upstream-apply-changelog-stage
         run: |
@@ -238,17 +220,17 @@ jobs:
           [ -z "$(find "$STAGE" -type l -print -quit)" ] || { echo "::error::a staged plugin holds a symbolic link"; exit 1; }
 
       - name: Apply the Claude managed settings
-        if: steps.models.outcome == 'success' && steps.models.outputs.applies == 'true'
+        if: steps.models.outcome == 'success'
         uses: melodic-software/ci-workflows/.github/actions/apply-claude-managed-settings@main
 
       - name: Isolate the runner
-        if: steps.models.outcome == 'success' && steps.models.outputs.applies == 'true'
+        if: steps.models.outcome == 'success'
         uses: ./.base/.github/actions/setup-runner-isolation # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           install-subprocess-isolation: "true"
 
       - name: Check out main with history
-        if: steps.models.outcome == 'success' && steps.models.outputs.applies == 'true'
+        if: steps.models.outcome == 'success'
         uses: actions/checkout@v7
         with:
           ref: ${{ needs.select-release.outputs.base-sha }}
@@ -258,7 +240,7 @@ jobs:
 
       - name: Prepare the working tree
         id: prepare
-        if: steps.models.outcome == 'success' && steps.models.outputs.applies == 'true'
+        if: steps.models.outcome == 'success'
         env:
           STAGE: ${{ runner.temp }}/upstream-apply-changelog-stage
           RELEASE: ${{ needs.select-release.outputs.release }}
@@ -516,12 +498,6 @@ jobs:
           persist-credentials: false
           set-safe-directory: false
 
-      - name: Download standards
-        id: standards
-        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
-        with:
-          ref: ${{ needs.select-release.outputs.standards-sha }}
-
       - name: Set up Node
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
         with:
@@ -537,19 +513,11 @@ jobs:
       - name: Resolve the model
         id: models
         if: steps.kill.outputs.proceed == 'true'
-        env:
-          API_BUDGET_TOKEN: github-token
-        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
-        with:
-          lane: upstream-apply-changelog
-          activity: apply-changelog
-          base-path: .base
-          output-path: ${{ runner.temp }}/upstream-apply-changelog-models.json
-          standards-path: ${{ steps.standards.outputs.path }}
+        run: node .base/.github/scripts/lib/lane-config.mjs model-route apply-changelog
 
       - name: Check the credential
         id: credential
-        if: steps.models.outcome == 'success' && steps.models.outputs.applies == 'true'
+        if: steps.models.outcome == 'success'
         uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
         with:
           leg: subscription
@@ -559,7 +527,7 @@ jobs:
           reason: ${{ needs.apply-changelog.outputs.next-reason || needs.select-release.outputs.next-reason }}
 
       - name: Stage the base plugins
-        if: steps.models.outcome == 'success' && steps.models.outputs.applies == 'true'
+        if: steps.models.outcome == 'success'
         env:
           STAGE: ${{ runner.temp }}/upstream-apply-changelog-stage
         run: |
@@ -571,17 +539,17 @@ jobs:
           [ -z "$(find "$STAGE" -type l -print -quit)" ] || { echo "::error::a staged plugin holds a symbolic link"; exit 1; }
 
       - name: Apply the Claude managed settings
-        if: steps.models.outcome == 'success' && steps.models.outputs.applies == 'true'
+        if: steps.models.outcome == 'success'
         uses: melodic-software/ci-workflows/.github/actions/apply-claude-managed-settings@main
 
       - name: Isolate the runner
-        if: steps.models.outcome == 'success' && steps.models.outputs.applies == 'true'
+        if: steps.models.outcome == 'success'
         uses: ./.base/.github/actions/setup-runner-isolation # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           install-subprocess-isolation: "true"
 
       - name: Check out main with history
-        if: steps.models.outcome == 'success' && steps.models.outputs.applies == 'true'
+        if: steps.models.outcome == 'success'
         uses: actions/checkout@v7
         with:
           ref: ${{ needs.select-release.outputs.base-sha }}
@@ -591,7 +559,7 @@ jobs:
 
       - name: Prepare the working tree
         id: prepare
-        if: steps.models.outcome == 'success' && steps.models.outputs.applies == 'true'
+        if: steps.models.outcome == 'success'
         env:
           STAGE: ${{ runner.temp }}/upstream-apply-changelog-stage
           RELEASE: ${{ needs.select-release.outputs.release }}
@@ -813,12 +781,6 @@ jobs:
           persist-credentials: false
           set-safe-directory: false
 
-      - name: Download standards
-        id: standards
-        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
-        with:
-          ref: ${{ needs.select-release.outputs.standards-sha }}
-
       - name: Set up Node
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
         with:
@@ -834,19 +796,11 @@ jobs:
       - name: Resolve the model
         id: models
         if: steps.kill.outputs.proceed == 'true'
-        env:
-          API_BUDGET_TOKEN: github-token
-        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
-        with:
-          lane: upstream-apply-changelog
-          activity: apply-changelog
-          base-path: .base
-          output-path: ${{ runner.temp }}/upstream-apply-changelog-models.json
-          standards-path: ${{ steps.standards.outputs.path }}
+        run: node .base/.github/scripts/lib/lane-config.mjs model-route apply-changelog
 
       - name: Check the credential
         id: credential
-        if: steps.models.outcome == 'success' && steps.models.outputs.applies == 'true'
+        if: steps.models.outcome == 'success'
         uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
         with:
           leg: fallback
@@ -855,7 +809,7 @@ jobs:
           reason: ${{ needs.apply-changelog-subscription.outputs.next-reason }}
 
       - name: Stage the base plugins
-        if: steps.models.outcome == 'success' && steps.models.outputs.applies == 'true'
+        if: steps.models.outcome == 'success'
         env:
           STAGE: ${{ runner.temp }}/upstream-apply-changelog-stage
         run: |
@@ -867,17 +821,17 @@ jobs:
           [ -z "$(find "$STAGE" -type l -print -quit)" ] || { echo "::error::a staged plugin holds a symbolic link"; exit 1; }
 
       - name: Apply the Claude managed settings
-        if: steps.models.outcome == 'success' && steps.models.outputs.applies == 'true'
+        if: steps.models.outcome == 'success'
         uses: melodic-software/ci-workflows/.github/actions/apply-claude-managed-settings@main
 
       - name: Isolate the runner
-        if: steps.models.outcome == 'success' && steps.models.outputs.applies == 'true'
+        if: steps.models.outcome == 'success'
         uses: ./.base/.github/actions/setup-runner-isolation # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           install-subprocess-isolation: "true"
 
       - name: Check out main with history
-        if: steps.models.outcome == 'success' && steps.models.outputs.applies == 'true'
+        if: steps.models.outcome == 'success'
         uses: actions/checkout@v7
         with:
           ref: ${{ needs.select-release.outputs.base-sha }}
@@ -887,7 +841,7 @@ jobs:
 
       - name: Prepare the working tree
         id: prepare
-        if: steps.models.outcome == 'success' && steps.models.outputs.applies == 'true'
+        if: steps.models.outcome == 'success'
         env:
           STAGE: ${{ runner.temp }}/upstream-apply-changelog-stage
           RELEASE: ${{ needs.select-release.outputs.release }}
@@ -1073,12 +1027,6 @@ jobs:
           path: .base
           persist-credentials: false
 
-      - name: Download standards
-        id: standards
-        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
-        with:
-          ref: ${{ needs.select-release.outputs.standards-sha }}
-
       - name: Set up Node
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
         with:
@@ -1094,19 +1042,11 @@ jobs:
       - name: Resolve the model
         id: models
         if: steps.kill.outputs.proceed == 'true'
-        env:
-          API_BUDGET_TOKEN: github-token
-        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
-        with:
-          lane: upstream-apply-changelog
-          activity: apply-changelog
-          base-path: .base
-          output-path: ${{ runner.temp }}/upstream-apply-changelog-probe-models.json
-          standards-path: ${{ steps.standards.outputs.path }}
+        run: node .base/.github/scripts/lib/lane-config.mjs model-route apply-changelog
 
       - name: Check the credential
         id: credential
-        if: steps.models.outcome == 'success' && steps.models.outputs.applies == 'true'
+        if: steps.models.outcome == 'success'
         uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
         with:
           leg: key
@@ -1115,17 +1055,17 @@ jobs:
           key-off: ${{ vars.CLAUDE_API_KEYS_DISABLED == 'true' }}
 
       - name: Apply the Claude managed settings
-        if: steps.models.outcome == 'success' && steps.models.outputs.applies == 'true'
+        if: steps.models.outcome == 'success'
         uses: melodic-software/ci-workflows/.github/actions/apply-claude-managed-settings@main
 
       - name: Isolate the runner
-        if: steps.models.outcome == 'success' && steps.models.outputs.applies == 'true'
+        if: steps.models.outcome == 'success'
         uses: ./.base/.github/actions/setup-runner-isolation # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           install-subprocess-isolation: "true"
 
       - name: Write the probe prompt
-        if: steps.models.outcome == 'success' && steps.models.outputs.applies == 'true'
+        if: steps.models.outcome == 'success'
         env:
           PROMPT_FILE: ${{ runner.temp }}/upstream-apply-changelog-probe.md
         run: |
@@ -1145,7 +1085,7 @@ jobs:
 
       - name: Probe what a Bash child can reach
         id: probe
-        if: steps.models.outcome == 'success' && steps.models.outputs.applies == 'true' && steps.credential.outputs.present == 'true'
+        if: steps.models.outcome == 'success' && steps.credential.outputs.present == 'true'
         continue-on-error: true
         timeout-minutes: 7
         uses: melodic-software/ci-workflows/.github/actions/run-claude-cli@main
@@ -1293,12 +1233,6 @@ jobs:
           path: .base
           persist-credentials: false
 
-      - name: Download standards
-        id: standards
-        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
-        with:
-          ref: ${{ needs.select-release.outputs.standards-sha }}
-
       - name: Set up Node
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
         with:
@@ -1314,19 +1248,11 @@ jobs:
       - name: Resolve the model
         id: models
         if: steps.kill.outputs.proceed == 'true'
-        env:
-          API_BUDGET_TOKEN: github-token
-        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
-        with:
-          lane: upstream-apply-changelog
-          activity: apply-changelog
-          base-path: .base
-          output-path: ${{ runner.temp }}/upstream-apply-changelog-probe-models.json
-          standards-path: ${{ steps.standards.outputs.path }}
+        run: node .base/.github/scripts/lib/lane-config.mjs model-route apply-changelog
 
       - name: Check the credential
         id: credential
-        if: steps.models.outcome == 'success' && steps.models.outputs.applies == 'true'
+        if: steps.models.outcome == 'success'
         uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
         with:
           leg: subscription
@@ -1336,17 +1262,17 @@ jobs:
           reason: ${{ needs.verify-env-scrub.outputs.next-reason || needs.select-release.outputs.next-reason }}
 
       - name: Apply the Claude managed settings
-        if: steps.models.outcome == 'success' && steps.models.outputs.applies == 'true'
+        if: steps.models.outcome == 'success'
         uses: melodic-software/ci-workflows/.github/actions/apply-claude-managed-settings@main
 
       - name: Isolate the runner
-        if: steps.models.outcome == 'success' && steps.models.outputs.applies == 'true'
+        if: steps.models.outcome == 'success'
         uses: ./.base/.github/actions/setup-runner-isolation # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           install-subprocess-isolation: "true"
 
       - name: Write the probe prompt
-        if: steps.models.outcome == 'success' && steps.models.outputs.applies == 'true'
+        if: steps.models.outcome == 'success'
         env:
           PROMPT_FILE: ${{ runner.temp }}/upstream-apply-changelog-probe.md
         run: |
@@ -1366,7 +1292,7 @@ jobs:
 
       - name: Probe what a Bash child can reach
         id: probe
-        if: steps.models.outcome == 'success' && steps.models.outputs.applies == 'true' && steps.credential.outputs.present == 'true'
+        if: steps.models.outcome == 'success' && steps.credential.outputs.present == 'true'
         continue-on-error: true
         timeout-minutes: 7
         uses: melodic-software/ci-workflows/.github/actions/run-claude-cli@main
@@ -1512,12 +1438,6 @@ jobs:
           path: .base
           persist-credentials: false
 
-      - name: Download standards
-        id: standards
-        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
-        with:
-          ref: ${{ needs.select-release.outputs.standards-sha }}
-
       - name: Set up Node
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
         with:
@@ -1533,19 +1453,11 @@ jobs:
       - name: Resolve the model
         id: models
         if: steps.kill.outputs.proceed == 'true'
-        env:
-          API_BUDGET_TOKEN: github-token
-        uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
-        with:
-          lane: upstream-apply-changelog
-          activity: apply-changelog
-          base-path: .base
-          output-path: ${{ runner.temp }}/upstream-apply-changelog-probe-models.json
-          standards-path: ${{ steps.standards.outputs.path }}
+        run: node .base/.github/scripts/lib/lane-config.mjs model-route apply-changelog
 
       - name: Check the credential
         id: credential
-        if: steps.models.outcome == 'success' && steps.models.outputs.applies == 'true'
+        if: steps.models.outcome == 'success'
         uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
         with:
           leg: fallback
@@ -1554,17 +1466,17 @@ jobs:
           reason: ${{ needs.verify-env-scrub-subscription.outputs.next-reason }}
 
       - name: Apply the Claude managed settings
-        if: steps.models.outcome == 'success' && steps.models.outputs.applies == 'true'
+        if: steps.models.outcome == 'success'
         uses: melodic-software/ci-workflows/.github/actions/apply-claude-managed-settings@main
 
       - name: Isolate the runner
-        if: steps.models.outcome == 'success' && steps.models.outputs.applies == 'true'
+        if: steps.models.outcome == 'success'
         uses: ./.base/.github/actions/setup-runner-isolation # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
           install-subprocess-isolation: "true"
 
       - name: Write the probe prompt
-        if: steps.models.outcome == 'success' && steps.models.outputs.applies == 'true'
+        if: steps.models.outcome == 'success'
         env:
           PROMPT_FILE: ${{ runner.temp }}/upstream-apply-changelog-probe.md
         run: |
@@ -1584,7 +1496,7 @@ jobs:
 
       - name: Probe what a Bash child can reach
         id: probe
-        if: steps.models.outcome == 'success' && steps.models.outputs.applies == 'true' && steps.credential.outputs.present == 'true'
+        if: steps.models.outcome == 'success' && steps.credential.outputs.present == 'true'
         continue-on-error: true
         timeout-minutes: 7
         uses: melodic-software/ci-workflows/.github/actions/run-claude-cli@main

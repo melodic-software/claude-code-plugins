@@ -293,11 +293,11 @@ test("close-cleared runs on every completed scheduled full run on main and on a 
   });
 });
 
-test("load_records and close-cleared extract merge.agent-identity identically", () => {
+test("load_records and close-cleared extract agentIdentity identically", () => {
   const lines = (pattern) => `${filer}\n${text}`.split("\n").filter((line) => line.includes(pattern)).map((line) => line.trim());
-  const seds = lines("sed -n '/^merge:/,/^[^[:space:]#]/ s/^  agent-identity: ");
-  assert.equal(seds.length, 2, "one extraction in each place");
-  assert.equal(seds[0].replace(/configured_identity/, "identity"), seds[1]);
+  const queries = lines("jq -r '.agentIdentity // \"\"'");
+  assert.equal(queries.length, 2, "one extraction in each place");
+  assert.equal(queries[0].replace(/configured_identity/, "identity"), queries[1]);
   const checks = lines("=~ ^[A-Za-z0-9]+(-[A-Za-z0-9]+)*\\[bot\\]$ ]]");
   assert.equal(checks.length, 3, "one login check in each place");
   assert.equal(checks[0].replace(/lane_filer/, "identity"), checks[2]);

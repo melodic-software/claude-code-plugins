@@ -609,8 +609,9 @@ function parseAppLabels(appLabel) {
 }
 
 /**
- * Resolve `Work status` field-id and option-id from the trusted `pr-pipeline.yaml`
- * checked out from main (`models.issue-status`), requiring no org-level API scope on GITHUB_TOKEN.
+ * Resolve `Work status` field-id and option-id from trusted config checked out
+ * from main (`.github/lane-config.json` `issueStatus` or `pr-pipeline.yaml`
+ * `models.issue-status`), requiring no org-level API scope on GITHUB_TOKEN.
  */
 function resolveAppFieldFromConfig(configPath, appFieldName) {
   if (!configPath || appFieldName.name !== "Work status") {
@@ -621,6 +622,29 @@ function resolveAppFieldFromConfig(configPath, appFieldName) {
     text = readFileSync(configPath, "utf8");
   } catch {
     throw new Stop("list-unreadable");
+  }
+  if (configPath.endsWith(".json")) {
+    let doc;
+    try {
+      doc = JSON.parse(text);
+    } catch {
+      throw new Stop("list-unreadable");
+    }
+    const status = doc?.issueStatus;
+    const rawFieldId = String(status?.["field-id"] ?? "");
+    const fieldId = /^[1-9][0-9]{0,14}$/.test(rawFieldId) ? rawFieldId : null;
+    const options = status?.options && typeof status.options === "object" && !Array.isArray(status.options) ? status.options : null;
+    let optionId = null;
+    if (options) {
+      for (const [id, name] of Object.entries(options)) {
+        if (/^[1-9][0-9]{0,14}$/.test(id) && name === appFieldName.option) {
+          optionId = id;
+          break;
+        }
+      }
+    }
+    if (!fieldId || !optionId) throw new Stop("list-unreadable");
+    return { id: fieldId, option: optionId };
   }
   const lines = text.split(/\r?\n/);
   let inIssueStatus = false;

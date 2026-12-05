@@ -394,9 +394,9 @@ test("the key reaches the probe's run-claude-cli step alone, and that step runs 
   assert.match(stepIn(PROBE_JOB, "Check out the default branch tip"), /^ {10}persist-credentials: false$/m);
   assert.equal(ifOf(stepIn(PROBE_JOB, "Resolve the model")), "steps.kill.outputs.proceed == 'true'");
   for (const name of ["Apply the Claude managed settings", "Isolate the runner", "Write the probe prompt"]) {
-    assert.equal(ifOf(stepIn(PROBE_JOB, name)), "steps.models.outcome == 'success' && steps.models.outputs.applies == 'true'", name);
+    assert.equal(ifOf(stepIn(PROBE_JOB, name)), "steps.models.outcome == 'success'", name);
   }
-  assert.equal(ifOf(stepIn(PROBE_JOB, PROBE_STEP)), "steps.models.outcome == 'success' && steps.models.outputs.applies == 'true' && steps.credential.outputs.present == 'true'");
+  assert.equal(ifOf(stepIn(PROBE_JOB, PROBE_STEP)), "steps.models.outcome == 'success' && steps.credential.outputs.present == 'true'");
   assert.equal(ifOf(stepIn(PROBE_JOB, CHECK_STEP)), "always() && steps.probe.outcome != 'skipped' && steps.probe.outputs.handoff != 'true'");
 });
 

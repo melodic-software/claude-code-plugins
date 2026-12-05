@@ -211,12 +211,12 @@ function checkFiled(filed, labeled) {
   if (labeled && !(filed?.labels ?? []).some((l) => l?.name === SOURCE_LABEL)) console.log(`::warning::#${filed?.number} came back without the label ${SOURCE_LABEL}`);
 }
 
-function fieldIdFromPipelineConfig() {
+function fieldIdFromLaneConfig() {
   try {
-    const configPath = new URL("../../../docs/conventions/pr-pipeline.yaml", import.meta.url);
-    const text = readFileSync(configPath, "utf8");
-    const m = /^ {2}issue-status:\s*\n {4}field-id:\s*"?([1-9][0-9]{0,14})"?/m.exec(text);
-    return m ? Number(m[1]) : null;
+    const configPath = new URL("../../lane-config.json", import.meta.url);
+    const doc = JSON.parse(readFileSync(configPath, "utf8"));
+    const id = doc?.issueStatus?.["field-id"];
+    return Number.isInteger(id) && id > 0 ? id : null;
   } catch {
     return null;
   }
@@ -232,10 +232,10 @@ async function resolveWorkStatusFieldId(api, repo) {
         if (Number.isInteger(field?.id)) return field.id;
       }
     } catch {
-      return fieldIdFromPipelineConfig();
+      return fieldIdFromLaneConfig();
     }
   }
-  return fieldIdFromPipelineConfig();
+  return fieldIdFromLaneConfig();
 }
 
 async function setWorkStatus(api, repo, number, value, fieldId) {

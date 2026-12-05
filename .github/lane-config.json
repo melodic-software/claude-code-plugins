@@ -67,6 +67,12 @@
       "model": "opus",
       "effort": "high",
       "max-turns": 60
+    },
+    "apply-changelog": {
+      "profile": "apply-changelog",
+      "model": "opus",
+      "effort": "high",
+      "max-turns": 150
     }
   },
   "lanes": {
@@ -99,7 +105,8 @@
       "enabled": true
     },
     "upstream-apply-changelog": {
-      "enabled": true
+      "enabled": true,
+      "daily-cap": 3
     }
   }
 }
