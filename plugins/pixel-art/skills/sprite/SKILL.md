@@ -84,8 +84,9 @@ or earlier at the user's direction.
 ## 6. Deliver
 
 Report `sheet.png` (the engine asset), `sheet.json`, the preview, and the gallery `index.html`.
-Give the user a way to see it: the gallery path (via `wslpath -w` when the session runs in WSL),
-or the preview file sent with a file-sending tool when one exists.
+Give the user a way to see it: open the gallery with
+`node "${CLAUDE_PLUGIN_ROOT}/lib/open-file.mjs" "<gallery index.html>"` and report the path it
+prints, or send the preview file with a file-sending tool when one exists.
 
 ## Next
 

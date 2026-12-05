@@ -3,6 +3,14 @@
 Notable changes to the rendered-views contract. The contract is not
 versioned; this log records each change to it.
 
+## Opening a rendered file, 2026-12-05
+
+- **New section `Opening a rendered file`.** Producers open a local file through the shared
+  `lib/open-file.mjs` helper instead of naming platform commands: HTML opens automatically in the
+  default browser, markdown and code open in the editor with `--editor`, and on WSL the helper
+  goes through `wslpath -w` and `explorer.exe` and prints a `file://wsl.localhost/<distro>/...`
+  link. The section points at the upstream WSL, Windows Terminal and VS Code sources.
+
 ## Planning's iframe pin helper stays under the UI-feedback harness exception, 2026-11-28
 
 - **Recorded exception under `The rendered-views settings`.** `plugins/planning/shared/web/proto-pin.js`

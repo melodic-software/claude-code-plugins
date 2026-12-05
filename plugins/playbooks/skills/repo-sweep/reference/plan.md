@@ -46,8 +46,9 @@ Run `S/state.sh` and act on its exit code:
    default checked (`checked` column, false for `not-applicable`). Every id appears, so a
    headless run still shows the full plan.
 2. Run `S/render.sh --page C W/recs.tsv` and write its stdout to `W/plan-page.html` with the Write
-   tool, not a shell redirect. Give the absolute path and open it
-   (`wslview`, `xdg-open`, or `open`, whichever exists; otherwise the user opens it). When the
+   tool, not a shell redirect. Open it with
+   `node "${CLAUDE_PLUGIN_ROOT}/lib/open-file.mjs" "W/plan-page.html"` and give the absolute path it
+   prints (when it finds no opener, the user opens that path). When the
    `SendUserFile` tool resolves in this session, also send the page with it, as SKILL.md's
    Boundary section says. The page
    lets the user tick, untick, and drag entries, add an optional comment, and copy the
