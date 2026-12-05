@@ -52,6 +52,30 @@ run_case "bypass mode in a lane prompt fails" 1 \
   "printf 'Run with --permission-mode bypassPermissions.\n' >>$PROMPT" \
   "$PROMPT:4: $MSG"
 
+run_case "bypass mode in a .github/prompts lane prompt fails" 1 \
+  "mkdir -p .github/prompts && printf 'Use bypassPermissions.\n' >.github/prompts/triage.md" \
+  ".github/prompts/triage.md:1: $MSG"
+
+run_case "a workflow named like a test is still scanned" 1 \
+  "printf 'jobs:\n  x:\n    steps:\n      - run: claude --dangerously-skip-permissions\n' >.github/workflows/lane.test.yml" \
+  ".github/workflows/lane.test.yml:4: $MSG"
+
+run_case "bypass mode in a lane launcher fails" 1 \
+  "mkdir -p plugins/harness-ops/skills/lanes/scripts && printf 'LANE_FLAGS=(--permission-mode bypassPermissions)\n' >plugins/harness-ops/skills/lanes/scripts/lane-launcher.sh" \
+  "plugins/harness-ops/skills/lanes/scripts/lane-launcher.sh:1: $MSG"
+
+run_case "bypass mode in the lane config fails" 1 \
+  "printf '{\"mode\": \"bypassPermissions\"}\n' >.github/lane-config.json" \
+  ".github/lane-config.json:1: $MSG"
+
+run_case "a test_ file outside workflows stays out of scope" 0 \
+  "printf 'MODE = \"bypassPermissions\"\n' >.github/scripts/lane/test_modes.py" \
+  "no workflow, action, CI script or prompt names bypass mode"
+
+run_case "no scanned directory at all exits 2" 2 \
+  "rm -rf .github prompts" \
+  "none of .github/workflows"
+
 tree=""
 if mk_tree tree; then
   printf '    MODE: bypassPermissions\n' >>"$tree/$ACTION"
