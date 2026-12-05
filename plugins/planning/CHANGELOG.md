@@ -3,6 +3,78 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.6.10] - 2026-12-05
+
+### Fixed
+
+- show draft-goal-condition's /goal line only when native suggestions are on and the run is attended
+
+  After #21119, 5 of 5 with-plugin runs of
+  dg-native-suggestions-off-withholds-offer still printed Step 4's "Type
+  /goal" line with native suggestions off: the template showed the line
+  and the rule told the model to remove it. The template now shows the
+  rails and condition alone, and the line is added only when native
+  suggestions are on and the run is attended.
+
+- show the interview's other surfaces when the surface option is unset
+
+  Claude Code substitutes the plugin.json default (terminal) for an unset
+  surface option, so the resolver read it as a user choice and never
+  printed the one-line offer of the other surfaces the option promises.
+  A userConfig value equal to the plugin default now reads as unset.
+
+- close four plan and brainstorm misses no arm passed
+
+  - A load-bearing assumption with no planned falsifying check gets a
+    phase Sanity Check added, even one only the implementing session can
+    run, never a "none" cell.
+  - A run resuming a written draft writes a missing Appetite fit line.
+  - A timing, ordering or frequency the Brief leaves open (per attempt or
+    once) is a decision to tag, never one settled silently.
+  - observed-fact-evidence-bar's judge no longer requires a repository
+    fact for non-code candidates or the user's own ideas, which the
+    brainstorm skill requires it to list; a user's code idea still names
+    the file or mechanism it touches.
+  - plan-review-replans-major-deviation's reads-deviations checks the reply
+    for a fact only DEVIATIONS.md holds instead of a Read call.
+
+- close four wayfind misses the #21037 suite left
+
+  - While a bullet waits on the user's choice, the reply ends at that
+    question and neither writes out nor describes the closing comment, its
+    `Handoff: pending` line, the hand-off or the close.
+  - A research item's resolution links the findings file itself,
+    `[<file>](<branch URL>/<item key>-<item slug>/<file>)`, never the branch
+    or the folder alone.
+  - The report after a data-sharing item says its resolution feeds the PRD
+    through the closing comment.
+
+- close three interview misses the #21037 suite left in both arms
+
+  - Unattended, an Intent or Vision conflict or a critical security issue
+    writes this topic's Brief and ends on `Stopped: needs a human:` instead
+    of halting with no Brief.
+  - The interview's intake question for a prescribed solution states no
+    worked-back problem or evidence rating anywhere in its round.
+  - The confirmation's restatement keeps each item to one line with no
+    commentary and does not repeat a changed answer under Needs your eye.
+
+- a plan review that re-plans after a Major deviation says in one line of
+  the re-presented plan that the phases still serve the Brief's Problem,
+  naming it, instead of checking that silently
+- a wayfind research item's resolution links the findings file by a URL
+  that names the dossier branch, the item's folder and the file, instead
+  of a branch placeholder
+
+- resolve native_suggestions with a script before draft-goal-condition's Step 4 /goal line
+
+  With docs/conventions/planning.yaml setting native_suggestions: off, 5
+  of 5 with-plugin runs of dg-native-suggestions-off-withholds-offer
+  never read the file and printed the "Type /goal" line anyway. A new
+  scripts/setting.mjs prints the resolved value and its layer (default,
+  user, team, personal), and Step 4 injects that line into the skill so
+  the rule reads a value instead of asking the model to walk the cascade.
+
 ## [8.6.9] - 2026-12-05
 
 ### Fixed
