@@ -4376,17 +4376,12 @@ test("fault-reason: action.yml passes the input as FAULT_REASON, empty by defaul
 });
 
 test("trusted-workflow-run-path: admits verified default-branch workflow_run with require-pr false and rejects tampered or untrusted runs", async () => {
-  const MERGE_PATH = ".github/workflows/factory-pr-pipeline-merge.yml";
-  const UPSTREAM_ID = 55000001;
-  const MAIN_SHA = "3333333333333333333333333333333333333333";
+  const CAPTURED_RUN = fixture("api-run-factory-merge.json");
+  const MERGE_PATH = CAPTURED_RUN.path;
+  const UPSTREAM_ID = CAPTURED_RUN.id;
+  const MAIN_SHA = CAPTURED_RUN.head_sha;
   const upstreamRun = (overrides = {}) => ({
-    id: UPSTREAM_ID,
-    path: MERGE_PATH,
-    head_branch: "main",
-    head_sha: MAIN_SHA,
-    conclusion: "success",
-    repository: { full_name: REPOSITORY },
-    head_repository: { full_name: REPOSITORY },
+    ...structuredClone(CAPTURED_RUN),
     ...overrides,
   });
   const wfEvent = (overrides = {}) => ({
@@ -4424,6 +4419,21 @@ test("trusted-workflow-run-path: admits verified default-branch workflow_run wit
       event: wfEvent(),
       requirePr: "false",
       requireKind: "human",
+      lanesAppId: String(USERS["melodic-automation-lanes[bot]"].id),
+      trustedWorkflowRunPath: MERGE_PATH,
+      triggeringActor: "github-actions[bot]",
+      github: routes(),
+    }),
+    PROCEED_ACTOR,
+    "attempt 1 from github-actions[bot] succeeds",
+  );
+
+  assert.deepEqual(
+    await gate({
+      eventName: "workflow_run",
+      event: wfEvent(),
+      requirePr: "false",
+      requireKind: "human",
       trustedWorkflowRunPath: "",
       github: routes(),
     }),
@@ -4445,6 +4455,25 @@ test("trusted-workflow-run-path: admits verified default-branch workflow_run wit
         requireKind: "human",
         trustedWorkflowRunPath: MERGE_PATH,
         github: routes(),
+      }),
+      STOPPED("untrusted-actor"),
+      label,
+    );
+  }
+
+  for (const [label, apiOverride] of [
+    ["mismatched upstream API head_sha", { head_sha: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }],
+    ["mismatched upstream API conclusion", { conclusion: "failure" }],
+    ["mismatched upstream API path", { path: ".github/workflows/other.yml" }],
+  ]) {
+    assert.deepEqual(
+      await gate({
+        eventName: "workflow_run",
+        event: wfEvent(),
+        requirePr: "false",
+        requireKind: "human",
+        trustedWorkflowRunPath: MERGE_PATH,
+        github: routes({ [`GET /repos/${REPOSITORY}/actions/runs/${UPSTREAM_ID}`]: upstreamRun(apiOverride) }),
       }),
       STOPPED("untrusted-actor"),
       label,
@@ -4476,6 +4505,21 @@ test("trusted-workflow-run-path: admits verified default-branch workflow_run wit
     }),
     STOPPED("untrusted-rerunner"),
     "untrusted actor on attempt 1 is rejected",
+  );
+
+  assert.deepEqual(
+    await gate({
+      eventName: "workflow_run",
+      event: wfEvent(),
+      requirePr: "false",
+      requireKind: "human",
+      deniedActorIds: String(USERS["kyle-sexton"].id),
+      trustedWorkflowRunPath: MERGE_PATH,
+      triggeringActor: "kyle-sexton",
+      github: routes(),
+    }),
+    STOPPED("untrusted-rerunner"),
+    "denied rerunner id is rejected",
   );
 
   assert.deepEqual(
