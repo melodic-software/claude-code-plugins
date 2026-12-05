@@ -224,3 +224,21 @@ test("a shared title over 28 characters fails, since the shared source is never 
   });
   assert.deepEqual(run(fits, "--check"), { code: 0, lines: [] });
 });
+
+test("a malformed plugin manifest reports one failure line naming the file", () => {
+  const root = fixture({ beta: '{"name": "beta", "userConfig": {\n' });
+  const { code, lines } = run(root, "--check");
+  assert.equal(code, 1);
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /^plugins\/beta\/\.claude-plugin\/plugin\.json: not valid JSON \(/);
+});
+
+test("the write mode rewrites only the named key when another key would match it as a regular expression", () => {
+  const decoy = `{"name": "beta", "userConfig": {"aXb": {"type": "string", "title": "Decoy", "description": "Keep."},
+  "a.b": {"type": "string", "title": "Old", "description": "B."}}}
+`;
+  const alpha = `{"name": "alpha", "userConfig": {"a.b": {"type": "string", "title": "Dotted", "description": "A."}}}\n`;
+  const root = fixture({ alpha, beta: decoy, shared: { "a.b": { title: "Dotted" } }, registry: null });
+  assert.equal(run(root).code, 0);
+  assert.equal(readBeta(root), decoy.replace('"title": "Old"', '"title": "Dotted"'));
+});

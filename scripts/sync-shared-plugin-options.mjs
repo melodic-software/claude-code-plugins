@@ -19,6 +19,8 @@ function manifests(root) {
     .sort();
 }
 
+const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 function closingBrace(text, open) {
   let depth = 0;
   for (let i = open; i < text.length; i++) {
@@ -33,7 +35,7 @@ function closingBrace(text, open) {
 
 export function setOptionField(text, key, field, value) {
   const userConfig = text.indexOf('"userConfig"');
-  const option = new RegExp(String.raw`"${key}"\s*:\s*\{`, "g");
+  const option = new RegExp(String.raw`${escapeRegExp(JSON.stringify(key))}\s*:\s*\{`, "g");
   option.lastIndex = userConfig;
   const found = userConfig === -1 ? null : option.exec(text);
   if (!found) throw new Error(`sync-shared-plugin-options: no userConfig "${key}" object`);
@@ -125,10 +127,18 @@ export function main(argv, root = ROOT, log = (line) => process.stdout.write(`${
     return 1;
   }
   const declaredBy = new Map();
+  let errors = 0;
   const texts = new Map();
   for (const rel of manifests(root)) {
     const text = readFileSync(path.join(root, rel), "utf8");
-    const manifest = JSON.parse(text);
+    let manifest;
+    try {
+      manifest = JSON.parse(text);
+    } catch (error) {
+      log(`${rel}: not valid JSON (${error.message})`);
+      errors++;
+      continue;
+    }
     texts.set(rel, text);
     for (const key of Object.keys(manifest.userConfig ?? {})) {
       if (!declaredBy.has(key)) declaredBy.set(key, []);
@@ -141,8 +151,8 @@ export function main(argv, root = ROOT, log = (line) => process.stdout.write(`${
       });
     }
   }
+  if (errors > 0) return 1;
 
-  let errors = 0;
   for (const [key, copies] of declaredBy) {
     if (copies.length >= 2 && !Object.hasOwn(shared, key)) {
       const names = copies.map((copy) => copy.plugin).join(", ");
@@ -202,7 +212,7 @@ export function main(argv, root = ROOT, log = (line) => process.stdout.write(`${
   if (check && stale) {
     log(`sync-shared-plugin-options: ${stale} ${stale === 1 ? "copy" : "copies"} stale; run node scripts/sync-shared-plugin-options.mjs`);
   }
-  return errors || (check && stale) ? 1 : 0;
+  return errors > 0 || (check && stale > 0) ? 1 : 0;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) process.exitCode = main(process.argv.slice(2));

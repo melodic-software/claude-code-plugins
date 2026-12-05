@@ -57,7 +57,7 @@ Read 2026-12-05. None of these pages gives a character limit for a label.
 - Android settings design: brief, meaningful labels; no generic verbs (Set, Change, Manage) and no
   jargon the audience would not know; familiar acronyms when nothing better exists; supporting text
   only when the label is not enough, with longer explanations elsewhere
-  (<https://developer.android.com/design/ui/mobile/guides/patterns/settings#write-for-settings>).
+  (<https://developer.android.com/design/ui/mobile/guides/patterns/settings#writing-settings>).
 
 ## Plugin names
 
@@ -91,7 +91,7 @@ Read 2026-12-05. None of these pages gives a character limit for a label.
   [`shared-options.json`](shared-options.json), and each plugin takes that entry's title, plus its
   description when the entry has one (an entry leaves it out where each plugin describes its own
   behavior). The gate fails a key two plugins declare with no entry, so an option that is not the
-  same option needs its own key. Edit that file, never a copy, then run
+  same option needs its own key, and it fails an entry fewer than two plugins declare. Edit that file, never a copy, then run
   `node scripts/sync-shared-plugin-options.mjs` (it also writes branding into
   `BRANDING_USER_CONFIG_OPTION` in `lib/view-registry.mjs`), `scripts/sync-shared-copies.sh`, and
   `python3 scripts/sync-plugin-options-docs.py`. A shared title gets no baseline row, so it must fit
@@ -132,8 +132,9 @@ options by the feature they configure.
 `scripts/validate-plugin-contracts.mjs` fails a `displayName`; a title over 28 characters with no
 matching baseline row; a baseline row whose title now fits, changed, or whose key is gone; a
 baseline row the base branch's copy lacks (skipped, with one line saying so, when no base copy is
-readable); a missing or malformed `shared-options.json`, an entry title over 28 characters, a key
-two plugins declare with no entry, and a copy that differs from its entry. It warns on a title
+readable); a missing or malformed `shared-options.json`, an entry title over 28 characters, an
+entry fewer than two plugins declare, a key two plugins declare with no entry, and a copy that
+differs from its entry. It warns on a title
 that is not
 sentence case, opens with the plugin name, uses a banned boolean word, or differs from another
 plugin's title for the same key, and on a description over 300 characters or containing markdown

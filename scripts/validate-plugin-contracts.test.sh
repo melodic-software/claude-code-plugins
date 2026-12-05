@@ -1921,12 +1921,20 @@ commit_fixture
 write_plugin_manifest alpha ', "userConfig": {"held": {"type": "string", "title": "Twenty-nine characters long x"}, "added": {"type": "string", "title": "Twenty-nine characters long y"}}'
 write_title_baseline 'alpha/held Twenty-nine characters long x' 'alpha/added Twenty-nine characters long y'
 out="$(run_fixture_with_base HEAD)"
-if has_fail_line "row alpha/added is not in the base copy at HEAD; the baseline only shrinks, so shorten the title instead" &&
-  ! grep -q 'row alpha/held is not in the base copy' <<<"$out" &&
+if has_fail_line "row alpha/added Twenty-nine characters long y is not in the base copy at HEAD; the baseline only shrinks, so shorten the title instead" &&
+  ! grep -q 'row alpha/held Twenty-nine characters long x is not in the base copy' <<<"$out" &&
   ! grep -q 'title "Twenty-nine characters long y" is 29 characters' <<<"$out"; then
   ok "a baseline row the base branch's copy lacks fails, and a row it holds passes"
 else
   fail "a baseline row absent from the base copy should fail: $out"
+fi
+write_plugin_manifest alpha ', "userConfig": {"held": {"type": "string", "title": "Twenty-nine characters, now much longer"}}'
+write_title_baseline 'alpha/held Twenty-nine characters, now much longer'
+out="$(run_fixture_with_base HEAD)"
+if has_fail_line "row alpha/held Twenty-nine characters, now much longer is not in the base copy at HEAD; the baseline only shrinks, so shorten the title instead"; then
+  ok "a held row whose title and baseline text were both edited fails against the base copy"
+else
+  fail "a held row rewritten together with its title should fail against the base copy: $out"
 fi
 rm -f "$TMP/$TITLE_BASELINE"
 commit_fixture

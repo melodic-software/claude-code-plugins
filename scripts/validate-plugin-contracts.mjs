@@ -1329,16 +1329,12 @@ if (contractsBaseSha === null && titleBaseline.size > 0) {
     );
   }
   if (baseText !== null) {
-    const baseIds = new Set(
-      baseText
-        .split(/\r?\n/)
-        .map((raw) => /^([^\s/#]+\/\S+) \S/.exec(raw)?.[1])
-        .filter(Boolean),
-    );
-    for (const id of titleBaseline.keys()) {
-      if (!baseIds.has(id)) {
+    const baseRows = new Set(baseText.split(/\r?\n/));
+    for (const [id, title] of titleBaseline) {
+      const row = `${id} ${title}`;
+      if (!baseRows.has(row)) {
         failures.push(
-          `${TITLE_BASELINE}: row ${id} is not in the base copy at ${retirementsBaseRef}; the baseline only shrinks, so shorten the title instead`,
+          `${TITLE_BASELINE}: row ${row} is not in the base copy at ${retirementsBaseRef}; the baseline only shrinks, so shorten the title instead`,
         );
       }
     }
