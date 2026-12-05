@@ -46,7 +46,7 @@ Drive every unknown an underspecified task depends on to a decision or a named a
 
 ## Emit checklist
 
-Before the first round goes out, or the first register row is written, claim the topic's ledger (one per topic, in the project's `.work/` by default, never Claude's auto-memory folder; an earlier one is looked for only there):
+Before the first round goes out, or the first register row is written, claim the topic's ledger (one per topic under `<memory_dir>`, default `.work/`, never Claude's auto-memory folder; look for an earlier one only there):
 
 ```bash
 bash "${CLAUDE_PLUGIN_ROOT}/surface/round.sh" init --ledger <memory_dir>/<topic-slug>/interview-checklist.md --session "${CLAUDE_SESSION_ID}"
