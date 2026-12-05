@@ -950,7 +950,6 @@ round midline-is.md \
   'My recommendation: **yes** (verified, user, round 1).'
 runx "a backticked term Q1 defines mid-line with 'is a' that Q2 uses undefined fails undefined=" 1 empty-ledger.md midline-is.md '^undefined=7:dedupe key$'
 
-# Q1's Context holds the given line; Q2 (line 7) uses the given title and defines nothing.
 midline_pair() {
   round "$1" \
     'Scope check: 2 questions asked so far' \
