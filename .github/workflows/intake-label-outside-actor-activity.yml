@@ -47,10 +47,6 @@ jobs:
       queue: max
     env:
       API_BUDGET_TOKEN: github-token
-      npm_config_audit: "false"
-      npm_config_fetch_timeout: "60000"
-      npm_config_fund: "false"
-      npm_config_globalconfig: ${{ github.workspace }}/.base/.github/npm-fetch.npmrc
     steps:
       - name: Resolve main's tip
         id: tip
@@ -73,16 +69,10 @@ jobs:
         with:
           node-version-file: .base/.node-version
 
-      - name: Install resolve-config's packages
-        continue-on-error: true
-        timeout-minutes: 3
-        run: npm ci --ignore-scripts --omit=dev --prefix .base/.github/actions/resolve-config
-
       - name: Flag an outside actor
         env:
           GITHUB_TOKEN: ${{ github.token }}
           TRUSTED_ACTORS_PATH: ${{ steps.standards.outputs.path }}/components/trusted-actors/trusted-actors.json
-          STANDARDS_DIR: ${{ steps.standards.outputs.path }}
         run: node .base/.github/scripts/security-outside-actor/flag.mjs
 
       - name: Log the API budget at the end

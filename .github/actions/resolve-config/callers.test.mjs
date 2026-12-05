@@ -1172,7 +1172,7 @@ test("every workflow npm ci reads npm-fetch.npmrc from the job's checkout", () =
       covered += 1;
     }
   }
-  assert.ok(covered >= 15, `only ${covered} installing jobs found`);
+  assert.ok(covered >= 10, `only ${covered} installing jobs found`);
 });
 
 test("every workflow npm ci step is bounded, unretried, and skips audit and fund", () => {
@@ -1195,7 +1195,7 @@ test("every workflow npm ci step is bounded, unretried, and skips audit and fund
       }
     }
   }
-  assert.ok(steps >= 16, `only ${steps} npm ci steps found`);
+  assert.ok(steps >= 12, `only ${steps} npm ci steps found`);
   assert.equal(loglevel, 1, "exactly one npm ci step logs at --loglevel http");
 });
 

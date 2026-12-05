@@ -237,18 +237,13 @@ jobs:
 
       - name: Download standards
         id: standards
-        if: (inputs.mode == 'suite' && inputs.event-name == 'workflow_dispatch') || inputs.lane-block != ''
+        if: inputs.mode == 'suite' && inputs.event-name == 'workflow_dispatch'
         uses: melodic-software/ci-workflows/.github/actions/download-standards@main
 
       - name: Set up Node
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
         with:
           node-version-file: .base/.node-version
-
-      - name: Install resolve-config's packages
-        if: inputs.lane-block != ''
-        timeout-minutes: 3
-        run: npm ci --ignore-scripts --omit=dev --prefix .base/.github/actions/resolve-config
 
       - name: Check the kill switch
         id: kill
@@ -257,7 +252,6 @@ jobs:
           value: ${{ vars.CLAUDE_LANES_DISABLED }}
           repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
           lane: ${{ inputs.lane-block }}
-          standards-path: ${{ steps.standards.outputs.path }}
 
       - name: Check upstream status
         id: upstream

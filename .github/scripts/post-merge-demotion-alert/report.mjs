@@ -19,6 +19,7 @@ import {
   resolveRedMain,
 } from "./red-main.mjs";
 import { budgetedClient, pages } from "../lib/github-rest.mjs";
+import { readRedMain } from "../lib/lane-config.mjs";
 import { ACTIONS_BOT_ID as BOT_ID } from "../lib/lane-vocabulary.mjs";
 import { KINDS, parseRecordMarker, recordPrefix } from "./demotion-record.mjs";
 
@@ -275,14 +276,11 @@ export async function report(env, { call, sleep, clock, loadConfig, revertApplie
 }
 
 async function main(env = process.env) {
-  const { redMainFromBase } = await import(
-    pathToFileURL(`${env.BASE_PATH}/.github/actions/resolve-config/resolve-config.mjs`).href
-  );
   const result = await report(env, {
     call: client(env),
     sleep: (ms) => delay(ms),
     clock: () => new Date().toISOString(),
-    loadConfig: () => redMainFromBase({ BASE_PATH: env.BASE_PATH, STANDARDS_DIR: env.STANDARDS_DIR }),
+    loadConfig: () => readRedMain(env.BASE_PATH || ".base"),
     revertApplies: revertAppliesWithGit(env.BASE_PATH),
   });
   console.log(result.posted ? `reported on #${result.target}` : result.summary);
