@@ -195,9 +195,16 @@ def line_flags(text):
     return flags
 
 
+def _hunk_neighbors(start, count):
+    """0-based indexes of the unchanged lines just before and just after a `-U0` hunk side."""
+    before = start - 2 if count else start - 1
+    return before, before + count + 1
+
+
 def cut_hunks_flags(base_text, head_text, hunks):
     """The flags that condition every line `hunks` cut on both sides, or None when any non-blank
-    cut line has no condition."""
+    cut line has no condition. An unchanged line next to a cut whose condition the cut changes
+    (a deleted or rewritten flag clause leaving the rest of its paragraph) counts as cut too."""
     base_flags, head_flags = line_flags(base_text), line_flags(head_text)
     base_lines, head_lines = base_text.splitlines(), head_text.splitlines()
     found = set()
@@ -212,6 +219,23 @@ def cut_hunks_flags(base_text, head_text, hunks):
                 if not flags[index]:
                     return None
                 found.update(flags[index])
+        neighbors = zip(
+            _hunk_neighbors(old_start, old_count),
+            _hunk_neighbors(new_start, new_count),
+        )
+        for old_index, new_index in neighbors:
+            if not (
+                0 <= old_index < len(base_lines) and 0 <= new_index < len(head_lines)
+            ):
+                continue
+            if not head_lines[new_index].strip():
+                continue
+            old_flags, new_flags = base_flags[old_index], head_flags[new_index]
+            if old_flags == new_flags:
+                continue
+            if not old_flags or not new_flags:
+                return None
+            found.update(old_flags | new_flags)
     return frozenset(found) or None
 
 

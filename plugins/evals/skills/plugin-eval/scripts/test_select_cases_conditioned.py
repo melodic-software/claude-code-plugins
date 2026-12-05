@@ -116,6 +116,21 @@ class SelectCasesConditionedTest(unittest.TestCase):
         block = self._edit("With `--deep`, `--wide` or\n`--long`, read", "Read")
         self.assertEqual("fl-deep fl-fast fl-plain", block["cases"])
 
+    def test_deleting_flag_clause_line_left_paragraph_selects_every_case(self):
+        path = self.repo / SKILL
+        text = path.read_text(encoding="utf-8")
+        text = text.replace(
+            "Check every item in the target.\n",
+            "Check every item in the target.\n\n"
+            "With `--deep`, read extended notes.\n"
+            "Report every finding before proceeding.\n",
+        )
+        path.write_text(text, encoding="utf-8")
+        _commit_all(self.repo, "add two-line flagged paragraph")
+        _git(self.repo, "branch", "-f", "base")
+        block = self._edit("With `--deep`, read extended notes.\n", "")
+        self.assertEqual("fl-deep fl-fast fl-plain", block["cases"])
+
     def test_cuts_under_two_flags_select_cases_of_either(self):
         path = self.repo / SKILL
         text = path.read_text(encoding="utf-8")
@@ -136,6 +151,19 @@ class LineFlagsTest(unittest.TestCase):
         wide = frozenset(["--deep", "--wide", "--long"])
         fast, none = frozenset(["--fast"]), frozenset()
         self.assertEqual([none] * 8 + [wide, wide, none, fast], flags)
+
+    def test_deleting_flag_clause_checks_surviving_paragraph(self):
+        base = "Intro.\n\nWith `--deep`, read notes.\nReport findings.\n"
+        head = "Intro.\n\nReport findings.\n"
+        self.assertIsNone(select_mapping.cut_hunks_flags(base, head, [(3, 1, 2, 0)]))
+
+    def test_deleting_whole_flag_paragraph_keeps_its_flag(self):
+        base = "Intro.\n\nWith `--deep`, read notes.\n\nOutro.\n"
+        head = "Intro.\n\nOutro.\n"
+        self.assertEqual(
+            frozenset(["--deep"]),
+            select_mapping.cut_hunks_flags(base, head, [(3, 2, 2, 0)]),
+        )
 
     def test_clause_without_a_flag_is_unconditioned(self):
         flags = select_mapping.line_flags("With care, read `--deep` notes.\n")
