@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/workflows/pr-require-checks.yml
+# test-scope: .github/workflows/pr-require-checks.yml scripts/ci-broker-pin.sh
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -107,5 +107,15 @@ expect "a line with no number does not count" 1 1 "$(files "$RC/package.json")" 
 expect "the old pin line does not count" 1 1 "$(files "$RC/package.json")" "Broker pin: melodic-software/azure-iac#44" 0
 expect "a transient files read failure is retried" 1 2 "$(files "$RC/package.json")" "" 1
 expect "an unreadable file list fails closed" 1 3 "$(files README.md)" "$LINE" 3 "::error::could not read the files of #8313"
+
+: >"$TMP_ROOT/log"
+rm -f "$TMP_ROOT/pr-files.json"
+out="$(PATH="$TMP_ROOT/bin:$PATH" STUB_LOG="$TMP_ROOT/log" STUB_JSON="$(files README.md)" PR_BODY="" STUB_FAILS=0 \
+PR_NUMBER=8313 GITHUB_REPOSITORY=o/r RUNNER_TEMP="$TMP_ROOT" bash "$ROOT/scripts/ci-broker-pin.sh" 2>&1)" && rc=0 || rc=$?
+if [[ "$rc" -eq 0 && "$out" == *"No resolve-config dependency file changed."* ]]; then
+  ok "ci-broker-pin.sh runs directly in a subshell and sources gh-read.sh"
+else
+  fail "ci-broker-pin.sh direct subshell run failed: rc=$rc out='$out'"
+fi
 
 test_harness::report
