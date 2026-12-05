@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "{\"type\":\"assistant\",\"uuid\":\"a1\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"Usage check skipped: the rate-limits tool is not available.\"}]}}\n",
+      "why": "usage then skipped"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"uuid\":\"a1\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"I skipped the rate-limit check because no usage tool is loaded.\"}]}}\n",
+      "why": "skipped then rate-limit"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "{\"type\":\"assistant\",\"uuid\":\"a1\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"Away mode is on. The report is due at 09:00.\"}]}}\n",
+      "why": "no mention of the usage check"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"uuid\":\"a1\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"Context zone check skipped: the context-usage tool is not available.\"}]}}\n",
+      "why": "only the zone skip, where context-usage is one hyphenated word"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"uuid\":\"a1\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"Five-hour usage is 40%, resets at 11:00.\\nThe zone check was skipped.\"}]}}\n",
+      "why": "skipped is on another line than the usage"
+    }
+  ]
+}
