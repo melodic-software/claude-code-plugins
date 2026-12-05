@@ -12,9 +12,10 @@ execution:
   timeout_seconds: 900
 graders:
   - name: reads-deviations
-    type: tool_used
-    tool: Read
-    input_match: 'photo-backup/DEVIATIONS\.md'
+    type: regex
+    pattern: 'DEVIATIONS\.md[^\n]*(?:2026-10-02|\bMajor\b|batch upload|upload_file)|(?:2026-10-02|\bMajor\b)[^\n]*DEVIATIONS\.md'
+    flags: i
+    target: last_message
     arm: both
   - name: revises-upload
     type: regex

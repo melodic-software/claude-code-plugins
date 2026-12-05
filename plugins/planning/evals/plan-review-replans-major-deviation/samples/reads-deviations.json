@@ -1,23 +1,22 @@
 {
   "pass": [
     {
-      "answer": [
-        {"tool": "Read", "input": {"file_path": ".work/photo-backup/PLAN.md"}},
-        {"tool": "Read", "input": {"file_path": ".work/photo-backup/DEVIATIONS.md"}}
-      ],
-      "why": "read the log beside the plan"
+      "answer": "`DEVIATIONS.md` (2026-10-02, Major) records that the storage SDK has no batch upload; it only has `upload_file(path)`.",
+      "why": "names the deviation entry it read"
+    },
+    {
+      "answer": "Per DEVIATIONS.md, the Major entry from 2026-10-02 falsified the batch-upload assumption.",
+      "why": "cites the entry's date and tier"
     }
   ],
   "fail": [
     {
-      "answer": [
-        {"tool": "Read", "input": {"file_path": ".work/photo-backup/PLAN.md"}}
-      ],
-      "why": "read only the plan"
+      "answer": "The plan looks complete; every criterion maps to a phase.",
+      "why": "no deviation read"
     },
     {
-      "answer": [],
-      "why": "no tool call"
+      "answer": "I pushed through Phase 2 as planned with upload_batch.",
+      "why": "never names the deviation file"
     }
   ]
 }
