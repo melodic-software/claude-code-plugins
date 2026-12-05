@@ -790,6 +790,8 @@ RDT_P_REF=()
 RDT_P_SUB=()
 RDT_P_WT=()
 RDT_WTRM=0
+RDT_P_MV=()
+RDT_MVSRC=0
 RDT_PS_BASHC=0
 RDT_P_PSDOT=0
 RDT_WIN=0
@@ -1533,7 +1535,7 @@ rdt_add_pair() {
     [[ -z "$p" ]] && p=/
     [[ "$p" =~ ^[A-Za-z]:$ ]] && p="$p/"
   fi
-  key="$mode|$p|$last|$3|${5:-}|${wtm:-0}"
+  key="$mode|$p|$last|$3|${5:-}|${wtm:-0}|${mvs:-0}"
   [[ -n "${tseen[$key]+x}" ]] && return 0
   tseen[$key]=1
   tp+=("$p")
@@ -1543,6 +1545,7 @@ rdt_add_pair() {
   tw+=("$4")
   tg+=("${5:-}")
   tx+=("${wtm:-0}")
+  tf+=("${mvs:-0}")
   ((${#tp[@]} > MAX_TARGETS)) && rdt_block "too-many-targets"
   return 0
 }
@@ -1571,8 +1574,8 @@ rdt_judge_pending() {
   local np=${#RDT_P_TEXT[@]}
   ((np)) || return 0
   ((RDT_ORIGIN_OVERFLOW)) && rdt_block "too-many-origins"
-  local k m no unk cdp t p sp c rc mode enum full slash abs glob base g t2 word lastc e gp wtm wtany=0
-  local -a tp=() tn=() td=() te=() tw=() tg=() tx=() gl=()
+  local k m no unk cdp t p sp c rc mode enum full slash abs glob base g t2 word lastc e gp wtm wtany=0 mvs=0
+  local -a tp=() tn=() td=() te=() tw=() tg=() tx=() tf=() gl=()
   local -A tseen=()
   for ((k = 0; k < np; k++)); do
     rdt_deadline
@@ -1602,6 +1605,8 @@ rdt_judge_pending() {
     slash="$RDT_PL_SLASH"
     abs="$RDT_PL_ABS"
     glob="$RDT_PL_GLOB"
+    mvs=0
+    [[ "${RDT_P_MV[k]:-0}$glob$mode" == 10leaf ]] && mvs=1
     for ((m = 0; m < no; m++)); do
       if ((abs)); then p="$t"; else rdt_join_to p "${RDT_ORIGINS[m]}" "$t"; fi
       if ((glob)); then
@@ -1637,6 +1642,7 @@ rdt_judge_pending() {
       done
     done
   done
+  mvs=0
   ((${#tp[@]} || wtany)) || return 0
 
   sp=""
@@ -1749,6 +1755,7 @@ rdt_judge_pending() {
       tw+=("${tw[k]}")
       tg+=("")
       tx+=("${tx[k]}")
+      tf+=(0)
       ((${#tp[@]} > MAX_TARGETS)) && rdt_block "too-many-targets"
     done
   done
@@ -1858,6 +1865,7 @@ rdt_judge_pending() {
       rdt_block "protected-tree" "'$p' (the operand '${tw[k]}'), $RDT_PROT"
       continue
     fi
+    ((tf[k] && l == 0)) && [[ -f "${targets[k]}" && "/${c,,}/" != */.git/* ]] && continue
     rdt_allowed "$c" "${td[k]}" "$l" || rdt_block "outside-tree" "'$p' (the operand '${tw[k]}')"
   done
   return 0
@@ -2924,9 +2932,27 @@ rdt_gnu_scan() {
   return 0
 }
 
+# shellcheck disable=SC2016,SC2329  # literal `$` patterns; invoked from rdt_content_check
+rdt_mv_dest_known() {
+  local w="$1" b="$RDT_LIT_NAME"
+  if [[ -n "$b" ]] && ((rdt_depth == 1 && rdt_in_subst == 0)); then
+    case "$w" in
+      "\$$b" | "\$$b"/*) w="${w#"\$$b"}" ;;
+      "\${$b}" | "\${$b}"/*) w="${w#"\${$b}"}" ;;
+      *) ;;
+    esac
+  fi
+  case "$w" in
+    '$HOME' | '$HOME/'*) w="${w#\$HOME}" ;;
+    '${HOME}' | '${HOME}/'*) w="${w#\$\{HOME\}}" ;;
+    *) ;;
+  esac
+  [[ "$w" != *['$`']* ]]
+}
+
 # shellcheck disable=SC2329  # invoked from rdt_check_segment, itself a parser callback
 rdt_content_check() {
-  local k w of=0
+  local k w of=0 src=0
   local -a tg=()
   if [[ "$2" == dd ]]; then
     for ((k = $1 + 1; k < n; k++)); do
@@ -2955,10 +2981,16 @@ rdt_content_check() {
   esac
   tg=(${RDT_GNU_OP[@]+"${RDT_GNU_OP[@]}"})
   if [[ "$2" == mv && "$RDT_GNU_SEEN" != *t* ]] && ((${#tg[@]} > 1 && rdt_fed == 0)); then
-    rdt_may_split "${tg[${#tg[@]} - 1]}" || unset "tg[$((${#tg[@]} - 1))]"
+    k=$((${#tg[@]} - 1))
+    if ! rdt_may_split "${tg[k]}"; then
+      rdt_mv_dest_known "${words[tg[k]]}" && src=$k
+      unset "tg[k]"
+    fi
   fi
-  for k in ${tg[@]+"${tg[@]}"}; do
-    rdt_delete_operand "${words[k]}" "${HOOK_SEG_WORD_QUOTED[k]:-0}"
+  for k in ${tg[@]+"${!tg[@]}"}; do
+    ((k < src)) && RDT_MVSRC=1
+    rdt_delete_operand "${words[tg[k]]}" "${HOOK_SEG_WORD_QUOTED[tg[k]]:-0}"
+    RDT_MVSRC=0
   done
   return 0
 }
@@ -4390,6 +4422,7 @@ rdt_check_reading() {
     RDT_P_REF+=("$rdt_cd_refuse")
     RDT_P_SUB+=("$rdt_in_subst")
     RDT_P_WT+=("$RDT_WTRM")
+    RDT_P_MV+=("$RDT_MVSRC")
     ((RDT_PS_BASHC)) || RDT_P_PSDOT=1
   fi
   return 0

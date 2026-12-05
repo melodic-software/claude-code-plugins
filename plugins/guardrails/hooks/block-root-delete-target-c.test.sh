@@ -462,6 +462,43 @@ rdt_arp 'unset key: Clear-Content under the root blocks' 2 "Clear-Content '$RDT_
 rdt_arp 'Clear-Content under the root allowed' 0 "Clear-Content '$RDT_AR/child/x.txt'" "$RDT_AR"
 rdt_arp 'Move-Item of the root itself blocks' 2 "Move-Item '$RDT_AR' '$RDT_AR2/moved'" "$RDT_AR"
 
+RDT_MF="$RDT_AB/mv-file-checkout"
+mkdir -p "$RDT_MF/.git" "$RDT_MF/.work" "$RDT_MF/docs" "$RDT_AH/.claude"
+printf 'x\n' >"$RDT_MF/README.md"
+printf 'x\n' >"$RDT_MF/.git/config"
+printf '{}\n' >"$RDT_AH/.claude/settings.json"
+rdt_ar 'moves: a plain-file source outside the tree allowed like rm of it' 0 "mv '$RDT_MF/README.md' '$RDT_MF/.work/README.md'"
+rdt_ar 'moves: the non-recursive rm of that file allowed' 0 "rm '$RDT_MF/README.md'"
+rdt_ar 'moves: a literal-bound plain-file source allowed' 0 "O=$RDT_MF; mv \"\$O/README.md\" \"\$O/.work/README.md\""
+rdt_ar 'moves: a plain-file source after options allowed' 0 "mv -f -S .bak -- '$RDT_MF/README.md' '$RDT_MF/.work/'"
+rdt_ar 'moves: a directory source still blocks' 2 "mv '$RDT_MF/docs' '$RDT_MF/.work/docs'"
+rdt_ar 'moves: a glob source still blocks' 2 "mv '$RDT_MF/'*.md '$RDT_MF/.work/'"
+rdt_ar 'moves: a file out of a .git directory still blocks' 2 "mv '$RDT_MF/.git/config' '$RDT_MF/.work/config'"
+rdt_ar 'moves: ~/.claude/settings.json still blocks' 2 'mv ~/.claude/settings.json /tmp/rdt-settings.json'
+rdt_ar 'moves: a missing source still blocks' 2 "mv '$RDT_MF/rdt-missing.md' '$RDT_MF/.work/'"
+rdt_ar 'moves: a plain-file source beside a directory source still blocks' 2 "mv '$RDT_MF/README.md' '$RDT_MF/docs' '$RDT_MF/.work/'"
+rdt_ar 'moves: a plain-file source with an unresolved destination still blocks' 2 "mv '$RDT_MF/README.md' \"\$D/\""
+rdt_ar 'moves: a plain-file source with an unresolved destination path still blocks' 2 "mv '$RDT_MF/README.md' \"\$D/x.md\""
+rdt_ar 'moves: a plain-file source with an unquoted unresolved destination still blocks' 2 "mv '$RDT_MF/README.md' \$D/"
+rdt_ar 'moves: a plain-file source into HOME allowed' 0 "mv '$RDT_MF/README.md' \"\$HOME/README.md\""
+rdt_ar 'moves: a bare variable source still blocks' 2 "mv \"\$D\" '$RDT_MF/.work/'"
+rdt_ar 'moves: rm -rf of the same file after the move still blocks' 2 "mv '$RDT_MF/README.md' '$RDT_MF/.work/'; rm -rf '$RDT_MF/README.md'"
+rdt_ar 'moves: rm -rf of the same file before the move still blocks' 2 "rm -rf '$RDT_MF/README.md'; mv '$RDT_MF/README.md' '$RDT_MF/.work/'"
+mkdir -p "$TEST_TMPDIR/rdt-lane-home"
+expect_both 'moves: rm -rf of another lane from a home-directory session still blocks' 2 --cwd "$TEST_TMPDIR/rdt-lane-home" \
+  --command "rm -rf '$RDT_AR/child'" -- "HOME=$TEST_TMPDIR/rdt-lane-home"
+expect_both 'moves: a plain-file source under a listed protected tree still blocks' 2 --cwd / \
+  --command "mv '$RDT_MF/README.md' '$RDT_AO/README.md'" -- "HOME=$RDT_AH" "CLAUDE_PLUGIN_OPTION_BLOCK_ROOT_DELETE_TARGET_PROTECTED_TREES=$RDT_MF"
+mkdir -p "$TEST_TMPDIR/claude-rdt/-proj/sess-a/scratchpad" "$TEST_TMPDIR/claude-rdt/-proj/sess-b/scratchpad"
+printf 'x\n' >"$TEST_TMPDIR/claude-rdt/-proj/sess-b/scratchpad/f.txt"
+expect_both "moves: a plain-file source in another session's scratchpad still blocks" 2 --payload \
+  "$(rdt_pl "mv '$TEST_TMPDIR/claude-rdt/-proj/sess-b/scratchpad/f.txt' build/rdt-out" "$RDT_TOP" "$TEST_TMPDIR/claude-rdt/-proj/sess-a/scratchpad")"
+if MSYS=winsymlinks:lnk ln -s "$RDT_MF/README.md" "$RDT_MF/rdt-link.md" 2>/dev/null && [[ -L "$RDT_MF/rdt-link.md" ]]; then
+  rdt_ar 'moves: a symlink source still blocks' 2 "mv '$RDT_MF/rdt-link.md' '$RDT_MF/.work/'"
+else
+  rdt_skip "ln -s makes no real symlink on this host (1 case)"
+fi
+
 while IFS= read -r rdt_cmd; do
   [[ -n "$rdt_cmd" ]] || continue
   expect_both "moves: $rdt_cmd allowed" 0 --command "$rdt_cmd"
