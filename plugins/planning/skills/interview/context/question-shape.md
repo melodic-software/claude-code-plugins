@@ -106,7 +106,7 @@ title asks what problem the work solves, its Context names the solution and infe
 `Your answer settles:` line says the answer decides whether to rethink the approach against that
 problem or accept the named solution), asked first; an idea naming neither asks first what problem it solves and why, kept in the user's words
 for the Intent line; `reported`-only evidence gets one question for the restated problem and its
-last instance, what it cost and who hit it ("Reported-only evidence"); a Problem field that would
+last instance, what it cost and who hit it ("Reported-only evidence"; not under `ask_when: stop-list`, [`loop.md`](loop.md) "Engineering defaults"); a Problem field that would
 read `unknown` gets candidates, with sources, to confirm ("Candidates for an unknown field").
 
 **Fixed in the first decision round.** In an engineering session, the first decision round after

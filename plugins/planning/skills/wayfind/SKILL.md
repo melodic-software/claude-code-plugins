@@ -67,7 +67,7 @@ artifact sets the item's type (work step 5's table).
 - **Interview is the entry.** `/planning:interview` suggests wayfind once an interview passes its
   size threshold; that skill owns the threshold. An effort that fits one session skips the map.
 - **Chart reads an existing interview ledger** and seeds the map from it (chart step 1). With no
-  interview of the effort behind it, and only when the no-fog bail-out has not fired, chart offers the
+  interview of the effort behind it (and none the user says was run), and only when the no-fog bail-out has not fired, chart offers the
   interview first, preloaded with what the user has already said, and runs it inline.
 - **The map closes to `/planning:prd`, `/planning:plan` then `/work-items:decompose` (if enabled), or
   `/work-items:work` (if enabled)**, or ends in

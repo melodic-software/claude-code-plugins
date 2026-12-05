@@ -601,9 +601,66 @@ export async function reconcilerRecordVouches({ github, repository, defaultBranc
   }
 }
 
+function parseAppLabels(appLabel) {
+  return String(appLabel ?? "")
+    .split(/[\s,]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+/**
+ * Resolve `Work status` field-id and option-id from the trusted `pr-pipeline.yaml`
+ * checked out from main (`models.issue-status`), requiring no org-level API scope on GITHUB_TOKEN.
+ */
+function resolveAppFieldFromConfig(configPath, appFieldName) {
+  if (!configPath || appFieldName.name !== "Work status") {
+    throw new Stop("list-unreadable");
+  }
+  let text;
+  try {
+    text = readFileSync(configPath, "utf8");
+  } catch {
+    throw new Stop("list-unreadable");
+  }
+  const lines = text.split(/\r?\n/);
+  let inIssueStatus = false;
+  let inOptions = false;
+  let fieldId = null;
+  let optionId = null;
+  for (const raw of lines) {
+    const line = raw.replace(/#.*$/, "");
+    if (!inIssueStatus) {
+      if (/^ {2}issue-status:\s*$/.test(line)) inIssueStatus = true;
+      continue;
+    }
+    if (/^\S|^ {2}\S/.test(line)) break;
+    const fid = /^ {4}field-id:\s*"?([1-9][0-9]{0,14})"?\s*$/.exec(line);
+    if (fid) {
+      fieldId = fid[1];
+      inOptions = false;
+      continue;
+    }
+    if (/^ {4}options:\s*$/.test(line)) {
+      inOptions = true;
+      continue;
+    }
+    if (/^ {4}\S/.test(line)) {
+      inOptions = false;
+      continue;
+    }
+    if (inOptions) {
+      const opt = /^ {6}"?([1-9][0-9]{0,14})"?\s*:\s*([A-Za-z0-9_-]+)\s*$/.exec(line);
+      if (opt && opt[2] === appFieldName.option) optionId = opt[1];
+    }
+  }
+  if (!fieldId || !optionId) throw new Stop("list-unreadable");
+  return { id: fieldId, option: optionId };
+}
+
 function appTrigger(event, appLabel, appField) {
-  if (appLabel !== "" && event.action === "labeled" && event.label?.name === appLabel) {
-    return appLabel;
+  const labels = parseAppLabels(appLabel);
+  if (labels.length > 0 && event.action === "labeled" && labels.includes(event.label?.name)) {
+    return event.label.name;
   }
   if (
     appField !== null &&
@@ -616,8 +673,12 @@ function appTrigger(event, appLabel, appField) {
   return null;
 }
 
-async function checkAppLabel({ github, repository, event, list, deniedIds, lanesAppId, appLabel, appField, runId, runAttempt }) {
-  const trigger = appTrigger(event, appLabel, appField);
+async function checkAppLabel({ github, repository, event, list, deniedIds, lanesAppId, appLabel, appField, appFieldName, appFieldConfig, runId, runAttempt }) {
+  let effectiveField = appField;
+  if (effectiveField === null && appFieldName !== null && event.action === "field_added") {
+    effectiveField = resolveAppFieldFromConfig(appFieldConfig, appFieldName);
+  }
+  const trigger = appTrigger(event, appLabel, effectiveField);
   if (trigger === null) {
     throw new Stop("bot-actor");
   }
@@ -633,7 +694,7 @@ async function checkAppLabel({ github, repository, event, list, deniedIds, lanes
   return { ...stopped("ok"), proceed: "true" };
 }
 
-async function evaluateActors({ github, repository, eventName, event, list, deniedIds, requireKind, lanesAppId, appLabel, appField, botSenderIds = new Set(), issueAuthor = false, runId, runAttempt }) {
+async function evaluateActors({ github, repository, eventName, event, list, deniedIds, requireKind, lanesAppId, appLabel, appField, appFieldName = null, appFieldConfig = "", botSenderIds = new Set(), issueAuthor = false, runId, runAttempt }) {
   if (eventName !== "workflow_dispatch" && eventName !== "issues" && eventName !== "push") {
     throw new Stop("no-pr");
   }
@@ -643,11 +704,11 @@ async function evaluateActors({ github, repository, eventName, event, list, deni
   if (
     eventName === "issues" &&
     requireKind === "human" &&
-    (appLabel !== "" || appField !== null) &&
+    (parseAppLabels(appLabel).length > 0 || appField !== null || appFieldName !== null) &&
     lanesAppId !== null &&
     event.sender?.id === lanesAppId
   ) {
-    return checkAppLabel({ github, repository, event, list, deniedIds, lanesAppId, appLabel, appField, runId, runAttempt });
+    return checkAppLabel({ github, repository, event, list, deniedIds, lanesAppId, appLabel, appField, appFieldName, appFieldConfig, runId, runAttempt });
   }
   const pool = requireKind === "human" ? list.humans : list.ids;
   if (eventName !== "push") {
@@ -684,6 +745,8 @@ export async function evaluateTrigger({
   requireKind = "",
   appLabel = "",
   appField = null,
+  appFieldName = null,
+  appFieldConfig = "",
   botSenderIds = new Set(),
   issueAuthor = false,
   runId = "",
@@ -700,7 +763,7 @@ export async function evaluateTrigger({
     throw new Stop("no-pr");
   }
   if (requirePr === "false") {
-    return evaluateActors({ github, repository, eventName, event, list, deniedIds, requireKind, lanesAppId, appLabel, appField, botSenderIds, issueAuthor, runId, runAttempt });
+    return evaluateActors({ github, repository, eventName, event, list, deniedIds, requireKind, lanesAppId, appLabel, appField, appFieldName, appFieldConfig, botSenderIds, issueAuthor, runId, runAttempt });
   }
   if (requirePr !== "true") {
     throw new Stop("no-pr");
@@ -886,6 +949,11 @@ export async function main({ env = process.env, github, sleep = defaultSleep, at
         ENV_ID.test(env.APP_FIELD_ID ?? "") && ENV_ID.test(env.APP_FIELD_OPTION ?? "")
           ? { id: env.APP_FIELD_ID, option: env.APP_FIELD_OPTION }
           : null,
+      appFieldName:
+        (env.APP_FIELD_NAME ?? "").trim() !== "" && (env.APP_FIELD_OPTION_NAME ?? "").trim() !== ""
+          ? { name: env.APP_FIELD_NAME.trim(), option: env.APP_FIELD_OPTION_NAME.trim() }
+          : null,
+      appFieldConfig: (env.APP_FIELD_CONFIG ?? "").trim(),
       botSenderIds,
       issueAuthor: env.ISSUE_AUTHOR === "true",
       dispatchedWorkflow: env.DISPATCHED_WORKFLOW ?? "",

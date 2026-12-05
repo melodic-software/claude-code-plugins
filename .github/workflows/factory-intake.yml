@@ -19,53 +19,15 @@ concurrency:
 jobs:
   gate:
     name: Gate
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    cache-mode: none
     permissions:
       actions: read
       contents: read
       issues: read
-    env: { API_BUDGET_TOKEN: github-token }
-    outputs:
-      proceed: ${{ steps.gate.outputs.proceed }}
-    steps:
-      - name: Resolve main's tip
-        id: tip
-        uses: melodic-software/ci-workflows/.github/actions/resolve-branch-tip@main
-        with:
-          branch: main
-      - name: Check out trusted trigger action
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ steps.tip.outputs.sha }}
-          path: .base
-          persist-credentials: false
-          sparse-checkout: |
-            /.github/actions/check-kill-switch/
-            /.github/actions/check-trusted-trigger/
-            /.github/actions/log-api-budget/
-            /.github/scripts/lib/
-          sparse-checkout-cone-mode: false
-      - name: Download standards
-        id: standards
-        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
-      - name: Check the trigger
-        id: gate
-        uses: ./.base/.github/actions/check-trusted-trigger # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
-        with:
-          standards-path: ${{ steps.standards.outputs.path }}
-          require-pr: "false"
-          require-kind: human
-          lanes-app-id: ${{ vars.AUTOMATION_LANES_APP_SENDER_ID }}
-          app-label: needs-triage
-          bot-sender-ids: "41898282"
-      - name: Log the API budget at the end
-        if: always()
-        continue-on-error: true
-        timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
-        with:
-          tokens: github-token
+    uses: $/.github/workflows/_factory-gate.yml
+    with:
+      app-label: needs-triage
+      bot-sender-ids: "41898282"
 
   label-needs-triage:
     name: Label Needs Triage
@@ -91,7 +53,7 @@ jobs:
       runner: ubuntu-24.04
       role: issue-lane
       issue-number: ${{ inputs.issue-number || format('{0}', github.event.issue.number) }}
-      allowed-labels: 'needs-human,needs-owner-decision,needs-spec,needs-reporter-info,area: security,duplicate'
+      allowed-labels: 'needs-human,needs-owner-decision,area: security,needs-exploration,needs-research,needs-prototype'
       lane-transcript-public-key: ${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}
     secrets:
       CLAUDE_API_KEY: ${{ secrets.ISSUE_LANE_CLAUDE_API_KEY }}

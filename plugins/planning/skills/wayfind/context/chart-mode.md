@@ -37,10 +37,13 @@ skill's chain), stop and report that charting needs an interactive session. Do n
      the fog must come from the survey; a seeded interview with no fog goes back to its own
      handoff and resume.
    - **No interview yet:** only once the bail-out has not fired, when neither the slice nor this
-     conversation holds an interview of the effort, offer to run it first, preloaded with what the
+     conversation holds an interview of the effort and the user has not said one was run, offer to run it first, preloaded with what the
      user has said (the topic, stated constraints, any starting point). On yes, invoke
      `/planning:interview` via the Skill tool with that preload and continue from its ledger once
-     it hands off. On no, chart only if the user still asks for a map. The message holding
+     it hands off. On no, chart only if the user still asks for a map. When the user says the effort was already interviewed (a started,
+     unfinished interview counts) but no ledger is found, make no interview offer: the settled
+     answers and open questions the user's own messages state seed the map as above, and when they
+     state none, the first message that asks the user anything asks them to paste them. The message holding
      the offer ends on its questions (the offer with what it would preload, step 2's destination
      question, and any glossary offer) and waits: its last line is one of those questions. It
      shows no proposed map and neither writes out nor describes what chart does after those

@@ -47,7 +47,8 @@
         "adapter": "claude",
         "model": "sonnet",
         "effort": "medium",
-        "maxTurns": 20
+        "maxTurns": 20,
+        "prompt": ".github/prompts/intake-triage.md"
       },
       "dossier": {
         "adapter": "claude",
@@ -160,6 +161,7 @@
   },
   "conveyor": {
     "conwip": {
+      "enabled": true,
       "lowWater": 10,
       "highWater": 25,
       "bypassLabels": ["main-red", "upstream-changelog"]

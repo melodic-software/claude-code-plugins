@@ -261,9 +261,8 @@ test("every model launcher sits behind a runner isolation that fails closed: a f
   }
   assert.deepEqual(open, []);
 });
-test("every Work status field id written outside models.issue-status equals its field-id", () => {
+test("every Work status field id written outside models.issue-status equals its field-id, and factory-work uses named lookup", () => {
   const sites = [
-    [".github/workflows/factory-work.yml", /github\.event\.issue_field\.id == (\d+)/g],
     [".github/workflows/maintenance-file-dead-links.yml", /field_id: (\d+), value: "needs-triage"/g],
     [".github/workflows/post-merge-file-demotion-issues.yml", /field_id: (\d+), value: "needs-human"/g],
     [".github/scripts/maintenance-monitor-signals/monitor.mjs", /WORK_STATUS_FIELD = (\d+);/g],
@@ -274,6 +273,11 @@ test("every Work status field id written outside models.issue-status equals its 
     assert.ok(ids.length > 0, `${path} names the Work status field`);
     assert.deepEqual(ids, ids.map(() => ISSUE_STATUS["field-id"]), path);
   }
+  const factoryWork = read("../../../.github/workflows/factory-work.yml");
+  assert.doesNotMatch(factoryWork, /\b48484079\b|\b84879220\b/, "factory-work.yml carries no hardcoded Work status magic IDs");
+  assert.match(factoryWork, /app-field-name: Work status/);
+  assert.match(factoryWork, /app-field-option-name: agent-ready/);
+  assert.match(factoryWork, /github\.event\.issue_field\.name == 'Work status' && github\.event\.issue_field_value\.option\.name == 'agent-ready'/);
 });
 
 const READ_RUNNER = "./.github/workflows/pr-run-activity-read.yml";
@@ -419,6 +423,7 @@ function everyBranchSameRepo(expression) {
     return terms.includes(DISPATCH) || terms.includes(SAME_REPO);
   });
 }
+const FACTORY_GATE_REUSABLE = "$/.github/workflows/_factory-gate.yml";
 function jobGates(doc, job) {
   const gates = new Set();
   const needs = [job.needs ?? []].flat();
@@ -431,6 +436,19 @@ function jobGates(doc, job) {
     const [, need, output] = term.match(/^needs\.([\w-]+)\.outputs\.([\w-]+) == 'true'$/) ?? [];
     if (!needs.includes(need)) continue;
     const gateJob = doc.jobs?.[need] ?? {};
+    if (gateJob.uses === FACTORY_GATE_REUSABLE && output === "proceed") {
+      const reusable = workflow("_factory-gate.yml");
+      const wfOut = String(reusable.on?.workflow_call?.outputs?.proceed?.value ?? "").trim();
+      const jobOut = String(reusable.jobs?.gate?.outputs?.proceed ?? "").trim();
+      const [, innerStepId] = jobOut.match(/^\$\{\{\s*steps\.([\w-]+)\.outputs\.proceed\s*\}\}$/) ?? [];
+      if (
+        wfOut === "${{ jobs.gate.outputs.proceed }}" &&
+        innerStepId &&
+        (reusable.jobs?.gate?.steps ?? []).some((step) => step.id === innerStepId && step.uses === TRUSTED_TRIGGER)
+      ) {
+        gates.add("author");
+      }
+    }
     const [, stepId] =
       String(gateJob.outputs?.[output] ?? "").match(/^\$\{\{\s*steps\.([\w-]+)\.outputs\.proceed\s*(?:== 'true' && [^|]+)?\}\}$/) ?? [];
     if (stepId && (gateJob.steps ?? []).some((step) => step.id === stepId && step.uses === TRUSTED_TRIGGER)) gates.add("author");
