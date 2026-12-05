@@ -49,8 +49,6 @@ export function probeContext(env = process.env) {
   return { has: name => onPath(name, env), env }
 }
 
-// Install offers reach only a session a person attends, so an unattended run that omits
-// --unattended never offers one.
 export function offersAllowed(opts = {}, env = process.env) {
   return !opts.unattended && sessionAttended(env)
 }
