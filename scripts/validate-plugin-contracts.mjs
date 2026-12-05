@@ -861,6 +861,7 @@ function gitText(args) {
 const requestedBaseRef = process.env.VALIDATE_CONTRACTS_BASE_REF?.trim() || null;
 let retirementsBaseRef = requestedBaseRef;
 let retirementsAtBase = null;
+let contractsBaseSha = null;
 if (requestedBaseRef === null) {
   console.log(
     `validate-plugin-contracts: VALIDATE_CONTRACTS_BASE_REF unset; retirements append-only check skipped`,
@@ -887,6 +888,7 @@ if (requestedBaseRef === null) {
         `validate-plugin-contracts: no merge-base of ${requestedBaseRef} and HEAD (shallow or unrelated history); the retirements append-only check compares against ${requestedBaseRef} itself`,
       );
     }
+    contractsBaseSha = compareSha;
     retirementsAtBase = new Map();
     let listing = "";
     try {
@@ -1313,6 +1315,35 @@ if (existsSync(titleBaselinePath)) {
   }
 }
 const declaredTitles = new Map();
+if (contractsBaseSha === null && titleBaseline.size > 0) {
+  console.log(
+    `validate-plugin-contracts: no base commit to read; ${TITLE_BASELINE}'s shrink-only check against the base skipped`,
+  );
+} else if (titleBaseline.size > 0) {
+  let baseText = null;
+  try {
+    baseText = gitText(["show", `${contractsBaseSha}:${TITLE_BASELINE}`]);
+  } catch {
+    console.log(
+      `validate-plugin-contracts: ${TITLE_BASELINE} has no copy at ${retirementsBaseRef}; its shrink-only check against the base skipped`,
+    );
+  }
+  if (baseText !== null) {
+    const baseIds = new Set(
+      baseText
+        .split(/\r?\n/)
+        .map((raw) => /^([^\s/#]+\/\S+) \S/.exec(raw)?.[1])
+        .filter(Boolean),
+    );
+    for (const id of titleBaseline.keys()) {
+      if (!baseIds.has(id)) {
+        failures.push(
+          `${TITLE_BASELINE}: row ${id} is not in the base copy at ${retirementsBaseRef}; the baseline only shrinks, so shorten the title instead`,
+        );
+      }
+    }
+  }
+}
 
 const titlesByKey = new Map();
 for (const path of pluginManifests) {

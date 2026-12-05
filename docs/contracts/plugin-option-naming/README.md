@@ -87,13 +87,15 @@ Read 2026-12-05. None of these pages gives a character limit for a label.
   [Where the text appears](#where-the-text-appears). Recheck it when that record's recheck fires.
   A few words; detail belongs in the description. Titles already longer when the limit landed are
   listed in `scripts/plugin-option-title-baseline.txt`, which only shrinks.
-- **One key, one title.** A key two or more plugins declare as the same option takes its title, and
-  its description where the description is not plugin-specific, from
-  [`shared-options.json`](shared-options.json). Edit that file, never a copy, then run
+- **One key, one title.** Every key two or more plugins declare needs an entry in
+  [`shared-options.json`](shared-options.json), and each plugin takes that entry's title, plus its
+  description when the entry has one (an entry leaves it out where each plugin describes its own
+  behavior). The gate fails a key two plugins declare with no entry, so an option that is not the
+  same option needs its own key. Edit that file, never a copy, then run
   `node scripts/sync-shared-plugin-options.mjs` (it also writes branding into
   `BRANDING_USER_CONFIG_OPTION` in `lib/view-registry.mjs`), `scripts/sync-shared-copies.sh`, and
-  `python3 scripts/sync-plugin-options-docs.py`.
-  Keys that follow a pattern instead:
+  `python3 scripts/sync-plugin-options-docs.py`. A shared title gets no baseline row, so it must fit
+  the limit. Keys one plugin declares follow these patterns:
 
 | Key | Title |
 |---|---|
@@ -128,9 +130,11 @@ options by the feature they configure.
 ## Gate
 
 `scripts/validate-plugin-contracts.mjs` fails a `displayName`; a title over 28 characters with no
-matching baseline row; a baseline row whose title now fits, changed, or whose key is gone; and a
-plugin's copy of a shared option that differs from `shared-options.json`, or a key two plugins
-declare with no entry there. It warns on a title that is not
+matching baseline row; a baseline row whose title now fits, changed, or whose key is gone; a
+baseline row the base branch's copy lacks (skipped, with one line saying so, when no base copy is
+readable); a missing or malformed `shared-options.json`, an entry title over 28 characters, a key
+two plugins declare with no entry, and a copy that differs from its entry. It warns on a title
+that is not
 sentence case, opens with the plugin name, uses a banned boolean word, or differs from another
 plugin's title for the same key, and on a description over 300 characters or containing markdown
 or an em dash. Sentence case is judged word by word: a title must start with a capital or digit,
