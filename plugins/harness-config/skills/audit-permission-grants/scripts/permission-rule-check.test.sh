@@ -1053,6 +1053,21 @@ jq -n '{permissions:{allow:["mcp__claude-code-remote__add_repo","mcp__my-server"
 assert_exit "a bare hyphenated MCP tool rule passes --check" 0 "$(gate_args_rc "$D_MCP" --check)"
 assert_not_contains "a bare hyphenated MCP tool rule is not P5" "$(run_args "$D_MCP")" "[P5]"
 
+p5_out() {
+  local d="$TEST_TMPDIR/p5-mcp-glob"
+  mkdir -p "$d/.claude"
+  jq -n --arg r "$1" '{permissions:{allow:[$r]}}' >"$d/.claude/settings.json"
+  run_args "$d"
+}
+for rule in 'mcp__srv__Get-*' 'mcp__srv__List-*' 'mcp__github__get_*' 'mcp__srv__*' \
+  'mcp__srv__Run-Query' 'mcp__plugin_atlassian_atlassian__getGraphObject'; do
+  assert_not_contains "'$rule' names one server's tools, not P5" "$(p5_out "$rule")" "[P5]"
+done
+for rule in 'mcp__*' 'mcp__a*__b' 'Bash ls' 'mcp__x__y z' '*'; do
+  assert_contains "'$rule' is still P5" "$(p5_out "$rule")" "[P5]"
+done
+assert_not_contains "mcp__x__y(z) keeps its Tool(specifier) verdict" "$(p5_out 'mcp__x__y(z)')" "[P5]"
+
 real_bash=$(command -v bash)
 empty_path_dir="$TEST_TMPDIR/empty-path"
 mkdir -p "$empty_path_dir"
