@@ -99,13 +99,6 @@ Structure checks run beside the bare-code check:
                   condition (`flips-if=<line>:uncheckable`), and a Context
                   line naming an open/unknown fact on a recommended question
                   requires one (`missing=<line>:flips-if`)
-  today line      each `My recommendation:` question with a `Context:` block,
-                  other than one asking what a term means or to agree a
-                  term, holds a Context line saying what exists today
-                  (`today`, `currently`, `at present`, `as it stands`,
-                  `right now`, `already`, `existing`, `exist(s)`, `there is
-                  no`, `has no`, `have no` or `nothing`), else it prints
-                  `missing=<question line>:today`
   header          a header line shaped like a label (up to four words, then
                   `:`) other than `Scope check:`, `Open:`,
                   `Next round:` (`Next round (over the cap of N):` too),
@@ -129,7 +122,7 @@ such as an emoji) and sit in bold; round.py show reads labels the same way.
 Each failure prints `missing=<line>:<what>` (`recommendation` or
 `single-recommendation` at the question line, `scope-check` or
 `single-scope-check` at line 1, `flips-if` at the recommendation line,
-`why-cost` at the `Why:` line, `today` at the question line), and
+`why-cost` at the `Why:` line), and
 the closing line gains ` structure=<n>`, which also counts the `undefined=`,
 `extra=`, `over-cap=`, `emphasis=`, `preview=`, `basis=` and `flips-if=`
 lines.
@@ -145,6 +138,12 @@ never change the exit code:
   flips-if-fact      at each `Flips if:` line, a `- Flips if:` bullet included
   existing-control   at each `My recommendation:` line
   single-pacing      at line 1, with `--pacing single`
+  today-line         at each `My recommendation:` question with a `Context:`
+                     block whose Context holds none of `today`, `currently`,
+                     `at present`, `as it stands`, `right now`, `already`,
+                     `existing`, `exist(s)`, `there is no`, `has no`, `have no`
+                     or `nothing`, other than one asking what a term means or
+                     to agree a term
 TXT
 }
 
@@ -206,7 +205,6 @@ fix_hint() {
     missing:single-recommendation) echo "keep one answer line in the question and drop the rest" ;;
     missing:answer-settles) echo "add the \`Your answer settles:\` line after \`No recommendation:\`" ;;
     missing:flips-if) echo "add a \`Flips if:\` line naming the open fact its Context names" ;;
-    missing:today) echo "add a numbered Context line saying what exists today where the change acts (\`intake groups nothing today; every report opens its own issue\`), with its source" ;;
     missing:why-cost) echo "say what the recommended answer costs in its \`Why:\` line (question-shape.md \"The shape\")" ;;
     undefined) echo "define the term in that question's own Context, even when another question defines it" ;;
     extra) echo "move the line out of the header, which holds only the round title, round 1's Problem line, Scope check, Open, Next round, Later and Term lines (under single pacing, one restate line after the title too)" ;;
@@ -780,8 +778,7 @@ out="$(LC_ALL=C awk '
         printf "missing=%d:flips-if\n", rec_line
       }
       if (has_ctx && !ctx_today && block_title !~ /(^|[^a-z])((do|does) [^?]* mean( [^?]*)?\?|agree (a|the) term)([^a-z]|$)/) {
-        missing++
-        printf "missing=%d:today\n", block_line
+        printf "check=%d:today-line\n", block_line
       }
     }
   }

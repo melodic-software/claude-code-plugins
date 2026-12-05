@@ -7,7 +7,7 @@ Later: the on-call rota
 ❓ Q14 (audit log): **Should a failed retry write to the audit log?**
 
 Context:
-1. Each retry runs in its own worker today (src/retry.ts:12)
+1. Each retry runs in its own worker (src/retry.ts:12)
 2. Your answer to Q4, one write per job, still holds (ledger)
 3. The guide batches extra writes (docs/audit-guide.md:80-100)
 

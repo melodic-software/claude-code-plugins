@@ -4,4 +4,4 @@ bump: patch
 
 ### Fixed
 
-- The round gate `check-round-codes.sh` now prints `missing=<question line>:today` when a `My recommendation:` question has a `Context:` block with no line saying what exists today, so a decision question that hides the gap fails before the round goes out.
+- The round gate `check-round-codes.sh` now prints a `check=<question line>:today-line` self-check when a `My recommendation:` question's Context has no line saying what exists today, and the terminal lane asks that question before the round goes out.

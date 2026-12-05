@@ -64,7 +64,7 @@ round named.md \
   'Scope check: 2 of 27 questions registered' \
   '' \
   '❓ Q15: **Should a failed retry page the on-call?**' \
-  'Context: each lane (one parallel builder session) retries alone (`src/retry.ts:12`). Nothing does this today.' \
+  'Context: each lane (one parallel builder session) retries alone (`src/retry.ts:12`).' \
   'This stays a scoped change (C3), and V1 has no SSO.' \
   '➡️ My recommendation: no; a lane retries silently.' \
   'Basis: verified, `src/retry.ts:12`.' \
@@ -73,7 +73,7 @@ round named.md \
   '- (a) Page on every failure. Fast response, but noisy nights.' \
   '' \
   'Q16: Does question Q15, paging on failure, change the alert threshold?' \
-  'Context: the threshold rests on Q15, paging on failure. Nothing does this today.' \
+  'Context: the threshold rests on Q15, paging on failure.' \
   '➡️ My recommendation: no; the alert threshold stays as it is (verified, src/retry.ts:12).'
 run "a round that names every code passes" 0 named.md 'bare=0 status=ok'
 
@@ -83,7 +83,7 @@ round decided.md \
   '' \
   '❓ Q15 (paging): **Should a failed retry page the on-call?**' \
   '' \
-  'Context: Nothing does this today.' \
+  'Context:' \
   '1. Each lane (one parallel builder session) retries alone (`src/retry.ts:12`).' \
   '' \
   '➡️ My recommendation: **no; a lane retries silently.**' \
@@ -99,7 +99,7 @@ run "a Decided block of comma-form lines after the asked questions passes" 0 dec
 
 round bare.md \
   'Q15: Should a failed retry page the on-call?' \
-  'Context: this follows Q14 and each lane retries alone. Nothing does this today.' \
+  'Context: this follows Q14 and each lane retries alone.' \
   'Checked against: C1, C3'
 run "a bare ledger id fails" 1 bare.md '^bare=2:Q14$'
 run "a bare shorthand term fails" 1 bare.md '^bare=2:lane$'
@@ -120,15 +120,15 @@ fi
 
 round blocks.md \
   'Q15: Retry budget, C3 (scoped change), applies here?' \
-  'Context: C3, scoped change, holds in the same block. Nothing does this today.' \
+  'Context: C3, scoped change, holds in the same block.' \
   'Q16: Does the same hold?' \
-  'Context: C3 holds here too. Nothing does this today.'
+  'Context: C3 holds here too.'
 run "each question block names a code on its own" 1 blocks.md '^bare=4:C3$'
 run "a code named at each use passes there" 1 blocks.md 'bare=1 status=fail'
 
 round later-use.md \
   'Q15: Should a failed retry page the on-call?' \
-  'Context: the retry budget is three tries (your answer to Q14, retry budget), within a scoped change (C3). Nothing does this today.' \
+  'Context: the retry budget is three tries (your answer to Q14, retry budget), within a scoped change (C3).' \
   'Evidence: verified, your answers to Q14 and C3.' \
   'Alternatives: (a) page every time (Q15 stays open).'
 run "a ledger id named at first use is bare at a later bare use" 1 later-use.md '^bare=3:Q14$'
@@ -151,12 +151,12 @@ run "a fenced ledger row is not a code" 0 fenced.md '^codes=6 '
 
 round words.md \
   'Q15: Should lanes share a cache?' \
-  'Context: the C10 rule and Q140 are not ledger ids, and planes are not lanes (one builder session each). Nothing does this today.'
+  'Context: the C10 rule and Q140 are not ledger ids, and planes are not lanes (one builder session each).'
 run "a plural term, named later, is still bare at first use" 1 words.md '^bare=1:lane$'
 round words2.md \
   'Scope check: 2 of 27 questions registered' \
   'Q15: Should two builder sessions share a cache?' \
-  'Context: the C10 rule and Q140 are not ledger ids; planes and a laneway are not the term. Nothing does this today.' \
+  'Context: the C10 rule and Q140 are not ledger ids; planes and a laneway are not the term.' \
   'My recommendation: no; each session keeps its own cache (verified, src/retry.ts:12).'
 run "a longer token or word is not a code" 0 words2.md 'status=ok'
 
@@ -171,7 +171,7 @@ if [[ "$got" -eq 2 ]]; then
 else
   fail "no round file is a usage error (exit $got: $out)"
 fi
-round connective.md 'Q15: Which store?' 'Context: this follows Q14, so the budget is fixed. Nothing does this today.'
+round connective.md 'Q15: Which store?' 'Context: this follows Q14, so the budget is fixed.'
 run "a comma and a connective do not name a code" 1 connective.md '^bare=2:Q14$'
 round words3.md 'Q15: Does Q14 hold?'
 run "a code inside the question line is bare" 1 words3.md '^bare=1:Q14$'
@@ -190,7 +190,7 @@ cat >"$TMP/sweep-ledger.md" <<'MD'
 MD
 round walk-overlap.md \
   'Q17: What is a booking once it moves?' \
-  'Context: Nothing does this today.' \
+  'Context:' \
   'S1: Priya holds Tuesday 10:00 and pays 40.00; on Monday she moves it to Thursday.' \
   'Checked against: S1'
 out="$(bash "$SUT" --ledger "$TMP/sweep-ledger.md" "$TMP/walk-overlap.md" 2>&1)"
@@ -203,7 +203,7 @@ fi
 round walk-overlap-round.md \
   'Scope check: 2 of 27 questions registered' \
   'Q17: What is a booking once it moves?' \
-  'Context: Nothing does this today.' \
+  'Context:' \
   'S1: Priya holds Tuesday 10:00 and pays 40.00; on Monday she moves it to Thursday.' \
   'Checked against: S1' \
   'My recommendation: the same booking, moved (verified, user, round 1).'
@@ -211,7 +211,7 @@ run "with no sweep rows a scenario opened with a bare S<N>: passes" 0 walk-overl
 round walk.md \
   'Scope check: 2 of 27 questions registered' \
   'Q17: What is a booking once it moves?' \
-  'Context: Nothing does this today.' \
+  'Context:' \
   'Q17.S1: Priya holds Tuesday 10:00 and pays 40.00; on Monday she moves it to Thursday.' \
   '(a) Same booking. (b) A new booking. Recommend (a): forces "reschedule".' \
   'Q17.S2: Omar cancels on Wednesday. Recommend (b), Q17.S1 still stands: forces "cancel".' \
@@ -235,7 +235,7 @@ else
 fi
 round walk-bare.md \
   'Q17: What is a booking once it moves?' \
-  'Context: S1 and S2 decide it. Nothing does this today.'
+  'Context: S1 and S2 decide it.'
 out="$(bash "$SUT" --ledger "$TMP/sweep-ledger.md" "$TMP/walk-bare.md" 2>&1)"
 got=$?
 if [[ "$got" -eq 1 ]] && grep -q '^bare=2:S1$' <<<"$out"; then
@@ -255,7 +255,7 @@ cat >"$TMP/problem-ledger.md" <<'MD'
 MD
 round problem-bare.md \
   'Q2: Does the alert fix it?' \
-  'Context: this serves P1 and Q1 (the queue question). Nothing does this today.'
+  'Context: this serves P1 and Q1 (the queue question).'
 out="$(bash "$SUT" --ledger "$TMP/problem-ledger.md" "$TMP/problem-bare.md" 2>&1)"
 got=$?
 if [[ "$got" -eq 1 ]] && grep -q '^bare=2:P1$' <<<"$out" && grep -q 'codes=3 bare=1 status=fail' <<<"$out"; then
@@ -266,7 +266,7 @@ fi
 round problem-named.md \
   'Scope check: 2 of 27 questions registered' \
   'Q2: Does the alert fix it?' \
-  'Context: this serves P1, staff cannot find the queue, and Q1 (the queue question). Nothing does this today.' \
+  'Context: this serves P1, staff cannot find the queue, and Q1 (the queue question).' \
   'Withheld: the alert trial has not reported yet.'
 if out="$(bash "$SUT" --ledger "$TMP/problem-ledger.md" "$TMP/problem-named.md" 2>&1)" &&
   grep -q 'bare=0 status=ok' <<<"$out"; then
@@ -312,14 +312,14 @@ round no-rec.md \
   'Scope check: 2 of 27 questions registered' \
   '' \
   '❓ Q15: **Should a failed retry page the on-call?**' \
-  'Context: each retry runs alone. Nothing does this today.'
+  'Context: each retry runs alone.'
 run "a decision question with no recommendation fails" 1 no-rec.md '^missing=3:recommendation$'
 run "a missing recommendation fails the summary" 1 no-rec.md 'bare=0 status=fail structure=1'
 round discovery.md \
   'Scope check: 2 of 27 questions registered' \
   '' \
   '❓ Q15: **Who reads the retry entries?**' \
-  'Context: no reader is named yet. Nothing does this today.' \
+  'Context: no reader is named yet.' \
   'Discovery: who reads them settles whether they need a dashboard.'
 run "a discovery question with a Discovery: line passes" 0 discovery.md 'bare=0 status=ok structure=0'
 round no-scope.md \
@@ -340,7 +340,7 @@ round q-bullet.md \
   'Scope check: 2 of 27 questions registered' \
   '' \
   '❓ Q15: **Should a failed retry page the on-call?**' \
-  'Context: Nothing does this today.' \
+  'Context:' \
   '- Q14: you set the retry budget at three tries.' \
   '1. Q14: the same answer, in a numbered list.' \
   '➡️ My recommendation: no; a retry stays silent.'
@@ -390,7 +390,7 @@ round single-preamble.md \
   'Scope check: 4 of 27 questions registered' \
   '' \
   '❓ Q4: **After the last failed attempt, should the sender keep the event?**' \
-  'Context: Nothing does this today.' \
+  'Context:' \
   '- Webhooks are delivered at least once (user, round 1).' \
   '➡️ My recommendation: **Yes: keep it.** Dropping breaks at-least-once delivery (verified, user, round 1).'
 runx "under single pacing a header line that previews the frontier fails" 1 ledger.md single-preamble.md '^extra=1:single-header$' --pacing single
@@ -404,7 +404,7 @@ round single-header.md \
   '---' \
   '' \
   '❓ Q4: **After the last failed attempt, should the sender keep the event?**' \
-  'Context: Nothing does this today.' \
+  'Context:' \
   '- Webhooks are delivered at least once (user, round 1).' \
   '➡️ My recommendation: **Yes: keep it.** Dropping breaks at-least-once delivery (verified, user, round 1).'
 runx "under single pacing the prescribed header lines pass" 0 ledger.md single-header.md 'structure=0$' --pacing single
@@ -416,13 +416,13 @@ round wayfind-header.md \
   'Wayfind: the last two rounds each opened more questions than they settled.' \
   '' \
   '❓ Q4: **After the last failed attempt, should the sender keep the event?**' \
-  'Context: Nothing does this today.' \
+  'Context:' \
   '- Webhooks are delivered at least once (user, round 1).' \
   '➡️ My recommendation: **Yes: keep it.** Dropping breaks at-least-once delivery (verified, user, round 1).'
 runx "a Wayfind: header line is no longer an allowed label" 1 ledger.md wayfind-header.md '^extra=3:header$'
 Q4_BLOCK=(
   '❓ Q4: **After the last failed attempt, should the sender keep the event?**'
-  'Context: Nothing does this today.'
+  'Context:'
   '- Webhooks are delivered at least once (user, round 1).'
   '➡️ My recommendation: **Yes: keep it.** Dropping breaks at-least-once delivery (verified, user, round 1).'
 )
@@ -472,12 +472,12 @@ MD
 round term-elsewhere.md \
   'Scope check: 2 of 27 questions registered' \
   'Q1: **Do these two upstream terms mean what you mean by them?**' \
-  'Context: Nothing does this today.' \
+  'Context:' \
   '- cluster step: the step that attaches a report to the open cluster with the same dedupe fingerprint, a SHA-1 of its first error line (vendor/upstream-triage/README.md:7-10).' \
   'My recommendation: agree to both as written.' \
   '---' \
   'Q2: **Should triage gain a cluster step?**' \
-  'Context: Nothing does this today.' \
+  'Context:' \
   '- Upstream keeps a fingerprint-to-issue map (vendor/upstream-triage/README.md:8-10).' \
   'My recommendation: yes, add the cluster step.'
 runx "a matrix term used where only another question's Context defines it fails" 1 term-ledger.md term-elsewhere.md '^undefined=7:cluster step$'
@@ -485,12 +485,12 @@ runx "the undefined term counts in the structure total" 1 term-ledger.md term-el
 round term-own.md \
   'Scope check: 2 of 27 questions registered' \
   'Q1: **Do these two upstream terms mean what you mean by them?**' \
-  'Context: Nothing does this today.' \
+  'Context:' \
   '- cluster step: the step that attaches a report to the open cluster with the same dedupe fingerprint, a SHA-1 of its first error line (vendor/upstream-triage/README.md:7-10).' \
   'My recommendation: agree to both as written.' \
   '---' \
   'Q2: **Should triage gain cluster steps?**' \
-  "Context: Upstream's cluster step attaches a report to the open cluster with the same dedupe fingerprint, a SHA-1 of its first error line (vendor/upstream-triage/README.md:7-10). Triage groups nothing today." \
+  "Context: Upstream's cluster step attaches a report to the open cluster with the same dedupe fingerprint, a SHA-1 of its first error line (vendor/upstream-triage/README.md:7-10)." \
   'My recommendation: yes, add the cluster step.'
 runx "a matrix term each question's own Context defines passes" 0 term-ledger.md term-own.md 'bare=0 status=ok structure=0'
 runx "a question after the first prints its own-context-terms self-check" 0 term-ledger.md term-own.md '^check=7:own-context-terms$'
@@ -499,7 +499,7 @@ nox "the first question prints no own-context-terms self-check" term-ledger.md t
 round judged.md \
   'Scope check: 2 of 27 questions registered' \
   '❓ Q9: **Should the limiter fail open when its store is down?**' \
-  'Context: Nothing does this today.' \
+  'Context:' \
   '- The limiter keeps its counts in the session Redis (src/limit.ts:4).' \
   '➡️ My recommendation: **Yes: fail open.** A short over-admit beats refusing all traffic (verified, src/limit.ts:4).' \
   'Flips if: a burst during a limiter outage hurts more than briefly over-admitting does'
@@ -529,7 +529,7 @@ round topic.md \
   '➡️ My recommendation: **no** (verified, src/retry.ts:12)' \
   '' \
   '❓ Q16 (alerts): **Does the alert threshold change?**' \
-  'Context: Nothing does this today.' \
+  'Context:' \
   '1. It rests on Q15 today' \
   '➡️ My recommendation: **no** (verified, src/retry.ts:12)'
 run "a Q<N> (<topic>): title opens a question" 1 topic.md '^bare=8:Q15$'
@@ -580,7 +580,7 @@ round emphasis.md \
   '' \
   '❓ Q15 (style): **Which store holds the entries?**' \
   '' \
-  'Context: Nothing does this today.' \
+  'Context:' \
   '1. The store is **shared** today (src/store.ts:4)' \
   '2. It is *slow* under load (ops notes)' \
   '3. The _old_ store is gone (ops notes)' \
@@ -601,7 +601,7 @@ round citation-paths.md \
   '' \
   '❓ Q15 (style): **Which store holds the entries?**' \
   '' \
-  'Context: Nothing does this today.' \
+  'Context:' \
   '1. The package exports the app factory (src/app/__init__.py:12)' \
   '2. CI runs the suite (.github/**/ci.yml:4)' \
   '' \
@@ -689,12 +689,12 @@ round single-same-file-later.md \
   'Later: delay between attempts' \
   '' \
   '❓ Q4 (after the last attempt): **What happens to an event after its last failed attempt?**' \
-  'Context: Nothing does this today.' \
+  'Context:' \
   '- Webhooks are delivered at least once (user, round 1).' \
   '➡️ My recommendation: **Move it to a dead-letter table.** (verified, user, round 1).' \
   '---' \
   '❓ Q6 (retry delay): **What is the delay between attempts?**' \
-  'Context: Nothing does this today.' \
+  'Context:' \
   '- Today the sender makes one POST (user, round 1).' \
   '➡️ My recommendation: **Exponential backoff.** (verified, user, round 1).'
 runx "under single pacing a Later: topic matching another question in the same round file fails" 1 empty-ledger.md single-same-file-later.md '^preview=3:later:Q6$' --pacing single
@@ -705,7 +705,7 @@ round single-alt-overlap.md \
   'Scope check: 4 questions asked so far' \
   '' \
   '❓ Q4 (after the last attempt): **What happens to an event after its last failed attempt?**' \
-  'Context: Nothing does this today.' \
+  'Context:' \
   '- Webhooks are delivered at least once (user, round 1).' \
   '➡️ My recommendation: **Move it to a dead-letter table.** (verified, user, round 1).' \
   'Alternatives:' \
@@ -713,7 +713,7 @@ round single-alt-overlap.md \
   '- (b) Keep retrying forever. Never loses an event, and the attempt-count decision goes away, but a dead receiver grows the queue.' \
   '---' \
   '❓ Q5 (attempt count): **How many delivery attempts does the sender make before giving up?**' \
-  'Context: Nothing does this today.' \
+  'Context:' \
   '- Today the sender makes one POST (user, round 1).' \
   '➡️ My recommendation: **Five attempts.** (verified, user, round 1).'
 runx "under single pacing an alternative previewing another question's topic fails" 1 empty-ledger.md single-alt-overlap.md '^preview=10:overlap:Q5$' --pacing single
@@ -724,12 +724,12 @@ round single-later-cites-earlier.md \
   'Scope check: 4 questions asked so far' \
   '' \
   '❓ Q4 (after the last attempt): **What happens to an event after its last failed attempt?**' \
-  'Context: Nothing does this today.' \
+  'Context:' \
   '- Webhooks are delivered at least once (user, round 1).' \
   '➡️ My recommendation: **Move it to a dead-letter table.** (verified, user, round 1).' \
   '---' \
   '❓ Q5 (attempt count): **How many delivery attempts does the sender make before giving up?**' \
-  'Context: Nothing does this today.' \
+  'Context:' \
   '- Failed events go to the dead-letter table (your answer to Q4, after the last attempt).' \
   '➡️ My recommendation: **Five attempts.** (verified, your answer to Q4, after the last attempt).'
 runx "under single pacing a later question citing an earlier question in its Context passes" 0 empty-ledger.md single-later-cites-earlier.md 'bare=0 status=ok structure=0$' --pacing single
@@ -764,7 +764,7 @@ done
 round basis-ctx-sourced.md \
   'Scope check: 1 questions asked so far' \
   '❓ Q1 (retries): **Should failed retries write to the audit log?**' \
-  'Context: Nothing does this today.' \
+  'Context:' \
   '1. Each retry runs in its own worker (src/retry.ts:12)' \
   '2. Operators may prefer quieter logs (judgment)' \
   '➡️ My recommendation: **yes, one entry per failed retry**' \
@@ -774,7 +774,7 @@ runx "Basis citing a sourced numbered Context line passes" 0 empty-ledger.md bas
 round basis-ctx-judgment.md \
   'Scope check: 1 questions asked so far' \
   '❓ Q1 (retries): **Should failed retries write to the audit log?**' \
-  'Context: Nothing does this today.' \
+  'Context:' \
   '1. Each retry runs in its own worker (src/retry.ts:12)' \
   '2. Operators may prefer quieter logs (judgment)' \
   '➡️ My recommendation: **no, keep logs quiet**' \
@@ -784,7 +784,7 @@ runx "Basis citing a (judgment) numbered Context line fails" 1 empty-ledger.md b
 round basis-judgment-only-ctx.md \
   'Scope check: 1 questions asked so far' \
   '❓ Q1 (retries): **Should failed retries write to the audit log?**' \
-  'Context: Nothing does this today.' \
+  'Context:' \
   '1. Operators may prefer quieter logs (judgment)' \
   '➡️ My recommendation: **no, keep logs quiet**'
 runx "a recommendation whose Context only has (judgment) lines and no Basis fails" 1 empty-ledger.md basis-judgment-only-ctx.md '^basis=5:missing$'
@@ -792,7 +792,7 @@ runx "a recommendation whose Context only has (judgment) lines and no Basis fail
 round basis-ctx-unverified.md \
   'Scope check: 1 questions asked so far' \
   '❓ Q1 (cache): **Where should the counters live?**' \
-  'Context: Nothing does this today.' \
+  'Context:' \
   '1. Redis has enough capacity (unverified).' \
   '➡️ My recommendation: **Redis.**' \
   'Basis: verified, Context 1'
@@ -801,7 +801,7 @@ runx "Basis citing an (unverified) numbered Context line fails" 1 empty-ledger.m
 round basis-ctx-arbitrary-parens.md \
   'Scope check: 1 questions asked so far' \
   '❓ Q1 (cache): **Where should the counters live?**' \
-  'Context: Nothing does this today.' \
+  'Context:' \
   '1. Redis has enough capacity (estimated by team).' \
   '➡️ My recommendation: **Redis.**' \
   'Basis: verified, Context 1'
@@ -810,7 +810,7 @@ runx "Basis citing a numbered Context line with arbitrary parenthetical prose fa
 round flips-if-concise.md \
   'Scope check: 1 questions asked so far' \
   '❓ Q1 (cache): **Where should the counters live?**' \
-  'Context: Nothing does this today.' \
+  'Context:' \
   '1. Redis 7 is already deployed for sessions (user, round 1).' \
   '➡️ My recommendation: **the existing Redis 7 instance.**' \
   'Basis: verified, Context 1' \
@@ -820,7 +820,7 @@ runx "concise confirmable Flips if condition passes" 0 empty-ledger.md flips-if-
 round basis-ctx-mixed-order.md \
   'Scope check: 1 questions asked so far' \
   '❓ Q1 (retries): **Should failed retries write to the audit log?**' \
-  'Context: Nothing does this today.' \
+  'Context:' \
   '1. Each retry runs in its own worker (src/retry.ts:12)' \
   '2. Operators may prefer quieter logs (judgment)' \
   '➡️ My recommendation: **yes, one entry per failed retry**' \
@@ -830,7 +830,7 @@ runx "Basis citing judgment Context line before sourced Context line still passe
 round basis-ctx-plural-lines.md \
   'Scope check: 1 questions asked so far' \
   '❓ Q1 (retries): **Should failed retries write to the audit log?**' \
-  'Context: Nothing does this today.' \
+  'Context:' \
   '1. Each retry runs in its own worker (src/retry.ts:12)' \
   '2. Operators may prefer quieter logs (judgment)' \
   '➡️ My recommendation: **yes, one entry per failed retry**' \
@@ -840,7 +840,7 @@ runx "Basis citing plural Context lines passes when any cited line is sourced" 0
 round basis-ctx-plural-items.md \
   'Scope check: 1 questions asked so far' \
   '❓ Q1 (retries): **Should failed retries write to the audit log?**' \
-  'Context: Nothing does this today.' \
+  'Context:' \
   '1. Each retry runs in its own worker (src/retry.ts:12)' \
   '2. Operators may prefer quieter logs (judgment)' \
   '➡️ My recommendation: **yes, one entry per failed retry**' \
@@ -872,12 +872,12 @@ runx "context-unfamiliar saved fail[2] fails on empty ledger when Q2 uses a term
 round cross-ctx-means-fail.md \
   'Scope check: 2 questions asked so far' \
   'Q1: **Do receivers need per-endpoint ordering?**' \
-  'Context: Nothing does this today.' \
+  'Context:' \
   '- Per-endpoint ordering means a later event never arrives before an earlier failed one (user, round 1).' \
   'My recommendation: **yes** (verified, user, round 1).' \
   '---' \
   'Q2: **Should replays pause new traffic for per-endpoint ordering?**' \
-  'Context: Nothing does this today.' \
+  'Context:' \
   '- Replays resend failed events from the store (user, round 1).' \
   'My recommendation: **yes** (verified, user, round 1).'
 runx "a term defined with 'means' in Q1's Context fails undefined= when Q2 uses it without its own Context mention" 1 empty-ledger.md cross-ctx-means-fail.md '^undefined=7:per-endpoint ordering$'
@@ -885,12 +885,12 @@ runx "a term defined with 'means' in Q1's Context fails undefined= when Q2 uses 
 round cross-ctx-means-pass.md \
   'Scope check: 2 questions asked so far' \
   'Q1: **Do receivers need per-endpoint ordering?**' \
-  'Context: Nothing does this today.' \
+  'Context:' \
   '- Per-endpoint ordering means a later event never arrives before an earlier failed one (user, round 1).' \
   'My recommendation: **yes** (verified, user, round 1).' \
   '---' \
   'Q2: **Should replays pause new traffic for per-endpoint ordering?**' \
-  'Context: Nothing does this today.' \
+  'Context:' \
   '- Per-endpoint ordering means a later event never arrives before an earlier failed one (user, round 1).' \
   'My recommendation: **yes** (verified, user, round 1).'
 runx "a term defined with 'means' passes when each question's own Context mentions it" 0 empty-ledger.md cross-ctx-means-pass.md 'bare=0 status=ok structure=0$'
@@ -898,12 +898,12 @@ runx "a term defined with 'means' passes when each question's own Context mentio
 CLUSTER_Q1=(
   'Scope check: 2 questions asked so far'
   'Q1: **Should triage group repeat crash reports?**'
-  'Context: Nothing does this today.'
+  'Context:'
   '- A cluster is the reports sharing one fingerprint (vendor/upstream-triage/README.md:8-10).'
   'My recommendation: **yes** (verified, user, round 1).'
   '---'
   'Q2: **Should a repeat report join its cluster instead of opening an issue?**'
-  'Context: Nothing does this today.'
+  'Context:'
   '- Upstream attaches each report to the open cluster (vendor/upstream-triage/README.md:8-10).'
 )
 round ctx-term-mention.md "${CLUSTER_Q1[@]}" \
@@ -918,13 +918,13 @@ runx "the same mention passes once Q2's own Context defines the term" 0 empty-le
 MIDLINE_Q1=(
   'Scope check: 2 questions asked so far'
   'Q1: **Should triage group repeat crash reports?**'
-  'Context: Nothing does this today.'
+  'Context:'
   '- Upstream attaches each report to the open cluster (the group of reports sharing one fingerprint) (vendor/upstream-triage/README.md:8-10).'
   '- Its pager fires when the first error line is the same for ten reports (vendor/upstream-triage/README.md:11).'
   'My recommendation: **yes** (verified, user, round 1).'
   '---'
   'Q2: **Should a repeat report join the open cluster instead of opening an issue?**'
-  'Context: Nothing does this today.'
+  'Context:'
 )
 round midline-undefined.md "${MIDLINE_Q1[@]}" \
   '- Intake keys each issue by its first error line (triage/intake.py:12).' \
@@ -940,12 +940,12 @@ runx "the same use passes once Q2 defines the term with the ', the' shape" 0 emp
 round midline-is.md \
   'Scope check: 2 questions asked so far' \
   'Q1: **Should triage group repeat crash reports?**' \
-  'Context: Nothing does this today.' \
+  'Context:' \
   '- Upstream groups them, and the `dedupe key` is a hash of the first error line (vendor/upstream-triage/README.md:7).' \
   'My recommendation: **yes** (verified, user, round 1).' \
   '---' \
   'Q2: **Should the dedupe key ignore line numbers?**' \
-  'Context: Nothing does this today.' \
+  'Context:' \
   '- Intake keys nothing today (triage/intake.py:12).' \
   'My recommendation: **yes** (verified, user, round 1).'
 runx "a backticked term Q1 defines mid-line with 'is a' that Q2 uses undefined fails undefined=" 1 empty-ledger.md midline-is.md '^undefined=7:dedupe key$'
@@ -954,12 +954,12 @@ midline_pair() {
   round "$1" \
     'Scope check: 2 questions asked so far' \
     'Q1: **Should triage group repeat crash reports?**' \
-    'Context: Nothing does this today.' \
+    'Context:' \
     "$2" \
     'My recommendation: **yes** (verified, user, round 1).' \
     '---' \
     "Q2: **$3**" \
-    'Context: Nothing does this today.' \
+    'Context:' \
     '- Intake keys nothing today (triage/intake.py:12).' \
     'My recommendation: **yes** (verified, user, round 1).'
 }
@@ -983,7 +983,7 @@ nox "'the new cache, a ...' registers no term (a stop word in the term)" empty-l
 WHY_HEAD=(
   'Scope check: 1 questions asked so far'
   'Q1: **Should failed jobs retry?**'
-  'Context: Nothing does this today.'
+  'Context:'
   '- Jobs fail on network blips today (src/jobs.ts:12).'
   'My recommendation: **yes, three tries** (verified, src/jobs.ts:12).'
 )
@@ -1028,12 +1028,12 @@ round no-today.md \
   '1. Intake turns every crash report into its own issue (triage/intake.py:11-13)' \
   '2. Upstream groups reports that share a fingerprint (README.md:8-10)' \
   '➡️ My recommendation: **that repeats collapse into one issue** (verified, README.md:8-10)'
-runx "a recommended question whose Context says nothing of today fails missing=<question line>:today" 1 empty-ledger.md no-today.md '^missing=3:today$'
-runx "the today failure prints its fix= hint" 1 empty-ledger.md no-today.md '^fix=missing:today: '
+runx "a recommended question whose Context says nothing of today prints its today-line self-check" 0 empty-ledger.md no-today.md '^check=3:today-line$'
+runx "the today-line self-check leaves the round passing" 0 empty-ledger.md no-today.md 'bare=0 status=ok structure=0$'
 sed 's|^1\. Intake turns|1. Intake today turns|' "$TMP/no-today.md" >"$TMP/has-today.md"
-runx "the same question passes once a Context line says what exists today" 0 empty-ledger.md has-today.md 'bare=0 status=ok structure=0$'
+nox "a Context line saying what exists today prints no today-line self-check" empty-ledger.md has-today.md 'today-line'
 sed 's|^1\. Intake turns every crash report into its own issue|1. Intake has no grouping step|' "$TMP/no-today.md" >"$TMP/has-no.md"
-runx "a Context line saying what is absent counts as the today line" 0 empty-ledger.md has-no.md 'structure=0$'
+nox "a Context line saying what is absent counts as the today line" empty-ledger.md has-no.md 'today-line'
 round term-agree.md \
   'Scope check: 2 questions asked so far' \
   '' \
@@ -1041,15 +1041,15 @@ round term-agree.md \
   'Context:' \
   '1. Cluster step: upstream attaches a report to the open cluster with the same fingerprint (README.md:8-10)' \
   '➡️ My recommendation: **agree as written** (verified, README.md:8-10)'
-nox "a question asking what a term means needs no today line" empty-ledger.md term-agree.md ':today$'
+nox "a question asking what a term means needs no today line" empty-ledger.md term-agree.md 'today-line'
 sed 's|^❓ Q3: .*|❓ Q3: **Agree the term cluster step?**|' "$TMP/term-agree.md" >"$TMP/term-agree-row.md"
-nox "a question agreeing a term needs no today line" empty-ledger.md term-agree-row.md ':today$'
+nox "a question agreeing a term needs no today line" empty-ledger.md term-agree-row.md 'today-line'
 sed 's|^❓ Q3: .*|❓ Q3: **Should the mean latency budget drop?**|' "$TMP/term-agree.md" >"$TMP/mean-latency.md"
-runx "a title using mean in another sense is still checked" 1 empty-ledger.md mean-latency.md '^missing=3:today$'
+runx "a title using mean in another sense is still checked" 0 empty-ledger.md mean-latency.md '^check=3:today-line$'
 sed "s|^1\\. Intake turns every crash report into its own issue|1. There's no grouping step in intake|" "$TMP/no-today.md" >"$TMP/theres-no.md"
-runx "a Context line with there's no counts as the today line" 0 empty-ledger.md theres-no.md 'structure=0$'
+nox "a Context line with there's no counts as the today line" empty-ledger.md theres-no.md 'today-line'
 sed 's|^➡️ My recommendation: \*\*that repeats|➡️ My recommendation: **today, that repeats|' "$TMP/no-today.md" >"$TMP/today-outside.md"
-runx "a today word outside the Context block does not count" 1 empty-ledger.md today-outside.md '^missing=3:today$'
+runx "a today word outside the Context block does not count" 0 empty-ledger.md today-outside.md '^check=3:today-line$'
 
 if [[ "$fails" -gt 0 ]]; then
   printf '%d failure(s)\n' "$fails" >&2
