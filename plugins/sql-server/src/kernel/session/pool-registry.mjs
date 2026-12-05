@@ -400,8 +400,6 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
             continue;
           }
         }
-        // A database-level refusal (4060 cannot open database, 40613 database unavailable) says nothing
-        // about the environment's other databases, so it neither counts toward nor resets the breaker.
         if (refused || (raw?.kind === 'login' && DATABASE_REFUSALS.has(raw.number))) {
           if (trial) breakerFor(environment, settings).trial = false;
         } else {
