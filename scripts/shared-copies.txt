@@ -1328,3 +1328,8 @@ docs/contracts/comment-keep-list/README.md plugins/code-tidying/skills/remove-co
 docs/contracts/link-dispositions/README.md plugins/attribution/skills/audit/reference/dispositions.md
 lib/end-of-turn-seen.sh plugins/go-format/hooks/end-of-turn-seen.sh
 lib/end-of-turn-seen.sh plugins/powershell-format/hooks/end-of-turn-seen.sh
+lib/open-file.mjs plugins/architecture/lib/open-file.mjs
+lib/open-file.mjs plugins/education/lib/open-file.mjs
+lib/open-file.mjs plugins/pixel-art/lib/open-file.mjs
+lib/open-file.mjs plugins/playbooks/lib/open-file.mjs
+lib/open-file.mjs plugins/visualization/lib/open-file.mjs
