@@ -16,6 +16,19 @@ BASH
 git add -A
 git commit -q -m init
 
+refuse() {
+  echo "refusing: $1" >&2
+  exit 1
+}
+[[ -n "${HOME:-}" && -d "$HOME" ]] || refuse "HOME is unset or not a directory"
+if command -v getent >/dev/null 2>&1; then
+  real_home=$(getent passwd "$(id -un)" | cut -d: -f6)
+else
+  refuse "cannot look up the account's real home to compare against"
+fi
+[[ -n "$real_home" ]] || refuse "the account's real home did not resolve"
+[[ "$(cd "$HOME" && pwd -P)" != "$(cd "$real_home" && pwd -P)" ]] || refuse "HOME is the account's real home: $HOME"
+
 org="${XDG_CACHE_HOME:-$HOME/.cache}/claude-code-plugins/org-standards/example-org/standards"
 mkdir -p "$org/docs/conventions" "$org/standards" "$org/guidance/reliability"
 printf 'standards_dir: standards\nguidance_dir: guidance\n' >"$org/docs/conventions/standards.yaml"
