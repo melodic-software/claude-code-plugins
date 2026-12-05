@@ -102,11 +102,11 @@ dispatched or unattended run can apply findings with no operator to ask.
   first applied finding that creates or updates a loadable destination (full rules in
   [`context/agent-review.md`](context/agent-review.md)).
 - **Accepted residual risk.** Replacing the per-finding human gate with two LLM reviewers trades
-  direct human judgment for unattended throughput. The residual risks — both reviewers misjudging a
-  move or being steered by untrusted repository text, and `Agent(Explore)` non-edit tool access
-  depending on the session or unattended lane's permission policy — are accepted for explicit
-  `--agent-review` runs and bounded by two-lens evidence requirements, treating repository text as
-  untrusted data, keeping hard-deny exclusions intact, keeping declines `pending` without
+  direct human judgment for unattended throughput. Two residual risks remain: both reviewers may
+  misjudge a move or be steered by untrusted repository text, and `Agent(Explore)` non-edit tool
+  access depends on the session or unattended lane's permission policy. Both risks are accepted for
+  explicit `--agent-review` runs and bounded by two-lens evidence requirements, treating repository
+  text as untrusted data, keeping hard-deny exclusions intact, keeping declines `pending` without
   suppression, and empirical `verify-load.sh` checks.
 
 ## Recording a decline so it survives the checkout
