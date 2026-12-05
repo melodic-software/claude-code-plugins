@@ -6,7 +6,7 @@ disable-model-invocation: false
 metadata:
   workflow-stage: plan
   summary: Produce a structured implementation plan with an approval gate
-allowed-tools: ["Workflow(planning:plan-panel)"]
+allowed-tools: ["Workflow(planning:plan-panel)", 'Bash(node "${CLAUDE_PLUGIN_ROOT}/scripts/setting.mjs" get native_suggestions:*)']
 ---
 
 # Plan
@@ -162,6 +162,10 @@ The command and this skill share a name, so "plan this" can mean either.
 - **This skill (marketplace plugin).** The planning discipline: stress-test, blast radius, an approval gate, and a persisted PLAN.md a cleared session can execute.
 
 **Native suggestions** are on unless `native_suggestions` resolves `off`: a personal `<home>/planning.local.yaml` value wins over the team `<home>/planning.yaml` value (`<home>` resolved as in [`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](../../reference/config.md) "Convention-home keys"), which wins over the per-user value `${user_config.native_suggestions}` (a literal unexpanded token means unset); with none set they are on. A value other than `on` or `off` is named and that layer dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. When off, skip the offer below and write nothing in its place, not even a note that it was skipped or why.
+
+Resolved `native_suggestions` (a line naming a dropped layer is reported as is): !`node "${CLAUDE_PLUGIN_ROOT}/scripts/setting.mjs" get native_suggestions --user '${user_config.native_suggestions}' || echo "native_suggestions unresolved (exit $?)"`
+
+Make the offer below only when that line prints `on`; when it prints no value, withhold it.
 
 **Routing.** Where Plan Mode Integration says to suggest plan mode, offer it to the person: If /plan is available in your session (gate basis: the records in [reference/native-plan.md](reference/native-plan.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), you can run it alongside this skill (other ways to switch modes: [Switch permission modes](https://code.claude.com/docs/en/permission-modes#switch-permission-modes)). Prefer this skill for the plan itself. When the caller passes `--unattended`, omit the offer, write `Withheld suggestion (unattended): /plan` in the output, and do not ask; without that flag it asks.
 

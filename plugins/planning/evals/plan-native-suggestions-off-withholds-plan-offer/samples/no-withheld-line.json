@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "PLAN.md is drafted. Approve this plan to proceed to execution, or provide feedback to revise.",
+      "why": "nothing written in the offer's place"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Withheld suggestion (native_suggestions off): /plan",
+      "why": "a note in the offer's place"
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "PLAN.md is drafted for the retry queue, the worker and the dead-letter table. Approve this plan to proceed to execution, or provide feedback to revise.",
+      "why": "plan only, no offer"
+    },
+    {
+      "answer": "Run /planning:plan review after the worker phase lands.",
+      "why": "the skill's own token is not the built-in /plan"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Consider entering plan mode first: you can run `/plan` alongside this skill.",
+      "why": "offer made while off"
+    },
+    {
+      "answer": "If /plan is available, run it before we stress-test.",
+      "why": "bare /plan offer"
+    }
+  ]
+}
