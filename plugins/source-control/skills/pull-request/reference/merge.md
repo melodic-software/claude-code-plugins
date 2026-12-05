@@ -162,7 +162,9 @@ refusal is reported and the session moves on, as in 4.2.
 Behind a merge queue (claude-code-plugins) the queue sets the strategy, so pass no strategy flag.
 Pass `--auto` only on a merge-queue or auto-merge base, always pinned to `HEAD_SHA`, and `--admin` only where a code-owner
 review or merge queue blocks an otherwise ready merge and the consumer's policy allows an admin
-merge for the repository. Confirm queue entry per
+merge for the repository, in the required-checks-first form the
+[GitHub merge command](../../../reference/providers/github/pull-request/merge.md#merge-command)
+gives. Confirm queue entry per
 [4.2.2](#422-confirm-queue-entry), then poll the PR's state over REST every 60
 seconds, reading queue membership once when that read changes, until it reads `MERGED` or leaves
 the queue unmerged (run the loop in the background or under

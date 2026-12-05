@@ -169,7 +169,11 @@ Merge with `gh pr merge <pr_number> -R <owner>/<repo>` plus the flags the reposi
 `--squash` for a squash merge (none behind a merge queue, where the queue sets the strategy),
 `--auto` on a merge-queue or auto-merge base, and `--admin` only where a required code-owner review
 or a merge queue blocks an otherwise ready merge and the consumer's own policy allows an admin
-merge for that repository. Write the PR number and `-R <owner>/<repo>` literally, never as a
+merge for that repository. An admin merge runs as one command that first confirms the required
+checks passed:
+`gh pr checks <pr_number> -R <owner>/<repo> --required && gh pr merge <pr_number> -R <owner>/<repo> <method flag> --admin`,
+where `<method flag>` is the strategy flag (`--squash`), so a permission rule can see from the
+command itself that the required checks passed. Write the PR number and `-R <owner>/<repo>` literally, never as a
 variable, command substitution or loop: the guardrails merge guard reads the target from them and
 blocks a merge whose target it cannot resolve. `--match-head-commit <sha>`, with the sha written
 literally, makes GitHub refuse the merge if the head moved. It is optional for an immediate merge
