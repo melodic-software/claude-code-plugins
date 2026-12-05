@@ -39,7 +39,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/cap-node-test-concurrency.sh\""
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/pin-test-and-lint-runs.sh\""
           }
         ]
       }

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# test-scope: .claude/hooks/cap-node-test-concurrency.sh .claude/settings.json
+# test-scope: .claude/hooks/pin-test-and-lint-runs.sh .claude/settings.json
 # shellcheck disable=SC2016 # fixtures are literal command text the hook must parse
 set -uo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-hook="$here/cap-node-test-concurrency.sh"
+hook="$here/pin-test-and-lint-runs.sh"
 failed=0
 
 check() {
@@ -51,7 +51,54 @@ check 2 $'cat > notes.md <<EOF\nnote\nEOF\nnode --test lib/'
 check 2 $'jq -r .x <<<"$json"\nnode --test .github/scripts/'
 check 2 $'cat <<<x\nnode --test lib/'
 
-if jq -e '[.hooks.PreToolUse[]? | select(.matcher == "Bash") | .hooks[].command] | any(test("cap-node-test-concurrency.sh"))' \
+check 2 'ruff check scripts/'
+check 2 'ruff format --check .'
+check 2 '.work/venv/bin/ruff check x.py'
+check 2 'uvx ruff==0.9.0 check .'
+check 2 'uv run ruff check .'
+check 2 'python3 -m ruff check .'
+check 2 'cd plugins/x && ruff check .'
+check 2 'echo "$(ruff check .)"'
+check 0 'bash scripts/run-ruff.sh check scripts/'
+check 0 'scripts/run-ruff.sh format --check .'
+check 0 'grep -rn ruff .github/requirements-ci.txt'
+check 0 'git commit -m "fix: ruff check findings"'
+check 0 "echo 'x; ruff check .'"
+check 0 'ruffle --help'
+
+check 2 'pytest scripts/tests/test_x.py'
+check 2 'pytest -k name scripts/tests'
+check 2 'python3 -m pytest scripts/tests/test_x.py'
+check 2 'python -m pytest -q'
+check 2 'uv run pytest scripts/tests'
+check 2 'uvx pytest scripts/tests'
+check 2 'py.test scripts/tests'
+check 2 'cd scripts && pytest tests/test_x.py'
+check 0 'bash scripts/run-test-file.sh scripts/tests/test_x.py'
+check 0 '.work/venv/bin/python -m pytest -k name scripts/tests/test_x.py'
+check 0 '.work/venv/bin/pytest scripts/tests/test_x.py'
+check 0 'grep -rn pytest scripts/lib/pytest-python.sh'
+check 0 'git commit -m "test: run pytest via the wrapper"'
+check 0 'pytest-watch --help'
+
+check 2 'uvx ruff@0.9.0 check .'
+check 2 'uv tool run ruff check .'
+check 2 'pipx run ruff check .'
+check 2 'if ruff check .; then echo ok; fi'
+check 2 'uv run python -m pytest scripts/tests'
+check 2 'python3 -I -m pytest scripts/tests'
+check 2 'timeout 600 pytest scripts/tests'
+check 2 'uv tool run pytest scripts/tests'
+check 2 $'echo start\npytest scripts/tests  # a comment'
+check 0 'bash scripts/run-test-file.sh x.py  # the wrapper; pytest alone misses the venv'
+check 0 'echo "$#"; bash scripts/run-ruff.sh check .'
+check 0 '# ruff check .'
+check 2 '"node" --test --test-concurrency=12 .github/scripts/'
+check 2 "'ruff' check ."
+check 2 '"pytest" scripts/tests'
+check 0 "gh pr create --body \"$(printf 'run pytest here; %.0s' {1..3000})\""
+
+if jq -e '[.hooks.PreToolUse[]? | select(.matcher == "Bash") | .hooks[].command] | any(test("pin-test-and-lint-runs.sh"))' \
   "$here/../settings.json" >/dev/null; then
   echo "PASS: settings.json runs the hook on Bash"
 else

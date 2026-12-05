@@ -83,7 +83,7 @@ reason. Rows S1 to S11 come from post S, C1 to C4 from post C, R1 to R8 from pos
 
 Each figure below is **vendor-reported**: Anthropic's own measurement, not checked independently.
 They appear only in this record, under the
-[cost-claims rule's](../../.claude/rules/cost-claims.md) `docs/upstream/` exception; guidance
+[cost-claims rule's](../../scripts/check-cost-figures.sh) `docs/upstream/` exception; guidance
 elsewhere links this section and copies none of them. Each was re-read from its primary source on
 2026-11-12.
 
