@@ -1042,6 +1042,14 @@ round term-agree.md \
   '1. Cluster step: upstream attaches a report to the open cluster with the same fingerprint (README.md:8-10)' \
   '➡️ My recommendation: **agree as written** (verified, README.md:8-10)'
 nox "a question asking what a term means needs no today line" empty-ledger.md term-agree.md ':today$'
+sed 's|^❓ Q3: .*|❓ Q3: **Agree the term cluster step?**|' "$TMP/term-agree.md" >"$TMP/term-agree-row.md"
+nox "a question agreeing a term needs no today line" empty-ledger.md term-agree-row.md ':today$'
+sed 's|^❓ Q3: .*|❓ Q3: **Should the mean latency budget drop?**|' "$TMP/term-agree.md" >"$TMP/mean-latency.md"
+runx "a title using mean in another sense is still checked" 1 empty-ledger.md mean-latency.md '^missing=3:today$'
+sed "s|^1\\. Intake turns every crash report into its own issue|1. There's no grouping step in intake|" "$TMP/no-today.md" >"$TMP/theres-no.md"
+runx "a Context line with there's no counts as the today line" 0 empty-ledger.md theres-no.md 'structure=0$'
+sed 's|^➡️ My recommendation: \*\*that repeats|➡️ My recommendation: **today, that repeats|' "$TMP/no-today.md" >"$TMP/today-outside.md"
+runx "a today word outside the Context block does not count" 1 empty-ledger.md today-outside.md '^missing=3:today$'
 
 if [[ "$fails" -gt 0 ]]; then
   printf '%d failure(s)\n' "$fails" >&2

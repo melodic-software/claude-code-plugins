@@ -779,7 +779,7 @@ out="$(LC_ALL=C awk '
         missing++
         printf "missing=%d:flips-if\n", rec_line
       }
-      if (has_ctx && !ctx_today && block_title !~ /(^|[^a-z])(mean|means|agree the term)([^a-z]|$)/) {
+      if (has_ctx && !ctx_today && block_title !~ /(^|[^a-z])((do|does) [^?]* mean( [^?]*)?\?|agree (a|the) term)([^a-z]|$)/) {
         missing++
         printf "missing=%d:today\n", block_line
       }
