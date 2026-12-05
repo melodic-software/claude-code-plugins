@@ -1,6 +1,6 @@
 import { describeEnvironment } from '../../kernel/config/describe.mjs';
 import { MAX_RESULT_SIZE_CHARS, RESULT_SIZE_CHARS_LIMIT, databaseProperty, environmentProperty, nonEmptyString, schemaProperty } from '../../kernel/policy/tool-registry.mjs';
-import { DATABASE_SCOPE, DESCRIBE_CANDIDATES, DESCRIBE_COLUMNS, DESCRIBE_INDEXES, DESCRIBE_KEYS, LIST_DATABASES, MASTER_SCOPE, listObjects, listSchemas } from './sql.mjs';
+import { DATABASE_SCOPE, DESCRIBE_CANDIDATES, DESCRIBE_COLUMNS, DESCRIBE_INDEXES, DESCRIBE_KEYS, LIST_DATABASES, listObjects, listSchemas } from './sql.mjs';
 
 const withSchema = (request, schema) => (schema === undefined ? request : { ...request, schema });
 const MAX_SCHEMAS = 50;
@@ -130,12 +130,11 @@ const SERVER_CATALOG = 'master';
 const ROW_CAP_REASON = 'sys.databases holds more rows than limits.rowCap, so the list stops there';
 const LACKS_VIEW_REASON =
   'the read login holds none of ALTER ANY DATABASE, VIEW ANY DATABASE or CREATE DATABASE in master, so sys.databases shows only databases it owns or is connected to';
-const MASTER_GRANTS = ['createDatabase', 'dbo', 'dboSid', 'databaseManager', 'definitionReader'];
-const LACKS_MASTER_REASON =
-  'the read login is not dbo in master and holds neither CREATE DATABASE there nor ##MS_DatabaseManager## or ##MS_DefinitionReader## directly, so the list may leave some out';
 
 /**
- * Who may see a database's row in sys.databases:
+ * Who may see a database's row in sys.databases, and that on Azure SQL Database master's
+ * sys.databases holds every database on the server, which the public role's default VIEW ANY
+ * DATABASE lets every login see:
  * https://learn.microsoft.com/en-us/sql/relational-databases/system-catalog-views/sys-databases-transact-sql#permissions
  */
 const judged = ({ names, truncated }, seesEvery, lacking) => {
@@ -159,17 +158,13 @@ export const discoveryOperations = (session) => ({
     if (engineEdition !== AZURE_SQL_DATABASE) return judged(shown, seesEvery, LACKS_VIEW_REASON);
     let sets;
     try {
-      sets = await session.run(SERVER_CATALOG, [{ sql: MASTER_SCOPE }, { sql: LIST_DATABASES }], { signal, startedAt, refusalExpected: true });
+      sets = await session.run(SERVER_CATALOG, [{ sql: LIST_DATABASES }], { signal, startedAt, refusalExpected: true });
     } catch (error) {
       if (!refusedSignIn(error)) throw error;
       return { names: shown.names, complete: false, reason: 'the read login cannot sign in to master, so only what the default database shows is listed' };
     }
-    const [masterScope, server] = padSets(sets, 2);
-    const names = { names: toObjects(server).map((row) => row.name), truncated: anyTruncated([masterScope, server]) };
-    const checks = toObjects(masterScope)[0] ?? {};
-    const masterSeesEvery = MASTER_GRANTS.some((grant) => checks[grant] === 1) ? 1 : 0;
-    const seen = Object.entries(checks).map(([check, value]) => `${check}=${value}`).join(', ');
-    return judged(names, masterSeesEvery, `${LACKS_MASTER_REASON} (master checks: ${seen || 'no row'})`);
+    const [server] = padSets(sets, 1);
+    return judged({ names: toObjects(server).map((row) => row.name), truncated: server.truncated }, 1);
   },
 
   async listObjects({ database, schemas = [] }, { signal, startedAt } = {}) {

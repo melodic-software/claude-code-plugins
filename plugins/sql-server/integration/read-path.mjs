@@ -3,7 +3,6 @@ import { randomBytes } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { MASTER_SCOPE } from '../src/features/discovery/sql.mjs';
 import { checkStatement } from '../src/features/read/statement.mjs';
 import { APP_NAME } from '../src/kernel/session/session.mjs';
 import { SCRIPTS_A, SCRIPTS_B, SCRIPT_LIMITS, scriptCases } from './read-path-scripts.mjs';
@@ -46,9 +45,6 @@ import {
 } from './target.mjs';
 
 const READER = 'mcp_reader';
-const MASTER_SCOPE_CAPTURE = join(PLUGIN_ROOT, 'test', 'fixtures', 'list-databases-master-scope.json');
-const MASTER_SCOPE_SOURCE = 'MASTER_SCOPE run in master on a box SQL Server 2022 container (mcr.microsoft.com/mssql/server:2022-latest) by integration/read-path.mjs; ' +
-  'the Azure SQL Database behavior, the server admin as dbo in master, rests on the Microsoft docs and is checked live after release';
 const WRITER = 'mcp_writer';
 const LOCK_TIMEOUT_MS = 4321;
 const ROUNDS = 2;
@@ -477,46 +473,6 @@ async function main() {
       if (JSON.stringify(databases.data.databases) !== JSON.stringify(['app'])) failures.S5.push(`list_databases returned ${databases.data.databases.join(', ')}, not only app`);
       if (local && databases.data.complete !== true) failures.S5.push(`list_databases called a box server's list incomplete: ${databases.data.reason}`);
     }
-    if (local) {
-      const masterScopeAs = async (login, password) => {
-        const session = await connect(tedious, { endpoint, authentication: sqlLogin(login, password), database: 'master' });
-        try {
-          const { columns, rows } = await batch(session, tedious, MASTER_SCOPE);
-          return Object.fromEntries(columns.map((column, i) => [column, rows[0][i]]));
-        } finally {
-          session.close();
-        }
-      };
-      const readerInRole = async (role) => {
-        await batch(admin, tedious, `ALTER SERVER ROLE [${role}] ADD MEMBER [${READER}];`);
-        try {
-          return await masterScopeAs(READER, readerPassword);
-        } finally {
-          await batch(admin, tedious, `ALTER SERVER ROLE [${role}] DROP MEMBER [${READER}];`);
-        }
-      };
-      const rows = {
-        serverAdmin: await masterScopeAs('sa', saPassword),
-        noServerRole: await masterScopeAs(READER, readerPassword),
-        definitionReader: await readerInRole('##MS_DefinitionReader##'),
-        databaseManager: await readerInRole('##MS_DatabaseManager##'),
-      };
-      const expected = [
-        ['serverAdmin', 'sa', { dbo: 1, dboSid: 1, createDatabase: 1, inMaster: 1 }],
-        ['noServerRole', `${READER} with no server role`, { createDatabase: 0, dbo: 0, dboSid: 0, databaseManager: 0, definitionReader: 0, inMaster: 1 }],
-        ['definitionReader', `${READER} in ##MS_DefinitionReader##`, { definitionReader: 1 }],
-        ['databaseManager', `${READER} in ##MS_DatabaseManager##`, { databaseManager: 1 }],
-      ];
-      let matched = true;
-      for (const [key, who, columns] of expected) {
-        for (const [column, value] of Object.entries(columns)) {
-          if (rows[key][column] === value) continue;
-          matched = false;
-          failures.S5.push(`MASTER_SCOPE as ${who} returned ${column} ${rows[key][column]}, expected ${value}`);
-        }
-      }
-      if (matched) writeFileSync(MASTER_SCOPE_CAPTURE, `${JSON.stringify({ source: MASTER_SCOPE_SOURCE, rows }, null, 2)}\n`);
-    }
     const unique = await call('describe_object', { name: 'invoices' });
     if (unique.isError || unique.data.columns.length !== 2) failures.S5.push(`describe_object found no unique invoices outside the default schema: ${unique.text}`);
     const ambiguous = await call('describe_object', { name: 'notes' });
@@ -527,7 +483,7 @@ async function main() {
     for (const change of changed(before, afterScope)) failures.S5.push(`the database changed: ${change}`);
     passes.S5 = 'the registration confined to app was refused the second database by the allow-list on every tool, ' +
       `and by ${outOfScope.by} on three-part names; list_databases named app alone` +
-      `${local ? '; MASTER_SCOPE in master reported sa as dbo with CREATE DATABASE, the reader with no grant, and each server role the reader was added to' : ''}; describe_object without a schema found a name held by one other schema and refused one held by two, naming both`;
+      '; describe_object without a schema found a name held by one other schema and refused one held by two, naming both';
 
     await writeCases({
       admin, tedious, target, local, call, startClient, stopClient, client: () => client, rowsOf, checkNoOpenTransaction, failures, passes,
