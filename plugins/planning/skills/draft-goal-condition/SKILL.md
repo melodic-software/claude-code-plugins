@@ -262,9 +262,9 @@ no line of it starting with `/goal`, since the person types `/goal` and a space 
 ──────────────────────────────────────────────────────────
 ```
 
-Resolved `native_suggestions` (the **Native suggestions** paragraph under Routing; a line naming a dropped layer is reported as is): !`node "${CLAUDE_PLUGIN_ROOT}/scripts/setting.mjs" get native_suggestions --user '${user_config.native_suggestions}' || echo "native_suggestions unresolved (exit $?): resolve it by hand"`
+Resolved `native_suggestions` (the **Native suggestions** paragraph under Routing; a line naming a dropped layer is reported as is): !`node "${CLAUDE_PLUGIN_ROOT}/scripts/setting.mjs" get native_suggestions --user '${user_config.native_suggestions}' || echo "native_suggestions unresolved (exit $?)"`
 
-Only when that value is `on` and the run is not `--unattended`, add this instruction line directly above the first rail; it
+When that line prints no value, withhold the `/goal` suggestion. Only when the value is `on` and the run is not `--unattended`, add this instruction line directly above the first rail; it
 is the `/goal` suggestion:
 
 ```text

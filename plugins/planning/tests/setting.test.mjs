@@ -11,7 +11,7 @@ const UNSET = '${user_config.native_suggestions}'
 const made = []
 after(() => made.forEach(d => rmSync(d, { recursive: true, force: true })))
 
-function repo({ team, personal, git = true } = {}) {
+function repo({ team, personal, git = true, files = {} } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'planning-setting-'))
   made.push(dir)
   if (git) spawnSync('git', ['init', '-q', dir])
@@ -19,13 +19,21 @@ function repo({ team, personal, git = true } = {}) {
   mkdirSync(home, { recursive: true })
   if (team !== undefined) writeFileSync(join(home, 'planning.yaml'), team)
   if (personal !== undefined) writeFileSync(join(home, 'planning.local.yaml'), personal)
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(dir, path)), { recursive: true })
+    writeFileSync(join(dir, path), text)
+  }
   return dir
 }
 
-function get(root, user = UNSET, key = 'native_suggestions') {
+const pointer = (...lines) => `<!-- BEGIN GENERATED: convention-home -->\n${lines.join('\n')}\n<!-- END GENERATED: convention-home -->\n`
+
+function get(root, user = UNSET, key = 'native_suggestions', { projectDir, cwd } = {}) {
   const env = { ...process.env }
   delete env.CLAUDE_PROJECT_DIR
-  const r = spawnSync(process.execPath, [SCRIPT, 'get', key, '--user', user, '--root', root], { encoding: 'utf8', env })
+  if (projectDir) env.CLAUDE_PROJECT_DIR = projectDir
+  const args = [SCRIPT, 'get', key, '--user', user, ...(root ? ['--root', root] : [])]
+  const r = spawnSync(process.execPath, args, { encoding: 'utf8', env, cwd })
   return { status: r.status, lines: r.stdout.trim().split('\n'), stderr: r.stderr }
 }
 
@@ -73,8 +81,34 @@ test('an unexpanded user_config token is unset', () => {
   assert.deepEqual(get(repo({ team: 'plan_store: local\n' }), UNSET).lines, ['native_suggestions=on (default)'])
 })
 
-test('no planning.yaml resolves on from the default', () => {
-  assert.deepEqual(get(repo()).lines, ['native_suggestions=on (default)'])
+test('a user value equal to the default is reported as the default', () => {
+  assert.deepEqual(get(repo(), 'on').lines, ['native_suggestions=on (default)'])
+})
+
+test('a root, CLAUDE_PROJECT_DIR or working directory inside the repository is anchored at its git toplevel', () => {
+  const dir = repo({ team: 'native_suggestions: off\n', files: { 'plugins/x/README.md': 'x\n' } })
+  const sub = join(dir, 'plugins', 'x')
+  assert.deepEqual(get(sub).lines, ['native_suggestions=off (team)'], '--root at a subdirectory')
+  assert.deepEqual(get(null, UNSET, 'native_suggestions', { projectDir: sub }).lines, ['native_suggestions=off (team)'], 'CLAUDE_PROJECT_DIR at a subdirectory')
+  assert.deepEqual(get(null, UNSET, 'native_suggestions', { cwd: sub }).lines, ['native_suggestions=off (team)'], 'working directory in a subdirectory')
+})
+
+test('a bound convention home is read instead of docs/conventions', () => {
+  const dir = repo({ files: { 'AGENTS.md': pointer('Team conventions live in `team/conventions`.'), 'team/conventions/planning.yaml': 'native_suggestions: off\n' } })
+  assert.deepEqual(get(dir).lines, ['native_suggestions=off (team)'])
+})
+
+test('a malformed convention-home pointer skips both file layers and names the cause', () => {
+  const dir = repo({ team: 'native_suggestions: off\n', files: { 'AGENTS.md': pointer('Home: `docs/conventions`', 'Home: `docs/conventions`') } })
+  const r = get(dir)
+  assert.equal(r.lines[0], 'native_suggestions=on (default)')
+  assert.match(r.lines[1], /^native_suggestions: file layers skipped: the convention home is unresolved/)
+})
+
+test('a personal file that does not parse drops that layer to the default, never the lower team value', () => {
+  const r = get(repo({ team: 'native_suggestions: off\n', personal: '- off\n' }))
+  assert.equal(r.lines[0], 'native_suggestions=on (default)')
+  assert.match(r.lines[1], /^native_suggestions: dropped personal layer: /)
 })
 
 test('outside a git work tree the file layers are skipped', () => {

@@ -16,10 +16,9 @@ const USAGE = "usage: setting.mjs get <key> [--user <userConfig value>] [--root 
 const readJson = (path) => JSON.parse(readFileSync(join(ROOT, path), "utf8"));
 
 function projectRoot(given) {
-  if (given) return given;
-  if (process.env.CLAUDE_PROJECT_DIR) return process.env.CLAUDE_PROJECT_DIR;
-  const r = spawnSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" });
-  return r.status === 0 ? r.stdout.trim() : process.cwd();
+  const start = given || process.env.CLAUDE_PROJECT_DIR || process.cwd();
+  const r = spawnSync("git", ["-C", start, "rev-parse", "--show-toplevel"], { encoding: "utf8" });
+  return r.status === 0 ? r.stdout.trim() : start;
 }
 
 function conventionHome(root) {
@@ -55,7 +54,7 @@ function resolveKey({ key, user, root }) {
       for (const message of failed) notes.push(`dropped ${name} layer: ${message}`);
     } else if (Object.hasOwn(layer.values, key)) {
       value = layer.values[key];
-      from = name;
+      from = layer.name === "userConfig" && value === fallback ? "default" : name;
     }
   }
   return { value, from, notes };
