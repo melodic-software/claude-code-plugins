@@ -51,8 +51,12 @@ hygiene_runner::run() {
 
   local work_dir
   work_dir="$(mktemp -d)" || return 2
-  # shellcheck disable=SC2064 # expand $work_dir now: it is local to this function
-  trap "rm -rf -- $(printf '%q' "$work_dir")" RETURN EXIT
+  local installed_exit_trap=0
+  if [[ -z "$(trap -p EXIT)" ]]; then
+    # shellcheck disable=SC2064 # expand $work_dir now: it is local to this function
+    trap "rm -rf -- $(printf '%q' "$work_dir")" EXIT
+    installed_exit_trap=1
+  fi
 
   local use_wait_n=0
   if ((BASH_VERSINFO[0] > 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] >= 3))); then
@@ -64,11 +68,12 @@ hygiene_runner::run() {
   for i in "${!gates[@]}"; do
     gate="${gates[$i]}"
     (
-      rc=0
+      set +e
       (
         set -e
         run_one_gate "$gate"
-      ) >"$work_dir/$i.log" 2>&1 || rc=$?
+      ) >"$work_dir/$i.log" 2>&1
+      rc=$?
       printf '%s\n' "$rc" >"$work_dir/$i.rc"
     ) &
     pids+=($!)
@@ -107,6 +112,11 @@ hygiene_runner::run() {
       results+="${gate}=failure"$'\n'
     fi
   done
+
+  rm -rf -- "$work_dir"
+  if ((installed_exit_trap)); then
+    trap - EXIT
+  fi
 
   CHECK_RESULTS="$results" STEP_LOG_CHECKS="" bash "$script_dir/aggregate-hygiene-results.sh"
 }
