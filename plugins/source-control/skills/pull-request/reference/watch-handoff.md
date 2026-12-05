@@ -102,9 +102,9 @@ without that flag it asks.
 With native suggestions off (`native_suggestions`, resolved in SKILL.md), skip the `/autofix-pr` row
 and its prompt. Recommend the first row that fits and say why in one line. A local route keeps this skill's
 discipline: research-gated CI fixes and a classified reply before every fix. `/autofix-pr` fixes
-what it judges clear, so the prompt below carries that discipline to it in words. `/ship` and
-`/steward` also watch a PR in the person's session; the matrix leaves them out while their overlap
-is undecided ([native-surfaces.md](native-surfaces.md)).
+what it judges clear, so the prompt below carries that discipline to it in words. The
+matrix leaves out `/ship` and `/steward` while their overlap is undecided
+([native-surfaces.md](native-surfaces.md)).
 
 ## Hand over `/autofix-pr` ready to paste
 

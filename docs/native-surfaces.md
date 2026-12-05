@@ -1104,6 +1104,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
   - user-typed only: the skill text says "Never call it yourself: only a line that the user types starts it"
   - verdict direction: docs/adr/0137-rule-native-surface-overlaps-by-five-ordered-tests.md
   - commands page, read 2026-11-30 against Claude Code 2.1.333: lists /ship as a bundled skill and links the ship command page (https://code.claude.com/docs/en/ship-command)
+  - boundary: the pull-request skill's Boundary section names /ship and /steward as user-typed and not routed to; boundary_section stays false while the verdict is defer
 - **Observation:** extraction: extracted from binary v2.1.332 on 2026-11-27 (feature-gated bundled-skill registrations) (2026-11-27)
 - **Recheck trigger:** a Claude Code release changes the `ship-local` roster entry, its `ship` alias or its feature gate, or the /steward and /ship trial issue records a result (verified 2026-11-27)
 - **Baked:** description phrase no · Boundary section no · Native step no · suggest sentence no
@@ -1167,6 +1168,7 @@ and when. See [`docs/contracts/native-references/`](contracts/native-references/
   - user-typed only: the skill text says "Never call it yourself: only a line that the user types starts it"
   - verdict direction: docs/adr/0137-rule-native-surface-overlaps-by-five-ordered-tests.md
   - commands page, read 2026-11-30 against Claude Code 2.1.333: lists /steward as a bundled skill and links the ship command page (https://code.claude.com/docs/en/ship-command)
+  - boundary: the pull-request skill's Boundary section names /ship and /steward as user-typed and not routed to; boundary_section stays false while the verdict is defer
 - **Observation:** extraction: extracted from binary v2.1.332 on 2026-11-27 (feature-gated bundled-skill registrations) (2026-11-27)
 - **Recheck trigger:** a Claude Code release changes the `steward` roster entry, its `ship:steward` alias or its feature gate, or the /steward and /ship trial issue records a result (verified 2026-11-27)
 - **Baked:** description phrase no · Boundary section no · Native step no · suggest sentence no

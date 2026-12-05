@@ -246,10 +246,9 @@ or watched.
 - **`/autofix-pr` (built-in command)**: spawns a cloud session that watches the current branch's
   PR and pushes fixes when CI fails or reviewers comment. Reserved for the
   person to run; the model does not invoke it.
-- **`/ship` and `/steward` (bundled skills)**: `/ship` opens a PR, reviews it, and watches it in
-  the person's session; `/steward` watches an open PR without the review. Only the person types
-  them; the model never invokes them, and this skill does not route to them while their overlap
-  is undecided ([reference/native-surfaces.md](reference/native-surfaces.md)).
+- **`/ship` and `/steward` (bundled skills, user-typed only)**: this skill names them and does not
+  route to them while their overlap with `create` and `monitor` is undecided; what each does is
+  read live ([reference/native-surfaces.md](reference/native-surfaces.md)).
 - **This skill (marketplace plugin).** The whole lifecycle: prep with verified findings, a draft
   under this repository's PR title and body contract, the ready flip after updating the branch from its base,
   research-gated local monitoring with per-finding classification and replies, and merge.
