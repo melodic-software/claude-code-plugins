@@ -10,7 +10,10 @@ warns on is a minor bump. Docs-only clarification is a patch.
   with a shrink-only baseline of titles already over it.
 - Shared options: titles (and shared descriptions) of keys several plugins declare come from
   `shared-options.json`, written by `scripts/sync-shared-plugin-options.mjs` into each manifest and
-  into `BRANDING_USER_CONFIG_OPTION`; the validator fails a copy that differs.
+  into `BRANDING_USER_CONFIG_OPTION`; the validator fails a copy that differs, a key two plugins
+  declare with no entry, and a shared title over 28 characters (shared titles are never
+  baselined). The branding and stdin timeout titles become "Page branding (JSON)" and "Stdin read
+  timeout (seconds)".
 - Upstream label style sources (Microsoft, Android) and the `/config` column observation are cited.
 
 ## [1.0.0] - 2026-10-02

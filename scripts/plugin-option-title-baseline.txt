@@ -10,8 +10,6 @@
 #
 # Format: `<plugin>/<key> <title>`, the title being the rest of the line.
 actionlint/actionlint_enabled Session-start prerequisite notice
-adhd/branding Rendered-view branding (JSON)
-architecture/branding Rendered-view branding (JSON)
 autonomy/lane_stop_gate_marker Lane-stop completion marker file
 autonomy/lane_stop_gate_arm_id Lane-stop arm ID (launcher-managed)
 bash-format/bash_format_enabled Format shell scripts after edits
@@ -21,7 +19,6 @@ code-tidying/apply_local_renames Local renames without a test net
 context-usage/context_usage_hooks_enabled Zone notices and compaction marker
 corrections/review_mining_prs Review mining window (merged PRs)
 corrections/findings_buffer_adapter_repository Findings-buffer adapter repository
-debugging/branding Rendered-view branding (JSON)
 desktop-notification/desktop_notification_terminal_notify_enabled Terminal-notify channel (OSC 9)
 discipline/batch_exclude Posture batch excluded correctors
 discipline/batch_promote Posture batch always-run correctors
@@ -31,16 +28,12 @@ discovery/research_corroborators Research corroborators per claim
 discovery/research_recency_active_days Research recency window, active project (days)
 discovery/research_recency_standard_days Research recency window, standard tool (days)
 discovery/research_recency_guide_days Research recency window, architecture guide (days)
-discovery/branding Rendered-view branding (JSON)
 docs-hygiene/compress_revert_below_pct Compress revert threshold (percent)
 docs-naming/file_names Your file-name settings (JSON)
-education/branding Rendered-view branding (JSON)
 education/report_library_dir Quiz report library directory
 eol-normalizer/eol_normalizer_enabled Normalize line endings on edit
 evals/interval_method Interval method for pass counts
-event-storming/branding Rendered-view branding (JSON)
 fleet/ssh_client SSH client for other machines
-formal-verification/branding Rendered-view branding (JSON)
 go-format/go_format_end_of_turn Check Go in uncommitted changes at turn end
 guardrails/secret_pattern_detection_enabled Secret-pattern-detection guard
 guardrails/secret_pattern_detection_allowed_roots Secret-pattern-detection allowed roots
@@ -64,14 +57,12 @@ guardrails/block_noncanonical_commit_allow Block-noncanonical-commit allow-list
 guardrails/block_convention_gate_enabled Block-convention-violation guard
 guardrails/workflow_resilience_check_enabled Workflow-resilience-check guard
 guardrails/flag_commit_pr_skill_bypass_enabled Flag-commit-PR-skill-bypass guard
-guardrails/stdin_read_timeout Hook stdin read timeout (seconds)
 guardrails/deny_on_crash Guards that deny the call when they crash
 harness-config/audit_pass_suppressions_file Personal audit-pass suppressions file
 harness-ops/registry_dir Known-issues registry directory
 harness-ops/quiet_auto_update_marketplaces Marketplaces without the autoUpdate hint
 harness-ops/otel_collector_config_ref OTEL collector config reference
 harness-ops/otel_dashboards_compose_ref OTEL dashboard stack reference
-harness-ops/branding Rendered-view branding (JSON)
 implementation/verify_mechanical_phases Fresh verifier on mechanical phases
 improvement/churn_exclude_defaults Exclude mechanical files from churn
 improvement/find_run_item_cap Items filed per unattended run
@@ -82,8 +73,6 @@ javascript-format/javascript_format_enabled Format JS/TS/JSON after edits
 knowledge/yt_dlp_js_runtimes JavaScript runtime for yt-dlp
 knowledge/max_concurrent_acquires Concurrent video acquisitions
 knowledge/asr_python Python interpreter for faster-whisper
-knowledge/branding Rendered-view branding (JSON)
-machine-health/branding Rendered-view branding (JSON)
 planning/questions_per_round Interview questions per round
 planning/use_ask_user_question AskUserQuestion question rounds
 planning/use_emoji_question_markers Interview question emoji anchors
@@ -91,9 +80,6 @@ planning/shared_session_open_browser Open the shared interview page
 planning/tunnel_hostname Shared interview tunnel hostname
 planning/tunnel_token_file Shared interview tunnel token file
 planning/tunnel_api_token_file Shared interview tunnel API token file
-planning/branding Rendered-view branding (JSON)
-playbooks/branding Rendered-view branding (JSON)
-plugin-diagnostics/stdin_read_timeout Hook stdin read timeout (seconds)
 plugin-profiles/remember_folder_profile Remember each folder's profile
 powershell-format/powershell_format_end_of_turn Check PowerShell in uncommitted changes at turn end
 rate-limits/rate_limits_enabled Rate-limit stop hook and snapshot writes
@@ -101,7 +87,6 @@ rate-limits/rate_limit_line_threshold Rate-limit line threshold (percent)
 rate-limits/rate_limit_approach_pct Rate-limit approach mark (percent)
 repo-hygiene/clean_destructive_guard_enabled Clean destructive-command guard
 review/loosened_check_patterns Loosened-check patterns (JSON)
-review/branding Rendered-view branding (JSON)
 session-flow/observer_turn_end_check Observer live check at turn end
 session-flow/observer_step_every Observer steps between step checks
 session-flow/observer_gate_timeout_seconds Observer gate timeout (seconds)
@@ -153,13 +138,10 @@ source-control/setup_inference_recency_days Setup inference recency split (days)
 source-control/setup_inference_min_commits Setup inference floor (commits)
 spelling/spelling_enabled Session-start prerequisite notice
 testing/pixel_tolerance Visual parity pixel tolerance
-testing/stdin_read_timeout Hook stdin read timeout (seconds)
 themes/lightning Bedroom: lightning in a storm
 themes/signal Bedroom: television reacts to Claude
-visualization/branding Rendered-view branding (JSON)
 work-items/decompose_container_publish Decompose spec-container preselect
 work-items/triage_objection_window_hours Triage objection window (hours)
-work-items/branding Rendered-view branding (JSON)
 work-items/work_dispatch_concurrency_cap Autonomous dispatch concurrency cap
 work-items/work_loop_frontier_item_cap_ceiling Work-loop frontier item cap ceiling
 work-items/work_loop_no_progress_threshold Work-loop stall threshold (cycles)

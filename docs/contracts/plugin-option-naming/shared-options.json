@@ -1,6 +1,6 @@
 {
   "branding": {
-    "title": "Rendered-view branding (JSON)",
+    "title": "Page branding (JSON)",
     "description": "Palette, type and logo overrides for rendered HTML pages as one JSON object matching branding in docs/conventions/rendered-views.yaml. Empty (default): shipped look. Repository team and personal override files win; invalid values are reported and ignored."
   },
   "cli_update_hint": {
@@ -33,7 +33,7 @@
     "description": "Comma-separated names and paths the publish redactor also replaces in reports this plugin's transcript-mining scripts publish. Empty adds none."
   },
   "stdin_read_timeout": {
-    "title": "Hook stdin read timeout (seconds)"
+    "title": "Stdin read timeout (seconds)"
   },
   "time_units": {
     "title": "Time units in estimates"

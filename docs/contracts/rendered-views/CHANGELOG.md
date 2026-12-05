@@ -3,6 +3,11 @@
 Notable changes to the rendered-views contract. The contract is not
 versioned; this log records each change to it.
 
+## Branding option text points at its owner, 2026-12-05
+
+- **`Per-user branding userConfig option shape` stops restating the title.** The branding title
+  and description now come from `docs/contracts/plugin-option-naming/shared-options.json`.
+
 ## Opening a rendered file, 2026-12-05
 
 - **New section `Opening a rendered file`.** Producers open a local file through the shared
