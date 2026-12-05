@@ -229,6 +229,38 @@ fi
 verify_hold="true"
 if [[ "$pipeline_outcome" == "pass" ]]; then
   verify_hold="false"
+  if [[ "$event" == "workflow_run" && "$wr_run_path" == ".github/workflows/factory-pr-pipeline.yml" ]]; then
+    # shellcheck disable=SC2016
+    prc_run="$(gh api "repos/$repo/actions/workflows/pr-require-checks.yml/runs?head_sha=$head_sha&event=pull_request&per_page=10" |
+      jq -c --arg sha "$head_sha" --arg repo "$repo" --argjson pr "$pr_number" '
+        [.workflow_runs // [] | .[] | select(
+          .path == ".github/workflows/pr-require-checks.yml"
+          and .head_sha == $sha
+          and .head_repository.full_name == $repo
+          and any(.pull_requests // [] | .[]; .number == $pr)
+        )] | sort_by(.id) | last // {}')"
+    prc_run_id="$(jq -r '.id // empty' <<<"$prc_run")"
+    prc_status="$(jq -r '.status // ""' <<<"$prc_run")"
+    prc_conclusion="$(jq -r '.conclusion // ""' <<<"$prc_run")"
+    prc_attempt="$(jq -r '.run_attempt // 1' <<<"$prc_run")"
+    if [[ "$prc_run_id" =~ ^[1-9][0-9]*$ && "$prc_status" == "completed" && "$prc_conclusion" == "failure" && "$prc_attempt" -lt 3 ]]; then
+      prc_jobs="$(gh api "repos/$repo/actions/runs/$prc_run_id/attempts/$prc_attempt/jobs?per_page=100" 2>/dev/null || echo '{}')"
+      # shellcheck disable=SC2016
+      only_ci_status="$(jq -r '
+        (.total_count // 999) as $total
+        | (.jobs // []) as $jobs
+        | [$jobs[] | select(.status != "completed" or (.conclusion != "success" and .conclusion != "skipped"))] as $failed
+        | ($total <= 100 and ($failed | length) > 0 and all($failed[]; .name == "CI Status"))
+      ' <<<"$prc_jobs")"
+      if [[ "$only_ci_status" == "true" ]]; then
+        if gh api -X POST "repos/$repo/actions/runs/$prc_run_id/rerun-failed-jobs" >/dev/null 2>&1; then
+          echo "Triggered rerun-failed-jobs on PR Require Checks run $prc_run_id (attempt $prc_attempt) after Factory PR Pipeline passed."
+        else
+          echo "::warning::Could not trigger rerun-failed-jobs on PR Require Checks run $prc_run_id."
+        fi
+      fi
+    fi
+  fi
 fi
 
 emit proceed true

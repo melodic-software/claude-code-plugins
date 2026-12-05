@@ -74,6 +74,7 @@ EOF
 mkdir -p "$TMP_ROOT/bin"
 cat >"$TMP_ROOT/bin/sleep" <<'EOF'
 #!/usr/bin/env bash
+printf '%s\n' "$*" >>"${SLEEP_LOG:-/dev/null}"
 exit 0
 EOF
 chmod +x "$TMP_ROOT/bin/sleep"
@@ -101,8 +102,9 @@ run_case() {
   local label="$1" want_rc="$2" event="$3" runs_json="$4"
   local out rc
   : >"$TMP_ROOT/log"
+  : >"$TMP_ROOT/sleep.log"
   rm -f "$TMP_ROOT/pr-files.json"
-  out="$(PATH="$TMP_ROOT/bin:$PATH" RUNNER_TEMP="$TMP_ROOT" STUB_LOG="$TMP_ROOT/log" \
+  out="$(PATH="$TMP_ROOT/bin:$PATH" RUNNER_TEMP="$TMP_ROOT" STUB_LOG="$TMP_ROOT/log" SLEEP_LOG="$TMP_ROOT/sleep.log" \
     STANDARDS_DIR="${CASE_STANDARDS-$TMP_ROOT/standards}" BASE_DIR="${CASE_BASE-$ROOT}" \
     GITHUB_REPOSITORY="o/r" EVENT_NAME="$event" PR_NUMBER="${CASE_PR-42}" \
     PR_HEAD_SHA="${CASE_HEAD-$HEAD}" PR_HEAD_REPO="${CASE_HEAD_REPO-o/r}" \
@@ -194,12 +196,22 @@ run_case "pull_request fails closed on fork workflow head_repository" 1 pull_req
   "no .github/workflows/factory-pr-pipeline.yml run started"
 run_case "pull_request fails closed on mismatched head_sha" 1 pull_request "$WRONG_SHA" \
   "no .github/workflows/factory-pr-pipeline.yml run started"
-run_case "pull_request fails closed when run stays in_progress past retry cap" 1 pull_request "$PENDING_RUN" \
+run_case "pull_request fails closed immediately with zero sleep when run is in_progress" 1 pull_request "$PENDING_RUN" \
   "did not complete with success"
+if [[ ! -s "$TMP_ROOT/sleep.log" ]]; then
+  ok "in_progress Factory PR Pipeline run triggers zero sleep calls"
+else
+  fail "expected zero sleep calls for in_progress run, got: $(cat "$TMP_ROOT/sleep.log")"
+fi
 run_case "merge_group fails closed immediately on pending run" 1 merge_group "$PENDING_RUN" \
   "did not complete with success"
 run_case "pull_request fails closed when no run exists" 1 pull_request "$EMPTY_RUNS" \
   "no .github/workflows/factory-pr-pipeline.yml run started"
+if [[ "$(wc -l <"$TMP_ROOT/sleep.log" | tr -d ' ')" -le 2 ]] && ! grep -qx '30' "$TMP_ROOT/sleep.log"; then
+  ok "missing run retries at most twice with short sleep (no 30s polling loop)"
+else
+  fail "expected short bounded retry for missing run, got sleeps: $(tr '\n' ' ' <"$TMP_ROOT/sleep.log")"
+fi
 CASE_HEAD="not-a-sha" run_case "non-40-hex head SHA fails closed" 1 pull_request "$GOOD_RUN" \
   "is not a 40-hex commit SHA"
 CASE_REF="refs/heads/main" run_case "unparsable merge_group ref fails closed" 1 merge_group "$GOOD_RUN" \

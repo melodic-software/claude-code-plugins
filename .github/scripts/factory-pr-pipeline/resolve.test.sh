@@ -30,9 +30,11 @@ if [[ "${1:-}" == "graphql" ]]; then
   fi
   exit 0
 fi
+method="GET"
 endpoint=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
+    -X | --method) method="$2"; shift 2 ;;
     --jq | --arg | --argjson) shift 2 ;;
     --paginate) shift ;;
     -*) shift ;;
@@ -45,10 +47,28 @@ case "$endpoint" in
   repos/*/pulls/*/commits*) cat "$MOCK_PR_COMMITS_FILE" ;;
   repos/*/pulls/*/files*) cat "$MOCK_PR_FILES_FILE" ;;
   repos/*/pulls/*) cat "$MOCK_PR_FILE" ;;
+  repos/*/actions/runs/*/rerun-failed-jobs)
+    printf '%s %s\n' "$method" "$endpoint" >>"${MOCK_RERUN_LOG:-/dev/null}"
+    echo '{}'
+    ;;
+  repos/*/actions/runs/*/attempts/*/jobs*)
+    if [[ -n "${MOCK_PRC_JOBS_FILE:-}" && "$endpoint" == *"/runs/${MOCK_PRC_RUN_ID:-none}/"* ]]; then
+      cat "$MOCK_PRC_JOBS_FILE"
+    else
+      cat "$MOCK_JOBS_FILE"
+    fi
+    ;;
   repos/*/actions/runs/*/jobs*) cat "$MOCK_JOBS_FILE" ;;
   repos/*/actions/runs/*/artifacts*) cat "$MOCK_ARTIFACTS_FILE" ;;
   repos/*/actions/artifacts/*/zip) cat "$MOCK_ARTIFACT_ZIP_FILE" ;;
   repos/*/actions/runs/*) cat "$MOCK_RUN_FILE" ;;
+  repos/*/actions/workflows/pr-require-checks.yml/runs*)
+    if [[ -n "${MOCK_PRC_RUNS_FILE:-}" ]]; then
+      cat "$MOCK_PRC_RUNS_FILE"
+    else
+      echo '{"workflow_runs":[]}'
+    fi
+    ;;
   repos/*/actions/workflows/factory-pr-pipeline.yml/runs*) cat "$MOCK_RUNS_FILE" ;;
   repos/*/check-suites/*/check-runs*) cat "$MOCK_CHECKS_FILE" ;;
   *) echo "unexpected gh api endpoint: $endpoint" >&2; exit 2 ;;
@@ -350,5 +370,53 @@ assert_has "$res" "proceed=false" "unblock blocks dependabot[bot] PR touching mi
 res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_DEP_SPOOF" \
   EVENT_NAME=workflow_run WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_EVENT=pull_request WR_CONCLUSION=failure WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
 assert_has "$res" "proceed=false" "unblock rejects spoofed dependabot Bot with wrong databaseId"
+
+PRC_RUN_ID="99112233"
+PRC_RUNS_FAILED_ATT1="$(jq -n --arg sha "$SHA" --arg repo "$REPO" --argjson id "$PRC_RUN_ID" \
+  '{workflow_runs:[{id:$id,path:".github/workflows/pr-require-checks.yml",head_sha:$sha,head_repository:{full_name:$repo},event:"pull_request",status:"completed",conclusion:"failure",run_attempt:1,pull_requests:[{number:21065}]}]}' | write_json prc-runs-fail-1.json)"
+PRC_RUNS_FAILED_ATT3="$(jq '.workflow_runs[0].run_attempt = 3' "$PRC_RUNS_FAILED_ATT1" | write_json prc-runs-fail-3.json)"
+PRC_JOBS_ONLY_CI="$(write_json prc-jobs-only-ci.json <<<'{"total_count":2,"jobs":[{"name":"Test Node","status":"completed","conclusion":"success"},{"name":"CI Status","status":"completed","conclusion":"failure"}]}')"
+PRC_JOBS_OTHER_FAIL="$(write_json prc-jobs-other-fail.json <<<'{"total_count":2,"jobs":[{"name":"Test Node","status":"completed","conclusion":"failure"},{"name":"CI Status","status":"completed","conclusion":"failure"}]}')"
+RUNS_IN_PROGRESS="$(jq '.workflow_runs[0].status = "in_progress" | .workflow_runs[0].conclusion = null' "$FIX_DIR/workflow-runs-21065.json" | write_json runs-in-progress.json)"
+
+RERUN_LOG="$TMP_ROOT/reruns.log"
+: >"$RERUN_LOG"
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUN_FILE="$RUN_PASS" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_PASS" \
+  MOCK_PRC_RUNS_FILE="$PRC_RUNS_FAILED_ATT1" MOCK_PRC_RUN_ID="$PRC_RUN_ID" MOCK_PRC_JOBS_FILE="$PRC_JOBS_ONLY_CI" MOCK_RERUN_LOG="$RERUN_LOG" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/factory-pr-pipeline.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=success)"
+assert_has "$res" "proceed=true" "merge still proceeds after triggering CI Status rerun"
+if grep -qF "POST repos/$REPO/actions/runs/$PRC_RUN_ID/rerun-failed-jobs" "$RERUN_LOG"; then
+  ok "merge triggers rerun-failed-jobs when PR Require Checks failed only on CI Status"
+else
+  fail "expected rerun-failed-jobs call for CI Status-only failure, got: $(cat "$RERUN_LOG")"
+fi
+
+: >"$RERUN_LOG"
+run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUN_FILE="$RUN_PASS" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_PASS" \
+  MOCK_PRC_RUNS_FILE="$PRC_RUNS_FAILED_ATT1" MOCK_PRC_RUN_ID="$PRC_RUN_ID" MOCK_PRC_JOBS_FILE="$PRC_JOBS_OTHER_FAIL" MOCK_RERUN_LOG="$RERUN_LOG" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/factory-pr-pipeline.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=success >/dev/null
+if [[ ! -s "$RERUN_LOG" ]]; then
+  ok "merge does not trigger rerun-failed-jobs when a non-CI-Status job also failed"
+else
+  fail "unexpected rerun-failed-jobs when another job failed: $(cat "$RERUN_LOG")"
+fi
+
+: >"$RERUN_LOG"
+run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUN_FILE="$RUN_PASS" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_PASS" \
+  MOCK_PRC_RUNS_FILE="$PRC_RUNS_FAILED_ATT3" MOCK_PRC_RUN_ID="$PRC_RUN_ID" MOCK_PRC_JOBS_FILE="$PRC_JOBS_ONLY_CI" MOCK_RERUN_LOG="$RERUN_LOG" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/factory-pr-pipeline.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=success >/dev/null
+if [[ ! -s "$RERUN_LOG" ]]; then
+  ok "merge caps rerun-failed-jobs below run_attempt 3"
+else
+  fail "unexpected rerun-failed-jobs at attempt 3: $(cat "$RERUN_LOG")"
+fi
+
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_CLEAN_PASS" MOCK_JOBS_FILE="$PRC_JOBS_ONLY_CI" MOCK_RUNS_FILE="$RUNS_IN_PROGRESS" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$PRC_RUN_ID" WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_EVENT=pull_request WR_CONCLUSION=failure WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
+assert_has "$res" "proceed=false" "unblock skips CI Status-only failure while Factory PR Pipeline is still in progress"
+
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_CLEAN_PASS" MOCK_JOBS_FILE="$PRC_JOBS_OTHER_FAIL" MOCK_RUNS_FILE="$RUNS_IN_PROGRESS" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$PRC_RUN_ID" WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_EVENT=pull_request WR_CONCLUSION=failure WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
+assert_has "$res" "proceed=true" "unblock proceeds when a non-CI-Status job failed even while Factory PR Pipeline is in progress"
 
 test_harness::report

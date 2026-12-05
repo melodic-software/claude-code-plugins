@@ -1,0 +1,231 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
+REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)" || exit 2
+
+UNCONDITIONAL_GATES=(
+  loop-lane-floor-drift
+  org-repo-tokens
+  conformance-registry
+  docs-naming
+  adr-numbers
+  rules-index
+  as-of-recheck
+  reference-verify
+  cost-figures
+  convention-yaml-schema
+  config-cascade-semantics
+  gather-block
+  code-metrics-config-reference
+  line-citations
+  stale-base-overlap
+  size-check
+  docs-only-contract
+  lane-coverage
+  lychee-online-changed
+  hook-wiring-liveness
+  next-graph
+  skill-count-claims
+  lifecycle-map
+  biome-lint
+  ruff-check
+  lint-ratchets
+  bidi-unicode
+  context-budget
+  no-magic-ids
+)
+
+WORKFLOW_GATES=(
+  inline-run-budget
+  runner-policy
+  app-key-references
+  artifact-retention
+  workflow-template-size
+)
+
+mode="unconditional"
+case "${1:-}" in
+  "") ;;
+  --workflows) mode="workflows" ;;
+  --list-gates)
+    printf '%s\n' "${UNCONDITIONAL_GATES[@]}" "${WORKFLOW_GATES[@]}"
+    exit 0
+    ;;
+  -h | --help)
+    echo "usage: $(basename "$0") [--workflows | --list-gates]" >&2
+    exit 0
+    ;;
+  *)
+    echo "error: unknown argument: $1" >&2
+    exit 2
+    ;;
+esac
+
+gate_reference_verify() {
+  if [[ -z "${DIFF_BASE:-}" ]]; then
+    echo "::notice::No lane base, so reference-verify has no range to check."
+    return 0
+  fi
+  sh plugins/guardrails/git-hooks/reference-verify.sh --base "$DIFF_BASE"
+}
+
+gate_stale_base_overlap() {
+  if [[ "${GITHUB_EVENT_NAME:-}" != pull_request ]]; then
+    echo "::notice::Declined on a ${GITHUB_EVENT_NAME:-unknown} event; there is no branch tip to compare with the base."
+    return 0
+  fi
+  local ws="${GITHUB_WORKSPACE:-$REPO_ROOT}"
+  local head_tree="${RUNNER_TEMP:-/tmp}/stale-base-head"
+  git worktree remove --force "$head_tree" 2>/dev/null || rm -rf "$head_tree"
+  git worktree add --detach "$head_tree" "${HEAD_SHA:?HEAD_SHA is required}"
+  (
+    # shellcheck disable=SC2329 # invoked by trap EXIT below
+    cleanup() {
+      local status=$?
+      cd "$ws" || true
+      git worktree remove --force "$head_tree" 2>/dev/null || rm -rf "$head_tree" || true
+      git worktree prune || true
+      exit "$status"
+    }
+    trap cleanup EXIT
+    cd "$head_tree" || exit 1
+    "$ws/scripts/check-stale-base-overlap.sh" --warn "origin/${BASE_REF:?BASE_REF is required}"
+  )
+}
+
+gate_size_check() {
+  local base=""
+  case "${GITHUB_EVENT_NAME:-}" in
+    pull_request) base="origin/${BASE_REF:?BASE_REF is required}" ;;
+    merge_group) base="${GROUP_BASE_SHA:?GROUP_BASE_SHA is required}" ;;
+    *)
+      echo "::notice::Declined on a ${GITHUB_EVENT_NAME:-unknown} event; there is no change to compare with a base."
+      return 0
+      ;;
+  esac
+  bash plugins/code-metrics/skills/audit/scripts/audit-size.sh --check --base "$base"
+}
+
+gate_lychee_online_changed() {
+  if [[ "${GITHUB_EVENT_NAME:-}" != pull_request ]]; then
+    echo "::notice::Declined on a ${GITHUB_EVENT_NAME:-unknown} event; the pull request run checked its links."
+    return 0
+  fi
+  scripts/check-changed-links-online.sh "origin/${BASE_REF:?BASE_REF is required}"
+}
+
+gate_skill_count_claims() {
+  local changed=""
+  if [[ -n "${DIFF_BASE:-}" ]] && changed=$(git diff --name-only "$DIFF_BASE...HEAD" -- \
+    'plugins/*.md' 'plugins/*/.claude-plugin/plugin.json' 'plugins/*/skills/*' \
+    'scripts/check-skill-count-claims.sh' scripts/skill-count-claim-exemptions.txt \
+    .github/workflows/pr-require-checks.yml) && [[ -z "$changed" ]]; then
+    echo "::notice::No skill-count claim input changed since $DIFF_BASE; the scheduled run scans the whole tree."
+    return 0
+  fi
+  scripts/check-skill-count-claims.sh --check
+}
+
+gate_lifecycle_map() {
+  local changed=""
+  if [[ -n "${DIFF_BASE:-}" ]] && changed=$(git diff --name-only "$DIFF_BASE...HEAD" -- \
+    .claude-plugin/marketplace.json '.github/workflows' \
+    docs/conventions/lifecycle-map/README.md scripts/check-lifecycle-map.sh \
+    .github/workflows/pr-require-checks.yml) && [[ -z "$changed" ]]; then
+    echo "::notice::No lifecycle-map input changed since $DIFF_BASE; the scheduled run scans the whole tree."
+    return 0
+  fi
+  scripts/check-lifecycle-map.sh --check
+}
+
+gate_bidi_unicode() {
+  local -a bidi_files=()
+  mapfile -d '' -t bidi_files < <(git ls-files -z -- .github/workflows .github/actions .claude AGENTS.md CLAUDE.md docs)
+  node "${STANDARDS_DIR:-}/components/bidi-unicode/check-bidi-unicode.mjs" --root . "${bidi_files[@]}"
+}
+
+run_one_gate() {
+  local gate="$1"
+  case "$gate" in
+    loop-lane-floor-drift) scripts/check-loop-lane-floor-drift.sh --check ;;
+    org-repo-tokens) scripts/check-org-repo-tokens.sh --check ;;
+    conformance-registry) scripts/check-conformance-registry.sh --check ;;
+    docs-naming) scripts/check-docs-naming.sh --check ;;
+    adr-numbers) scripts/check-adr-numbers.sh --check ;;
+    rules-index) bash plugins/instruction-placement/scripts/render-index.sh check --file CLAUDE.md ;;
+    as-of-recheck) scripts/check-as-of-recheck.sh --check ;;
+    reference-verify) gate_reference_verify ;;
+    cost-figures) scripts/check-cost-figures.sh --check ;;
+    convention-yaml-schema) scripts/check-convention-yaml.sh --check ;;
+    config-cascade-semantics) python3 scripts/sync-config-cascade-semantics.py --check ;;
+    gather-block) python3 scripts/sync-gather-block.py --check ;;
+    code-metrics-config-reference) python3 scripts/check-code-metrics-config-reference.py ;;
+    line-citations) python3 scripts/check-line-citations.py ;;
+    stale-base-overlap) gate_stale_base_overlap ;;
+    size-check) gate_size_check ;;
+    docs-only-contract) scripts/check-docs-only-gate.sh --check ;;
+    lane-coverage) scripts/check-lane-coverage.sh --check ;;
+    lychee-online-changed) gate_lychee_online_changed ;;
+    hook-wiring-liveness) scripts/check-hook-wiring-liveness.sh ;;
+    next-graph) python3 scripts/check-next-graph.py ;;
+    skill-count-claims) gate_skill_count_claims ;;
+    lifecycle-map) gate_lifecycle_map ;;
+    biome-lint) ./node_modules/.bin/biome lint --error-on-warnings --reporter=github ;;
+    ruff-check) bash scripts/run-ruff.sh check --no-cache --output-format=github . ;;
+    lint-ratchets) python3 plugins/performance/scripts/ratchet.py check --file .github/lint-ratchets.json ;;
+    bidi-unicode) gate_bidi_unicode ;;
+    context-budget) node "${STANDARDS_DIR:-}/components/context-budget/check-context-budget.mjs" --root . ;;
+    no-magic-ids) node "${STANDARDS_DIR:-}/components/no-magic-ids/check-no-magic-ids.mjs" --root . --mode advisory ;;
+    inline-run-budget) node "${STANDARDS_DIR:-}/components/inline-run-budget/check-inline-run-budget.mjs" --root . --mode advisory ;;
+    runner-policy) node "${STANDARDS_DIR:-}/components/runner-policy/runner-policy.mjs" --root . ;;
+    app-key-references) scripts/check-app-key-references.sh --check ;;
+    artifact-retention) scripts/check-artifact-retention.sh --check ;;
+    workflow-template-size) scripts/check-workflow-template-size.sh --check ;;
+    *)
+      echo "error: unknown gate: $gate" >&2
+      return 2
+      ;;
+  esac
+}
+
+cd "$REPO_ROOT" || exit 2
+
+if [[ -n "${LINT_REPO_HYGIENE_ONLY:-}" ]]; then
+  read -r -a gates <<<"$LINT_REPO_HYGIENE_ONLY"
+elif [[ "$mode" == "workflows" ]]; then
+  gates=("${WORKFLOW_GATES[@]}")
+else
+  gates=("${UNCONDITIONAL_GATES[@]}")
+fi
+
+out_dir="${HYGIENE_OUTPUT_DIR:-${RUNNER_TEMP:+$RUNNER_TEMP/hygiene}}"
+if [[ -n "$out_dir" ]]; then
+  mkdir -p "$out_dir" 2>/dev/null || out_dir=""
+fi
+
+results=""
+for gate in "${gates[@]}"; do
+  echo "::group::$gate"
+  rc=0
+  if [[ -n "$out_dir" ]]; then
+    (
+      set -e
+      run_one_gate "$gate"
+    ) 2>&1 | tee "$out_dir/$gate.log"
+    rc="${PIPESTATUS[0]}"
+  else
+    (
+      set -e
+      run_one_gate "$gate"
+    ) || rc=$?
+  fi
+  echo "::endgroup::"
+  if [[ "$rc" -eq 0 ]]; then
+    results+="${gate}=success"$'\n'
+  else
+    results+="${gate}=failure"$'\n'
+  fi
+done
+
+CHECK_RESULTS="$results" STEP_LOG_CHECKS="" bash "$SCRIPT_DIR/aggregate-hygiene-results.sh"

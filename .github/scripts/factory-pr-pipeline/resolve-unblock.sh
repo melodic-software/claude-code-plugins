@@ -149,6 +149,33 @@ protected_files="$(jq -c '.data.repository.pullRequest.files.nodes // []' <<<"$g
 
 if [[ "$event" == "workflow_run" ]]; then
   [[ "$head_sha" == "$wr_head_sha" ]] || skip "workflow_run head $wr_head_sha is stale (PR head is $head_sha)"
+  if [[ "$wr_run_path" == ".github/workflows/pr-require-checks.yml" && "$wr_conclusion" == "failure" && "$wr_run_id" =~ ^[1-9][0-9]*$ ]]; then
+    prc_jobs="$(gh api "repos/$repo/actions/runs/$wr_run_id/jobs?per_page=100" 2>/dev/null || echo '{}')"
+    # shellcheck disable=SC2016
+    only_ci_status="$(jq -r '
+      (.total_count // 999) as $total
+      | (.jobs // []) as $jobs
+      | [$jobs[] | select(.status != "completed" or (.conclusion != "success" and .conclusion != "skipped"))] as $failed
+      | ($total <= 100 and ($failed | length) > 0 and all($failed[]; .name == "CI Status"))
+    ' <<<"$prc_jobs")"
+    if [[ "$only_ci_status" == "true" ]]; then
+      # shellcheck disable=SC2016
+      fp_active="$(gh api "repos/$repo/actions/workflows/factory-pr-pipeline.yml/runs?head_sha=$head_sha&per_page=20" 2>/dev/null |
+        jq -r --arg sha "$head_sha" --arg repo "$repo" --argjson pr "$pr_number" '
+          any(.workflow_runs // [] | .[];
+            .path == ".github/workflows/factory-pr-pipeline.yml"
+            and .head_sha == $sha
+            and .head_repository.full_name == $repo
+            and (.event == "pull_request" or .event == "pull_request_target")
+            and any(.pull_requests // [] | .[]; .number == $pr)
+            and any(.referenced_workflows // [] | .[]; .path == "melodic-software/ci-workflows/.github/workflows/factory-pr-pipeline.yml@main" and .ref == "refs/heads/main")
+            and (.status == "queued" or .status == "in_progress" or .status == "waiting" or .status == "pending" or .status == "requested"))
+        ')"
+      if [[ "$fp_active" == "true" ]]; then
+        skip "PR Require Checks failed only on CI Status while Factory PR Pipeline is still in progress"
+      fi
+    fi
+  fi
   if [[ "$wr_run_path" == ".github/workflows/factory-pr-pipeline.yml" && "$wr_conclusion" == "success" ]]; then
     page=1
     while [[ "$threads_has_next" == "true" && "$unresolved_count" == "0" && -n "$threads_cursor" && "$page" -lt 10 ]]; do
