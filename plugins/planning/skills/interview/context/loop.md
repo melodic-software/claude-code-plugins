@@ -77,7 +77,7 @@ parts:
    through the self-answer gate and the skill that owns each source.
 
 When the request or an upstream artifact already states part 1 (naming one system does not), ask it as a one-line confirmation.
-A prototype gets one line, `<the named system> only, kept specific?`, recommending yes, its one
+A prototype gets one line, `<the named system> only, kept specific (built for that one system, with no room made for a second)?`, recommending yes, its one
 alternative the other answer, and the same round states quality requirements as deferred.
 Classify a bug fix or refactor from the request and confirm it in one line, "Variation intent: not applicable?"; a refactor that extracts a new abstraction asks the full question.
 Under `lock`, a part 1 answer the user's own request states, or a bug fix or refactor it names as
@@ -264,6 +264,10 @@ The read-only decision table (the degrade):
 ### Session-shorthand glossary
 
 When a round coins or leans on session-local shorthand, a label, abbreviation, or cross-repo term the user may not share, record it here, so later rounds and a resumed session have its definition, and define it inline in each question that uses it ([`question-shape.md`](question-shape.md) "Name every code; define every term where it is used"); `check-round-codes.sh` flags a use with no name beside it. It is the session shorthand of [`domain.md`](domain.md) "Three glossaries, and who writes each".
+
+A code-like coined label (`R-cap`, `S2-path`) is a code in a question: write its plain name
+(`rerun cap`) at every use, in the round, its `Later:` line and the lines around it; the label
+stays in the ledger and this glossary.
 
 A question whose recommendation, option or `Commits you to:` part coins a name writes its glossary line to the ledger in the same step as its register row at ask-time, on every surface (on the page, also send the `glossary` op, [`surface.md`](surface.md)), and defines the name in the question itself. The assumption sweep reports a coined name missing from the glossary as a `coined-term` item ([`assumption-sweep.md`](assumption-sweep.md)).
 
