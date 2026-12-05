@@ -1,5 +1,5 @@
 ---
-description: "Pick the right autonomy lever (/goal, /loop, /schedule (formerly routines), workflow, Stop hook, one-shot) and, when /goal fits, draft a transcript-demonstrable completion condition length-checked by a deterministic counter. Use when: 'which loop should I use', 'craft a /goal', 'make Claude keep working until X', or unmeasurable/too-long /goal."
+description: "Pick the right autonomy lever (/goal, /loop, routines, /schedule, workflow, Stop hook, one-shot) and, when /goal fits, draft a transcript-demonstrable completion condition checked against the limit by a deterministic counter. Use when: 'which loop should I use', 'craft a /goal', 'make Claude keep working until X', or unmeasurable/too-long /goal."
 argument-hint: "[--unattended] [intent]"
 user-invocable: true
 disable-model-invocation: false
