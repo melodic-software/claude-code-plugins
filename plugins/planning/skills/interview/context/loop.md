@@ -35,6 +35,26 @@ Survey output is a one-paragraph summary in your reply: "Here is what I see in t
 Engineering sessions only; a general session and the `scope` action skip this section. Each rule
 names the stumble it answers.
 
+**Under `ask_when: stop-list`** (the interactive terminal lane; unattended and `lock` runs keep
+their own rules below), once the quality bar is stated, the questions this section and round 1
+would ask are off the stop list unless one is on it (SKILL.md's first Gate), and none is asked:
+
+- Variation intent part 1 is decided from the request and the survey, registered `answered`
+  with `decided-by: agent` and shown in the Gate's Decided block; the Brief line reads
+  `second variant = <answer> (decided)`, never `(confirmed)`.
+- Quality requirements are decided the same way, or recorded as `- Quality requirements deferred
+  (stop-list): <reason>` in the shape a prototype's deferral uses ("Quality requirements" below). A Security
+  requirement of a task that changes who may do what or touches sensitive data is a
+  trust-boundary item on the stop list, asked, never deferred.
+- Appetite is taken only from the request, never derived; with none stated, Work size records
+  `appetite: not assessed (stop-list, none stated)`.
+- A reported-only problem's last-instance question is not asked; the evidence stays rated
+  reported-only in the Brief.
+
+An unstated quality bar stays on the stop list and is asked first. Stumble: with every stop-list
+item stated, round 1 still asked the problem instance, appetite and variation intent, in 5 of 5
+runs of `interview-stop-list-decides`.
+
 **The quality bar sets the depth.** The bar ([`question-shape.md`](question-shape.md) "Ask the quality bar in round 1"; a proof of
 concept or R&D spike counts as `prototype`) scales every default below. Record it under the Brief's
 `### Captured assumptions` as `- Quality bar: prototype | internal | production`. Stumble:
@@ -63,13 +83,13 @@ standard elsewhere in the Brief does not replace it.
 Stumble: `/planning:plan` grounds in the consumer's standards, the interview did not, so a Brief
 could lock a default the plan then had to overturn.
 
-**The variation-intent question.** Asked in every engineering session, first in the first decision
+**The variation-intent question.** Asked in every engineering session (under `ask_when: stop-list`, decided instead, per "Under `ask_when: stop-list`" above), first in the first decision
 round after the bar is settled ([`question-shape.md`](question-shape.md) "Fixed in the first decision round"), in three
 parts:
 
 1. **Repeat or vary**: is a second variant known, a category, or speculative, titled with the variant named (`Is a second <provider, client or country> known, a category, or speculative?`) (the vocabulary of
    [`variation-points.md`](../../../reference/variation-points.md) "The two questions")? This part
-   is the user's decision: a register question whose recommendation rests on parts 2 and 3 and the
+   is the user's decision (under `ask_when: stop-list`, decided instead, as above): a register question whose recommendation rests on parts 2 and 3 and the
    reuse default.
 2. **Existing structure**: what the product already does here. A fact: the self-answer gate
    resolves and states it.
