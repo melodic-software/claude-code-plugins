@@ -3170,6 +3170,8 @@ test("a conflicted path left with markers escalates unresolved-conflict before a
   const api = fakeApi(fix.repo, fix.head);
   assert.deepEqual(await mergePush(fix, api), { outcome: "escalate", escalationReason: "unresolved-conflict" });
   assert.deepEqual(api.calls, []);
+  const marked = mergeFixture(t, { ...CONFLICT, resolve: (repo) => writeFileSync(join(repo, "a.txt"), "<<<<<<< x\npr\n=======\nmain\n>>>>>>> y\n") });
+  assert.deepEqual(await mergePush(marked, fakeApi(marked.repo, marked.head)), { outcome: "escalate", escalationReason: "unresolved-conflict" });
 });
 
 test("a merge resolution with a blob-only credential beside a symlink escalates for the credential", async (t) => {
@@ -3247,14 +3249,44 @@ test("a workflow main deleted or renamed is dropped from the merge when the PR c
   }
 });
 
+test("a patch made on another conflict tree escalates conflict-patch-not-applied", async (t) => {
+  const fix = mergeFixture(t, { ...CONFLICT, resolve: (repo) => writeFileSync(join(repo, "a.txt"), "resolved\n") });
+  const api = fakeApi(fix.repo, fix.head);
+  const headTree = git(fix.repo, ["rev-parse", `${fix.head}^{tree}`]);
+  assert.deepEqual(await mergePush(fix, api, { env: { CONFLICT_TREE: headTree } }), { outcome: "escalate", escalationReason: "conflict-patch-not-applied" });
+  assert.deepEqual(api.calls, []);
+});
+
 test("a merge row with no pinned base, conflict tree, state or base tree-entries.sh throws before any write", async (t) => {
   const fix = mergeFixture(t, { ...CONFLICT, resolve: (repo) => writeFileSync(join(repo, "a.txt"), "resolved\n") });
   for (const key of ["MERGE_BASE_SHA", "CONFLICT_TREE", "MERGE_STATE", "TREE_ENTRIES_SCRIPT", "TREE_ENTRIES_SHA256"]) {
     assert.throws(() => mergeFrom(mergeEnv(fix, { [key]: "" }), { cwd: fix.repo, gitBin: "git" }), new RegExp(key), key);
   }
+  for (const env of [{ MERGE_BASE_SHA: "main" }, { CONFLICT_TREE: "x" }, { MERGE_STATE: "escalate" }, { MERGE_BASE_SHA: "0".repeat(40) }]) {
+    const api = fakeApi(fix.repo, fix.head);
+    await assert.rejects(mergePush(fix, api, { env }), /merge row needs|not in the checkout/, JSON.stringify(env));
+    assert.deepEqual(api.calls, [], JSON.stringify(env));
+  }
   const api = fakeApi(fix.repo, fix.head);
   await assert.rejects(mergePush(fix, api, { env: { TREE_ENTRIES_SHA256: "0".repeat(64) } }), /tree-entries\.sh does not match/);
   assert.deepEqual(api.calls, []);
+  await assert.rejects(pushWith(fix, fakeApi(fix.repo, fix.head), { row: row("merge-base"), baseRef: "main", context: {} }), /merge row needs/);
+});
+
+test("under the merge-base row a head that moved since the select job skips superseded-sha before any API call", async (t) => {
+  const fix = mergeFixture(t, { ...CONFLICT, resolve: (repo) => writeFileSync(join(repo, "a.txt"), "resolved\n") });
+  const api = fakeApi(fix.repo, fix.head);
+  assert.deepEqual(await mergePush(fix, api, { patchHeadSha: "b".repeat(40) }), { outcome: "superseded" });
+  assert.deepEqual(api.calls, []);
+});
+
+test("under the merge-base row a branch that moved before the write, or a 422 on one, is superseded", async (t) => {
+  const fix = mergeFixture(t, { ...CONFLICT, resolve: (repo) => writeFileSync(join(repo, "a.txt"), "resolved\n") });
+  const early = fakeApi(fix.repo, fix.head, { branch: "e".repeat(40) });
+  assert.deepEqual(await mergePush(fix, early), { outcome: "superseded" });
+  assert.deepEqual(writes(early), []);
+  assert.deepEqual(await mergePush(fix, refusedWrite(fix, [fix.head, "e".repeat(40)])), { outcome: "superseded" });
+  await assert.rejects(mergePush(fix, refusedWrite(fix, [fix.head], 422, "Validation Failed")), /returned 422: \{"message":"Validation Failed"\}/);
 });
 
 test("a merge with 400 base-side files, 2 clean two-sided merges and 1 resolution makes exactly 3 blobs, 5 chained trees, 1 commit and 1 ref update", async (t) => {
