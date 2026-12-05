@@ -378,14 +378,30 @@ fi
 ev_active=0
 ev_fd_open=0
 ev_pids=""
+ev_npids=0
 ev_wake=""
 ev_review=""
 ev_safety=0
 ev_next_safety=0
 
+ev_note_pid() {
+  ev_pids+=" $1"
+  ev_npids=$((ev_npids + 1))
+}
+
 ev_stop() {
-  local p
+  local p line ev_pr
   if [[ "$ev_fd_open" -eq 1 ]]; then
+    # Every worker prints its __PID__ line before anything else, so a stop that
+    # lands mid-attach (one stream ended, or the attach timed out) first reads
+    # the stream on until all npr workers are known; closing fd 3 alone does not
+    # stop a silent listener. EOF means the supervisor and every worker are
+    # gone; the per-line timeout only bounds the wait if the supervisor died
+    # before launching the rest, so a stop can never hang the watch.
+    while ((ev_npids < npr)) && IFS= read -r -t "$EV_ATTACH_TIMEOUT" line <&3; do
+      ev_split "$line"
+      [[ "$line" == __PID__:* ]] && ev_note_pid "${line#__PID__:}"
+    done
     exec 3<&- 2>/dev/null || true
     ev_fd_open=0
   fi
@@ -393,6 +409,7 @@ ev_stop() {
     kill "$p" 2>/dev/null || true
   done
   ev_pids=""
+  ev_npids=0
   ev_active=0
 }
 trap ev_stop EXIT
@@ -434,7 +451,7 @@ ev_start() {
     IFS= read -r -t "$rem" line <&3 || break
     ev_split "$line"
     if [[ "$line" == __PID__:* ]]; then
-      ev_pids+=" ${line#__PID__:}"
+      ev_note_pid "${line#__PID__:}"
     elif [[ "$line" == __END__ ]]; then
       break
     elif [[ "$line" == *"Listening for events."* && "$attached" != *" $ev_pr "* ]]; then

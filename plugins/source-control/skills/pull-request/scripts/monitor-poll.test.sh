@@ -671,5 +671,37 @@ assert_not_contains "two PRs, one stream refused: zero error output to callers" 
 sleep 0.2
 assert_eq "two PRs, one stream refused: the attached stream is stopped" "gone" "$(all_gone "$EVMF/pid")"
 
+# One stream ends before the other workers report their __PID__ lines: the
+# failed attach must still stop every listener the supervisor launched. The
+# script's own event functions run here with every worker but the first held
+# back, so the first stream's __END__ always arrives before their __PID__ lines.
+EVMR="$TEST_TMPDIR/ev-multi-race"
+mkdir -p "$EVMR"
+awk '/^EV_ATTACH_TIMEOUT=/{on=1} /^for \(\(i = 0; i < npr; i\+\+\)\)/{exit} on' "$POLL" >"$EVMR/ev-funcs.sh"
+# shellcheck disable=SC2034,SC2154,SC2317 # globals and ev_listen are used by, and ev_active set by, the sourced functions
+(
+  PATH="$STUB_DIR:$PATH" STUB_EV_MODE=silent STUB_EV_PID="$EVMR/pid"
+  export PATH STUB_EV_MODE STUB_EV_PID
+  OWNER=acme REPO=app GH_PR_EVENT_TYPES=x INTERVAL=0
+  PRS=({1..20}) npr=20
+  # shellcheck source=/dev/null
+  source "$EVMR/ev-funcs.sh"
+  eval "$(declare -f ev_listen | sed '1s/^ev_listen/ev_listen_real/')"
+  ev_listen() {
+    if [[ "$1" == 1 ]]; then
+      printf '1 __END__\n'
+      return 0
+    fi
+    sleep 0.3
+    ev_listen_real "$1"
+  }
+  ev_start
+  echo "active=$ev_active" >"$EVMR/state"
+)
+sleep 1
+assert_eq "many PRs, first stream ends mid-attach: the attach fails" "active=0" "$(cat "$EVMR/state" 2>/dev/null)"
+assert_eq "many PRs, first stream ends mid-attach: every listener is stopped" "gone" "$(all_gone "$EVMR/pid")"
+[[ -f "$EVMR/pid" ]] && while IFS= read -r p; do kill "$p" 2>/dev/null || true; done <"$EVMR/pid"
+
 [[ $FAILED -eq 0 ]] || exit 1
 exit 0
