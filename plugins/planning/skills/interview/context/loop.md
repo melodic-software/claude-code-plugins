@@ -41,7 +41,9 @@ would ask are off the stop list unless one is on it (SKILL.md's first Gate), and
 - Variation intent part 1 is decided from the request and the survey, a decided line recorded
   in that question's own Brief form.
 - Quality requirements are decided the same way, or recorded as `- Quality requirements deferred
-  (stop-list): <reason>` in the shape a prototype's deferral uses ("Quality requirements" below).
+  (stop-list): <reason>` in the shape a prototype's deferral uses ("Quality requirements" below). A Security
+  requirement of a task that changes who may do what or touches sensitive data is a
+  trust-boundary item on the stop list, asked, never deferred.
 - Appetite is taken only from the request, never derived; with none stated, Work size records
   `appetite: not assessed (stop-list, none stated)`.
 - A reported-only problem's last-instance question is not asked; the evidence stays rated
