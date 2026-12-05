@@ -678,7 +678,7 @@ assert_eq "two PRs, one stream refused: the attached stream is stopped" "gone" "
 EVMR="$TEST_TMPDIR/ev-multi-race"
 mkdir -p "$EVMR"
 awk '/^EV_ATTACH_TIMEOUT=/{on=1} /^for \(\(i = 0; i < npr; i\+\+\)\)/{exit} on' "$POLL" >"$EVMR/ev-funcs.sh"
-# shellcheck disable=SC2034,SC2154,SC2317 # globals and ev_listen are used by, and ev_active set by, the sourced functions
+# shellcheck disable=SC2034,SC2154,SC2317,SC2329 # globals and ev_listen are used by, and ev_active set by, the sourced functions
 (
   PATH="$STUB_DIR:$PATH" STUB_EV_MODE=silent STUB_EV_PID="$EVMR/pid"
   export PATH STUB_EV_MODE STUB_EV_PID
