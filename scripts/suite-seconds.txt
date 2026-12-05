@@ -502,7 +502,7 @@ plugins/planning/surface/surface.test.sh 98
 plugins/planning/surface/test_exporters.py 74
 plugins/planning/surface/test_interview_server.py 70
 plugins/planning/surface/test_question_shape.py 1
-plugins/planning/surface/test_round.py 45
+plugins/planning/surface/test_round.py 85
 plugins/planning/surface/test_schema.py 1
 plugins/planning/surface/watch.test.sh 48
 plugins/planning/tests/interview-defenses.test.sh 1
@@ -574,13 +574,13 @@ plugins/session-flow/scripts/harness/test_resume_cases.py 71
 plugins/session-flow/scripts/parse-transcript.test.sh 4
 plugins/session-flow/scripts/tests/test_hop_chain_load_transcript.py 1
 plugins/session-flow/scripts/tests/test_parse_transcript.py 2
-plugins/session-flow/scripts/tests/test_save_point.py 39
+plugins/session-flow/scripts/tests/test_save_point.py 247
 plugins/session-flow/scripts/tests/test_tidy_work.py 5
 plugins/session-flow/scripts/tests/test_transcript_reader_first_cwd.py 1
 plugins/session-flow/scripts/tidy_work.test.sh 8
 plugins/session-flow/skills/audit-friction/scripts/tests/test_friction.py 3
 plugins/session-flow/skills/audit-sessions/scripts/audit-sessions.test.sh 86
-plugins/session-flow/skills/audit-sessions/scripts/tests/test_collect.py 16
+plugins/session-flow/skills/audit-sessions/scripts/tests/test_collect.py 77
 plugins/session-flow/skills/audit-sessions/scripts/tests/test_drift.py 1
 plugins/session-flow/skills/audit-sessions/scripts/tests/test_friction_scan.py 1
 plugins/session-flow/skills/audit-sessions/scripts/tests/test_parse_transcript_golden.py 1
