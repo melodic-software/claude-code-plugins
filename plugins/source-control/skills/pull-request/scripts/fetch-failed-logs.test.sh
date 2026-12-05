@@ -46,13 +46,31 @@ cat >"$STUB_DIR/gh" <<STUB_EOF
 set -uo pipefail
 case "\$1" in
   api)
-    case "\$2" in
+    allow=0 path=''
+    for a in "\${@:2}"; do
+      case "\$a" in
+        --allow-escape-sequences)
+          [[ -z "\${GH_STUB_OLD:-}" ]] || { echo 'unknown flag: --allow-escape-sequences' >&2; exit 1; }
+          allow=1
+          ;;
+        *) path="\$a" ;;
+      esac
+    done
+    case "\$path" in
       *runs/FAIL/logs) exit 1 ;;
       *runs/TINY/logs) printf 'BAD!\n'; exit 0 ;;
       *runs/*/logs) cat "$FIXTURE_ZIP"; exit 0 ;;
-      *jobs/FAIL/logs) exit 1 ;;
+      *jobs/FAIL/logs) echo 'HTTP 404: Not Found' >&2; exit 1 ;;
+      *jobs/ESC/logs)
+        if [[ \$allow -eq 0 && -z "\${GH_STUB_OLD:-}" ]]; then
+          echo 'the response contains terminal escape sequences; pass --allow-escape-sequences to output it anyway' >&2
+          exit 1
+        fi
+        printf '\033[31m##[error]colored failure\033[0m\n'
+        exit 0
+        ;;
       *jobs/*/logs) cat "$FIXTURE_JOB_TXT"; exit 0 ;;
-      *) printf 'gh-stub: unknown api path %q\n' "\$2" >&2; exit 1 ;;
+      *) printf 'gh-stub: unknown api path %q\n' "\$path" >&2; exit 1 ;;
     esac
     ;;
   repo)
@@ -96,6 +114,30 @@ if [[ "$out" == *"##[error]ENOENT"* && "$out" != *"job done"* ]]; then
   pass "per-job mode greps error/warning markers only"
 else
   fail "per-job mode greps error/warning markers only" "ENOENT marker but no plain content" "$out"
+fi
+
+out=$(run_script --job ESC)
+ec=$?
+if [[ $ec -eq 0 && "$out" == *"##[error]colored failure"* ]]; then
+  pass "per-job mode fetches a log that holds terminal escape sequences"
+else
+  fail "per-job mode fetches a log that holds terminal escape sequences" "exit 0 + colored marker" "exit $ec, out: $out"
+fi
+
+out=$(GH_STUB_OLD=1 run_script --job ESC)
+ec=$?
+if [[ $ec -eq 0 && "$out" == *"##[error]colored failure"* ]]; then
+  pass "per-job mode falls back when gh predates --allow-escape-sequences"
+else
+  fail "per-job mode falls back when gh predates --allow-escape-sequences" "exit 0 + colored marker" "exit $ec, out: $out"
+fi
+
+out=$(run_script_with_scratch "$TEST_TMPDIR/scratch-jobfail" --job FAIL)
+ec=$?
+if [[ $ec -eq 2 && "$out" == *"HTTP 404: Not Found"* ]]; then
+  pass "per-job gh api failure exits 2 and reports gh's error"
+else
+  fail "per-job gh api failure exits 2 and reports gh's error" "exit 2 + gh stderr" "exit $ec, out: $out"
 fi
 
 out=$(run_script 12345 --raw)
