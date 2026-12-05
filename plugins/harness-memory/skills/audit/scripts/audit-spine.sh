@@ -6,21 +6,29 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/lib/rule-scope.sh"
 # shellcheck source=lib/agents-md.sh
 source "$SCRIPT_DIR/lib/agents-md.sh"
+# shellcheck source=lib/handoff.sh
+source "$SCRIPT_DIR/lib/handoff.sh"
 
 usage() {
   cat <<'EOF'
 audit-spine.sh — run every deterministic audit check and print one block.
 
-Usage: audit-spine.sh [--root <dir>] [--summary|--help]
+Usage: audit-spine.sh [--repo <dir>] [--summary|--json] [--unattended]
 
   (no arg)      the `Label: value` header, then a Findings block
-  --root <dir>  audit <dir> instead of the current directory
+  --repo <dir>  audit <dir> instead of the current directory (alias: --root)
   --summary     the header only
+  --json        one candidate-handoff/v1 envelope of the N1, RD1 and M2 findings;
+                a check that cannot run is a gaps[] entry; exit 0
+  --unattended  strictly read-only, never prompts
   --help        this message
+
+Each check runs once per pass; the header counts come from its findings.
 EOF
 }
 
 summary=0
+json=0
 root=""
 while (($#)); do
   case "$1" in
@@ -29,9 +37,11 @@ while (($#)); do
       exit 0
       ;;
     --summary) summary=1 ;;
-    --root)
+    --json) json=1 ;;
+    --unattended) export GIT_OPTIONAL_LOCKS=0 GIT_TERMINAL_PROMPT=0 ;;
+    --root | --repo)
       [[ -n "${2:-}" ]] || {
-        echo "audit-spine.sh: --root needs a directory" >&2
+        echo "audit-spine.sh: $1 needs a directory" >&2
         exit 2
       }
       root="$2"
@@ -48,9 +58,43 @@ done
 
 if [[ -n "$root" ]]; then
   cd "$root" 2>/dev/null || {
-    echo "audit-spine.sh: --root is not a readable directory: $root" >&2
+    echo "audit-spine.sh: --repo is not a readable directory: $root" >&2
     exit 2
   }
+fi
+((json && summary)) && {
+  echo "audit-spine.sh: --json and --summary are exclusive" >&2
+  exit 2
+}
+
+CHECKS=(nested-agents-check.sh orphan-rule-check.sh memory-index-refs-check.sh)
+check_out=() check_count=()
+for i in "${!CHECKS[@]}"; do
+  if check_out[i]="$(bash "$SCRIPT_DIR/${CHECKS[i]}" 2>/dev/null)"; then
+    check_count[i]="$(grep -cE '^(FAIL|WARN)' <<<"${check_out[i]}")"
+  else
+    check_out[i]=""
+    check_count[i]="?"
+  fi
+done
+
+if ((json)); then
+  read_root="$(git rev-parse --show-toplevel 2>/dev/null | tr -d '\r')"
+  [[ -n "$read_root" ]] || read_root="$(pwd -P)"
+  candidates="" gaps="" ran=0
+  for i in "${!CHECKS[@]}"; do
+    if [[ "${check_count[i]}" == "?" ]]; then
+      gaps+="${gaps:+,}$(handoff_gap check-failed "${CHECKS[i]}" "${CHECKS[i]} exited non-zero in $read_root (a git-backed check needs a git repository)")"
+      continue
+    fi
+    ran=$((ran + 1))
+    while IFS= read -r line; do
+      c="$(handoff_from_line "$line")"
+      [[ -n "$c" ]] && candidates+="${candidates:+,}$c"
+    done <<<"${check_out[i]}"
+  done
+  handoff_envelope "skills/audit/scripts/audit-spine.sh" "$(handoff_repo_identity "$read_root")" "$candidates" "$gaps" "$ran"
+  exit 0
 fi
 
 stat() { bash "$SCRIPT_DIR/$1" "${@:2}" 2>/dev/null || echo "?"; }
@@ -85,21 +129,21 @@ echo "Project root file: ${root_file}"
 echo "Root file loaded lines, @imports expanded (200 target): $(stat instruction-load-stats.sh --lines)"
 echo "CLAUDE.local.md exists: $(test -f CLAUDE.local.md && echo yes || echo no)"
 echo "Always-loaded set, estimated tokens (bytes/4): $(stat instruction-load-stats.sh --tokens)"
-echo "Nested AGENTS.md unwired (N1): $(stat nested-agents-check.sh --count)"
-echo "Orphan always-loaded rules (RD1): $(stat orphan-rule-check.sh --count)"
-echo "MEMORY.md index issues (M2): $(stat memory-index-refs-check.sh --count)"
+echo "Nested AGENTS.md unwired (N1): ${check_count[0]}"
+echo "Orphan always-loaded rules (RD1): ${check_count[1]}"
+echo "MEMORY.md index issues (M2): ${check_count[2]}"
 
 ((summary)) && exit 0
 
 echo
 echo "Findings:"
 findings=0
-for script in nested-agents-check.sh orphan-rule-check.sh memory-index-refs-check.sh; do
+for out in "${check_out[@]}"; do
   while IFS= read -r line; do
     [[ "$line" == FAIL* || "$line" == WARN* ]] || continue
     echo "$line"
     findings=$((findings + 1))
-  done < <(bash "$SCRIPT_DIR/$script" 2>/dev/null)
+  done <<<"$out"
 done
 ((findings == 0)) && echo "none from the deterministic spine"
 exit 0
