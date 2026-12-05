@@ -3,6 +3,12 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [19.2.0] - 2026-12-05
+
+### Added
+
+- `/source-control:worktree review release <path>` records the owner's decision to release a worktree the review lane kept as `needs-owner` (or `uncited`), through the new `scripts/worktree-review-release.sh <path> --why <decision>`. It rewrites the lane verdict as `release` with the same key, dated now, with the decision as its `why` and appended to its evidence, so the next nightly reap removes the worktree as `remove released` after writing its recovery ref. It refuses and changes nothing for a path with no verdict, a verdict whose key no longer matches the worktree, a row other than `stranded` or `carried-edited` (such as `unknown-work`), a verdict other than `keep`, and any other keep reason. It removes nothing itself.
+
 ## [19.1.7] - 2026-12-04
 
 ### Fixed
