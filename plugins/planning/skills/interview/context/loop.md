@@ -39,8 +39,9 @@ names the stumble it answers.
 their own rules below), once the quality bar is stated, the questions this section and round 1
 would ask are off the stop list unless one is on it (SKILL.md's first Gate), and none is asked:
 
-- Variation intent part 1 is decided from the request and the survey, a decided line recorded
-  in that question's own Brief form.
+- Variation intent part 1 is decided from the request and the survey, registered `answered`
+  with `decided-by: agent` and shown in the Gate's Decided block; the Brief line reads
+  `second variant = <answer> (decided)`, never `(confirmed)`.
 - Quality requirements are decided the same way, or recorded as `- Quality requirements deferred
   (stop-list): <reason>` in the shape a prototype's deferral uses ("Quality requirements" below). A Security
   requirement of a task that changes who may do what or touches sensitive data is a
@@ -88,7 +89,7 @@ parts:
 
 1. **Repeat or vary**: is a second variant known, a category, or speculative, titled with the variant named (`Is a second <provider, client or country> known, a category, or speculative?`) (the vocabulary of
    [`variation-points.md`](../../../reference/variation-points.md) "The two questions")? This part
-   is the user's decision: a register question whose recommendation rests on parts 2 and 3 and the
+   is the user's decision (under `ask_when: stop-list`, decided instead, as above): a register question whose recommendation rests on parts 2 and 3 and the
    reuse default.
 2. **Existing structure**: what the product already does here. A fact: the self-answer gate
    resolves and states it.
