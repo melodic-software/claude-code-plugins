@@ -1,7 +1,7 @@
 // test-scope: docs/upstream/* .github/workflows/maintenance-file-dead-links.yml .github/scripts/post-merge-demotion-alert/file-demotion-issue.sh plugins/guardrails/hooks/fixtures/pr-require-checks-jobs.json .github/scripts/pr-verify/fixtures/ci-status-held-log.json
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { test } from "node:test";
@@ -11,10 +11,9 @@ import { createHash } from "node:crypto";
 
 import { createGitHub, GitHubError } from "../lib/github-client.mjs";
 import { createRateLimitLatch } from "../../actions/log-api-budget/rate-guard.mjs";
-import { allVendoredRows, CARRY_MAX, carryMain, closing, CONTRACT_LINE, CONTRACT_STEP, DEAD_LINKS_SPEC, demotionAlertSpec, DO_NOT_MERGE_LINE, DRAFT_STEP, failureAnnotation, HOLD_STEP, linkedIssues, main, monitorIncidentSpec, packReads, ratedBy, RELINK_QUERY, resolvePull, SIBLINGS_MAX, siblingNumbers, specChanged, takeReads, upstreamPages, vendoredNonFilesOnlySpecText, vendoredRows, verifyHoldNote } from "./resolve-pr.mjs";
+import { allVendoredRows, CARRY_MAX, carryMain, closing, CONTRACT_LINE, CONTRACT_STEP, DEAD_LINKS_SPEC, demotionAlertSpec, DO_NOT_MERGE_LINE, DRAFT_STEP, failureAnnotation, HOLD_STEP, KEPT_JOBS, linkedIssues, main, monitorIncidentSpec, packReads, ratedBy, RELINK_QUERY, resolvePull, shapeJobs, SIBLINGS_MAX, siblingNumbers, specChanged, takeReads, upstreamPages, vendoredNonFilesOnlySpecText, vendoredRows, verifyHoldNote } from "./resolve-pr.mjs";
 import { FILING, renderBody } from "../maintenance-monitor-signals/issues.mjs";
 import { DEMOTION, FAILURE, recordMarker, SIGNALS as DEMOTION_SIGNALS } from "../post-merge-demotion-alert/demotion-record.mjs";
-import { KEPT_JOBS, keptJobs, shapeJobs } from "./upstream-jobs.mjs";
 import { PR_READS, takePrReads } from "../../actions/select-trusted-text/select-trusted-text.mjs";
 import { artifactName } from "./write-verdict.mjs";
 import { bodyVersion, loadRules, REFINE_MARKER, splitItemsLine } from "../intake-triage/admit.mjs";
@@ -2661,7 +2660,7 @@ test("main writes the outputs, the linked issues and the spec text the workflow 
   assert.deepEqual(JSON.parse(readFileSync(specText, "utf8")), [{ number: 7, spec_kind: "closes", body: "the spec", comments: [] }]);
 });
 
-test("main keeps the run's jobs in RUNNER_TEMP for upstream-jobs.mjs only when it proceeds", async (t) => {
+test("main keeps the run's jobs in RUNNER_TEMP only when it proceeds", async (t) => {
   t.mock.method(console, "log", () => {});
   const dir = tempDir("pr-verify-");
   const temp = tempDir("pr-verify-temp-");
@@ -2682,7 +2681,6 @@ test("main keeps the run's jobs in RUNNER_TEMP for upstream-jobs.mjs only when i
   const jobs = heldJobs(ciJob(CI_STEPS.map(([n, c]) => [n, n === HOLD_STEP ? "success" : c]), "success"));
   await main(env, { github: fake({ jobs }) });
   assert.deepEqual(JSON.parse(readFileSync(kept, "utf8")), shapeJobs(RUN, jobs.jobs));
-  assert.deepEqual(keptJobs(env, RUN), shapeJobs(RUN, jobs.jobs));
   const jobPage = `https://github.com/${REPO}/actions/runs/${RUN}/job/9002`;
   const linked = { ...env, RUNNER_TEMP: tempDir("pr-verify-temp-") };
   const withUrl = { ...jobs, jobs: jobs.jobs.map((job) => (job.id === 9002 ? { ...job, html_url: jobPage } : job)) };
@@ -2690,11 +2688,10 @@ test("main keeps the run's jobs in RUNNER_TEMP for upstream-jobs.mjs only when i
   const keptLinked = JSON.parse(readFileSync(path.join(linked.RUNNER_TEMP, KEPT_JOBS), "utf8")).jobs;
   assert.deepEqual(keptLinked.find((job) => job.name === "Lint Repo"), { name: "Lint Repo", conclusion: "success", url: jobPage });
   assert.equal(keptLinked.find((job) => job.name === "ci-status").url, null);
-  assert.deepEqual(keptJobs(linked, RUN).jobs.find((job) => job.name === "Lint Repo"), { name: "Lint Repo", conclusion: "success", url: jobPage });
   const skipped = { ...env, RUNNER_TEMP: tempDir("pr-verify-temp-") };
   await main(skipped, { github: fake({ jobs, artifacts: [artifact(`pr-verify-41-${HEAD}-fail-i7`, 77)], runs: { 77: verifyRun(77) } }) });
   assert.match(readFileSync(skipped.GITHUB_OUTPUT, "utf8"), /^proceed=false\nreason=already-judged\npr-number=41\n(?:.*\n)*judged-verdict=fail$/m, "an already-judged skip names its pull request and verdict");
-  assert.equal(keptJobs(skipped, RUN), null);
+  assert.equal(existsSync(path.join(skipped.RUNNER_TEMP, KEPT_JOBS)), false);
 });
 
 const TEXT_PULL = { node_id: "PR_kw41", title: "feat: x", body: "the REST body" };

@@ -1262,6 +1262,8 @@ lib/session-attended.env plugins/session-flow/hooks/session-attended.env
 lib/session-attended.sh plugins/session-flow/hooks/session-attended.sh
 lib/session-attended.env plugins/fleet/hooks/session-attended.env
 lib/session-attended.mjs plugins/fleet/hooks/session-attended.mjs
+lib/session-attended.env plugins/planning/lib/session-attended.env
+lib/session-attended.mjs plugins/planning/lib/session-attended.mjs
 lib/chat-surface.sh plugins/planning/lib/chat-surface.sh
 lib/chat-surface.env plugins/planning/lib/chat-surface.env
 lib/chat-surface/mobile.md plugins/planning/reference/chat-surface/mobile.md
