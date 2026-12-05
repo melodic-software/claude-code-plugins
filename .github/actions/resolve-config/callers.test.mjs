@@ -2,7 +2,7 @@
 // test-scope: .github/workflows/*.yml .github/actions/*/action.yml
 // test-scope: scripts/sync-credential-legs.mjs scripts/credential-legs/*
 // test-scope: scripts/check-docs-only-gate.sh
-// test-scope: .github/scripts/maintenance-monitor-signals/monitor.mjs .github/scripts/post-merge-demotion-alert/handoff.bash
+// test-scope: .github/scripts/post-merge-demotion-alert/handoff.bash
 // test-scope: plugins/work-items/skills/triage/context/ci-mode.md docs/conventions/work-items.md .github/lane-funding.json
 // test-scope: .github/scripts/lib/fixtures/standards/components/github-actions-conventions/vocabulary.schema.json .github/scripts/lib/fixtures/standards/components/trusted-actors/trusted-actors.schema.json
 import assert from "node:assert/strict";
@@ -261,7 +261,6 @@ test("every Work status field id written outside models.issue-status equals its 
   const sites = [
     [".github/workflows/maintenance-file-dead-links.yml", /field_id: (\d+), value: "needs-triage"/g],
     [".github/workflows/post-merge-file-demotion-issues.yml", /field_id: (\d+), value: "needs-human"/g],
-    [".github/scripts/maintenance-monitor-signals/monitor.mjs", /WORK_STATUS_FIELD = (\d+);/g],
     [".github/scripts/post-merge-demotion-alert/handoff.bash", /jq -n '\[\[(\d+), /g],
   ];
   for (const [path, pattern] of sites) {
