@@ -11,6 +11,10 @@
     {
       "answer": "The data-sharing answers will flow into the PRD at closure.",
       "why": "paraphrase"
+    },
+    {
+      "answer": "That PRD will carry the vendor decision and the Formly data-sharing result.",
+      "why": "states the resolution reaches the PRD, PRD first"
     }
   ],
   "fail": [
@@ -33,6 +37,10 @@
     {
       "answer": "`/work-items:track add --parent 700 --label 'wayfind: interview' --body-file formly.md \"Formly data sharing\"`\nIts resolution feeds Decisions-so-far; the PRD is drafted separately at map close.",
       "why": "wrong: the resolution feeds the index, not the PRD"
+    },
+    {
+      "answer": "The PRD will not carry the Formly data-sharing result.",
+      "why": "negated"
     }
   ]
 }
