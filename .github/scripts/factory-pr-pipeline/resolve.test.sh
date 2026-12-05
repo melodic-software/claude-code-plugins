@@ -154,9 +154,10 @@ GQL_SAFE="$(jq '.data.repository.pullRequest.author.databaseId = 153232337 | .da
 GQL_CLEAN_PASS="$(jq '.data.repository.pullRequest.reviewThreads.nodes = [{"isResolved":true,"comments":{"nodes":[{"author":{"__typename":"Bot","databaseId":199175422}}]}}]' "$GQL_SAFE" | write_json gql-clean-pass.json)"
 GQL_UNRESOLVED="$(jq '.data.repository.pullRequest.reviewThreads.nodes = [{"isResolved":false,"comments":{"nodes":[{"author":{"__typename":"Bot","databaseId":199175422}}]}}]' "$GQL_CLEAN_PASS" | write_json gql-unresolved.json)"
 GQL_UNTRUSTED_THREAD="$(jq '.data.repository.pullRequest.reviewThreads.nodes = [{"isResolved":false,"comments":{"nodes":[{"author":{"__typename":"User","databaseId":9999001}}]}}]' "$GQL_CLEAN_PASS" | write_json gql-untrusted-thread.json)"
-GQL_CHANGES_REQUESTED="$(jq '.data.repository.pullRequest.latestOpinionatedReviews.nodes = [{"state":"CHANGES_REQUESTED","body":"Fix null check before merge","author":{"__typename":"User","databaseId":153232337}}]' "$GQL_CLEAN_PASS" | write_json gql-changes-requested.json)"
-GQL_CHANGES_REQUESTED_EMPTY="$(jq '.data.repository.pullRequest.latestOpinionatedReviews.nodes = [{"state":"CHANGES_REQUESTED","body":"   ","author":{"__typename":"User","databaseId":153232337}}]' "$GQL_CLEAN_PASS" | write_json gql-changes-requested-empty.json)"
-GQL_CHANGES_REQUESTED_UNTRUSTED="$(jq '.data.repository.pullRequest.latestOpinionatedReviews.nodes = [{"state":"CHANGES_REQUESTED","body":"Untrusted review","author":{"__typename":"User","databaseId":9999001}}]' "$GQL_CLEAN_PASS" | write_json gql-changes-requested-untrusted.json)"
+GQL_CHANGES_REQUESTED="$(jq --arg sha "$SHA" '.data.repository.pullRequest.latestOpinionatedReviews.nodes = [{"state":"CHANGES_REQUESTED","body":"Fix null check before merge","commit":{"oid":$sha},"author":{"__typename":"User","databaseId":153232337}}]' "$GQL_CLEAN_PASS" | write_json gql-changes-requested.json)"
+GQL_CHANGES_REQUESTED_STALE="$(jq --arg sha "$OLD_SHA" '.data.repository.pullRequest.latestOpinionatedReviews.nodes = [{"state":"CHANGES_REQUESTED","body":"Fix null check before merge","commit":{"oid":$sha},"author":{"__typename":"User","databaseId":153232337}}]' "$GQL_CLEAN_PASS" | write_json gql-changes-requested-stale.json)"
+GQL_CHANGES_REQUESTED_EMPTY="$(jq --arg sha "$SHA" '.data.repository.pullRequest.latestOpinionatedReviews.nodes = [{"state":"CHANGES_REQUESTED","body":"   ","commit":{"oid":$sha},"author":{"__typename":"User","databaseId":153232337}}]' "$GQL_CLEAN_PASS" | write_json gql-changes-requested-empty.json)"
+GQL_CHANGES_REQUESTED_UNTRUSTED="$(jq --arg sha "$SHA" '.data.repository.pullRequest.latestOpinionatedReviews.nodes = [{"state":"CHANGES_REQUESTED","body":"Untrusted review","commit":{"oid":$sha},"author":{"__typename":"User","databaseId":9999001}}]' "$GQL_CLEAN_PASS" | write_json gql-changes-requested-untrusted.json)"
 GQL_HOLD_LABEL="$(jq '.data.repository.pullRequest.labels.nodes = [{"name":"needs-human"}]' "$GQL_CLEAN_PASS" | write_json gql-hold-label.json)"
 GQL_OUTSIDER="$(jq '.data.repository.pullRequest.author.databaseId = 9999001' "$GQL_SAFE" | write_json gql-outsider.json)"
 GQL_PAGE1_PAGINATED="$(jq '.data.repository.pullRequest.reviewThreads = {"pageInfo":{"hasNextPage":true,"endCursor":"CUR1"},"nodes":[{"isResolved":true,"comments":{"nodes":[{"author":{"__typename":"Bot","databaseId":199175422}}]}}]}' "$GQL_CLEAN_PASS" | write_json gql-page1.json)"
@@ -494,6 +495,10 @@ assert_has "$res" "trigger-event=workflow_run" "Factory PR Pipeline completion e
 res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_CHANGES_REQUESTED_EMPTY" MOCK_RUN_FILE="$RUN_SIGNAL_PASS" MOCK_RUNS_FILE="$RUNS_EMPTY" \
   EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/factory-review-signal.yml WR_EVENT=pull_request_review WR_CONCLUSION=success WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
 assert_has "$res" "proceed=false" "Factory Review Signal skips changes_requested with empty body and zero unresolved threads"
+
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_CHANGES_REQUESTED_STALE" MOCK_RUN_FILE="$RUN_PASS" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_PASS" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/factory-pr-pipeline.yml WR_EVENT=pull_request WR_CONCLUSION=success WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"
+assert_has "$res" "proceed=false" "Factory PR Pipeline pass completion ignores stale-commit changes_requested review"
 
 res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_CLEAN_PASS" MOCK_RUN_FILE="$RUN_SIGNAL_PASS" MOCK_RUNS_FILE="$RUNS_EMPTY" \
   EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/factory-review-signal.yml WR_EVENT=pull_request_review WR_CONCLUSION=success WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065)"

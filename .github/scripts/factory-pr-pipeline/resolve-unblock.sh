@@ -240,6 +240,7 @@ query='query($owner: String!, $repo: String!, $number: Int!) {
         nodes {
           state
           body
+          commit { oid }
           author { __typename ... on User { databaseId } ... on Bot { databaseId } }
         }
       }
@@ -264,7 +265,7 @@ readarray -t summary < <(jq -r --arg repo "$repo" --argjson aids "$trusted_actor
     ([($pr.reviewThreads.nodes // [])[] | select(.isResolved == false and ((.comments.nodes[0].author.databaseId // 0) as $id | ($fids | index($id)) != null))] | length | tostring),
     ($pr.reviewThreads.pageInfo.hasNextPage // false | tostring),
     ($pr.reviewThreads.pageInfo.endCursor // ""),
-    ([($pr.latestOpinionatedReviews.nodes // [])[] | select(.state == "CHANGES_REQUESTED" and ((.body // "" | gsub("^[[:space:]]+|[[:space:]]+$"; "") | length) > 0) and ((.author.databaseId // 0) as $id | ($fids | index($id)) != null))] | length | tostring),
+    ([($pr.latestOpinionatedReviews.nodes // [])[] | select(.state == "CHANGES_REQUESTED" and ((.commit.oid // "") == ($pr.headRefOid // "")) and ((.body // "" | gsub("^[[:space:]]+|[[:space:]]+$"; "") | length) > 0) and ((.author.databaseId // 0) as $id | ($fids | index($id)) != null))] | length | tostring),
     ($pr.latestOpinionatedReviews.pageInfo.hasNextPage // false | tostring)
   ) end' <<<"$gql")
 
