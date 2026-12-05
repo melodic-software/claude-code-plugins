@@ -56,7 +56,17 @@ describe('the connection, limit, retry and breaker keys', () => {
     assert.deepEqual(binding.read, { validate: true });
   });
 
+  it('CFG6 breaker.enabled false loads from the environment or defaults, and an environment can turn it back on', () => {
+    const off = parse(withAlpha({ breaker: { enabled: false } }));
+    assert.equal(effectiveSettings(bindRegistration(off, 'alpha')).breaker.enabled, false);
+    const fromDefaults = parse(withAlpha({}, { defaults: { breaker: { enabled: false } } }));
+    assert.equal(effectiveSettings(bindRegistration(fromDefaults, 'alpha')).breaker.enabled, false);
+    const backOn = parse(withAlpha({ breaker: { enabled: true } }, { defaults: { breaker: { enabled: false } } }));
+    assert.equal(effectiveSettings(bindRegistration(backOn, 'alpha')).breaker.enabled, true);
+  });
+
   const refused = [
+    ['CFG6 breaker.enabled not a boolean', withAlpha({ breaker: { enabled: 'no' } }), /\/environments\/alpha\/breaker\/enabled/],
     ['S82 a relative caFile', withAlpha({ connection: { caFile: 'certs/ca.pem' } }), /\/environments\/alpha\/connection\/caFile/],
     ['S134 maxDop 0', withAlpha({ limits: { maxDop: 0 } }), /\/environments\/alpha\/limits\/maxDop/],
     ['S134 maxGrantPercent 0', withAlpha({ limits: { maxGrantPercent: 0 } }), /\/environments\/alpha\/limits\/maxGrantPercent: must be above 0/],

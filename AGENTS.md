@@ -31,7 +31,7 @@ On long or unattended write runs, track steps and stop conditions in a `.work/` 
 
 ## Running tests locally
 
-Run Node suites with `node --test --test-concurrency=4` or package `npm test` (`scripts/node-test.mjs` caps concurrency; run at most one full ~8,200-test `.github` suite per host at a time). Run Python `test_*.py` suites via `bash scripts/run-test-file.sh <path/to/test_*.py>` so `.work/venv` resolves cleanly (`scripts/lib/pytest-python.sh`).
+Run at most one full `.github` Node suite per host at a time. The project Bash hook `.claude/hooks/pin-test-and-lint-runs.sh` refuses the other unsafe node, pytest and ruff invocations and names the command to use.
 
 ## Team standards
 

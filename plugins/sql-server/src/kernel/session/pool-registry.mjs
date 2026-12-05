@@ -227,8 +227,12 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
     return breaker;
   }
 
-  /** Throws when the breaker is open; returns whether this call is the half-open trial. */
+  /** Throws when the breaker is open; returns whether this call is the half-open trial. A breaker turned off holds no state. */
   function passBreaker(environment, settings) {
+    if (settings.breaker.enabled === false) {
+      breakers.delete(environment);
+      return false;
+    }
     const breaker = breakerFor(environment, settings);
     if (!breaker.open) return false;
     if (clock.monotonic() - breaker.openedAt >= breaker.breakMs && !breaker.trial) {
@@ -243,6 +247,7 @@ export function createPoolRegistry({ driver, clock, log = () => {}, limits = {},
   }
 
   function recordConnect(environment, settings, trial, outcome) {
+    if (settings.breaker.enabled === false) return;
     const breaker = breakerFor(environment, settings);
     if (trial) breaker.trial = false;
     if (outcome === 'success' || outcome === 'reachable') {

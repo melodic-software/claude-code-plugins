@@ -3,6 +3,12 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.6.23] - 2026-12-05
+
+### Fixed
+
+- The interview page keeps the Edit box of a proposed question focused, with its selection, when a state update arrives: an update that leaves the proposal card unchanged now replaces only the content around the card and leaves the box in place.
+
 ## [8.6.22] - 2026-12-05
 
 ### Fixed

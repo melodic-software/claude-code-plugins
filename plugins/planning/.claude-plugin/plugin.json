@@ -1,6 +1,6 @@
 {
   "name": "planning",
-  "version": "8.6.22",
+  "version": "8.6.23",
   "userConfig": {
     "surface": {
       "type": "string",
