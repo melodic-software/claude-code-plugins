@@ -112,7 +112,7 @@ fi
 
 lane_verdict_get "$vfile" "$now" 1
 [[ -n "$LANE_V_HASH" ]] || refuse "the verdict file $vfile is unreadable"
-IFS=$'\x1f' read -r reason keep_reason run pr < <(jq -r '[.reason, .keep_reason, .run, .pr // ""] | map(tostring) | join("\u001f")' "$vfile" 2>/dev/null) ||
+IFS=$'\x1f' read -r reason keep_reason run pr < <(jq -r '[.reason, .keep_reason, .run // "", .pr // ""] | map(tostring) | join("\u001f")' "$vfile" 2>/dev/null) ||
   refuse "the verdict file $vfile is unreadable"
 case "$reason" in
   stranded | carried-edited) ;;

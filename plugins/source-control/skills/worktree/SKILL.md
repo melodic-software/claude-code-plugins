@@ -10,7 +10,7 @@ metadata:
 
 # Worktree
 
-**Arguments.** `[create|status|cleanup|audit|review] [args]`. e.g., /worktree create feat/my-feature, /worktree status, /worktree cleanup [`<path>`...] [--dry-run], /worktree audit, /worktree review, /worktree review release <path>
+**Arguments.** `[create|status|cleanup|audit|review] [args]`. e.g., /worktree create feat/my-feature, /worktree status, /worktree cleanup [`<path>`...] [--dry-run], /worktree audit, /worktree review, /worktree review release `<path>`
 
 ## Repository context. Gather first
 
