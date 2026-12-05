@@ -38,6 +38,7 @@ names the stumble it answers.
 **Under `ask_when: stop-list`** (the interactive terminal lane; unattended and `lock` runs keep
 their own rules below), once the quality bar is stated, the questions this section and round 1
 would ask are off the stop list unless one is on it (SKILL.md's first Gate), and none is asked:
+
 - Variation intent part 1 is decided from the request and the survey, a decided line recorded
   in that question's own Brief form.
 - Quality requirements are decided the same way, or recorded as `- Quality requirements deferred
@@ -48,6 +49,7 @@ would ask are off the stop list unless one is on it (SKILL.md's first Gate), and
   `appetite: not assessed (stop-list, none stated)`.
 - A reported-only problem's last-instance question is not asked; the evidence stays rated
   reported-only in the Brief.
+
 An unstated quality bar stays on the stop list and is asked first. Stumble: with every stop-list
 item stated, round 1 still asked the problem instance, appetite and variation intent, in 5 of 5
 runs of `interview-stop-list-decides`.
