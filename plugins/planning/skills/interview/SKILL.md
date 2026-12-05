@@ -176,4 +176,4 @@ Read [`context/handoff.md`](context/handoff.md) now, before recommending a next 
 
 ## Spoke paths
 
-Spokes write the plugin root as `<plugin-root>`: substitute `${CLAUDE_PLUGIN_ROOT}` before running a command or writing a brief ([where variables resolve](https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves)). Inline lane: [`context/lane-terminal.md`](context/lane-terminal.md). Register, Brief template, unattended ladder: [`context/loop.md`](context/loop.md). Failure patterns: [`context/gotchas.md`](context/gotchas.md). Skills this one hands to: [`context/composition.md`](context/composition.md).
+Spokes write the plugin root as `<plugin-root>`: substitute `${CLAUDE_PLUGIN_ROOT}` before running a command or writing a brief ([where variables resolve](https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves)). Never list, search or `cd` into the plugin root, or read its `evals/`. Inline lane: [`context/lane-terminal.md`](context/lane-terminal.md). Failure patterns: [`context/gotchas.md`](context/gotchas.md). Skills this one hands to: [`context/composition.md`](context/composition.md).
