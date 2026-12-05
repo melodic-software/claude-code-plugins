@@ -297,20 +297,32 @@ assert_has "$res" "pipeline-outcome=pass" "merge marks verified Dependabot auto-
 assert_has "$res" "verify-hold=false" "merge clears verify-hold for verified Dependabot auto-tier PR"
 
 FILES_DEP_PROTECTED="$(write_json files-dep-protected.json <<<'[{"filename":".github/requirements-relock.txt"},{"filename":"lib/cdn-pins/package.json"}]')"
-res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_DEP_AUTO" MOCK_RUN_FILE="$CHECKS_RUN_PASS" MOCK_PR_COMMITS_FILE="$COMMITS_DEP_AUTO" MOCK_PR_FILES_FILE="$FILES_DEP_PROTECTED" STANDARDS_POLICY_FILE="$POLICY_JSON" FACTORY_CONFIG_FILE="$FACTORY_CFG" \
+RUNS_DEP_PASS="$(jq '.workflow_runs = [(.workflow_runs[0] | .id = 47405314876 | .event = "pull_request" | .conclusion = "skipped"), (.workflow_runs[0] | .event = "pull_request_target" | .conclusion = "success")]' "$FIX_DIR/workflow-runs-21065.json" | write_json runs-dep-pass.json)"
+
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_DEP_AUTO" MOCK_RUN_FILE="$CHECKS_RUN_PASS" MOCK_PR_COMMITS_FILE="$COMMITS_DEP_AUTO" MOCK_PR_FILES_FILE="$FILES_DEP_PROTECTED" MOCK_RUNS_FILE="$RUNS_EMPTY" STANDARDS_POLICY_FILE="$POLICY_JSON" FACTORY_CONFIG_FILE="$FACTORY_CFG" \
   EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=success)"
-assert_has "$res" "proceed=false" "merge skips PR Require Checks for Dependabot PR touching .github/ (review-tier)"
+assert_has "$res" "proceed=false" "merge skips PR Require Checks for review-tier Dependabot PR without passing Factory PR Pipeline run"
+
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_DEP_AUTO" MOCK_RUN_FILE="$CHECKS_RUN_PASS" MOCK_PR_COMMITS_FILE="$COMMITS_DEP_AUTO" MOCK_PR_FILES_FILE="$FILES_DEP_PROTECTED" MOCK_RUNS_FILE="$RUNS_DEP_PASS" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_PASS" STANDARDS_POLICY_FILE="$POLICY_JSON" FACTORY_CONFIG_FILE="$FACTORY_CFG" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=success)"
+assert_has "$res" "proceed=true" "merge proceeds on PR Require Checks for review-tier Dependabot PR with existing passing Factory PR Pipeline run"
+assert_has "$res" "pipeline-outcome=pass" "merge emits pass for review-tier Dependabot PR with verified Factory PR Pipeline pass"
+assert_has "$res" "verify-hold=false" "merge clears verify-hold for review-tier Dependabot PR with verified Factory PR Pipeline pass"
+
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_DEP_AUTO" MOCK_RUN_FILE="$CHECKS_RUN_PASS" MOCK_PR_COMMITS_FILE="$COMMITS_DEP_AUTO" MOCK_PR_FILES_FILE="$FILES_DEP_PROTECTED" MOCK_RUNS_FILE="$RUNS_DEP_PASS" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_VALID" MOCK_ARTIFACT_ZIP_FILE="$ZIP_HOLD" STANDARDS_POLICY_FILE="$POLICY_JSON" FACTORY_CONFIG_FILE="$FACTORY_CFG" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=success)"
+assert_has "$res" "proceed=false" "merge skips PR Require Checks for review-tier Dependabot PR when Factory PR Pipeline verdict is hold"
 
 PR_DEP_REVIEW_ONLY="$(jq '.user = {"login":"dependabot[bot]","id":49699333} | .title = "chore(deps): Bump tedious from 18.0.0 to 18.0.1 in /plugins/sql-server" | .body = "" | .head.ref = "dependabot/npm_and_yarn/plugins/sql-server/tedious-18.0.1" | .commits = 1 | .changed_files = 1' "$PR_VALID" | write_json pr-dep-review-only.json)"
 COMMITS_DEP_REVIEW_ONLY="$(jq -n --arg sha "$SHA" '[{"sha":$sha,"author":{"id":49699333,"login":"dependabot[bot]"},"committer":{"id":19864447},"commit":{"message":"chore(deps): Bump tedious from 18.0.0 to 18.0.1\n\nBumps [tedious](https://example.invalid/tedious) from 18.0.0 to 18.0.1.\n\n---\nupdated-dependencies:\n- dependency-name: tedious\n  dependency-version: 18.0.1\n  update-type: version-update:semver-patch\n...","verification":{"verified":true,"reason":"valid"}}}]' | write_json commits-dep-review-only.json)"
 FILES_DEP_REVIEW_ONLY="$(write_json files-dep-review-only.json <<<'[{"filename":"plugins/sql-server/package-lock.json"}]')"
-res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_DEP_REVIEW_ONLY" MOCK_RUN_FILE="$CHECKS_RUN_PASS" MOCK_PR_COMMITS_FILE="$COMMITS_DEP_REVIEW_ONLY" MOCK_PR_FILES_FILE="$FILES_DEP_REVIEW_ONLY" STANDARDS_POLICY_FILE="$POLICY_JSON" FACTORY_CONFIG_FILE="$FACTORY_CFG" \
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_DEP_REVIEW_ONLY" MOCK_RUN_FILE="$CHECKS_RUN_PASS" MOCK_PR_COMMITS_FILE="$COMMITS_DEP_REVIEW_ONLY" MOCK_PR_FILES_FILE="$FILES_DEP_REVIEW_ONLY" MOCK_RUNS_FILE="$RUNS_EMPTY" STANDARDS_POLICY_FILE="$POLICY_JSON" FACTORY_CONFIG_FILE="$FACTORY_CFG" \
   EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=success)"
 assert_has "$res" "proceed=false" "merge skips PR Require Checks for reviewOnly Dependabot package"
 
 PR_DEP_MAJOR="$(jq '.title = "chore(deps): Bump mermaid from 12.4.0 to 13.0.0 in /lib/cdn-pins" | .body = "Updates `mermaid` from 12.4.0 to 13.0.0"' "$PR_DEP_AUTO" | write_json pr-dep-major.json)"
 COMMITS_DEP_MAJOR="$(jq -n --arg sha "$SHA" '[{"sha":$sha,"author":{"id":49699333,"login":"dependabot[bot]"},"committer":{"id":19864447},"commit":{"message":"chore(deps): Bump mermaid from 12.4.0 to 13.0.0\n\nBumps [mermaid](https://example.invalid/mermaid) from 12.4.0 to 13.0.0.\n\n---\nupdated-dependencies:\n- dependency-name: mermaid\n  dependency-version: 13.0.0\n  update-type: version-update:semver-major\n...","verification":{"verified":true,"reason":"valid"}}}]' | write_json commits-dep-major.json)"
-res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_DEP_MAJOR" MOCK_RUN_FILE="$CHECKS_RUN_PASS" MOCK_PR_COMMITS_FILE="$COMMITS_DEP_MAJOR" MOCK_PR_FILES_FILE="$FILES_DEP_AUTO" STANDARDS_POLICY_FILE="$POLICY_JSON" FACTORY_CONFIG_FILE="$FACTORY_CFG" \
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_DEP_MAJOR" MOCK_RUN_FILE="$CHECKS_RUN_PASS" MOCK_PR_COMMITS_FILE="$COMMITS_DEP_MAJOR" MOCK_PR_FILES_FILE="$FILES_DEP_AUTO" MOCK_RUNS_FILE="$RUNS_EMPTY" STANDARDS_POLICY_FILE="$POLICY_JSON" FACTORY_CONFIG_FILE="$FACTORY_CFG" \
   EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/pr-require-checks.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$SHA" WR_PR_NUMBER=21065 WR_CONCLUSION=success)"
 assert_has "$res" "proceed=false" "merge skips PR Require Checks for major Dependabot bump"
 

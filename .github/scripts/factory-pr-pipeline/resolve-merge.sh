@@ -127,6 +127,25 @@ if [[ "$event" == "workflow_run" && "$head_sha" != "$wr_head_sha" ]]; then
   skip "workflow_run head $wr_head_sha is stale (PR head is $head_sha)"
 fi
 
+# shellcheck disable=SC2016
+TRUSTED_FILTER='
+  .path == ".github/workflows/factory-pr-pipeline.yml"
+  and .head_sha == $sha
+  and .head_repository.full_name == $repo
+  and (.event == "pull_request" or .event == "pull_request_target")
+  and .status == "completed"
+  and .conclusion != "skipped"
+  and any(.pull_requests // [] | .[]; .number == $pr)
+  and any(.referenced_workflows // [] | .[]; .path == "melodic-software/ci-workflows/.github/workflows/factory-pr-pipeline.yml@main" and .ref == "refs/heads/main")
+'
+
+find_trusted_pipeline_run() {
+  local repo="$1" head_sha="$2" pr_number="$3"
+  gh api "repos/$repo/actions/workflows/factory-pr-pipeline.yml/runs?head_sha=$head_sha&per_page=20" |
+    jq -c --arg sha "$head_sha" --arg repo "$repo" --argjson pr "$pr_number" \
+      "[.workflow_runs // [] | .[] | select($TRUSTED_FILTER)] | sort_by(.id) | last // {}"
+}
+
 if [[ "$event" == "workflow_run" && "$wr_run_path" == ".github/workflows/pr-require-checks.yml" ]]; then
   if [[ "$pr_author" != "dependabot[bot]" || "$pr_author_id" != "$DEPENDABOT_BOT_ID" ]]; then
     skip "PR Require Checks merge trigger applies only to verified dependabot[bot] auto-tier PRs"
@@ -149,7 +168,18 @@ if [[ "$event" == "workflow_run" && "$wr_run_path" == ".github/workflows/pr-requ
   tier="$(jq -r '.tier // "review"' <<<"$tier_json")"
   reasons="$(jq -r '(.reasons // []) | join(",")' <<<"$tier_json")"
   if [[ "$tier" != "auto" ]]; then
-    skip "Dependabot PR #$pr_number is review-tier (${reasons:-policy}); awaiting Factory PR Pipeline verdict"
+    run_json="$(find_trusted_pipeline_run "$repo" "$head_sha" "$pr_number")"
+    fp_run_id="$(jq -r '.id // empty' <<<"$run_json")"
+    fp_run_attempt="$(jq -r '.run_attempt // 1' <<<"$run_json")"
+    fp_suite_id="$(jq -r '.check_suite_id // empty' <<<"$run_json")"
+    fp_conclusion="$(jq -r '.conclusion // empty' <<<"$run_json")"
+    fp_outcome="missing"
+    if [[ -n "$fp_run_id" ]]; then
+      fp_outcome="$(resolve_verdict_from_run "$repo" "$fp_run_id" "$fp_run_attempt" "$fp_suite_id" "$pr_number" "$fp_conclusion")"
+    fi
+    if [[ "$fp_outcome" != "pass" ]]; then
+      skip "Dependabot PR #$pr_number is review-tier (${reasons:-policy}); awaiting Factory PR Pipeline verdict"
+    fi
   fi
   emit proceed true
   emit pr-number "$pr_number"
@@ -162,18 +192,6 @@ if [[ "$event" == "workflow_run" && "$wr_run_path" == ".github/workflows/pr-requ
   exit 0
 fi
 
-# shellcheck disable=SC2016
-TRUSTED_FILTER='
-  .path == ".github/workflows/factory-pr-pipeline.yml"
-  and .head_sha == $sha
-  and .head_repository.full_name == $repo
-  and (.event == "pull_request" or .event == "pull_request_target")
-  and .status == "completed"
-  and .conclusion != "skipped"
-  and any(.pull_requests // [] | .[]; .number == $pr)
-  and any(.referenced_workflows // [] | .[]; .path == "melodic-software/ci-workflows/.github/workflows/factory-pr-pipeline.yml@main" and .ref == "refs/heads/main")
-'
-
 wr_run_attempt="1"
 if [[ "$event" == "workflow_run" ]]; then
   run_json="$(gh api "repos/$repo/actions/runs/$wr_run_id" |
@@ -183,9 +201,7 @@ if [[ "$event" == "workflow_run" ]]; then
   wr_suite_id="$(jq -r '.check_suite_id // empty' <<<"$run_json")"
   wr_conclusion="$(jq -r '.conclusion // empty' <<<"$run_json")"
 else
-  run_json="$(gh api "repos/$repo/actions/workflows/factory-pr-pipeline.yml/runs?head_sha=$head_sha&per_page=20" |
-    jq -c --arg sha "$head_sha" --arg repo "$repo" --argjson pr "$pr_number" \
-      "[.workflow_runs // [] | .[] | select($TRUSTED_FILTER)] | sort_by(.id) | last // {}")"
+  run_json="$(find_trusted_pipeline_run "$repo" "$head_sha" "$pr_number")"
   wr_run_id="$(jq -r '.id // empty' <<<"$run_json")"
   wr_run_attempt="$(jq -r '.run_attempt // 1' <<<"$run_json")"
   wr_suite_id="$(jq -r '.check_suite_id // empty' <<<"$run_json")"
