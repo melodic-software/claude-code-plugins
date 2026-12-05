@@ -16,8 +16,8 @@ round 1's `Problem, as I read it:` line; `Scope check:` (always, as `round.sh` p
 in plain words with what it waits on (`Open: the alert threshold, waiting on the principle map`);
 `Next round (over the cap of <n>):`, the ready questions the cap left out (never under `single`);
 `Later:`, the questions not ready yet (`Later: interface shape, test plan, migration order`). The
-round file holds the last two as its held-back block, `~~~held-back` fencing a JSON list of
-`{"title", "waits"}` (`waits` `next` or `later`; `[]` when none), which `round.sh show` prints as
+round file holds the last two as its held-back block, `~~~held-back` fencing a JSON list like
+`[{"title": "test plan", "waits": "later"}]` (`waits` `next` or `later`; `[]` when none), which `round.sh show` prints as
 the two lines; a title is the one the question is later asked under. These lines name topics, never
 `Q<N>` ids, and a topic leaves once asked or made moot. The header restates no earlier decision and
 holds no other label line (`Held:` and `Settled by evidence:` fail the check). A held question the
