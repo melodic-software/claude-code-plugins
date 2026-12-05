@@ -47,6 +47,40 @@ export function setOptionField(text, key, field, value) {
   return result;
 }
 
+const CONSTANTS = { branding: { rel: "lib/view-registry.mjs", name: "BRANDING_USER_CONFIG_OPTION" } };
+
+function constantBody(text, name) {
+  const head = `export const ${name} = Object.freeze(`;
+  const at = text.indexOf(head);
+  if (at === -1) return null;
+  const open = at + head.length;
+  return [open, closingBrace(text, open) + 1];
+}
+
+function constantFields(text, name) {
+  const span = constantBody(text, name);
+  if (!span) return null;
+  const body = text.slice(...span);
+  const fields = {};
+  for (const field of FIELDS) {
+    const literal = new RegExp(String.raw`\b${field}:\s*(${STRING_VALUE})`).exec(body)?.[1];
+    if (literal !== undefined) fields[field] = JSON.parse(literal);
+  }
+  return fields;
+}
+
+function setConstantField(text, name, field, value) {
+  const [open, close] = constantBody(text, name);
+  const body = text
+    .slice(open, close)
+    .replace(new RegExp(String.raw`(\b${field}:\s*)${STRING_VALUE}`), (_, lead) => lead + JSON.stringify(value));
+  const result = text.slice(0, open) + body + text.slice(close);
+  if (constantFields(result, name)[field] !== value) {
+    throw new Error(`sync-shared-plugin-options: could not rewrite ${name} ${field}`);
+  }
+  return result;
+}
+
 export function main(argv, root = ROOT, log = (line) => process.stdout.write(`${line}\n`)) {
   const check = argv.length === 1 && argv[0] === "--check";
   if (argv.length && !check) {
@@ -62,7 +96,13 @@ export function main(argv, root = ROOT, log = (line) => process.stdout.write(`${
     texts.set(rel, text);
     for (const key of Object.keys(manifest.userConfig ?? {})) {
       if (!declaredBy.has(key)) declaredBy.set(key, []);
-      declaredBy.get(key).push({ rel, plugin: manifest.name, option: manifest.userConfig[key] });
+      declaredBy.get(key).push({
+        rel,
+        plugin: manifest.name,
+        label: `userConfig "${key}"`,
+        fields: manifest.userConfig[key],
+        set: (text, field, value) => setOptionField(text, key, field, value),
+      });
     }
   }
 
@@ -76,22 +116,40 @@ export function main(argv, root = ROOT, log = (line) => process.stdout.write(`${
   }
   let stale = 0;
   for (const [key, entry] of Object.entries(shared)) {
-    const copies = declaredBy.get(key) ?? [];
+    const copies = [...(declaredBy.get(key) ?? [])];
     if (copies.length < 2) {
       log(`${SOURCE}: entry "${key}" is declared by ${copies.length} plugins, not two or more; remove the entry`);
       errors++;
       continue;
     }
-    for (const { rel, option } of copies) {
+    const constant = CONSTANTS[key];
+    if (constant) {
+      const file = path.join(root, constant.rel);
+      const text = existsSync(file) ? readFileSync(file, "utf8") : "";
+      const fields = constantFields(text, constant.name);
+      if (!fields) {
+        log(`${constant.rel}: no ${constant.name} constant to hold the "${key}" entry`);
+        errors++;
+      } else {
+        texts.set(constant.rel, text);
+        copies.push({
+          rel: constant.rel,
+          label: constant.name,
+          fields,
+          set: (current, field, value) => setConstantField(current, constant.name, field, value),
+        });
+      }
+    }
+    for (const { rel, label, fields, set } of copies) {
       for (const field of FIELDS.filter((name) => name in entry)) {
-        if (option[field] === entry[field]) continue;
+        if (fields[field] === entry[field]) continue;
         stale++;
         if (check) {
-          log(`${rel}: userConfig "${key}" ${field} is ${JSON.stringify(option[field])}, want ${JSON.stringify(entry[field])} from ${SOURCE}`);
+          log(`${rel}: ${label} ${field} is ${JSON.stringify(fields[field])}, want ${JSON.stringify(entry[field])} from ${SOURCE}`);
         } else {
-          texts.set(rel, setOptionField(texts.get(rel), key, field, entry[field]));
+          texts.set(rel, set(texts.get(rel), field, entry[field]));
           writeFileSync(path.join(root, rel), texts.get(rel));
-          log(`sync-shared-plugin-options: rewrote userConfig "${key}" ${field} in ${rel}`);
+          log(`sync-shared-plugin-options: rewrote ${label} ${field} in ${rel}`);
         }
       }
     }
@@ -103,3 +161,4 @@ export function main(argv, root = ROOT, log = (line) => process.stdout.write(`${
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) process.exitCode = main(process.argv.slice(2));
+

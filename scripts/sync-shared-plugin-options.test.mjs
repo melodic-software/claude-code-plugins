@@ -32,9 +32,27 @@ const SHARED = {
   output_dir: { title: "Output directory" },
 };
 
-function fixture({ alpha = ALPHA, beta = BETA, shared = SHARED, extra = {} } = {}) {
+const REGISTRY = "lib/view-registry.mjs";
+const VIEW_REGISTRY = `export const OTHER = Object.freeze({ title: "Not this one" });
+
+export const BRANDING_USER_CONFIG_OPTION = Object.freeze({
+  key: "branding",
+  type: "string",
+  title: "Branding (JSON)",
+  description:
+    "Shared help.",
+  default: "",
+});
+`;
+
+function fixture({ alpha = ALPHA, beta = BETA, shared = SHARED, registry = VIEW_REGISTRY, extra = {} } = {}) {
   const root = tempDir("shared-options-");
-  const files = { "plugins/alpha/.claude-plugin/plugin.json": alpha, "plugins/beta/.claude-plugin/plugin.json": beta, ...extra };
+  const files = {
+    "plugins/alpha/.claude-plugin/plugin.json": alpha,
+    "plugins/beta/.claude-plugin/plugin.json": beta,
+    ...(registry === null ? {} : { [REGISTRY]: registry }),
+    ...extra,
+  };
   files[SOURCE] = `${JSON.stringify(shared, null, 2)}\n`;
   for (const [rel, text] of Object.entries(files)) {
     mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
@@ -102,4 +120,36 @@ test("a source entry fewer than two plugins declare fails", () => {
   const { code, lines } = run(fixture({ shared }), "--check");
   assert.equal(code, 1);
   assert.deepEqual(lines, [`${SOURCE}: entry "gone_key" is declared by 0 plugins, not two or more; remove the entry`]);
+});
+
+const readRegistry = (root) => readFileSync(path.join(root, REGISTRY), "utf8");
+
+test("--check fails when the branding constant's title differs from the source", () => {
+  const root = fixture({ registry: VIEW_REGISTRY.replace('title: "Branding (JSON)"', 'title: "Branding"') });
+  assert.deepEqual(run(root, "--check"), {
+    code: 1,
+    lines: [
+      `${REGISTRY}: BRANDING_USER_CONFIG_OPTION title is "Branding", want "Branding (JSON)" from ${SOURCE}`,
+      "sync-shared-plugin-options: 1 copy stale; run node scripts/sync-shared-plugin-options.mjs",
+    ],
+  });
+});
+
+test("--check fails when the branding constant's description differs from the source", () => {
+  const { code, lines } = run(fixture({ registry: VIEW_REGISTRY.replace('"Shared help."', '"Own help."') }), "--check");
+  assert.equal(code, 1);
+  assert.equal(lines[0], `${REGISTRY}: BRANDING_USER_CONFIG_OPTION description is "Own help.", want "Shared help." from ${SOURCE}`);
+});
+
+test("the write mode restores the branding constant and changes no other byte", () => {
+  const drifted = VIEW_REGISTRY.replace('title: "Branding (JSON)"', 'title: "Branding"').replace('"Shared help."', '"Own help."');
+  const root = fixture({ registry: drifted });
+  assert.equal(run(root).code, 0);
+  assert.equal(readRegistry(root), VIEW_REGISTRY);
+});
+
+test("a branding entry with no branding constant to write fails", () => {
+  const { code, lines } = run(fixture({ registry: null }), "--check");
+  assert.equal(code, 1);
+  assert.deepEqual(lines, [`${REGISTRY}: no BRANDING_USER_CONFIG_OPTION constant to hold the "branding" entry`]);
 });

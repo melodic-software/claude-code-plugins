@@ -89,8 +89,10 @@ Read 2026-12-05. None of these pages gives a character limit for a label.
   listed in `scripts/plugin-option-title-baseline.txt`, which only shrinks.
 - **One key, one title.** A key two or more plugins declare as the same option takes its title, and
   its description where the description is not plugin-specific, from
-  [`shared-options.json`](shared-options.json). Edit that file, never a plugin's copy, then run
-  `node scripts/sync-shared-plugin-options.mjs` and `python3 scripts/sync-plugin-options-docs.py`.
+  [`shared-options.json`](shared-options.json). Edit that file, never a copy, then run
+  `node scripts/sync-shared-plugin-options.mjs` (it also writes branding into
+  `BRANDING_USER_CONFIG_OPTION` in `lib/view-registry.mjs`), `scripts/sync-shared-copies.sh`, and
+  `python3 scripts/sync-plugin-options-docs.py`.
   Keys that follow a pattern instead:
 
 | Key | Title |
