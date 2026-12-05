@@ -19,6 +19,7 @@ export const doneArtifact = (release) => `upstream-apply-changelog-done-${releas
 export const alreadyProcessed = (artifacts) => (artifacts?.total_count ?? 0) > 0;
 export const handoffMarker = (key) => `<!-- upstream-apply-changelog key=${key} -->`;
 export const releaseMarker = (release) => `<!-- upstream-apply-changelog release=${release} -->`;
+export const batchMarker = (release) => `<!-- upstream-apply-changelog batch=${release} -->`;
 export const SOURCE_LABEL = "source: upstream-apply-changelog";
 const KIND = /^[a-z][a-z-]{0,39}$/;
 const REASON_MAX = 500;
@@ -30,9 +31,12 @@ const STOP_WHY = {
 };
 const stopLine = (release, stop) =>
   `The plan for Claude Code v${release} stopped (stop_reason \`${stop}\`): ${STOP_WHY[stop] ?? "no changelog row was derived and no branch was opened"}. ` +
-  "Any handoff rows it has are filed one issue per row. This notice holds no row and no `source:` label, so intake leaves it for a person. " +
-  "The release is marked done once this notice and every row issue are filed, so later runs do not take it again.";
+  "Any handoff rows it has are filed in one batched release issue. This notice holds no row and no `source:` label, so intake leaves it for a person. " +
+  "The release is marked done once this notice and any release batch issue are filed, so later runs do not take it again.";
 const ISSUE_TYPE = "Task";
+export const WORK_STATUS_FIELD_NAME = "Work status";
+export const DEFAULT_WORK_STATUS = "needs-owner-decision";
+const FIELD_API_VERSION = "2026-03-10";
 const keysIn = (body) => [...body.matchAll(/<!-- upstream-apply-changelog key=(\S+) -->/g)].map((m) => m[1]);
 const DRIFT_LINE = "Drift key: ";
 const DRIFT_KEY = /^[A-Za-z0-9_.:@/-]{1,200}$/;
@@ -98,6 +102,39 @@ export function rowIssue(h) {
   return { title: h.title, type: ISSUE_TYPE, labels: [SOURCE_LABEL], body: `${head.join("\n")}\n${h.body}` };
 }
 
+export function batchIssue(release, rows) {
+  const hasNomination = rows.some((h) => routeOf(h) === "nomination");
+  const head = [
+    batchMarker(release),
+    "",
+    ...(hasNomination ? [NOMINATION_HOLD, ""] : []),
+    "## Summary",
+    "",
+    `Batched tracking issue for ${count(rows.length, "handoff item")} from Claude Code \`v${release}\`.`,
+    "",
+    "## Handoff items",
+    "",
+  ];
+  const sections = rows.map((h) => {
+    const route = routeOf(h);
+    const lines = [
+      `- [ ] \`${lensOf(h.key)}\` — ${h.title}`,
+      `  ${handoffMarker(h.key)}`,
+      `  Lens: \`${lensOf(h.key)}\``,
+      `  Handoff reason (\`${kindOf(h)}\`): ${reasonOf(h)}`,
+      `  ${ROUTE[route]}`,
+    ];
+    if (h.body) lines.push("", h.body);
+    return lines.join("\n");
+  });
+  return {
+    title: `harness-ops changelog v${release}: review ${count(rows.length, "handoff item")}`,
+    type: ISSUE_TYPE,
+    labels: [SOURCE_LABEL],
+    body: `${head.join("\n")}\n${sections.join("\n\n")}\n`,
+  };
+}
+
 const docsLagLine = (h) => `docs-lag, not filed (an upstream docs gap): \`${h.key}\` ${h.title}`;
 
 export const stopIssue = (release, stop) => ({
@@ -113,12 +150,14 @@ export function publishText(plan, release) {
       const notice = stopIssue(release, plan.stop_reason);
       parts.push(notice.title, notice.body);
     }
+    const toBatch = [];
     for (const h of plan.handoffs) {
       if (routeOf(h) === "log") parts.push(docsLagLine(h));
-      else {
-        const issue = rowIssue(h);
-        parts.push(issue.title, issue.body);
-      }
+      else toBatch.push(h);
+    }
+    if (toBatch.length) {
+      const issue = batchIssue(release, toBatch);
+      parts.push(issue.title, issue.body);
     }
   }
   return `${parts.join("\n\n")}\n`;
@@ -172,21 +211,74 @@ function checkFiled(filed, labeled) {
   if (labeled && !(filed?.labels ?? []).some((l) => l?.name === SOURCE_LABEL)) console.log(`::warning::#${filed?.number} came back without the label ${SOURCE_LABEL}`);
 }
 
-async function fileStopNotice(api, repo, release, stop) {
+function fieldIdFromPipelineConfig() {
+  try {
+    const configPath = new URL("../../../docs/conventions/pr-pipeline.yaml", import.meta.url);
+    const text = readFileSync(configPath, "utf8");
+    const m = /^ {2}issue-status:\s*\n {4}field-id:\s*"?([1-9][0-9]{0,14})"?/m.exec(text);
+    return m ? Number(m[1]) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function resolveWorkStatusFieldId(api, repo) {
+  const owner = String(repo ?? "").split("/")[0];
+  if (owner) {
+    try {
+      const fields = await api(`/orgs/${owner}/issue-fields`, { allow404: true, apiVersion: FIELD_API_VERSION });
+      if (Array.isArray(fields)) {
+        const field = fields.find((f) => f?.name === WORK_STATUS_FIELD_NAME);
+        if (Number.isInteger(field?.id)) return field.id;
+      }
+    } catch {
+      return fieldIdFromPipelineConfig();
+    }
+  }
+  return fieldIdFromPipelineConfig();
+}
+
+async function setWorkStatus(api, repo, number, value, fieldId) {
+  if (!Number.isInteger(number) || !Number.isInteger(fieldId)) return false;
+  await api(`/repos/${repo}/issues/${number}/issue-field-values`, {
+    method: "POST",
+    apiVersion: FIELD_API_VERSION,
+    body: { issue_field_values: [{ field_id: fieldId, value }] },
+  });
+  return true;
+}
+
+async function ensureWorkStatus(api, repo, number, value, fieldId) {
+  if (!Number.isInteger(number) || !Number.isInteger(fieldId)) return false;
+  const rows = await api(`/repos/${repo}/issues/${number}/issue-field-values`, { allow404: true, apiVersion: FIELD_API_VERSION });
+  if (Array.isArray(rows) && rows.some((r) => r?.issue_field_id === fieldId)) return true;
+  return setWorkStatus(api, repo, number, value, fieldId);
+}
+
+async function fileStopNotice(api, repo, release, stop, getFieldId) {
   const marker = releaseMarker(release);
   const q = encodeURIComponent(`repo:${repo} is:issue ${APP_AUTHOR} in:body "upstream-apply-changelog release=${release}"`);
   const found = await api(`/search/issues?q=${q}&per_page=20`);
   const issue = (found?.items ?? []).find((i) => i?.user?.login === LANES_APP_LOGIN && typeof i.body === "string" && i.body.includes(marker));
-  if (issue) return `the stop notice #${issue.number} is already filed`;
-  checkFiled(await api(`/repos/${repo}/issues`, { method: "POST", body: stopIssue(release, stop) }), false);
-  return `filed the stop notice (${stop})`;
+  if (issue) {
+    if (issue.state === "open" && Number.isInteger(issue.number)) {
+      await ensureWorkStatus(api, repo, issue.number, DEFAULT_WORK_STATUS, await getFieldId());
+    }
+    return `the stop notice #${issue.number} is already filed`;
+  }
+  const filed = await api(`/repos/${repo}/issues`, { method: "POST", body: stopIssue(release, stop) });
+  checkFiled(filed, false);
+  const set = Number.isInteger(filed?.number) ? await setWorkStatus(api, repo, filed.number, DEFAULT_WORK_STATUS, await getFieldId()) : false;
+  return set ? `filed the stop notice (${stop})` : `filed the stop notice (${stop}; work status not set)`;
 }
 
 const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 export async function fileHandoffs({ repo, release, handoffs: planned, stop = null, api, summary = () => {} }) {
   if (!planned.length && !stop) return "no handoffs; nothing filed";
-  const said = stop ? [await fileStopNotice(api, repo, release, stop)] : [];
+  let fieldIdPromise = null;
+  const getFieldId = () => (fieldIdPromise ??= resolveWorkStatusFieldId(api, repo));
+  const said = stop ? [await fileStopNotice(api, repo, release, stop, getFieldId)] : [];
   const logged = planned.filter((h) => routeOf(h) === "log");
   for (const h of logged) {
     console.log(docsLagLine(h));
@@ -194,17 +286,34 @@ export async function fileHandoffs({ repo, release, handoffs: planned, stop = nu
   }
   const { kept, skipped } = await withoutOpenDrift(api, repo, planned.filter((h) => routeOf(h) !== "log"));
   const open = kept.length ? await openKeys(api, repo, release) : new Map();
-  let filed = 0;
+  const toFile = [];
+  const openIssueNumbers = new Set();
   for (const h of kept) {
     if (open.has(h.key)) {
-      console.log(`${h.key}: already open in #${open.get(h.key)}; not filed again`);
+      const existingNumber = open.get(h.key);
+      if (Number.isInteger(existingNumber)) openIssueNumbers.add(existingNumber);
+      console.log(`${h.key}: already open in #${existingNumber}; not filed again`);
       continue;
     }
-    checkFiled(await api(`/repos/${repo}/issues`, { method: "POST", body: rowIssue(h) }), true);
-    filed++;
+    toFile.push(h);
   }
-  said.push(`filed ${count(filed, "handoff issue")}`);
-  if (kept.length > filed) said.push(`${kept.length - filed} already open`);
+  for (const existingNumber of openIssueNumbers) {
+    await ensureWorkStatus(api, repo, existingNumber, DEFAULT_WORK_STATUS, await getFieldId());
+  }
+  let filed = 0;
+  let statusSet = true;
+  if (toFile.length) {
+    const created = await api(`/repos/${repo}/issues`, { method: "POST", body: batchIssue(release, toFile) });
+    checkFiled(created, true);
+    statusSet = Number.isInteger(created?.number) ? await setWorkStatus(api, repo, created.number, DEFAULT_WORK_STATUS, await getFieldId()) : false;
+    filed = 1;
+  }
+  said.push(
+    filed
+      ? `filed 1 batched handoff issue (${count(toFile.length, "row")}${statusSet ? "" : "; work status not set"})`
+      : "filed 0 handoff issues",
+  );
+  if (kept.length > toFile.length) said.push(`${kept.length - toFile.length} already open`);
   if (skipped) said.push(`${count(skipped, "drift key")} already open`);
   if (logged.length) said.push(`${count(logged.length, "docs-lag row")} logged`);
   return said.join("; ");
@@ -216,13 +325,13 @@ function output(name, value) {
 
 const guardedFetch = rateLimitLatch.guard(globalThis.fetch);
 
-export async function api(path, { method = "GET", body, allow404 = false } = {}) {
+export async function api(path, { method = "GET", body, allow404 = false, apiVersion = "2022-11-28" } = {}) {
   const res = await guardedFetch(`${process.env.GITHUB_API_URL || "https://api.github.com"}${path}`, {
     method,
     headers: {
       authorization: `Bearer ${process.env.GH_TOKEN}`,
       accept: "application/vnd.github+json",
-      "x-github-api-version": "2022-11-28",
+      "x-github-api-version": apiVersion,
       ...(body ? { "content-type": "application/json" } : {}),
     },
     body: body ? JSON.stringify(body) : undefined,
