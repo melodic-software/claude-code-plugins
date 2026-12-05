@@ -3,6 +3,12 @@
 All notable changes to the `wizard` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.10.21] - 2026-12-05
+
+### Changed
+
+- The unattended skill now copies `template.ps1` with `cp "${CLAUDE_SKILL_DIR}/template.ps1" <target>.ps1` first, and with `cat "${CLAUDE_SKILL_DIR}/template.ps1" > <target>.ps1` only when that copy fails for a reason other than a permission refusal ([#20532](https://github.com/melodic-software/claude-code-plugins/issues/20532)). The old wording required `cat ... >` exactly, so a consumer whose own rules forbid shell-redirect writes had to break that rule or retype the template. Both commands are byte-exact, and the skill still forbids retyping. When a permission check or the user refuses the copy, the skill reports the refusal as-is instead of reshaping it into `cat >` or another command.
+
 ## [0.10.20] - 2026-11-29
 
 ### Changed
