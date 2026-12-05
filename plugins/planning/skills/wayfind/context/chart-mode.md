@@ -42,8 +42,8 @@ skill's chain), stop and report that charting needs an interactive session. Do n
      `/planning:interview` via the Skill tool with that preload and continue from its ledger once
      it hands off. On no, chart only if the user still asks for a map. When the user says the effort was already interviewed (a started,
      unfinished interview counts) but no ledger is found, make no interview offer: the settled
-     answers and open questions the conversation states seed the map as above, and when it states
-     none, the first message that asks the user anything asks them to paste them. The message holding
+     answers and open questions the user's own messages state seed the map as above, and when they
+     state none, the first message that asks the user anything asks them to paste them. The message holding
      the offer ends on its questions (the offer with what it would preload, step 2's destination
      question, and any glossary offer) and waits: its last line is one of those questions. It
      shows no proposed map and neither writes out nor describes what chart does after those
