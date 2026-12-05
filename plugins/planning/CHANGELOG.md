@@ -3,6 +3,12 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.6.22] - 2026-12-05
+
+### Fixed
+
+- `/planning:interview` no longer searches the plugin's install folder or reads its evals for an example: the skill says each file a step needs is linked from that step, and the round file's held-back block is shown as a literal JSON example.
+
 ## [8.6.21] - 2026-12-05
 
 ### Fixed

@@ -4,6 +4,12 @@ All notable changes to the `knowledge` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [3.7.14] - 2026-12-05
+
+### Fixed
+
+- `course-digest` no longer crashes the `--phase contact-sheets` run on a lesson with more than 16 frames. The shared contact-sheet step now writes one sheet per 4x4 grid (`<name>-0.jpg`, `<name>-1.jpg`, ...) and reports every sheet it wrote, and a rerun skips a lesson once all of its sheets exist.
+
 ## [3.7.13] - 2026-12-05
 
 ### Fixed
