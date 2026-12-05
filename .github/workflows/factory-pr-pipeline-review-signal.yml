@@ -1,18 +1,18 @@
-name: Factory Review Signal
+name: Factory PR Pipeline Review Signal
 on:
   pull_request_review:
     types: [submitted]
 permissions: {}
 concurrency:
   group: >-
-    factory-review-signal-${{
+    factory-pr-pipeline-review-signal-${{
       (github.event.pull_request.head.repo.full_name != github.repository || github.event.pull_request.head.repo.id != github.repository_id || github.event.pull_request.draft || startsWith(github.event.pull_request.head.ref, 'gh-readonly-queue/') || github.event.review.state == 'approved') && format('skip-{0}', github.run_id) ||
       github.event.pull_request.number || github.run_id
     }}
   cancel-in-progress: false
 jobs:
-  signal:
-    name: Signal Review
+  relay-review-signal:
+    name: Relay Review Signal
     if: >-
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.event.pull_request.head.repo.id == github.repository_id &&

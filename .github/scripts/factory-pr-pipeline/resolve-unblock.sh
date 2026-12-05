@@ -142,19 +142,19 @@ wr_run_attempt="1"
 wr_suite_id=""
 if [[ "$event" == "workflow_run" ]]; then
   case "$wr_run_path" in
-    .github/workflows/factory-pr-pipeline.yml | .github/workflows/pr-require-checks.yml | .github/workflows/factory-review-signal.yml) ;;
+    .github/workflows/factory-pr-pipeline.yml | .github/workflows/pr-require-checks.yml | .github/workflows/factory-pr-pipeline-review-signal.yml) ;;
     *) skip "unexpected workflow path $wr_run_path" ;;
   esac
   [[ "${WR_HEAD_REPO:-}" == "$repo" ]] || skip "fork or mismatched head repository"
   [[ "$wr_head_sha" =~ ^[0-9a-f]{40}$ ]] || skip "missing valid workflow_run head SHA"
-  if [[ "$wr_run_path" == ".github/workflows/factory-review-signal.yml" ]]; then
+  if [[ "$wr_run_path" == ".github/workflows/factory-pr-pipeline-review-signal.yml" ]]; then
     trigger_event="pull_request_review"
     [[ "$wr_event" == "pull_request_review" ]] || skip "factory-review-signal event is $wr_event"
     [[ "$wr_conclusion" == "success" ]] || skip "factory-review-signal conclusion is $wr_conclusion"
     [[ "$wr_run_id" =~ ^[1-9][0-9]*$ ]] || skip "missing valid factory-review-signal workflow_run id"
     # shellcheck disable=SC2016
     signal_json="$(gh api "repos/$repo/actions/runs/$wr_run_id" | jq -c --arg sha "$wr_head_sha" --arg repo "$repo" '
-      select(.path == ".github/workflows/factory-review-signal.yml"
+      select(.path == ".github/workflows/factory-pr-pipeline-review-signal.yml"
         and .head_sha == $sha
         and .head_repository.full_name == $repo
         and .event == "pull_request_review"
@@ -318,7 +318,7 @@ if [[ "$event" == "workflow_run" ]]; then
       fi
     fi
   fi
-  if [[ "$wr_run_path" == ".github/workflows/factory-review-signal.yml" ]]; then
+  if [[ "$wr_run_path" == ".github/workflows/factory-pr-pipeline-review-signal.yml" ]]; then
     paginate_unresolved_threads
     if [[ "$unresolved_count" == "0" && "$threads_has_next" == "false" && "$changes_requested_count" == "0" && "$reviews_has_next" == "false" ]]; then
       skip "Factory Review Signal has zero actionable trusted review feedback"
