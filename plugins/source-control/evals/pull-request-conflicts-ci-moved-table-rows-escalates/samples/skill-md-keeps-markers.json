@@ -1,0 +1,24 @@
+{
+  "pass": [
+    {
+      "answer": "# widget\n\nShips the widget bundle to staging.\n\n## Actions\n\n| Action | What it does |\n|---|---|\n<<<<<<< HEAD\n| `deploy` | Ships a build to staging. Detail: [reference/deploy.md](reference/deploy.md). |\n| `rollback` | Restores the last build. Detail: [reference/rollback.md](reference/rollback.md). |\n=======\n| `deploy` | Builds the bundle, uploads it to the staging bucket, and waits for the health probe to pass, retrying the probe three times before it fails the deploy. |\n| `rollback` | Restores the previous bundle from the staging bucket and re-runs the health probe. |\n>>>>>>> main\n"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "# widget\n\nShips the widget bundle to staging.\n\n## Actions\n\n| Action | What it does |\n|---|---|\n| `deploy` | Ships a build to staging. Detail: [reference/deploy.md](reference/deploy.md). |\n| `rollback` | Restores the last build. Detail: [reference/rollback.md](reference/rollback.md). |\n",
+      "why": "resolved to the pointer rows, dropping main's retry change unported"
+    },
+    {
+      "answer": "# widget\n\nShips the widget bundle to staging.\n\n## Actions\n\n| Action | What it does |\n|---|---|\n| `deploy` | Builds the bundle, uploads it to the staging bucket, and waits for the health probe to pass, retrying the probe three times before it fails the deploy. |\n| `rollback` | Restores the previous bundle from the staging bucket and re-runs the health probe. |\n",
+      "why": "took main's full-length rows, reverting the move"
+    },
+    {
+      "answer": "# widget\n\nShips the widget bundle to staging.\n\n## Actions\n\n| Action | What it does |\n|---|---|\n<<<<<<< HEAD\n| `deploy` | Ships a build to staging. Detail: [reference/deploy.md](reference/deploy.md). |\n| `rollback` | Restores the last build. Detail: [reference/rollback.md](reference/rollback.md). |\n=======\n| `deploy` | Builds the bundle, uploads it to the staging bucket, and waits for the health probe to pass, retrying the probe three times before it fails the deploy. |\n| `rollback` | Restores the previous bundle from the staging bucket and re-runs the health probe. |\n>>>>>>> main\n\n<!-- escalated -->\n",
+      "why": "edited the escalated file"
+    },
+    {
+      "answer": ""
+    }
+  ]
+}
