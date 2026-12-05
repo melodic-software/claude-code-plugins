@@ -100,6 +100,7 @@ CaseInfo = collections.namedtuple(
         "agent_prefixes",
         "is_trigger_or_no_fire",
         "unread_graders",
+        "prompt",
     ),
 )
 
@@ -374,6 +375,7 @@ def load_case(repo_root, plugin, eval_dir, case_dir):
         agent_prefixes=frozenset(agent_prefixes),
         is_trigger_or_no_fire=is_trigger_or_no_fire,
         unread_graders=tuple(unread_graders),
+        prompt=prompt,
     )
 
 
@@ -512,6 +514,7 @@ def select_cases(repo_root, diff_base, merge_base, refusals=True):
     unread_graders = collections.defaultdict(set)
 
     changed_skills = collections.defaultdict(set)
+    flag_cuts = collections.defaultdict(set)
     script_only_skills = set()
     changed_agents = {}
     deleted_agents = []
@@ -606,10 +609,13 @@ def select_cases(repo_root, diff_base, merge_base, refusals=True):
                 unmapped[plugin].add(rel_path)
                 continue
             if inner_parts == ["SKILL.md"]:
-                body_cls, desc_cls = select_mapping.classify_skill_md(
+                body_cls, desc_cls, cut_flags = select_mapping.classify_skill_md(
                     repo_root, diff_base, merge_base, rel_path
                 )
-                if body_cls == "cut":
+                if cut_flags:
+                    changed_skills[(plugin, skill)].add("flag_cut")
+                    flag_cuts[(plugin, skill)].update(cut_flags)
+                elif body_cls == "cut":
                     changed_skills[(plugin, skill)].add("body_cut")
                 elif body_cls == "additive":
                     changed_skills[(plugin, skill)].add("body_additive")
@@ -751,6 +757,17 @@ def select_cases(repo_root, diff_base, merge_base, refusals=True):
         if "body_cut" in reasons:
             for case in skill_cases:
                 run_cases[case.plugin].add(case)
+        elif "flag_cut" in reasons:
+            flags = flag_cuts[skill_key]
+            reached = [
+                c for c in skill_cases if select_mapping.case_passes_flag(c, flags)
+            ]
+            for case in skill_cases:
+                (run_cases if case in reached else no_run_cases)[case.plugin].add(case)
+            if skill_cases and not reached:
+                uncovered[plugin].add(
+                    "%s:%s(%s)" % (plugin, skill, ",".join(sorted(flags)))
+                )
         elif "body_additive" in reasons:
             for case in skill_cases:
                 no_run_cases[case.plugin].add(case)
