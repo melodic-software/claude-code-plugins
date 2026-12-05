@@ -126,7 +126,7 @@ expect() {
     cp "$ROOT/.github/scripts/pr-merge/merge-holds.mjs" "$config/.github/scripts/pr-merge/"
   fi
   [[ -z "${STUB_CHECKOUT_FAILED:-}" ]] || config=
-  out="$(PATH="$TMP_ROOT/bin:$PATH" STUB_LOG="$TMP_ROOT/log" GITHUB_REF="$5" STUB_LABELS="$6" STUB_FAILS="$7" \
+  out="$(PATH="$TMP_ROOT/bin:$PATH" BASE_DIR="$ROOT" STUB_LOG="$TMP_ROOT/log" GITHUB_REF="$5" STUB_LABELS="$6" STUB_FAILS="$7" \
     GITHUB_REPOSITORY=o/r RUNNER_TEMP="$TMP_ROOT" LANES_APP_ID="$LANES" \
     LANES_DISABLED="${STUB_LANES_DISABLED-false}" LANES_REPO_DISABLED="${STUB_LANES_REPO_DISABLED-false}" \
     BASE_SHA="${BASE_SHA-$BASE}" BASE_CONFIG="$config" \

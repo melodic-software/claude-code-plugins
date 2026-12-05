@@ -986,7 +986,7 @@ jobs:
     needs: [select-tests]
     if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) && github.event.pull_request.draft != true }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 24
     permissions:
       contents: read
       checks: read
@@ -1225,7 +1225,7 @@ jobs:
       - name: Run repository hygiene gates
         id: repo_hygiene
         continue-on-error: true
-        timeout-minutes: 12
+        timeout-minutes: 16
         env:
           BASE_REF: ${{ github.base_ref }}
           DIFF_BASE: ${{ needs.select-tests.outputs.lane_base }}
@@ -1309,84 +1309,6 @@ jobs:
       paths: .
       fail-on-severity: low
 
-  lint-repo-tree:
-    name: Lint Repo Tree
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) && github.event.pull_request.draft != true }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 13
-    permissions:
-      contents: read
-      checks: read
-    steps:
-      - name: Check out
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - name: Check every restatement carries the canonical clause's qualifiers
-        id: contract_clause_coverage
-        continue-on-error: true
-        shell: bash scripts/run-hygiene-gate.sh contract-clause-coverage {0}
-        run: python3 scripts/check-contract-clause-coverage.py
-
-      - name: Check the whole-tree test plan covers the live corpus
-        id: test_plan_corpus
-        continue-on-error: true
-        shell: bash scripts/run-hygiene-gate.sh test-plan-corpus {0}
-        run: |
-          rc=0
-          plan="$(bash scripts/plan-test-lanes.sh 2>/dev/null)" || { echo "::error::the whole-tree plan failed"; exit 1; }
-          legs() { sed -n "s/^$1_plan=//p" <<<"$plan"; }
-          diff <(legs bash | jq -r '.[][]' | LC_ALL=C sort) <(bash scripts/run-plugin-tests.sh --list | LC_ALL=C sort) ||
-            { echo "::error::the whole-tree bash plan is not the bash runner's corpus, each suite once"; rc=1; }
-          diff <(legs python | jq -r '.[][]' | LC_ALL=C sort) <(git ls-files --cached --others --exclude-standard |
-            awk '{ b = $0; sub(/.*\//, "", b) } b ~ /^test_.*\.py$/ && !/\/evals\/fixtures\//' | LC_ALL=C sort) ||
-            { echo "::error::the whole-tree Python plan is not every test module but the eval fixtures"; rc=1; }
-          [[ "$(legs bash | jq '[.[] | length > 0] | all')" == true && "$(legs python | jq '[.[] | length > 0] | all')" == true ]] ||
-            { echo "::error::a leg of the whole-tree plan is empty"; rc=1; }
-          mapfile -t node_suites < <(git ls-files | grep -E '\.test\.(js|mjs|cjs)$')
-          bash scripts/plan-test-lanes.sh -- "${node_suites[@]}" >/dev/null ||
-            { echo "::error::a Node suite runs through neither a wrapper nor a Node package"; rc=1; }
-          exit "$rc"
-
-      - name: Check the test selector against the live tree
-        id: selector_live
-        continue-on-error: true
-        shell: bash scripts/run-hygiene-gate.sh selector-live {0}
-        run: bash scripts/affected-tests-live.sh
-
-      - name: Check purged surfaces stayed free of em dashes
-        id: purged_em_dashes
-        continue-on-error: true
-        shell: bash scripts/run-hygiene-gate.sh purged-em-dashes {0}
-        run: scripts/check-purged-em-dashes.sh
-
-      - name: Check the repository for retired vocabulary senses
-        id: vocabulary
-        continue-on-error: true
-        shell: bash scripts/run-hygiene-gate.sh vocabulary {0}
-        run: python3 -I scripts/check-vocabulary.py
-
-      - name: Aggregate hygiene results
-        if: always()
-        env:
-          CHECK_RUN_ID: ${{ job.check_run_id }}
-          GH_TOKEN: ${{ github.token }}
-          CHECK_RESULTS: |
-            contract-clause-coverage=${{ steps.contract_clause_coverage.outcome }}
-            test-plan-corpus=${{ steps.test_plan_corpus.outcome }}
-            selector-live=${{ steps.selector_live.outcome }}
-            purged-em-dashes=${{ steps.purged_em_dashes.outcome }}
-            vocabulary=${{ steps.vocabulary.outcome }}
-        run: scripts/aggregate-hygiene-results.sh
-
-      - name: Log the API budget at the end
-        if: always()
-        timeout-minutes: 1
-        uses: $/.github/actions/log-api-budget
-        with:
-          tokens: github-token
-
   lint-shell:
     name: Lint Shell
     needs: [select-tests]
@@ -1432,46 +1354,13 @@ jobs:
         with:
           ref: ${{ env.STANDARDS_COMMIT || 'main' }}
 
-      - name: Check that hooks exit early before sourcing any library
-        id: killswitch_hoist
-        continue-on-error: true
-        shell: bash scripts/run-hygiene-gate.sh killswitch-hoist {0}
-        run: scripts/check-killswitch-hoist.sh
-
-      - name: Check hooks for transcript reads and env-shebang registrations
-        id: hook_slow_shapes
-        continue-on-error: true
-        shell: bash scripts/run-hygiene-gate.sh hook-slow-shapes {0}
-        run: scripts/check-hook-slow-shapes.sh
-
-      - name: Check hook entry scripts for silent prerequisite skips
-        id: silent_skips
-        continue-on-error: true
-        shell: bash scripts/run-hygiene-gate.sh silent-skips {0}
-        run: scripts/check-silent-skips.sh
-
-      - name: Check plugin test suites for discriminating skip_case sites
-        id: discriminating_test_skips
-        continue-on-error: true
-        shell: bash scripts/run-hygiene-gate.sh discriminating-test-skips {0}
-        run: scripts/check-discriminating-test-skips.sh
-
-      - name: Check fixture git isolation
-        id: fixture_git_isolation
+      - name: Run shell hygiene gates
+        id: shell_hygiene
         continue-on-error: true
         env:
           DIFF_BASE: ${{ needs.select-tests.outputs.lane_base }}
-        shell: bash scripts/run-hygiene-gate.sh fixture-git-isolation {0}
-        run: |
-          if [ -n "$DIFF_BASE" ] && changed=$(git diff --name-only "$DIFF_BASE...HEAD" -- \
-            '*.sh' '*.py' '*.test.mjs' '*.test.js' '*.test.cjs' '*.test.ts' scripts/lib/fixture-git-isolation-scan.awk \
-            scripts/fixture-git-isolation-baseline.txt \
-            scripts/fixture-git-global-baseline.txt .github/workflows/pr-require-checks.yml) &&
-            [ -z "$changed" ]; then
-            echo "::notice::No shell, Python or JS test file changed since $DIFF_BASE; the scheduled run scans the whole tree."
-            exit 0
-          fi
-          scripts/check-fixture-git-isolation.sh --check
+        shell: bash scripts/run-hygiene-gate.sh shell-hygiene {0}
+        run: bash scripts/run-lint-shell-hygiene.sh
 
       - name: Gate changed shell and skill-md files for GNU-only constructs
         id: shell_portability
@@ -1485,18 +1374,6 @@ jobs:
             exit 0
           fi
           scripts/check-shell-portability.sh "origin/$BASE_REF"
-
-      - name: Gate scripts on piped early-exit greps
-        id: pipefail_grep_q
-        continue-on-error: true
-        shell: bash scripts/run-hygiene-gate.sh pipefail-grep-q {0}
-        run: scripts/check-pipefail-grep-q.sh
-
-      - name: Gate test suites on cleaning up their temp paths
-        id: test_tmp_cleanup
-        continue-on-error: true
-        shell: bash scripts/run-hygiene-gate.sh test-tmp-cleanup {0}
-        run: scripts/check-test-tmp-cleanup.sh --check
 
       - name: Select the changed shell scripts
         id: changed_shell
@@ -1537,14 +1414,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           STEP_LOG_CHECKS: shellcheck
           CHECK_RESULTS: |
-            killswitch-hoist=${{ steps.killswitch_hoist.outcome }}
-            hook-slow-shapes=${{ steps.hook_slow_shapes.outcome }}
-            silent-skips=${{ steps.silent_skips.outcome }}
-            discriminating-test-skips=${{ steps.discriminating_test_skips.outcome }}
-            fixture-git-isolation=${{ steps.fixture_git_isolation.outcome }}
+            shell-hygiene=${{ steps.shell_hygiene.outcome }}
             shell-portability-lint=${{ steps.shell_portability.outcome }}
-            pipefail-grep-q=${{ steps.pipefail_grep_q.outcome }}
-            test-tmp-cleanup=${{ steps.test_tmp_cleanup.outcome }}
             shellcheck=${{ steps.shellcheck.outcome }}
             lint-full=${{ steps.lint_full.outcome }}
         run: scripts/aggregate-hygiene-results.sh
@@ -1611,66 +1482,12 @@ jobs:
         shell: bash scripts/run-hygiene-gate.sh userconfig-argv {0}
         run: scripts/check-hook-userconfig-argv.sh
 
-      - name: Check hook declarations for exec-form bare command names
-        id: hook_exec_form
-        continue-on-error: true
-        shell: bash scripts/run-hygiene-gate.sh hook-exec-form {0}
-        run: scripts/check-hook-exec-form.sh
-
-      - name: Probe exec-form rows for a real Windows executable
-        id: exec_form_windows_probe
-        continue-on-error: true
-        shell: bash scripts/run-hygiene-gate.sh exec-form-windows-probe {0}
-        run: scripts/check-exec-form-windows-probe.sh
-
-      - name: Check changed tests for tests that cannot fail
-        id: cant_fail_scan
-        continue-on-error: true
-        env:
-          DIFF_BASE: ${{ needs.select-tests.outputs.lane_base }}
-        shell: bash scripts/run-hygiene-gate.sh cant-fail-scan {0}
-        run: |
-          if [ -z "$DIFF_BASE" ]; then
-            echo "::notice::No diff base on this $GITHUB_EVENT_NAME run; check-tests scans the whole tree."
-            exit 0
-          fi
-          scripts/check-cant-fail-scan.sh "$DIFF_BASE"
-
-      - name: Check every plugin hooks.json carries a top-level description
-        id: hooks_description
-        continue-on-error: true
-        shell: bash scripts/run-hygiene-gate.sh hooks-description {0}
-        run: scripts/check-hooks-description.sh
-
-      - name: Check that every summary reader returns the same verdict
-        id: summary_reader_parity
-        continue-on-error: true
-        shell: bash scripts/run-hygiene-gate.sh summary-reader-parity {0}
-        run: bash scripts/check-summary-reader-parity.test.sh
-
-      - name: Check plugin option docs are in sync with each manifest
-        id: plugin_options_docs
-        continue-on-error: true
-        shell: bash scripts/run-hygiene-gate.sh plugin-options-docs {0}
-        run: python3 scripts/sync-plugin-options-docs.py --check
-
       - name: Check every catalog entry resolves to a present, name-matching plugin manifest, and no plugin but external-agents has a top-level bin/
         id: plugin_manifest_presence
         continue-on-error: true
         shell: bash scripts/run-hygiene-gate.sh plugin-manifest-presence {0}
         run: scripts/check-plugin-manifest-presence.sh
 
-      - name: Check every enabledPlugins key names a catalogued plugin
-        id: plugin_catalog_enablement
-        continue-on-error: true
-        shell: bash scripts/run-hygiene-gate.sh plugin-catalog-enablement {0}
-        run: scripts/check-plugin-catalog-enablement.sh
-
-      - name: Verify every versioned plugin keeps a CHANGELOG.md at or below its manifest version
-        id: changelog_parity_check
-        continue-on-error: true
-        shell: bash scripts/run-hygiene-gate.sh changelog-parity {0}
-        run: scripts/check-changelog-parity.sh --check
       - name: Resolve the queued pull request
         id: queued_pr
         if: github.event_name == 'merge_group'
@@ -1712,128 +1529,21 @@ jobs:
             echo "head_sha=$head_sha"
             echo "waited=$retry_call_waited"
           } >>"$GITHUB_OUTPUT"
-      - name: Verify only the release pull request versions a plugin, monotonically
-        id: changelog_parity_bump
-        continue-on-error: true
-        env:
-          BASE_REF: ${{ github.base_ref }}
-          CHANGELOG_HEAD_REF: ${{ github.event_name == 'merge_group' && steps.queued_pr.outputs.head_ref || github.event.pull_request.head.repo.full_name == github.repository && github.head_ref || '' }}
-          QUEUED_PR: ${{ steps.queued_pr.outcome }}
-        shell: bash scripts/run-hygiene-gate.sh changelog-parity-bump {0}
-        run: |
-          if [ "$GITHUB_EVENT_NAME" = merge_group ]; then
-            if [ "$QUEUED_PR" != success ]; then
-              echo "::error::The queued pull request could not be resolved; refusing to pass the bump gate without knowing whether it is the release."
-              exit 1
-            fi
-            scripts/check-changelog-parity.sh --check-bump 'HEAD^1'
-          elif [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-            # A version collision or regression here means the branch is only
-            # behind a main that moved; the merge queue run above enforces it
-            # against the tree the change lands on (#7871).
-            CHANGELOG_PARITY_COLLISIONS=advisory scripts/check-changelog-parity.sh --check-bump "origin/$BASE_REF"
-          else
-            echo "::notice::Declined on a $GITHUB_EVENT_NAME event; there is no base ref to diff against."
-          fi
-      - name: Verify no changed changelog drops a version heading it carried at the fork point
-        id: changelog_parity_preserved
-        continue-on-error: true
-        env:
-          BASE_REF: ${{ github.base_ref }}
-        shell: bash scripts/run-hygiene-gate.sh changelog-parity-preserved {0}
-        run: |
-          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
-            echo "::notice::Declined on a $GITHUB_EVENT_NAME event; there is no fork point to compare against."
-            exit 0
-          fi
-          scripts/check-changelog-parity.sh --check-preserved "origin/$BASE_REF"
-      - name: Verify every changelog reads newest-first with no duplicate versions
-        id: changelog_parity_order
-        continue-on-error: true
-        shell: bash scripts/run-hygiene-gate.sh changelog-parity-order {0}
-        run: scripts/check-changelog-parity.sh --check-order
 
-      - name: Verify every changelog fragment is well formed
-        id: changelog_fragments_check
-        continue-on-error: true
-        shell: bash scripts/run-hygiene-gate.sh changelog-fragments {0}
-        run: scripts/check-changelog-fragments.sh --check
-      - name: Verify a change to a fragment-mode plugin adds a fragment
-        id: changelog_fragments_required
+      - name: Run plugin and changelog hygiene gates
+        id: plugins_hygiene
         continue-on-error: true
         env:
           BASE_REF: ${{ github.base_ref }}
+          DIFF_BASE: ${{ needs.select-tests.outputs.lane_base }}
           CHANGELOG_HEAD_REF: ${{ github.event_name == 'merge_group' && steps.queued_pr.outputs.head_ref || github.event.pull_request.head.repo.full_name == github.repository && github.head_ref || '' }}
           CHANGELOG_PR_AUTHOR: ${{ github.event_name == 'merge_group' && steps.queued_pr.outputs.author || github.event.pull_request.user.login }}
-          CHANGELOG_PR_HEAD: ${{ steps.queued_pr.outputs.head_sha }}
-          GH_TOKEN: ${{ github.token }}
-          QUEUED_PR: ${{ steps.queued_pr.outcome }}
-        shell: bash scripts/run-hygiene-gate.sh changelog-fragments-required {0}
-        run: |
-          if [ "$GITHUB_EVENT_NAME" = merge_group ]; then
-            if [ "$QUEUED_PR" != success ]; then
-              echo "::error::The queued pull request could not be resolved; refusing to pass the fragment gate without knowing its author and branch."
-              exit 1
-            fi
-            scripts/check-changelog-fragments.sh --check-required 'HEAD^1'
-          elif [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-            scripts/check-changelog-fragments.sh --check-required "origin/$BASE_REF"
-          else
-            echo "::notice::Declined on a $GITHUB_EVENT_NAME event; there is no base ref to diff against."
-          fi
-      - name: Verify a release consumes every pending fragment for the plugins it bumps
-        id: changelog_fragments_release
-        continue-on-error: true
-        env:
-          BASE_REF: ${{ github.base_ref }}
-          CHANGELOG_HEAD_REF: ${{ github.event_name == 'merge_group' && steps.queued_pr.outputs.head_ref || github.event.pull_request.head.repo.full_name == github.repository && github.head_ref || '' }}
           CHANGELOG_PR_HEAD: ${{ steps.queued_pr.outputs.head_sha }}
           MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
-          QUEUED_PR: ${{ steps.queued_pr.outcome }}
-        shell: bash scripts/run-hygiene-gate.sh changelog-fragments-release {0}
-        run: |
-          if [ "$GITHUB_EVENT_NAME" = merge_group ]; then
-            if [ "$QUEUED_PR" != success ]; then
-              echo "::error::The queued pull request could not be resolved; refusing to pass the release gate without knowing whether it is the release."
-              exit 1
-            fi
-            if [ "$CHANGELOG_HEAD_REF" != release/plugins ]; then
-              echo "::notice::Declined: the queued pull request is not the release."
-              exit 0
-            fi
-            if [ -z "$MERGE_GROUP_BASE_SHA" ]; then
-              echo "::error::The merge group carries no base_sha; refusing to judge the release without the commit it lands on."
-              exit 1
-            fi
-            scripts/check-changelog-fragments.sh --check-release "$MERGE_GROUP_BASE_SHA"
-          elif [ "$GITHUB_EVENT_NAME" = pull_request ] && [ "$CHANGELOG_HEAD_REF" = release/plugins ]; then
-            scripts/check-changelog-fragments.sh --check-release "origin/$BASE_REF"
-          else
-            echo "::notice::Declined: only the release pull request and the merge queue release plugins."
-          fi
-
-      - name: Verify a vendor/ source change bumps the plugin's version
-        id: vendor_version_bump
-        continue-on-error: true
-        env:
-          BASE_REF: ${{ github.base_ref }}
-          CHANGELOG_PR_AUTHOR: ${{ github.event_name == 'merge_group' && steps.queued_pr.outputs.author || github.event.pull_request.user.login }}
-          CHANGELOG_PR_HEAD: ${{ steps.queued_pr.outputs.head_sha }}
           GH_TOKEN: ${{ github.token }}
           QUEUED_PR: ${{ steps.queued_pr.outcome }}
-        shell: bash scripts/run-hygiene-gate.sh vendor-version-bump {0}
-        run: |
-          if [ "$GITHUB_EVENT_NAME" = merge_group ]; then
-            if [ "$QUEUED_PR" != success ]; then
-              echo "::error::The queued pull request could not be resolved; refusing to pass the vendor gate without knowing its author."
-              exit 1
-            fi
-            scripts/check-vendor-version-bump.sh --check-bump 'HEAD^1'
-          elif [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-            scripts/check-vendor-version-bump.sh --check-bump "origin/$BASE_REF"
-          else
-            echo "::notice::Declined on a $GITHUB_EVENT_NAME event; there is no base ref to diff against."
-          fi
+        shell: bash scripts/run-hygiene-gate.sh plugins-hygiene {0}
+        run: bash scripts/run-check-plugins-hygiene.sh
 
       - name: Validate marketplace manifest
         id: marketplace_schema
@@ -1972,24 +1682,10 @@ jobs:
         env:
           CHECK_RESULTS: |
             userconfig-argv=${{ steps.userconfig_argv.outcome }}
-            hook-exec-form=${{ steps.hook_exec_form.outcome }}
-            exec-form-windows-probe=${{ steps.exec_form_windows_probe.outcome }}
-            cant-fail-scan=${{ steps.cant_fail_scan.outcome }}
-            hooks-description=${{ steps.hooks_description.outcome }}
-            summary-reader-parity=${{ steps.summary_reader_parity.outcome }}
-            plugin-options-docs=${{ steps.plugin_options_docs.outcome }}
             plugin-manifest-presence=${{ steps.plugin_manifest_presence.outcome }}
-            plugin-catalog-enablement=${{ steps.plugin_catalog_enablement.outcome }}
-            changelog-parity=${{ steps.changelog_parity_check.outcome }}
             queued-pr=${{ github.event_name != 'merge_group' && 'success' || steps.queued_pr.outcome }}
-            changelog-parity-bump=${{ steps.changelog_parity_bump.outcome }}
-            changelog-parity-preserved=${{ steps.changelog_parity_preserved.outcome }}
-            changelog-parity-order=${{ steps.changelog_parity_order.outcome }}
-            changelog-fragments=${{ steps.changelog_fragments_check.outcome }}
-            changelog-fragments-required=${{ steps.changelog_fragments_required.outcome }}
+            plugins-hygiene=${{ steps.plugins_hygiene.outcome }}
             git-hook-time-budget=${{ steps.git_hook_time_budget.outcome }}
-            changelog-fragments-release=${{ steps.changelog_fragments_release.outcome }}
-            vendor-version-bump=${{ steps.vendor_version_bump.outcome }}
             marketplace-schema=${{ needs.select-tests.outputs.run_manifests == 'false' && 'success' || steps.marketplace_schema.outcome }}
             plugin-schema=${{ needs.select-tests.outputs.run_manifests == 'false' && 'success' || steps.plugin_schema.outcome }}
             manifest-duplicate-keys=${{ needs.select-tests.outputs.run_manifests == 'false' && 'success' || steps.duplicate_keys.outcome }}
@@ -2152,12 +1848,6 @@ jobs:
           path: ~/.cache/pip
           key: ${{ steps.pip_cache.outputs.cache-primary-key }}
 
-      - name: Check every crosswalk row argues its disposition from a stated test
-        id: detector_findings_crosswalk
-        continue-on-error: true
-        shell: bash scripts/run-hygiene-gate.sh detector-findings-crosswalk {0}
-        run: scripts/check-detector-findings-crosswalk.sh --check
-
       - name: Restore the pinned tool downloads
         id: tools_cache
         uses: actions/cache/restore@v6
@@ -2175,50 +1865,23 @@ jobs:
           path: ~/.cache/ci-tools
           key: ${{ steps.tools_cache.outputs.cache-primary-key }}
 
-      - name: Check every emitted check id has an eval case, and every eval-named id is emittable
-        id: detector_eval_coverage
-        continue-on-error: true
-        env:
-          DIFF_BASE: ${{ needs.select-tests.outputs.lane_base }}
-        shell: bash scripts/run-hygiene-gate.sh detector-eval-coverage {0}
-        run: |
-          if [ -n "$DIFF_BASE" ] && changed=$(git diff --name-only "$DIFF_BASE...HEAD" -- \
-            'plugins/*/skills/*/scripts/*' 'plugins/*/skills/*/evals/*' \
-            'scripts/check-detector-eval-coverage.sh' .github/workflows/pr-require-checks.yml) && [ -z "$changed" ]; then
-            echo "::notice::No skill script or eval set changed since $DIFF_BASE; the scheduled run checks every pair."
-            exit 0
-          fi
-          scripts/check-detector-eval-coverage.sh --check
-
       - name: Check for unregistered cross-plugin skill leaf-name collisions
         id: skill_leaf_names
         continue-on-error: true
         shell: bash scripts/run-hygiene-gate.sh skill-leaf-names {0}
         run: scripts/check-skill-leaf-names.sh --check
 
-      - name: Check skill spokes do not name paths through the plugin-root token
-        id: spoke_plugin_root
-        continue-on-error: true
-        shell: bash scripts/run-hygiene-gate.sh spoke-plugin-root {0}
-        run: scripts/check-spoke-plugin-root.sh --check
+      - name: Test the eval-quality lint
+        run: bash plugins/skill-quality/scripts/check-evals-quality.test.sh
 
-      - name: Check for orphaned eval fixtures
-        id: orphaned_fixtures
+      - name: Run skill and eval hygiene gates
+        id: skills_hygiene
         continue-on-error: true
-        shell: bash scripts/run-hygiene-gate.sh orphaned-fixtures {0}
-        run: scripts/check-orphaned-fixtures.sh --check
-
-      - name: "Check every emitted fleet finding kind has a `Finding:` assertion"
-        id: fleet_finding_test_coverage
-        continue-on-error: true
-        shell: bash scripts/run-hygiene-gate.sh fleet-finding-test-coverage {0}
-        run: scripts/check-fleet-finding-test-coverage.sh --check
-
-      - name: Check audit skill grammar matches the parser
-        id: fleet_audit_doc_grammar
-        continue-on-error: true
-        shell: bash scripts/run-hygiene-gate.sh fleet-audit-doc-grammar {0}
-        run: scripts/check-fleet-audit-doc-grammar.sh --check
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          DIFF_BASE: ${{ needs.select-tests.outputs.lane_base }}
+        shell: bash scripts/run-hygiene-gate.sh skills-hygiene {0}
+        run: bash scripts/run-check-skills-hygiene.sh
 
       - name: Gate every skill on description/verb-contract polarity (check 25)
         if: needs.select-tests.outputs.run_skill_checker == 'true'
@@ -2236,18 +1899,7 @@ jobs:
             fi
           fi
           bash scripts/check-all-skills-verb-contract.sh
-      - name: Gate changed skills on the static skill-quality contract
-        id: changed_skills
-        continue-on-error: true
-        env:
-          BASE_REF: ${{ github.base_ref }}
-        shell: bash scripts/run-hygiene-gate.sh changed-skills {0}
-        run: |
-          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
-            echo "::notice::Declined on a $GITHUB_EVENT_NAME event; there is no base ref to diff changed skills against."
-            exit 0
-          fi
-          scripts/check-changed-skills.sh "origin/$BASE_REF"
+
       - name: Validate every eval set against the bundled schema
         id: evals_schema
         continue-on-error: true
@@ -2255,50 +1907,7 @@ jobs:
         with:
           schemafile: plugins/skill-quality/reference/evals.schema.json
           files: plugins/*/skills/*/evals/evals.json
-      - name: Test the eval-quality lint
-        run: bash plugins/skill-quality/scripts/check-evals-quality.test.sh
-      - name: Lint every eval set for quality
-        id: evals_quality
-        continue-on-error: true
-        env:
-          DIFF_BASE: ${{ needs.select-tests.outputs.lane_base }}
-        shell: bash scripts/run-hygiene-gate.sh evals-quality {0}
-        run: |
-          sets=(plugins/*/skills/*/evals/evals.json)
-          if [ -n "$DIFF_BASE" ] && changed=$(git diff --name-only "$DIFF_BASE...HEAD" -- \
-            'plugins/*/skills/*' 'plugins/skill-quality/scripts/check-evals-quality*' \
-            .github/workflows/pr-require-checks.yml); then
-            if [ -z "$changed" ]; then
-              sets=()
-            elif ! grep -qvE '^plugins/[^/]+/skills/[^/]+/' <<<"$changed"; then
-              mapfile -t sets < <(sed -nE 's#^(plugins/[^/]+/skills/[^/]+)/.*#\1/evals/evals.json#p' <<<"$changed" |
-                sort -u | while read -r f; do [ -f "$f" ] && echo "$f"; done)
-            fi
-            if [ "${#sets[@]}" -eq 0 ]; then
-              echo "::notice::No skill directory with an eval set changed since $DIFF_BASE; the scheduled run lints every set."
-              exit 0
-            fi
-          fi
-          bash plugins/skill-quality/scripts/check-evals-quality.sh "${sets[@]}"
-      - name: Validate every plugin's eval suite
-        id: eval_cases
-        continue-on-error: true
-        shell: bash scripts/run-hygiene-gate.sh eval-cases {0}
-        run: |
-          plugins=(plugins/*/)
-          status=0
-          for dir in "${plugins[@]}"; do
-            [ -f "${dir}.claude-plugin/plugin.json" ] || continue
-            suite="$dir$(jq -r '.experimental.evals // "evals"' "${dir}.claude-plugin/plugin.json")"
-            [ -d "$suite" ] || continue
-            python3 plugins/evals/skills/validate/scripts/validate-cases.py "$suite" || status=1
-          done
-          exit "$status"
-      - name: Report precompute git+multi-line violations (warn-only)
-        id: precompute_compose
-        continue-on-error: true
-        shell: bash scripts/run-hygiene-gate.sh precompute-compose {0}
-        run: scripts/check-skill-precompute-compose.sh --all
+
       - name: Test the shared listing-budget reporter
         run: bash plugins/skill-quality/scripts/check-listing-budget.test.sh
       - name: Test the invocation-probe harness
@@ -2352,18 +1961,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           STEP_LOG_CHECKS: evals-schema
           CHECK_RESULTS: |
-            detector-findings-crosswalk=${{ steps.detector_findings_crosswalk.outcome }}
-            detector-eval-coverage=${{ steps.detector_eval_coverage.outcome }}
             skill-leaf-names=${{ steps.skill_leaf_names.outcome }}
-            spoke-plugin-root=${{ steps.spoke_plugin_root.outcome }}
-            orphaned-fixtures=${{ steps.orphaned_fixtures.outcome }}
-            fleet-finding-test-coverage=${{ steps.fleet_finding_test_coverage.outcome }}
-            fleet-audit-doc-grammar=${{ steps.fleet_audit_doc_grammar.outcome }}
-            changed-skills=${{ steps.changed_skills.outcome }}
+            skills-hygiene=${{ steps.skills_hygiene.outcome }}
             evals-schema=${{ steps.evals_schema.outcome }}
-            evals-quality=${{ steps.evals_quality.outcome }}
-            eval-cases=${{ steps.eval_cases.outcome }}
-            precompute-compose=${{ steps.precompute_compose.outcome }}
             listing-budget-configured=${{ github.event_name != 'schedule' && 'success' || steps.listing_budget_configured.outcome }}
             portability-lint=${{ steps.portability.outcome }}
         run: scripts/aggregate-hygiene-results.sh
@@ -3122,7 +2722,6 @@ jobs:
       - select-tests
       - lint-repo
       - pr-audit-workflows
-      - lint-repo-tree
       - lint-shell
       - check-plugins
       - check-catalog
@@ -3841,25 +3440,6 @@ jobs:
             [ -n "${STANDARDS_DIR:-}" ] || return 1
             printf '%s\n' "$STANDARDS_DIR/components/trusted-actors/trusted-actors.json"
           }
-          # verify_judged <verify-authors> <agent-identity> [<synced-copy-json>]
-          # prints whether pr-verify judges the pull request on stdin (true or
-          # false, by the hold config's merge-holds.mjs authorSkip), or synced
-          # when merge.synced-copy exempts it (syncedCopy), and fails when it
-          # cannot.
-          verify_judged() {
-            local list
-            list=$(trusted_list) || return 1
-            # shellcheck disable=SC2016 # JavaScript, not shell
-            node --input-type=module -e 'import { readFileSync } from "node:fs";
-              import { pathToFileURL } from "node:url";
-              const [authors, identity, list, module, synced] = process.argv.slice(1);
-              const { authorSkip, syncedCopy } = await import(pathToFileURL(module).href);
-              const ids = JSON.parse(readFileSync(list, "utf8")).actors.map((actor) => actor.id);
-              const pull = JSON.parse(readFileSync(0, "utf8"));
-              const exempt = typeof syncedCopy === "function" && syncedCopy(pull, JSON.parse(synced || "{}"));
-              console.log(exempt ? "synced" : authorSkip(pull.user, authors, identity, ids) === null);' \
-              "$1" "$2" "$list" "${BASE_CONFIG:-}/.github/scripts/pr-merge/merge-holds.mjs" "${3:-}"
-          }
           # baseline_only <user.json> <files.jsonl> <baseline-file> prints whether
           # the pull request by the author in user.json, whose files are the
           # [filename, previous_filename] lines of files.jsonl, is the lanes App's
@@ -3875,97 +3455,13 @@ jobs:
               console.log(typeof baselineOnly === "function" && baselineOnly(JSON.parse(readFileSync(user, "utf8")), paths, appId, baselineFile) === true);' \
               "$1" "$2" "${LANES_APP_ID:-}" "$3" "${BASE_CONFIG:-}/.github/scripts/pr-merge/merge-holds.mjs"
           }
-          # verify_hold <number> <head> <status-file> prints, for pull request
-          # <number> at <head>, whose combined commit status is in
-          # <status-file>, the pr-verify hold line, or pass, by the hold
-          # config's merge-holds.mjs verifyHold, the copy pr-verify reads the
-          # line with. A module without it prints nothing.
-          verify_hold() {
-            # shellcheck disable=SC2016 # JavaScript, not shell
-            node --input-type=module -e 'import { readFileSync } from "node:fs";
-              import { pathToFileURL } from "node:url";
-              const [number, head, file, module] = process.argv.slice(1);
-              const { verifyHold } = await import(pathToFileURL(module).href);
-              if (typeof verifyHold === "function") console.log(verifyHold(JSON.parse(readFileSync(file, "utf8")), number, head) ?? "pass");' \
-              "$1" "$2" "$3" "${BASE_CONFIG:-}/.github/scripts/pr-merge/merge-holds.mjs"
-          }
-          # trusted_humans sets actors to the trusted-actor list (trusted_list)
-          # and humans to its `human` entries' numeric ids, space-separated, or
-          # names why it cannot and fails.
-          trusted_humans() {
-            local list
-            if ! list=$(trusted_list) || ! actors=$(cat "$list"); then
-              echo "::error::could not read the trusted-actor list from the standards checkout; re-run this run."
-              return 1
-            fi
-            # shellcheck disable=SC2034 # read by the steps that source this
-            humans=$(jq -er '[.actors[] | select(.kind == "human") | .id | numbers | tostring] | select(length > 0) | join(" ")' <<<"$actors") || {
-              echo "::error::the trusted-actor list at $list names no person."
-              return 1
-            }
-          }
-          # lane_holds reads issue comment pages (gh_read --paginate output) on
-          # stdin and prints them as one array through the base commit's
-          # clear-escalations.mjs filterLaneHolds: a github-actions[bot]
-          # review-lane hold comment keeps its `claude-lane:` footer only when
-          # the run its binding names recorded it
-          # (.github/scripts/lib/lane-binding.mjs), read with GH_TOKEN
-          # (actions: read). With no github-actions[bot] hold comment it reads
-          # nothing more. A base module with no filterLaneHolds predates the
-          # binding, so the comments print as they are. A base config that did
-          # not check out, or a read that fails, returns 1. The module's stdout
-          # is the array: its log lines (the rate guard's console.log) go to
-          # stderr, and output that is not one JSON array of as many comments
-          # as it was given returns 1.
-          lane_holds() {
-            local all held first given got module="${BASE_CONFIG:-}/.github/scripts/pr-merge/clear-escalations.mjs"
-            all=$(jq -cs 'add // []') || return 1
-            if ! jq -e 'any(.[]; .user.login == "github-actions[bot]" and (.body // "" | test("(^|\n)<!-- claude-lane-hold lane=")))' <<<"$all" >/dev/null; then
-              printf '%s\n' "$all"
-              return 0
-            fi
-            if [ ! -d "${BASE_CONFIG:-}" ]; then
-              echo "::error::could not read the base commit's config at ${BASE_SHA:-} to check the review-lane hold comments; re-run this run." >&2
-              return 1
-            fi
-            if [ ! -f "$module" ]; then
-              printf '%s\n' "$all"
-              return 0
-            fi
-            # The module is not the first argument, which would run its main.
-            # shellcheck disable=SC2016 # JavaScript, not shell
-            held=$(node --input-type=module -e 'import { pathToFileURL } from "node:url";
-              for (const level of ["log", "info", "debug", "warn"]) console[level] = console.error;
-              const { filterLaneHolds } = await import(pathToFileURL(process.argv[2]).href);
-              if (typeof filterLaneHolds === "function") {
-                process.exitCode = await filterLaneHolds();
-              } else {
-                process.stdin.pipe(process.stdout);
-              }' lane-holds "$module" <<<"$all") || return 1
-            if ! jq -se 'length == 1 and (.[0] | type) == "array"' <<<"$held" >/dev/null 2>&1; then
-              first=${held%%$'\n'*}
-              first=${first:0:120}
-              first=${first//%/%25}
-              first=${first//$'\r'/%0D}
-              echo "::error::the base commit's clear-escalations.mjs at ${BASE_SHA:-} did not print the comments as one JSON array: ${first//$'\n'/%0A}" >&2
-              return 1
-            fi
-            # laneHoldComments returns one comment for each it is given.
-            given=$(jq length <<<"$all")
-            got=$(jq length <<<"$held")
-            if [ "$got" != "$given" ]; then
-              echo "::error::the base commit's clear-escalations.mjs at ${BASE_SHA:-} printed $got of the $given comments it was given." >&2
-              return 1
-            fi
-            printf '%s\n' "$held"
-          }
           echo $(($(date +%s) + GH_READ_JOB_SECONDS - GH_READ_MARGIN_SECONDS)) >"$RUNNER_TEMP/gh-read.deadline"
           # fd 9 is each sourcing step's stderr, so the notices reach the log
           # when a caller captures or redirects gh_read's own stderr.
           # The api-budget gh wrapper too: every `gh api` of a sourcing step,
           # gh_read's included, leaves its rate-limit reading for the notices
           # the job's last step writes.
-          { echo 'exec 9>&2'; declare -f gh_read pr_read pr_read_file pr_read_put pr_read_forget trusted_list verify_judged baseline_only verify_hold trusted_humans lane_holds; printf '%s\n' "${API_BUDGET_SH:-}" '! declare -F api_budget_wrap_gh >/dev/null || api_budget_wrap_gh github-token'; } >"$RUNNER_TEMP/gh-read.sh"
+          { echo 'exec 9>&2'; declare -f gh_read pr_read pr_read_file pr_read_put pr_read_forget trusted_list baseline_only; printf '%s\n' "${API_BUDGET_SH:-}" '! declare -F api_budget_wrap_gh >/dev/null || api_budget_wrap_gh github-token'; } >"$RUNNER_TEMP/gh-read.sh"
 
       - name: Record each job's runner tail
         if: github.event_name == 'merge_group' && endsWith(github.run_id, '0')
@@ -3991,143 +3487,6 @@ jobs:
               echo "::notice title=cancelled-after-success::job=${job// /} tail_s=${tail// /}"
             fi
           done <<<"$rows"
-      - name: Require a broker deploy PR for a resolve-config dependency change
-        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR_BODY: ${{ github.event.pull_request.body }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: |
-          . "$RUNNER_TEMP/gh-read.sh"
-          BROKER_PATHS='.github/actions/resolve-config/package.json
-          .github/actions/resolve-config/package-lock.json'
-          pages=$(gh_read "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files?per_page=100" --paginate) ||
-            { echo "::error::could not read the files of #$PR_NUMBER; re-run this run."; exit 1; }
-          files=$(jq -r '.[] | .filename, (.previous_filename // empty)' <<<"$pages")
-          # The review-lane step reads the same list from here instead of again.
-          printf '%s\n' "$pages" >"$RUNNER_TEMP/pr-files.json"
-          touched=
-          for path in $BROKER_PATHS; do
-            if grep -qxF "$path" <<<"$files"; then touched="$touched $path"; fi
-          done
-          if [ -z "$touched" ]; then
-            echo "No resolve-config dependency file changed."
-            exit 0
-          fi
-          pr=$(tr -d '\r' <<<"$PR_BODY" | sed -nE 's/^Broker deploy: (melodic-software\/azure-iac#[0-9]+)[[:blank:]]*$/\1/p')
-          if [ -z "$pr" ]; then
-            echo "::error::this pull request changes resolve-config's dependencies:$touched. The lanes token broker denies every token while main's differ from its deployed ones. Open the azure-iac pull request that moves the broker to these dependencies, deploy it as this merges, and add a body line 'Broker deploy: melodic-software/azure-iac#<n>' naming it."
-            exit 1
-          fi
-          echo "Resolve-config dependency change:$touched; paired broker deploy pull request: $pr"
-      - name: Fail a body line that would break the squash signature
-        if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'merge_group') }}
-        env:
-          TEXT: ${{ github.event.merge_group.head_commit.message || github.event.pull_request.body }}
-          LC_ALL: C.UTF-8
-        run: |
-          text=${TEXT//$'\r'/}
-          where='pull request body line'
-          if [ "$GITHUB_EVENT_NAME" = merge_group ]; then
-            where='merge-group commit message line'
-            case $text in *$'\n'*) text=${text#*$'\n'} ;; *) text= ;; esac
-            offset=1
-          fi
-          n=${offset:-0} found=0
-          while IFS= read -r line || [ -n "$line" ]; do
-            n=$((n + 1))
-            rows=("$line")
-            if [ "${#line}" -gt 72 ]; then
-              rows=() cur=
-              IFS=$' \t' read -ra words <<<"$line"
-              for w in "${words[@]}"; do
-                if [ -z "$cur" ]; then
-                  cur=$w
-                elif [ $((${#cur} + 1 + ${#w})) -le 72 ]; then
-                  cur="$cur $w"
-                else
-                  rows+=("$cur")
-                  cur=$w
-                fi
-              done
-              [ -z "$cur" ] || rows+=("$cur")
-            fi
-            for row in "${rows[@]}"; do
-              if [[ $row == 'committer '* ]]; then
-                found=1
-                echo "::error::$where $n puts '${row//%/%25}' at the start of a squash commit message line, and that line starts with 'committer '. GitHub's signer reads such a line as the commit's committer header, so the squash commit's signature fails and the merge queue removes this pull request. Reword so no line, as GitHub wraps it at 72 characters, starts with 'committer '."
-              fi
-            done
-          done <<<"$text"
-          [ "$found" -eq 0 ] || exit 1
-          echo "No squash message line starts with 'committer '."
-      - name: Require the advisory marker on each Follow-ups bullet
-        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
-        env:
-          PR_BODY: ${{ github.event.pull_request.body }}
-          FAIL_ON_UNMARKED_FOLLOW_UPS: 'false'
-          LC_ALL: C.UTF-8
-        run: |
-          marker='Pre-existing (advisory):'
-          fence_re='^ {0,3}(```|~~~)'
-          heading_re='^#{1,2}[[:blank:]]'
-          section_re='^##[[:blank:]]+Follow-ups[[:blank:]]*$'
-          item_re='^( {0,3})([-*+]|[0-9]+[.)])([[:blank:]]+)(.*)$'
-          indent_re='^( *)'
-          n=0 in=0 fence='' found=0 rows='' level=warning col='' blank=0 was_blank=0
-          [ "$FAIL_ON_UNMARKED_FOLLOW_UPS" != true ] || level=error
-          while IFS= read -r line || [ -n "$line" ]; do
-            n=$((n + 1))
-            if [[ $line =~ $fence_re ]]; then
-              if [ -z "$fence" ]; then
-                fence=${BASH_REMATCH[1]}
-              elif [ "${BASH_REMATCH[1]}" = "$fence" ]; then
-                fence=
-              fi
-              continue
-            fi
-            [ -z "$fence" ] || continue
-            if [[ $line =~ $heading_re ]]; then
-              if [[ $line =~ $section_re ]]; then in=1; else in=0; fi
-              col='' blank=0
-              continue
-            fi
-            # A list item is top level unless it is indented to the content
-            # column of the item above it (CommonMark), which `col` holds. A
-            # blank line then a less-indented non-item line ends the list.
-            if [[ $line == *[![:blank:]]* ]]; then was_blank=$blank blank=0; else blank=1; fi
-            [ "$in" -eq 1 ] || continue
-            if [[ $line =~ $item_re ]] && { [ -z "$col" ] || [ "${#BASH_REMATCH[1]}" -lt "$col" ]; }; then
-              gap=${#BASH_REMATCH[3]}
-              [ "$gap" -le 4 ] || gap=1
-              col=$((${#BASH_REMATCH[1]} + ${#BASH_REMATCH[2]} + gap))
-              entry=${BASH_REMATCH[4]}
-              if [[ $entry != "$marker"* ]]; then
-                found=$((found + 1))
-                short=${entry:0:100}
-                fix="For a review advisory, start it with '$marker '; for any other follow-up, move it out of '## Follow-ups' to a heading of its own, or file it as an issue."
-                echo "::$level::$fix Pull request body line $n is a bullet under '## Follow-ups' without that marker: '${short//%/%25}'. The sweep run when the paused issue filing lifts files only entries that start with that marker (AGENTS.md, Review advisories while issue filing is paused)."
-                rows+="| $n | ${short//|/\\|} |"$'\n'
-              fi
-            elif [ "$blank" -eq 0 ] && [ "$was_blank" -eq 1 ] && [[ $line =~ $indent_re ]] &&
-              [ "${#BASH_REMATCH[1]}" -lt "${col:-0}" ]; then
-              col=''
-            fi
-          done <<<"${PR_BODY//$'\r'/}"
-          if [ "$found" -eq 0 ]; then
-            echo "Every bullet under '## Follow-ups' starts with '$marker'."
-            exit 0
-          fi
-          {
-            echo "### $found bullet(s) under '## Follow-ups' lack '$marker'"
-            echo
-            echo "For a review advisory, start the bullet with \`$marker\`; for any other follow-up, move it out of \`## Follow-ups\` to a heading of its own, or file it as an issue."
-            echo
-            echo '| body line | bullet |'
-            echo '|---|---|'
-            printf '%s' "$rows"
-          } >>"${GITHUB_STEP_SUMMARY:-/dev/null}"
-          [ "$FAIL_ON_UNMARKED_FOLLOW_UPS" != true ] || exit 1
       - name: Note a draft
         if: github.event.pull_request.draft == true
         run: |
@@ -4180,6 +3539,13 @@ jobs:
             /plugins/formal-verification/schemas/formal-verification.schema.json
             /.factory.json
             /.github/scripts/factory-pr-pipeline/dependabot-policy.mjs
+            /scripts/ci-prepare-formal-skills.sh
+            /scripts/ci-prepare-base-config.sh
+            /scripts/ci-broker-pin.sh
+            /scripts/ci-squash-header-lines.sh
+            /scripts/ci-follow-ups-marker.sh
+            /scripts/ci-hold-merge-group.sh
+            /scripts/ci-require-factory-verdict.sh
           sparse-checkout-cone-mode: false
       - name: Write the source-control trust settings
         if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && steps.tip.outputs.sha != '' && hashFiles('.base/.github/source-control-settings.json') != '' }}
@@ -4192,18 +3558,43 @@ jobs:
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
         with:
           node-version-file: .base/.node-version
+      - name: Require a broker deploy PR for a resolve-config dependency change
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BASE_DIR: ${{ github.workspace }}/.base
+        run: |
+          . "$RUNNER_TEMP/gh-read.sh"
+          . "${BASE_DIR:?BASE_DIR is required}/scripts/ci-broker-pin.sh"
+      - name: Fail a body line that would break the squash signature
+        if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'merge_group') }}
+        env:
+          TEXT: ${{ github.event.merge_group.head_commit.message || github.event.pull_request.body }}
+          BASE_DIR: ${{ github.workspace }}/.base
+          LC_ALL: C.UTF-8
+        run: |
+          bash "${BASE_DIR:?BASE_DIR is required}/scripts/ci-squash-header-lines.sh"
+      - name: Require the advisory marker on each Follow-ups bullet
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          FAIL_ON_UNMARKED_FOLLOW_UPS: 'false'
+          BASE_DIR: ${{ github.workspace }}/.base
+          LC_ALL: C.UTF-8
+        run: |
+          bash "${BASE_DIR:?BASE_DIR is required}/scripts/ci-follow-ups-marker.sh"
       - name: Check out the event commit's formal-area skills
         id: formal_skills
         if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && hashFiles('.base/plugins/formal-verification/scripts/check.mjs') != '' }}
-        uses: actions/checkout@v7
-        with:
-          path: formal-skills
-          persist-credentials: false
-          fetch-depth: 0
-          filter: blob:none
-          sparse-checkout: |
-            /.claude/skills/
-          sparse-checkout-cone-mode: false
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_DIR: ${{ github.workspace }}/.base
+          TARGET_DIR: ${{ github.workspace }}/formal-skills
+          TARGET_SHA: ${{ github.sha }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: bash "$BASE_DIR/scripts/ci-prepare-formal-skills.sh"
       - name: Check the formal-area skills against their contract
         if: ${{ !cancelled() && steps.formal_skills.outcome == 'success' }}
         timeout-minutes: 2
@@ -4213,17 +3604,13 @@ jobs:
       - name: Check out the base commit's hold config
         id: base_config
         if: ${{ !cancelled() && github.event_name == 'merge_group' }}
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ github.event.merge_group.base_sha }}
-          path: base-config
-          persist-credentials: false
-          sparse-checkout: |
-            /docs/conventions/work-items.yaml
-            /.github/scripts/pr-merge/merge-holds.mjs
-            /docs/conventions/pr-pipeline.yaml
-            /docs/conventions/source-control.yaml
-          sparse-checkout-cone-mode: false
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_DIR: ${{ github.workspace }}/.base
+          BASE_SHA: ${{ github.event.merge_group.base_sha }}
+          TARGET_DIR: ${{ github.workspace }}/base-config
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}.git
+        run: bash "$BASE_DIR/scripts/ci-prepare-base-config.sh"
       - name: Check out the run's standards commit
         id: standards
         if: ${{ !cancelled() && (github.event_name == 'merge_group' || github.event.pull_request.user.login == 'dependabot[bot]') }}
@@ -4236,223 +3623,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           BASE_SHA: ${{ github.event.merge_group.base_sha }}
           BASE_CONFIG: ${{ steps.base_config.outcome == 'success' && format('{0}/base-config', github.workspace) || '' }}
+          BASE_DIR: ${{ github.workspace }}/.base
           STANDARDS_DIR: ${{ steps.standards.outputs.path }}
           LANES_DISABLED: ${{ vars.CLAUDE_LANES_DISABLED }}
           LANES_REPO_DISABLED: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
         run: |
           . "$RUNNER_TEMP/gh-read.sh"
-          pr=$(sed -nE 's#^(refs/heads/)?gh-readonly-queue/.+/pr-([0-9]+)-[0-9a-f]{40}$#\2#p' <<<"$GITHUB_REF")
-          if [ -z "$pr" ]; then
-            echo "::error::cannot read a pull request number from the merge-group ref '$GITHUB_REF'."
-            exit 1
-          fi
-          if [[ ! $BASE_SHA =~ ^[0-9a-f]{40}$ ]]; then
-            echo "::error::the base commit '$BASE_SHA' is not a commit SHA."
-            exit 1
-          fi
-          tracker=
-          if [ ! -d "$BASE_CONFIG" ]; then
-            echo "::error::could not read docs/conventions/work-items.yaml at $BASE_SHA; re-run this run."
-            exit 1
-          fi
-          if [ -e "$BASE_CONFIG/docs/conventions/work-items.yaml" ] && ! tracker=$(yq -o=json -I=0 '.tracker' "$BASE_CONFIG/docs/conventions/work-items.yaml"); then
-            echo "::error::cannot read the human-gated role label from docs/conventions/work-items.yaml at $BASE_SHA"
-            exit 1
-          fi
-          module=$BASE_CONFIG/.github/scripts/pr-merge/merge-holds.mjs
-          if [ ! -s "$module" ]; then
-            echo "::error::cannot read merge-holds.mjs at $BASE_SHA; re-run this run."
-            exit 1
-          fi
-          # shellcheck disable=SC2016 # JavaScript, not shell
-          label_holds() {
-            TRACKER=$tracker node --input-type=module -e 'import { readFileSync } from "node:fs";
-              import { pathToFileURL } from "node:url";
-              const [mode, module, labels, number] = process.argv.slice(1);
-              const { humanGatedLabel, labelHolds } = await import(pathToFileURL(module).href);
-              const text = process.env.TRACKER ?? "";
-              const tracker = text === "" ? null : JSON.parse(text);
-              const out = mode === "label" ? humanGatedLabel(tracker) : labelHolds(JSON.parse(readFileSync(labels, "utf8")), tracker, Number(number));
-              if (mode === "label" ? typeof out !== "string" || !out : !Array.isArray(out) || !out.every((reason) => typeof reason === "string" && reason)) {
-                throw new Error("no verdict");
-              }
-              console.log(mode === "label" ? out : JSON.stringify(out));' "$@"
-          }
-          human_gated=$(label_holds label "$module") && [ -n "$human_gated" ] || {
-            echo "::error::cannot read the human-gated role label from docs/conventions/work-items.yaml at $BASE_SHA with its merge-holds.mjs"
-            exit 1
-          }
-          # shellcheck disable=SC2016 # GraphQL variables, not shell
-          link=$(gh_read graphql -f query='query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){labels(first:100){totalCount nodes{name}} author{__typename ... on Bot{databaseId}} body closingIssuesReferences(first:10){totalCount nodes{number repository{nameWithOwner} labels(first:100){totalCount nodes{name}}}}}}}' \
-            -F o="${GITHUB_REPOSITORY%%/*}" -F r="${GITHUB_REPOSITORY#*/}" -F n="$pr") || {
-            echo "::error::could not read the labels and issue link of #$pr; re-run this run."
-            exit 1
-          }
-          jq -ec '.data.repository.pullRequest.labels | objects | select(.totalCount == (.nodes | length)) | [.nodes[].name]
-            | if all(.[]; type == "string") then . else error("a label name is not a string") end' <<<"$link" >"$RUNNER_TEMP/queued-labels.json" || {
-            echo "::error::the labels of #$pr could not all be read; a person merges it."
-            exit 1
-          }
-          if ! reasons=$(label_holds holds "$module" "$RUNNER_TEMP/queued-labels.json" "$pr") || [ -z "$reasons" ] ||
-            ! failing=$(jq -r 'if type == "array" then .[] else error("not a list") end' <<<"$reasons"); then
-            echo "::error::merge-holds.mjs at $BASE_SHA could not judge the labels of #$pr; re-run this run."
-            exit 1
-          fi
-          if [ -n "$failing" ]; then
-            while IFS= read -r reason; do
-              echo "::error::${reason//%/%25}"
-            done <<<"$failing"
-            exit 1
-          fi
-          echo "#$pr carries neither 'do-not-merge' nor '$human_gated'."
-          held=0
-          author=$(jq -er '.data.repository.pullRequest.author.__typename | strings' <<<"$link") || {
-            echo "::error::the author of #$pr could not be read; re-run this run."
-            exit 1
-          }
-          lanes=false
-          if [ "$author" != User ]; then
-            lanes=$(jq -r --argjson id "$LANES_APP_ID" '.data.repository.pullRequest.author
-              | if .__typename != "Bot" then false
-                elif (.databaseId | type) == "number" then .databaseId == $id
-                else error("no numeric databaseId") end' <<<"$link") || {
-              echo "::error::the bot author id of #$pr could not be read; re-run this run."
-              exit 1
-            }
-          fi
-          if [ "$LANES_DISABLED" != false ] || [ "$LANES_REPO_DISABLED" != false ]; then
-            if [ "$lanes" = true ]; then
-              echo "::error::#$pr: the lanes kill switch is on (CLAUDE_LANES_DISABLED=${LANES_DISABLED:-unset}, CLAUDE_LANES_REPO_DISABLED=${LANES_REPO_DISABLED:-unset}); refusing merge group."
-              exit 1
-            fi
-            comments=$(gh_read "repos/$GITHUB_REPOSITORY/issues/$pr/comments?per_page=100" --paginate --jq '.[] | @json') || {
-              echo "::error::#$pr: the lanes kill switch is on and PR comments could not be read; refusing merge group."
-              exit 1
-            }
-            # shellcheck disable=SC2016 # JavaScript, not shell
-            if ! sw=$(jq -s --argjson n "$pr" --arg t "$author" '{number: $n, user: {type: $t}, comments: .}' <<<"$comments" |
-              LANES_APP_ID="$LANES_APP_ID" LANES_DISABLED="$LANES_DISABLED" LANES_REPO_DISABLED="$LANES_REPO_DISABLED" \
-              node --input-type=module -e 'import { readFileSync } from "node:fs";
-                import { pathToFileURL } from "node:url";
-                const { fromRest, switchHold } = await import(pathToFileURL(process.argv[2]).href);
-                const data = JSON.parse(readFileSync(0, "utf8"));
-                const reason = switchHold(data, {
-                  appId: process.env.LANES_APP_ID,
-                  disabled: process.env.LANES_DISABLED,
-                  repoDisabled: process.env.LANES_REPO_DISABLED,
-                  items: data.comments.map(fromRest),
-                });
-                if (reason) console.log(reason);' switch "$module"); then
-              echo "::error::#$pr: merge-holds.mjs switchHold could not evaluate kill switch; refusing merge group."
-              exit 1
-            fi
-            if [ -n "$sw" ]; then
-              echo "::error::${sw//%/%25}"
-              exit 1
-            fi
-          fi
-          if [ "$author" = User ]; then
-            echo "#$pr is a person's pull request, which the trust hold does not read."
-            exit 0
-          fi
-          closing=$(jq -ec '.data.repository.pullRequest.closingIssuesReferences | objects | select(.totalCount == (.nodes | length))' <<<"$link") || {
-            echo "::error::the closing issues of #$pr could not all be read; a person merges it."
-            exit 1
-          }
-          issues=$(jq -r --arg repo "$GITHUB_REPOSITORY" '.nodes[]
-            | select((.repository.nameWithOwner | ascii_downcase) == ($repo | ascii_downcase))
-            | "\(.number) \(if .labels.totalCount == (.labels.nodes | length) then [.labels.nodes[].name] | tojson else "null" end)"' <<<"$closing")
-          total=$(jq -r .totalCount <<<"$closing")
-          if [ "$total" = 0 ]; then
-            jq -r '.data.repository.pullRequest.body // ""' <<<"$link" >"$RUNNER_TEMP/queued-body.txt"
-            # shellcheck disable=SC2016 # JavaScript, not shell
-            refs=$(node --input-type=module -e 'import { readFileSync } from "node:fs";
-              import { pathToFileURL } from "node:url";
-              const { refsIssue } = await import(pathToFileURL(process.argv[2]).href);
-              console.log(refsIssue(readFileSync(process.argv[1], "utf8")) ?? "");' \
-              "$RUNNER_TEMP/queued-body.txt" "$BASE_CONFIG/.github/scripts/pr-merge/merge-holds.mjs") || {
-              echo "::error::the Refs line of #$pr could not be read with merge-holds.mjs at $BASE_SHA; re-run this run."
-              exit 1
-            }
-            if [ -n "$refs" ]; then
-              names=$(gh_read "repos/$GITHUB_REPOSITORY/issues/$refs/labels?per_page=100" --paginate --jq '.[].name') || {
-                echo "::error::could not read the labels of issue #$refs, which #$pr names; re-run this run."
-                exit 1
-              }
-              issues="$refs $(jq -Rsc 'split("\n") | map(select(length > 0))' <<<"$names")"
-            fi
-          fi
-          baseline=false
-          baseline_file=$(yq '.merge."baseline-file" // ""' "$BASE_CONFIG/docs/conventions/pr-pipeline.yaml" 2>/dev/null) || baseline_file=
-          if [ -n "$baseline_file" ] && [ "$lanes" = true ] && { [ "$total" -gt 1 ] || [ -z "$issues" ]; } &&
-            pull_rest=$(gh_read "repos/$GITHUB_REPOSITORY/pulls/$pr") &&
-            gh_read "repos/$GITHUB_REPOSITORY/pulls/$pr/files?per_page=100" --paginate --jq '.[] | [.filename, .previous_filename] | @json' >"$RUNNER_TEMP/queued-files.jsonl" &&
-            [ "$(grep -c . "$RUNNER_TEMP/queued-files.jsonl")" = "$(jq -r '.changed_files' <<<"$pull_rest")" ]; then
-            jq -c '.user' <<<"$pull_rest" >"$RUNNER_TEMP/queued-user.json"
-            baseline=$(baseline_only "$RUNNER_TEMP/queued-user.json" "$RUNNER_TEMP/queued-files.jsonl" "$baseline_file") || baseline=false
-          fi
-          if [ "$baseline" = true ]; then
-            echo "#$pr is the lanes App's and changes only $baseline_file (merge.baseline-file), which needs no issue link."
-          fi
-          if [ "$lanes" = true ] && [ "$baseline" != true ] && { [ "$total" -gt 1 ] || [ -z "$issues" ]; }; then
-            why="its Refs: lines name no single issue"
-            [ "$total" -eq 0 ] || why="it closes $total issue(s), none or more than one here"
-            echo "::error::#$pr is the lanes App's and does not link exactly one issue in this repository, as pr-merge's lane takes it: $why; a person merges it."
-            exit 1
-          fi
-          if [ -z "$issues" ]; then
-            echo "#$pr links no issue in this repository for the trust hold to read."
-            exit 0
-          fi
-          if ! list=$(trusted_list) || ! humans=$(jq -ec '[.actors[] | select(.kind == "human" and (.id | type) == "number") | .id]' "$list"); then
-            echo "::error::could not read trusted-actors.json from the standards checkout; re-run this run."
-            exit 1
-          fi
-          bot_hold=$(yq -o=json -I=0 . "$BASE_CONFIG/docs/conventions/pr-pipeline.yaml" 2>/dev/null |
-            node "$BASE_CONFIG/.github/scripts/pr-merge/merge-holds.mjs" switches /dev/stdin 2>/dev/null |
-            jq -r '."merge.untrusted-removal-bot-hold"' 2>/dev/null) || bot_hold=true
-          [ "$bot_hold" = false ] || bot_hold=true
-          bot_why=
-          [ "$bot_hold" != true ] || bot_why=" or through an App"
-          while read -r number names; do
-            if [ "$names" = null ]; then
-              held=1
-              echo "::error::the labels of issue #$number, which #$pr links, could not all be read (issue-labels-unreadable); a person merges it."
-              continue
-            fi
-            rc=0
-            jq -e 'any(.[]; ascii_downcase | contains("untrusted"))' <<<"$names" >/dev/null || rc=$?
-            if [ "$rc" -gt 1 ]; then
-              held=1
-              echo "::error::the labels of issue #$number, which #$pr links, could not be matched (jq exit $rc); a person merges it."
-              continue
-            fi
-            if [ "$rc" -eq 0 ]; then
-              held=1
-              echo "::error::issue #$number, which #$pr links, carries a label naming untrusted work (untrusted-provenance); the merge queue removes #$pr. A person on the trusted-actor list removing the label lifts it; re-queue to merge."
-              continue
-            fi
-            events=$(gh_read "repos/$GITHUB_REPOSITORY/issues/$number/timeline?per_page=100" --paginate --jq '.[] | select(.event == "unlabeled") | @json') || {
-              echo "::error::could not read the timeline of issue #$number, which #$pr links; re-run this run."
-              exit 1
-            }
-            rc=0
-            jq -se --argjson humans "$humans" --argjson bots "$bot_hold" 'any(.[]; (.label.name // "" | ascii_downcase | contains("untrusted"))
-              and (if .actor.type == null then true elif .actor.type != "User" then $bots
-                else (.actor.id as $id | any($humans[]; . == $id) | not) or (.performed_via_github_app != null and $bots) end))' <<<"$events" >/dev/null || rc=$?
-            if [ "$rc" -gt 1 ]; then
-              held=1
-              echo "::error::the label removals on issue #$number, which #$pr links, could not be matched (jq exit $rc); a person merges it."
-            elif [ "$rc" -eq 0 ]; then
-              held=1
-              echo "::error::a label naming untrusted work was removed from issue #$number, which #$pr links, by someone not on the trusted-actor list${bot_why} (untrusted-provenance-removed-by-non-human). No label change on that issue lifts it; a new issue a person files, and a new pull request linking it, does."
-            elif [ "$bot_hold" != true ] && jq -se 'any(.[]; (.label.name // "" | ascii_downcase | contains("untrusted"))
-              and (.actor.type != "User" or .performed_via_github_app != null))' <<<"$events" >/dev/null 2>&1; then
-              echo "#$pr: bot removal holds are off (merge.untrusted-removal-bot-hold), so a bot or App removing a label naming untrusted work from issue #$number holds nothing."
-            fi
-          done <<<"$issues"
-          [ "$held" -eq 0 ] || exit 1
-          echo "#$pr: its linked issue carries no label naming untrusted work, and no removal of one holds it."
+          . "${BASE_DIR:?BASE_DIR is required}/scripts/ci-hold-merge-group.sh"
       - name: Check each skipped lane against scope
         id: lanes
         if: ${{ !cancelled() }}
@@ -4508,163 +3685,7 @@ jobs:
           BASE_DIR: ${{ github.workspace }}/.base
         run: |
           . "$RUNNER_TEMP/gh-read.sh"
-          if [ "$EVENT_NAME" = merge_group ]; then
-            pr=$(sed -nE 's#^(refs/heads/)?gh-readonly-queue/.+/pr-([0-9]+)-[0-9a-f]{40}$#\2#p' <<<"$GITHUB_REF")
-            if [ -z "$pr" ]; then
-              echo "::error::cannot read a pull request number from the merge-group ref '$GITHUB_REF' to verify Factory PR Pipeline."
-              exit 1
-            fi
-            pr_meta=$(gh_read "repos/$GITHUB_REPOSITORY/pulls/$pr" --jq '{sha: (.head.sha // ""), repo: (.head.repo.full_name // ""), author: (.user.login // ""), changed_files: (.changed_files // -1)}') || {
-              echo "::error::could not read #$pr head metadata to verify Factory PR Pipeline; re-run this run."
-              exit 1
-            }
-            head_sha=$(jq -r '.sha // ""' <<<"$pr_meta")
-            head_repo=$(jq -r '.repo // ""' <<<"$pr_meta")
-            pr_author=$(jq -r '.author // ""' <<<"$pr_meta")
-            changed_files=$(jq -r '.changed_files // -1' <<<"$pr_meta")
-          else
-            pr="$PR_NUMBER"
-            head_sha="$PR_HEAD_SHA"
-            head_repo="$PR_HEAD_REPO"
-            pr_author="$PR_AUTHOR"
-            changed_files="$PR_CHANGED_FILES"
-          fi
-          if [[ ! $pr =~ ^[0-9]+$ ]]; then
-            echo "::error::pull request number '$pr' is not numeric; refusing fail-closed."
-            exit 1
-          fi
-          if [ "$head_repo" != "$GITHUB_REPOSITORY" ]; then
-            echo "::error::head repository '$head_repo' does not match '$GITHUB_REPOSITORY' (fork PR); refusing merge without trusted Factory PR Pipeline verdict."
-            exit 1
-          fi
-          if [[ ! $head_sha =~ ^[0-9a-f]{40}$ ]]; then
-            echo "::error::head SHA '$head_sha' is not a 40-hex commit SHA; refusing fail-closed."
-            exit 1
-          fi
-          dependabot_auto=false
-          if [ "$pr_author" = "dependabot[bot]" ]; then
-            if [[ ! $changed_files =~ ^[0-9]+$ ]] || [ "$changed_files" -eq 0 ]; then
-              echo "::error::#$pr by dependabot[bot] has invalid changed_files count '$changed_files'; refusing fail-closed."
-              exit 1
-            fi
-            if [ -s "$RUNNER_TEMP/pr-files.json" ]; then
-              pr_files_json=$(cat "$RUNNER_TEMP/pr-files.json")
-            else
-              pr_files_json=$(gh_read "repos/$GITHUB_REPOSITORY/pulls/$pr/files?per_page=100" --paginate) || {
-                echo "::error::could not read files of Dependabot PR #$pr; refusing fail-closed."
-                exit 1
-              }
-            fi
-            all_files=$(jq -sc 'if all(.[]; type == "array") then add // [] else error("non-array page") end' <<<"$pr_files_json") || {
-              echo "::error::could not parse paginated files of Dependabot PR #$pr; refusing fail-closed."
-              exit 1
-            }
-            seen_files=$(jq -r 'length' <<<"$all_files") || {
-              echo "::error::could not count files of Dependabot PR #$pr; refusing fail-closed."
-              exit 1
-            }
-            if [ "$seen_files" -ne "$changed_files" ]; then
-              echo "::error::#$pr by dependabot[bot] returned $seen_files file(s) vs changed_files=$changed_files (truncated); refusing fail-closed."
-              exit 1
-            fi
-            classifier="${BASE_DIR:-}/.github/scripts/factory-pr-pipeline/dependabot-policy.mjs"
-            policy_file="${STANDARDS_DIR:-}/components/dependabot-policy/policy.json"
-            if [ -s "$classifier" ] && [ -s "$policy_file" ]; then
-              pr_detail=$(gh_read "repos/$GITHUB_REPOSITORY/pulls/$pr") || { echo "::error::could not read Dependabot PR #$pr details; refusing fail-closed."; exit 1; }
-              commits_pages=$(gh_read "repos/$GITHUB_REPOSITORY/pulls/$pr/commits?per_page=100" --paginate) || { echo "::error::could not read commits of Dependabot PR #$pr; refusing fail-closed."; exit 1; }
-              all_commits=$(jq -sc 'if all(.[]; type == "array") then add // [] else error("non-array page") end' <<<"$commits_pages") || { echo "::error::could not parse commits of Dependabot PR #$pr; refusing fail-closed."; exit 1; }
-              tier_json=$(jq -cn --arg repo "$GITHUB_REPOSITORY" --arg sha "$head_sha" --arg policy "$policy_file" --arg cfg "${BASE_DIR:-}/.factory.json" \
-                --argjson pr "$pr_detail" --argjson commits "$all_commits" --argjson files "$all_files" \
-                '{repository:$repo,pr:{authorLogin:($pr.user.login // ""),authorId:($pr.user.id // null),title:($pr.title // ""),body:($pr.body // ""),headSha:$sha,headRef:($pr.head.ref // "")},commits:$commits,commitsTruncated:(($commits|length)!=($pr.commits // -1)),files:$files,filesTruncated:false,policyFile:$policy,factoryConfigFile:$cfg}' \
-                | node "$classifier") || { echo "::error::#$pr by dependabot[bot] failed policy tier evaluation; refusing fail-closed."; exit 1; }
-              tier=$(jq -r '.tier // "review"' <<<"$tier_json")
-              tier_reasons=$(jq -r '(.reasons // []) | join(", ")' <<<"$tier_json")
-              if [ "$tier" = auto ]; then
-                dependabot_auto=true
-                echo "#$pr by dependabot[bot] verified auto-tier ($seen_files file(s) checked); AI review is not required."
-              else
-                echo "#$pr by dependabot[bot] classified review-tier (${tier_reasons:-policy}); requiring Factory PR Pipeline verdict."
-              fi
-            else
-              echo "#$pr by dependabot[bot] has no local policy checkout; requiring Factory PR Pipeline verdict."
-            fi
-          fi
-          runs_query="repos/$GITHUB_REPOSITORY/actions/workflows/factory-pr-pipeline.yml/runs?head_sha=$head_sha&per_page=20"
-          max_attempts=1
-          if [ "$EVENT_NAME" = pull_request ] && [ "$dependabot_auto" != true ]; then
-            max_attempts=3
-          fi
-          attempt=0
-          while [ "$attempt" -lt "$max_attempts" ]; do
-            attempt=$((attempt + 1))
-            runs=$(gh_read "$runs_query") || {
-              echo "::error::could not read Factory PR Pipeline workflow runs for $head_sha; re-run this run."
-              exit 1
-            }
-            matched=$(jq -c --arg sha "$head_sha" --arg repo "$GITHUB_REPOSITORY" --argjson pr "$pr" '
-              [.workflow_runs // [] | .[] | select(
-                .path == ".github/workflows/factory-pr-pipeline.yml"
-                and .head_sha == $sha
-                and .head_repository.full_name == $repo
-                and (.event == "pull_request" or .event == "pull_request_target")
-                and any(.pull_requests // [] | .[]; .number == $pr)
-                and any(.referenced_workflows // [] | .[]; .path == "melodic-software/ci-workflows/.github/workflows/factory-pr-pipeline.yml@main" and .ref == "refs/heads/main")
-              )]' <<<"$runs")
-            latest=$(jq -c '([.[] | select(.conclusion != "skipped")] | sort_by(.id) | last) // (sort_by(.id) | last) // empty' <<<"$matched")
-            if [ -n "$latest" ]; then
-              status=$(jq -r '.status // ""' <<<"$latest")
-              conclusion=$(jq -r '.conclusion // ""' <<<"$latest")
-              suite_id=$(jq -r '.check_suite_id // ""' <<<"$latest")
-              url=$(jq -r '.html_url // ""' <<<"$latest")
-              if [ "$status" = completed ] && [ "$conclusion" = success ]; then
-                if [[ ! $suite_id =~ ^[0-9]+$ ]]; then
-                  echo "::error::$head_sha: Factory PR Pipeline run ($url) has no valid check_suite_id; refusing merge."
-                  exit 1
-                fi
-                checks=$(gh_read "repos/$GITHUB_REPOSITORY/check-suites/$suite_id/check-runs?check_name=PR%20Pipeline%20%2F%20Publish%20Pipeline%20Verdict&per_page=20") || {
-                  echo "::error::$head_sha: could not read Publish Pipeline Verdict check run for suite $suite_id ($url); re-run this run."
-                  exit 1
-                }
-                verdict=$(jq -c '[.check_runs // [] | .[] | select(.app.slug == "github-actions")] | sort_by(.id) | last // empty' <<<"$checks")
-                verdict_status=$(jq -r '.status // ""' <<<"$verdict")
-                verdict_conclusion=$(jq -r '.conclusion // ""' <<<"$verdict")
-                if [ "$verdict_status" = completed ] && [ "$verdict_conclusion" = success ]; then
-                  echo "$head_sha: .github/workflows/factory-pr-pipeline.yml Publish Pipeline Verdict passed ($url)."
-                  exit 0
-                fi
-                echo "::error::$head_sha: Factory PR Pipeline run ($url) did not execute a passing 'PR Pipeline / Publish Pipeline Verdict' job (status='${verdict_status:-missing}', conclusion='${verdict_conclusion:-missing}'); refusing merge."
-                exit 1
-              fi
-              if [ "$status" = completed ] && [ "$conclusion" = skipped ] && [ "$dependabot_auto" = true ]; then
-                echo "$head_sha: #$pr is verified Dependabot auto-tier; accepting skipped .github/workflows/factory-pr-pipeline.yml run ($url)."
-                exit 0
-              fi
-              if [ "$status" = completed ]; then
-                echo "::error::$head_sha: .github/workflows/factory-pr-pipeline.yml completed with conclusion '$conclusion' ($url); refusing merge."
-                exit 1
-              fi
-              if [ "$dependabot_auto" = true ]; then
-                echo "$head_sha: #$pr is verified Dependabot auto-tier; not blocking on in-progress .github/workflows/factory-pr-pipeline.yml ($url)."
-                exit 0
-              fi
-              echo "::error::$head_sha: .github/workflows/factory-pr-pipeline.yml is $status ($url) and did not complete with success yet; Factory PR Pipeline Merge will re-run CI Status when it completes."
-              exit 1
-            elif [ "$dependabot_auto" = true ]; then
-              echo "$head_sha: #$pr is verified Dependabot auto-tier; exempt from Factory PR Pipeline AI review."
-              exit 0
-            elif [ "$EVENT_NAME" = pull_request ] && [ "$attempt" -ge "$max_attempts" ]; then
-              echo "::error::$head_sha: no .github/workflows/factory-pr-pipeline.yml run started on this head (fork PR or review kill switch active); refusing merge."
-              exit 1
-            elif [ "$EVENT_NAME" != pull_request ]; then
-              echo "::error::$head_sha: .github/workflows/factory-pr-pipeline.yml did not complete with success; refusing merge."
-              exit 1
-            else
-              echo "Attempt $attempt/$max_attempts: waiting 5s for .github/workflows/factory-pr-pipeline.yml run registration on $head_sha."
-              sleep 5
-            fi
-          done
-          echo "::error::$head_sha: .github/workflows/factory-pr-pipeline.yml did not complete with success; refusing merge."
-          exit 1
+          . "${BASE_DIR:?BASE_DIR is required}/scripts/ci-require-factory-verdict.sh"
       - name: Log the API budget at the end
         if: always()
         timeout-minutes: 1

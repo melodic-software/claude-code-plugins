@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: scripts/run-lint-repo-hygiene.sh
+# test-scope: scripts/run-lint-repo-hygiene.sh scripts/run-lint-shell-hygiene.sh scripts/run-check-plugins-hygiene.sh scripts/run-check-skills-hygiene.sh
 # The fixture gate rows hold literal `${{ steps.<id>.outcome }}` text, never shell expansions.
 # shellcheck disable=SC2016
 set -uo pipefail
@@ -15,16 +15,23 @@ RUNNER="$SELF_DIR/check-affected.sh"
 workflow_gates() {
   local wf="$1"
   {
-    awk -v jobs='lint-repo lint-repo-tree lint-shell check-plugins check-skills' '
+    awk -v jobs='lint-repo lint-shell check-plugins check-skills' '
       BEGIN { n = split(jobs, a, " "); for (i = 1; i <= n; i++) want[a[i]] = 1 }
       /^[^ #]/ { injobs = ($0 ~ /^jobs:/); next }
       injobs && /^  [A-Za-z0-9_-]+:[ \t]*$/ { name = $1; sub(/:$/, "", name); on = (name in want); next }
       on && /^ +[a-z0-9-]+=\$\{\{/ { g = $1; sub(/=.*/, "", g); print g }
     ' "$wf"
-    if grep -qF 'scripts/run-lint-repo-hygiene.sh' "$wf"; then
-      bash "$SELF_DIR/run-lint-repo-hygiene.sh" --list-gates
-    fi
-  } | grep -vxE 'repo-hygiene|workflow-hygiene' | LC_ALL=C sort -u
+    local runner
+    for runner in \
+      run-lint-repo-hygiene.sh \
+      run-lint-shell-hygiene.sh \
+      run-check-plugins-hygiene.sh \
+      run-check-skills-hygiene.sh; do
+      if grep -qF "scripts/$runner" "$wf"; then
+        bash "$SELF_DIR/$runner" --list-gates
+      fi
+    done
+  } | grep -vxE 'repo-hygiene|workflow-hygiene|shell-hygiene|plugins-hygiene|skills-hygiene' | LC_ALL=C sort -u
 }
 
 listed_gates() {

@@ -68,9 +68,14 @@ test("a run tested before the rename names its checks as one tested after it doe
   assert.deepEqual(failingChecks([job(1, "other-job", "failure")]), ["other-job"]);
 });
 
+const RETIRED_RENAMED_JOBS = new Set(["lint-repo-tree"]);
+
 test("each renamed job maps to its pr-require-checks.yml display name", () => {
   const yml = readFileSync(new URL("../../workflows/pr-require-checks.yml", import.meta.url), "utf8");
   for (const [id, name] of Object.entries(RENAMED_JOBS)) {
+    if (RETIRED_RENAMED_JOBS.has(id)) {
+      continue;
+    }
     assert.match(yml, new RegExp(`\\n  ${id}:\\n(?: {4}#.*\\n)* {4}name: ${name}\\n`), id);
   }
 });
