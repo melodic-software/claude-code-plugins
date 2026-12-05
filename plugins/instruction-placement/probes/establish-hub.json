@@ -6,8 +6,7 @@
     "instruction-placement:audit",
     "instruction-placement:check",
     "instruction-placement:delta",
-    "instruction-placement:migrate",
-    "instruction-placement:realign"
+    "instruction-placement:migrate"
   ],
   "queries": [
     {"id": "pos-train-01", "split": "train", "expect_trigger": true, "request": "create a central hub repository where cross-repo agent sessions start"},
