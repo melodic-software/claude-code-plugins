@@ -19,7 +19,7 @@ import { carried, DECISION_LABELS, INFO_LABELS, statusReader } from "../../actio
 import { statusWriter } from "../../actions/resolve-config/write-status.mjs";
 
 export { bodyVersion, REFINE_MARKER };
-const MARKER = "<!-- claude-lane intake-triage -->";
+export const MARKER = "<!-- claude-lane intake-triage -->";
 const UNTRUSTED_FLAG = "untrusted";
 const knownFlags = (flags) => flags.every((flag) => VERDICT_FLAGS.has(flag) || flag === UNTRUSTED_FLAG) && new Set(flags).size === flags.length;
 function typedFlags(text) {

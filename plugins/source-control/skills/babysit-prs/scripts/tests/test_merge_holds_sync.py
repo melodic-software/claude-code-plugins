@@ -87,9 +87,7 @@ FLOOR_ENTRIES = (
     ".github/scripts/pr-merge/enable-auto-merge.mjs",
     ".github/scripts/pr-merge/clear-escalations.mjs",
 )
-ROUTE_ENTRIES = (
-    ".github/scripts/apply-patch/apply-patch.mjs",
-)
+ROUTE_ENTRIES = (".github/scripts/apply-patch/apply-patch.mjs",)
 IMPORT = re.compile(
     r"""(?:(?:from|import)\s*\(?|new\s+URL\()\s*["'](\.{1,2}/[^"']+)["']"""
 )
@@ -463,7 +461,9 @@ class TheNativeHoldsCoverTheGate(unittest.TestCase):
                 FLOOR_EXEMPT_PYTHON=frozenset({exempt}),
             ):
                 fixture_closure = python_closure([runner])
-                self.assertIn(unlisted, fixture_closure, "the closure reaches the new file")
+                self.assertIn(
+                    unlisted, fixture_closure, "the closure reaches the new file"
+                )
                 kept = floor_closure(fixture_closure)
                 self.assertEqual(
                     [f for f in fixture_closure if f != exempt],

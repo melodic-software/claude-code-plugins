@@ -881,6 +881,7 @@ scripts/vendor-gitleaks-rules.test.sh 2
 .github/scripts/branch-cleanup 6
 .github/scripts/intake-triage 3
 .github/scripts/lib 8
+.github/scripts/maintenance-measure-skill-edit 3
 .github/scripts/maintenance-monitor-signals 1
 .github/scripts/maintenance-reconcile-lost-runs 1
 .github/scripts/maintenance-tidy-code-upkeep 2

@@ -76,7 +76,7 @@ The runner, not the model, makes the merge commit through the Git Data API
   App's missing `workflows` permission (probe run 38148710292, all three push methods). A
   conflicted or model-staged workflow path escalates instead.
 - The merge scripts need git 2.41 or later (`GIT_ATTR_SOURCE`) and fail closed below it. Basis:
-  [`prepare.sh:27-31`](../../.github/scripts/merge-base/prepare.sh).
+  `prepare.sh:27-31` (`.github/scripts/merge-base/prepare.sh`).
 
 ## Addendum (2026-10-23): a script job commits the merge, and the model holds no write token
 

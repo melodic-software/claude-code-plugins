@@ -26,7 +26,7 @@ waited for the next review round, the next tick's fix-request sweep, or a hand d
    it under `workflow_run.workflows`; no new dispatcher is added.
 2. **The dispatcher admits it from GitHub-set run facts.** Its dispatch job runs for a successful
    relay run on a lane branch of this repository whose actor is a `User`.
-   [`feedback-dispatch.mjs`](../../.github/scripts/pr-unblock/feedback-dispatch.mjs) reads the run
+   `.github/scripts/pr-unblock/feedback-dispatch.mjs` reads the run
    back and requires a listed human as actor and re-runner (never the lanes App), the PR among its
    `pull_requests`, and an unresolved thread the lane escalated (or let a finding stand in) that a listed human
    answered; a fix request alone keeps the tick's fix-request sweep. As for a fix

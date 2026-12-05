@@ -21,7 +21,7 @@ activity runs, with what model, turn budget and token grant, comes from the base
 [`resolve-config`](../../../.github/actions/resolve-config/README.md). Both files share the steps
 before the head checkout through local composite actions
 (`check-trusted-base`,
-[`collect-base-activity`](../../../.github/actions/collect-base-activity/action.yml),
+`.github/actions/collect-base-activity/action.yml`,
 [`setup-runner-isolation`](../../../.github/actions/setup-runner-isolation/action.yml)) run from `.base`. Steps
 after the head checkout stay in each file: the checkout replaces `.base`, so a `./.base/...` action
 there would load from the PR head.
@@ -642,7 +642,7 @@ leaf whose `applied-by` sets any other key fails red before the head checkout. A
 set `applied-by`, and an issue-mode activity must set it. The steps:
 
 1. Before the head checkout, the base's
-   [`collect-patch.sh`](../../../.github/scripts/read-patch/collect-patch.sh) is copied to
+   `.github/scripts/read-patch/collect-patch.sh` is copied to
    `$RUNNER_TEMP/read-patch`.
 2. After an act step that succeeded, in place of the clean-tree check, the collector writes
    everything the activity changed against the gated head (committed, staged, unstaged and
@@ -1843,7 +1843,7 @@ the verdict (`continue-on-error`: a missing verdict is already decided below), r
 `GITHUB_TOKEN` (empty when there is no PR or the read fails; in the write file, when the branch's
 `git/ref` is readable, `GET /pulls/{n}` is re-read until its head matches it, at most 5 reads 2 s
 apart, since it can lag the promote step's push), and posts the check with
-[`report-check-run`](../../../.github/actions/report-check-run/README.md), passing that SHA as
+`.github/actions/report-check-run/README.md`, passing that SHA as
 `pr-head-sha`. Why the check is written by this job and not the run job:
 [ADR 0148](../../adr/0148-adopt-composable-ci-workflows-factory-architecture.md) Decision 6 (formerly ADR 0053).
 
