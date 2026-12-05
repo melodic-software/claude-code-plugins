@@ -103,7 +103,8 @@
      can use): comment on that item with the finding and a link to the resolution.
 
    **Report the item.** Then report the closed item, its new Decisions-so-far line, the items
-   charted from it and what it unblocked. When the frontier still holds an item, end with one line,
+   charted from it (for a data-sharing item, that its resolution feeds the PRD through the closing
+   comment) and what it unblocked. When the frontier still holds an item, end with one line,
    since the map holds the state: clear, then `/planning:wayfind <next item URL>`, the next
    item being the first frontier item in creation order. With an empty frontier, go to step 8.
 8. **Map closure → destination handoff.** When the frontier holds no item and every decision item
@@ -111,7 +112,7 @@
    bullet is charted (chart step 4), moved into a mop-up `interview` item that closure offers, or
    ruled out of scope by the user, which moves it to Out-of-scope with the reason; that ruling is
    the one way fog leaves without being charted. While a bullet waits on the user's choice, the reply asks
-   for it and stops there: it writes out no closing comment, handoff or close for after the answer. Then post a closing comment on the map that states every resolved decision in full: for
+   for it and stops there: its last line is that question, and it neither writes out nor describes the closing comment, its `Handoff: pending` line, the hand-off or the close, not even as what happens once the user answers. Then post a closing comment on the map that states every resolved decision in full: for
    each Decisions-so-far line, its title and Q/D id (when it has one) and the decision its
    resolution comment records, not only the link (a decision still provisional is stated as provisional, naming the prototype still to run), and names the dossier branch when one exists (on a route that creates no container, run the dossier-branch step below before posting it), and ends with the line `Handoff: pending` until the map closes. Then hand the decisions
    to the destination's skill in a source form it accepts, and close the map issue once that
