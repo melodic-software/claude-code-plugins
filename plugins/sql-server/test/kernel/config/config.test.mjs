@@ -111,6 +111,60 @@ describe('loadConfig refuses', () => {
   });
 });
 
+describe('createFileConfigSource watch', () => {
+  it('reports a change and stops watching when the config directory is deleted', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'sql-server-watch-'));
+    const dir = join(root, 'config');
+    mkdirSync(dir);
+    const configPath = join(dir, 'config.json');
+    writeFileSync(configPath, '{}');
+    let changes = 0;
+    const stop = createFileConfigSource(configPath, { projectDir }).watch(() => {
+      changes += 1;
+    });
+    try {
+      rmSync(dir, { recursive: true, force: true });
+      await new Promise((done) => setTimeout(done, 500));
+      const before = process.cpuUsage();
+      await new Promise((done) => setTimeout(done, 1_000));
+      const used = process.cpuUsage(before);
+      assert.ok(changes >= 1, 'the deletion is reported as a change');
+      assert.ok((used.user + used.system) / 1e6 < 0.25, `idle after the delete, used ${(used.user + used.system) / 1e6} s of CPU in 1 s`);
+    } finally {
+      stop();
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('keeps watching through an atomic save while the directory stays', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sql-server-watch-save-'));
+    const configPath = join(dir, 'config.json');
+    writeFileSync(configPath, '{}');
+    let changes = 0;
+    const stop = createFileConfigSource(configPath, { projectDir }).watch(() => {
+      changes += 1;
+    });
+    const save = (text) => {
+      const temp = join(dir, '.config.json.tmp');
+      writeFileSync(temp, text);
+      renameSync(temp, configPath);
+    };
+    const settle = () => new Promise((done) => setTimeout(done, 400));
+    try {
+      save('{"a":1}');
+      await settle();
+      const afterFirst = changes;
+      save('{"a":2}');
+      await settle();
+      assert.ok(afterFirst >= 1, 'the watcher reports the first save before the 2 s poll runs');
+      assert.ok(changes > afterFirst, 'the watcher is still open for the second save');
+    } finally {
+      stop();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe('compileSchema', () => {
   it('refuses a keyword it does not implement', () => {
     assert.throws(() => compileSchema({ type: 'object', if: { type: 'object' } }), /keyword if/);
