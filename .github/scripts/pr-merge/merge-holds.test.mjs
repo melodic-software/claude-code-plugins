@@ -1841,7 +1841,7 @@ test("Q10: a compare not read whole, not ahead, or with a dismissal the push did
 
 const QUEUED = "fedcba9876543210fedcba9876543210fedcba98";
 const queuedPull = (over = {}) => ({ number: 7, head: { sha: QUEUED }, labels: [], user: { id: 42, type: "User" }, ...over });
-const ON = { appId: "99", disabled: "false", repoDisabled: "false" };
+const ON = { appId: "99", enabled: "true", repoEnabled: "true" };
 
 test("queueHolds: a pull request with no hold label or switch passes", () => {
   assert.deepEqual(holdsModule.queueHolds({ pull: queuedPull(), tracker: null, lanes: ON }), []);
@@ -1911,21 +1911,21 @@ test("trackerBindingText: a .yaml file's tracker mapping as JSON, null when it b
   }
 });
 
-test("queueHolds: the kill switch holds only the lanes App's pull request, until both read false", () => {
+test("queueHolds: the kill switch holds only the lanes App's pull request, until both read true", () => {
   const app = { user: { id: 99, type: "Bot" } };
   const text =
-    "#7: the lanes kill switch is on (CLAUDE_LANES_DISABLED or CLAUDE_LANES_REPO_DISABLED is not 'false'), so no lanes App pull request merges; it merges once both read 'false' and ci-status is re-run, which the lost-runs reconciler does when this is the run's only failure.";
+    "#7: the lanes kill switch is on (FACTORY_LANES_ENABLED or FACTORY_LANES_REPO_ENABLED is not 'true'), so no lanes App pull request merges; it merges once both read 'true' and ci-status is re-run, which the lost-runs reconciler does when this is the run's only failure.";
   for (const [name, lanes] of [
-    ["on", { ...ON, disabled: "true" }],
-    ["repo on", { ...ON, repoDisabled: "1" }],
+    ["off", { ...ON, enabled: "false" }],
+    ["repo off", { ...ON, repoEnabled: "1" }],
     ["unset", { appId: "99" }],
   ]) {
     assert.deepEqual(holdsModule.queueHolds({ pull: queuedPull(app), lanes }), [text], name);
   }
   assert.deepEqual(holdsModule.queueHolds({ pull: queuedPull(app), lanes: ON }), []);
-  assert.deepEqual(holdsModule.queueHolds({ pull: queuedPull(), lanes: { appId: "99", disabled: "true" } }), [], "a person's");
+  assert.deepEqual(holdsModule.queueHolds({ pull: queuedPull(), lanes: { appId: "99", enabled: "false" } }), [], "a person's");
   assert.deepEqual(holdsModule.queueHolds({ pull: queuedPull({ user: { id: 99, type: "User" } }), lanes: { appId: "99" } }), [], "a User with the id");
-  assert.deepEqual(holdsModule.queueHolds({ pull: queuedPull(app), lanes: { appId: "", disabled: "true" } }), [], "no app id");
+  assert.deepEqual(holdsModule.queueHolds({ pull: queuedPull(app), lanes: { appId: "", enabled: "false" } }), [], "no app id");
 });
 
 const QUEUED_PIN = JSON.parse(readFileSync(new URL("./fixtures/queued-pin-hold.json", import.meta.url), "utf8"));

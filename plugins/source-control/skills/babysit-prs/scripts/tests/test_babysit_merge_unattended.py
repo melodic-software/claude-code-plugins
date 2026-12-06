@@ -2112,8 +2112,8 @@ class EachRefusalMakesNoMergeCall(Unattended):
         cases = {
             "kill switch at cycle start": (
                 "kill",
-                [policy.KillSwitch(False, "org-switch-not-false")],
-                "kill-switch:org-switch-not-false",
+                [policy.KillSwitch(False, "org-switch-not-true")],
+                "kill-switch:org-switch-not-true",
             ),
             "post-merge failure": ("verdict", failed, "post-merge:failure:canary#9"),
             "cap": ("cap", policy.RungCap("off", "cap-set"), "rung-off:rungCap"),
@@ -2222,12 +2222,12 @@ class EachRefusalMakesNoMergeCall(Unattended):
         self.assertIsNone(out["unattended"]["reason"])
 
     def test_the_kill_switch_at_the_pre_enqueue_read_refuses_and_dequeues(self) -> None:
-        self.kill = [PROCEED, policy.KillSwitch(False, "repo-switch-not-false")]
+        self.kill = [PROCEED, policy.KillSwitch(False, "repo-switch-not-true")]
         code, out = self.run_main()
         self.assert_no_merge(code)
         self.assertEqual(self.log, ["dequeue:all"])
         self.assertIn(
-            "unattended merge refused: kill-switch:repo-switch-not-false",
+            "unattended merge refused: kill-switch:repo-switch-not-true",
             out["blockers"],
         )
 
@@ -3352,7 +3352,7 @@ class GateReviewFixes(Unattended):
 
     def test_a_stopped_path_dispatches_nothing_after_the_read_back(self) -> None:
         self.landed()
-        self.kill = [policy.KillSwitch(False, "org-switch-not-false")]
+        self.kill = [policy.KillSwitch(False, "org-switch-not-true")]
         with tempfile.TemporaryDirectory() as state:
             _, out = self.run_main("--state-dir", state)
         self.dispatch.assert_not_called()

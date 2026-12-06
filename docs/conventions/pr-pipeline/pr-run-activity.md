@@ -139,7 +139,7 @@ failed download there names no refusal.
 
 Secrets are passed by name, never `inherit`: `claude-code-oauth-token` (skill activities, the read
 file only) and, in the read file, `claude-api-key` (a PR-mode skill's first call), one of the two
-per call. Variables: `CLAUDE_LANES_DISABLED` and `CLAUDE_LANES_REPO_DISABLED` (the org
+per call. Variables: `FACTORY_LANES_ENABLED` and `FACTORY_LANES_REPO_ENABLED` (the org
 and repository kill switches),
 `AUTOMATION_LANES_APP_SENDER_ID`, the App bot's numeric user id, the one place it is written, and
 `LANES_BROKER_URL` and `LANES_BROKER_AUDIENCE` ([below](#the-lane-token-broker)). The run job's first step fails red when
@@ -2071,8 +2071,8 @@ organization variable of the same name. So the token could create or change any 
 - `LANE_TRANSCRIPT_PUBLIC_KEY`;
 - `CLAUDE_LANES_MERGE_RUNG_CAP`;
 - the `KEY_CREDIT_*` variables;
-- the kill switches: a repository `CLAUDE_LANES_DISABLED` shadows the organization's, and
-  `CLAUDE_LANES_REPO_DISABLED` could be set to `false`.
+- the kill switches: a repository `FACTORY_LANES_ENABLED` shadows the organization's, and
+  `FACTORY_LANES_REPO_ENABLED` could be set to `true`.
 
 The mitigations:
 
@@ -2152,7 +2152,7 @@ reason; no response at all is `broker-unreachable`. Broker reasons:
 | 503 | `github-unavailable` | With `dispatcher_run_id`: a dispatcher, run, tag or compare read failed; nothing was minted |
 | 403 | `pr-not-eligible` | The PR is not open, not from a branch of this repository, or does not target `main` |
 | 403 | `default-branch-not-main` | The repository's default branch is not `main` |
-| 403 | `kill-switch` | The organization's `CLAUDE_LANES_DISABLED` is not exactly `false`, a repository variable of that name exists (it would shadow the org value), or the repository's `CLAUDE_LANES_REPO_DISABLED` is absent or not exactly `false` |
+| 403 | `kill-switch` | The organization's `FACTORY_LANES_ENABLED` is not exactly `true`, a repository variable of that name exists (it would shadow the org value), or the repository's `FACTORY_LANES_REPO_ENABLED` is absent or not exactly `true` |
 | 403 | `already-minted` | This job already received its mint |
 | 503 | `key-unavailable`, `github-unavailable`, `store-unavailable` | The broker could not sign, read GitHub, or record the mint; nothing was minted; the client retries `github-unavailable` |
 | 503 | `github-rate-limited` | GitHub rate-limited the broker before it reserved the mint; `Retry-After` carries GitHub's wait (1-3600 s) and the body adds `limit`, `resource` and `retry_after`; retryable after that wait |

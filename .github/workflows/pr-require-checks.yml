@@ -704,8 +704,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RULES: ${{ steps.queue_rules.outputs.ok == 'true' && format('{0}/queue-rules', runner.temp) || '' }}
           LANES_APP_SENDER_ID: ${{ vars.AUTOMATION_LANES_APP_SENDER_ID }}
-          LANES_DISABLED: ${{ vars.CLAUDE_LANES_DISABLED }}
-          LANES_REPO_DISABLED: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
+          FACTORY_LANES_ENABLED: ${{ vars.FACTORY_LANES_ENABLED }}
+          FACTORY_LANES_REPO_ENABLED: ${{ vars.FACTORY_LANES_REPO_ENABLED }}
         run: |
           if [ -z "$RULES" ] || [ ! -s "$RULES/merge-holds.mjs" ]; then
             echo "::notice::the base commit's hold rules did not read; ci-status judges the holds."
@@ -739,9 +739,9 @@ jobs:
           pin_holds=false
           [ ! -s "$RULES/pin-hold" ] || pin_holds=$(cat "$RULES/pin-hold")
           jq -n --slurpfile pull "$RUNNER_TEMP/queued-pull.json" --argjson tracker "$tracker" --arg pinHolds "$pin_holds" \
-            --arg appId "${LANES_APP_SENDER_ID:-}" --arg disabled "${LANES_DISABLED:-}" --arg repoDisabled "${LANES_REPO_DISABLED:-}" \
+            --arg appId "${LANES_APP_SENDER_ID:-}" --arg enabled "${FACTORY_LANES_ENABLED:-}" --arg repoEnabled "${FACTORY_LANES_REPO_ENABLED:-}" \
             --argjson discussion "$discussion" --slurpfile comments "$RUNNER_TEMP/queued-comments.jsonl" --slurpfile reviews "$RUNNER_TEMP/queued-reviews.jsonl" \
-            '{pull: $pull[0], tracker: $tracker, pinHolds: $pinHolds, lanes: {appId: $appId, disabled: $disabled, repoDisabled: $repoDisabled}}
+            '{pull: $pull[0], tracker: $tracker, pinHolds: $pinHolds, lanes: {appId: $appId, enabled: $enabled, repoEnabled: $repoEnabled}}
               + if $discussion then {comments: $comments, reviews: $reviews} else {} end' \
             >"$RUNNER_TEMP/queue-holds.json" || leave "the reads of #$pr do not parse"
           # A base module without queuedPinHold leaves the pin to ci-status.
@@ -3626,8 +3626,8 @@ jobs:
           BASE_CONFIG: ${{ steps.base_config.outcome == 'success' && format('{0}/base-config', github.workspace) || '' }}
           BASE_DIR: ${{ github.workspace }}/.base
           STANDARDS_DIR: ${{ steps.standards.outputs.path }}
-          LANES_DISABLED: ${{ vars.CLAUDE_LANES_DISABLED }}
-          LANES_REPO_DISABLED: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
+          FACTORY_LANES_ENABLED: ${{ vars.FACTORY_LANES_ENABLED }}
+          FACTORY_LANES_REPO_ENABLED: ${{ vars.FACTORY_LANES_REPO_ENABLED }}
         run: |
           . "$RUNNER_TEMP/gh-read.sh"
           . "${BASE_DIR:?BASE_DIR is required}/scripts/ci-hold-merge-group.sh"

@@ -15,10 +15,10 @@ inputs:
     description: Pinned melodic-software/standards ref to download.
     required: true
   kill-switch-value:
-    description: Value of vars.CLAUDE_LANES_DISABLED.
+    description: Value of vars.FACTORY_LANES_ENABLED.
     required: true
   kill-switch-repo-value:
-    description: Value of vars.CLAUDE_LANES_REPO_DISABLED.
+    description: Value of vars.FACTORY_LANES_REPO_ENABLED.
     required: true
   broker-url:
     description: Value of vars.LANES_BROKER_URL (required when mint-token is true).
