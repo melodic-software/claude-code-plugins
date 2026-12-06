@@ -1,0 +1,393 @@
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { after, before, describe, test } from "node:test";
+
+import {
+  abbrevMatch,
+  evaluateDangerousGitCommand,
+  isExcludePathspec,
+  isTreeWidePathspec,
+  MAX_COMMAND_LEN,
+  parseCliArgs,
+  parseTeamYamlDenyOnCrash,
+  parseTeamYamlUnpinnedLease,
+} from "./dangerous-git-policy.mjs";
+import { decodeAnsiC, envSSplit, extractBashSubject, shellCOperand } from "./shell-parse.mjs";
+
+const CORE_DIR = import.meta.dirname;
+const CLI_PATH = path.join(CORE_DIR, "dangerous-git-policy.mjs");
+const SHA1_OID = "0123456789abcdef0123456789abcdef01234567";
+const SHA256_OID = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+const cleanGitEnv = {
+  ...process.env,
+  GIT_CONFIG_GLOBAL: "/dev/null",
+  GIT_CONFIG_NOSYSTEM: "1",
+};
+
+function gitInit(dir, extra = []) {
+  mkdirSync(dir, { recursive: true });
+  execFileSync("git", ["init", "-q", ...extra, dir], { env: cleanGitEnv });
+}
+
+describe("pure helpers", () => {
+  test("abbrevMatch respects minimum unique prefix", () => {
+    assert.equal(abbrevMatch("force-with-lease", "--force-w", 7), true);
+    assert.equal(abbrevMatch("force-with-lease", "--force-", 7), false);
+    assert.equal(abbrevMatch("hard", "--h", 1), true);
+    assert.equal(abbrevMatch("hard", "-h", 1), false);
+    assert.equal(abbrevMatch("mirror", "--m", 1), true);
+  });
+
+  test("pathspec classifiers detect worktree-wide and exclude forms", () => {
+    assert.equal(isTreeWidePathspec("."), true);
+    assert.equal(isTreeWidePathspec(":/"), true);
+    assert.equal(isTreeWidePathspec(":(top)"), true);
+    assert.equal(isTreeWidePathspec(":(literal,top)"), true);
+    assert.equal(isTreeWidePathspec(":(top,glob)**"), true);
+    assert.equal(isTreeWidePathspec("*"), true);
+    assert.equal(isTreeWidePathspec(":(literal)x"), false);
+    assert.equal(isTreeWidePathspec(":(top)src/a"), false);
+    assert.equal(isTreeWidePathspec(".github/workflows"), false);
+    assert.equal(isTreeWidePathspec(":!README.md"), false);
+    assert.equal(isExcludePathspec(":!README.md"), true);
+    assert.equal(isExcludePathspec(":^README.md"), true);
+    assert.equal(isExcludePathspec(":(exclude)README.md"), true);
+    assert.equal(isExcludePathspec(":(top)src/a"), false);
+  });
+
+  test("ANSI-C decoder, env -S splitter, shell -c unwrapper, subject extractor", () => {
+    assert.equal(decodeAnsiC("a\\nb\\x41\\101"), "a\nbAA");
+    assert.deepEqual(envSSplit("-C '/a b' git push --force"), [
+      "-C",
+      "/a b",
+      "git",
+      "push",
+      "--force",
+    ]);
+    assert.equal(shellCOperand(["bash", "-lc", "git reset --hard"]), "git reset --hard");
+    assert.equal(
+      shellCOperand(["wsl", "-d", "Ubuntu", "--", "git", "push", "--force"]),
+      "git push --force",
+    );
+    assert.equal(extractBashSubject("Bash", "FOO=1 sudo -u root /usr/bin/git status"), "Bash:git");
+    assert.equal(extractBashSubject("PowerShell", "git status"), "PowerShell");
+  });
+
+  test("team YAML parsers handle unpinned_lease and deny_on_crash", () => {
+    assert.deepEqual(parseTeamYamlUnpinnedLease("unpinned_lease: block\n"), { state: "block" });
+    assert.deepEqual(parseTeamYamlUnpinnedLease("unpinned_lease: allow\n"), { state: "allow" });
+    assert.equal(parseTeamYamlUnpinnedLease("unpinned_lease: deny\n").state, "allow");
+    assert.match(
+      parseTeamYamlUnpinnedLease("unpinned_lease: deny\n").warning ?? "",
+      /not allow or block/,
+    );
+    assert.equal(parseTeamYamlUnpinnedLease("---\nunpinned_lease: block\n").state, "error");
+    assert.deepEqual(
+      parseTeamYamlDenyOnCrash("deny_on_crash:\n  - block-dangerous-git\n  - block-no-verify\n"),
+      { ok: true, entries: ["block-dangerous-git", "block-no-verify"] },
+    );
+  });
+
+  test("parseCliArgs parses flags and rejects missing command", () => {
+    assert.equal(parseCliArgs(["--command", "git status"]).command, "git status");
+    assert.equal(parseCliArgs(["--help"]).help, true);
+    assert.match(parseCliArgs([]).error ?? "", /missing required/);
+    assert.match(parseCliArgs(["--unknown"]).error ?? "", /unknown option/);
+  });
+});
+
+describe("pure dangerous-git policy evaluation (DI, zero git spawn)", () => {
+  const evalPure = (command, extra = {}) =>
+    evaluateDangerousGitCommand({
+      command,
+      cwd: "/workspace/repo",
+      readObjectFormat: () => ({ width: 40, error: "" }),
+      readTeamUnpinnedLease: () => ({ state: "unset" }),
+      readTempScratch: () => false,
+      ...extra,
+    });
+
+  test("blocks irreversible push forms and allows safe ones", () => {
+    assert.equal(evalPure("git push --force origin main").ruleId, "push-force");
+    assert.equal(evalPure("git push -f origin main").ruleId, "push-force");
+    assert.equal(evalPure("git push -uf origin main").ruleId, "push-force");
+    assert.equal(evalPure("git push origin +HEAD:main").ruleId, "push-force");
+    assert.equal(evalPure("git push --mirror backup").ruleId, "push-force");
+    assert.equal(evalPure("git push --m backup").ruleId, "push-force");
+    assert.equal(evalPure("git push origin :feature").ruleId, "push-delete");
+    assert.equal(evalPure("git push origin -- :feature").ruleId, "push-delete");
+    assert.equal(evalPure("git push origin :").decision, "allow");
+    assert.equal(evalPure("git push origin main:main").decision, "allow");
+    assert.equal(evalPure("git push --dry-run --force origin main").decision, "allow");
+    assert.equal(evalPure("git push -n -f origin main").decision, "allow");
+    assert.equal(evalPure("git push --dry-run --no-dry-run --force origin main").decision, "deny");
+    assert.equal(evalPure("git push -o f origin main").decision, "allow");
+  });
+
+  test("evaluates --force-with-lease variants accurately", () => {
+    assert.equal(evalPure("git push --force-with-lease").ruleId, "push-lease-unsafe");
+    assert.equal(
+      evalPure("git push --force-with-lease=main origin main").ruleId,
+      "push-lease-unsafe",
+    );
+    assert.equal(
+      evalPure("git push --force-with-lease=main:origin/main origin main").ruleId,
+      "push-lease-unsafe",
+    );
+    assert.equal(
+      evalPure("git push --force-with-lease=main:abc123 origin main").ruleId,
+      "push-lease-unsafe",
+    );
+    assert.equal(
+      evalPure(`git push --force-with-lease=main:${SHA1_OID} origin main`).decision,
+      "allow",
+    );
+    assert.equal(
+      evalPure(`git push --force-with-lease=main:${SHA256_OID} origin main`).decision,
+      "deny",
+    );
+    assert.equal(
+      evalPure(`git push --force-with-lease=main:${SHA256_OID} origin main`, {
+        readObjectFormat: () => ({ width: 64, error: "" }),
+      }).decision,
+      "allow",
+    );
+    assert.equal(
+      evalPure("git push --force-with-lease --force-if-includes origin main").decision,
+      "allow",
+    );
+    assert.equal(
+      evalPure("git push --force-with-lease --force-if-includes origin main", {
+        unpinnedLease: "block",
+      }).ruleId,
+      "push-lease-unsafe",
+    );
+    assert.equal(
+      evalPure("git push --force-with-lease=main: origin main", {
+        unpinnedLease: "block",
+      }).ruleId,
+      "push-lease-unsafe",
+    );
+    assert.equal(
+      evalPure("git push --force-with-lease=main:origin/main --no-force-with-lease origin main")
+        .decision,
+      "allow",
+    );
+    assert.equal(
+      evalPure(
+        `git push --force-with-lease=main:${SHA1_OID} --force-with-lease=refs/heads/main:origin/main origin main`,
+      ).decision,
+      "allow",
+    );
+  });
+
+  test("blocks reset --hard, clean -f, checkout/switch/restore discards", () => {
+    assert.equal(evalPure("git reset --hard").ruleId, "reset-hard");
+    assert.equal(evalPure("git reset --h HEAD").ruleId, "reset-hard");
+    assert.equal(evalPure("git reset --soft HEAD~1").decision, "allow");
+    assert.equal(evalPure("git reset -- --hard").decision, "allow");
+
+    assert.equal(evalPure("git clean -fdx").ruleId, "clean-force");
+    assert.equal(evalPure("git clean -fen").ruleId, "clean-force");
+    assert.equal(evalPure("git clean -nef").decision, "allow");
+    assert.equal(evalPure("git clean -n -fd").decision, "allow");
+    assert.equal(evalPure("git clean -f -e --dry-run").ruleId, "clean-force");
+
+    assert.equal(evalPure("git checkout .").ruleId, "checkout-dot");
+    assert.equal(evalPure("git checkout :/").ruleId, "checkout-dot");
+    assert.equal(evalPure("git checkout -- :!README.md").ruleId, "checkout-dot");
+    assert.equal(evalPure("git checkout -- :!README.md src/a.js").decision, "allow");
+    assert.equal(evalPure("git checkout -f main").ruleId, "checkout-force");
+    assert.equal(evalPure("git checkout --pathspec-from-file=paths").ruleId, "checkout-dot");
+    assert.equal(evalPure("git checkout .github/workflows").decision, "allow");
+
+    assert.equal(evalPure("git switch -f main").ruleId, "checkout-force");
+    assert.equal(evalPure("git switch --discard-changes main").ruleId, "checkout-force");
+    assert.equal(evalPure("git switch -c feat/x").decision, "allow");
+
+    assert.equal(evalPure("git restore .").ruleId, "restore-dot");
+    assert.equal(evalPure("git restore --staged .").decision, "allow");
+    assert.equal(evalPure("git restore --staged --worktree .").ruleId, "restore-dot");
+    assert.equal(evalPure("git restore --pathspec-from-file paths").ruleId, "restore-dot");
+  });
+
+  test("handles wrappers, bash -c, variable splicing, and inline aliases", () => {
+    assert.equal(evalPure("env -S '-v git push --force origin main'").ruleId, "push-force");
+    assert.equal(evalPure("sudo -u root git reset --hard").ruleId, "reset-hard");
+    assert.equal(evalPure("bash -c 'git clean -fd'").ruleId, "clean-force");
+    assert.equal(evalPure("GIT=git; $GIT reset --hard origin/main").ruleId, "reset-hard");
+    assert.equal(evalPure('"$(which git)" push --force').ruleId, "push-force");
+    assert.equal(evalPure("git -c alias.fp='push --force' fp origin main").ruleId, "push-force");
+    assert.equal(evalPure("git -c alias.nuke='!git reset --hard' nuke").ruleId, "reset-hard");
+    assert.equal(evalPure("git --config-env=alias.fp=FP fp").ruleId, "config-env-alias");
+    assert.equal(evalPure('echo "git push --force is banned"').decision, "allow");
+  });
+
+  test("honors allow-list, attended ask mode, unwatched deny, NUL and length cap", () => {
+    assert.equal(
+      evalPure("git push --force origin main", { allow: "push-force" }).decision,
+      "allow",
+    );
+    const asked = evalPure("git reset --hard && git clean -fd", { attended: true });
+    assert.equal(asked.decision, "ask");
+    assert.equal(asked.findings.length, 2);
+    const unwatched = evalPure("git reset --hard", { attended: true, unwatched: true });
+    assert.equal(unwatched.decision, "deny");
+    assert.equal(evalPure("git status\0").ruleId, "nul-byte");
+    assert.equal(evalPure(`git status ${"a".repeat(MAX_COMMAND_LEN)}`).ruleId, "too-long");
+  });
+});
+
+describe("real git repositories and standalone CLI", () => {
+  let workDir;
+  let tempScratchRoot;
+  let repoSha1;
+  let repoSha256;
+  let repoTeamBlock;
+  let repoScratch;
+
+  before(() => {
+    const repoTop = execFileSync("git", ["-C", CORE_DIR, "rev-parse", "--show-toplevel"], {
+      encoding: "utf8",
+    }).trim();
+    mkdirSync(path.join(repoTop, ".work"), { recursive: true });
+    workDir = mkdtempSync(path.join(repoTop, ".work", "dg-core-test-"));
+    tempScratchRoot = mkdtempSync(path.join(tmpdir(), "dg-core-scratch-"));
+
+    repoSha1 = path.join(workDir, "repo-sha1");
+    repoSha256 = path.join(workDir, "repo-sha256");
+    repoTeamBlock = path.join(workDir, "repo-team-block");
+    repoScratch = path.join(tempScratchRoot, "scratch");
+
+    gitInit(repoSha1, ["--object-format=sha1"]);
+    gitInit(repoSha256, ["--object-format=sha256"]);
+    gitInit(repoScratch, ["--object-format=sha1"]);
+
+    gitInit(repoTeamBlock, ["--object-format=sha1"]);
+    mkdirSync(path.join(repoTeamBlock, "docs", "conventions"), { recursive: true });
+    writeFileSync(
+      path.join(repoTeamBlock, "docs", "conventions", "guardrails.yaml"),
+      "unpinned_lease: block\n",
+    );
+    execFileSync("git", ["-C", repoTeamBlock, "add", "docs/conventions/guardrails.yaml"], {
+      env: cleanGitEnv,
+    });
+    execFileSync(
+      "git",
+      [
+        "-C",
+        repoTeamBlock,
+        "-c",
+        "user.name=t",
+        "-c",
+        "user.email=t@example.invalid",
+        "commit",
+        "-q",
+        "-m",
+        "team",
+      ],
+      { env: cleanGitEnv },
+    );
+    execFileSync("git", ["-C", repoTeamBlock, "update-ref", "refs/remotes/origin/main", "HEAD"], {
+      env: cleanGitEnv,
+    });
+    execFileSync(
+      "git",
+      ["-C", repoTeamBlock, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"],
+      {
+        env: cleanGitEnv,
+      },
+    );
+  });
+
+  after(() => {
+    if (workDir) rmSync(workDir, { recursive: true, force: true });
+    if (tempScratchRoot) rmSync(tempScratchRoot, { recursive: true, force: true });
+  });
+
+  test("resolves SHA-1 vs SHA-256 object width across -C and wrapper chdirs", () => {
+    assert.equal(
+      evaluateDangerousGitCommand({
+        command: `git push --force-with-lease=main:${SHA1_OID} origin main`,
+        cwd: repoSha1,
+      }).decision,
+      "allow",
+    );
+    assert.equal(
+      evaluateDangerousGitCommand({
+        command: `git -C ${repoSha256} push --force-with-lease=main:${SHA1_OID} origin main`,
+        cwd: repoSha1,
+      }).decision,
+      "deny",
+    );
+    assert.equal(
+      evaluateDangerousGitCommand({
+        command: `env -C ${repoSha256} git push --force-with-lease=main:${SHA256_OID} origin main`,
+        cwd: repoSha1,
+      }).decision,
+      "allow",
+    );
+  });
+
+  test("honors team docs/conventions/guardrails.yaml unpinned_lease: block", () => {
+    const res = evaluateDangerousGitCommand({
+      command: "git push --force-with-lease --force-if-includes origin main",
+      cwd: repoTeamBlock,
+    });
+    assert.equal(res.decision, "deny");
+    assert.match(res.reason, /docs\/conventions\/guardrails\.yaml/);
+  });
+
+  test("exempts plain reset --hard and clean -fdx inside temp scratch repos", () => {
+    assert.equal(
+      evaluateDangerousGitCommand({ command: "git reset --hard", cwd: repoScratch }).decision,
+      "allow",
+    );
+    assert.equal(
+      evaluateDangerousGitCommand({ command: "git clean -fdx", cwd: repoScratch }).decision,
+      "allow",
+    );
+    assert.equal(
+      evaluateDangerousGitCommand({ command: "git reset --hard", cwd: repoSha1 }).decision,
+      "deny",
+    );
+  });
+
+  test("standalone CLI emits structured JSON with zero Claude envelope coupling", () => {
+    const denyRes = spawnSync(
+      process.execPath,
+      [CLI_PATH, "--command", "git push --force origin main", "--cwd", repoSha1],
+      { encoding: "utf8" },
+    );
+    assert.equal(denyRes.status, 2);
+    const denyJson = JSON.parse(denyRes.stdout);
+    assert.equal(denyJson.decision, "deny");
+    assert.equal(denyJson.ruleId, "push-force");
+    assert.match(denyJson.reason, /BLOCKED: git push --force overwrites remote commits/);
+    assert.equal(Object.hasOwn(denyJson, "hookSpecificOutput"), false);
+
+    const allowRes = spawnSync(
+      process.execPath,
+      [CLI_PATH, "--command", "git status --short", "--cwd", repoSha1],
+      { encoding: "utf8" },
+    );
+    assert.equal(allowRes.status, 0);
+    const allowJson = JSON.parse(allowRes.stdout);
+    assert.equal(allowJson.decision, "allow");
+    assert.equal(allowJson.ruleId, "");
+
+    const askRes = spawnSync(
+      process.execPath,
+      [CLI_PATH, "--command", "git reset --hard", "--cwd", repoSha1, "--attended"],
+      { encoding: "utf8" },
+    );
+    assert.equal(askRes.status, 0);
+    const askJson = JSON.parse(askRes.stdout);
+    assert.equal(askJson.decision, "ask");
+    assert.equal(askJson.ruleId, "reset-hard");
+  });
+});

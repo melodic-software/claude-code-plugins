@@ -1697,6 +1697,16 @@ repo-specific policy of their own:
   already blocked by a live hook, citing the manifest and naming the options that
   narrow or switch it off as the residual. It is data, never executed, and adds no per-call latency;
   `coverage-manifest.test.sh` pins it to the guards it describes.
+- **Portable command-safety core.** `core/dangerous-git-policy.mjs` (backed by
+  `core/shell-parse.mjs`) exposes the `block-dangerous-git` policy with no Claude
+  Code hook envelope coupling, both as an ES module (`evaluateDangerousGitCommand`)
+  and as a standalone CLI (`node core/dangerous-git-policy.mjs --command "..."`)
+  returning `{ decision, reason, ruleId, form, findings }` JSON for Antigravity,
+  Cursor, Codex, CI, or custom wrappers. `hooks/block-dangerous-git.mjs` wraps it
+  as a `k = 1` standalone Node Claude Code `PreToolUse` adapter (zero
+  `exec-bash.mjs`, `bash`, or `jq` spawn overhead) while `hooks/hooks.json` keeps
+  the shared `run-guards.sh` dispatcher row until the sibling Bash guards move to
+  Node.
 
 ## Telemetry (opt-in)
 
