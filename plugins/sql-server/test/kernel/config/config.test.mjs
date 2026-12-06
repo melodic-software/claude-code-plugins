@@ -129,10 +129,38 @@ describe('createFileConfigSource watch', () => {
       await new Promise((done) => setTimeout(done, 1_000));
       const used = process.cpuUsage(before);
       assert.ok(changes >= 1, 'the deletion is reported as a change');
-      assert.ok((used.user + used.system) / 1e6 < 0.5, `idle after the delete, used ${(used.user + used.system) / 1e6} s of CPU in 1 s`);
+      assert.ok((used.user + used.system) / 1e6 < 0.25, `idle after the delete, used ${(used.user + used.system) / 1e6} s of CPU in 1 s`);
     } finally {
       stop();
       rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('keeps watching through an atomic save while the directory stays', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sql-server-watch-save-'));
+    const configPath = join(dir, 'config.json');
+    writeFileSync(configPath, '{}');
+    let changes = 0;
+    const stop = createFileConfigSource(configPath, { projectDir }).watch(() => {
+      changes += 1;
+    });
+    const save = (text) => {
+      const temp = join(dir, '.config.json.tmp');
+      writeFileSync(temp, text);
+      renameSync(temp, configPath);
+    };
+    const settle = () => new Promise((done) => setTimeout(done, 400));
+    try {
+      save('{"a":1}');
+      await settle();
+      const afterFirst = changes;
+      save('{"a":2}');
+      await settle();
+      assert.ok(afterFirst >= 1, 'the watcher reports the first save before the 2 s poll runs');
+      assert.ok(changes > afterFirst, 'the watcher is still open for the second save');
+    } finally {
+      stop();
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 });
