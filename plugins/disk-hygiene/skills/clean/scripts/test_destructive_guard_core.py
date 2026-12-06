@@ -377,6 +377,54 @@ class PortableCliAndParityTests(unittest.TestCase):
         self.assertEqual("deny", denied["decision"])
         self.assertFalse(denied["deferred"])
 
+    def test_cli_cwd_flag_resolves_relative_data_root(self) -> None:
+        job_dir = self.base / "job"
+        job_data = job_dir / "data"
+        job_data.mkdir(parents=True)
+        other_dir = self.base / "other"
+        other_dir.mkdir()
+        output_file = (job_data / "snapshot.json").as_posix()
+
+        valid_cmd = (
+            f'"{self.python}" "{self.engine}" scan '
+            f'--target "{self.target.as_posix()}" '
+            f'--output "{output_file}" '
+            "--data-root data"
+        )
+        allowed = self._run_core_cli(
+            "--command",
+            valid_cmd,
+            "--mode",
+            "belt",
+            "--cwd",
+            job_dir.as_posix(),
+            "--authorized-data-root",
+            job_data.as_posix(),
+        )
+        self.assertEqual("allow", allowed["decision"])
+        self.assertEqual("exact-engine-scan", allowed["rule"])
+        self.assertFalse(allowed["deferred"])
+
+        escaping_cmd = (
+            f'"{self.python}" "{self.engine}" scan '
+            f'--target "{self.target.as_posix()}" '
+            f'--output "{output_file}" '
+            "--data-root ../other"
+        )
+        denied = self._run_core_cli(
+            "--command",
+            escaping_cmd,
+            "--mode",
+            "belt",
+            "--cwd",
+            job_dir.as_posix(),
+            "--authorized-data-root",
+            job_data.as_posix(),
+        )
+        self.assertEqual("deny", denied["decision"])
+        self.assertEqual("not-exact-engine-command", denied["rule"])
+        self.assertFalse(denied["deferred"])
+
     def test_cli_disabled_flag_blocks_mutating_engine_apply(self) -> None:
         snapshot = (self.data_root / "snap.json").as_posix()
         plan = (self.data_root / "plan.json").as_posix()

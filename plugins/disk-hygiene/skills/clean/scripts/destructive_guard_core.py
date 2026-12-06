@@ -154,10 +154,11 @@ class GuardDecision:
         }
 
 
-def _data_root_key(value: str) -> str:
-    return guard_shell_rules.normalize_case(
-        os.fspath(Path(value).expanduser().resolve(strict=False))
-    )
+def _data_root_key(value: str, *, cwd: Path | None = None) -> str:
+    candidate = Path(value).expanduser()
+    if cwd is not None and not candidate.is_absolute():
+        candidate = cwd / candidate
+    return guard_shell_rules.normalize_case(os.fspath(candidate.resolve(strict=False)))
 
 
 def _is_current_python(value: str, python_executable: str) -> bool:
@@ -225,13 +226,15 @@ def within_plugin_cache_family(
         candidate = candidate_path.resolve(strict=True)
     except OSError:
         return False
-    return install_authority._same_or_within(  # noqa: SLF001
-        candidate, Path(family_root)
+    return data_root_state.is_within(candidate, Path(family_root))
+
+
+def _is_authorized_data_root(
+    value: str, authority: str | None, *, cwd: Path | None = None
+) -> bool:
+    return bool(authority) and _data_root_key(value, cwd=cwd) == _data_root_key(
+        authority
     )
-
-
-def _is_authorized_data_root(value: str, authority: str | None) -> bool:
-    return bool(authority) and _data_root_key(value) == _data_root_key(authority)
 
 
 def _is_authorized_data_root_file(value: str, authority: str | None) -> bool:
@@ -240,14 +243,18 @@ def _is_authorized_data_root_file(value: str, authority: str | None) -> bool:
     return data_root_state.DataRoot(authority).is_authorized_file(value)
 
 
-def _engine_external_checks(authority: str | None) -> dict[str, object]:
+def _engine_external_checks(
+    authority: str | None, *, cwd: Path | None = None
+) -> dict[str, object]:
+    def check_root(value: str) -> bool:
+        return _is_authorized_data_root(value, authority, cwd=cwd)
+
+    def check_file(value: str) -> bool:
+        return _is_authorized_data_root_file(value, authority)
+
     return {
-        engine_grammar.AUTHORIZED_DATA_ROOT: (
-            lambda value: _is_authorized_data_root(value, authority)
-        ),
-        engine_grammar.AUTHORIZED_DATA_ROOT_FILE: (
-            lambda value: _is_authorized_data_root_file(value, authority)
-        ),
+        engine_grammar.AUTHORIZED_DATA_ROOT: check_root,
+        engine_grammar.AUTHORIZED_DATA_ROOT_FILE: check_file,
     }
 
 
@@ -273,7 +280,7 @@ def classify_exact_engine_command(
         return None
     words = tokens[3:]
     if engine_grammar.DATA_ROOT_FLAG in words and engine_grammar.match_invocation(
-        subcommand, words, _engine_external_checks(authority)
+        subcommand, words, _engine_external_checks(authority, cwd=cwd)
     ):
         return subcommand
     return None
@@ -380,7 +387,9 @@ def _wrong_script_reason(script_word: str, context: GuardContext) -> str:
     )
 
 
-def _engine_subcommand_mismatch(tokens: list[str], authority: str | None) -> str:
+def _engine_subcommand_mismatch(
+    tokens: list[str], authority: str | None, *, cwd: Path | None = None
+) -> str:
     subcommand = tokens[2]
     if subcommand not in ALLOWED_ENGINE_SUBCOMMANDS:
         return (
@@ -395,7 +404,7 @@ def _engine_subcommand_mismatch(tokens: list[str], authority: str | None) -> str
         )
     return (
         engine_grammar.explain_mismatch(
-            subcommand, words, _engine_external_checks(authority)
+            subcommand, words, _engine_external_checks(authority, cwd=cwd)
         )
         or "The arguments do not match the engine grammar."
     )
@@ -441,7 +450,7 @@ def engine_mismatch_reason(
         return _wrong_python_reason(tokens[0], ctx)
     if not _resolves_to_engine(tokens[1], ctx):
         return _wrong_script_reason(tokens[1], ctx)
-    return _engine_subcommand_mismatch(tokens, authority)
+    return _engine_subcommand_mismatch(tokens, authority, cwd=ctx.resolved_cwd())
 
 
 def bash_denial_reason(
