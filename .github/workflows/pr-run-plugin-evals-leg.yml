@@ -523,6 +523,13 @@ jobs:
             .github/actions/run-claude-cli/contract.cjs
             .github/actions/check-key-credit/gate.cjs
             .github/actions/report-lane-outcome/classify.cjs
+            .github/actions/run-claude-cli/lane-config.cjs
+            .github/actions/run-claude-cli/lane-install.cjs
+            .github/actions/run-claude-cli/lane-judge.cjs
+            .github/actions/run-claude-cli/lane-leg.cjs
+            .github/actions/run-claude-cli/lane-sandbox.cjs
+            .github/actions/run-claude-cli/lane-shared.cjs
+            .github/actions/run-claude-cli/lane-stream.cjs
             .github/actions/run-claude-cli/lane.cjs
             .github/actions/run-claude-cli/managed-settings.cjs
             .github/actions/run-claude-cli/otlp-receiver.cjs
