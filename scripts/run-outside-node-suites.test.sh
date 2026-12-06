@@ -14,7 +14,7 @@ printf '%s\n' \
   "plugins/machine-health/skills/audit/tests/windows/lib/ConvertFrom-Jsonc.Tests.ps1" \
   "plugins/knowledge/skills/video-digest/extraction/watch/run-watch.test.js" \
   "plugins/attribution/skills/audit/scripts/fingerprint.test.mjs" \
-  ".github/actions/resolve-config/self-checks.test.mjs" \
+  "plugins/miro/server/test/smoke.test.mjs" \
   >"$list"
 
 out="$(bash "$RUNNER" --paths "$list" 2>&1)" || true
@@ -33,10 +33,10 @@ if grep -q "OWNED: plugins/knowledge/skills/video-digest/extraction/watch/run-wa
 else
   fail "sub-project suite was not owned: $out"
 fi
-if grep -q "OWNED: .github/actions/resolve-config/self-checks.test.mjs" <<<"$out"; then
+if grep -q "OWNED: plugins/miro/server/test/smoke.test.mjs" <<<"$out"; then
   ok "every scripts/node-subprojects.txt sub-project stays on its own step"
 else
-  fail "resolve-config suite was not owned: $out"
+  fail "miro server suite was not owned: $out"
 fi
 if grep -q "OWNED: plugins/attribution/skills/audit/scripts/fingerprint.test.mjs" <<<"$out"; then
   ok "a sibling .test.sh wrapper is owned by the shell runner"

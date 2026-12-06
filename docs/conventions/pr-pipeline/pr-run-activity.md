@@ -17,8 +17,7 @@ Two reusable workflows run one activity of one lane each and end in one check ru
 
 Every lane workflow calls one of them once per activity; the activity's effect decides which. Which
 activity runs, with what model, turn budget and token grant, comes from the base SHA's
-[`pr-pipeline.yaml`](README.md), read by
-[`resolve-config`](../../../.github/actions/resolve-config/README.md). Both files share the steps
+[`pr-pipeline.yaml`](README.md). Both files share the steps
 before the head checkout through local composite actions
 (`check-trusted-base`,
 `.github/actions/collect-base-activity/action.yml`,
@@ -1645,8 +1644,8 @@ new branch. Every target refuses `patch-invalid` a patched blob over 5 MiB, or p
 20 MiB in all, by `git cat-file -s` before any is read. The script's base copy imports `thread-scope.mjs`, and
 reads `patch-rules.json` from a copy the write file makes before the checkout.
 
-The rules each producer's patch is to be held to are registered in
-[`patch-rules.json`](../../../.github/actions/resolve-config/patch-rules.json), one row per
+The rules each producer's patch is to be held to were registered in
+`patch-rules.json`, one row per
 producer prepare mode ([README.md, Patch rules](README.md#patch-rules)): the refusals every row
 carries, what else a path must meet, a file cap, the producer output required, the commit's
 parents, message and trailer, and the row's escalation reasons.

@@ -1,4 +1,4 @@
-// test-scope: .github/lane-config.json .github/actions/resolve-config/package.json .github/actions/resolve-config/lane-rules.json .github/workflows/*.yml .github/scripts/maintenance-scan-architecture/fixtures/*
+// test-scope: .github/lane-config.json scripts/ci-deps/package.json .github/workflows/*.yml .github/scripts/maintenance-scan-architecture/fixtures/*
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -13,7 +13,7 @@ import { laneSettings } from "./lane-gate.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
 import { forge, run } from "../../scripts/maintenance-scan-architecture/forge.fixtures.mjs";
 
-const { parse } = createRequire(new URL("../resolve-config/package.json", import.meta.url))("yaml");
+const { parse } = createRequire(new URL("../../../scripts/ci-deps/package.json", import.meta.url))("yaml");
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));
 const CONFIG = JSON.parse(readFileSync(path.join(REPO, ".github/lane-config.json"), "utf8"));
 const WORKFLOWS = path.join(REPO, ".github/workflows");
@@ -196,9 +196,9 @@ test("the eval leg reads the evals lane's block on both of pr-run-plugin-evals' 
 });
 
 test("every lane with a workflow here has a gate that reads its block, or a recorded reason it has none", () => {
-  const rules = JSON.parse(readFileSync(path.join(REPO, ".github/actions/resolve-config/lane-rules.json"), "utf8"));
+  const lanes = new Set([...Object.keys(CONFIG.lanes), ...Object.keys(UNWIRED)]);
   const read = new Set([...Object.values(LANE_GATES).filter((lane) => !lane.includes("${{")), ...READ_RUNNER_LANES]);
-  for (const lane of Object.keys(rules).filter((id) => readdirSync(WORKFLOWS).includes(`${id}.yml`))) {
+  for (const lane of [...lanes].filter((id) => readdirSync(WORKFLOWS).includes(`${id}.yml`))) {
     assert.ok(read.has(lane) !== Object.hasOwn(UNWIRED, lane), `${lane}: read by a gate, or recorded unwired, never both or neither`);
   }
 });

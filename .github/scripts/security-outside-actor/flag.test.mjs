@@ -4,9 +4,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
-import { OPTION, STATUS_CONFIG, TRUSTED_ACTORS, withFields } from "../../actions/resolve-config/read-status.fixtures.mjs";
-import { statusReader } from "../../actions/resolve-config/read-status.mjs";
 import { ACTIONS_BOT_ID, LABEL, main, markerFor, NEEDS_HUMAN, readEvent } from "./flag.mjs";
+import { readIssueStatus } from "../lib/lane-config.mjs";
 import { standardsAt } from "../lib/trusted-actors.fixtures.mjs";
 
 const OUTSIDER = { id: 777, login: "stranger", type: "User" };
@@ -15,6 +14,8 @@ const LISTED_BOT = { id: 209825114, login: "claude[bot]", type: "Bot" };
 const ACTIONS_BOT = { id: ACTIONS_BOT_ID, login: "github-actions[bot]", type: "Bot" };
 const REPO = "melodic-software/claude-code-plugins";
 const ROOT = new URL("../../..", import.meta.url).pathname;
+const STATUS_CONFIG = readIssueStatus(ROOT);
+const OPTION = Object.fromEntries(Object.entries(STATUS_CONFIG.options).map(([id, state]) => [state, Number(id)]));
 const FIELD = STATUS_CONFIG["field-id"];
 const NEEDS_HUMAN_WRITE = { issue_field_values: [{ field_id: FIELD, value: "needs-human" }] };
 
@@ -321,17 +322,17 @@ test("a failed Work status write still writes the label and the comment, and fai
   assert.ok(lines.some((line) => /^::error::.*Work status field was not set to `needs-human`/.test(line)), lines.join("\n"));
 });
 
-test("with the Work status config unloadable, as when resolve-config's install failed, an issue still gets the label and comment, and the run fails", async () => {
+test("with the Work status config unloadable, an issue still gets the label and comment, and the run fails", async () => {
   const { code, calls, lines } = await run("issues", events.issues(OUTSIDER, "NONE"), { github: fakeGitHub(), base: "/nonexistent-base" });
   assert.equal(code, 1);
   assert.deepEqual(written(calls), [`/repos/${REPO}/issues/5/comments`, `/repos/${REPO}/issues/5/labels`]);
   assert.ok(lines.some((line) => /^::error::.*models\.issue-status could not be read/.test(line)), lines.join("\n"));
 });
 
-test("an outside issue's needs-human, written by github-actions[bot], reads back and the triage sweep drops the issue", async () => {
+test("an outside issue writes needs-human to the Work status field as github-actions[bot]", async () => {
   const fields = {};
   const calls = [];
-  const inner = async (method, apiPath, body) => {
+  const github = async (method, apiPath, body) => {
     calls.push({ method, apiPath, body });
     const posted = /\/issues\/([0-9]+)\/issue-field-values$/.exec(apiPath);
     if (method === "POST" && posted) {
@@ -340,12 +341,9 @@ test("an outside issue's needs-human, written by github-actions[bot], reads back
     }
     return method === "GET" ? [] : {};
   };
-  const github = withFields(inner, fields);
   const { code } = await run("issues", events.issues(OUTSIDER, "NONE"), { github: { github, calls } });
   assert.equal(code, 0);
   assert.deepEqual(fields[5], { state: "needs-human", setter: 41898282 });
-  const names = await statusReader({ github, repository: REPO, config: STATUS_CONFIG, trustedActors: TRUSTED_ACTORS, log: () => {} })(5, []);
-  assert.deepEqual(names, ["needs-human"]);
 });
 
 test("readEvent takes the comment's author before the issue's and the review's before the pull request's", () => {

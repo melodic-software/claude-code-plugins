@@ -5,6 +5,6 @@
     "test": "node ../../../scripts/node-test.mjs"
   },
   "dependencies": {
-    "resolve-config": "file:../../actions/resolve-config"
+    "ci-deps": "file:../../../scripts/ci-deps"
   }
 }

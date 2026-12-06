@@ -9,8 +9,7 @@
  * request (relockRequest), review-dependency-relock runs
  * relock-requirements.sh on it with no permissions, and
  * review-dependency-relock-patch, base code alone, checks the result and
- * writes the patch (`patch`) that apply-dependency-relock pushes under
- * patch-rules.json's dependency-relock row. `check` exits 1 while a group's
+ * writes the patch (`patch`) that relocks the lagging directory. `check` exits 1 while a group's
  * directories disagree, a group directory's requirements.in cannot be read, or
  * no pip group reads at all, for pr-require-checks.yml.
  *

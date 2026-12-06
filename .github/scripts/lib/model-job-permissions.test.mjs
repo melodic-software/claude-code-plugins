@@ -1,10 +1,10 @@
-// test-scope: .github/workflows/*.yml .github/actions/*/action.yml .github/actions/resolve-config/package.json
+// test-scope: .github/workflows/*.yml .github/actions/*/action.yml scripts/ci-deps/package.json
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { test } from "node:test";
 
-const { parse } = createRequire(new URL("../../actions/resolve-config/package.json", import.meta.url))("yaml");
+const { parse } = createRequire(new URL("../../../scripts/ci-deps/package.json", import.meta.url))("yaml");
 const ROOT = new URL("../../../", import.meta.url);
 
 const LAUNCHER = /^(melodic-software\/ci-workflows\/\.github\/actions\/run-claude-cli|anthropics\/claude-code-action)@/;

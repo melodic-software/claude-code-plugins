@@ -84,7 +84,7 @@ inputs:
     required: false
     default: ""
   effect:
-    description: The effect resolve-config resolved for this activity, compared with the broker's answer. Required in `token` mode, empty in `check` mode.
+    description: The effect resolved for this activity, compared with the broker's answer. Required in `token` mode, empty in `check` mode.
     required: false
     default: ""
   contents:
@@ -101,15 +101,14 @@ inputs:
     default: ""
   actions:
     description: >-
-      The resolved grant's `actions`: `read` when lane-rules.json's
-      `activity-grants` adds it, else empty; empty expects no `actions`
-      permission. `token` mode only.
+      The resolved grant's `actions`: `read` when the activity grant adds it,
+      else empty; empty expects no `actions` permission. `token` mode only.
     required: false
     default: ""
   actions-variables:
     description: >-
-      The resolved grant's `actions-variables`: `write` when lane-rules.json's
-      `activity-grants` adds it, else empty. `token` mode only.
+      The resolved grant's `actions-variables`: `write` when the activity grant
+      adds it, else empty. `token` mode only.
     required: false
     default: ""
   superseded-ok:
