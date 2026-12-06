@@ -267,7 +267,6 @@
         "plugins/planning/shared/detached.py": 5,
         "plugins/planning/shared/liveserve.py": 3,
         "plugins/planning/shared/server.py": 11,
-        "plugins/planning/shared/session.py": 41,
         "plugins/planning/shared/session_bridge.py": 19,
         "plugins/planning/shared/share.py": 11,
         "plugins/planning/shared/tests/bench_snapshot.py": 1,
