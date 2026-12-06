@@ -390,8 +390,8 @@ fi
 if ((need_cheatsheet)) && [[ -f "$ROOT/scripts/generate-cheatsheet.mjs" ]]; then
   register_check "cheatsheet" "node scripts/generate-cheatsheet.mjs --root ."
 fi
-if ((need_ratchet)) && [[ -f "$ROOT/plugins/performance/scripts/ratchet.py" && -f "$ROOT/.github/lint-ratchets.json" ]]; then
-  register_check "lint-ratchets" "python3 plugins/performance/scripts/ratchet.py check --file .github/lint-ratchets.json"
+if ((need_ratchet)) && [[ -f "$ROOT/lib/ratchet.py" && -f "$ROOT/.github/lint-ratchets.json" ]]; then
+  register_check "lint-ratchets" "python3 lib/ratchet.py check --file .github/lint-ratchets.json"
 fi
 
 if ((list_only)); then
@@ -606,7 +606,7 @@ run_one() {
         printf 'SKIP tool missing: python3\n' >"$out"
         return 3
       fi
-      python3 "$ROOT/plugins/performance/scripts/ratchet.py" check --file "$ROOT/.github/lint-ratchets.json" >"$out" 2>&1 || rc=$?
+      python3 "$ROOT/lib/ratchet.py" check --file "$ROOT/.github/lint-ratchets.json" >"$out" 2>&1 || rc=$?
       ;;
     *)
       printf 'pre-pr-check: unknown check: %s\n' "$name" >"$out"

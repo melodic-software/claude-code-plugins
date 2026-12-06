@@ -1032,14 +1032,21 @@ lib/publish.py
 # parser of the transcript-mining scripts. Canonical: lib/transcript_reader.py.
 lib/transcript_reader.py
 # Dedicated check: scripts/sync-shared-copies.sh --check. The rules the scan
-# floor reads. Canonical:
-# plugins/session-flow/vendor/gitleaks/gitleaks-rules.json.
+# floor reads. Canonical: vendor/gitleaks/gitleaks-rules.json.
 vendor/gitleaks/gitleaks-rules.json
 
-# No dedicated check for the speech copy: accepted, enforced by this script's
-# --check. The license that travels with the vendored gitleaks rules.
-# Canonical copy: plugins/session-flow/vendor/gitleaks/LICENSE-gitleaks.
+# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
+# duplication audit: the root canonical and the copies.
+vendor/gitleaks/gitleaks-rules.json -> plugins/*/vendor/gitleaks/gitleaks-rules.json plugins/*/tools/*/vendor/gitleaks/gitleaks-rules.json
+
+# Dedicated check: scripts/gitleaks-vendor-copies.test.sh. The license that
+# travels with the vendored gitleaks rules. Canonical:
+# vendor/gitleaks/LICENSE-gitleaks.
 vendor/gitleaks/LICENSE-gitleaks
+
+# Dedicated check: scripts/gitleaks-vendor-copies.test.sh. Cluster line for the
+# duplication audit: the root canonical and the copies.
+vendor/gitleaks/LICENSE-gitleaks -> plugins/*/vendor/gitleaks/LICENSE-gitleaks plugins/*/tools/*/vendor/gitleaks/LICENSE-gitleaks
 
 # Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
 # lib/media-render/media_encode.py; the plugins whose encode runs on the
@@ -1181,3 +1188,11 @@ hooks/end-of-turn-seen.sh
 # Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
 # duplication audit: the root canonical and the copies.
 lib/end-of-turn-seen.sh -> plugins/go-format/hooks/end-of-turn-seen.sh plugins/powershell-format/hooks/end-of-turn-seen.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
+# duplication audit: the root canonical and the copies.
+lib/ratchet.py -> plugins/performance/scripts/ratchet.py plugins/toolchain/skills/ratchet/scripts/ratchet.py
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
+# duplication audit: the root canonical and the copies.
+lib/yaml_subset.py -> plugins/code-metrics/scripts/yaml_subset.py plugins/planning/surface/yaml_subset.py plugins/disk-hygiene/lib/yaml_subset.py
