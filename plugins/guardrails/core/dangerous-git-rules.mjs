@@ -81,6 +81,7 @@ function getUnpinnedLeaseState(ctx) {
 
 function applyPushNegation(state, negated) {
   if (abbrevMatch("dry-run", negated, 2)) state.dry = false;
+  if (abbrevMatch("delete", negated, 2)) state.deleteFlag = false;
   if (abbrevMatch("force-if-includes", negated, 7)) state.ifIncludes = false;
   if (abbrevMatch("force-with-lease", negated, 7)) {
     state.leaseTracking = false;
@@ -95,6 +96,9 @@ function applyPushNegation(state, negated) {
 function applyPushFlag(ctx, state, x, locatingOpts) {
   if (x === "-n" || abbrevMatch("dry-run", x, 2) || (/^-[A-Za-z]+$/.test(x) && x.includes("n"))) {
     state.dry = true;
+  }
+  if (x === "-d" || abbrevMatch("delete", x, 2) || (/^-[A-Za-z]+$/.test(x) && x.includes("d"))) {
+    state.deleteFlag = true;
   }
   const head = x.includes("=") ? x.slice(0, x.indexOf("=")) : x;
   if (abbrevMatch("force-if-includes", head, 7)) state.ifIncludes = true;
@@ -135,6 +139,7 @@ function applyPushFlag(ctx, state, x, locatingOpts) {
 function scanPushLeaseOptions(ctx, words, subIdx, locatingOpts) {
   const state = {
     dry: false,
+    deleteFlag: false,
     ifIncludes: false,
     leaseTracking: false,
     leaseMovable: false,
@@ -312,6 +317,15 @@ export function evaluatePush(ctx, words, subIdx, locatingOpts) {
       );
       if (ctx.hardStop) return;
     }
+  }
+  if (lease.deleteFlag) {
+    recordFinding(
+      ctx,
+      "push-delete",
+      "BLOCKED: git push --delete/-d deletes remote refs.",
+      "Leave the remote ref, or ask the user to delete it",
+    );
+    if (ctx.hardStop) return;
   }
   scanPushForceAndRefspecs(ctx, words, subIdx);
 }

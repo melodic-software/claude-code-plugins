@@ -538,4 +538,37 @@ describe("real git repositories and standalone CLI", () => {
     assert.equal(denyRes.decision, "deny");
     assert.equal(denyRes.ruleId, "push-force");
   });
+
+  test("blocks git push --delete / -d including abbreviations and bundles, respecting negation and dry-run", () => {
+    for (const cmd of [
+      "git push --delete origin feature",
+      "git push -d origin feature",
+      "git push --de origin feature",
+      "git push --del origin feature",
+      "git push -ud origin feature",
+      "git push --no-delete --delete origin feature",
+      "git push --dry-run --no-dry-run --delete origin feature",
+    ]) {
+      const res = evaluateDangerousGitCommand({ command: cmd, cwd: repoSha1 });
+      assert.equal(res.decision, "deny", cmd);
+      assert.equal(res.ruleId, "push-delete", cmd);
+    }
+    for (const cmd of [
+      "git push --delete --no-delete origin feature",
+      "git push -d --no-de origin feature",
+      "git push --dry-run --delete origin feature",
+      "git push -dn origin feature",
+      "git push -o delete origin feature",
+      "git push origin -- --delete",
+    ]) {
+      const res = evaluateDangerousGitCommand({ command: cmd, cwd: repoSha1 });
+      assert.equal(res.decision, "allow", cmd);
+    }
+    const allowed = evaluateDangerousGitCommand({
+      command: "git push --delete origin feature",
+      cwd: repoSha1,
+      allow: "push-delete",
+    });
+    assert.equal(allowed.decision, "allow");
+  });
 });
