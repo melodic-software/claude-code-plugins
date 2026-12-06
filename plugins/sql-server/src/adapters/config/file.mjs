@@ -144,7 +144,6 @@ export function createFileConfigSource(configPath, { projectDir = projectDirOf()
         const names = new Set([basename(file), basename(configPath)]);
         const dir = dirname(file);
         watcher = watchDirectory(dir, { persistent: false }, (_event, name) => {
-          // On Windows a deleted watched directory fires events nonstop without an error event; the poll covers it from here.
           if (!existsSync(dir)) {
             watcher.close();
             changed();
