@@ -82,6 +82,7 @@ function getUnpinnedLeaseState(ctx) {
 function applyPushNegation(state, negated) {
   if (abbrevMatch("dry-run", negated, 2)) state.dry = false;
   if (abbrevMatch("delete", negated, 2)) state.deleteFlag = false;
+  if (abbrevMatch("prune", negated, 3)) state.pruneFlag = false;
   if (abbrevMatch("force-if-includes", negated, 7)) state.ifIncludes = false;
   if (abbrevMatch("force-with-lease", negated, 7)) {
     state.leaseTracking = false;
@@ -99,6 +100,9 @@ function applyPushFlag(ctx, state, x, locatingOpts) {
   }
   if (x === "-d" || abbrevMatch("delete", x, 2) || (/^-[A-Za-z]+$/.test(x) && x.includes("d"))) {
     state.deleteFlag = true;
+  }
+  if (abbrevMatch("prune", x, 2)) {
+    state.pruneFlag = true;
   }
   const head = x.includes("=") ? x.slice(0, x.indexOf("=")) : x;
   if (abbrevMatch("force-if-includes", head, 7)) state.ifIncludes = true;
@@ -140,6 +144,7 @@ function scanPushLeaseOptions(ctx, words, subIdx, locatingOpts) {
   const state = {
     dry: false,
     deleteFlag: false,
+    pruneFlag: false,
     ifIncludes: false,
     leaseTracking: false,
     leaseMovable: false,
@@ -324,6 +329,15 @@ export function evaluatePush(ctx, words, subIdx, locatingOpts) {
       "push-delete",
       "BLOCKED: git push --delete/-d deletes remote refs.",
       "Leave the remote ref, or ask the user to delete it",
+    );
+    if (ctx.hardStop) return;
+  }
+  if (lease.pruneFlag) {
+    recordFinding(
+      ctx,
+      "push-delete",
+      "BLOCKED: git push --prune deletes remote refs absent locally.",
+      "Push specific refs without --prune, or ask the user to prune them",
     );
     if (ctx.hardStop) return;
   }

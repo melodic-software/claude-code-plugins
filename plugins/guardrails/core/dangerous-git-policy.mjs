@@ -28,6 +28,7 @@ import {
   envSSplit,
   gitAliasReparseCommand,
   parseBashSegments,
+  preTaintNonLinearVars,
   resolveGitInvocation,
   shellCOperand,
 } from "./shell-parse.mjs";
@@ -150,7 +151,10 @@ function expandAliases(ctx, inv, locatingOpts) {
       ctx.inheritedLocatingOpts = extractInheritedLocatingOpts(inv.gi, inv.subIdx, inv.words);
       ctx.effectiveBase = composeGitEffectiveDir(savedBase, locatingOpts.slice(2));
       if (admitAliasWork(ctx, "shell", [reparse]) === "ok") {
+        const savedVars = ctx.varState;
+        ctx.varState = createShellVarState();
         evaluateCommandText(ctx, reparse);
+        ctx.varState = savedVars;
       }
       ctx.effectiveBase = savedBase;
       ctx.inheritedLocatingOpts = savedInherited;
@@ -163,7 +167,7 @@ function expandAliases(ctx, inv, locatingOpts) {
         ...inv.words.slice(inv.subIdx + 1),
       ];
       if (admitAliasWork(ctx, "git", nextWords) === "ok") {
-        evaluateSegment(ctx, nextWords);
+        evaluateSegment(ctx, nextWords, { provenAssign: false });
       }
     }
   }
@@ -198,14 +202,17 @@ function checkDynamicGitArgs(ctx, inv) {
   }
 }
 
-function evaluateSegment(ctx, words) {
+function evaluateSegment(ctx, words, segMeta = null) {
   if (ctx.hardStop || words.length === 0) return;
   const subCmd = shellCOperand(words, ctx.platform);
   if (subCmd !== null) {
+    const savedVars = ctx.varState;
+    ctx.varState = createShellVarState();
     evaluateCommandText(ctx, subCmd);
+    ctx.varState = savedVars;
     return;
   }
-  const inv = resolveGitInvocation(words, ctx.varState, ctx.platform);
+  const inv = resolveGitInvocation(words, ctx.varState, ctx.platform, segMeta);
   if (!inv) return;
   checkDynamicGitArgs(ctx, inv);
   if (ctx.hardStop) return;
@@ -256,8 +263,10 @@ function evaluateCommandText(ctx, commandText) {
     };
     return;
   }
-  for (const seg of parsed.segments) {
-    evaluateSegment(ctx, seg);
+  const meta = parsed.segmentMeta ?? [];
+  preTaintNonLinearVars(ctx.varState, parsed.segments, meta);
+  for (let i = 0; i < parsed.segments.length; i += 1) {
+    evaluateSegment(ctx, parsed.segments[i], meta[i] ?? null);
     if (ctx.hardStop) return;
   }
 }

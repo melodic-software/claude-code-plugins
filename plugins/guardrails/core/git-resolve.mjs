@@ -72,7 +72,7 @@ const KILL_VAR_BUILTINS = new Set([
   "select",
   "printf",
 ]);
-const STALE_VAR_BUILTINS = new Set(["eval", "source", "."]);
+const STALE_VAR_BUILTINS = new Set(["eval", "source", ".", "trap"]);
 const NICE_VALUE_OPTS = new Set(["-n", "--adjustment"]);
 const TIMEOUT_VALUE_OPTS = new Set(["-s", "--signal", "-k", "--kill-after"]);
 const PASSTHROUGH_WRAPPERS = new Set(["command", "exec", "builtin", "eval", "!"]);
@@ -113,24 +113,84 @@ export function envSSplit(str) {
 }
 
 export function createShellVarState() {
-  return { vars: new Map(), stale: false };
+  return { vars: new Map(), tainted: new Set(), allTainted: false, stale: false };
 }
 
-function recordAssignWord(state, word) {
+function extractAssignTarget(word) {
   const eq = word.indexOf("=");
   const rawName = eq >= 0 ? word.slice(0, eq) : word;
-  if (!/^[A-Za-z_][A-Za-z0-9_]*\+?$/.test(rawName)) return;
-  const val = eq >= 0 ? word.slice(eq + 1) : "";
-  const name = rawName.replace(/\+$/, "");
+  const m = /^([A-Za-z_][A-Za-z0-9_]*)(\[[^\]]*\])?(\+?)$/.exec(rawName);
+  if (!m) return null;
+  return {
+    name: m[1],
+    indexed: Boolean(m[2]),
+    append: Boolean(m[3]),
+    hasValue: eq >= 0,
+    val: eq >= 0 ? word.slice(eq + 1) : "",
+  };
+}
+
+function hasUnsafeDeclFlags(first, args) {
+  if (first === "local") return true;
+  for (const tok of args) {
+    if (tok === "--") break;
+    if (tok.startsWith("-") || tok.startsWith("+")) {
+      if (!/^-[gxr]+$/.test(tok)) return true;
+    } else {
+      break;
+    }
+  }
+  return false;
+}
+
+function recordAssignWord(state, word, proven) {
+  const parsed = extractAssignTarget(word);
+  if (!parsed) return;
+  const { name, indexed, append, hasValue, val } = parsed;
   const unsafe =
-    eq < 0 ||
-    rawName.endsWith("+") ||
+    !proven ||
+    !hasValue ||
+    indexed ||
+    append ||
+    state.allTainted ||
+    state.tainted.has(name) ||
     /[$`(]/.test(val) ||
     (state.vars.has(name) && state.vars.get(name) !== val);
   state.vars.set(name, unsafe ? "$" : val);
 }
 
-export function noteShellVars(state, words) {
+export function preTaintNonLinearVars(state, segments, segmentMeta) {
+  if (!state || !Array.isArray(segments) || !Array.isArray(segmentMeta)) return;
+  for (let i = 0; i < segments.length; i += 1) {
+    if (!segmentMeta[i]?.nonLinear) continue;
+    const words = segments[i] ?? [];
+    const first = words[0] ?? "";
+    if (STALE_VAR_BUILTINS.has(first)) {
+      state.allTainted = true;
+      return;
+    }
+    if (KILL_VAR_BUILTINS.has(first)) {
+      for (const a of words.slice(1)) {
+        if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(a)) state.tainted.add(a);
+      }
+      continue;
+    }
+    const assignWords = /^[A-Za-z_][^=]*=/.test(first)
+      ? words.every((w) => /^[A-Za-z_][A-Za-z0-9_]*(\[[^\]]*\])?\+?=/.test(w))
+        ? words
+        : null
+      : DECL_VAR_BUILTINS.has(first)
+        ? words.slice(1)
+        : null;
+    if (!assignWords) continue;
+    for (const a of assignWords) {
+      const parsed = extractAssignTarget(a);
+      if (parsed) state.tainted.add(parsed.name);
+    }
+  }
+}
+
+export function noteShellVars(state, words, segMeta) {
   if (state.stale) {
     for (const k of state.vars.keys()) state.vars.set(k, "$");
     state.stale = false;
@@ -147,14 +207,16 @@ export function noteShellVars(state, words) {
     return;
   }
   let assignWords = null;
+  let proven = Boolean(segMeta?.provenAssign);
   if (/^[A-Za-z_][^=]*=/.test(first)) {
-    if (!words.every((w) => /^[A-Za-z_][A-Za-z0-9_]*\+?=/.test(w))) return;
+    if (!words.every((w) => /^[A-Za-z_][A-Za-z0-9_]*(\[[^\]]*\])?\+?=/.test(w))) return;
     assignWords = words;
   } else if (DECL_VAR_BUILTINS.has(first)) {
     assignWords = words.slice(1);
+    if (hasUnsafeDeclFlags(first, assignWords)) proven = false;
   }
   if (!assignWords) return;
-  for (const a of assignWords) recordAssignWord(state, a);
+  for (const a of assignWords) recordAssignWord(state, a, proven);
 }
 
 export function isGitBinary(word, platform = process.platform) {
@@ -306,13 +368,10 @@ function unwrapWrapper(base, words, idx, wrapperDirs, fb) {
 }
 
 function trySpliceVar(tok, idx, words, varState, platform) {
-  if (!varState || varState.vars.has("IFS")) return null;
   const m = /^\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))$/.exec(tok);
   if (!m) return null;
-  const varName = m[1] || m[2];
-  if (RESERVED_SHELL_VARS.has(varName) || varName.startsWith("BASH")) return null;
-  const val = varState.vars.get(varName);
-  if (val === undefined || val === "$") return null;
+  const val = lookupProvenLiteralVar(m[1] || m[2], varState);
+  if (val === null) return null;
   const split = val.trim() ? val.trim().split(/[ \t\n]+/) : [];
   const origResolved = resolveGitIndex(words, null, platform, true);
   let opaqueSub = -1;
@@ -343,8 +402,8 @@ function fallbackResult(words, fb, wrapperDirs) {
   return fb >= 0 ? { words, gi: fb, opaque: true, wrapperDirs } : null;
 }
 
-function resolveGitIndex(inputWords, varState, platform, frozen = false) {
-  if (!frozen && varState) noteShellVars(varState, inputWords);
+function resolveGitIndex(inputWords, varState, platform, frozen = false, segMeta = null) {
+  if (!frozen && varState) noteShellVars(varState, inputWords, segMeta);
   let words = [...inputWords];
   const wrapperDirs = [];
   let i = 0;
@@ -452,7 +511,8 @@ export function hasDynamicShellExpansion(tok) {
 }
 
 function lookupProvenLiteralVar(varName, varState) {
-  if (!varState || varState.stale || varState.vars.has("IFS")) return null;
+  if (!varState || varState.stale || varState.allTainted || varState.vars.has("IFS")) return null;
+  if (varState.tainted?.has(varName)) return null;
   if (RESERVED_SHELL_VARS.has(varName) || varName.startsWith("BASH")) return null;
   const val = varState.vars.get(varName);
   if (val === undefined || val === "$") return null;
@@ -460,7 +520,7 @@ function lookupProvenLiteralVar(varName, varState) {
 }
 
 function materializeGitArgs(words, gi, varState) {
-  if (!varState || varState.stale || varState.vars.has("IFS")) return words;
+  if (!varState || varState.stale || varState.allTainted || varState.vars.has("IFS")) return words;
   const out = words.slice(0, gi + 1);
   for (let i = gi + 1; i < words.length; i += 1) {
     const tok = words[i];
@@ -489,8 +549,8 @@ function materializeGitArgs(words, gi, varState) {
   return out;
 }
 
-export function resolveGitInvocation(words, varState, platform = process.platform) {
-  const resolved = resolveGitIndex(words, varState, platform, false);
+export function resolveGitInvocation(words, varState, platform = process.platform, segMeta = null) {
+  const resolved = resolveGitIndex(words, varState, platform, false, segMeta);
   if (!resolved) return null;
   const materializedWords = materializeGitArgs(resolved.words, resolved.gi, varState);
   const subInfo = resolveGitSubcommand(resolved.gi, materializedWords);

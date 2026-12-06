@@ -11,6 +11,7 @@ export {
   gitAliasReparseCommand,
   isGitBinary,
   noteShellVars,
+  preTaintNonLinearVars,
   resolveGitInvocation,
 } from "./git-resolve.mjs";
 
@@ -407,10 +408,44 @@ function runShfmtJson(command, shfmtPath, run = spawnSync) {
   }
 }
 
-function buildStatements(all, buf) {
+function collectProvenTopLevelStmts(ast, isPrimary) {
+  const proven = new Set();
+  if (!isPrimary || !Array.isArray(ast?.Stmts)) return proven;
+  for (const s of ast.Stmts) {
+    if (!s || s.Background || s.Negated || (s.Redirs?.length ?? 0) > 0) continue;
+    const cmd = s.Cmd;
+    if (!cmd) continue;
+    if (cmd.Type === "CallExpr" && (cmd.Args?.length ?? 0) === 0 && (cmd.Assigns?.length ?? 0) > 0) {
+      proven.add(s);
+    } else if (cmd.Type === "DeclClause" && String(cmd.Variant?.Value ?? "") !== "local") {
+      proven.add(s);
+    }
+  }
+  return proven;
+}
+
+function collectNonLinearStmts(all) {
+  const nonLinear = new Set();
+  for (const o of all) {
+    if (o.Type !== "FuncDecl" && o.Type !== "ForClause" && o.Type !== "WhileClause") continue;
+    for (const child of collectObjects(o)) {
+      if (
+        (Object.hasOwn(child, "Cmd") || Object.hasOwn(child, "Redirs")) &&
+        !Object.hasOwn(child, "Type")
+      ) {
+        nonLinear.add(child);
+      }
+    }
+  }
+  return nonLinear;
+}
+
+function buildStatements(ast, all, buf, isPrimary) {
   const bodyRanges = all
     .filter((o) => o.Hdoc?.Pos != null)
     .map((o) => [o.Hdoc.Pos.Offset ?? 0, o.Hdoc.End?.Offset ?? 0]);
+  const provenStmts = collectProvenTopLevelStmts(ast, isPrimary);
+  const nonLinearStmts = collectNonLinearStmts(all);
   const stmts = [];
   for (const o of all) {
     if ((!Object.hasOwn(o, "Cmd") && !Object.hasOwn(o, "Redirs")) || Object.hasOwn(o, "Type")) {
@@ -427,10 +462,18 @@ function buildStatements(all, buf) {
     if (words.length === 0) continue;
     const pos = o.Pos?.Offset ?? 0;
     const inHdoc = bodyRanges.some(([a, b]) => pos >= a && pos < b) ? 1 : 0;
-    stmts.push({ k: inHdoc, o: pos, words });
+    stmts.push({
+      k: inHdoc,
+      o: pos,
+      words,
+      meta: {
+        provenAssign: inHdoc === 0 && provenStmts.has(o),
+        nonLinear: nonLinearStmts.has(o),
+      },
+    });
   }
   stmts.sort((a, b) => a.k - b.k || a.o - b.o);
-  return stmts.map((s) => s.words);
+  return stmts;
 }
 
 function checkSecondaryHeredocs(kind, childBodies, parentBodies, inserts) {
@@ -467,7 +510,7 @@ function formatParseError(detail, spanLabel, cmdText) {
   return `BLOCKED: the guard reads text it lifted from the command through shfmt and got no parse (${detail}), so it cannot check this call. Lifted text: ${spanLabel}. A line:col in that reason counts from the start of that text, not of the command; the text begins: "${sample}". Fix the syntax there, or install shfmt and jq, then reissue the call.`;
 }
 
-function parseRecursive(command, state, segments, spanLabel) {
+function parseRecursive(command, state, segments, segmentMeta, spanLabel, isPrimary) {
   state.parses += 1;
   if (state.parses > MAX_PARSES) {
     const detail = `more than ${MAX_PARSES} parses for one command (nested second readings)`;
@@ -492,11 +535,14 @@ function parseRecursive(command, state, segments, spanLabel) {
   if (bt.error) {
     return { ok: false, error: bt.error, reason: formatParseError(bt.error, spanLabel, command) };
   }
-  for (const seg of buildStatements(all, buf)) segments.push(seg);
+  for (const stmt of buildStatements(parsed.ast, all, buf, isPrimary)) {
+    segments.push(stmt.words);
+    segmentMeta.push(stmt.meta);
+  }
 
   const arr = rewriteArrayHash(all, buf);
   if (arr.rewritten !== null) {
-    const sub = parseRecursive(arr.rewritten, state, segments, spanLabel);
+    const sub = parseRecursive(arr.rewritten, state, segments, segmentMeta, spanLabel, false);
     if (!sub.ok) return sub;
     const err = checkSecondaryHeredocs("map", sub.heredocs, hd.bodies, arr.inserts);
     if (err) {
@@ -504,7 +550,7 @@ function parseRecursive(command, state, segments, spanLabel) {
     }
   }
   for (const extra of [...hd.more, ...bt.more]) {
-    const sub = parseRecursive(extra.text, state, segments, extra.spanLabel);
+    const sub = parseRecursive(extra.text, state, segments, segmentMeta, extra.spanLabel, false);
     if (!sub.ok) return sub;
     const err = checkSecondaryHeredocs(extra.kind, sub.heredocs, hd.bodies, []);
     if (err) {
@@ -529,9 +575,10 @@ export function parseBashSegments(command, options = {}) {
   }
   const state = { parses: 0, shfmtPath, run: options.run ?? spawnSync };
   const segments = [];
-  const res = parseRecursive(command, state, segments, "");
+  const segmentMeta = [];
+  const res = parseRecursive(command, state, segments, segmentMeta, "", true);
   if (!res.ok) return res;
-  return { ok: true, segments };
+  return { ok: true, segments, segmentMeta };
 }
 
 function encodeMsvcrtArg(word) {

@@ -630,4 +630,79 @@ describe("real git repositories and standalone CLI", () => {
       "allow",
     );
   });
+
+  test("requires control-flow proof before materializing shell variables", () => {
+    for (const cmd of [
+      "false && flag=--dry-run; git push --force origin main $flag",
+      "true || flag=--dry-run; git push --force origin main $flag",
+      "if false; then flag=--dry-run; fi; git push --force origin main $flag",
+      "(flag=--dry-run); git push --force origin main $flag",
+      "f() { flag=--dry-run; }; git push --force origin main $flag",
+      "echo hi | flag=--dry-run; git push --force origin main $flag",
+      "flag=--dry-run & git push --force origin main $flag",
+      "flag=--dry-run; false && flag=--other; git push --force origin main $flag",
+      "f() { flag=--other; }; flag=--dry-run; f; git push --force origin main $flag",
+      "flag=--dry-run; for x in 1 2; do git push --force origin main $flag; flag=--other; done",
+      "flag=--dry-run; bash -c 'git push --force origin main $flag'",
+      "declare -i flag=--dry-run; git push --force origin main $flag",
+      "local flag=--dry-run; git push --force origin main $flag",
+    ]) {
+      const denied = evaluateDangerousGitCommand({ command: cmd, cwd: repoSha1 });
+      assert.equal(denied.decision, "deny", cmd);
+      const forceStillCaught = evaluateDangerousGitCommand({
+        command: cmd,
+        cwd: repoSha1,
+        allow: "dynamic-git-arg",
+      });
+      assert.equal(forceStillCaught.decision, "deny", `allow dynamic-git-arg: ${cmd}`);
+      assert.equal(forceStillCaught.ruleId, "push-force", `allow dynamic-git-arg: ${cmd}`);
+    }
+    const spliceDenied = evaluateDangerousGitCommand({
+      command: "false && GIT=echo; $GIT git push --force origin main",
+      cwd: repoSha1,
+    });
+    assert.equal(spliceDenied.decision, "deny");
+    assert.equal(spliceDenied.ruleId, "push-force");
+
+    const provenDryRun = evaluateDangerousGitCommand({
+      command: "flag=--dry-run; git push --force origin main $flag",
+      cwd: repoSha1,
+    });
+    assert.equal(provenDryRun.decision, "allow");
+  });
+
+  test("blocks git push --prune including abbreviations while honoring negation and dry-run", () => {
+    for (const cmd of [
+      "git push --prune origin 'refs/heads/*:refs/heads/*'",
+      "git push --pr origin 'refs/heads/*:refs/heads/*'",
+      "git push --pru origin 'refs/heads/*:refs/heads/*'",
+      "git push --prun origin 'refs/heads/*:refs/heads/*'",
+      "git push --no-prune --prune origin 'refs/heads/*:refs/heads/*'",
+      "git push --dry-run --no-dry-run --prune origin 'refs/heads/*:refs/heads/*'",
+      "git push --prune --no-pr origin 'refs/heads/*:refs/heads/*'",
+    ]) {
+      const res = evaluateDangerousGitCommand({ command: cmd, cwd: repoSha1 });
+      assert.equal(res.decision, "deny", cmd);
+      assert.equal(res.ruleId, "push-delete", cmd);
+    }
+    for (const cmd of [
+      "git push --prune --no-prune origin 'refs/heads/*:refs/heads/*'",
+      "git push --prune --no-pru origin 'refs/heads/*:refs/heads/*'",
+      "git push --dry-run --prune origin 'refs/heads/*:refs/heads/*'",
+      "git push -n --prune origin 'refs/heads/*:refs/heads/*'",
+      "git push --progress origin main",
+      "git push --porcelain origin main",
+      "git push -o prune origin main",
+      "git push origin -- --prune",
+    ]) {
+      const res = evaluateDangerousGitCommand({ command: cmd, cwd: repoSha1 });
+      assert.equal(res.decision, "allow", cmd);
+    }
+    const allowed = evaluateDangerousGitCommand({
+      command: "git push --prune origin 'refs/heads/*:refs/heads/*'",
+      cwd: repoSha1,
+      allow: "push-delete",
+    });
+    assert.equal(allowed.decision, "allow");
+  });
 });
