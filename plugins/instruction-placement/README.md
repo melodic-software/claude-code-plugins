@@ -44,22 +44,25 @@ into CI beside the linters.
   `/instruction-placement:setup` reports it.
 - `git`, for tracked-file discovery. `jq` and the Claude Code CLI are optional, for `verify-load.sh`.
 
-## Git pre-commit entry
+## Git pre-commit entries
 
-The plugin ships one git-hook entry, `index-check` (`git-hooks/entries.json`), which rewrites
-nothing. It runs when a staged path is under a `.claude/rules/` directory (a deletion or rename
-included) or is the index file: the root `AGENTS.md` or `CLAUDE.md` that holds the index marker,
-else the root `AGENTS.md`, else the root `CLAUDE.md`. If the index block
-no longer matches a fresh render, the commit fails with the regenerate command. A repository with
-no index block has not adopted an index and is never failed. The earlier per-edit hook that told
-Claude about drift after each rules edit is gone: the check costs one render at commit, covers
-every author, and `/instruction-placement:check` still gates the same drift in CI.
+The plugin ships two git-hook entries (`git-hooks/entries.json`), neither of which rewrites files:
 
-`/instruction-placement:setup apply install-git-hooks [scope=local|shared]` registers it with the
+- `index-check`: runs when a staged path is under a `.claude/rules/` directory (a deletion or rename
+  included) or is the index file: the root `AGENTS.md` or `CLAUDE.md` that holds the index marker,
+  else the root `AGENTS.md`, else the root `CLAUDE.md`. If the index block no longer matches a fresh
+  render, the commit fails with the regenerate command. A repository with no index block has not
+  adopted an index and is never failed.
+- `glob-check`: runs when a commit deletes or renames a tracked file or touches `.claude/rules/`,
+  skipping without invoking `glob-tools.sh` otherwise. It compares `glob-tools.sh rules` on the base
+  and head and fails only on patterns that become invalid (`zero-match`, `bad-bracket`, or
+  `over-budget`); pre-existing invalid globs on the base pass.
+
+`/instruction-placement:setup apply install-git-hooks [scope=local|shared]` registers them with the
 repository's hook manager (lefthook, husky or plain git hooks). Local scope stays in this clone;
 shared scope commits the copy under `.githooks/instruction-placement/`.
 `/instruction-placement:setup check` reports drift, and the SessionStart probe prints one line
-when the entry is missing, stale or edited. The entry needs no external tool.
+when an entry is missing, stale or edited. Neither entry needs an external tool.
 
 ### Hook budget accounting
 

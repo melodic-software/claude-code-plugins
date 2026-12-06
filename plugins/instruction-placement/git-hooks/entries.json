@@ -13,6 +13,18 @@
       "tools": [],
       "rewrites": false,
       "assets": ["scripts/render-index.sh", "scripts/lib/discover.sh"]
+    },
+    {
+      "name": "glob-check",
+      "event": "pre-commit",
+      "script": "glob-check.sh",
+      "tools": [],
+      "rewrites": false,
+      "assets": [
+        "scripts/check-rule-globs.sh",
+        "scripts/glob-tools.sh",
+        "scripts/lib/discover.sh"
+      ]
     }
   ]
 }

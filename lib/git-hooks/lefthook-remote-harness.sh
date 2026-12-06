@@ -171,10 +171,34 @@ lr_e2e_start() {
   trap 'rm -rf "$WORK"' EXIT
   export GIT_CONFIG_GLOBAL="$WORK/gitconfig" GIT_CONFIG_NOSYSTEM=1
   SRC="$WORK/src"
-  mkdir -p "$SRC/plugins"
-  cp -R "$PLUGIN" "$SRC/plugins/$NAME"
-  cp -R "$TOP/.lefthook" "$SRC/.lefthook"
+  local rel
+  mkdir -p "$SRC/plugins/$NAME" "$SRC/.lefthook"
+  for rel in \
+    .claude-plugin/plugin.json \
+    prerequisites.json \
+    git-hooks/entries.json \
+    git-hooks/lefthook-remote.yml \
+    lib/git-hooks/check-lib.sh \
+    lib/git-hooks/install.mjs \
+    lib/git-hooks/resolve-tool.sh; do
+    if [[ -f "$PLUGIN/$rel" ]]; then
+      mkdir -p "$SRC/plugins/$NAME/${rel%/*}"
+      cp "$PLUGIN/$rel" "$SRC/plugins/$NAME/$rel"
+    fi
+  done
+  while IFS= read -r rel; do
+    [[ -n "$rel" && -f "$PLUGIN/$rel" ]] || continue
+    mkdir -p "$SRC/plugins/$NAME/${rel%/*}"
+    cp "$PLUGIN/$rel" "$SRC/plugins/$NAME/$rel"
+  done < <(jq -r '((.entries // []) + (.retiredEntries // []))[] | ("git-hooks/" + .script), (.assets // [])[]' "$HERE/entries.json" | sort -u)
+  cp "$TOP/.lefthook/remote-entry.sh" "$SRC/.lefthook/remote-entry.sh"
+  while read -r event name script; do
+    [[ -n "$event" && -n "$script" ]] || continue
+    mkdir -p "$SRC/.lefthook/$event"
+    cp "$TOP/.lefthook/$event/$script" "$SRC/.lefthook/$event/$script"
+  done <<<"$LR_JOBS"
   cp "$TOP/lefthook-remote.yml" "$SRC/lefthook-remote.yml"
+  INSTALL="$SRC/plugins/$NAME/lib/git-hooks/install.mjs"
   git init -q -b main "$SRC"
   git -C "$SRC" add -A
   git -C "$SRC" -c user.name=t -c user.email=t@example.invalid commit -q -m src --no-verify

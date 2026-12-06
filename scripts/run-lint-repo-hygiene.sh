@@ -22,6 +22,7 @@ UNCONDITIONAL_GATES=(
   docs-naming
   adr-numbers
   rules-index
+  rule-globs
   as-of-recheck
   reference-verify
   cost-figures
@@ -67,6 +68,14 @@ case "${1:-}" in
     exit 2
     ;;
 esac
+
+gate_rule_globs() {
+  if [[ -z "${DIFF_BASE:-}" ]]; then
+    echo "::notice::No lane base, so rule-globs has no range to check."
+    return 0
+  fi
+  bash plugins/instruction-placement/scripts/check-rule-globs.sh --base "$DIFF_BASE"
+}
 
 gate_reference_verify() {
   if [[ -z "${DIFF_BASE:-}" ]]; then
@@ -190,6 +199,7 @@ run_one_gate() {
     docs-naming) scripts/check-docs-naming.sh --check ;;
     adr-numbers) scripts/check-adr-numbers.sh --check ;;
     rules-index) bash plugins/instruction-placement/scripts/render-index.sh check --file CLAUDE.md ;;
+    rule-globs) gate_rule_globs ;;
     as-of-recheck) scripts/check-as-of-recheck.sh --check ;;
     reference-verify) gate_reference_verify ;;
     cost-figures) scripts/check-cost-figures.sh --check ;;

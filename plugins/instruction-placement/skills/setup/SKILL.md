@@ -125,11 +125,10 @@ Follow [reference/git-hook-decisions.md](reference/git-hook-decisions.md) "check
 
 Follow [reference/git-hook-decisions.md](reference/git-hook-decisions.md) "apply install-git-hooks", with `<plugin>` =
 `instruction-placement`, `<install>` = `${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs`, `<verify-step>` = `check` step
-5, and the entry `index-check`.
+5, and the entries `index-check` and `glob-check`.
 
-The entry rewrites nothing: at commit it fails when a staged path is under `.claude/rules/` or is
-the index file and the generated rules index no longer matches, and prints the regenerate command.
-A repository with no index block is never failed.
+Neither entry rewrites files: `index-check` fails on rules-index drift (absent index blocks never fail), and `glob-check`
+fails when a commit introduces an invalid `.claude/rules/` `paths:` glob while leaving pre-existing invalid globs alone.
 
 ## Hard rules
 
