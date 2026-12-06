@@ -181,7 +181,7 @@ expect "--worktree reports drift for an uncommitted, unstaged rule" 1 "$(rc_of "
 new_repo
 INSTALL="$PLUGIN/lib/git-hooks/install.mjs"
 status="$(node "$INSTALL" copy --scope local --repo "$REPO")"
-expect "the vendored installer installs the entry" '[{"entry":"index-check","status":"installed"}]' "$status"
+expect "the vendored installer installs the entry" '[{"entry":"index-check","status":"installed"},{"entry":"glob-check","status":"installed"}]' "$status"
 expect "the installed copy carries the stamp on line 2" yes \
   "$(grep -qE '^# instruction-placement index-check sha256:[0-9a-f]{64}$' < <(sed -n 2p "$REPO/.git/hooks/instruction-placement/index-check.sh") && echo yes)"
 expect "the renderer and its helper sit beside the installed copy" yes \
@@ -198,7 +198,7 @@ cmd="$(printf '%s\n' "$err" | sed -n 's/^.*Regenerate it: \(bash .*\), then stag
 git -C "$REPO" add AGENTS.md
 git -C "$REPO" commit -q -m rule >/dev/null 2>&1
 expect "running the printed command and staging the index lets the commit through" "0" "$?"
-expect "verify reports ok after the install" "ok	index-check" "$(node "$INSTALL" verify --repo "$REPO")"
+expect "verify reports ok after the install" $'ok\tindex-check\nok\tglob-check' "$(node "$INSTALL" verify --repo "$REPO")"
 
 echo "index-check: $PASS passed, $FAIL failed"
 ((FAIL == 0))

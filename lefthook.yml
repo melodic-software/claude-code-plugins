@@ -20,6 +20,7 @@ pre-commit:
     - bash-format-remote
     - code-tidying-remote-comment-lint
     - go-format-remote-format
+    - instruction-placement-remote-glob-check
     - instruction-placement-remote-index-check
     - javascript-format-remote
     - markdown-format-remote-format

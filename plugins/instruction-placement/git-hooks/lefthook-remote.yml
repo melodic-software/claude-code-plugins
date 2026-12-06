@@ -3,3 +3,6 @@ pre-commit:
     - name: instruction-placement-remote-index-check
       script: instruction-placement-index-check.sh
       runner: sh
+    - name: instruction-placement-remote-glob-check
+      script: instruction-placement-glob-check.sh
+      runner: sh

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/instruction-placement/git-hooks/lefthook-remote.yml plugins/instruction-placement/git-hooks/entries.json plugins/instruction-placement/lib/git-hooks/install.mjs plugins/instruction-placement/git-hooks/index-check.sh plugins/instruction-placement/scripts/render-index.sh .lefthook/*/instruction-placement-* .lefthook/remote-entry.sh lefthook-remote.yml lib/git-hooks/lefthook-remote-harness.sh .github/scripts/pr-require-checks/install-lefthook.sh
+# test-scope: plugins/instruction-placement/git-hooks/lefthook-remote.yml plugins/instruction-placement/git-hooks/entries.json plugins/instruction-placement/lib/git-hooks/install.mjs plugins/instruction-placement/git-hooks/index-check.sh plugins/instruction-placement/git-hooks/glob-check.sh plugins/instruction-placement/scripts/render-index.sh plugins/instruction-placement/scripts/check-rule-globs.sh plugins/instruction-placement/scripts/glob-tools.sh .lefthook/*/instruction-placement-* .lefthook/remote-entry.sh lefthook-remote.yml lib/git-hooks/lefthook-remote-harness.sh .github/scripts/pr-require-checks/install-lefthook.sh
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=../../../lib/git-hooks/lefthook-remote-harness.sh
@@ -41,5 +41,11 @@ printf 'x\n' >"$REPO/notes.txt"
 git -C "$REPO" add notes.txt
 lr_commit unrelated
 lr_expect_pass "index-check: a commit touching neither a rule nor the index passes"
+
+git -C "$REPO" mv src/a.cs src/a.txt
+lr_commit rename-breaks-glob
+lr_expect_block "glob-check: renaming the only file a rule glob matched blocks" instruction-placement-remote-glob-check \
+  '\.claude/rules/csharp\.md:1: paths glob .*became zero-match'
+lr_skip pre-commit instruction-placement-remote-glob-check commit
 
 lr_done

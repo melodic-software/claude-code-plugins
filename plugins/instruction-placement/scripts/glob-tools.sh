@@ -2,8 +2,10 @@
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+discover="$SCRIPT_DIR/lib/discover.sh"
+[[ -f "$discover" ]] || discover="$SCRIPT_DIR/discover.sh"
 # shellcheck source=./lib/discover.sh
-. "$SCRIPT_DIR/lib/discover.sh"
+. "$discover"
 
 MAX_EXPANDED=1000
 MAX_BYTES=4194304
@@ -13,8 +15,8 @@ usage() {
 glob-tools.sh — validate `paths:` globs for Claude Code path-scoped rules.
 
 Usage:
-  glob-tools.sh validate --glob <pattern> [--glob <pattern>...] [--root <dir>] [--breadth-max <pct>]
-  glob-tools.sh rules [--root <dir>] [--breadth-max <pct>]
+  glob-tools.sh validate --glob <pattern> [--glob <pattern>...] [--root <dir>] [--tracked-file <path>] [--breadth-max <pct>]
+  glob-tools.sh rules [--root <dir>] [--tracked-file <path>] [--breadth-max <pct>]
   glob-tools.sh --help
 
 validate  check globs given on the command line
@@ -230,6 +232,7 @@ case "$1" in
 esac
 
 ROOT="$PWD"
+TRACKED_SOURCE=""
 BREADTH_MAX="${CLAUDE_PLUGIN_OPTION_BREADTH_MAX:-75}"
 [[ "$BREADTH_MAX" =~ ^[0-9]+$ ]] || BREADTH_MAX=75
 declare -a CLI_GLOBS=()
@@ -243,6 +246,11 @@ while [[ $# -gt 0 ]]; do
     --root)
       [[ $# -lt 2 ]] && die "--root needs a path"
       ROOT="$2"
+      shift 2
+      ;;
+    --tracked-file)
+      [[ $# -lt 2 ]] && die "--tracked-file needs a path"
+      TRACKED_SOURCE="$2"
       shift 2
       ;;
     --glob)
@@ -260,6 +268,11 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+if [[ -n "$TRACKED_SOURCE" ]]; then
+  [[ -f "$TRACKED_SOURCE" && -r "$TRACKED_SOURCE" ]] || die "--tracked-file is not a readable file: $TRACKED_SOURCE"
+  TRACKED_SOURCE="$(ip_realpath "$TRACKED_SOURCE")"
+fi
+
 [[ -d "$ROOT" ]] || die "--root is not a directory: $ROOT"
 cd "$ROOT" || die "cannot enter --root: $ROOT"
 
@@ -271,7 +284,9 @@ TRACKED_FILE="$(mktemp)"
 ROWS_FILE="$(mktemp)"
 BASE_TRACKED_FILE="$(mktemp)"
 trap 'rm -f "$TRACKED_FILE" "$ROWS_FILE" "$BASE_TRACKED_FILE"' EXIT
-if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+if [[ -n "$TRACKED_SOURCE" ]]; then
+  LC_ALL=C sort "$TRACKED_SOURCE" >"$TRACKED_FILE"
+elif git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   git ls-files -z 2>/dev/null | tr '\0' '\n' | LC_ALL=C sort >"$TRACKED_FILE"
 else
   find . -type f -not -path './.git/*' 2>/dev/null |
