@@ -130,43 +130,12 @@ rdt_winmap_run() {
   rdt_winmap_with_cygpath "$@"
 }
 
-rdt_load_bash_core() {
-  # shellcheck source=block-root-delete-target-deleters.sh
-  source "$_HOOK_SELF/block-root-delete-target-deleters.sh" || exit 70
-  # shellcheck source=block-root-delete-target-launchers.sh
-  source "$_HOOK_SELF/block-root-delete-target-launchers.sh" || exit 70
-  # shellcheck source=block-root-delete-target-bash-segment.sh
-  source "$_HOOK_SELF/block-root-delete-target-bash-segment.sh" || exit 70
-  # shellcheck source=block-root-delete-target-bash-feeds.sh
-  source "$_HOOK_SELF/block-root-delete-target-bash-feeds.sh" || exit 70
-  # shellcheck source=block-root-delete-target-bash-subst.sh
-  source "$_HOOK_SELF/block-root-delete-target-bash-subst.sh" || exit 70
-}
-
 # shellcheck disable=SC2329  # invoked lazily by rdt_check_segment and rdt_parse
 rdt_load_interp() {
   # shellcheck source=block-root-delete-target-interp-lex.sh
   source "$_HOOK_SELF/block-root-delete-target-interp-lex.sh" || exit 70
   # shellcheck source=block-root-delete-target-interp-eval.sh
   source "$_HOOK_SELF/block-root-delete-target-interp-eval.sh" || exit 70
-}
-
-rdt_load_ps() {
-  # shellcheck source=block-root-delete-target-ps-cmdlets.sh
-  source "$_HOOK_SELF/block-root-delete-target-ps-cmdlets.sh" || exit 70
-  # shellcheck source=block-root-delete-target-ps-shells.sh
-  source "$_HOOK_SELF/block-root-delete-target-ps-shells.sh" || exit 70
-  # shellcheck source=block-root-delete-target-ps-walk.sh
-  source "$_HOOK_SELF/block-root-delete-target-ps-walk.sh" || exit 70
-}
-
-rdt_load_judge() {
-  # shellcheck source=block-root-delete-target-resolve.sh
-  source "$_HOOK_SELF/block-root-delete-target-resolve.sh" || exit 70
-  # shellcheck source=block-root-delete-target-judge-tree.sh
-  source "$_HOOK_SELF/block-root-delete-target-judge-tree.sh" || exit 70
-  # shellcheck source=block-root-delete-target-judge.sh
-  source "$_HOOK_SELF/block-root-delete-target-judge.sh" || exit 70
 }
 
 # shellcheck source=block-root-delete-target-state.sh
@@ -193,17 +162,36 @@ elif rdt_is_abs "$PAYLOAD_CWD"; then
   RDT_ORIGINS=("$_rdt_origin")
 fi
 if [[ "$TOOL_NAME" == "PowerShell" ]]; then
-  rdt_load_ps
+  # shellcheck source=block-root-delete-target-ps-cmdlets.sh
+  source "$_HOOK_SELF/block-root-delete-target-ps-cmdlets.sh" || exit 70
+  # shellcheck source=block-root-delete-target-ps-shells.sh
+  source "$_HOOK_SELF/block-root-delete-target-ps-shells.sh" || exit 70
+  # shellcheck source=block-root-delete-target-ps-walk.sh
+  source "$_HOOK_SELF/block-root-delete-target-ps-walk.sh" || exit 70
   rdt_ps_run
 else
-  rdt_load_bash_core
+  # shellcheck source=block-root-delete-target-deleters.sh
+  source "$_HOOK_SELF/block-root-delete-target-deleters.sh" || exit 70
+  # shellcheck source=block-root-delete-target-launchers.sh
+  source "$_HOOK_SELF/block-root-delete-target-launchers.sh" || exit 70
+  # shellcheck source=block-root-delete-target-bash-segment.sh
+  source "$_HOOK_SELF/block-root-delete-target-bash-segment.sh" || exit 70
+  # shellcheck source=block-root-delete-target-bash-feeds.sh
+  source "$_HOOK_SELF/block-root-delete-target-bash-feeds.sh" || exit 70
+  # shellcheck source=block-root-delete-target-bash-subst.sh
+  source "$_HOOK_SELF/block-root-delete-target-bash-subst.sh" || exit 70
   rdt_in_subst=1
   rdt_scan_substitutions "$COMMAND"
   rdt_in_subst=0
   rdt_parse "$COMMAND"
 fi
 if ((${#RDT_P_TEXT[@]})); then
-  rdt_load_judge
+  # shellcheck source=block-root-delete-target-resolve.sh
+  source "$_HOOK_SELF/block-root-delete-target-resolve.sh" || exit 70
+  # shellcheck source=block-root-delete-target-judge-tree.sh
+  source "$_HOOK_SELF/block-root-delete-target-judge-tree.sh" || exit 70
+  # shellcheck source=block-root-delete-target-judge.sh
+  source "$_HOOK_SELF/block-root-delete-target-judge.sh" || exit 70
   rdt_judge_rc=0
   rdt_judge_ask=$(
     HOOK_REFUSE_PENDING=()
