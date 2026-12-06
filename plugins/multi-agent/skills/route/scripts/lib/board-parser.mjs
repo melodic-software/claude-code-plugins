@@ -333,8 +333,9 @@ function parseScoreAndError(scoreCell, errorCell) {
   const eText = cleanMarkdownCell(errorCell ?? '')
   if (!sText) return null
 
-  const intervalMatch = /^([0-9]+(?:\.[0-9]+)?)\s*(%)?(?:[^\n]*?)\binterval\s+([0-9]+(?:\.[0-9]+)?)\s*(?:to|-)\s*([0-9]+(?:\.[0-9]+)?)/i.exec(
-    sText,
+  const normalizedScore = sText.replace(/[\u2012\u2013\u2014\u2212]/g, '-')
+  const intervalMatch = /^([0-9]+(?:\.[0-9]+)?)\s*(%)?(?:[^\n]*?)\binterval\s+([0-9]+(?:\.[0-9]+)?)\s*%?\s*(?:to|-)\s*([0-9]+(?:\.[0-9]+)?)\s*%?/i.exec(
+    normalizedScore,
   )
   if (intervalMatch) {
     const score = Number(intervalMatch[1])
@@ -376,15 +377,17 @@ function parseScoreAndError(scoreCell, errorCell) {
   const unit = plainMatch[2] || null
 
   if (eText) {
-    const errRange = /(?:±|\+\/-|\+-)?\s*([0-9]+(?:\.[0-9]+)?)\s*(%)?/.exec(eText)
-    const bracketRange = /([0-9]+(?:\.[0-9]+)?)\s*(?:to|-|,)\s*([0-9]+(?:\.[0-9]+)?)/.exec(eText)
-    if (bracketRange && !/(?:±|\+\/-|\+-)/.test(eText)) {
+    const normalizedErr = eText.replace(/[\u2012\u2013\u2014\u2212]/g, '-')
+    const bracketRange = /^(?:\[|\()?\s*([0-9]+(?:\.[0-9]+)?)\s*(%)?\s*(?:to|-|,)\s*([0-9]+(?:\.[0-9]+)?)\s*(%)?\s*(?:\]|\))?$/i.exec(
+      normalizedErr,
+    )
+    if (bracketRange) {
       const low = Number(bracketRange[1])
-      const high = Number(bracketRange[2])
+      const high = Number(bracketRange[3])
       if (Number.isFinite(low) && Number.isFinite(high) && high >= low) {
         return {
           score,
-          score_unit: unit,
+          score_unit: unit || bracketRange[2] || bracketRange[4] || null,
           has_error_range: true,
           error_margin: Number(((high - low) / 2).toFixed(4)),
           error_low: low,
@@ -392,6 +395,7 @@ function parseScoreAndError(scoreCell, errorCell) {
         }
       }
     }
+    const errRange = /^(?:±|\+\/-|\+-)?\s*([0-9]+(?:\.[0-9]+)?)\s*(%)?$/.exec(normalizedErr)
     if (errRange) {
       const margin = Number(errRange[1])
       if (Number.isFinite(margin)) {

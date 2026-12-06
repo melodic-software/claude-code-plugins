@@ -222,6 +222,53 @@ test('buildVerdicts computes clear lead, overlapping tie, behind, and abstain co
   assert.equal(leadByV.gemini.error_range, false)
 })
 
+test('parses en-dash confidence intervals as bounds and rejects unrecognized interval syntax without manufacturing margins', () => {
+  const models = {
+    claude: { status: 'ok', models: ['kestrel-1'] },
+    codex: { status: 'ok', models: ['sparrow-1'] },
+  }
+  const enDashPage = `| Model | Score | 95% CI |
+|---|---|---|
+| kestrel-1 | 81.2 | 80.1\u201382.3 |
+| sparrow-1 | 70 | 69\u201371 |
+`
+  const parsed = parseBoardPage(enDashPage, { sourceId: 'terminal-bench' })
+  assert.equal(parsed.status, 'parsed')
+  assert.equal(parsed.rows[0].has_error_range, true)
+  assert.equal(parsed.rows[0].error_low, 80.1)
+  assert.equal(parsed.rows[0].error_high, 82.3)
+  assert.equal(parsed.rows[0].error_margin, 1.1)
+  assert.equal(parsed.rows[1].error_low, 69)
+  assert.equal(parsed.rows[1].error_high, 71)
+  assert.equal(parsed.rows[1].error_margin, 1)
+
+  const verdicts = buildVerdicts(parsed, {
+    sourceId: 'terminal-bench',
+    workload: 'coding',
+    models,
+    pageDate: '2026-12-01',
+  })
+  const byV = Object.fromEntries(verdicts.records.map((r) => [r.vendor, r]))
+  assert.equal(byV.claude.verdict, 'lead')
+  assert.equal(byV.claude.error_range, true)
+  assert.equal(byV.codex.verdict, 'behind')
+  assert.equal(byV.codex.error_range, true)
+
+  const unrecognizedPage = `| Model | Score | 95% CI |
+|---|---|---|
+| kestrel-1 | 81.2 | 80.1 .. 82.3 |
+| sparrow-1 | 70 | 69 / 71 |
+`
+  const unrecParsed = parseBoardPage(unrecognizedPage, { sourceId: 'terminal-bench' })
+  assert.equal(unrecParsed.status, 'parsed')
+  assert.equal(unrecParsed.rows[0].has_error_range, false)
+  assert.equal(unrecParsed.rows[0].error_margin, null)
+  assert.equal(unrecParsed.rows[0].error_low, null)
+  assert.equal(unrecParsed.rows[0].error_high, null)
+  assert.equal(unrecParsed.rows[1].has_error_range, false)
+  assert.equal(unrecParsed.rows[1].error_margin, null)
+})
+
 test('CLI parse-board writes table JSON and verdict JSON cleanly', (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'parse-board-cli-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
