@@ -2224,7 +2224,11 @@ class ReviewClearedFloorTests(unittest.TestCase):
     def test_a_clean_bound_security_review_clears_each_enforcement_path(self):
         self.assertTrue(FLOOR.review)
         raised = [g for g in FLOOR.review if g in FLOOR.high]
-        self.assertEqual(raised, [B + "babysit_verify_evidence.py"])
+        self.assertTrue(
+            all(g.startswith(B + "babysit_verify_evidence") for g in raised)
+        )
+        self.assertIn(B + "babysit_verify_evidence.py", raised)
+        self.assertEqual(len(raised), 26)
         for glob in (g for g in FLOOR.review if g not in raised):
             with self.subTest(glob):
                 path = glob.replace("**", "x.md")
