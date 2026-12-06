@@ -250,11 +250,18 @@ resolve_manifest_rules() {
             printf 'REPO:%s\t%s\t%s\n' "$resolved" "$hit_oid" "$vpath" >>"$raw_files"
           fi
         elif manifest_has_prefix "$manifest" "$resolved"; then
-          local dir_prefix="$resolved" v_prefix="$vpath"
+          local dir_prefix="$resolved" v_prefix="$vpath" rules_hit
           if [[ "$vpath" == ".claude" || "$vpath" == */.claude ]]; then
             dir_prefix="$resolved/rules"
             v_prefix="$vpath/rules"
             printf '%s\n' "$dir_prefix" >>"$out_targets"
+            rules_hit="$(manifest_lookup "$manifest" "$dir_prefix")"
+            if [[ -n "$rules_hit" ]]; then
+              if [[ "${rules_hit%%$'\t'*}" == "120000" ]]; then
+                printf '%d\t%s\t%s\t%s\n' "$((depth + 1))" "${rules_hit#*$'\t'}" "$v_prefix" "$dir_prefix" >>"$next_queue"
+              fi
+              continue
+            fi
             manifest_has_prefix "$manifest" "$dir_prefix" || continue
           fi
           while IFS=$'\t' read -r emode eoid erel; do

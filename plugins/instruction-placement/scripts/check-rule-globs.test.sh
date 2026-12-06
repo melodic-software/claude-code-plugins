@@ -334,6 +334,27 @@ rc=$?
 assert_eq "nested symlink alias to valid root rule passes in --base" "0" "$rc"
 assert_eq "nested symlink alias in --base produces no output" "" "$out"
 
+r_twolink="$(new_repo)"
+mkdir -p "$r_twolink/src" "$r_twolink/config" "$r_twolink/shared-rules"
+printf 'x\n' >"$r_twolink/src/a.ts"
+printf -- '---\npaths:\n  - "src/*.ts"\n---\n\n# Two-link rule\n' >"$r_twolink/shared-rules/ts.md"
+ln -s "config" "$r_twolink/.claude"
+ln -s "../shared-rules" "$r_twolink/config/rules"
+commit_all "$r_twolink" base
+base_twolink="$(git -C "$r_twolink" rev-parse HEAD)"
+
+git -C "$r_twolink" rm -q src/a.ts
+out="$(bash "$SCRIPT" --staged --root "$r_twolink" 2>&1)"
+rc=$?
+assert_eq "two-link .claude -> config and config/rules -> ../shared-rules fails in --staged" "1" "$rc"
+assert_contains "two-link --staged names rule and pattern" "$out" ".claude/rules/ts.md:1: paths glob 'src/*.ts' became zero-match"
+
+commit_all "$r_twolink" delete-ts
+out="$(bash "$SCRIPT" --base "$base_twolink" --root "$r_twolink" 2>&1)"
+rc=$?
+assert_eq "two-link .claude -> config and config/rules -> ../shared-rules fails in --base" "1" "$rc"
+assert_contains "two-link --base names rule and pattern" "$out" ".claude/rules/ts.md:1: paths glob 'src/*.ts' became zero-match"
+
 STUB_FAIL="$TMP/stub-fail"
 mkdir -p "$STUB_FAIL"
 cp "$SCRIPT" "$STUB_FAIL/check-rule-globs.sh"
