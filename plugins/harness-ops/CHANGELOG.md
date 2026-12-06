@@ -3,6 +3,16 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.1.6] - 2026-12-06
+
+### Changed
+
+- The rendered-view branding option now reads "Page branding (JSON)" in /config, short enough to show in full.
+
+- Decomposed `skills/inventory/scripts/inventory.py` into vertical-slice modules under `inventory_lib/` while preserving the CLI, JSON/text outputs, exit codes, and public symbol facade.
+
+- Updated the 13 `hooks` and `session-start` behavior-probe `expect.json` fixtures from `claude-haiku-5-5` to `claude-sonnet-5-5` per the zero-`haiku` routing policy.
+
 ## [13.1.5] - 2026-12-05
 
 ### Fixed

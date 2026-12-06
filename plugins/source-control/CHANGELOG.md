@@ -3,6 +3,24 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [19.4.3] - 2026-12-06
+
+### Changed
+
+- The shared view registry's branding option title is now "Page branding (JSON)", matching the plugins that declare it.
+
+- Shared `gitleaks-rules.json` now syncs from repo-root canonical `vendor/gitleaks/gitleaks-rules.json`; this plugin's copy is byte-identical and nothing else in it changed.
+
+- Switch `babysit-prs` merge policy kill-switch reads to canonical `FACTORY_LANES_ENABLED` and `FACTORY_LANES_REPO_ENABLED` (exact `"true"` required to proceed).
+
+### Fixed
+
+- `babysit-prs` now states the required-checks prefix only for an immediate merge-gate `--merge` run; an arm or merge-queue enqueue takes no prefix, as its safety reference says.
+
+- fetch-logs `--job` now downloads job logs that contain ANSI color codes on gh 2.106.0 and later, and a failed per-job download reports the error gh printed.
+
+- Add the `## convention_source` section, decoy path line under `## notes`, and tracked neutral convention fixture for `source-control:setup` eval case 21 so `source-control-r001` detection and heading-scoped cleanup are exercisable ([#20664](https://github.com/melodic-software/claude-code-plugins/issues/20664)).
+
 ## [19.4.2] - 2026-12-05
 
 ### Changed

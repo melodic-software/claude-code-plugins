@@ -3,6 +3,12 @@
 All notable changes to the `go-format` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [4.0.0] - 2026-12-06
+
+### Removed
+
+- **Breaking:** Removed the `go_format_end_of_turn` option and the `Stop` hook row (`hooks/go-format.sh --end-of-turn` and `hooks/end-of-turn-seen.sh`). Formatting continues via the `PostToolUse` hook on `.go` edits and the git `pre-commit` entry.
+
 ## [3.1.0] - 2026-12-05
 
 ### Changed

@@ -4,6 +4,14 @@ All notable changes to the `knowledge` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [3.7.16] - 2026-12-06
+
+### Changed
+
+- The rendered-view branding option now reads "Page branding (JSON)" in /config, short enough to show in full.
+
+- `workflows/docpage-digest-batch.js` no longer accepts `haiku` in `MODELS`, enforcing the zero-`haiku` routing rubric.
+
 ## [3.7.15] - 2026-12-05
 
 ### Fixed

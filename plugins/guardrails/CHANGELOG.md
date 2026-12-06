@@ -3,6 +3,16 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [6.5.0] - 2026-12-06
+
+### Added
+
+- Extract the harness-agnostic portable Node command-safety engine (`core/dangerous-git-policy.mjs` and `core/shell-parse.mjs`) with a standalone CLI returning structured JSON decisions, plus a thin `k = 1` Claude Code `PreToolUse` Node adapter (`hooks/block-dangerous-git.mjs`) verified byte-for-byte equivalent against `hooks/block-dangerous-git.sh`.
+
+### Changed
+
+- The hook stdin timeout option now reads "Stdin read timeout (seconds)" in /config, short enough to show in full.
+
 ## [6.4.0] - 2026-12-05
 
 ### Added

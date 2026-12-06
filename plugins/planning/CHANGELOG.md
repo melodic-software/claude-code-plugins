@@ -3,6 +3,18 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.6.24] - 2026-12-06
+
+### Changed
+
+- The rendered-view branding option now reads "Page branding (JSON)" in /config, short enough to show in full.
+
+- Shared `yaml_subset.py` now syncs from repo-root canonical `lib/yaml_subset.py`; no behavioral change to this plugin.
+
+- `workflows/plan-panel.js` no longer accepts `haiku` in `MODELS`, enforcing the zero-`haiku` routing rubric.
+
+- Split `plugins/planning/shared/session.py` into vertical-slice modules under `plugins/planning/shared/session_lib/` behind a compatibility facade, and updated `session_bridge.py`'s `plugin_build()` to hash Python subpackage modules so stale-build restarts detect changes inside `session_lib/`.
+
 ## [8.6.23] - 2026-12-05
 
 ### Fixed

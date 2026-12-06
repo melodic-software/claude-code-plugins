@@ -3,6 +3,12 @@
 All notable changes to the `performance` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.17.17] - 2026-12-06
+
+### Changed
+
+- Shared `ratchet.py` and `gitleaks-rules.json` now sync from repo-root canonicals (`lib/ratchet.py`, `vendor/gitleaks/gitleaks-rules.json`); no behavioral change to this plugin.
+
 ## [0.17.16] - 2026-12-05
 
 ### Changed
