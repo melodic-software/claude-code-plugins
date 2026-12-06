@@ -73,8 +73,8 @@ jobs:
         id: kill
         uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
-          value: ${{ vars.CLAUDE_LANES_DISABLED }}
-          repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
+          value: ${{ vars.FACTORY_LANES_ENABLED }}
+          repo-value: ${{ vars.FACTORY_LANES_REPO_ENABLED }}
           budget: "true"
           lane: maintenance-measure-skill-edit
           standards-path: ${{ steps.standards.outputs.path }}
@@ -285,8 +285,8 @@ jobs:
         id: kill
         uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
-          value: ${{ vars.CLAUDE_LANES_DISABLED }}
-          repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
+          value: ${{ vars.FACTORY_LANES_ENABLED }}
+          repo-value: ${{ vars.FACTORY_LANES_REPO_ENABLED }}
 
       - name: Stop when the kill switch is on
         if: steps.kill.outputs.proceed != 'true'
@@ -844,8 +844,8 @@ jobs:
           lane: maintenance-measure-skill-edit
           activity: apply-skill-edit-branch
           standards-sha: ${{ needs.check-inputs.outputs.standards-sha }}
-          kill-switch-value: ${{ vars.CLAUDE_LANES_DISABLED }}
-          kill-switch-repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
+          kill-switch-value: ${{ vars.FACTORY_LANES_ENABLED }}
+          kill-switch-repo-value: ${{ vars.FACTORY_LANES_REPO_ENABLED }}
           broker-url: ${{ vars.LANES_BROKER_URL }}
           broker-audience: ${{ vars.LANES_BROKER_AUDIENCE }}
           artifact-id: ${{ needs.scan.outputs.artifact-id }}
@@ -925,8 +925,8 @@ jobs:
           lane: maintenance-measure-skill-edit
           activity: publish-skill-edit-pr
           standards-sha: ${{ needs.check-inputs.outputs.standards-sha }}
-          kill-switch-value: ${{ vars.CLAUDE_LANES_DISABLED }}
-          kill-switch-repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
+          kill-switch-value: ${{ vars.FACTORY_LANES_ENABLED }}
+          kill-switch-repo-value: ${{ vars.FACTORY_LANES_REPO_ENABLED }}
           artifact-id: ${{ needs.compare-passes.outputs.artifact-id }}
           artifact-dir: ${{ runner.temp }}/win
           mint-token: "false"

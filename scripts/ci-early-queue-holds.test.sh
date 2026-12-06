@@ -84,7 +84,7 @@ expect() {
   rm -rf "$TMP_ROOT/api-budget"
   out="$(PATH="$TMP_ROOT/bin:$PATH" STUB_LOG="$TMP_ROOT/log" STUB_PULL="$3" STUB_STATUSES="$4" \
     GITHUB_REPOSITORY=o/r GITHUB_REF="${GROUP_REF-$REF}" RULES="${RULES_DIR-$RULES}" RUNNER_TEMP="$TMP_ROOT" \
-    LANES_APP_SENDER_ID="${SENDER_ID:-99}" STUB_COMMENTS="${STUB_COMMENTS:-[]}" STUB_REVIEWS="${STUB_REVIEWS:-[]}" STUB_EDITED="${STUB_EDITED:-}" LANES_DISABLED="${DISABLED-false}" LANES_REPO_DISABLED=false bash -e "$TMP_ROOT/body.sh" 2>&1)" && rc=0 || rc=$?
+    LANES_APP_SENDER_ID="${SENDER_ID:-99}" STUB_COMMENTS="${STUB_COMMENTS:-[]}" STUB_REVIEWS="${STUB_REVIEWS:-[]}" STUB_EDITED="${STUB_EDITED:-}" FACTORY_LANES_ENABLED="${ENABLED-true}" FACTORY_LANES_REPO_ENABLED=true bash -e "$TMP_ROOT/body.sh" 2>&1)" && rc=0 || rc=$?
   if [[ "$rc" -ne "$want_rc" ]]; then
     fail "$label: expected rc=$want_rc got rc=$rc out='$out'"
   elif [[ -n "${5:-}" && "$out" != *"$5"* ]]; then
@@ -127,18 +127,18 @@ expect "the base tracker's human-gated label holds" 1 "$(pull '[{"name":"hitl"}]
 expect "with the tracker's own label, needs-human is not a hold" 0 "$(pull '[{"name":"needs-human"}]')" "[]"
 rm "$RULES/tracker.json"
 expect "a pr-unblock stop on the head does not hold" 0 "$(pull)" "[$(status pr-unblock/fix-ci failure)]"
-DISABLED=true expect "the lanes App's pull request fails while the kill switch is on" 1 "$(pull '[]' '{"id":99,"type":"Bot"}')" "[]" \
+ENABLED=false expect "the lanes App's pull request fails while the kill switch is on" 1 "$(pull '[]' '{"id":99,"type":"Bot"}')" "[]" \
   "::error::#7: the lanes kill switch is on"
-DISABLED=true expect "a person's pull request is not held by the kill switch" 0 "$(pull)" "[]"
-DISABLED=false expect "the lanes App's pull request passes with the switch off" 0 "$(pull '[]' '{"id":99,"type":"Bot"}')" "[]"
-DISABLED=true
+ENABLED=false expect "a person's pull request is not held by the kill switch" 0 "$(pull)" "[]"
+ENABLED=true expect "the lanes App's pull request passes with the switch off" 0 "$(pull '[]' '{"id":99,"type":"Bot"}')" "[]"
+ENABLED=false
 expect "every hold is named, and a pr-unblock stop is none" 1 "$(pull '[{"name":"do-not-merge"}]' '{"id":99,"type":"Bot"}')" "[$(status pr-unblock/conflict error)]" \
   "the lanes kill switch is on" "'pr-unblock/conflict' is error"
 n=$(grep -c "^::error::" <<<"$(PATH="$TMP_ROOT/bin:$PATH" STUB_LOG="$TMP_ROOT/log" STUB_PULL="$(pull '[{"name":"do-not-merge"}]' '{"id":99,"type":"Bot"}')" \
 STUB_STATUSES="[$(status pr-unblock/conflict error)]" GITHUB_REPOSITORY=o/r GITHUB_REF="$REF" RULES="$RULES" RUNNER_TEMP="$TMP_ROOT" \
-LANES_APP_SENDER_ID=99 LANES_DISABLED=true LANES_REPO_DISABLED=false bash -e "$TMP_ROOT/body.sh" 2>&1)")
+LANES_APP_SENDER_ID=99 FACTORY_LANES_ENABLED=false FACTORY_LANES_REPO_ENABLED=true bash -e "$TMP_ROOT/body.sh" 2>&1)")
 if [[ "$n" -eq 2 ]]; then ok "two holds give two errors"; else fail "two holds gave $n errors"; fi
-unset DISABLED
+unset ENABLED
 
 FIXTURE="$ROOT/.github/scripts/pr-merge/fixtures/queued-pin-hold.json"
 PIN_REF="refs/heads/gh-readonly-queue/main/pr-19855-$GROUP_BASE"

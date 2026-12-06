@@ -42,8 +42,8 @@ jobs:
         id: kill
         uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
-          value: ${{ vars.CLAUDE_LANES_DISABLED }}
-          repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
+          value: ${{ vars.FACTORY_LANES_ENABLED }}
+          repo-value: ${{ vars.FACTORY_LANES_REPO_ENABLED }}
           budget: "true"
           stop-notice: "{why} this run (reason {reason}, cause {cause}); nothing read or filed"
 

@@ -378,8 +378,8 @@ test("limits: a set lane-level key overrides its default and keeps the others; a
     { pools: [] },
     { step: 1 },
     { shadow: "false" },
-    { variable: "CLAUDE_LANES_REPO_DISABLED" },
-    { variable: "CLAUDE_LANES_DISABLED" },
+    { variable: "FACTORY_LANES_REPO_ENABLED" },
+    { variable: "FACTORY_LANES_ENABLED" },
     { "valid-minutes": 59 },
   ]) {
     const rejected = edited((doc) => {

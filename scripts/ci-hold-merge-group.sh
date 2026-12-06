@@ -9,8 +9,8 @@ declare -F gh_read >/dev/null || . "$RUNNER_TEMP/gh-read.sh"
 BASE_SHA="${BASE_SHA:-}"
 BASE_CONFIG="${BASE_CONFIG:-}"
 LANES_APP_ID="${LANES_APP_ID:-}"
-LANES_DISABLED="${LANES_DISABLED:-}"
-LANES_REPO_DISABLED="${LANES_REPO_DISABLED:-}"
+FACTORY_LANES_ENABLED="${FACTORY_LANES_ENABLED:-}"
+FACTORY_LANES_REPO_ENABLED="${FACTORY_LANES_REPO_ENABLED:-}"
 
 pr=$(sed -nE 's#^(refs/heads/)?gh-readonly-queue/.+/pr-([0-9]+)-[0-9a-f]{40}$#\2#p' <<<"$GITHUB_REF")
 if [[ -z "$pr" ]]; then
@@ -99,9 +99,9 @@ if [[ "$author" != User ]]; then
     exit 1
   }
 fi
-if [[ "$LANES_DISABLED" != false || "$LANES_REPO_DISABLED" != false ]]; then
+if [[ "$FACTORY_LANES_ENABLED" != true || "$FACTORY_LANES_REPO_ENABLED" != true ]]; then
   if [[ "$lanes" == true ]]; then
-    echo "::error::#$pr: the lanes kill switch is on (CLAUDE_LANES_DISABLED=${LANES_DISABLED:-unset}, CLAUDE_LANES_REPO_DISABLED=${LANES_REPO_DISABLED:-unset}); refusing merge group."
+    echo "::error::#$pr: the lanes kill switch is on (FACTORY_LANES_ENABLED=${FACTORY_LANES_ENABLED:-unset}, FACTORY_LANES_REPO_ENABLED=${FACTORY_LANES_REPO_ENABLED:-unset}); refusing merge group."
     exit 1
   fi
   comments=$(gh_read "repos/$GITHUB_REPOSITORY/issues/$pr/comments?per_page=100" --paginate --jq '.[] | @json') || {
@@ -110,15 +110,15 @@ if [[ "$LANES_DISABLED" != false || "$LANES_REPO_DISABLED" != false ]]; then
   }
   # shellcheck disable=SC2016 # JavaScript, not shell
   if ! sw=$(jq -s --argjson n "$pr" --arg t "$author" '{number: $n, user: {type: $t}, comments: .}' <<<"$comments" |
-    LANES_APP_ID="$LANES_APP_ID" LANES_DISABLED="$LANES_DISABLED" LANES_REPO_DISABLED="$LANES_REPO_DISABLED" \
+    LANES_APP_ID="$LANES_APP_ID" FACTORY_LANES_ENABLED="$FACTORY_LANES_ENABLED" FACTORY_LANES_REPO_ENABLED="$FACTORY_LANES_REPO_ENABLED" \
       node --input-type=module -e 'import { readFileSync } from "node:fs";
       import { pathToFileURL } from "node:url";
       const { fromRest, switchHold } = await import(pathToFileURL(process.argv[2]).href);
       const data = JSON.parse(readFileSync(0, "utf8"));
       const reason = switchHold(data, {
         appId: process.env.LANES_APP_ID,
-        disabled: process.env.LANES_DISABLED,
-        repoDisabled: process.env.LANES_REPO_DISABLED,
+        enabled: process.env.FACTORY_LANES_ENABLED,
+        repoEnabled: process.env.FACTORY_LANES_REPO_ENABLED,
         items: data.comments.map(fromRest),
       });
       if (reason) console.log(reason);' switch "$module"); then

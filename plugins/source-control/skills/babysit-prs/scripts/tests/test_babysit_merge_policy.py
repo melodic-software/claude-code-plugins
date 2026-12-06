@@ -748,42 +748,42 @@ class KillSwitch(unittest.TestCase):
     VARS = f"repos/{REPO}/actions/variables"
 
     def fake(
-        self, org: str | None = "false", repo: Any = "false", shadow: Any = 404
+        self, org: str | None = "true", repo: Any = "true", shadow: Any = 404
     ) -> GhFake:
         gh = GhFake().install(self)
         gh.rest[f"{self.VARS}?per_page=1"] = {"total_count": 0, "variables": []}
-        org_vars = [{"name": "CLAUDE_REVIEW_DISABLED", "value": "false"}]
+        org_vars = [{"name": "FACTORY_REVIEW_DISABLED", "value": "false"}]
         if org is not None:
-            org_vars.append({"name": "CLAUDE_LANES_DISABLED", "value": org})
+            org_vars.append({"name": "FACTORY_LANES_ENABLED", "value": org})
         gh.rest[f"repos/{REPO}/actions/organization-variables?per_page=100"] = {
             "total_count": len(org_vars),
             "variables": org_vars,
         }
-        gh.rest[f"{self.VARS}/CLAUDE_LANES_REPO_DISABLED"] = (
+        gh.rest[f"{self.VARS}/FACTORY_LANES_REPO_ENABLED"] = (
             repo
             if isinstance(repo, int)
-            else {"name": "CLAUDE_LANES_REPO_DISABLED", "value": repo}
+            else {"name": "FACTORY_LANES_REPO_ENABLED", "value": repo}
         )
-        gh.rest[f"{self.VARS}/CLAUDE_LANES_DISABLED"] = (
+        gh.rest[f"{self.VARS}/FACTORY_LANES_ENABLED"] = (
             shadow
             if isinstance(shadow, int)
-            else {"name": "CLAUDE_LANES_DISABLED", "value": shadow}
+            else {"name": "FACTORY_LANES_ENABLED", "value": shadow}
         )
         return gh
 
-    def test_both_exactly_false_and_no_shadow_proceeds(self) -> None:
+    def test_both_exactly_true_and_no_shadow_proceeds(self) -> None:
         self.fake()
         self.assertTrue(policy.read_kill_switch(REPO).proceed)
 
     def test_every_other_state_refuses(self) -> None:
         cases = {
-            "org true": {"org": "true"},
+            "org false": {"org": "false"},
             "org absent": {"org": None},
-            "org False": {"org": "False"},
-            "repo true": {"repo": "true"},
+            "org True": {"org": "True"},
+            "repo false": {"repo": "false"},
             "repo absent": {"repo": 404},
             "repo unreadable": {"repo": 500},
-            "shadow present": {"shadow": "false"},
+            "shadow present": {"shadow": "true"},
             "shadow unreadable": {"shadow": 403},
         }
         for name, overrides in cases.items():
@@ -4778,10 +4778,10 @@ class Assess(unittest.TestCase):
         variables = f"repos/{REPO}/actions/variables"
         gh.rest[f"{variables}?per_page=1"] = {"variables": []}
         gh.rest[f"repos/{REPO}/actions/organization-variables?per_page=100"] = {
-            "variables": [{"name": "CLAUDE_LANES_DISABLED", "value": "false"}]
+            "variables": [{"name": "FACTORY_LANES_ENABLED", "value": "true"}]
         }
-        gh.rest[f"{variables}/CLAUDE_LANES_REPO_DISABLED"] = {"value": "false"}
-        gh.rest[f"{variables}/CLAUDE_LANES_DISABLED"] = 404
+        gh.rest[f"{variables}/FACTORY_LANES_REPO_ENABLED"] = {"value": "true"}
+        gh.rest[f"{variables}/FACTORY_LANES_ENABLED"] = 404
         gh.rest[f"{variables}/CLAUDE_LANES_MERGE_RUNG_CAP"] = 404
         empty = {"pageInfo": {"hasNextPage": False, "endCursor": None}, "nodes": []}
         gh.graphql["PolicyIssuesByAuthor"] = {"repository": {"issues": empty}}
@@ -5030,12 +5030,12 @@ class Assess(unittest.TestCase):
 
     def test_the_kill_switch_is_read_before_the_default_branch(self) -> None:
         gh = self.readable()
-        gh.rest[f"repos/{REPO}/actions/variables/CLAUDE_LANES_REPO_DISABLED"] = {
-            "value": "true"
+        gh.rest[f"repos/{REPO}/actions/variables/FACTORY_LANES_REPO_ENABLED"] = {
+            "value": "false"
         }
         gh.rest[f"repos/{REPO}"] = 502
         result = self.assess(post_merge=mock.Mock(side_effect=AssertionError))
-        self.assertEqual(result.reason, "kill-switch:repo-switch-not-false")
+        self.assertEqual(result.reason, "kill-switch:repo-switch-not-true")
 
     def test_without_a_post_merge_check_the_path_refuses(self) -> None:
         self.readable()
@@ -5043,12 +5043,12 @@ class Assess(unittest.TestCase):
 
     def test_the_kill_switch_stops_before_the_post_merge_check(self) -> None:
         gh = self.readable()
-        gh.rest[f"repos/{REPO}/actions/variables/CLAUDE_LANES_REPO_DISABLED"] = {
-            "value": "true"
+        gh.rest[f"repos/{REPO}/actions/variables/FACTORY_LANES_REPO_ENABLED"] = {
+            "value": "false"
         }
         never = mock.Mock(side_effect=AssertionError("must not run"))
         result = self.assess(post_merge=never)
-        self.assertEqual(result.reason, "kill-switch:repo-switch-not-false")
+        self.assertEqual(result.reason, "kill-switch:repo-switch-not-true")
         self.assertIs(result.enabled, False)
 
     def test_another_listed_account_refuses_before_the_kill_switch(self) -> None:
@@ -8508,7 +8508,7 @@ class LaneAssess(unittest.TestCase):
         self.assertFalse(str(result.reason).startswith("kill-switch:"))
         read = " ".join(" ".join(c) for c in gh.calls)
         self.assertNotIn("organization-variables", read)
-        self.assertNotIn("CLAUDE_LANES_REPO_DISABLED", read)
+        self.assertNotIn("FACTORY_LANES_REPO_ENABLED", read)
 
     def test_the_lane_refuses_without_the_workflow_kill_switch(self) -> None:
         for value, reason in (
@@ -8527,14 +8527,14 @@ class LaneAssess(unittest.TestCase):
 
     def test_local_babysit_ignores_a_passed_kill_switch_value(self) -> None:
         gh = Assess.readable(self)
-        gh.rest[f"repos/{REPO}/actions/variables/CLAUDE_LANES_REPO_DISABLED"] = {
-            "value": "true"
+        gh.rest[f"repos/{REPO}/actions/variables/FACTORY_LANES_REPO_ENABLED"] = {
+            "value": "false"
         }
         result = self.assess(
             post_merge=mock.Mock(side_effect=AssertionError),
             lane_kill_switch="proceed",
         )
-        self.assertEqual(result.reason, "kill-switch:repo-switch-not-false")
+        self.assertEqual(result.reason, "kill-switch:repo-switch-not-true")
 
     def test_the_lane_counts_only_its_own_merges_in_flight(self) -> None:
         self.readable()

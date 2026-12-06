@@ -2453,9 +2453,9 @@ class TimeoutRerunTests(Base):
 
 KILL_NOTICE = {
     "claude-review": "a kill switch stops this review"
-    " (lanes: kill-switch, CLAUDE_REVIEW_DISABLED: false)",
+    " (lanes: kill-switch, FACTORY_REVIEW_DISABLED: false)",
     "claude-security-review": "a kill switch stops this security review"
-    " (lanes: kill-switch, CLAUDE_SECURITY_REVIEW_DISABLED: false)",
+    " (lanes: kill-switch, FACTORY_SECURITY_REVIEW_DISABLED: false)",
 }
 
 

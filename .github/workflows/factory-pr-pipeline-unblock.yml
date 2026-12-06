@@ -88,8 +88,8 @@ jobs:
     needs: [resolve]
     if: >-
       needs.resolve.outputs.proceed == 'true' &&
-      vars.CLAUDE_LANES_DISABLED == 'false' &&
-      vars.CLAUDE_LANES_REPO_DISABLED == 'false' &&
+      vars.FACTORY_LANES_ENABLED == 'true' &&
+      vars.FACTORY_LANES_REPO_ENABLED == 'true' &&
       ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
       (github.event_name == 'workflow_run' && github.event.workflow_run.head_repository.full_name == github.repository))
     cache-mode: none
@@ -110,6 +110,5 @@ jobs:
       broker-url: ${{ vars.LANES_BROKER_URL }}
       broker-audience: ${{ vars.LANES_BROKER_AUDIENCE }}
     secrets:
-      CLAUDE_API_KEY: ${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
       FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}

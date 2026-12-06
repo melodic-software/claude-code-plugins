@@ -35,8 +35,8 @@ def _variable(owner: str, name: str, variable: str) -> tuple[int | None, str | N
 
 def read_kill_switch(repo: str) -> KillSwitch:
     """Proceed only when the variables surface reads, the organization's
-    `CLAUDE_LANES_DISABLED` and the repository's `CLAUDE_LANES_REPO_DISABLED`
-    are each exactly `false`, and no repository-level `CLAUDE_LANES_DISABLED`
+    `FACTORY_LANES_ENABLED` and the repository's `FACTORY_LANES_REPO_ENABLED`
+    are each exactly `true`, and no repository-level `FACTORY_LANES_ENABLED`
     shadows the organization's."""
     owner, name = _p()._split_repo(repo)
     if not _p()._variables_readable(owner, name):
@@ -50,11 +50,11 @@ def read_kill_switch(repo: str) -> KillSwitch:
     except _p().PolicyReadError:
         return _p().KillSwitch(False, "org-variables-unreadable")
     switches = [v.get("value") for v in org if v.get("name") == _p().ORG_SWITCH]
-    if switches != ["false"]:
-        return _p().KillSwitch(False, "org-switch-not-false")
+    if switches != ["true"]:
+        return _p().KillSwitch(False, "org-switch-not-true")
     status, value = _p()._variable(owner, name, _p().REPO_SWITCH)
-    if status != 200 or value != "false":
-        return _p().KillSwitch(False, "repo-switch-not-false")
+    if status != 200 or value != "true":
+        return _p().KillSwitch(False, "repo-switch-not-true")
     status, _ = _p()._variable(owner, name, _p().ORG_SWITCH)
     if status != 404:
         return _p().KillSwitch(

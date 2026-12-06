@@ -56,28 +56,28 @@ const headersOf = (limit, remaining, reset) => ({
   "x-ratelimit-resource": "core",
 });
 
-test("proceeds only when the org and the repository switch both read exactly false", () => {
-  assert.deepEqual(checkKillSwitch("false", "false"), { proceed: "true", reason: "ok", cause: "ok" });
+test("proceeds only when the org and the repository switch both read exactly true", () => {
+  assert.deepEqual(checkKillSwitch("true", "true"), { proceed: "true", reason: "ok", cause: "ok" });
 });
 
-const NOT_FALSE = [
+const NOT_TRUE = [
   ["unset", undefined],
   ["empty", ""],
-  ["true", "true"],
-  ["FALSE in capitals", "FALSE"],
-  ["false with whitespace", " false"],
-  ["a timed value", "true@2026-11-11T11:00:00Z"],
+  ["false", "false"],
+  ["TRUE in capitals", "TRUE"],
+  ["true with whitespace", " true"],
+  ["a timed value", "false@2026-11-11T11:00:00Z"],
 ];
 
-for (const [label, value] of NOT_FALSE) {
+for (const [label, value] of NOT_TRUE) {
   test(`stops when the org switch is ${label}, whatever the repository switch`, () => {
-    for (const repo of ["false", "true", undefined]) {
+    for (const repo of ["true", "false", undefined]) {
       assert.deepEqual(checkKillSwitch(value, repo), { proceed: "false", reason: "kill-switch", cause: "switch" });
     }
   });
 
-  test(`stops when the repository switch is ${label} and the org switch is false`, () => {
-    assert.deepEqual(checkKillSwitch("false", value), { proceed: "false", reason: "kill-switch", cause: "switch" });
+  test(`stops when the repository switch is ${label} and the org switch is true`, () => {
+    assert.deepEqual(checkKillSwitch("true", value), { proceed: "false", reason: "kill-switch", cause: "switch" });
   });
 }
 
@@ -217,7 +217,7 @@ async function runMain(env, answer, { rateLimits, resolved, nowMs = NOW_MS } = {
   }
 }
 
-const OFF = { KILL_SWITCH_VALUE: "false", REPO_KILL_SWITCH_VALUE: "false" };
+const OFF = { KILL_SWITCH_VALUE: "true", REPO_KILL_SWITCH_VALUE: "true" };
 const START = { ...OFF, BUDGET_CHECK: "true" };
 const empty = () => rateLimitResponse({ headers: headersOf(5000, 0, RESET) });
 
@@ -236,12 +236,12 @@ test("by default the gate checks the switches only and makes no /rate_limit call
     assert.deepEqual(outputs, { proceed: "true", reason: "ok", cause: "ok", reset: "" }, "an empty pool does not stop it");
     assert.ok(!lines.some((line) => line.includes("start-gate")), "no start-gate notice or warning");
   }
-  const { calls, outputs } = await runMain({ KILL_SWITCH_VALUE: "true", REPO_KILL_SWITCH_VALUE: "false" }, empty);
+  const { calls, outputs } = await runMain({ KILL_SWITCH_VALUE: "false", REPO_KILL_SWITCH_VALUE: "true" }, empty);
   assert.deepEqual([calls.length, outputs], [0, { proceed: "false", reason: "kill-switch", cause: "switch", reset: "" }]);
 });
 
 test("a start gate whose switch stops makes no budget call", async () => {
-  const { calls, outputs } = await runMain({ ...START, KILL_SWITCH_VALUE: "true" }, empty);
+  const { calls, outputs } = await runMain({ ...START, KILL_SWITCH_VALUE: "false" }, empty);
   assert.equal(calls.length, 0);
   assert.deepEqual(outputs, { proceed: "false", reason: "kill-switch", cause: "switch", reset: "" });
 });
@@ -365,7 +365,7 @@ const recordsOf = (lines) => lines.filter((line) => line.startsWith("::notice ti
 
 test("every stop logs one stop record of its cause and reset, and a go logs none", async () => {
   const cases = [
-    ["switch", { ...OFF, KILL_SWITCH_VALUE: "true" }, empty, ['{"pool":null,"cause":"switch","reset":null}']],
+    ["switch", { ...OFF, KILL_SWITCH_VALUE: "false" }, empty, ['{"pool":null,"cause":"switch","reset":null}']],
     ["budget", START, rateLimitResponse({ headers: headersOf(5000, 499, RESET) }), [`{"pool":"core","cause":"budget","reset":${RESET}}`]],
     ["defer", DEFER, reading(2000, 1800), [`{"pool":"core","cause":"defer","reset":${NOW_S + 1800}}`]],
     ["go", START, rateLimitResponse({ headers: headersOf(5000, 500, RESET) }), []],
@@ -381,7 +381,7 @@ const LANE_NOTICE = "{why} this run (reason {reason}, cause {cause}); nothing re
 
 test("a stop writes the caller's stop-notice with the text its removed report step wrote, and a go or an empty template writes none", async () => {
   const cases = [
-    ["switch", { ...OFF, KILL_SWITCH_VALUE: "true" }, empty, ["::notice::the lanes kill switch stops this run (reason kill-switch, cause switch); nothing read or filed"]],
+    ["switch", { ...OFF, KILL_SWITCH_VALUE: "false" }, empty, ["::notice::the lanes kill switch stops this run (reason kill-switch, cause switch); nothing read or filed"]],
     ["budget", START, rateLimitResponse({ headers: headersOf(5000, 499, RESET) }), [`::notice::the GITHUB_TOKEN budget is low until ${RESET} (epoch seconds), which stops this run (reason kill-switch, cause budget); nothing read or filed`]],
     ["defer", DEFER, reading(2000, 1800), ["::notice::the lanes kill switch stops this run (reason kill-switch, cause defer); nothing read or filed"]],
     ["go", START, rateLimitResponse({ headers: headersOf(5000, 500, RESET) }), []],
@@ -392,7 +392,7 @@ test("a stop writes the caller's stop-notice with the text its removed report st
   }
   const plain = await runMain({ ...START, STOP_NOTICE: "the lanes kill switch stops this run (reason: {reason}); nothing dispatched" }, rateLimitResponse({ headers: headersOf(5000, 499, RESET) }));
   assert.deepEqual(noticesOf(plain.lines), ["::notice::the lanes kill switch stops this run (reason: kill-switch); nothing dispatched"], "a template without {why} keeps its fixed wording on a budget stop");
-  const silent = await runMain({ ...OFF, KILL_SWITCH_VALUE: "true" }, empty);
+  const silent = await runMain({ ...OFF, KILL_SWITCH_VALUE: "false" }, empty);
   assert.deepEqual(noticesOf(silent.lines), [], "no stop-notice, no notice");
 });
 
@@ -401,7 +401,7 @@ test("a stop-notice cannot start a second workflow command line", () => {
 });
 
 test("CLI with a stop-notice still writes proceed=false and exits 0, so the job stops as it did", () => {
-  const { status, stdout, outputs } = runCli({ KILL_SWITCH_VALUE: "true", REPO_KILL_SWITCH_VALUE: "false", STOP_NOTICE: "the lanes kill switch stops this run (reason {reason}); nothing checked or merged" });
+  const { status, stdout, outputs } = runCli({ KILL_SWITCH_VALUE: "false", REPO_KILL_SWITCH_VALUE: "true", STOP_NOTICE: "the lanes kill switch stops this run (reason {reason}); nothing checked or merged" });
   assert.equal(status, 0);
   assert.deepEqual(outputs, { proceed: "false", reason: "kill-switch", cause: "switch", reset: "" });
   assert.match(stdout, /^::notice::the lanes kill switch stops this run \(reason kill-switch\); nothing checked or merged$/m);
@@ -507,7 +507,7 @@ test("a failed read on the defer path proceeds", async () => {
 });
 
 test("a switch stop on a defer gate makes no budget read", async () => {
-  const { calls, outputs } = await runMain({ ...DEFER, KILL_SWITCH_VALUE: "true" }, empty);
+  const { calls, outputs } = await runMain({ ...DEFER, KILL_SWITCH_VALUE: "false" }, empty);
   assert.deepEqual([calls.length, outputs.cause], [0, "switch"]);
 });
 
@@ -840,7 +840,7 @@ test("a gate with no wait budget never waits, however near the reset", async () 
 });
 
 test("a switch stop never waits", async () => {
-  const { calls, sleeps, outputs } = await runWaiting({ ...START, KILL_SWITCH_VALUE: "true", WAIT_SECONDS: "1200" }, []);
+  const { calls, sleeps, outputs } = await runWaiting({ ...START, KILL_SWITCH_VALUE: "false", WAIT_SECONDS: "1200" }, []);
   assert.deepEqual([calls.length, sleeps.length, outputs.cause], [0, 0, "switch"]);
 });
 
@@ -855,8 +855,8 @@ test("no remaining workflow gate passes wait-seconds", () => {
   assert.deepEqual(waiting, []);
 });
 
-test("CLI writes proceed=true when both switches are exactly false and exits 0", () => {
-  const { status, stdout, outputs } = runCli({ KILL_SWITCH_VALUE: "false", REPO_KILL_SWITCH_VALUE: "false" });
+test("CLI writes proceed=true when both switches are exactly true and exits 0", () => {
+  const { status, stdout, outputs } = runCli({ KILL_SWITCH_VALUE: "true", REPO_KILL_SWITCH_VALUE: "true" });
   assert.equal(status, 0);
   assert.deepEqual(outputs, { proceed: "true", reason: "ok", cause: "ok", reset: "" });
   assert.doesNotMatch(stdout, /start-gate/);
@@ -890,7 +890,7 @@ test("CLI start gate in a checkout without log-api-budget warns, reads no budget
 });
 
 test("CLI writes proceed=false when the repository switch is unset and exits 0", () => {
-  const { status, outputs } = runCli({ KILL_SWITCH_VALUE: "false" });
+  const { status, outputs } = runCli({ KILL_SWITCH_VALUE: "true" });
   assert.equal(status, 0);
   assert.deepEqual(outputs, { proceed: "false", reason: "kill-switch", cause: "switch", reset: "" });
 });

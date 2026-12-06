@@ -19,7 +19,7 @@ const CONFIG = JSON.parse(readFileSync(path.join(REPO, ".github/lane-config.json
 const WORKFLOWS = path.join(REPO, ".github/workflows");
 const NOW = Date.parse("2026-11-26T07:41:00Z");
 const DAY = 86_400_000;
-const OFF = { KILL_SWITCH_VALUE: "false", REPO_KILL_SWITCH_VALUE: "false" };
+const OFF = { KILL_SWITCH_VALUE: "true", REPO_KILL_SWITCH_VALUE: "true" };
 
 const KINDS = { "pull-request": "pr-run-plugin-evals", scheduled: "maintenance-scan-architecture", issue: "upstream-apply-changelog" };
 
@@ -75,7 +75,7 @@ test("the gate run as its action runs it, with a lane, reads the block and exits
 });
 
 test("a switch that stops the lane stops it whatever the block says, and the block is never read", async () => {
-  for (const env of [{ KILL_SWITCH_VALUE: "true" }, { REPO_KILL_SWITCH_VALUE: "" }]) {
+  for (const env of [{ KILL_SWITCH_VALUE: "false" }, { REPO_KILL_SWITCH_VALUE: "" }]) {
     const { outputs } = await runLane(KINDS["pull-request"], { block: { enabled: true }, env });
     assert.deepEqual([outputs.proceed, outputs.cause, outputs.enabled], ["false", "switch", ""], JSON.stringify(env));
   }

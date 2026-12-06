@@ -141,8 +141,8 @@ function assertKillSwitchJob(gate, { starts = false, defers = false, notice, lan
   assert.equal(kill.id, "kill");
   assert.equal(kill["continue-on-error"], undefined);
   assert.deepEqual(kill.with, {
-    value: "${{ vars.CLAUDE_LANES_DISABLED }}",
-    "repo-value": "${{ vars.CLAUDE_LANES_REPO_DISABLED }}",
+    value: "${{ vars.FACTORY_LANES_ENABLED }}",
+    "repo-value": "${{ vars.FACTORY_LANES_REPO_ENABLED }}",
     ...(starts && { budget: "true" }),
     ...(defers && { defer: "true", "defer-job": "review", "resolved-config": "${{ runner.temp }}/defer-config.json" }),
     ...(notice && { "stop-notice": notice }),
@@ -2058,7 +2058,16 @@ const evalKeyOnly = { legs: ["subscription", "fallback"], reason: EVAL_KEY_ONLY 
 const EVAL_NO_FALLBACK =
   'owner decision "Dedicated eval lane credentials" (architecture#235), keeping 2026-11-23\'s Q14 and Q53 limits: an eval run spends the evals key first and moves to the evals subscription token with no fallback token, so a limit stop ends the run (docs/review/evals.md)';
 const evalNoFallback = { legs: ["fallback"], reason: EVAL_NO_FALLBACK };
+const FACTORY_OAUTH_ONLY =
+  "OAuth-only posture with Console API keys disabled: thin factory callers omit CLAUDE_API_KEY (melodic-software/control-hub#39)";
+const factoryOauthOnly = { legs: ["key"], reason: FACTORY_OAUTH_ONLY };
 const LEG_EXEMPTIONS = {
+  "factory-dossier.yml automations dossier": factoryOauthOnly,
+  "factory-intake.yml issue-lane intake": factoryOauthOnly,
+  "factory-pr-pipeline.yml reviews pr-pipeline": factoryOauthOnly,
+  "factory-pr-pipeline-unblock.yml automations unblock": factoryOauthOnly,
+  "factory-sweep.yml automations sweep": factoryOauthOnly,
+  "factory-work.yml automations work": factoryOauthOnly,
   "pr-run-plugin-evals.yml evals run-eval": evalNoFallback,
   "pr-run-plugin-evals.yml evals compare-before": evalNoFallback,
   "pr-run-plugin-evals.yml evals compare-after": evalNoFallback,
@@ -2068,7 +2077,7 @@ const LEG_EXEMPTIONS = {
   "maintenance-measure-skill-edit.yml evals generate-edit": evalKeyOnly,
   "maintenance-measure-skill-edit.yml evals measure-edit": evalKeyOnly,
 };
-const EXEMPTION_ISSUE = /(?:\(#13586\)|\(docs\/review\/evals\.md\))$/;
+const EXEMPTION_ISSUE = /(?:\(#13586\)|\(melodic-software\/control-hub#39\)|\(docs\/review\/evals\.md\))$/;
 const legOf = (name) => (name === FALLBACK_SECRET ? "fallback" : /_CLAUDE_API_KEY$/.test(name) ? "key" : "subscription");
 function exemptionProblems(missing, exemptions, lanes) {
   const problems = [];
@@ -2391,5 +2400,38 @@ test("report-outcome keeps the base checkout its run-time .base imports need", (
   const config = parse(read("../../../docs/conventions/pr-pipeline.yaml"));
   assert.equal(config.activities["report-outcome"].checkout, "base");
   assert.match(read("../../scripts/work-resolve-issue/report-outcome.mjs"), /env\.BASE_PATH \|\| "\.base", "\.github", "actions"/);
+});
+
+test("factory write callers gate on FACTORY_LANES_ENABLED fail-closed, factory-pr-pipeline stays decoupled with FACTORY_REVIEW switches, and all six omit CLAUDE_API_KEY", () => {
+  const canonicalBrake = "vars.FACTORY_LANES_ENABLED == 'true' && vars.FACTORY_LANES_REPO_ENABLED == 'true'";
+  const writeCallers = [
+    ["factory-dossier.yml", ["dossier"]],
+    ["factory-intake.yml", ["label-needs-triage", "intake"]],
+    ["factory-pr-pipeline-unblock.yml", ["unblock"]],
+    ["factory-sweep.yml", ["sweep"]],
+    ["factory-work.yml", ["work"]],
+  ];
+  for (const [file, jobIds] of writeCallers) {
+    const jobs = workflow(file).jobs;
+    for (const id of jobIds) {
+      const expr = String(jobs[id]?.if ?? "").replace(/\s+/g, " ");
+      assert.ok(expr.includes(canonicalBrake), `${file} ${id} must gate fail-closed on FACTORY_LANES_ENABLED and FACTORY_LANES_REPO_ENABLED`);
+      assert.doesNotMatch(expr, /CLAUDE_LANES_(?:REPO_)?DISABLED/, `${file} ${id} must not reference retired legacy lane brakes`);
+    }
+  }
+  const prPipelineIf = String(workflow("factory-pr-pipeline.yml").jobs["pr-pipeline"]?.if ?? "");
+  assert.doesNotMatch(prPipelineIf, /FACTORY_LANES_(?:REPO_)?ENABLED|CLAUDE_LANES_(?:REPO_)?DISABLED|CLAUDE_(?:SECURITY_)?REVIEW_DISABLED/, "factory-pr-pipeline.yml stays decoupled from lane brakes and legacy review switches");
+  assert.match(prPipelineIf, /vars\.FACTORY_REVIEW_DISABLED != 'true'/, "factory-pr-pipeline.yml reads FACTORY_REVIEW_DISABLED");
+  assert.match(prPipelineIf, /vars\.FACTORY_SECURITY_REVIEW_DISABLED != 'true'/, "factory-pr-pipeline.yml reads FACTORY_SECURITY_REVIEW_DISABLED");
+  for (const [file, jobId] of [
+    ["factory-dossier.yml", "dossier"],
+    ["factory-intake.yml", "intake"],
+    ["factory-pr-pipeline.yml", "pr-pipeline"],
+    ["factory-pr-pipeline-unblock.yml", "unblock"],
+    ["factory-sweep.yml", "sweep"],
+    ["factory-work.yml", "work"],
+  ]) {
+    assert.ok(!Object.hasOwn(workflow(file).jobs[jobId]?.secrets ?? {}, "CLAUDE_API_KEY"), `${file} ${jobId} omits dead CLAUDE_API_KEY`);
+  }
 });
 
