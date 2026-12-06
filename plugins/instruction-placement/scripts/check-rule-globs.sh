@@ -112,34 +112,107 @@ is_fixture_path() {
   esac
 }
 
-normalize_relpath() {
-  local base_dir="$1" target="$2" joined
-  [[ "$target" != /* ]] || return 1
-  if [[ -z "$base_dir" || "$base_dir" == "." ]]; then
-    joined="$target"
-  else
-    joined="$base_dir/$target"
+resolve_manifest_target() {
+  local manifest="$1" base_dir="$2" target="$3" hops="$4" out_targets="$5"
+  RESOLVED_KIND=""
+  RESOLVED_PATH=""
+  RESOLVED_DEPTH="$hops"
+
+  if [[ "$target" == /* ]]; then
+    RESOLVED_KIND="ext"
+    RESOLVED_PATH="$target"
+    return 0
   fi
-  local -a stack=()
-  local seg
-  local IFS=/
-  for seg in $joined; do
-    case "$seg" in
-      "" | ".") ;;
-      "..")
-        ((${#stack[@]} > 0)) || return 1
+
+  local -a raw_segs=() stack=() pending=() sym_segs=()
+  local seg cur hit mode oid sym_target ext_rest i
+
+  if [[ -n "$base_dir" && "$base_dir" != "." ]]; then
+    IFS=/ read -r -a raw_segs <<<"$base_dir"
+    for seg in "${raw_segs[@]+"${raw_segs[@]}"}"; do
+      [[ -z "$seg" || "$seg" == "." ]] || stack+=("$seg")
+    done
+  fi
+
+  IFS=/ read -r -a raw_segs <<<"$target"
+  for seg in "${raw_segs[@]+"${raw_segs[@]}"}"; do
+    [[ -z "$seg" || "$seg" == "." ]] || pending+=("$seg")
+  done
+
+  while ((${#pending[@]} > 0)); do
+    seg="${pending[0]}"
+    if ((${#pending[@]} > 1)); then
+      pending=("${pending[@]:1}")
+    else
+      pending=()
+    fi
+
+    if [[ "$seg" == ".." ]]; then
+      if ((${#stack[@]} == 0)); then
+        ext_rest=".."
+        for ((i = 0; i < ${#pending[@]}; i++)); do
+          ext_rest+="/${pending[$i]}"
+        done
+        RESOLVED_KIND="ext"
+        RESOLVED_PATH="$ROOT/$ext_rest"
+        RESOLVED_DEPTH="$hops"
+        return 0
+      fi
+      unset 'stack[${#stack[@]}-1]'
+      stack=("${stack[@]+"${stack[@]}"}")
+      continue
+    fi
+
+    stack+=("$seg")
+    if ((${#pending[@]} > 0)); then
+      cur="${stack[0]}"
+      for ((i = 1; i < ${#stack[@]}; i++)); do
+        cur+="/${stack[$i]}"
+      done
+      hit="$(manifest_lookup "$manifest" "$cur")"
+      if [[ -n "$hit" ]]; then
+        mode="${hit%%$'\t'*}"
+        oid="${hit#*$'\t'}"
+        [[ "$mode" == "120000" ]] || return 1
+        ((hops < 32)) || return 1
+        hops=$((hops + 1))
+        printf '%s\n' "$cur" >>"$out_targets"
+        sym_target="$(git -C "$ROOT" cat-file blob "$oid" 2>/dev/null)" || return 1
+        [[ -n "$sym_target" ]] || return 1
         unset 'stack[${#stack[@]}-1]'
         stack=("${stack[@]+"${stack[@]}"}")
-        ;;
-      *) stack+=("$seg") ;;
-    esac
+        if [[ "$sym_target" == /* ]]; then
+          ext_rest="${sym_target%/}"
+          for ((i = 0; i < ${#pending[@]}; i++)); do
+            ext_rest+="/${pending[$i]}"
+          done
+          RESOLVED_KIND="ext"
+          RESOLVED_PATH="$ext_rest"
+          RESOLVED_DEPTH="$hops"
+          return 0
+        fi
+        raw_segs=()
+        sym_segs=()
+        IFS=/ read -r -a raw_segs <<<"$sym_target"
+        for seg in "${raw_segs[@]+"${raw_segs[@]}"}"; do
+          [[ -z "$seg" || "$seg" == "." ]] || sym_segs+=("$seg")
+        done
+        if ((${#sym_segs[@]} > 0)); then
+          pending=("${sym_segs[@]}" "${pending[@]}")
+        fi
+      fi
+    fi
   done
+
   ((${#stack[@]} > 0)) || return 1
-  local out="${stack[0]}" i
+  cur="${stack[0]}"
   for ((i = 1; i < ${#stack[@]}; i++)); do
-    out+="/${stack[$i]}"
+    cur+="/${stack[$i]}"
   done
-  printf '%s' "$out"
+  RESOLVED_KIND="repo"
+  RESOLVED_PATH="$cur"
+  RESOLVED_DEPTH="$hops"
+  return 0
 }
 
 write_commit_manifest() {
@@ -228,6 +301,7 @@ resolve_manifest_rules() {
 
   local depth oid vpath srcpath target base_dir resolved hit hit_mode hit_oid
   local emode eoid erel sub_vpath sub_src ext_path ext_real
+  local RESOLVED_KIND RESOLVED_PATH RESOLVED_DEPTH
   while [[ -s "$queue" ]]; do
     : >"$next_queue"
     while IFS=$'\t' read -r depth oid vpath srcpath; do
@@ -236,7 +310,10 @@ resolve_manifest_rules() {
       target="$(git -C "$ROOT" cat-file blob "$oid" 2>/dev/null)" || continue
       [[ -n "$target" ]] || continue
       base_dir="$(dirname "$srcpath")"
-      if resolved="$(normalize_relpath "$base_dir" "$target")"; then
+      resolve_manifest_target "$manifest" "$base_dir" "$target" "$depth" "$out_targets" || continue
+      depth="$RESOLVED_DEPTH"
+      if [[ "$RESOLVED_KIND" == "repo" ]]; then
+        resolved="$RESOLVED_PATH"
         printf '%s\n' "$resolved" >>"$out_targets"
         hit="$(manifest_lookup "$manifest" "$resolved")"
         if [[ -n "$hit" ]]; then
@@ -277,13 +354,7 @@ resolve_manifest_rules() {
           done < <(manifest_list_prefix "$manifest" "$dir_prefix")
         fi
       else
-        if [[ "$target" == /* ]]; then
-          ext_path="$target"
-        elif [[ "$base_dir" == "." ]]; then
-          ext_path="$ROOT/$target"
-        else
-          ext_path="$ROOT/$base_dir/$target"
-        fi
+        ext_path="$RESOLVED_PATH"
         if [[ -f "$ext_path" && "$vpath" == *.md ]] &&
           [[ "$vpath" == .claude/rules/* || "$vpath" == */.claude/rules/* ]]; then
           ext_real="$(resolve_fs_realpath "$ext_path")"

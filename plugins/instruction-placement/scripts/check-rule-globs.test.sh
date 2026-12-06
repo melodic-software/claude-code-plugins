@@ -355,6 +355,88 @@ rc=$?
 assert_eq "two-link .claude -> config and config/rules -> ../shared-rules fails in --base" "1" "$rc"
 assert_contains "two-link --base names rule and pattern" "$out" ".claude/rules/ts.md:1: paths glob 'src/*.ts' became zero-match"
 
+r_mid="$(new_repo)"
+mkdir -p "$r_mid/src" "$r_mid/shared/rules" "$r_mid/.claude/rules"
+printf 'x\n' >"$r_mid/src/a.ts"
+printf -- '---\npaths:\n  - "src/*.ts"\n---\n\n# Intermediate symlink rule\n' >"$r_mid/shared/rules/ts.md"
+ln -s "shared" "$r_mid/alias"
+ln -s "../../alias/rules/ts.md" "$r_mid/.claude/rules/ts.md"
+commit_all "$r_mid" base
+base_mid="$(git -C "$r_mid" rev-parse HEAD)"
+
+git -C "$r_mid" rm -q src/a.ts
+out="$(bash "$SCRIPT" --staged --root "$r_mid" 2>&1)"
+rc=$?
+assert_eq "intermediate symlinked directory alias -> shared fails in --staged when matching file deleted" "1" "$rc"
+assert_contains "intermediate symlink --staged names rule and pattern" "$out" ".claude/rules/ts.md:1: paths glob 'src/*.ts' became zero-match"
+
+commit_all "$r_mid" delete-ts
+out="$(bash "$SCRIPT" --base "$base_mid" --root "$r_mid" 2>&1)"
+rc=$?
+assert_eq "intermediate symlinked directory alias -> shared fails in --base when matching file deleted" "1" "$rc"
+assert_contains "intermediate symlink --base names rule and pattern" "$out" ".claude/rules/ts.md:1: paths glob 'src/*.ts' became zero-match"
+
+r_midedit="$(new_repo)"
+mkdir -p "$r_midedit/src" "$r_midedit/shared/rules" "$r_midedit/.claude/rules"
+printf 'x\n' >"$r_midedit/src/a.ts"
+printf -- '---\npaths:\n  - "src/*.ts"\n---\n\n# Intermediate symlink edit rule\n' >"$r_midedit/shared/rules/ts.md"
+ln -s "shared" "$r_midedit/alias"
+ln -s "../../alias/rules/ts.md" "$r_midedit/.claude/rules/ts.md"
+commit_all "$r_midedit" base
+base_midedit="$(git -C "$r_midedit" rev-parse HEAD)"
+
+printf -- '---\npaths:\n  - "src/[bad/*.ts"\n---\n\n# Intermediate symlink edit rule\n' >"$r_midedit/shared/rules/ts.md"
+git -C "$r_midedit" add shared/rules/ts.md
+out="$(bash "$SCRIPT" --staged --root "$r_midedit" 2>&1)"
+rc=$?
+assert_eq "editing target through intermediate symlink fails in --staged" "1" "$rc"
+assert_contains "edited target through intermediate symlink --staged names rule" "$out" ".claude/rules/ts.md:1: paths glob 'src/[bad/*.ts' is bad-bracket"
+
+commit_all "$r_midedit" edit-target
+out="$(bash "$SCRIPT" --base "$base_midedit" --root "$r_midedit" 2>&1)"
+rc=$?
+assert_eq "editing target through intermediate symlink fails in --base" "1" "$rc"
+assert_contains "edited target through intermediate symlink --base names rule" "$out" ".claude/rules/ts.md:1: paths glob 'src/[bad/*.ts' is bad-bracket"
+
+r_middir="$(new_repo)"
+mkdir -p "$r_middir/src" "$r_middir/shared/rules" "$r_middir/.claude"
+printf 'x\n' >"$r_middir/src/a.ts"
+printf -- '---\npaths:\n  - "src/*.ts"\n---\n\n# Intermediate dir symlink rule\n' >"$r_middir/shared/rules/ts.md"
+ln -s "shared" "$r_middir/alias"
+ln -s "../alias/rules" "$r_middir/.claude/rules"
+commit_all "$r_middir" base
+base_middir="$(git -C "$r_middir" rev-parse HEAD)"
+
+git -C "$r_middir" rm -q src/a.ts
+out="$(bash "$SCRIPT" --staged --root "$r_middir" 2>&1)"
+rc=$?
+assert_eq "symlinked .claude/rules through intermediate alias -> shared fails in --staged" "1" "$rc"
+assert_contains "intermediate dir symlink --staged names rule and pattern" "$out" ".claude/rules/ts.md:1: paths glob 'src/*.ts' became zero-match"
+
+commit_all "$r_middir" delete-ts
+out="$(bash "$SCRIPT" --base "$base_middir" --root "$r_middir" 2>&1)"
+rc=$?
+assert_eq "symlinked .claude/rules through intermediate alias -> shared fails in --base" "1" "$rc"
+assert_contains "intermediate dir symlink --base names rule and pattern" "$out" ".claude/rules/ts.md:1: paths glob 'src/*.ts' became zero-match"
+
+r_loop="$(new_repo)"
+mkdir -p "$r_loop/src" "$r_loop/.claude/rules"
+printf 'x\n' >"$r_loop/src/a.ts"
+ln -s "b" "$r_loop/a"
+ln -s "a" "$r_loop/b"
+ln -s "../../a/rules/ts.md" "$r_loop/.claude/rules/ts.md"
+commit_all "$r_loop" base
+base_loop="$(git -C "$r_loop" rev-parse HEAD)"
+
+git -C "$r_loop" rm -q src/a.ts
+out="$(bash "$SCRIPT" --staged --root "$r_loop" 2>&1)"
+rc=$?
+assert_eq "intermediate symlink loop terminates cleanly without failing" "0" "$rc"
+commit_all "$r_loop" delete-ts
+out="$(bash "$SCRIPT" --base "$base_loop" --root "$r_loop" 2>&1)"
+rc=$?
+assert_eq "intermediate symlink loop in --base terminates cleanly" "0" "$rc"
+
 STUB_FAIL="$TMP/stub-fail"
 mkdir -p "$STUB_FAIL"
 cp "$SCRIPT" "$STUB_FAIL/check-rule-globs.sh"
