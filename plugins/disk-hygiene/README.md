@@ -253,6 +253,30 @@ success is not proof the interpreter is real; the check proves it with the alias
   [Using Python on Windows: Troubleshooting](https://docs.python.org/3/using/windows.html#troubleshooting)
   live.
 
+### Portable command-safety CLI
+
+The harness-agnostic evaluator lives in `skills/clean/scripts/destructive_guard_core.py` (backed by
+`lib/guard_shell_rules.py` and `lib/guard_powershell_rules.py`), with zero Claude Code hook envelope
+or environment coupling. `skills/clean/scripts/destructive_guard.py` is a thin `PreToolUse` adapter
+over that core. External harnesses and CI can evaluate any shell command directly:
+
+```shell
+python3 skills/clean/scripts/destructive_guard_core.py \
+  --command "<shell command>" \
+  [--cwd "<working-dir>"] \
+  [--mode belt|engine-gate] \
+  [--tool Bash|PowerShell] \
+  [--authorized-data-root "<data-root>"] \
+  [--disabled]
+```
+
+Pass `--command-stdin` instead of `--command` to read the raw command from stdin. Stdout is a single
+JSON object:
+
+```json
+{"decision":"allow|ask|deny","rule":"...","reason":"...","deferred":false,"mode":"belt","tool":"Bash","command_kind":null}
+```
+
 ## Reading guard decisions after the fact
 
 Every verdict the guard reaches is appended to a local record under the plugin's own persistent

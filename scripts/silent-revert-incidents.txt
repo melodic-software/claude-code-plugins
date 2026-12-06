@@ -146,7 +146,13 @@ fires 9239f1541b1b15a2a183ad6b4067e577f931e3f1 [f603880dad4003477ec7cac27654fce9
 # reports `ok` just as readily. Each literal occurs exactly once in the file and
 # each is absent at 9239f1541 and present at its parent, so a partial re-land in
 # either direction leaves one of the two red.
-marker 9239f1541b1b15a2a183ad6b4067e577f931e3f1 plugins/disk-hygiene/skills/clean/scripts/destructive_guard.py _FIND_SIDE_EFFECT_PRIMARIES = frozenset(
+# DECISION (moved module): the harness-agnostic command-safety evaluator was
+# separated from the Claude Code hook adapter (`destructive_guard.py`) into
+# `plugins/disk-hygiene/lib/guard_shell_rules.py` + `destructive_guard_core.py`.
+# `_FIND_SIDE_EFFECT_PRIMARIES` and its sole use in `is_readonly_find` moved
+# verbatim to `lib/guard_shell_rules.py` and stay wired on every Bash
+# evaluation; both rows now bind to that file.
+marker 9239f1541b1b15a2a183ad6b4067e577f931e3f1 plugins/disk-hygiene/lib/guard_shell_rules.py _FIND_SIDE_EFFECT_PRIMARIES = frozenset(
 # DECISION (updated marker, #14546): the use row read
 # `name.casefold() for name in _FIND_SIDE_EFFECT_PRIMARIES` until #14546
 # (55a2f6d69) rewrote the predicate from a casefolded set comprehension to a
@@ -157,7 +163,7 @@ marker 9239f1541b1b15a2a183ad6b4067e577f931e3f1 plugins/disk-hygiene/skills/clea
 # both spellings share: it occurs exactly once on main, once at 9239f1541's
 # parent, and not at 9239f1541, and it never matches the definition line.
 # --verify-known-incidents skips marker rows; only --verify-restoration reads it.
-marker 9239f1541b1b15a2a183ad6b4067e577f931e3f1 plugins/disk-hygiene/skills/clean/scripts/destructive_guard.py in _FIND_SIDE_EFFECT_PRIMARIES
+marker 9239f1541b1b15a2a183ad6b4067e577f931e3f1 plugins/disk-hygiene/lib/guard_shell_rules.py in _FIND_SIDE_EFFECT_PRIMARIES
 
 # The third merge from the same night, surfaced by this canary's own
 # calibration run rather than by the #2691 audit. #2633's squash dropped work
