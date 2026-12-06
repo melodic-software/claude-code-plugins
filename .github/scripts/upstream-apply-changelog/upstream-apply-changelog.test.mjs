@@ -52,7 +52,7 @@ import {
   validatePlan,
   WORK_STATUS_FIELD_NAME,
 } from "./upstream-apply-changelog.mjs";
-import { BODY_HOLD } from "../intake-triage/admit.mjs";
+const BODY_HOLD = /^[^\S\r\n]*hold:/im;
 
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";

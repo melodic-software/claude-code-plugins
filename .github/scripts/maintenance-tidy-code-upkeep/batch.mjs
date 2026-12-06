@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { rateLimitLatch } from "../../actions/log-api-budget/rate-guard.mjs";
-import { createGitHubApi } from "../apply-patch/apply-patch.mjs";
+import { createGitHubApi } from "../lib/github-git-api.mjs";
 import { refsIssue } from "../pr-merge/merge-holds.mjs";
 import {
   api,

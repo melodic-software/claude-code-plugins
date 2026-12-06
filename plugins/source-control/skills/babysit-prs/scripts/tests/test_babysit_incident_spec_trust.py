@@ -1,4 +1,4 @@
-# test-scope: .github/scripts/pr-verify/resolve-pr.mjs .github/scripts/maintenance-monitor-signals/issues.mjs
+# test-scope: plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence.py
 """The gate's main-red incident trust rule (`babysit_verify_evidence._trusted_spec`)
 agrees with resolve-pr.mjs mainRedIncident: an issue github-actions[bot] wrote,
 nobody else last edited, titled `Restore the failing required checks on main`
@@ -156,20 +156,6 @@ class AMainRedIncidentTheLaneFiled(unittest.TestCase):
                 trusted, fake = judge(author=author)
                 self.assertIs(trusted, False)
                 self.assertEqual(fake.issue_reads, 0)
-
-
-class TheCopiesMatchTheFiler(unittest.TestCase):
-    def test_the_title_and_marker_are_what_issues_mjs_files(self) -> None:
-        filer = (
-            pathlib.Path(__file__).resolve().parents[6]
-            / ".github/scripts/maintenance-monitor-signals/issues.mjs"
-        ).read_text(encoding="utf-8")
-        self.assertIn(f'"1 main red": {{ title: "{ve.MAIN_RED_TITLE}"', filer)
-        self.assertIn(
-            "<!-- factory-monitor key=${incidentKey(signal)} fp=${stateFingerprint(findings)} -->",
-            filer,
-        )
-        self.assertIn('const INCIDENT = "incident:";', filer)
 
 
 if __name__ == "__main__":

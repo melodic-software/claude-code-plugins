@@ -19,12 +19,8 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 import babysit_postmerge as postmerge
 import babysit_verify_evidence as ve
 
-ADMIT = (
-    pathlib.Path(__file__).resolve().parents[6]
-    / ".github/scripts/intake-triage/admit.mjs"
-)
-SIZE_SPLIT = ADMIT.parent / "size-split.mjs"
-RESOLVE_CONFIG = ADMIT.parents[2] / "actions/resolve-config/resolve-config.mjs"
+GITHUB_ROOT = pathlib.Path(__file__).resolve().parents[6] / ".github"
+RESOLVE_CONFIG = GITHUB_ROOT / "actions/resolve-config/resolve-config.mjs"
 REPO = "example-org/example-repo"
 ISSUE = 7
 MAIN_TIP = "a" * 40

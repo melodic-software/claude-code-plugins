@@ -4,7 +4,6 @@ import { test } from "node:test";
 
 import { parse, stringify } from "yaml";
 
-import { LIMIT_DEFAULTS, WIP_DEFAULTS, resolveWip } from "../../scripts/work-resolve-issue/limits.mjs";
 import { LANE_LEVEL_DEFAULTS } from "../../scripts/lib/lane-level.mjs";
 import { LEVEL_VARIABLE } from "../../scripts/lib/lane-level-value.mjs";
 
@@ -352,12 +351,6 @@ test("limits: a config with no limits leaf resolves today's thirteen values", ()
   assert.deepEqual(run(fixture("valid.yaml")).limits, LIMITS);
 });
 
-test("limits: resolve-config's defaults and LIMIT_DEFAULTS in work-resolve-issue/limits.mjs are one set", () => {
-  const resolved = run(fixture("valid.yaml")).limits;
-  const shared = Object.fromEntries(Object.keys(LIMIT_DEFAULTS).map((key) => [key, resolved[key]]));
-  assert.deepEqual(shared, { ...LIMIT_DEFAULTS });
-});
-
 test("limits: a set leaf overrides its default and leaves the others", () => {
   const config = edited((doc) => {
     doc.limits = { "fallback-reset": 2, "limit-stops-per-issue": 4, "turn-cap-restarts": 1, "admission-factor": 0.5 };
@@ -496,7 +489,6 @@ const WIP = {
 
 test("wip: a config with no wip leaf resolves to the readers' defaults", () => {
   assert.deepEqual(run(fixture("valid.yaml")).wip, {});
-  assert.deepEqual(resolveWip(run(fixture("valid.yaml")).wip), WIP);
 });
 
 test("wip: a set leaf overrides its default and leaves the others", () => {
@@ -505,7 +497,6 @@ test("wip: a set leaf overrides its default and leaves the others", () => {
     doc.wip = set;
   });
   assert.deepEqual(run(config).wip, set);
-  assert.deepEqual(resolveWip(run(config).wip), { ...WIP, ...set });
 });
 
 test("wip: an unknown key, a wrong type, or a value out of range is rejected", () => {
@@ -519,8 +510,7 @@ test("wip: an unknown key, a wrong type, or a value out of range is rejected", (
 
 test("wip: the schema's defaults are the readers' defaults", () => {
   const schema = JSON.parse(readFileSync(new URL("../../../docs/conventions/pr-pipeline/pr-pipeline.schema.json", import.meta.url), "utf8"));
-  assert.deepEqual(Object.fromEntries(Object.entries(schema.properties.wip.properties).map(([key, value]) => [key, value.default])), WIP_DEFAULTS);
-  assert.deepEqual(WIP_DEFAULTS, WIP);
+  assert.deepEqual(Object.fromEntries(Object.entries(schema.properties.wip.properties).map(([key, value]) => [key, value.default])), WIP);
 });
 
 test("loop: the schema's defaults are the reader's defaults", () => {

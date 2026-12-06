@@ -1,4 +1,4 @@
-# test-scope: .github/scripts/pr-verify/resolve-pr.mjs scripts/upstream-drift-issues.sh scripts/check-upstream-drift.sh
+# test-scope: scripts/upstream-drift-issues.sh scripts/check-upstream-drift.sh
 """The gate's upstream-drift trust rule (`babysit_verify_evidence._trusted_spec`)
 agrees with resolve-pr.mjs driftSpec: an issue github-actions[bot] wrote,
 nobody else last edited, titled `Upstream drift: <id>` with the hex-pin lead

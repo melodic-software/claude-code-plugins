@@ -121,16 +121,6 @@
     {
       "includes": ["lib/exec-bash.gates.test.mjs", "lib/exec-bash.mjs"],
       "linter": { "rules": { "suspicious": { "noTemplateCurlyInString": "warn" } } }
-    },
-    {
-      "includes": [".github/scripts/pr-unblock/address-feedback.mjs"],
-      "linter": {
-        "rules": {
-          "suspicious": {
-            "noControlCharactersInRegex": "warn"
-          }
-        }
-      }
     }
   ]
 }

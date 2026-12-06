@@ -83,7 +83,7 @@ The runner, not the model, makes the merge commit through the Git Data API
 The rejected alternative "a separate push job with its own mint" is now the decision: the model
 job no longer holds `contents: write` or runs git, and the commit Decision describes is made by
 `apply-conflict-patch`, a `prepare: apply-patch` script job, through
-[`apply-patch.mjs`](../../.github/scripts/apply-patch/apply-patch.mjs) under
+`.github/scripts/apply-patch/apply-patch.mjs` under
 `patch-rules.json`'s `merge-base` row. The commit is still made through the Git Data API with no
 author, committer or signature, parents `[gated head, trusted base]`, the trailer the repeat cap
 counts, and only the blobs `tree-entries.sh` flags uploaded; its tree is still checked against

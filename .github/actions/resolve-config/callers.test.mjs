@@ -2380,12 +2380,6 @@ test("a credential passed outside the launcher step is caught", () => {
   assert.deepEqual(stray({ env: { K: "${{ secrets.R_CLAUDE_API_KEY }}" }, jobs: { j: job([through]) } }), ["workflow env"]);
 });
 
-test("report-outcome keeps the base checkout its run-time .base imports need", () => {
-  const config = parse(read("../../../docs/conventions/pr-pipeline.yaml"));
-  assert.equal(config.activities["report-outcome"].checkout, "base");
-  assert.match(read("../../scripts/work-resolve-issue/report-outcome.mjs"), /env\.BASE_PATH \|\| "\.base", "\.github", "actions"/);
-});
-
 test("factory write callers gate on FACTORY_LANES_ENABLED fail-closed, factory-pr-pipeline stays decoupled with FACTORY_REVIEW switches, and all six omit CLAUDE_API_KEY", () => {
   const canonicalBrake = "vars.FACTORY_LANES_ENABLED == 'true' && vars.FACTORY_LANES_REPO_ENABLED == 'true'";
   const writeCallers = [

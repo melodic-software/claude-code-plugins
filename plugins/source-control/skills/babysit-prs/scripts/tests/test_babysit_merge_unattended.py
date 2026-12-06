@@ -1062,7 +1062,7 @@ class LaneMode(Unattended):
                 )
 
     def test_path_holds_off_skips_the_floor_and_reports_it(self) -> None:
-        gate = ".github/scripts/pr-merge/clear-escalations.mjs"
+        gate = ".github/scripts/pr-merge/carry-run-cache.mjs"
         self.config = dataclasses.replace(self.config, denied_paths=())
         self.files = ((dataclasses.replace(LOW_FILE, path=gate),), True)
         for on, score, skipped in (
@@ -1863,7 +1863,7 @@ class LocalBabysitKeepsItsReads(Unattended):
         self.in_flight.assert_not_called()
 
     def test_the_path_hold_switches_reach_the_local_score(self) -> None:
-        gate = ".github/scripts/pr-merge/clear-escalations.mjs"
+        gate = ".github/scripts/pr-merge/carry-run-cache.mjs"
         self.files = ((dataclasses.replace(LOW_FILE, path=gate),), True)
         self.config = dataclasses.replace(
             self.config, floor_paths=evidence_tests.FLOOR_ROWS

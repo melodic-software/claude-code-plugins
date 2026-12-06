@@ -43,7 +43,6 @@ SHARED = {
     "docs/conventions/source-control.yaml",
 }
 REVIEW_SURFACE = (
-    ".github/scripts/pr-review-main/**",
     "docs/conventions/instruction-exception-register/**",
     "docs/conventions/untrusted-content/**",
     "docs/standards/**",
@@ -51,14 +50,9 @@ REVIEW_SURFACE = (
 )
 PROMPT_TEXT = (
     "docs/conventions/work-items.md",
-    ".github/scripts/intake-triage/elaborate-schema.json",
     ".github/scripts/plugin-eval/policy-probe-prompt.txt",
 )
-LANE_SCRIPTS = (
-    ".github/scripts/pr-unblock/test-scope.mjs",
-    ".github/scripts/pr-unblock/declare-test-scope.mjs",
-    BABYSIT + "babysit_verify_evidence.py",
-)
+LANE_SCRIPTS = (BABYSIT + "babysit_verify_evidence.py",)
 LIFT_EXEMPT_ROWS = REVIEW_SURFACE + PROMPT_TEXT + LANE_SCRIPTS
 
 
@@ -97,21 +91,21 @@ class TheEffectiveFloorDidNotMove(unittest.TestCase):
     change updates these pins in the pull request that makes it."""
 
     def test_each_glob_keeps_its_class(self):
-        self.assertEqual(len(FLOOR.classes), 189)
+        self.assertEqual(len(FLOOR.classes), 158)
         self.assertEqual(
             digest(f"{g}\t{c}" for g, c in FLOOR.classes),
-            "fada02b4257e276f84cd1b0f1660bc46be25177880d5a7e379dc3e043d2df00b",
+            "43e182574505311f42792125690feb466d45b1e5a5b2859b4c97a23831911228",
         )
 
     def test_each_clearing_route_keeps_its_globs(self):
         pins = {
-            FLOOR.high: "953fd39e3dc4819d9790eff0bc52d1ab0942b0a31343065c6bfd9d873d779ff6",
-            FLOOR.review: "22c8f0c4a27530460bfdcd2472d8226a0bffe1ab699bfb20a5124acbd264816e",
-            FLOOR.author_review: "5cc07b6fa48460e575ae6a63affa28cf5af568e1cef6f84e534ffe5b09da24a4",
+            FLOOR.high: "fc0edad71e54e01c9b1edf7dc11571a76f3c53005aaa53ec4de1b35b3455ec3d",
+            FLOOR.review: "f13796edf4bc78f5f3b4c342792a6527940c740fb94e319aaf01d9e9185eb6ab",
+            FLOOR.author_review: "5e2ebe561fa0e8d6e2b737e6fdfeb7b6bad4f93da04b75e79065f2c163dba307",
         }
         self.assertEqual(
             (len(FLOOR.high), len(FLOOR.review), len(FLOOR.author_review)),
-            (114, 75, 14),
+            (106, 52, 13),
         )
         for globs, pin in pins.items():
             self.assertEqual(digest(globs), pin)
@@ -152,7 +146,7 @@ class TheBuiltInFloorIsShared(unittest.TestCase):
         self.assertEqual(len(risk.FLOOR_CLASSES), 62)
 
     def test_every_other_row_sits_in_the_config(self):
-        self.assertEqual(len(ROWS), 189 - 62)
+        self.assertEqual(len(ROWS), 158 - 62)
         self.assertFalse(table(ROWS) & set(risk.FLOOR_CLASSES))
 
     def test_the_config_every_consumer_reads_is_held_by_a_built_in_row(self):
@@ -189,7 +183,6 @@ class ReviewSurfaceRowsNeverTakeTheLift(unittest.TestCase):
         for glob, sample in zip(
             LIFT_EXEMPT_ROWS,
             (
-                ".github/scripts/pr-review-main/record.mjs",
                 "docs/conventions/instruction-exception-register/README.md",
                 "docs/conventions/untrusted-content/README.md",
                 "docs/standards/REVIEW.md",

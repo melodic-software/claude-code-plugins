@@ -247,7 +247,7 @@ capacity with no model.
 
 The check, with no model, that lets a triage-approved issue into the build queue or defers,
 refuses or parks it: the second piece of **approve**
-([`admit.mjs`](../.github/scripts/intake-triage/admit.mjs)). The ADR admission test
+(`.github/scripts/intake-triage/admit.mjs`). The ADR admission test
 (`/architecture:adr`, the "Admission test (advisory)" step) is a
 separate sense.
 
@@ -260,7 +260,7 @@ Avoid: approval, commitment point
 Intake's step that drafts the intended outcome, acceptance criteria and open questions for a thin
 issue, or lists the done-when items a lane run cannot do on a held one, and posts them as the lanes
 App's elaboration comment, progressive elaboration in the PMI sense
-([`elaborate.mjs`](../.github/scripts/intake-triage/elaborate.mjs)). The same step splits an issue
+(`.github/scripts/intake-triage/elaborate.mjs`). The same step splits an issue
 admission parks as Size Large into native sub-issues, or posts why it does not. Distinct from the `refine`
 **stage**, which `pr-refine` serves on pull requests. The comment keeps its stored
 `<!-- intake-triage refinement -->` marker.
@@ -273,7 +273,7 @@ A work-item status with two meanings today, kept apart by context until the park
 decided on [#19771](https://github.com/melodic-software/claude-code-plugins/issues/19771):
 **verified** in **triage** (the claim held up,
 `/work-items:triage`), and parked by **admission** for a
-refusal that is not a hold ([`admit.mjs`](../.github/scripts/intake-triage/admit.mjs)).
+refusal that is not a hold (`.github/scripts/intake-triage/admit.mjs`).
 
 **work class**
 

@@ -329,7 +329,7 @@ the broker request, and no other permission; it never holds `checks: write` or `
    refusal skips instead: a 403 `workflow-modified` whose detail names a `.github/workflows/` file the PR
    itself changes ([below](#a-workflow-file-the-pr-changes)). The read file requests nothing
    and uses the job's read-only `GITHUB_TOKEN` throughout.
-7. [`select-trusted-text`](../../../.github/actions/select-trusted-text/README.md) to
+7. `select-trusted-text` to
    `$RUNNER_TEMP/trusted-context.json` when the activity `reads-untrusted`, with the App token or,
    in the read file, the `GITHUB_TOKEN`, which has no `issues` grant: in a private repository a PR
    that closes an issue may fail the step red.
@@ -1556,7 +1556,7 @@ its fallback call on the role's OAuth token after the key call hands off
 ### prepare: apply-patch
 
 A `mutate-branch` script leaf, the `apply-patch` job after `fix-ci`, with no model, running
-[`apply-patch.mjs`](../../../.github/scripts/apply-patch/apply-patch.mjs) with the `ci-context` row
+`.github/scripts/apply-patch/apply-patch.mjs` with the `ci-context` row
 of `patch-rules.json`. The caller passes the outputs of whichever `fix-ci` call ran the activity
 ([Two calls on one credential each](#two-calls-on-one-credential-each)): `patch-state`,
 `patch-sha256`, `patch-attempt` and `reply-attempt` from that call's scan job (`scan-patch-state`
@@ -1623,7 +1623,7 @@ under a `skills/` directory and any `SKILL.md`, each escalating `patch-protected
 check.
 
 In issue mode the same leaf is `apply-issue-patch`, which runs
-[`apply-patch.mjs`](../../../.github/scripts/apply-patch/apply-patch.mjs) with `PATCH_TARGET=issue`
+`.github/scripts/apply-patch/apply-patch.mjs` with `PATCH_TARGET=issue`
 and the `issue` row of `patch-rules.json`. The caller passes `patch-base-sha` and
 `patch-resume-tip` instead of `patch-head-sha`; the start commit is the resume tip, else the base,
 which a step before the mint checks is on the default branch. The select step and the script run
