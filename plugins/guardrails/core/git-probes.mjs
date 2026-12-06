@@ -1,0 +1,291 @@
+import { spawnSync } from "node:child_process";
+import { existsSync, realpathSync } from "node:fs";
+import process from "node:process";
+
+export const TEAM_CONFIG_REL = "docs/conventions/guardrails.yaml";
+const GIT_UNTRUSTED_ARGS = [
+  "--no-pager",
+  "-c",
+  "core.fsmonitor=false",
+  "-c",
+  "core.hooksPath=/dev/null",
+];
+
+export function abbrevMatch(full, word, min) {
+  if (!word.startsWith("--")) return false;
+  const p = word.slice(2);
+  return p.length >= min && full.startsWith(p);
+}
+
+export function isTreeWidePathspec(spec) {
+  if (spec === "." || spec === ":/") return true;
+  if (spec.startsWith(":(")) {
+    const close = spec.indexOf(")");
+    if (close > 2) {
+      const magic = `,${spec.slice(2, close)},`;
+      if (magic.includes(",exclude,")) return false;
+      const pattern = spec.slice(close + 1);
+      return pattern === "" || /^[./*?]+$/.test(pattern);
+    }
+  }
+  if (spec.startsWith(":/")) return /^[./*?]+$/.test(spec.slice(2));
+  if (spec.startsWith(":!") || spec.startsWith(":^")) return false;
+  if (spec.startsWith(":")) return /^:?[./*?]*$/.test(spec.slice(1));
+  return /^[./*?]+$/.test(spec);
+}
+
+export function isExcludePathspec(spec) {
+  if (spec.startsWith(":!") || spec.startsWith(":^")) return true;
+  if (spec.startsWith(":(")) {
+    const close = spec.indexOf(")");
+    if (close > 2) {
+      return `,${spec.slice(2, close)},`.includes(",exclude,");
+    }
+  }
+  return false;
+}
+
+function normalizePathForCompare(p, platform = process.platform) {
+  const out = String(p ?? "").replaceAll("\\", "/");
+  if (platform === "win32") {
+    const m = /^\/([a-zA-Z])\/(.*)$/.exec(out) || /^([a-zA-Z]):\/(.*)$/.exec(out);
+    if (m) return `${m[1].toUpperCase()}:/${m[2].toLowerCase()}`;
+  }
+  return out;
+}
+
+function tempRootPersists(p, env) {
+  const norm = `${String(p).replace(/\/+$/, "")}/`;
+  if (!norm.startsWith("/var/tmp/") && !norm.startsWith("/private/var/tmp/")) return false;
+  for (const key of ["TMPDIR", "TMP", "TEMP"]) {
+    const t = env[key];
+    if (t && norm.startsWith(`${t.replace(/\/+$/, "")}/`)) return false;
+  }
+  return true;
+}
+
+function tryRealpath(p) {
+  try {
+    return realpathSync(p);
+  } catch {
+    return p;
+  }
+}
+
+function isUnderTempRoot(target, env, platform) {
+  const normTarget = normalizePathForCompare(target, platform);
+  const candidates = [];
+  const seen = new Set();
+  for (const cand of [env.TMPDIR, env.TMP, env.TEMP, "/tmp", "/var/tmp"]) {
+    if (!cand || seen.has(cand) || !existsSync(cand)) continue;
+    seen.add(cand);
+    candidates.push(cand);
+  }
+  for (const cand of candidates) {
+    const phys = normalizePathForCompare(tryRealpath(cand), platform);
+    if (phys === "/") return true;
+    const base = phys.replace(/\/+$/, "");
+    if (!base) continue;
+    if (normTarget === base || normTarget.startsWith(`${base}/`)) return true;
+  }
+  return false;
+}
+
+function defaultGitRun(args, run = spawnSync) {
+  return run("git", [...GIT_UNTRUSTED_ARGS, ...args], {
+    encoding: "utf8",
+    timeout: 5000,
+    windowsHide: true,
+  });
+}
+
+export function defaultReadObjectFormat(locatingOpts, run = spawnSync) {
+  const res = defaultGitRun([...locatingOpts, "rev-parse", "--show-object-format"], run);
+  const out = `${res.stdout ?? ""}${res.stderr ?? ""}`.trim();
+  if (res.status === 0 && out === "sha1") return { width: 40, error: "" };
+  if (res.status === 0 && out === "sha256") return { width: 64, error: "" };
+  return { width: 0, error: out || "could not read repository object format" };
+}
+
+export function defaultReadTempScratch(locatingOpts, env, platform, run = spawnSync) {
+  const res = defaultGitRun(
+    [...locatingOpts, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"],
+    run,
+  );
+  if (res.status !== 0) return false;
+  const lines = String(res.stdout ?? "")
+    .replaceAll("\r", "")
+    .trimEnd()
+    .split("\n");
+  if (lines.length !== 2 || !lines[0] || !lines[1]) return false;
+  const [top, common] = lines;
+  if (!isUnderTempRoot(top, env, platform) || !isUnderTempRoot(common, env, platform)) return false;
+  if (tempRootPersists(top, env) || tempRootPersists(common, env)) return false;
+  if (env.HOME && isUnderTempRoot(env.HOME, env, platform)) return false;
+  return true;
+}
+
+function parseSimpleYamlScalar(raw) {
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+  if (
+    (trimmed.startsWith("'") && trimmed.endsWith("'")) ||
+    (trimmed.startsWith('"') && trimmed.endsWith('"'))
+  ) {
+    return trimmed.slice(1, -1);
+  }
+  return trimmed.replace(/\s+#.*$/, "").trim();
+}
+
+export function parseTeamYamlUnpinnedLease(yamlText) {
+  const lines = String(yamlText ?? "")
+    .replace(/^\ufeff/, "")
+    .split(/\r?\n/);
+  const seenKeys = new Set();
+  let value = null;
+
+  for (const rawLine of lines) {
+    if (/^[ \t]*(#.*)?$/.test(rawLine)) continue;
+    if (/^(---|\.\.\.|%)/.test(rawLine) || /\t/.test(rawLine.match(/^[ \t]*/)[0])) {
+      return {
+        state: "error",
+        warning: `guardrails: ${TEAM_CONFIG_REL} does not parse; unpinned_lease stays allow.`,
+      };
+    }
+    const m = /^([A-Za-z0-9_-]+)[ \t]*:(.*)$/.exec(rawLine);
+    if (!m) continue;
+    if (seenKeys.has(m[1])) {
+      return {
+        state: "error",
+        warning: `guardrails: ${TEAM_CONFIG_REL} does not parse; unpinned_lease stays allow.`,
+      };
+    }
+    seenKeys.add(m[1]);
+    if (m[1] === "unpinned_lease") {
+      value = parseSimpleYamlScalar(m[2]);
+    }
+  }
+  if (value === null) return { state: "unset" };
+  if (value === "block") return { state: "block" };
+  if (value === "allow") return { state: "allow" };
+  return {
+    state: "allow",
+    warning: `guardrails: ${TEAM_CONFIG_REL} sets unpinned_lease: '${value}', not allow or block; it stays allow.`,
+  };
+}
+
+export function parseTeamYamlDenyOnCrash(yamlText) {
+  const lines = String(yamlText ?? "")
+    .replace(/^\ufeff/, "")
+    .split(/\r?\n/);
+  const entries = [];
+  let inList = false;
+  for (const rawLine of lines) {
+    if (/^[ \t]*(#.*)?$/.test(rawLine)) continue;
+    if (/^(---|\.\.\.|%)/.test(rawLine)) return { ok: false, entries: [] };
+    if (inList) {
+      const item = /^[ ]+-[ ]+(.*)$/.exec(rawLine);
+      if (item) {
+        entries.push(parseSimpleYamlScalar(item[1]));
+        continue;
+      }
+      if (/^[^ ]/.test(rawLine)) inList = false;
+    }
+    const m = /^deny_on_crash[ \t]*:(.*)$/.exec(rawLine);
+    if (!m) continue;
+    const rest = m[1].trim();
+    if (!rest || rest.startsWith("#")) {
+      inList = true;
+    } else if (rest.startsWith("[") && rest.endsWith("]")) {
+      for (const part of rest.slice(1, -1).split(",")) {
+        const clean = parseSimpleYamlScalar(part);
+        if (clean) entries.push(clean);
+      }
+    } else {
+      for (const part of parseSimpleYamlScalar(rest).split(",")) {
+        if (part.trim()) entries.push(part.trim());
+      }
+    }
+  }
+  return { ok: true, entries };
+}
+
+export function defaultReadTeamUnpinnedLease(cwd, run = spawnSync) {
+  const topRes = defaultGitRun(["-C", cwd, "rev-parse", "--show-toplevel"], run);
+  if (topRes.status !== 0) return { state: "unset" };
+  const root = String(topRes.stdout ?? "")
+    .replaceAll("\r", "")
+    .trim();
+  if (!root) return { state: "unset" };
+  const showRes = defaultGitRun(
+    ["-C", root, "show", `refs/remotes/origin/HEAD:${TEAM_CONFIG_REL}`],
+    run,
+  );
+  if (showRes.status !== 0) return { state: "unset" };
+  return parseTeamYamlUnpinnedLease(showRes.stdout);
+}
+
+export function collectGitLocatingOpts(gi, subIdx, words, base, wrapperDirs, inheritedOpts) {
+  const opts = ["-C", base];
+  for (const dir of wrapperDirs) opts.push("-C", dir);
+  let j = gi + 1;
+  while (j < subIdx) {
+    const w = words[j];
+    if (w === "-C" || w === "--git-dir" || w === "--work-tree" || w === "--namespace") {
+      if (j + 1 < subIdx) opts.push(w, words[j + 1]);
+      j += 2;
+    } else if (
+      w.startsWith("--git-dir=") ||
+      w.startsWith("--work-tree=") ||
+      w.startsWith("--namespace=")
+    ) {
+      opts.push(w);
+      j += 1;
+    } else if (
+      w === "-c" ||
+      w === "--config" ||
+      w === "--config-env" ||
+      w === "--super-prefix" ||
+      w === "--attr-source" ||
+      w === "--exec-path"
+    ) {
+      j += 2;
+    } else {
+      j += 1;
+    }
+  }
+  if (inheritedOpts.length > 0) opts.push(...inheritedOpts);
+  return opts;
+}
+
+export function extractInheritedLocatingOpts(gi, subIdx, words) {
+  const opts = [];
+  let j = gi + 1;
+  while (j < subIdx) {
+    const w = words[j];
+    if (w === "--git-dir" || w === "--work-tree" || w === "--namespace") {
+      if (j + 1 < subIdx) opts.push(w, words[j + 1]);
+      j += 2;
+    } else if (
+      w.startsWith("--git-dir=") ||
+      w.startsWith("--work-tree=") ||
+      w.startsWith("--namespace=")
+    ) {
+      opts.push(w);
+      j += 1;
+    } else if (
+      w === "-C" ||
+      w === "-c" ||
+      w === "--config" ||
+      w === "--config-env" ||
+      w === "--super-prefix" ||
+      w === "--attr-source" ||
+      w === "--exec-path"
+    ) {
+      j += 2;
+    } else {
+      j += 1;
+    }
+  }
+  return opts;
+}

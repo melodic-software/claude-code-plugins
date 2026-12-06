@@ -1,9 +1,13 @@
+// test-scope: plugins/guardrails/core/*.mjs
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
+
+process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
+process.env.GIT_CONFIG_NOSYSTEM ??= "1";
 
 import {
   abbrevMatch,
@@ -59,8 +63,16 @@ describe("pure helpers", () => {
     assert.equal(isExcludePathspec(":(top)src/a"), false);
   });
 
-  test("ANSI-C decoder, env -S splitter, shell -c unwrapper, subject extractor", () => {
+  test("ANSI-C decoder truncates at decoded NUL and handles invalid Unicode safely", () => {
     assert.equal(decodeAnsiC("a\\nb\\x41\\101"), "a\nbAA");
+    assert.equal(decodeAnsiC("git\\0ignored"), "git");
+    assert.equal(decodeAnsiC("git\\x00ignored"), "git");
+    assert.equal(decodeAnsiC("git\\u0000ignored"), "git");
+    assert.equal(decodeAnsiC("git\\U00000000ignored"), "git");
+    assert.equal(decodeAnsiC("git\\c@ignored"), "git");
+    assert.equal(decodeAnsiC("\\UFFFFFFFF"), "");
+    assert.equal(decodeAnsiC("a\\UFFFFFFFFb"), "ab");
+    assert.equal(decodeAnsiC("\\uD800"), "\ufffd");
     assert.deepEqual(envSSplit("-C '/a b' git push --force"), [
       "-C",
       "/a b",
@@ -225,6 +237,25 @@ describe("pure dangerous-git policy evaluation (DI, zero git spawn)", () => {
     assert.equal(evalPure("git -c alias.nuke='!git reset --hard' nuke").ruleId, "reset-hard");
     assert.equal(evalPure("git --config-env=alias.fp=FP fp").ruleId, "config-env-alias");
     assert.equal(evalPure('echo "git push --force is banned"').decision, "allow");
+  });
+
+  test("blocks ANSI-C NUL-truncated executable names and out-of-range Unicode prefixes", () => {
+    assert.equal(evalPure("$'git\\0ignored' push --force origin main").ruleId, "push-force");
+    assert.equal(evalPure("$'git\\x00ignored' push --force origin main").ruleId, "push-force");
+    assert.equal(evalPure("$'git\\u0000ignored' push --force origin main").ruleId, "push-force");
+    assert.equal(
+      evalPure("$'git\\U00000000ignored' push --force origin main").ruleId,
+      "push-force",
+    );
+    assert.equal(evalPure("$'git\\c@ignored' push --force origin main").ruleId, "push-force");
+    assert.equal(
+      evalPure("printf '%s' $'\\UFFFFFFFF'; git push --force origin main").ruleId,
+      "push-force",
+    );
+    assert.equal(
+      evalPure("printf '%s' $'\\uD800'; git push --force origin main").ruleId,
+      "push-force",
+    );
   });
 
   test("honors allow-list, attended ask mode, unwatched deny, NUL and length cap", () => {

@@ -1,9 +1,15 @@
+// test-scope: plugins/guardrails/core/*.mjs
+// test-scope: plugins/guardrails/hooks/block-dangerous-git.mjs plugins/guardrails/hooks/session-attended.mjs plugins/guardrails/hooks/session-attended.env
+// test-scope: plugins/guardrails/hooks/abort-boundary.sh plugins/guardrails/hooks/block-dangerous-git.sh plugins/guardrails/hooks/hook-bash-parse.sh plugins/guardrails/hooks/hook-git-parse.sh plugins/guardrails/hooks/hook-git.sh plugins/guardrails/hooks/hook-json.sh plugins/guardrails/hooks/hook-output.sh plugins/guardrails/hooks/hook-path.sh plugins/guardrails/hooks/hook-shell-words.sh plugins/guardrails/hooks/hook-stdin.sh plugins/guardrails/hooks/hook-telemetry.sh plugins/guardrails/hooks/refuse.sh plugins/guardrails/hooks/session-attended.sh
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
+
+process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
+process.env.GIT_CONFIG_NOSYSTEM ??= "1";
 
 const HOOK_DIR = import.meta.dirname;
 const NODE_HOOK = path.join(HOOK_DIR, "block-dangerous-git.mjs");
@@ -232,6 +238,12 @@ describe("hooks/block-dangerous-git.mjs adapter and parity with block-dangerous-
       { cmd: "git -c alias.fp='push --force' fp origin main" },
       { cmd: "git -c alias.nuke='!git reset --hard' nuke" },
       { cmd: "git --config-env=alias.fp=FP fp" },
+      { cmd: "$'git\\0ignored' push --force origin main" },
+      { cmd: "$'git\\x00ignored' push --force origin main" },
+      { cmd: "$'git\\u0000ignored' push --force origin main" },
+      { cmd: "$'git\\U00000000ignored' push --force origin main" },
+      { cmd: "printf '%s' $'\\UFFFFFFFF'; git push --force origin main" },
+      { cmd: "printf '%s' $'\\uD800'; git push --force origin main" },
       { cmd: 'echo "git push --force is banned"' },
       {
         cmd: "git reset --hard",

@@ -3,70 +3,30 @@ import { accessSync, constants, existsSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 
+export {
+  composeGitEffectiveDir,
+  createShellVarState,
+  envSSplit,
+  extractBashSubject,
+  gitAliasReparseCommand,
+  isGitBinary,
+  noteShellVars,
+  resolveGitInvocation,
+} from "./git-resolve.mjs";
+
 const MAX_PARSES = 64;
 const SHFMT_TIMEOUT_MS = 5000;
-const SUDO_BOOL_FLAGS = new Set("ABbeEHiKklnNPsSvV".split(""));
-const SUDO_VALUE_OPTS = new Set([
-  "-u",
-  "-g",
-  "-h",
-  "-p",
-  "-C",
-  "-R",
-  "-T",
-  "-U",
-  "-a",
-  "-c",
-  "-r",
-  "-t",
-  "--user",
-  "--group",
-  "--host",
-  "--prompt",
-  "--close-from",
-  "--chroot",
-  "--command-timeout",
-  "--other-user",
-  "--auth-type",
-  "--login-class",
-  "--role",
-  "--type",
-]);
-const SHELL_KEYWORDS = new Set([
-  "if",
-  "then",
-  "elif",
-  "else",
-  "while",
-  "until",
-  "for",
-  "do",
-  "case",
-  "select",
-  "coproc",
-  "{",
-  "}",
-]);
 const SHELL_BINS = new Set(["bash", "sh", "zsh", "dash", "ksh", "mksh"]);
-const GIT_GLOBAL_VALUE_OPTS = new Set([
-  "-C",
-  "--git-dir",
-  "--work-tree",
-  "--namespace",
-  "--super-prefix",
-  "--attr-source",
-  "--exec-path",
+const WSL_VALUE_OPTS = new Set([
+  "-d",
+  "--distribution",
+  "--distribution-id",
+  "-u",
+  "--user",
+  "--cd",
+  "--parent-console",
 ]);
-const RESERVED_SHELL_VARS = new Set([
-  "_",
-  "REPLY",
-  "MAPFILE",
-  "OPTARG",
-  "OPTIND",
-  "PWD",
-  "OLDPWD",
-  "COPROC",
-]);
+const SHELL_VALUE_OPTS = new Set(["-o", "+o", "-O", "+O", "--rcfile", "--init-file"]);
 const CLOSERS = {
   Block: "}",
   Subshell: ")",
@@ -121,23 +81,12 @@ export function resolveShfmt(env = process.env, platform = process.platform) {
   return null;
 }
 
-export function decodeAnsiC(str) {
-  let out = "";
-  for (let i = 0; i < str.length; i++) {
-    if (str[i] !== "\\" || i + 1 >= str.length) {
-      out += str[i];
-      continue;
-    }
-    const next = str[++i];
-    if (Object.hasOwn(ANSI_SIMPLE, next)) {
-      out += ANSI_SIMPLE[next];
-      continue;
-    }
-    const decoded = decodeAnsiEscape(str, next, i);
-    out += decoded.text;
-    i = decoded.nextIndex;
-  }
-  return out;
+function decodeUnicodeCodePoint(hexDigits) {
+  const cp = parseInt(hexDigits, 16);
+  if (cp === 0) return "\0";
+  if (cp > 0x10ffff) return "";
+  if (cp >= 0xd800 && cp <= 0xdfff) return "\ufffd";
+  return String.fromCodePoint(cp);
 }
 
 function decodeAnsiEscape(str, code, idx) {
@@ -148,7 +97,7 @@ function decodeAnsiEscape(str, code, idx) {
   if (code === "u" || code === "U") {
     const len = code === "u" ? 4 : 8;
     const m = new RegExp(`^[0-9a-fA-F]{1,${len}}`).exec(str.slice(idx + 1));
-    if (m) return { text: String.fromCodePoint(parseInt(m[0], 16)), nextIndex: idx + m[0].length };
+    if (m) return { text: decodeUnicodeCodePoint(m[0]), nextIndex: idx + m[0].length };
   }
   if (code >= "0" && code <= "7") {
     const m = /^[0-7]{1,3}/.exec(str.slice(idx));
@@ -161,6 +110,31 @@ function decodeAnsiEscape(str, code, idx) {
     return { text: String.fromCharCode(str.charCodeAt(idx + 1) & 0x1f), nextIndex: idx + 1 };
   }
   return { text: `\\${code}`, nextIndex: idx };
+}
+
+/**
+ * Decode a Bash ANSI-C `$'...'` body, truncating at any decoded NUL byte (matching Bash's
+ * C-string semantics) and never throwing on out-of-range Unicode code points.
+ */
+export function decodeAnsiC(str) {
+  let out = "";
+  for (let i = 0; i < str.length; i++) {
+    if (str[i] === "\0") return out;
+    if (str[i] !== "\\" || i + 1 >= str.length) {
+      out += str[i];
+      continue;
+    }
+    const next = str[++i];
+    if (Object.hasOwn(ANSI_SIMPLE, next)) {
+      out += ANSI_SIMPLE[next];
+      continue;
+    }
+    const decoded = decodeAnsiEscape(str, next, i);
+    if (decoded.text === "\0") return out;
+    out += decoded.text;
+    i = decoded.nextIndex;
+  }
+  return out;
 }
 
 const litText = (s) =>
@@ -469,26 +443,6 @@ function checkSecondaryHeredocs(kind, childBodies, parentBodies, inserts) {
   return null;
 }
 
-/**
- * Parse a Bash command into command segments (arrays of decoded words) using `shfmt -ln bash --to-json`.
- */
-export function parseBashSegments(command, options = {}) {
-  const shfmtPath = options.shfmtPath ?? resolveShfmt(options.env, options.platform);
-  if (!shfmtPath) {
-    return {
-      ok: false,
-      error: "shfmt is not on PATH",
-      reason:
-        "BLOCKED: the guard reads a command through shfmt and got no parse (shfmt is not on PATH), so it cannot check this call. Fix the syntax, or install shfmt and jq, then reissue the call.",
-    };
-  }
-  const state = { parses: 0, shfmtPath, run: options.run ?? spawnSync };
-  const segments = [];
-  const res = parseRecursive(command, state, segments, "");
-  if (!res.ok) return res;
-  return { ok: true, segments };
-}
-
 function stripControlChars(str) {
   let out = "";
   for (const ch of str) {
@@ -539,52 +493,39 @@ function parseRecursive(command, state, segments, spanLabel) {
     const sub = parseRecursive(arr.rewritten, state, segments, spanLabel);
     if (!sub.ok) return sub;
     const err = checkSecondaryHeredocs("map", sub.heredocs, hd.bodies, arr.inserts);
-    if (err)
+    if (err) {
       return { ok: false, error: err, reason: formatParseError(err, spanLabel, arr.rewritten) };
+    }
   }
   for (const extra of [...hd.more, ...bt.more]) {
     const sub = parseRecursive(extra.text, state, segments, extra.spanLabel);
     if (!sub.ok) return sub;
     const err = checkSecondaryHeredocs(extra.kind, sub.heredocs, hd.bodies, []);
-    if (err)
+    if (err) {
       return { ok: false, error: err, reason: formatParseError(err, extra.spanLabel, extra.text) };
+    }
   }
   return { ok: true, heredocs: hd.bodies };
 }
 
-export function envSSplit(str) {
-  const words = [];
-  let word = "";
-  let have = false;
-  for (let i = 0; i < str.length; i++) {
-    const c = str[i];
-    if (c === "'") {
-      i++;
-      while (i < str.length && str[i] !== "'") word += str[i++];
-      have = true;
-    } else if (c === '"') {
-      i++;
-      while (i < str.length && str[i] !== '"') {
-        if (str[i] === "\\" && i + 1 < str.length) i++;
-        word += str[i++];
-      }
-      have = true;
-    } else if (c === "\\") {
-      if (i + 1 < str.length) word += str[++i];
-      have = true;
-    } else if (c === " " || c === "\t") {
-      if (have) {
-        words.push(word);
-        word = "";
-        have = false;
-      }
-    } else {
-      word += c;
-      have = true;
-    }
+/**
+ * Parse a Bash command into command segments (arrays of decoded words) using `shfmt -ln bash --to-json`.
+ */
+export function parseBashSegments(command, options = {}) {
+  const shfmtPath = options.shfmtPath ?? resolveShfmt(options.env, options.platform);
+  if (!shfmtPath) {
+    return {
+      ok: false,
+      error: "shfmt is not on PATH",
+      reason:
+        "BLOCKED: the guard reads a command through shfmt and got no parse (shfmt is not on PATH), so it cannot check this call. Fix the syntax, or install shfmt and jq, then reissue the call.",
+    };
   }
-  if (have) words.push(word);
-  return words;
+  const state = { parses: 0, shfmtPath, run: options.run ?? spawnSync };
+  const segments = [];
+  const res = parseRecursive(command, state, segments, "");
+  if (!res.ok) return res;
+  return { ok: true, segments };
 }
 
 function encodeMsvcrtArg(word) {
@@ -602,17 +543,6 @@ function encodeMsvcrtArg(word) {
   }
   return `${enc}${"\\".repeat(2 * backslashes)}"`;
 }
-
-const WSL_VALUE_OPTS = new Set([
-  "-d",
-  "--distribution",
-  "--distribution-id",
-  "-u",
-  "--user",
-  "--cd",
-  "--parent-console",
-]);
-const SHELL_VALUE_OPTS = new Set(["-o", "+o", "-O", "+O", "--rcfile", "--init-file"]);
 
 function wslOperand(args) {
   let i = 0;
@@ -654,17 +584,6 @@ function wslOperand(args) {
     .join(" ");
 }
 
-export function shellCOperand(words, platform = process.platform) {
-  let i = 0;
-  while (i < words.length && words[i].includes("=") && !words[i].startsWith("-")) i++;
-  if (i >= words.length) return null;
-  let base = words[i].split(/[/\\]/).pop() ?? "";
-  if (base.toLowerCase().replace(/\.exe$/, "") === "wsl") return wslOperand(words.slice(i + 1));
-  if (platform === "win32") base = base.toLowerCase().replace(/\.exe$/, "");
-  if (!SHELL_BINS.has(base)) return null;
-  return extractShellCOperandArg(words, i + 1);
-}
-
 function extractShellCOperandArg(words, startIdx) {
   let i = startIdx;
   let hasC = false;
@@ -685,427 +604,13 @@ function extractShellCOperandArg(words, startIdx) {
   return hasC && i < words.length ? words[i] : null;
 }
 
-export function createShellVarState() {
-  return { vars: new Map(), stale: false };
-}
-
-const DECL_VAR_BUILTINS = new Set(["export", "declare", "typeset", "local", "readonly"]);
-const KILL_VAR_BUILTINS = new Set([
-  "read",
-  "unset",
-  "mapfile",
-  "readarray",
-  "getopts",
-  "for",
-  "select",
-  "printf",
-]);
-const STALE_VAR_BUILTINS = new Set(["eval", "source", "."]);
-
-function recordAssignWord(state, word) {
-  const eq = word.indexOf("=");
-  const rawName = eq >= 0 ? word.slice(0, eq) : word;
-  if (!/^[A-Za-z_][A-Za-z0-9_]*\+?$/.test(rawName)) return;
-  const val = eq >= 0 ? word.slice(eq + 1) : "";
-  const name = rawName.replace(/\+$/, "");
-  const unsafe =
-    eq < 0 ||
-    rawName.endsWith("+") ||
-    /[$`(]/.test(val) ||
-    (state.vars.has(name) && state.vars.get(name) !== val);
-  state.vars.set(name, unsafe ? "$" : val);
-}
-
-export function noteShellVars(state, words) {
-  if (state.stale) {
-    for (const k of state.vars.keys()) state.vars.set(k, "$");
-    state.stale = false;
-  }
-  const first = words[0] ?? "";
-  if (STALE_VAR_BUILTINS.has(first)) {
-    state.stale = true;
-    return;
-  }
-  if (KILL_VAR_BUILTINS.has(first)) {
-    for (const a of words.slice(1)) {
-      if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(a)) state.vars.set(a, "$");
-    }
-    return;
-  }
-  let assignWords = null;
-  if (/^[A-Za-z_][^=]*=/.test(first)) {
-    if (!words.every((w) => /^[A-Za-z_][A-Za-z0-9_]*\+?=/.test(w))) return;
-    assignWords = words;
-  } else if (DECL_VAR_BUILTINS.has(first)) {
-    assignWords = words.slice(1);
-  }
-  if (!assignWords) return;
-  for (const a of assignWords) recordAssignWord(state, a);
-}
-
-export function isGitBinary(word, platform = process.platform) {
-  const base =
-    String(word ?? "")
-      .split(/[/\\]/)
-      .pop() ?? "";
-  const lc = base.toLowerCase();
-  if (lc === "git.exe" || lc === "git.cmd") return true;
-  return platform === "win32" ? lc === "git" : base === "git";
-}
-
-function recordWrapperChdir(wrapperDirs, slot, dir) {
-  if (!dir) return slot;
-  if (slot < 0) {
-    wrapperDirs.push(dir);
-    return wrapperDirs.length - 1;
-  }
-  wrapperDirs[slot] = dir;
-  return slot;
-}
-
-function stepEnvFlag(state, etok, wrapperDirs) {
-  const { words, i } = state;
-  if (etok === "--") {
-    state.i += 1;
-    state.pastOpt = true;
-  } else if (
-    etok.startsWith("-S") ||
-    etok === "--split-string" ||
-    etok.startsWith("--split-string=")
-  ) {
-    const takesNext = etok === "-S" || etok === "--split-string";
-    const sval = takesNext
-      ? (words[i + 1] ?? "")
-      : etok.startsWith("--split-string=")
-        ? etok.slice("--split-string=".length)
-        : etok.slice(2);
-    state.words = [...envSSplit(sval), ...words.slice(i + (takesNext ? 2 : 1))];
-    state.i = 0;
-    state.resetFallback = true;
-  } else if (etok === "-C" || etok === "--chdir") {
-    if (i + 1 < words.length)
-      state.envSlot = recordWrapperChdir(wrapperDirs, state.envSlot, words[i + 1]);
-    state.i += 2;
-  } else if (etok.startsWith("--chdir=")) {
-    state.envSlot = recordWrapperChdir(wrapperDirs, state.envSlot, etok.slice("--chdir=".length));
-    state.i += 1;
-  } else if (etok.startsWith("-C")) {
-    state.envSlot = recordWrapperChdir(wrapperDirs, state.envSlot, etok.slice(2));
-    state.i += 1;
-  } else {
-    state.i += etok === "-u" || etok === "--unset" ? 2 : 1;
-  }
-}
-
-function unwrapEnv(inputWords, idx, wrapperDirs) {
-  const state = {
-    words: inputWords,
-    i: idx + 1,
-    pastOpt: false,
-    envSlot: -1,
-    resetFallback: false,
-  };
-  while (state.i < state.words.length) {
-    const cur = state.words[state.i];
-    if (!state.pastOpt && cur.startsWith("-")) {
-      let etok = cur;
-      while (/^-[i0v](.+)$/.test(etok)) etok = `-${etok.slice(2)}`;
-      stepEnvFlag(state, etok, wrapperDirs);
-    } else if (cur.includes("=")) {
-      state.pastOpt = true;
-      state.i += 1;
-    } else {
-      break;
-    }
-  }
-  return { words: state.words, nextIndex: state.i, resetFallback: state.resetFallback };
-}
-
-function unwrapSudo(words, idx, wrapperDirs) {
-  let i = idx + 1;
-  let sudoSlot = -1;
-  while (i < words.length && words[i].startsWith("-")) {
-    let stok = words[i];
-    while (stok.length > 2 && stok[0] === "-" && SUDO_BOOL_FLAGS.has(stok[1])) {
-      stok = `-${stok.slice(2)}`;
-    }
-    if (stok === "--") {
-      i++;
-      break;
-    }
-    if (stok === "-D" || stok === "--chdir") {
-      if (i + 1 < words.length) sudoSlot = recordWrapperChdir(wrapperDirs, sudoSlot, words[i + 1]);
-      i += 2;
-    } else if (stok.startsWith("--chdir=")) {
-      sudoSlot = recordWrapperChdir(wrapperDirs, sudoSlot, stok.slice("--chdir=".length));
-      i++;
-    } else if (stok.startsWith("-D")) {
-      sudoSlot = recordWrapperChdir(wrapperDirs, sudoSlot, stok.slice(2));
-      i++;
-    } else if (SUDO_VALUE_OPTS.has(stok)) {
-      i += 2;
-    } else {
-      i++;
-    }
-  }
-  return i;
-}
-
-function unwrapNiceOrTimeout(words, idx, valueOpts, trailingRe) {
-  let i = idx + 1;
-  while (i < words.length && words[i].startsWith("-")) {
-    i += valueOpts.has(words[i]) ? 2 : 1;
-  }
-  if (i < words.length && trailingRe.test(words[i])) i++;
-  return { words, nextIndex: i };
-}
-
-function unwrapBuiltinWrapper(base, words, idx, fb) {
-  let i = idx + 1;
-  while (i < words.length && words[i].startsWith("-") && words[i] !== "--") {
-    if (base === "command" && /[vV]/.test(words[i])) {
-      return { done: true, gi: fb, opaque: true };
-    }
-    if (words[i] === "-a") i++;
-    i++;
-  }
-  if (i < words.length && words[i] === "--") i++;
-  return { words, nextIndex: i };
-}
-
-const NICE_VALUE_OPTS = new Set(["-n", "--adjustment"]);
-const TIMEOUT_VALUE_OPTS = new Set(["-s", "--signal", "-k", "--kill-after"]);
-const PASSTHROUGH_WRAPPERS = new Set(["command", "exec", "builtin", "eval", "!"]);
-
-function unwrapWrapper(base, words, idx, wrapperDirs, fb) {
-  if (base === "env") return unwrapEnv(words, idx, wrapperDirs);
-  if (base === "sudo") return { words, nextIndex: unwrapSudo(words, idx, wrapperDirs) };
-  if (base === "nice" || base === "nohup") {
-    return unwrapNiceOrTimeout(words, idx, NICE_VALUE_OPTS, /^-?[0-9]+$/);
-  }
-  if (base === "timeout") {
-    return unwrapNiceOrTimeout(words, idx, TIMEOUT_VALUE_OPTS, /^[0-9]+(\.[0-9]+)?(s|m|h|d)?$/);
-  }
-  if (PASSTHROUGH_WRAPPERS.has(base)) return unwrapBuiltinWrapper(base, words, idx, fb);
-  if (base === "time") {
-    const next = idx + 1;
-    return { words, nextIndex: words[next] === "-p" ? next + 1 : next };
-  }
-  return SHELL_KEYWORDS.has(base) ? { words, nextIndex: idx + 1 } : null;
-}
-
-function trySpliceVar(tok, idx, words, varState, platform) {
-  if (!varState || varState.vars.has("IFS")) return null;
-  const m = /^\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))$/.exec(tok);
-  if (!m) return null;
-  const varName = m[1] || m[2];
-  if (RESERVED_SHELL_VARS.has(varName) || varName.startsWith("BASH")) return null;
-  const val = varState.vars.get(varName);
-  if (val === undefined || val === "$") return null;
-  const split = val.trim() ? val.trim().split(/[ \t\n]+/) : [];
-  const origResolved = resolveGitIndex(words, null, platform, true);
-  let opaqueSub = -1;
-  if (origResolved) {
-    const origSub = resolveGitSubcommand(origResolved.gi, origResolved.words);
-    if (origSub && origSub.subIdx > idx) opaqueSub = origSub.subIdx - 1 + split.length;
-  }
-  const nextWords = [...words.slice(0, idx), ...split, ...words.slice(idx + 1)];
-  const candidate = resolveGitIndex(nextWords, null, platform, true);
-  if (!candidate) return null;
-  if (opaqueSub >= 0) {
-    const candSub = resolveGitSubcommand(candidate.gi, candidate.words);
-    if (!candSub || candSub.subIdx !== opaqueSub) return null;
-  }
-  return candidate;
-}
-
-function isPlainNonGitWord(tok) {
-  const lastSeg = tok.split(/[/\\]/).pop() ?? "";
-  return !/[$`(]/.test(tok) || /^[A-Za-z0-9._+-]+$/.test(lastSeg);
-}
-
-function isOpaqueAssignFallback(tok) {
-  return !/^[A-Za-z_][A-Za-z0-9_]*(\[[^\]]*\])?\+?=/.test(tok) && /[$`]/.test(tok);
-}
-
-function fallbackResult(words, fb, wrapperDirs) {
-  return fb >= 0 ? { words, gi: fb, opaque: true, wrapperDirs } : null;
-}
-
-function resolveGitIndex(inputWords, varState, platform, frozen = false) {
-  if (!frozen && varState) noteShellVars(varState, inputWords);
-  let words = [...inputWords];
-  const wrapperDirs = [];
+export function shellCOperand(words, platform = process.platform) {
   let i = 0;
-  let fb = -1;
-  let spliced = false;
-
-  while (i < words.length) {
-    const tok = words[i];
-    if (tok.includes("=")) {
-      if (fb < 0 && isOpaqueAssignFallback(tok)) fb = i;
-      i++;
-      continue;
-    }
-    const unwrapped = unwrapWrapper(tok.split("/").pop() ?? "", words, i, wrapperDirs, fb);
-    if (unwrapped) {
-      if (unwrapped.done) return fallbackResult(words, unwrapped.gi, wrapperDirs);
-      words = unwrapped.words;
-      i = unwrapped.nextIndex;
-      if (unwrapped.resetFallback) fb = -1;
-      continue;
-    }
-    if (isGitBinary(tok, platform)) return { words, gi: i, opaque: false, wrapperDirs };
-    if (isPlainNonGitWord(tok)) return fallbackResult(words, fb, wrapperDirs);
-    if (!spliced && !frozen) {
-      spliced = true;
-      const splicedRes = trySpliceVar(tok, i, words, varState, platform);
-      if (splicedRes)
-        return { ...splicedRes, wrapperDirs: [...wrapperDirs, ...splicedRes.wrapperDirs] };
-    }
-    if (fb < 0) fb = i;
-    i++;
-  }
-  return fallbackResult(words, fb, wrapperDirs);
-}
-
-function resolveGitSubcommand(gi, words) {
-  const configEntries = [];
-  let j = gi + 1;
-  while (j < words.length) {
-    const gw = words[j];
-    if (
-      gw === "-c" ||
-      gw === "--config" ||
-      gw === "--config-env" ||
-      gw.startsWith("--config=") ||
-      gw.startsWith("--config-env=")
-    ) {
-      const kind = gw.startsWith("--config-env") ? "env" : "inline";
-      if (gw.includes("=")) {
-        configEntries.push({ value: gw.slice(gw.indexOf("=") + 1), kind });
-      } else if (++j < words.length) {
-        configEntries.push({ value: words[j], kind });
-      } else {
-        break;
-      }
-      j++;
-      continue;
-    }
-    if (GIT_GLOBAL_VALUE_OPTS.has(gw)) {
-      j += 2;
-      continue;
-    }
-    if (gw.startsWith("-")) {
-      j++;
-      continue;
-    }
-    return { sub: gw, subIdx: j, configEntries };
-  }
-  return null;
-}
-
-function resolveGitAliasExpansion(sub, configEntries) {
-  const target = `alias.${sub.toLowerCase()}`;
-  const cmdTarget = `${target}.command`;
-  let plainExp = "";
-  let plainKind = "";
-  let cmdExp = "";
-  let cmdKind = "";
-
-  for (const entry of configEntries) {
-    const eq = entry.value.indexOf("=");
-    const key = (eq >= 0 ? entry.value.slice(0, eq) : entry.value).toLowerCase();
-    const val = eq >= 0 ? entry.value.slice(eq + 1) : "";
-    if (key === target) {
-      plainExp = val;
-      plainKind = entry.kind;
-    } else if (key === cmdTarget) {
-      cmdExp = val;
-      cmdKind = entry.kind;
-    }
-  }
-  if (plainKind === "env" || cmdKind === "env") return { term: "config-env", expansions: [] };
-  const expansions = [];
-  if (plainKind) expansions.push(plainExp);
-  if (cmdKind) expansions.push(cmdExp);
-  return { term: expansions.length > 0 ? "inline" : "none", expansions };
-}
-
-export function resolveGitInvocation(words, varState, platform = process.platform) {
-  const resolved = resolveGitIndex(words, varState, platform, false);
-  if (!resolved) return null;
-  const subInfo = resolveGitSubcommand(resolved.gi, resolved.words);
-  if (!subInfo) return null;
-  const alias = resolveGitAliasExpansion(subInfo.sub, subInfo.configEntries);
-  return {
-    gi: resolved.gi,
-    words: resolved.words,
-    wrapperDirs: resolved.wrapperDirs,
-    opaque: resolved.opaque,
-    sub: subInfo.sub,
-    subIdx: subInfo.subIdx,
-    configEntries: subInfo.configEntries,
-    aliasTerm: alias.term,
-    aliasExpansions: alias.expansions,
-  };
-}
-
-export function gitAliasReparseCommand(exp, extraArgs) {
-  let body = exp.slice(1);
-  for (const a of extraArgs) {
-    body += ` '${a.replaceAll("'", "'\\''")}'`;
-  }
-  return body;
-}
-
-export function composeGitEffectiveDir(base, locatingOpts) {
-  let current = base;
-  for (let i = 0; i + 1 < locatingOpts.length; i++) {
-    if (locatingOpts[i] !== "-C") continue;
-    const arg = locatingOpts[++i];
-    current = arg.startsWith("/") || /^[A-Za-z]:[/\\]/.test(arg) ? arg : `${current}/${arg}`;
-  }
-  return current;
-}
-
-function consumeToken(cmd) {
-  const first = cmd.split(/\s/, 1)[0] ?? "";
-  return { first, rest: cmd.slice(first.length).trimStart() };
-}
-
-function skipSudoPrefix(cmd) {
-  let current = cmd;
-  while (current) {
-    const { first, rest } = consumeToken(current);
-    if (!first.startsWith("-") || /["']/.test(first)) break;
-    if (first === "--") return rest;
-    let stok = first;
-    while (stok.length > 2 && stok[0] === "-" && SUDO_BOOL_FLAGS.has(stok[1])) {
-      stok = `-${stok.slice(2)}`;
-    }
-    current = SUDO_VALUE_OPTS.has(stok) ? consumeToken(rest).rest : rest;
-  }
-  return current;
-}
-
-export function extractBashSubject(toolName, command) {
-  if (toolName !== "Bash") return toolName;
-  let cmd = String(command ?? "").trimStart();
-  let { first, rest } = consumeToken(cmd);
-  while (cmd && /\s/.test(cmd) && !/["']/.test(first)) {
-    if (first.includes("=")) {
-      cmd = rest;
-    } else if ((first.split("/").pop() ?? "") === "sudo") {
-      cmd = skipSudoPrefix(rest);
-    } else {
-      break;
-    }
-    ({ first, rest } = consumeToken(cmd));
-  }
-  if (!/["']/.test(first) && !/^[a-zA-Z_][a-zA-Z0-9_]*(\[.*\])?\+?=/.test(first)) {
-    const base = first.split("/").pop() ?? "";
-    if (base) return `Bash:${base}`;
-  }
-  return toolName;
+  while (i < words.length && words[i].includes("=") && !words[i].startsWith("-")) i++;
+  if (i >= words.length) return null;
+  let base = words[i].split(/[/\\]/).pop() ?? "";
+  if (base.toLowerCase().replace(/\.exe$/, "") === "wsl") return wslOperand(words.slice(i + 1));
+  if (platform === "win32") base = base.toLowerCase().replace(/\.exe$/, "");
+  if (!SHELL_BINS.has(base)) return null;
+  return extractShellCOperandArg(words, i + 1);
 }
