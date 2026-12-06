@@ -26,6 +26,28 @@ const RUN_RECORD_NAME = /^pr-feedback-dispatched-([1-9][0-9]{0,14})-([1-9][0-9]{
 const TARGET_EVENT = "pull_request_target";
 const TARGET_DISPATCHED = ".github/workflows/pr-refine.yml";
 const TARGET_RECORD_NAME = /^pr-unblock-target-dispatched-([0-9a-f]{40})-([1-9][0-9]{0,14})$/;
+const DISPATCH_CHAINS = {
+  ".github/workflows/pr-verify.yml": { ".github/workflows/pr-dispatch-feedback.yml": ["workflow_run"] },
+};
+const CHAIN_EVENTS = new Set(["push", "schedule", "workflow_dispatch", "workflow_run"]);
+const CHAIN_RECORD_NAME = /^chain-dispatched(-[1-9][0-9]{0,14})+$/;
+const CHAIN_RECORD_PREFIX = "chain-dispatched-";
+const CHAIN_RUN_RECORD_NAME = /^chain-run-dispatched-([0-9a-f]{40})-([1-9][0-9]{0,14})-([1-9][0-9]{0,14})$/;
+
+function chainEvents(chains, dispatcherPath, dispatchedPath) {
+  if (
+    typeof dispatcherPath !== "string" ||
+    typeof dispatchedPath !== "string" ||
+    !Object.hasOwn(chains, dispatcherPath) ||
+    !Object.hasOwn(chains[dispatcherPath], dispatchedPath)
+  ) {
+    return null;
+  }
+  return chains[dispatcherPath][dispatchedPath].filter((event) => CHAIN_EVENTS.has(event));
+}
+
+export const listedChainEvents = (dispatcherPath, dispatchedPath) =>
+  Object.freeze(chainEvents(DISPATCH_CHAINS, dispatcherPath, dispatchedPath) ?? []);
 const RECORD_WAIT_MS = 5000;
 const RECORD_MAX_PAGES = 10;
 const RECORD_MAX_CANDIDATES = 20;
@@ -232,11 +254,16 @@ function readRecordName(name, runId, kind) {
   if (typeof name !== "string") {
     return null;
   }
-  if (kind !== "push") {
+  if (kind === "chain-run") {
+    const match = CHAIN_RUN_RECORD_NAME.exec(name);
+    return match !== null && match[3] === runId ? { sha: match[1], upstream: match[2] } : null;
+  }
+  if (kind === "run" || kind === "target") {
     const match = (kind === "run" ? RUN_RECORD_NAME : TARGET_RECORD_NAME).exec(name);
     return match !== null && match[2] === runId ? match[1] : null;
   }
-  return RECORD_NAME.test(name) && name.slice(RECORD_PREFIX.length).split("-").includes(runId)
+  const [pattern, prefix] = kind === "chain" ? [CHAIN_RECORD_NAME, CHAIN_RECORD_PREFIX] : [RECORD_NAME, RECORD_PREFIX];
+  return pattern.test(name) && name.slice(prefix.length).split("-").includes(runId)
     ? true
     : null;
 }
@@ -304,7 +331,9 @@ async function verifyDispatcher({
   lanesAppId,
   dispatchedWorkflow,
   reconcilerWorkflow = "",
+  ciStatusRerunWorkflow = "",
   runId,
+  chains,
   sleep,
 }) {
   const defaultBranch = event.repository?.default_branch;
@@ -321,6 +350,33 @@ async function verifyDispatcher({
   const isListedHuman = listedHuman(list, deniedIds);
   const dispatcher = await readOrRefuse(github, `/repos/${repository}/actions/runs/${dispatcherRunId}`);
   const own = await readOrRefuse(github, `/repos/${repository}/actions/runs/${runId}`);
+  const allowedEvents = chainEvents(chains, dispatcher.path, own.path);
+  if (allowedEvents !== null) {
+    await verifyChain({
+      github,
+      repository,
+      defaultBranch,
+      isListedHuman,
+      lanesAppId,
+      pull,
+      dispatcher,
+      own,
+      allowedEvents,
+      dispatcherRunId,
+      runId,
+      dispatchedWorkflow,
+      runDispatcherUpstreams,
+      expectedUpstreamHead,
+      pushedCommit,
+      event,
+      list,
+      deniedIds,
+      reconcilerWorkflow,
+      ciStatusRerunWorkflow,
+      sleep,
+    });
+    return own;
+  }
   const created = timeOf(own.created_at);
   const started = timeOf(dispatcher.run_started_at);
   const attempt = dispatcher.run_attempt;
@@ -429,6 +485,115 @@ async function verifyDispatcher({
     }
   }
   return own;
+}
+
+async function verifyChain({
+  github,
+  repository,
+  defaultBranch,
+  isListedHuman,
+  lanesAppId,
+  pull,
+  dispatcher,
+  own,
+  allowedEvents,
+  dispatcherRunId,
+  runId,
+  dispatchedWorkflow,
+  runDispatcherUpstreams,
+  expectedUpstreamHead,
+  pushedCommit,
+  event,
+  list,
+  deniedIds,
+  reconcilerWorkflow,
+  ciStatusRerunWorkflow,
+  sleep,
+}) {
+  const attempt = dispatcher.run_attempt;
+  const viaRun = dispatcher.event === "workflow_run";
+  const reconciler = reconcilerRecorder(reconcilerWorkflow);
+  const recordedDispatcherRerun =
+    reconcilerWorkflow !== "" &&
+    dispatcher.triggering_actor?.id === ACTIONS_BOT_ID &&
+    Number.isInteger(attempt) &&
+    reconciler.attempts(attempt);
+  const trusted =
+    expectedUpstreamHead === "" &&
+    pushedCommit === "" &&
+    own.path === dispatchedWorkflow &&
+    own.event === "workflow_dispatch" &&
+    allowedEvents.includes(dispatcher.event) &&
+    (dispatcher.event !== "workflow_dispatch" || isListedHuman(dispatcher.actor)) &&
+    dispatcher.repository?.full_name === repository &&
+    dispatcher.head_repository?.full_name === repository &&
+    dispatcher.head_branch === defaultBranch &&
+    SHA.test(dispatcher.head_sha ?? "") &&
+    Number.isInteger(attempt) &&
+    attempt >= 1 &&
+    (attempt === 1 || isListedHuman(dispatcher.triggering_actor) || recordedDispatcherRerun);
+  if (!trusted) {
+    throw new Stop("untrusted-actor");
+  }
+  const created = timeOf(own.created_at);
+  const started = timeOf(dispatcher.run_started_at);
+  const windowStart = viaRun ? await dispatchJobStart(github, repository, dispatcherRunId, attempt) : started;
+  if (!(started <= created && created <= Math.min(timeOf(dispatcher.updated_at), windowStart + WINDOW_MS))) {
+    throw new Stop("untrusted-actor");
+  }
+  await requireOnDefaultBranch(github, repository, defaultBranch, dispatcher.head_sha, "untrusted-actor");
+  if (attempt > 1 && !isListedHuman(dispatcher.triggering_actor)) {
+    await verifyRecordedRerun({
+      github,
+      repository,
+      event,
+      list,
+      deniedIds,
+      recorders: [reconciler],
+      runId: dispatcherRunId,
+      runAttempt: String(attempt),
+      sleep,
+      refuse: "untrusted-actor",
+    });
+  }
+  const found = await requireRecorded({ github, repository, dispatcherRunId, runId, kind: viaRun ? "chain-run" : "chain", sleep });
+  if (!viaRun) {
+    return;
+  }
+  const upstream = await readOrRefuse(github, `/repos/${repository}/actions/runs/${found.upstream}`);
+  const vouches = (user) => Number.isInteger(user?.id) && (user.id === lanesAppId || isListedHuman(user));
+  const upstreamRecorders = [reconciler, ciStatusRerunRecorder(ciStatusRerunWorkflow)].filter((recorder) => recorder.workflow !== "");
+  const recordedRerun =
+    upstream.triggering_actor?.id === ACTIONS_BOT_ID &&
+    Number.isInteger(upstream.run_attempt) &&
+    upstreamRecorders.some((recorder) => recorder.attempts(upstream.run_attempt));
+  const reviewed =
+    String(upstream.id) === found.upstream &&
+    runDispatcherUpstreams.includes(upstream.path) &&
+    upstream.event === "pull_request" &&
+    vouches(upstream.actor) &&
+    (recordedRerun || vouches(upstream.triggering_actor)) &&
+    upstream.repository?.full_name === repository &&
+    upstream.head_repository?.full_name === repository &&
+    upstream.head_sha === found.sha &&
+    found.sha === pull.head.sha;
+  if (!reviewed) {
+    throw new Stop("untrusted-actor");
+  }
+  if (recordedRerun) {
+    await verifyRecordedRerun({
+      github,
+      repository,
+      event,
+      list,
+      deniedIds,
+      recorders: upstreamRecorders,
+      runId: found.upstream,
+      runAttempt: String(upstream.run_attempt),
+      sleep,
+      refuse: "untrusted-actor",
+    });
+  }
 }
 
 async function dispatchJobStart(github, repository, dispatcherRunId, attempt) {
@@ -783,6 +948,7 @@ export async function evaluateTrigger({
   reconcilerWorkflow = "",
   ciStatusRerunWorkflow = "",
   dispatchedWorkflow = "",
+  chains = DISPATCH_CHAINS,
   github,
   sleep = defaultSleep,
   attemptTimeoutMs,
@@ -858,7 +1024,9 @@ export async function evaluateTrigger({
       lanesAppId,
       dispatchedWorkflow,
       reconcilerWorkflow,
+      ciStatusRerunWorkflow,
       runId,
+      chains,
       sleep,
     });
     checkDispatchedRerunner(list, deniedIds, own);
@@ -936,7 +1104,7 @@ function stopped(reason) {
   };
 }
 
-export async function main({ env = process.env, github, sleep = defaultSleep, attemptTimeoutMs } = {}) {
+export async function main({ env = process.env, github, sleep = defaultSleep, attemptTimeoutMs, chains = DISPATCH_CHAINS } = {}) {
   let result;
   try {
     let list;
@@ -992,6 +1160,7 @@ export async function main({ env = process.env, github, sleep = defaultSleep, at
       reconcilerWorkflow: env.RECONCILER_WORKFLOW ?? "",
       ciStatusRerunWorkflow: env.CI_STATUS_RERUN_WORKFLOW ?? "",
       github: github ?? createGitHub({ token: env.GITHUB_TOKEN, apiUrl: env.GITHUB_API_URL }),
+      chains,
       sleep,
       attemptTimeoutMs,
     });

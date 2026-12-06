@@ -104,6 +104,60 @@ condition 1 and the actor and author parts of condition 2).
     from the default branch, so only that branch's dispatcher can upload the record
     ([ADR 0090](../../../docs/adr/0090-let-a-pull-request-target-dispatcher-start-pr-refine.md)).
 
+  A dispatcher run whose `path` and this run's `path` form a pair in `DISPATCH_CHAINS`
+  (`check-trusted-trigger.mjs`, the one list of which main-branch workflow may start which, and
+  from which dispatcher events) is checked by the rules below in place of every rule above;
+  `dispatcher-workflow` and `run-dispatcher-workflow` are not read. It proceeds only when:
+  - this run's `path` equals `dispatched-workflow`, its `event` is `workflow_dispatch`, and
+    `expected-upstream-head` and `pushed-commit` are empty;
+  - the dispatcher's `event` is one its pair lists, and one of `push`, `schedule`,
+    `workflow_dispatch` or `workflow_run` whatever the pair lists (never `pull_request` or
+    `pull_request_target`); a `workflow_dispatch` dispatcher's `actor` is listed as
+    `kind: human`;
+  - its `repository` and `head_repository` are this repository, its `head_branch` is the default
+    branch, and its `head_sha` is a SHA that passes the tag and ancestry checks above;
+  - its `run_attempt` is 1, or above 1 with a `triggering_actor` listed as `kind: human`, or
+    above 1 with `triggering_actor` `github-actions[bot]` when `reconciler-workflow` is set and
+    the reconciler recorded exactly that dispatcher run and attempt (attempt 2 or 3, a record
+    from the reconciler workflow on the default branch, created before the re-run started),
+    checked as for a `workflow_run` upstream (the reconciler section below). Every other rule
+    here still applies to that re-run, its window included, measured from the re-run's own
+    `Dispatch` job;
+  - this run's `created_at` falls in the window above, which for a `workflow_run` dispatcher runs
+    from its `Dispatch` job's start, as above;
+  - the dispatcher recorded this run, read and waited for as above, in an artifact named
+    `^chain-dispatched(-[1-9][0-9]{0,14})+$` whose ids include this run's id; a `workflow_run`
+    dispatcher instead names it `chain-run-dispatched-<40-hex PR head>-<upstream run id>-<this
+    run's id>`;
+  - for a `workflow_run` dispatcher, the upstream run that record names, read through
+    `GET /actions/runs/{upstream run id}`, has that `id`, a `path` listed in
+    `run-dispatcher-upstreams`, `event` `pull_request`, `repository` and `head_repository` this
+    repository, an `actor` and `triggering_actor` that are each the lanes App (`lanes-app-id`) or
+    a listed human, and `head_sha` equal to the record's commit, which must be the PR's current
+    head. An upstream `triggering_actor` of `github-actions[bot]` is accepted instead through a
+    record of that exact run, attempt and head from `reconciler-workflow` (attempt 2 or 3) or
+    `ci-status-rerun-workflow` (attempt 2 or later), checked by the same recorders as a
+    `workflow_run` lane's upstream re-run (the reconciler section below). A
+    `github-actions[bot]` re-run of this (dispatched) run stays refused, as on every other
+    dispatcher path.
+
+  A listed `workflow_run` dispatcher's `Dispatch` job must depend on (`needs:`) the dispatcher's
+  own trust-check job, so it dispatches only for an upstream that check passed. A
+  `workflow_dispatch` dispatcher's inputs can be set by any token with `actions: write`, so a
+  listed dispatcher must treat its own inputs as untrusted. Wiring a listed pair also requires:
+  - the `Dispatch` job records the run id the dispatch call returns
+    (`return_run_details: true`, then `workflow_run_id`, as `dispatchWorkflow` in
+    `.github/scripts/pr-unblock/feedback-dispatch.mjs` does), never an id found by listing recent
+    runs;
+  - the dispatched workflow sets `run-dispatcher-upstreams`, `reconciler-workflow` and
+    `ci-status-rerun-workflow` as literals in its own file, never from a dispatch input;
+  - the record's name is built from run ids and the SHA the dispatcher read from the API, never
+    from model output;
+  - no job in a listed dispatcher checks out or runs PR code.
+
+  A caller cannot opt out of a listed pair through its inputs: a listed pair takes these rules
+  whatever `dispatcher-workflow` or `run-dispatcher-workflow` says.
+
   Each record name is read only for its own dispatcher event.
 
   Feedback dispatch stays person-only: a `pr-dispatch-feedback.yml` run re-run by
