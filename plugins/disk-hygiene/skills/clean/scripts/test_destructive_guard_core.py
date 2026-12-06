@@ -530,6 +530,45 @@ class PortableCliAndParityTests(unittest.TestCase):
             core.ALLOWED_ENGINE_SUBCOMMANDS,
         )
 
+    def test_default_cache_family_root_denies_sibling_cached_engine_in_engine_gate(
+        self,
+    ) -> None:
+        cache_family = self.base / "plugins" / "cache" / "mkt" / "disk-hygiene"
+        v1_scripts = cache_family / "1.0.0" / "skills" / "clean" / "scripts"
+        v2_scripts = cache_family / "2.0.0" / "skills" / "clean" / "scripts"
+        v1_scripts.mkdir(parents=True)
+        v2_scripts.mkdir(parents=True)
+        v1_engine = v1_scripts / "hygiene.py"
+        v2_engine = v2_scripts / "hygiene.py"
+        v1_engine.write_text("# v1\n", encoding="utf-8")
+        v2_engine.write_text("# v2\n", encoding="utf-8")
+
+        verdict = core.evaluate_command(
+            f'"{self.python}" "{v2_engine.as_posix()}" scan --json',
+            core.GuardContext(
+                mode=core.MODE_ENGINE_GATE,
+                enabled=False,
+                engine_script=v1_engine,
+                python_executable=self.python,
+            ),
+        )
+        self.assertEqual("deny", verdict.decision)
+        self.assertFalse(verdict.deferred)
+        self.assertIn("newer installed version", verdict.reason)
+
+        cli_verdict = self._run_core_cli(
+            "--mode",
+            "engine-gate",
+            "--disabled",
+            "--engine-script",
+            v1_engine.as_posix(),
+            "--command",
+            f'"{self.python}" "{v2_engine.as_posix()}" scan --json',
+        )
+        self.assertEqual("deny", cli_verdict["decision"])
+        self.assertFalse(cli_verdict["deferred"])
+        self.assertIn("newer installed version", cast(str, cli_verdict["reason"]))
+
 
 if __name__ == "__main__":
     unittest.main()

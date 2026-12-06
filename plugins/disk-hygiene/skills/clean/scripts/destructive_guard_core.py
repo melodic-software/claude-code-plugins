@@ -82,6 +82,13 @@ class EvaluationHooks:
     powershell_decision_fn: Callable[[str, bool], tuple[str, str] | None] | None = None
 
 
+class _UnsetType:
+    pass
+
+
+_UNSET_CACHE_FAMILY = _UnsetType()
+
+
 @dataclass(frozen=True)
 class GuardContext:
     """Explicit inputs for one harness-agnostic command evaluation."""
@@ -96,7 +103,7 @@ class GuardContext:
     engine_script: Path | None = None
     probe_script: Path | None = None
     python_executable: str | None = None
-    cache_family_root: str | None = None
+    cache_family_root: str | None | _UnsetType = _UNSET_CACHE_FAMILY
     code_anchor: Path | None = None
     run_idle_timeout_seconds: float = RUN_IDLE_TIMEOUT_SECONDS
     path_ops: guard_shell_rules.PathOps = guard_shell_rules.DEFAULT_PATH_OPS
@@ -127,6 +134,20 @@ class GuardContext:
 
     def resolved_python(self) -> str:
         return self.python_executable or sys.executable
+
+    def resolved_code_anchor(self) -> Path:
+        return (
+            self.code_anchor
+            if self.code_anchor is not None
+            else self.resolved_engine_script()
+        )
+
+    def resolved_cache_family_root(self) -> str | None:
+        if isinstance(self.cache_family_root, _UnsetType):
+            return install_authority.plugin_cache_family_root(
+                self.resolved_code_anchor()
+            )
+        return self.cache_family_root
 
 
 @dataclass(frozen=True)
@@ -317,10 +338,11 @@ def _relevance_check(context: GuardContext) -> Callable[[str, str], bool]:
     if context.hooks is not None and context.hooks.engine_gate_relevant_fn is not None:
         return context.hooks.engine_gate_relevant_fn
     cwd = context.resolved_cwd()
+    family_root = context.resolved_cache_family_root()
     options = guard_shell_rules.RelevanceOptions(
         engine_script=context.resolved_engine_script(),
         within_cache_family=lambda candidate: within_plugin_cache_family(
-            candidate, family_root=context.cache_family_root, cwd=cwd
+            candidate, family_root=family_root, cwd=cwd
         ),
         cwd=cwd,
         path_ops=context.path_ops,
@@ -374,8 +396,8 @@ def _wrong_script_reason(script_word: str, context: GuardContext) -> str:
         "and load /disk-hygiene:clean again."
         if is_newer_cached_engine(
             script_word,
-            family_root=context.cache_family_root,
-            code_anchor=context.code_anchor,
+            family_root=context.resolved_cache_family_root(),
+            code_anchor=context.resolved_code_anchor(),
             cwd=context.resolved_cwd(),
         )
         else ""
