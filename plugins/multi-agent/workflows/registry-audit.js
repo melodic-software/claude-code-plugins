@@ -129,7 +129,7 @@ if (input.currentModels && typeof input.currentModels === 'object' && !Array.isA
 }
 
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
-const MODELS = ['inherit', 'opus', 'sonnet', 'haiku', 'fable']
+const MODELS = ['inherit', 'opus', 'sonnet', 'fable', 'best']
 const FALLBACK_ROLES = {
   worker: { single: { model: 'inherit', effort: 'medium' }, fanout: { model: 'opus', effort: 'medium' } },
   verifier: { single: { model: 'inherit', effort: 'high' }, fanout: { model: 'opus', effort: 'high' } },

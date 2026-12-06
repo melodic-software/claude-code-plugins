@@ -109,7 +109,7 @@ const MAX_CONCURRENT = Number.isInteger(input.maxConcurrent)
   : 4
 
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
-const MODELS = ['inherit', 'opus', 'sonnet', 'haiku', 'fable', 'best']
+const MODELS = ['inherit', 'opus', 'sonnet', 'fable', 'best']
 const isVariant = v => v && MODELS.includes(v.model) && EFFORTS.includes(v.effort)
 const passed = input.roles && typeof input.roles === 'object' ? input.roles : {}
 const passedExtract = passed.retrieval && passed.retrieval.single

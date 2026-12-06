@@ -29,8 +29,8 @@ awk and git. Pass `--user-file '${user_config.role_map_file}'` on every
 ${CLAUDE_SKILL_DIR}/scripts/setup.sh check session=<alias> --user-file '${user_config.role_map_file}'
 ```
 
-Pass `session=<alias>` with the family in your own model ID (`opus`, `sonnet`,
-`haiku`, `fable`); omit it when you cannot tell, and the map is resolved as
+Pass `session=<alias>` with your session alias (`best`, `opus`, `sonnet`,
+`fable`); omit it when you cannot tell, and the map is resolved as
 under a frontier session. The JSON is the one `/multi-agent:route all` prints.
 Show:
 
@@ -90,7 +90,7 @@ It modifies nothing.
 ### The fan-out guard
 
 With `fanout.frontier_guard: true`, the bundled value, a stage that runs more
-than one agent never runs them on a frontier model: under a Fable
+than one agent never runs them on a frontier model: under a frontier (`best`)
 session, or a session the caller did not name, each fan-out variant that would
 inherit or name a frontier model takes `fanout.model` (`opus`) instead. A
 single synthesis or judge agent keeps the role's own model. The basis is

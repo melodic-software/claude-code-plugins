@@ -4,8 +4,8 @@ description: "Triages the comments in one resolved scope under a remove-comments
 skills:
   - code-tidying:remove-comments
 tools: "Read, Grep, Glob, Bash, Edit"
-model: sonnet
-effort: medium
+model: inherit # reason: reviewer runs at or above caller tier per docs/contracts/loop-lane/capability-tiers.md
+effort: high
 maxTurns: 80 # fields: https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields
 ---
 

@@ -33,16 +33,17 @@ Usage:
   resolve-roles.sh [options] <role|all>    JSON on stdout
   resolve-roles.sh pointers [--defaults F] TSV owner, key, value of every
                                            pointer*, as_of and recheck default
+  resolve-roles.sh spec [--defaults F]     JSON machine-readable routing contract
 Options:
   --workload <w>                        apply roles.<r>.workloads.<w> keys; <w>
                                         is a workload some layer declares
                                         (workloads.<w>: true); the bundled
                                         layer declares code, research and
                                         mechanical
-  --session-model <alias>               the session model's alias (opus,
-                                        sonnet, haiku, fable); omitted
-                                        means unknown, which the guard treats
-                                        as frontier
+  --session-model <alias>               the session model's alias (best, opus,
+                                        sonnet, fable); omitted means unknown,
+                                        which the guard treats as frontier;
+                                        haiku is forbidden and exits 2
   --root <dir>      repository root (default: CLAUDE_PROJECT_DIR, else the
                     git toplevel)
   --home <dir>      the user's home for ~/ expansion and home-root detection
@@ -61,19 +62,21 @@ basis is `upstream` or `judgment` as the bundled layer records it
 (basis_<field> in reference/defaults.yaml), `config` when a consumer layer
 supplied the value, or `unrecorded` when the bundled entry names none.
 `fanout_model` is the fanout variant's model basis: the role's own unless the
-guard replaced it, then fanout.model's. `omit_model` is true when model is
-`inherit`: the caller passes no model option and the agent runs on the
-session model. `guarded` is true when the fan-out guard replaced the model.
-A role whose single or fanout model is haiku, named or inherited from a haiku
-session, gains one `notes` entry pointing at reference/routing-rubric.md; the
-role still resolves.
+guard replaced it, then fanout.model's. `omit_model` is true when model is `inherit`: the caller passes no model option
+and the agent runs on the session model. `guarded` is true when the fan-out
+guard replaced the model. `haiku` fails closed: a consumer layer naming `haiku`
+is rejected with a `notes` entry pointing at reference/routing-rubric.md (the
+layer below supplies the key), and `--session-model haiku` or a bundled `haiku`
+default exits 2.
 
 Exit: 0 resolved; 2 usage error, unknown role (valid roles on stderr),
-undeclared workload (declared ones on stderr), or an unreadable bundled layer.
+undeclared workload (declared ones on stderr), forbidden haiku session/default,
+or an unreadable bundled layer.
 EOF
 }
 
-ALIASES=" opus sonnet haiku fable "
+ALIASES=" best opus sonnet fable "
+FORBIDDEN_ALIASES=" haiku "
 EFFORTS=" low medium high xhigh max "
 SOURCE_ID_RE='^[a-z0-9][a-z0-9-]*$'
 
@@ -107,6 +110,7 @@ USER_FILE=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     pointers) MODE=pointers ;;
+    spec) MODE=spec ;;
     --workload | --session-model | --root | --home | --user-file | --defaults)
       [[ $# -gt 1 ]] || die "$1 needs a value"
       case "$1" in
@@ -142,10 +146,6 @@ if [[ "$MODE" == pointers ]]; then
   exit 0
 fi
 
-[[ -n "$TARGET" ]] || die "name a role or 'all'"
-[[ -z "$SESSION_MODEL" || "$ALIASES" == *" $SESSION_MODEL "* ]] ||
-  die "unknown session model '$SESSION_MODEL' (valid:$ALIASES; omit when unknown)"
-
 kv_name() {
   local n="${1//_/_U_}"
   n="${n//-/_H_}"
@@ -164,6 +164,19 @@ kv_get() {
 }
 val() { kv_get VAL "$1"; }
 src() { kv_get SRC "$1"; }
+
+join() {
+  local IFS=,
+  printf '%s' "$*"
+}
+
+json_array_words() {
+  local item parts=()
+  for item in $1; do
+    parts+=("$(json_str "$item")")
+  done
+  printf '[%s]' "$(join "${parts[@]+"${parts[@]}"}")"
+}
 
 ROLES=()
 NOTES=()
@@ -188,6 +201,65 @@ while IFS=$'\t' read -r key value; do
     fi
   fi
 done <<<"$bundled"
+
+if [[ "$MODE" == spec ]]; then
+  frontier_val="$(val frontier)"
+  frontier_parts=()
+  IFS=',' read -ra _fp <<<"$frontier_val"
+  for _fa in "${_fp[@]+"${_fp[@]}"}"; do
+    [[ -n "$_fa" ]] || continue
+    [[ "$FORBIDDEN_ALIASES" != *" $_fa "* ]] || die "bundled frontier contains forbidden alias '$_fa' (reference/routing-rubric.md)"
+    frontier_parts+=("$(json_str "$_fa")")
+  done
+  frontier_primary="${_fp[0]:-best}"
+  fanout_guard="$(val fanout.frontier_guard)"
+  [[ -n "$fanout_guard" ]] || fanout_guard=true
+  fanout_model="$(val fanout.model)"
+  [[ -n "$fanout_model" ]] || fanout_model=opus
+  [[ "$FORBIDDEN_ALIASES" != *" $fanout_model "* ]] || die "bundled fanout.model '$fanout_model' is forbidden (reference/routing-rubric.md)"
+  spec_roles=()
+  for r in "${ROLES[@]}"; do
+    rm="$(val "roles.$r.model")"
+    re="$(val "roles.$r.effort")"
+    [[ "$FORBIDDEN_ALIASES" != *" $rm "* ]] || die "bundled roles.$r.model '$rm' is forbidden (reference/routing-rubric.md)"
+    rw_parts=()
+    for w in "${WL_NAMES[@]+"${WL_NAMES[@]}"}"; do
+      [[ "$(val "workloads.$w")" == true ]] || continue
+      wm="$(val "roles.$r.workloads.$w.model")"
+      we="$(val "roles.$r.workloads.$w.effort")"
+      [[ -z "$wm" && -z "$we" ]] && continue
+      [[ -z "$wm" || "$FORBIDDEN_ALIASES" != *" $wm "* ]] || die "bundled roles.$r.workloads.$w.model '$wm' is forbidden (reference/routing-rubric.md)"
+      wf=()
+      [[ -n "$wm" ]] && wf+=("\"model\":$(json_str "$wm")")
+      [[ -n "$we" ]] && wf+=("\"effort\":$(json_str "$we")")
+      rw_parts+=("$(json_str "$w"):{$(join "${wf[@]}")}")
+    done
+    if ((${#rw_parts[@]} > 0)); then
+      spec_roles+=("$(json_str "$r"):{\"model\":$(json_str "$rm"),\"effort\":$(json_str "$re"),\"workloads\":{$(join "${rw_parts[@]}")}}")
+    else
+      spec_roles+=("$(json_str "$r"):{\"model\":$(json_str "$rm"),\"effort\":$(json_str "$re")}")
+    fi
+  done
+  worker_start="$(val roles.worker.effort)"
+  [[ -n "$worker_start" ]] || worker_start=medium
+  verifier_effort="$(val roles.verifier.effort)"
+  [[ -n "$verifier_effort" ]] || verifier_effort=high
+  fast_alias="$(val roles.worker.workloads.mechanical.model)"
+  [[ -n "$fast_alias" ]] || fast_alias=sonnet
+  printf '{"schema":1,"tiers":{"frontier":%s,"strong":%s,"fast":%s},"allowed_aliases":%s,"forbidden_aliases":%s,"effort_levels":%s,"frontier":[%s],"fanout":{"frontier_guard":%s,"model":%s},"rules":{"verifier_floor":"verifier >= worker","security_surface_tier":"frontier","effort_escalation":{"worker_start":%s,"on_failure":%s}},"roles":{%s}}\n' \
+    "$(json_str "$frontier_primary")" "$(json_str "$fanout_model")" "$(json_str "$fast_alias")" \
+    "$(json_array_words "$ALIASES")" "$(json_array_words "$FORBIDDEN_ALIASES")" "$(json_array_words "$EFFORTS")" \
+    "$(join "${frontier_parts[@]+"${frontier_parts[@]}"}")" "$fanout_guard" "$(json_str "$fanout_model")" \
+    "$(json_str "$worker_start")" "$(json_str "$verifier_effort")" "$(join "${spec_roles[@]+"${spec_roles[@]}"}")"
+  exit 0
+fi
+
+[[ -n "$TARGET" ]] || die "name a role or 'all'"
+if [[ -n "$SESSION_MODEL" && "$FORBIDDEN_ALIASES" == *" $SESSION_MODEL "* ]]; then
+  die "session model '$SESSION_MODEL' is forbidden by owner decision (see reference/routing-rubric.md)"
+fi
+[[ -z "$SESSION_MODEL" || "$ALIASES" == *" $SESSION_MODEL "* ]] ||
+  die "unknown session model '$SESSION_MODEL' (valid:$ALIASES; omit when unknown)"
 
 if [[ "$TARGET" != all && " ${ROLES[*]} " != *" $TARGET "* ]]; then
   printf 'resolve-roles: unknown role %s; valid roles: %s, or all\n' "$TARGET" "${ROLES[*]}" >&2
@@ -288,7 +360,11 @@ apply_layer() {
     fi
     if ! valid_value "$field" "$value"; then
       value="${value//[^[:print:]]/?}"
-      NOTES+=("$label: $key rejected: '${value:0:40}' is not an allowed value; the layer below supplies it")
+      if [[ "$value" == haiku || ",$value," == *,haiku,* ]]; then
+        NOTES+=("$label: $key rejected: '${value:0:40}' is forbidden by owner decision (reference/routing-rubric.md); the layer below supplies it")
+      else
+        NOTES+=("$label: $key rejected: '${value:0:40}' is not an allowed value; the layer below supplies it")
+      fi
       continue
     fi
     set_kv "$key" "$value" "$label"
@@ -426,14 +502,9 @@ role_json() {
     "$(json_str "$mb")" "$(json_str "$fb")" "$(json_str "$(basis_of "$p" effort "$es" "$ew")")"
   [[ "$model" == inherit ]] && model="$SESSION_MODEL"
   [[ "$fan" == inherit ]] && fan="$SESSION_MODEL"
-  if [[ "$model" == haiku || "$fan" == haiku ]]; then
-    NOTES+=("$r: resolves to haiku; no role routes to Haiku by owner decision, effort high and never xhigh or max: reference/routing-rubric.md")
+  if [[ "$FORBIDDEN_ALIASES" == *" $model "* || "$FORBIDDEN_ALIASES" == *" $fan "* ]]; then
+    die "$r: haiku is forbidden by owner decision (see reference/routing-rubric.md)"
   fi
-}
-
-join() {
-  local IFS=,
-  printf '%s' "$*"
 }
 
 json_or_null() {

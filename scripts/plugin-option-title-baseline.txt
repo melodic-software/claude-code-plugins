@@ -34,7 +34,6 @@ education/report_library_dir Quiz report library directory
 eol-normalizer/eol_normalizer_enabled Normalize line endings on edit
 evals/interval_method Interval method for pass counts
 fleet/ssh_client SSH client for other machines
-go-format/go_format_end_of_turn Check Go in uncommitted changes at turn end
 guardrails/secret_pattern_detection_enabled Secret-pattern-detection guard
 guardrails/secret_pattern_detection_allowed_roots Secret-pattern-detection allowed roots
 guardrails/secret_pattern_detection_skip_gitignored Secret-pattern-detection skips gitignored files
@@ -81,7 +80,6 @@ planning/tunnel_hostname Shared interview tunnel hostname
 planning/tunnel_token_file Shared interview tunnel token file
 planning/tunnel_api_token_file Shared interview tunnel API token file
 plugin-profiles/remember_folder_profile Remember each folder's profile
-powershell-format/powershell_format_end_of_turn Check PowerShell in uncommitted changes at turn end
 rate-limits/rate_limits_enabled Rate-limit stop hook and snapshot writes
 rate-limits/rate_limit_line_threshold Rate-limit line threshold (percent)
 rate-limits/rate_limit_approach_pct Rate-limit approach mark (percent)

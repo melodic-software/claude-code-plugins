@@ -62,26 +62,28 @@
       "work": {
         "adapter": "claude",
         "model": "opus",
-        "effort": "high",
+        "effort": "medium",
+        "escalateOn": ["deterministic-failure"],
         "maxTurns": 60,
         "prePushSimplify": true
       },
       "code-review": {
         "adapter": "claude",
-        "model": "sonnet",
+        "model": "opus",
         "effort": "high",
         "maxTurns": 25
       },
       "security-review": {
         "adapter": "claude",
-        "model": "opus",
+        "model": "best",
         "effort": "high",
         "maxTurns": 25
       },
       "unblock": {
         "adapter": "claude",
         "model": "opus",
-        "effort": "high",
+        "effort": "medium",
+        "escalateOn": ["deterministic-failure"],
         "maxTurns": 40
       },
       "merge-risk": {

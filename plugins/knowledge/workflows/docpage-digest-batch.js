@@ -159,7 +159,7 @@ const MAX_CONCURRENT = Number.isInteger(input.maxConcurrent) ? Math.min(16, Math
 const B_REASON = 'the batch path has no cross-vendor arm: codex:codex-rescue returns raw stdout, which cannot carry a structured verdict'
 
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
-const MODELS = ['inherit', 'opus', 'sonnet', 'haiku', 'fable', 'best']
+const MODELS = ['inherit', 'opus', 'sonnet', 'fable', 'best']
 // Before Claude Code v2.1.321, `best` resolves to Fable.
 // https://code.claude.com/docs/en/model-config#version-history
 const FRONTIER = ['fable', 'best']

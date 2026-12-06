@@ -1,5 +1,5 @@
 {
-  "description": "Formats Go with goimports after each Write or Edit of a .go file (formatting and import ordering only), optionally checks in the background that the uncommitted changes parse when a turn ends; harness-ops reports a missing goimports or a drifted git-hook entry at session start, from this plugin's prerequisites.json.",
+  "description": "Formats Go with goimports after each Write or Edit of a .go file (formatting and import ordering only); harness-ops reports a missing goimports or a drifted git-hook entry at session start, from this plugin's prerequisites.json.",
   "hooks": {
     "PostToolUse": [
       {
@@ -28,29 +28,6 @@
             ],
             "if": "Write(//**/*.go)",
             "timeout": 15
-          }
-        ]
-      }
-    ],
-    "Stop": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node",
-            "args": [
-              "${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs",
-              "--run-if-unset-or-true",
-              "GO_FORMAT_ENABLED",
-              "--require-true",
-              "GO_FORMAT_END_OF_TURN",
-              "${CLAUDE_PLUGIN_ROOT}/hooks/go-format.sh",
-              "--end-of-turn"
-            ],
-            "async": true,
-            "asyncRewake": true,
-            "timeout": 30,
-            "statusMessage": "Checking Go in uncommitted changes..."
           }
         ]
       }

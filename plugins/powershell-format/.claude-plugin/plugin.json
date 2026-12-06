@@ -1,6 +1,6 @@
 {
   "name": "powershell-format",
-  "description": "Formats the lines a commit adds to PowerShell files with Invoke-Formatter at git pre-commit, only where a PSScriptAnalyzerSettings.psd1 governs the file; PSScriptAnalyzer linting runs in CI and, optionally, on uncommitted changes when a turn ends. No lint autofix runs, and hooks never run an ecosystem record's command.",
+  "description": "Formats the lines a commit adds to PowerShell files with Invoke-Formatter at git pre-commit, only where a PSScriptAnalyzerSettings.psd1 governs the file; PSScriptAnalyzer linting runs in CI. No lint autofix runs, and hooks never run an ecosystem record's command.",
   "author": {
     "name": "Melodic Software",
     "email": "info@melodicsoftware.com"
@@ -21,15 +21,9 @@
   "userConfig": {
     "powershell_format_enabled": {
       "type": "boolean",
-      "title": "Run the session hooks",
-      "description": "Turns the end-of-turn check and the session-start probe on or off. The git pre-commit entries are registered by /powershell-format:setup apply install-git-hooks and are not affected.",
+      "title": "Run the session-start probe",
+      "description": "Turns the session-start probe on or off. The git pre-commit entries are registered by /powershell-format:setup apply install-git-hooks and are not affected.",
       "default": true
-    },
-    "powershell_format_end_of_turn": {
-      "type": "boolean",
-      "title": "Check PowerShell in uncommitted changes at turn end",
-      "description": "At the end of each turn, run the lint script in the background over the lines changed since the last commit; findings wake Claude. The turn does not wait for it. Nothing is rewritten. Off by default.",
-      "default": false
     }
   }
 }

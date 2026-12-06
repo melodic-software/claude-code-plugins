@@ -52,8 +52,7 @@ for Go linting. The only consumer-project files this plugin owns are its git-hoo
 which `apply install-git-hooks` writes; the record is written by `/toolchain:setup apply go` (if enabled),
 never here. Unlike its sibling formatter plugins, whose adapters run only where their tool's own
 config opts a file in, the format adapter has no consumer-config opt-in gate, so the tunables
-are the native `userConfig` options: `go_format_enabled`, `go_format_lint_gitignored` and
-`go_format_end_of_turn`. The adapter resolves `goimports` on `PATH` only, never a project
+are the native `userConfig` options: `go_format_enabled` and `go_format_lint_gitignored`. The adapter resolves `goimports` on `PATH` only, never a project
 dependency, so `apply` is guidance-only for tools: it never installs anything, matching the
 plugin philosophy's never-download-silently rule.
 
@@ -82,7 +81,7 @@ disabled plugin is not broken. Report those probes informationally and note that
 restores the FAIL semantics. A missing `node` stays FAIL in either state: Claude Code launches
 `node` before the launcher can read the toggle, so both hook rows fail to start. A tool the git
 pre-commit entry needs keeps the grade it gets with the toggle on while that entry is installed
-(step 10 reports it as a `tool` line beside an `ok`, `stale` or `modified` entry): the entry runs at
+(step 9 reports it as a `tool` line beside an `ok`, `stale` or `modified` entry): the entry runs at
 commit outside Claude Code and reads no toggle.
 
 1. **Bash version.** Check against the hooks' floor, Bash 3.2 or newer (`${CLAUDE_PLUGIN_ROOT}/hooks/hook-file-path.sh`).
@@ -120,14 +119,9 @@ commit outside Claude Code and reads no toggle.
    `${user_config.go_format_lint_gitignored}` (unexpanded or empty means default `false`). At
    `false` the hook skips files the repository gitignores; a tracked file matching an ignore
    pattern stays in scope.
-8. **End-of-turn check.** Report the effective `go_format_end_of_turn` value:
-   `${user_config.go_format_end_of_turn}` (unexpanded or empty means the shipped default `false`),
-   as INFO: on, the Stop row parses the uncommitted Go files in the background at each turn end
-   and wakes Claude on a parse error; off, only the batch
-   rewrite and the git pre-commit entry run.
-9. **Hook registration.** INFO: confirm the plugin is enabled for this project
+8. **Hook registration.** INFO: confirm the plugin is enabled for this project
    (`/plugin` → Installed) rather than parsing settings files.
-10. **Git pre-commit entry.** Run `node "${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs" verify`
+9. **Git pre-commit entry.** Run `node "${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs" verify`
     from the repository. It lists `format`. Each line is `<state>\t<entry>[\t<detail>]`: `ok` is PASS, `declined` is
     INFO (this clone said no; silent at session start), and `missing`, `stale`, `modified` or `superseded` is a
     FAIL whose remediation is `apply install-git-hooks`; a `superseded` detail lists what an install under an earlier plugin or entry name left (the `goimports-format` entry `format` replaced), which that action removes on the user's yes. A `tool\t<tool>\tmissing` line means the
@@ -147,7 +141,7 @@ Follow [reference/git-hook-decisions.md](reference/git-hook-decisions.md) "check
 
 Follow [reference/git-hook-decisions.md](reference/git-hook-decisions.md) "apply install-git-hooks", with `<plugin>` =
 `go-format`, `<install>` = `${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs`, `<verify-step>` = `check` step
-10, and the entry `format`.
+9, and the entry `format`.
 
 The `format` entry rewrites: at commit it formats the staged Go files and stages the result, so
 tell the user that a commit can change the files it contains, and that a partly staged Go file is

@@ -92,13 +92,6 @@
       "goal": "The PostToolUse handlers' if fields (Edit and Write of *.go) keep every other tool call from starting a process, k = 0, which the census cannot fire. A .go edit with go_format_enabled off costs only the node launcher: --run-if-unset-or-true closes before bash starts. Counted from the code, not yet measured with this row; the ratchet step prints the current versions. Correlation: unproven: not measured"
     },
     {
-      "name": "go-format-stop-end-of-turn-option-off-spawns",
-      "command": "bash scripts/hook-census.sh go-format Stop go-format.sh '{\"session_id\":\"census\",\"hook_event_name\":\"Stop\",\"stop_hook_active\":false,\"cwd\":\"@DIR@\"}' --check 'test ! -s \"$HOOK_STDOUT\"'",
-      "field": "spawns",
-      "ceiling": 1,
-      "goal": "With go_format_end_of_turn at its default (false), the Stop row costs only the node launcher: the --require-true gate closes before bash starts. Stop fires on every turn end, so this is what every turn costs a user who never opted in; the row runs with asyncRewake, so the turn end does not wait for it. Measured 1 on WSL2 Ubuntu with bash 5.3.9, dash as sh, strace 6.19; the ratchet step prints the current versions. Correlation: unproven: not measured"
-    },
-    {
       "name": "bash-format-posttooluse-option-off-spawns",
       "command": "bash scripts/hook-census.sh bash-format PostToolUse bash-format.sh '{\"session_id\":\"census\",\"hook_event_name\":\"PostToolUse\",\"cwd\":\"@DIR@\",\"tool_name\":\"Edit\",\"tool_input\":{\"file_path\":\"@DIR@/run.sh\"},\"tool_use_id\":\"toolu_census\"}' --env CLAUDE_PLUGIN_OPTION_BASH_FORMAT_ENABLED=false --check 'test ! -s \"$HOOK_STDOUT\"'",
       "field": "spawns",
@@ -118,13 +111,6 @@
       "field": "spawns",
       "ceiling": 1,
       "goal": "The PostToolUse handlers' if fields (Edit and Write of *.md and *.mdc) keep every other tool call from starting a process, k = 0, which the census cannot fire. A .md edit with markdown_format_enabled off costs only the node launcher: --run-if-unset-or-true closes before bash starts. Counted from the code, not yet measured with this row; the ratchet step prints the current versions. Correlation: unproven: not measured"
-    },
-    {
-      "name": "powershell-format-stop-end-of-turn-option-off-spawns",
-      "command": "bash scripts/hook-census.sh powershell-format Stop powershell-format.sh '{\"session_id\":\"census\",\"hook_event_name\":\"Stop\",\"stop_hook_active\":false,\"cwd\":\"@DIR@\"}' --check 'test ! -s \"$HOOK_STDOUT\"'",
-      "field": "spawns",
-      "ceiling": 1,
-      "goal": "With powershell_format_end_of_turn at its default (false), the Stop row costs only the node launcher: the --require-true gate closes before bash starts. Stop fires on every turn end, so this is what every turn costs a user who never opted in; the row runs with asyncRewake, so the turn end does not wait for it. Measured 1 on WSL2 Ubuntu with bash 5.3.9, dash as sh, strace 6.19; the ratchet step prints the current versions. Correlation: unproven: not measured"
     },
     {
       "name": "skill-stack-fences",

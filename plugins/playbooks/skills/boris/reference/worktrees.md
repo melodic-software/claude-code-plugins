@@ -34,7 +34,7 @@ Make subagents always run in their own worktree by adding `isolation: worktree` 
 # .claude/agents/worktree-worker.md
 ---
 name: worktree-worker
-model: haiku
+model: sonnet
 isolation: worktree
 ---
 ```

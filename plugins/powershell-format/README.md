@@ -1,13 +1,12 @@
 # powershell-format
 
-A Claude Code plugin that formats PowerShell at git pre-commit and lints it at the end of a turn.
+A Claude Code plugin that formats PowerShell at git pre-commit.
 On every commit that stages a `.ps1`, `.psm1`, or `.psd1` file, its PSScriptAnalyzer adapter runs
 [PSScriptAnalyzer](https://learn.microsoft.com/powershell/utility-modules/psscriptanalyzer/overview)'s
 `Invoke-Formatter` on the lines the commit adds, formatting in place and re-staging the result. It
 covers every author, human or agent, once the entry is installed with
-`/powershell-format:setup apply install-git-hooks`. `Invoke-ScriptAnalyzer` linting is left to CI
-and the opt-in end-of-turn check: a whole-file analysis of a large script runs past the 3 s a git
-hook job may take.
+`/powershell-format:setup apply install-git-hooks`. `Invoke-ScriptAnalyzer` linting is left to CI:
+a whole-file analysis of a large script runs past the 3 s a git hook job may take.
 
 It uses **your repository's own analyzer settings**. It ships no rules of its own
 and runs only when your repo has opted into a `PSScriptAnalyzerSettings.psd1`. The hooks run
@@ -31,17 +30,14 @@ request.
   or alias-expanded at commit; CI linting still reports it. It replaces the `powershell-check` entry
   of earlier releases; a decline of that
   entry carries to it.
-- **No pre-commit lint.** The `lint` script still exists for the end-of-turn check and a manual
+- **No pre-commit lint.** The `lint` script still exists for a manual
   run (`git-hooks/lint.sh`, or `--worktree` for the uncommitted changes): `Invoke-ScriptAnalyzer`
   reports, never rewrites, and findings print as `<path>:<line>: [<severity>] <rule>: <message>`,
   blocking only on a line the change adds. Run it in CI for every pull request.
-- **No per-edit hook.** Nothing runs when Claude edits a PowerShell file. A rewrite costs
+- **No per-edit or Stop hook.** Nothing runs when Claude edits a PowerShell file or ends a turn. A rewrite costs
   more than the 1 s per-batch ceiling (see [Hook budget](#hook-budget-accounting)), and a
   finding reported per edit costs the model attention without helping it finish. Formatting
-  happens at commit, and findings arrive in CI or from the end-of-turn check.
-- **Opt-in end-of-turn check.** With `powershell_format_end_of_turn` on, a Stop row runs the
-  `lint` script over the uncommitted changes in the background (`async` with `asyncRewake`), so
-  the turn ends without waiting for it; findings wake Claude. Off by default.
+  happens at commit, and findings arrive in CI.
 - **Opt-in on a settings file.** PSScriptAnalyzer runs **only on a file a
   `PSScriptAnalyzerSettings.psd1` governs**, found by walking up from the file to the
   repository root and stopping at the closest one, and the entries pass that file to the
@@ -72,8 +68,8 @@ yours, without the command that grants it. To approve, review the settings file 
 references. Treat them with the same trust you give your build and CI
 configuration, then create the marker directory using the exact `mkdir -p`
 command your notice carries. The marker lives under the repository's git common
-directory, in `powershell-format/trust-approvals`, so one approval covers the end-of-turn
-row, an agent's commit and your own. The marker is content-addressed over the
+directory, in `powershell-format/trust-approvals`, so one approval covers an agent's commit
+and your own. The marker is content-addressed over the
 repository, the settings file, every file reachable under each declared
 `CustomRulePath` entry (recursively for directories), and every repository
 file those files reference by string literal (transitively, bounded), so a
@@ -97,10 +93,8 @@ run stays skipped. A settings file without
 - **Bash.** The check scripts run under Bash 3.2+. On native Windows, install
   [Git for Windows](https://code.claude.com/docs/en/setup#set-up-on-windows) so
   Claude Code and git hooks can run them under Git Bash.
-- **Node.js** on `PATH`. Every handler in `hooks/hooks.json` runs through
-  `node hooks/exec-bash.mjs`, which starts the Bash script, and `/powershell-format:setup`
-  runs the git-hook installer with it. We do not assume a Claude Code
-  install brings Node, so without `node` the hooks do not launch and say nothing.
+- **Node.js** on `PATH`. The session-start probe and `/powershell-format:setup`
+  run with it. Without `node` the probe and git-hook installer cannot run.
   Pointer: when deciding whether an install brings Node, fetch
   [setup: Install with npm](https://code.claude.com/docs/en/setup#install-with-npm) and
   [System requirements](https://code.claude.com/docs/en/setup#system-requirements) live.
@@ -121,10 +115,8 @@ run stays skipped. A settings file without
 ### Hook budget accounting
 
 Per [`docs/contracts/hook-budget/README.md`](../../docs/contracts/hook-budget/README.md),
-the plugin's always-on hook is the Stop row. With `powershell_format_end_of_turn` at its
-default (false) the `--require-true` gate closes inside the `node` launcher, so a turn end
-costs one process (`.performance/ratchets.json` holds that at 1 spawn). The row runs with
-`async` and `asyncRewake`, so the turn end never waits for it, whichever way the option is set.
+this plugin registers no Claude Code hooks (k = 0). Formatting runs at git pre-commit and
+linting runs in CI.
 
 There is no `PostToolBatch` row. A row that rewrites the PowerShell a batch wrote has to start
 `pwsh` and load PSScriptAnalyzer, and the measured cost is over the 1 s per-batch ceiling.
@@ -156,12 +148,11 @@ The formatting and linting rules come from the
 `PSScriptAnalyzerSettings.psd1` already in your repository, which the entries read
 automatically. To change the rules, edit that file.
 
-Two behavior knobs are exposed as native `userConfig` options:
+One behavior knob is exposed as a native `userConfig` option:
 
 | Option | Default | Effect |
 |--------|---------|--------|
-| `powershell_format_enabled` | `true` | Toggle for the end-of-turn check and the session-start probe; set `false` for a clean no-op. |
-| `powershell_format_end_of_turn` | `false` | Check the uncommitted changes in the background when a turn ends; findings wake Claude. |
+| `powershell_format_enabled` | `true` | Toggle for the session-start probe; set `false` for a clean no-op. |
 
 Set it interactively with `/plugin configure powershell-format@<marketplace>`, or headless
 on the install command:
@@ -179,8 +170,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `powershell_format_enabled` | boolean | `true` | Turns the end-of-turn check and the session-start probe on or off. The git pre-commit entries are registered by /powershell-format:setup apply install-git-hooks and are not affected. |
-| `powershell_format_end_of_turn` | boolean | `false` | At the end of each turn, run the lint script in the background over the lines changed since the last commit; findings wake Claude. The turn does not wait for it. Nothing is rewritten. Off by default. |
+| `powershell_format_enabled` | boolean | `true` | Turns the session-start probe on or off. The git pre-commit entries are registered by /powershell-format:setup apply install-git-hooks and are not affected. |
 
 ### How to set these
 

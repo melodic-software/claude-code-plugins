@@ -38,11 +38,7 @@ if command -v jq >/dev/null 2>&1 && [[ -f "$HOOKS_JSON" ]]; then
   expect "hooks.json: every handler runs node on the script behind the option gate only" \
     "node $EXPECTED_ROW" \
     "$(jq -r '[.hooks.PostToolUse[0].hooks[] | "\(.command) \(.args | tojson)"] | unique | join("\n")' "$HOOKS_JSON")"
-  # shellcheck disable=SC2016
-  EXPECTED_STOP='["${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs","--run-if-unset-or-true","GO_FORMAT_ENABLED","--require-true","GO_FORMAT_END_OF_TURN","${CLAUDE_PLUGIN_ROOT}/hooks/go-format.sh","--end-of-turn"]'
-  expect "hooks.json: the Stop row is gated on the end-of-turn option" "$EXPECTED_STOP" "$(jq -c '.hooks.Stop[0].hooks[0].args' "$HOOKS_JSON")"
-  expect "hooks.json: the end-of-turn option is declared, default false" "boolean false" \
-    "$(jq -r '.userConfig.go_format_end_of_turn | "\(.type) \(.default)"' "$PLUGIN_ROOT/.claude-plugin/plugin.json")"
+  expect "hooks.json: no Stop row" "0" "$(jq '[.hooks.Stop // [] | .[]] | length' "$HOOKS_JSON")"
   expect "hooks.json: no SessionStart row; harness-ops runs the probe" "false" "$(jq '.hooks | has("SessionStart")' "$HOOKS_JSON")"
 else
   fail "hooks.json assertions need jq and $HOOKS_JSON"
