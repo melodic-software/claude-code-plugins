@@ -125,16 +125,45 @@ export function defaultReadTempScratch(locatingOpts, env, platform, run = spawnS
   return true;
 }
 
-function parseSimpleYamlScalar(raw) {
-  const trimmed = raw.trim();
-  if (!trimmed) return "";
-  if (
-    (trimmed.startsWith("'") && trimmed.endsWith("'")) ||
-    (trimmed.startsWith('"') && trimmed.endsWith('"'))
-  ) {
-    return trimmed.slice(1, -1);
+function stripYamlCommentOutsideQuotes(raw) {
+  let quote = "";
+  for (let i = 0; i < raw.length; i += 1) {
+    const ch = raw[i];
+    if (quote === "'") {
+      if (ch === "'" && raw[i + 1] === "'") {
+        i += 1;
+      } else if (ch === "'") {
+        quote = "";
+      }
+      continue;
+    }
+    if (quote === '"') {
+      if (ch === "\\" && i + 1 < raw.length) {
+        i += 1;
+      } else if (ch === '"') {
+        quote = "";
+      }
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+    } else if (ch === "#" && (i === 0 || raw[i - 1] === " " || raw[i - 1] === "\t")) {
+      return raw.slice(0, i).trim();
+    }
   }
-  return trimmed.replace(/\s+#.*$/, "").trim();
+  return raw.trim();
+}
+
+function parseSimpleYamlScalar(raw) {
+  const cleaned = stripYamlCommentOutsideQuotes(raw.trim());
+  if (!cleaned) return "";
+  if (cleaned.startsWith("'") && cleaned.endsWith("'") && cleaned.length >= 2) {
+    return cleaned.slice(1, -1).replaceAll("''", "'");
+  }
+  if (cleaned.startsWith('"') && cleaned.endsWith('"') && cleaned.length >= 2) {
+    return cleaned.slice(1, -1).replace(/\\(["\\])/g, "$1");
+  }
+  return cleaned;
 }
 
 export function parseTeamYamlUnpinnedLease(yamlText) {
@@ -193,8 +222,8 @@ export function parseTeamYamlDenyOnCrash(yamlText) {
     }
     const m = /^deny_on_crash[ \t]*:(.*)$/.exec(rawLine);
     if (!m) continue;
-    const rest = m[1].trim();
-    if (!rest || rest.startsWith("#")) {
+    const rest = stripYamlCommentOutsideQuotes(m[1].trim());
+    if (!rest) {
       inList = true;
     } else if (rest.startsWith("[") && rest.endsWith("]")) {
       for (const part of rest.slice(1, -1).split(",")) {

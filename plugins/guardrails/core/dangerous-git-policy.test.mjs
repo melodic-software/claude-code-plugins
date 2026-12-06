@@ -421,4 +421,24 @@ describe("real git repositories and standalone CLI", () => {
     assert.equal(askJson.decision, "ask");
     assert.equal(askJson.ruleId, "reset-hard");
   });
+
+  test("decodes quoted YAML scalars with trailing comments in team config", () => {
+    assert.deepEqual(
+      parseTeamYamlUnpinnedLease('unpinned_lease: "block" # require pinned leases\n'),
+      { state: "block" },
+    );
+    assert.deepEqual(parseTeamYamlUnpinnedLease("unpinned_lease: 'block' # single quoted\n"), {
+      state: "block",
+    });
+    assert.deepEqual(
+      parseTeamYamlDenyOnCrash(
+        'deny_on_crash:\n  - "block-dangerous-git" # comment on item\n  - \'block-no-verify\' # single\n',
+      ),
+      { ok: true, entries: ["block-dangerous-git", "block-no-verify"] },
+    );
+    assert.deepEqual(
+      parseTeamYamlDenyOnCrash('deny_on_crash: ["block-dangerous-git"] # trailing list comment\n'),
+      { ok: true, entries: ["block-dangerous-git"] },
+    );
+  });
 });
