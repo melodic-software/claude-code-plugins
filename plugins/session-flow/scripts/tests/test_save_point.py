@@ -1586,6 +1586,8 @@ def _install_in_cache(version_dir):
         "plugin_paths.py",
     ):
         shutil.copy2(SCRIPT.parent / name, scripts / name)
+    for src in SCRIPT.parent.glob("save_point_*.py"):
+        shutil.copy2(src, scripts / src.name)
 
 
 def test_new_without_memory_dir_outside_git_derives_data_dir_from_cache(tmp_path):
