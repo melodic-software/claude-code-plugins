@@ -82,11 +82,15 @@ def scan_complete_payload(
     output_path: Path,
     snapshot: dict[str, Any],
     policy: dict[str, Any],
-    advisory: dict[str, Any] | None,
-    note: str,
-    extra: dict[str, Any] | None = None,
+    *rest: Any,
+    **kwargs: Any,
 ) -> dict[str, Any]:
     """The ``scan-complete`` stdout payload both scan lanes emit."""
+    advisory = rest[0] if len(rest) > 0 else kwargs.pop("advisory")
+    note = rest[1] if len(rest) > 1 else kwargs.pop("note")
+    extra = rest[2] if len(rest) > 2 else kwargs.pop("extra", None)
+    if len(rest) > 3 or kwargs:
+        raise TypeError("scan_complete_payload() received unexpected arguments")
     return build_scan_complete_payload(
         ScanPayloadInputs(
             target=target,

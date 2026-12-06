@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import ctypes
-import os
 import uuid
 from pathlib import Path
 from typing import Any
@@ -169,39 +168,54 @@ def recycle_bin_refusal(path: Path) -> str | None:
     return None
 
 
-def windows_recycle(path: Path) -> dict[str, Any]:
-    """Send one path to the Recycle Bin through IFileOperation, never deleting it."""
-    rt_ctypes = engine.ctypes
-    seen = {"refused": False, "deleted": False, "permanent": False}
-
-    def result(
-        outcome: str, detail: str = "", status: int | None = None
-    ) -> dict[str, Any]:
-        if status is not None:
-            detail = f"{detail}: {_hresult_text(status)}"
-        return {"outcome": outcome, "detail": detail, "permanent": seen["permanent"]}
-
-    if rt_ctypes.sizeof(rt_ctypes.c_void_p) != _POINTER_BYTES_64BIT:
-        return result("refused", "recycle-bin-needs-64-bit-python")
-    ptr = rt_ctypes.c_void_p
+def _path_lexists(path: Path) -> bool:
     try:
-        ole32, shell32 = rt_ctypes.WinDLL("ole32"), rt_ctypes.WinDLL("shell32")
-        initialize, create = ole32.CoInitializeEx, ole32.CoCreateInstance
-        uninitialize = ole32.CoUninitialize
-        create_item = shell32.SHCreateItemFromParsingName
-    except (AttributeError, OSError) as exc:
-        return result("refused", f"shell-unavailable: {exc}")
-    initialize.argtypes = [ptr, rt_ctypes.c_uint32]
-    initialize.restype = rt_ctypes.c_int32
-    create.argtypes = [ptr, ptr, rt_ctypes.c_uint32, ptr, rt_ctypes.POINTER(ptr)]
-    create.restype = rt_ctypes.c_int32
-    uninitialize.argtypes = []
-    uninitialize.restype = None
-    create_item.argtypes = [rt_ctypes.c_wchar_p, ptr, ptr, rt_ctypes.POINTER(ptr)]
-    create_item.restype = rt_ctypes.c_int32
-    status = initialize(None, _COINIT_APARTMENTTHREADED)
-    if status < 0:
-        return result("refused", "no-single-threaded-apartment", status)
+        path.lstat()
+    except OSError:
+        return False
+    return True
+
+
+def _format_recycle_result(
+    seen: dict[str, bool],
+    outcome: str,
+    detail: str = "",
+    status: int | None = None,
+) -> dict[str, Any]:
+    if status is not None:
+        detail = f"{detail}: {_hresult_text(status)}"
+    return {"outcome": outcome, "detail": detail, "permanent": seen["permanent"]}
+
+
+def _interpret_recycle_outcome(
+    path: Path,
+    seen: dict[str, bool],
+    status: int,
+    aborted_status: int,
+    aborted_value: int,
+) -> dict[str, Any]:
+    if seen["refused"]:
+        partial = "; part of it is in the Recycle Bin" if seen["deleted"] else ""
+        return _format_recycle_result(
+            seen, "refused", f"would-delete-permanently{partial}"
+        )
+    if _path_lexists(path):
+        if status < 0 or aborted_status < 0 or aborted_value:
+            return _format_recycle_result(seen, "failed", "recycle-failed", status)
+        return _format_recycle_result(seen, "failed", "recycle-unconfirmed")
+    if not seen["deleted"]:
+        seen["permanent"] = True
+    return _format_recycle_result(seen, "removed" if seen["permanent"] else "recycled")
+
+
+def _execute_recycle_com_operation(
+    path: Path,
+    rt_ctypes: Any,
+    create: Any,
+    create_item: Any,
+    seen: dict[str, bool],
+) -> dict[str, Any]:
+    ptr = rt_ctypes.c_void_p
     operation, item = ptr(), ptr()
     try:
         sink = _RecycleProgressSink(seen)
@@ -213,7 +227,9 @@ def windows_recycle(path: Path) -> dict[str, Any]:
             rt_ctypes.byref(operation),
         )
         if status < 0:
-            return result("refused", "file-operation-unavailable", status)
+            return _format_recycle_result(
+                seen, "refused", "file-operation-unavailable", status
+            )
         status = _com_call(
             operation.value,
             _FILE_OPERATION_SET_OPERATION_FLAGS,
@@ -221,12 +237,16 @@ def windows_recycle(path: Path) -> dict[str, Any]:
             _RECYCLE_OPERATION_FLAGS,
         )
         if status < 0:
-            return result("refused", "recycle-flags-refused", status)
+            return _format_recycle_result(
+                seen, "refused", "recycle-flags-refused", status
+            )
         status = create_item(
             str(path), None, _guid(_IID_SHELL_ITEM), rt_ctypes.byref(item)
         )
         if status < 0:
-            return result("failed", "shell-item-unavailable", status)
+            return _format_recycle_result(
+                seen, "failed", "shell-item-unavailable", status
+            )
         status = _com_call(
             operation.value,
             _FILE_OPERATION_DELETE_ITEM,
@@ -235,7 +255,7 @@ def windows_recycle(path: Path) -> dict[str, Any]:
             sink.address,
         )
         if status < 0:
-            return result("failed", "recycle-not-queued", status)
+            return _format_recycle_result(seen, "failed", "recycle-not-queued", status)
         status = _com_call(operation.value, _FILE_OPERATION_PERFORM_OPERATIONS, ())
         aborted = rt_ctypes.c_int32()
         aborted_status = _com_call(
@@ -244,18 +264,47 @@ def windows_recycle(path: Path) -> dict[str, Any]:
             (ptr,),
             rt_ctypes.byref(aborted),
         )
-        if seen["refused"]:
-            partial = "; part of it is in the Recycle Bin" if seen["deleted"] else ""
-            return result("refused", f"would-delete-permanently{partial}")
-        if os.path.lexists(path):
-            if status < 0 or aborted_status < 0 or aborted.value:
-                return result("failed", "recycle-failed", status)
-            return result("failed", "recycle-unconfirmed")
-        if not seen["deleted"]:
-            seen["permanent"] = True
-        return result("removed" if seen["permanent"] else "recycled")
+        return _interpret_recycle_outcome(
+            path, seen, status, aborted_status, aborted.value
+        )
     finally:
         for instance in (item, operation):
             if instance.value:
                 _com_call(instance.value, _COM_RELEASE, ())
+
+
+def windows_recycle(path: Path) -> dict[str, Any]:
+    """Send one path to the Recycle Bin through IFileOperation, never deleting it."""
+    rt_ctypes = engine.ctypes
+    seen = {"refused": False, "deleted": False, "permanent": False}
+    if rt_ctypes.sizeof(rt_ctypes.c_void_p) != _POINTER_BYTES_64BIT:
+        return _format_recycle_result(
+            seen, "refused", "recycle-bin-needs-64-bit-python"
+        )
+    ptr = rt_ctypes.c_void_p
+    try:
+        ole32, shell32 = rt_ctypes.WinDLL("ole32"), rt_ctypes.WinDLL("shell32")
+        initialize, create = ole32.CoInitializeEx, ole32.CoCreateInstance
+        uninitialize = ole32.CoUninitialize
+        create_item = shell32.SHCreateItemFromParsingName
+    except (AttributeError, OSError) as exc:
+        return _format_recycle_result(seen, "refused", f"shell-unavailable: {exc}")
+    initialize.argtypes = [ptr, rt_ctypes.c_uint32]
+    initialize.restype = rt_ctypes.c_int32
+    create.argtypes = [ptr, ptr, rt_ctypes.c_uint32, ptr, rt_ctypes.POINTER(ptr)]
+    create.restype = rt_ctypes.c_int32
+    uninitialize.argtypes = []
+    uninitialize.restype = None
+    create_item.argtypes = [rt_ctypes.c_wchar_p, ptr, ptr, rt_ctypes.POINTER(ptr)]
+    create_item.restype = rt_ctypes.c_int32
+    status = initialize(None, _COINIT_APARTMENTTHREADED)
+    if status < 0:
+        return _format_recycle_result(
+            seen, "refused", "no-single-threaded-apartment", status
+        )
+    try:
+        return _execute_recycle_com_operation(
+            path, rt_ctypes, create, create_item, seen
+        )
+    finally:
         uninitialize()

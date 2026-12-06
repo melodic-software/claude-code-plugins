@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import importlib
 import os
 import stat
@@ -12,7 +13,7 @@ from typing import Any
 
 from hygiene_lib._runtime import engine
 from hygiene_lib.constants import BYTES_PER_GIB
-from hygiene_lib.platform_fs import is_within
+from hygiene_lib.platform_fs import is_within, samefile_paths
 from hygiene_lib.policy_rules import baseline_policy
 
 _LINUX_TMPFILES_DIRS = ("/etc/tmpfiles.d", "/run/tmpfiles.d", "/usr/lib/tmpfiles.d")
@@ -30,19 +31,17 @@ def windows_storage_sense_state() -> dict[str, Any]:
         "temporary_files_cleanup": None,
         "cadence_days": None,
     }
-    try:
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key_path) as key:
-            for name, field, convert in (
-                ("01", "enabled", bool),
-                ("04", "temporary_files_cleanup", bool),
-                ("2048", "cadence_days", int),
-            ):
-                try:
-                    state[field] = convert(winreg.QueryValueEx(key, name)[0])
-                except OSError:
-                    pass
-    except OSError:
-        pass
+    with (
+        contextlib.suppress(OSError),
+        winreg.OpenKey(winreg.HKEY_CURRENT_USER, key_path) as key,
+    ):
+        for name, field, convert in (
+            ("01", "enabled", bool),
+            ("04", "temporary_files_cleanup", bool),
+            ("2048", "cadence_days", int),
+        ):
+            with contextlib.suppress(OSError):
+                state[field] = convert(winreg.QueryValueEx(key, name)[0])
     return state
 
 
@@ -210,7 +209,7 @@ def large_scan_reasons(target: Path) -> list[str]:
     home = engine.user_home()
     if home is not None:
         try:
-            same_home = os.path.samefile(target, home)
+            same_home = samefile_paths(target, home)
         except OSError:
             same_home = False
         if same_home:

@@ -23,8 +23,8 @@ from hygiene_lib.plan_preview import (
 from hygiene_lib.platform_fs import IO_AND_SUBPROCESS_ERRORS
 from hygiene_lib.policy_rules import snapshot_protected_exact_names
 from hygiene_lib.protection import (
-    _CasefoldedNames,
     _casefold_names,
+    _CasefoldedNames,
     consumer_protection_matches,
     protection_matches_field,
     snapshot_protection_globs,
@@ -103,57 +103,63 @@ class _VerifyContext:
     truncated_paths: set[str]
 
 
-def verify_emptied_container(
+def _probe_container_live_state(
     target: Path,
-    relative: str,
-    entries: dict[str, dict[str, Any]],
-    exact_names: set[str],
-    known_mounts: set[Path],
-    globs: list[dict[str, str]],
-    truncated_paths: set[str],
-) -> dict[str, Any]:
-    path = target.joinpath(*PurePosixPath(relative).parts)
+    path: Path,
+    expected_paths: set[str],
+    drifted: set[str],
+    contested: set[str],
+) -> None:
+    current_paths: set[str] | None = None
+    try:
+        found_paths = engine.current_descendants(target, path)
+    except PermissionError:
+        contested.add("needs-elevation")
+    except (OSError, HygieneError):
+        contested.add("filesystem-state-unverified")
+    else:
+        current_paths = found_paths
+        if found_paths - expected_paths:
+            drifted.add("changed-since-scan")
+    try:
+        vcs = engine.tracked_blocker(path, target)
+    except IO_AND_SUBPROCESS_ERRORS:
+        vcs = "vcs-state-unverified"
+    if vcs:
+        contested.add(vcs)
+    handle_paths = current_paths if current_paths is not None else expected_paths
+    try:
+        state, detail = engine.candidate_handle_state(target, path, handle_paths)
+    except IO_AND_SUBPROCESS_ERRORS:
+        state, detail = "unverified", "handle-probe-failed"
+    handle_reason = handle_state_contest_reason(state, detail)
+    if handle_reason is not None:
+        contested.add(handle_reason)
+
+
+def verify_emptied_container(ctx: _VerifyContext, relative: str) -> dict[str, Any]:
+    path = ctx.target.joinpath(*PurePosixPath(relative).parts)
     drifted: set[str] = set()
     contested: set[str] = set()
     try:
         info = path.lstat()
     except OSError as exc:
         return lstat_failure_verdict(relative, exc)
-    if not engine.same_object_identity(info, entries[relative]):
+    if not engine.same_object_identity(info, ctx.entries[relative]):
         drifted.add("changed-since-scan")
-    contested.update(engine.hard_protection(path, target, exact_names, known_mounts))
-    consumer_matches = consumer_protection_matches(path, target, globs)
+    contested.update(
+        engine.hard_protection(path, ctx.target, ctx.exact_names, ctx.known_mounts)
+    )
+    consumer_matches = consumer_protection_matches(path, ctx.target, ctx.globs)
     if consumer_matches:
         contested.add("consumer-protected-path")
-    expected_paths = subtree_names(relative, entries)
-    current_paths: set[str] | None = None
-    if overlaps_truncated(relative, truncated_paths):
+    expected_paths = subtree_names(relative, ctx.entries)
+    if overlaps_truncated(relative, ctx.truncated_paths):
         contested.add("truncated-not-inventoried")
     else:
-        try:
-            found_paths = engine.current_descendants(target, path)
-        except PermissionError:
-            contested.add("needs-elevation")
-        except (OSError, HygieneError):
-            contested.add("filesystem-state-unverified")
-        else:
-            current_paths = found_paths
-            if found_paths - expected_paths:
-                drifted.add("changed-since-scan")
-        try:
-            vcs = engine.tracked_blocker(path, target)
-        except IO_AND_SUBPROCESS_ERRORS:
-            vcs = "vcs-state-unverified"
-        if vcs:
-            contested.add(vcs)
-        handle_paths = current_paths if current_paths is not None else expected_paths
-        try:
-            state, detail = engine.candidate_handle_state(target, path, handle_paths)
-        except IO_AND_SUBPROCESS_ERRORS:
-            state, detail = "unverified", "handle-probe-failed"
-        handle_reason = handle_state_contest_reason(state, detail)
-        if handle_reason is not None:
-            contested.add(handle_reason)
+        _probe_container_live_state(
+            ctx.target, path, expected_paths, drifted, contested
+        )
     verdict = "drifted" if drifted else "contested" if contested else "clear"
     return {
         "path": relative,
@@ -161,6 +167,126 @@ def verify_emptied_container(
         "reasons": sorted(drifted) + sorted(contested),
         **protection_matches_field(consumer_matches),
     }
+
+
+def _evaluate_candidate_evidence(
+    ctx: _VerifyContext,
+    path: Path,
+    current_paths: set[str],
+    candidate_evidence: dict[str, dict[str, Any]],
+    approved_and_eligible: tuple[list[str], bool],
+) -> dict[str, Any] | None:
+    if not candidate_evidence:
+        return None
+    approved, evidence_inventory_eligible = approved_and_eligible
+    if not evidence_inventory_eligible:
+        return failed_vcs_evidence("vcs-evidence-non-git-truncation")
+    try:
+        return engine.verify_vcs_checkout_evidence(
+            ctx.target, path, current_paths, candidate_evidence, approved
+        )
+    except (*IO_AND_SUBPROCESS_ERRORS, HygieneError) as exc:
+        return failed_vcs_evidence("vcs-evidence-state-unverified", error=str(exc))
+
+
+def _check_expected_handoff_entry(
+    ctx: _VerifyContext,
+    name: str,
+    relative: str,
+    evidence_state: tuple[bool, bool, list[Path]],
+    accumulators: tuple[
+        set[str],
+        set[str],
+        list[dict[str, str]],
+        dict[tuple[Path, bool | None], tuple[str, ...]],
+    ],
+) -> None:
+    has_evidence, evidence_verified, repository_paths = evidence_state
+    drifted, contested, consumer_matches, node_cache = accumulators
+    entry = ctx.entries[name]
+    current = ctx.target.joinpath(*PurePosixPath(name).parts)
+    try:
+        info = current.lstat()
+    except FileNotFoundError:
+        drifted.add("changed-since-scan")
+    except PermissionError:
+        contested.add("needs-elevation")
+    except OSError:
+        contested.add("filesystem-state-unverified")
+    else:
+        metadata_entry = any(
+            current == repo / GIT_METADATA_NAME for repo in repository_paths
+        )
+        use_object_identity = (
+            has_evidence and metadata_entry and entry.get("kind") == "directory"
+        )
+        identity_matches = (
+            engine.same_object_identity(info, entry)
+            if use_object_identity
+            else engine.same_stat_identity(info, entry)
+        )
+        if not identity_matches:
+            drifted.add("changed-since-scan")
+    if name != relative:
+        current_protections = engine.hard_protection(
+            current,
+            ctx.target,
+            ctx.exact_names,
+            ctx.known_mounts,
+            known_system_roots=ctx.known_system_roots,
+            node_cache=node_cache,
+        )
+        if evidence_verified:
+            current_protections = evidence_adjusted_protections(
+                current_protections,
+                current,
+                ctx.target,
+                repository_paths,
+                ctx.exact_names,
+            )
+        contested.update(current_protections)
+    matches = consumer_protection_matches(current, ctx.target, ctx.globs)
+    if matches:
+        contested.add("consumer-protected-path")
+        consumer_matches.extend(matches)
+
+
+def _probe_handoff_vcs_and_handles(
+    target: Path,
+    path: Path,
+    expected_paths: set[str],
+    evidence_verified: bool,
+    contested: set[str],
+) -> None:
+    try:
+        vcs = engine.tracked_blocker(path, target)
+    except IO_AND_SUBPROCESS_ERRORS:
+        vcs = "vcs-state-unverified"
+    if vcs and not (evidence_verified and vcs == "vcs-tracked-content"):
+        contested.add(vcs)
+    try:
+        state, detail = engine.candidate_handle_state(target, path, expected_paths)
+    except IO_AND_SUBPROCESS_ERRORS:
+        state, detail = "unverified", "handle-probe-failed"
+    handle_reason = handle_state_contest_reason(state, detail)
+    if handle_reason is not None:
+        contested.add(handle_reason)
+
+
+def _current_handoff_paths(
+    target: Path,
+    path: Path,
+    expected_paths: set[str],
+    opaque_git: bool,
+    contested: set[str],
+) -> set[str]:
+    try:
+        return engine.current_descendants(target, path, opaque_git_metadata=opaque_git)
+    except PermissionError:
+        contested.add("needs-elevation")
+    except (OSError, HygieneError):
+        contested.add("filesystem-state-unverified")
+    return expected_paths
 
 
 def _verify_single_handoff_path(
@@ -171,10 +297,13 @@ def _verify_single_handoff_path(
     node_cache: dict[tuple[Path, bool | None], tuple[str, ...]],
 ) -> dict[str, Any]:
     path = ctx.target.joinpath(*PurePosixPath(relative).parts)
+    try:
+        path.lstat()
+    except OSError as exc:
+        return lstat_failure_verdict(relative, exc)
     drifted: set[str] = set()
     contested: set[str] = set()
     consumer_matches: list[dict[str, str]] = []
-    evidence_result: dict[str, Any] | None = None
     candidate_pure = PurePosixPath(relative)
     candidate_evidence = {
         repository: config
@@ -184,10 +313,6 @@ def _verify_single_handoff_path(
             or candidate_pure in repository_pure.parents
         )
     }
-    try:
-        path.lstat()
-    except OSError as exc:
-        return lstat_failure_verdict(relative, exc)
     candidate_protections = engine.hard_protection(
         path,
         ctx.target,
@@ -216,36 +341,18 @@ def _verify_single_handoff_path(
         contested.add("truncated-not-inventoried")
         current_paths = expected_paths
     else:
-        try:
-            current_paths = engine.current_descendants(
-                ctx.target,
-                path,
-                opaque_git_metadata=bool(candidate_evidence),
-            )
-        except PermissionError:
-            current_paths = expected_paths
-            contested.add("needs-elevation")
-        except (OSError, HygieneError):
-            current_paths = expected_paths
-            contested.add("filesystem-state-unverified")
-    if candidate_evidence:
-        if evidence_inventory_eligible:
-            try:
-                evidence_result = engine.verify_vcs_checkout_evidence(
-                    ctx.target,
-                    path,
-                    current_paths,
-                    candidate_evidence,
-                    approved,
-                )
-            except (*IO_AND_SUBPROCESS_ERRORS, HygieneError) as exc:
-                evidence_result = failed_vcs_evidence(
-                    "vcs-evidence-state-unverified", error=str(exc)
-                )
-        else:
-            evidence_result = failed_vcs_evidence("vcs-evidence-non-git-truncation")
-        if evidence_result is not None:
-            contested.update(evidence_result["blockers"])
+        current_paths = _current_handoff_paths(
+            ctx.target, path, expected_paths, bool(candidate_evidence), contested
+        )
+    evidence_result = _evaluate_candidate_evidence(
+        ctx,
+        path,
+        current_paths,
+        candidate_evidence,
+        (approved, evidence_inventory_eligible),
+    )
+    if evidence_result is not None:
+        contested.update(evidence_result["blockers"])
     evidence_verified = (
         evidence_result is not None and evidence_result["status"] == "verified"
     )
@@ -255,11 +362,7 @@ def _verify_single_handoff_path(
     ]
     if evidence_verified:
         candidate_protections = evidence_adjusted_protections(
-            candidate_protections,
-            path,
-            ctx.target,
-            repository_paths,
-            ctx.exact_names,
+            candidate_protections, path, ctx.target, repository_paths, ctx.exact_names
         )
         git_metadata_truncations = {
             (repo / GIT_METADATA_NAME).relative_to(ctx.target).as_posix()
@@ -272,70 +375,17 @@ def _verify_single_handoff_path(
     if current_paths != expected_paths:
         drifted.add("changed-since-scan")
     for name in expected_paths:
-        entry = ctx.entries[name]
-        current = ctx.target.joinpath(*PurePosixPath(name).parts)
-        try:
-            info = current.lstat()
-        except FileNotFoundError:
-            drifted.add("changed-since-scan")
-        except PermissionError:
-            contested.add("needs-elevation")
-        except OSError:
-            contested.add("filesystem-state-unverified")
-        else:
-            metadata_entry = any(
-                current == repo / GIT_METADATA_NAME for repo in repository_paths
-            )
-            use_object_identity = (
-                bool(candidate_evidence)
-                and metadata_entry
-                and entry.get("kind") == "directory"
-            )
-            identity_matches = (
-                engine.same_object_identity(info, entry)
-                if use_object_identity
-                else engine.same_stat_identity(info, entry)
-            )
-            if not identity_matches:
-                drifted.add("changed-since-scan")
-        if name != relative:
-            current_protections = engine.hard_protection(
-                current,
-                ctx.target,
-                ctx.exact_names,
-                ctx.known_mounts,
-                known_system_roots=ctx.known_system_roots,
-                node_cache=node_cache,
-            )
-            if evidence_verified:
-                current_protections = evidence_adjusted_protections(
-                    current_protections,
-                    current,
-                    ctx.target,
-                    repository_paths,
-                    ctx.exact_names,
-                )
-            contested.update(current_protections)
-        matches = consumer_protection_matches(current, ctx.target, ctx.globs)
-        if matches:
-            contested.add("consumer-protected-path")
-            consumer_matches.extend(matches)
+        _check_expected_handoff_entry(
+            ctx,
+            name,
+            relative,
+            (bool(candidate_evidence), evidence_verified, repository_paths),
+            (drifted, contested, consumer_matches, node_cache),
+        )
     if not truncated or evidence_inventory_eligible:
-        try:
-            vcs = engine.tracked_blocker(path, ctx.target)
-        except IO_AND_SUBPROCESS_ERRORS:
-            vcs = "vcs-state-unverified"
-        if vcs and not (evidence_verified and vcs == "vcs-tracked-content"):
-            contested.add(vcs)
-        try:
-            state, detail = engine.candidate_handle_state(
-                ctx.target, path, expected_paths
-            )
-        except IO_AND_SUBPROCESS_ERRORS:
-            state, detail = "unverified", "handle-probe-failed"
-        handle_reason = handle_state_contest_reason(state, detail)
-        if handle_reason is not None:
-            contested.add(handle_reason)
+        _probe_handoff_vcs_and_handles(
+            ctx.target, path, expected_paths, evidence_verified, contested
+        )
     verdict = "drifted" if drifted else "contested" if contested else "clear"
     item: dict[str, Any] = {
         "path": relative,
@@ -377,15 +427,7 @@ def handoff_verify(
             item["path"] for item in verdicts if item["verdict"] in {"clear", "gone"}
         ]
         containers = [
-            engine.verify_emptied_container(
-                ctx.target,
-                relative,
-                ctx.entries,
-                ctx.exact_names,
-                ctx.known_mounts,
-                ctx.globs,
-                ctx.truncated_paths,
-            )
+            engine.verify_emptied_container(ctx, relative)
             for relative in emptied_container_order(settled, ctx.entries)
         ]
         if not containers:

@@ -50,6 +50,39 @@ def discover_enclosing_git(target: Path) -> tuple[list[Path], list[str]]:
     return [], []
 
 
+def _repo_pathspecs(repo: Path, target: Path, truncated: list[str]) -> list[str]:
+    try:
+        base = target.relative_to(repo).as_posix()
+    except ValueError:
+        base = "."
+    pathspecs = [base]
+    for relative_truncated in truncated:
+        try:
+            exclude = (target / relative_truncated).relative_to(repo).as_posix()
+        except ValueError:
+            continue
+        pathspecs.append(f":(exclude){exclude}")
+    return pathspecs
+
+
+def _mark_tracked_entries(
+    stdout: bytes, repo: Path, target: Path, by_path: dict[str, dict[str, Any]]
+) -> None:
+    for raw in stdout.split(b"\0"):
+        if not raw:
+            continue
+        tracked = repo / os.fsdecode(raw)
+        try:
+            relative = tracked.relative_to(target).as_posix()
+        except ValueError:
+            continue
+        entry = by_path.get(relative)
+        if entry is not None:
+            entry["protected_reasons"] = sorted(
+                set(entry["protected_reasons"] + ["vcs-tracked"])
+            )
+
+
 def annotate_tracked(
     entries: list[dict[str, Any]],
     target: Path,
@@ -65,17 +98,7 @@ def annotate_tracked(
         return
     by_path = {entry["path"]: entry for entry in entries}
     for repo in repositories:
-        try:
-            base = target.relative_to(repo).as_posix()
-        except ValueError:
-            base = "."
-        pathspecs = [base]
-        for relative_truncated in truncated:
-            try:
-                exclude = (target / relative_truncated).relative_to(repo).as_posix()
-            except ValueError:
-                continue
-            pathspecs.append(f":(exclude){exclude}")
+        pathspecs = _repo_pathspecs(repo, target, truncated)
         try:
             run = subprocess.run(
                 [
@@ -99,19 +122,7 @@ def annotate_tracked(
         if run.returncode != 0:
             errors.append(f"{repo}: git ls-files failed")
             continue
-        for raw in run.stdout.split(b"\0"):
-            if not raw:
-                continue
-            tracked = repo / os.fsdecode(raw)
-            try:
-                relative = tracked.relative_to(target).as_posix()
-            except ValueError:
-                continue
-            entry = by_path.get(relative)
-            if entry is not None:
-                entry["protected_reasons"] = sorted(
-                    set(entry["protected_reasons"] + ["vcs-tracked"])
-                )
+        _mark_tracked_entries(run.stdout, repo, target, by_path)
 
 
 def marker_exists(path: Path, errors: list[str]) -> bool:
@@ -123,6 +134,40 @@ def marker_exists(path: Path, errors: list[str]) -> bool:
     except OSError as exc:
         errors.append(f"{path}: marker state unverified: {exc}")
         return False
+
+
+def _scan_descendant_repositories(
+    directory: Path,
+    known_mounts: set[Path],
+    marker_roots: set[Path],
+    errors: list[str],
+) -> None:
+    try:
+        with os.scandir(directory) as iterator:
+            children = list(iterator)
+    except OSError as exc:
+        errors.append(f"{directory}: {exc}")
+        return
+    names = {entry.name.casefold() for entry in children}
+    if names & VCS_NAMES:
+        if GIT_METADATA_NAME not in names:
+            errors.append(
+                f"{directory}: non-Git VCS state is not independently verified"
+            )
+        marker_roots.add(directory)
+        return
+    for entry in children:
+        path = Path(entry.path)
+        mounted, current_mount_error = engine.mount_state(path, known_mounts)
+        if current_mount_error:
+            errors.append(current_mount_error)
+            return
+        if (
+            entry.is_dir(follow_symlinks=False)
+            and not engine.is_linkish(path)
+            and not mounted
+        ):
+            _scan_descendant_repositories(path, known_mounts, marker_roots, errors)
 
 
 def discover_current_repositories(
@@ -143,37 +188,8 @@ def discover_current_repositories(
     known_mounts, mount_error = engine.linux_mount_points()
     if mount_error:
         errors.append(mount_error)
-
-    def visit(directory: Path) -> None:
-        try:
-            with os.scandir(directory) as iterator:
-                children = list(iterator)
-        except OSError as exc:
-            errors.append(f"{directory}: {exc}")
-            return
-        names = {entry.name.casefold() for entry in children}
-        if names & VCS_NAMES:
-            if GIT_METADATA_NAME not in names:
-                errors.append(
-                    f"{directory}: non-Git VCS state is not independently verified"
-                )
-            marker_roots.add(directory)
-            return
-        for entry in children:
-            path = Path(entry.path)
-            mounted, current_mount_error = engine.mount_state(path, known_mounts)
-            if current_mount_error:
-                errors.append(current_mount_error)
-                return
-            if (
-                entry.is_dir(follow_symlinks=False)
-                and not engine.is_linkish(path)
-                and not mounted
-            ):
-                visit(path)
-
     if candidate.is_dir() and not engine.is_linkish(candidate):
-        visit(candidate)
+        _scan_descendant_repositories(candidate, known_mounts, marker_roots, errors)
 
     git = shutil.which("git")
     if not git:

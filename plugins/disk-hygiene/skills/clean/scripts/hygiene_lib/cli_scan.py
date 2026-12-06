@@ -272,7 +272,9 @@ def _handle_root_children_scan(
     return emit(payload)
 
 
-def handle_scan_command(args: argparse.Namespace) -> int:
+def _validate_scan_target(
+    args: argparse.Namespace,
+) -> tuple[Path, set[Path], int | None]:
     target_input = Path(args.target).expanduser().absolute()
     if not target_input.is_dir() or has_linkish_component(target_input):
         raise HygieneError(
@@ -297,19 +299,30 @@ def handle_scan_command(args: argparse.Namespace) -> int:
         )
     mount_point_target = mounted and not volume_root
     if mount_point_target and not root_children_mode:
-        return emit(
-            {
-                "status": "invalid-or-blocked",
-                "error": "mount points are not valid audit targets",
-                "hint": MOUNT_POINT_TARGET_HINT,
-            },
-            _EXIT_INVALID_OR_BLOCKED,
+        return (
+            target,
+            known_mounts,
+            emit(
+                {
+                    "status": "invalid-or-blocked",
+                    "error": "mount points are not valid audit targets",
+                    "hint": MOUNT_POINT_TARGET_HINT,
+                },
+                _EXIT_INVALID_OR_BLOCKED,
+            ),
         )
     if mount_point_target and selected_root_children:
         raise HygieneError(
             "a mount-point target lists its immediate children only; "
             "scan an admitted child directory as its own target"
         )
+    return target, known_mounts, None
+
+
+def handle_scan_command(args: argparse.Namespace) -> int:
+    target, known_mounts, early_exit = _validate_scan_target(args)
+    if early_exit is not None:
+        return early_exit
     policy = load_cli_policy(args)
     if has_protected_path_component(target, set(policy["protected_exact_names"])):
         return emit(
@@ -329,7 +342,7 @@ def handle_scan_command(args: argparse.Namespace) -> int:
     )
     output_path = model_output_path(args.output)
     advisory = engine.os_autoclean_advisory(target, policy)
-    if root_children_mode:
+    if bool(args.root_children):
         return _handle_root_children_scan(
             args,
             _RootChildrenScanContext(

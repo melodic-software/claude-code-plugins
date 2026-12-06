@@ -25,6 +25,7 @@ from hygiene_lib.platform_fs import IO_AND_SUBPROCESS_ERRORS
 from hygiene_lib.policy_rules import snapshot_protected_exact_names
 from hygiene_lib.protection import (
     _casefold_names,
+    _CasefoldedNames,
     consumer_protection_matches,
     snapshot_protection_globs,
 )
@@ -92,13 +93,12 @@ def handoff_apply_report(
     target: Path,
     tier: str,
     removal: str,
-    verdicts: list[dict[str, Any]],
-    removed: list[dict[str, Any]],
-    skipped: list[dict[str, str]],
-    *,
-    permanent_delete_used: bool = False,
-    free_space_delta: int | None = 0,
+    *sections: Any,
+    **options: Any,
 ) -> dict[str, Any]:
+    verdicts = sections[0] if len(sections) > 0 else options["verdicts"]
+    removed = sections[1] if len(sections) > 1 else options["removed"]
+    skipped = sections[2] if len(sections) > 2 else options["skipped"]
     return build_handoff_apply_report(
         HandoffReportInputs(
             target=target,
@@ -107,8 +107,8 @@ def handoff_apply_report(
             verdicts=verdicts,
             removed=removed,
             skipped=skipped,
-            permanent_delete_used=permanent_delete_used,
-            free_space_delta=free_space_delta,
+            permanent_delete_used=options.get("permanent_delete_used", False),
+            free_space_delta=options.get("free_space_delta", 0),
         )
     )
 
@@ -122,15 +122,12 @@ class _HandoffPathContext:
     verdict: dict[str, Any]
 
 
-def handoff_apply(
-    snapshot: dict[str, Any],
+def _handoff_preflight(
+    target: Path,
+    entries: dict[str, dict[str, Any]],
     approved: list[str],
     tier: str,
-    vcs_evidence: dict[str, dict[str, Any]] | None,
-) -> dict[str, Any]:
-    """Re-verify each approved path of one tier; remove the ones that are ``clear``."""
-    target = Path(snapshot["target"]).absolute()
-    entries = entry_map(snapshot)
+) -> tuple[str, dict[str, Any] | None]:
     refusals = handoff_tier_refusals(entries, approved, tier)
     if refusals:
         raise HygieneError(
@@ -152,7 +149,7 @@ def handoff_apply(
         )
     if blockers:
         detail = ", ".join(blockers)
-        return build_handoff_apply_report(
+        return removal, build_handoff_apply_report(
             HandoffReportInputs(
                 target=target,
                 tier=tier,
@@ -162,16 +159,48 @@ def handoff_apply(
                 skipped=[protected_skip(relative, detail) for relative in approved],
             )
         )
+    return removal, None
+
+
+def _open_handoff_target_fd(
+    target: Path, snapshot: dict[str, Any], removal: str
+) -> int | None:
+    if removal != HANDOFF_REMOVAL_UNLINK:
+        return None
+    target_fd = os.open(target, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    if not engine.same_object_identity(
+        os.fstat(target_fd), snapshot["target_identity"]
+    ):
+        os.close(target_fd)
+        raise HygieneError("anchored target was replaced since the snapshot")
+    return target_fd
+
+
+def _measure_free_space_delta(target: Path, before: int) -> int | None:
+    try:
+        return shutil.disk_usage(target).free - before
+    except OSError:
+        return None
+
+
+def handoff_apply(
+    snapshot: dict[str, Any],
+    approved: list[str],
+    tier: str,
+    vcs_evidence: dict[str, dict[str, Any]] | None,
+) -> dict[str, Any]:
+    """Re-verify each approved path of one tier; remove the ones that are ``clear``."""
+    target = Path(snapshot["target"]).absolute()
+    entries = entry_map(snapshot)
+    removal, blocked_report = _handoff_preflight(target, entries, approved, tier)
+    if blocked_report is not None:
+        return blocked_report
     before = shutil.disk_usage(target).free
     verdicts: list[dict[str, Any]] = []
     removed: list[dict[str, Any]] = []
     skipped: list[dict[str, str]] = []
     permanent = False
-    target_fd = (
-        os.open(target, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-        if removal == HANDOFF_REMOVAL_UNLINK
-        else None
-    )
+    target_fd = _open_handoff_target_fd(target, snapshot, removal)
 
     def stop(index: int, reason: str) -> None:
         skipped.extend(
@@ -180,10 +209,6 @@ def handoff_apply(
         )
 
     try:
-        if target_fd is not None and not engine.same_object_identity(
-            os.fstat(target_fd), snapshot["target_identity"]
-        ):
-            raise HygieneError("anchored target was replaced since the snapshot")
         for index, relative in enumerate(approved):
             try:
                 result = engine.handoff_verify(snapshot, [relative], vcs_evidence)
@@ -223,10 +248,6 @@ def handoff_apply(
     finally:
         if target_fd is not None:
             os.close(target_fd)
-    try:
-        free_space_delta: int | None = shutil.disk_usage(target).free - before
-    except OSError:
-        free_space_delta = None
     return build_handoff_apply_report(
         HandoffReportInputs(
             target=target,
@@ -236,7 +257,7 @@ def handoff_apply(
             removed=removed,
             skipped=skipped,
             permanent_delete_used=permanent,
-            free_space_delta=free_space_delta,
+            free_space_delta=_measure_free_space_delta(target, before),
         )
     )
 
@@ -281,11 +302,91 @@ def recycle_handoff_path(
     return [item], [], recycled["permanent"]
 
 
-def unlink_handoff_path(
-    ctx: _HandoffPathContext,
-    target_fd: int,
-) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
-    """Delete one approved path whose verdict is ``clear``, fd-relative, on Linux."""
+@dataclass(frozen=True)
+class _UnlinkLoopState:
+    fresh_mounts: set[Path]
+    fresh_mount_error: str | None
+    handle_skips: dict[str, dict[str, str]]
+
+
+@dataclass(frozen=True)
+class _UnlinkPolicy:
+    target: Path
+    tracked_waived: bool
+    repository_paths: list[Path]
+    git_metadata: set[Path]
+    exact_names: _CasefoldedNames
+    known_system_roots: tuple[Path, ...]
+    globs: list[dict[str, str]]
+
+    def consumer_protected(self, path: Path) -> bool:
+        return bool(consumer_protection_matches(path, self.target, self.globs))
+
+    def path_blockers(self, path: Path, mounts: set[Path], tracked: bool) -> list[str]:
+        reasons = evidence_adjusted_protections(
+            engine.hard_protection(
+                path,
+                self.target,
+                self.exact_names,
+                mounts,
+                known_system_roots=self.known_system_roots,
+            ),
+            path,
+            self.target,
+            self.repository_paths,
+            self.exact_names,
+        )
+        if self.consumer_protected(path):
+            reasons.append("consumer-protected-path")
+        if tracked and path not in self.git_metadata:
+            try:
+                vcs = engine.tracked_blocker(path, self.target)
+            except IO_AND_SUBPROCESS_ERRORS:
+                vcs = "vcs-state-unverified"
+            if vcs and not (self.tracked_waived and vcs == "vcs-tracked-content"):
+                reasons.append(vcs)
+        return sorted(set(reasons))
+
+    def candidate_blockers(self, relative: str, known_mounts: set[Path]) -> list[str]:
+        blockers = self.path_blockers(
+            self.target.joinpath(*PurePosixPath(relative).parts),
+            known_mounts,
+            tracked=True,
+        )
+        blockers += [
+            blocker
+            for metadata_dir in sorted(self.git_metadata)
+            if (
+                blocker := engine.opaque_contents_blocker(
+                    metadata_dir, self.target, self.globs, known_mounts
+                )
+            )
+        ]
+        return blockers
+
+    def entry_check(
+        self, name: str, entry: dict[str, Any], loop_state: _UnlinkLoopState
+    ) -> tuple[bool, dict[str, str] | None]:
+        path = self.target.joinpath(*PurePosixPath(name).parts)
+        if not same_removal_identity(path, entry) or engine.is_linkish(path):
+            return False, {"path": name, "outcome": "changed-or-link"}
+        if loop_state.fresh_mount_error:
+            return False, protected_skip(name, "mount-state-unverified")
+        purge = entry["kind"] == "directory" and path in self.git_metadata
+        fresh_blockers = self.path_blockers(
+            path, loop_state.fresh_mounts, tracked=False
+        )
+        if purge and not fresh_blockers:
+            contents_blocker = engine.opaque_contents_blocker(
+                path, self.target, self.globs, loop_state.fresh_mounts
+            )
+            fresh_blockers = [contents_blocker] if contents_blocker else []
+        if fresh_blockers:
+            return False, protected_skip(name, ", ".join(fresh_blockers))
+        return purge, loop_state.handle_skips.get(name)
+
+
+def _build_unlink_policy(ctx: _HandoffPathContext) -> _UnlinkPolicy:
     evidence = ctx.verdict.get("vcs_evidence", {})
     tracked_waived = evidence.get("status") == "verified"
     repository_paths = [
@@ -293,56 +394,29 @@ def unlink_handoff_path(
         for value in evidence.get("repositories", [])
         if tracked_waived
     ]
-    git_metadata = {repository / GIT_METADATA_NAME for repository in repository_paths}
-    exact_names = _casefold_names(snapshot_protected_exact_names(ctx.snapshot))
-    known_system_roots = tuple(root.absolute() for root in engine.system_roots())
-    globs = snapshot_protection_globs(ctx.snapshot)
+    return _UnlinkPolicy(
+        target=ctx.target,
+        tracked_waived=tracked_waived,
+        repository_paths=repository_paths,
+        git_metadata={
+            repository / GIT_METADATA_NAME for repository in repository_paths
+        },
+        exact_names=_casefold_names(snapshot_protected_exact_names(ctx.snapshot)),
+        known_system_roots=tuple(root.absolute() for root in engine.system_roots()),
+        globs=snapshot_protection_globs(ctx.snapshot),
+    )
 
-    def consumer_protected(path: Path) -> bool:
-        return bool(consumer_protection_matches(path, ctx.target, globs))
 
-    def path_blockers(path: Path, mounts: set[Path], tracked: bool) -> list[str]:
-        reasons = evidence_adjusted_protections(
-            engine.hard_protection(
-                path,
-                ctx.target,
-                exact_names,
-                mounts,
-                known_system_roots=known_system_roots,
-            ),
-            path,
-            ctx.target,
-            repository_paths,
-            exact_names,
-        )
-        if consumer_protected(path):
-            reasons.append("consumer-protected-path")
-        if tracked and path not in git_metadata:
-            try:
-                vcs = engine.tracked_blocker(path, ctx.target)
-            except IO_AND_SUBPROCESS_ERRORS:
-                vcs = "vcs-state-unverified"
-            if vcs and not (tracked_waived and vcs == "vcs-tracked-content"):
-                reasons.append(vcs)
-        return sorted(set(reasons))
-
+def unlink_handoff_path(
+    ctx: _HandoffPathContext,
+    target_fd: int,
+) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
+    """Delete one approved path whose verdict is ``clear``, fd-relative, on Linux."""
+    policy = _build_unlink_policy(ctx)
     known_mounts, mount_error = engine.linux_mount_points()
     if mount_error:
         return [], [protected_skip(ctx.relative, "mount-state-unverified")]
-    candidate_blockers = path_blockers(
-        ctx.target.joinpath(*PurePosixPath(ctx.relative).parts),
-        known_mounts,
-        tracked=True,
-    )
-    candidate_blockers += [
-        blocker
-        for metadata_dir in sorted(git_metadata)
-        if (
-            blocker := engine.opaque_contents_blocker(
-                metadata_dir, ctx.target, globs, known_mounts
-            )
-        )
-    ]
+    candidate_blockers = policy.candidate_blockers(ctx.relative, known_mounts)
     if candidate_blockers:
         return [], [protected_skip(ctx.relative, ", ".join(candidate_blockers))]
     removed: list[dict[str, Any]] = []
@@ -354,28 +428,13 @@ def unlink_handoff_path(
         if fresh_mount_error
         else candidate_handle_skips(ctx.target, ctx.relative, selected)
     )
+    loop_state = _UnlinkLoopState(fresh_mounts, fresh_mount_error, handle_skips)
     resolved_parents: dict[str, Path] = {}
     for name in selected:
         entry = ctx.entries[name]
-        path = ctx.target.joinpath(*PurePosixPath(name).parts)
-        if not same_removal_identity(path, entry) or engine.is_linkish(path):
-            skipped.append({"path": name, "outcome": "changed-or-link"})
-            continue
-        if fresh_mount_error:
-            skipped.append(protected_skip(name, "mount-state-unverified"))
-            continue
-        purge = entry["kind"] == "directory" and path in git_metadata
-        fresh_blockers = path_blockers(path, fresh_mounts, tracked=False)
-        if purge and not fresh_blockers:
-            contents_blocker = engine.opaque_contents_blocker(
-                path, ctx.target, globs, fresh_mounts
-            )
-            fresh_blockers = [contents_blocker] if contents_blocker else []
-        if fresh_blockers:
-            skipped.append(protected_skip(name, ", ".join(fresh_blockers)))
-            continue
-        if name in handle_skips:
-            skipped.append(handle_skips[name])
+        purge, skip = policy.entry_check(name, entry, loop_state)
+        if skip is not None:
+            skipped.append(skip)
             continue
         try:
             engine.anchored_remove(
@@ -384,7 +443,7 @@ def unlink_handoff_path(
                 entry,
                 ctx.entries,
                 ctx.target,
-                purge_protected=consumer_protected if purge else None,
+                purge_protected=policy.consumer_protected if purge else None,
                 resolved_parents=resolved_parents,
             )
         except (HygieneError, OSError) as exc:

@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import base64
 import functools
+import ntpath
 import os
 import platform
+import posixpath
 import re
 import shutil
 import stat
@@ -42,6 +44,30 @@ _OCTAL_ZERO_BYTE = 48
 _OCTAL_SEVEN_BYTE = 55
 _WINDOWS_DRIVE_LETTER_COUNT = 26
 _ASCII_UPPER_A = 65
+_WINDOWS_ENV_ROOT_KEYS = (
+    "SystemRoot",
+    "ProgramFiles",
+    "ProgramFiles(x86)",
+    "ProgramData",
+)
+
+
+def samefile_paths(left: Path, right: Path) -> bool:
+    return (
+        ntpath.samefile(left, right)
+        if os.name == "nt"
+        else posixpath.samefile(left, right)
+    )
+
+
+def normcase_str(path: str | Path) -> str:
+    text = os.fspath(path)
+    return ntpath.normcase(text) if os.name == "nt" else posixpath.normcase(text)
+
+
+def realpath_str(path: str | Path) -> str:
+    text = os.fspath(path)
+    return ntpath.realpath(text) if os.name == "nt" else posixpath.realpath(text)
 
 
 def os_key() -> str:
@@ -68,9 +94,10 @@ def is_within(path: Path, parent: Path) -> bool:
         if child[:1] == root[:1] == "/" and "//" not in (child[:2], root[:2]):
             return child == root or child.startswith(root.rstrip("/") + "/")
     try:
-        return os.path.commonpath(
-            [os.path.normcase(path), os.path.normcase(parent)]
-        ) == os.path.normcase(parent)
+        path_mod = ntpath if os.name == "nt" else posixpath
+        norm_path = normcase_str(path)
+        norm_parent = normcase_str(parent)
+        return path_mod.commonpath([norm_path, norm_parent]) == norm_parent
     except ValueError:
         return False
 
@@ -162,7 +189,7 @@ def mount_state(
                 return False, error
         return path.absolute() in points, None
     try:
-        return os.path.ismount(path), None
+        return path.is_mount(), None
     except OSError as exc:
         return False, str(exc)
 
@@ -191,11 +218,9 @@ def _same_directory(left: Path, right: Path | None) -> bool:
     if right is None:
         return False
     try:
-        return os.path.samefile(left, right)
+        return left.samefile(right)
     except OSError:
-        return os.path.normcase(os.path.realpath(left)) == os.path.normcase(
-            os.path.realpath(right)
-        )
+        return normcase_str(realpath_str(left)) == normcase_str(realpath_str(right))
 
 
 @functools.cache
@@ -215,9 +240,9 @@ def known_shell_folder_paths() -> frozenset[Path]:
                 except OSError:
                     continue
                 if isinstance(value, str) and value:
-                    expanded = Path(os.path.expandvars(value))
+                    expanded = Path(ntpath.expandvars(value))
                     found.add(expanded)
-                    found.add(Path(os.path.realpath(expanded)))
+                    found.add(Path(realpath_str(expanded)))
     except OSError:
         return frozenset()
     return frozenset(found)
@@ -227,13 +252,8 @@ def _windows_env_roots() -> list[Path]:
     """The OS-install roots the environment names, absolute, skipping the unset."""
     return [
         Path(value).absolute()
-        for value in (
-            os.environ.get("SystemRoot"),
-            os.environ.get("ProgramFiles"),
-            os.environ.get("ProgramFiles(x86)"),
-            os.environ.get("ProgramData"),
-        )
-        if value
+        for key in _WINDOWS_ENV_ROOT_KEYS
+        if (value := os.environ.get(key))
     ]
 
 
@@ -321,7 +341,7 @@ def linux_loop_mounts(
 ) -> list[str] | None:
     if not sys_block.is_dir():
         raise OSError(f"{sys_block} is not readable")
-    image = os.path.realpath(path)
+    image = realpath_str(path)
     devices = {
         backing.parent.parent.name
         for backing in sys_block.glob("loop*/loop/backing_file")

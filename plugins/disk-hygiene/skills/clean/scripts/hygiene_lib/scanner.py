@@ -1,4 +1,4 @@
-"""Read-only tree walker and home-root stdlib-shadowing annotations."""
+"""Read-only tree walker for bounded disk-hygiene snapshots."""
 
 from __future__ import annotations
 
@@ -31,8 +31,8 @@ from hygiene_lib.policy_rules import (
     validate_hint,
 )
 from hygiene_lib.protection import (
-    _CasefoldedNames,
     _casefold_names,
+    _CasefoldedNames,
     consumer_protection_matches,
     protection_matches_field,
 )
@@ -49,6 +49,7 @@ from hygiene_lib.rollup import (
     reclaimable_local_bytes,
 )
 from hygiene_lib.root_children import root_child_names_case_sensitive
+from hygiene_lib.stdlib_shadowing import annotate_stdlib_shadowing
 
 _TOP_OVERFLOW_CHILDREN_DISPLAYED = 5
 
@@ -100,35 +101,37 @@ def _raise_entry_cap_error(state: _ScanWalkState, relative: str) -> None:
     )
 
 
-def _record_scanned_entry(
-    state: _ScanWalkState,
-    path: Path,
-    relative: str,
-    kind: str,
-    data: dict[str, Any],
-    protections: list[str],
-    consumer_matches: list[dict[str, str]],
-    descendants: int,
-) -> None:
+@dataclass(frozen=True)
+class _ScannedEntry:
+    path: Path
+    relative: str
+    kind: str
+    data: dict[str, Any]
+    protections: list[str]
+    consumer_matches: list[dict[str, str]]
+    descendants: int
+
+
+def _record_scanned_entry(state: _ScanWalkState, item: _ScannedEntry) -> None:
     if not state.sizes_only and len(state.entries) >= engine.MAX_SNAPSHOT_ENTRIES:
-        _raise_entry_cap_error(state, relative)
+        _raise_entry_cap_error(state, item.relative)
     state.inventoried += 1
-    if "not-walked" in data["size_qualifiers"]:
-        state.not_walked_paths.add(relative)
+    if "not-walked" in item.data["size_qualifiers"]:
+        state.not_walked_paths.add(item.relative)
     if state.sizes_only:
-        record = {"path": relative, **data}
+        record = {"path": item.relative, **item.data}
         accumulate_child_rollup(state.child_totals, record)
         state.reclaimable_total += entry_reclaimable_local_bytes(record) or 0
-        if kind == "file" and data["logical_size"] == 0:
+        if item.kind == "file" and item.data["logical_size"] == 0:
             state.empty_files += 1
         is_empty_dir = (
-            descendants == 0
-            and kind == "directory"
+            item.descendants == 0
+            and item.kind == "directory"
             and entry_is_empty_directory(record, parents_with_children=set())
         )
         if is_empty_dir:
             state.empty_directory_total += 1
-            state.empty_directory_sample.append(relative)
+            state.empty_directory_sample.append(item.relative)
             if len(state.empty_directory_sample) >= 2 * MAX_EMPTY_DIRECTORY_PATHS:
                 state.empty_directory_sample[:] = sorted(state.empty_directory_sample)[
                     :MAX_EMPTY_DIRECTORY_PATHS
@@ -136,17 +139,70 @@ def _record_scanned_entry(
     else:
         state.entries.append(
             {
-                "path": relative,
-                **data,
+                "path": item.relative,
+                **item.data,
                 "hints": _matching_validated_hints(
-                    relative, path.name, state.hints, kind
+                    item.relative, item.path.name, state.hints, item.kind
                 ),
-                "protected_reasons": sorted(set(protections)),
-                **protection_matches_field(consumer_matches),
+                "protected_reasons": sorted(set(item.protections)),
+                **protection_matches_field(item.consumer_matches),
             }
         )
     if state.inventoried % SCAN_PROGRESS_INTERVAL == 0:
         print(f"scanned {state.inventoried} entries...", file=sys.stderr)
+
+
+def _scan_directory_child(
+    state: _ScanWalkState,
+    path: Path,
+    relative: str,
+    depth: int,
+    protections: list[str],
+) -> tuple[dict[str, Any], int, int]:
+    info = path.lstat()
+    subtotal: int | None = 0
+    descendants = 0
+    cut: str | None = None
+    if not state.sizes_only and path.name.casefold() in VCS_NAMES:
+        cut = "vcs-boundary"
+    elif not state.sizes_only and protections:
+        cut = "protected"
+    elif state.max_depth is not None and depth >= state.max_depth:
+        if directory_has_child(path):
+            cut = "depth-cut"
+    else:
+        before = state.inventoried
+        subtotal = _visit_directory(state, path, depth + 1)
+        descendants = state.inventoried - before
+        if subtotal is None:
+            state.unwalked_reasons[relative] = "scan-error"
+    if cut is not None:
+        subtotal = None
+        state.truncated.append(relative)
+        state.unwalked_reasons[relative] = cut
+    data = metadata(path, "directory", subtotal, walked=subtotal is not None, info=info)
+    return data, (subtotal or 0), descendants
+
+
+def _stat_child(
+    state: _ScanWalkState,
+    child: os.DirEntry[str],
+    relative: str,
+    depth: int,
+    protections: list[str],
+) -> tuple[str, dict[str, Any], int, int]:
+    path = Path(child.path)
+    if engine.is_linkish(path):
+        return "link", metadata(path, "link"), 0, 0
+    if child.is_dir(follow_symlinks=False):
+        data, added, descendants = _scan_directory_child(
+            state, path, relative, depth, protections
+        )
+        return "directory", data, added, descendants
+    if child.is_file(follow_symlinks=False):
+        data = metadata(path, "file")
+        return "file", data, entry_logical_file_bytes(data), 0
+    return "other", metadata(path, "other"), 0, 0
 
 
 def _visit_directory(
@@ -191,71 +247,83 @@ def _visit_directory(
         )
         if consumer_matches:
             protections.append("consumer-protected-path")
-        descendants = 0
         try:
-            if engine.is_linkish(path):
-                kind = "link"
-                data = metadata(path, kind)
-            elif child.is_dir(follow_symlinks=False):
-                kind = "directory"
-                info = path.lstat()
-                subtotal: int | None = 0
-                cut: str | None = None
-                if not state.sizes_only and path.name.casefold() in VCS_NAMES:
-                    cut = "vcs-boundary"
-                elif not state.sizes_only and protections:
-                    cut = "protected"
-                elif state.max_depth is not None and depth >= state.max_depth:
-                    if directory_has_child(path):
-                        cut = "depth-cut"
-                else:
-                    before = state.inventoried
-                    subtotal = _visit_directory(state, path, depth + 1)
-                    descendants = state.inventoried - before
-                    if subtotal is None:
-                        state.unwalked_reasons[relative] = "scan-error"
-                if cut is not None:
-                    subtotal = None
-                    state.truncated.append(relative)
-                    state.unwalked_reasons[relative] = cut
-                data = metadata(
-                    path, kind, subtotal, walked=subtotal is not None, info=info
-                )
-                if subtotal is not None:
-                    total += subtotal
-            elif child.is_file(follow_symlinks=False):
-                kind = "file"
-                data = metadata(path, kind)
-                total += entry_logical_file_bytes(data)
-            else:
-                kind = "other"
-                data = metadata(path, kind)
+            kind, data, added, descendants = _stat_child(
+                state, child, relative, depth, protections
+            )
         except OSError as exc:
             state.errors.append({"path": relative, "error": str(exc)})
             state.unwalked_reasons[relative] = "scan-error"
             continue
+        total += added
         _record_scanned_entry(
             state,
-            path,
-            relative,
-            kind,
-            data,
-            protections,
-            consumer_matches,
-            descendants,
+            _ScannedEntry(
+                path=path,
+                relative=relative,
+                kind=kind,
+                data=data,
+                protections=protections,
+                consumer_matches=consumer_matches,
+                descendants=descendants,
+            ),
         )
     return total
+
+
+def _assemble_scan_rollup(
+    state: _ScanWalkState,
+    error_paths: set[str],
+    unknown_paths: set[str],
+) -> tuple[int, int, list[str], int, list[dict[str, Any]]]:
+    if state.sizes_only:
+        return (
+            state.reclaimable_total,
+            state.empty_directory_total,
+            sorted(state.empty_directory_sample)[:MAX_EMPTY_DIRECTORY_PATHS],
+            state.empty_files,
+            child_rollup_rows(
+                state.child_totals, unknown_paths, state.unwalked_reasons
+            ),
+        )
+    all_empty_directories = empty_directory_paths(
+        state.entries, error_paths=error_paths
+    )
+    return (
+        reclaimable_local_bytes(state.entries),
+        len(all_empty_directories),
+        all_empty_directories[:MAX_EMPTY_DIRECTORY_PATHS],
+        empty_file_count(state.entries),
+        children_rollup(
+            state.entries,
+            unknown_paths=unknown_paths,
+            unwalked_reasons=state.unwalked_reasons,
+        ),
+    )
+
+
+def _allowed_root_children(
+    root_children: list[str] | None, sensitive: bool
+) -> set[str] | None:
+    if root_children is None:
+        return None
+    if sensitive:
+        return set(root_children)
+    return {name.casefold() for name in root_children}
 
 
 def scan_tree(
     target: Path,
     policy: dict[str, Any],
     max_depth: int | None = None,
-    *,
-    root_children: list[str] | None = None,
-    sizes_only: bool = False,
-    in_flight_refs: list[dict[str, str]] | None = None,
+    **options: Any,
 ) -> dict[str, Any]:
+    root_children: list[str] | None = options.pop("root_children", None)
+    sizes_only = bool(options.pop("sizes_only", False))
+    in_flight_refs: list[dict[str, str]] | None = options.pop("in_flight_refs", None)
+    if options:
+        unexpected = ", ".join(sorted(options))
+        raise TypeError(f"scan_tree() got unexpected keyword arguments: {unexpected}")
     repositories, repo_errors = engine.discover_enclosing_git(target)
     hints = list(policy["hints"])
     for hint in hints:
@@ -263,12 +331,6 @@ def scan_tree(
     known_system_roots = tuple(root.absolute() for root in engine.system_roots())
     known_mounts, mount_error = engine.linux_mount_points()
     root_children_sensitive = root_child_names_case_sensitive()
-    if root_children is None:
-        allowed_root_children: set[str] | None = None
-    elif root_children_sensitive:
-        allowed_root_children = set(root_children)
-    else:
-        allowed_root_children = {name.casefold() for name in root_children}
     state = _ScanWalkState(
         target=target,
         policy=policy,
@@ -279,7 +341,9 @@ def scan_tree(
         known_system_roots=known_system_roots,
         known_mounts=known_mounts,
         root_children_sensitive=root_children_sensitive,
-        allowed_root_children=allowed_root_children,
+        allowed_root_children=_allowed_root_children(
+            root_children, root_children_sensitive
+        ),
         repositories=repositories,
     )
     if mount_error:
@@ -320,29 +384,13 @@ def scan_tree(
             set(target_identity["size_qualifiers"] + ["not-walked"])
         )
     unknown_paths = set(state.truncated) | error_paths | state.not_walked_paths
-    if sizes_only:
-        reclaimable = state.reclaimable_total
-        empty_directories_total = state.empty_directory_total
-        empty_directories = sorted(state.empty_directory_sample)[
-            :MAX_EMPTY_DIRECTORY_PATHS
-        ]
-        empty_files_total = state.empty_files
-        rollup_rows = child_rollup_rows(
-            state.child_totals, unknown_paths, state.unwalked_reasons
-        )
-    else:
-        reclaimable = reclaimable_local_bytes(state.entries)
-        all_empty_directories = empty_directory_paths(
-            state.entries, error_paths=error_paths
-        )
-        empty_directories_total = len(all_empty_directories)
-        empty_directories = all_empty_directories[:MAX_EMPTY_DIRECTORY_PATHS]
-        empty_files_total = empty_file_count(state.entries)
-        rollup_rows = children_rollup(
-            state.entries,
-            unknown_paths=unknown_paths,
-            unwalked_reasons=state.unwalked_reasons,
-        )
+    (
+        reclaimable,
+        empty_directories_total,
+        empty_directories,
+        empty_files_total,
+        rollup_rows,
+    ) = _assemble_scan_rollup(state, error_paths, unknown_paths)
     payload: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
         "engine": ENGINE_ID,
@@ -384,85 +432,3 @@ def scan_tree(
         payload["root_children_mode"] = True
         payload["root_children_selected"] = list(root_children)
     return payload
-
-
-def bytecode_module_names(directory: Path) -> list[str] | None:
-    try:
-        with os.scandir(directory) as iterator:
-            names = [entry.name for entry in iterator]
-    except OSError:
-        return None
-    return sorted({name.split(".", 1)[0] for name in names if name.endswith(".pyc")})
-
-
-def annotate_stdlib_shadowing(
-    entries: list[dict[str, Any]], target: Path
-) -> list[dict[str, Any]]:
-    """Flag user-home-root ``*.py`` files whose stem is a stdlib module name."""
-    home = engine.user_home()
-    if home is None:
-        return []
-    try:
-        home_relative = home.resolve().relative_to(target.resolve()).as_posix()
-    except (OSError, ValueError):
-        return []
-    prefix = "" if home_relative == "." else f"{home_relative}/"
-    fold = str.casefold if sys.platform == "win32" else str
-    folded_prefix = fold(prefix)
-    children: dict[str, dict[str, Any]] = {}
-    for entry in entries:
-        path = entry["path"]
-        if fold(path).startswith(folded_prefix) and "/" not in path[len(prefix) :]:
-            children[path[len(prefix) :]] = entry
-    # The default sys.meta_path tries the built-in finder before the import-path finder.
-    # https://docs.python.org/3/reference/import.html#the-meta-path
-    stdlib = sys.stdlib_module_names - set(sys.builtin_module_names)
-    shadows: dict[str, dict[str, Any]] = {}
-    for name, entry in children.items():
-        stem, dot, suffix = name.rpartition(".")
-        stem = fold(stem)
-        if (
-            entry.get("kind") in ("file", "link")
-            and dot
-            and fold(suffix) == "py"
-            and stem in stdlib
-        ):
-            shadows[stem] = entry
-    cache = children.get("__pycache__")
-    compiled: list[str] | None = None
-    folded_children = {fold(name): entry for name, entry in children.items()}
-    if cache is not None and cache.get("kind") == "directory":
-        compiled = bytecode_module_names(target / cache["path"])
-        if compiled is not None:
-            cache["bytecode_sources"] = [
-                {
-                    "module": module,
-                    "source": folded_children.get(fold(f"{module}.py"), {}).get("path"),
-                    "shadows_stdlib": fold(module) in shadows,
-                }
-                for module in compiled
-            ]
-    folded_compiled = {fold(module) for module in compiled or []}
-    findings = []
-    for module, entry in sorted(shadows.items()):
-        has_bytecode = module in folded_compiled
-        entry["advisories"] = [
-            {
-                "id": "stdlib-module-shadow",
-                "module": module,
-                "reason": (
-                    f"Shadows the standard-library module '{module}' for Python "
-                    "started from the home directory with -c, -m, or the REPL. "
-                    "Rename or move the file; deleting its bytecode cache does "
-                    "not help, because the next import rebuilds it."
-                ),
-            }
-        ]
-        findings.append(
-            {
-                "path": entry["path"],
-                "module": module,
-                "bytecode_cache": cache["path"] if has_bytecode and cache else None,
-            }
-        )
-    return findings

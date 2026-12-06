@@ -13,6 +13,7 @@ from hygiene_lib import (
     handoff_verify,
     inventory_run,
     plan_preview,
+    plan_validation,
     platform_fs,
     policy_rules,
     protection,
@@ -20,6 +21,7 @@ from hygiene_lib import (
     root_children,
     scanner,
     state_io,
+    stdlib_shadowing,
     vcs_evidence,
     vcs_probes,
 )
@@ -163,7 +165,6 @@ _EXPORT_GROUPS: tuple[tuple[Any, tuple[str, ...]], ...] = (
         plan_preview,
         (
             "current_descendants",
-            "inline_plan",
             "preview",
             "resolve_snapshot_target",
             "same_identity",
@@ -172,6 +173,12 @@ _EXPORT_GROUPS: tuple[tuple[Any, tuple[str, ...]], ...] = (
             "same_removal_identity",
             "same_stat_identity",
             "snapshot_truncated_paths",
+        ),
+    ),
+    (
+        plan_validation,
+        (
+            "inline_plan",
             "validate_handoff_paths",
             "validate_plan",
         ),
@@ -300,10 +307,13 @@ _EXPORT_GROUPS: tuple[tuple[Any, tuple[str, ...]], ...] = (
     ),
     (
         scanner,
+        ("scan_tree",),
+    ),
+    (
+        stdlib_shadowing,
         (
             "annotate_stdlib_shadowing",
             "bytecode_module_names",
-            "scan_tree",
         ),
     ),
     (

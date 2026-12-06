@@ -18,7 +18,7 @@ from hygiene_lib.constants import (
 )
 from hygiene_lib.handoff_verify import handoff_verify_blocks
 from hygiene_lib.inventory_run import run_inventory
-from hygiene_lib.plan_preview import inline_plan, validate_handoff_paths
+from hygiene_lib.plan_validation import inline_plan, validate_handoff_paths
 from hygiene_lib.state_io import (
     catalog_paths,
     catalog_target_is_positional,

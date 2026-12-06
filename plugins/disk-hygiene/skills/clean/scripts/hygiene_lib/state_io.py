@@ -21,6 +21,7 @@ from hygiene_lib.constants import (
     PLUGIN_ROOT,
     HygieneError,
 )
+from hygiene_lib.platform_fs import normcase_str
 
 
 def emit(payload: dict[str, Any], code: int = 0) -> int:
@@ -118,7 +119,7 @@ def catalog_target_is_positional(snapshot: dict[str, Any]) -> bool:
     if home is None:
         return False
     try:
-        return os.path.samefile(snapshot["target"], home)
+        return Path(snapshot["target"]).samefile(home)
     except OSError:
         return False
 
@@ -158,9 +159,9 @@ def close_clean_runs(ended: Path | None = None) -> None:
             )
             if not close and ended is not None:
                 recorded = json.loads(marker.read_text(encoding="utf-8"))["ends_with"]
-                close = isinstance(recorded, str) and os.path.normcase(
+                close = isinstance(recorded, str) and normcase_str(
                     Path(recorded).resolve(strict=False)
-                ) == os.path.normcase(ended)
+                ) == normcase_str(ended)
             if close:
                 marker.unlink(missing_ok=True)
     except (OSError, ValueError, TypeError, KeyError):

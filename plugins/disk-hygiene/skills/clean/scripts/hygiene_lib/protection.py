@@ -126,34 +126,31 @@ def _node_protection(
     return tuple(reasons)
 
 
-def hard_protection(
+def _virtual_disk_reasons(path: Path) -> list[str]:
+    if not engine.is_virtual_disk_name(path.name) or path.is_dir():
+        return []
+    reasons = ["virtual-disk"]
+    try:
+        mounts = engine.virtual_disk_attachment(path)
+    except VIRTUAL_DISK_PROBE_ERRORS:
+        reasons.append("virtual-disk-attach-unverified")
+    else:
+        if mounts is not None:
+            reasons.extend(
+                [f"attached-virtual-disk:{mount}" for mount in mounts]
+                or ["attached-virtual-disk"]
+            )
+    return reasons
+
+
+def _ancestor_node_reasons(
     path: Path,
     target: Path,
-    exact_names: Iterable[str],
-    known_linux_mounts: set[Path] | None = None,
-    *,
-    known_system_roots: tuple[Path, ...] | list[Path] | None = None,
-    node_cache: dict[tuple[Path, bool | None], tuple[str, ...]] | None = None,
+    folded_names: _CasefoldedNames,
+    known_linux_mounts: set[Path] | None,
+    node_cache: dict[tuple[Path, bool | None], tuple[str, ...]] | None,
 ) -> list[str]:
-    """Hard protections of ``path`` and of each ancestor up to ``target``."""
-    folded_names = _casefold_names(exact_names)
     reasons: list[str] = []
-    if path == target:
-        reasons.append("target-root")
-    if engine.is_volume_root(path) and engine.is_os_managed_target(path):
-        reasons.append("os-managed-root")
-    if engine.is_virtual_disk_name(path.name) and not path.is_dir():
-        reasons.append("virtual-disk")
-        try:
-            mounts = engine.virtual_disk_attachment(path)
-        except VIRTUAL_DISK_PROBE_ERRORS:
-            reasons.append("virtual-disk-attach-unverified")
-        else:
-            if mounts is not None:
-                reasons.extend(
-                    [f"attached-virtual-disk:{mount}" for mount in mounts]
-                    or ["attached-virtual-disk"]
-                )
     current = path
     while is_within(current, target):
         key = (current, path == target if current == target else None)
@@ -168,6 +165,36 @@ def hard_protection(
         if current == target:
             break
         current = current.parent
+    return reasons
+
+
+def hard_protection(
+    path: Path,
+    target: Path,
+    exact_names: Iterable[str],
+    known_linux_mounts: set[Path] | None = None,
+    **options: Any,
+) -> list[str]:
+    """Hard protections of ``path`` and of each ancestor up to ``target``."""
+    known_system_roots = options.pop("known_system_roots", None)
+    node_cache = options.pop("node_cache", None)
+    if options:
+        unexpected = ", ".join(sorted(options))
+        raise TypeError(
+            f"hard_protection() got unexpected keyword arguments: {unexpected}"
+        )
+    folded_names = _casefold_names(exact_names)
+    reasons: list[str] = []
+    if path == target:
+        reasons.append("target-root")
+    if engine.is_volume_root(path) and engine.is_os_managed_target(path):
+        reasons.append("os-managed-root")
+    reasons.extend(_virtual_disk_reasons(path))
+    reasons.extend(
+        _ancestor_node_reasons(
+            path, target, folded_names, known_linux_mounts, node_cache
+        )
+    )
     roots = (
         known_system_roots if known_system_roots is not None else engine.system_roots()
     )

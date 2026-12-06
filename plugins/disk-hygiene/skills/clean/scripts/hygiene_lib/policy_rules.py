@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 import time
 from collections.abc import Iterable
 from pathlib import Path
@@ -15,6 +14,7 @@ from hygiene_lib.constants import (
     NANOSECONDS_PER_DAY,
     HygieneError,
 )
+from hygiene_lib.platform_fs import normcase_str
 from hygiene_lib.protection import glob_matches
 from hygiene_lib.state_io import load_json
 
@@ -243,7 +243,7 @@ def load_in_flight_refs(path: Path) -> list[dict[str, str]]:
 
 
 def _ref_key(path: str) -> str:
-    return os.path.normcase(path).replace("\\", "/").strip("/")
+    return normcase_str(path).replace("\\", "/").strip("/")
 
 
 def apply_in_flight_refs(

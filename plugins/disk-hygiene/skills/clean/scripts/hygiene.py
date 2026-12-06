@@ -29,7 +29,6 @@ import investigated_catalog  # noqa: E402, F401
 import policy_cascade  # noqa: E402, F401
 import ranking_signals  # noqa: E402, F401
 import yaml_subset  # noqa: E402, F401
-
 from hygiene_lib._runtime import activate_facade, bind_facade  # noqa: E402
 from hygiene_lib.cli_handlers import (  # noqa: E402
     build_parser as _build_parser,
@@ -50,10 +49,8 @@ from hygiene_lib.handoff_apply import (  # noqa: E402, F401
     recycle_handoff_path,
     unlink_handoff_path,
 )
-from hygiene_lib.plan_preview import (  # noqa: E402
-    preview,
-    validate_handoff_paths,
-)
+from hygiene_lib.plan_preview import preview  # noqa: E402
+from hygiene_lib.plan_validation import validate_handoff_paths  # noqa: E402
 from hygiene_lib.removal import (  # noqa: E402, F401
     anchored_remove,
     apply_nothing_removed_report,

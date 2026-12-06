@@ -26,12 +26,42 @@ from hygiene_lib.platform_fs import _windows_env_roots, is_within
 from hygiene_lib.protection import has_protected_name
 
 _MACOS_OS_OWNED_NAMES = (
-    "System Library Applications private Volumes cores usr bin sbin etc dev tmp var"
-).split()
+    "System",
+    "Library",
+    "Applications",
+    "private",
+    "Volumes",
+    "cores",
+    "usr",
+    "bin",
+    "sbin",
+    "etc",
+    "dev",
+    "tmp",
+    "var",
+)
 _LINUX_OS_OWNED_NAMES = (
-    "bin boot dev etc home lib lib64 lost+found media mnt opt proc"
-    " root run sbin srv sys tmp usr var"
-).split()
+    "bin",
+    "boot",
+    "dev",
+    "etc",
+    "home",
+    "lib",
+    "lib64",
+    "lost+found",
+    "media",
+    "mnt",
+    "opt",
+    "proc",
+    "root",
+    "run",
+    "sbin",
+    "srv",
+    "sys",
+    "tmp",
+    "usr",
+    "var",
+)
 
 
 def volume_root_os_owned_names(platform_key: str | None = None) -> set[str]:
@@ -120,6 +150,71 @@ def withheld_home_container_note(skipped: list[dict[str, Any]]) -> str:
     )
 
 
+def _strict_volume_root_name_reason(
+    name: str,
+    info: os.stat_result,
+    is_dir: bool,
+    is_reg: bool,
+    os_owned_names: set[str] | None,
+) -> str | None:
+    if name.startswith("."):
+        return "hidden"
+    folded = name.casefold()
+    owned = (
+        os_owned_names
+        if os_owned_names is not None
+        else engine.volume_root_os_owned_names()
+    )
+    if is_dir and folded in owned:
+        return "os-owned"
+    if is_reg and volume_root_os_owned_file_name_matches(name):
+        return "os-owned"
+    if name.startswith("$"):
+        return "os-owned"
+    attributes = int(getattr(info, "st_file_attributes", 0) or 0)
+    if attributes & FILE_ATTRIBUTE_HIDDEN:
+        return "hidden"
+    if attributes & FILE_ATTRIBUTE_SYSTEM:
+        return "system"
+    return None
+
+
+def _strict_volume_root_path_reason(path: Path, is_regular_or_dir: bool) -> str | None:
+    for root in engine.system_roots():
+        if path.absolute() == root.absolute() or is_within(
+            path.absolute(), root.absolute()
+        ):
+            return "os-owned"
+    if not is_regular_or_dir:
+        return "not-regular-file-or-directory"
+    return None
+
+
+def _root_child_stat_reason(
+    info: os.stat_result, strict_volume_root: bool
+) -> tuple[str | None, bool, bool]:
+    if engine.is_linkish_stat(info):
+        return "symlink-junction-or-reparse-point", False, False
+    if engine.is_cloud_placeholder_stat(info):
+        return "cloud-placeholder", False, False
+    is_dir = stat.S_ISDIR(info.st_mode)
+    is_reg = stat.S_ISREG(info.st_mode)
+    if not strict_volume_root and not (is_dir or is_reg):
+        return "not-regular-file-or-directory", is_dir, is_reg
+    return None, is_dir, is_reg
+
+
+def _root_child_mount_reason(
+    path: Path, known_linux_mounts: set[Path] | None
+) -> str | None:
+    mounted, mount_error = engine.mount_state(path, known_linux_mounts)
+    if mount_error:
+        return "mount-state-unverified"
+    if mounted:
+        return "nested-mount-point"
+    return None
+
+
 def root_child_skip_reason(
     path: Path,
     *,
@@ -133,55 +228,27 @@ def root_child_skip_reason(
         info = path.lstat()
     except OSError as exc:
         return f"unreadable:{exc}"
-    if engine.is_linkish_stat(info):
-        return "symlink-junction-or-reparse-point"
-    if engine.is_cloud_placeholder_stat(info):
-        return "cloud-placeholder"
-    is_dir = stat.S_ISDIR(info.st_mode)
-    is_reg = stat.S_ISREG(info.st_mode)
-    is_regular_or_dir = is_dir or is_reg
-    if not strict_volume_root and not is_regular_or_dir:
-        return "not-regular-file-or-directory"
+    stat_reason, is_dir, is_reg = _root_child_stat_reason(info, strict_volume_root)
+    if stat_reason is not None:
+        return stat_reason
     name = path.name
     if name in {".", ".."} or not name:
         return "invalid-name"
     if strict_volume_root:
-        if name.startswith("."):
-            return "hidden"
-        folded = name.casefold()
-        owned = (
-            os_owned_names
-            if os_owned_names is not None
-            else engine.volume_root_os_owned_names()
+        name_reason = _strict_volume_root_name_reason(
+            name, info, is_dir, is_reg, os_owned_names
         )
-        if is_dir and folded in owned:
-            return "os-owned"
-        if is_reg and volume_root_os_owned_file_name_matches(name):
-            return "os-owned"
-        if name.startswith("$"):
-            return "os-owned"
-        attributes = int(getattr(info, "st_file_attributes", 0) or 0)
-        if attributes & FILE_ATTRIBUTE_HIDDEN:
-            return "hidden"
-        if attributes & FILE_ATTRIBUTE_SYSTEM:
-            return "system"
+        if name_reason is not None:
+            return name_reason
     if is_reg and engine.is_virtual_disk_name(name):
         return "virtual-disk"
     if has_protected_name(path, exact_names):
         return "baseline-protected-name"
-    mounted, mount_error = engine.mount_state(path, known_linux_mounts)
-    if mount_error:
-        return "mount-state-unverified"
-    if mounted:
-        return "nested-mount-point"
+    mount_reason = _root_child_mount_reason(path, known_linux_mounts)
+    if mount_reason is not None:
+        return mount_reason
     if strict_volume_root:
-        for root in engine.system_roots():
-            if path.absolute() == root.absolute() or is_within(
-                path.absolute(), root.absolute()
-            ):
-                return "os-owned"
-        if not is_regular_or_dir:
-            return "not-regular-file-or-directory"
+        return _strict_volume_root_path_reason(path, is_dir or is_reg)
     return None
 
 
