@@ -1,5 +1,33 @@
-import { trustedOption, trustedSetters } from "./dimensions.mjs";
-import { Rejection } from "./resolve.mjs";
+class Rejection extends Error {
+  constructor(code, message) {
+    super(message);
+    this.name = "Rejection";
+    this.code = code;
+  }
+}
+
+function trustedSetters(trustedActors) {
+  const actors = Array.isArray(trustedActors?.actors) ? trustedActors.actors : [];
+  return new Set(
+    actors
+      .filter((actor) => actor?.kind === "human" || actor?.login === LANES_APP_LOGIN)
+      .map((actor) => actor.id)
+      .filter(Number.isInteger),
+  );
+}
+
+function trustedOption(facts, field, trustedActors, unmapped) {
+  const fieldId = field["field-id"];
+  const row = facts.fieldValues.find((value) => value.field === fieldId);
+  if (row === undefined || !trustedSetters(trustedActors).has(facts.fieldSetters[String(fieldId)])) {
+    return null;
+  }
+  const option = String(row.option);
+  if (!Object.hasOwn(field.options, option)) {
+    throw unmapped(option);
+  }
+  return field.options[option];
+}
 
 const FLOOR = "needs-triage";
 

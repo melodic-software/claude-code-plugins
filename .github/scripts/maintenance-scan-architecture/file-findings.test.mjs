@@ -1,4 +1,4 @@
-// test-scope: .github/actions/resolve-config/package.json plugins/improvement/scripts/filing-plan.mjs
+// test-scope: plugins/improvement/scripts/filing-plan.mjs
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";

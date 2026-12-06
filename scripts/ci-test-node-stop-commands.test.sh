@@ -51,7 +51,6 @@ PY
   fi
 }
 
-check_step 'Test resolve-config' 'npm test --prefix .github/actions/resolve-config'
 check_step 'Test the other Node packages' 'scripts/run-outside-node-suites.sh --paths'
 
 if out=$(

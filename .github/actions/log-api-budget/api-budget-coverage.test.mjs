@@ -1,4 +1,4 @@
-// test-scope: .github/scripts/post-merge-demotion-alert/file-demotion-issue.sh
+// test-scope: .github/scripts/post-merge-demotion-alert/file-demotion-issue.sh scripts/ci-deps/package.json
 // test-scope: .github/workflows/*.yml .github/actions/*.mjs
 // test-scope: scripts/*.sh scripts/*.mjs
 // test-scope: .github/scripts/*.sh .github/scripts/*.bash .github/scripts/*.mjs
@@ -6,10 +6,11 @@
 // test-scope: plugins/formal-verification/scripts/check.mjs
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { dirname, join } from "node:path/posix";
 import { test } from "node:test";
 
-import { parse } from "yaml";
+const { parse } = createRequire(new URL("../../../scripts/ci-deps/package.json", import.meta.url))("yaml");
 
 const ROOT = new URL("../../../", import.meta.url);
 const WORKFLOWS = new URL(".github/workflows/", ROOT);
@@ -55,7 +56,7 @@ const ALLOWED = new Map([
 
 const GH_CALL =
   /(?:^|[\s;&|({`$])gh (?:api|issue|pr|run|workflow|release|label|search|repo)\b|handoff-evidence\.sh|dispatcher-current\.sh/m;
-const GH_ACTION = /\/actions\/(?:resolve-config|check-trusted-trigger)$/;
+const GH_ACTION = /\/actions\/check-trusted-trigger$/;
 const SCRIPT =
   /(?:^|[\s"'])(?:\.base\/)?((?:\.github\/)?scripts\/[\w./-]+\.(?:sh|bash))\b/g;
 const WRAP = /\bapi_budget_wrap_gh\b/;
@@ -103,14 +104,16 @@ const detector = ({ read, exists }) => {
   };
   const nodeGh = (path) => {
     const text = read(path);
-    const calls = { counted: 0, uncounted: 0 };
-    if (!CHILD_PROCESS.test(text)) return calls;
+    let counted = 0;
+    let uncounted = 0;
+    if (!CHILD_PROCESS.test(text)) return { counted, uncounted };
     for (const block of text.split(/^(?=\S)/m)) {
       const n = block.match(NODE_GH)?.length ?? 0;
       const code = block.replace(/^\s*\/\/.*$/gm, "");
-      calls[WRAP.test(code) ? "counted" : "uncounted"] += n;
+      if (WRAP.test(code)) counted += n;
+      else uncounted += n;
     }
-    return calls;
+    return { counted, uncounted };
   };
   const nodeScriptsOf = (step) =>
     [...[step.run ?? "", ...[...(step.run ?? "").matchAll(BASH_RUN)].map(([, path]) => read(path))].join("\n").matchAll(NODE_SCRIPT)]
@@ -180,7 +183,7 @@ const detector = ({ read, exists }) => {
     const nodeGaps = steps.flatMap((s) =>
       nodeScriptsOf(s).map((path) => {
         const { uncounted } = nodeGh(path);
-        if (uncounted)
+        if (uncounted > 0)
           return `${path} runs gh outside a counted helper (${uncounted} call site${uncounted === 1 ? "" : "s"})`;
         return job.env?.API_BUDGET_TOKEN || s.env?.API_BUDGET_TOKEN
           ? null
@@ -219,9 +222,10 @@ const repoWorkflows = () =>
   );
 
 test("every job that calls the GitHub API logs its api budget", () => {
+  const byLex = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
   assert.deepEqual(
-    repo.gaps(repoWorkflows()).sort(),
-    [...ALLOWED].map(([key, missing]) => `${key}: ${missing}`).sort(),
+    repo.gaps(repoWorkflows()).sort(byLex),
+    [...ALLOWED].map(([key, missing]) => `${key}: ${missing}`).sort(byLex),
   );
 });
 
@@ -243,7 +247,7 @@ test("the detector sees each kind of GitHub call", () => {
   );
   assert.equal(
     stepCallsGitHub({
-      uses: "./.base/.github/actions/resolve-config # zizmor: ignore[self-repository]",
+      uses: "./.base/.github/actions/check-trusted-trigger # zizmor: ignore[self-repository]",
     }),
     true,
   );
@@ -398,12 +402,12 @@ test("covered() names each missing piece", () => {
   assert.deepEqual(
     covered({
       steps: [
-        { uses: "./.github/actions/resolve-config" },
+        { uses: "./.github/actions/check-trusted-trigger" },
         { run: "bash scripts/wraps.sh" },
         LOG,
       ],
     }),
-    ["resolve-config without API_BUDGET_TOKEN"],
+    ["check-trusted-trigger without API_BUDGET_TOKEN"],
   );
   assert.deepEqual(
     covered({

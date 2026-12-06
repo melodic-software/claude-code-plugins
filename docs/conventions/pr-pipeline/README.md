@@ -8,11 +8,11 @@ Vertical-slice pointer hub for CI and factory lanes (`#20855`, `#20856`, `contro
 - **Config:** [`.factory.json`](../../../.factory.json) (runners, stages, routing, CONWIP `10/25`, OTel)
 - **Glossary:** [`factory-glossary.md`](https://github.com/melodic-software/standards/blob/main/standards/process/factory-glossary.md)
 - **`ci-workflows` slices:** [slices](https://github.com/melodic-software/ci-workflows/tree/main/packages/factory-core/src/slices) and [`shared/README.md`](https://github.com/melodic-software/ci-workflows/blob/main/packages/factory-core/src/shared/README.md)
-- **Local (until Slice 4i):** [`pr-pipeline.yaml`](../pr-pipeline.yaml), [`pr-pipeline.schema.json`](pr-pipeline.schema.json), [`pr-run-activity.md`](pr-run-activity.md), [`resolve-config`](../../../.github/actions/resolve-config/README.md), [`CHANGELOG.md`](CHANGELOG.md)
+- **Local (until Slice 4i):** [`pr-pipeline.yaml`](../pr-pipeline.yaml), [`pr-pipeline.schema.json`](pr-pipeline.schema.json), [`pr-run-activity.md`](pr-run-activity.md), [`CHANGELOG.md`](CHANGELOG.md)
 
 ## Lanes
 
-Factory callers (`factory-*.yml`) invoke `ci-workflows` facades from `.factory.json`. Surviving config-backed lanes ([`lane-rules.json`](../../../.github/actions/resolve-config/lane-rules.json)):
+Factory callers (`factory-*.yml`) invoke `ci-workflows` facades from `.factory.json`. Surviving config-backed lanes (`.github/lane-config.json`):
 
 | Lane | Starts on |
 |---|---|
@@ -94,7 +94,7 @@ OIDC broker (`azure-iac`; `.github/actions/request-lane-token`).
 
 ### Patch rules
 
-`.github/actions/resolve-config/patch-rules.schema.json`.
+Retired with `resolve-config`; active grant checks live in `.factory.json`.
 
 ### Native auto-merge
 

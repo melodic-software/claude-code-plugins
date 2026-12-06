@@ -1,9 +1,7 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { after, test } from "node:test";
-import { pathToFileURL } from "node:url";
 
 import { tempDir } from "../../../lib/test-tmp.mjs";
 import { stage as stageClosure } from "./stage-closure.mjs";
@@ -78,22 +76,6 @@ test("a file loaded outside the entry script's directory is staged alone, module
   stageClosure(base, "a/entry.mjs", dest);
   assert.deepEqual(readdirSync(path.join(dest, "scripts")), ["report.sh"]);
   assert.deepEqual(readdirSync(path.join(dest, "lib")), ["publish-gate.mjs"]);
-});
-
-test("a staged resolve-config module still loads packages from its copied node_modules", () => {
-  const base = mkdtempSync(path.join(root, "pkg-base-"));
-  const rcDir = path.join(base, ".github/actions/resolve-config");
-  mkdirSync(path.join(rcDir, "node_modules/fake-dep"), { recursive: true });
-  writeFileSync(path.join(rcDir, "package.json"), '{"type":"module"}\n');
-  writeFileSync(path.join(rcDir, "node_modules/fake-dep/package.json"), '{"name":"fake-dep","type":"module","main":"index.mjs"}\n');
-  writeFileSync(path.join(rcDir, "node_modules/fake-dep/index.mjs"), "export const value = 42;\n");
-  writeFileSync(path.join(rcDir, "entry.mjs"), 'import { value } from "fake-dep";\nif (value !== 42) throw new Error("bad");\n');
-  const dest = mkdtempSync(path.join(root, "pkg-dest-"));
-  stageClosure(base, ".github/actions/resolve-config/entry.mjs", dest);
-  assert.ok(existsSync(path.join(dest, ".github/actions/resolve-config/node_modules/fake-dep/package.json")));
-  const staged = path.join(dest, ".github/actions/resolve-config/entry.mjs");
-  const run = spawnSync(process.execPath, ["--input-type=module", "-e", `await import(${JSON.stringify(pathToFileURL(staged).href)});`], { cwd: dest, encoding: "utf8" });
-  assert.equal(run.status, 0, run.stderr);
 });
 
 test("a script path outside the base is refused before anything is read or copied", () => {

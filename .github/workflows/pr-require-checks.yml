@@ -2453,7 +2453,7 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: ~/.npm
-          key: npm-${{ runner.os }}-${{ hashFiles('.node-version', 'plugins/miro/server/package-lock.json', 'plugins/ai-briefing/skills/generate/output/build/package-lock.json', 'plugins/knowledge/skills/video-digest/extraction/package-lock.json', 'plugins/knowledge/skills/course-digest/extraction/package-lock.json', '.github/actions/resolve-config/package-lock.json') }}
+          key: npm-${{ runner.os }}-${{ hashFiles('.node-version', 'plugins/miro/server/package-lock.json', 'plugins/ai-briefing/skills/generate/output/build/package-lock.json', 'plugins/knowledge/skills/video-digest/extraction/package-lock.json', 'plugins/knowledge/skills/course-digest/extraction/package-lock.json', 'scripts/ci-deps/package-lock.json') }}
       - name: Restore the ci-workflows pin cache
         id: pin_cache
         uses: actions/cache/restore@v6
@@ -2561,18 +2561,6 @@ jobs:
         run: |
           [[ " $PACKAGES " == *" plugins/knowledge/skills/course-digest/extraction "* ]] || exit 0
           bash plugins/knowledge/skills/course-digest/scripts/run-tests.sh test
-
-      - name: Test resolve-config
-        timeout-minutes: 4
-        run: |
-          [[ " $PACKAGES " == *" .github/actions/resolve-config "* ]] || exit 0
-          npm ci --ignore-scripts --prefix .github/actions/resolve-config
-          token=$(openssl rand -hex 16)
-          echo "::stop-commands::$token"
-          rc=0
-          npm test --prefix .github/actions/resolve-config || rc=$?
-          echo "::$token::"
-          exit "$rc"
 
       - name: Test the other Node packages
         run: |

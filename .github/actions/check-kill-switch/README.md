@@ -67,8 +67,7 @@ again on that reading. It logs `started after the reset` when the start then goe
 follows rate-guard's `waitBudgetMs` rule, and the job's timeout must hold it.
 
 With `lane` set, the gate also reads that lane's `lanes.<id>` block in
-[`pr-pipeline.yaml`](../../../docs/conventions/pr-pipeline.yaml) through resolve-config's
-`configFromBase` (the job installs resolve-config's packages first and passes `standards-path`), in
+[`.github/lane-config.json`](../../lane-config.json) in
 [`lane-gate.mjs`](lane-gate.mjs). It reads the block only after both switches proceed, so the block
 can stop a lane but never start one a switch, or a per-lane variable such as
 `FACTORY_REVIEW_DISABLED`, turned off. It stops the lane with:
@@ -96,8 +95,8 @@ logs a `lane-gate` notice naming its cause. The gates that pass `lane` today are
 `FACTORY_SECURITY_REVIEW_DISABLED` checks, so either one stops the review), the first gates of
 `pr-review-main`, `pr-verify`, `pr-rate-merge-risk` and `maintenance-measure-skill-edit`, and
 `maintenance-scan-architecture`'s gate; [`lane-gate.test.mjs`](lane-gate.test.mjs) records every
-other lane with the reason its gates read no block yet. A sparse job lists `.github/actions/resolve-config/`,
-`.github/scripts/lib/github-client.mjs`, `docs/conventions/pr-pipeline.yaml` and the schema; [`lane-gate.test.mjs`](lane-gate.test.mjs) checks a
+other lane with the reason its gates read no block yet. A sparse job lists `.github/lane-config.json`
+and `.github/scripts/lib/github-client.mjs`; [`lane-gate.test.mjs`](lane-gate.test.mjs) checks a
 pull-request, a scheduled and an issue lane.
 
 The repository switch has its own name because a repository variable named

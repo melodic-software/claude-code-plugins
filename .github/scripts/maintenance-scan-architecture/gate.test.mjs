@@ -1,4 +1,4 @@
-// test-scope: plugins/architecture/** plugins/improvement/** .github/lane-config.json .github/actions/resolve-config/package.json .github/workflows/maintenance-scan-architecture.yml .github/workflows/maintenance-scan-architecture-find.yml .github/workflows/maintenance-scan-architecture-find-leg.yml docs/conventions/pr-pipeline.yaml .github/scripts/maintenance-scan-architecture/model-tools.json
+// test-scope: plugins/architecture/** plugins/improvement/** .github/lane-config.json scripts/ci-deps/package.json .factory.json .github/workflows/maintenance-scan-architecture.yml .github/workflows/maintenance-scan-architecture-find.yml .github/workflows/maintenance-scan-architecture-find-leg.yml docs/conventions/pr-pipeline.yaml .github/scripts/maintenance-scan-architecture/model-tools.json
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -20,7 +20,7 @@ import { LANE, readScans, scansOf } from "./lane.mjs";
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
 
-const { parse } = createRequire(new URL("../../actions/resolve-config/package.json", import.meta.url))("yaml");
+const { parse } = createRequire(new URL("../../../scripts/ci-deps/package.json", import.meta.url))("yaml");
 const REPO_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const WORKFLOW_TEXT = readFileSync(join(REPO_ROOT, ".github/workflows/maintenance-scan-architecture.yml"), "utf8");
 const FIND_TEXT = readFileSync(join(REPO_ROOT, ".github/workflows/maintenance-scan-architecture-find.yml"), "utf8");
@@ -277,8 +277,8 @@ test("File Findings alone files, on a lanes App token the broker grants its trac
   const config = parse(CONFIG);
   assert.equal(config.activities["file-architecture-findings"].effect, "mutate-tracker");
   assert.deepEqual(config.lanes["maintenance-scan-architecture"].slots, [{ activity: "file-architecture-findings" }]);
-  const grants = JSON.parse(readFileSync(join(REPO_ROOT, ".github/actions/resolve-config/lane-grants.json"), "utf8"));
-  assert.deepEqual(Object.values(grants).find((row) => row.repository === "melodic-software/claude-code-plugins").lanes["maintenance-scan-architecture"], { "file-architecture-findings": "mutate-tracker" });
+  const factory = JSON.parse(readFileSync(join(REPO_ROOT, ".factory.json"), "utf8"));
+  assert.deepEqual(factory.lanes["maintenance-scan-architecture"].activities["file-architecture-findings"], { enabled: true, effect: "mutate-issue" });
 });
 
 test("the gate's step summary heads as lane / gate, says the verdict verb first, and names what was not read", () => {

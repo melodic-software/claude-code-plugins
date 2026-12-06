@@ -81,9 +81,9 @@ inputs:
     default: ""
   resolved-config:
     description: >
-      With defer "true", a JSON file holding `limits.api` (resolve-config's
-      output shape), whose github-token defer-project and defer-run-minutes
-      override rate-limits.json's. Empty or unreadable: rate-limits.json's.
+      With defer "true", a JSON file holding `limits.api`, whose github-token
+      defer-project and defer-run-minutes override rate-limits.json's. Empty or
+      unreadable: rate-limits.json's.
     required: false
     default: ""
   wait-seconds:

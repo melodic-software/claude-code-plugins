@@ -45,23 +45,23 @@ trace_legs=0
 declare -a changed=()
 while (($# > 0)); do
   case "$1" in
-  --base)
-    [[ $# -ge 2 && -n "$2" ]] || usage
-    base="$2"
-    shift 2
-    ;;
-  --trace-legs)
-    [[ $# -ge 2 && "$2" =~ ^[0-9]+$ ]] || usage
-    trace_legs=$((10#$2))
-    shift 2
-    ;;
-  --)
-    shift
-    given=1
-    changed=("${@#./}")
-    break
-    ;;
-  *) usage ;;
+    --base)
+      [[ $# -ge 2 && -n "$2" ]] || usage
+      base="$2"
+      shift 2
+      ;;
+    --trace-legs)
+      [[ $# -ge 2 && "$2" =~ ^[0-9]+$ ]] || usage
+      trace_legs=$((10#$2))
+      shift 2
+      ;;
+    --)
+      shift
+      given=1
+      changed=("${@#./}")
+      break
+      ;;
+    *) usage ;;
   esac
 done
 [[ -n "$base" && "$given" -eq 1 ]] && usage
@@ -86,20 +86,20 @@ elif [[ "$given" -eq 0 ]]; then
 fi
 for f in ${changed[@]+"${changed[@]}"}; do
   case "$f" in
-  .github/workflows/pr-require-checks.yml) whole=1 ;;
-  .github/workflows/pr-test-platforms.yml | "$WINDOWS_INERT") whole_windows=1 ;;
-  .github/actions/download-full-history/*) whole=1 ;;
-  .python-version)
-    python_pin=1
-    whole_windows=1
-    ;;
-  pyproject.toml | uv.lock | requirements*.txt | .github/requirements-ci*.txt | plugins/animation/requirements.txt) python_pin=1 ;;
-  .node-version | package.json | package-lock.json) node_pin=1 ;;
-  *) ;;
+    .github/workflows/pr-require-checks.yml) whole=1 ;;
+    .github/workflows/pr-test-platforms.yml | "$WINDOWS_INERT") whole_windows=1 ;;
+    .github/actions/download-full-history/*) whole=1 ;;
+    .python-version)
+      python_pin=1
+      whole_windows=1
+      ;;
+    pyproject.toml | uv.lock | requirements*.txt | .github/requirements-ci*.txt | plugins/animation/requirements.txt) python_pin=1 ;;
+    .node-version | package.json | package-lock.json) node_pin=1 ;;
+    *) ;;
   esac
   case "$f" in
-  .github/requirements-ci.txt | plugins/animation/requirements.txt | plugins/playwright/skills/demo-video/requirements.txt | lib/media-render/requirements.txt) coinstall=1 ;;
-  *) ;;
+    .github/requirements-ci.txt | plugins/animation/requirements.txt | plugins/playwright/skills/demo-video/requirements.txt | lib/media-render/requirements.txt) coinstall=1 ;;
+    *) ;;
   esac
 done
 
@@ -121,15 +121,15 @@ select_into() {
   done
   for i in "${!pids[@]}"; do
     case "${rcs[i]}" in
-    0) ;;
-    4)
-      unmapped=$((unmapped + $(awk '/^UNMAPPED:/ { n = $2; exit } END { print n + 0 }' "$WORK/selector.$i.err")))
-      awk '/^UNMAPPED:/ { f = 1; print; next } f && /^  - / { print; next } { f = 0 }' "$WORK/selector.$i.err" >&2
-      ;;
-    *)
-      cat "$WORK/selector.$i.err" >&2
-      die "scripts/affected-tests.sh exited ${rcs[i]}; the selection is unknown"
-      ;;
+      0) ;;
+      4)
+        unmapped=$((unmapped + $(awk '/^UNMAPPED:/ { n = $2; exit } END { print n + 0 }' "$WORK/selector.$i.err")))
+        awk '/^UNMAPPED:/ { f = 1; print; next } f && /^  - / { print; next } { f = 0 }' "$WORK/selector.$i.err" >&2
+        ;;
+      *)
+        cat "$WORK/selector.$i.err" >&2
+        die "scripts/affected-tests.sh exited ${rcs[i]}; the selection is unknown"
+        ;;
     esac
   done
   LC_ALL=C sort -u "$out".* >"$out" || die "merging the selector runs failed"
@@ -152,7 +152,7 @@ done
 unmapped=0
 : >"$WORK/win-selection"
 : >"$WORK/inert-selection"
-if [[ ${#changed[@]} -gt 0 ]] && ((!whole || !whole_windows)); then
+if [[ ${#changed[@]} -gt 0 ]] && ((! whole || ! whole_windows)); then
   [[ ${#win_changed[@]} -eq 0 ]] || select_into "$WORK/win-selection" "${win_changed[@]}"
   [[ ${#inert_changed[@]} -eq 0 ]] || select_into "$WORK/inert-selection" "${inert_changed[@]}"
 fi
@@ -165,18 +165,18 @@ read_list::into outside "$PACKAGES_LIST" --comments inline || exit 2
 read_list::into subprojects "$SUBPROJECTS_LIST" --comments inline || exit 2
 
 declare -A OUTSIDE_TRIGGERS=(
-  [.github/actions/log-api-budget]=".github/workflows/"
-  [.github/actions/setup-runner-isolation]=".github/workflows/"
-  [.github/scripts/lib]=".github/workflows/"
-  [.github/scripts/pr-merge]=".github/workflows/"
-  [.github/scripts/pr-require-checks]=".github/workflows/pr-require-checks.yml .github/scripts/pr-unblock/dependency-classify.mjs .github/scripts/lib/"
-  [.github/scripts/upstream-apply-changelog]=".github/workflows/upstream-apply-changelog.yml .github/scripts/lib/"
-  [.github/scripts/post-merge-test-mutation]=".github/workflows/post-merge-test-mutation.yml .github/workflows/post-merge-test-mutation-leg.yml .github/scripts/lib/"
-  [.github/scripts/plugin-eval]=".github/workflows/pr-run-plugin-evals.yml .github/workflows/pr-run-plugin-evals-leg.yml .github/workflows/maintenance-measure-skill-edit-pass.yml .github/workflows/maintenance-measure-skill-edit.yml .github/scripts/lib/"
-  [.github/scripts/maintenance-measure-skill-edit]=".github/workflows/maintenance-measure-skill-edit.yml .github/scripts/lib/"
-  [.github/scripts/maintenance-scan-architecture]=".github/workflows/maintenance-scan-architecture.yml .github/workflows/maintenance-scan-architecture-find.yml .github/workflows/maintenance-scan-architecture-find-leg.yml .github/scripts/lib/ .github/actions/resolve-config/ docs/conventions/pr-pipeline.yaml docs/conventions/pr-pipeline/pr-pipeline.schema.json plugins/architecture/ plugins/improvement/"
-  [.github/scripts/maintenance-tidy-code-upkeep]=".github/workflows/maintenance-tidy-code-upkeep.yml .github/scripts/lib/"
-  [scripts/lane-transcripts]=".github/workflows/"
+  [".github/actions/log-api-budget"]=".github/workflows/"
+  [".github/actions/setup-runner-isolation"]=".github/workflows/"
+  [".github/scripts/lib"]=".github/workflows/"
+  [".github/scripts/pr-merge"]=".github/workflows/"
+  [".github/scripts/pr-require-checks"]=".github/workflows/pr-require-checks.yml .github/scripts/pr-unblock/dependency-classify.mjs .github/scripts/lib/"
+  [".github/scripts/upstream-apply-changelog"]=".github/workflows/upstream-apply-changelog.yml .github/scripts/lib/"
+  [".github/scripts/post-merge-test-mutation"]=".github/workflows/post-merge-test-mutation.yml .github/workflows/post-merge-test-mutation-leg.yml .github/scripts/lib/"
+  [".github/scripts/plugin-eval"]=".github/workflows/pr-run-plugin-evals.yml .github/workflows/pr-run-plugin-evals-leg.yml .github/workflows/maintenance-measure-skill-edit-pass.yml .github/workflows/maintenance-measure-skill-edit.yml .github/scripts/lib/"
+  [".github/scripts/maintenance-measure-skill-edit"]=".github/workflows/maintenance-measure-skill-edit.yml .github/scripts/lib/"
+  [".github/scripts/maintenance-scan-architecture"]=".github/workflows/maintenance-scan-architecture.yml .github/workflows/maintenance-scan-architecture-find.yml .github/workflows/maintenance-scan-architecture-find-leg.yml .github/scripts/lib/ docs/conventions/pr-pipeline.yaml docs/conventions/pr-pipeline/pr-pipeline.schema.json plugins/architecture/ plugins/improvement/"
+  [".github/scripts/maintenance-tidy-code-upkeep"]=".github/workflows/maintenance-tidy-code-upkeep.yml .github/scripts/lib/"
+  ["scripts/lane-transcripts"]=".github/workflows/"
 )
 
 ((${#subprojects[@]})) || die "$SUBPROJECTS_LIST has no rows"
@@ -205,9 +205,9 @@ normpath() {
   IFS=/ read -r -a parts <<<"$1"
   for part in "${parts[@]}"; do
     case "$part" in
-    "" | .) ;;
-    ..) [[ ${#out[@]} -gt 0 ]] && unset 'out[${#out[@]}-1]' ;;
-    *) out+=("$part") ;;
+      "" | .) ;;
+      ..) [[ ${#out[@]} -gt 0 ]] && unset 'out[${#out[@]}-1]' ;;
+      *) out+=("$part") ;;
     esac
   done
   (IFS=/ && printf '%s\n' "${out[*]}")
@@ -217,25 +217,25 @@ declare -A BASH_SET=() PY_SET=() PKG_SET=()
 while IFS= read -r s; do
   [[ -n "$s" ]] || continue
   case "$s" in
-  *.test.sh) BASH_SET["$s"]=1 ;;
-  *.Tests.ps1) ;;
-  *.test.js | *.test.mjs | *.test.cjs)
-    wrapper="${s%.test.*}.test.sh"
-    if [[ -f "$wrapper" ]]; then
-      BASH_SET["$wrapper"]=1
-      continue
-    fi
-    for e in ${exclusions[@]+"${exclusions[@]}"}; do
-      [[ "$s" == "$e"* ]] && continue 2
-    done
-    pkg="$(owner_package "$s")" ||
-      die "$s is a selected Node suite that no lane runs: it has no sibling .test.sh and no Node package in the test-node lane holds it"
-    PKG_SET["$pkg"]=1
-    ;;
-  *)
-    [[ "${s##*/}" == test_*.py ]] || die "the selector returned '$s', which is no suite kind this planner knows"
-    [[ "$s" == */evals/fixtures/* ]] || PY_SET["$s"]=1
-    ;;
+    *.test.sh) BASH_SET["$s"]=1 ;;
+    *.Tests.ps1) ;;
+    *.test.js | *.test.mjs | *.test.cjs)
+      wrapper="${s%.test.*}.test.sh"
+      if [[ -f "$wrapper" ]]; then
+        BASH_SET["$wrapper"]=1
+        continue
+      fi
+      for e in ${exclusions[@]+"${exclusions[@]}"}; do
+        [[ "$s" == "$e"* ]] && continue 2
+      done
+      pkg="$(owner_package "$s")" ||
+        die "$s is a selected Node suite that no lane runs: it has no sibling .test.sh and no Node package in the test-node lane holds it"
+      PKG_SET["$pkg"]=1
+      ;;
+    *)
+      [[ "${s##*/}" == test_*.py ]] || die "the selector returned '$s', which is no suite kind this planner knows"
+      [[ "$s" == */evals/fixtures/* ]] || PY_SET["$s"]=1
+      ;;
   esac
 done <"$WORK/selection"
 
@@ -263,7 +263,7 @@ while read -r pkg owner trigger; do
   [[ -n "$pkg" ]] || continue
   run=$((whole || node_pin))
   [[ -n "${PKG_SET[$pkg]+x}" ]] && run=1
-  if ((!run)) && [[ ${#changed[@]} -gt 0 ]]; then
+  if ((! run)) && [[ ${#changed[@]} -gt 0 ]]; then
     triggers=("$pkg/")
     read -ra extra <<<"$trigger"
     triggers+=(${extra[@]+"${extra[@]}"})
@@ -415,7 +415,7 @@ for row in "${rows[@]}"; do
     keys+=("$key")
   }
   on="$whole_windows"
-  if ((!on)); then
+  if ((! on)); then
     for pat in "${patterns[@]}"; do
       while IFS= read -r s; do
         # shellcheck disable=SC2053 # the right-hand side is a glob on purpose.

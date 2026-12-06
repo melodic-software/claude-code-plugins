@@ -1,7 +1,7 @@
 // test-scope: .github/*.mjs
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
@@ -71,7 +71,7 @@ test("every lane script that reaches GitHub gets its fetch from the rate guard, 
   const root = new URL("../../../", import.meta.url).pathname;
   const files = spawnSync("git", ["-C", root, "ls-files", ".github/*.mjs", ".github/*.js"], { encoding: "utf8" })
     .stdout.split("\n")
-    .filter((file) => file && !/\.test\.[cm]?js$/.test(file) && !file.includes("/node_modules/") && !file.includes("/fixtures/") && !file.includes("/probe/"));
+    .filter((file) => file && existsSync(join(root, file)) && !/\.test\.[cm]?js$/.test(file) && !file.includes("/node_modules/") && !file.includes("/fixtures/") && !file.includes("/probe/"));
   const raw = Object.fromEntries(
     files
       .filter((file) => !file.endsWith("log-api-budget/rate-guard.mjs"))

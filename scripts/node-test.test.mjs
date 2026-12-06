@@ -1,7 +1,7 @@
 // test-scope: .github/*/package.json scripts/*/package.json
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, test } from "node:test";
@@ -70,7 +70,7 @@ test("t", async () => {
 
 test("every package.json test script under .github/ and scripts/ runs through node-test.mjs", () => {
   const files = execFileSync("git", ["ls-files", "--", ".github/**/package.json", "scripts/**/package.json"],
-    { cwd: REPO, encoding: "utf8" }).split("\n").filter(Boolean);
+    { cwd: REPO, encoding: "utf8" }).split("\n").filter((file) => file && existsSync(path.join(REPO, file)));
   const wrong = [];
   for (const file of files) {
     const script = JSON.parse(readFileSync(path.join(REPO, file), "utf8")).scripts?.test;
@@ -79,6 +79,6 @@ test("every package.json test script under .github/ and scripts/ runs through no
     const wrapped = m !== null && path.resolve(REPO, path.dirname(file), m[1]) === WRAPPER;
     if (!wrapped) wrong.push(`${file}: ${JSON.stringify(script)}`);
   }
-  assert.ok(files.length >= 26, `found only ${files.length} package.json files`);
+  assert.ok(files.length >= 25, `found only ${files.length} package.json files`);
   assert.deepEqual(wrong, [], `point these at ${path.relative(REPO, WRAPPER)} (node <relative path>)`);
 });

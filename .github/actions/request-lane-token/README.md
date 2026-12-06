@@ -79,7 +79,7 @@ It does not revoke a token it handed out. The workflow does, in a final step wit
 
 ## Use
 
-Run it from the base checkout before any head checkout, after `resolve-config`:
+Run it from the base checkout before any head checkout, after resolving the lane grant:
 
 ```yaml
 - name: Request the lane token

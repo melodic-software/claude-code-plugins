@@ -19,8 +19,6 @@ export function loads(file) {
   return [...code.matchAll(kind === "shell" ? SH_LOADS : JS_LOADS)].map((m) => path.resolve(path.dirname(file), m[1]));
 }
 
-const KEPT_TREES = [path.join(".github", "actions", "resolve-config", "node_modules")];
-
 export function stage(base, script, dest) {
   const root = path.resolve(base);
   const entry = path.relative(root, path.resolve(root, script));
@@ -34,7 +32,6 @@ export function stage(base, script, dest) {
     seen.add(file);
     copies.add(rel);
     if (statSync(file).isDirectory()) return;
-    for (const kept of KEPT_TREES) if (path.dirname(kept) === path.dirname(rel) && existsSync(path.join(root, kept))) copies.add(kept);
     for (const next of loads(file)) visit(next);
   };
   visit(path.join(root, script));

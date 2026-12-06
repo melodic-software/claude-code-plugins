@@ -25,7 +25,7 @@ and the release notes it fetches, on every run. A token with both `contents: wri
 `pull-requests: write` can enqueue a pull request
 ([`pr-run-activity.md`, "prepare: review-threads"](../conventions/pr-pipeline/pr-run-activity.md#prepare-review-threads)),
 and `pr-unblock` never merges
-([`lane-rules.json`](../../.github/actions/resolve-config/lane-rules.json)).
+(`lane-rules.json`).
 
 ## Decision
 
@@ -48,7 +48,7 @@ and `pr-unblock` never merges
    request, except a security update, which escalates; `escalate` and an invalid verdict hand the
    pull request to a person through `report-escalation`. Basis:
    `.github/scripts/pr-unblock/apply-dependency-verdict.mjs`;
-   [`activity-rules.json`](../../.github/actions/resolve-config/activity-rules.json).
+   `activity-rules.json`.
 4. **The existing dispatcher starts it.** `pr-unblock-dispatch.yml` dispatches `review-dependency`
    from the run that dispatches conflict resolution, so the gate and the broker check it unchanged
    (ADR 0071). Basis: `.github/scripts/pr-unblock/dependency-dispatch.mjs`.
