@@ -45,7 +45,6 @@ jobs:
       tags: ${{ steps.inputs.outputs.tags }}
       case: ${{ steps.inputs.outputs.case }}
       base-sha: ${{ github.sha }}
-      standards-sha: ${{ steps.standards.outputs.sha }}
     env:
       API_BUDGET_TOKEN: github-token
       npm_config_audit: "false"
@@ -843,7 +842,6 @@ jobs:
         with:
           lane: maintenance-measure-skill-edit
           activity: apply-skill-edit-branch
-          standards-sha: ${{ needs.check-inputs.outputs.standards-sha }}
           kill-switch-value: ${{ vars.FACTORY_LANES_ENABLED }}
           kill-switch-repo-value: ${{ vars.FACTORY_LANES_REPO_ENABLED }}
           broker-url: ${{ vars.LANES_BROKER_URL }}
@@ -924,7 +922,6 @@ jobs:
         with:
           lane: maintenance-measure-skill-edit
           activity: publish-skill-edit-pr
-          standards-sha: ${{ needs.check-inputs.outputs.standards-sha }}
           kill-switch-value: ${{ vars.FACTORY_LANES_ENABLED }}
           kill-switch-repo-value: ${{ vars.FACTORY_LANES_REPO_ENABLED }}
           artifact-id: ${{ needs.compare-passes.outputs.artifact-id }}

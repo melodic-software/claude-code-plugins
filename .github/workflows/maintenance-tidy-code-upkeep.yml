@@ -68,7 +68,6 @@ jobs:
       next-leg: ${{ steps.credit.outputs.next-leg }}
       next-reason: ${{ steps.credit.outputs.next-reason }}
       credit-marker: ${{ steps.credit.outputs.marker }}
-      standards-sha: ${{ steps.standards.outputs.sha }}
     env:
       npm_config_audit: "false"
       npm_config_fetch_timeout: "60000"
@@ -1076,7 +1075,6 @@ jobs:
         with:
           lane: maintenance-tidy-code-upkeep
           activity: apply-upkeep-branches
-          standards-sha: ${{ needs.select-areas.outputs.standards-sha }}
           kill-switch-value: ${{ vars.FACTORY_LANES_ENABLED }}
           kill-switch-repo-value: ${{ vars.FACTORY_LANES_REPO_ENABLED }}
           broker-url: ${{ vars.LANES_BROKER_URL }}
@@ -1150,7 +1148,6 @@ jobs:
         with:
           lane: maintenance-tidy-code-upkeep
           activity: publish-upkeep-prs
-          standards-sha: ${{ needs.select-areas.outputs.standards-sha }}
           kill-switch-value: ${{ vars.FACTORY_LANES_ENABLED }}
           kill-switch-repo-value: ${{ vars.FACTORY_LANES_REPO_ENABLED }}
           broker-url: ${{ vars.LANES_BROKER_URL }}

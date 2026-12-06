@@ -323,7 +323,7 @@ test("native surfaces compare read-only and the two writers mint separately", ()
   assert.match(check, /--previous docs\/upstream\/claude-code-native-surfaces\.min\.json/);
   assert.doesNotMatch(check, /request-lane-token|secrets\.|upload-artifact/);
   const prepareAction = readFileSync(new URL("../../actions/setup-maintenance-write/action.yml", import.meta.url), "utf8");
-  assert.match(prepareAction, /uses: \.\/\.base\/\.github\/actions\/resolve-config[^]*?\n {8}activity: \$\{\{ inputs\.activity \}\}\n/);
+  assert.match(prepareAction, /ACTIVITY: \$\{\{ inputs\.activity \}\}[^]*?node \.base\/\.github\/actions\/setup-maintenance-write\/resolve-factory-grant\.mjs\n/);
   assert.match(prepareAction, /uses: \.\/\.base\/\.github\/actions\/request-lane-token[^]*?\n {8}activity: \$\{\{ inputs\.activity \}\}\n/);
   for (const [job, stepName, activity, command] of [
     ["push-native-baseline", "Prepare the baseline branch push", "push-native-baseline-branch", "push"],

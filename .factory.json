@@ -164,6 +164,40 @@
         "open-pr": { "enabled": true, "effect": "publish-pr" },
         "replenish": { "enabled": true, "effect": "mutate-issue" }
       }
+    },
+    "upstream-apply-changelog": {
+      "enabled": true,
+      "allowedEffects": ["read", "mutate-branch", "publish-pr"],
+      "activities": {
+        "apply-changelog": { "enabled": true, "effect": "read" },
+        "apply-changelog-branches": { "enabled": true, "effect": "mutate-branch" },
+        "publish-changelog-intake": { "enabled": true, "effect": "publish-pr" },
+        "push-native-baseline-branch": { "enabled": true, "effect": "mutate-branch" },
+        "publish-native-baseline-pr": { "enabled": true, "effect": "publish-pr" }
+      }
+    },
+    "maintenance-tidy-code-upkeep": {
+      "enabled": true,
+      "allowedEffects": ["mutate-branch", "publish-pr"],
+      "activities": {
+        "apply-upkeep-branches": { "enabled": true, "effect": "mutate-branch" },
+        "publish-upkeep-prs": { "enabled": true, "effect": "publish-pr" }
+      }
+    },
+    "maintenance-measure-skill-edit": {
+      "enabled": true,
+      "allowedEffects": ["mutate-branch", "publish-pr"],
+      "activities": {
+        "apply-skill-edit-branch": { "enabled": true, "effect": "mutate-branch" },
+        "publish-skill-edit-pr": { "enabled": true, "effect": "publish-pr" }
+      }
+    },
+    "maintenance-scan-architecture": {
+      "enabled": true,
+      "allowedEffects": ["mutate-issue"],
+      "activities": {
+        "file-architecture-findings": { "enabled": true, "effect": "mutate-issue" }
+      }
     }
   },
   "conveyor": {
