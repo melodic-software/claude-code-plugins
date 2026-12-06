@@ -178,17 +178,47 @@ manifest_list_prefix() {
   awk -F'\t' -v pre="$2/" 'index($3, pre) == 1 { printf "%s\t%s\t%s\n", $1, $2, substr($3, length(pre) + 1) }' "$1"
 }
 
+resolve_fs_realpath() {
+  local p="$1" dir base target hops=0
+  [[ -n "$p" && -e "$p" ]] || {
+    printf '%s' "$p"
+    return 0
+  }
+  case "$p" in
+    */*) dir="${p%/*}" ;;
+    *) dir=. ;;
+  esac
+  dir="$(CDPATH='' cd -P -- "${dir:-/}" 2>/dev/null && pwd -P)" || {
+    printf '%s' "$p"
+    return 0
+  }
+  base="${p##*/}"
+  while [[ -L "$dir/$base" ]] && ((hops < 32)); do
+    target="$(readlink "$dir/$base" 2>/dev/null)" || break
+    [[ -n "$target" ]] || break
+    case "$target" in
+      /*) dir="$(CDPATH='' cd -P -- "$(dirname "$target")" 2>/dev/null && pwd -P)" || break ;;
+      *) dir="$(CDPATH='' cd -P -- "$dir/$(dirname "$target")" 2>/dev/null && pwd -P)" || break ;;
+    esac
+    base="$(basename "$target")"
+    hops=$((hops + 1))
+  done
+  printf '%s/%s' "$dir" "$base"
+}
+
 resolve_manifest_rules() {
   local manifest="$1" out_files="$2" out_targets="$3"
   : >"$out_files"
   : >"$out_targets"
 
+  local raw_files="$TMP/raw-rules.$$"
   local queue="$TMP/link-queue.$$"
   local next_queue="$TMP/link-next.$$"
-  awk -F'\t' -v files_out="$out_files" -v links_out="$queue" '
+  : >"$raw_files"
+  awk -F'\t' -v files_out="$raw_files" -v links_out="$queue" '
     $3 ~ /(^|\/)(evals|tests)\/fixtures\// { next }
     $1 ~ /^100/ && $3 ~ /(^|\/)\.claude\/rules\/.*\.md$/ {
-      printf "%s\t%s\n", $2, $3 > files_out
+      printf "REPO:%s\t%s\t%s\n", $3, $2, $3 > files_out
       next
     }
     $1 == "120000" && ($3 ~ /(^|\/)\.claude$/ || $3 ~ /(^|\/)\.claude\/rules$/ || $3 ~ /(^|\/)\.claude\/rules\//) {
@@ -196,13 +226,8 @@ resolve_manifest_rules() {
     }
   ' "$manifest"
 
-  [[ -s "$queue" ]] || {
-    rm -f "$queue"
-    return 0
-  }
-
   local depth oid vpath srcpath target base_dir resolved hit hit_mode hit_oid
-  local emode eoid erel sub_vpath sub_src ext_path
+  local emode eoid erel sub_vpath sub_src ext_path ext_real
   while [[ -s "$queue" ]]; do
     : >"$next_queue"
     while IFS=$'\t' read -r depth oid vpath srcpath; do
@@ -222,7 +247,7 @@ resolve_manifest_rules() {
           elif [[ "$hit_mode" == 100* && "$vpath" == *.md ]] &&
             [[ "$vpath" == .claude/rules/* || "$vpath" == */.claude/rules/* ]] &&
             ! is_fixture_path "$vpath"; then
-            printf '%s\t%s\n' "$hit_oid" "$vpath" >>"$out_files"
+            printf 'REPO:%s\t%s\t%s\n' "$resolved" "$hit_oid" "$vpath" >>"$raw_files"
           fi
         elif manifest_has_prefix "$manifest" "$resolved"; then
           local dir_prefix="$resolved" v_prefix="$vpath"
@@ -238,7 +263,7 @@ resolve_manifest_rules() {
             sub_src="$dir_prefix/$erel"
             is_fixture_path "$sub_vpath" && continue
             if [[ "$emode" == 100* && "$sub_vpath" == *.md ]]; then
-              printf '%s\t%s\n' "$eoid" "$sub_vpath" >>"$out_files"
+              printf 'REPO:%s\t%s\t%s\n' "$sub_src" "$eoid" "$sub_vpath" >>"$raw_files"
             elif [[ "$emode" == "120000" ]]; then
               printf '%d\t%s\t%s\t%s\n' "$((depth + 1))" "$eoid" "$sub_vpath" "$sub_src" >>"$next_queue"
             fi
@@ -254,7 +279,8 @@ resolve_manifest_rules() {
         fi
         if [[ -f "$ext_path" && "$vpath" == *.md ]] &&
           [[ "$vpath" == .claude/rules/* || "$vpath" == */.claude/rules/* ]]; then
-          printf 'EXT:%s\t%s\n' "$ext_path" "$vpath" >>"$out_files"
+          ext_real="$(resolve_fs_realpath "$ext_path")"
+          printf 'EXT:%s\tEXT:%s\t%s\n' "$ext_real" "$ext_real" "$vpath" >>"$raw_files"
         elif [[ -d "$ext_path" ]]; then
           local ext_root="$ext_path" ext_v="$vpath" ext_f
           if [[ "$vpath" == ".claude" || "$vpath" == */.claude ]]; then
@@ -264,7 +290,8 @@ resolve_manifest_rules() {
           if [[ -d "$ext_root" ]]; then
             while IFS= read -r ext_f; do
               [[ -n "$ext_f" ]] || continue
-              printf 'EXT:%s\t%s\n' "$ext_f" "$ext_v/${ext_f#"$ext_root"/}" >>"$out_files"
+              ext_real="$(resolve_fs_realpath "$ext_f")"
+              printf 'EXT:%s\tEXT:%s\t%s\n' "$ext_real" "$ext_real" "$ext_v/${ext_f#"$ext_root"/}" >>"$raw_files"
             done < <(find -L "$ext_root" -type f -name '*.md' 2>/dev/null)
           fi
         fi
@@ -272,7 +299,26 @@ resolve_manifest_rules() {
     done <"$queue"
     mv "$next_queue" "$queue"
   done
-  rm -f "$queue" "$next_queue"
+
+  if [[ -s "$raw_files" ]]; then
+    LC_ALL=C awk -F'\t' '
+      {
+        canon = $1; oid = $2; vpath = $3
+        tmp = vpath
+        depth = gsub(/\//, "/", tmp)
+        if (!(canon in best) || depth < bestdepth[canon] ||
+            (depth == bestdepth[canon] && vpath < best[canon])) {
+          best[canon] = vpath
+          bestoid[canon] = oid
+          bestdepth[canon] = depth
+        }
+      }
+      END {
+        for (c in best) printf "%s\t%s\n", bestoid[c], best[c]
+      }
+    ' "$raw_files" | LC_ALL=C sort -t $'\t' -k2,2 >"$out_files"
+  fi
+  rm -f "$raw_files" "$queue" "$next_queue"
 }
 
 materialize_rules() {

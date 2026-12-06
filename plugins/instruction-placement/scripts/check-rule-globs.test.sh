@@ -314,6 +314,26 @@ rc=$?
 assert_eq "symlinked .claude/rules directory fails in --base when matching file deleted" "1" "$rc"
 assert_contains "symlinked .claude/rules dir --base names rule and pattern" "$out" ".claude/rules/ts.md:1: paths glob 'src/*.ts' became zero-match"
 
+r_alias="$(new_repo)"
+mkdir -p "$r_alias/src" "$r_alias/.claude/rules" "$r_alias/packages/foo/.claude/rules"
+printf 'x\n' >"$r_alias/src/a.ts"
+write_rule "$r_alias" ".claude/rules/ts.md" "src/*.ts"
+commit_all "$r_alias" base
+base_alias="$(git -C "$r_alias" rev-parse HEAD)"
+
+ln -s "../../../../.claude/rules/ts.md" "$r_alias/packages/foo/.claude/rules/ts.md"
+git -C "$r_alias" add packages/foo/.claude/rules/ts.md
+out="$(bash "$SCRIPT" --staged --root "$r_alias" 2>&1)"
+rc=$?
+assert_eq "nested symlink alias to valid root rule passes in --staged" "0" "$rc"
+assert_eq "nested symlink alias in --staged produces no output" "" "$out"
+
+commit_all "$r_alias" add-nested-alias
+out="$(bash "$SCRIPT" --base "$base_alias" --root "$r_alias" 2>&1)"
+rc=$?
+assert_eq "nested symlink alias to valid root rule passes in --base" "0" "$rc"
+assert_eq "nested symlink alias in --base produces no output" "" "$out"
+
 STUB_FAIL="$TMP/stub-fail"
 mkdir -p "$STUB_FAIL"
 cp "$SCRIPT" "$STUB_FAIL/check-rule-globs.sh"
