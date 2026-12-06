@@ -5,6 +5,7 @@ import { pathToFileURL } from "node:url";
 
 export const CONFIG_PATH = ".github/lane-config.json";
 const MODEL_NAME = /^[a-z][a-z0-9._-]*$/;
+const RETIRED_MODEL = /(^|[-_.])haiku($|[-_.])/i;
 const EFFORT_LEVELS = new Set(["", "low", "medium", "high", "xhigh", "max"]);
 
 const isPlainObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -66,6 +67,9 @@ export function readModelRoute(basePath, route) {
   const maxTurns = entry["max-turns"];
   if (typeof model !== "string" || !MODEL_NAME.test(model)) {
     throw new Error(`modelRoutes.${route}.model is not a valid model name`);
+  }
+  if (RETIRED_MODEL.test(model)) {
+    throw new Error(`modelRoutes.${route}.model rejects retired haiku model \`${model}\``);
   }
   if (typeof effort !== "string" || !EFFORT_LEVELS.has(effort)) {
     throw new Error(`modelRoutes.${route}.effort is not a valid effort level`);

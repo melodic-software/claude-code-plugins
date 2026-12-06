@@ -153,8 +153,8 @@ outputs:
     value: ${{ steps.resolve.outputs.max-turns }}
   model:
     description: >
-      The profile's model alias, for run-claude-cli's `model` input: `haiku`,
-      `sonnet` or `opus`, and `opus` for any other value. A role profile
+      The profile's model alias, for run-claude-cli's `model` input: `sonnet`
+      or `opus`, and `opus` for any other value. A role profile
       takes its role's model from the base's
       plugins/multi-agent/reference/defaults.yaml, and `opus` when that
       gives `inherit` or no alias. Empty for a script.

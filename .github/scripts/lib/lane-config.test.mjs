@@ -62,6 +62,10 @@ test("readModelRoute validates model, effort and max-turns, and CLI writes GITHU
     mkdirSync(path.join(dir, ".github"), { recursive: true });
     writeFileSync(path.join(dir, CONFIG_PATH), JSON.stringify({ modelRoutes: { bad: { model: "Bad Model", effort: "high", "max-turns": 10 } } }));
     assert.throws(() => readModelRoute(dir, "bad"), /not a valid model name/);
+    for (const retired of ["haiku", "claude-haiku-5-5"]) {
+      writeFileSync(path.join(dir, CONFIG_PATH), JSON.stringify({ modelRoutes: { bad: { model: retired, effort: "high", "max-turns": 10 } } }));
+      assert.throws(() => readModelRoute(dir, "bad"), /rejects retired haiku model/);
+    }
     writeFileSync(path.join(dir, CONFIG_PATH), JSON.stringify({ modelRoutes: { bad: { model: "opus", effort: "bogus", "max-turns": 10 } } }));
     assert.throws(() => readModelRoute(dir, "bad"), /not a valid effort level/);
     writeFileSync(path.join(dir, CONFIG_PATH), JSON.stringify({ modelRoutes: { bad: { model: "opus", effort: "high", "max-turns": 0 } } }));
