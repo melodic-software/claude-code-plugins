@@ -12,25 +12,31 @@ has_line() { [[ $'\n'$1$'\n' == *$'\n'"$2"$'\n'* ]]; }
 declare -A PROBE_OUT=() PROBE_RC=()
 
 prefetch() {
-  local dir jobs i=0 n p
+  local dir list i=0 n p rc
   dir="$(mktemp -d "${TMPDIR:-/tmp}/affected-tests-live.XXXXXX")" || return 0
-  jobs="$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)"
+  list="$dir/probes.list"
+  : >"$list"
   for p in "$@"; do
     [[ -n "$p" ]] || continue
-    {
-      bash scripts/affected-tests.sh "$p" >"$dir/$i.out" 2>/dev/null
-      echo "$?" >"$dir/$i.rc"
-    } &
+    printf '%d:%s\n' "$i" "$p" >>"$list"
     i=$((i + 1))
-    ((i % jobs)) || wait
   done
-  wait
-  n=0
-  for p in "$@"; do
-    [[ -n "$p" ]] || continue
-    [[ -s "$dir/$n.rc" ]] && PROBE_OUT["$p"]="$(cat "$dir/$n.out")" PROBE_RC["$p"]="$(cat "$dir/$n.rc")"
-    n=$((n + 1))
-  done
+  if ((i > 0)) && bash scripts/affected-tests.sh --each-from "$list" --each-out "$dir" 2>/dev/null; then
+    n=0
+    for p in "$@"; do
+      [[ -n "$p" ]] || continue
+      if [[ -f "$dir/$n.out" ]]; then
+        PROBE_OUT["$p"]="$(cat "$dir/$n.out")"
+        if grep -q '^UNMAPPED:' "$dir/$n.err" 2>/dev/null; then
+          rc=1
+        else
+          rc=0
+        fi
+        PROBE_RC["$p"]="$rc"
+      fi
+      n=$((n + 1))
+    done
+  fi
   rm -rf -- "${dir:?}"
 }
 

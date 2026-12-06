@@ -5,6 +5,17 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)" || exit 2
 
 UNCONDITIONAL_GATES=(
+  test-plan-corpus
+  selector-live
+  lint-ratchets
+  vocabulary
+  biome-lint
+  ruff-check
+  contract-clause-coverage
+  convention-yaml-schema
+  no-magic-ids
+  purged-em-dashes
+  skill-count-claims
   loop-lane-floor-drift
   org-repo-tokens
   conformance-registry
@@ -15,7 +26,6 @@ UNCONDITIONAL_GATES=(
   reference-verify
   cost-figures
   no-bypass-mode
-  convention-yaml-schema
   config-cascade-semantics
   gather-block
   code-metrics-config-reference
@@ -27,19 +37,9 @@ UNCONDITIONAL_GATES=(
   lychee-online-changed
   hook-wiring-liveness
   next-graph
-  skill-count-claims
   lifecycle-map
-  biome-lint
-  ruff-check
-  lint-ratchets
   bidi-unicode
   context-budget
-  no-magic-ids
-  contract-clause-coverage
-  test-plan-corpus
-  selector-live
-  purged-em-dashes
-  vocabulary
 )
 
 WORKFLOW_GATES=(
