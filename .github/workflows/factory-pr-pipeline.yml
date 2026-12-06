@@ -21,8 +21,6 @@ jobs:
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.event.pull_request.head.repo.id == github.repository_id &&
       !github.event.pull_request.draft &&
-      vars.CLAUDE_LANES_DISABLED == 'false' &&
-      vars.CLAUDE_LANES_REPO_DISABLED == 'false' &&
       vars.CLAUDE_REVIEW_DISABLED != 'true' &&
       vars.CLAUDE_SECURITY_REVIEW_DISABLED != 'true' &&
       ((github.event_name == 'pull_request' && github.event.sender.id != 49699333) ||
