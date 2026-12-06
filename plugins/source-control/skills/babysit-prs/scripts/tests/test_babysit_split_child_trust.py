@@ -1,12 +1,11 @@
-# test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/split-child.vectors.json .github/actions/resolve-config/admission-rules.json
-"""The gate's split-child trust rule (`babysit_verify_evidence._trusted_spec`)
-agrees with Issue Triage's (size-split.mjs splitChildBody, its one home).
+# test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/split-child-core.vectors.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/split-child-elaboration.vectors.json .github/actions/resolve-config/admission-rules.json
+"""The gate's split-child trust rule (`babysit_verify_evidence._trusted_spec`).
 
-Expected values come from `.github/scripts/intake-triage/split-child.vectors.json`,
-the cases admit.test.mjs and resolve-pr.test.mjs also read: each case's
-`expect.trusted`. The vectors' actors, parents and comments are renamed into
-the GraphQL shape `SPLIT_CHILD_QUERY` reads, field for field. Network is
-stubbed at the `gh_capture` seam.
+Expected values come from `fixtures/split-child-core.vectors.json` and
+`fixtures/split-child-elaboration.vectors.json`: each case's `expect.trusted`.
+The vectors' actors, parents and comments are renamed into the GraphQL shape
+`SPLIT_CHILD_QUERY` reads, field for field. Network is stubbed at the
+`gh_capture` seam.
 """
 
 from __future__ import annotations
@@ -25,7 +24,27 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 import babysit_postmerge as postmerge
 import babysit_verify_evidence as ve
 
-VECTORS = pathlib.Path(__file__).resolve().parent / "fixtures/split-child.vectors.json"
+FIXTURES = pathlib.Path(__file__).resolve().parent / "fixtures"
+VECTOR_FILES = (
+    FIXTURES / "split-child-core.vectors.json",
+    FIXTURES / "split-child-elaboration.vectors.json",
+)
+
+
+def load_vectors() -> dict[str, Any]:
+    merged: dict[str, Any] = {}
+    cases: list[dict[str, Any]] = []
+    for path in VECTOR_FILES:
+        part = json.loads(path.read_text(encoding="utf-8"))
+        for key, value in part.items():
+            if key == "cases":
+                cases.extend(value)
+            elif key not in merged:
+                merged[key] = value
+    merged["cases"] = cases
+    return merged
+
+
 GITHUB_ROOT = pathlib.Path(__file__).resolve().parents[6] / ".github"
 REPO = "example-org/example-repo"
 LANES_LOGIN = "agent-lanes[bot]"
@@ -214,7 +233,7 @@ def judge(
 
 class TheSharedVectorsHold(unittest.TestCase):
     def test_every_vector(self) -> None:
-        data = json.loads(VECTORS.read_text(encoding="utf-8"))
+        data = load_vectors()
         cases = data["cases"]
         self.assertGreaterEqual(len(cases), 43)
         for case in cases:
@@ -235,7 +254,7 @@ class AnEditTicksOnly(unittest.TestCase):
     ticked; a `task-list` without exactly one `[ ]` takes exact lines only."""
 
     def test_a_marker_without_a_box_takes_exact_lines_only(self) -> None:
-        data = json.loads(VECTORS.read_text(encoding="utf-8"))
+        data = load_vectors()
         case = next(c for c in data["cases"] if c["name"] == "edited by a listed human")
         issue = graphql_issue(case, data["parents"])
         header = issue["body"][: issue["body"].index("- [x]")]
@@ -259,7 +278,7 @@ class ASourceIdRoundTrips(unittest.TestCase):
     matches, even when the refinement carries it."""
 
     def test_an_id_past_double_precision_counts_nothing(self) -> None:
-        data = json.loads(VECTORS.read_text(encoding="utf-8"))
+        data = load_vectors()
         case = next(
             c for c in data["cases"] if c["name"] == "an elaboration-only child"
         )
@@ -296,7 +315,7 @@ class AFailedReadRefuses(unittest.TestCase):
     the rules (nothing counts); the same reads whole trust it."""
 
     def setUp(self) -> None:
-        self.data = json.loads(VECTORS.read_text(encoding="utf-8"))
+        self.data = load_vectors()
         self.case = next(
             c for c in self.data["cases"] if c["name"] == "the trusted child"
         )
@@ -343,7 +362,7 @@ class TheRulesComeFromTheDefaultBranch(unittest.TestCase):
     gate reads them at the default branch whatever the pull request's base."""
 
     def test_a_feature_base_reads_the_rules_at_the_default_branch(self) -> None:
-        data = json.loads(VECTORS.read_text(encoding="utf-8"))
+        data = load_vectors()
         case = next(c for c in data["cases"] if c["name"] == "the trusted child")
         fake = FakeGitHub(
             data["humans"], data["app_id"], graphql_issue(case, data["parents"])
@@ -369,7 +388,7 @@ class TheReadsNameACommit(unittest.TestCase):
     resolve to a commit SHA reads nothing and fails closed."""
 
     def setUp(self) -> None:
-        data = json.loads(VECTORS.read_text(encoding="utf-8"))
+        data = load_vectors()
         case = next(c for c in data["cases"] if c["name"] == "the trusted child")
         self.child = linked(case["child"])
         self.fake = FakeGitHub(
@@ -422,7 +441,7 @@ class TheReadsNameACommit(unittest.TestCase):
 
 class OneReadPerChild(unittest.TestCase):
     def setUp(self) -> None:
-        self.data = json.loads(VECTORS.read_text(encoding="utf-8"))
+        self.data = load_vectors()
         case = self.data["cases"][0]
         self.child = linked(case["child"])
         self.fake = FakeGitHub(
