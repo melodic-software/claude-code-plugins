@@ -23,14 +23,58 @@ escape_property() {
 }
 
 tail_lines() {
-  local n=${HYGIENE_TAIL_LINES:-10}
-  [[ "$n" =~ ^[1-9][0-9]*$ ]] || n=10
+  local n=${HYGIENE_TAIL_LINES:-35}
+  [[ "$n" =~ ^[1-9][0-9]*$ ]] || n=35
+  printf '%s\n' "$n"
+}
+
+max_chars() {
+  local n=${HYGIENE_MAX_CHARS:-3500}
+  [[ "$n" =~ ^[1-9][0-9]*$ ]] || n=3500
   printf '%s\n' "$n"
 }
 
 tail_of() {
+  local limit_lines limit_chars
+  limit_lines=$(tail_lines)
+  limit_chars=$(max_chars)
   sed -e $'s/\x1b\\[[0-9;]*[A-Za-z]//g' -e 's/\r$//' "$1" |
-    grep -v '^[[:space:]]*$' | tail -n "$(tail_lines)" | cut -c1-500
+    awk -v max_lines="$limit_lines" -v max_chars="$limit_chars" '
+      function push(line) {
+        if (line ~ /^[[:space:]]*$/) return
+        lines[++n] = line
+      }
+      {
+        raw = $0
+        if (raw ~ /^::error [^:]*::/ && (index(raw, "%0A") > 0 || index(raw, "%0D") > 0 || index(raw, "%25") > 0)) {
+          gsub(/%0D/, "", raw)
+          gsub(/%0A/, "\n", raw)
+          gsub(/%25/, "%", raw)
+          parts = split(raw, segs, "\n")
+          for (i = 1; i <= parts; i++) push(segs[i])
+        } else {
+          push(raw)
+        }
+      }
+      END {
+        if (n == 0) exit
+        start = n - max_lines + 1
+        if (start < 1) start = 1
+        used = 0
+        keep_from = n + 1
+        for (i = n; i >= start; i--) {
+          add = length(lines[i]) + (keep_from <= n ? 1 : 0)
+          if (used + add > max_chars) break
+          used += add
+          keep_from = i
+        }
+        if (keep_from > n) {
+          printf "%s\n", substr(lines[n], 1, max_chars)
+          exit
+        }
+        for (i = keep_from; i <= n; i++) print lines[i]
+      }
+    '
 }
 
 is_step_log_check() {
@@ -60,7 +104,7 @@ gate_annotations() {
       else
         printf '%s:%s: %s\n' "$path" "$line" "$message"
       fi
-    done | head -n "$(tail_lines)" | cut -c1-500
+    done | head -n "$(tail_lines)" | cut -c1-1000
   [[ "${PIPESTATUS[0]}" -eq 0 ]]
 }
 
@@ -180,7 +224,7 @@ self_test() {
     aggregate_results $'markdown=success\nplugin-options-docs=success\n')
   [[ -z "$out" && ! -s "$summary" ]] || fail 'all-success records must emit no annotation and no summary'
 
-  out=$(HYGIENE_OUTPUT_DIR=$tmp/out GITHUB_STEP_SUMMARY=$summary STEP_LOG_CHECKS='markdown' \
+  out=$(HYGIENE_TAIL_LINES=10 HYGIENE_OUTPUT_DIR=$tmp/out GITHUB_STEP_SUMMARY=$summary STEP_LOG_CHECKS='markdown' \
     aggregate_results $'plugin-options-docs=failure\n')
   [[ "$out" == '::error title=plugin-options-docs failed::Hygiene check plugin-options-docs finished with outcome: failure. Last lines of its output:%0A'* ]] ||
     fail "a captured failure must open with the outcome headline, got: $out"
@@ -189,12 +233,59 @@ self_test() {
   [[ "$out" == *'%0ASTALE options docs: 100%25 of harness-ops%0A'* ]] ||
     fail "a captured failure must escape percent signs and strip color codes, got: $out"
   [[ "$out" != *preamble* && "$out" == *'%0Adetail 2%0A'* && "$out" != *'detail 1%0A'* ]] ||
-    fail "a captured failure must carry exactly the last 10 non-empty lines, got: $out"
+    fail "HYGIENE_TAIL_LINES=10 must carry exactly the last 10 non-empty lines, got: $out"
   [[ "$(printf '%s' "$out" | wc -l)" -eq 0 ]] ||
     fail 'a captured failure must be a single workflow-command line'
   if ! grep -qxF '### `plugin-options-docs` failed (failure)' "$summary" ||
     ! grep -qxF 'Run: python scripts/sync-plugin-options-docs.py' "$summary"; then
     fail 'the job summary must list a failed gate with its output tail'
+  fi
+
+  cat >"$tmp/out/size-check.log" <<'LOG'
+## Summary
+Files: 66. Over reference: file_lines 14.
+Full document: <report-dir>/audit-size.json
+## Size check
+Rule `crossing` (team); `size.file_lines` 1000 (bundled default); base c446f4a3cf78.
+| File | Base | Head | Result |
+|---|---|---|---|
+| plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_lane_reviews.py | 929 | 1030 | fails: crossed the reference |
+| plugins/source-control/skills/babysit-prs/scripts/tests/test_merge_holds_sync.py | 1942 | 1943 | reported: already over, grew |
+| plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_verify_evidence.py | 1210 | 1215 | reported: already over, grew |
+| plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_merge_policy.py | 1105 | 1109 | reported: already over, grew |
+FAIL: 1 file(s) failed the size check against `size.file_lines` 1000. Split each failing file along a real responsibility boundary.
+LOG
+  : >"$summary"
+  out=$(HYGIENE_TAIL_LINES='' HYGIENE_MAX_CHARS='' HYGIENE_OUTPUT_DIR=$tmp/out GITHUB_STEP_SUMMARY=$summary STEP_LOG_CHECKS='' \
+    aggregate_results $'size-check=failure\n')
+  [[ "$out" == *'## Summary%0A'* && "$out" == *'| plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_lane_reviews.py | 929 | 1030 | fails: crossed the reference |%0A'* && "$out" == *'FAIL: 1 file(s) failed the size check'* ]] ||
+    fail "a multi-line size-check table must not be truncated under default limits, got: $out"
+
+  {
+    printf '::group::context-budget\n'
+    printf 'context-budget (enforcing): 38 budgeted file(s) checked, 0 findings.\n'
+    printf '::endgroup::\n'
+    printf '%s\n' "$out"
+  } >"$tmp/out/repo-hygiene.log"
+  local nested_out
+  nested_out=$(HYGIENE_TAIL_LINES='' HYGIENE_MAX_CHARS='' HYGIENE_OUTPUT_DIR=$tmp/out GITHUB_STEP_SUMMARY='' STEP_LOG_CHECKS='' \
+    aggregate_results $'repo-hygiene=failure\n')
+  [[ "$nested_out" == *'| plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_lane_reviews.py | 929 | 1030 | fails: crossed the reference |%0A'* && "$nested_out" == *'FAIL: 1 file(s) failed the size check'* ]] ||
+    fail "a nested repo-hygiene log must expand inner error output without cutting mid-row, got: $nested_out"
+
+  cat >"$tmp/out/budget-table.log" <<'LOG'
+| plugins/alpha/scripts/first_long_file_name.py | 900 | 1010 | fails: crossed the reference |
+| plugins/beta/scripts/second_long_file_name.py | 910 | 1020 | fails: crossed the reference |
+| plugins/gamma/scripts/third_long_file_name.py | 920 | 1030 | fails: crossed the reference |
+| plugins/delta/scripts/fourth_long_file_name.py | 930 | 1040 | fails: crossed the reference |
+LOG
+  local budgeted_tail bad_row=0 row
+  budgeted_tail=$(HYGIENE_TAIL_LINES=35 HYGIENE_MAX_CHARS=220 tail_of "$tmp/out/budget-table.log")
+  while IFS= read -r row; do
+    [[ "$row" == \|*\| ]] || bad_row=1
+  done <<<"$budgeted_tail"
+  if [[ "$bad_row" -ne 0 || "$budgeted_tail" != *'fourth_long_file_name.py'* || "$budgeted_tail" != *'third_long_file_name.py'* || "$budgeted_tail" == *'first_long_file_name.py'* ]]; then
+    fail "HYGIENE_MAX_CHARS must drop oldest whole rows instead of slicing mid-row, got: $budgeted_tail"
   fi
 
   out=$(HYGIENE_OUTPUT_DIR=$tmp/out GITHUB_STEP_SUMMARY='' STEP_LOG_CHECKS='' \

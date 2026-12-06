@@ -23,8 +23,10 @@ jobs:
   resolve:
     name: Resolve
     if: >-
-      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
-      (github.event_name == 'workflow_run' && github.event.workflow_run.repository.full_name == github.repository && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.conclusion != 'skipped' && github.event.workflow_run.conclusion != 'cancelled' && !(github.event.workflow_run.name == 'PR Require Checks' && github.event.workflow_run.conclusion == 'success') && !(github.event.workflow_run.name == 'Factory PR Pipeline Review Signal' && github.event.workflow_run.conclusion != 'success'))
+      vars.FACTORY_LANES_ENABLED == 'true' &&
+      vars.FACTORY_LANES_REPO_ENABLED == 'true' &&
+      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.repository.full_name == github.repository && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.conclusion != 'skipped' && github.event.workflow_run.conclusion != 'cancelled' && !(github.event.workflow_run.name == 'PR Require Checks' && github.event.workflow_run.conclusion == 'success') && !(github.event.workflow_run.name == 'Factory PR Pipeline Review Signal' && github.event.workflow_run.conclusion != 'success')))
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
