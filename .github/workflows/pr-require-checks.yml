@@ -3542,7 +3542,6 @@ jobs:
             /.github/scripts/factory-pr-pipeline/dependabot-policy.mjs
             /scripts/ci-prepare-formal-skills.sh
             /scripts/ci-prepare-base-config.sh
-            /scripts/ci-broker-pin.sh
             /scripts/ci-squash-header-lines.sh
             /scripts/ci-follow-ups-marker.sh
             /scripts/ci-hold-merge-group.sh
@@ -3559,16 +3558,6 @@ jobs:
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
         with:
           node-version-file: .base/.node-version
-      - name: Require a broker deploy PR for a resolve-config dependency change
-        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR_BODY: ${{ github.event.pull_request.body }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          BASE_DIR: ${{ github.workspace }}/.base
-        run: |
-          . "$RUNNER_TEMP/gh-read.sh"
-          . "${BASE_DIR:?BASE_DIR is required}/scripts/ci-broker-pin.sh"
       - name: Fail a body line that would break the squash signature
         if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'merge_group') }}
         env:

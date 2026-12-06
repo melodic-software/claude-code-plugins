@@ -10,7 +10,6 @@ import { tempDir } from "../lib/test-tmp.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const WRAPPER = path.join(REPO, "scripts/node-test.mjs");
-const BROKER_DEPLOYED = ".github/actions/resolve-config/package.json";
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
 
@@ -75,7 +74,7 @@ test("every package.json test script under .github/ and scripts/ runs through no
   const wrong = [];
   for (const file of files) {
     const script = JSON.parse(readFileSync(path.join(REPO, file), "utf8")).scripts?.test;
-    if (script === undefined || file === BROKER_DEPLOYED) continue;
+    if (script === undefined) continue;
     const m = /^node (\S+)$/.exec(script);
     const wrapped = m !== null && path.resolve(REPO, path.dirname(file), m[1]) === WRAPPER;
     if (!wrapped) wrong.push(`${file}: ${JSON.stringify(script)}`);

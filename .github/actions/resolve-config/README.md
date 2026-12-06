@@ -74,8 +74,7 @@ The step fails and writes no file when:
     `[merge-result]`, or a patch-producing activity's prepare mode has no row (`patch-rules`). The
     action checks this right after `loadConfig` (rejections 1-11, 13, 16 and 17) and before it gathers
     any fact or resolves a slot, for every lane; rejections 12 and 15 come after the slot
-    resolves. `loadConfig` and `resolveGrant` do not check the patch rules, so the token broker
-    never reads these files.
+    resolves. `loadConfig` and `resolveGrant` do not check the patch rules.
 15. The selected leaf applies and its `applied-by` sets a key `applied-by-supported` does not name
     (`applied-by-unsupported`). The action checks this; `resolveGrant` does not.
 16. `models.default-profile` or a route names a profile `models.profiles` does not define
@@ -204,26 +203,18 @@ With `model-route` the step resolves no lane: the file holds `version`, `source`
 `models`, and the step outputs are `profile`, `claude-args`, `settings-json`, `max-turns`, `model`
 and `effort` for that route.
 
-## Token broker entry point
+## Grant resolution entry point
 
-`resolve.mjs` exports `resolveGrant(files, { lane, activity, configPath })` for the token broker,
-which fetches `effect-grants.json` and `lane-rules.json` from this repository's default-branch tip
-and decides a lane's App token grant through it. It runs the same file checks as the action
-(rejections 1-11, 13 and 16 above) and the effect-grant check, for one required leaf `activity`, and returns
-`{ effect, grant }`, where `grant` is a frozen copy of the effect's row in `effect-grants.json` with
-the activity's `activity-grants` entry added. A
-slot whose lane or slot sets `enabled: false` gets no grant: it rejects with `slot-disabled`. It
+`resolve.mjs` exports `resolveGrant(files, { lane, activity, configPath })`, which runs the same
+file checks as the action (rejections 1-11, 13 and 16 above) and the effect-grant check for one
+required leaf `activity`, returning `{ effect, grant }` where `grant` is a frozen copy of the
+effect's row in `effect-grants.json` with the activity's `activity-grants` entry added. A slot
+whose lane or slot sets `enabled: false` gets no grant: it rejects with `slot-disabled`. It
 decides no `applies-when` predicate, so it takes no facts. `applies-when` is not an authorization
 control: it decides whether a slot runs, never what its token may do. Like `resolve()`, it throws
 a `Rejection` whose `code` names the failure. `files.activityRules` is required: a caller that
-passes none is rejected with `activity-rules`. The broker passes only the files its
-`binding.mjs` reads (`TRUST_FILES` from the caller's main, the vocabulary and trusted-actors list
-from standards main), so a file `loadConfig` comes to need must join that list, and the files
-azure-iac's `src/lanes-token-broker/test/helpers.mjs` serves, in an azure-iac change deployed
-before this one merges. The broker loads `resolve.mjs` and the sibling modules it imports
-from this repository's `main`, whichever repository calls, beside its own `ajv` and `yaml`;
-[`broker-vendoring.test.mjs`](broker-vendoring.test.mjs) checks the lists, the import walk and the
-packages against a copy of the broker's.
+passes none is rejected with `activity-rules`. The deployed lanes token broker resolves grants
+from `.factory.json` via `@melodic-software/factory-core`, not from this directory.
 
 ## Job contract
 
@@ -241,7 +232,8 @@ A job that uses this action:
 
 ## Tests
 
-`npm ci && npm test` in this directory runs `node --test`, with no network. Unit tests use the
+`npm ci && npm test` in this directory runs `node ../../../scripts/node-test.mjs` (`node --test`
+with bounded concurrency), with no network. Unit tests use the
 minimal vocabulary in `fixtures/vocabulary.json` and the live schema; one integration test reads
 the synced standards vocabulary and is skipped, with a message, while that file is absent. CI runs
 the suite in the `Test resolve-config` step of the `test-node` job of
