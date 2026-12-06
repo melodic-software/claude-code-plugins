@@ -571,4 +571,63 @@ describe("real git repositories and standalone CLI", () => {
     });
     assert.equal(allowed.decision, "allow");
   });
+
+  test("materializes proven literal variables and fails closed on unresolved git expansions", () => {
+    assert.equal(
+      evaluateDangerousGitCommand({
+        command: "opt=--force; git push $opt origin main",
+        cwd: repoSha1,
+      }).ruleId,
+      "push-force",
+    );
+    assert.equal(
+      evaluateDangerousGitCommand({
+        command: "flag=--hard; git reset ${flag} HEAD~1",
+        cwd: repoSha1,
+      }).ruleId,
+      "reset-hard",
+    );
+    assert.equal(
+      evaluateDangerousGitCommand({
+        command: "sub=clean; flags=-fd; git $sub $flags",
+        cwd: repoSha1,
+      }).ruleId,
+      "clean-force",
+    );
+    assert.equal(
+      evaluateDangerousGitCommand({
+        command: "sub=status; git $sub --short",
+        cwd: repoSha1,
+      }).decision,
+      "allow",
+    );
+    for (const cmd of [
+      "git push $opt origin main",
+      "git $sub origin main",
+      "git reset $(echo --hard)",
+      "git clean ${FLAGS}",
+      "git checkout $target",
+      "git switch $branch",
+      "git restore $path",
+      'git -c alias.p="$EXP" p origin main',
+    ]) {
+      const res = evaluateDangerousGitCommand({ command: cmd, cwd: repoSha1 });
+      assert.equal(res.decision, "deny", cmd);
+      assert.equal(res.ruleId, "dynamic-git-arg", cmd);
+    }
+    assert.equal(
+      evaluateDangerousGitCommand({
+        command: 'git -C "$REPO" status',
+        cwd: repoSha1,
+      }).decision,
+      "allow",
+    );
+    assert.equal(
+      evaluateDangerousGitCommand({
+        command: 'git commit -m "$MSG"',
+        cwd: repoSha1,
+      }).decision,
+      "allow",
+    );
+  });
 });

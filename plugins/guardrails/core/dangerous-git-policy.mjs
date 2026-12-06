@@ -11,7 +11,9 @@ import {
   evaluateReset,
   evaluateRestore,
   evaluateSwitch,
+  recordFinding,
 } from "./dangerous-git-rules.mjs";
+import { hasDynamicShellExpansion } from "./git-resolve.mjs";
 import {
   collectGitLocatingOpts,
   defaultReadObjectFormat,
@@ -170,6 +172,32 @@ function expandAliases(ctx, inv, locatingOpts) {
   ctx.effectiveBase = savedBase;
 }
 
+const GUARDED_GIT_SUBCOMMANDS = new Set([
+  "push",
+  "reset",
+  "clean",
+  "checkout",
+  "switch",
+  "restore",
+]);
+
+function checkDynamicGitArgs(ctx, inv) {
+  const tokens = GUARDED_GIT_SUBCOMMANDS.has(inv.sub)
+    ? inv.words.slice(inv.gi + 1)
+    : [inv.words[inv.subIdx], ...inv.configEntries.map((entry) => entry.value)];
+  for (const tok of tokens) {
+    if (hasDynamicShellExpansion(tok)) {
+      recordFinding(
+        ctx,
+        "dynamic-git-arg",
+        `BLOCKED: git argument '${tok}' contains an unresolved shell expansion that cannot be verified statically.`,
+        "Pass literal git subcommands and arguments instead",
+      );
+      if (ctx.hardStop) return;
+    }
+  }
+}
+
 function evaluateSegment(ctx, words) {
   if (ctx.hardStop || words.length === 0) return;
   const subCmd = shellCOperand(words, ctx.platform);
@@ -179,6 +207,8 @@ function evaluateSegment(ctx, words) {
   }
   const inv = resolveGitInvocation(words, ctx.varState, ctx.platform);
   if (!inv) return;
+  checkDynamicGitArgs(ctx, inv);
+  if (ctx.hardStop) return;
   const locatingOpts = collectGitLocatingOpts(
     inv.gi,
     inv.subIdx,

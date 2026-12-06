@@ -444,15 +444,61 @@ function resolveGitAliasExpansion(sub, configEntries) {
   return { term: expansions.length > 0 ? "inline" : "none", expansions };
 }
 
+const DYNAMIC_SHELL_EXPANSION_RE =
+  /\$(?:\{[^}]*\}|[A-Za-z_][A-Za-z0-9_]*|[0-9@*#?$!-]|\()|`/;
+
+export function hasDynamicShellExpansion(tok) {
+  return DYNAMIC_SHELL_EXPANSION_RE.test(String(tok ?? ""));
+}
+
+function lookupProvenLiteralVar(varName, varState) {
+  if (!varState || varState.stale || varState.vars.has("IFS")) return null;
+  if (RESERVED_SHELL_VARS.has(varName) || varName.startsWith("BASH")) return null;
+  const val = varState.vars.get(varName);
+  if (val === undefined || val === "$") return null;
+  return val;
+}
+
+function materializeGitArgs(words, gi, varState) {
+  if (!varState || varState.stale || varState.vars.has("IFS")) return words;
+  const out = words.slice(0, gi + 1);
+  for (let i = gi + 1; i < words.length; i += 1) {
+    const tok = words[i];
+    const whole = /^\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))$/.exec(tok);
+    if (whole) {
+      const val = lookupProvenLiteralVar(whole[1] || whole[2], varState);
+      if (val !== null) {
+        const split = val.trim() ? val.trim().split(/[ \t\n]+/) : [];
+        out.push(...split);
+        continue;
+      }
+    }
+    if (tok.includes("$") && !tok.includes("$(") && !tok.includes("`")) {
+      const replaced = tok.replace(
+        /\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))/g,
+        (match, braced, bare) => {
+          const val = lookupProvenLiteralVar(braced || bare, varState);
+          return val !== null ? val : match;
+        },
+      );
+      out.push(replaced);
+      continue;
+    }
+    out.push(tok);
+  }
+  return out;
+}
+
 export function resolveGitInvocation(words, varState, platform = process.platform) {
   const resolved = resolveGitIndex(words, varState, platform, false);
   if (!resolved) return null;
-  const subInfo = resolveGitSubcommand(resolved.gi, resolved.words);
+  const materializedWords = materializeGitArgs(resolved.words, resolved.gi, varState);
+  const subInfo = resolveGitSubcommand(resolved.gi, materializedWords);
   if (!subInfo) return null;
   const alias = resolveGitAliasExpansion(subInfo.sub, subInfo.configEntries);
   return {
     gi: resolved.gi,
-    words: resolved.words,
+    words: materializedWords,
     wrapperDirs: resolved.wrapperDirs,
     opaque: resolved.opaque,
     sub: subInfo.sub,
