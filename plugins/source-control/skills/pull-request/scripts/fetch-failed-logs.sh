@@ -191,8 +191,17 @@ trap cleanup EXIT
 
 if [[ -n "$JOB_ID" ]]; then
   out_path="$SCRATCH/job-${JOB_ID}-logs.txt"
-  if ! gh api "repos/$REPO/actions/jobs/$JOB_ID/logs" >"$out_path" 2>/dev/null; then
+  job_api="repos/$REPO/actions/jobs/$JOB_ID/logs"
+  # gh rejects ANSI-colored output without this flag since https://github.com/cli/cli/releases/tag/v2.106.0
+  gh_err=$(gh api --allow-escape-sequences "$job_api" 2>&1 >"$out_path")
+  gh_rc=$?
+  if ((gh_rc != 0)) && [[ "$gh_err" == *"unknown flag: --allow-escape-sequences"* ]]; then
+    gh_err=$(gh api "$job_api" 2>&1 >"$out_path")
+    gh_rc=$?
+  fi
+  if ((gh_rc != 0)); then
     printf 'fetch-failed-logs: gh api failed for job %s\n' "$JOB_ID" >&2
+    [[ -z "$gh_err" ]] || printf '%s\n' "$gh_err" >&2
     rm -f "$out_path"
     exit 2
   fi

@@ -89,7 +89,7 @@
     },
     "stdin_read_timeout": {
       "type": "number",
-      "title": "Hook stdin read timeout (seconds)",
+      "title": "Stdin read timeout (seconds)",
       "description": "Idle bound on reading the hook payload from stdin: how long the pipe may go silent before the hook gives up and fails open",
       "default": 2,
       "min": 1

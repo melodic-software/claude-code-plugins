@@ -5,6 +5,8 @@ import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "n
 import { join, relative, sep } from "node:path";
 import process from "node:process";
 
+import { main as checkSharedOptions, TITLE_LIMIT } from "./sync-shared-plugin-options.mjs";
+
 const root = process.cwd();
 const failures = [];
 const warnings = [];
@@ -859,6 +861,7 @@ function gitText(args) {
 const requestedBaseRef = process.env.VALIDATE_CONTRACTS_BASE_REF?.trim() || null;
 let retirementsBaseRef = requestedBaseRef;
 let retirementsAtBase = null;
+let contractsBaseSha = null;
 if (requestedBaseRef === null) {
   console.log(
     `validate-plugin-contracts: VALIDATE_CONTRACTS_BASE_REF unset; retirements append-only check skipped`,
@@ -885,6 +888,7 @@ if (requestedBaseRef === null) {
         `validate-plugin-contracts: no merge-base of ${requestedBaseRef} and HEAD (shallow or unrelated history); the retirements append-only check compares against ${requestedBaseRef} itself`,
       );
     }
+    contractsBaseSha = compareSha;
     retirementsAtBase = new Map();
     let listing = "";
     try {
@@ -1298,6 +1302,44 @@ function optionDescriptionProblems(description) {
   return problems;
 }
 
+const TITLE_BASELINE = "scripts/plugin-option-title-baseline.txt";
+const titleBaseline = new Map();
+const titleBaselinePath = join(root, TITLE_BASELINE);
+if (existsSync(titleBaselinePath)) {
+  for (const raw of read(titleBaselinePath).split(/\r?\n/)) {
+    if (!raw.trim() || raw.startsWith("#")) continue;
+    const match = /^([^\s/]+\/\S+) (\S.*)$/.exec(raw);
+    if (!match) failures.push(`${TITLE_BASELINE}: malformed row, want \`<plugin>/<key> <title>\`: ${raw}`);
+    else titleBaseline.set(match[1], match[2]);
+  }
+}
+const declaredTitles = new Map();
+if (contractsBaseSha === null && titleBaseline.size > 0) {
+  console.log(
+    `validate-plugin-contracts: no base commit to read; ${TITLE_BASELINE}'s shrink-only check against the base skipped`,
+  );
+} else if (titleBaseline.size > 0) {
+  let baseText = null;
+  try {
+    baseText = gitText(["show", `${contractsBaseSha}:${TITLE_BASELINE}`]);
+  } catch {
+    console.log(
+      `validate-plugin-contracts: ${TITLE_BASELINE} has no copy at ${retirementsBaseRef}; its shrink-only check against the base skipped`,
+    );
+  }
+  if (baseText !== null) {
+    const baseRows = new Set(baseText.split(/\r?\n/));
+    for (const [id, title] of titleBaseline) {
+      const row = `${id} ${title}`;
+      if (!baseRows.has(row)) {
+        failures.push(
+          `${TITLE_BASELINE}: row ${row} is not in the base copy at ${retirementsBaseRef}; the baseline only shrinks, so shorten the title instead`,
+        );
+      }
+    }
+  }
+}
+
 const titlesByKey = new Map();
 for (const path of pluginManifests) {
   const manifest = JSON.parse(read(path));
@@ -1310,6 +1352,14 @@ for (const path of pluginManifests) {
   for (const [key, option] of Object.entries(userConfig)) {
     if (!option || typeof option !== "object") continue;
     if (typeof option.title === "string") {
+      const length = [...option.title].length;
+      declaredTitles.set(`${plugin}/${key}`, option.title);
+      if (length > TITLE_LIMIT && titleBaseline.get(`${plugin}/${key}`) !== option.title) {
+        fail(
+          path,
+          `userConfig "${key}" title "${option.title}" is ${length} characters, over the ${TITLE_LIMIT}-character limit (${OPTION_NAMING_DOC})`,
+        );
+      }
       for (const problem of optionTitleProblems(plugin, option)) {
         optionWarn(path, `userConfig "${key}" title "${option.title}": ${problem}`);
       }
@@ -1325,6 +1375,19 @@ for (const path of pluginManifests) {
     }
   }
 }
+for (const [id, held] of titleBaseline) {
+  const title = declaredTitles.get(id);
+  const stale = `${TITLE_BASELINE}: stale row for ${id}:`;
+  if (title === undefined) failures.push(`${stale} no plugin declares that key now; remove the row`);
+  else if ([...title].length <= TITLE_LIMIT) {
+    failures.push(`${stale} its title is ${TITLE_LIMIT} characters or fewer now; remove the row`);
+  } else if (title !== held) {
+    failures.push(
+      `${stale} the title is now "${title}"; a changed title must fit ${TITLE_LIMIT} characters, so remove the row and shorten it`,
+    );
+  }
+}
+checkSharedOptions(["--check"], root, (line) => failures.push(line));
 for (const [key, titles] of titlesByKey) {
   if (titles.size < 2) continue;
   const spread = [...titles].map(([title, plugins]) => `"${title}" (${plugins.join(", ")})`).join("; ");
