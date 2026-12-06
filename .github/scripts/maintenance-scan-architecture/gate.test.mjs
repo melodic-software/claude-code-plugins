@@ -661,7 +661,7 @@ async function runGate(root, { open = 2, scanAt = NOW - 2 * DAY, before = [], en
   const events = { EVENT_NAME: "schedule", ...env };
   const lines = [];
   await killSwitch(
-    { GITHUB_OUTPUT: outputPath, KILL_SWITCH_VALUE: "false", REPO_KILL_SWITCH_VALUE: "false", LANE, BASE_PATH: root.dir, DONE_JOB: SCAN_DONE_JOB, REPOSITORY: "o/r", ...events },
+    { GITHUB_OUTPUT: outputPath, KILL_SWITCH_VALUE: "true", REPO_KILL_SWITCH_VALUE: "true", LANE, BASE_PATH: root.dir, DONE_JOB: SCAN_DONE_JOB, REPOSITORY: "o/r", ...events },
     { call: fake.call, now: () => NOW, log: (line) => lines.push(line) },
   );
   const kill = readOutputs(readFileSync(outputPath, "utf8"));

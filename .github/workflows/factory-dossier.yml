@@ -31,7 +31,7 @@ jobs:
     name: Dossier
     needs: [gate]
     if: >-
-      needs.gate.outputs.proceed == 'true' && vars.CLAUDE_LANES_DISABLED == 'false' && vars.CLAUDE_LANES_REPO_DISABLED == 'false' &&
+      needs.gate.outputs.proceed == 'true' && vars.FACTORY_LANES_ENABLED == 'true' && vars.FACTORY_LANES_REPO_ENABLED == 'true' &&
       ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event_name == 'issues' && (github.event.action == 'closed' ||
       (github.event.action == 'labeled' && contains(fromJSON('["needs-exploration","needs-research","needs-prototype"]'), github.event.label.name)))))
     cache-mode: none
@@ -49,6 +49,5 @@ jobs:
       broker-url: ${{ vars.LANES_BROKER_URL }}
       broker-audience: ${{ vars.LANES_BROKER_AUDIENCE }}
     secrets:
-      CLAUDE_API_KEY: ${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
       FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}

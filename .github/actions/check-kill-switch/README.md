@@ -2,7 +2,7 @@
 
 Gate a CI lane on the org and repository kill switches before its model step, and, on a gate that
 starts new work, on the GITHUB_TOKEN budget too. The lane proceeds only when both switches read
-exactly `false`; a switch that is unset, empty or holds any other value stops it
+exactly `true`; a switch that is unset, empty or holds any other value stops it
 ([ADR 0049](../../../docs/adr/0049-run-ci-lanes-on-github-hosted-runners-under-trigger-and-token-hardening.md)
 condition 4). Nothing writes the switches automatically: they are manual brakes.
 
@@ -71,7 +71,7 @@ With `lane` set, the gate also reads that lane's `lanes.<id>` block in
 `configFromBase` (the job installs resolve-config's packages first and passes `standards-path`), in
 [`lane-gate.mjs`](lane-gate.mjs). It reads the block only after both switches proceed, so the block
 can stop a lane but never start one a switch, or a per-lane variable such as
-`CLAUDE_REVIEW_DISABLED`, turned off. It stops the lane with:
+`FACTORY_REVIEW_DISABLED`, turned off. It stops the lane with:
 
 - `lane-off` when `enabled` is `false`, before the budget read and any other read, or when the
   block cannot be read: no `lanes.<id>` section, a config the schema rejects, or a `max-open` with
@@ -92,8 +92,8 @@ logs a `lane-gate` notice naming its cause. The gates that pass `lane` today are
 `pr-unblock-address-feedback`, `pr-unblock-review-dependency`, `pr-unblock-fix-ci`,
 `intake-triage`, `work-resolve-issue`; the pr-unblock lanes' switches are in
 [the pr-unblock activity workflows](../../../docs/conventions/pr-pipeline/README.md#the-pr-unblock-activity-workflows)), the
-`pr-review-hosted` and `pr-review-security-hosted` gates (beside their `CLAUDE_REVIEW_DISABLED` and
-`CLAUDE_SECURITY_REVIEW_DISABLED` checks, so either one stops the review), the first gates of
+`pr-review-hosted` and `pr-review-security-hosted` gates (beside their `FACTORY_REVIEW_DISABLED` and
+`FACTORY_SECURITY_REVIEW_DISABLED` checks, so either one stops the review), the first gates of
 `pr-review-main`, `pr-verify`, `pr-rate-merge-risk` and `maintenance-measure-skill-edit`, and
 `maintenance-scan-architecture`'s gate; [`lane-gate.test.mjs`](lane-gate.test.mjs) records every
 other lane with the reason its gates read no block yet. A sparse job lists `.github/actions/resolve-config/`,
@@ -101,7 +101,7 @@ other lane with the reason its gates read no block yet. A sparse job lists `.git
 pull-request, a scheduled and an issue lane.
 
 The repository switch has its own name because a repository variable named
-`CLAUDE_LANES_DISABLED` replaces the org value in `vars`, so it could re-enable lanes under an
+`FACTORY_LANES_ENABLED` replaces the org value in `vars`, so it could re-enable lanes under an
 org-wide stop. This gate cannot see such a shadow. The token broker denies a write lane's mint,
 and a read lane's broker check, while one exists.
 

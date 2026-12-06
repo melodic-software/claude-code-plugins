@@ -97,8 +97,8 @@ jobs:
         id: kill
         uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
-          value: ${{ vars.CLAUDE_LANES_DISABLED }}
-          repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
+          value: ${{ vars.FACTORY_LANES_ENABLED }}
+          repo-value: ${{ vars.FACTORY_LANES_REPO_ENABLED }}
           budget: "true"
           stop-notice: "{why} this run (reason {reason}, cause {cause}); nothing read or written"
           lane: maintenance-tidy-code-upkeep
@@ -198,8 +198,8 @@ jobs:
         id: kill
         uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
-          value: ${{ vars.CLAUDE_LANES_DISABLED }}
-          repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
+          value: ${{ vars.FACTORY_LANES_ENABLED }}
+          repo-value: ${{ vars.FACTORY_LANES_REPO_ENABLED }}
 
       - name: Resolve the model
         id: models
@@ -482,8 +482,8 @@ jobs:
         id: kill
         uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
-          value: ${{ vars.CLAUDE_LANES_DISABLED }}
-          repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
+          value: ${{ vars.FACTORY_LANES_ENABLED }}
+          repo-value: ${{ vars.FACTORY_LANES_REPO_ENABLED }}
 
       - name: Resolve the model
         id: models
@@ -730,8 +730,8 @@ jobs:
         id: kill
         uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
         with:
-          value: ${{ vars.CLAUDE_LANES_DISABLED }}
-          repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
+          value: ${{ vars.FACTORY_LANES_ENABLED }}
+          repo-value: ${{ vars.FACTORY_LANES_REPO_ENABLED }}
 
       - name: Resolve the model
         id: models
@@ -1077,8 +1077,8 @@ jobs:
           lane: maintenance-tidy-code-upkeep
           activity: apply-upkeep-branches
           standards-sha: ${{ needs.select-areas.outputs.standards-sha }}
-          kill-switch-value: ${{ vars.CLAUDE_LANES_DISABLED }}
-          kill-switch-repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
+          kill-switch-value: ${{ vars.FACTORY_LANES_ENABLED }}
+          kill-switch-repo-value: ${{ vars.FACTORY_LANES_REPO_ENABLED }}
           broker-url: ${{ vars.LANES_BROKER_URL }}
           broker-audience: ${{ vars.LANES_BROKER_AUDIENCE }}
           artifact-id: ${{ needs.scan.outputs.artifact-id }}
@@ -1151,8 +1151,8 @@ jobs:
           lane: maintenance-tidy-code-upkeep
           activity: publish-upkeep-prs
           standards-sha: ${{ needs.select-areas.outputs.standards-sha }}
-          kill-switch-value: ${{ vars.CLAUDE_LANES_DISABLED }}
-          kill-switch-repo-value: ${{ vars.CLAUDE_LANES_REPO_DISABLED }}
+          kill-switch-value: ${{ vars.FACTORY_LANES_ENABLED }}
+          kill-switch-repo-value: ${{ vars.FACTORY_LANES_REPO_ENABLED }}
           broker-url: ${{ vars.LANES_BROKER_URL }}
           broker-audience: ${{ vars.LANES_BROKER_AUDIENCE }}
           artifact-id: ${{ needs.scan.outputs.artifact-id }}

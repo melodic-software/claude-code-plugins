@@ -425,10 +425,10 @@ test("without superseded-ok, a 403 workflow-modified still fails red", () => {
 
 const KILLED = {
   status: "403",
-  body: { reason: "kill-switch", detail: 'not-false: the repository CLAUDE_LANES_REPO_DISABLED is set and not exactly "false"' },
+  body: { reason: "kill-switch", detail: 'not-true: the repository FACTORY_LANES_REPO_ENABLED is set and not exactly "true"' },
 };
 const KILLED_ERROR =
-  'lane-token-denied: the broker answered 403 with reason kill-switch: not-false: the repository CLAUDE_LANES_REPO_DISABLED is set and not exactly "false"';
+  'lane-token-denied: the broker answered 403 with reason kill-switch: not-true: the repository FACTORY_LANES_REPO_ENABLED is set and not exactly "true"';
 
 test("with kill-switch-ok, a 403 kill-switch ends green with a notice, skip-reason kill-switch and no token", () => {
   const run = request({ ...MERGE, KILL_SWITCH_OK: "true" }, KILLED);

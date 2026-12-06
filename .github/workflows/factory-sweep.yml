@@ -20,8 +20,8 @@ jobs:
     name: Sweep
     if: >-
       github.ref == 'refs/heads/main' &&
-      vars.CLAUDE_LANES_DISABLED == 'false' &&
-      vars.CLAUDE_LANES_REPO_DISABLED == 'false'
+      vars.FACTORY_LANES_ENABLED == 'true' &&
+      vars.FACTORY_LANES_REPO_ENABLED == 'true'
     cache-mode: none
     permissions:
       contents: write
@@ -37,6 +37,5 @@ jobs:
       broker-url: ${{ vars.LANES_BROKER_URL }}
       broker-audience: ${{ vars.LANES_BROKER_AUDIENCE }}
     secrets:
-      CLAUDE_API_KEY: ${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
       FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}

@@ -32,7 +32,7 @@ jobs:
   label-needs-triage:
     name: Label Needs Triage
     needs: [gate]
-    if: needs.gate.outputs.proceed == 'true' && vars.CLAUDE_LANES_DISABLED == 'false' && vars.CLAUDE_LANES_REPO_DISABLED == 'false' && github.event_name == 'issues' && (github.event.action == 'opened' || github.event.action == 'reopened')
+    if: needs.gate.outputs.proceed == 'true' && vars.FACTORY_LANES_ENABLED == 'true' && vars.FACTORY_LANES_REPO_ENABLED == 'true' && github.event_name == 'issues' && (github.event.action == 'opened' || github.event.action == 'reopened')
     permissions:
       issues: write
     cache-mode: none
@@ -43,7 +43,7 @@ jobs:
   intake:
     name: Intake
     needs: [gate, label-needs-triage]
-    if: "!cancelled() && needs.gate.outputs.proceed == 'true' && vars.CLAUDE_LANES_DISABLED == 'false' && vars.CLAUDE_LANES_REPO_DISABLED == 'false' && ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event_name == 'issues' && ((github.event.action == 'labeled' && github.event.label.name == 'needs-triage') || ((github.event.action == 'opened' || github.event.action == 'reopened') && needs.label-needs-triage.result == 'success' && !contains(github.event.issue.labels.*.name, 'needs-human')))))"
+    if: "!cancelled() && needs.gate.outputs.proceed == 'true' && vars.FACTORY_LANES_ENABLED == 'true' && vars.FACTORY_LANES_REPO_ENABLED == 'true' && ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event_name == 'issues' && ((github.event.action == 'labeled' && github.event.label.name == 'needs-triage') || ((github.event.action == 'opened' || github.event.action == 'reopened') && needs.label-needs-triage.result == 'success' && !contains(github.event.issue.labels.*.name, 'needs-human')))))"
     cache-mode: none
     permissions:
       contents: read
@@ -56,6 +56,5 @@ jobs:
       allowed-labels: 'needs-human,needs-owner-decision,area: security,needs-exploration,needs-research,needs-prototype'
       lane-transcript-public-key: ${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}
     secrets:
-      CLAUDE_API_KEY: ${{ secrets.ISSUE_LANE_CLAUDE_API_KEY }}
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN }}
       FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}

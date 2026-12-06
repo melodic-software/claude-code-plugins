@@ -2,8 +2,8 @@ name: Check Kill Switch
 description: >
   Gate a CI lane on the org and repository kill switches, and, on a gate
   that starts new work (budget "true"), the GITHUB_TOKEN budget. Each switch
-  proceeds only on exactly `false`; unset, empty and every other value stop.
-  With budget "true" and both switches off, one GET /rate_limit stops the
+  proceeds only on exactly `true`; unset, empty and every other value stop.
+  With budget "true" and both switches on, one GET /rate_limit stops the
   lane while the core pool's remaining is under rate-limits.json's
   github-token start-gate share of its limit, or when the read is refused
   (403, 429, retry-after, remaining 0); any other failed read proceeds. With
@@ -27,14 +27,14 @@ description: >
 inputs:
   value:
     description: >
-      The org kill-switch value, normally `vars.CLAUDE_LANES_DISABLED`. Only
-      the exact string `false` lets the lane proceed.
+      The org kill-switch value, normally `vars.FACTORY_LANES_ENABLED`. Only
+      the exact string `true` lets the lane proceed.
     required: false
     default: ""
   repo-value:
     description: >
       The repository kill-switch value, normally
-      `vars.CLAUDE_LANES_REPO_DISABLED`. Only the exact string `false` lets
+      `vars.FACTORY_LANES_REPO_ENABLED`. Only the exact string `true` lets
       the lane proceed.
     required: false
     default: ""
