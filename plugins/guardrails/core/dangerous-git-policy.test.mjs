@@ -500,6 +500,30 @@ describe("real git repositories and standalone CLI", () => {
     );
   });
 
+  test("decodes quoted YAML mapping keys for team settings and rejects malformed/duplicate keys", () => {
+    assert.deepEqual(parseTeamYamlUnpinnedLease('"unpinned_lease": block\n'), { state: "block" });
+    assert.deepEqual(parseTeamYamlUnpinnedLease("'unpinned_lease': 'block'\n"), {
+      state: "block",
+    });
+    assert.equal(
+      parseTeamYamlUnpinnedLease('unpinned_lease: allow\n"unpinned_lease": block\n').state,
+      "error",
+    );
+    assert.equal(parseTeamYamlUnpinnedLease('"unpinned_lease: block\n').state, "error");
+    assert.deepEqual(parseTeamYamlDenyOnCrash('"deny_on_crash": ["block-dangerous-git"]\n'), {
+      ok: true,
+      entries: ["block-dangerous-git"],
+    });
+    assert.deepEqual(parseTeamYamlDenyOnCrash("'deny_on_crash':\n  - block-no-verify\n"), {
+      ok: true,
+      entries: ["block-no-verify"],
+    });
+    assert.deepEqual(parseTeamYamlDenyOnCrash('"deny_on_crash: [block-no-verify]\n'), {
+      ok: false,
+      entries: [],
+    });
+  });
+
   test("preserves UTF-8 byte offsets when rewriting array-adjacent hashes", () => {
     const safeRes = evaluateDangerousGitCommand({
       command: "printf é; a=(x)#; git status",

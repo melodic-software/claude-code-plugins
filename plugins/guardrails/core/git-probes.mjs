@@ -166,6 +166,53 @@ function parseSimpleYamlScalar(raw) {
   return cleaned;
 }
 
+function parseYamlTopLevelKey(rawLine) {
+  const first = rawLine[0];
+  let key = "";
+  let pos = 0;
+  if (first === '"' || first === "'") {
+    let closed = false;
+    for (let i = 1; i < rawLine.length; i += 1) {
+      const ch = rawLine[i];
+      if (ch === first) {
+        if (first === "'" && rawLine[i + 1] === "'") {
+          key += "'";
+          i += 1;
+          continue;
+        }
+        pos = i + 1;
+        closed = true;
+        break;
+      }
+      if (first === '"' && ch === "\\" && i + 1 < rawLine.length) {
+        const esc = rawLine[i + 1];
+        if (esc === '"' || esc === "\\" || esc === "/") {
+          key += esc;
+        } else if (esc === "t") {
+          key += "\t";
+        } else if (esc === "n") {
+          key += "\\n";
+        } else {
+          return { error: true };
+        }
+        i += 1;
+        continue;
+      }
+      key += ch;
+    }
+    if (!closed) return { error: true };
+  } else {
+    const bare = /^([A-Za-z0-9_-]+)/.exec(rawLine);
+    if (!bare) return null;
+    key = bare[1];
+    pos = bare[1].length;
+  }
+  const restMatch = /^[ \t]*:(.*)$/.exec(rawLine.slice(pos));
+  if (!restMatch) return first === '"' || first === "'" ? { error: true } : null;
+  if (!key || key.includes(".") || key.includes("\t")) return { error: true };
+  return { key, rest: restMatch[1] };
+}
+
 export function parseTeamYamlUnpinnedLease(yamlText) {
   const lines = String(yamlText ?? "")
     .replace(/^\ufeff/, "")
@@ -181,17 +228,17 @@ export function parseTeamYamlUnpinnedLease(yamlText) {
         warning: `guardrails: ${TEAM_CONFIG_REL} does not parse; unpinned_lease stays allow.`,
       };
     }
-    const m = /^([A-Za-z0-9_-]+)[ \t]*:(.*)$/.exec(rawLine);
-    if (!m) continue;
-    if (seenKeys.has(m[1])) {
+    const parsed = parseYamlTopLevelKey(rawLine);
+    if (!parsed) continue;
+    if (parsed.error || seenKeys.has(parsed.key)) {
       return {
         state: "error",
         warning: `guardrails: ${TEAM_CONFIG_REL} does not parse; unpinned_lease stays allow.`,
       };
     }
-    seenKeys.add(m[1]);
-    if (m[1] === "unpinned_lease") {
-      value = parseSimpleYamlScalar(m[2]);
+    seenKeys.add(parsed.key);
+    if (parsed.key === "unpinned_lease") {
+      value = parseSimpleYamlScalar(parsed.rest);
     }
   }
   if (value === null) return { state: "unset" };
@@ -220,9 +267,11 @@ export function parseTeamYamlDenyOnCrash(yamlText) {
       }
       if (/^[^ ]/.test(rawLine)) inList = false;
     }
-    const m = /^deny_on_crash[ \t]*:(.*)$/.exec(rawLine);
-    if (!m) continue;
-    const rest = stripYamlCommentOutsideQuotes(m[1].trim());
+    const parsed = parseYamlTopLevelKey(rawLine);
+    if (!parsed) continue;
+    if (parsed.error) return { ok: false, entries: [] };
+    if (parsed.key !== "deny_on_crash") continue;
+    const rest = stripYamlCommentOutsideQuotes(parsed.rest.trim());
     if (!rest) {
       inList = true;
     } else if (rest.startsWith("[") && rest.endsWith("]")) {
