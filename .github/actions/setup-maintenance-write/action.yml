@@ -1,18 +1,16 @@
 name: Setup Maintenance Write
 description: >-
-  Shared bootstrap, kill-switch, config resolution, artifact download/SHA-256
-  verification, and OIDC lane-token mint for maintenance write jobs. Runs inside
-  the caller job so job_workflow_ref stays the caller workflow for the broker.
+  Shared bootstrap, kill-switch, .factory.json grant resolution, artifact
+  download/SHA-256 verification, and OIDC lane-token mint for maintenance write
+  jobs. Runs inside the caller job so job_workflow_ref stays the caller workflow
+  for the broker.
 
 inputs:
   lane:
-    description: Lane id passed to resolve-config and request-lane-token.
+    description: Lane id passed to factory grant resolution and request-lane-token.
     required: true
   activity:
-    description: Activity id passed to resolve-config and request-lane-token.
-    required: true
-  standards-sha:
-    description: Pinned melodic-software/standards ref to download.
+    description: Activity id passed to factory grant resolution and request-lane-token.
     required: true
   kill-switch-value:
     description: Value of vars.FACTORY_LANES_ENABLED.
@@ -64,10 +62,6 @@ inputs:
     description: Maximum allowed file size in bytes during verification.
     required: false
     default: "1048576"
-  install-resolve-config-deps:
-    description: When true, run npm ci in .base/.github/actions/resolve-config before resolving config.
-    required: false
-    default: "false"
   checkout-edit-sha:
     description: Optional commit SHA to check out into .edit after artifact verification succeeds.
     required: false
@@ -85,19 +79,19 @@ outputs:
     description: Output reason from check-kill-switch.
     value: ${{ steps.kill.outputs.reason }}
   applies:
-    description: Output applies from resolve-config.
+    description: Output applies from .factory.json grant resolution.
     value: ${{ steps.config.outputs.applies }}
   effect:
-    description: Output effect from resolve-config.
+    description: Output effect resolved from .factory.json.
     value: ${{ steps.config.outputs.effect }}
   contents:
-    description: Output contents from resolve-config.
+    description: Output contents permission resolved from .factory.json.
     value: ${{ steps.config.outputs.contents }}
   pull-requests:
-    description: Output pull-requests from resolve-config.
+    description: Output pull-requests permission resolved from .factory.json.
     value: ${{ steps.config.outputs.pull-requests }}
   issues:
-    description: Output issues from resolve-config.
+    description: Output issues permission resolved from .factory.json.
     value: ${{ steps.config.outputs.issues }}
   verify-outcome:
     description: Outcome of the artifact verification step.
@@ -112,12 +106,6 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: Download standards
-      id: standards
-      uses: melodic-software/ci-workflows/.github/actions/download-standards@main
-      with:
-        ref: ${{ inputs.standards-sha }}
-
     - name: Set up Node
       uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
       with:
@@ -130,24 +118,15 @@ runs:
         value: ${{ inputs.kill-switch-value }}
         repo-value: ${{ inputs.kill-switch-repo-value }}
 
-    - name: Install resolve-config's packages
-      id: install-resolve-config
-      if: steps.kill.outputs.proceed == 'true' && inputs.install-resolve-config-deps == 'true'
-      shell: bash
-      run: timeout 5m npm ci --ignore-scripts --omit=dev --no-audit --no-fund --prefix .base/.github/actions/resolve-config
-
-    - name: Resolve the config
+    - name: Resolve the factory grant
       id: config
-      if: steps.kill.outputs.proceed == 'true' && (inputs.install-resolve-config-deps != 'true' || steps.install-resolve-config.outcome == 'success')
+      if: steps.kill.outputs.proceed == 'true'
+      shell: bash
       env:
-        API_BUDGET_TOKEN: github-token
-      uses: ./.base/.github/actions/resolve-config # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
-      with:
-        lane: ${{ inputs.lane }}
-        activity: ${{ inputs.activity }}
-        base-path: .base
-        output-path: ${{ runner.temp }}/resolved-config.json
-        standards-path: ${{ steps.standards.outputs.path }}
+        LANE: ${{ inputs.lane }}
+        ACTIVITY: ${{ inputs.activity }}
+        BASE_PATH: .base
+      run: node .base/.github/actions/setup-maintenance-write/resolve-factory-grant.mjs
 
     - name: Download the artifact
       if: steps.config.outcome == 'success' && steps.config.outputs.applies == 'true' && inputs.artifact-id != ''

@@ -1,4 +1,4 @@
-// test-scope: .github/actions/resolve-config/package.json
+// test-scope: .github/actions/resolve-config/package.json .factory.json .github/actions/setup-maintenance-write/resolve-factory-grant.mjs
 // test-scope: .github/workflows/*.yml .github/actions/*/action.yml
 // test-scope: scripts/sync-credential-legs.mjs scripts/credential-legs/*
 // test-scope: scripts/check-docs-only-gate.sh
@@ -29,6 +29,7 @@ import { transcriptMetrics } from "../../../scripts/lane-transcripts/store.mjs";
 import { WAIT_BUDGET_SECONDS } from "../log-api-budget/rate-guard.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
 import { main as resolveConfig } from "./resolve-config.mjs";
+import { main as resolveFactoryGrant } from "../setup-maintenance-write/resolve-factory-grant.mjs";
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
 
@@ -150,37 +151,28 @@ function assertKillSwitchJob(gate, { starts = false, defers = false, notice, lan
   });
 }
 
-test("upstream-apply-changelog.yml: every resolve-config step resolves on schedule and dispatch, and the model steps resolve via lane-config.mjs", async () => {
+test("upstream-apply-changelog.yml: every setup-maintenance-write step resolves its grant from .factory.json, and the model steps resolve via lane-config.mjs", () => {
   const root = fileURLToPath(new URL("../../../", import.meta.url));
   const dir = tempDir("upstream-resolve-");
-  const eventPath = join(dir, "event.json");
-  writeFileSync(eventPath, "{}");
   const prepareAction = parse(readFileSync(new URL("../setup-maintenance-write/action.yml", import.meta.url), "utf8"));
-  const prepareResolve = prepareAction.runs.steps.find((step) => step.uses?.startsWith(RESOLVE));
-  assert.ok(prepareResolve, "setup-maintenance-write invokes resolve-config");
-  assert.equal(prepareResolve.with.lane, "${{ inputs.lane }}");
-  assert.equal(prepareResolve.with.activity, "${{ inputs.activity }}");
-  assert.equal(prepareResolve.with["base-path"], ".base");
-  assert.equal(prepareResolve.with["standards-path"], "${{ steps.standards.outputs.path }}");
+  const prepareResolve = prepareAction.runs.steps.find(
+    (step) => step.id === "config" && String(step.run ?? "").trim() === "node .base/.github/actions/setup-maintenance-write/resolve-factory-grant.mjs",
+  );
+  assert.ok(prepareResolve, "setup-maintenance-write resolves grants from .base/.factory.json");
+  assert.equal(prepareResolve.env?.LANE, "${{ inputs.lane }}");
+  assert.equal(prepareResolve.env?.ACTIVITY, "${{ inputs.activity }}");
+  assert.equal(prepareResolve.env?.BASE_PATH, ".base");
   const wfJobs = Object.entries(workflow("upstream-apply-changelog.yml").jobs);
   const steps = wfJobs.flatMap(([jobId, job]) =>
     (job.steps ?? [])
-      .filter((step) => step.uses?.startsWith(RESOLVE) || /\/setup-maintenance-write$/.test(String(step.uses ?? "").split(" ")[0]))
-      .map((step) =>
-        step.uses?.startsWith(RESOLVE)
-          ? step
-          : {
-              id: `${jobId}:${step.id}`,
-              with: {
-                lane: step.with.lane,
-                activity: step.with.activity,
-                "base-path": ".base",
-                "standards-path": "${{ steps.standards.outputs.path }}",
-              },
-            },
-      ),
+      .filter((step) => /\/setup-maintenance-write$/.test(String(step.uses ?? "").split(" ")[0]))
+      .map((step) => ({
+        id: `${jobId}:${step.id}`,
+        lane: String(step.with.lane),
+        activity: String(step.with.activity),
+      })),
   );
-  assert.equal(steps.length, 4, "all 4 upstream-apply-changelog setup-maintenance-write resolve-config calls are covered");
+  assert.equal(steps.length, 4, "all 4 upstream-apply-changelog setup-maintenance-write grant calls are covered");
   const modelSteps = wfJobs.flatMap(([jobId, job]) =>
     (job.steps ?? [])
       .filter((step) => step.id === "models")
@@ -190,35 +182,27 @@ test("upstream-apply-changelog.yml: every resolve-config step resolves on schedu
   for (const step of modelSteps) {
     assert.equal(step.run, "node .base/.github/scripts/lib/lane-config.mjs model-route apply-changelog", step.jobId);
   }
-  const github = async (method, path) => {
-    throw new Error(`unexpected API call ${method} ${path}`);
-  };
   for (const step of steps) {
-    for (const eventName of ["schedule", "workflow_dispatch"]) {
-      const env = {
-        OUTPUT_PATH: join(dir, "resolved.json"),
-        GITHUB_OUTPUT: join(dir, `out-${step.id}-${eventName}`),
-        EVENT_NAME: eventName,
-        EVENT_PATH: eventPath,
-      };
-      for (const [key, value] of Object.entries(step.with)) {
-        if (key === "base-path") env.BASE_PATH = root;
-        else if (key === "standards-path") {
-          assert.equal(value, "${{ steps.standards.outputs.path }}", step.id);
-          env.STANDARDS_DIR = STANDARDS_FIXTURE;
-        }
-        else if (key !== "output-path") {
-          assert.doesNotMatch(String(value), /\$\{\{/, `${step.id} ${key} is an expression this test cannot evaluate`);
-          env[key.toUpperCase().replaceAll("-", "_")] = String(value);
-        }
-      }
-      writeFileSync(env.GITHUB_OUTPUT, "");
-      assert.equal(await resolveConfig({ env, github }), 0, `${step.id} on ${eventName}`);
-      const outputs = Object.fromEntries(
-        [...readFileSync(env.GITHUB_OUTPUT, "utf8").matchAll(/^([\w-]+)<<(\S+)\n([\s\S]*?)\n\2$/gm)].map((m) => [m[1], m[3]]),
-      );
-      assert.equal(outputs.applies, "true", `${step.id} on ${eventName}`);
-    }
+    assert.doesNotMatch(step.lane, /\$\{\{/, `${step.id} lane is an expression this test cannot evaluate`);
+    assert.doesNotMatch(step.activity, /\$\{\{/, `${step.id} activity is an expression this test cannot evaluate`);
+    const outFile = join(dir, `out-${step.id}`);
+    writeFileSync(outFile, "");
+    assert.equal(
+      resolveFactoryGrant({ BASE_PATH: root, LANE: step.lane, ACTIVITY: step.activity, GITHUB_OUTPUT: outFile }),
+      0,
+      step.id,
+    );
+    const outputs = Object.fromEntries(
+      readFileSync(outFile, "utf8")
+        .trim()
+        .split("\n")
+        .map((line) => {
+          const idx = line.indexOf("=");
+          return [line.slice(0, idx), line.slice(idx + 1)];
+        }),
+    );
+    assert.equal(outputs.applies, "true", step.id);
+    assert.ok(["mutate-branch", "publish-pr"].includes(outputs.effect), `${step.id} effect=${outputs.effect}`);
   }
 });
 
@@ -1211,7 +1195,7 @@ test("every composite action npm ci is bounded by timeout and skips audit and fu
       }
     }
   }
-  assert.ok(installs >= 2, `only ${installs} composite npm ci lines found`);
+  assert.ok(installs >= 1, `only ${installs} composite npm ci lines found`);
 });
 
 test("check-catalog keeps its 9-minute job bound with the install step under it", () => {

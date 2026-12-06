@@ -229,7 +229,6 @@ jobs:
         with:
           lane: maintenance-scan-architecture
           activity: file-architecture-findings
-          standards-sha: ${{ needs.gate.outputs.standards-sha }}
           kill-switch-value: ${{ vars.FACTORY_LANES_ENABLED }}
           kill-switch-repo-value: ${{ vars.FACTORY_LANES_REPO_ENABLED }}
           broker-url: ${{ vars.LANES_BROKER_URL }}

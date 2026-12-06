@@ -98,7 +98,6 @@ jobs:
       next-leg: ${{ steps.credit.outputs.next-leg }}
       next-reason: ${{ steps.credit.outputs.next-reason }}
       credit-marker: ${{ steps.credit.outputs.marker }}
-      standards-sha: ${{ steps.standards.outputs.sha }}
     env:
       npm_config_audit: "false"
       npm_config_fetch_timeout: "60000"
@@ -1852,7 +1851,6 @@ jobs:
         with:
           lane: upstream-apply-changelog
           activity: push-native-baseline-branch
-          standards-sha: ${{ needs.select-release.outputs.standards-sha }}
           kill-switch-value: ${{ vars.FACTORY_LANES_ENABLED }}
           kill-switch-repo-value: ${{ vars.FACTORY_LANES_REPO_ENABLED }}
           broker-url: ${{ vars.LANES_BROKER_URL }}
@@ -1909,7 +1907,6 @@ jobs:
         with:
           lane: upstream-apply-changelog
           activity: publish-native-baseline-pr
-          standards-sha: ${{ needs.select-release.outputs.standards-sha }}
           kill-switch-value: ${{ vars.FACTORY_LANES_ENABLED }}
           kill-switch-repo-value: ${{ vars.FACTORY_LANES_REPO_ENABLED }}
           broker-url: ${{ vars.LANES_BROKER_URL }}
@@ -2089,7 +2086,6 @@ jobs:
         with:
           lane: upstream-apply-changelog
           activity: apply-changelog-branches
-          standards-sha: ${{ needs.select-release.outputs.standards-sha }}
           kill-switch-value: ${{ vars.FACTORY_LANES_ENABLED }}
           kill-switch-repo-value: ${{ vars.FACTORY_LANES_REPO_ENABLED }}
           broker-url: ${{ vars.LANES_BROKER_URL }}
@@ -2162,7 +2158,6 @@ jobs:
         with:
           lane: upstream-apply-changelog
           activity: publish-changelog-intake
-          standards-sha: ${{ needs.select-release.outputs.standards-sha }}
           kill-switch-value: ${{ vars.FACTORY_LANES_ENABLED }}
           kill-switch-repo-value: ${{ vars.FACTORY_LANES_REPO_ENABLED }}
           broker-url: ${{ vars.LANES_BROKER_URL }}
