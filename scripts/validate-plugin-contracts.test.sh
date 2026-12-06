@@ -2092,6 +2092,108 @@ else
   fail "skill limits should fail per file: $out"
 fi
 
+SKILL_DESC_BASELINE='scripts/skill-description-baseline.txt'
+write_skill_desc_baseline() {
+  mkdir -p "$TMP/scripts"
+  printf '%s\n' '# fixture baseline' "$@" >"$TMP/$SKILL_DESC_BASELINE"
+}
+skill_with_len() {
+  local pad
+  printf -v pad '%*s' "$2" ''
+  write_skill "$1" "$(printf -- '---\ndescription: %s\n---\n' "${pad// /a}")"
+}
+
+reset_fixture
+write_plugin_manifest skfix ''
+skill_with_len exact/SKILL.md 300
+skill_with_len over/SKILL.md 301
+skill_with_len exact/vendor/SKILL.md 350
+out="$(run_fixture)"
+if grep -qE '^- .*over.SKILL.md: skill description is 301 characters, over the 300-character ceiling' <<<"$out" &&
+  ! grep -qE 'exact.SKILL.md|vendor.SKILL.md' <<<"$out"; then
+  ok "an unbaselined top-level skill over 300 chars fails; 300 chars and a nested vendor SKILL.md pass"
+else
+  fail "300-char ceiling should fail unbaselined top-level skills over 300 only: $out"
+fi
+
+reset_fixture
+write_plugin_manifest skfix ''
+skill_with_len held/SKILL.md 340
+skill_with_len grew/SKILL.md 341
+skill_with_len shrunk/SKILL.md 315
+skill_with_len under/SKILL.md 280
+write_skill_desc_baseline \
+  'plugins/skfix/skills/held/SKILL.md 340 # held at ceiling' \
+  'plugins/skfix/skills/grew/SKILL.md 340' \
+  'plugins/skfix/skills/shrunk/SKILL.md 340' \
+  'plugins/skfix/skills/under/SKILL.md 320' \
+  'plugins/skfix/skills/gone/SKILL.md 330' \
+  'plugins/skfix/skills/held/SKILL.md 345' \
+  'plugins/skfix/skills/low/SKILL.md 300' \
+  'plugins/skfix/skills/huge/SKILL.md 1025' \
+  'not-a-row'
+out="$(run_fixture)"
+rm -f "$TMP/$SKILL_DESC_BASELINE"
+if ! grep -qE '^- .*held.SKILL.md:' <<<"$out" &&
+  ! grep -q 'stale row for plugins/skfix/skills/held/SKILL.md' <<<"$out" &&
+  grep -qE '^- .*grew.SKILL.md: skill description is 341 characters, over its baselined ceiling of 340 in scripts/skill-description-baseline\.txt \(target <= 300\)' <<<"$out" &&
+  has_fail_line 'stale row for plugins/skfix/skills/shrunk/SKILL\.md: description is 315 characters, below its recorded ceiling of 340; lower the row to 315' &&
+  has_fail_line 'stale row for plugins/skfix/skills/under/SKILL\.md: description is 280 characters \(300 or fewer now\); remove the row' &&
+  has_fail_line 'stale row for plugins/skfix/skills/gone/SKILL\.md: no skill exists at that path now; remove the row' &&
+  has_fail_line 'duplicate row for plugins/skfix/skills/held/SKILL\.md' &&
+  has_fail_line 'invalid ceiling for plugins/skfix/skills/low/SKILL\.md: 300 is not over the 300-character ceiling; remove the row' &&
+  has_fail_line 'invalid ceiling for plugins/skfix/skills/huge/SKILL\.md: 1025 exceeds the 1024 maximum' &&
+  has_fail_line 'malformed row, want `<path> <chars>`: not-a-row'; then
+  ok "skill description baseline holds a skill at its ceiling and fails growth, stale, duplicate, invalid and malformed rows"
+else
+  fail "skill description baseline checks should report each defect accurately: $out"
+fi
+
+reset_fixture
+write_plugin_manifest skfix ''
+skill_with_len held/SKILL.md 340
+write_skill_desc_baseline 'plugins/skfix/skills/held/SKILL.md 340'
+commit_fixture
+skill_with_len added/SKILL.md 320
+write_skill_desc_baseline 'plugins/skfix/skills/held/SKILL.md 340' 'plugins/skfix/skills/added/SKILL.md 320'
+out="$(run_fixture_with_base HEAD)"
+if has_fail_line 'row plugins/skfix/skills/added/SKILL\.md 320 is not in the base copy at HEAD; the baseline only shrinks' &&
+  ! grep -q 'row plugins/skfix/skills/held/SKILL.md' <<<"$out"; then
+  ok "a new skill description baseline row absent from the base copy fails"
+else
+  fail "a new skill description baseline row absent from the base copy should fail: $out"
+fi
+rm -rf "$TMP/plugins/skfix/skills/added"
+skill_with_len held/SKILL.md 345
+write_skill_desc_baseline 'plugins/skfix/skills/held/SKILL.md 345'
+out="$(run_fixture_with_base HEAD)"
+if has_fail_line 'row plugins/skfix/skills/held/SKILL\.md raised from 340 to 345 since HEAD; the baseline only shrinks'; then
+  ok "a raised skill description baseline ceiling fails against the base copy"
+else
+  fail "a raised skill description baseline ceiling should fail against the base copy: $out"
+fi
+skill_with_len held/SKILL.md 320
+write_skill_desc_baseline 'plugins/skfix/skills/held/SKILL.md 320'
+out="$(run_fixture_with_base HEAD)"
+if ! grep -qE '^- .*(skill-description-baseline|skfix/skills/)' <<<"$out"; then
+  ok "tightening a baselined skill description and lowering its baseline row passes against the base copy"
+else
+  fail "tightening a baselined skill description and lowering its row should pass: $out"
+fi
+rm -f "$TMP/$SKILL_DESC_BASELINE"
+commit_fixture
+skill_with_len held/SKILL.md 340
+write_skill_desc_baseline 'plugins/skfix/skills/held/SKILL.md 340'
+out="$(run_fixture_with_base HEAD)"
+rm -f "$TMP/$SKILL_DESC_BASELINE"
+rm -rf "$TMP/.git"
+if grep -qxF "validate-plugin-contracts: $SKILL_DESC_BASELINE has no copy at HEAD; its shrink-only check against the base skipped" <<<"$out" &&
+  ! grep -q 'is not in the base copy' <<<"$out"; then
+  ok "with no base copy of the skill description baseline, the shrink-only comparison says so in one line and is skipped"
+else
+  fail "a missing base copy of the skill description baseline should print one skip line: $out"
+fi
+
 reset_fixture
 cp "$SCRIPT_DIR/org-agnosticism-tokens.txt" "$TMP/scripts/"
 write_plugin_manifest autonomy ''
