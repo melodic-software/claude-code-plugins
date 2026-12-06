@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# test-scope: plugins/disk-hygiene/skills/clean/reference/baseline-policy.json plugins/disk-hygiene/lib/*.py
+# test-scope: plugins/disk-hygiene/skills/clean/reference/baseline-policy.json plugins/disk-hygiene/lib/*.py plugins/disk-hygiene/skills/clean/scripts/hygiene_lib/*.py
 """A synthetic home holding every home-root leftover class the baseline hints
 name, and every neighbor that must stay, scanned end to end through the engine.
 
