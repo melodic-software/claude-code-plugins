@@ -3,6 +3,12 @@
 All notable changes to the `adhd` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.2.3] - 2026-12-06
+
+### Changed
+
+- The rendered-view branding option now reads "Page branding (JSON)" in /config, short enough to show in full.
+
 ## [1.2.2] - 2026-12-05
 
 ### Fixed

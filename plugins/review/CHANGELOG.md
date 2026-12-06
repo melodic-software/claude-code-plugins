@@ -3,6 +3,20 @@
 All notable changes to the `review` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.6.0] - 2026-12-06
+
+### Changed
+
+- The rendered-view branding option now reads "Page branding (JSON)" in /config, short enough to show in full.
+
+- `skills/council/adapters/claude.yaml` drops `haiku` from `models` (keeping Agent-tool dispatch aliases `opus`, `sonnet`, `fable` and excluding launch-only `best`) and classifies `frontier: [best, fable]`.
+- `workflows/fanout-sweep.js` no longer accepts `haiku` in `MODELS`.
+- `agents/ecosystem-specialist.md` now runs on `model: opus` at `effort: high` per the `verifier >= worker` rule in `capability-tiers.md`.
+
+### Fixed
+
+- Synced `session_bridge.py` so `plugin_build()` includes non-test Python subpackage modules in its `sourceHash` when checking for stale server builds.
+
 ## [13.5.3] - 2026-12-05
 
 ### Fixed

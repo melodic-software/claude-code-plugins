@@ -1,5 +1,15 @@
 # Changelog: discovery plugin
 
+## [4.1.8] - 2026-12-06
+
+### Changed
+
+- The rendered-view branding option now reads "Page branding (JSON)" in /config, short enough to show in full.
+
+- Shared `gitleaks-rules.json` now syncs from repo-root canonical `vendor/gitleaks/gitleaks-rules.json`; this plugin's copy is byte-identical and nothing else in it changed.
+
+- `workflows/research-sweep.js` no longer accepts `haiku` in `MODELS`, enforcing the zero-`haiku` routing rubric.
+
 ## [4.1.7] - 2026-12-05
 
 ### Fixed

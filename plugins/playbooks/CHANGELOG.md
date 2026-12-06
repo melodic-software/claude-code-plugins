@@ -4,6 +4,14 @@ All notable changes to the `playbooks` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [0.37.17] - 2026-12-06
+
+### Changed
+
+- The rendered-view branding option now reads "Page branding (JSON)" in /config, short enough to show in full.
+
+- Replaced the illustrative `model: haiku` example with `model: sonnet` in `skills/boris/reference/worktrees.md`.
+
 ## [0.37.16] - 2026-12-05
 
 ### Fixed

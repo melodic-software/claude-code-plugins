@@ -3,6 +3,12 @@
 All notable changes to the `sql-server` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.11.1] - 2026-12-06
+
+### Fixed
+
+- The server no longer uses a full CPU core while idle after its config file's directory is deleted. On Windows the directory watcher then fired events without stopping; it now closes, and the 2-second file check keeps reporting the config as missing or changed.
+
 ## [0.11.0] - 2026-12-05
 
 ### Added
