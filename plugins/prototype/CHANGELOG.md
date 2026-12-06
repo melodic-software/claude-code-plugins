@@ -3,6 +3,16 @@
 All notable changes to the `prototype` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.2.5] - 2026-12-06
+
+### Changed
+
+- The shared view registry's branding option title is now "Page branding (JSON)", matching the plugins that declare it.
+
+### Fixed
+
+- Synced `session_bridge.py` so `plugin_build()` includes non-test Python subpackage modules in its `sourceHash` when checking for stale server builds.
+
 ## [1.2.4] - 2026-12-05
 
 ### Fixed

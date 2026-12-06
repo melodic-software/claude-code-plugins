@@ -3,6 +3,16 @@
 All notable changes to the `code-tidying` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.9.0] - 2026-12-06
+
+### Changed
+
+- The `comment-reviewer` agent now inherits the caller's model tier (`model: inherit`) at `effort: high` so reviewer capability matches or exceeds the implementer's per `capability-tiers.md`.
+
+### Fixed
+
+- `/code-tidying:remove-comments` states `<memory_dir>` (default `.work/` under the repository root, not Claude Code's auto-memory directory), `<branch-slug>`, the UTC timestamp, and the findings table columns inline in `actions/remove.md` instead of delegating to `raw.githubusercontent.com` links, preventing auto-memory write denials and offline network fetch denials during eval runs (#20853).
+
 ## [2.8.0] - 2026-12-04
 
 ### Changed

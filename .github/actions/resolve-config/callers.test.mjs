@@ -2385,6 +2385,7 @@ test("factory write callers gate on FACTORY_LANES_ENABLED fail-closed, factory-p
   const writeCallers = [
     ["factory-dossier.yml", ["dossier"]],
     ["factory-intake.yml", ["label-needs-triage", "intake"]],
+    ["factory-pr-pipeline-merge.yml", ["merge"]],
     ["factory-pr-pipeline-unblock.yml", ["unblock"]],
     ["factory-sweep.yml", ["sweep"]],
     ["factory-work.yml", ["work"]],
@@ -2397,6 +2398,25 @@ test("factory write callers gate on FACTORY_LANES_ENABLED fail-closed, factory-p
       assert.doesNotMatch(expr, /CLAUDE_LANES_(?:REPO_)?DISABLED/, `${file} ${id} must not reference retired legacy lane brakes`);
     }
   }
+  const mergeWf = workflow("factory-pr-pipeline-merge.yml");
+  const mergeIf = String(mergeWf.jobs.merge?.if ?? "");
+  const baseCtx = {
+    "needs.resolve.outputs.proceed": "true",
+    "vars.FACTORY_LANES_ENABLED": "true",
+    "vars.FACTORY_LANES_REPO_ENABLED": "true",
+    "github.event_name": "workflow_run",
+    "github.ref": "refs/heads/main",
+    "github.repository": "melodic-software/claude-code-plugins",
+    "github.event.workflow_run.head_repository.full_name": "melodic-software/claude-code-plugins",
+  };
+  assert.equal(evaluate(mergeIf, baseCtx), true, "merge runs when both factory switches are true on same-repo workflow_run");
+  assert.equal(evaluate(mergeIf, { ...baseCtx, "github.event_name": "workflow_dispatch" }), true, "merge runs on main workflow_dispatch when both switches are true");
+  assert.equal(evaluate(mergeIf, { ...baseCtx, "vars.FACTORY_LANES_ENABLED": "false" }), false, "merge skips when FACTORY_LANES_ENABLED is false");
+  assert.equal(evaluate(mergeIf, { ...baseCtx, "vars.FACTORY_LANES_REPO_ENABLED": "false" }), false, "merge skips when FACTORY_LANES_REPO_ENABLED is false");
+  assert.equal(evaluate(mergeIf, { ...baseCtx, "vars.FACTORY_LANES_ENABLED": "", "vars.FACTORY_LANES_REPO_ENABLED": "" }), false, "merge skips fail-closed when factory switches are unset");
+  assert.equal(evaluate(mergeIf, { ...baseCtx, "github.event.workflow_run.head_repository.full_name": "other/claude-code-plugins" }), false, "merge refuses fork workflow_run");
+  assert.equal(evaluate(mergeIf, { ...baseCtx, "needs.resolve.outputs.proceed": "false" }), false, "merge skips when resolve outputs proceed=false");
+  assert.doesNotMatch(String(mergeWf.jobs.resolve?.if ?? ""), /FACTORY_LANES_(?:REPO_)?ENABLED/, "resolve stays ungated so CI Status rerun reconciliation still runs while Factory is off");
   const prPipelineIf = String(workflow("factory-pr-pipeline.yml").jobs["pr-pipeline"]?.if ?? "");
   assert.doesNotMatch(prPipelineIf, /FACTORY_LANES_(?:REPO_)?ENABLED|CLAUDE_LANES_(?:REPO_)?DISABLED|CLAUDE_(?:SECURITY_)?REVIEW_DISABLED/, "factory-pr-pipeline.yml stays decoupled from lane brakes and legacy review switches");
   assert.match(prPipelineIf, /vars\.FACTORY_REVIEW_DISABLED != 'true'/, "factory-pr-pipeline.yml reads FACTORY_REVIEW_DISABLED");
@@ -2411,5 +2431,20 @@ test("factory write callers gate on FACTORY_LANES_ENABLED fail-closed, factory-p
   ]) {
     assert.ok(!Object.hasOwn(workflow(file).jobs[jobId]?.secrets ?? {}, "CLAUDE_API_KEY"), `${file} ${jobId} omits dead CLAUDE_API_KEY`);
   }
+  assert.deepEqual(
+    workflow("factory-dossier.yml").jobs.dossier.permissions,
+    { contents: "write", "id-token": "write", issues: "write", "pull-requests": "read" },
+    "factory-dossier.yml grants pull-requests: read required by ci-workflows resolve-config",
+  );
+  assert.deepEqual(
+    workflow("factory-intake.yml").jobs.intake.permissions,
+    { contents: "read", issues: "write" },
+    "factory-intake.yml stays least-privilege (no contents: write or id-token: write)",
+  );
+  assert.deepEqual(
+    workflow("factory-sweep.yml").jobs.sweep.permissions,
+    { contents: "write", "id-token": "write", issues: "write", "pull-requests": "write" },
+    "factory-sweep.yml grants issues: write required by ci-workflows promote-conwip",
+  );
 });
 

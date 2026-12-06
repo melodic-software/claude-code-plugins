@@ -3,6 +3,21 @@
 All notable changes to the `multi-agent` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.0.0] - 2026-12-06
+
+### Added
+
+- Deterministic HTML/Markdown leaderboard table parser (`skills/route/scripts/parse-board` and `skills/route/scripts/lib/board-parser.mjs`) with unit tests, run automatically by `fetch-boards` to emit `<page>.parsed.json` structured rows alongside each fetched page.
+
+- `scripts/resolve-roles.sh spec` exports a machine-readable JSON routing contract (`tiers`, `allowed_aliases`, `forbidden_aliases`, `effort_levels`, `frontier`, `fanout`, `rules`, and `roles`) derived from `reference/defaults.yaml`.
+
+### Changed
+
+- `board-reader` now reads the deterministic `.parsed.json` table output first and falls back to LLM parsing of raw page markup only on parse miss or schema changes.
+
+- **Breaking:** `resolve-roles.sh` and `schemas/multi-agent.schema.json` now fail closed on `haiku` (rejecting `haiku` in config layers and exiting 2 on `--session-model haiku` or bundled `haiku` defaults), align the bundled `frontier` default to `best,fable` (`best` primary tier per `docs/contracts/loop-lane/capability-tiers.md` while keeping `fable` guarded), and translate launch-only `best` to `opus` before Agent-tool dispatch.
+- `workflows/drift-audit.js` and `workflows/registry-audit.js` drop `haiku` from `MODELS` and accept `best`.
+
 ## [6.0.14] - 2026-12-04
 
 ### Changed

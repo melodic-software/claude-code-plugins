@@ -3,6 +3,12 @@
 All notable changes to the `plugin-diagnostics` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.0.4] - 2026-12-06
+
+### Changed
+
+- The hook stdin timeout option now reads "Stdin read timeout (seconds)" in /config, short enough to show in full.
+
 ## [1.0.3] - 2026-12-04
 
 ### Changed

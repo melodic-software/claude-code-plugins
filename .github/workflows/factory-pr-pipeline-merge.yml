@@ -94,6 +94,8 @@ jobs:
     needs: [resolve]
     if: >-
       needs.resolve.outputs.proceed == 'true' &&
+      vars.FACTORY_LANES_ENABLED == 'true' &&
+      vars.FACTORY_LANES_REPO_ENABLED == 'true' &&
       ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
       (github.event_name == 'workflow_run' && github.event.workflow_run.head_repository.full_name == github.repository))
     cache-mode: none

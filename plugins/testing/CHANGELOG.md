@@ -3,6 +3,14 @@
 All notable changes to the `testing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.0.10] - 2026-12-06
+
+### Changed
+
+- The hook stdin timeout option now reads "Stdin read timeout (seconds)" in /config, short enough to show in full.
+
+- `workflows/fix-until-green.js` no longer accepts `haiku` in `MODELS`, enforcing the zero-`haiku` routing rubric.
+
 ## [8.0.9] - 2026-12-04
 
 ### Changed
