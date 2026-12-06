@@ -56,7 +56,6 @@ assert_eq "non-integer --breadth-max exits 2" "2" "$?"
 bash "$SCRIPT" --staged --root /nonexistent-path-xyz >/dev/null 2>&1
 assert_eq "nonexistent --root exits 2" "2" "$?"
 
-# 1. Fixture where a commit renames the only file a rule glob matched -> FAILS naming rule and pattern
 r1="$(new_repo)"
 mkdir -p "$r1/src"
 printf 'export const a = 1;\n' >"$r1/src/only.ts"
@@ -74,7 +73,6 @@ assert_contains "failure names the rule file" "$out" ".claude/rules/ts.md"
 assert_contains "failure names the broken pattern" "$out" "src/**/*.ts"
 assert_contains "failure reports zero-match transition" "$out" "became zero-match (was ok)"
 
-# 1b. Deleting the only matching file also fails
 r1b="$(new_repo)"
 mkdir -p "$r1b/src"
 printf 'x\n' >"$r1b/src/only.ts"
@@ -90,7 +88,6 @@ rc=$?
 assert_eq "deleting the only matching file fails" "1" "$rc"
 assert_contains "delete failure names rule and pattern" "$out" ".claude/rules/ts.md:1: paths glob 'src/**/*.ts' became zero-match"
 
-# 1c. Editing a rule to a bad-bracket pattern fails
 r1c="$(new_repo)"
 mkdir -p "$r1c/src"
 printf 'x\n' >"$r1c/src/only.ts"
@@ -107,7 +104,6 @@ assert_eq "editing a rule to bad-bracket fails" "1" "$rc"
 assert_contains "bad-bracket failure names rule" "$out" ".claude/rules/ts.md"
 assert_contains "bad-bracket failure names pattern and status" "$out" "src/[unclosed/**/*.ts' is bad-bracket"
 
-# 1d. Adding a new rule with a zero-match pattern fails
 r1d="$(new_repo)"
 mkdir -p "$r1d/src"
 printf 'x\n' >"$r1d/src/a.ts"
@@ -122,7 +118,6 @@ rc=$?
 assert_eq "adding a new rule with zero-match fails" "1" "$rc"
 assert_contains "new rule failure names rule and pattern" "$out" ".claude/rules/rust.md:1: paths glob 'crates/**/*.rs' is zero-match"
 
-# 2. Fixture where a glob is already zero-match on base -> PASSES
 r2="$(new_repo)"
 mkdir -p "$r2/src" "$r2/other"
 printf 'x\n' >"$r2/src/a.ts"
@@ -140,7 +135,6 @@ rc=$?
 assert_eq "pre-existing zero-match on base passes" "0" "$rc"
 assert_eq "pre-existing zero-match produces no output" "" "$out"
 
-# 2b. Pre-existing zero-match plus a newly broken glob fails naming only the newly broken one
 git -C "$r2" mv src/a.ts src/a.js
 commit_all "$r2" break-live
 
@@ -154,7 +148,6 @@ else
   pass "does not report the pre-existing zero-match rule"
 fi
 
-# 3. Commit with no deletes, renames, or .claude/rules/ changes skips without invoking glob-tools.sh
 STUB_DIR="$TMP/stub-skip"
 mkdir -p "$STUB_DIR"
 cp "$SCRIPT" "$STUB_DIR/check-rule-globs.sh"
@@ -183,7 +176,6 @@ else
   pass "skipped run does not invoke glob-tools.sh"
 fi
 
-# 4. Nested .claude/rules/ transition fails naming nested rule
 r4="$(new_repo)"
 mkdir -p "$r4/packages/foo/src"
 printf 'x\n' >"$r4/packages/foo/src/a.ts"
@@ -199,7 +191,6 @@ rc=$?
 assert_eq "nested rule broken by rename fails" "1" "$rc"
 assert_contains "nested rule failure names nested path and pattern" "$out" "packages/foo/.claude/rules/pkg.md:1: paths glob 'src/*.ts' became zero-match"
 
-# 5. --staged mode checks staged index against HEAD, and unborn HEAD fails invalid staged rule
 r5="$(new_repo)"
 mkdir -p "$r5/src"
 printf 'x\n' >"$r5/src/a.ts"
@@ -234,7 +225,6 @@ rc=$?
 assert_eq "--staged on unborn HEAD fails newly staged zero-match rule" "1" "$rc"
 assert_contains "--staged unborn HEAD names rule and pattern" "$out" ".claude/rules/init.md:1: paths glob 'nowhere/**/*.rs' is zero-match"
 
-# 6. --worktree mode catches unstaged deletion breaking a rule glob
 r6="$(new_repo)"
 mkdir -p "$r6/src"
 printf 'x\n' >"$r6/src/a.ts"
@@ -247,7 +237,83 @@ rc=$?
 assert_eq "--worktree catches unstaged deletion breaking rule glob" "1" "$rc"
 assert_contains "--worktree names broken rule and pattern" "$out" ".claude/rules/ts.md:1: paths glob 'src/**/*.ts' became zero-match"
 
-# 7. Fail-closed if glob-tools.sh exits 2
+r_exp="$(new_repo)"
+mkdir -p "$r_exp/src" "$r_exp/other"
+printf '.claude export-ignore\n' >"$r_exp/.gitattributes"
+printf 'x\n' >"$r_exp/src/a.ts"
+printf 'y\n' >"$r_exp/other/old.txt"
+write_rule "$r_exp" ".claude/rules/ts.md" "src/*.ts"
+write_rule "$r_exp" ".claude/rules/stale.md" "nowhere/**/*.rs"
+commit_all "$r_exp" base
+base_exp="$(git -C "$r_exp" rev-parse HEAD)"
+
+git -C "$r_exp" rm -q other/old.txt
+out="$(bash "$SCRIPT" --staged --root "$r_exp" 2>&1)"
+rc=$?
+assert_eq "export-ignore preserves pre-existing zero-match on base in --staged" "0" "$rc"
+
+git -C "$r_exp" rm -q src/a.ts
+commit_all "$r_exp" delete-ts
+out="$(bash "$SCRIPT" --base "$base_exp" --root "$r_exp" 2>&1)"
+rc=$?
+assert_eq "export-ignore does not omit rule files in --base" "1" "$rc"
+assert_contains "export-ignore failure names rule and pattern" "$out" ".claude/rules/ts.md:1: paths glob 'src/*.ts' became zero-match"
+
+r_symfile="$(new_repo)"
+mkdir -p "$r_symfile/src" "$r_symfile/.claude/rules"
+printf 'x\n' >"$r_symfile/src/a.ts"
+printf -- '---\npaths:\n  - "src/*.ts"\n---\n\n# Shared\n' >"$r_symfile/shared.md"
+ln -s "../../shared.md" "$r_symfile/.claude/rules/ts.md"
+commit_all "$r_symfile" base
+base_symfile="$(git -C "$r_symfile" rev-parse HEAD)"
+
+git -C "$r_symfile" rm -q src/a.ts
+out="$(bash "$SCRIPT" --staged --root "$r_symfile" 2>&1)"
+rc=$?
+assert_eq "symlinked rule file fails in --staged when matching file deleted" "1" "$rc"
+assert_contains "symlinked rule file --staged names rule and pattern" "$out" ".claude/rules/ts.md:1: paths glob 'src/*.ts' became zero-match"
+
+commit_all "$r_symfile" delete-ts
+out="$(bash "$SCRIPT" --base "$base_symfile" --root "$r_symfile" 2>&1)"
+rc=$?
+assert_eq "symlinked rule file fails in --base when matching file deleted" "1" "$rc"
+assert_contains "symlinked rule file --base names rule and pattern" "$out" ".claude/rules/ts.md:1: paths glob 'src/*.ts' became zero-match"
+
+r_symedit="$(new_repo)"
+mkdir -p "$r_symedit/src" "$r_symedit/.claude/rules"
+printf 'x\n' >"$r_symedit/src/a.ts"
+printf -- '---\npaths:\n  - "src/*.ts"\n---\n\n# Shared\n' >"$r_symedit/shared.md"
+ln -s "../../shared.md" "$r_symedit/.claude/rules/ts.md"
+commit_all "$r_symedit" base
+base_symedit="$(git -C "$r_symedit" rev-parse HEAD)"
+
+printf -- '---\npaths:\n  - "src/[bad/*.ts"\n---\n\n# Shared\n' >"$r_symedit/shared.md"
+commit_all "$r_symedit" edit-target
+out="$(bash "$SCRIPT" --base "$base_symedit" --root "$r_symedit" 2>&1)"
+rc=$?
+assert_eq "editing a symlinked rule target to bad-bracket fails" "1" "$rc"
+assert_contains "edited symlink target names rule and pattern" "$out" ".claude/rules/ts.md:1: paths glob 'src/[bad/*.ts' is bad-bracket"
+
+r_symdir="$(new_repo)"
+mkdir -p "$r_symdir/src" "$r_symdir/shared-rules" "$r_symdir/.claude"
+printf 'x\n' >"$r_symdir/src/a.ts"
+printf -- '---\npaths:\n  - "src/*.ts"\n---\n\n# Dir Shared\n' >"$r_symdir/shared-rules/ts.md"
+ln -s "../shared-rules" "$r_symdir/.claude/rules"
+commit_all "$r_symdir" base
+base_symdir="$(git -C "$r_symdir" rev-parse HEAD)"
+
+git -C "$r_symdir" rm -q src/a.ts
+out="$(bash "$SCRIPT" --staged --root "$r_symdir" 2>&1)"
+rc=$?
+assert_eq "symlinked .claude/rules directory fails in --staged when matching file deleted" "1" "$rc"
+assert_contains "symlinked .claude/rules dir --staged names rule and pattern" "$out" ".claude/rules/ts.md:1: paths glob 'src/*.ts' became zero-match"
+
+commit_all "$r_symdir" delete-ts
+out="$(bash "$SCRIPT" --base "$base_symdir" --root "$r_symdir" 2>&1)"
+rc=$?
+assert_eq "symlinked .claude/rules directory fails in --base when matching file deleted" "1" "$rc"
+assert_contains "symlinked .claude/rules dir --base names rule and pattern" "$out" ".claude/rules/ts.md:1: paths glob 'src/*.ts' became zero-match"
+
 STUB_FAIL="$TMP/stub-fail"
 mkdir -p "$STUB_FAIL"
 cp "$SCRIPT" "$STUB_FAIL/check-rule-globs.sh"

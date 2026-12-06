@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/instruction-placement/git-hooks/glob-check.sh plugins/instruction-placement/git-hooks/entries.json plugins/instruction-placement/scripts/check-rule-globs.sh plugins/instruction-placement/scripts/glob-tools.sh plugins/instruction-placement/scripts/lib/discover.sh plugins/instruction-placement/lib/git-hooks/check-lib.sh plugins/instruction-placement/lib/git-hooks/install.mjs plugins/instruction-placement/.claude-plugin/plugin.json
+# test-scope: plugins/instruction-placement/git-hooks/glob-check.sh plugins/instruction-placement/git-hooks/index-check.sh plugins/instruction-placement/git-hooks/entries.json plugins/instruction-placement/scripts/check-rule-globs.sh plugins/instruction-placement/scripts/glob-tools.sh plugins/instruction-placement/scripts/render-index.sh plugins/instruction-placement/scripts/lib/discover.sh plugins/instruction-placement/lib/git-hooks/check-lib.sh plugins/instruction-placement/lib/git-hooks/install.mjs plugins/instruction-placement/.claude-plugin/plugin.json
 # fixture-isolation-scope: this suite builds git fixtures and clears inherited git env
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_PREFIX GIT_OBJECT_DIRECTORY GIT_CONFIG CLAUDECODE AI_AGENT
@@ -56,7 +56,6 @@ err_of() {
   printf '%s' "${rest#*|}"
 }
 
-# 1. Staged rename of the only file a rule glob matched -> FAILS naming rule and pattern
 new_repo
 git -C "$REPO" mv src/a.cs src/a.txt
 got="$(check "$REPO")"
@@ -66,7 +65,6 @@ expect "failure names the rule file" yes \
 expect "failure names the broken pattern and status" yes \
   "$(grep -qF "paths glob 'src/**/*.cs' became zero-match" < <(err_of "$got") && echo yes)"
 
-# 2. Pre-existing zero-match on base -> PASSES
 new_repo with-stale
 printf 'other\n' >"$REPO/src/extra.txt"
 git -C "$REPO" add src/extra.txt
@@ -74,7 +72,6 @@ git -C "$REPO" commit -q -m extra --no-verify
 git -C "$REPO" rm -q src/extra.txt
 expect "pre-existing zero-match on base passes on unrelated delete" "0||" "$(check "$REPO")"
 
-# 3. Commit with no deletes, renames, or .claude/rules/ changes skips without invoking glob-tools.sh
 STUB="$WORK/stub"
 mkdir -p "$STUB"
 cp "$CHECK" "$STUB/glob-check.sh"
@@ -92,7 +89,6 @@ expect "commit with no deletes, renames, or rules changes passes silently" "0||"
 expect "and exits without invoking glob-tools.sh" no \
   "$([[ -e "$WORK/glob-tools.ran" ]] && echo yes || echo no)"
 
-# 4. Staged edit to .claude/rules/ introducing bad-bracket -> FAILS
 new_repo
 printf -- '---\npaths:\n  - "src/[bad/**/*.cs"\n---\n\n# Bad\n' >"$REPO/.claude/rules/csharp.md"
 git -C "$REPO" add .claude/rules/csharp.md
@@ -101,18 +97,15 @@ expect "staged edit introducing bad-bracket fails" 1 "$(rc_of "$got")"
 expect "bad-bracket failure names rule and pattern" yes \
   "$(grep -qF ".claude/rules/csharp.md:1: paths glob 'src/[bad/**/*.cs' is bad-bracket" < <(err_of "$got") && echo yes)"
 
-# 5. --worktree catches unstaged deletion
 new_repo
 rm "$REPO/src/a.cs"
 got="$(check "$REPO" --worktree)"
 expect "--worktree catches unstaged deletion breaking rule glob" 1 "$(rc_of "$got")"
 
-# 6. Outside a git repository -> exits 0 silently
 OUTSIDE="$WORK/outside"
 mkdir -p "$OUTSIDE"
 expect "outside a git repository exits 0 silently" "0||" "$(check "$OUTSIDE" --worktree)"
 
-# 7. Vendored installer installs glob-check with its assets and blocks a real git commit
 new_repo
 status="$(node "$INSTALL" copy --scope local --repo "$REPO")"
 expect "the vendored installer installs both entries" \
