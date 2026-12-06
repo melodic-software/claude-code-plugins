@@ -4,5 +4,3 @@
 # Stale-guarded: an entry whose file is gone or whose number no longer collides
 # fails the gate. Only pairs merged before the gate landed belong here; every new
 # record takes the next free number.
-0039-keep-babysit-identity-keys-in-userconfig-and-move-repository-keys-to-the-cascade.md
-0039-split-the-animation-render-boundary-into-a-scene-module-and-a-frame-folder.md
