@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/workflows/pr-require-checks.yml scripts/ci-require-factory-verdict.sh .github/scripts/factory-pr-pipeline/dependabot-policy.mjs .factory.json
+# test-scope: .github/workflows/pr-require-checks.yml scripts/ci-require-factory-verdict.sh .github/scripts/factory-pr-pipeline/dependabot-policy.mjs .factory.json scripts/fixtures/ci-factory-verdict/workflow-runs-rerun-empty-prs.json scripts/fixtures/ci-factory-verdict/check-runs-publish-verdict-pass.json
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -79,19 +79,26 @@ exit 0
 EOF
 chmod +x "$TMP_ROOT/bin/sleep"
 
+FIXTURES="$ROOT/scripts/fixtures/ci-factory-verdict"
+CAPTURED_RERUN_FILE="$FIXTURES/workflow-runs-rerun-empty-prs.json"
+CAPTURED_VERDICT_FILE="$FIXTURES/check-runs-publish-verdict-pass.json"
+CAPTURED_RERUN_RUNS="$(<"$CAPTURED_RERUN_FILE")"
+CAPTURED_VERDICT_CHECKS="$(<"$CAPTURED_VERDICT_FILE")"
+CAPTURED_HEAD="$(jq -r '.workflow_runs[0].head_sha' "$CAPTURED_RERUN_FILE")"
+CAPTURED_REPO="$(jq -r '.workflow_runs[0].head_repository.full_name' "$CAPTURED_RERUN_FILE")"
+
 HEAD="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 BASE="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 REF="refs/heads/gh-readonly-queue/main/pr-42-$BASE"
 GOOD_CHECKS='{"check_runs":[{"id":900,"app":{"slug":"github-actions"},"status":"completed","conclusion":"success"}]}'
 SKIPPED_CHECKS='{"check_runs":[{"id":901,"app":{"slug":"github-actions"},"status":"completed","conclusion":"skipped"}]}'
 FOREIGN_CHECKS='{"check_runs":[{"id":902,"app":{"slug":"third-party-app"},"status":"completed","conclusion":"success"}]}'
-FAILED_CHECKS='{"check_runs":[{"id":903,"app":{"slug":"github-actions"},"status":"completed","conclusion":"failure"}]}'
-CANCELLED_CHECKS='{"check_runs":[{"id":904,"app":{"slug":"github-actions"},"status":"completed","conclusion":"cancelled"}]}'
+FAILED_CHECKS="$(jq -c '.check_runs[0].conclusion = "failure"' "$CAPTURED_VERDICT_FILE")"
+CANCELLED_CHECKS="$(jq -c '.check_runs[0].conclusion = "cancelled"' "$CAPTURED_VERDICT_FILE")"
 EMPTY_CHECKS='{"check_runs":[]}'
 REF_WF='[{"path":"melodic-software/ci-workflows/.github/workflows/factory-pr-pipeline.yml@main","ref":"refs/heads/main"}]'
 SPOOF_REF_WF='[{"path":"evil/ci-workflows/.github/workflows/factory-pr-pipeline.yml@main","ref":"refs/heads/main"}]'
 PRS='[{"number":42}]'
-EMPTY_PRS='[]'
 OTHER_PRS='[{"number":999}]'
 
 DEP_PR_AUTO='{"user":{"login":"dependabot[bot]","id":49699333},"title":"chore(deps): Bump mermaid from 12.4.0 to 12.4.1","body":"","head":{"ref":"dependabot/npm_and_yarn/mermaid-12.4.1"},"commits":1,"changed_files":1}'
@@ -109,7 +116,7 @@ run_case() {
   rm -f "$TMP_ROOT/pr-files.json"
   out="$(PATH="$TMP_ROOT/bin:$PATH" RUNNER_TEMP="$TMP_ROOT" STUB_LOG="$TMP_ROOT/log" SLEEP_LOG="$TMP_ROOT/sleep.log" \
     STANDARDS_DIR="${CASE_STANDARDS-$TMP_ROOT/standards}" BASE_DIR="${CASE_BASE-$ROOT}" \
-    GITHUB_REPOSITORY="o/r" EVENT_NAME="$event" PR_NUMBER="${CASE_PR-42}" \
+    GITHUB_REPOSITORY="${CASE_REPO-o/r}" EVENT_NAME="$event" PR_NUMBER="${CASE_PR-42}" \
     PR_HEAD_SHA="${CASE_HEAD-$HEAD}" PR_HEAD_REPO="${CASE_HEAD_REPO-o/r}" \
     PR_AUTHOR="${CASE_AUTHOR-kyle-sexton}" PR_CHANGED_FILES="${CASE_CHANGED-1}" GITHUB_REF="${CASE_REF-$REF}" \
     STUB_PULL_SHA="${CASE_PULL_SHA-$HEAD}" STUB_PULL_REPO="${CASE_PULL_REPO-o/r}" \
@@ -139,10 +146,11 @@ WRONG_SHA='{"workflow_runs":[{"id":13,"check_suite_id":503,"path":".github/workf
 PENDING_RUN='{"workflow_runs":[{"id":14,"check_suite_id":504,"path":".github/workflows/factory-pr-pipeline.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"o/r"},"event":"pull_request","pull_requests":'"$PRS"',"referenced_workflows":'"$REF_WF"',"status":"in_progress","conclusion":null,"html_url":"https://github.com/o/r/actions/runs/14"}]}'
 SKIPPED_RUN='{"workflow_runs":[{"id":19,"check_suite_id":509,"path":".github/workflows/factory-pr-pipeline.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"o/r"},"event":"pull_request","pull_requests":'"$PRS"',"referenced_workflows":'"$REF_WF"',"status":"completed","conclusion":"skipped","html_url":"https://github.com/o/r/actions/runs/19"}]}'
 DUAL_EVENT_SKIPPED_NEWER='{"workflow_runs":[{"id":15,"check_suite_id":505,"path":".github/workflows/factory-pr-pipeline.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"o/r"},"event":"pull_request_target","pull_requests":'"$PRS"',"referenced_workflows":'"$REF_WF"',"status":"completed","conclusion":"success","html_url":"https://github.com/o/r/actions/runs/15"},{"id":25,"check_suite_id":525,"path":".github/workflows/factory-pr-pipeline.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"o/r"},"event":"pull_request","pull_requests":'"$PRS"',"referenced_workflows":'"$REF_WF"',"status":"completed","conclusion":"skipped","html_url":"https://github.com/o/r/actions/runs/25"}]}'
-EMPTY_PR_RUN='{"workflow_runs":[{"id":21,"check_suite_id":521,"path":".github/workflows/factory-pr-pipeline.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"o/r"},"event":"pull_request","pull_requests":'"$EMPTY_PRS"',"referenced_workflows":'"$REF_WF"',"status":"completed","conclusion":"success","html_url":"https://github.com/o/r/actions/runs/21"}]}'
-EMPTY_PR_FAILED_RUN='{"workflow_runs":[{"id":22,"check_suite_id":522,"path":".github/workflows/factory-pr-pipeline.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"o/r"},"event":"pull_request","pull_requests":'"$EMPTY_PRS"',"referenced_workflows":'"$REF_WF"',"status":"completed","conclusion":"failure","html_url":"https://github.com/o/r/actions/runs/22"}]}'
-EMPTY_PR_FORK_RUN='{"workflow_runs":[{"id":23,"check_suite_id":523,"path":".github/workflows/factory-pr-pipeline.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"evil/r"},"event":"pull_request","pull_requests":'"$EMPTY_PRS"',"referenced_workflows":'"$REF_WF"',"status":"completed","conclusion":"success","html_url":"https://github.com/o/r/actions/runs/23"}]}'
-CANCELLED_RUN='{"workflow_runs":[{"id":24,"check_suite_id":524,"path":".github/workflows/factory-pr-pipeline.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"o/r"},"event":"pull_request","pull_requests":'"$PRS"',"referenced_workflows":'"$REF_WF"',"status":"completed","conclusion":"cancelled","html_url":"https://github.com/o/r/actions/runs/24"}]}'
+EMPTY_PR_FAILED_RUN="$(jq -c --arg sha "$HEAD" '.workflow_runs |= [.[0] | .head_sha = $sha | .head_repository.full_name = "o/r"]' "$CAPTURED_RERUN_FILE")"
+EMPTY_PR_RUN="$(jq -c --arg sha "$HEAD" '.workflow_runs |= [.[0] | .head_sha = $sha | .head_repository.full_name = "o/r" | .conclusion = "success"]' "$CAPTURED_RERUN_FILE")"
+EMPTY_PR_FORK_RUN="$(jq -c --arg sha "$HEAD" '.workflow_runs |= [.[0] | .head_sha = $sha | .head_repository.full_name = "evil/r" | .conclusion = "success"]' "$CAPTURED_RERUN_FILE")"
+EMPTY_PR_WRONG_PR_RUN="$(jq -c --arg sha "$HEAD" '.workflow_runs |= [.[0] | .head_sha = $sha | .head_repository.full_name = "o/r" | .conclusion = "success" | .pull_requests = [{"number": 999}]]' "$CAPTURED_RERUN_FILE")"
+CANCELLED_RUN="$(jq -c --arg sha "$HEAD" '.workflow_runs |= [.[0] | .head_sha = $sha | .head_repository.full_name = "o/r" | .conclusion = "cancelled" | .pull_requests = [{"number": 42}]]' "$CAPTURED_RERUN_FILE")"
 EMPTY_RUNS='{"workflow_runs":[]}'
 
 run_case "pull_request passes on completed success with pinned referenced_workflows and passing verdict check run" 0 pull_request "$GOOD_RUN" \
@@ -200,6 +208,8 @@ CASE_HEAD_REPO="fork/r" run_case "fork pull_request fails closed before querying
   "does not match 'o/r'"
 CASE_PULL_REPO="fork/r" run_case "fork merge_group fails closed" 1 merge_group "$GOOD_RUN" \
   "does not match 'o/r'"
+CASE_REPO="$CAPTURED_REPO" CASE_HEAD_REPO="$CAPTURED_REPO" CASE_HEAD="$CAPTURED_HEAD" CASE_PR=21279 CASE_CHECKS="$CAPTURED_VERDICT_CHECKS" run_case "captured live rerun payload with empty pull_requests and failed conclusion passes with captured passing verdict" 0 pull_request "$CAPTURED_RERUN_RUNS" \
+  "Publish Pipeline Verdict passed"
 run_case "pull_request passes on failure conclusion when Publish Pipeline Verdict passed" 0 pull_request "$FAILED_RUN" \
   "Publish Pipeline Verdict passed"
 CASE_CHECKS="$FAILED_CHECKS" run_case "pull_request fails closed on failure conclusion when verdict failed" 1 pull_request "$FAILED_RUN" \
@@ -210,15 +220,17 @@ CASE_CHECKS="$EMPTY_CHECKS" run_case "pull_request fails closed on failure concl
   "status='missing'"
 run_case "pull_request fails closed on cancelled workflow conclusion even with passing check stub" 1 pull_request "$CANCELLED_RUN" \
   "completed with conclusion 'cancelled'"
-run_case "empty pull_requests array with matching head_sha and head_repository passes with passing verdict" 0 pull_request "$EMPTY_PR_RUN" \
+CASE_CHECKS="$CAPTURED_VERDICT_CHECKS" run_case "empty pull_requests array with matching head_sha and head_repository passes with passing verdict" 0 pull_request "$EMPTY_PR_RUN" \
   "Publish Pipeline Verdict passed"
 CASE_CHECKS="$EMPTY_CHECKS" run_case "empty pull_requests array fails closed when verdict is missing" 1 pull_request "$EMPTY_PR_RUN" \
   "status='missing'"
-run_case "empty pull_requests array on failed workflow passes when Publish Pipeline Verdict passed" 0 pull_request "$EMPTY_PR_FAILED_RUN" \
+CASE_CHECKS="$CAPTURED_VERDICT_CHECKS" run_case "empty pull_requests array on failed workflow passes when Publish Pipeline Verdict passed" 0 pull_request "$EMPTY_PR_FAILED_RUN" \
   "Publish Pipeline Verdict passed"
 CASE_CHECKS="$FAILED_CHECKS" run_case "empty pull_requests array on failed workflow fails closed when verdict failed" 1 pull_request "$EMPTY_PR_FAILED_RUN" \
   "conclusion='failure'"
 run_case "empty pull_requests array still rejects fork head_repository" 1 pull_request "$EMPTY_PR_FORK_RUN" \
+  "no .github/workflows/factory-pr-pipeline.yml run started"
+run_case "captured rerun payload with wrong PR number in pull_requests still fails closed" 1 pull_request "$EMPTY_PR_WRONG_PR_RUN" \
   "no .github/workflows/factory-pr-pipeline.yml run started"
 run_case "pull_request fails closed on spoofed workflow path" 1 pull_request "$SPOOFED_PATH" \
   "no .github/workflows/factory-pr-pipeline.yml run started"
