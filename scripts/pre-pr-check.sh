@@ -287,7 +287,7 @@ for p in "${all_paths[@]}"; do
     *) ;;
   esac
   case "$p" in
-    plugins/* | docs/contracts/config-cascade/* | docs/conventions/config-cascade/* | docs/plugin-artifact-protocol.md | .claude-plugin/marketplace.json | .changes/autonomy/* | scripts/validate-plugin-contracts.mjs | scripts/org-agnosticism-tokens.txt | scripts/docs-anchor-baseline.txt | scripts/fragment-plugins.txt | docs/contracts/plugin-option-naming/shared-options.json | scripts/plugin-option-title-baseline.txt | scripts/sync-shared-plugin-options.mjs | lib/view-registry.mjs)
+    plugins/* | docs/contracts/config-cascade/* | docs/conventions/config-cascade/* | docs/plugin-artifact-protocol.md | .claude-plugin/marketplace.json | .changes/autonomy/* | scripts/validate-plugin-contracts.mjs | scripts/org-agnosticism-tokens.txt | scripts/docs-anchor-baseline.txt | scripts/fragment-plugins.txt | docs/contracts/plugin-option-naming/shared-options.json | scripts/plugin-option-title-baseline.txt | scripts/skill-description-baseline.txt | scripts/sync-shared-plugin-options.mjs | lib/view-registry.mjs)
       need_contracts=1
       ;;
     *) ;;

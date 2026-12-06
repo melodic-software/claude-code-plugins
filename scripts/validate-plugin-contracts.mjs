@@ -1404,6 +1404,8 @@ for (const entry of catalogEntries ?? []) {
 
 const PLUGIN_DESCRIPTION_MAX = 500;
 const SKILL_DESCRIPTION_MAX = 1024;
+const MAX_SKILL_DESCRIPTION_CHARS = 300;
+const SKILL_DESCRIPTION_BASELINE = "scripts/skill-description-baseline.txt";
 
 function topLevelKeyLines(text) {
   const lines = new Map();
@@ -1469,6 +1471,75 @@ function frontmatterScalar(frontmatter, key) {
   return value;
 }
 
+function parseSkillDescriptionBaseline(text, onError) {
+  const baseline = new Map();
+  for (const raw of text.split(/\r?\n/)) {
+    const row = raw.replace(/(?:^|\s+)#.*$/, "").trim();
+    if (!row) continue;
+    const match = /^(\S+)\s+([1-9][0-9]*)$/.exec(row);
+    if (!match) {
+      onError?.(`${SKILL_DESCRIPTION_BASELINE}: malformed row, want \`<path> <chars>\`: ${raw}`);
+      continue;
+    }
+    const rel = match[1];
+    const allowed = Number(match[2]);
+    if (baseline.has(rel)) {
+      onError?.(`${SKILL_DESCRIPTION_BASELINE}: duplicate row for ${rel}`);
+      continue;
+    }
+    if (allowed <= MAX_SKILL_DESCRIPTION_CHARS) {
+      onError?.(
+        `${SKILL_DESCRIPTION_BASELINE}: invalid ceiling for ${rel}: ${allowed} is not over the ${MAX_SKILL_DESCRIPTION_CHARS}-character ceiling; remove the row`,
+      );
+      continue;
+    }
+    if (allowed > SKILL_DESCRIPTION_MAX) {
+      onError?.(
+        `${SKILL_DESCRIPTION_BASELINE}: invalid ceiling for ${rel}: ${allowed} exceeds the ${SKILL_DESCRIPTION_MAX} maximum`,
+      );
+      continue;
+    }
+    baseline.set(rel, allowed);
+  }
+  return baseline;
+}
+
+const skillDescriptionBaselinePath = join(root, SKILL_DESCRIPTION_BASELINE);
+const skillDescriptionBaseline = existsSync(skillDescriptionBaselinePath)
+  ? parseSkillDescriptionBaseline(read(skillDescriptionBaselinePath), (msg) => failures.push(msg))
+  : new Map();
+
+if (contractsBaseSha === null && skillDescriptionBaseline.size > 0) {
+  console.log(
+    `validate-plugin-contracts: no base commit to read; ${SKILL_DESCRIPTION_BASELINE}'s shrink-only check against the base skipped`,
+  );
+} else if (skillDescriptionBaseline.size > 0) {
+  let baseText = null;
+  try {
+    baseText = gitText(["show", `${contractsBaseSha}:${SKILL_DESCRIPTION_BASELINE}`]);
+  } catch {
+    console.log(
+      `validate-plugin-contracts: ${SKILL_DESCRIPTION_BASELINE} has no copy at ${retirementsBaseRef}; its shrink-only check against the base skipped`,
+    );
+  }
+  if (baseText !== null) {
+    const baseCeilings = parseSkillDescriptionBaseline(baseText);
+    for (const [rel, allowed] of skillDescriptionBaseline) {
+      const baseAllowed = baseCeilings.get(rel);
+      if (baseAllowed === undefined) {
+        failures.push(
+          `${SKILL_DESCRIPTION_BASELINE}: row ${rel} ${allowed} is not in the base copy at ${retirementsBaseRef}; the baseline only shrinks, so shorten the description to ${MAX_SKILL_DESCRIPTION_CHARS} characters or fewer instead`,
+        );
+      } else if (allowed > baseAllowed) {
+        failures.push(
+          `${SKILL_DESCRIPTION_BASELINE}: row ${rel} raised from ${baseAllowed} to ${allowed} since ${retirementsBaseRef}; the baseline only shrinks, so shorten the description instead`,
+        );
+      }
+    }
+  }
+}
+
+const topLevelSkillLengths = new Map();
 for (const path of pluginFiles) {
   const parts = pluginPathParts(path);
   if (parts[1] !== "skills" || parts.at(-1).toLowerCase() !== "skill.md") continue;
@@ -1479,14 +1550,45 @@ for (const path of pluginFiles) {
   }
   const description = frontmatterScalar(frontmatter, "description") ?? "";
   const length = [...description].length;
+  const isTopLevelSkill = parts.length === 4;
+  const rel = relative(root, path).split(sep).join("/");
+  if (isTopLevelSkill) topLevelSkillLengths.set(rel, length);
   if (length === 0) fail(path, "skill description must not be empty");
   if (length > SKILL_DESCRIPTION_MAX) {
     fail(path, `skill description is ${length} characters, over the ${SKILL_DESCRIPTION_MAX} maximum`);
+  } else if (isTopLevelSkill && length > MAX_SKILL_DESCRIPTION_CHARS) {
+    const allowed = skillDescriptionBaseline.get(rel);
+    if (allowed === undefined) {
+      fail(
+        path,
+        `skill description is ${length} characters, over the ${MAX_SKILL_DESCRIPTION_CHARS}-character ceiling`,
+      );
+    } else if (length > allowed) {
+      fail(
+        path,
+        `skill description is ${length} characters, over its baselined ceiling of ${allowed} in ${SKILL_DESCRIPTION_BASELINE} (target <= ${MAX_SKILL_DESCRIPTION_CHARS})`,
+      );
+    }
   }
   if (/[<>]/.test(description)) fail(path, "skill description must not contain < or > (XML tags)");
   const name = frontmatterScalar(frontmatter, "name");
   if (name !== undefined && (!/^[a-z0-9-]{1,64}$/.test(name) || /anthropic|claude/.test(name))) {
     fail(path, `skill name "${name}" must be 1-64 lowercase letters, digits and hyphens without "anthropic" or "claude"`);
+  }
+}
+for (const [rel, allowed] of skillDescriptionBaseline) {
+  const length = topLevelSkillLengths.get(rel);
+  const stale = `${SKILL_DESCRIPTION_BASELINE}: stale row for ${rel}:`;
+  if (length === undefined) {
+    failures.push(`${stale} no skill exists at that path now; remove the row`);
+  } else if (length <= MAX_SKILL_DESCRIPTION_CHARS) {
+    failures.push(
+      `${stale} description is ${length} characters (${MAX_SKILL_DESCRIPTION_CHARS} or fewer now); remove the row`,
+    );
+  } else if (length < allowed) {
+    failures.push(
+      `${stale} description is ${length} characters, below its recorded ceiling of ${allowed}; lower the row to ${length}`,
+    );
   }
 }
 
