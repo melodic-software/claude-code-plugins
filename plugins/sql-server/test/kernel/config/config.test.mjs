@@ -111,6 +111,32 @@ describe('loadConfig refuses', () => {
   });
 });
 
+describe('createFileConfigSource watch', () => {
+  it('reports a change and stops watching when the config directory is deleted', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'sql-server-watch-'));
+    const dir = join(root, 'config');
+    mkdirSync(dir);
+    const configPath = join(dir, 'config.json');
+    writeFileSync(configPath, '{}');
+    let changes = 0;
+    const stop = createFileConfigSource(configPath, { projectDir }).watch(() => {
+      changes += 1;
+    });
+    try {
+      rmSync(dir, { recursive: true, force: true });
+      await new Promise((done) => setTimeout(done, 500));
+      const before = process.cpuUsage();
+      await new Promise((done) => setTimeout(done, 1_000));
+      const used = process.cpuUsage(before);
+      assert.ok(changes >= 1, 'the deletion is reported as a change');
+      assert.ok((used.user + used.system) / 1e6 < 0.5, `idle after the delete, used ${(used.user + used.system) / 1e6} s of CPU in 1 s`);
+    } finally {
+      stop();
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
 describe('compileSchema', () => {
   it('refuses a keyword it does not implement', () => {
     assert.throws(() => compileSchema({ type: 'object', if: { type: 'object' } }), /keyword if/);

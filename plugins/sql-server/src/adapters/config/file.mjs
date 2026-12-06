@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, watch as watchDirectory, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, watch as watchDirectory, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { ConfigError, createConfigParser, parseConfigText } from '../../kernel/config/model.mjs';
 
@@ -142,7 +142,14 @@ export function createFileConfigSource(configPath, { projectDir = projectDirOf()
       try {
         const file = realpathSync.native(configPath);
         const names = new Set([basename(file), basename(configPath)]);
-        watcher = watchDirectory(dirname(file), { persistent: false }, (_event, name) => {
+        const dir = dirname(file);
+        watcher = watchDirectory(dir, { persistent: false }, (_event, name) => {
+          // On Windows a deleted watched directory fires events nonstop without an error event; the poll covers it from here.
+          if (!existsSync(dir)) {
+            watcher.close();
+            changed();
+            return;
+          }
           if (name === null || names.has(String(name))) changed();
         });
         watcher.on('error', () => watcher?.close());
