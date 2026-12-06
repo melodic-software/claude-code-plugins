@@ -57,7 +57,7 @@ import subprocess
 import sys
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any, NoReturn, cast
+from typing import Any, NoReturn, Union, cast
 
 DEFAULT_FILE = ".performance/ratchets.json"
 KEYS = ("name", "command", "field", "ceiling", "goal")
@@ -67,7 +67,7 @@ NUMBER = r"(\d+(?:\.\d+)?)"
 MARKER = re.compile(r"ratchet-break-glass\(([^)]*)\):(.*)")
 EXCEPTION_FIELDS = ("reason", "expires", "approved-by")
 
-Number = int | float
+Number = Union[int, float]
 PerFileCounts = dict[str, Number]
 CounterEntry = dict[str, Any]
 RatchetData = dict[str, Any]
