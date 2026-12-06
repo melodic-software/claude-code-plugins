@@ -11,4 +11,5 @@
 # test-scope: plugins/source-control/scripts/branch-update-method.sh .github/verify-legacy-fails.json scripts/check-silent-revert.sh scripts/lib/changed-files.sh scripts/lib/changelog-fragments.sh .github/scripts/post-merge-demotion-alert/demotion-record.vectors.json
 # test-scope: scripts/fixtures/verify-pass-out/*.json
 # test-scope: .github/actions/check-trusted-trigger/close-trust.mjs .github/scripts/lib/cdn-paths.mjs .github/scripts/lib/fixtures/standards-list-commits.json .github/scripts/maintenance-reconcile-lost-runs/infra-failure.mjs .github/scripts/pr-unblock/dependency-classify.mjs lib/publish-gate.mjs
+# test-scope: .github/actions/check-trusted-trigger/trusted-workflow-run.mjs lib/fixtures/gh-reads-checks/*/*.json lib/fixtures/gh-reads/200.txt plugins/source-control/lib/check-rollup.jq
 exec bash "$(dirname "${BASH_SOURCE[0]}")/engine-run.sh" d

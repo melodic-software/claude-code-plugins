@@ -1,4 +1,3 @@
-// test-scope: docs/conventions/work-items.yaml
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -6,10 +5,9 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { createGitHub } from "../../scripts/lib/github-client.mjs";
+import { createGitHubApi } from "../../scripts/lib/github-git-api.mjs";
 import { countRequests, createRateLimitLatch } from "./rate-guard.mjs";
-import { guardedFetch, createGitHubApi as addressFeedbackApi } from "../../scripts/pr-unblock/address-feedback.mjs";
 import { tempDir } from "../../../lib/test-tmp.mjs";
-import { STANDARDS_FIXTURE } from "../../scripts/lib/trusted-actors.fixtures.mjs";
 
 const API = "https://api.github.com";
 const READING = { "x-ratelimit-limit": "5000", "x-ratelimit-remaining": "4990", "x-ratelimit-used": "10", "x-ratelimit-reset": "1792751600", "x-ratelimit-resource": "core" };
@@ -106,11 +104,11 @@ test("a fetch that already counts is counted once, however often it is wrapped",
     assert.equal(lines("github-token"), LINE);
   }));
 
-test("address-feedback's client counts each attempt, a resent read included, through guardedFetch", () =>
+test("github-git-api counts each attempt, a resent read included, through the rate guard", () =>
   withBudget({ API_BUDGET_TOKEN: "github-token" }, async (lines) => {
     const answers = [500, 200];
     const fetch = async () => new Response(JSON.stringify({ number: 1 }), { status: answers.shift(), headers: READING });
-    const api = addressFeedbackApi({ token: "t", repository: "o/r", apiUrl: API, graphqlUrl: `${API}/graphql`, fetch: await guardedFetch(fetch), sleep: async () => {} });
+    const api = createGitHubApi({ token: "t", repository: "o/r", apiUrl: API, fetch: quietLatch().guard(fetch), sleep: async () => {} });
     assert.deepEqual(await api.getPull(1), { number: 1 });
     assert.equal(lines("github-token"), `500 5000 4990 10 1792751600 core\n${LINE}`);
   }));
@@ -122,65 +120,21 @@ const stopLatch = (dir, stopped) => {
   return createRateLimitLatch({ stopFile, now: () => NOW_MS, log: () => {}, fail: () => {}, limits: () => ({}) });
 };
 
-test("address-feedback's guardedFetch sends nothing while the job's stop file holds the REST pool, and reads without it", async () => {
+test("github-git-api sends nothing while the job's stop file holds the REST pool, and reads without it", async () => {
   const dir = tempDir("guarded-fetch-");
   try {
     const held = fake({ number: 1 });
-    const refused = addressFeedbackApi({ token: "t", repository: "o/r", apiUrl: API, graphqlUrl: `${API}/graphql`, fetch: await guardedFetch(held.fetch, stopLatch(dir, true)), sleep: async () => {} });
+    const refused = createGitHubApi({ token: "t", repository: "o/r", apiUrl: API, fetch: stopLatch(dir, true).guard(held.fetch), sleep: async () => {} });
     await assert.rejects(refused.getPull(1), { name: "RateLimitStop" });
     assert.deepEqual(held.sent, []);
     const open = fake({ number: 1 });
-    const read = addressFeedbackApi({ token: "t", repository: "o/r", apiUrl: API, graphqlUrl: `${API}/graphql`, fetch: await guardedFetch(open.fetch, stopLatch(dir, false)), sleep: async () => {} });
+    const read = createGitHubApi({ token: "t", repository: "o/r", apiUrl: API, fetch: stopLatch(dir, false).guard(open.fetch), sleep: async () => {} });
     assert.deepEqual(await read.getPull(1), { number: 1 });
     assert.deepEqual(open.sent, [`GET ${API}/repos/o/r/pulls/1`]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
-
-const ROOT = new URL("../../../", import.meta.url).pathname;
-const SHA = "a".repeat(40);
-for (const [name, run] of [
-  ["address-feedback select", async (env) => (await import("../../scripts/pr-unblock/address-feedback.mjs")).main(["select"], env, { log: () => {} })],
-]) {
-  test(`${name}'s main counts each request its client sends`, () =>
-    withBudget({ API_BUDGET_TOKEN: "github-token" }, async (lines) => {
-      const dir = tempDir("count-requests-main-");
-      const saved = globalThis.fetch;
-      let sent = 0;
-      globalThis.fetch = async () => {
-        sent += 1;
-        return new Response("{}", { status: 404, headers: READING });
-      };
-      try {
-        const env = {
-          GITHUB_TOKEN: "t",
-          GITHUB_REPOSITORY: "o/r",
-          GITHUB_API_URL: API,
-          GITHUB_OUTPUT: join(dir, "out"),
-          PR_NUMBER: "7",
-          HEAD_SHA: SHA,
-          APP_SENDER_ID: "1",
-          CONTEXT_FILE: join(dir, "context.json"),
-          THREAD_FILE: join(dir, "threads.json"),
-          RUN_FILE: join(dir, "run.json"),
-          TRUSTED_ACTORS: join(ROOT, ".github/scripts/lib/fixtures/standards/components/trusted-actors/trusted-actors.json"),
-          TRACKER_CONFIG: join(ROOT, "docs/conventions/work-items.yaml"),
-          DEPENDENCY_FILE: join(dir, "dependency.json"),
-          CONTEXT_RUN_FILE: join(dir, "run.json"),
-          DEPENDABOT_CONFIG: join(ROOT, ".github/dependabot.yml"),
-          BASE_PATH: ROOT,
-          STANDARDS_DIR: STANDARDS_FIXTURE,
-        };
-        await assert.rejects(run(env), /returned 404/);
-        assert.ok(sent > 0, "the main sent a request");
-        assert.equal(lines("github-token"), "404 5000 4990 10 1792751600 core\n".repeat(sent));
-      } finally {
-        globalThis.fetch = saved;
-        rmSync(dir, { recursive: true, force: true });
-      }
-    }));
-}
 
 const STEP_CALLS = `
 import { createGitHub } from ${JSON.stringify(new URL("../../scripts/lib/github-client.mjs", import.meta.url).href)};

@@ -52,9 +52,7 @@ PROMPT_TEXT = (
     "docs/conventions/work-items.md",
     ".github/scripts/plugin-eval/policy-probe-prompt.txt",
 )
-LANE_SCRIPTS = (
-    BABYSIT + "babysit_verify_evidence.py",
-)
+LANE_SCRIPTS = (BABYSIT + "babysit_verify_evidence.py",)
 LIFT_EXEMPT_ROWS = REVIEW_SURFACE + PROMPT_TEXT + LANE_SCRIPTS
 
 

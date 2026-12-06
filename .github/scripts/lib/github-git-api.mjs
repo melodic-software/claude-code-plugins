@@ -33,7 +33,6 @@ export async function failedAnswer(response, token) {
       text = JSON.stringify({ message: body.message, errors: body.errors });
     }
   } catch {
-    // Keep raw text when the response body is not JSON.
   }
   if (token) {
     text = text.split(token).join("[redacted]");

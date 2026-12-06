@@ -8175,7 +8175,7 @@ class ForeignPaths(unittest.TestCase):
                 "AGENTS.md",
                 "plugins/x/hooks/h.sh",
                 "plugins/x/.claude-plugin/plugin.json",
-                ".github/scripts/pr-verify/resolve-pr.mjs",
+                ".github/scripts/pr-merge/merge-holds.mjs",
             }
         )
         own = changed - {
@@ -8188,7 +8188,7 @@ class ForeignPaths(unittest.TestCase):
             "CODEOWNERS",
             "docs/CODEOWNERS",
             ".gitmodules",
-            ".github/scripts/pr-verify/resolve-pr.mjs",
+            ".github/scripts/pr-merge/merge-holds.mjs",
         }
         for user in (
             {"login": "melodic-standards-sync[bot]", "id": 300666570, "type": "Bot"},

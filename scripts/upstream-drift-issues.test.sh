@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# test-scope: plugins/source-control/.claude-plugin/plugin.json
 # shellcheck disable=SC2016  # stub source and expected code spans are literal text; expansion is never wanted
 set -uo pipefail
 

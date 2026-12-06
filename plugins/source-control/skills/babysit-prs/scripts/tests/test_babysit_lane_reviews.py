@@ -43,7 +43,10 @@ PR = {
     "base": {"sha": BASE, "repo": {"private": False}},
 }
 FLOOR_ROWS = policy.floor_paths_in(
-    (pathlib.Path(__file__).resolve().parents[6] / "docs/conventions/pr-pipeline.yaml").read_text(encoding="utf-8")
+    (
+        pathlib.Path(__file__).resolve().parents[6]
+        / "docs/conventions/pr-pipeline.yaml"
+    ).read_text(encoding="utf-8")
 )
 CONFIG = policy.PipelineConfig(
     "c" * 40, "C2", "pr-merge", "agent-lanes[bot]", None, (), "c2-mechanical",
@@ -227,7 +230,9 @@ HELD_PATCH = {
 }
 
 
-def approval(state: str = "APPROVED", sha: str = OLD, user: int = 5) -> dict[str, object]:
+def approval(
+    state: str = "APPROVED", sha: str = OLD, user: int = 5
+) -> dict[str, object]:
     return {
         "id": 41,
         "user": {"id": user, "login": f"user{user}", "type": "User"},
@@ -245,7 +250,11 @@ BASE_DOC = {"filename": "docs/base.md", "status": "modified", "patch": "+q"}
 SHARED = ".github/actions/collect-base-activity/collect-base-activity.test.mjs"
 SHARED_OLD = {"filename": SHARED, "status": "modified", "patch": "@@ -93 +93 @@\n+mine"}
 SHARED_HEAD = SHARED_OLD | {"patch": "@@ -98 +98 @@\n+mine"}
-SHARED_BASE = {"filename": SHARED, "status": "modified", "patch": "@@ -10 +10 @@\n+theirs"}
+SHARED_BASE = {
+    "filename": SHARED,
+    "status": "modified",
+    "patch": "@@ -10 +10 @@\n+theirs",
+}
 STALE = {
     "event": "review_dismissed",
     "actor": {"login": "lanes[bot]", "type": "Bot"},
@@ -270,7 +279,12 @@ def tree(*paths: str, flipped: str = "", truncated: bool = False) -> dict[str, o
     }
 
 
-PATHS = (".github/actions/resolve-config/live-config.test.mjs", SHARED, "docs/base.md", "scripts/helper.sh")
+PATHS = (
+    ".github/actions/resolve-config/live-config.test.mjs",
+    SHARED,
+    "docs/base.md",
+    "scripts/helper.sh",
+)
 TREES = {HEAD: tree(*PATHS), MB_HEAD: tree(*PATHS)}
 
 
@@ -359,7 +373,9 @@ def carried(
             if not isinstance(commits, list):
                 return answer
             return answer | {
-                "commits": commits[(page - 1) * 100 : page * 100] if page else commits[:250]
+                "commits": commits[(page - 1) * 100 : page * 100]
+                if page
+                else commits[:250]
             }
 
         spec = endpoint.rsplit("/", 1)[1]
@@ -372,7 +388,9 @@ def carried(
     def paginated(endpoint: str, label: str, *args: object, **kwargs: object) -> object:
         if reads is not None:
             reads.append(endpoint)
-        assert endpoint.startswith(f"repos/{REPO}/issues/{pr['number']}/timeline"), endpoint
+        assert endpoint.startswith(f"repos/{REPO}/issues/{pr['number']}/timeline"), (
+            endpoint
+        )
         if timeline is None:
             raise policy.PolicyReadError(label)
         return timeline
@@ -380,9 +398,13 @@ def carried(
     with mock.patch.object(policy, "_get", side_effect=get):
         rows = [approval()] if reviews is None else reviews
         if not any(r.get("state") == "DISMISSED" for r in rows):
-            return policy.carried_lifters(REPO, pr, rows, TRUSTED, hold_paths, floor=policy.floor_for(FLOOR_ROWS))
+            return policy.carried_lifters(
+                REPO, pr, rows, TRUSTED, hold_paths, floor=policy.floor_for(FLOOR_ROWS)
+            )
         with mock.patch.object(policy, "_paginated", side_effect=paginated):
-            return policy.carried_lifters(REPO, pr, rows, TRUSTED, hold_paths, floor=policy.floor_for(FLOOR_ROWS))
+            return policy.carried_lifters(
+                REPO, pr, rows, TRUSTED, hold_paths, floor=policy.floor_for(FLOOR_ROWS)
+            )
 
 
 class ALiftCarriesOverABaseMerge(unittest.TestCase):
@@ -393,7 +415,9 @@ class ALiftCarriesOverABaseMerge(unittest.TestCase):
         self.assertEqual(reads[1], f"repos/{REPO}")
         self.assertEqual(reads[2], f"repos/{REPO}/git/ref/heads/main")
         self.assertIn(f"repos/{REPO}/compare/{TIP}...{OLD}", reads)
-        self.assertFalse(any("compare/main" in r or r.endswith("...main") for r in reads))
+        self.assertFalse(
+            any("compare/main" in r or r.endswith("...main") for r in reads)
+        )
         self.assertEqual(
             carried([HELPER, HELD_PATCH], old_files=[HELD_PATCH, HELPER]), ["user5"]
         )
@@ -404,11 +428,16 @@ class ALiftCarriesOverABaseMerge(unittest.TestCase):
         reads: list[str] = []
         self.assertEqual(
             carried(
-                [HELD_PATCH], reviews=[approval("DISMISSED")], timeline=[STALE], reads=reads
+                [HELD_PATCH],
+                reviews=[approval("DISMISSED")],
+                timeline=[STALE],
+                reads=reads,
             ),
             ["user5"],
         )
-        self.assertIn(f"repos/{REPO}/issues/{CARRIED_PR['number']}/timeline?per_page=100", reads)
+        self.assertIn(
+            f"repos/{REPO}/issues/{CARRIED_PR['number']}/timeline?per_page=100", reads
+        )
 
     def test_a_revoking_dismissal_does_not_carry(self) -> None:
         dismissed = STALE["dismissed_review"]
@@ -421,30 +450,44 @@ class ALiftCarriesOverABaseMerge(unittest.TestCase):
         for name, timeline in cases.items():
             with self.subTest(name):
                 self.assertEqual(
-                    carried([HELD_PATCH], reviews=[approval("DISMISSED")], timeline=timeline),
+                    carried(
+                        [HELD_PATCH], reviews=[approval("DISMISSED")], timeline=timeline
+                    ),
                     [],
                 )
         self.assertEqual(
-            carried([HELD_PATCH], reviews=[approval("DISMISSED", HEAD)], timeline=[STALE]),
+            carried(
+                [HELD_PATCH], reviews=[approval("DISMISSED", HEAD)], timeline=[STALE]
+            ),
             [],
         )
 
     def test_a_range_past_250_commits_is_read_in_pages(self) -> None:
         merges = [
-            {"sha": f"{n:040x}", "parents": [{"sha": f"{n - 1:040x}" if n > 1 else OLD}, {"sha": MAIN}]}
+            {
+                "sha": f"{n:040x}",
+                "parents": [{"sha": f"{n - 1:040x}" if n > 1 else OLD}, {"sha": MAIN}],
+            }
             for n in range(1, 259)
         ]
         last = {"sha": HEAD, "parents": [{"sha": merges[-1]["sha"]}, {"sha": MAIN}]}
         commits = [{"sha": OLD, "parents": [{"sha": MAIN}]}, *merges, last]
         reads: list[str] = []
-        self.assertEqual(carried([HELD_PATCH], head_commits=commits, reads=reads), ["user5"])
+        self.assertEqual(
+            carried([HELD_PATCH], head_commits=commits, reads=reads), ["user5"]
+        )
         self.assertIn(f"repos/{REPO}/compare/{TIP}...{HEAD}?per_page=100&page=3", reads)
         self.assertEqual(
-            carried([HELD_PATCH], head_commits=commits, head_total=261), [], "a page cut short"
+            carried([HELD_PATCH], head_commits=commits, head_total=261),
+            [],
+            "a page cut short",
         )
 
     def test_the_exact_carry_past_300_files_is_judged_on_the_two_diffs(self) -> None:
-        docs = [{"filename": f"docs/{i}.md", "status": "modified", "patch": "+x"} for i in range(300)]
+        docs = [
+            {"filename": f"docs/{i}.md", "status": "modified", "patch": "+x"}
+            for i in range(300)
+        ]
         text = docs_diff(301)
         paths = (*PATHS, *(f"docs/{i}.md" for i in range(301)))
         case = {
@@ -454,20 +497,43 @@ class ALiftCarriesOverABaseMerge(unittest.TestCase):
         }
         for name, diffs, lifted in (
             ("the same diffs", [text, text], ["user5"]),
-            ("a diff that differs in one hunk", [text, text.replace(" +1,3 @@", " +1,4 @@", 1)], []),
+            (
+                "a diff that differs in one hunk",
+                [text, text.replace(" +1,3 @@", " +1,4 @@", 1)],
+                [],
+            ),
             ("diffs naming fewer files than the listing", [docs_diff(299)] * 2, []),
         ):
-            with self.subTest(name), mock.patch.object(policy, "_cap_diffs", side_effect=lambda o, n, specs, cs, d=diffs: d if len(specs) == 2 and specs[0].startswith(OLD) else None):
+            with (
+                self.subTest(name),
+                mock.patch.object(
+                    policy,
+                    "_cap_diffs",
+                    side_effect=lambda o, n, specs, cs, d=diffs: (
+                        d if len(specs) == 2 and specs[0].startswith(OLD) else None
+                    ),
+                ),
+            ):
                 self.assertEqual(carried([HELD_PATCH, SHARED_HEAD], **case), lifted)
-        with mock.patch.object(policy, "_cap_diffs", side_effect=lambda o, n, specs, cs: None):
-            self.assertEqual(carried([HELD_PATCH, SHARED_HEAD], **case), [], "no diff read")
+        with mock.patch.object(
+            policy, "_cap_diffs", side_effect=lambda o, n, specs, cs: None
+        ):
+            self.assertEqual(
+                carried([HELD_PATCH, SHARED_HEAD], **case), [], "no diff read"
+            )
 
     def test_a_push_past_300_files_lifts_on_its_diff_and_not_when_it_does_not_read(
         self,
     ) -> None:
         """The owner's decision Q10 of 2026-10-28, at any size (row L445)."""
-        docs = [{"filename": f"docs/{i}.md", "status": "modified", "patch": "+x"} for i in range(300)]
-        pushed = [{"sha": OLD, "parents": [{"sha": MAIN}]}, {"sha": HEAD, "parents": [{"sha": OLD}]}]
+        docs = [
+            {"filename": f"docs/{i}.md", "status": "modified", "patch": "+x"}
+            for i in range(300)
+        ]
+        pushed = [
+            {"sha": OLD, "parents": [{"sha": MAIN}]},
+            {"sha": HEAD, "parents": [{"sha": OLD}]},
+        ]
         across = {
             f"{OLD}...{HEAD}": {
                 "status": "ahead",
@@ -479,7 +545,9 @@ class ALiftCarriesOverABaseMerge(unittest.TestCase):
         }
 
         def read(answer: object) -> object:
-            def cap_diffs(owner: str, name: str, specs: list[str], compares: list[object]) -> object:
+            def cap_diffs(
+                owner: str, name: str, specs: list[str], compares: list[object]
+            ) -> object:
                 if specs != [f"{OLD}...{HEAD}"]:
                     return None
                 if isinstance(answer, Exception):
@@ -493,9 +561,14 @@ class ALiftCarriesOverABaseMerge(unittest.TestCase):
             ("a diff read that fails", policy.PolicyReadError("diff"), []),
             ("a diff naming fewer files than the listing", [docs_diff(299)], []),
         ):
-            with self.subTest(name), mock.patch.object(policy, "_cap_diffs", side_effect=read(answer)):
+            with (
+                self.subTest(name),
+                mock.patch.object(policy, "_cap_diffs", side_effect=read(answer)),
+            ):
                 self.assertEqual(
-                    carried([HELD_PATCH], head_commits=pushed, across=across, hold_paths=[]),
+                    carried(
+                        [HELD_PATCH], head_commits=pushed, across=across, hold_paths=[]
+                    ),
                     lifted,
                 )
 
@@ -533,7 +606,9 @@ class ALiftCarriesOverABaseMerge(unittest.TestCase):
         }  # fmt: skip
         for name, case in refused.items():
             with self.subTest(name):
-                self.assertEqual(carried([HELD_PATCH, SHARED_HEAD], **replay, **case), [])
+                self.assertEqual(
+                    carried([HELD_PATCH, SHARED_HEAD], **replay, **case), []
+                )
         self.assertEqual(carried([HELD_PATCH], default_branch="trunk"), [])
         cases = {
             "a merge that also edits a hold path": ranges([BASE_DOC, SHARED_BASE, HELD_PATCH | {"patch": "+evil"}], [BASE_DOC, SHARED_BASE]),
@@ -559,7 +634,9 @@ class ALiftCarriesOverABaseMerge(unittest.TestCase):
         cases = {
             "an evil merge": {
                 "head_files": [HELD_PATCH | {"patch": "+evil"}],
-                "across": ranges([BASE_DOC, HELD_PATCH | {"patch": "+evil"}], [BASE_DOC]),
+                "across": ranges(
+                    [BASE_DOC, HELD_PATCH | {"patch": "+evil"}], [BASE_DOC]
+                ),
             },
             "a merge that rewrites scripts/helper.sh": {
                 "old_files": [HELD_PATCH, HELPER],
@@ -571,16 +648,28 @@ class ALiftCarriesOverABaseMerge(unittest.TestCase):
             "a merge that adds a file the base touched, with its own content": {
                 "head_files": [
                     HELD_PATCH,
-                    {"filename": "scripts/lib.mjs", "status": "modified", "patch": "+evil"},
+                    {
+                        "filename": "scripts/lib.mjs",
+                        "status": "modified",
+                        "patch": "+evil",
+                    },
                 ],
                 "across": ranges(
                     [
                         BASE_DOC,
-                        {"filename": "scripts/lib.mjs", "status": "modified", "patch": "+evil"},
+                        {
+                            "filename": "scripts/lib.mjs",
+                            "status": "modified",
+                            "patch": "+evil",
+                        },
                     ],
                     [
                         BASE_DOC,
-                        {"filename": "scripts/lib.mjs", "status": "modified", "patch": "+base"},
+                        {
+                            "filename": "scripts/lib.mjs",
+                            "status": "modified",
+                            "patch": "+base",
+                        },
                     ],
                 ),
             },
@@ -630,9 +719,19 @@ class ALiftCarriesOverABaseMerge(unittest.TestCase):
 
     def test_an_unresolved_base_lifts_nothing(self) -> None:
         for answer in ((404, None), (200, {"object": {"sha": "main"}})):
-            with self.subTest(answer), mock.patch.object(policy, "_get", return_value=answer):
+            with (
+                self.subTest(answer),
+                mock.patch.object(policy, "_get", return_value=answer),
+            ):
                 self.assertEqual(
-                    policy.carried_lifters(REPO, CARRIED_PR, [approval()], TRUSTED, floor=policy.floor_for(FLOOR_ROWS)), []
+                    policy.carried_lifters(
+                        REPO,
+                        CARRIED_PR,
+                        [approval()],
+                        TRUSTED,
+                        floor=policy.floor_for(FLOOR_ROWS),
+                    ),
+                    [],
                 )
 
     def test_a_label_removal_lifts_nothing(self) -> None:
@@ -724,7 +823,9 @@ class LaneRiskRefusal(unittest.TestCase):
                 self.assertIs(held[1], person, held)
 
 
-REVIEWED = dataclasses.replace(DOC, path=".github/scripts/pr-unblock/gate-source.mjs")
+REVIEWED = dataclasses.replace(
+    DOC, path=".github/scripts/pr-unblock/dependency-classify.mjs"
+)
 
 
 def security(

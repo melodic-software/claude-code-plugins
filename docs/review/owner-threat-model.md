@@ -27,7 +27,6 @@ model" criteria read one. The owner's words, verbatim with date and source, are 
   [`check-kill-switch`](../../.github/actions/check-kill-switch/),
   [`request-lane-token`](../../.github/actions/request-lane-token/),
   [`resolve-config`](../../.github/actions/resolve-config/),
-  [`select-trusted-text`](../../.github/actions/select-trusted-text/),
   [`open-lane-output`](../../.github/actions/open-lane-output/),
   [`seal-lane-output`](../../.github/actions/seal-lane-output/) and
   [`setup-runner-isolation`](../../.github/actions/setup-runner-isolation/) under

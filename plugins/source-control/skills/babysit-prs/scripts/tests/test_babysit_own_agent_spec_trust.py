@@ -413,6 +413,8 @@ ID_CASES: list[tuple[list[Any], list[int]]] = [
     ([OTHER_BOT_ID], [OTHER_BOT_ID]),
     (["lanes-app", OTHER_BOT_ID], [OTHER_BOT_ID, APP_ID]),
 ]
+
+
 @needs_node
 class TheGateAndAdmissionAgree(unittest.TestCase):
     def test_both_read_the_same_source_labels(self) -> None:
@@ -635,9 +637,7 @@ class TheGateAndAdmissionAgree(unittest.TestCase):
 
     def test_the_repository_own_list_never_names_github_actions(self) -> None:
         rules = json.loads(
-            (
-                GITHUB_ROOT / "actions/resolve-config/admission-rules.json"
-            ).read_text()
+            (GITHUB_ROOT / "actions/resolve-config/admission-rules.json").read_text()
         )
         self.assertNotIn(ACTIONS_ID, rules["own-agents"]["identities"])
 

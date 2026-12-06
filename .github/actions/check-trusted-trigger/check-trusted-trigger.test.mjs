@@ -5,7 +5,6 @@ import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { withRetry } from "../../scripts/pr-merge/enable-auto-merge.mjs";
 import { readOutputs } from "../check-kill-switch/fixtures/read-outputs.mjs";
 import { createRateLimitLatch, RateLimitStop } from "../log-api-budget/rate-guard.mjs";
 import { commitPulls as readCommitPulls, createGitHub, GitHubError, readStore } from "../../scripts/lib/github-client.mjs";
@@ -2548,15 +2547,6 @@ test("createGitHub sends a GraphQL query answered 502 again and a GraphQL mutati
   await assert.rejects(github("POST", "/graphql", { query: "mutation { a }" }), (error) => error instanceof GitHubError && error.status === 502);
   assert.deepEqual(gh.sent, ["POST /graphql", "POST /graphql", "POST /graphql"]);
   assert.deepEqual(gh.slept, [1000]);
-});
-
-test("withRetry over createGitHub sends a query or a mutation that keeps failing on the network 3 times", async () => {
-  for (const [query, sends, attempts] of [["query { n }", 3, 1], ["mutation { a }", 3, 3]]) {
-    const gh = flaky(Array.from({ length: 20 }, () => new TypeError("fetch failed")));
-    const github = withRetry(createGitHub({ ...gh.options, random: () => 0 }), { sleep: async () => {}, random: () => 0 });
-    await assert.rejects(github("POST", "/graphql", { query }), (error) => error.message === "fetch failed" && error.attempts === attempts);
-    assert.equal(gh.sent.length, sends, query);
-  }
 });
 
 test("a GraphQL query answered 502 with retry-after is not sent again, and the next call sends nothing", async () => {
