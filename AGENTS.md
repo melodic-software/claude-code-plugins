@@ -50,4 +50,7 @@ Team conventions live in `docs/conventions`: its `<concern>.yaml` and `.md` file
 
 ## Code Review Rules
 
-Unenforced authoring/review rules live one file per concern in [`docs/review/`](docs/review/README.md).
+Each line names a rule CI does not enforce; the linked file states it in full.
+
+- Org-wide criteria: [`REVIEW.md`](https://github.com/melodic-software/standards/blob/main/REVIEW.md) in `melodic-software/standards`.
+- Repository review rules: [`docs/review/`](docs/review/README.md), one file per concern.
