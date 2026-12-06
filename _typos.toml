@@ -28,3 +28,7 @@ extend-ignore-re = ['\bBA\b']
 [type.windows-acl-whoami]
 extend-glob = ["windows-acl.mjs"]
 extend-ignore-re = ["'/fo'"]
+# generator: vendored upstream gitleaks rules carry upstream rule ids and regex literals:
+# https://github.com/gitleaks/gitleaks/blob/master/config/gitleaks.toml
+[files]
+extend-exclude = ["vendor/gitleaks/gitleaks-rules.json"]

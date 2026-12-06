@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# GENERATED from lib/yaml_subset.py by scripts/sync-shared-copies.sh. Do not edit this copy:
+# edit the canonical source, then rerun the script.
 """A parser for the YAML subset this plugin reads (design thread T22).
 
 The standard library has no YAML parser and the plugin forbids a third-party
@@ -47,6 +49,18 @@ class YamlSubsetError(ValueError):
 _INT = re.compile(r"^[-+]?\d+$")
 _FLOAT = re.compile(r"^[-+]?(\d+\.\d*|\.\d+|\d+)([eE][-+]?\d+)?$")
 _ESCAPES = {"n": "\n", "t": "\t", '"': '"', "\\": "\\", "/": "/"}
+_SCALAR_LITERALS: dict[str, bool | None] = {
+    "null": None,
+    "Null": None,
+    "NULL": None,
+    "~": None,
+    "true": True,
+    "True": True,
+    "TRUE": True,
+    "false": False,
+    "False": False,
+    "FALSE": False,
+}
 
 
 def _is_item(content: str) -> bool:
@@ -85,7 +99,7 @@ def _unquote(text: str, line: int) -> str:
     body = text[1:-1]
     if quote == "'":
         return body.replace("''", "'")
-    out = []
+    out: list[str] = []
     i = 0
     while i < len(body):
         ch = body[i]
@@ -103,12 +117,7 @@ def _unquote(text: str, line: int) -> str:
     return "".join(out)
 
 
-def _scalar(text: str, line: int) -> Any:
-    text = text.strip()
-    if text == "":
-        return None
-    if text[0] in ("'", '"'):
-        return _unquote(text, line)
+def _reject_unsupported_scalar(text: str, line: int) -> None:
     if text[0] == "{":
         raise YamlSubsetError(
             line, "flow mapping ({...}) is outside the subset; use block style"
@@ -119,14 +128,19 @@ def _scalar(text: str, line: int) -> Any:
         raise YamlSubsetError(line, "tags are outside the subset")
     if text in ("|", ">", "|-", ">-", "|+", ">+"):
         raise YamlSubsetError(line, "block scalars (| and >) are outside the subset")
+
+
+def _scalar(text: str, line: int) -> Any:
+    text = text.strip()
+    if text == "":
+        return None
+    if text[0] in ("'", '"'):
+        return _unquote(text, line)
+    _reject_unsupported_scalar(text, line)
     if text[0] == "[":
         return _flow_sequence(text, line)
-    if text in ("null", "Null", "NULL", "~"):
-        return None
-    if text in ("true", "True", "TRUE"):
-        return True
-    if text in ("false", "False", "FALSE"):
-        return False
+    if text in _SCALAR_LITERALS:
+        return _SCALAR_LITERALS[text]
     if _INT.match(text):
         return int(text)
     if _FLOAT.match(text):
@@ -134,12 +148,7 @@ def _scalar(text: str, line: int) -> Any:
     return text
 
 
-def _flow_sequence(text: str, line: int) -> list[Any]:
-    if not text.endswith("]"):
-        raise YamlSubsetError(line, "unterminated flow sequence")
-    body = text[1:-1].strip()
-    if body == "":
-        return []
+def _split_flow_items(body: str) -> list[str]:
     items: list[str] = []
     current = ""
     quote = None
@@ -167,9 +176,18 @@ def _flow_sequence(text: str, line: int) -> list[Any]:
             continue
         current += ch
     items.append(current)
+    return items
+
+
+def _flow_sequence(text: str, line: int) -> list[Any]:
+    if not text.endswith("]"):
+        raise YamlSubsetError(line, "unterminated flow sequence")
+    body = text[1:-1].strip()
+    if body == "":
+        return []
     result: list[Any] = []
-    for item in items:
-        item = item.strip()
+    for raw_item in _split_flow_items(body):
+        item = raw_item.strip()
         if item.startswith("["):
             raise YamlSubsetError(line, "nested flow sequences are outside the subset")
         result.append(_scalar(item, line))

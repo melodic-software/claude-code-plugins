@@ -1081,7 +1081,7 @@ jobs:
         with:
           standards-ref: ${{ steps.standards.outputs.sha || env.STANDARDS_COMMIT || 'main' }}
           paths: ${{ steps.typos_paths.outputs.paths }}
-          exclude: plugins/*/vendor/gitleaks/gitleaks-rules.json plugins/*/skills/*/vendor/** plugins/*/tools/*/vendor/** plugins/testing/skills/audit/evals/judge-calibration/cases/** plugins/developer-experience/evals/sources/labels/** .github/verify-legacy-fails.json plugins/review/evals/revert-*/fixtures/**
+          exclude: vendor/gitleaks/gitleaks-rules.json plugins/*/vendor/gitleaks/gitleaks-rules.json plugins/*/skills/*/vendor/** plugins/*/tools/*/vendor/** plugins/testing/skills/audit/evals/judge-calibration/cases/** plugins/developer-experience/evals/sources/labels/** .github/verify-legacy-fails.json plugins/review/evals/revert-*/fixtures/**
 
       - name: Scan for secrets
         id: gitleaks
@@ -1671,7 +1671,7 @@ jobs:
           bash scripts/hook-census.test.sh
           bash scripts/hook-census.sh --versions
           echo "lizard $(lizard --version)"
-          python3 plugins/performance/scripts/ratchet.py check --file .performance/ratchets.json
+          python3 lib/ratchet.py check --file .performance/ratchets.json
 
       - name: Report not applicable to a docs-only diff
         if: needs.select-tests.outputs.run_tests == 'false'

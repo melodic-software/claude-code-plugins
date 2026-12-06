@@ -1,4 +1,4 @@
-# GENERATED from plugins/performance/scripts/ratchet.py by scripts/sync-shared-copies.sh. Do not edit this copy:
+# GENERATED from lib/ratchet.py by scripts/sync-shared-copies.sh. Do not edit this copy:
 # edit the canonical source, then rerun the script.
 """Counter ceilings a CI step can enforce: the ratchet behind /performance:protect.
 
@@ -54,11 +54,12 @@ import argparse
 import datetime
 import json
 import math
-import os
 import re
 import subprocess
 import sys
-from typing import NoReturn
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any, NoReturn, cast
 
 DEFAULT_FILE = ".performance/ratchets.json"
 KEYS = ("name", "command", "field", "ceiling", "goal")
@@ -67,6 +68,12 @@ TIMEOUT_SECONDS = 300
 NUMBER = r"(\d+(?:\.\d+)?)"
 MARKER = re.compile(r"ratchet-break-glass\(([^)]*)\):(.*)")
 EXCEPTION_FIELDS = ("reason", "expires", "approved-by")
+
+Number = int | float
+PerFileCounts = dict[str, Number]
+CounterEntry = dict[str, Any]
+RatchetData = dict[str, Any]
+JudgeRow = tuple[str, Number, Number, int, list[str]]
 
 
 def fail(message: str) -> NoReturn:
@@ -82,7 +89,7 @@ def is_number(value: object) -> bool:
     )
 
 
-def load(path: str) -> dict:
+def load(path: str) -> RatchetData:
     try:
         with open(path, encoding="utf-8") as handle:
             data = json.load(handle)
@@ -91,54 +98,70 @@ def load(path: str) -> dict:
     except json.JSONDecodeError as error:
         fail(f"{path} is not valid JSON: {error}")
     validate(path, data)
-    return data
+    return cast(RatchetData, data)
+
+
+def _validate_counter(where: str, raw_counter: object) -> str:
+    if not isinstance(raw_counter, dict):
+        fail(
+            f"{where} must carry exactly the keys {', '.join(KEYS)}, "
+            f"or {', '.join(PER_FILE_KEYS)} for a per-file counter."
+        )
+    counter = cast(CounterEntry, raw_counter)
+    if set(counter) not in (set(KEYS), set(PER_FILE_KEYS)):
+        fail(
+            f"{where} must carry exactly the keys {', '.join(KEYS)}, "
+            f"or {', '.join(PER_FILE_KEYS)} for a per-file counter."
+        )
+    for key in ("name", "command", "field", "goal"):
+        if not isinstance(counter[key], str) or not counter[key].strip():
+            fail(f"{where}: {key} must be a non-empty string.")
+    if "ceilings" in counter:
+        raw_ceilings = counter["ceilings"]
+        if not isinstance(raw_ceilings, dict):
+            fail(f"{where}: ceilings must be an object of file path to ceiling.")
+        for file, ceiling in cast(dict[object, object], raw_ceilings).items():
+            if (
+                not isinstance(file, str)
+                or not file.strip()
+                or not is_number(ceiling)
+                or cast(Number, ceiling) < 0
+            ):
+                fail(
+                    f"{where}: ceilings[{file!r}] must be a finite number of at least 0."
+                )
+    elif not is_number(counter["ceiling"]):
+        fail(f"{where}: ceiling must be a finite number, got {counter['ceiling']!r}.")
+    return cast(str, counter["name"])
 
 
 def validate(path: str, data: object) -> None:
-    if not isinstance(data, dict) or set(data) - {"break_glass"} != {"counters"}:
+    if not isinstance(data, dict):
         fail(
             f'{path} must be an object with the key "counters" and, optionally, "break_glass".'
         )
-    if not isinstance(data.get("break_glass", False), bool):
+    mapping = cast(dict[object, object], data)
+    if set(mapping) - {"break_glass"} != {"counters"}:
+        fail(
+            f'{path} must be an object with the key "counters" and, optionally, "break_glass".'
+        )
+    if not isinstance(mapping.get("break_glass", False), bool):
         fail(f'{path}: "break_glass" must be true or false.')
-    counters = data["counters"]
+    counters = mapping["counters"]
     if not isinstance(counters, list):
         fail(f'{path}: "counters" must be a list.')
     seen: set[str] = set()
-    for index, counter in enumerate(counters):
+    for index, counter in enumerate(cast(list[object], counters)):
         where = f"{path} counters[{index}]"
-        if not isinstance(counter, dict) or set(counter) not in (
-            set(KEYS),
-            set(PER_FILE_KEYS),
-        ):
-            fail(
-                f"{where} must carry exactly the keys {', '.join(KEYS)}, "
-                f"or {', '.join(PER_FILE_KEYS)} for a per-file counter."
-            )
-        for key in ("name", "command", "field", "goal"):
-            if not isinstance(counter[key], str) or not counter[key].strip():
-                fail(f"{where}: {key} must be a non-empty string.")
-        if "ceilings" in counter:
-            ceilings = counter["ceilings"]
-            if not isinstance(ceilings, dict):
-                fail(f"{where}: ceilings must be an object of file path to ceiling.")
-            for file, ceiling in ceilings.items():
-                if not file.strip() or not is_number(ceiling) or ceiling < 0:
-                    fail(
-                        f"{where}: ceilings[{file!r}] must be a finite number of at least 0."
-                    )
-        elif not is_number(counter["ceiling"]):
-            fail(
-                f"{where}: ceiling must be a finite number, got {counter['ceiling']!r}."
-            )
-        if counter["name"] in seen:
-            fail(f"{where}: duplicate counter name {counter['name']!r}.")
-        seen.add(counter["name"])
+        name = _validate_counter(where, counter)
+        if name in seen:
+            fail(f"{where}: duplicate counter name {name!r}.")
+        seen.add(name)
 
 
-def save(path: str, data: dict) -> None:
+def save(path: str, data: RatchetData) -> None:
     try:
-        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
         with open(path, "w", encoding="utf-8") as handle:
             json.dump(data, handle, indent=2, ensure_ascii=False)
             handle.write("\n")
@@ -166,15 +189,16 @@ def run(name: str, command: str) -> str:
     return result.stdout
 
 
-def number(name: str, field: str, text: str) -> int | float:
-    value = float(text) if "." in text else int(text)
+def number(name: str, field: str, text: str) -> Number:
+    value: Number = float(text) if "." in text else int(text)
     if not is_number(value):
         fail(f"counter {name!r}: {field}={text[:40]}... is not a finite number.")
     return value
 
 
-def measure(counter: dict) -> int | float | dict[str, int | float]:
-    name, field = counter["name"], counter["field"]
+def measure(counter: CounterEntry) -> Number | PerFileCounts:
+    name: str = counter["name"]
+    field: str = counter["field"]
     stdout = run(name, counter["command"])
     if "ceilings" in counter:
         return per_file_counts(name, field, stdout)
@@ -188,9 +212,9 @@ def measure(counter: dict) -> int | float | dict[str, int | float]:
     return number(name, field, match.group(1))
 
 
-def per_file_counts(name: str, field: str, stdout: str) -> dict[str, int | float]:
+def per_file_counts(name: str, field: str, stdout: str) -> PerFileCounts:
     line_pattern = re.compile(rf"(\S.*?)\s+{re.escape(field)}={NUMBER}")
-    counts: dict[str, int | float] = {}
+    counts: PerFileCounts = {}
     for line in stdout.splitlines():
         if not line.strip():
             continue
@@ -231,8 +255,9 @@ def exceptions(name: str, path: str) -> tuple[int, list[str]]:
             lines = handle.read().splitlines()
     except OSError:
         return 0, []
-    today = datetime.date.today()
-    valid, problems = 0, []
+    today = datetime.datetime.now(tz=datetime.timezone.utc).astimezone().date()
+    valid = 0
+    problems: list[str] = []
     for line_number, line in enumerate(lines, 1):
         match = MARKER.search(line)
         if match is None or match.group(1).strip() != name:
@@ -245,10 +270,12 @@ def exceptions(name: str, path: str) -> tuple[int, list[str]]:
     return valid, problems
 
 
-def judge_files(counter: dict, counts: dict, break_glass: bool) -> list[tuple]:
+def judge_files(
+    counter: CounterEntry, counts: PerFileCounts, break_glass: bool
+) -> list[JudgeRow]:
     """One (path, value, ceiling, allowed, problems) row per counted or ceilinged file."""
-    ceilings = counter["ceilings"]
-    rows = []
+    ceilings: PerFileCounts = counter["ceilings"]
+    rows: list[JudgeRow] = []
     for path in sorted(set(counts) | set(ceilings)):
         allowed, problems = (
             exceptions(counter["name"], path) if break_glass else (0, [])
@@ -259,8 +286,11 @@ def judge_files(counter: dict, counts: dict, break_glass: bool) -> list[tuple]:
     return rows
 
 
-def check_per_file(counter: dict, counts: dict, break_glass: bool) -> int:
-    name, field = counter["name"], counter["field"]
+def check_per_file(
+    counter: CounterEntry, counts: PerFileCounts, break_glass: bool
+) -> int:
+    name: str = counter["name"]
+    field: str = counter["field"]
     above = below = 0
     for path, value, ceiling, allowed, problems in judge_files(
         counter, counts, break_glass
@@ -292,17 +322,17 @@ def check_per_file(counter: dict, counts: dict, break_glass: bool) -> int:
 
 def cmd_check(args: argparse.Namespace) -> int:
     data = load(args.file)
-    counters = data["counters"]
+    counters: list[CounterEntry] = data["counters"]
     if not counters:
         fail(f"{args.file} lists no counters; a check over nothing protects nothing.")
-    break_glass = data.get("break_glass", False)
+    break_glass: bool = data.get("break_glass", False)
     above = 0
     for counter in counters:
         value = measure(counter)
-        if "ceilings" in counter:
+        if isinstance(value, dict):
             above += check_per_file(counter, value, break_glass)
             continue
-        ceiling = counter["ceiling"]
+        ceiling: Number = counter["ceiling"]
         if value > ceiling:
             above += 1
             print(
@@ -319,7 +349,7 @@ def cmd_check(args: argparse.Namespace) -> int:
     return 1 if above else 0
 
 
-def measure_runs(counter: dict, runs: int) -> int | float | dict[str, int | float]:
+def measure_runs(counter: CounterEntry, runs: int) -> Number | PerFileCounts:
     values = [measure(counter) for _ in range(runs)]
     if any(value != values[0] for value in values[1:]):
         fail(
@@ -342,10 +372,12 @@ def positive_int(text: str) -> int:
     return value
 
 
-def tighten_per_file(counter: dict, counts: dict, break_glass: bool) -> tuple[int, int]:
-    name = counter["name"]
+def tighten_per_file(
+    counter: CounterEntry, counts: PerFileCounts, break_glass: bool
+) -> tuple[int, int]:
+    name: str = counter["name"]
     changed = above = 0
-    lowered: dict[str, int | float] = {}
+    lowered: PerFileCounts = {}
     for path, value, ceiling, allowed, problems in judge_files(
         counter, counts, break_glass
     ):
@@ -368,15 +400,15 @@ def tighten_per_file(counter: dict, counts: dict, break_glass: bool) -> tuple[in
 
 def cmd_propose_tighten(args: argparse.Namespace) -> int:
     data = load(args.file)
-    counters = data["counters"]
+    counters: list[CounterEntry] = data["counters"]
     if not counters:
         fail(f"{args.file} lists no counters; there is nothing to tighten.")
-    break_glass = data.get("break_glass", False)
+    break_glass: bool = data.get("break_glass", False)
     changed = 0
     above = 0
     for counter in counters:
         value = measure_runs(counter, args.runs)
-        if "ceilings" in counter:
+        if isinstance(value, dict):
             file_changed, file_above = tighten_per_file(counter, value, break_glass)
             changed += file_changed
             above += file_above
@@ -401,16 +433,22 @@ def cmd_propose_tighten(args: argparse.Namespace) -> int:
 
 
 def cmd_add(args: argparse.Namespace) -> int:
-    data = load(args.file) if os.path.exists(args.file) else {"counters": []}
+    data: RatchetData = (
+        load(args.file) if Path(args.file).exists() else {"counters": []}
+    )
     if args.break_glass is not None:
         data.setdefault("break_glass", args.break_glass == "on")
-    entry = {key: getattr(args, key) for key in ("name", "command", "field", "goal")}
+    entry: CounterEntry = {
+        key: getattr(args, key) for key in ("name", "command", "field", "goal")
+    }
     entry["ceilings" if args.per_file else "ceiling"] = {} if args.per_file else 0
     validate(args.file, {**data, "counters": [*data["counters"], entry]})
     value = measure_runs(entry, args.runs)
-    if args.per_file:
+    if isinstance(value, dict):
         entry["ceilings"] = {path: count for path, count in value.items() if count > 0}
-        shown = f"{len(entry['ceilings'])} file ceiling(s), {sum(value.values())} total"
+        shown: str | Number = (
+            f"{len(entry['ceilings'])} file ceiling(s), {sum(value.values())} total"
+        )
     else:
         entry["ceiling"] = shown = value
     data["counters"].append(entry)
@@ -422,7 +460,7 @@ def cmd_add(args: argparse.Namespace) -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n", 1)[0])
     sub = parser.add_subparsers(dest="action", required=True)
-    handlers = {
+    handlers: dict[str, Callable[[argparse.Namespace], int]] = {
         "check": cmd_check,
         "propose-tighten": cmd_propose_tighten,
         "add": cmd_add,
@@ -441,7 +479,8 @@ def main() -> int:
             child.add_argument("--per-file", action="store_true")
             child.add_argument("--break-glass", choices=("on", "off"))
     args = parser.parse_args()
-    return args.handler(args)
+    handler = cast(Callable[[argparse.Namespace], int], args.handler)
+    return handler(args)
 
 
 if __name__ == "__main__":
