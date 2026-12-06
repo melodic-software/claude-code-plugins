@@ -9,7 +9,7 @@ on:
       - 'plugins/**/requirements*.txt'
       - 'plugins/**/requirements*.in'
   schedule:
-    - cron: '23 */6 * * *'
+    - cron: '23 7 * * *'
   workflow_dispatch:
 
 permissions: {}

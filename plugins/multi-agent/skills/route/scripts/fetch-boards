@@ -260,12 +260,25 @@ while IFS=$'\t' read -r row_id row_link row_max_age row_expect; do
   page_state="$(jq -r '.pages[0].state // "unread"' "$row_manifest")"
   page_state="${page_state%$'\r'}"
   page_date=""
+  parsed_file=""
+  parse_status="miss"
+  parsed_rows=0
   if [[ "$page_state" == "read" && -n "$page_file" && -f "$page_file" ]]; then
     page_date="$(extract_page_date "$page_file")"
     page_date="${page_date%$'\r'}"
+    if [[ -f "$SCRIPT_DIR/parse-board" ]] && command -v node >/dev/null 2>&1; then
+      cand_parsed="${page_file}.parsed.json"
+      if node "$SCRIPT_DIR/parse-board" --file "$page_file" --source-id "$row_id" --out "$cand_parsed" >/dev/null 2>&1 && [[ -s "$cand_parsed" ]]; then
+        parsed_file="$cand_parsed"
+        parse_status="$(jq -r '.status // "miss"' "$cand_parsed" 2>/dev/null || echo miss)"
+        parse_status="${parse_status%$'\r'}"
+        parsed_rows="$(jq -r '(.rows // []) | length' "$cand_parsed" 2>/dev/null || echo 0)"
+        parsed_rows="${parsed_rows%$'\r'}"
+      fi
+    fi
   fi
 
-  jq -cn --arg sid "$row_id" --arg pdate "$page_date" --slurpfile m "$row_manifest" '
+  jq -cn --arg sid "$row_id" --arg pdate "$page_date" --arg pfile "$parsed_file" --arg pstatus "$parse_status" --argjson prows "${parsed_rows:-0}" --slurpfile m "$row_manifest" '
     ($m[0].pages[0] // {state: "unread", reason: "empty-manifest", stale: false}) as $p
     | {
         source_id: $sid,
@@ -281,7 +294,10 @@ while IFS=$'\t' read -r row_id row_link row_max_age row_expect; do
         age_seconds: ($p.age_seconds // null),
         file: ($p.file // null),
         sha256: ($p.sha256 // null),
-        page_date: (if $pdate == "" then null else $pdate end)
+        page_date: (if $pdate == "" then null else $pdate end),
+        parsed_file: (if $pfile == "" then null else $pfile end),
+        parse_status: (if ($p.state // "unread") == "read" then $pstatus else null end),
+        parsed_rows: (if ($p.state // "unread") == "read" then $prows else 0 end)
       }
   ' >>"$BOARDS_JSONL"
 done <"$ROWS_TSV"
