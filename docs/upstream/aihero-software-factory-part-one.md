@@ -142,7 +142,7 @@ not linked.
 | Item | Disposition | Landed |
 |---|---|---|
 | The GitHub settings repository's docs were out of date on issue types for user repositories, the Work status field, the four hold states and a superseded work-class axis | **take**: corrected | [github-iac#914](https://github.com/melodic-software/github-iac/pull/914) |
-| A shared resolve-main-tip action for the 98 inline copies | **no change**: each copy runs before checkout, so a local action cannot load, and [`callers.test.mjs`](../../.github/actions/resolve-config/callers.test.mjs) already holds every copy to one script | none |
+| A shared resolve-main-tip action for the 98 inline copies | **no change**: each copy runs before checkout, so a local action cannot load, and `callers.test.mjs` already holds every copy to one script | none |
 
 ### Deferred
 

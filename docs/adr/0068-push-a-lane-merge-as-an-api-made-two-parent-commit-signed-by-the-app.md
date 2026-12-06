@@ -30,7 +30,7 @@ The runner, not the model, makes the merge commit through the Git Data API
    that can write. The write runner branches on the resolved `prepare` output, never on the
    skill's name. Basis:
    [`pr-pipeline.schema.json:171-186`](../conventions/pr-pipeline/pr-pipeline.schema.json);
-   [`resolve.mjs:203-215`](../../.github/actions/resolve-config/resolve.mjs);
+   `resolve.mjs:203-215`;
    `pr-run-activity-write.yml`, the steps that
    test the `Resolve the config` step's `prepare` output.
 2. Before any model turn, the base's `prepare.sh` runs `git merge --no-commit --no-ff` of the

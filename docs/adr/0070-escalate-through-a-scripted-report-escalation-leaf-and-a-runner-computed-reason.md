@@ -13,7 +13,7 @@ When `resolve-conflicts` cannot finish a merge, the PR goes to a person through 
 contract: the human-gated role label plus a machine-marked comment
 ([loop-lane README, "2. Escalation contract"](../contracts/loop-lane/README.md#2-escalation-contract)). The leaf's
 `mutate-branch` grant holds `pull-requests: read` and `issues: read`, so it cannot label or comment
-([`effect-grants.json`](../../.github/actions/resolve-config/effect-grants.json)). The activity's
+(`effect-grants.json`). The activity's
 `verdict.json` is written after untrusted processing in the same job and is never trusted
 ([ADR 0148](0148-adopt-composable-ci-workflows-factory-architecture.md) Decision 6, formerly ADR 0053
 point 4).
@@ -26,7 +26,7 @@ point 4).
    ([ADR 0148](0148-adopt-composable-ci-workflows-factory-architecture.md) Decision 6, formerly ADR 0067). The pr-unblock caller
    runs it as its own job after `resolve-conflicts`, only when that job set a reason and was not
    cancelled. Basis: [`pr-pipeline.yaml:33-39`](../conventions/pr-pipeline.yaml);
-   [`activity-rules.json:5-8`](../../.github/actions/resolve-config/activity-rules.json);
+   `activity-rules.json:5-8`;
    `pr-unblock-resolve-conflicts.yml`, job `report-escalation`.
 2. **The reason comes from runner steps only.** The write runner's `escalation-reason` output is
    one of `protected-path-conflict`, `workflow-staged`, `repeat-cap` or `unresolved-conflict`, set
@@ -47,7 +47,7 @@ point 4).
 
 - **Widen `mutate-branch` with PR and issue write.** Rejected: every branch-writing activity would
   gain the grant, and `effect-grants.json` is trust root. Basis:
-  [`effect-grants.json`](../../.github/actions/resolve-config/effect-grants.json); pr-pipeline
+  `effect-grants.json`; pr-pipeline
   README, "Trust-root paths".
 - **Escalate through the check run only.** Rejected: no label means the attend-queue never sees
   the item, so the loop-lane contract is not met. Basis: loop-lane README, "2. Escalation
