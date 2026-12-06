@@ -118,10 +118,35 @@ def write_private(path, text):
     replace_into(tmp, path)
 
 
-def plugin_build(here=None):
+def _build_sources(root: Path, seen: set[Path] | None = None) -> list[Path]:
+    visited: set[Path] = seen if seen is not None else set()
+    real = root.resolve()
+    if real in visited:
+        return []
+    visited.add(real)
+    files: list[Path] = []
+    for entry in sorted(root.iterdir(), key=lambda p: p.name):
+        if (
+            entry.is_file()
+            and entry.suffix == ".py"
+            and not entry.name.startswith("test_")
+        ):
+            files.append(entry)
+        elif (
+            entry.is_dir()
+            and entry.name not in ("tests", "__pycache__")
+            and not entry.name.startswith(".")
+            and (entry / "__init__.py").is_file()
+        ):
+            files.extend(_build_sources(entry, visited))
+    return files
+
+
+def plugin_build(here: str | Path | None = None) -> dict[str, str | None]:
     """{pluginVersion, sourceHash} of the plugin copy in `here` (default: this file's folder): the
-    version in the plugin manifest beside `here`, and a SHA-256 of the non-test .py files in `here`.
-    Either is None when unreadable. A server records its own at start; a control script compares."""
+    version in the plugin manifest beside `here`, and a SHA-256 of the non-test .py files in `here`
+    and its Python subpackages. Either is None when unreadable. A server records its own at start;
+    a control script compares."""
     here = Path(here or Path(__file__).resolve().parent)
     try:
         manifest = json.loads(
@@ -132,9 +157,11 @@ def plugin_build(here=None):
         version = None
     digest = hashlib.sha256()
     try:
-        for f in sorted(here.glob("*.py")):
-            if not f.name.startswith("test_"):
-                digest.update(f.name.encode("utf-8") + b"\0" + f.read_bytes() + b"\0")
+        for f in sorted(
+            _build_sources(here), key=lambda p: p.relative_to(here).as_posix()
+        ):
+            rel = f.relative_to(here).as_posix()
+            digest.update(rel.encode("utf-8") + b"\0" + f.read_bytes() + b"\0")
         source = digest.hexdigest()
     except OSError:
         source = None
