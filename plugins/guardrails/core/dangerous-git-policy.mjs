@@ -19,6 +19,7 @@ import {
   defaultReadTempScratch,
   extractInheritedLocatingOpts,
 } from "./git-probes.mjs";
+import { preprocessPowerShellCommand } from "./ps-command-classify.mjs";
 import {
   composeGitEffectiveDir,
   createShellVarState,
@@ -53,6 +54,7 @@ function createEvalContext(input) {
   );
   return {
     command: String(input.command ?? ""),
+    rawPayload: String(input.rawPayload ?? ""),
     tool: input.tool ?? "Bash",
     cwd: input.cwd || process.cwd(),
     env,
@@ -262,7 +264,20 @@ export function evaluateDangerousGitCommand(input) {
     };
   }
   const ctx = createEvalContext(input);
-  evaluateCommandText(ctx, command);
+  let textToParse = command;
+  if (ctx.tool === "PowerShell") {
+    const ps = preprocessPowerShellCommand(ctx);
+    if (ps.action === "deny") {
+      ctx.hardStop = ps.hardStop;
+    } else if (ps.action === "allow") {
+      textToParse = "";
+    } else {
+      textToParse = ps.command;
+    }
+  }
+  if (!ctx.hardStop && textToParse) {
+    evaluateCommandText(ctx, textToParse);
+  }
 
   if (ctx.hardStop) {
     return {

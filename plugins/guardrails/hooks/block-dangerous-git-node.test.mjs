@@ -1,6 +1,7 @@
 // test-scope: plugins/guardrails/core/*.mjs
 // test-scope: plugins/guardrails/hooks/block-dangerous-git.mjs plugins/guardrails/hooks/session-attended.mjs plugins/guardrails/hooks/session-attended.env
-// test-scope: plugins/guardrails/hooks/abort-boundary.sh plugins/guardrails/hooks/block-dangerous-git.sh plugins/guardrails/hooks/hook-bash-parse.sh plugins/guardrails/hooks/hook-git-parse.sh plugins/guardrails/hooks/hook-git.sh plugins/guardrails/hooks/hook-json.sh plugins/guardrails/hooks/hook-output.sh plugins/guardrails/hooks/hook-path.sh plugins/guardrails/hooks/hook-shell-words.sh plugins/guardrails/hooks/hook-stdin.sh plugins/guardrails/hooks/hook-telemetry.sh plugins/guardrails/hooks/refuse.sh plugins/guardrails/hooks/session-attended.sh
+// test-scope: plugins/guardrails/hooks/abort-boundary.sh plugins/guardrails/hooks/block-dangerous-git.sh plugins/guardrails/hooks/guard-requires.sh plugins/guardrails/hooks/hook-bash-parse.sh plugins/guardrails/hooks/hook-git-parse.sh plugins/guardrails/hooks/hook-git.sh plugins/guardrails/hooks/hook-json.sh plugins/guardrails/hooks/hook-output.sh plugins/guardrails/hooks/hook-path.sh plugins/guardrails/hooks/hook-shell-words.sh plugins/guardrails/hooks/hook-stdin.sh plugins/guardrails/hooks/hook-telemetry.sh plugins/guardrails/hooks/refuse.sh plugins/guardrails/hooks/session-attended.sh
+// test-scope: plugins/guardrails/lib/powershell/ps-command.sh
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -257,16 +258,56 @@ describe("hooks/block-dangerous-git.mjs adapter and parity with block-dangerous-
           GUARDRAILS_SESSION_UNWATCHED: "1",
         },
       },
+      { tool: "PowerShell", cmd: "iex 'git push --force origin main'" },
+      { tool: "PowerShell", cmd: "Invoke-Expression 'git reset --hard'" },
+      { tool: "PowerShell", cmd: "& 'git' push --force origin main" },
+      { tool: "PowerShell", cmd: "pwsh -Command 'git push --force'" },
+      { tool: "PowerShell", cmd: "cmd /c 'git reset --hard'" },
+      { tool: "PowerShell", cmd: "git push --force origin main" },
+      { tool: "PowerShell", cmd: "git.exe reset --hard" },
+      { tool: "PowerShell", cmd: "Get-ChildItem | Select-Object Name" },
+      { tool: "PowerShell", cmd: "git status --short" },
+      { tool: "PowerShell", cmd: "$(git rev-parse --short HEAD)" },
+      { tool: "PowerShell", cmd: "$(git push --force origin main)" },
+      {
+        tool: "PowerShell",
+        cmd: "iex 'Write-Host hi'; git reset --hard",
+        env: { CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW: "ps-unparsable-dynamic-invocation" },
+      },
+      {
+        tool: "PowerShell",
+        cmd: "iex 'Write-Host hi'",
+        env: { CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW: "ps-unparsable-dynamic-invocation" },
+      },
+      {
+        tool: "PowerShell",
+        cmd: "iex 'git push --force'",
+        env: {
+          CLAUDE_CODE_SESSION_ATTENDED: "1",
+          CLAUDE_CODE_ENTRYPOINT: "cli",
+          GUARDRAILS_SESSION_UNWATCHED: "1",
+        },
+      },
+      { tool: "PowerShell", cmd: "git status\rgit push --force" },
     ];
 
     for (const c of cases) {
       const dir = c.cwd ?? repoSha1;
-      const payload = { tool_name: "Bash", cwd: dir, tool_input: { command: c.cmd } };
+      const tool = c.tool ?? "Bash";
+      const payload = { tool_name: tool, cwd: dir, tool_input: { command: c.cmd } };
       const nodeRes = runHook("node", payload, dir, c.env);
       const bashRes = runHook("bash", payload, dir, c.env);
-      assert.equal(nodeRes.status, bashRes.status, `exit status mismatch for: ${c.cmd}`);
-      assert.equal(nodeRes.stdout.trim(), bashRes.stdout.trim(), `stdout mismatch for: ${c.cmd}`);
-      assert.equal(nodeRes.stderr.trim(), bashRes.stderr.trim(), `stderr mismatch for: ${c.cmd}`);
+      assert.equal(nodeRes.status, bashRes.status, `exit status mismatch for (${tool}): ${c.cmd}`);
+      assert.equal(
+        nodeRes.stdout.trim(),
+        bashRes.stdout.trim(),
+        `stdout mismatch for (${tool}): ${c.cmd}`,
+      );
+      assert.equal(
+        nodeRes.stderr.trim(),
+        bashRes.stderr.trim(),
+        `stderr mismatch for (${tool}): ${c.cmd}`,
+      );
     }
   });
 });

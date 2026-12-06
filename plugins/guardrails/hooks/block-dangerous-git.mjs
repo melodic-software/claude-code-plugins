@@ -19,6 +19,8 @@ const HARD_STRUCTURAL_RULES = new Set([
   "alias-depth-cap",
   "alias-traversal-cap",
 ]);
+const isHardStructuralRule = (ruleId) =>
+  HARD_STRUCTURAL_RULES.has(ruleId) || String(ruleId ?? "").startsWith("powershell-unparsable-");
 const CORRELATION_KEYS = ["session_id", "prompt_id", "tool_use_id", "agent_id"];
 const CORR_VAL_RE = /^[A-Za-z0-9._-]+$/;
 
@@ -182,7 +184,7 @@ async function readHookPayload(env) {
     process.stderr.write("BLOCKED: the hook payload could not be parsed.\n");
     process.exit(2);
   }
-  return parsed.payload;
+  return { payload: parsed.payload, raw: stdinResult.raw };
 }
 
 function respondWithVerdict(verdict, ctx) {
@@ -226,7 +228,7 @@ function respondWithVerdict(verdict, ctx) {
     );
   }
   process.stderr.write(`${verdict.reason}\n`);
-  if (ctx.attended && ctx.unwatched && !HARD_STRUCTURAL_RULES.has(verdict.ruleId)) {
+  if (ctx.attended && ctx.unwatched && !isHardStructuralRule(verdict.ruleId)) {
     process.stderr.write(
       `Nobody is watching this session (GUARDRAILS_SESSION_UNWATCHED=1), so this was refused instead of asked.\nDo not retry it another way. Leave it for a person to run later, and report this command:\n${ctx.command}\n`,
     );
@@ -240,7 +242,7 @@ async function run() {
     process.exit(0);
   }
   const startMs = performance.now();
-  const payload = await readHookPayload(env);
+  const { payload, raw } = await readHookPayload(env);
   const command = payload?.tool_input?.command;
   if (typeof command !== "string" || !command) process.exit(0);
 
@@ -255,6 +257,7 @@ async function run() {
 
   const verdict = evaluateDangerousGitCommand({
     command,
+    rawPayload: raw,
     tool: toolName,
     cwd,
     env,

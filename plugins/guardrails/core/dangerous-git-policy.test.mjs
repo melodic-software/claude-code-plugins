@@ -271,6 +271,46 @@ describe("pure dangerous-git policy evaluation (DI, zero git spawn)", () => {
     assert.equal(evalPure("git status\0").ruleId, "nul-byte");
     assert.equal(evalPure(`git status ${"a".repeat(MAX_COMMAND_LEN)}`).ruleId, "too-long");
   });
+
+  test("classifies PowerShell commands fail-closed before Bash parsing", () => {
+    const evalPs = (command, extra = {}) => evalPure(command, { tool: "PowerShell", ...extra });
+    assert.equal(
+      evalPs("iex 'git push --force origin main'").ruleId,
+      "powershell-unparsable-dynamic-invocation",
+    );
+    assert.equal(
+      evalPs("Invoke-Expression 'git reset --hard'").ruleId,
+      "powershell-unparsable-dynamic-invocation",
+    );
+    assert.equal(
+      evalPs("& 'git' push --force origin main").ruleId,
+      "powershell-unparsable-dynamic-invocation",
+    );
+    assert.equal(
+      evalPs("pwsh -Command 'git push --force'").ruleId,
+      "powershell-unparsable-launcher",
+    );
+    assert.equal(evalPs("cmd /c 'git reset --hard'").ruleId, "powershell-unparsable-launcher");
+    assert.equal(evalPs("git push --force origin main").ruleId, "push-force");
+    assert.equal(evalPs("git.exe reset --hard").ruleId, "reset-hard");
+    assert.equal(evalPs("Get-ChildItem | Select-Object Name").decision, "allow");
+    assert.equal(evalPs("git status --short").decision, "allow");
+    assert.equal(evalPs("$(git rev-parse --short HEAD)").decision, "allow");
+    assert.equal(
+      evalPs("$(git push --force origin main)").ruleId,
+      "powershell-unparsable-special-construct",
+    );
+    assert.equal(
+      evalPs("iex 'Write-Host hi'; git reset --hard", { allow: "ps-unparsable-dynamic-invocation" })
+        .ruleId,
+      "reset-hard",
+    );
+    assert.equal(
+      evalPs("iex 'Write-Host hi'", { allow: "ps-unparsable-dynamic-invocation" }).decision,
+      "allow",
+    );
+    assert.equal(evalPs("git status\rgit push --force").ruleId, "powershell-unparsable-bare-cr");
+  });
 });
 
 describe("real git repositories and standalone CLI", () => {
@@ -420,6 +460,24 @@ describe("real git repositories and standalone CLI", () => {
     const askJson = JSON.parse(askRes.stdout);
     assert.equal(askJson.decision, "ask");
     assert.equal(askJson.ruleId, "reset-hard");
+
+    const psRes = spawnSync(
+      process.execPath,
+      [
+        CLI_PATH,
+        "--tool",
+        "PowerShell",
+        "--command",
+        "iex 'git push --force origin main'",
+        "--cwd",
+        repoSha1,
+      ],
+      { encoding: "utf8" },
+    );
+    assert.equal(psRes.status, 2);
+    const psJson = JSON.parse(psRes.stdout);
+    assert.equal(psJson.decision, "deny");
+    assert.equal(psJson.ruleId, "powershell-unparsable-dynamic-invocation");
   });
 
   test("decodes quoted YAML scalars with trailing comments in team config", () => {
@@ -432,7 +490,7 @@ describe("real git repositories and standalone CLI", () => {
     });
     assert.deepEqual(
       parseTeamYamlDenyOnCrash(
-        'deny_on_crash:\n  - "block-dangerous-git" # comment on item\n  - \'block-no-verify\' # single\n',
+        "deny_on_crash:\n  - \"block-dangerous-git\" # comment on item\n  - 'block-no-verify' # single\n",
       ),
       { ok: true, entries: ["block-dangerous-git", "block-no-verify"] },
     );
