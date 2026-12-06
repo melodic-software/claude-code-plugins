@@ -2392,9 +2392,9 @@ test("factory write callers gate on FACTORY_LANES_ENABLED fail-closed, factory-p
     ["factory-dossier.yml", ["dossier"]],
     ["factory-intake.yml", ["label-needs-triage", "intake"]],
     ["factory-pr-pipeline-merge.yml", ["merge"]],
-    ["factory-pr-pipeline-unblock.yml", ["unblock"]],
+    ["factory-pr-pipeline-unblock.yml", ["resolve", "unblock"]],
     ["factory-sweep.yml", ["sweep"]],
-    ["factory-work.yml", ["work"]],
+    ["factory-work.yml", ["gate", "work"]],
   ];
   for (const [file, jobIds] of writeCallers) {
     const jobs = workflow(file).jobs;
@@ -2423,6 +2423,40 @@ test("factory write callers gate on FACTORY_LANES_ENABLED fail-closed, factory-p
   assert.equal(evaluate(mergeIf, { ...baseCtx, "github.event.workflow_run.head_repository.full_name": "other/claude-code-plugins" }), false, "merge refuses fork workflow_run");
   assert.equal(evaluate(mergeIf, { ...baseCtx, "needs.resolve.outputs.proceed": "false" }), false, "merge skips when resolve outputs proceed=false");
   assert.doesNotMatch(String(mergeWf.jobs.resolve?.if ?? ""), /FACTORY_LANES_(?:REPO_)?ENABLED/, "resolve stays ungated so CI Status rerun reconciliation still runs while Factory is off");
+  const unblockResolveIf = String(workflow("factory-pr-pipeline-unblock.yml").jobs.resolve?.if ?? "");
+  const unblockCtx = {
+    "vars.FACTORY_LANES_ENABLED": "true",
+    "vars.FACTORY_LANES_REPO_ENABLED": "true",
+    "github.event_name": "workflow_run",
+    "github.ref": "refs/heads/main",
+    "github.repository": "melodic-software/claude-code-plugins",
+    "github.event.workflow_run.repository.full_name": "melodic-software/claude-code-plugins",
+    "github.event.workflow_run.head_repository.full_name": "melodic-software/claude-code-plugins",
+    "github.event.workflow_run.conclusion": "failure",
+    "github.event.workflow_run.name": "Factory PR Pipeline",
+  };
+  assert.equal(evaluate(unblockResolveIf, unblockCtx), true, "unblock resolve runs when both factory switches are true");
+  assert.equal(evaluate(unblockResolveIf, { ...unblockCtx, "vars.FACTORY_LANES_ENABLED": "false" }), false, "unblock resolve skips without runner boot when FACTORY_LANES_ENABLED is false");
+  assert.equal(evaluate(unblockResolveIf, { ...unblockCtx, "vars.FACTORY_LANES_REPO_ENABLED": "false" }), false, "unblock resolve skips without runner boot when FACTORY_LANES_REPO_ENABLED is false");
+  assert.equal(evaluate(unblockResolveIf, { ...unblockCtx, "vars.FACTORY_LANES_ENABLED": "", "vars.FACTORY_LANES_REPO_ENABLED": "" }), false, "unblock resolve skips fail-closed when factory switches are unset");
+  assert.equal(evaluate(unblockResolveIf, { ...unblockCtx, "github.event.workflow_run.head_repository.full_name": "other/claude-code-plugins" }), false, "unblock resolve refuses fork workflow_run");
+  const workGateIf = String(workflow("factory-work.yml").jobs.gate?.if ?? "");
+  const workGateCtx = {
+    "vars.FACTORY_LANES_ENABLED": "true",
+    "vars.FACTORY_LANES_REPO_ENABLED": "true",
+    "github.event_name": "workflow_run",
+    "github.repository": "melodic-software/claude-code-plugins",
+    "github.event.workflow_run.repository.full_name": "melodic-software/claude-code-plugins",
+    "github.event.workflow_run.head_repository.full_name": "melodic-software/claude-code-plugins",
+    "github.event.workflow_run.head_branch": "main",
+    "github.event.workflow_run.conclusion": "success",
+  };
+  assert.equal(evaluate(workGateIf, workGateCtx), true, "work gate runs on main workflow_run when both factory switches are true");
+  assert.equal(evaluate(workGateIf, { ...workGateCtx, "github.event_name": "issues" }), true, "work gate runs on issues event when both factory switches are true");
+  assert.equal(evaluate(workGateIf, { ...workGateCtx, "vars.FACTORY_LANES_ENABLED": "false" }), false, "work gate skips without runner boot when FACTORY_LANES_ENABLED is false");
+  assert.equal(evaluate(workGateIf, { ...workGateCtx, "vars.FACTORY_LANES_REPO_ENABLED": "false" }), false, "work gate skips without runner boot when FACTORY_LANES_REPO_ENABLED is false");
+  assert.equal(evaluate(workGateIf, { ...workGateCtx, "vars.FACTORY_LANES_ENABLED": "", "vars.FACTORY_LANES_REPO_ENABLED": "" }), false, "work gate skips fail-closed when factory switches are unset");
+  assert.equal(evaluate(workGateIf, { ...workGateCtx, "github.event.workflow_run.head_branch": "feat/x" }), false, "work gate refuses non-main workflow_run");
   const prPipelineIf = String(workflow("factory-pr-pipeline.yml").jobs["pr-pipeline"]?.if ?? "");
   assert.doesNotMatch(prPipelineIf, /FACTORY_LANES_(?:REPO_)?ENABLED|CLAUDE_LANES_(?:REPO_)?DISABLED|CLAUDE_(?:SECURITY_)?REVIEW_DISABLED/, "factory-pr-pipeline.yml stays decoupled from lane brakes and legacy review switches");
   assert.match(prPipelineIf, /vars\.FACTORY_REVIEW_DISABLED != 'true'/, "factory-pr-pipeline.yml reads FACTORY_REVIEW_DISABLED");

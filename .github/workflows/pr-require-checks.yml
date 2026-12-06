@@ -1003,21 +1003,39 @@ jobs:
         uses: actions/setup-python@v7
         with:
           python-version-file: .python-version
-      - name: Restore the pip cache
+      - name: Set up Node
+        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
+        with:
+          node-version-file: .node-version
+      - name: Restore the npm cache
+        id: npm_cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ hashFiles('.node-version', 'package-lock.json', 'scripts/ci-deps/package-lock.json') }}
+          restore-keys: npm-${{ runner.os }}-
+      - name: Restore the pip and pyright cache
         id: pip_cache
         uses: actions/cache/restore@v6
         with:
-          path: ~/.cache/pip
-          key: pip-${{ runner.os }}-${{ hashFiles('.python-version', '.github/requirements-ci.txt') }}
-      - name: Install the pinned YAML reader
+          path: |
+            ~/.cache/pip
+            ~/.cache/pyright-python
+          key: pip-pyright-${{ runner.os }}-${{ hashFiles('.python-version', '.github/requirements-ci.txt', 'scripts/lint-ratchet.py') }}
+          restore-keys: pip-${{ runner.os }}-${{ hashFiles('.python-version', '.github/requirements-ci.txt') }}
+      - name: Install pinned Python tools and Pyright
         run: |
           python -m pip install --only-binary=:all: --require-hashes \
             --requirement .github/requirements-ci.txt
-      - name: Save the pip cache
+          python -m pip install pyright==1.1.414
+          pyright --version
+      - name: Save the pip and pyright cache
         if: github.ref == 'refs/heads/main' && steps.pip_cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
-          path: ~/.cache/pip
+          path: |
+            ~/.cache/pip
+            ~/.cache/pyright-python
           key: ${{ steps.pip_cache.outputs.cache-primary-key }}
       - name: Check out the run's standards commit
         id: standards
@@ -1056,10 +1074,6 @@ jobs:
             fi
           fi
           echo "globs=$globs" >>"$GITHUB_OUTPUT"
-      - name: Set up Node
-        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-        with:
-          node-version-file: .node-version
       - name: Lint markdown
         id: markdown
         continue-on-error: true
@@ -1123,22 +1137,19 @@ jobs:
         id: dependabot_schema
         if: needs.select-tests.outputs.run_workflows == 'true'
         continue-on-error: true
-        uses: melodic-software/ci-workflows/.github/actions/check-jsonschema@main
-        with:
-          builtin-schema: vendor.dependabot
-          files: .github/dependabot.yml
+        shell: bash scripts/run-hygiene-gate.sh dependabot-schema {0}
+        run: check-jsonschema --builtin-schema vendor.dependabot .github/dependabot.yml
       - name: Validate workflows
         id: workflow_schema
         if: needs.select-tests.outputs.run_workflows == 'true'
         continue-on-error: true
-        uses: melodic-software/ci-workflows/.github/actions/check-jsonschema@main
-        with:
-          builtin-schema: vendor.github-workflows
-          files: >-
-            .github/workflows/pr-require-checks.yml
-            .github/workflows/post-merge-detect-silent-revert.yml
-            .github/workflows/pr-test-platforms.yml
-            .github/workflows/release-publish-plugins.yml
+        shell: bash scripts/run-hygiene-gate.sh workflow-schema {0}
+        run: >-
+          check-jsonschema --builtin-schema vendor.github-workflows
+          .github/workflows/pr-require-checks.yml
+          .github/workflows/post-merge-detect-silent-revert.yml
+          .github/workflows/pr-test-platforms.yml
+          .github/workflows/release-publish-plugins.yml
 
       - name: Verify shebang files are executable
         id: exec_bit
@@ -1193,13 +1204,6 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
         run: scripts/ai-slop-report.sh "origin/$BASE_REF"
 
-      - name: Restore the npm cache
-        id: npm_cache
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/.npm
-          key: npm-${{ runner.os }}-${{ hashFiles('.node-version', 'package-lock.json', 'scripts/ci-deps/package-lock.json') }}
-          restore-keys: npm-${{ runner.os }}-
       - name: Install locked root Biome toolchain
         timeout-minutes: 3
         run: npm ci --ignore-scripts
@@ -1218,9 +1222,6 @@ jobs:
         with:
           path: ~/.npm
           key: ${{ steps.npm_cache.outputs.cache-primary-key }}
-      - name: Install pinned Pyright for per-file lint ratchets
-        timeout-minutes: 2
-        run: python -m pip install pyright==1.1.414
 
       - name: Run repository hygiene gates
         id: repo_hygiene
@@ -1269,7 +1270,7 @@ jobs:
         env:
           CHECK_RUN_ID: ${{ job.check_run_id }}
           GH_TOKEN: ${{ github.token }}
-          STEP_LOG_CHECKS: markdown typos gitleaks lychee-offline editorconfig actionlint dependabot-schema workflow-schema exec-bit machine-specific-paths eol-renormalize comment-hygiene workflow-naming graphql-operations
+          STEP_LOG_CHECKS: markdown typos gitleaks lychee-offline editorconfig actionlint exec-bit machine-specific-paths eol-renormalize comment-hygiene workflow-naming graphql-operations
           CHECK_RESULTS: |
             comment-lint=${{ steps.comment_lint.outcome }}
             repo-hygiene=${{ steps.repo_hygiene.outcome }}

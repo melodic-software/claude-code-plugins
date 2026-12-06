@@ -186,7 +186,7 @@ if ((${#all_paths[@]} == 0)); then
   exit 0
 fi
 
-declare -a sh_files=() py_files=() js_files=() md_files=() go_files=() wf_files=() port_files=()
+declare -a sh_files=() py_files=() js_files=() md_files=() go_files=() wf_files=() port_files=() code_files=() test_files=()
 need_code_comment=0
 need_rules_index=0
 need_docs_naming=0
@@ -205,15 +205,22 @@ for p in "${existing_files[@]}"; do
     *.sh | *.bash)
       sh_files+=("$p")
       port_files+=("$p")
+      code_files+=("$p")
       need_code_comment=1
-      need_ratchet=1
       ;;
     *.py | *.pyi)
       py_files+=("$p")
+      code_files+=("$p")
       need_code_comment=1
       need_ratchet=1
       ;;
-    *.js | *.mjs | *.cjs | *.ts | *.tsx | *.jsx | *.json | *.jsonc)
+    *.js | *.mjs | *.cjs | *.ts | *.tsx | *.jsx)
+      js_files+=("$p")
+      code_files+=("$p")
+      need_code_comment=1
+      need_ratchet=1
+      ;;
+    *.json | *.jsonc)
       js_files+=("$p")
       need_code_comment=1
       need_ratchet=1
@@ -227,7 +234,14 @@ for p in "${existing_files[@]}"; do
       ;;
     *.go)
       go_files+=("$p")
+      code_files+=("$p")
       need_code_comment=1
+      ;;
+    *) ;;
+  esac
+  case "$p" in
+    *.test.sh | *.test.mjs | *.test.js | *.test.cjs | *.test.ts | test_*.py | */test_*.py | *_test.py | *.Tests.ps1)
+      test_files+=("$p")
       ;;
     *) ;;
   esac
@@ -345,6 +359,7 @@ register_check() {
   check_fixes+=("$2")
 }
 
+((${#existing_files[@]})) && register_check "exec-bit" "git update-index --chmod=+x -- <file> && chmod +x <file>"
 ((${#sh_files[@]})) && register_check "shfmt" "shfmt -w ${sh_files[*]}"
 ((${#sh_files[@]})) && register_check "shellcheck" "shellcheck -x ${sh_files[*]}"
 if ((${#port_files[@]})) && [[ -f "$ROOT/scripts/check-shell-portability.sh" ]]; then
@@ -354,9 +369,19 @@ fi
 ((${#py_files[@]})) && register_check "ruff-lint" "ruff check --fix ${py_files[*]}"
 ((${#js_files[@]})) && register_check "biome" "biome check --write ${js_files[*]}"
 ((${#md_files[@]})) && register_check "markdownlint" "markdownlint-cli2 --fix ${md_files[*]}"
+((${#md_files[@]})) && register_check "lychee-offline" "lychee --offline ${md_files[*]}"
 ((${#go_files[@]})) && register_check "goimports" "goimports -w ${go_files[*]}"
 ((${#wf_files[@]})) && register_check "actionlint" "actionlint ${wf_files[*]}"
 ((${#existing_files[@]})) && register_check "typos" "typos -w ${existing_files[*]}"
+if ((${#code_files[@]} && ! staged)); then
+  register_check "size-check" "bash plugins/code-metrics/skills/audit/scripts/audit-size.sh --check --base $mb"
+fi
+if ((${#test_files[@]} && ! staged)) && [[ -f "$ROOT/scripts/check-cant-fail-scan.sh" ]]; then
+  register_check "cant-fail-scan" "bash scripts/check-cant-fail-scan.sh $mb"
+fi
+if ((${#test_files[@]} && ! staged)) && [[ -f "$ROOT/scripts/selection-audit.sh" && -n "$mb" && "$(git rev-parse HEAD 2>/dev/null)" != "$mb" ]]; then
+  register_check "selection-audit" "bash scripts/selection-audit.sh changed --base $mb"
+fi
 if ((need_code_comment)) && [[ -f "$ROOT/plugins/code-tidying/git-hooks/comment-lint.sh" ]]; then
   register_check "comment-lint" "sh plugins/code-tidying/git-hooks/comment-lint.sh --worktree"
 fi
@@ -419,9 +444,109 @@ run_ruff() {
   fi
 }
 
+run_exec_bit() {
+  local p first_line entry mode bad=0
+  for p in "${existing_files[@]}"; do
+    first_line=""
+    IFS= read -r first_line <"$p" 2>/dev/null || true
+    [[ "$first_line" == '#!'* ]] || continue
+    entry="$(git -c core.quotePath=false ls-files --stage -- "$p" 2>/dev/null || true)"
+    if [[ -n "$entry" ]]; then
+      mode="${entry%% *}"
+      if [[ "$mode" == "100644" ]]; then
+        printf '%s: shebang file has git index mode 100644; run: git update-index --chmod=+x -- "%s"\n' "$p" "$p"
+        bad=1
+      fi
+    elif [[ ! -x "$p" ]]; then
+      printf '%s: untracked shebang file is not executable; run: chmod +x "%s"\n' "$p" "$p"
+      bad=1
+    fi
+  done
+  return "$bad"
+}
+
+run_size_check() {
+  if [[ -z "${PRE_PR_SIZE_CHECK_BUILTIN:-}" && -f "$ROOT/plugins/code-metrics/skills/audit/scripts/audit-size.sh" ]]; then
+    bash "$ROOT/plugins/code-metrics/skills/audit/scripts/audit-size.sh" --check --base "$mb"
+    return $?
+  fi
+  local p head_lines base_lines bad=0 limit="${PRE_PR_SIZE_LIMIT:-1000}"
+  for p in "${code_files[@]}"; do
+    head_lines="$(grep -c '[^[:space:]]' "$p" 2>/dev/null || true)"
+    head_lines="${head_lines:-0}"
+    if ((head_lines < limit)); then
+      continue
+    fi
+    if git cat-file -e "$mb:$p" 2>/dev/null; then
+      base_lines="$(git show "$mb:$p" 2>/dev/null | grep -c '[^[:space:]]' || true)"
+    else
+      base_lines=0
+    fi
+    base_lines="${base_lines:-0}"
+    if ((base_lines < limit && head_lines >= limit)); then
+      printf 'FAIL: %s crossed %d non-blank lines (%d -> %d)\n' "$p" "$limit" "$base_lines" "$head_lines"
+      bad=1
+    fi
+  done
+  return "$bad"
+}
+
+run_cant_fail_scan() {
+  local head_sha dirty p scan_out scan_rc worst=0
+  head_sha="$(git rev-parse HEAD 2>/dev/null || true)"
+  dirty="$(git status --porcelain -- "${test_files[@]}" 2>/dev/null || true)"
+  if [[ -n "$mb" && "$head_sha" != "$mb" && -z "$dirty" ]]; then
+    bash "$ROOT/scripts/check-cant-fail-scan.sh" "$mb"
+    return $?
+  fi
+  local scanner="$ROOT/plugins/testing/skills/audit/scripts/cant-fail-scan.sh"
+  if [[ ! -f "$scanner" ]]; then
+    bash "$ROOT/scripts/check-cant-fail-scan.sh" "$mb"
+    return $?
+  fi
+  for p in "${test_files[@]}"; do
+    scan_rc=0
+    scan_out="$(bash "$scanner" --check --file "$ROOT/$p" 2>&1)" || scan_rc=$?
+    if ((scan_rc == 2)) && grep -q '^  adapter: none (' <<<"$scan_out"; then
+      continue
+    fi
+    if ((scan_rc == 0)); then
+      printf 'clean: %s\n' "$p"
+    else
+      printf '%s\n' "$scan_out"
+      if ((scan_rc == 1 && worst != 2)); then worst=1; else worst=2; fi
+    fi
+  done
+  return "$worst"
+}
+
 run_one() {
   local name="$1" out="$2" rc=0 cfg="" bin="" msg=""
   case "$name" in
+    exec-bit)
+      run_exec_bit >"$out" 2>&1 || rc=$?
+      ;;
+    size-check)
+      run_size_check >"$out" 2>&1 || rc=$?
+      ;;
+    lychee-offline)
+      if ! command -v lychee >/dev/null 2>&1; then
+        printf 'SKIP tool missing: lychee (install lychee for offline link checks)\n' >"$out"
+        return 3
+      fi
+      cfg="$(resolve_org_cfg lychee.toml)"
+      if [[ -n "$cfg" ]]; then
+        lychee --offline --no-progress --config "$cfg" "${md_files[@]}" >"$out" 2>&1 || rc=$?
+      else
+        lychee --offline --no-progress "${md_files[@]}" >"$out" 2>&1 || rc=$?
+      fi
+      ;;
+    cant-fail-scan)
+      run_cant_fail_scan >"$out" 2>&1 || rc=$?
+      ;;
+    selection-audit)
+      bash "$ROOT/scripts/selection-audit.sh" changed --base "$mb" >"$out" 2>&1 || rc=$?
+      ;;
     shfmt)
       if ! command -v shfmt >/dev/null 2>&1; then
         printf 'SKIP tool missing: shfmt\n' >"$out"

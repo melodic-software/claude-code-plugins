@@ -28,7 +28,7 @@ make_repo() {
 make_stub_bin() {
   local dir="$1" tool
   mkdir -p "$dir"
-  for tool in shfmt shellcheck ruff biome markdownlint-cli2 goimports actionlint typos; do
+  for tool in shfmt shellcheck ruff biome markdownlint-cli2 lychee goimports actionlint typos; do
     printf '#!/bin/sh\nexit 0\n' >"$dir/$tool"
     chmod +x "$dir/$tool"
   done
@@ -103,7 +103,7 @@ mkdir -p "$repo/.github/workflows"
 printf 'name: ci\n' >"$repo/.github/workflows/ci.yml"
 printf 'package p\n' >"$repo/main.go"
 out="$(cd "$repo" && bash "$SCRIPT" --base origin/main --list 2>&1)"
-if [[ "$out" == *"shfmt"* && "$out" == *"ruff-format"* && "$out" == *"ruff-lint"* && "$out" == *"biome"* && "$out" == *"markdownlint"* && "$out" == *"actionlint"* && "$out" == *"goimports"* ]]; then
+if [[ "$out" == *"shfmt"* && "$out" == *"ruff-format"* && "$out" == *"ruff-lint"* && "$out" == *"biome"* && "$out" == *"markdownlint"* && "$out" == *"lychee-offline"* && "$out" == *"actionlint"* && "$out" == *"goimports"* && "$out" == *"exec-bit"* && "$out" == *"size-check"* ]]; then
   ok "--list selects all matching language checks across mixed changed files"
 else
   fail "--list for mixed files unexpected: $out"
@@ -122,11 +122,12 @@ make_repo "$repo"
 stub="$TMP/stub-pass"
 make_stub_bin "$stub"
 printf '#!/usr/bin/env bash\necho ok\n' >"$repo/a.sh"
+chmod +x "$repo/a.sh"
 printf 'x = 1\n' >"$repo/b.py"
 printf 'export const x = 1;\n' >"$repo/c.mjs"
 rc=0
 out="$(cd "$repo" && PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main --jobs 4 2>&1)" || rc=$?
-if ((rc == 0)) && [[ "$out" == *"PASS  shfmt"* && "$out" == *"PASS  shellcheck"* && "$out" == *"PASS  ruff-format"* && "$out" == *"PASS  biome"* && "$out" == *"0 failed"* ]]; then
+if ((rc == 0)) && [[ "$out" == *"PASS  exec-bit"* && "$out" == *"PASS  size-check"* && "$out" == *"PASS  shfmt"* && "$out" == *"PASS  shellcheck"* && "$out" == *"PASS  ruff-format"* && "$out" == *"PASS  biome"* && "$out" == *"0 failed"* ]]; then
   ok "parallel run with passing tools exits 0 and reports PASS + timings"
 else
   fail "parallel passing run failed (rc=$rc): $out"
@@ -141,6 +142,7 @@ chmod +x "$stub_fail/shfmt"
 printf '#!/bin/sh\necho "main.go"\nexit 0\n' >"$stub_fail/goimports"
 chmod +x "$stub_fail/goimports"
 printf '#!/usr/bin/env bash\necho ok\n' >"$repo/a.sh"
+chmod +x "$repo/a.sh"
 printf 'package p\n' >"$repo/main.go"
 rc=0
 out="$(cd "$repo" && PATH="$stub_fail:$PATH" bash "$SCRIPT" --base origin/main --jobs 2 2>&1)" || rc=$?
@@ -154,14 +156,15 @@ repo="$TMP/run-skip"
 make_repo "$repo"
 thin="$TMP/thin-bin"
 mkdir -p "$thin"
-for needed in bash sh git rm mktemp sed head cat nproc env; do
+for needed in bash sh git rm mktemp sed head cat nproc env grep; do
   p="$(command -v "$needed" 2>/dev/null || true)"
   [[ -n "$p" ]] && ln -sf "$p" "$thin/$needed"
 done
 printf 'x = 1\n' >"$repo/b.py"
+printf '# Doc\n' >"$repo/doc.md"
 rc=0
 out="$(cd "$repo" && PATH="$thin" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
-if ((rc == 0)) && [[ "$out" == *"SKIP  ruff-format"* && "$out" == *"SKIP  ruff-lint"* && "$out" == *"SKIP  typos"* ]]; then
+if ((rc == 0)) && [[ "$out" == *"SKIP  ruff-format"* && "$out" == *"SKIP  ruff-lint"* && "$out" == *"SKIP  typos"* && "$out" == *"SKIP  lychee-offline"* ]]; then
   ok "missing tools on PATH are reported as SKIP without failing"
 else
   fail "missing tools run unexpected (rc=$rc): $out"
@@ -215,6 +218,7 @@ fi
 repo="$TMP/staged-guard"
 make_repo "$repo"
 printf '#!/usr/bin/env bash\necho v1\n' >"$repo/part.sh"
+chmod +x "$repo/part.sh"
 git_test_config "$repo" add part.sh
 printf '#!/usr/bin/env bash\necho v2\n' >"$repo/part.sh"
 rc=0
@@ -243,6 +247,96 @@ if ((rc == 0)) && [[ "$out" == *"PASS  shfmt"* && "$out" != *"ruff-lint"* ]]; th
   ok "--staged passes when staged files match the working tree even with unrelated dirty files"
 else
   fail "--staged clean staged file failed (rc=$rc): $out"
+fi
+
+repo="$TMP/exec-bit"
+make_repo "$repo"
+printf '#!/usr/bin/env bash\necho hi\n' >"$repo/noexec.sh"
+rc=0
+out="$(cd "$repo" && PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
+if ((rc == 1)) && [[ "$out" == *"FAIL  exec-bit"* && "$out" == *"noexec.sh: untracked shebang file is not executable"* ]]; then
+  ok "exec-bit fails on an untracked shebang file missing +x"
+else
+  fail "exec-bit should fail on untracked non-executable shebang (rc=$rc): $out"
+fi
+
+git_test_config "$repo" add noexec.sh
+git_test_config "$repo" commit -q -m "feat: add non-exec script"
+rc=0
+out="$(cd "$repo" && PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
+if ((rc == 1)) && [[ "$out" == *"FAIL  exec-bit"* && "$out" == *"noexec.sh: shebang file has git index mode 100644"* ]]; then
+  ok "exec-bit fails on a tracked shebang file with git index mode 100644"
+else
+  fail "exec-bit should fail on tracked 100644 shebang (rc=$rc): $out"
+fi
+
+chmod +x "$repo/noexec.sh"
+git_test_config "$repo" update-index --chmod=+x -- noexec.sh
+rc=0
+out="$(cd "$repo" && PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
+if ((rc == 0)) && [[ "$out" == *"PASS  exec-bit"* ]]; then
+  ok "exec-bit passes once git index mode is 100755"
+else
+  fail "exec-bit should pass after chmod +x (rc=$rc): $out"
+fi
+
+repo="$TMP/size-crossing"
+make_repo "$repo"
+awk 'BEGIN { for (i = 1; i <= 929; i++) print "x_" i " = " i }' >"$repo/crossing.py"
+awk 'BEGIN { for (i = 1; i <= 1010; i++) print "y_" i " = " i }' >"$repo/already_over.py"
+git_test_config "$repo" add crossing.py already_over.py
+git_test_config "$repo" commit -q -m "chore: seed baseline sizes"
+git_test_config "$repo" update-ref refs/remotes/origin/main HEAD
+awk 'BEGIN { for (i = 1; i <= 1030; i++) print "x_" i " = " i }' >"$repo/crossing.py"
+awk 'BEGIN { for (i = 1; i <= 1020; i++) print "y_" i " = " i }' >"$repo/already_over.py"
+rc=0
+out="$(cd "$repo" && PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
+if ((rc == 1)) && [[ "$out" == *"FAIL  size-check"* && "$out" == *"crossing.py crossed 1000 non-blank lines (929 -> 1030)"* && "$out" != *"already_over.py crossed"* ]]; then
+  ok "size-check fails a file crossing 1000 lines (929 -> 1030) and ignores already-over growth under crossing rule"
+else
+  fail "size-check crossing detection unexpected (rc=$rc): $out"
+fi
+
+git_test_config "$repo" checkout -- crossing.py
+rc=0
+out="$(cd "$repo" && PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
+if ((rc == 0)) && [[ "$out" == *"PASS  size-check"* ]]; then
+  ok "size-check passes when no changed file crosses 1000 lines"
+else
+  fail "size-check should pass without crossing file (rc=$rc): $out"
+fi
+
+repo="$TMP/test-gates"
+make_repo "$repo"
+mkdir -p "$repo/scripts"
+printf '#!/usr/bin/env bash\necho "cant-fail finding in sample.test.sh"\nexit 1\n' >"$repo/scripts/check-cant-fail-scan.sh"
+printf '#!/usr/bin/env bash\necho "sample.test.sh"\nexit 0\n' >"$repo/scripts/selection-audit.sh"
+chmod +x "$repo/scripts/check-cant-fail-scan.sh" "$repo/scripts/selection-audit.sh"
+git_test_config "$repo" add scripts
+git_test_config "$repo" commit -q -m "chore: stub test gates"
+git_test_config "$repo" update-ref refs/remotes/origin/main HEAD
+printf '#!/usr/bin/env bash\necho pass\n' >"$repo/sample.test.sh"
+chmod +x "$repo/sample.test.sh"
+git_test_config "$repo" add sample.test.sh
+git_test_config "$repo" commit -q -m "test: add sample test"
+rc=0
+out="$(cd "$repo" && PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
+if ((rc == 1)) && [[ "$out" == *"FAIL  cant-fail-scan"* && "$out" == *"cant-fail finding in sample.test.sh"* && "$out" == *"PASS  selection-audit"* ]]; then
+  ok "changed test file runs cant-fail-scan and selection-audit and surfaces cant-fail failures"
+else
+  fail "test-gate selection/execution unexpected (rc=$rc): $out"
+fi
+
+printf '#!/usr/bin/env bash\nexit 0\n' >"$repo/scripts/check-cant-fail-scan.sh"
+chmod +x "$repo/scripts/check-cant-fail-scan.sh"
+git_test_config "$repo" add scripts/check-cant-fail-scan.sh
+git_test_config "$repo" commit -q -m "test: green cant-fail stub"
+rc=0
+out="$(cd "$repo" && PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
+if ((rc == 0)) && [[ "$out" == *"PASS  cant-fail-scan"* && "$out" == *"PASS  selection-audit"* ]]; then
+  ok "changed test file passes cant-fail-scan and selection-audit when clean"
+else
+  fail "clean test-gate run should pass (rc=$rc): $out"
 fi
 
 test_harness::report
