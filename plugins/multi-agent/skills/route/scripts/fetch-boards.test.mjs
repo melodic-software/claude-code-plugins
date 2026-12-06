@@ -116,3 +116,31 @@ test('fetch-boards fetches only rows that can lead, with or without trials', (t)
   assert.equal(activeTrials.res.status, 0, activeTrials.res.stderr)
   assert.deepEqual(activeTrials.manifest.boards.map((b) => b.source_id), ['lead-row'])
 })
+
+test('fetch-boards runs deterministic table parser for each read board and records parsed_file in manifest', (t) => {
+  if (skipWithoutBash(t)) return
+  const captured = (name) => readFileSync(join(FIXTURES, name), 'utf8')
+  const { res, manifest } = runFetchBoardsOnce(
+    t,
+    [
+      row('terminal-bench', { link: 'https://www.tbench.ai/leaderboard', expect: 'TERMINAL-BENCH' }),
+      row('no-table', { link: 'https://www.tbench.ai/prose', expect: 'Leaderboard' }),
+    ],
+    {
+      'www-tbench-ai/leaderboard.md': captured('terminal-bench-page.txt'),
+      'www-tbench-ai/prose.md': '# Leaderboard\n\nUpdated 2026-11-18\n\nNo table markup yet.\n',
+    },
+  )
+  assert.equal(res.status, 0, res.stderr)
+  const byId = Object.fromEntries(manifest.boards.map((b) => [b.source_id, b]))
+  assert.equal(byId['terminal-bench'].parse_status, 'parsed')
+  assert.equal(byId['terminal-bench'].parsed_rows, 10)
+  assert.ok(byId['terminal-bench'].parsed_file)
+  const parsedDoc = JSON.parse(readFileSync(byId['terminal-bench'].parsed_file, 'utf8'))
+  assert.equal(parsedDoc.status, 'parsed')
+  assert.equal(parsedDoc.rows[0].model_name, 'Copilot Fusion')
+
+  assert.equal(byId['no-table'].parse_status, 'miss')
+  assert.equal(byId['no-table'].parsed_rows, 0)
+  assert.ok(byId['no-table'].parsed_file)
+})

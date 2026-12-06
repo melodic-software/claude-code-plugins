@@ -22,9 +22,70 @@ defaults:
     shell: bash
 
 jobs:
+  check-latest-release:
+    name: Check Latest Release
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions: {}
+    outputs:
+      proceed: ${{ steps.check.outputs.proceed }}
+    steps:
+      - name: Compare npm latest against the tracked ledger version
+        id: check
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT_NAME" = workflow_dispatch ]; then
+            echo "proceed=true" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+          npm_file="$RUNNER_TEMP/preflight-npm.json"
+          ledger_file="$RUNNER_TEMP/preflight-ledger.md"
+          set +e
+          curl -fsSL --proto '=https' --tlsv1.2 --max-time 15 -o "$npm_file" "https://registry.npmjs.org/@anthropic-ai/claude-code/latest"
+          npm_rc=$?
+          curl -fsSL --proto '=https' --tlsv1.2 --max-time 15 -o "$ledger_file" "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/docs/upstream/claude-code.md"
+          ledger_rc=$?
+          set -e
+          if [ "$npm_rc" -ne 0 ] || [ "$ledger_rc" -ne 0 ]; then
+            echo "::notice::preflight fetch failed (npm=$npm_rc, ledger=$ledger_rc); proceeding to select-release"
+            echo "proceed=true" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+          NPM_FILE="$npm_file" LEDGER_FILE="$ledger_file" node - <<'EOF'
+            const fs = require("node:fs");
+            const verRe = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/;
+            const out = (val) => fs.appendFileSync(process.env.GITHUB_OUTPUT, `proceed=${val}\n`);
+            let latest = "";
+            try { latest = JSON.parse(fs.readFileSync(process.env.NPM_FILE, "utf8")).version || ""; } catch {}
+            const ledger = fs.readFileSync(process.env.LEDGER_FILE, "utf8");
+            const m = ledger.match(/Last audited upstream state:\*\*\s+changelog through `([0-9]+\.[0-9]+\.[0-9]+)`/);
+            const tracked = m ? m[1] : "";
+            if (!verRe.test(latest) || !verRe.test(tracked)) {
+              console.log(`::notice::preflight could not parse versions (latest=${latest || "none"}, tracked=${tracked || "none"}); proceeding to select-release`);
+              out("true");
+              process.exit(0);
+            }
+            const a = latest.split(".").map(Number);
+            const b = tracked.split(".").map(Number);
+            let cmp = 0;
+            for (let i = 0; i < 3; i++) {
+              if (a[i] !== b[i]) { cmp = a[i] > b[i] ? 1 : -1; break; }
+            }
+            if (cmp <= 0) {
+              console.log(`Claude Code npm latest ${latest} <= tracked ${tracked}; skipping checkout and select-release`);
+              out("false");
+            } else {
+              console.log(`Claude Code npm latest ${latest} > tracked ${tracked}; proceeding to select-release`);
+              out("true");
+            }
+          EOF
+
   select-release:
     name: Select Release
-    if: github.ref == 'refs/heads/main'
+    needs: check-latest-release
+    if: github.ref == 'refs/heads/main' && needs.check-latest-release.outputs.proceed == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
