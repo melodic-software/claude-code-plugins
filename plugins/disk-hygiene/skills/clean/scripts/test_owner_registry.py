@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# test-scope: plugins/disk-hygiene/*.py plugins/disk-hygiene/*.sh plugins/disk-hygiene/*.mjs plugins/disk-hygiene/*.ps1 plugins/disk-hygiene/hooks/hooks.json
+# test-scope: plugins/disk-hygiene/*.py plugins/disk-hygiene/*.sh plugins/disk-hygiene/*.mjs plugins/disk-hygiene/*.ps1 plugins/disk-hygiene/hooks/hooks.json plugins/disk-hygiene/skills/clean/scripts/hygiene_lib/*.py
 
 from __future__ import annotations
 
@@ -347,8 +347,15 @@ class RegistryGrantsNoApprovalTest(unittest.TestCase):
 
 
 PLUGIN = Path(__file__).resolve().parents[3]
+ENGINE_LIB = SCRIPTS / "hygiene_lib"
 TELEMETRY_PATH = PLUGIN / "lib" / "hook_telemetry.py"
-EXECUTORS = {ENGINE_PATH, TELEMETRY_PATH}
+EXECUTORS = {
+    ENGINE_PATH,
+    TELEMETRY_PATH,
+    ENGINE_LIB / "platform_fs.py",
+    ENGINE_LIB / "vcs_probes.py",
+    ENGINE_LIB / "handles.py",
+}
 LABEL_ONLY = {SCRIPTS / "deep_inventory.py"}
 DELETERS = {
     "apply_plan",
@@ -361,7 +368,40 @@ DELETERS = {
     "sweep_orphaned_inventory_partials",
     "prune_inventory_reports",
 }
+FILE_DELETERS = {
+    ENGINE_PATH: DELETERS,
+    ENGINE_LIB / "removal.py": {
+        "apply_plan",
+        "anchored_remove",
+        "purge_directory_contents",
+    },
+    ENGINE_LIB / "handoff_apply.py": {"handoff_apply"},
+    ENGINE_LIB / "state_io.py": {"write_text_atomic", "close_clean_runs"},
+    ENGINE_LIB / "inventory_run.py": {
+        "run_inventory",
+        "sweep_orphaned_inventory_partials",
+        "prune_inventory_reports",
+    },
+}
 REGISTRY_NAMERS = {"apply_plan"}
+FILE_REGISTRY_NAMERS = {
+    ENGINE_PATH: REGISTRY_NAMERS,
+    ENGINE_LIB / "removal.py": REGISTRY_NAMERS,
+}
+FENCED_MODULES = {
+    ENGINE_PATH,
+    ENGINE_LIB / "removal.py",
+    ENGINE_LIB / "handoff_apply.py",
+    ENGINE_LIB / "windows_recycle.py",
+}
+ENGINE_MODULES = (
+    ENGINE_PATH,
+    ENGINE_LIB / "removal.py",
+    ENGINE_LIB / "handoff_apply.py",
+    ENGINE_LIB / "windows_recycle.py",
+    ENGINE_LIB / "state_io.py",
+    ENGINE_LIB / "inventory_run.py",
+)
 FENCED = (
     "apply_plan",
     "handoff_apply",
@@ -446,9 +486,8 @@ def violations(path: Path, source: str) -> list[str]:
     text, found, removals = source, set(), set()
     if path.suffix == ".py":
         tree = ast.parse(source)
-        scanned, deleting = tree, tree
-        if path == ENGINE_PATH:
-            scanned, deleting = without(tree, REGISTRY_NAMERS), without(tree, DELETERS)
+        scanned = without(tree, FILE_REGISTRY_NAMERS.get(path, set()))
+        deleting = without(tree, FILE_DELETERS.get(path, set()))
         text, found, removals = ast.unparse(scanned), uses(scanned), uses(deleting)
         hits |= {
             node.value
@@ -467,7 +506,7 @@ def violations(path: Path, source: str) -> list[str]:
     if path not in EXECUTORS:
         hits |= {name for name in found if name.startswith(RUNNERS)}
     hits |= {name for name in (*REGISTRY_FRAGMENTS, *REGISTRY_COMMANDS) if name in text}
-    if path != ENGINE_PATH:
+    if path not in FENCED_MODULES:
         hits |= {name for name in FENCED if name in text}
     return sorted(hits)
 
@@ -585,25 +624,39 @@ class OnlyTheEngineLanesDestroyTest(unittest.TestCase):
 
 
 class EngineSourceTest(unittest.TestCase):
-    tree = ast.parse(ENGINE_PATH.read_text(encoding="utf-8"))
+    trees = tuple(
+        ast.parse(path.read_text(encoding="utf-8")) for path in ENGINE_MODULES
+    )
+
+    @staticmethod
+    def _matches_target(node: ast.AST, name: str) -> bool:
+        if isinstance(node, ast.Name) and node.id == name:
+            return True
+        return (
+            isinstance(node, ast.Attribute)
+            and node.attr == name
+            and isinstance(node.value, ast.Name)
+            and node.value.id == "engine"
+        )
 
     def references(self, name: str) -> int:
         return sum(
-            isinstance(node, ast.Name) and node.id == name
-            for node in ast.walk(self.tree)
+            self._matches_target(node, name)
+            for tree in self.trees
+            for node in ast.walk(tree)
         )
 
     def calls(self, name: str, within: ast.AST | None = None) -> list[tuple[str, Any]]:
-        """Each call to `name` as (enclosing function, call node), sorted by function."""
+        """Each call to ``name`` as (enclosing function, call node), sorted by function."""
+        roots = (within,) if within is not None else self.trees
         return sorted(
             (
                 (function.name, node)
-                for function in ast.walk(within or self.tree)
+                for root in roots
+                for function in ast.walk(root)
                 if isinstance(function, ast.FunctionDef)
                 for node in ast.walk(function)
-                if isinstance(node, ast.Call)
-                and isinstance(node.func, ast.Name)
-                and node.func.id == name
+                if isinstance(node, ast.Call) and self._matches_target(node.func, name)
             ),
             key=lambda call: call[0],
         )
@@ -614,7 +667,8 @@ class EngineSourceTest(unittest.TestCase):
     def function(self, name: str) -> ast.FunctionDef:
         (found,) = (
             node
-            for node in ast.walk(self.tree)
+            for tree in self.trees
+            for node in ast.walk(tree)
             if isinstance(node, ast.FunctionDef) and node.name == name
         )
         return found

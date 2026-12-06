@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# test-scope: plugins/disk-hygiene/skills/clean/SKILL.md plugins/disk-hygiene/hooks/hooks.json
+# test-scope: plugins/disk-hygiene/skills/clean/SKILL.md plugins/disk-hygiene/hooks/hooks.json plugins/disk-hygiene/skills/clean/scripts/hygiene_lib/*.py
 
 from __future__ import annotations
 
@@ -18912,6 +18912,144 @@ class ApplyPerCandidateProbeTests(unittest.TestCase):
             {item["path"]: item["outcome"] for item in report["skipped"]},
         )
         self.assertTrue(held.exists())
+
+
+class HygieneFacadeDecompositionTests(unittest.TestCase):
+    """Pin facade re-exports, CLI contracts, and VSA module size boundaries."""
+
+    def test_hygiene_facade_reexports_all_public_and_fenced_symbols(self) -> None:
+        from hygiene_lib.facade_exports import build_public_exports
+
+        for name in build_public_exports():
+            self.assertTrue(hasattr(hygiene, name), name)
+        for fenced in (
+            "apply_plan",
+            "anchored_remove",
+            "purge_directory_contents",
+            "handoff_apply",
+            "handoff_apply_report",
+            "recycle_handoff_path",
+            "unlink_handoff_path",
+            "windows_recycle",
+        ):
+            self.assertTrue(hasattr(hygiene, fenced), fenced)
+
+    def test_hygiene_and_helper_modules_stay_within_vsa_line_budgets(self) -> None:
+        entrypoint_lines = len(
+            (SCRIPT_DIR / "hygiene.py").read_text(encoding="utf-8").splitlines()
+        )
+        self.assertLess(entrypoint_lines, 400)
+        lib_dir = SCRIPT_DIR / "hygiene_lib"
+        modules = sorted(lib_dir.glob("*.py"))
+        self.assertGreater(len(modules), 10)
+        for module_path in modules:
+            line_count = len(module_path.read_text(encoding="utf-8").splitlines())
+            self.assertLessEqual(line_count, 500, module_path.name)
+
+    def test_facade_monkeypatches_propagate_into_hygiene_lib_slices(self) -> None:
+        from hygiene_lib._runtime import bind_facade, current_facade
+
+        previous_facade = current_facade()
+        self.addCleanup(bind_facade, previous_facade)
+        fresh = load_module("hygiene_isolated_characterization", "hygiene.py")
+        self.assertNotIn("hygiene_isolated_characterization", sys.modules)
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary) / "target"
+            root.mkdir()
+            (root / "a.tmp").write_text("x", encoding="utf-8")
+            (root / "b.tmp").write_text("y", encoding="utf-8")
+            with (
+                mock.patch.object(fresh, "standing_policy_paths", return_value=[]),
+                mock.patch.object(fresh, "MAX_SNAPSHOT_ENTRIES", 1),
+            ):
+                policy = fresh.load_policy(None)
+                with self.assertRaisesRegex(fresh.HygieneError, "exceeds 1 entries"):
+                    fresh.scan_tree(root.resolve(), policy)
+
+    def test_cli_user_policy_and_apply_refusal_preserve_exit_codes_and_schema(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            base = Path(temporary)
+            target = base / "target"
+            data_root = base / "data"
+            target.mkdir()
+            data_root.mkdir()
+            (target / "stale.tmp").write_text("payload", encoding="utf-8")
+            user_policy = base / "user-policy.json"
+            user_policy.write_text(
+                json.dumps(
+                    {
+                        "version": 1,
+                        "additional_protected_path_globs": ["stale.tmp"],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            snapshot_path = data_root / "snapshot.json"
+            scan_run = subprocess.run(
+                [
+                    sys.executable,
+                    str(SCRIPT_DIR / "hygiene.py"),
+                    "scan",
+                    "--target",
+                    str(target),
+                    "--output",
+                    str(snapshot_path),
+                    "--data-root",
+                    str(data_root),
+                    "--user-policy",
+                    str(user_policy),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(0, scan_run.returncode, scan_run.stderr)
+            scan_payload = json.loads(scan_run.stdout)
+            self.assertEqual("scan-complete", scan_payload["status"])
+            self.assertIn(str(user_policy.resolve()), scan_payload["policy_sources"])
+            snapshot = json.loads(snapshot_path.read_text(encoding="utf-8"))
+            entry = next(e for e in snapshot["entries"] if e["path"] == "stale.tmp")
+            self.assertIn("consumer-protected-path", entry["protected_reasons"])
+
+            plan_path = data_root / "plan.json"
+            plan_path.write_text(
+                json.dumps(
+                    {
+                        "version": 1,
+                        "tier": "high",
+                        "candidates": [candidate("stale.tmp")],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            apply_run = subprocess.run(
+                [
+                    sys.executable,
+                    str(SCRIPT_DIR / "hygiene.py"),
+                    "apply",
+                    "--snapshot",
+                    str(snapshot_path),
+                    "--plan",
+                    str(plan_path),
+                    "--report",
+                    str(data_root / "report.json"),
+                    "--data-root",
+                    str(data_root),
+                    "--confirm-tier",
+                    "high",
+                    "--approval-token",
+                    "0" * 24,
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(2, apply_run.returncode, apply_run.stderr)
+            apply_payload = json.loads(apply_run.stdout)
+            self.assertEqual("invalid-or-blocked", apply_payload["status"])
+            self.assertIn("--execute", apply_payload["error"])
 
 
 if __name__ == "__main__":
