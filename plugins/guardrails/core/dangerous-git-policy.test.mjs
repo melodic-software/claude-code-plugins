@@ -499,4 +499,19 @@ describe("real git repositories and standalone CLI", () => {
       { ok: true, entries: ["block-dangerous-git"] },
     );
   });
+
+  test("preserves UTF-8 byte offsets when rewriting array-adjacent hashes", () => {
+    const safeRes = evaluateDangerousGitCommand({
+      command: "printf é; a=(x)#; git status",
+      cwd: repoSha1,
+    });
+    assert.equal(safeRes.decision, "allow");
+
+    const denyRes = evaluateDangerousGitCommand({
+      command: "printf é; a=(x)#; git push --force origin main",
+      cwd: repoSha1,
+    });
+    assert.equal(denyRes.decision, "deny");
+    assert.equal(denyRes.ruleId, "push-force");
+  });
 });

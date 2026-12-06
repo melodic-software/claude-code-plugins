@@ -347,23 +347,29 @@ function inspectBackticks(all, buf, heredocStarts) {
   return { more };
 }
 
+const HASH_REPLACEMENT = Buffer.from(";_", "utf8");
+
 function rewriteArrayHash(all, buf) {
   const arrays = all
     .filter((o) => o.Array != null)
     .map((o) => o.End?.Offset ?? 0)
     .sort((a, b) => a - b);
-  let rewritten = null;
+  let rewrittenBuf = null;
   let shift = 0;
   const inserts = [];
   for (const off of arrays) {
     if (buf[off] !== 0x23) continue;
-    if (rewritten === null) rewritten = buf.toString("utf8");
+    if (rewrittenBuf === null) rewrittenBuf = buf;
     const pos = off + shift;
-    rewritten = `${rewritten.slice(0, pos)};_${rewritten.slice(pos + 1)}`;
+    rewrittenBuf = Buffer.concat([
+      rewrittenBuf.subarray(0, pos),
+      HASH_REPLACEMENT,
+      rewrittenBuf.subarray(pos + 1),
+    ]);
     inserts.push(pos);
     shift += 1;
   }
-  return { rewritten, inserts };
+  return { rewritten: rewrittenBuf === null ? null : rewrittenBuf.toString("utf8"), inserts };
 }
 
 function runShfmtJson(command, shfmtPath, run = spawnSync) {
