@@ -124,7 +124,7 @@ while [[ "$attempt" -lt "$max_attempts" ]]; do
       and .head_sha == $sha
       and .head_repository.full_name == $repo
       and (.event == "pull_request" or .event == "pull_request_target")
-      and any(.pull_requests // [] | .[]; .number == $pr)
+      and (((.pull_requests // []) | length == 0) or any(.pull_requests // [] | .[]; .number == $pr))
       and any(.referenced_workflows // [] | .[]; .path == "melodic-software/ci-workflows/.github/workflows/factory-pr-pipeline.yml@main" and .ref == "refs/heads/main")
     )]' <<<"$runs")
   latest=$(jq -c '([.[] | select(.conclusion != "skipped")] | sort_by(.id) | last) // (sort_by(.id) | last) // empty' <<<"$matched")
@@ -133,7 +133,7 @@ while [[ "$attempt" -lt "$max_attempts" ]]; do
     conclusion=$(jq -r '.conclusion // ""' <<<"$latest")
     suite_id=$(jq -r '.check_suite_id // ""' <<<"$latest")
     url=$(jq -r '.html_url // ""' <<<"$latest")
-    if [[ "$status" == completed && "$conclusion" == success ]]; then
+    if [[ "$status" == completed && ("$conclusion" == success || "$conclusion" == failure) ]]; then
       if [[ ! $suite_id =~ ^[0-9]+$ ]]; then
         echo "::error::$head_sha: Factory PR Pipeline run ($url) has no valid check_suite_id; refusing merge."
         exit 1

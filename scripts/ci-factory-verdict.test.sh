@@ -85,11 +85,14 @@ REF="refs/heads/gh-readonly-queue/main/pr-42-$BASE"
 GOOD_CHECKS='{"check_runs":[{"id":900,"app":{"slug":"github-actions"},"status":"completed","conclusion":"success"}]}'
 SKIPPED_CHECKS='{"check_runs":[{"id":901,"app":{"slug":"github-actions"},"status":"completed","conclusion":"skipped"}]}'
 FOREIGN_CHECKS='{"check_runs":[{"id":902,"app":{"slug":"third-party-app"},"status":"completed","conclusion":"success"}]}'
+FAILED_CHECKS='{"check_runs":[{"id":903,"app":{"slug":"github-actions"},"status":"completed","conclusion":"failure"}]}'
+CANCELLED_CHECKS='{"check_runs":[{"id":904,"app":{"slug":"github-actions"},"status":"completed","conclusion":"cancelled"}]}'
 EMPTY_CHECKS='{"check_runs":[]}'
 REF_WF='[{"path":"melodic-software/ci-workflows/.github/workflows/factory-pr-pipeline.yml@main","ref":"refs/heads/main"}]'
 SPOOF_REF_WF='[{"path":"evil/ci-workflows/.github/workflows/factory-pr-pipeline.yml@main","ref":"refs/heads/main"}]'
 PRS='[{"number":42}]'
-OTHER_PRS='[{"number":99}]'
+EMPTY_PRS='[]'
+OTHER_PRS='[{"number":999}]'
 
 DEP_PR_AUTO='{"user":{"login":"dependabot[bot]","id":49699333},"title":"chore(deps): Bump mermaid from 12.4.0 to 12.4.1","body":"","head":{"ref":"dependabot/npm_and_yarn/mermaid-12.4.1"},"commits":1,"changed_files":1}'
 DEP_COMMITS_AUTO='[{"sha":"'"$HEAD"'","author":{"id":49699333,"login":"dependabot[bot]"},"committer":{"id":19864447},"commit":{"message":"chore(deps): Bump mermaid from 12.4.0 to 12.4.1\n\nBumps [mermaid](https://example.invalid/mermaid) from 12.4.0 to 12.4.1.\n\n---\nupdated-dependencies:\n- dependency-name: mermaid\n  dependency-version: 12.4.1\n  update-type: version-update:semver-patch\n...","verification":{"verified":true,"reason":"valid"}}}]'
@@ -136,6 +139,10 @@ WRONG_SHA='{"workflow_runs":[{"id":13,"check_suite_id":503,"path":".github/workf
 PENDING_RUN='{"workflow_runs":[{"id":14,"check_suite_id":504,"path":".github/workflows/factory-pr-pipeline.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"o/r"},"event":"pull_request","pull_requests":'"$PRS"',"referenced_workflows":'"$REF_WF"',"status":"in_progress","conclusion":null,"html_url":"https://github.com/o/r/actions/runs/14"}]}'
 SKIPPED_RUN='{"workflow_runs":[{"id":19,"check_suite_id":509,"path":".github/workflows/factory-pr-pipeline.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"o/r"},"event":"pull_request","pull_requests":'"$PRS"',"referenced_workflows":'"$REF_WF"',"status":"completed","conclusion":"skipped","html_url":"https://github.com/o/r/actions/runs/19"}]}'
 DUAL_EVENT_SKIPPED_NEWER='{"workflow_runs":[{"id":15,"check_suite_id":505,"path":".github/workflows/factory-pr-pipeline.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"o/r"},"event":"pull_request_target","pull_requests":'"$PRS"',"referenced_workflows":'"$REF_WF"',"status":"completed","conclusion":"success","html_url":"https://github.com/o/r/actions/runs/15"},{"id":25,"check_suite_id":525,"path":".github/workflows/factory-pr-pipeline.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"o/r"},"event":"pull_request","pull_requests":'"$PRS"',"referenced_workflows":'"$REF_WF"',"status":"completed","conclusion":"skipped","html_url":"https://github.com/o/r/actions/runs/25"}]}'
+EMPTY_PR_RUN='{"workflow_runs":[{"id":21,"check_suite_id":521,"path":".github/workflows/factory-pr-pipeline.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"o/r"},"event":"pull_request","pull_requests":'"$EMPTY_PRS"',"referenced_workflows":'"$REF_WF"',"status":"completed","conclusion":"success","html_url":"https://github.com/o/r/actions/runs/21"}]}'
+EMPTY_PR_FAILED_RUN='{"workflow_runs":[{"id":22,"check_suite_id":522,"path":".github/workflows/factory-pr-pipeline.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"o/r"},"event":"pull_request","pull_requests":'"$EMPTY_PRS"',"referenced_workflows":'"$REF_WF"',"status":"completed","conclusion":"failure","html_url":"https://github.com/o/r/actions/runs/22"}]}'
+EMPTY_PR_FORK_RUN='{"workflow_runs":[{"id":23,"check_suite_id":523,"path":".github/workflows/factory-pr-pipeline.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"evil/r"},"event":"pull_request","pull_requests":'"$EMPTY_PRS"',"referenced_workflows":'"$REF_WF"',"status":"completed","conclusion":"success","html_url":"https://github.com/o/r/actions/runs/23"}]}'
+CANCELLED_RUN='{"workflow_runs":[{"id":24,"check_suite_id":524,"path":".github/workflows/factory-pr-pipeline.yml","head_sha":"'"$HEAD"'","head_repository":{"full_name":"o/r"},"event":"pull_request","pull_requests":'"$PRS"',"referenced_workflows":'"$REF_WF"',"status":"completed","conclusion":"cancelled","html_url":"https://github.com/o/r/actions/runs/24"}]}'
 EMPTY_RUNS='{"workflow_runs":[]}'
 
 run_case "pull_request passes on completed success with pinned referenced_workflows and passing verdict check run" 0 pull_request "$GOOD_RUN" \
@@ -146,8 +153,13 @@ run_case "merge_group passes when queued PR head has completed success" 0 merge_
   "Publish Pipeline Verdict passed"
 run_case "multiple runs pick newest by id when newer passed" 0 pull_request "$MULTI_PASS_LATEST" \
   "Publish Pipeline Verdict passed"
-run_case "multiple runs fail closed when newest failed" 1 pull_request "$MULTI_FAIL_LATEST" \
-  "completed with conclusion 'failure'"
+CASE_CHECKS="$FAILED_CHECKS" run_case "multiple runs fail closed when newest failed without passing verdict" 1 pull_request "$MULTI_FAIL_LATEST" \
+  "conclusion='failure'"
+if grep -q 'check-suites/520/' "$TMP_ROOT/log"; then
+  ok "multiple runs checked newest run check suite 520"
+else
+  fail "expected newest run check suite 520 to be queried, got: $(cat "$TMP_ROOT/log")"
+fi
 CASE_CHECKS="$SKIPPED_CHECKS" run_case "skipped verdict check run fails closed" 1 pull_request "$GOOD_RUN" \
   "conclusion='skipped'"
 CASE_CHECKS="$FOREIGN_CHECKS" run_case "foreign-app verdict check run fails closed" 1 pull_request "$GOOD_RUN" \
@@ -162,8 +174,8 @@ CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"package-l
   "verified auto-tier"
 CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"package-lock.json"}]' run_case "dependabot auto-tier PR passes when Factory PR Pipeline conclusion is skipped" 0 pull_request "$SKIPPED_RUN" \
   "accepting skipped .github/workflows/factory-pr-pipeline.yml"
-CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"package-lock.json"}]' run_case "dependabot auto-tier PR still fails closed when Factory PR Pipeline failed" 1 pull_request "$FAILED_RUN" \
-  "completed with conclusion 'failure'"
+CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":"package-lock.json"}]' CASE_CHECKS="$FAILED_CHECKS" run_case "dependabot auto-tier PR still fails closed when Factory PR Pipeline failed without passing verdict" 1 pull_request "$FAILED_RUN" \
+  "conclusion='failure'"
 CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":".github/workflows/ci.yml"}]' run_case "dependabot workflow PR falls through and fails without pipeline run" 1 pull_request "$EMPTY_RUNS" \
   "requiring Factory PR Pipeline verdict"
 CASE_AUTHOR="dependabot[bot]" CASE_CHANGED=1 CASE_FILES='[{"filename":".github/requirements-relock.txt"}]' run_case "dependabot .github/requirements PR fails on skipped pipeline run" 1 pull_request "$SKIPPED_RUN" \
@@ -188,8 +200,26 @@ CASE_HEAD_REPO="fork/r" run_case "fork pull_request fails closed before querying
   "does not match 'o/r'"
 CASE_PULL_REPO="fork/r" run_case "fork merge_group fails closed" 1 merge_group "$GOOD_RUN" \
   "does not match 'o/r'"
-run_case "pull_request fails closed on failure conclusion" 1 pull_request "$FAILED_RUN" \
-  "completed with conclusion 'failure'"
+run_case "pull_request passes on failure conclusion when Publish Pipeline Verdict passed" 0 pull_request "$FAILED_RUN" \
+  "Publish Pipeline Verdict passed"
+CASE_CHECKS="$FAILED_CHECKS" run_case "pull_request fails closed on failure conclusion when verdict failed" 1 pull_request "$FAILED_RUN" \
+  "conclusion='failure'"
+CASE_CHECKS="$CANCELLED_CHECKS" run_case "pull_request fails closed on failure conclusion when verdict cancelled" 1 pull_request "$FAILED_RUN" \
+  "conclusion='cancelled'"
+CASE_CHECKS="$EMPTY_CHECKS" run_case "pull_request fails closed on failure conclusion when verdict missing" 1 pull_request "$FAILED_RUN" \
+  "status='missing'"
+run_case "pull_request fails closed on cancelled workflow conclusion even with passing check stub" 1 pull_request "$CANCELLED_RUN" \
+  "completed with conclusion 'cancelled'"
+run_case "empty pull_requests array with matching head_sha and head_repository passes with passing verdict" 0 pull_request "$EMPTY_PR_RUN" \
+  "Publish Pipeline Verdict passed"
+CASE_CHECKS="$EMPTY_CHECKS" run_case "empty pull_requests array fails closed when verdict is missing" 1 pull_request "$EMPTY_PR_RUN" \
+  "status='missing'"
+run_case "empty pull_requests array on failed workflow passes when Publish Pipeline Verdict passed" 0 pull_request "$EMPTY_PR_FAILED_RUN" \
+  "Publish Pipeline Verdict passed"
+CASE_CHECKS="$FAILED_CHECKS" run_case "empty pull_requests array on failed workflow fails closed when verdict failed" 1 pull_request "$EMPTY_PR_FAILED_RUN" \
+  "conclusion='failure'"
+run_case "empty pull_requests array still rejects fork head_repository" 1 pull_request "$EMPTY_PR_FORK_RUN" \
+  "no .github/workflows/factory-pr-pipeline.yml run started"
 run_case "pull_request fails closed on spoofed workflow path" 1 pull_request "$SPOOFED_PATH" \
   "no .github/workflows/factory-pr-pipeline.yml run started"
 run_case "pull_request fails closed on fork workflow head_repository" 1 pull_request "$FORK_RUN" \
