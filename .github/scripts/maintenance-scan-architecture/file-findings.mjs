@@ -4,10 +4,11 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 
 import { planFiling } from "../../../plugins/improvement/scripts/filing-plan.mjs";
-import { DRIFT_TITLE } from "../intake-triage/issue-spec.mjs";
 import { budgetedClient, pages } from "../lib/github-rest.mjs";
 import { countOpen } from "../../actions/check-kill-switch/lane-gate.mjs";
 import { LANE, readScans } from "./lane.mjs";
+
+const DRIFT_TITLE = /^Upstream drift: ([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)$/;
 
 const MAX_ITEMS = 10;
 const MAX_TITLE = 120;

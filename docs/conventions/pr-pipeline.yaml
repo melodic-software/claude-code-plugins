@@ -646,13 +646,7 @@ merge:
         class: gate
       - glob: ".github/scripts/pr-merge/merge-holds.mjs"
         class: trust
-      - glob: ".github/scripts/pr-merge/enable-auto-merge.mjs"
-        class: trust
       - glob: ".github/scripts/lib/lane-vocabulary.mjs"
-        class: trust
-      - glob: ".github/scripts/pr-merge/clear-escalations.mjs"
-        class: trust
-      - glob: ".github/scripts/pr-merge/verifier.mjs"
         class: trust
       - glob: ".github/scripts/pr-merge/carry-run-cache.mjs"
         class: gate
@@ -674,43 +668,13 @@ merge:
         class: gate
       - glob: ".github/lane-registry.json"
         class: gate
-      - glob: ".github/scripts/pr-merge/merge-risk-line.mjs"
-        class: gate
       - glob: ".github/scripts/post-merge-demotion-alert/file-demotion-issue.sh"
         class: gate
       - glob: "scripts/sync-hold-floor.py"
         class: trust
-      - glob: ".github/scripts/pr-unblock/address-feedback.mjs"
-        class: enforcement
-      - glob: ".github/scripts/pr-unblock/escalation-routes.mjs"
-        class: enforcement
-      - glob: ".github/scripts/pr-unblock/escalation-routes.json"
-        class: enforcement
-      - glob: ".github/scripts/pr-unblock/gate-source.mjs"
-        class: enforcement
-      - glob: ".github/scripts/pr-unblock/thread-scope.mjs"
-        class: enforcement
       - glob: ".github/scripts/lib/retry-fetch.mjs"
         class: enforcement
-      - glob: ".github/scripts/work-resolve-issue/report-outcome.mjs"
-        class: enforcement
-      - glob: ".github/scripts/work-resolve-issue/limits.mjs"
-        class: enforcement
       - glob: ".github/scripts/lib/lane-hold-marker.mjs"
-        class: enforcement
-      - glob: ".github/scripts/pr-verify/resolve-pr.mjs"
-        class: enforcement
-      - glob: ".github/scripts/pr-verify/spec-source.mjs"
-        class: enforcement
-      - glob: ".github/scripts/pr-verify/write-verdict.mjs"
-        class: enforcement
-      - glob: ".github/scripts/intake-triage/admit.mjs"
-        class: enforcement
-      - glob: ".github/scripts/intake-triage/size-split.mjs"
-        class: enforcement
-      - glob: ".github/scripts/intake-triage/issue-spec.mjs"
-        class: enforcement
-      - glob: ".github/actions/select-trusted-text/select-trusted-text.mjs"
         class: enforcement
       - glob: "lib/publish-gate.mjs"
         class: enforcement
@@ -721,8 +685,6 @@ merge:
       - glob: "scripts/upstream-drift-vendored-report.sh"
         class: enforcement
       - glob: ".github/scripts/recurring-schedule/file-due.mjs"
-        class: enforcement
-      - glob: ".github/scripts/maintenance-monitor-signals/issues.mjs"
         class: enforcement
       - glob: ".github/scripts/maintenance-scan-architecture/file-findings.mjs"
         class: enforcement
@@ -760,13 +722,9 @@ merge:
         class: enforcement
       - glob: ".github/scripts/pr-unblock/dependency-classify.mjs"
         class: enforcement
-      - glob: ".github/scripts/apply-patch/apply-patch.mjs"
+      - glob: ".github/scripts/lib/github-git-api.mjs"
         class: enforcement
-      - glob: ".github/scripts/apply-patch/predicates.mjs"
-        class: enforcement
-      - glob: ".github/scripts/apply-patch/protected-paths.mjs"
-        class: enforcement
-      - glob: ".github/scripts/apply-patch/cdn-paths.mjs"
+      - glob: ".github/scripts/lib/cdn-paths.mjs"
         class: enforcement
       - glob: "lib/cdn-pins/pins.json"
         class: enforcement
@@ -774,23 +732,11 @@ merge:
         class: enforcement
       - glob: ".github/scripts/lib/run-main.mjs"
         class: enforcement
-      - glob: ".github/scripts/pr-unblock/verify-notes.mjs"
-        class: enforcement
-      - glob: ".github/scripts/pr-unblock/earlier-fail-notes.mjs"
-        class: enforcement
       - glob: ".github/scripts/lib/lane-outcome.mjs"
         class: enforcement
       - glob: ".github/scripts/lib/lane-binding.mjs"
         class: enforcement
-      - glob: ".github/scripts/pr-unblock/verify-cap.mjs"
-        class: enforcement
       - glob: ".github/scripts/maintenance-reconcile-lost-runs/infra-failure.mjs"
-        class: enforcement
-      - glob: ".github/scripts/work-resolve-issue/stop-routes.json"
-        class: enforcement
-      - glob: ".github/scripts/work-resolve-issue/stop-routes.mjs"
-        class: enforcement
-      - glob: ".github/scripts/work-resolve-issue/known-names.json"
         class: enforcement
       - glob: ".github/scripts/lib/stop-reason.mjs"
         class: enforcement
@@ -802,9 +748,6 @@ merge:
         class: trust
       - glob: ".factory.json"
         class: trust
-      - glob: ".github/scripts/pr-review-main/**"
-        class: gate
-        author-lift: false
       - glob: "docs/conventions/instruction-exception-register/**"
         class: gate
         author-lift: false
@@ -820,16 +763,7 @@ merge:
       - glob: "docs/conventions/work-items.md"
         class: gate
         author-lift: false
-      - glob: ".github/scripts/intake-triage/elaborate-schema.json"
-        class: gate
-        author-lift: false
       - glob: ".github/scripts/plugin-eval/policy-probe-prompt.txt"
-        class: gate
-        author-lift: false
-      - glob: ".github/scripts/pr-unblock/test-scope.mjs"
-        class: gate
-        author-lift: false
-      - glob: ".github/scripts/pr-unblock/declare-test-scope.mjs"
         class: gate
         author-lift: false
       - glob: "plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence.py"

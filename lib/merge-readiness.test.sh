@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/guardrails/hooks/merge-guard-fixtures.sh plugins/guardrails/hooks/guardrails-test-helpers.sh lib/merge-hold-labels.json lib/merge-guard-option.mjs lib/plugin-options.mjs plugins/guardrails/hooks/merge-guard.sh plugins/guardrails/.claude-plugin/plugin.json plugins/source-control/skills/pull-request/scripts/merge-readiness.sh plugins/guardrails/hooks/fixtures/check-runs-ci-status.json plugins/guardrails/hooks/fixtures/reviews-page1.json plugins/guardrails/hooks/fixtures/reviews-page2.json plugins/guardrails/hooks/fixtures/pr-verify-index-sha-artifacts.json plugins/guardrails/hooks/fixtures/pr-verify-fail-run-artifacts.json plugins/guardrails/hooks/fixtures/pr-verify-fail-run.json .github/scripts/pr-verify/write-verdict.mjs plugins/guardrails/hooks/fixtures/pr-require-checks-runs.json plugins/guardrails/hooks/fixtures/pr-require-checks-jobs.json .github/scripts/pr-merge/merge-holds.mjs .github/scripts/pr-verify/fixtures/status-api.json plugins/guardrails/hooks/fixtures/annotations-ci-status-held.json .github/scripts/work-resolve-issue/fixtures/pull-open.json
+# test-scope: plugins/guardrails/hooks/merge-guard-fixtures.sh plugins/guardrails/hooks/guardrails-test-helpers.sh lib/merge-hold-labels.json lib/merge-guard-option.mjs lib/plugin-options.mjs plugins/guardrails/hooks/merge-guard.sh plugins/guardrails/.claude-plugin/plugin.json plugins/source-control/skills/pull-request/scripts/merge-readiness.sh plugins/guardrails/hooks/fixtures/check-runs-ci-status.json plugins/guardrails/hooks/fixtures/reviews-page1.json plugins/guardrails/hooks/fixtures/reviews-page2.json plugins/guardrails/hooks/fixtures/pr-verify-index-sha-artifacts.json plugins/guardrails/hooks/fixtures/pr-verify-fail-run-artifacts.json plugins/guardrails/hooks/fixtures/pr-verify-fail-run.json plugins/guardrails/hooks/fixtures/pr-require-checks-runs.json plugins/guardrails/hooks/fixtures/pr-require-checks-jobs.json .github/scripts/pr-merge/merge-holds.mjs .github/scripts/pr-merge/fixtures/status-api.json plugins/guardrails/hooks/fixtures/annotations-ci-status-held.json plugins/guardrails/hooks/fixtures/pull-open.json
 
 # shellcheck disable=SC2016
 set -uo pipefail
@@ -131,7 +131,7 @@ scoped_pr() {
   scenario none none green green
   jq --arg repo "$1" --arg base "$2" \
     '.head.repo.full_name = $repo | .base.ref = $base | .base.repo.full_name = $repo' \
-    "$LIB_DIR/../.github/scripts/work-resolve-issue/fixtures/pull-open.json" >"$FIX/pr.json"
+    "$HOOK_DIR/fixtures/pull-open.json" >"$FIX/pr.json"
   jq --arg n "${3:-flaky-lint}" \
     '.check_runs[0].name = $n | .check_runs[0].app.slug = "ci" | .check_runs[0].conclusion = "failure"' \
     "$HOOK_DIR/fixtures/check-runs-ci-status.json" >"$FIX/checks.json"
@@ -265,7 +265,7 @@ check acme/widgets 42
 assert_eq "CI Status failing only on its pr-verify hold for this head, inside the wait -> BLOCKED no-verify-pass" "BLOCKED no-verify-pass" "$(head -n 1 <<<"$OUT")"
 pv_status() {
   jq --arg s "$1" '.combined_status | .state = $s | .statuses += [.statuses[0] + {context: "pr-verify", state: $s}] | .total_count += 1' \
-    "$LIB_DIR/../.github/scripts/pr-verify/fixtures/status-api.json" >"$FIX/status.json"
+    "$LIB_DIR/../.github/scripts/pr-merge/fixtures/status-api.json" >"$FIX/status.json"
 }
 for state in $(merge_holds VERIFY_STATES); do
   pv_held 2099-01-01T00:00:00Z "$(merge_holds verifyNotPassedLine 42 abc123 "$state")"
@@ -346,10 +346,10 @@ OTHER_PR_FAIL="${REAL_FAIL/pr-verify-$REAL_PR-/pr-verify-7-}"
 OTHER_HEAD_FAIL="${REAL_FAIL/$REAL_SHA/$OTHER_SHA}"
 assert_eq "the captured head is a full SHA" 40 "${#REAL_SHA}"
 assert_eq "the captured FAIL is #19599's" 19599 "$REAL_PR"
-assert_eq "every verdict name the scenarios use passes write-verdict.mjs NAME" ok "$(node --input-type=module -e '
-  const { isVerdictName } = await import(process.argv[2]);
-  console.log(process.argv.slice(3).every(isVerdictName) ? "ok" : "refused");' \
-  names "$LIB_DIR/../.github/scripts/pr-verify/write-verdict.mjs" "$REAL_FAIL" "$REAL_PASS" "$OTHER_PR_FAIL" "$OTHER_HEAD_FAIL")"
+assert_eq "every verdict name the scenarios use matches the verdict grammar" ok "$(node --input-type=module -e '
+  const NAME = /^pr-verify-[1-9][0-9]{0,9}-[0-9a-f]{40}-(?:pass|pass-notes|fail(?:-i[1-9][0-9]{0,9}(?:\.[1-9][0-9]{0,9}){0,9})?)(?:-[0-9a-f]{16})?$/;
+  console.log(process.argv.slice(2).every((n) => n.length <= 194 && NAME.test(n)) ? "ok" : "refused");' \
+  names "$REAL_FAIL" "$REAL_PASS" "$OTHER_PR_FAIL" "$OTHER_HEAD_FAIL")"
 shifted() { jq -rn --arg t "$FAIL_AT" --argjson s "$1" '$t | fromdateiso8601 + $s | todate'; }
 pv_real() {
   pv_judged "$1"

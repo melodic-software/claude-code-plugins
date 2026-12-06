@@ -1,6 +1,0 @@
-{
-  "merge": {
-    "escalation-freeze-on-comment": true,
-    "escalation-trusted-push": true
-  }
-}

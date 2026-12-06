@@ -407,9 +407,6 @@ const FLOOR_FILES = [
   ".gitmodules",
   "vendor/sub/.gitmodules",
   ".github/scripts/pr-merge/merge-holds.mjs",
-  ".github/scripts/pr-merge/enable-auto-merge.mjs",
-  ".github/scripts/pr-merge/clear-escalations.mjs",
-  ".github/scripts/pr-merge/verifier.mjs",
   ".github/scripts/pr-merge/head-ref-map.mjs",
   ".github/scripts/pr-merge/rotation.mjs",
   ".github/scripts/pr-require-checks/rate-stop.bash",
@@ -423,25 +420,14 @@ const FLOOR_FILES = [
 const ENFORCEMENT_FILES = [
   "plugins/source-control/skills/babysit-prs/scripts/babysit_whole_review.py",
   "plugins/source-control/skills/babysit-prs/scripts/babysit_gh.py",
-  ".github/scripts/pr-unblock/address-feedback.mjs",
-  ".github/scripts/pr-unblock/escalation-routes.mjs",
-  ".github/scripts/pr-unblock/escalation-routes.json",
-  ".github/scripts/pr-unblock/gate-source.mjs",
-  ".github/scripts/pr-unblock/thread-scope.mjs",
   ".github/scripts/lib/retry-fetch.mjs",
-  ".github/scripts/work-resolve-issue/report-outcome.mjs",
-  ".github/scripts/work-resolve-issue/limits.mjs",
   ".github/scripts/lib/lane-hold-marker.mjs",
   ".github/scripts/pr-unblock/dependency-classify.mjs",
-  ".github/scripts/apply-patch/apply-patch.mjs",
-  ".github/scripts/apply-patch/predicates.mjs",
-  ".github/scripts/apply-patch/protected-paths.mjs",
+  ".github/scripts/lib/github-git-api.mjs",
+  ".github/scripts/lib/cdn-paths.mjs",
   ".github/scripts/lib/run-main.mjs",
   ".github/scripts/lib/github-rest.mjs",
   ".github/scripts/maintenance-reconcile-lost-runs/infra-failure.mjs",
-  ".github/scripts/work-resolve-issue/stop-routes.json",
-  ".github/scripts/work-resolve-issue/stop-routes.mjs",
-  ".github/scripts/work-resolve-issue/known-names.json",
 ];
 test("the floor's enforcement globs are the merge gate's, every other one holds here", () => {
   assert.deepEqual(REVIEW_FLOOR, HOLD_PATH_CLASSES.filter(([, kind]) => kind === "enforcement").map(([glob]) => glob));
@@ -1861,8 +1847,7 @@ test("queueHolds: each hold label holds with ci-status's text", () => {
 
 test("security: outside-actor is a hold label of its own, beside the human-gated one", async () => {
   assert.equal(holdsModule.OUTSIDE_ACTOR_LABEL, "security: outside-actor");
-  const { HOLD_LABELS } = await import("./enable-auto-merge.mjs");
-  assert.ok(HOLD_LABELS.includes(holdsModule.OUTSIDE_ACTOR_LABEL), HOLD_LABELS.join(", "));
+  assert.ok(holdsModule.MERGE_HOLD_LABELS.includes(holdsModule.OUTSIDE_ACTOR_LABEL), holdsModule.MERGE_HOLD_LABELS.join(", "));
   const { LABEL } = await import("../security-outside-actor/flag.mjs");
   assert.equal(LABEL, holdsModule.OUTSIDE_ACTOR_LABEL);
 });
@@ -2111,7 +2096,7 @@ test("the lifters entry prints pathLifters over a reviews file and the trusted-a
   }
 });
 
-const STATUS_API = JSON.parse(readFileSync(new URL("../pr-verify/fixtures/status-api.json", import.meta.url), "utf8"));
+const STATUS_API = JSON.parse(readFileSync(new URL("./fixtures/status-api.json", import.meta.url), "utf8"));
 const [STATUS_ENTRY] = STATUS_API.combined_status.statuses;
 const headStatus = (...entries) => {
   const statuses = [...entries.map(([state, description]) => ({ ...STATUS_ENTRY, context: "pr-verify", state, description })), STATUS_ENTRY];

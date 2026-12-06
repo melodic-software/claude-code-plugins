@@ -28,7 +28,7 @@ ERR="$scratch/plan.err"
 cp "$REPO_ROOT/scripts/affected-tests-no-suite.txt" "$REPO_ROOT/scripts/node-subprojects.txt" "$repo/scripts/"
 : >"$repo/scripts/run-plugin-tests-serial.txt"
 printf '%s\n' plugins/knowledge/vendor/repo-analysis .github/actions/request-lane-token .github/actions/setup-runner-isolation \
-  .github/actions/log-api-budget .github/scripts/lib .github/scripts/pr-merge .github/scripts/pr-verify \
+  .github/actions/log-api-budget .github/scripts/lib .github/scripts/pr-merge .github/scripts/upstream-apply-changelog \
   scripts/lane-transcripts >"$repo/scripts/outside-node-packages.txt"
 printf 'plugins/fx/evals/fixtures/\n' >"$repo/scripts/outside-node-exclusions.txt"
 
@@ -351,14 +351,14 @@ check "a sibling of a trigger file does not run that package" "$rc"
 EVERY_WORKFLOW=".github/actions/resolve-config .github/actions/setup-runner-isolation \
 .github/actions/log-api-budget .github/scripts/lib .github/scripts/pr-merge scripts/lane-transcripts"
 
-plan -- .github/workflows/pr-verify.yml
-is "$(key node_packages)" "${EVERY_WORKFLOW% *} .github/scripts/pr-verify scripts/lane-transcripts" && is "$(key node)" true
-check "a change to pr-verify.yml alone runs the pr-verify package" $?
+plan -- .github/workflows/upstream-apply-changelog.yml
+is "$(key node_packages)" "${EVERY_WORKFLOW% *} .github/scripts/upstream-apply-changelog scripts/lane-transcripts" && is "$(key node)" true
+check "a change to upstream-apply-changelog.yml alone runs the upstream-apply-changelog package" $?
 
-plan -- .github/workflows/pr-unblock-fix-ci.yml
+plan -- .github/workflows/maintenance-delete-stale-branches.yml
 rc=0
-[[ " $(key node_packages) " != *" .github/scripts/pr-verify "* ]] || rc=1
-check "another workflow does not run the pr-verify package" "$rc"
+[[ " $(key node_packages) " != *" .github/scripts/upstream-apply-changelog "* ]] || rc=1
+check "another workflow does not run the upstream-apply-changelog package" "$rc"
 
 plan -- .github/workflows/new-uploader.yml
 is "$(key node_packages)" "$EVERY_WORKFLOW" && is "$(key node)" true
@@ -378,7 +378,7 @@ is "$(suites node)" "$(key node_packages | tr ' ' '\n' | LC_ALL=C sort)" &&
 check "unlisted Node packages count the 5 s default, so 13 of them share one leg, each once" $?
 
 cp "$repo/scripts/suite-seconds.txt" "$scratch/suite-seconds.txt"
-printf '%s\n' ".github/actions/resolve-config 100" ".github/scripts/pr-merge 90" ".github/scripts/pr-verify 80" \
+printf '%s\n' ".github/actions/resolve-config 100" ".github/scripts/pr-merge 90" ".github/scripts/upstream-apply-changelog 80" \
   ".github/scripts/lib 60" "plugins/miro/server 1" "plugins/ai-briefing/skills/generate/output/build 1" \
   "plugins/knowledge/skills/video-digest/extraction 1" "plugins/knowledge/skills/course-digest/extraction 1" \
   "plugins/knowledge/vendor/repo-analysis 1" ".github/actions/request-lane-token 1" ".github/actions/setup-runner-isolation 1" \
@@ -387,7 +387,7 @@ plan -- .node-version
 cp "$scratch/suite-seconds.txt" "$repo/scripts/suite-seconds.txt"
 is "$(key node_legs)" "[0,1,2]" &&
   is "$(key node_plan | jq -c '.["0"], .["2"]' | tr -d '\r' | paste -sd ' ' -)" \
-    '[".github/actions/resolve-config"] [".github/scripts/pr-verify",".github/scripts/lib"]' &&
+    '[".github/actions/resolve-config"] [".github/scripts/upstream-apply-changelog",".github/scripts/lib"]' &&
   grep -q 'node: 13 suite(s), 339 suite-seconds, 3 leg(s): 100s/1 99s/10 140s/2' "$ERR"
 check "339 package-seconds take ceil(339/140) = 3 legs: 100, 90 and 80 open them, 60 joins 80 and the nine 1 s packages fill 90 to 99" $?
 

@@ -1,22 +1,17 @@
 import assert from "node:assert/strict";
-import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import process from "node:process";
 import test from "node:test";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 
 import { tempDir } from "../../../lib/test-tmp.mjs";
 
 import { loadTrustedActors as statusList } from "../../actions/resolve-config/read-status.mjs";
 import { loadTrustedActors, loadTrustedList as triggerList } from "../../actions/check-trusted-trigger/check-trusted-trigger.mjs";
-import { reviewerIdFrom, trustedHumansFrom } from "../pr-unblock/address-feedback.mjs";
-import { readHumans } from "../work-resolve-issue/report-outcome.mjs";
 import { LIST_FIXTURE, listCommits } from "./trusted-actors.fixtures.mjs";
 import { listBlob, listChangedAt, loadTrustedList, readRawTrustedActors, STANDARDS_LIST_PATH, trustedListPath } from "./trusted-actors.mjs";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
-const SCRIPTS = join(ROOT, ".github/scripts");
-const SAME_TREE_COPY = ".github/standards/trusted-actors/trusted-actors.json";
 
 test("the list is read from the standards checkout STANDARDS_DIR names, else the path the workflow gives; with neither it throws", () => {
   assert.equal(STANDARDS_LIST_PATH, "components/trusted-actors/trusted-actors.json");
@@ -80,33 +75,33 @@ const FIXTURES = {
   "no-bots": doc([h]),
 };
 
-const COLUMNS = ["loadTrustedList", "loadTrustedActors", "read-status loadTrustedActors", "trustedHumansFrom", "reviewerIdFrom", "report-outcome readHumans", "gate-source trustedHumans"];
+const COLUMNS = ["loadTrustedList", "loadTrustedActors", "read-status loadTrustedActors"];
 const RAW = "raw";
 const U = 2 ** 60;
 const RECORDED_ON_MAIN = {
-  missing: ["!Error", "!Error", "!Error", "!Error", "!Error", "!Error", []],
-  "not-json": ["!SyntaxError", "!SyntaxError", "!SyntaxError", "!SyntaxError", "!SyntaxError", "!SyntaxError", []],
-  null: ["!Error", "!Error", RAW, "!TypeError", "!TypeError", "!Error", []],
-  array: ["!Error", "!Error", RAW, [], "!Error", "!Error", []],
-  "empty-object": ["!Error", "!Error", RAW, [], "!Error", "!Error", []],
-  "no-actors": ["!Error", "!Error", RAW, [], "!Error", "!Error", []],
-  "actors-object": ["!Error", "!Error", RAW, "!TypeError", "!TypeError", "!Error", []],
-  "no-version": ["!Error", "!Error", RAW, [7], 8, "!Error", [7]],
-  "version-2": ["!Error", "!Error", RAW, [7], 8, "!Error", [7]],
-  "extra-top-key": ["!Error", "!Error", RAW, [7], 8, [7], [7]],
-  empty: [{ ids: [], humans: [], logins: [] }, [], RAW, [], "!Error", [], []],
-  "actor-extra-key": ["!Error", "!Error", RAW, [7], 8, [7], [7]],
-  "actor-null": ["!Error", "!Error", RAW, "!TypeError", "!TypeError", [7], [7]],
-  "id-zero": ["!Error", "!Error", RAW, "!Error", "!Error", [0], [0]],
-  "id-negative": ["!Error", "!Error", RAW, "!Error", "!Error", [-3], [-3]],
-  "id-string": ["!Error", "!Error", RAW, [7], 8, [], []],
-  "id-float": ["!Error", "!Error", RAW, "!Error", "!Error", [], []],
-  "id-unsafe": [{ ids: [U], humans: [U], logins: [["owner", U]] }, [U], RAW, "!Error", "!Error", [U], []],
-  "kind-unknown": ["!Error", "!Error", RAW, [], "!Error", [], []],
-  "login-number": ["!Error", "!Error", RAW, [7], "!Error", [7], [7]],
-  "login-case": [{ ids: [7, 10], humans: [7, 10], logins: [["owner", 10]] }, [7, 10], RAW, [7, 10], "!Error", [7, 10], [7, 10]],
-  "bot-as-human": [{ ids: [8, 9], humans: [8, 9], logins: [["claude[bot]", 8], ["dependabot[bot]", 9]] }, [8, 9], RAW, [8, 9], "!Error", [8, 9], [8, 9]],
-  "no-bots": [{ ids: [7], humans: [7], logins: [["owner", 7]] }, [7], RAW, [7], "!Error", [7], [7]],
+  missing: ["!Error", "!Error", "!Error"],
+  "not-json": ["!SyntaxError", "!SyntaxError", "!SyntaxError"],
+  null: ["!Error", "!Error", RAW],
+  array: ["!Error", "!Error", RAW],
+  "empty-object": ["!Error", "!Error", RAW],
+  "no-actors": ["!Error", "!Error", RAW],
+  "actors-object": ["!Error", "!Error", RAW],
+  "no-version": ["!Error", "!Error", RAW],
+  "version-2": ["!Error", "!Error", RAW],
+  "extra-top-key": ["!Error", "!Error", RAW],
+  empty: [{ ids: [], humans: [], logins: [] }, [], RAW],
+  "actor-extra-key": ["!Error", "!Error", RAW],
+  "actor-null": ["!Error", "!Error", RAW],
+  "id-zero": ["!Error", "!Error", RAW],
+  "id-negative": ["!Error", "!Error", RAW],
+  "id-string": ["!Error", "!Error", RAW],
+  "id-float": ["!Error", "!Error", RAW],
+  "id-unsafe": [{ ids: [U], humans: [U], logins: [["owner", U]] }, [U], RAW],
+  "kind-unknown": ["!Error", "!Error", RAW],
+  "login-number": ["!Error", "!Error", RAW],
+  "login-case": [{ ids: [7, 10], humans: [7, 10], logins: [["owner", 10]] }, [7, 10], RAW],
+  "bot-as-human": [{ ids: [8, 9], humans: [8, 9], logins: [["claude[bot]", 8], ["dependabot[bot]", 9]] }, [8, 9], RAW],
+  "no-bots": [{ ids: [7], humans: [7], logins: [["owner", 7]] }, [7], RAW],
 };
 
 const cell = (fn) => {
@@ -119,99 +114,51 @@ const cell = (fn) => {
 };
 const view = (list) => ({ ids: [...list.ids], humans: [...list.humans], logins: [...list.logins] });
 
-function gateSourceCopyBesideFixture() {
-  const tree = tempDir("trusted-actors-gate-");
-  for (const rel of ["pr-unblock/gate-source.mjs", "pr-unblock/escalation-routes.mjs", "pr-unblock/escalation-routes.json", "lib/lane-binding.mjs", "lib/trusted-actors.mjs"]) {
-    mkdirSync(dirname(join(tree, ".github/scripts", rel)), { recursive: true });
-    copyFileSync(join(SCRIPTS, rel), join(tree, ".github/scripts", rel));
-  }
-  mkdirSync(dirname(join(tree, SAME_TREE_COPY)), { recursive: true });
+function standardsTreeForFixture() {
+  const tree = tempDir("trusted-actors-tree-");
   mkdirSync(dirname(join(tree, STANDARDS_LIST_PATH)), { recursive: true });
   return tree;
 }
 
-async function readers(path, text, tree, n) {
+function readers(path, text, tree) {
   if (text === null) {
     rmSync(join(tree, STANDARDS_LIST_PATH), { force: true });
   } else {
     writeFileSync(join(tree, STANDARDS_LIST_PATH), text);
   }
-  const gate = await import(`${pathToFileURL(join(tree, ".github/scripts/pr-unblock/gate-source.mjs")).href}?case=${n}`);
-  const saved = process.env.STANDARDS_DIR;
-  process.env.STANDARDS_DIR = tree;
-  try {
-    return [
-      cell(() => view(loadTrustedList(path))),
-      cell(() => loadTrustedActors(path)),
-      cell(() => statusList({ STANDARDS_DIR: tree })),
-      cell(() => trustedHumansFrom(path)),
-      cell(() => reviewerIdFrom(path)),
-      cell(() => readHumans(path)),
-      cell(() => gate.trustedHumans()),
-    ];
-  } finally {
-    if (saved === undefined) {
-      delete process.env.STANDARDS_DIR;
-    } else {
-      process.env.STANDARDS_DIR = saved;
-    }
-  }
+  return [
+    cell(() => view(loadTrustedList(path))),
+    cell(() => loadTrustedActors(path)),
+    cell(() => statusList({ STANDARDS_DIR: tree })),
+  ];
 }
 
-test("every reader, permissive ones included, returns what main returned on each malformed list", async () => {
+test("every reader, permissive ones included, returns what main returned on each malformed list", () => {
   const dir = tempDir("trusted-actors-fixtures-");
-  const tree = gateSourceCopyBesideFixture();
-  let n = 0;
+  const tree = standardsTreeForFixture();
   for (const [name, text] of Object.entries(FIXTURES)) {
     const path = join(dir, `${name}.json`);
     if (text !== null) {
       writeFileSync(path, text);
     }
-    const got = await readers(path, text, tree, n++);
+    const got = readers(path, text, tree);
     RECORDED_ON_MAIN[name].forEach((want, i) => {
       assert.deepEqual(got[i], want === RAW ? JSON.parse(text) : want, `${COLUMNS[i]} on the ${name} list returns what main returned ("!Name" is a throw)`);
     });
   }
 });
 
-test("gate-source reads the standards checkout STANDARDS_DIR names, and with none trusts no one over its same-tree list", async () => {
-  const tree = gateSourceCopyBesideFixture();
-  writeFileSync(join(tree, SAME_TREE_COPY), doc([h]));
-  const standards = tempDir("trusted-actors-gate-standards-");
-  mkdirSync(dirname(join(standards, STANDARDS_LIST_PATH)), { recursive: true });
-  writeFileSync(join(standards, STANDARDS_LIST_PATH), doc([{ id: 11, login: "Other", kind: "human" }]));
-  const saved = process.env.STANDARDS_DIR;
-  try {
-    process.env.STANDARDS_DIR = standards;
-    const gate = await import(`${pathToFileURL(join(tree, ".github/scripts/pr-unblock/gate-source.mjs")).href}?case=standards`);
-    assert.deepEqual([...gate.trustedHumans()], [11]);
-    delete process.env.STANDARDS_DIR;
-    const bare = await import(`${pathToFileURL(join(tree, ".github/scripts/pr-unblock/gate-source.mjs")).href}?case=no-standards`);
-    assert.deepEqual([...bare.trustedHumans()], [], "the same-tree copy names 7, and is never read");
-  } finally {
-    if (saved === undefined) {
-      delete process.env.STANDARDS_DIR;
-    } else {
-      process.env.STANDARDS_DIR = saved;
-    }
-  }
-});
-
-test("on the captured standards list every reader agrees with the validated view", async () => {
+test("on the captured standards list every reader agrees with the validated view", () => {
   const path = LIST_FIXTURE;
   const text = readFileSync(path, "utf8");
-  const tree = gateSourceCopyBesideFixture();
+  const tree = standardsTreeForFixture();
   const list = loadTrustedList(path);
   const humans = [...list.humans];
   assert.ok(humans.length > 0, "the list names a person");
-  assert.deepEqual(await readers(path, text, tree, "real"), [
+  assert.deepEqual(readers(path, text, tree), [
     view(list),
     [...list.ids],
     readRawTrustedActors(path),
-    humans,
-    list.logins.get("claude[bot]"),
-    humans,
-    humans,
   ]);
 });
 

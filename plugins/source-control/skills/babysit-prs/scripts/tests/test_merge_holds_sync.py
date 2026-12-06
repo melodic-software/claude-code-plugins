@@ -84,10 +84,8 @@ FLOOR_ENTRIES = (
     ".github/actions/check-trusted-trigger/check-trusted-trigger.mjs",
     ".github/actions/resolve-config/resolve-config.mjs",
     ".github/scripts/pr-merge/merge-holds.mjs",
-    ".github/scripts/pr-merge/enable-auto-merge.mjs",
-    ".github/scripts/pr-merge/clear-escalations.mjs",
 )
-ROUTE_ENTRIES = (".github/scripts/apply-patch/apply-patch.mjs",)
+ROUTE_ENTRIES = (".github/scripts/lib/github-git-api.mjs",)
 IMPORT = re.compile(
     r"""(?:(?:from|import)\s*\(?|new\s+URL\()\s*["'](\.{1,2}/[^"']+)["']"""
 )
@@ -139,7 +137,11 @@ def floor_closure(files: list[str]) -> list[str]:
 
 
 def python_closure(js_files: list[str]) -> list[str]:
-    todo = [SCRIPTS / "diff_risk.py"]
+    todo = [
+        SCRIPTS / name
+        for name in ("diff_risk.py", "babysit_merge.py", "babysit_verify_evidence.py")
+        if (SCRIPTS / name).is_file()
+    ]
     floored = {g for g in FLOOR.all if g.endswith(".mjs") and (ROOT / g).is_file()}
     for name in sorted(floored | {n for n in js_files if (ROOT / n).is_file()}):
         for path, _ in PY_RUN.findall((ROOT / name).read_text(encoding="utf-8")):
@@ -390,7 +392,6 @@ class TheNativeHoldsCoverTheGate(unittest.TestCase):
         self.assertIn(".github/scripts/lib/github-client.mjs", files)
         self.assertIn(".github/scripts/lib/trusted-actors.mjs", files)
         self.assertIn(".github/actions/log-api-budget/rate-limits.json", files)
-        self.assertIn(".github/scripts/pr-unblock/escalation-routes.json", files)
         answer = module(files)
         for path, held in zip(files, answer["held"], strict=True):
             with self.subTest(path):
@@ -401,7 +402,7 @@ class TheNativeHoldsCoverTheGate(unittest.TestCase):
 
     def test_the_floor_holds_the_code_that_acts_on_a_stop_route(self) -> None:
         files = sorted(import_closure(ROUTE_ENTRIES))
-        self.assertIn(".github/scripts/apply-patch/protected-paths.mjs", files)
+        self.assertIn(".github/scripts/lib/retry-fetch.mjs", files)
         answer = module(files)
         for path, held in zip(files, answer["held"], strict=True):
             with self.subTest(path):

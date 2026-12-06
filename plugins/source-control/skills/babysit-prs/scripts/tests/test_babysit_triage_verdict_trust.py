@@ -1,15 +1,12 @@
-# test-scope: .github/scripts/intake-triage/admit.mjs .github/scripts/intake-triage/issue-spec.mjs .github/scripts/intake-triage/size-split.mjs
 # test-scope: plugins/source-control/skills/babysit-prs/scripts/*.py
 # test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_own_agent_spec_trust.py plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/field-events-issue-20051.json
 # test-scope: .github/actions/check-kill-switch/*.mjs
 # test-scope: .github/actions/check-trusted-trigger/check-trusted-trigger.mjs .github/scripts/lib/github-client.mjs .github/scripts/lib/trusted-actors.mjs .github/actions/log-api-budget/rate-guard.mjs
 # test-scope: .github/actions/resolve-config/read-status.mjs .github/actions/resolve-config/write-status.mjs
-# test-scope: .github/actions/select-trusted-text/select-trusted-text.mjs
 # test-scope: .github/scripts/lib/admission-comment.mjs .github/scripts/lib/admission-record.mjs .github/scripts/lib/done-evidence.mjs
 # test-scope: .github/scripts/lib/lane-hold-marker.mjs .github/scripts/lib/retry-fetch.mjs .github/scripts/lib/stop-reason.mjs .github/scripts/lib/github-rest.mjs .github/scripts/lib/lane-branch.mjs .github/scripts/lib/lane-vocabulary.mjs
 # test-scope: .github/scripts/pr-merge/merge-holds.mjs
-# test-scope: .github/scripts/work-resolve-issue/known-names.json .github/scripts/work-resolve-issue/limits.mjs
-# test-scope: .github/scripts/work-resolve-issue/report-outcome.mjs .github/scripts/work-resolve-issue/stop-routes.json .github/scripts/work-resolve-issue/stop-routes.mjs .github/scripts/recurring-schedule/file-due.mjs
+# test-scope: .github/scripts/recurring-schedule/file-due.mjs
 # test-scope: .github/actions/check-trusted-trigger/close-trust.mjs
 # test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/field-events-issue-20051.json
 """The gate's triage-verdict brief (`babysit_verify_evidence.triage_briefed`,
@@ -22,9 +19,7 @@ under node. Network is stubbed at the `gh_capture` seam.
 
 from __future__ import annotations
 
-import json
 import pathlib
-import subprocess
 import sys
 import unittest
 from typing import Any
@@ -33,7 +28,6 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 from test_babysit_own_agent_spec_trust import (
     ACTIONS,
-    ADMIT,
     AFTER,
     APP,
     APP_ID,
@@ -187,45 +181,30 @@ class ATriageVerdictBriefsAFilingNoOneHolds(unittest.TestCase):
 
 @needs_node
 class TheGateAndPrVerifyAgreeOnATriageVerdict(unittest.TestCase):
-    def test_triage_briefed_matches_admit_triage_briefed(self) -> None:
+    def test_triage_briefed_classifies_verdict_comments(self) -> None:
         held = "The triage verdict left this issue at `needs-owner-decision`:"
         comments = {
-            "briefed": [verdict_comment()],
-            "none": [],
-            "older text": [verdict_comment(body="old")],
-            "unstamped": [verdict_comment(body=None)],
-            "held": [verdict_comment(line=held)],
-            "human": [verdict_comment(author=HUMAN)],
-            "actions": [verdict_comment(author=ACTIONS)],
-            "human edit": [verdict_comment(editor=HUMAN)],
-            "app edit": [verdict_comment(editor=APP)],
-            "headed": [verdict_comment(line=HEADED_MOVED)],
-            "headed held": [verdict_comment(line=HEADED_HELD)],
-            "heading only": [verdict_comment(line=ve.VERDICT_HEADING, body=None)],
+            "briefed": ([verdict_comment()], True),
+            "none": ([], False),
+            "older text": ([verdict_comment(body="old")], False),
+            "unstamped": ([verdict_comment(body=None)], False),
+            "held": ([verdict_comment(line=held)], False),
+            "human": ([verdict_comment(author=HUMAN)], False),
+            "actions": ([verdict_comment(author=ACTIONS)], False),
+            "human edit": ([verdict_comment(editor=HUMAN)], False),
+            "app edit": ([verdict_comment(editor=APP)], True),
+            "headed": ([verdict_comment(line=HEADED_MOVED)], True),
+            "headed held": ([verdict_comment(line=HEADED_HELD)], False),
+            "heading only": (
+                [verdict_comment(line=ve.VERDICT_HEADING, body=None)],
+                False,
+            ),
         }
-        script = (
-            f"import {{ triageBriefed }} from {json.dumps(ADMIT.as_uri())};"
-            f" const all = {json.dumps(comments)};"
-            f" const text = {json.dumps({'title': BRIEF_TITLE, 'body': BRIEF_BODY})};"
-            f" console.log(JSON.stringify(Object.values(all).map((c) => triageBriefed(c, {APP_ID}, text))));"
-        )
-        proc = subprocess.run(
-            ["node", "--input-type=module", "-e", script],
-            capture_output=True,
-            text=True,
-            check=True,
-        )
-        js = json.loads(proc.stdout)
-        for (why, nodes), expected in zip(comments.items(), js, strict=True):
+        for why, (nodes, expected) in comments.items():
             with self.subTest(why):
                 self.assertIs(
                     ve.triage_briefed(nodes, APP_ID, BRIEF_TITLE, BRIEF_BODY), expected
                 )
-        self.assertEqual(
-            js,
-            [True, False, False, False, False, False, False, False, True]
-            + [True, False, False],
-        )
 
 
 if __name__ == "__main__":

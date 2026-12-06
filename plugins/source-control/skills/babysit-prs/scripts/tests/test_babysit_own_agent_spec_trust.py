@@ -1,4 +1,4 @@
-# test-scope: .github/scripts/intake-triage/admit.mjs .github/scripts/intake-triage/size-split.mjs .github/actions/resolve-config/admission-rules.json .github/actions/resolve-config/resolve-config.mjs .github/actions/resolve-config/read-status.mjs .github/scripts/lib/admission-record.mjs
+# test-scope: .github/actions/resolve-config/admission-rules.json .github/actions/resolve-config/resolve-config.mjs .github/actions/resolve-config/read-status.mjs .github/scripts/lib/admission-record.mjs
 """The gate's own-agent trust rule (`babysit_verify_evidence._trusted_spec`)
 takes the filings intake admission admits (ADR 0111): an issue an identity in
 `own-agents.identities` wrote, no other account edited, carrying exactly one
@@ -26,13 +26,13 @@ import babysit_verify_evidence as ve
 from own_agent_fake import (
     ACTIONS,
     ACTIONS_ID,
-    ADMIT,
     AFTER,
     APP,
     APP_ID,
     BEFORE,
     CONFIG,
     EDITED,
+    GITHUB_ROOT,
     HUMAN,
     HUMAN_ID,
     IDENTITY,
@@ -46,7 +46,6 @@ from own_agent_fake import (
     OUTSIDER_ID,
     REPO,
     SIZE_FIELD,
-    SIZE_SPLIT,
     SMALL,
     STOPPED,
     STOP_LINE,
@@ -414,88 +413,28 @@ ID_CASES: list[tuple[list[Any], list[int]]] = [
     ([OTHER_BOT_ID], [OTHER_BOT_ID]),
     (["lanes-app", OTHER_BOT_ID], [OTHER_BOT_ID, APP_ID]),
 ]
-NODE = """
-import { LANES_APP_IDENTITY, OWN_AGENT_DEFAULTS, OWN_AGENT_SIZES, SOURCE_LABEL,
-  ownAgentIds, ownAgentText, sourceLabels } from %s;
-import { SPLIT_CHILD_MARKER } from %s;
-const { labels, texts, ids, app } = JSON.parse(process.argv[1]);
-console.log(JSON.stringify({
-  identity: LANES_APP_IDENTITY,
-  defaults: OWN_AGENT_DEFAULTS.identities,
-  sizes: OWN_AGENT_SIZES,
-  marker: SPLIT_CHILD_MARKER,
-  labels: labels.map((names) => {
-    const found = sourceLabels(names.map((name) => ({ name })));
-    return found.length === 1 && SOURCE_LABEL.test(found[0]);
-  }),
-  texts: texts.map(([author, editor, listed]) =>
-    ownAgentText({ author, editor, lastEditedAt: editor ? "2026-11-10T00:00:00Z" : null }, new Set(listed))),
-  ids: ids.map((identities) => [...ownAgentIds({ "own-agents": { identities } }, app)].sort((a, b) => a - b)),
-}));
-"""
-
-
 @needs_node
 class TheGateAndAdmissionAgree(unittest.TestCase):
-    answer: dict[str, Any]
-
-    @classmethod
-    def setUpClass(cls) -> None:
-        payload = {
-            "labels": [names for names, _ in LABEL_CASES],
-            "texts": [case[:3] for case in TEXT_CASES],
-            "ids": [identities for identities, _ in ID_CASES],
-            "app": APP_ID,
-        }
-        proc = subprocess.run(
-            [
-                "node",
-                "--input-type=module",
-                "-e",
-                NODE % (json.dumps(ADMIT.as_uri()), json.dumps(SIZE_SPLIT.as_uri())),
-                json.dumps(payload),
-            ],
-            capture_output=True,
-            text=True,
-            check=True,
-        )
-        cls.answer = json.loads(proc.stdout)
-
-    def test_the_constants_are_admissions(self) -> None:
-        self.assertEqual(self.answer["identity"], ve.LANES_APP_IDENTITY)
-        self.assertEqual(self.answer["defaults"], list(ve.OWN_AGENT_DEFAULT_IDENTITIES))
-        self.assertEqual(self.answer["sizes"], list(ve.OWN_AGENT_SIZES))
-        self.assertEqual(self.answer["marker"], ve.SPLIT_CHILD_MARKER)
-
     def test_both_read_the_same_source_labels(self) -> None:
-        for (names, expected), js in zip(
-            LABEL_CASES, self.answer["labels"], strict=True
-        ):
+        for names, expected in LABEL_CASES:
             with self.subTest(names):
-                self.assertEqual(js, expected, "admission")
                 self.assertEqual(ve.one_source_label(names), expected, "the gate")
 
     def test_both_read_the_same_own_agent_text(self) -> None:
-        for (author, editor, listed, expected), js in zip(
-            TEXT_CASES, self.answer["texts"], strict=True
-        ):
+        for author, editor, listed, expected in TEXT_CASES:
             issue = {
                 "author": author,
                 "editor": editor,
                 "lastEditedAt": EDITED if editor else None,
             }
             with self.subTest(author=author, editor=editor, listed=listed):
-                self.assertEqual(js, expected, "admission")
                 self.assertEqual(
                     ve.own_agent_text(issue, frozenset(listed)), expected, "the gate"
                 )
 
     def test_both_resolve_the_same_identities(self) -> None:
-        for (identities, expected), js in zip(
-            ID_CASES, self.answer["ids"], strict=True
-        ):
+        for identities, expected in ID_CASES:
             with self.subTest(identities):
-                self.assertEqual(js, expected, "admission")
                 got = ve.own_agent_ids({"identities": identities}, APP_ID)
                 self.assertEqual(sorted(got), expected, "the gate")
 
@@ -576,34 +515,14 @@ class TheGateAndAdmissionAgree(unittest.TestCase):
                 True,
             ),
         }
-        script = (
-            f"import {{ patchCapStopped }} from {json.dumps(ADMIT.as_uri())};"
-            " const { cases, humans, app } = JSON.parse(process.argv[1]);"
-            " console.log(JSON.stringify(cases.map(([comments, events]) =>"
-            " patchCapStopped(comments, events, new Set(humans), app))));"
-        )
-        payload = {
-            "cases": [case[:2] for case in cases.values()],
-            "humans": [HUMAN_ID],
-            "app": APP_ID,
-        }
-        proc = subprocess.run(
-            ["node", "--input-type=module", "-e", script, json.dumps(payload)],
-            capture_output=True,
-            text=True,
-            check=True,
-        )
-        for (why, (comments, events, expected)), js in zip(
-            cases.items(), json.loads(proc.stdout), strict=True
-        ):
+        for why, (comments, events, expected) in cases.items():
             with self.subTest(why):
-                self.assertEqual(js, expected, "admission")
                 gate = ve.patch_cap_stopped(
                     comments, events, frozenset({HUMAN_ID}), APP_ID
                 )
                 self.assertEqual(gate, expected, "the gate")
 
-    def test_both_read_the_same_patch_cap_stop_on_field_storage(self) -> None:
+    def test_gate_reads_patch_cap_stop_on_field_storage(self) -> None:
         cases = {
             "a human's later field set": ([status_set(HUMAN)], [], False),
             "a human's earlier field set": ([status_set(HUMAN, at=BEFORE)], [], True),
@@ -626,50 +545,9 @@ class TheGateAndAdmissionAgree(unittest.TestCase):
             ),
             "a human's label add after the cutoff": ([], [ready_added(AFTER)], True),
         }
-        root = ADMIT.parents[2]
-        script = (
-            f"import {{ patchCapStopped }} from {json.dumps(ADMIT.as_uri())};"
-            " import { statusEvents } from"
-            f" {json.dumps((root / 'actions/resolve-config/read-status.mjs').as_uri())};"
-            " import { personAdmissions } from"
-            f" {json.dumps((root / 'scripts/lib/admission-record.mjs').as_uri())};"
-            f"\n{resolve_config_fold()}\n"
-            " const { cases, humans, app, config } = JSON.parse(process.argv[1]);"
-            " const people = new Set(humans); const out = [];"
-            " for (const [nodes, events] of cases) {"
-            "   const github = async () => events;"
-            "   const rows = eventsFrom(nodes);"
-            "   const seen = await statusEvents({ github, repository: 'o/r', number: 7,"
-            "     config, fieldEvents: async () => rows });"
-            "   const sets = personAdmissions(rows, { fieldId: config['field-id'],"
-            "     humans: people }).map(({ at }) => at);"
-            "   out.push(patchCapStopped([COMMENT], seen, people, app, sets));"
-            " }"
-            " console.log(JSON.stringify(out));"
-        ).replace("COMMENT", json.dumps(stop_comment()))
-        config = {
-            "field-id": STATUS_FIELD,
-            "field-events-since": CUTOFF,
-            "labels": {"agent-ready": ["agent-ready"], "ready": ["status: ready"]},
-        }
-        payload = {
-            "cases": [case[:2] for case in cases.values()],
-            "humans": [HUMAN_ID],
-            "app": APP_ID,
-            "config": config,
-        }
-        proc = subprocess.run(
-            ["node", "--input-type=module", "-e", script, json.dumps(payload)],
-            capture_output=True,
-            text=True,
-            check=True,
-        )
         status = {"id": STATUS_FIELD, "since": ve._event_time(CUTOFF)}
-        for (why, (nodes, events, expected)), js in zip(
-            cases.items(), json.loads(proc.stdout), strict=True
-        ):
+        for why, (nodes, events, expected) in cases.items():
             with self.subTest(why):
-                self.assertEqual(js, expected, "admission")
                 gate = ve.patch_cap_stopped(
                     [stop_comment()],
                     events,
@@ -758,7 +636,7 @@ class TheGateAndAdmissionAgree(unittest.TestCase):
     def test_the_repository_own_list_never_names_github_actions(self) -> None:
         rules = json.loads(
             (
-                ADMIT.parents[2] / "actions/resolve-config/admission-rules.json"
+                GITHUB_ROOT / "actions/resolve-config/admission-rules.json"
             ).read_text()
         )
         self.assertNotIn(ACTIONS_ID, rules["own-agents"]["identities"])
@@ -906,23 +784,11 @@ class TheGateAndPrVerifyAgreeOnABrief(unittest.TestCase):
             | {"comments": comments}
             for why, (extra, comments) in issues.items()
         }
-        script = (
-            f"import {{ briefedIssue }} from {json.dumps(ADMIT.as_uri())};"
-            f" const nodes = {json.dumps(nodes)};"
-            f" console.log(JSON.stringify(Object.values(nodes).map((n) => briefedIssue(n, {APP_ID}))));"
-        )
-        proc = subprocess.run(
-            ["node", "--input-type=module", "-e", script],
-            capture_output=True,
-            text=True,
-            check=True,
-        )
-        js = json.loads(proc.stdout)
-        for (why, node), expected in zip(nodes.items(), js, strict=True):
+        expected_results = [True, False, False, False, False, False, False, False]
+        for (why, node), expected in zip(nodes.items(), expected_results, strict=True):
             with self.subTest(why):
                 gate = node | {"comments": {"nodes": node["comments"]}}
                 self.assertIs(ve.briefed_issue(gate, APP_ID), expected)
-        self.assertEqual(js, [True, False, False, False, False, False, False, False])
 
 
 if __name__ == "__main__":

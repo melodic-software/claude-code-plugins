@@ -1,4 +1,4 @@
-# test-scope: .github/scripts/intake-triage/split-child.vectors.json .github/scripts/intake-triage/admit.mjs .github/scripts/intake-triage/size-split.mjs .github/actions/resolve-config/admission-rules.json
+# test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/split-child.vectors.json .github/actions/resolve-config/admission-rules.json
 """The gate's split-child trust rule (`babysit_verify_evidence._trusted_spec`)
 agrees with Issue Triage's (size-split.mjs splitChildBody, its one home).
 
@@ -25,10 +25,8 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 import babysit_postmerge as postmerge
 import babysit_verify_evidence as ve
 
-VECTORS = (
-    pathlib.Path(__file__).resolve().parents[6]
-    / ".github/scripts/intake-triage/split-child.vectors.json"
-)
+VECTORS = pathlib.Path(__file__).resolve().parent / "fixtures/split-child.vectors.json"
+GITHUB_ROOT = pathlib.Path(__file__).resolve().parents[6] / ".github"
 REPO = "example-org/example-repo"
 LANES_LOGIN = "agent-lanes[bot]"
 CHILD = 9
@@ -37,7 +35,7 @@ TIPS = {
     for branch, digit in (("main", "a"), ("trunk", "b"), ("feature-x", "c"))
 }
 TASK_LIST = json.loads(
-    (VECTORS.parents[2] / "actions/resolve-config/admission-rules.json").read_text(
+    (GITHUB_ROOT / "actions/resolve-config/admission-rules.json").read_text(
         encoding="utf-8"
     )
 )["task-list"]

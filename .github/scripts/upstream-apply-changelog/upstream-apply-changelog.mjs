@@ -4,7 +4,7 @@ import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs
 import { pathToFileURL } from "node:url";
 
 import { rateLimitLatch } from "../../actions/log-api-budget/rate-guard.mjs";
-import { createGitHubApi } from "../apply-patch/apply-patch.mjs";
+import { createGitHubApi } from "../lib/github-git-api.mjs";
 import { HOLD_PATH_CLASSES, LANES_APP_LOGIN, matchesHoldPath } from "../pr-merge/merge-holds.mjs";
 
 export const RELEASE = /^(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,5})$/;

@@ -39,7 +39,6 @@
       // false-positive: each file is rendered below another document's title (prompt, skill body, landscape.md, menu):
       // https://github.com/melodic-software/claude-code-plugins/blob/main/scripts/sync-gather-block.py
       "filter": [
-        ".github/scripts/pr-verify/chunk-note.md",
         "docs/conventions/gather-block/block.md",
         "docs/architecture/landscape-notes.md",
         "plugins/knowledge/skills/video-digest/templates/synthesis-item.md"

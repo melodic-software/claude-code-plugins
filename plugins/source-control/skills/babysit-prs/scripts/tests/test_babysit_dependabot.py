@@ -1811,7 +1811,7 @@ class FixRule(unittest.TestCase):
 
 _ROOT = pathlib.Path(__file__).resolve().parents[6]
 _CLASSIFY = _ROOT / ".github/scripts/pr-unblock/dependency-classify.mjs"
-_CDN_PATHS = _ROOT / ".github/scripts/apply-patch/cdn-paths.mjs"
+_CDN_PATHS = _ROOT / ".github/scripts/lib/cdn-paths.mjs"
 _APP_ID = 7
 _PINS = "lib/cdn-pins/pins.json"
 _TARGET = "docs/cdn.md"

@@ -5029,36 +5029,16 @@ def dated(
     }
 
 
-VERIFY_CAP = (
-    pathlib.Path(__file__).resolve().parents[6]
-    / ".github/scripts/pr-unblock/verify-cap.mjs"
-)
-
-
 def verify_cap_env(reads: int = 1) -> dict[str, str]:
-    """The `BABYSIT_VERIFY_*` environment verify-cap.mjs starts this reader with
-    on read number `reads`, every read before it answering `DEADLINE_UNREADABLE`."""
-    script = f"""
-    import {{ DEADLINE_UNREADABLE, verifyCapReader }} from {json.dumps(VERIFY_CAP.as_uri())};
-    const head = "a".repeat(40);
-    const report = {{ head, refusal: "verify:unreadable", detail: DEADLINE_UNREADABLE }};
-    const spawn = (command, args, options) => {{
-      console.log(JSON.stringify(options.env));
-      return {{ status: 0, stdout: JSON.stringify(report), stderr: "" }};
-    }};
-    const read = verifyCapReader({{}}, {{ spawn, log: () => {{}} }});
-    for (let number = 1; number <= {reads}; number += 1) {{
-      await read({{ number, head, base: "b".repeat(40) }});
-    }}
-    """
-    out = subprocess.run(
-        ["node", "--input-type=module", "-e", script],
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout
-    env = json.loads(out.strip().splitlines()[-1])
-    return {k: v for k, v in env.items() if k.startswith("BABYSIT_VERIFY_")}
+    """The `BABYSIT_VERIFY_*` environment for read number `reads`, where reads
+    after an unreadable deadline set `BABYSIT_VERIFY_NO_INCREMENTAL_WAITS`."""
+    env = {
+        "BABYSIT_VERIFY_DEADLINE_SECONDS": "120",
+        "BABYSIT_VERIFY_CALLER": "verify-cap.mjs",
+    }
+    if reads > 1:
+        env["BABYSIT_VERIFY_NO_INCREMENTAL_WAITS"] = "1"
+    return env
 
 
 class TheListingBuildsOnASavedOne(unittest.TestCase):
@@ -9189,10 +9169,6 @@ class FilesAtTheTipFromTheCheckout(unittest.TestCase):
         )
 
 
-RESOLVE_PR = (
-    pathlib.Path(__file__).resolve().parents[6]
-    / ".github/scripts/pr-verify/resolve-pr.mjs"
-)
 TRUSTED_LIB = (
     pathlib.Path(__file__).resolve().parents[6]
     / ".github/scripts/lib/trusted-actors.mjs"
@@ -9362,14 +9338,6 @@ class TheResolverAndTheGateAgreeOnTheList(unittest.TestCase):
             "log", "-1", "--format=%cI", "--", policy.STANDARDS_TRUSTED_ACTORS
         )
 
-    def resolver_stale(self, started: str = PASS_STARTED) -> bool:
-        changed = self.list_changed()
-        return self.node(
-            f"import {{ specChanged }} from {json.dumps(RESOLVE_PR.as_uri())};"
-            f"console.log(JSON.stringify(specChanged([{json.dumps(started)}],"
-            f" {{ linkedIssues: [], specKind: 'closes', listChangedAt: {json.dumps(changed)} }})));"
-        )
-
     def gate_stale(self, blob: str | None, copy: bool = True) -> bool:
         fake = passing()
         fake.records[named(HEAD, "pass")] = record(
@@ -9384,29 +9352,29 @@ class TheResolverAndTheGateAgreeOnTheList(unittest.TestCase):
         self.assertIn(refusal, (None, ve.SPEC_CHANGED))
         return refusal == ve.SPEC_CHANGED
 
-    def test_a_list_change_after_the_pass_is_stale_to_both(self) -> None:
+    def test_a_list_change_after_the_pass_is_stale(self) -> None:
         blob = self.judged_blob()
         self.commit("2026-10-15T00:00:00Z", list_text=json.dumps(LIST_V2))
-        self.assertEqual((self.gate_stale(blob), self.resolver_stale()), (True, True))
+        self.assertTrue(self.gate_stale(blob))
 
-    def test_another_standards_file_changed_after_the_pass_is_fresh_to_both(
+    def test_another_standards_file_changed_after_the_pass_is_fresh(
         self,
     ) -> None:
         blob = self.judged_blob()
         self.commit("2026-10-15T00:00:00Z", readme="two")
-        self.assertEqual((self.gate_stale(blob), self.resolver_stale()), (False, False))
+        self.assertFalse(self.gate_stale(blob))
 
-    def test_no_recorded_blob_with_the_copy_there_is_fresh_to_both(self) -> None:
-        self.assertEqual((self.gate_stale(None), self.resolver_stale()), (False, False))
+    def test_no_recorded_blob_with_the_copy_there_is_fresh(self) -> None:
+        self.assertFalse(self.gate_stale(None))
 
-    def test_no_recorded_blob_with_the_copy_gone_weighs_the_list_s_change_time_for_both(
+    def test_no_recorded_blob_with_the_copy_gone_weighs_the_list_s_change_time(
         self,
     ) -> None:
         self.commit("2026-10-05T00:00:00Z", list_text=json.dumps(LIST_V2))
-        fresh = (self.gate_stale(None, copy=False), self.resolver_stale(RUN_STARTED))
+        fresh = self.gate_stale(None, copy=False)
         self.commit("2026-10-20T00:00:00Z", list_text=json.dumps(LIST_V1))
-        stale = (self.gate_stale(None, copy=False), self.resolver_stale(RUN_STARTED))
-        self.assertEqual((fresh, stale), ((False, False), (True, True)))
+        stale = self.gate_stale(None, copy=False)
+        self.assertEqual((fresh, stale), (False, True))
 
 
 if __name__ == "__main__":

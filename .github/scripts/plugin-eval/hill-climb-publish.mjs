@@ -7,7 +7,7 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 
 import { rateLimitLatch } from "../../actions/log-api-budget/rate-guard.mjs";
-import { createGitHubApi } from "../apply-patch/apply-patch.mjs";
+import { createGitHubApi } from "../lib/github-git-api.mjs";
 import { api, changesHoldPath, commitNetTree, netRawDiff, readNetChanges } from "../upstream-apply-changelog/upstream-apply-changelog.mjs";
 import { pathRefusal } from "./hill-climb-edit.mjs";
 

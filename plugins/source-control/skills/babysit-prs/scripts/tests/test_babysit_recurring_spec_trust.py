@@ -1,4 +1,4 @@
-# test-scope: .github/scripts/pr-verify/resolve-pr.mjs .github/scripts/recurring-schedule/file-due.mjs .github/recurring-schedule.json
+# test-scope: .github/scripts/recurring-schedule/file-due.mjs .github/recurring-schedule.json
 """The gate's recurring-schedule trust rule (`babysit_verify_evidence._trusted_spec`)
 agrees with resolve-pr.mjs recurringSpec: an issue github-actions[bot] filed
 with exactly one marker line naming exactly one row of the default branch's
