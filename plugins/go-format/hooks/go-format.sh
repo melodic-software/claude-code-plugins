@@ -7,30 +7,6 @@ HOOK_DIR="${BASH_SOURCE[0]%/*}"
 
 IFS= read -r -d '' INPUT || :
 
-if [[ "${1:-}" == --end-of-turn ]]; then
-  [[ "$INPUT" =~ \"stop_hook_active\"[[:space:]]*:[[:space:]]*true ]] && exit 0
-  # shellcheck source=hook-git.sh
-  source "$HOOK_DIR/hook-git.sh"
-  hook::git_untrusted_env || exit 0
-  # shellcheck source=end-of-turn-seen.sh
-  source "$HOOK_DIR/end-of-turn-seen.sh"
-  err="$("${BASH:-bash}" "$HOOK_DIR/../git-hooks/format.sh" --worktree 2>&1 >/dev/null)" && {
-    eot_clear go-format "$INPUT" "$err"
-    exit 0
-  }
-  report=""
-  while IFS= read -r line; do
-    case "$line" in
-      "FAIL: "*" missing. Install: "* | "To skip only while "*" is missing: "*) ;;
-      *) report+="$line"$'\n' ;;
-    esac
-  done <<<"$err"
-  [[ -n "${report//[[:space:]]/}" ]] || exit 0
-  eot_seen_before go-format "$INPUT" "$report" && exit 0
-  printf '%s' "$report" >&2
-  exit 2
-fi
-
 [[ "$INPUT" == *.go* ]] || exit 0
 command -v jq >/dev/null 2>&1 || exit 0
 PATHS=$(jq -r '(.tool_calls[]? // .) | select(.tool_name == "Write" or .tool_name == "Edit" or .tool_name == "MultiEdit") | .tool_input.file_path? | strings | select(test("\\.go$"))' <<<"$INPUT" 2>/dev/null) || exit 0

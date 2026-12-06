@@ -292,7 +292,6 @@ lib/exec-bash.mjs plugins/go-format/hooks/exec-bash.mjs
 lib/exec-bash.mjs plugins/guardrails/hooks/exec-bash.mjs
 lib/exec-bash.mjs plugins/javascript-format/hooks/exec-bash.mjs
 lib/exec-bash.mjs plugins/markdown-format/hooks/exec-bash.mjs
-lib/exec-bash.mjs plugins/powershell-format/hooks/exec-bash.mjs
 lib/exec-bash.mjs plugins/python-format/hooks/exec-bash.mjs
 lib/exec-bash.mjs plugins/rate-limits/hooks/exec-bash.mjs
 lib/exec-bash.mjs plugins/repo-hygiene/hooks/exec-bash.mjs
@@ -661,7 +660,6 @@ lib/hook-json.sh plugins/plugin-diagnostics/hooks/hook-json.sh
 lib/hook-stdin.sh plugins/plugin-diagnostics/hooks/hook-stdin.sh
 lib/hook-telemetry.sh plugins/plugin-diagnostics/hooks/hook-telemetry.sh
 lib/hook-output.sh plugins/plugin-diagnostics/hooks/hook-output.sh
-lib/hook-git.sh plugins/powershell-format/hooks/hook-git.sh
 lib/html-escape.mjs plugins/work-items/lib/html-escape.mjs
 lib/view-builder.mjs plugins/work-items/lib/view-builder.mjs
 lib/view-runtime.js plugins/work-items/lib/view-runtime.js
@@ -1332,8 +1330,6 @@ lib/recommendation-basis.md plugins/user-experience/context/recommendation-basis
 lib/recommendation-basis.md plugins/work-items/context/recommendation-basis.md
 docs/contracts/comment-keep-list/README.md plugins/code-tidying/skills/remove-comments/reference/keep-list.md
 docs/contracts/link-dispositions/README.md plugins/attribution/skills/audit/reference/dispositions.md
-lib/end-of-turn-seen.sh plugins/go-format/hooks/end-of-turn-seen.sh
-lib/end-of-turn-seen.sh plugins/powershell-format/hooks/end-of-turn-seen.sh
 lib/open-file.mjs plugins/architecture/lib/open-file.mjs
 lib/open-file.mjs plugins/education/lib/open-file.mjs
 lib/open-file.mjs plugins/pixel-art/lib/open-file.mjs

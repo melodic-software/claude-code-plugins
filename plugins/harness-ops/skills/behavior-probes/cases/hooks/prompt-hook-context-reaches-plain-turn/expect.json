@@ -2,7 +2,7 @@
   "claim": "A UserPromptSubmit hook sees a typed plain prompt, and the text it prints reaches the turn that prompt starts, so the model can answer with it.",
   "tags": ["UserPromptSubmit", "additionalContext", "hook"],
   "permission_mode": "default",
-  "model": "claude-haiku-5-5",
+  "model": "claude-sonnet-5-5",
   "max_turns": 2,
   "max_budget_usd": 0.5,
   "target": {

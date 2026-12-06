@@ -29,12 +29,6 @@
       "title": "Act on files git ignores",
       "description": "By default the hook leaves a file the repository gitignores alone: it is not rewritten, since a rewrite of an ignored file has no git checkout to undo it. Set true to act on gitignored files too. A tracked file that matches an ignore pattern is always in scope.",
       "default": false
-    },
-    "go_format_end_of_turn": {
-      "type": "boolean",
-      "title": "Check Go in uncommitted changes at turn end",
-      "description": "At the end of each turn, run goimports in the background over the Go files changed since the last commit; a file it cannot parse wakes Claude with the error. The turn does not wait for it. Nothing is rewritten. Off by default.",
-      "default": false
     }
   }
 }

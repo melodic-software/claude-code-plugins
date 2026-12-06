@@ -1181,14 +1181,6 @@ evals/ai-native-suggestions-off-withholds-offer/case.yaml
 # No dedicated check. Canonical copy: plugins/harness-ops/evals/.
 evals/ai-unattended-writes-withheld-line/case.yaml
 
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/end-of-turn-seen.sh.
-# The asyncRewake end-of-turn rows of go-format and powershell-format report each finding set once per session.
-hooks/end-of-turn-seen.sh
-
-# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
-# duplication audit: the root canonical and the copies.
-lib/end-of-turn-seen.sh -> plugins/go-format/hooks/end-of-turn-seen.sh plugins/powershell-format/hooks/end-of-turn-seen.sh
-
 # Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
 # duplication audit: the root canonical and the copies.
 lib/ratchet.py -> plugins/performance/scripts/ratchet.py plugins/toolchain/skills/ratchet/scripts/ratchet.py

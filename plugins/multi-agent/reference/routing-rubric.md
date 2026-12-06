@@ -20,9 +20,10 @@ cost. A cheaper model that answers worse is not a saving.
   the defaults this plugin ships and the guidance that cites them, not a model
   a user names for a run.
 
-`/multi-agent:route` still resolves a role a config layer sets to `haiku`, or
-that inherits a `haiku` session model, and adds a `notes` entry pointing here.
-Nothing is blocked.
+`/multi-agent:route` and `resolve-roles.sh` fail closed on `haiku`: a config
+layer that sets `haiku` is rejected (the layer below supplies the key, with a
+`notes` entry pointing here), and a `haiku` session model or bundled default
+exits 2.
 
 ## Evidence so far
 

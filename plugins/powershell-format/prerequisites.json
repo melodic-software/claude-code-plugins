@@ -8,7 +8,7 @@
       "kind": "cli",
       "need": "required",
       "for": [
-        "hook:powershell-format.sh"
+        "hook:lint.sh"
       ],
       "detect": {
         "any": [
@@ -18,7 +18,7 @@
       "when": {
         "config_any": ["PSScriptAnalyzerSettings.psd1"]
       },
-      "degrade": "Without pwsh, the PSScriptAnalyzer adapter cannot format or lint staged PowerShell scripts, and the end-of-turn check stays quiet.",
+      "degrade": "Without pwsh, the PSScriptAnalyzer adapter cannot format or lint PowerShell scripts.",
       "install": {
         "docs": "https://learn.microsoft.com/powershell/scripting/install/installing-powershell"
       }
@@ -35,7 +35,7 @@
           "node"
         ]
       },
-      "degrade": "Without node, the powershell-format hooks cannot launch, so they do nothing.",
+      "degrade": "Without node, the session-start probe cannot run and setup cannot install the git pre-commit entry.",
       "install": {
         "docs": "https://nodejs.org/en/download"
       }

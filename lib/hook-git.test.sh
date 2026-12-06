@@ -5,7 +5,6 @@
 # test-scope: plugins/bash-format/git-hooks/adapters.sh plugins/javascript-format/git-hooks/adapters.sh
 # test-scope: plugins/markdown-format/git-hooks/adapters.sh plugins/markdown-format/git-hooks/markdown-gates.sh
 # test-scope: plugins/python-format/git-hooks/adapters.sh
-# test-scope: plugins/go-format/hooks/go-format.sh plugins/powershell-format/hooks/powershell-format.sh
 # test-scope: lib/worktree-root-resolve.sh plugins/source-control/hooks/worktree-add-containment-gate.sh
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_CEILING_DIRECTORIES GIT_CONFIG CLAUDE_PROJECT_DIR
@@ -127,40 +126,10 @@ expect "reap-project-plugin-records: reaches the survivor check past the setting
 
 E="$T/eot"
 mkdir -p "$E"
-for f in a.go a.ps1; do printf 'x\n' >"$E/$f"; done
 g init -q "$E"
-g -C "$E" add .
-g -C "$E" commit -q -m init
-for f in a.go a.ps1; do printf 'y\n' >>"$E/$f"; done
-g -C "$E" config core.fsmonitor "$T/fsmonitor.sh"
-for tool in gofmt pwsh; do
-  printf '#!/bin/sh\nexit 0\n' >"$T/bin/$tool"
-  chmod +x "$T/bin/$tool"
-done
 mkdir -p "$T/gitbin"
 printf '#!/bin/sh\necho "\044GIT_CONFIG_COUNT" >>"%s"\nexec "%s" "\044@"\n' "$T/git-calls" "$(command -v git)" >"$T/gitbin/git"
 chmod +x "$T/gitbin/git"
-for hook in go-format/hooks/go-format.sh:format powershell-format/hooks/powershell-format.sh:lint; do
-  script="${hook%:*}" entry="${script%%/*}/git-hooks/${hook##*:}.sh"
-  rm -f "$MARK"
-  (cd "$E" && PATH="$T/bin:$PATH" bash "$PLUGINS/$entry" --worktree) </dev/null >/dev/null 2>&1
-  if [[ -e "$MARK" ]]; then
-    pass "fixture: $entry --worktree run on its own reads the index"
-  else
-    fail "fixture: $entry --worktree never runs the planted fsmonitor, so its hook case proves nothing"
-  fi
-  rm -f "$MARK" "$T/git-calls"
-  (cd "$E" && printf '{}' | PATH="$T/gitbin:$T/bin:$PATH" bash "$PLUGINS/$script" --end-of-turn) >/dev/null 2>&1
-  not_run "$script --end-of-turn"
-  expect "$script --end-of-turn: its entry ran git with GIT_CONFIG_COUNT=2" grep -qx 2 "$T/git-calls"
-  rm -f "$T/git-calls"
-  err=$(cd "$E" && printf '{}' | GIT_CONFIG_COUNT=x PATH="$T/gitbin:$T/bin:$PATH" bash "$PLUGINS/$script" --end-of-turn 2>&1 >/dev/null)
-  rc=$?
-  ran=no
-  [[ -e "$T/git-calls" ]] && ran=yes
-  expect "$script --end-of-turn, GIT_CONFIG_COUNT=x: exit 0, one stderr line, no git (rc $rc, git $ran, stderr [$err])" \
-    test "$rc|$ran|$err" = "0|no|${script##*/}: cannot run the end-of-turn check: GIT_CONFIG_COUNT is not a number"
-done
 
 mkdir -p "$T/argbin"
 printf '#!/bin/sh\necho "\044*" >>"%s"\nexec "%s" "\044@"\n' "$T/git-args" "$(command -v git)" >"$T/argbin/git"

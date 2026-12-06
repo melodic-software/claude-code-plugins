@@ -2,7 +2,7 @@
   "claim": "What a PreCompact hook prints steers an automatic compaction: a marker only the hook names lands in the compact summary.",
   "tags": ["PreCompact", "PostCompact", "auto-compact", "compact summary", "hook"],
   "permission_mode": "default",
-  "model": "claude-haiku-5-5",
+  "model": "claude-sonnet-5-5",
   "max_turns": 12,
   "max_budget_usd": 2.0,
   "timeout": 600,

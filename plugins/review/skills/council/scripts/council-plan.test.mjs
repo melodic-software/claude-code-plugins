@@ -235,14 +235,16 @@ describe("select", () => {
     assert.equal(out.members[0].status, "planned");
   });
 
-  test("the fan-out guard: every non-fable claude member carries a named non-frontier model", () => {
-    const out = selectPanel({ ...base, config: configWith({ a: { provider: "claude" }, b: { provider: "claude", model: "sonnet" }, c: { provider: "claude", model: "fable" } }) });
-    for (const m of out.members.filter((x) => x.id !== "c")) {
-      assert.ok(["opus", "sonnet", "haiku"].includes(m.model), `${m.id} runs on ${m.model}`);
+  test("the fan-out guard: every non-frontier claude member carries a named non-frontier model; haiku and launch-only best are skipped", () => {
+    const out = selectPanel({ ...base, config: configWith({ a: { provider: "claude" }, b: { provider: "claude", model: "sonnet" }, c: { provider: "claude", model: "fable" }, d: { provider: "claude", model: "haiku" }, e: { provider: "claude", model: "best" } }) });
+    for (const m of out.members.filter((x) => x.id === "a" || x.id === "b")) {
+      assert.ok(["opus", "sonnet"].includes(m.model), `${m.id} runs on ${m.model}`);
       assert.equal(m.frontier, false);
     }
     assert.equal(out.members.find((m) => m.id === "a").model_from, "adapter default");
     assert.equal(out.members.find((m) => m.id === "c").frontier, true);
+    assert.match(statusOf(out, "d"), /^skipped \(claude members take a model alias/);
+    assert.match(statusOf(out, "e"), /^skipped \(claude members take a model alias/);
   });
 
   test("codex/flagship is skipped until it resolves", () => {
