@@ -52,7 +52,34 @@ PROMPT_TEXT = (
     "docs/conventions/work-items.md",
     ".github/scripts/plugin-eval/policy-probe-prompt.txt",
 )
-LANE_SCRIPTS = (BABYSIT + "babysit_verify_evidence.py",)
+LANE_SCRIPTS = (
+    BABYSIT + "babysit_verify_evidence.py",
+    BABYSIT + "babysit_verify_evidence_capped_close.py",
+    BABYSIT + "babysit_verify_evidence_capped_plan.py",
+    BABYSIT + "babysit_verify_evidence_capped_text.py",
+    BABYSIT + "babysit_verify_evidence_cli.py",
+    BABYSIT + "babysit_verify_evidence_constants.py",
+    BABYSIT + "babysit_verify_evidence_exemption.py",
+    BABYSIT + "babysit_verify_evidence_incremental.py",
+    BABYSIT + "babysit_verify_evidence_index.py",
+    BABYSIT + "babysit_verify_evidence_judge.py",
+    BABYSIT + "babysit_verify_evidence_lane.py",
+    BABYSIT + "babysit_verify_evidence_legacy_build.py",
+    BABYSIT + "babysit_verify_evidence_listing.py",
+    BABYSIT + "babysit_verify_evidence_models.py",
+    BABYSIT + "babysit_verify_evidence_pacer.py",
+    BABYSIT + "babysit_verify_evidence_pass_check.py",
+    BABYSIT + "babysit_verify_evidence_reader.py",
+    BABYSIT + "babysit_verify_evidence_reader_core.py",
+    BABYSIT + "babysit_verify_evidence_records.py",
+    BABYSIT + "babysit_verify_evidence_siblings.py",
+    BABYSIT + "babysit_verify_evidence_spec_read.py",
+    BABYSIT + "babysit_verify_evidence_spec_trust.py",
+    BABYSIT + "babysit_verify_evidence_split_child.py",
+    BABYSIT + "babysit_verify_evidence_supersede.py",
+    BABYSIT + "babysit_verify_evidence_trust_admission.py",
+    BABYSIT + "babysit_verify_evidence_trust_rules.py",
+)
 LIFT_EXEMPT_ROWS = REVIEW_SURFACE + PROMPT_TEXT + LANE_SCRIPTS
 
 
@@ -91,21 +118,21 @@ class TheEffectiveFloorDidNotMove(unittest.TestCase):
     change updates these pins in the pull request that makes it."""
 
     def test_each_glob_keeps_its_class(self):
-        self.assertEqual(len(FLOOR.classes), 158)
+        self.assertEqual(len(FLOOR.classes), 208)
         self.assertEqual(
             digest(f"{g}\t{c}" for g, c in FLOOR.classes),
-            "43e182574505311f42792125690feb466d45b1e5a5b2859b4c97a23831911228",
+            "d0398c795dcb3734f4efedb723a4dfac2278ecd4ab36cb31469adf0a3d81c9fd",
         )
 
     def test_each_clearing_route_keeps_its_globs(self):
         pins = {
-            FLOOR.high: "fc0edad71e54e01c9b1edf7dc11571a76f3c53005aaa53ec4de1b35b3455ec3d",
-            FLOOR.review: "f13796edf4bc78f5f3b4c342792a6527940c740fb94e319aaf01d9e9185eb6ab",
+            FLOOR.high: "295f761c90ea5a91af0d2080b4bb03e5cbf9848b8a508d010cf7390e0b7d70c3",
+            FLOOR.review: "baac8dfe6d97bf32c0e8e3c7391917580cdd20b28358be253ee5baf101e81726",
             FLOOR.author_review: "5e2ebe561fa0e8d6e2b737e6fdfeb7b6bad4f93da04b75e79065f2c163dba307",
         }
         self.assertEqual(
             (len(FLOOR.high), len(FLOOR.review), len(FLOOR.author_review)),
-            (106, 52, 13),
+            (131, 77, 13),
         )
         for globs, pin in pins.items():
             self.assertEqual(digest(globs), pin)
@@ -143,10 +170,10 @@ class TheBuiltInFloorIsShared(unittest.TestCase):
             if g not in SHARED and not g.startswith(BABYSIT)
         ]
         self.assertEqual(moved, [])
-        self.assertEqual(len(risk.FLOOR_CLASSES), 62)
+        self.assertEqual(len(risk.FLOOR_CLASSES), 87)
 
     def test_every_other_row_sits_in_the_config(self):
-        self.assertEqual(len(ROWS), 158 - 62)
+        self.assertEqual(len(ROWS), 208 - 87)
         self.assertFalse(table(ROWS) & set(risk.FLOOR_CLASSES))
 
     def test_the_config_every_consumer_reads_is_held_by_a_built_in_row(self):
