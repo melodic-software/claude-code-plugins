@@ -64,10 +64,12 @@ supplied the value, or `unrecorded` when the bundled entry names none.
 `fanout_model` is the fanout variant's model basis: the role's own unless the
 guard replaced it, then fanout.model's. `omit_model` is true when model is `inherit`: the caller passes no model option
 and the agent runs on the session model. `guarded` is true when the fan-out
-guard replaced the model. `haiku` fails closed: a consumer layer naming `haiku`
-is rejected with a `notes` entry pointing at reference/routing-rubric.md (the
-layer below supplies the key), and `--session-model haiku` or a bundled `haiku`
-default exits 2.
+guard replaced the model. Because `best` is a launch-only alias and not an
+Agent-tool per-invocation `model` value, any variant that would emit `best` is
+translated to `opus` after the fan-out guard runs, with a `notes` entry.
+`haiku` fails closed: a consumer layer naming `haiku` is rejected with a
+`notes` entry pointing at reference/routing-rubric.md (the layer below supplies
+the key), and `--session-model haiku` or a bundled `haiku` default exits 2.
 
 Exit: 0 resolved; 2 usage error, unknown role (valid roles on stderr),
 undeclared workload (declared ones on stderr), forbidden haiku session/default,
@@ -76,6 +78,7 @@ EOF
 }
 
 ALIASES=" best opus sonnet fable "
+DISPATCH_ALIASES=" opus sonnet fable "
 FORBIDDEN_ALIASES=" haiku "
 EFFORTS=" low medium high xhigh max "
 SOURCE_ID_RE='^[a-z0-9][a-z0-9-]*$'
@@ -246,9 +249,9 @@ if [[ "$MODE" == spec ]]; then
   [[ -n "$verifier_effort" ]] || verifier_effort=high
   fast_alias="$(val roles.worker.workloads.mechanical.model)"
   [[ -n "$fast_alias" ]] || fast_alias=sonnet
-  printf '{"schema":1,"tiers":{"frontier":%s,"strong":%s,"fast":%s},"allowed_aliases":%s,"forbidden_aliases":%s,"effort_levels":%s,"frontier":[%s],"fanout":{"frontier_guard":%s,"model":%s},"rules":{"verifier_floor":"verifier >= worker","security_surface_tier":"frontier","effort_escalation":{"worker_start":%s,"on_failure":%s}},"roles":{%s}}\n' \
+  printf '{"schema":1,"tiers":{"frontier":%s,"strong":%s,"fast":%s},"allowed_aliases":%s,"dispatch_aliases":%s,"launch_alias_dispatch_map":{"best":"opus"},"forbidden_aliases":%s,"effort_levels":%s,"frontier":[%s],"fanout":{"frontier_guard":%s,"model":%s},"rules":{"verifier_floor":"verifier >= worker","security_surface_tier":"frontier","effort_escalation":{"worker_start":%s,"on_failure":%s}},"roles":{%s}}\n' \
     "$(json_str "$frontier_primary")" "$(json_str "$fanout_model")" "$(json_str "$fast_alias")" \
-    "$(json_array_words "$ALIASES")" "$(json_array_words "$FORBIDDEN_ALIASES")" "$(json_array_words "$EFFORTS")" \
+    "$(json_array_words "$ALIASES")" "$(json_array_words "$DISPATCH_ALIASES")" "$(json_array_words "$FORBIDDEN_ALIASES")" "$(json_array_words "$EFFORTS")" \
     "$(join "${frontier_parts[@]+"${frontier_parts[@]}"}")" "$fanout_guard" "$(json_str "$fanout_model")" \
     "$(json_str "$worker_start")" "$(json_str "$verifier_effort")" "$(join "${spec_roles[@]+"${spec_roles[@]}"}")"
   exit 0
@@ -495,6 +498,18 @@ role_json() {
       fan="${fan:-opus}"
       fb="$(basis_of fanout model "$(src fanout.model)")"
     fi
+  fi
+  local translated=false
+  if [[ "$model" == best ]]; then
+    model=opus
+    translated=true
+  fi
+  if [[ "$fan" == best ]]; then
+    fan=opus
+    translated=true
+  fi
+  if [[ "$translated" == true ]]; then
+    NOTES+=("$r: launch-only alias 'best' translated to 'opus' for Agent dispatch (docs/contracts/loop-lane/capability-aliases-tiers.md)")
   fi
   printf -v ROLE_JSON '%s:{"role":%s,"single":%s,"fanout":%s,"source":{"model":%s,"effort":%s},"basis":{"model":%s,"fanout_model":%s,"effort":%s}}' \
     "$(json_str "$r")" "$(json_str "$r")" "$(variant "$model" "$effort" false)" \

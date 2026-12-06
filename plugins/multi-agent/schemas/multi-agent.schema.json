@@ -27,7 +27,7 @@
       "description": "Comma-separated model aliases treated as frontier.",
       "type": "string",
       "pattern": "^(best|opus|sonnet|fable)(,(best|opus|sonnet|fable))*$",
-      "default": "best"
+      "default": "best,fable"
     },
     "fanout": {
       "type": "object",

@@ -31,6 +31,10 @@ assert_contains "frontier session: retrieval keeps sonnet medium in both variant
 assert_contains "frontier session: the single judge may inherit" "$out" '"verifier":{"role":"verifier","single":{"model":"inherit","omit_model":true'
 assert_contains "frontier session flagged" "$out" '"session_frontier":true'
 
+out="$(run plain all --session-model fable)"
+assert_contains "fable session stays frontier: worker fan-out names opus" "$out" '"worker":{"role":"worker","single":{"model":"inherit","omit_model":true,"effort":"medium","guarded":false},"fanout":{"model":"opus","omit_model":false,"effort":"medium","guarded":true}'
+assert_contains "fable session is flagged frontier" "$out" '"session_model":"fable","session_frontier":true'
+
 out="$(run plain all --session-model opus)"
 assert_contains "non-frontier session: worker fan-out omits model" "$out" '"fanout":{"model":"inherit","omit_model":true,"effort":"medium","guarded":false}'
 assert_lacks "non-frontier session: no variant is guarded" "$out" '"guarded":true'
@@ -146,8 +150,16 @@ assert_contains "best session is treated as frontier" "$out" '"session_model":"b
 fixture bestrole
 printf 'schema: 1\nroles:\n  worker:\n    model: best\n' >"$T/bestrole/repo/docs/conventions/multi-agent.yaml"
 out="$(run bestrole worker --session-model opus)"
-assert_contains "best is accepted as a role model: single keeps best" "$out" '"single":{"model":"best","omit_model":false,"effort":"medium","guarded":false}'
-assert_contains "best is treated as frontier: fan-out names opus" "$out" '"fanout":{"model":"opus","omit_model":false,"effort":"medium","guarded":true}'
+assert_contains "best role model: launch-only alias translated to opus for Agent dispatch" "$out" '"single":{"model":"opus","omit_model":false,"effort":"medium","guarded":false}'
+assert_contains "best role model: fan-out is guarded to opus" "$out" '"fanout":{"model":"opus","omit_model":false,"effort":"medium","guarded":true}'
+assert_contains "best role model: translation is noted" "$out" "launch-only alias 'best' translated to 'opus' for Agent dispatch"
+assert_lacks "best role model: never emits raw best to Agent dispatch" "$out" '"model":"best"'
+
+fixture bestfanout
+printf 'schema: 1\nfanout:\n  frontier_guard: false\nroles:\n  worker:\n    model: best\n' >"$T/bestfanout/repo/docs/conventions/multi-agent.yaml"
+out="$(run bestfanout worker --session-model opus)"
+assert_contains "best with guard off: both single and fanout translate to opus" "$out" '"single":{"model":"opus","omit_model":false,"effort":"medium","guarded":false},"fanout":{"model":"opus","omit_model":false,"effort":"medium","guarded":false}'
+assert_lacks "best with guard off: never emits raw best" "$out" '"model":"best"'
 
 fixture newlayers
 printf 'schema: 1\nroles:\n  worker:\n    effort: high\n' >"$T/newlayers/user.yaml"
@@ -182,10 +194,10 @@ out="$(run optout worker --session-model best)"
 assert_contains "guard off: frontier fan-out inherits" "$out" '"fanout":{"model":"inherit","omit_model":true'
 
 fixture explicit
-printf 'schema: 1\nroles:\n  worker:\n    model: best\n' >"$T/explicit/repo/docs/conventions/multi-agent.yaml"
+printf 'schema: 1\nroles:\n  worker:\n    model: fable\n' >"$T/explicit/repo/docs/conventions/multi-agent.yaml"
 out="$(run explicit worker --session-model opus)"
-assert_contains "explicit best worker: single keeps best" "$out" '"single":{"model":"best"'
-assert_contains "explicit best worker: fan-out names opus" "$out" '"fanout":{"model":"opus","omit_model":false,"effort":"medium","guarded":true}'
+assert_contains "explicit fable worker: single keeps fable" "$out" '"single":{"model":"fable"'
+assert_contains "explicit fable worker: fan-out names opus" "$out" '"fanout":{"model":"opus","omit_model":false,"effort":"medium","guarded":true}'
 
 fixture malformed
 printf 'schema: 1\nroles:\n\tworker:\n' >"$T/malformed/repo/docs/conventions/multi-agent.yaml"
@@ -268,15 +280,18 @@ assert_eq "bundled haiku default fails closed with exit 2" 2 "$?"
 out="$("$SUT" spec)"
 assert_eq "spec subcommand exits 0" 0 "$?"
 assert_contains "spec exports frontier tier best" "$out" '"tiers":{"frontier":"best","strong":"opus","fast":"sonnet"}'
+assert_contains "spec exports both best and fable in frontier guard set" "$out" '"frontier":["best","fable"]'
+assert_contains "spec exports dispatch_aliases without best" "$out" '"dispatch_aliases":["opus","sonnet","fable"]'
+assert_contains "spec exports launch_alias_dispatch_map" "$out" '"launch_alias_dispatch_map":{"best":"opus"}'
 assert_contains "spec exports forbidden haiku" "$out" '"forbidden_aliases":["haiku"]'
 assert_contains "spec exports verifier floor rule" "$out" '"verifier_floor":"verifier >= worker"'
 assert_contains "spec exports effort escalation rule" "$out" '"effort_escalation":{"worker_start":"medium","on_failure":"high"}'
 if ! command -v node >/dev/null 2>&1; then
   pass "spec output is valid JSON (skipped: no node)"
-elif printf '%s' "$out" | node -e 'const s = JSON.parse(require("fs").readFileSync(0,"utf8")); if (s.allowed_aliases.includes("haiku") || !s.allowed_aliases.includes("best")) process.exit(1);' 2>/dev/null; then
-  pass "spec output is valid JSON with best allowed and haiku excluded"
+elif printf '%s' "$out" | node -e 'const s = JSON.parse(require("fs").readFileSync(0,"utf8")); if (s.allowed_aliases.includes("haiku") || !s.allowed_aliases.includes("best") || s.dispatch_aliases.includes("best") || s.launch_alias_dispatch_map.best !== "opus") process.exit(1);' 2>/dev/null; then
+  pass "spec output is valid JSON with best launch-mapped to opus and haiku excluded"
 else
-  fail "spec output is valid JSON with best allowed and haiku excluded" "parses" "$out"
+  fail "spec output is valid JSON with best launch-mapped to opus and haiku excluded" "parses" "$out"
 fi
 
 out="$("$SUT" pointers)"
@@ -309,6 +324,10 @@ for r in orchestrator worker verifier retrieval; do
     esac
   done
 done
+
+out="$(run plain all --session-model fable)"
+assert_contains "fable session stays frontier: worker fan-out names opus" "$out" '"worker":{"role":"worker","single":{"model":"inherit","omit_model":true,"effort":"medium","guarded":false},"fanout":{"model":"opus","omit_model":false,"effort":"medium","guarded":true}'
+assert_contains "fable session is flagged frontier" "$out" '"session_model":"fable","session_frontier":true'
 
 out="$(run plain all --session-model opus)"
 assert_contains "worker basis: judgment model, upstream effort" "$out" '"worker":{"role":"worker","single":{"model":"inherit","omit_model":true,"effort":"medium","guarded":false},"fanout":{"model":"inherit","omit_model":true,"effort":"medium","guarded":false},"source":{"model":"bundled","effort":"bundled"},"basis":{"model":"judgment","fanout_model":"judgment","effort":"upstream"}}'
