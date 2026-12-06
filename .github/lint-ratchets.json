@@ -332,7 +332,6 @@
         "plugins/session-flow/scripts/plugin_paths.py": 3,
         "plugins/session-flow/scripts/redact.py": 1,
         "plugins/session-flow/scripts/resume_hook.py": 1,
-        "plugins/session-flow/scripts/save_point.py": 58,
         "plugins/session-flow/scripts/session_record.py": 7,
         "plugins/session-flow/scripts/store_writer.py": 1,
         "plugins/session-flow/scripts/tests/test_away.py": 14,
