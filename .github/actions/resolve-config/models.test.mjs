@@ -520,7 +520,7 @@ test("live config: merge-risk resolves the rater's model and effort and the chec
 });
 
 test("live config: the review lanes' model is never weaker than a code-writing route", () => {
-  const rank = { haiku: 0, sonnet: 1, opus: 2 };
+  const rank = { sonnet: 0, opus: 1 };
   const modelOf = (route) => {
     const doc = parse(LIVE.config);
     if (!Object.hasOwn(doc.activities, route)) return resolveRoute(LIVE, { route, configPath: CONFIG_PATH }).model;
@@ -565,7 +565,7 @@ test("live config: every route resolves to a model alias, never empty, default o
     } else {
       models = resolveRoute(LIVE, { route, configPath: CONFIG_PATH });
     }
-    assert.ok(["haiku", "sonnet", "opus"].includes(models.model), `${route}: ${models.model}`);
+    assert.ok(["sonnet", "opus"].includes(models.model), `${route}: ${models.model}`);
   }
 });
 
@@ -602,6 +602,7 @@ for (const [why, roleMap] of [
   ["a role map without the role", "schema: 1\nroles:\n  verifier:\n    model: sonnet\n    effort: high\n"],
   ["a role model of default", roleMapWith("    model: default")],
   ["a role model that is a model ID", roleMapWith("    model: claude-sonnet-5-5")],
+  ["a role model of haiku", roleMapWith("    model: haiku")],
   ["a role model of fable", roleMapWith("    model: fable")],
   ["a role model of best", roleMapWith("    model: best")],
 ]) {
@@ -734,7 +735,7 @@ const uncheckedModels = (files) => {
   return { ...files, schema };
 };
 
-for (const model of ["fable", "best", "default"]) {
+for (const model of ["haiku", "fable", "best", "default"]) {
   test(`with the schema check bypassed, a model profile naming ${model} resolves to opus, as a role profile does`, () => {
     const profiles = { p: { model, "subagent-model": model, "max-turns": 5 } };
     const { models } = fixtureSlot(uncheckedModels(withModels({ profiles, "default-profile": "p" })));

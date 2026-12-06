@@ -615,7 +615,7 @@ function grantFor(effectGrants, effect, extra = {}) {
 }
 
 const FALLBACK_MODEL = "opus";
-const ROUTED_ALIASES = new Set(["haiku", "opus", "sonnet"]);
+const ROUTED_ALIASES = new Set(["opus", "sonnet"]);
 const routedModel = (model) => (ROUTED_ALIASES.has(model) ? model : FALLBACK_MODEL);
 const EFFORTS = new Set(["low", "medium", "high", "xhigh", "max"]);
 

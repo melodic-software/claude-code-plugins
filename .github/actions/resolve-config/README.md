@@ -115,8 +115,8 @@ the `limits` ([README, Limits](../../../docs/conventions/pr-pipeline/README.md#l
 `merge.rung` `off`, `stack-landing` `manual`. A skill slot carries `models`: its profile name and
 that profile's `model`, `effort` (null when unset), `subagent-model` (`inherit` when unset) and
 `max-turns`, from its activity's route, else `models.default-profile`, else, with no `models`
-block, the built-in `standard` profile (model `opus`, 75 turns); a model outside `haiku`,
-`sonnet` and `opus` resolves to `opus`. That excludes `fable` and `best` on purpose (`best` names
+block, the built-in `standard` profile (model `opus`, 75 turns); a model outside `sonnet`
+and `opus` resolves to `opus`. That excludes `fable` and `best` on purpose (`best` names
 Fable on Claude Code before v2.1.321): the lanes run no frontier model until
 the owner sets a Fable allowance for them, and the schema refuses both on a profile (`pr-pipeline.schema.json`, `model` and `subagent-model`), so
 this rule catches a config that reached the resolver unchecked. The upstream alias list is

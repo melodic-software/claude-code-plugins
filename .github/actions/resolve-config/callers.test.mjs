@@ -118,8 +118,6 @@ const skipFallback = (values) => {
 };
 const stepSecrets = (node) => [...new Set([...JSON.stringify(node).matchAll(/secrets\.([\w-]+)/g)].map((m) => m[1]))].sort();
 
-const SUBAGENT = '{"env":{"CLAUDE_CODE_SUBAGENT_MODEL":"haiku"}}';
-
 function importClosure(entry) {
   const root = new URL("../../../", import.meta.url);
   const files = new Set([entry]);
