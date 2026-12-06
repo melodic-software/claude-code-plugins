@@ -20,3 +20,13 @@ Same as `subject_pattern`.
 ## trailer_policy
 
 Co-Authored-By: Claude <model> (<context>) <noreply@anthropic.com>
+
+## convention_source
+
+docs/conventions/source-control/commit-convention.yml
+
+## notes
+
+Decoy line outside the `## convention_source` section (must not be flagged or removed):
+
+docs/conventions/source-control/commit-convention.yml

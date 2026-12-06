@@ -200,28 +200,28 @@ no file. Running as
 `comment-reviewer`, list the rows in the report and write nothing; the orchestrator writes the file
 from them.
 
-- **Where.** The review findings location, `<memory_dir>/reviews/<branch-slug>/`, resolved as
-  review's
-  [Findings location](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/plugins/review/reference/change-set.md)
-  section states it, `<memory_dir>` and the branch slug included; it is the one directory the fix
-  action scans. Name the file `<YYYYMMDDTHHMMSSZ>-remove-comments.md`. With no branch, write no
+- **Where.** `<memory_dir>/reviews/<branch-slug>/`, never committed: it is the one directory
+  `/review:fanout fix` scans. `<memory_dir>` is `.work/` under the repository root unless the
+  repository's instructions declare another workspace memory root; use that workspace directory, not
+  Claude Code's user-level auto-memory directory. `<branch-slug>` is the branch name lowercased,
+  with `/` and every other character outside `[a-z0-9._-]` replaced by `-`. Name the file
+  `<YYYYMMDDTHHMMSSZ>-remove-comments.md` (`date -u +%Y%m%dT%H%M%SZ`). With no branch, write no
   file and list the rows in the report. Announce the path before writing. On the first write, check
   that the memory root holds a `.gitignore` containing `*`, and create it with the Write tool,
   announced, when absent; never edit the repository's own `.gitignore`, and write nothing when the
-  memory root is the repository root. Never overwrite: an existing name takes `-2`, then `-3`.
-- **Shape.** Review's
-  [findings-file shape](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/plugins/review/reference/findings-file-shape.md),
-  under the producer rules of the
-  [detector-findings contract](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/detector-findings/README.md):
+  memory root is `.`, empty, or the repository root. Never overwrite: an existing name takes `-2`,
+  then `-3`.
+- **Shape.** The review findings-file shape under the detector-findings producer contract:
   frontmatter `type: review-findings`, `date:` the write instant in ISO-8601 UTC with `Z`,
-  `branch:` the raw branch name; one `## Findings` row per item, Rank numbered from 1 with
-  IMPORTANT rows first, then in report order; Confidence left empty; Location the
-  repository-relative `path:line` in the file as the run leaves it (for a deleted comment, the line
-  it sat above); Surface(s) `code-tidying:remove-comments`; `|` escaped as `\|` and newlines
-  replaced by spaces. Then a `## Surfaces` line naming `code-tidying:remove-comments` as ran, with
-  each rule's count of declined candidates: `TODO(#issue)` markers for open root-cause work,
-  applied moves for reshape flags, cheaper encodings proposed for lint-rule proposals, terms the
-  glossary already holds for glossary candidates.
+  `branch:` the raw branch name; a `## Findings` table with columns
+  `| Rank | Tier | Confidence | Location | Surface(s) | Finding | Action |` and one row per item,
+  Rank numbered from 1 with IMPORTANT rows first, then in report order; Confidence left empty;
+  Location the repository-relative `path:line` in the file as the run leaves it (for a deleted
+  comment, the line it sat above); Surface(s) `code-tidying:remove-comments`; `|` escaped as `\|`
+  and newlines replaced by spaces. Then a `## Surfaces` line naming `code-tidying:remove-comments`
+  as ran, with each rule's count of declined candidates: `TODO(#issue)` markers for open root-cause
+  work, applied moves for reshape flags, cheaper encodings proposed for lint-rule proposals, terms
+  the glossary already holds for glossary candidates.
 - **Rows.** Each `Finding` cell opens with the item's rule id, then names the symbol, quotes the
   comment and says what the run did with it (deleted, kept or proposed, and under which posture).
   The rule fixes the Tier, in review's baseline names, mapped to the project's own severity names

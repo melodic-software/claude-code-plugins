@@ -210,7 +210,7 @@ run_one_gate() {
     lifecycle-map) gate_lifecycle_map ;;
     biome-lint) ./node_modules/.bin/biome lint --error-on-warnings --reporter=github ;;
     ruff-check) bash scripts/run-ruff.sh check --no-cache --output-format=github . ;;
-    lint-ratchets) python3 plugins/performance/scripts/ratchet.py check --file .github/lint-ratchets.json ;;
+    lint-ratchets) python3 lib/ratchet.py check --file .github/lint-ratchets.json ;;
     bidi-unicode) gate_bidi_unicode ;;
     context-budget) node "${STANDARDS_DIR:-}/components/context-budget/check-context-budget.mjs" --root . ;;
     no-magic-ids) node "${STANDARDS_DIR:-}/components/no-magic-ids/check-no-magic-ids.mjs" --root . --mode advisory ;;
