@@ -1,5 +1,7 @@
 ---
-bump: none
+bump: patch
 ---
 
-Sync shared `session_bridge.py` update so `plugin_build()` hashes non-test `.py` files inside Python subpackages alongside top-level modules; no user-visible change for this plugin.
+### Fixed
+
+- Synced `session_bridge.py` so `plugin_build()` includes non-test Python subpackage modules in its `sourceHash` when checking for stale server builds.
