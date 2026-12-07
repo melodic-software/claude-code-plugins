@@ -18,8 +18,8 @@ cat >"$TMP/bin/node" <<EOF
 printf 'called\n' >>"$TMP/node-calls.log"
 cat >/dev/null
 dir="\$CLAUDE_PLUGIN_DATA/mcp-server/v1/node_modules"
-if [[ "\${STUB_REINSTALL:-0}" == "1" ]]; then
-  rm -rf "\$dir"
+if [[ "\${STUB_REINSTALL:-0}" == "1" && -d "\$dir" ]]; then
+  mv "\$dir" "\$CLAUDE_PLUGIN_DATA/reinstalled-\$\$"
 fi
 mkdir -p "\$dir"
 printf '%s\n' "\${STUB_RESPONSE:-{\"tools\":[\"miro_create_board\"]}}"
