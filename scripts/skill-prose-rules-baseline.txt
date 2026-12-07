@@ -1,0 +1,21 @@
+# Pre-existing SKILL.md prose-rule findings ratcheted by scripts/check-skill-prose-rules.sh.
+# Format: <repo-relative SKILL.md path> <count>
+plugins/architecture/skills/adr/SKILL.md 1
+plugins/architecture/skills/improve/SKILL.md 1
+plugins/code-tidying/skills/tidy/SKILL.md 1
+plugins/coupling/skills/reduce/SKILL.md 1
+plugins/docs-hygiene/skills/rename-references/SKILL.md 1
+plugins/education/skills/quiz-me/SKILL.md 1
+plugins/instruction-placement/skills/establish-hub/SKILL.md 1
+plugins/knowledge/skills/video-digest/SKILL.md 1
+plugins/multi-agent/skills/route/SKILL.md 1
+plugins/performance/skills/go-faster/SKILL.md 1
+plugins/planning/skills/audit-answers/SKILL.md 1
+plugins/planning/skills/wayfind/SKILL.md 1
+plugins/playgrounds/skills/use/SKILL.md 1
+plugins/repo-fleet-hygiene/skills/audit/SKILL.md 1
+plugins/repo-hygiene/skills/clean/SKILL.md 1
+plugins/testing/skills/fix-failing/SKILL.md 1
+plugins/testing/skills/run-e2e/SKILL.md 1
+plugins/testing/skills/write/SKILL.md 1
+plugins/verification/skills/measure/SKILL.md 1
