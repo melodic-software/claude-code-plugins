@@ -1,0 +1,19 @@
+description: Minimal headless CI-lane profile with core execution, review, testing, and git plugins and no interactive UI, media, or knowledge plugins.
+always_on: false
+plugins:
+  - eol-normalizer@melodic-software
+  - guardrails@melodic-software
+  - implementation@melodic-software
+  - plugin-profiles@melodic-software
+  - rate-limits@melodic-software
+  - review@melodic-software
+  - source-control@melodic-software
+  - testing@melodic-software
+  - toolchain@melodic-software
+  - verification@melodic-software
+  - work-items@melodic-software
+hide_skills:
+  - source-control:babysit-loop
+  - source-control:babysit-prs
+  - work-items:attend-queue
+  - work-items:work-loop
