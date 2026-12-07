@@ -22,17 +22,13 @@ already in context, read the file directly.
 | Surface | Covers | Topic |
 |---|---|---|
 | `.claude/rules/consumer-agnostic-plugins.md` | `plugins/**` | Shipped plugin behavior stays consumer-agnostic: a value or preference of one user, machine, organization, repository or folder lives in that consumer's own config layers, and one consumer's setting never removes an option other consumers can turn on; read before changing what a plugin ships |
-| `.claude/rules/cost-claims.md` | `plugins/*/skills/**, plugins/*/agents/**, plugins/*/reference/**, docs/**/*.md, prompts/**` | On a subscription, present the `/usage` session cost as an estimate of the work, not as spend |
 | `.claude/rules/cross-platform.md` | `plugins/*/{hooks,scripts,lib,bin}/**, plugins/*/skills/*/scripts/**, plugins/*/git-hooks/**` | Plugin hooks, scripts, libraries and binaries keep Windows, macOS and Linux working under the cross-platform contract; read before changing executable plugin code |
-| `.claude/rules/eval-case-transcripts.md` | `plugins/*/evals/**, plugins/*/skills/*/evals/**` | Eval cases in this public repository never hold a raw session or product transcript; a one-to-one rewrite with every identifying detail changed is allowed after the identifying-details review |
+| `.claude/rules/eval-case-transcripts.md` | `plugins/*/evals/**, plugins/*/skills/*/evals/**` | Synthetic 1:1 rewrites of real transcripts in eval cases require human review through /evals:design before landing |
 | `.claude/rules/formatter-path-probes.md` | `plugins/*/hooks/**, plugins/*/git-hooks/**, lib/git-hooks/**` | A hook or git hook that probes PATH for a formatter or linter follows the per-hook notice rules in the formatter PATH-probe checklist; read before changing one |
-| `.claude/rules/mod-authoring.md` | `plugins/*/hooks/**` | Mods: before adding or changing a hooks module, load the built-in `plugin-authoring` skill and follow the mod-authoring convention, which points at the upstream mods pages and ADR 0052 |
-| `.claude/rules/skill-bodies-state-current-rules.md` | `plugins/*/skills/**, plugins/*/agents/**` | Skill and agent bodies point at the live upstream source for any volatile specific instead of restating it, recorded as our decision plus a section-anchored pointer (an as-of date and recheck trigger only on a copied or measured upstream number or string), name their successor in `## Next` and context-dependent links in `## Related`, and mark optional-plugin mentions `(if enabled)`; read before editing any skill body |
+| `.claude/rules/mod-authoring.md` | `plugins/*/hooks/**` | Before adding or changing a hooks module, load built-in plugin-authoring and follow docs/contracts/mod-authoring/README.md, ADR 0052, and docs/review/hooks.md |
+| `.claude/rules/skill-bodies-state-current-rules.md` | `plugins/*/skills/**, plugins/*/agents/**, plugins/playbooks/reference/model-adaptation/**` | Skill and agent bodies point at live upstream sections instead of restating volatile behavior, offer one matching ## Next item without auto-running it, and follow docs/review/skills-and-agents.md; read before editing skill or agent text |
 | `docs/adr/AGENTS.md` | `docs/adr/**` | ADRs: retired records live in git history |
-| `plugins/attribution/skills/audit/AGENTS.md` | `plugins/attribution/skills/audit/**` | Editing the attribution audit skill: contributor conventions |
-| `plugins/autonomy/AGENTS.md` | `plugins/autonomy/**` | autonomy plugin: contributor conventions |
 | `plugins/machine-health/skills/audit/AGENTS.md` | `plugins/machine-health/skills/audit/**` | machine-health audit skill: contributor conventions |
-| `plugins/playbooks/reference/model-adaptation/AGENTS.md` | `plugins/playbooks/reference/model-adaptation/**` | model-adaptation chapters: contributor conventions |
 
 <!-- END GENERATED: instruction-placement rules index -->
 

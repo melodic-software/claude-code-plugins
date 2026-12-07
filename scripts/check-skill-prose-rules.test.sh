@@ -112,4 +112,12 @@ ERR="$(cat "$TMP/err")"
 assert_eq "unknown flag exits 2" "$RC" "2"
 assert_contains "unknown flag prints usage on stderr" "$ERR" "usage:"
 
+RC=0
+bash "$SCRIPT" --check --extra >"$TMP/out" 2>"$TMP/err" || RC=$?
+assert_eq "extra trailing argument exits 2" "$RC" "2"
+
+RC=0
+bash "$SCRIPT" "" >"$TMP/out" 2>"$TMP/err" || RC=$?
+assert_eq "explicit empty argument exits 2" "$RC" "2"
+
 test_harness::report

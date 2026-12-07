@@ -2,13 +2,14 @@
 # Exit codes: 0 clean, 1 findings, 2 usage/environment error.
 set -euo pipefail
 
-case "${1:-}" in
-  '' | --check) ;;
-  *)
-    printf 'usage: %s [--check]\n' "${0##*/}" >&2
-    exit 2
-    ;;
-esac
+if (($# > 1)); then
+  printf 'usage: %s [--check]\n' "${0##*/}" >&2
+  exit 2
+fi
+if (($# == 1)) && [[ "$1" != "--check" ]]; then
+  printf 'usage: %s [--check]\n' "${0##*/}" >&2
+  exit 2
+fi
 
 if ! command -v python3 >/dev/null 2>&1; then
   printf 'check-skill-prose-rules: python3 is not on PATH\n' >&2

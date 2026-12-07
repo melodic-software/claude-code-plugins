@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "ratchets": {
     "AGENTS.md": {
-      "maxBytes": 8000,
-      "reason": "Root instruction hub budget aligned with .factory.json contextBudgetsKb."
+      "maxBytes": 3000,
+      "reason": "Root instruction hub budget ratcheted after blinded 3-condition ablation."
     },
     ".github/workflows/maintenance-measure-skill-edit.yml": {
       "maxLines": 1030,
