@@ -31,33 +31,6 @@
       ]
     },
     {
-      "id": "intake",
-      "secretPrefix": "INTAKE",
-      "tokenSecret": "INTAKE_CLAUDE_CODE_OAUTH_TOKEN",
-      "keySecret": "INTAKE_CLAUDE_API_KEY",
-      "keyed": true,
-      "category": "intake",
-      "lanes": []
-    },
-    {
-      "id": "pr-unblock",
-      "secretPrefix": "PR_UNBLOCK",
-      "tokenSecret": "PR_UNBLOCK_CLAUDE_CODE_OAUTH_TOKEN",
-      "keySecret": "PR_UNBLOCK_CLAUDE_API_KEY",
-      "keyed": true,
-      "category": "pr-pipeline",
-      "lanes": []
-    },
-    {
-      "id": "pr-verify",
-      "secretPrefix": "PR_VERIFY",
-      "tokenSecret": "PR_VERIFY_CLAUDE_CODE_OAUTH_TOKEN",
-      "keySecret": "PR_VERIFY_CLAUDE_API_KEY",
-      "keyed": true,
-      "category": "pr-pipeline",
-      "lanes": []
-    },
-    {
       "id": "automations",
       "secretPrefix": "AUTOMATIONS",
       "tokenSecret": "AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN",
@@ -86,15 +59,6 @@
         { "id": "unblock", "workflow": "factory-pr-pipeline-unblock.yml", "launcher": "run-claude-cli", "triggers": ["workflow_dispatch", "workflow_run"], "gate": "same-repo", "currentSecrets": ["AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN", "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN"] },
         { "id": "sweep", "workflow": "factory-sweep.yml", "launcher": "run-claude-cli", "triggers": ["schedule", "workflow_dispatch"], "currentSecrets": ["AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN", "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN"] }
       ]
-    },
-    {
-      "id": "maintenance",
-      "secretPrefix": "MAINTENANCE",
-      "tokenSecret": "MAINTENANCE_CLAUDE_CODE_OAUTH_TOKEN",
-      "keySecret": "MAINTENANCE_CLAUDE_API_KEY",
-      "keyed": true,
-      "category": "maintenance",
-      "lanes": []
     },
     {
       "id": "evals",
