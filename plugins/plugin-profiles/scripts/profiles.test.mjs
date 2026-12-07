@@ -907,7 +907,7 @@ test("list --json names every shipped profile but always-on, each with its descr
   const r = w.run(["list", "--json"]);
   assert.equal(r.status, 0, r.stderr);
   const profiles = JSON.parse(r.stdout);
-  assert.deepEqual(profiles.map((p) => p.name).sort(), ["build", "discovery", "harness-upkeep", "improve", "interface-design", "native", "planning", "review"]);
+  assert.deepEqual(profiles.map((p) => p.name).sort(), ["build", "ci-lane", "discovery", "harness-upkeep", "improve", "interface-design", "loop-lane", "native", "planning", "review"]);
   assert.equal(profiles.find((p) => p.name === "build").description, "Write the change, test, review, verify, open and merge the PR, and run lanes.");
   assert.match(profiles.find((p) => p.name === "native").description, /guardrails included/);
   assert.match(profiles.find((p) => p.name === "improve").description, /^Targeted improvement of existing code/);
@@ -1417,8 +1417,10 @@ test("#16893: with .git/plugin-profiles gone after an apply, as in a fresh clone
   rmSync(join(w.home, ".claude", "plugins", "data"), { recursive: true, force: true });
   const r = w.run(["clear", "--yes"]);
   assert.equal(r.status, 0, r.stderr);
-  const n = Object.keys(JSON.parse(applied).enabledPlugins).length;
-  assert.match(r.stdout, new RegExp(`^No record of a profile apply was found for \\S+, so clear cannot tell which of its ${n} plugin entries and 0 skill entries a profile wrote; it changes nothing\\.`));
+  const parsed = JSON.parse(applied);
+  const n = Object.keys(parsed.enabledPlugins).length;
+  const s = Object.keys(parsed.skillOverrides ?? {}).length;
+  assert.match(r.stdout, new RegExp(`^No record of a profile apply was found for \\S+, so clear cannot tell which of its ${n} plugin entries and ${s} skill entries a profile wrote; it changes nothing\\.`));
   assert.equal(w.read(), applied);
 });
 
@@ -2688,7 +2690,8 @@ test("#17354: a reset cut off before a file's write, then an entry put back by h
   cutOffThenPutBack(w);
   const preview = resetJson(w);
   const [row] = preview.folders;
-  const still = Object.keys(JSON.parse(readFileSync(dataRecordOf(w, w.localFile), "utf8")).entries).filter((id) => id !== `songwriting@${M}`);
+  const rec = JSON.parse(readFileSync(dataRecordOf(w, w.localFile), "utf8"));
+  const still = [...Object.keys(rec.entries), ...Object.keys(rec.skillOverrides ?? {})].filter((id) => id !== `songwriting@${M}`);
   assert.deepEqual([row.action, row.recorded, row.entries], ["finish-cut-off", true, still]);
   const few = `${still.slice(0, 3).join(", ")}${still.length > 3 ? ` and ${still.length - 3} more` : ""}`;
   assert.deepEqual(row.ask, {
@@ -3716,7 +3719,8 @@ const KINDS = {
   cutOffChanged: () => {
     const w = world();
     cutOffThenPutBack(w);
-    const n = Object.keys(JSON.parse(readFileSync(dataRecordOf(w, w.localFile), "utf8")).entries).length - 1;
+    const rec = JSON.parse(readFileSync(dataRecordOf(w, w.localFile), "utf8"));
+    const n = Object.keys(rec.entries).length + Object.keys(rec.skillOverrides ?? {}).length - 1;
     return { w, files: { F: w.localFile }, vars: { N: String(n) }, own: w.localFile, flags: ASK_FLAGS.cutOff };
   },
   ignored: () => {
@@ -4171,4 +4175,69 @@ test("#18314: an unattended resume of a reopened conversation checks the added p
   const refused = w.run(["start", "--resume", "abc-1", "--unattended", "--dry-run"]);
   assert.equal(refused.status, 1, refused.stderr);
   assert.match(refused.stderr, /not resumed: profile build switches on a plugin missing a required prerequisite/);
+});
+
+const LOOP_SKILLS = ["source-control:babysit-loop", "source-control:babysit-prs", "work-items:attend-queue", "work-items:work-loop"];
+
+test("#20856: shipped ci-lane, loop-lane, and always-on hide_skills declare alphabetical operator separation", () => {
+  const always = parseProfile(readFileSync(ALWAYS_FILE, "utf8"), ALWAYS_FILE);
+  assert.deepEqual(always.hideSkills, LOOP_SKILLS);
+
+  const ciFile = join(SHIPPED, "ci-lane.yaml");
+  const ci = parseProfile(readFileSync(ciFile, "utf8"), ciFile);
+  assert.equal(ci.alwaysOn, false);
+  assert.deepEqual(
+    ci.plugins,
+    ["eol-normalizer", "guardrails", "implementation", "plugin-profiles", "rate-limits", "review", "source-control", "testing", "toolchain", "verification", "work-items"].map((name) => `${name}@${M}`),
+  );
+  for (const interactive of ["session-flow", "context-usage", "user-interface", "user-experience", "playwright", "app-control", "playgrounds", "visualization", "knowledge", "education", "discovery"]) {
+    assert.equal(ci.plugins.includes(`${interactive}@${M}`), false, `ci-lane excludes interactive plugin ${interactive}`);
+  }
+  assert.deepEqual(ci.hideSkills, LOOP_SKILLS);
+
+  const loopFile = join(SHIPPED, "loop-lane.yaml");
+  const loop = parseProfile(readFileSync(loopFile, "utf8"), loopFile);
+  assert.equal(loop.alwaysOn, false);
+  assert.deepEqual(
+    loop.plugins,
+    ["context-usage", "guardrails", "plugin-diagnostics", "plugin-profiles", "rate-limits", "session-flow", "source-control", "work-items"].map((name) => `${name}@${M}`),
+  );
+  assert.deepEqual(loop.hideSkills, []);
+});
+
+test("#20856: interactive profiles and ci-lane hide loop-lane skills while loop-lane session keeps them on", () => {
+  const w = world();
+  addInstalled(w, `work-items@${M}`);
+  addInstalled(w, `verification@${M}`);
+  assert.equal(w.run(["apply", "build", "--for", "folder", "--yes"]).status, 0);
+  const folderDoc = JSON.parse(w.read());
+  for (const skill of LOOP_SKILLS) assert.equal(folderDoc.skillOverrides[skill], "off", `build folder apply hides ${skill}`);
+
+  for (const name of ["build", "discovery", "harness-upkeep", "improve", "interface-design", "planning", "review"]) {
+    const doc = JSON.parse(readFileSync(launchJson(w, [name]).file, "utf8"));
+    for (const skill of LOOP_SKILLS) assert.equal(doc.skillOverrides[skill], "off", `${name} session hides ${skill}`);
+  }
+
+  const ciDoc = JSON.parse(readFileSync(launchJson(w, ["ci-lane"]).file, "utf8"));
+  assert.equal(ciDoc.enabledPlugins[`guardrails@${M}`], true);
+  assert.equal(ciDoc.enabledPlugins[`implementation@${M}`], true);
+  assert.equal(ciDoc.enabledPlugins[`source-control@${M}`], true);
+  assert.equal(ciDoc.enabledPlugins[`work-items@${M}`], true);
+  assert.equal(ciDoc.enabledPlugins[`session-flow@${M}`], false);
+  assert.equal(ciDoc.enabledPlugins[`context-usage@${M}`], false);
+  assert.equal(ciDoc.enabledPlugins[`songwriting@${M}`], false);
+  for (const skill of LOOP_SKILLS) assert.equal(ciDoc.skillOverrides[skill], "off", `ci-lane hides ${skill}`);
+
+  const loopDoc = JSON.parse(readFileSync(launchJson(w, ["loop-lane"]).file, "utf8"));
+  assert.equal(loopDoc.enabledPlugins[`source-control@${M}`], true);
+  assert.equal(loopDoc.enabledPlugins[`work-items@${M}`], true);
+  assert.equal(loopDoc.enabledPlugins[`rate-limits@${M}`], true);
+  assert.equal(loopDoc.enabledPlugins[`guardrails@${M}`], true);
+  assert.equal(loopDoc.enabledPlugins[`session-flow@${M}`], true);
+  assert.equal(loopDoc.enabledPlugins[`plugin-profiles@${M}`], true);
+  assert.equal(loopDoc.enabledPlugins[`context-usage@${M}`], true);
+  assert.equal(loopDoc.enabledPlugins[`plugin-diagnostics@${M}`], true);
+  assert.equal(loopDoc.enabledPlugins[`implementation@${M}`], false);
+  assert.equal(loopDoc.enabledPlugins[`songwriting@${M}`], false);
+  for (const skill of LOOP_SKILLS) assert.equal(loopDoc.skillOverrides[skill], "on", `loop-lane exposes ${skill}`);
 });

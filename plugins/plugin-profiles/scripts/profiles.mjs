@@ -457,8 +457,7 @@ function claimRecord(p, record, finishing) {
 }
 
 function commit(p, opts, where, finishing = null) {
-  const text = editText(p.settings, p.edits);
-  if (opts.target === "session") return writeSettings(p.file, p.settings.hash, text);
+  if (opts.target === "session") return writeSettings(p.file, p.settings.hash, editText(p.settings, p.edits));
   const record = nextRecord(p.previous, {
     profile: opts.name,
     target: opts.target,
@@ -473,6 +472,8 @@ function commit(p, opts, where, finishing = null) {
     pending: p.pending,
     installed: [...p.inv.keys()],
   });
+  const dropEmpty = Object.keys(record.containers).filter((key) => !record.containers[key]);
+  const text = editText(p.settings, p.edits, { dropEmpty });
   if (!claimRecord(p, record, finishing)) return false;
   notePointer(where, p.file);
   try {
