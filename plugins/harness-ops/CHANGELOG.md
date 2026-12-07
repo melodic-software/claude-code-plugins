@@ -3,6 +3,12 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.1.8] - 2026-12-07
+
+### Changed
+
+- Synced shared `gh-reads.sh` sentinel cleanup and replaced bare numeric literals for enforcing `no-magic-ids` with no behavior change.
+
 ## [13.1.7] - 2026-12-07
 
 ### Fixed

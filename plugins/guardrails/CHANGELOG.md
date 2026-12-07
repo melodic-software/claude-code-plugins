@@ -3,6 +3,12 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [6.5.1] - 2026-12-07
+
+### Changed
+
+- Synced shared `gh-reads.sh` and `merge-readiness.sh` sentinel cleanup for enforcing `no-magic-ids` with no behavior change.
+
 ## [6.5.0] - 2026-12-06
 
 ### Added
