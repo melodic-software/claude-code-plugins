@@ -294,7 +294,6 @@ class HighReasonTests(unittest.TestCase):
             ("vendor/.GitModules", "**/.gitmodules"),
             (".github/CODEOWNERS", "**/CODEOWNERS"),
             (".github/actions/check-trusted-trigger/action.yml", ".github/actions/check-trusted-trigger/**"),
-            (".github/actions/resolve-config/resolve.mjs", ".github/actions/resolve-config/**"),
             (".github/actions/check-kill-switch/check-kill-switch.mjs", ".github/actions/check-kill-switch/**"),
             (".github/actions/request-lane-token/action.yml", ".github/actions/request-lane-token/**"),
             (".github/actions/log-api-budget/rate-guard.mjs", ".github/actions/log-api-budget/rate-guard.mjs"),
@@ -903,8 +902,8 @@ class MalformedInputTests(unittest.TestCase):
                 "high-path:.github/standards/trusted-actors/**",
             ),
             (
-                ".github/actions/resolve-config",
-                "high-path:.github/actions/resolve-config/**",
+                ".github/actions/request-lane-token",
+                "high-path:.github/actions/request-lane-token/**",
             ),
         ):
             with self.subTest(path):
@@ -1158,8 +1157,6 @@ class LanePathFloorTests(unittest.TestCase):
             ".gitmodules",
             ".github/CODEOWNERS",
             ".github/actions/check-trusted-trigger/action.yml",
-            ".github/actions/resolve-config/lane-rules.json",
-            ".github/actions/resolve-config/resolve.mjs",
             ".github/actions/check-kill-switch/action.yml",
             ".github/actions/request-lane-token/action.yml",
             ".github/actions/log-api-budget/rate-guard.mjs",
@@ -2331,10 +2328,10 @@ class AuthorReviewedGatePathTests(unittest.TestCase):
     GATE = ".github/scripts/pr-merge/rotation.mjs"
     TRUST = ".github/actions/request-lane-token/action.yml"
     TOKEN_SCOPE = (
-        ".github/actions/resolve-config/resolve.mjs",
-        ".github/actions/resolve-config/effect-grants.json",
-        ".github/actions/resolve-config/lane-rules.json",
-        ".github/actions/resolve-config/activity-rules.json",
+        ".github/actions/request-lane-token/action.yml",
+        ".github/actions/request-lane-token/request-lane-token.mjs",
+        ".github/actions/request-lane-token/mint.mjs",
+        ".github/actions/request-lane-token/policy.json",
     )
     PIPELINE = "docs/conventions/pr-pipeline.yaml"
 
@@ -2362,7 +2359,7 @@ class AuthorReviewedGatePathTests(unittest.TestCase):
             )
         )
         self.assertEqual(
-            _codes(result), ("high-path:.github/actions/resolve-config/**",)
+            _codes(result), ("high-path:.github/actions/request-lane-token/**",)
         )
         self.assertEqual(result.reasons[0].detail, ", ".join(self.TOKEN_SCOPE))
         self.assertTrue(holds(result))

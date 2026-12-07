@@ -1,4 +1,4 @@
-# test-scope: .github/actions/resolve-config/admission-rules.json .github/actions/resolve-config/resolve-config.mjs .github/actions/resolve-config/read-status.mjs .github/scripts/lib/admission-record.mjs
+# test-scope: .github/scripts/lib/admission-rules.json .github/scripts/lib/issue-status-events.mjs .github/scripts/lib/admission-record.mjs
 """The gate's own-agent trust rule (`babysit_verify_evidence._trusted_spec`)
 takes the filings intake admission admits (ADR 0111): an issue an identity in
 `own-agents.identities` wrote, no other account edited, carrying exactly one
@@ -55,7 +55,7 @@ from own_agent_fake import (
     judge,
     ready_added,
     recorded,
-    resolve_config_fold,
+    issue_status_events_fold,
     stop_comment,
 )
 from tests.node_gate import needs_node
@@ -587,7 +587,7 @@ class TheGateAndAdmissionAgree(unittest.TestCase):
             "no events": ([], False),
         }
         script = (
-            f"{resolve_config_fold()}\n"
+            f"{issue_status_events_fold()}\n"
             " const { tables, field, humans, app } = JSON.parse(process.argv[1]);"
             " const out = tables.map((nodes) => {"
             "   const setter = settersOf(eventsFrom(nodes))[String(field)];"
@@ -637,7 +637,7 @@ class TheGateAndAdmissionAgree(unittest.TestCase):
 
     def test_the_repository_own_list_never_names_github_actions(self) -> None:
         rules = json.loads(
-            (GITHUB_ROOT / "actions/resolve-config/admission-rules.json").read_text()
+            (GITHUB_ROOT / "scripts/lib/admission-rules.json").read_text()
         )
         self.assertNotIn(ACTIONS_ID, rules["own-agents"]["identities"])
 

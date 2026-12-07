@@ -233,7 +233,7 @@ RELINK_QUERY = (
     "... on DisconnectedEvent{createdAt actor{...actor}}}}}}}"
     f"{ACTOR_FRAGMENT}"
 )
-ADMISSION_RULES_PATH = ".github/actions/resolve-config/admission-rules.json"
+ADMISSION_RULES_PATH = ".github/scripts/lib/admission-rules.json"
 RECURRING_SCHEDULE_PATH = ".github/recurring-schedule.json"
 ACTIONS_ISSUE_QUERY = (
     "query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){"

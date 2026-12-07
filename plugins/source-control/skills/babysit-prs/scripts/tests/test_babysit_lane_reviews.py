@@ -156,7 +156,7 @@ def scored(
         return ve.lane_risk_refusal(REPO, 41, PR, config, 7, humans=lambda: humans)
 
 
-FLOORED = dataclasses.replace(DOC, path=".github/actions/resolve-config/resolve.mjs")
+FLOORED = dataclasses.replace(DOC, path=".github/actions/request-lane-token/action.yml")
 COST = dataclasses.replace(DOC, path="infra/main.tf")
 TRUSTED = frozenset({5})
 
@@ -196,8 +196,8 @@ class ATrustedApprovalLiftsAHighPath(unittest.TestCase):
                 self.assertEqual(
                     held,
                     (
-                        "high-path:.github/actions/resolve-config/**: "
-                        ".github/actions/resolve-config/resolve.mjs",
+                        "high-path:.github/actions/request-lane-token/**: "
+                        ".github/actions/request-lane-token/action.yml",
                         False,
                     ),
                 )
@@ -208,7 +208,7 @@ class ATrustedApprovalLiftsAHighPath(unittest.TestCase):
         unsafe = held_by((FLOORED, SYMLINK), reviews=approved, humans=TRUSTED)
         cost = held_by((FLOORED, COST), reviews=approved, humans=TRUSTED)
         self.assertEqual(unsafe and unsafe[0].split(":", 2)[:2], ["high-path", "**"])
-        self.assertNotIn("resolve-config", str(unsafe))
+        self.assertNotIn("request-lane-token", str(unsafe))
         self.assertEqual(str(cost and cost[0]).split(":")[0], "cost-review-required")
         self.assertNotIn("high-path", str(cost))
 

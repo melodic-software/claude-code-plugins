@@ -20,7 +20,7 @@ import babysit_postmerge as postmerge
 import babysit_verify_evidence as ve
 
 GITHUB_ROOT = pathlib.Path(__file__).resolve().parents[6] / ".github"
-RESOLVE_CONFIG = GITHUB_ROOT / "actions/resolve-config/resolve-config.mjs"
+ISSUE_STATUS_EVENTS = GITHUB_ROOT / "scripts/lib/issue-status-events.mjs"
 REPO = "example-org/example-repo"
 ISSUE = 7
 MAIN_TIP = "a" * 40
@@ -295,13 +295,12 @@ def judge(
         return reader._trusted_spec({"linked_issues": [recorded(author)]}), fake
 
 
-def resolve_config_fold() -> str:
-    """resolve-config.mjs's field-event fold (`eventsFrom`, `settersOf`) as
-    module-local source, so node runs it without loading the module, whose
-    imports need the action's npm packages."""
-    source = RESOLVE_CONFIG.read_text(encoding="utf-8")
+def issue_status_events_fold() -> str:
+    """issue-status-events.mjs's field-event fold (`eventsFrom`, `settersOf`)
+    as module-local source for node parity tests."""
+    source = ISSUE_STATUS_EVENTS.read_text(encoding="utf-8")
     return source[
         source.index("function eventsFrom(nodes) {") : source.index(
             "export const ISSUE_PAGE_SIZE = 25;"
         )
-    ].replace("export async function", "async function")
+    ]

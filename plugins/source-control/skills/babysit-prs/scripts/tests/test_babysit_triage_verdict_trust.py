@@ -2,7 +2,6 @@
 # test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_own_agent_spec_trust.py plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/field-events-issue-20051.json
 # test-scope: .github/actions/check-kill-switch/*.mjs
 # test-scope: .github/actions/check-trusted-trigger/check-trusted-trigger.mjs .github/scripts/lib/github-client.mjs .github/scripts/lib/trusted-actors.mjs .github/actions/log-api-budget/rate-guard.mjs
-# test-scope: .github/actions/resolve-config/read-status.mjs .github/actions/resolve-config/write-status.mjs
 # test-scope: .github/scripts/lib/admission-comment.mjs .github/scripts/lib/admission-record.mjs .github/scripts/lib/done-evidence.mjs
 # test-scope: .github/scripts/lib/lane-hold-marker.mjs .github/scripts/lib/retry-fetch.mjs .github/scripts/lib/stop-reason.mjs .github/scripts/lib/github-rest.mjs .github/scripts/lib/lane-branch.mjs .github/scripts/lib/lane-vocabulary.mjs
 # test-scope: .github/scripts/pr-merge/merge-holds.mjs

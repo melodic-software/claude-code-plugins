@@ -236,7 +236,7 @@ test("a deleted fork head or author leaves the provenance fields null", () => {
   assert.deepEqual(forked.author, { login: null, type: null });
 });
 
-const RULES = `repos/${REPO}/contents/.github/actions/resolve-config/admission-rules.json`;
+const RULES = `repos/${REPO}/contents/.github/scripts/lib/admission-rules.json`;
 const milestoned = () =>
   pages("issues", 3, [
     issue(10, { milestone: { title: "Parked" } }),

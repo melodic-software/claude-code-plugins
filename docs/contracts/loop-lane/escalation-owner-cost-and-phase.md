@@ -26,7 +26,7 @@ review lanes apply it through this repository's
 
 **The phase's zero** counts open pull requests and open issues outside cordoned milestones. A
 milestone in `cordoned-milestones` in
-[`admission-rules.json`](../../../.github/actions/resolve-config/admission-rules.json), the one
+[`admission-rules.json`](../../../.github/scripts/lib/admission-rules.json), the one
 place those names live, holds issues open on purpose, so they never hold the phase open. A drain
 exit counts the same way ([invariants-pacing.md](invariants-pacing.md)). The owner's answer on 2026-11-04 (#13252), asked whether to exclude
 the milestone from the count, with exclusion recommended:
