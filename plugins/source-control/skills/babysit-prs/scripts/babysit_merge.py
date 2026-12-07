@@ -3,7 +3,7 @@
 
 This is a narrow, self-validating privileged helper. It exists so the babysit
 workflow can be granted exactly one capability -- "merge a PR that is provably,
-100% ready" -- instead of a broad `gh pr merge` / `gh api graphql` allow rule.
+100% ready" -- instead of broad merge or GraphQL CLI allow rules.
 
 Contract enforced here:
 - Owner must be in `--allowed-owners` (empty/missing hard-refuses, exit 3).
