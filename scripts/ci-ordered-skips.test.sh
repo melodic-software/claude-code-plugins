@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/workflows/pr-require-checks.yml .github/scripts/pr-require-checks/shard-toolchains.sh
+# test-scope: .github/workflows/pr-require-checks.yml .github/scripts/pr-require-checks/shard-toolchains.sh .github/scripts/pr-require-checks/trace-changed-suites.sh
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -173,10 +173,13 @@ fi
 trace_step="$(awk '/^      - name: Trace the changed suites$/ { on = 1; next }
   on && /^      - / { exit }
   on { print }' "$WORKFLOW")"
+trace_script="$ROOT/.github/scripts/pr-require-checks/trace-changed-suites.sh"
 # shellcheck disable=SC2016 # a workflow literal to match, not a shell expansion
-if grep -qE 'selection-audit\.sh trace --strict --shard "\$SHARD/\$shards" .*--budget [0-9]+' <<<"$trace_step" &&
-  [[ "$(grep -v '^[[:space:]]*$' <<<"$trace_step" | tail -n1)" == "          exit \"\$rc\"" ]] &&
-  ! grep -qE 'exit 0|\|\| true' <<<"$trace_step"; then
+if grep -qF "bash .github/scripts/pr-require-checks/trace-changed-suites.sh" <<<"$trace_step" &&
+  ! grep -qE 'exit 0|\|\| true' <<<"$trace_step" &&
+  grep -qE 'selection-audit\.sh trace --strict --shard "\$SHARD/\$shards" .*--budget [0-9]+' "$trace_script" &&
+  [[ "$(grep -v '^[[:space:]]*$' "$trace_script" | tail -n1)" == 'exit "$rc"' ]] &&
+  ! grep -qE 'exit 0|\|\| true' "$trace_script"; then
   ok "verify-test-scope traces its shard with --strict and a --budget, and exits with the trace's own status"
 else
   fail "verify-test-scope's trace step lost --strict, --shard, its --budget or its closing exit \"\$rc\": [$trace_step]"

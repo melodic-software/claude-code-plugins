@@ -618,7 +618,7 @@ jobs:
               echo "Marked ci-lanes pending on $HEAD_SHA."
               exit 0
             fi
-            sleep $((attempt * 5))
+            if [ "$attempt" -lt 3 ]; then sleep $((attempt * 5)); fi
           done
           echo "::error::could not mark ci-lanes pending on $HEAD_SHA; a contract-only run could carry an older verdict forward while this run is in flight."
           exit 1
@@ -707,65 +707,12 @@ jobs:
           FACTORY_LANES_ENABLED: ${{ vars.FACTORY_LANES_ENABLED }}
           FACTORY_LANES_REPO_ENABLED: ${{ vars.FACTORY_LANES_REPO_ENABLED }}
         run: |
-          if [ -z "$RULES" ] || [ ! -s "$RULES/merge-holds.mjs" ]; then
-            echo "::notice::the base commit's hold rules did not read; ci-status judges the holds."
-            exit 0
-          fi
           # shellcheck source=/dev/null
-          if . "$RULES/api-budget.bash"; then
+          if [[ -n "${RULES:-}" ]] && [[ -s "$RULES/api-budget.bash" ]] && . "$RULES/api-budget.bash"; then
             api_budget_wrap_gh github-token
             trap 'api_budget_emit github-token; api_budget_emit_calls github-token' EXIT
           fi
-          leave() { echo "::warning::$1; ci-status judges the holds."; exit 0; }
-          pr=$(sed -nE 's#^(refs/heads/)?gh-readonly-queue/.+/pr-([0-9]+)-[0-9a-f]{40}$#\2#p' <<<"$GITHUB_REF")
-          [ -n "$pr" ] || leave "cannot read a pull request number from the merge-group ref '$GITHUB_REF'"
-          gh api "repos/$GITHUB_REPOSITORY/pulls/$pr" >"$RUNNER_TEMP/queued-pull.json" || leave "could not read #$pr"
-          head=$(jq -r '.head.sha // ""' "$RUNNER_TEMP/queued-pull.json") || head=
-          [[ $head =~ ^[0-9a-f]{40}$ ]] || leave "the head of #$pr is not a commit SHA"
-          gh api "repos/$GITHUB_REPOSITORY/commits/$head/statuses?per_page=100" >"$RUNNER_TEMP/queued-head-statuses.json" ||
-            rm -f "$RUNNER_TEMP/queued-head-statuses.json"
-          # The comments carry the lanes App pin records and the reviews the
-          # approvals that lift a pin hold; ci-status reads both again.
-          discussion=true
-          if ! gh api "repos/$GITHUB_REPOSITORY/issues/$pr/comments?per_page=100" --paginate --jq '.[] | @json' >"$RUNNER_TEMP/queued-comments.jsonl" ||
-            ! gh api "repos/$GITHUB_REPOSITORY/pulls/$pr/reviews?per_page=100" --paginate --jq '.[] | @json' >"$RUNNER_TEMP/queued-reviews.jsonl"; then
-            discussion=false
-            : >"$RUNNER_TEMP/queued-comments.jsonl"
-            : >"$RUNNER_TEMP/queued-reviews.jsonl"
-            echo "::notice::the comments or reviews of #$pr did not read; ci-status judges its lanes App pin."
-          fi
-          tracker=null
-          [ ! -s "$RULES/tracker.json" ] || tracker=$(cat "$RULES/tracker.json")
-          pin_holds=false
-          [ ! -s "$RULES/pin-hold" ] || pin_holds=$(cat "$RULES/pin-hold")
-          jq -n --slurpfile pull "$RUNNER_TEMP/queued-pull.json" --argjson tracker "$tracker" --arg pinHolds "$pin_holds" \
-            --arg appId "${LANES_APP_SENDER_ID:-}" --arg enabled "${FACTORY_LANES_ENABLED:-}" --arg repoEnabled "${FACTORY_LANES_REPO_ENABLED:-}" \
-            --argjson discussion "$discussion" --slurpfile comments "$RUNNER_TEMP/queued-comments.jsonl" --slurpfile reviews "$RUNNER_TEMP/queued-reviews.jsonl" \
-            '{pull: $pull[0], tracker: $tracker, pinHolds: $pinHolds, lanes: {appId: $appId, enabled: $enabled, repoEnabled: $repoEnabled}}
-              + if $discussion then {comments: $comments, reviews: $reviews} else {} end' \
-            >"$RUNNER_TEMP/queue-holds.json" || leave "the reads of #$pr do not parse"
-          # A base module without queuedPinHold leaves the pin to ci-status.
-          # shellcheck disable=SC2016 # JavaScript, not shell
-          reasons=$(node --input-type=module -e 'import { execFileSync } from "node:child_process";
-            import { readFileSync } from "node:fs";
-            import { pathToFileURL } from "node:url";
-            const { queueHolds, queuedPinHold } = await import(pathToFileURL(process.argv[2]).href);
-            const input = JSON.parse(readFileSync(process.argv[1], "utf8"));
-            const github = async (method, path, body) =>
-              JSON.parse(execFileSync("gh", ["api", "graphql", "-f", `query=${body.query}`, "-f", `id=${body.variables.id}`], { encoding: "utf8" }));
-            const notes = [];
-            const pin = typeof queuedPinHold === "function" ? await queuedPinHold({ ...input, appId: input.lanes.appId, notes }, github) : null;
-            for (const note of notes) console.error(note.replaceAll(/[\r\n]/g, " "));
-            for (const reason of [...queueHolds(input), pin].filter(Boolean)) console.log(reason.replaceAll(/[\r\n]/g, " "));' \
-            "$RUNNER_TEMP/queue-holds.json" "$RULES/merge-holds.mjs") || leave "the base commit's merge-holds.mjs could not judge #$pr"
-          if [ -z "$reasons" ]; then
-            echo "#$pr: no hold label, kill switch or lanes App pin holds it before the lanes."
-            exit 0
-          fi
-          while IFS= read -r reason; do
-            echo "::error::${reason//%/%25} The lanes do not run for this group."
-          done <<<"$reasons"
-          exit 1
+          . .github/scripts/pr-require-checks/check-early-queue-holds.sh
       - name: Fetch base
         uses: $/.github/actions/download-full-history
       - name: Resolve the diff base
@@ -1499,37 +1446,7 @@ jobs:
           QUEUED_PR_WAIT_SECONDS: 600
         shell: bash scripts/run-hygiene-gate.sh queued-pr {0}
         run: |
-          # shellcheck source=/dev/null
-          ! . .github/actions/log-api-budget/api-budget.bash || api_budget_wrap_gh github-token
-          # shellcheck source=/dev/null
-          . .github/scripts/pr-require-checks/rate-stop.bash
-          # shellcheck source=/dev/null
-          . .github/scripts/pr-require-checks/retry-call.bash
-          if [[ ! "$QUEUE_HEAD_REF" =~ /pr-([0-9]+)-[0-9a-f]{40}$ ]]; then
-            echo "::error::Cannot read a pull request number from the merge group's head ref '$QUEUE_HEAD_REF'."
-            exit 1
-          fi
-          number="${BASH_REMATCH[1]}"
-          # Each read overwrites the file, so a refused read's body never
-          # reaches the answer.
-          read_pr() { gh api "repos/$GITHUB_REPOSITORY/pulls/$number" >"$RUNNER_TEMP/queued-pr.json"; }
-          retry_call --read "$QUEUED_PR_WAIT_SECONDS" read_pr || {
-            echo "::error::Could not read queued pull request #$number: $retry_call_unknown."
-            exit 1
-          }
-          pr="$(cat "$RUNNER_TEMP/queued-pr.json")"
-          author="$(jq -r '.user.login' <<<"$pr")"
-          head_sha="$(jq -r '.head.sha' <<<"$pr")"
-          # A fork's branch name is not this repository's release branch.
-          head_ref="$(jq -r --arg repo "$GITHUB_REPOSITORY" 'if .head.repo.full_name == $repo then .head.ref else "" end' <<<"$pr")"
-          git fetch --no-tags origin "$head_sha"
-          echo "Queued pull request #$number by $author, head ${head_sha:0:9}${head_ref:+ on $head_ref}."
-          {
-            echo "author=$author"
-            echo "head_ref=$head_ref"
-            echo "head_sha=$head_sha"
-            echo "waited=$retry_call_waited"
-          } >>"$GITHUB_OUTPUT"
+          bash .github/scripts/pr-require-checks/resolve-queued-pr.sh
 
       - name: Run plugin and changelog hygiene gates
         id: plugins_hygiene
@@ -2242,37 +2159,7 @@ jobs:
           VISUAL_COMPARE_DEPS_DIR: .work
           GUARDRAILS_REQUIRE_LEFTHOOK: '1'
           LEFTHOOK_REMOTE_REQUIRE_TOOLS: '1'
-        run: |
-          shards=$(jq length <<<"${TRACE_SHARDS:-[]}")
-          ((shards > 0)) || { echo "::error::select-tests lists suites to trace but gave no trace shard."; exit 1; }
-          mapfile -t suites < <(jq -r '.[]' <<<"$SUITES")
-          if [ "${#suites[@]}" -eq 0 ]; then
-            echo "::error::select-tests gave this job no suites; it runs only to trace some."
-            exit 1
-          fi
-          rc=0
-          scripts/selection-audit.sh trace --strict --shard "$SHARD/$shards" --jobs 3 --budget 720 \
-            --out "$RUNNER_TEMP/selection-audit" "${suites[@]}" || rc=$?
-          case "$rc" in
-          0) ;;
-          1)
-            awk -F'\t' '
-              !($1 in reads) { order[++n] = $1 }
-              { reads[$1] = reads[$1] (count[$1]++ ? ", " : "") $2 " (" $3 ")" }
-              END {
-                for (i = 1; i <= n; i++) {
-                  s = order[i]
-                  printf "::error file=%s,title=Undeclared suite reads::%s reads %d file(s) whose change does not select it: %s. Declare each in a test-scope line of the suite (rule R8, docs/ci-runner-routing.md#selection-rules).\n", s, s, count[s], reads[s]
-                }
-              }' "$RUNNER_TEMP/selection-audit/gaps.tsv"
-            awk -F'\t' '$2 == "not-traced" { printf "::error file=%s,title=Suite not traced::%s was not traced inside the budget, so it is not checked.\n", $1, $1 }' \
-              "$RUNNER_TEMP/selection-audit/suites.tsv"
-            grep -q $'\tnot checked' "$RUNNER_TEMP/selection-audit/verdicts.tsv" &&
-              echo "::error::some files the suites read were not checked against the selector; see the job summary."
-            ;;
-          *) echo "::error::scripts/selection-audit.sh could not run the trace (exit $rc); see the log above." ;;
-          esac
-          exit "$rc"
+        run: bash .github/scripts/pr-require-checks/trace-changed-suites.sh
       - name: Upload the trace report
         if: ${{ failure() && steps.trace.outcome == 'failure' }}
         uses: actions/upload-artifact@v7
@@ -2344,34 +2231,11 @@ jobs:
         env:
           PLAYWRIGHT_CACHE_HIT: ${{ steps.playwright_cache.outputs.cache-hit }}
         run: |
-          # The animation lock must hold every pin its requirements.in declares, so an edit to
-          # the .in without regenerating the lock fails here instead of testing a stale lock.
-          stale=$(comm -23 <(grep -oE '^[A-Za-z0-9._-]+==[^ ]+' plugins/animation/requirements.in | sort) \
-                           <(grep -oE '^[A-Za-z0-9._-]+==[^ ]+' plugins/animation/requirements.txt | sort) | paste -sd ' ')
-          [ -z "$stale" ] || { echo "::error::plugins/animation/requirements.txt lacks $stale from requirements.in; regenerate the lock"; exit 1; }
           leg_needs=$(jq -er --arg leg "$LEG" '.[$leg]' <<<"$LEG_PLAN") ||
             { echo "::error::the plan names no toolchains for leg $LEG"; exit 1; }
-          echo "This leg installs: ${leg_needs:-the base toolchains only}"
-          npm ci
-          requirements=(--requirement .github/requirements-ci.txt)
-          if [[ "$leg_needs" == *animation* ]]; then
-            requirements+=(--requirement plugins/animation/requirements.txt)
-          fi
-          python -m pip install --user --only-binary=:all: --require-hashes "${requirements[@]}"
-          # The animation render tests capture through the locked playwright's headless Chromium.
-          if [[ "$leg_needs" == *animation* ]]; then
-            if [[ "$PLAYWRIGHT_CACHE_HIT" == "true" ]]; then
-              echo "The Playwright browser cache hit; no Chromium download."
-            else
-              node node_modules/playwright/cli.js install --only-shell chromium
-              echo "browser_downloaded=true" >> "$GITHUB_OUTPUT"
-            fi
-          fi
-          echo "$GITHUB_WORKSPACE/node_modules/.bin" >> "$GITHUB_PATH"
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-          # test_fixture_parse.py and test_parser_reader.py run instead of skipping.
-          if [[ "$leg_needs" == *inventory* ]]; then
-            python plugins/harness-ops/skills/inventory/scripts/parser_reader.py --install
+          bash .github/scripts/pr-require-checks/setup-python-toolchains.sh "$leg_needs"
+          if [[ "$leg_needs" == *animation* ]] && [[ "$PLAYWRIGHT_CACHE_HIT" != "true" ]]; then
+            echo "browser_downloaded=true" >> "$GITHUB_OUTPUT"
           fi
       - name: Save the npm cache
         if: github.ref == 'refs/heads/main' && steps.npm_cache.outputs.cache-hit != 'true'
@@ -2397,28 +2261,7 @@ jobs:
           INVENTORY_REQUIRE_ACORN: '1'
           CODE_TIDYING_REQUIRE_TREE_SITTER: '1'
           PLUGIN_TEST_REQUIRE_NODE: '1'
-        run: |
-          jq -r --arg leg "$LEG" '.[$leg] // [] | .[]' <<<"$PLAN" >"$RUNNER_TEMP/leg-suites.txt"
-          if [ ! -s "$RUNNER_TEMP/leg-suites.txt" ]; then
-            echo "::error::the plan gives leg $LEG no suites; a leg exists only to run some."
-            exit 1
-          fi
-          rc=0
-          # In a variable no suite inherits, so a suite's output cannot print it:
-          # the post-merge judge reads only the lines carrying it (suite_failures).
-          nonce="$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
-          echo "Advisory nonce: $nonce"
-          while IFS= read -r suite; do
-            workers=()
-            [[ $suite == plugins/planning/surface/* || $suite == plugins/planning/shared/tests/test_share.* ]] && workers=(-n auto --dist loadscope)
-            [[ $suite == plugins/session-flow/scripts/tests/test_save_point.* || $suite == plugins/session-flow/skills/audit-sessions/scripts/tests/test_collect.* ]] && workers=(-n auto --dist worksteal)
-            echo "python -m pytest -q -o tmp_path_retention_policy=none ${workers[*]} -- $suite # nonce $nonce" >&2
-            suite_rc=0
-            python -m pytest -q -o tmp_path_retention_policy=none "${workers[@]}" -- "$suite" || suite_rc=$?
-            echo "pytest exit $suite_rc -- $suite # nonce $nonce" >&2
-            [ "$suite_rc" = 0 ] || rc=1
-          done <"$RUNNER_TEMP/leg-suites.txt"
-          exit "$rc"
+        run: bash .github/scripts/pr-require-checks/run-python-leg.sh
 
   test-node:
     name: Test Node
@@ -2462,26 +2305,7 @@ jobs:
           key: ci-workflows-at-pin-${{ github.run_id }}
           restore-keys: ci-workflows-at-pin-
       - name: Rebuild each restored ci-workflows pin from its checked objects
-        run: |
-          dir=/tmp/ci-workflows-at-pin
-          mkdir -p "$dir"
-          for old in "$dir"/*; do
-            [ -e "$old" ] || continue
-            pin=${old##*/}
-            new=$(mktemp -d "$RUNNER_TEMP/pin-XXXXXX")
-            if [[ $pin =~ ^[0-9a-f]{40}$ ]] && [ -e "$old/ready" ] && git -C "$new" init -q &&
-              git -C "$new" -c transfer.fsckObjects=true fetch -q --depth 1 --no-tags "file://$old" "$pin" &&
-              [ "$(git -C "$new" rev-parse --verify -q "$pin^{commit}")" = "$pin" ]; then
-              touch "$new/ready"
-              touch -r "$old" "$new"
-              rm -rf "${old:?}"
-              mv "$new" "$old"
-            else
-              echo "::notice::dropped restored pin $pin: it did not rebuild from checked objects"
-              rm -rf "${old:?}" "${new:?}"
-            fi
-          done
-          find "$dir" -mindepth 1 -maxdepth 1 -printf '%f\n' | sort >"$RUNNER_TEMP/pins-restored.txt"
+        run: bash .github/scripts/pr-require-checks/rebuild-ci-workflows-pins.sh
 
       - name: Install dependencies
         timeout-minutes: 3
@@ -2505,24 +2329,7 @@ jobs:
           npm test
         working-directory: plugins/miro/server
       - name: Smoke-test the MCP server over stdio, installed on demand
-        working-directory: plugins/miro/server
-        run: |
-          [[ " $PACKAGES " == *" plugins/miro/server "* ]] || exit 0
-          export CLAUDE_PLUGIN_DATA="$RUNNER_TEMP/miro-plugin-data"
-          rm -rf "${CLAUDE_PLUGIN_DATA:?}"
-          for run in first second; do
-            printf '%s\n%s\n' \
-              '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"ci","version":"0.0.0"}}}' \
-              '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}' \
-              | MIRO_API_TOKEN=ci-smoke-token timeout 120 node src/launch.ts > "smoke-$run.json"
-            grep -q '"miro_create_board"' "smoke-$run.json"
-            # One install directory, and the second launch keeps the first's
-            # node_modules (a reinstall renames a new one into place).
-            stat -c '%n %i' "$CLAUDE_PLUGIN_DATA"/mcp-server/*/node_modules > "install-$run.txt"
-          done
-          [ "$(wc -l < install-first.txt)" = 1 ]
-          cmp install-first.txt install-second.txt
-          rm -f smoke-*.json install-*.txt
+        run: bash .github/scripts/pr-require-checks/smoke-test-miro-mcp.sh plugins/miro/server
 
       - name: Install dependencies
         timeout-minutes: 3
@@ -3301,6 +3108,7 @@ jobs:
       statuses: write
     steps:
       - name: Write the rate-limit-aware read helper
+        # inline-run-budget: allow ci-status runs before checkout with write tokens (https://github.com/melodic-software/standards/blob/main/components/inline-run-budget/check-inline-run-budget.mjs)
         run: |
           gh_read() {
             local pool=core deadline err out now until wait at held attempt=1 waited=
@@ -3504,7 +3312,7 @@ jobs:
             /plugins/source-control/.claude-plugin/plugin.json
             /plugins/source-control/lib/parse-concern-value.sh
             /plugins/source-control/lib/yaml-subset.awk
-            /.github/actions/resolve-config/admission-rules.json
+            /.github/scripts/lib/admission-rules.json
             /docs/conventions/pr-pipeline.yaml
             /docs/conventions/source-control.yaml
             /.github/recurring-schedule.json

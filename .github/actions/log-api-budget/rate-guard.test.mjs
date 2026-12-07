@@ -964,9 +964,11 @@ test("ci-status's read deadline is WAIT_BUDGET_SECONDS', and its composite keeps
 test("the merge group's waits share WAIT_BUDGET_SECONDS.mergeGroup, and each job's timeout holds it", () => {
   const text = workflow("pr-require-checks.yml");
   const plugins = jobOf(text, "check-plugins");
+  const resolveQueuedPr = readFileSync(new URL("../../scripts/pr-require-checks/resolve-queued-pr.sh", import.meta.url), "utf8");
   assert.deepEqual(setting(plugins, "QUEUED_PR_WAIT_SECONDS"), [WAIT_BUDGET_SECONDS.mergeGroup]);
-  assert.match(plugins, /retry_call --read "\$QUEUED_PR_WAIT_SECONDS" read_pr /, "the read takes the wait");
-  assert.match(plugins, /echo "waited=\$retry_call_waited"/, "the step outputs what it slept");
+  assert.match(plugins, /bash \.github\/scripts\/pr-require-checks\/resolve-queued-pr\.sh/, "check-plugins invokes resolve-queued-pr.sh");
+  assert.match(resolveQueuedPr, /retry_call --read "\$QUEUED_PR_WAIT_SECONDS" read_pr/, "the read takes the wait");
+  assert.match(resolveQueuedPr, /echo "waited=\$\{?retry_call_waited(?::-0)?\}?"/, "the step outputs what it slept");
   assert.match(plugins, /\n {4}outputs:\n(?: {6}.+\n)*? {6}queued-pr-waited: \$\{\{ steps\.queued_pr\.outputs\.waited \}\}\n/, "the job passes it on");
   assert.equal(setting(plugins, "timeout-minutes")[0] * 60, 9 * 60 + WAIT_BUDGET_SECONDS.mergeGroup, "the timeout is the 3-minute budget's 9 and the wait");
 
