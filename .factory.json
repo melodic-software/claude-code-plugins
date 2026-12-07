@@ -22,7 +22,7 @@
       "maxParams": 5,
       "bidiUnicode": "error",
       "contextBudgetsKb": {
-        "AGENTS.md": 8,
+        "AGENTS.md": 3,
         "prompts": 3,
         "spokes": 5
       }

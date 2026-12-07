@@ -38,6 +38,8 @@ UNCONDITIONAL_GATES=(
   lychee-online-changed
   hook-wiring-liveness
   next-graph
+  skill-prose-rules
+  eval-raw-transcripts
   lifecycle-map
   bidi-unicode
   context-budget
@@ -216,6 +218,8 @@ run_one_gate() {
     lychee-online-changed) gate_lychee_online_changed ;;
     hook-wiring-liveness) scripts/check-hook-wiring-liveness.sh ;;
     next-graph) python3 scripts/check-next-graph.py ;;
+    skill-prose-rules) scripts/check-skill-prose-rules.sh --check ;;
+    eval-raw-transcripts) scripts/check-eval-raw-transcripts.sh --check ;;
     skill-count-claims) gate_skill_count_claims ;;
     lifecycle-map) gate_lifecycle_map ;;
     biome-lint) ./node_modules/.bin/biome lint --error-on-warnings --reporter=github ;;

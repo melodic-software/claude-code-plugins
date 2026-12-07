@@ -6,7 +6,7 @@ Posting rules and overlap protections live in [`posting-lanes.md`](posting-lanes
 
 ## Adoption
 
-A lane adopts this format when its posting code next changes. Reviewers enforce it on changed posting paths via [`docs/review/lane-output.md`](../../review/lane-output.md) and leave untouched paths unchanged.
+A lane adopts this format when its posting code next changes. Reviewers enforce it on changed posting paths via [`docs/review/README.md`](../../review/README.md) and leave untouched paths unchanged.
 
 ## The shared shape
 
