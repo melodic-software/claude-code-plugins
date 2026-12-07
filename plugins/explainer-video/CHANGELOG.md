@@ -3,6 +3,12 @@
 All notable changes to the `explainer-video` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.0.6] - 2026-12-07
+
+### Changed
+
+- Update `playwright` from 1.65.2 to 1.65.3, the version `lib/media-render` pins.
+
 ## [3.0.5] - 2026-12-06
 
 ### Changed
