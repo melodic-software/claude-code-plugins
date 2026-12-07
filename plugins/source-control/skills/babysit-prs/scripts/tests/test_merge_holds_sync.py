@@ -82,7 +82,6 @@ FLOOR = risk.floor_for(ROWS)
 MODULE = ROOT / ".github/scripts/pr-merge/merge-holds.mjs"
 FLOOR_ENTRIES = (
     ".github/actions/check-trusted-trigger/check-trusted-trigger.mjs",
-    ".github/actions/resolve-config/resolve-config.mjs",
     ".github/scripts/pr-merge/merge-holds.mjs",
 )
 ROUTE_ENTRIES = (".github/scripts/lib/github-git-api.mjs",)
@@ -214,8 +213,6 @@ PATHS = [
     "docs/a.md",
 ]
 FLOOR_PATHS = [
-    ".github/actions/resolve-config/resolve.mjs",
-    ".github/actions/Resolve-Config/resolve.mjs",
     ".github/actions/request-lane-token/action.yml",
     ".github/actions/Request-Lane-Token/index.mjs",
     ".github/actions/check-kill-switch/check-kill-switch.mjs",
@@ -1460,7 +1457,7 @@ console.log(JSON.stringify([
 """
 _OLD = "c" * 40
 _BASE_SHA = "5" * 40
-_HELD = ".github/actions/resolve-config/live-config.test.mjs"
+_HELD = ".github/actions/request-lane-token/live-config.test.mjs"
 _PATCH = {"filename": _HELD, "status": "modified", "patch": "@@ -1 +1 @@\n-a\n+b"}
 _DOC = {"filename": "docs/a.md", "status": "modified", "patch": "+x"}
 _LIFTED = "2026-10-27T23:26:14Z"
@@ -1612,18 +1609,18 @@ CARRY_CASES = {
     "a merge that rewrites scripts/helper.sh": ({"files": [_PATCH, _HELPER], **_moved((_OLD, [_BASE_SHA]))}, {"files": [_PATCH, _HELPER | {"patch": "+evil"}], **_MERGED}, _IN_BASE, _brought([_BASE_DOC, _HELPER | {"patch": "+evil"}]), _based([_BASE_DOC]), None, _TREES),
     "a merge that adds a file the base touched": (_THEN, {"files": [_PATCH, _DOC], **_MERGED}, _IN_BASE, _brought([_BASE_DOC, _DOC]), _based([_BASE_DOC]), None, _TREES),
     "a base merge after which the base holds a hold path's change": (
-        {"files": [_PATCH, _PATCH | {"filename": ".github/actions/resolve-config/b.mjs"}], **_moved((_OLD, [_BASE_SHA]))},
+        {"files": [_PATCH, _PATCH | {"filename": ".github/actions/request-lane-token/b.mjs"}], **_moved((_OLD, [_BASE_SHA]))},
         {"files": [_PATCH], **_MERGED},
         _IN_BASE,
         _brought([_BASE_DOC]),
-        _based([_BASE_DOC, _PATCH | {"filename": ".github/actions/resolve-config/b.mjs"}]),
+        _based([_BASE_DOC, _PATCH | {"filename": ".github/actions/request-lane-token/b.mjs"}]),
         None,
         _TREES,
     ),
     "a merge of a parent the base does not hold": (_REPLAY_THEN, {"files": [_PATCH, _SHARED_HEAD], **_moved((_OLD, [_BASE_SHA]), (_OTHER, [_BASE_SHA, _BASE_SHA]), (_HEAD, [_OLD, _OTHER]))}, _IN_BASE, _brought([_BASE_DOC, _SHARED_BASE]), _REPLAY_BASE, None, _TREES),
     "a merge read with no base answers": (_THEN, {"files": [_PATCH], **_MERGED}, [], *_CLEAN, None, _TREES),
     "an evil merge": (_THEN, {"files": [_PATCH | {"patch": "+evil"}], **_MERGED}, _IN_BASE, _brought([_BASE_DOC, _PATCH | {"patch": "+evil"}]), _based([_BASE_DOC]), None, _TREES),
-    "a merge that adds a hold path": (_THEN, {"files": [_PATCH, _PATCH | {"filename": ".github/actions/resolve-config/c.mjs"}], **_MERGED}, _IN_BASE, _brought([_BASE_DOC, _PATCH | {"filename": ".github/actions/resolve-config/c.mjs"}]), _based([_BASE_DOC]), None, _TREES),
+    "a merge that adds a hold path": (_THEN, {"files": [_PATCH, _PATCH | {"filename": ".github/actions/request-lane-token/c.mjs"}], **_MERGED}, _IN_BASE, _brought([_BASE_DOC, _PATCH | {"filename": ".github/actions/request-lane-token/c.mjs"}]), _based([_BASE_DOC]), None, _TREES),
     "a rename off a hold path": (_THEN, {"files": [_PATCH, _DOC | {"status": "renamed", "previous_filename": _HELD.replace("live", "old")}], **_MERGED}, _IN_BASE, _brought([_BASE_DOC, _DOC | {"status": "renamed", "previous_filename": _HELD.replace("live", "old")}]), _based([_BASE_DOC]), None, _TREES),
     "a non-merge commit": (_THEN, {"files": [_PATCH], **_moved((_OLD, [_BASE_SHA]), (_HEAD, [_OLD]))}, _IN_BASE, *_CLEAN, None, _TREES),
     "a merge of another branch": (_THEN, {"files": [_PATCH], **_moved((_OLD, [_BASE_SHA]), (_OTHER, [_BASE_SHA]), (_HEAD, [_OLD, _OTHER]))}, _IN_BASE, *_CLEAN, None, _TREES),

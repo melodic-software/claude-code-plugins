@@ -614,7 +614,6 @@ class LaneSourceTests(Base):
 
     def test_github_files_the_review_takes_from_main_bind(self) -> None:
         for path in (
-            ".github/actions/resolve-config/action.yml",
             ".github/actions/check-kill-switch/action.yml",
             ".github/scripts/pr-unblock/feedback-dispatch.mjs",
             ".github/scripts/x.mjs",

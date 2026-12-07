@@ -736,7 +736,7 @@ Each maps to the term or doctrine that owns the concept.
 | sycophancy | nothing. It is a generic LLM-behavior term with no distinct project meaning. Free-prose use is unaffected; it is not project vocabulary |
 | slice *(the work-item sense)* | **vertical slice** above; bare "slice" means the topic folder |
 | slice *(the benchmark sense)* | **workload** above; bare "slice" means the topic folder |
-| task *(for a lane)* | **lane** above; collides with the `Task` Issue Type admission reads ([`admission-rules.json`](../.github/actions/resolve-config/admission-rules.json)) |
+| task *(for a lane)* | **lane** above; collides with the `Task` Issue Type admission reads ([`admission-rules.json`](../.github/scripts/lib/admission-rules.json)) |
 | factory workflow *(for a lane)* | **lane** above; not every workflow is a lane |
 | lane *(the slice of a repository a hunt rotates through)* | focus area, the word `code-tidying:tidy` and `bugs:scan` (`--area`) use; bare **lane** means a stage worker |
 | lane *(one interface concern an audit pass judges)* | concern, the word `user-interface:audit` uses |

@@ -92,7 +92,7 @@ def tree(*paths: str, flipped: str = "", truncated: bool = False) -> dict[str, o
 
 
 PATHS = (
-    ".github/actions/resolve-config/live-config.test.mjs",
+    FLOORED.path,
     SHARED,
     "docs/base.md",
     "scripts/helper.sh",

@@ -1,4 +1,4 @@
-# test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/split-child-core.vectors.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/split-child-elaboration.vectors.json .github/actions/resolve-config/admission-rules.json
+# test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/split-child-core.vectors.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/split-child-elaboration.vectors.json .github/scripts/lib/admission-rules.json
 """The gate's split-child trust rule (`babysit_verify_evidence._trusted_spec`).
 
 Expected values come from `fixtures/split-child-core.vectors.json` and
@@ -54,9 +54,7 @@ TIPS = {
     for branch, digit in (("main", "a"), ("trunk", "b"), ("feature-x", "c"))
 }
 TASK_LIST = json.loads(
-    (GITHUB_ROOT / "actions/resolve-config/admission-rules.json").read_text(
-        encoding="utf-8"
-    )
+    (GITHUB_ROOT / "scripts/lib/admission-rules.json").read_text(encoding="utf-8")
 )["task-list"]
 
 

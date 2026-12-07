@@ -74,7 +74,7 @@ read's failure) in the session output, and stops: no `ScheduleWakeup`.
    type the trust test's listed-bot arm reads), and open issues with the same author-association /
    login / bot-type fields the issue-author test consumes, plus `milestone` and the `cordoned` flag
    the drain exits read: true when that milestone is listed in `cordoned-milestones` in the target's
-   `.github/actions/resolve-config/admission-rules.json` on its default branch, the one place those
+   `.github/scripts/lib/admission-rules.json` on its default branch, the one place those
    names live (no such file means none). A `null` provenance field is a field GitHub did not return,
    and the tests below fail closed on it.
    **A failed snapshot is never a quiet queue.** Exit 0 is the only usable snapshot: 3 is a read

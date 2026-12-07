@@ -8161,7 +8161,7 @@ class ForeignPaths(unittest.TestCase):
                 ".github/workflows/release-publish-plugins.yml",
                 ".github/actions/check-trusted-trigger/action.yml",
                 ".github/standards/trusted-actors/trusted-actors.json",
-                ".github/actions/resolve-config/resolve.mjs",
+                ".github/actions/request-lane-token/action.yml",
                 "CODEOWNERS",
                 "docs/CODEOWNERS",
                 ".claude/settings.json",
@@ -8184,7 +8184,7 @@ class ForeignPaths(unittest.TestCase):
             ".claude/settings.json",
             "AGENTS.md",
             ".github/actions/check-trusted-trigger/action.yml",
-            ".github/actions/resolve-config/resolve.mjs",
+            ".github/actions/request-lane-token/action.yml",
             "CODEOWNERS",
             "docs/CODEOWNERS",
             ".gitmodules",
@@ -8302,10 +8302,10 @@ class AuthorReviewedPaths(unittest.TestCase):
 
     def test_token_scope_paths_are_never_lifted(self) -> None:
         token_scope = {
-            ".github/actions/resolve-config/resolve.mjs",
-            ".github/actions/resolve-config/effect-grants.json",
-            ".github/actions/resolve-config/lane-rules.json",
-            ".github/actions/resolve-config/activity-rules.json",
+            ".github/actions/request-lane-token/action.yml",
+            ".github/actions/request-lane-token/request-lane-token.mjs",
+            ".github/actions/request-lane-token/mint.mjs",
+            ".github/actions/request-lane-token/policy.json",
         }
         with mock.patch.object(policy, "foreign_paths", return_value=frozenset()):
             reviewed = policy.author_reviewed_paths(

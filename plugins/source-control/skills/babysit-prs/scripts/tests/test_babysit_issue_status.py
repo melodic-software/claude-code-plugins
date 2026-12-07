@@ -1,4 +1,4 @@
-# test-scope: .github/actions/resolve-config/issue-status.mjs .github/actions/resolve-config/dimensions.mjs docs/conventions/pr-pipeline.yaml plugins/source-control/lib/yaml-subset.awk .github/actions/resolve-config/package.json
+# test-scope: .github/scripts/lib/issue-status.mjs docs/conventions/pr-pipeline.yaml plugins/source-control/lib/yaml-subset.awk
 # test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/postmerge/merged-pr.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/postmerge/workflow-run.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/probe_rerun_after_success.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/commits/until_per_page_1.json
 # test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/main_review_runs.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/require_checks_runs.json
 # test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_review_evidence.py plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_merge_async.py plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_merge.py plugins/source-control/skills/babysit-prs/scripts/tests/repo_config_fake.py plugins/source-control/skills/babysit-prs/scripts/babysit_merge_prefilter.py
@@ -10,9 +10,8 @@ above `models.issue-status`: a listed human or the lanes App counts for every
 state; github-actions[bot] and each `melodic-` bot trusted-actors.json lists
 but the lanes App for every state but agent-ready; anything else reads as none, and
 a counted value no option maps fails the read. The hold states are
-read-status.mjs HOLD_STATES. GraphQL answers follow the shapes
-resolve-config.mjs FIELD_EVENTS and the work-items get-statuses.sh adapter
-read; the field write follows write-status.mjs writeState."""
+GraphQL answers follow the field-event shapes the work-items get-statuses.sh
+adapter reads."""
 
 from __future__ import annotations
 
@@ -307,9 +306,7 @@ class TheFieldReader(StatusCase):
             for c in PARITY
         ]
         payload = {
-            "module": (
-                ROOT / ".github/actions/resolve-config/issue-status.mjs"
-            ).as_uri(),
+            "module": (ROOT / ".github/scripts/lib/issue-status.mjs").as_uri(),
             "config": {
                 "field-id": config.field_id,
                 "options": dict(config.options),
@@ -331,8 +328,6 @@ class TheFieldReader(StatusCase):
             timeout=60,
             check=False,
         )
-        if "ERR_MODULE_NOT_FOUND" in proc.stderr:
-            self.skipTest("resolve-config's npm dependencies are not installed")
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertEqual(json.loads(proc.stdout), [c["want"] for c in PARITY])
 

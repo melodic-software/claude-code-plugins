@@ -395,9 +395,8 @@ const approve = { user: { login: "owner-person", id: 5, type: "User" }, state: "
 
 const FLOOR_FILES = [
   "plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence.py",
-  ".github/actions/resolve-config/resolve.mjs",
-  ".github/actions/Resolve-Config/lane-rules.json",
   ".github/actions/request-lane-token/action.yml",
+  ".github/actions/Request-Lane-Token/index.mjs",
   ".github/actions/check-trusted-trigger/check-trusted-trigger.mjs",
   ".github/actions/check-kill-switch/check-kill-switch.mjs",
   ".github/actions/log-api-budget/rate-guard.mjs",
@@ -448,10 +447,10 @@ test("ci-status leaves an enforcement path to the merge gate's security review",
   assert.ok(both.out.includes("it changes .github/scripts/pr-merge/rotation.mjs, a hold path"), both.out);
 });
 test("a held file name from the PR head cannot start its own workflow command line", async () => {
-  const held = await ci([{ filename: ".github/actions/resolve-config/a%\n::error::forged", status: "modified" }]);
+  const held = await ci([{ filename: ".github/actions/request-lane-token/a%\n::error::forged", status: "modified" }]);
   assert.equal(held.code, 1, held.out);
   assert.doesNotMatch(held.out, /^::error::forged/m);
-  assert.ok(held.out.includes(".github/actions/resolve-config/a%25%0A::error::forged"), held.out);
+  assert.ok(held.out.includes(".github/actions/request-lane-token/a%25%0A::error::forged"), held.out);
 });
 
 test("with merge.diff-check.path-holds absent, unreadable or false, no path holds, an unread list included, and each skip is logged", async () => {
@@ -1285,9 +1284,9 @@ test("in the merge queue, a missing or unreadable reader report holds", async ()
   }
 });
 
-const HELD = ".github/actions/resolve-config/live-config.test.mjs";
+const HELD = ".github/actions/request-lane-token/live-config.test.mjs";
 const HELD_PATCH = { filename: HELD, status: "modified", patch: "@@ -1 +1 @@\n-a\n+b" };
-const OTHER_HELD = { filename: ".github/actions/resolve-config/resolve.test.mjs", status: "modified", patch: "@@ -1 +1 @@\n-c\n+d" };
+const OTHER_HELD = { filename: ".github/actions/request-lane-token/other.test.mjs", status: "modified", patch: "@@ -1 +1 @@\n-c\n+d" };
 const HELPER = { filename: "scripts/helper.sh", status: "modified", patch: "@@ -1 +1 @@\n-x\n+y" };
 const APPROVED_AT = "2026-10-27T23:26:14Z";
 const OTHER = "7".repeat(40);
@@ -1311,7 +1310,7 @@ const UNGATED_CARRIES = new Set([
   "a non-merge commit after the approval",
 ]);
 const treeOf = (entries, extra = {}) => ({ truncated: false, tree: entries.map(([path, mode = "100644"]) => ({ path, mode, type: "blob", sha: "b".repeat(40) })), ...extra });
-const FILES_AT = [["docs/base.md"], [".github/actions/collect-base-activity/collect-base-activity.test.mjs"], [".github/actions/resolve-config/live-config.test.mjs"], ["scripts/helper.sh"], ["scripts/lib.mjs"]];
+const FILES_AT = [["docs/base.md"], [".github/actions/collect-base-activity/collect-base-activity.test.mjs"], [".github/actions/request-lane-token/live-config.test.mjs"], ["scripts/helper.sh"], ["scripts/lib.mjs"]];
 const trees = (head = treeOf(FILES_AT), base = treeOf(FILES_AT)) => ({ [HEAD]: head, [MB_HEAD]: base });
 const liftWorld = ({
   reviews = [review("APPROVED", OLD)],
@@ -1391,7 +1390,7 @@ async function lifting(world, { files = [HELD], reviews = [], queue = false } = 
     console.log = log;
   }
 }
-const HOLD_REASON = /it changes \.github\/actions\/resolve-config\/live-config\.test\.mjs, a hold path; an approving review of this head by a person on the trusted-actor list lifts it/;
+const HOLD_REASON = /it changes \.github\/actions\/request-lane-token\/live-config\.test\.mjs, a hold path; an approving review of this head by a person on the trusted-actor list lifts it/;
 
 test("an approval of an earlier head lifts a hold path over a later base merge, read against the base's tip commit", async () => {
   for (const [name, compares] of Object.entries({
