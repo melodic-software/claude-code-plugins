@@ -137,7 +137,7 @@ always false: the marker moves in the ledger pull request once every row is in a
       "items": ["2.1.284-003"],
       "required_sentence": "Reconnects failed MCP servers one at a time.",
       "reason": "adopting is a decision",
-      "title": "harness-ops changelog v2.1.284: adopt on reconnect-servers.sh",
+      "title": "Adopt Claude Code v2.1.284 changelog update on reconnect-servers.sh",
       "body": "..."
     }
   ],

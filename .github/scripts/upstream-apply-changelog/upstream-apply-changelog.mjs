@@ -127,7 +127,7 @@ export function batchIssue(release, rows) {
     return lines.join("\n");
   });
   return {
-    title: `harness-ops changelog v${release}: review ${count(rows.length, "handoff item")}`,
+    title: `Review ${count(rows.length, "handoff item")} from Claude Code v${release} changelog`,
     type: ISSUE_TYPE,
     body: `${head.join("\n")}\n${sections.join("\n\n")}\n`,
   };
@@ -136,7 +136,7 @@ export function batchIssue(release, rows) {
 const docsLagLine = (h) => `docs-lag, not filed (an upstream docs gap): \`${h.key}\` ${h.title}`;
 
 export const stopIssue = (release, stop) => ({
-  title: `Claude Code v${release} changelog: plan stopped (${stop})`,
+  title: `Resolve stopped Claude Code v${release} changelog plan (${stop})`,
   type: ISSUE_TYPE,
   body: `${releaseMarker(release)}\n\n${stopLine(release, stop)}\n`,
 });

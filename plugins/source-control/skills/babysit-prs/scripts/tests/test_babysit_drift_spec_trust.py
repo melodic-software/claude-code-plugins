@@ -1,8 +1,9 @@
 # test-scope: scripts/upstream-drift-issues.sh scripts/check-upstream-drift.sh
 """The gate's upstream-drift trust rule (`babysit_verify_evidence._trusted_spec`)
 agrees with resolve-pr.mjs driftSpec: an issue github-actions[bot] wrote,
-nobody else last edited, titled `Upstream drift: <id>` with the hex-pin lead
-line scripts/upstream-drift-issues.sh writes for that id, is a trusted spec
+nobody else last edited, whose line 1 carries `<!-- upstream-drift: <id> -->`
+and line 2 carries the hex-pin lead line scripts/upstream-drift-issues.sh
+writes for that id, is a trusted spec
 only for a pull request whose changed files, base to head, are modifications
 of docs/upstream pages that pin that id on the default branch. Network is
 stubbed at the `gh_capture` seam.
@@ -35,9 +36,10 @@ LANES = {"__typename": "Bot", "login": "agent-lanes", "databaseId": 337595936}
 HUMAN = {"__typename": "User", "login": "human-100", "databaseId": 100}
 OUTSIDER = {"__typename": "User", "login": "drive-by", "databaseId": 999}
 ID = "mattpocock/sandcastle"
-TITLE = f"Upstream drift: {ID}"
+TITLE = f"Review upstream drift in {ID}"
+MARKER = f"<!-- upstream-drift: {ID} -->"
 LEAD = f"Upstream `{ID}` changed since the pin on its docs/upstream page."
-BODY = f"{LEAD}\n\nRun: 2026-11-09\n\n- `changed` `src/Ignore this.ts` (page line 12)\n"
+BODY = f"{MARKER}\n{LEAD}\n\nRun: 2026-11-09\n\n- `changed` `src/Ignore this.ts` (page line 12)\n"
 PAGE = "docs/upstream/mattpocock-sandcastle.md"
 OTHER_PAGE = "docs/upstream/emilkowalski-skills.md"
 PAGES = {
@@ -66,6 +68,7 @@ ROWS = (
     ")\n"
 )
 VENDORED_BODY = (
+    f"<!-- upstream-drift: {VENDORED_ID} -->\n"
     f"Upstream `{VENDORED_ID}` no longer matches the copy vendored here.\n\n"
     "Run: 2026-11-18\n\n### `playwright:playwright`\n"
 )
@@ -277,13 +280,19 @@ class ADriftIssueTheWorkflowFiled(unittest.TestCase):
 
     def test_a_look_alike_refuses(self) -> None:
         for why, kwargs in [
-            ("no lead line", {"body": "<!-- factory-monitor key=x -->\n" + LEAD}),
+            ("wrong marker", {"body": "<!-- factory-monitor key=x -->\n" + LEAD}),
+            (
+                "missing marker",
+                {"body": LEAD + "\n\nRun: 2026-11-09\n"},
+            ),
             (
                 "the vendored-copy lead without its full stop",
-                {"body": f"Upstream `{ID}` no longer matches the copy vendored here"},
+                {"body": f"{MARKER}\nUpstream `{ID}` no longer matches the copy vendored here"},
             ),
-            ("another title", {"title": "Monitor: something"}),
-            ("a title naming another upstream", {"title": "Upstream drift: a/b"}),
+            (
+                "a marker naming another upstream",
+                {"body": f"<!-- upstream-drift: a/b -->\n{LEAD}"},
+            ),
             (
                 "a body a person last edited",
                 {"edited": ("2026-11-10T00:00:00Z", HUMAN)},
@@ -365,7 +374,7 @@ class ADriftIssueTheWorkflowFiled(unittest.TestCase):
 class AVendoredCopyDriftIssue(unittest.TestCase):
     def vendored(self, **kwargs: Any) -> tuple[bool, FakeGitHub]:
         return judge(
-            title=f"Upstream drift: {VENDORED_ID}",
+            title=f"Review upstream drift in {VENDORED_ID}",
             body=VENDORED_BODY,
             **({"files": SYNC} | kwargs),
         )
@@ -687,8 +696,8 @@ class AVendoredCopyDriftIssue(unittest.TestCase):
         ]:
             with self.subTest(upstream):
                 trusted, fake = judge(
-                    title=f"Upstream drift: {upstream}",
-                    body=f"Upstream `{upstream}` no longer matches the copy vendored here.\n",
+                    title=f"Review upstream drift in {upstream}",
+                    body=f"<!-- upstream-drift: {upstream} -->\nUpstream `{upstream}` no longer matches the copy vendored here.\n",
                     files=[{"filename": "plugins/one/x.sh", "status": "modified"}],
                 )
                 self.assertIs(trusted, False)
@@ -704,17 +713,24 @@ class DriftIssue(unittest.TestCase):
         base = {"title": TITLE, "body": BODY, "author": ACTIONS, "lastEditedAt": None}
         self.assertEqual(ve.drift_issue(base), (ID, "pinned"))
         self.assertEqual(
-            ve.drift_issue(base | {"body": LEAD + "\r\nmore"}), (ID, "pinned")
+            ve.drift_issue(base | {"title": "Completely retitled by a human"}),
+            (ID, "pinned"),
+        )
+        self.assertEqual(
+            ve.drift_issue(base | {"body": MARKER + "\r\n" + LEAD + "\r\nmore"}),
+            (ID, "pinned"),
         )
         self.assertEqual(
             ve.drift_issue(
                 base
-                | {"body": f"Upstream `{ID}` no longer matches the copy vendored here."}
+                | {
+                    "body": f"{MARKER}\nUpstream `{ID}` no longer matches the copy vendored here."
+                }
             ),
             (ID, "vendored"),
         )
-        self.assertIsNone(ve.drift_issue(base | {"body": " " + LEAD}))
-        self.assertIsNone(ve.drift_issue(base | {"title": TITLE + " "}))
+        self.assertIsNone(ve.drift_issue(base | {"body": f"{MARKER}\n " + LEAD}))
+        self.assertIsNone(ve.drift_issue(base | {"body": " " + MARKER + "\n" + LEAD}))
         self.assertIsNone(ve.drift_issue(base | {"author": HUMAN}))
         self.assertIsNone(ve.drift_issue(None))
 

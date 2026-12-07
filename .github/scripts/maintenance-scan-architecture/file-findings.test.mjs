@@ -204,15 +204,15 @@ test("an item that names a security defect in its title or body is dropped, and 
   assert.equal(withoutSecurityDefects([{ title: "t", body: "Evidence: `token/secret` in src/a.mjs:4" }]).dropped, 1);
 });
 
-test("an item shaped like an issue another script trusts is dropped: an Upstream drift: title or any HTML comment marker", () => {
+test("an item shaped like an issue another script trusts is dropped: any HTML comment marker", () => {
   const shaped = [
-    { title: "Upstream drift: anthropics/claude-code", body: "Upstream `anthropics/claude-code` changed since the pin on its docs/upstream page." },
+    { title: "t", body: "<!-- upstream-drift: anthropics/claude-code -->\nUpstream `anthropics/claude-code` changed since the pin on its docs/upstream page." },
     { title: "t", body: "b\n<!-- recurring-schedule id=x -->" },
     { title: "t", body: "<!-- monitor-signal key=1 -->" },
   ];
   const { kept, dropped } = withoutTrustedShapes([item(1), ...shaped, finding(1), ...shaped.map((entry) => ({ ...entry, label: IMPROVEMENT }))]);
   assert.deepEqual([kept, dropped], [[item(1), finding(1)], 6], "the drop holds under every scan entry's label");
-  assert.equal(trustedShape({ title: "Upstream drift notes for the seam", body: "b" }), false, "only the exact drift title form drops");
+  assert.equal(trustedShape({ title: "Review upstream drift in anthropics/claude-code", body: "Plain body without comment markers" }), false, "plain titles without HTML comment markers are allowed");
 });
 
 test("the summary heads as lane / activity, says the verdict, shows at most five bullets and puts the full list in details", () => {

@@ -8,8 +8,6 @@ import { budgetedClient, pages } from "../lib/github-rest.mjs";
 import { countOpen } from "../../actions/check-kill-switch/lane-gate.mjs";
 import { LANE, readScans } from "./lane.mjs";
 
-const DRIFT_TITLE = /^Upstream drift: ([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)$/;
-
 const MAX_ITEMS = 10;
 const MAX_TITLE = 120;
 const MAX_BODY = 6000;
@@ -43,7 +41,7 @@ export function withoutSecurityDefects(items) {
   return { kept, dropped: items.length - kept.length };
 }
 
-export const trustedShape = (item) => DRIFT_TITLE.test(item.title) || item.body.includes("<!--");
+export const trustedShape = (item) => item.body.includes("<!--");
 
 export function withoutTrustedShapes(items) {
   const kept = items.filter((item) => !trustedShape(item));
@@ -106,7 +104,7 @@ export async function main(command, env, { call = budgetedClient(env, { budget: 
   const { kept: clean, dropped } = withoutSecurityDefects(readItems(readFileSync(env.FINDINGS_FILE, "utf8")));
   if (dropped > 0) console.log(`::warning::dropped ${dropped} item(s) that name a security defect; run /improvement:find with a person present to review them privately`);
   const { kept: items, dropped: shaped } = withoutTrustedShapes(clean);
-  if (shaped > 0) console.log(`::warning::dropped ${shaped} item(s) shaped like an issue another script trusts (an Upstream drift: title or an HTML comment marker in the body)`);
+  if (shaped > 0) console.log(`::warning::dropped ${shaped} item(s) shaped like an issue another script trusts (an HTML comment marker in the body)`);
   if (command === "check") {
     mkdirSync(path.dirname(env.CHECKED_FILE), { recursive: true });
     writeFileSync(env.CHECKED_FILE, `${JSON.stringify({ items })}\n`, { flag: "wx" });

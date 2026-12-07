@@ -1026,7 +1026,7 @@ test("one handoff files one batched issue with its key marker, lens, reason, and
   assert.equal(f.issueWrites().length, 1);
   assert.equal(w.path, `/repos/${REPO}/issues`);
   assert.equal(w.method, "POST");
-  assert.equal(w.body.title, `harness-ops changelog v${REL}: review 1 handoff item`);
+  assert.equal(w.body.title, `Review 1 handoff item from Claude Code v${REL} changelog`);
   assert.equal(w.body.labels, undefined);
   assert.equal(w.body.type, "Task");
   assert.ok(w.body.body.startsWith(`${batchMarker(REL)}\n`));
@@ -1047,7 +1047,7 @@ test("several handoffs file one batched release issue containing every row in pl
   const said = await fileHandoffs({ repo: REPO, release: REL, handoffs: hs, api: f.api });
   const writes = f.issueWrites();
   assert.equal(writes.length, 1);
-  assert.equal(writes[0].body.title, `harness-ops changelog v${REL}: review 3 handoff items`);
+  assert.equal(writes[0].body.title, `Review 3 handoff items from Claude Code v${REL} changelog`);
   assert.equal(writes[0].body.labels, undefined);
   assert.ok(writes[0].body.body.startsWith(`${batchMarker(REL)}\n`));
   assert.equal(writes[0].body.body.includes(releaseMarker(REL)), false, "batch marker stays distinct from stop-notice releaseMarker");
@@ -1210,7 +1210,7 @@ test("a stopped plan with no handoffs files one stop notice naming its stop_reas
   assert.equal(writes[0].path, `/repos/${REPO}/issues`);
   assert.deepEqual(writes[0].body, stopIssue(REL, "hold-path"));
   assert.equal(writes[0].body.labels, undefined, "no source label, so intake holds it for a person");
-  assert.equal(writes[0].body.title, `Claude Code v${REL} changelog: plan stopped (hold-path)`);
+  assert.equal(writes[0].body.title, `Resolve stopped Claude Code v${REL} changelog plan (hold-path)`);
   assert.ok(writes[0].body.body.startsWith(`${releaseMarker(REL)}\n\n`));
   assert.ok(writes[0].body.body.includes(`Claude Code v${REL} stopped (stop_reason \`hold-path\`)`));
   assert.equal(writes[0].body.body.includes("upstream-apply-changelog key="), false);
@@ -1314,7 +1314,7 @@ test("a release whose only handoff's drift key is open files nothing; a stopped 
   const s = trackerApi([{ ...open }]);
   await fileHandoffs({ repo: REPO, release: REL, handoffs: [driftHandoff(REL)], stop: "cap-exceeded", api: s.api });
   assert.equal(s.issueWrites().length, 1);
-  assert.equal(s.issueWrites()[0].body.title, `Claude Code v${REL} changelog: plan stopped (cap-exceeded)`);
+  assert.equal(s.issueWrites()[0].body.title, `Resolve stopped Claude Code v${REL} changelog plan (cap-exceeded)`);
 });
 
 test("a drift key counts as filed only on an open lanes App issue holding the exact line", async () => {

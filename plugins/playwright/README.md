@@ -79,7 +79,7 @@ loaded via `--plugin-dir`). Consumers receive updates through
 `/plugin marketplace update` once a new plugin version is published.
 The marketplace also runs every vendored skill's check daily in its
 `maintenance-file-upstream-drift-issues` workflow, which files one
-`Upstream drift: playwright/playwright` issue when upstream moves. Intake
+`Review upstream drift in playwright/playwright` issue when upstream moves. Intake
 admits that issue with no owner step, and the issue lane runs `--apply`,
 integrates the reference changes and opens the pull request that closes it.
 
