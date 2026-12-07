@@ -8,7 +8,7 @@ until a production repository exists (ledger Q1023). The rules each lane follows
 in [the PR pipeline contract](../pr-pipeline/README.md) and `docs/conventions/pr-pipeline.yaml`;
 this map only places the tasks.
 
-This map is a point-in-time snapshot, written by hand. **As of**: 2026-12-03, every
+This map is a point-in-time snapshot, written by hand. **As of**: 2026-12-07, every
 `.github/workflows/*.yml` file has a row, named in its Task cell or its Shape cell, and every
 plugin in `.claude-plugin/marketplace.json` is listed once under [Plugins](#plugins). Required CI
 runs `scripts/check-lifecycle-map.sh --check` to enforce that file and plugin parity; triggers,
@@ -75,6 +75,7 @@ So the table has only the step and what it produces.
 | Task | Shape | Component | Model | Trigger | Inputs | Outputs | Work per run | Skill use |
 |---|---|---|---|---|---|---|---|---|
 | Required CI (`pr-require-checks.yml`) | own run | runner | no | `pull_request` events; `merge_group`; schedule; `workflow_dispatch` | PR diff, labels, title and linkage; repository files | check runs, including the required `CI Status`; `ci-lanes` status; linkage comment and label | 2500+ runs, median 7.8 min per run; no lane-outcome record (Actions runs API) | none: no model |
+| Dependency vulnerability scan (`pr-scan-dependencies.yml`) | own run | runner | no | `pull_request` on dependency manifests/lockfiles; `workflow_dispatch` | repository dependency manifests and lockfiles | advisory OSV-Scanner check run (`fail-on-vuln: false`) | no runs yet | none: no model |
 | Windows and macOS tests (`pr-test-platforms.yml`) | own run | runner | no | `pull_request` events; schedule; `workflow_dispatch` | PR diff; Windows test plan | informational job checks | 2500+ runs, median 1.5 min per run; no lane-outcome record (Actions runs API) | none: no model |
 | Plugin evals (`pr-run-plugin-evals.yml`) | own run, or after `pr-run-plugin-evals-label.yml` | runner | yes | `workflow_dispatch`; the `eval: run` label relay completes | plugin eval suites; PR head diff | job summary and results artifact; in compare mode an eval-pair record on the PR | 897 runs, median 10.1 min per run; per run, median of 3 read: 6.1 min in the model | no source: the eval legs upload no lane transcript |
 | Plugin eval leg (`pr-run-plugin-evals-leg.yml`) | step in `pr-run-plugin-evals.yml` or `maintenance-measure-skill-edit-pass.yml` | runner | yes | called by those workflows | main checkout; optional PR head or edit patch artifact | eval summaries and results or pass artifacts | no runs of its own: it runs inside its callers' runs, so their rows carry it | no source: the eval legs upload no lane transcript |

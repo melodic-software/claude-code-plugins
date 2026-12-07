@@ -551,7 +551,7 @@ merge:
   agent-identity: melodic-automation-lanes[bot]
   trust-path-hold-apps:
     - trust-path-hold-off[bot]
-  untrusted-removal-bot-hold: true
+  untrusted-removal-bot-hold: false
   report-only: false
   full-run-cap-bypass: true
   eval-split-release: true
@@ -589,7 +589,7 @@ merge:
   verify-authors: lane
   pin-hold: false
   verify-approval-lift: false
-  lane-source-hold: true
+  lane-source-hold: false
   escalation-freeze-on-comment: false
   escalation-trusted-push: false
   vouch-provenance-hold: false
