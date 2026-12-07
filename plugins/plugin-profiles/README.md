@@ -7,11 +7,16 @@ turns them on and off.
 ## Profiles
 
 Each profile is one YAML file. The shipped ones are in [`profiles/`](profiles/): `always-on`,
-which is on in every other profile, and `discovery`, `planning`, `interface-design`, `build`,
-`review`, `improve`, `harness-upkeep` and `native`. Each file holds the profile's members and a
-`description` line saying when to pick it. `native` is Claude Code as it ships: every other plugin of these
-marketplaces is off, guardrails included, and only this plugin stays on, as the way back to a
-profile.
+which is on in every profile that does not set `always_on: false` and hides operator loop skills
+(`source-control:babysit-loop`, `source-control:babysit-prs`, `work-items:attend-queue`, and
+`work-items:work-loop`) from interactive slash catalogs; the interactive profiles `discovery`,
+`planning`, `interface-design`, `build`, `review`, `improve` and `harness-upkeep`; `ci-lane`, a
+minimal headless profile (`always_on: false`) for CI lanes with core execution, review, testing
+and git plugins and no interactive UI, media or knowledge plugins; `loop-lane`, an operator profile
+(`always_on: false`) that keeps the four loop-lane skills exposed for `/loop` sessions; and
+`native`, which is Claude Code as it ships (every other plugin of these marketplaces is off,
+guardrails included, and only this plugin stays on as the way back to a profile). Each file holds
+the profile's members and a `description` line saying when to pick it.
 
 You can add or extend profiles at two more levels. A file with the same name at a higher level
 extends the one below it:
@@ -31,7 +36,7 @@ plugins: [one-plugin@a-marketplace]       # members
 optional: [formatter@a-marketplace]       # on when installed
 remove: [inherited@a-marketplace]         # drop a member the level below added
 exclude: [unwanted@a-marketplace]         # keep off, even when the repository enables it
-hide_skills: [some-standalone-skill]      # skills outside plugins, hidden by skillOverrides
+hide_skills: [some-standalone-skill]      # skills hidden by skillOverrides (standalone or plugin:skill)
 ```
 
 `plugins` and `optional` add members, and `remove` drops inherited ones from either list; `exclude`

@@ -16,3 +16,8 @@ optional:
   - powershell-format@melodic-software
   - python-format@melodic-software
   - spelling@melodic-software
+hide_skills:
+  - source-control:babysit-loop
+  - source-control:babysit-prs
+  - work-items:attend-queue
+  - work-items:work-loop

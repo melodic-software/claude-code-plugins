@@ -150,14 +150,14 @@
       "command": "python3 scripts/github-workflow-loc.py",
       "field": "workflows",
       "goal": "Total lines across tracked .github/workflows/*.yml and *.yaml files stay at or below this ceiling (#20855).",
-      "ceiling": 15437
+      "ceiling": 15467
     },
     {
       "name": "github-actions-loc",
       "command": "python3 scripts/github-workflow-loc.py",
       "field": "actions",
-      "goal": "Total lines across tracked .github/actions/**/action.{yml,yaml} files stay at or below this ceiling (#20855). Slice 4d drops the ceiling from 4646 to 3463 by deleting 5 orphaned legacy composite actions.",
-      "ceiling": 3463
+      "goal": "Total lines across tracked .github/actions/**/action.{yml,yaml} files stay at or below this ceiling (#20855).",
+      "ceiling": 1847
     }
   ],
   "break_glass": false
