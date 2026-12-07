@@ -4,7 +4,7 @@ Implements the `machine-health` Claude Code skill. `SKILL.md` is the runtime ent
 
 ## What's here
 
-```
+```text
 audit/
 ├── SKILL.md                       # runtime entry; root resolution + OS routing + procedure
 ├── README.md                      # this file

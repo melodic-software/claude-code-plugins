@@ -74,7 +74,7 @@ A skill is a folder, not a markdown file. The file system is context engineering
 
 Example structure:
 
-```
+```text
 queue-debugging/
   SKILL.md          ← hub: symptom → file lookup table
   stuck-jobs.md

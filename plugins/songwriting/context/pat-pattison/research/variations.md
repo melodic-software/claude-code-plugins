@@ -120,7 +120,7 @@ Each variation gets an explicit label naming what changed and why.
 
 Format:
 
-```
+```text
 ORIGINAL: <the line as written>
   vowel: <stressed vowel>
   stress: <count>
@@ -208,7 +208,7 @@ nothing singable in it has not been delivered.
 
 Placeholder content, invented here for the shape only:
 
-```
+```text
 A. (image axis — what she counts)
   the porch light gave up around ten
 ► she counted the cars in the drive
@@ -278,7 +278,7 @@ diff, so the writer can choose later.
 
 Example file structure:
 
-```
+```text
 # Chorus L3 — variations
 
 ORIGINAL (locked Wed): "..."

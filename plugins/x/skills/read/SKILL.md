@@ -93,7 +93,7 @@ Do not escape and do not sanitize. **Match, capture, and rebuild:**
 
 3. **Match. Discard the input string entirely** and rebuild the URL from the captured groups alone:
 
-   ```
+   ```text
    https://x.com/<handle>/status/<id>
    https://x.com/i/web/status/<id>
    https://x.com/<handle>/article/<id>

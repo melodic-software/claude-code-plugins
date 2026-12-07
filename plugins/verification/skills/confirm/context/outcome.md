@@ -48,7 +48,7 @@ Basis: LLM-written test oracles were measured to assert what the code does rathe
 
 ### 5. Report
 
-```
+```markdown
 ## Outcome Confirmation: Plan vs Implementation
 
 ### Plan Coverage
@@ -170,7 +170,7 @@ accepted not-applicable line. An empty box, or a perf box at `NOT VERIFIED: no b
 verdict `NOT VERIFIED` and the report names the phase and the box. Implementation gains no step from
 this setting: the boxes are filled at verification time from what the change already produced.
 
-```
+```markdown
 ### Proof boxes (proof_level: strict)
 | Phase | Unit | Live | Perf |
 |-------|------|------|------|

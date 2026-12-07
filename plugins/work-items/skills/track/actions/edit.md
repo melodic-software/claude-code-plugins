@@ -6,7 +6,7 @@ question) without naming a tracker's commands.
 
 ## Usage
 
-```
+```text
 /work-items:track edit <id> [--repo <owner>/<repo>] [--title-file <path>] [--body-file <path>] [--add-label <name>]... [--remove-label <name>]... [--blocked-by <id>] [--related-to <id>] [--comment-file <path>]
 ```
 

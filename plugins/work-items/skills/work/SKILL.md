@@ -147,7 +147,7 @@ and the frontier-tier query excludes items by the resolved human-gated role labe
 
 Because the frontier is already unassigned + unblocked, present the top candidate directly, no pre-hold is needed (the seam `claim` in Step 4 is the atomic acquisition point):
 
-```
+```text
 **Auto-selected (<tier-name>):** #42 Fix <thing>
 Type: Bug · Priority: <your-priority> · Labels: area: <your-area>
 

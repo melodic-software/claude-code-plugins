@@ -174,7 +174,7 @@ The following percentages are community-empirical, not official thresholds:
 
 ### Lyrics Mode (Manual / Auto toggle)
 
-**Quality gap is substantial, described as "approaching a full model-version difference."**
+Quality gap is substantial, described as **"approaching a full model-version difference."**
 
 | Mode | Behavior |
 |------|----------|

@@ -272,7 +272,7 @@ When `/source-control:pull-request monitor` runs in a loop (auto-created by 3.0.
 
 **Minimal output for no-change iterations.** When the Monitor watch emits nothing and there are no new CI state changes or comments since the last check, output a single status line:
 
-```
+```text
 PR #N monitoring: OPEN | CI: 3/8 complete | Comments: 0 new | Next check in ~2m
 ```
 

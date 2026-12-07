@@ -219,7 +219,7 @@ the next run.
 
 After each simulation run, record these metrics for progression tracking:
 
-```
+```text
 Version: v{N}
 Date: YYYY-MM-DD
 Domain: [domain]

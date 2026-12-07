@@ -100,24 +100,24 @@ This is when discussion gets heated. Local sequences ("this is how it works in m
 
 **Sorting Strategies** (choose based on context, combine as needed):
 
-**Pivotal Events**
+#### Pivotal Events
 
 - Find 4-5 most significant events in the flow (e.g., `Order Placed`, `Order Shipped`, `Payment Received`)
 - Mark with colored label tape as boundaries between phases
 - Allows quicker sorting of remaining events into sections
 
-**Swimlanes**
+#### Swimlanes
 
 - Horizontal lanes assigned to actors/departments, which improves readability
 - Problem: uses lots of vertical space, needs synchronization
 - Best applied after temporal structure is established, not as first strategy
 
-**Temporal Milestones**
+#### Temporal Milestones
 
 - Blue stickies on top: `1 year before`, `6 months before`, `1 month before`...
 - Good for concurrent processes or when "what comes first" is unclear
 
-**Chapters Sorting**
+#### Chapters Sorting
 
 - Extract 15-25 key chapters of the business story (on large yellow stickies)
 - Sort chapters on a separate surface (window)
@@ -254,39 +254,39 @@ Big Picture EventStorming attacks deeply entrenched organizational dysfunctions:
 
 "Getting the boundaries right" is the single design decision with the most significant impact over the entire life of a software project. EventStorming provides clues for bounded context discovery as a byproduct of the workshop.
 
-**Core principle: "Merge the people, split the software."**
+Core principle: **"Merge the people, split the software."**
 
 ### Heuristics for Discovering Boundaries
 
-**1. Look at the business phases**
+#### 1. Look at the business phases
 
 - Different phases usually mean different problems, which usually leads to different models
 - Pivotal Events mark transitions between phases and are usually part of a "published language" shared between contexts
 - "Follow the money!" Businesses grow around well-defined business transactions
 - The tools and mental models needed to *design* something are not the same tools needed to *run* it
 
-**2. Look at the swimlanes**
+#### 2. Look at the swimlanes
 
 - Swimlanes that highlight independent processes on different timelines suggest independent models
 - Not every swimlane is a Bounded Context. Sometimes it's just an `if` statement
 
-**3. Look at the people on the paper roll**
+#### 3. Look at the people on the paper roll
 
 - Different personas may require different flows: same apparent process, different mechanics
 - Flows may diverge upstream (different entry points) but converge downstream (same schedule/output)
 
-**4. Look at the humans in the room**
+#### 4. Look at the humans in the room
 
 - Where people physically stand during the workshop is a powerful clue: experts hover around areas they know best
 - Different people = different needs = different models
 - This spatial information will never be documented but will often be remembered
 
-**5. Look at the body language**
+#### 5. Look at the body language
 
 - Shaking heads, rolling eyes = conflicting perspectives not yet addressed
 - DDD's answer: "we need a model to solve YOUR problem AND a model to solve YOUR BOSS' problem"
 
-**6. Listen to the actual language**
+#### 6. Listen to the actual language
 
 - **Nouns fool you.** People agree on static data structure ("A Talk has a title") but the models are different
 - The same noun (`Talk`) can appear in selection, scheduling, staffing, recording, publishing contexts

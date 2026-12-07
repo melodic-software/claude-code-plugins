@@ -117,6 +117,6 @@ Tick only after verification evidence. Criteria SSOT: `quality-gates.md` (the `/
 
 *Evidence citations (command outputs, paths, subagent IDs) for ticks:*
 
-```
+```text
 (paste verification evidence as you tick)
 ```

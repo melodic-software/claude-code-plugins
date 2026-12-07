@@ -140,7 +140,7 @@ When a Voice is active, style prompt's vocal descriptors **conflict** with the c
 
 Example style prompt with active Voice:
 
-```
+```text
 indie folk, fingerpicked acoustic guitar, warm upright bass,
 sparse brushed drums, 94 BPM, key of D minor,
 no reverb wash, no synths, vintage tube warmth

@@ -131,7 +131,7 @@ return one finding. Not a punch list.
 
 Format:
 
-```
+```text
 Stage detected: [one of above]
 
 Strongest material:

@@ -275,7 +275,7 @@ tables are the only place y values are written down; nothing below restates them
 item, independent of phase. A command and the actor that issues it share one x and
 differ only by row, so a single flow segment is a column per step:
 
-```
+```text
 Read Model       x=0       row: Read Models
 Actor            x=0       row: Actors
 Command          x=0       row: Commands

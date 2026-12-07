@@ -123,7 +123,7 @@ record is its terminating record.
 **The append is `scripts/finding-identity.sh guarded-append`, not a hand-rolled redirection and not a
 bare `partial append`**, and its full form carries the writer's epoch:
 
-```
+```text
 finding-identity.sh guarded-append --run-dir <run-dir> --record '<json-line>' --epoch <held>
 ```
 

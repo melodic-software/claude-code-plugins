@@ -1291,7 +1291,7 @@ itself."
 
 ### Chapter 7 exercises
 
-**EXERCISE 7.1. Perfect and Imperfect Rhyme Practice**
+#### EXERCISE 7.1. Perfect and Imperfect Rhyme Practice
 
 > From the columns of perfect and imperfect rhymes above, choose your ten
 > favorite rhymes for each of the keywords and write them down below.
@@ -1301,7 +1301,7 @@ space under each. (In the grid, keyword 1 is printed `scare`; in the boxed
 keyword list on the same page it is `scared`. Both are as printed. Do not
 normalize either.)
 
-**EXERCISE 7.2. "Risky Business" Practice**
+#### EXERCISE 7.2. "Risky Business" Practice
 
 > Rewrite your lyric "Risky Business" using some of your new ideas and rhyme
 > words.

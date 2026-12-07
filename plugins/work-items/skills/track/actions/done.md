@@ -4,7 +4,7 @@ Close a work item with a completion comment.
 
 ## Usage
 
-```
+```text
 /work-items:track done <number or text match> [--summary "completion summary"] [--pr <number>] [--not-planned]
 ```
 

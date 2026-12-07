@@ -6,7 +6,7 @@ is published again. `/planning:plan` calls this action when its `plan_store` set
 
 ## Usage
 
-```
+```text
 /work-items:track publish-plan <number or qualified id> <path to PLAN.md>
 ```
 
@@ -14,7 +14,7 @@ is published again. `/planning:plan` calls this action when its `plan_store` set
 
 The comment's first line is exactly:
 
-```
+```text
 <!-- planning:plan v1 -->
 ```
 

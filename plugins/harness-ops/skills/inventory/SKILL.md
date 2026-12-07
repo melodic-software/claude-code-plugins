@@ -106,7 +106,7 @@ status ([table](#staying-current-as-claude-code-ships)): a total when `ok`, `at 
 `withheld (lane broken: <cause>)`, where `<cause>` quotes the lane's `problems` text verbatim,
 and list none of its rows.
 
-```
+```markdown
 # Claude Code inventory — <host>, <date>
 
 ## Summary

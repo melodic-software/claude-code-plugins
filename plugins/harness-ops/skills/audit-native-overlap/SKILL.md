@@ -155,7 +155,7 @@ Three rules:
 
 ## Report structure (bare invocation)
 
-```
+```markdown
 # Native overlap — <repo>, <date>
 
 ## Detection integrity

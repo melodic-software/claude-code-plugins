@@ -30,7 +30,7 @@ Tests are code too. They aim at a particular problem (ensuring correctness), but
 
 ### Code Coverage (Test Coverage)
 
-```
+```text
 Code coverage = Lines of code executed / Total number of lines
 ```
 
@@ -38,7 +38,7 @@ Code coverage = Lines of code executed / Total number of lines
 
 ### Branch Coverage
 
-```
+```text
 Branch coverage = Branches traversed / Total number of branches
 ```
 

@@ -186,7 +186,7 @@ The richer the domain context, the more realistic the simulated perspectives.
 Based on the problem space, identify which stakeholder perspectives are needed. Start with Brandolini's guidance:
 
 <!-- ai-slop-ignore-start: verbatim quotation from Brandolini, *EventStorming* -->
-**"invite the right people — a blend of curiosity and expertise."**
+> "invite the right people — a blend of curiosity and expertise."
 <!-- ai-slop-ignore-end -->
 
 ### HARD RULE: Beneficiary Persona is Non-Negotiable
@@ -223,7 +223,7 @@ Pick 4-7 from these based on your domain (beneficiary persona is mandatory, alwa
 
 For specialized domains, research additional personas:
 
-```
+```text
 Use WebSearch/Perplexity: "[domain] stakeholders roles organizational structure"
 Use WebSearch/Perplexity: "[domain] common pain points between departments"
 ```
@@ -287,7 +287,7 @@ Each persona is a separate Agent tool invocation, and this skill hands it its ea
 **Directory structure** (created at session start, cleaned up at session end).
 `{session_dir}` is **created** by a secure temp primitive rather than merely named. Echo the created path in the same call and carry that literal value for the rest of the session. The name carries a random component and shell state does not survive between Bash calls, so it cannot be recomputed later. The primitive is `mktemp -d "${TMPDIR:-/tmp}/eventstorming-session-XXXXXX"` on POSIX/Git Bash, and on Windows PowerShell `(New-Item -ItemType Directory -Path (Join-Path $env:TEMP ('eventstorming-session-' + [System.IO.Path]::GetRandomFileName()))).FullName` (`$env:TEMP` is per-user, by default under `%LOCALAPPDATA%\Temp`). Never a hardcoded literal path, and never a name composed only from `{session_id}`: on a multi-user POSIX host `${TMPDIR:-/tmp}` falls back to the shared world-readable `/tmp`, where a predictable name both leaks the persona and session Markdown to every local user and lets one of them pre-create the path. The primitive closes both. The random component defeats pre-creation on either platform. On POSIX the mode is closed too: `mkdtemp` is specified to create the directory with mode 0700, which gates traversal regardless of the modes of the files inside it. That guarantee is POSIX's, not something the Windows branch inherits, where the protection comes instead from `$env:TEMP` already being per-user and ACL-scoped to that account.
 
-```
+```text
 {session_dir}/
   personas/
     organizer.md         # Profile + accumulated state
@@ -407,7 +407,7 @@ You are NOT stupid. You're fresh eyes. Your confusion is signal, not noise.
 
 ### Format Options
 
-**Option A: Sequential Persona Rotation (Simplest)**
+#### Option A: Sequential Persona Rotation (Simplest)
 
 1. Start with one persona (Domain Expert): lay down initial events
 2. Switch to another persona (Developer): challenge and add technical events
@@ -432,25 +432,25 @@ You act as the facilitator, the skill provides methodology guidance, and you inv
 
 ### Phase-by-Phase Simulation Guide
 
-**Chaotic Exploration (simulated)**
+#### Chaotic Exploration (simulated)
 
 - Ask each persona agent: "Write 10-15 Domain Events you'd place on the wall for [scope]"
 - Collect all events, noting which persona generated each
 - Duplicates and near-duplicates are valuable. They signal bounded context boundaries
 
-**Enforce the Timeline**
+#### Enforce the Timeline
 
 - Sort the collected events chronologically
 - Ask each persona: "Does this sequence make sense from your perspective?"
 - Hot spots emerge where personas disagree on ordering or causality
 
-**People and Systems**
+#### People and Systems
 
 - Ask each persona: "Who are the key actors in your part of the process?"
 - Ask: "What external systems do you depend on or blame?"
 - Fuzzy definitions intentional: let different personas name the same system differently
 
-**Problems and Opportunities**
+#### Problems and Opportunities
 
 - Ask each persona: "What are the top 3 problems you see in this flow?"
 - Ask: "What opportunities would you prioritize?"
@@ -509,7 +509,7 @@ under `reference/board-backends/`.
 
 Agents do not subscribe to live board changes; the pattern here is **round-based orchestration**, which maps to Brandolini's Big Picture phases exactly. **Critical: follow the incremental notation and don't dump all building blocks at once.**
 
-**Agent Execution Pattern**
+#### Agent Execution Pattern
 
 One Agent tool call per persona, per "Agent Execution Rule: One Persona Per Agent Invocation" above.
 The facilitator orchestrates rounds; the agents generate all content: events, reactions,
@@ -552,7 +552,7 @@ disagreements.
 5. Repeat until cool down (see the event-count diagnostic below)
 6. If persona persistence is enabled, update the persona profile files with what each agent produced in this round
 
-**Board Setup (Facilitator)**
+#### Board Setup (Facilitator)
 
 1. `create_board` for the Big Picture format, with the domain, version, session and personas
 2. The legend starts with Domain Events only and grows as phases add kinds (`update_legend`)
@@ -717,7 +717,7 @@ Brandolini warns: "discussing to reach an agreement on every single sticky note,
 
 This is not a separate "contradiction round". Brandolini explicitly warns against calling for problems too early (Ch. 4). It is the facilitator breaking committee circles, which is a continuous responsibility, not a phase.
 
-**Round 2: Enforce Timeline**
+#### Round 2: Enforce Timeline
 
 **Choose a sorting strategy** (not always Pivotal Events):
 
@@ -753,7 +753,7 @@ digital equivalent must be too.
 **Facilitator step-back after Round 2:**
 Run a facilitator step-back after Round 2 (not just after Round 4). Early step-backs catch persona gaps and thin zones before most rounds have executed, allowing targeted corrections while there's still time. The step-back after Round 2 checks: (1) Are all expected personas represented? (2) Are there obvious thin zones? (3) Is the board starting to look like process documentation instead of chaos? If any check fails, address it before proceeding: inject a missing persona, re-prompt thin-zone personas with stronger corrective instructions, or invoke the "I don't trust the official version" principle on suspiciously clean areas.
 
-**Round 3: People and Systems (yellow + pink stickies)**
+#### Round 3: People and Systems (yellow + pink stickies)
 
 - Now introduce actors (yellow) and external systems (pink), not before
 - Use "people" not "actors/users/roles/personas", a fuzzy definition for inclusion (Brandolini Ch. 4: "I prefer to use the term people")
@@ -766,7 +766,7 @@ Run a facilitator step-back after Round 2 (not just after Round 4). Early step-b
 - **Adding systems triggers new events.** Per Brandolini Ch. 4: "Adding new systems usually triggers the need for more events." When personas add external systems to the board, the facilitator should prompt them: "What events happen because of this system? What breaks when this system is down?" Expect 5-10 new events triggered by adding people and systems
 - Update the legend with People and External Systems
 
-**Round 4: Explicit Walk-through (forward, separate from Reverse Narrative)**
+#### Round 4: Explicit Walk-through (forward, separate from Reverse Narrative)
 
 - **This is the phase where the most discovery happens.** Now that actors and systems are visible, the story has full context
 - "A great way to enforce consistency during this phase is to ask someone to walk through the sequence of events while telling the story that connects them" (Ch. 4)
@@ -820,7 +820,7 @@ Start with money, "the most obvious choice" (Ch. 5). Facilitator prompts: "Where
 **Sub-round E, Explore Purpose (optional, powerful):**
 "Failing to find a real reason why users should perform a given action can quietly kill a start-up idea" (Ch. 5). Prompt: "What is the purpose of this conference? Is every step aligned with that purpose?" Brandolini's anecdote: someone said "I don't see the purpose of our job", a game-changer moment.
 
-**Round 7: Problems and Opportunities (red + green stickies)**
+#### Round 7: Problems and Opportunities (red + green stickies)
 
 - Now open the floor for hot spots (problems) and opportunities
 - Facilitator provides full board summary (events + people + systems) to each persona
@@ -829,7 +829,7 @@ Start with money, "the most obvious choice" (Ch. 5). Facilitator prompts: "Where
 - Arrow voting: each persona picks their top 2 problems, then the facilitator tallies
 - **Personas should react to each other's problems**: "The Attendee flagged X, but the Organizer sees that differently because..."
 
-**Round 8: Pick the Problem + Next Steps**
+#### Round 8: Pick the Problem + Next Steps
 
 - Tally votes, identify the winner
 - Mark the winning problem prominently
@@ -851,7 +851,7 @@ Start with money, "the most obvious choice" (Ch. 5). Facilitator prompts: "Where
 
 **Personas:** Reduce to 3-5 from Big Picture. Keep Domain Expert, add Developer, keep one business role. Drop broad stakeholders.
 
-**Round 1: Happy Path, Rush to the Goal (events + commands + policies)**
+#### Round 1: Happy Path, Rush to the Goal (events + commands + policies)
 
 - **First pass: build fast, don't perfect.** Follow Brandolini's "Rush to the Goal", introduced in Process Modeling context in Ch. 15 and given its own patterns chapter in Ch. 30: build the baseline happy path left-to-right as quickly as possible using the color grammar. Don't discuss perfect wording. Don't debate alternatives. Just get from trigger to termination
   - Orange (events): state transitions, past tense, strictly enforced
@@ -862,7 +862,7 @@ Start with money, "the most obvious choice" (Ch. 5). Facilitator prompts: "Where
 - **Third pass: Magic words challenge.** For each policy, add "Always" and "Immediately": "Do we ALWAYS do this? Do we do it IMMEDIATELY?" These words trigger objections that reveal conditions, exceptions, and timing constraints. Update policies, add read models for information needed, split policies when behavior differs by context
 - **Flood with hot spots.** After the baseline is complete, the facilitator marks everything that feels wrong or incomplete. "I just need a solution, not a good one." (Brandolini, Ch. 15 / Ch. 30)
 
-**Round 2: Alternative Paths + Unfulfilled Expectations**
+#### Round 2: Alternative Paths + Unfulfilled Expectations
 
 - For each command: "What if it fails? What if it's rejected? What if it partially succeeds?"
 - Place happy path events on the `main` row; route failure/rejection alternatives to the
@@ -871,7 +871,7 @@ Start with money, "the most obvious choice" (Ch. 5). Facilitator prompts: "Where
 - **Events that are not happening** (Ch. 14): Model unfulfilled expectations via time-triggered events. "End of day happened before Greeting Received" models a forgotten birthday. Prompt agents: "What should happen but doesn't? What deadlines expire? What expectations go unfulfilled?" Making the time-frame explicit leads to interesting insights
 - Continue until all paths reach a stable state (System Happy + User Happy)
 
-**Round 3: People, Systems, and Read Models**
+#### Round 3: People, Systems, and Read Models
 
 - Add actors (yellow) above commands: who issues this command?
 - Add external systems (pink): which specific systems are involved? (more precise than Big Picture's fuzzy definitions)
@@ -879,7 +879,7 @@ Start with money, "the most obvious choice" (Ch. 5). Facilitator prompts: "Where
 - **Conversational systems** (phone, email, chat): don't script the conversation, focus on the termination condition
 - **"Drop your guns at the saloon entrance"** (Ch. 13): PM requires giving up specialized jargon. Agent prompts for PM rounds should include: "Use business language everyone understands. Technical jargon and UX notation create invisible barriers."
 
-**Round 4: Precision Rewrite**
+#### Round 4: Precision Rewrite
 
 - Review and rewrite events for increased precision. Different rounds increase semantic precision and require more events (Ch. 14: "be ready to rewrite events many times"). Prompt each agent: "Look at your events from Round 1. Now that you understand the flow better, which events need sharper wording? Which need to be split into multiple events?"
 - Add hot spots for any remaining unresolved policy disagreements

@@ -6,7 +6,7 @@ Write tests in the TDD cadence: Red (failing test) -> Green (make it pass) -> Re
 
 Write one test, then the code that passes it, then the next test; each new test builds on what the previous one revealed. Writing every test up front and all the code afterwards (horizontal slicing) yields brittle tests: they check the behavior their author *predicted*, pin the code's *form* (data structures, signatures) instead of what a user sees, and fix the test layout before the implementation is understood. They stay green when behavior breaks and go red when it is correct.
 
-```
+```text
 WRONG (horizontal):
   RED:   test1, test2, test3, test4, test5
   GREEN: impl1, impl2, impl3, impl4, impl5

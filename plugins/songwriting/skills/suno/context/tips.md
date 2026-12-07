@@ -14,7 +14,7 @@ Surface as **opt-in suggestions**, not commands. Default to HIGH-confidence tech
 
 **Use:** strategically on 1-2 words per section, never throughout.
 
-```
+```text
 The walls are closing in
 PRESSURE IS RISING
 And I can't breathe anymore
@@ -28,7 +28,7 @@ And I can't breathe anymore
 
 **Use:** 3-5 extra vowels = natural sustain. 20+ glitches into digital artifacts.
 
-```
+```text
 I love yoooou (4 extra o's)     ← natural melisma
 I love yooooooooooooooooooooou (20+) ← glitchy
 ```
@@ -39,7 +39,7 @@ Best on **emotional peak words** in a chorus.
 
 **Effect:** `...` produces a natural 0.5-2 second pause.
 
-```
+```text
 And then... I realized
 The world was... different now
 ```
@@ -52,7 +52,7 @@ Reliable, low-risk. MEDIUM confidence among community sources.
 
 **Use:** rap emphasis, EDM build-ups, single-word punches.
 
-```
+```text
 L-i-v-e the moment
 W-a-t-c-h me now
 ```
@@ -65,7 +65,7 @@ Don't overuse it. It works as an accent and fails as a default.
 
 **Use:** 1-3 word performance hints inline.
 
-```
+```text
 In the shadows (whispered)
 The crowd is cheering (echoes)
 She's looking at me (softly)
@@ -80,7 +80,7 @@ Reliable. MEDIUM confidence, close to documented behavior.
 
 **Use:** one idea per line, especially in verses.
 
-```
+```text
 Bad:  I walked the streets last night and saw a stranger looking at me
 
 Good: I walked the streets last night
@@ -94,7 +94,7 @@ Good: I walked the streets last night
 
 **Effect:** `(x2)` after a line is largely ignored. Writing the line twice produces actual repetition.
 
-```
+```text
 Bad:   Take me higher (x2)
 
 Good:  Take me higher
@@ -111,7 +111,7 @@ Small variation in the second line (parenthetical, ad-lib, descriptor) sounds mo
 
 **Effect:** Square-bracketed inline cues add layered backing or effects.
 
-```
+```text
 I love you [ahhs rising]
 She's gone [reverb tail]
 Take it back [crowd noise]

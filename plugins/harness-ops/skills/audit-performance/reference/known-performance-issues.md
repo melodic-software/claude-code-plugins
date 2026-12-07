@@ -580,7 +580,7 @@ The capture a reboot destroys comes first; after that the order is by cost, not 
    slash-prefixed; no dash-prefixed form is documented, so `poolmon -b` is not an invocation.
    Start it with the tag table, so each allocation carries an owner:
 
-   ```
+   ```bash
    poolmon /g "<path to pooltag.txt>"
    ```
 

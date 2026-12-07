@@ -20,7 +20,7 @@ Confirm stage with writer if ambiguous.
 
 ## Step 2: Read aloud (writer-facing)
 
-```
+```text
 Read the lyric aloud once. Don't analyze; don't fix. Mark:
 
 - **Trip**: where the ear hesitates (stress trip / awkward phrasing)
@@ -96,7 +96,7 @@ Lyric-melodic alignment per `lyric-melodic-roadmaps.md`:
 
 ## Step 4: Surface one focused next move (writer-facing)
 
-```
+```text
 **Stage:** <detected stage>
 
 **Strongest material:**

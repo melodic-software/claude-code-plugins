@@ -4,7 +4,7 @@ Lo-fi hip-hop / chillhop instrumental. The "study beats" canonical sound. For lo
 
 ## Style prompt
 
-```
+```text
 lo-fi chillhop, relaxing study beats,
 warm Rhodes piano, soft brushed drums, vinyl crackle,
 72 BPM, no vocals, tape hiss saturation,
@@ -15,7 +15,7 @@ mellow and nostalgic
 
 Lo-fi is **typically instrumental.** Use `[Instrumental]` or `[Melodic Instrumental]` in the lyrics field. If you want vocal samples (chopped), use the structure below.
 
-```
+```text
 [Intro]
 [Melodic Instrumental]
 Vinyl pop, dust, then drums fade in

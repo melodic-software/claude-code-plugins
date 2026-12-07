@@ -11,7 +11,7 @@ Use solo as a warmup or generation drill, or co-write as session opener
 
 ### Step 1: Set constraints (writer-facing)
 
-```
+```text
 Declare before we start:
 
 - **Vowel rule:**
@@ -43,7 +43,7 @@ Pick.
 
 ### Step 2: Seed (writer-facing)
 
-```
+```text
 Seed title: any title, doesn't have to be good. First one that arrives.
 
 Or I can seed if you say "you pick" + a feeling / setting / theme.
@@ -53,7 +53,7 @@ Or I can seed if you say "you pick" + a feeling / setting / theme.
 
 Generate titles one at a time, each derived from the prior:
 
-```
+```text
 Seed: "<title>"
   → vowel: <X>, stress: <N>
 
@@ -74,7 +74,7 @@ links.
 
 ### Step 4: Mine the chain (writer-facing)
 
-```
+```text
 Which 2-3 titles pulled hardest? Underline them.
 
 The strongest titles are usually NOT the ones you brought; they're the
@@ -138,7 +138,7 @@ vowels in spelling.
 
 ## Failure modes (recovery prompts)
 
-```
+```text
 "Writer judges each title before generating next"
   → re-establish No-Free Zone; silence = keep going
 

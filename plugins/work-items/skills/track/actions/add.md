@@ -11,7 +11,7 @@ Create a new work item with labels from the taxonomy.
 
 ## Usage
 
-```
+```text
 /work-items:track add [--category <name>] [--type <type>] [--area <area>] [--ecosystem <eco>] [--priority <p>] [--recurring --cadence <cadence>] [--context "summary"] [--agent-ready | --session-owned] [--label <name>]... [--body-file <path>] [--parent <id>] [--blocked-by <id>[,<id>]] [--repo <owner>/<name>] "Item description"
 ```
 

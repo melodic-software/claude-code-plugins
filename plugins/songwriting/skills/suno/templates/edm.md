@@ -4,7 +4,7 @@ Festival-ready big-room EDM with build/drop structure. For dubstep specifically,
 
 ## Style prompt
 
-```
+```text
 big room EDM, massive supersaw leads, vocal chops,
 build into euphoric drop, 128 BPM A minor,
 festival reverb, sidechain pump, four-on-the-floor kick,
@@ -13,7 +13,7 @@ no acoustic instruments
 
 ## Lyrics shell
 
-```
+```text
 [Intro]
 [Build]
 

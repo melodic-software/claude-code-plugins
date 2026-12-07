@@ -5260,7 +5260,7 @@ Not released as its own version; see 0.38.0.
   plus a `python3 - <<PY` stdin heredoc and left both notes unchanged. Emitted now, verified by
   invoking the hook:
 
-  ```
+  ```text
   Scope: only this command string is inspected — known shell file-write forms plus inline python
   code (python/python3/py/pypy with -c, or a program read from stdin as python3 - <<PY) only. POSIX
   tee pipe writes, other inline-interpreter writes (e.g. node -e, sed -i), a stdin heredoc with no -
@@ -5283,7 +5283,7 @@ Not released as its own version; see 0.38.0.
   hook invoked as a decision function on a `PreToolUse` Bash payload, with `rc=2` blocked and
   `rc=0` allowed:
 
-  ```
+  ```text
   rc=0 :: python -c "open('f','w').write('x')"
   rc=0 :: py -c "open('f','w').write('x')"
   rc=0 :: python3.11 -c "open('f','w').write('x')"
@@ -5404,7 +5404,7 @@ Not released as its own version; see 0.38.0.
   Measured at `56f5cd21` (0.25.3), hook invoked as a decision function on a `PreToolUse` Bash
   payload, with `rc=2` blocked and `rc=0` allowed:
 
-  ```
+  ```text
   rc=0 :: echo x > "/dev/null ../../etc/pw"        # exempted on the word /dev/null
   rc=0 :: echo x > "/dev/null;/../../etc/passwd"
   rc=0 :: echo x > '/dev/null ../../etc/pw'

@@ -49,7 +49,7 @@ Beck's principle: "Code that isn't tested doesn't work. This seems to be the saf
 
 All five test double types collapse into two categories based on their role:
 
-```
+```text
 Test double
 ├── Mock (mock, spy)         → emulate and examine OUTGOING interactions (commands)
 └── Stub (stub, dummy, fake) → emulate INCOMING interactions (queries)

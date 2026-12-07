@@ -83,7 +83,7 @@ command must carry an explicit fallback, so a probe that
 runs and fails degrades the rendered skill to a known string instead of preventing the skill from
 loading at all. Permission refusals are the grant's job, not the fallback's (see above):
 
-```
+```text
 - Working tree: !`git status --short || echo "(git status unavailable)"`
 ```
 

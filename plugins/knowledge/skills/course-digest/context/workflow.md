@@ -227,7 +227,7 @@ synthesis pass checks a claim against that file before accepting it.
 
 Build this table during Phase 2c. Example from per-section repo:
 
-```
+```markdown
 | Repo Section              | Module | Lessons |
 |---------------------------|--------|---------|
 | 01-mcp-server-stdio       | M4     | L3      |

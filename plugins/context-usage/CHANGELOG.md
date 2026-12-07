@@ -2312,7 +2312,7 @@ write-ordering fix.
   happened, unless the session first escalated all the way to `dumb`. Reproduced against the shipped
   hook side by side with the structurally identical `dumb` sequence, which did re-inject:
 
-  ```
+  ```text
   acceptable -> INJECTED   armed=acceptable        dumb  -> INJECTED   armed=dumb
   smart      -> silent     armed=acceptable        smart -> silent     armed=smart
   acceptable -> silent     armed=acceptable        dumb  -> INJECTED   armed=dumb

@@ -197,7 +197,7 @@ Per branch the script, in this order, re-checks the tip against the capture, pin
 
 The script reports one line per branch:
 
-```
+```text
 Deleted: feat/old-thing <tip> (was SAFE) restore: git branch feat/old-thing <tip>
 Aborted: some-branch (tip moved between pin and delete: captured <tip>, now <sha>; branch left intact, pin refs/repo-hygiene/deleted/some-branch still records <tip>)
 Summary: planned=N refused=0 deleted=N failed=0 aborted=1 untouched=U

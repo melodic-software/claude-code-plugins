@@ -86,7 +86,7 @@ production section by section, which the global style prompt cannot. Without the
 sounds the same density; with them you build verse-chorus contrast, strip the bridge, blow up the
 final chorus.
 
-```
+```text
 [Verse: piano only, no drums, intimate]
 First narrative beat...
 The vocals carry the weight...
@@ -118,7 +118,7 @@ Keep modifiers short (2-4 words each). Match section to tone: "explosive drop" o
 
 **Style prompt:**
 
-```
+```text
 synth-pop, 80s-inspired, nostalgic and hopeful,
 shimmering analog synths, warm Moog bass, punchy drum machine,
 ethereal female vocals with reverb tail, 95 BPM,
@@ -127,7 +127,7 @@ polished radio-ready production, no autotune
 
 **Lyrics (skeleton):**
 
-```
+```text
 [Intro]
 [Verse 1]
 First narrative beat, present tense, concrete imagery...
