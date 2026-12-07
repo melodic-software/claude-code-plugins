@@ -18,4 +18,3 @@ plugins/repo-hygiene/skills/clean/SKILL.md 1
 plugins/testing/skills/fix-failing/SKILL.md 1
 plugins/testing/skills/run-e2e/SKILL.md 1
 plugins/testing/skills/write/SKILL.md 1
-plugins/verification/skills/measure/SKILL.md 1
