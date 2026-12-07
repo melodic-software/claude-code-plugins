@@ -19,20 +19,17 @@ that lane's own invocation overrides it. Remove the label to release the PR; an 
 released by its record or by a compare run that recorded it cannot start
 ([Cross-lane PR hold notes](escalation-pr-hold-notes.md)).
 
-**Run a PR's plugin evals.** The `eval: run` label runs
-[`pr-run-plugin-evals.yml`](../../../.github/workflows/pr-run-plugin-evals.yml) on a
-same-repository, non-draft PR: the suite of each plugin whose `skills/`, `agents/` or `evals/` the
-PR changes, deterministic graders only, under `--max-cost-usd`, with a PASS or NOT COMPARABLE
-verdict per case in the job summary. Only a listed human's label starts a run, and a selected plugin
-is refused when it changes anything but its eval case files (`prompt.md`, `case.yaml`,
-`graders/*.md`, `samples/**/*.json`) and the markdown in its `skills/` or `agents/`, changes a
-case's `allowed_tools`, `env`, `context` or other run keys, has a case that loads another plugin or a directory the
-PR changes, changes a skill's or agent's tool, hook or shell settings, or holds a symlink or
-submodule. It is
-advisory: no required check reads it. Add the label again to run the current head.
+**Run a PR's plugin evals.** Dispatch
+[`pr-run-plugin-evals.yml`](../../../.github/workflows/pr-run-plugin-evals.yml) via `workflow_dispatch` on
+the default branch (in `mode=compare` for a PR head, or `mode=suite` for default-branch verification),
+scoped to the affected cases (`case`, `cases`, or `tag`) under a per-run cost ceiling. Only a listed
+human may dispatch a compare run, and compare mode refuses a plugin when it changes anything outside
+eval case files, skill/agent markdown, or tests.
 
 ```bash
-gh pr edit <n> -R "$R" --add-label "eval: run"
+gh workflow run pr-run-plugin-evals.yml -R "$R" --ref main \
+  -f mode=compare -f pr=<n> -f head-sha=<sha> -f target=plugins/<name> \
+  -f cost-cap-usd=5 -f cases="<case-names>"
 ```
 
 **Pause a lane: no GitHub control exists.** `paused_until` is written by the lane itself before a

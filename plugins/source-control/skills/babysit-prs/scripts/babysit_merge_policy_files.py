@@ -186,7 +186,7 @@ def changed_files(
     )
 
 
-WEB_FLOW_ID = 19864447
+WEB_FLOW_ID = 19864447  # magic-id: allow GitHub platform web-flow committer user ID
 
 
 def _own_commit(commit: Mapping[str, Any], user: Mapping[str, Any]) -> bool:

@@ -2,8 +2,8 @@ import { existsSync, readFileSync } from "node:fs";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
-export const DEPENDABOT_ID = 49699333;
-export const WEB_FLOW_ID = 19864447;
+export const DEPENDABOT_ID = 49699333; // magic-id: allow GitHub platform dependabot[bot] user ID
+export const WEB_FLOW_ID = 19864447; // magic-id: allow GitHub platform web-flow committer user ID
 export const DEPENDABOT_LOGIN = "dependabot[bot]";
 
 const ACTIONS_ECOSYSTEM = "github-actions";

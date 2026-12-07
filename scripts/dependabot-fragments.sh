@@ -32,6 +32,7 @@ listed_at() {
   return 1
 }
 
+# magic-id: allow GitHub platform dependabot[bot] noreply author email
 if ! commits="$(git rev-list --first-parent --author='^dependabot\[bot\] <49699333+dependabot\[bot\]@users\.noreply\.github\.com>$' "$ref" -- plugins/)"; then
   echo "$self: git rev-list on $ref failed." >&2
   exit 2

@@ -192,8 +192,9 @@ jobs:
           if [[ -z "$number" ]]; then
             number="$(gh api -X POST "repos/$GITHUB_REPOSITORY/issues" -f type=Task \
               -f title="Dead links found by the online link check" -f body="$body" --jq .number)"
+            work_status_field_id=48484079 # magic-id: allow GitHub Work status issue field ID
             if [[ ! "$number" =~ ^[1-9][0-9]*$ ]] ||
-              ! jq -n '{issue_field_values: [{field_id: 48484079, value: "needs-triage"}]}' |
+              ! jq -n --argjson field_id "$work_status_field_id" '{issue_field_values: [{field_id: $field_id, value: "needs-triage"}]}' |
               gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$number/issue-field-values" \
                 -H 'X-GitHub-Api-Version: 2026-03-10' --input - >/dev/null; then
               echo "::error::the rollup '$number' was opened without Work status needs-triage"

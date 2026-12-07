@@ -386,12 +386,15 @@ changelog_fragments::bump_delivered() {
 }
 
 changelog_fragments::dependabot_only() {
-  changelog_fragments::bot_only "$1" 'dependabot[bot]' '49699333+dependabot[bot]@users.noreply.github.com' \
-    'melodic-automation-lanes[bot]' '337595936+melodic-automation-lanes[bot]@users.noreply.github.com' 'pr-unblock/review-dependency'
+  local dependabot_email='49699333+dependabot[bot]@users.noreply.github.com'           # magic-id: allow GitHub platform dependabot[bot] noreply address
+  local lanes_email='337595936+melodic-automation-lanes[bot]@users.noreply.github.com' # magic-id: allow melodic-automation-lanes[bot] noreply address
+  changelog_fragments::bot_only "$1" 'dependabot[bot]' "$dependabot_email" \
+    'melodic-automation-lanes[bot]' "$lanes_email" 'pr-unblock/review-dependency'
 }
 
 changelog_fragments::standards_sync_only() {
-  changelog_fragments::bot_only "$1" 'melodic-standards-sync[bot]' '300666570+melodic-standards-sync[bot]@users.noreply.github.com'
+  local sync_email='300666570+melodic-standards-sync[bot]@users.noreply.github.com' # magic-id: allow melodic-standards-sync[bot] noreply address
+  changelog_fragments::bot_only "$1" 'melodic-standards-sync[bot]' "$sync_email"
 }
 
 # shellcheck disable=SC2034 # CF_BOT_BLOCKER is read by the sourcing script

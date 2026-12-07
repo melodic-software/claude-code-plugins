@@ -1,6 +1,6 @@
 export const DEPENDABOT_LOGIN = "dependabot[bot]";
-export const DEPENDABOT_ID = 49699333;
-export const DEPENDABOT_AUTHOR = Object.freeze(["dependabot[bot]", "49699333+dependabot[bot]@users.noreply.github.com"]);
+export const DEPENDABOT_ID = 49699333; // magic-id: allow GitHub platform dependabot[bot] user ID
+export const DEPENDABOT_AUTHOR = Object.freeze(["dependabot[bot]", `${DEPENDABOT_ID}+dependabot[bot]@users.noreply.github.com`]);
 export const ACTIONS_PUBLISHERS = Object.freeze(["actions", "github", "anthropics"]);
 export const GITHUB_COMMITTER_EMAIL = "noreply@github.com";
 export const RED = new Set(["failure", "cancelled", "timed_out", "action_required", "startup_failure"]);
@@ -266,7 +266,7 @@ export function inFixScope(path, config) {
   );
 }
 
-export const WEB_FLOW_ID = 19864447;
+export const WEB_FLOW_ID = 19864447; // magic-id: allow GitHub platform web-flow committer user ID
 
 export const isDependabotSigned = (item) =>
   isDependabotCommit(item) &&

@@ -7,7 +7,7 @@ set -euo pipefail
 . "${BASH_SOURCE[0]%/*}/lib-verdict.sh"
 
 SCRIPT_DIR="${BASH_SOURCE[0]%/*}"
-DEPENDABOT_BOT_ID="49699333"
+DEPENDABOT_BOT_ID="49699333" # magic-id: allow GitHub platform dependabot[bot] user ID
 
 emit() {
   printf '%s=%s\n' "$1" "$2" >>"${GITHUB_OUTPUT:-/dev/null}"

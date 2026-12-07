@@ -9,7 +9,7 @@ import { paths } from "./store.mjs";
 
 export const MARKER = "plaintext-marker-5d21";
 export const NOW = Date.parse("2026-11-02T12:00:00Z");
-export const REPO_ID = 1277265216;
+export const REPO_ID = 1277265216; // magic-id: allow synthetic fixture repository ID
 export const MESSAGES = [
   { type: "system", subtype: "init", model: "claude-opus-5-5", session_id: "s" },
   { type: "assistant", message: { content: [{ type: "text", text: MARKER }] } },

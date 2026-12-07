@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "exceptions": {
+    ".github/workflows/intake-label-outside-actor-activity.yml": {
+      "reason": "delegated-job-level",
+      "justification": "Job label-outside-actor enforces per-item queue: max concurrency so outside-actor security flagging runs are serialized rather than cancelled."
+    }
+  }
+}

@@ -139,56 +139,49 @@ test("maintenance-measure-skill-edit-pass.yml: the subscription leg runs only on
   assert.match(out, /no fallback leg runs/);
 });
 
-test("pr-run-plugin-evals.yml: a suite dispatch runs the key first and the subscription leg only after the key named it; the label run never", () => {
+test("pr-run-plugin-evals.yml: a suite dispatch runs the key first and the subscription leg only after the key named it", () => {
   const wf = workflowText(BROWSER);
   const stop = stopScript(legWf.step("run-eval", "stop-key"));
-  const label = { "github.event.workflow_run.event": "pull_request", "github.event.workflow_run.conclusion": "success", "github.event.workflow_run.head_repository.full_name": "o/r", "github.repository": "o/r" };
   const keyStatesList = keyStates(legWf);
   let count = 0;
-  for (const event of ["workflow_dispatch", "workflow_run"])
-    for (const mode of ["suite", "compare"])
-      for (const ref of ["refs/heads/main", "refs/heads/feat/x"])
-        for (const disabled of ["false", "true"])
-          for (const filter of [{}, { CASE: "a-case" }, { CASES: "a b" }, { TAGS: "t" }, { CASE: "*" }])
-            for (const state of keyStatesList) {
-              const dispatch = event === "workflow_dispatch";
-              const filtered = Boolean(filter.CASES || filter.TAGS || (filter.CASE && filter.CASE !== "*"));
-              const ctx = {
-                "vars.CLAUDE_EVALS_DISABLED": disabled,
-                "github.event_name": event,
-                "github.ref": ref,
-                "github.event.repository.default_branch": "main",
-                ...(dispatch ? { "inputs.mode": mode } : label),
-              };
-              const gate = runs(wf.jobIf("check-key-credit"), ctx);
-              const trigger = runs(wf.jobIf("check-trigger"), ctx);
-              const key = gate && runs(wf.jobIf("run-eval"), { ...ctx, "github.run_attempt": "1", "needs.check-key-credit.result": "success", "needs.check-trigger.result": trigger ? "success" : "skipped", "needs.check-trigger.outputs.attempt": trigger ? "1" : "" });
-              const on = disabled === "false";
-              const suite = dispatch && mode === "suite";
-              const where = `${event} ${mode} ${ref} disabled=${disabled} filter=${JSON.stringify(filter)} ${state.label}`;
-              if (!dispatch && trigger) {
-                assert.equal(runs(wf.jobIf("run-eval"), { ...ctx, "github.run_attempt": "2", "needs.check-key-credit.result": "success", "needs.check-trigger.result": "success", "needs.check-trigger.outputs.attempt": "1" }), false, `${where}: a re-run cannot reuse attempt 1's check-trigger`);
-              }
-              assert.equal(key, on && ((suite && ref === "refs/heads/main") || !dispatch), `${where}: the key leg as before`);
-              assert.equal(gate, key, where);
-              let keyResult = "success";
-              if (key && state.stopped) {
-                const { ok, out } = stop({ MODE: "suite", EVENT: event, NEXT: state.nextLeg, ...filter });
-                const moves = dispatch && state.nextLeg === "subscription" && filtered;
-                assert.equal(ok, !dispatch || moves, `stop: ${where}`);
-                if (dispatch && !moves) assert.match(out, ROLE_ERROR, `the stop names the role: ${where}`);
-                if (!dispatch) assert.match(out, /^::warning::EVALS_CLAUDE_API_KEY stopped [^\n]*never moves to the subscription token/m, where);
-                keyResult = ok ? "success" : "failure";
-              }
-              const subscription = runs(wf.jobIf("run-eval-subscription"), {
-                ...ctx,
-                "needs.run-eval.result": key ? keyResult : "skipped",
-                "needs.run-eval.outputs.next-leg": key ? state.nextLeg : "",
-              });
-              assert.equal(subscription, key && suite && state.stopped && state.nextLeg === "subscription" && filtered, `${where}: the token leg follows only a stopped key on a suite dispatch that names its cases`);
-              count++;
+  for (const mode of ["suite", "compare"])
+    for (const ref of ["refs/heads/main", "refs/heads/feat/x"])
+      for (const disabled of ["false", "true"])
+        for (const filter of [{}, { CASE: "a-case" }, { CASES: "a b" }, { TAGS: "t" }, { CASE: "*" }])
+          for (const state of keyStatesList) {
+            const event = "workflow_dispatch";
+            const filtered = Boolean(filter.CASES || filter.TAGS || (filter.CASE && filter.CASE !== "*"));
+            const ctx = {
+              "vars.CLAUDE_EVALS_DISABLED": disabled,
+              "github.event_name": event,
+              "github.ref": ref,
+              "github.event.repository.default_branch": "main",
+              "inputs.mode": mode,
+            };
+            const gate = runs(wf.jobIf("check-key-credit"), ctx);
+            const key = gate && runs(wf.jobIf("run-eval"), { ...ctx, "github.run_attempt": "1", "needs.check-key-credit.result": "success" });
+            const on = disabled === "false";
+            const suite = mode === "suite";
+            const where = `${event} ${mode} ${ref} disabled=${disabled} filter=${JSON.stringify(filter)} ${state.label}`;
+            assert.equal(key, on && suite && ref === "refs/heads/main", `${where}: the key leg runs only on a default-branch suite dispatch`);
+            assert.equal(gate, key, where);
+            let keyResult = "success";
+            if (key && state.stopped) {
+              const { ok, out } = stop({ MODE: "suite", EVENT: event, NEXT: state.nextLeg, ...filter });
+              const moves = state.nextLeg === "subscription" && filtered;
+              assert.equal(ok, moves, `stop: ${where}`);
+              if (!moves) assert.match(out, ROLE_ERROR, `the stop names the role: ${where}`);
+              keyResult = ok ? "success" : "failure";
             }
-  assert.ok(count > 128, `${count} states`);
+            const subscription = runs(wf.jobIf("run-eval-subscription"), {
+              ...ctx,
+              "needs.run-eval.result": key ? keyResult : "skipped",
+              "needs.run-eval.outputs.next-leg": key ? state.nextLeg : "",
+            });
+            assert.equal(subscription, key && suite && state.stopped && state.nextLeg === "subscription" && filtered, `${where}: the token leg follows only a stopped key on a suite dispatch that names its cases`);
+            count++;
+          }
+  assert.ok(count > 64, `${count} states`);
 });
 
 test("pr-run-plugin-evals.yml: the subscription leg refuses an off-default ref or a run with no case filter before any step that reads the token", () => {

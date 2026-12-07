@@ -103,29 +103,19 @@ on:
         required: false
         type: boolean
         default: true
-  # Runs this file from main, never the PR's copy, and reads nothing the recorder run wrote.
-  workflow_run: # zizmor: ignore[dangerous-triggers]
-    workflows: [PR Run Plugin Evals Label]
-    types: [completed]
 
 permissions: {}
 
 concurrency:
-  group: >-
-    eval-${{ github.event_name == 'workflow_run'
-    && format('pr-{0}', github.event.workflow_run.head_branch) || format('run-{0}', github.run_id) }}
+  group: eval-run-${{ github.run_id }}
   cancel-in-progress: false
 
 jobs:
   check-key-credit:
     name: Check Key Credit
     if: >-
-      vars.CLAUDE_EVALS_DISABLED == 'false' && ((github.event_name == 'workflow_dispatch' && inputs.mode != 'compare'
-      && github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
-      || (github.event_name == 'workflow_run'
-      && github.event.workflow_run.event == 'pull_request'
-      && github.event.workflow_run.conclusion == 'success'
-      && github.event.workflow_run.head_repository.full_name == github.repository))
+      vars.CLAUDE_EVALS_DISABLED == 'false' && github.event_name == 'workflow_dispatch' && inputs.mode != 'compare'
+      && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -160,122 +150,12 @@ jobs:
           known-failure-class: credit-stop
           handoff: "false"
 
-  check-trigger:
-    name: Check Trigger
-    if: >-
-      vars.CLAUDE_EVALS_DISABLED == 'false'
-      && github.event_name == 'workflow_run'
-      && github.event.workflow_run.event == 'pull_request'
-      && github.event.workflow_run.conclusion == 'success'
-      && github.event.workflow_run.head_repository.full_name == github.repository
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      pull-requests: read
-      issues: read # check-label-sender.sh reads https://docs.github.com/en/rest/issues/events
-      actions: read
-    outputs:
-      attempt: ${{ github.run_attempt }}
-      main-sha: ${{ steps.tip.outputs.sha }}
-      pr-base-sha: ${{ steps.gate.outputs.pr-base-sha }}
-    env:
-      API_BUDGET_TOKEN: github-token
-    steps:
-      - name: Resolve main's tip
-        id: tip
-        uses: melodic-software/ci-workflows/.github/actions/resolve-branch-tip@main
-        with:
-          branch: ${{ github.event.repository.default_branch }}
-
-      - name: Check out the default branch
-        if: steps.tip.outputs.sha != ''
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ steps.tip.outputs.sha }}
-          path: .base
-          persist-credentials: false
-
-      - name: Download standards
-        id: standards
-        if: steps.tip.outputs.sha != ''
-        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
-
-      - name: Set up Node
-        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-        with:
-          node-version-file: .base/.node-version
-
-      - name: Check the kill switch
-        id: kill
-        uses: ./.base/.github/actions/check-kill-switch # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
-        with:
-          value: ${{ vars.FACTORY_LANES_ENABLED }}
-          repo-value: ${{ vars.FACTORY_LANES_REPO_ENABLED }}
-          lane: pr-run-plugin-evals
-
-      - name: Check upstream status
-        id: upstream
-        if: steps.kill.outputs.proceed == 'true'
-        continue-on-error: true
-        timeout-minutes: 2
-        uses: ./.base/.github/actions/check-upstream-status # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
-
-      - name: Stop when the kill switch is on
-        if: steps.kill.outputs.proceed != 'true'
-        env:
-          REASON: ${{ steps.kill.outputs.reason }}
-        run: |
-          echo "::error::the lanes kill switch stops this run (reason: ${REASON:-unreadable})"
-          exit 1
-
-      - name: Stop while upstream is degraded
-        if: steps.upstream.outputs.degraded == 'true'
-        env:
-          REASON: ${{ steps.upstream.outputs.reason }}
-        run: |
-          echo "::error::upstream-degraded: ${REASON} on its status page stops this run; dispatch it again once it recovers"
-          exit 1
-
-      - name: Check the pull request trigger
-        id: gate
-        uses: ./.base/.github/actions/check-trusted-trigger # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
-        with:
-          standards-path: ${{ steps.standards.outputs.path }}
-          triggering-actor: ${{ github.triggering_actor }}
-
-      - name: Stop on an untrusted pull request trigger
-        env:
-          PROCEED: ${{ steps.gate.outputs.proceed }}
-          REASON: ${{ steps.gate.outputs.reason }}
-          LIST: ${{ steps.standards.outputs.path }}/components/trusted-actors/trusted-actors.json
-          PR_NUMBER: ${{ steps.gate.outputs.pr-number }}
-          ACTOR_ID: ${{ github.event.workflow_run.triggering_actor.id }}
-          RUN_CREATED_AT: ${{ github.event.workflow_run.created_at }}
-          RUN_PATH: ${{ github.event.workflow_run.path }}
-          GH_TOKEN: ${{ github.token }}
-        run: bash .base/.github/scripts/plugin-eval/check-label-sender.sh
-
-      - name: Log the API budget at the end
-        if: always()
-        continue-on-error: true
-        timeout-minutes: 1
-        uses: ./.base/.github/actions/log-api-budget # zizmor: ignore[self-repository] see docs/conventions/pr-pipeline/README.md#zizmor-self-repository-ignores
-        with:
-          tokens: github-token
-
   run-eval:
     name: Run Eval
-    needs: [check-key-credit, check-trigger]
+    needs: check-key-credit
     if: >-
-      ${{ !cancelled() && needs.check-key-credit.result == 'success' && ((github.event_name == 'workflow_dispatch'
-      && github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
-      || (github.event_name == 'workflow_run'
-      && github.event.workflow_run.event == 'pull_request'
-      && github.event.workflow_run.conclusion == 'success'
-      && github.event.workflow_run.head_repository.full_name == github.repository
-      && needs.check-trigger.result == 'success'
-      && needs.check-trigger.outputs.attempt == github.run_attempt)) }}
+      ${{ !cancelled() && needs.check-key-credit.result == 'success' && github.event_name == 'workflow_dispatch'
+      && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
     cache-mode: read
     permissions:
       contents: read
@@ -286,10 +166,8 @@ jobs:
       job-id: run-eval
       lane: eval-browser-dispatch
       lane-block: pr-run-plugin-evals
-      base-sha: ${{ github.event_name == 'workflow_run' && needs.check-trigger.outputs.main-sha || github.sha }}
+      base-sha: ${{ github.sha }}
       event-name: ${{ github.event_name }}
-      pr-base-sha: ${{ needs.check-trigger.outputs.pr-base-sha }}
-      pr-head-sha: ${{ github.event.workflow_run.head_sha }}
       credit-next-leg: ${{ needs.check-key-credit.outputs.next-leg }}
       credit-next-reason: ${{ needs.check-key-credit.outputs.next-reason }}
       credit-marker: ${{ needs.check-key-credit.outputs.marker }}
@@ -304,10 +182,10 @@ jobs:
       allow-real-servers: ${{ inputs.allow-real-servers == true }}
       debug-errors: ${{ inputs.debug-errors == true }}
       debug-commands: ${{ inputs.debug-commands == true }}
-      env-scrub: ${{ github.event_name == 'workflow_run' || inputs.env-scrub == true }}
+      env-scrub: ${{ inputs.env-scrub == true }}
       model: ${{ inputs.model }}
       effort: ${{ inputs.effort }}
-      advisory: ${{ github.event_name == 'workflow_dispatch' && inputs.advisory == true }}
+      advisory: ${{ inputs.advisory == true }}
     secrets:
       credential: ${{ secrets.EVALS_CLAUDE_API_KEY }}
 
@@ -344,7 +222,7 @@ jobs:
       env-scrub: ${{ inputs.env-scrub == true }}
       model: ${{ inputs.model }}
       effort: ${{ inputs.effort }}
-      advisory: ${{ github.event_name == 'workflow_dispatch' && inputs.advisory == true }}
+      advisory: ${{ inputs.advisory == true }}
     secrets:
       credential: ${{ secrets.EVALS_CLAUDE_CODE_OAUTH_TOKEN }}
 
@@ -631,7 +509,7 @@ jobs:
     if: >-
       needs.compare-prepare.result == 'success'
       && needs.compare-prepare.outputs.cannot-start == ''
-      && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.head_repository.full_name == github.repository)
+      && github.event_name == 'workflow_dispatch'
     cache-mode: read
     permissions:
       contents: read
@@ -660,7 +538,7 @@ jobs:
     if: >-
       needs.compare-prepare.result == 'success'
       && needs.compare-prepare.outputs.cannot-start == ''
-      && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.head_repository.full_name == github.repository)
+      && github.event_name == 'workflow_dispatch'
     cache-mode: read
     permissions:
       contents: read

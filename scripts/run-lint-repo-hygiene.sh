@@ -14,6 +14,8 @@ UNCONDITIONAL_GATES=(
   contract-clause-coverage
   convention-yaml-schema
   no-magic-ids
+  literal-ban-policy
+  dead-code-diff
   purged-em-dashes
   skill-count-claims
   loop-lane-floor-drift
@@ -48,6 +50,7 @@ UNCONDITIONAL_GATES=(
 WORKFLOW_GATES=(
   inline-run-budget
   runner-policy
+  concurrency-policy
   app-key-references
   artifact-retention
   workflow-template-size
@@ -162,6 +165,14 @@ gate_bidi_unicode() {
   node "${STANDARDS_DIR:-}/components/bidi-unicode/check-bidi-unicode.mjs" --root . "${bidi_files[@]}"
 }
 
+gate_dead_code_diff() {
+  if [[ -z "${DIFF_BASE:-}" ]]; then
+    echo "::notice::No lane base, so dead-code-diff has no range to check."
+    return 0
+  fi
+  bash scripts/check-dead-code-diff.sh --base "$DIFF_BASE"
+}
+
 gate_test_plan_corpus() {
   local rc=0 plan bash_plan python_plan
   plan="$(bash scripts/plan-test-lanes.sh 2>/dev/null)" || {
@@ -227,7 +238,9 @@ run_one_gate() {
     lint-ratchets) python3 lib/ratchet.py check --file .github/lint-ratchets.json ;;
     bidi-unicode) gate_bidi_unicode ;;
     context-budget) node "${STANDARDS_DIR:-}/components/context-budget/check-context-budget.mjs" --root . ;;
-    no-magic-ids) node "${STANDARDS_DIR:-}/components/no-magic-ids/check-no-magic-ids.mjs" --root . --mode advisory ;;
+    no-magic-ids) node "${STANDARDS_DIR:-}/components/no-magic-ids/check-no-magic-ids.mjs" --root . ;;
+    literal-ban-policy) node "${STANDARDS_DIR:-}/components/literal-ban-policy/check-literal-bans.mjs" --root . ;;
+    dead-code-diff) gate_dead_code_diff ;;
     contract-clause-coverage) python3 scripts/check-contract-clause-coverage.py ;;
     test-plan-corpus) gate_test_plan_corpus ;;
     selector-live) bash scripts/affected-tests-live.sh ;;
@@ -235,6 +248,7 @@ run_one_gate() {
     vocabulary) python3 -I scripts/check-vocabulary.py ;;
     inline-run-budget) node "${STANDARDS_DIR:-}/components/inline-run-budget/check-inline-run-budget.mjs" --root . ;;
     runner-policy) node "${STANDARDS_DIR:-}/components/runner-policy/runner-policy.mjs" --root . ;;
+    concurrency-policy) node "${STANDARDS_DIR:-}/components/concurrency-policy/concurrency-policy.mjs" --root . ;;
     app-key-references) scripts/check-app-key-references.sh --check ;;
     artifact-retention) scripts/check-artifact-retention.sh --check ;;
     workflow-template-size) scripts/check-workflow-template-size.sh --check ;;

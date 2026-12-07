@@ -876,7 +876,7 @@
   const joined = () => !!(ownerToken || secret);
   const ua = () => `${browserKind()} ${deviceKind()}`;
   const bump = (m, k, n = 1) => m.set(k, (m.get(k) || 0) + n);
-  const fnv = text => { let h = 0x811c9dc5; for (const c of text) h = Math.imul(h ^ c.codePointAt(0), 16777619) >>> 0; return h.toString(16).padStart(8, "0"); };
+  const fnv = text => { let h = 0x811c9dc5; for (const c of text) h = Math.imul(h ^ c.codePointAt(0), 0x01000193) >>> 0; return h.toString(16).padStart(8, "0"); };
   function post(body) {
     if (!joined()) return Promise.reject(new Error("not sent"));
     return fetch("/api/client-log", { ...json(body, ident()), keepalive: true })

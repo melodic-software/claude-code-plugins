@@ -142,6 +142,7 @@ class IssueStatusConfig:
 ISSUE_STATUS_KEY = "models.issue-status"
 
 
+# magic-id: allow GitHub platform github-actions[bot] user ID
 ACTIONS_BOT = (41898282, "github-actions[bot]")
 
 

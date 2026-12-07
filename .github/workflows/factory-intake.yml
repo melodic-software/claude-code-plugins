@@ -26,7 +26,7 @@ jobs:
       issues: read
     uses: $/.github/workflows/_factory-gate.yml
     with:
-      bot-sender-ids: "41898282"
+      bot-sender-ids: "41898282" # magic-id: allow GitHub platform github-actions[bot] user ID
 
   intake:
     name: Intake

@@ -177,7 +177,6 @@ const LANE_GATES = {
   "maintenance-tidy-code-upkeep.yml select-areas": "maintenance-tidy-code-upkeep",
   "post-merge-test-mutation.yml check-range": "post-merge-test-mutation",
   "pr-run-plugin-evals-leg.yml run-eval": "${{ inputs.lane-block }}",
-  "pr-run-plugin-evals.yml check-trigger": "pr-run-plugin-evals",
   "pr-run-plugin-evals.yml compare-prepare": "pr-run-plugin-evals",
   "upstream-apply-changelog.yml select-release": "upstream-apply-changelog",
 };
