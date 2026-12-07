@@ -1,14 +1,20 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
+# shellcheck source=lib/gate-entry.sh
+. "$SCRIPT_DIR/lib/gate-entry.sh" || exit 2
+
 usage() {
   cat >&2 <<'EOF'
-usage: check-dead-code-diff.sh [--base <ref>] [--root <dir>] [-h | --help]
+usage: check-dead-code-diff.sh [--base <ref>] [--root <dir>] [--require-tools] [-h | --help]
 EOF
 }
 
-root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)" || exit 2
+root="$(cd "$SCRIPT_DIR/.." && pwd)" || exit 2
 base="${DIFF_BASE:-}"
+require_tools=0
+[[ "${CI:-}" == "true" ]] && require_tools=1
 
 while (($#)); do
   case "$1" in
@@ -44,6 +50,10 @@ while (($#)); do
       }
       shift
       ;;
+    --require-tools)
+      require_tools=1
+      shift
+      ;;
     -h | --help)
       usage
       exit 0
@@ -61,10 +71,8 @@ if [[ -z "$base" ]]; then
   exit 0
 fi
 
-if ! git -C "$root" rev-parse --verify "${base}^{commit}" >/dev/null 2>&1; then
-  echo "check-dead-code-diff: base ref '$base' does not resolve to a commit." >&2
-  exit 2
-fi
+cd "$root" || exit 2
+gate_entry::require_base "$base" "check-dead-code-diff: base ref '$base' does not resolve to a commit."
 
 declare -a py_files=()
 declare -a js_files=()
@@ -111,6 +119,10 @@ if ((${#py_files[@]} > 0)); then
     vulture_bin="$(command -v vulture 2>/dev/null || true)"
   fi
   if [[ -z "$vulture_bin" ]]; then
+    if ((require_tools)); then
+      echo "check-dead-code-diff: vulture is required but not installed (changed Python files: ${#py_files[@]})." >&2
+      exit 2
+    fi
     echo "::notice::vulture not installed; skipping diff-scoped Python dead-code check for ${#py_files[@]} file(s)."
   else
     vulture_out=""
@@ -135,6 +147,10 @@ if ((${#js_files[@]} > 0)); then
     knip_bin="$(command -v knip 2>/dev/null || true)"
   fi
   if [[ -z "$knip_bin" ]]; then
+    if ((require_tools)); then
+      echo "check-dead-code-diff: knip is required but not installed (changed JS/TS files: ${#js_files[@]})." >&2
+      exit 2
+    fi
     echo "::notice::knip not installed; skipping diff-scoped JS/TS dead-code check for ${#js_files[@]} file(s)."
   elif ! command -v jq >/dev/null 2>&1; then
     echo "check-dead-code-diff: jq is required to filter knip JSON output." >&2
@@ -200,4 +216,4 @@ if ((${#js_files[@]} > 0)); then
   fi
 fi
 
-exit "$rc"
+gate_entry::finish "$rc"

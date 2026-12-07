@@ -73,7 +73,8 @@ REVIEW = "review"
 DEPENDABOT_LOGINS = frozenset({"app/dependabot", "dependabot[bot]", "dependabot"})
 DEPENDABOT_AUTHOR = (
     "dependabot[bot]",
-    "49699333+dependabot[bot]@users.noreply.github.com",  # magic-id: allow GitHub platform dependabot[bot] noreply address
+    # magic-id: allow GitHub platform dependabot[bot] noreply address (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+    "49699333+dependabot[bot]@users.noreply.github.com",
 )
 GITHUB_COMMITTER_EMAIL = "noreply@github.com"
 SKIP_MARKER = "[dependabot skip]"
@@ -1162,7 +1163,8 @@ _CDN_REFUSED = frozenset(
     }
 )
 _CDN_PART = re.compile(r"[A-Za-z0-9_.-]+")
-WEB_FLOW_ID = 19864447  # magic-id: allow GitHub platform web-flow committer user ID
+# magic-id: allow GitHub platform web-flow committer user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+WEB_FLOW_ID = 19864447
 CDN_SYNC_TRAILER = "Lane-Activity: pr-unblock/review-dependency"
 _REF_SAFE = re.compile(r"(?!.*[~^:?*\[\\])[!-~]+")
 

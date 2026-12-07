@@ -240,7 +240,8 @@ ACTIONS_ISSUE_QUERY = (
     "issue(number:$n){title body lastEditedAt author{...actor} editor{...actor}}}}"
     f"{ACTOR_FRAGMENT}"
 )
-ACTIONS_BOT_ID = 41898282  # magic-id: allow GitHub platform github-actions[bot] user ID
+# magic-id: allow GitHub platform github-actions[bot] user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+ACTIONS_BOT_ID = 41898282
 SCHEDULE_MARKER_RE = re.compile(r"^<!-- recurring-schedule id=(\S+) -->\r?$", re.M)
 DRIFT_TITLE_RE = re.compile(r"Upstream drift: ([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)")
 VENDORED_REPORT_PATH = "scripts/upstream-drift-vendored-report.sh"

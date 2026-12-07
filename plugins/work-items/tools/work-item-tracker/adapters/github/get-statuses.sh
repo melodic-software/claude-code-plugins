@@ -30,7 +30,7 @@ COUNTED_TRUST=""
 
 readonly FIELD_VALUE_PAGE=25
 readonly FIELD_EVENT_WINDOW=100
-readonly ACTIONS_BOT_ID=41898282 ACTIONS_BOT_LOGIN="github-actions[bot]" STATUS_LANES_APP="melodic-automation-lanes[bot]" # magic-id: allow GitHub platform github-actions[bot] user ID
+readonly ACTIONS_BOT_ID=41898282 ACTIONS_BOT_LOGIN="github-actions[bot]" STATUS_LANES_APP="melodic-automation-lanes[bot]" # magic-id: allow GitHub platform github-actions[bot] user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
 
 TRUST_TMP=""
 [[ -z "$COUNTED_TRUST" ]] || {

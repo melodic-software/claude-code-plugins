@@ -133,7 +133,8 @@ def path_holds() -> bool:
     return value == "true"
 
 
-DEPENDABOT_ID = "49699333"  # magic-id: allow GitHub platform dependabot[bot] user ID
+# magic-id: allow GitHub platform dependabot[bot] user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+DEPENDABOT_ID = "49699333"
 
 
 def hold_patterns(indent: str, holds: bool | None = None) -> list[str]:

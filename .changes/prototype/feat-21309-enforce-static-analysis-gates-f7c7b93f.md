@@ -1,5 +1,7 @@
 ---
-bump: none
+bump: patch
 ---
 
-Internal static-analysis hygiene: replace or justify bare numeric literals to satisfy enforcing `no-magic-ids` with zero behavior change.
+### Changed
+
+- Synced shared `controls.js` z-index constant cleanup for enforcing `no-magic-ids` with no behavior change.

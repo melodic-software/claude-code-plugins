@@ -30,6 +30,6 @@ MPB_BACKGROUND="${HOOK_JQ_FIELDS[2]}"
 MPB_ONE_SHOT_RE='(^|[[:space:]"'\''])--(once|snapshot|verdict)([[:space:]=;&|)"'\'']|$)'
 [[ "$MPB_COMMAND" =~ $MPB_ONE_SHOT_RE ]] && exit 0
 
-# magic-id: allow 30-minute Monitor tool example timeout in ms
+# magic-id: allow 30-minute Monitor tool example timeout in ms (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
 echo "BLOCKED: monitor-poll.sh started with run_in_background and no --once notifies only when it exits, and a PR watch runs until the PR merges or closes, so every line it prints sits unread in its output file. Arm the watch with the Monitor tool instead, which delivers each line as it prints: Monitor(description: \"PR #<N> CI + comments\", timeout_ms: 1800000, command: <this same command>), and re-arm it on the deadline notice while the PR is still open, per the pull-request skill's reference/monitor.md §3.0.1. To read one batch of lines through Bash, add --once." >&2
 exit 2

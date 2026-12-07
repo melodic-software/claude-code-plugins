@@ -1,6 +1,10 @@
 {
   "schemaVersion": 1,
   "exceptions": {
+    ".github/workflows/factory-pr-pipeline.yml": {
+      "reason": "delegated-job-level",
+      "justification": "Triggers on both pull_request and pull_request_target; job-level concurrency scopes by github.event_name after the job eligibility filter so skipped cross-event triggers cannot cancel active runs, and the called reusable enforces write/automerge job concurrency."
+    },
     ".github/workflows/intake-label-outside-actor-activity.yml": {
       "reason": "delegated-job-level",
       "justification": "Job label-outside-actor enforces per-item queue: max concurrency so outside-actor security flagging runs are serialized rather than cancelled."

@@ -386,14 +386,14 @@ changelog_fragments::bump_delivered() {
 }
 
 changelog_fragments::dependabot_only() {
-  local dependabot_email='49699333+dependabot[bot]@users.noreply.github.com'           # magic-id: allow GitHub platform dependabot[bot] noreply address
-  local lanes_email='337595936+melodic-automation-lanes[bot]@users.noreply.github.com' # magic-id: allow melodic-automation-lanes[bot] noreply address
+  local dependabot_email='49699333+dependabot[bot]@users.noreply.github.com'           # magic-id: allow GitHub platform dependabot[bot] noreply address (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+  local lanes_email='337595936+melodic-automation-lanes[bot]@users.noreply.github.com' # magic-id: allow melodic-automation-lanes[bot] noreply address (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
   changelog_fragments::bot_only "$1" 'dependabot[bot]' "$dependabot_email" \
     'melodic-automation-lanes[bot]' "$lanes_email" 'pr-unblock/review-dependency'
 }
 
 changelog_fragments::standards_sync_only() {
-  local sync_email='300666570+melodic-standards-sync[bot]@users.noreply.github.com' # magic-id: allow melodic-standards-sync[bot] noreply address
+  local sync_email='300666570+melodic-standards-sync[bot]@users.noreply.github.com' # magic-id: allow melodic-standards-sync[bot] noreply address (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
   changelog_fragments::bot_only "$1" 'melodic-standards-sync[bot]' "$sync_email"
 }
 

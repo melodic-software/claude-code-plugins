@@ -170,7 +170,11 @@ gate_dead_code_diff() {
     echo "::notice::No lane base, so dead-code-diff has no range to check."
     return 0
   fi
-  bash scripts/check-dead-code-diff.sh --base "$DIFF_BASE"
+  if [[ "${CI:-}" == "true" ]]; then
+    bash scripts/check-dead-code-diff.sh --require-tools --base "$DIFF_BASE"
+  else
+    bash scripts/check-dead-code-diff.sh --base "$DIFF_BASE"
+  fi
 }
 
 gate_test_plan_corpus() {

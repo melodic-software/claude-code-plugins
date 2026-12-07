@@ -57,7 +57,7 @@ export function statusOption(state, config) {
 }
 
 const PERSON_ONLY_STATE = "agent-ready";
-const ACTIONS_BOT = { id: 41898282, login: "github-actions[bot]" }; // magic-id: allow GitHub platform github-actions[bot] user ID
+const ACTIONS_BOT = { id: 41898282, login: "github-actions[bot]" }; // magic-id: allow GitHub platform github-actions[bot] user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
 const LANES_APP_LOGIN = "melodic-automation-lanes[bot]";
 
 export function statusBotSetters(trustedActors, config) {

@@ -3,7 +3,7 @@ set -euo pipefail
 : "${GITHUB_REPOSITORY:?}" "${1:?usage: ci-status.sh [--unfinished|--verify] <sha>}"
 
 ACTIONS_APP_ID=15368
-ACTIONS_BOT_ID=41898282 # magic-id: allow GitHub platform github-actions[bot] user ID
+ACTIONS_BOT_ID=41898282 # magic-id: allow GitHub platform github-actions[bot] user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
 
 if [[ $1 == --unfinished ]]; then
   exec gh api "repos/$GITHUB_REPOSITORY/commits/${2:?}/check-runs?app_id=$ACTIONS_APP_ID&filter=all&per_page=100" --paginate \

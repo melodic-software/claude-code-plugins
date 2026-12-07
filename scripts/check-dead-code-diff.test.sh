@@ -28,7 +28,7 @@ base_sha="$(git -C "$repo" rev-parse HEAD)"
 
 out=""
 rc=0
-out="$(DIFF_BASE="" bash "$CHECK" --root "$repo" 2>&1)" || rc=$?
+out="$(CI="" DIFF_BASE="" bash "$CHECK" --root "$repo" 2>&1)" || rc=$?
 if ((rc == 0)) && [[ "$out" == *"No diff base"* ]]; then
   ok "empty DIFF_BASE exits 0 with notice"
 else
@@ -68,7 +68,7 @@ git -C "$repo" add tests/test_app.py
 git -C "$repo" commit -q -m "add test file"
 rm -f "$tmp/vulture.log"
 rc=0
-out="$(VULTURE_BIN="$tmp/bin/vulture-dead" VULTURE_LOG="$tmp/vulture.log" bash "$CHECK" --root "$repo" --base "$base_sha" 2>&1)" || rc=$?
+out="$(CI="" VULTURE_BIN="$tmp/bin/vulture-dead" VULTURE_LOG="$tmp/vulture.log" bash "$CHECK" --root "$repo" --base "$base_sha" 2>&1)" || rc=$?
 if ((rc == 0)) && [[ ! -e "$tmp/vulture.log" ]]; then
   ok "test-only Python changes are excluded from vulture"
 else
@@ -80,7 +80,7 @@ git -C "$repo" add src/app.py
 git -C "$repo" commit -q -m "edit python"
 rm -f "$tmp/vulture.log"
 rc=0
-out="$(VULTURE_BIN="$tmp/bin/vulture-dead" VULTURE_LOG="$tmp/vulture.log" bash "$CHECK" --root "$repo" --base "$base_sha" 2>&1)" || rc=$?
+out="$(CI="" VULTURE_BIN="$tmp/bin/vulture-dead" VULTURE_LOG="$tmp/vulture.log" bash "$CHECK" --root "$repo" --base "$base_sha" 2>&1)" || rc=$?
 if ((rc == 1)) && [[ "$out" == *"unused function 'dead'"* ]] && [[ "$(cat "$tmp/vulture.log")" == "--min-confidence 80 src/app.py" ]]; then
   ok "vulture finding on changed Python file fails with --min-confidence 80"
 else
@@ -88,7 +88,7 @@ else
 fi
 
 rc=0
-out="$(VULTURE_BIN="$tmp/bin/vulture-clean" VULTURE_LOG="$tmp/vulture.log" bash "$CHECK" --root "$repo" --base "$base_sha" 2>&1)" || rc=$?
+out="$(CI="" VULTURE_BIN="$tmp/bin/vulture-clean" VULTURE_LOG="$tmp/vulture.log" bash "$CHECK" --root "$repo" --base "$base_sha" 2>&1)" || rc=$?
 if ((rc == 0)) && [[ "$out" == *"0 findings"* ]]; then
   ok "clean vulture exits 0"
 else
@@ -96,11 +96,19 @@ else
 fi
 
 rc=0
-out="$(VULTURE_BIN="$tmp/bin/missing-vulture" bash "$CHECK" --root "$repo" --base "$base_sha" 2>&1)" || rc=$?
+out="$(CI="" VULTURE_BIN="$tmp/bin/missing-vulture" bash "$CHECK" --root "$repo" --base "$base_sha" 2>&1)" || rc=$?
 if ((rc == 0)) && [[ "$out" == *"vulture not installed"* ]]; then
-  ok "missing vulture degrades gracefully with notice"
+  ok "missing vulture degrades gracefully locally with notice"
 else
-  bad "missing vulture degrades gracefully with notice" "rc=$rc out=$out"
+  bad "missing vulture degrades gracefully locally with notice" "rc=$rc out=$out"
+fi
+
+rc=0
+out="$(CI="true" VULTURE_BIN="$tmp/bin/missing-vulture" bash "$CHECK" --root "$repo" --base "$base_sha" 2>&1)" || rc=$?
+if ((rc == 2)) && [[ "$out" == *"vulture is required"* ]]; then
+  ok "missing vulture fails closed (exit 2) when CI=true"
+else
+  bad "missing vulture fails closed (exit 2) when CI=true" "rc=$rc out=$out"
 fi
 
 printf 'export const unusedExport = 2;\n' >>"$repo/src/app.mjs"
@@ -108,7 +116,7 @@ git -C "$repo" add src/app.mjs
 git -C "$repo" commit -q -m "edit mjs"
 
 rc=0
-out="$(VULTURE_BIN="$tmp/bin/vulture-clean" VULTURE_LOG="$tmp/vulture.log" KNIP_BIN="$tmp/bin/knip-unrelated" bash "$CHECK" --root "$repo" --base "$base_sha" 2>&1)" || rc=$?
+out="$(CI="" VULTURE_BIN="$tmp/bin/vulture-clean" VULTURE_LOG="$tmp/vulture.log" KNIP_BIN="$tmp/bin/knip-unrelated" bash "$CHECK" --root "$repo" --base "$base_sha" 2>&1)" || rc=$?
 if ((rc == 0)) && [[ "$out" == *"dead-code-diff (knip): 1 JS/TS file(s) checked, 0 findings."* ]]; then
   ok "knip findings outside changed files are filtered out"
 else
@@ -116,7 +124,7 @@ else
 fi
 
 rc=0
-out="$(VULTURE_BIN="$tmp/bin/vulture-clean" VULTURE_LOG="$tmp/vulture.log" KNIP_BIN="$tmp/bin/knip-preexisting" bash "$CHECK" --root "$repo" --base "$base_sha" 2>&1)" || rc=$?
+out="$(CI="" VULTURE_BIN="$tmp/bin/vulture-clean" VULTURE_LOG="$tmp/vulture.log" KNIP_BIN="$tmp/bin/knip-preexisting" bash "$CHECK" --root "$repo" --base "$base_sha" 2>&1)" || rc=$?
 if ((rc == 0)) && [[ "$out" == *"dead-code-diff (knip): 1 JS/TS file(s) checked, 0 findings."* ]]; then
   ok "pre-existing unused exports from base are not blamed on unrelated edits"
 else
@@ -124,7 +132,7 @@ else
 fi
 
 rc=0
-out="$(VULTURE_BIN="$tmp/bin/vulture-clean" VULTURE_LOG="$tmp/vulture.log" KNIP_BIN="$tmp/bin/knip-changed" bash "$CHECK" --root "$repo" --base "$base_sha" 2>&1)" || rc=$?
+out="$(CI="" VULTURE_BIN="$tmp/bin/vulture-clean" VULTURE_LOG="$tmp/vulture.log" KNIP_BIN="$tmp/bin/knip-changed" bash "$CHECK" --root "$repo" --base "$base_sha" 2>&1)" || rc=$?
 if ((rc == 1)) && [[ "$out" == *"src/app.mjs: unused export unusedExport"* ]]; then
   ok "knip finding on changed JS/TS file fails with file and export"
 else
@@ -132,11 +140,19 @@ else
 fi
 
 rc=0
-out="$(VULTURE_BIN="$tmp/bin/vulture-clean" VULTURE_LOG="$tmp/vulture.log" KNIP_BIN="$tmp/bin/missing-knip" bash "$CHECK" --root "$repo" --base "$base_sha" 2>&1)" || rc=$?
+out="$(CI="" VULTURE_BIN="$tmp/bin/vulture-clean" VULTURE_LOG="$tmp/vulture.log" KNIP_BIN="$tmp/bin/missing-knip" bash "$CHECK" --root "$repo" --base "$base_sha" 2>&1)" || rc=$?
 if ((rc == 0)) && [[ "$out" == *"knip not installed"* ]]; then
-  ok "missing knip degrades gracefully with notice"
+  ok "missing knip degrades gracefully locally with notice"
 else
-  bad "missing knip degrades gracefully with notice" "rc=$rc out=$out"
+  bad "missing knip degrades gracefully locally with notice" "rc=$rc out=$out"
+fi
+
+rc=0
+out="$(CI="" VULTURE_BIN="$tmp/bin/vulture-clean" VULTURE_LOG="$tmp/vulture.log" KNIP_BIN="$tmp/bin/missing-knip" bash "$CHECK" --root "$repo" --base "$base_sha" --require-tools 2>&1)" || rc=$?
+if ((rc == 2)) && [[ "$out" == *"knip is required"* ]]; then
+  ok "missing knip fails closed (exit 2) with --require-tools"
+else
+  bad "missing knip fails closed (exit 2) with --require-tools" "rc=$rc out=$out"
 fi
 
 test_harness::report

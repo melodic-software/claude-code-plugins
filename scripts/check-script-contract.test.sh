@@ -30,6 +30,7 @@ REGISTRY=(
   "check-conformance-registry.sh|-|-|-"
   "check-convention-yaml.sh|CHECK_JSONSCHEMA_BIN=/nonexistent/check-jsonschema|--check|convention_yaml"
   "check-cross-plugin-source-drift.sh|-|-|-"
+  "check-dead-code-diff.sh|-|-|-"
   "check-detector-eval-coverage.sh|jq|-|-"
   "check-detector-findings-crosswalk.sh|-|-|-"
   "check-discriminating-test-skips.sh|-|-|-"

@@ -192,7 +192,7 @@ jobs:
           if [[ -z "$number" ]]; then
             number="$(gh api -X POST "repos/$GITHUB_REPOSITORY/issues" -f type=Task \
               -f title="Dead links found by the online link check" -f body="$body" --jq .number)"
-            work_status_field_id=48484079 # magic-id: allow GitHub Work status issue field ID
+            work_status_field_id=48484079 # magic-id: allow GitHub Work status issue field ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
             if [[ ! "$number" =~ ^[1-9][0-9]*$ ]] ||
               ! jq -n --argjson field_id "$work_status_field_id" '{issue_field_values: [{field_id: $field_id, value: "needs-triage"}]}' |
               gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$number/issue-field-values" \

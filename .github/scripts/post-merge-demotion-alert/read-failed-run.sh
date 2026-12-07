@@ -44,7 +44,7 @@ if [[ "$EVENT_NAME" == workflow_dispatch ]]; then
     echo "::error::untrusted-actor: the lanes App cannot send a run here"
     exit 1
   fi
-  ACTIONS_BOT_ID=41898282 # magic-id: allow GitHub platform github-actions[bot] user ID
+  ACTIONS_BOT_ID=41898282 # magic-id: allow GitHub platform github-actions[bot] user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
   if ! jq -e --argjson id "$ACTOR_ID" --argjson app "$APP_SENDER_ID" --argjson actions_bot_id "$ACTIONS_BOT_ID" --arg login "$TRIGGERING_ACTOR" '
       def human: .kind == "human" and .id != $app;
       .version == 1

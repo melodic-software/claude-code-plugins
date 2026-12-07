@@ -186,7 +186,8 @@ def changed_files(
     )
 
 
-WEB_FLOW_ID = 19864447  # magic-id: allow GitHub platform web-flow committer user ID
+# magic-id: allow GitHub platform web-flow committer user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+WEB_FLOW_ID = 19864447
 
 
 def _own_commit(commit: Mapping[str, Any], user: Mapping[str, Any]) -> bool:

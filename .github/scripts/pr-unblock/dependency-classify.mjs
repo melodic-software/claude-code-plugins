@@ -1,5 +1,5 @@
 export const DEPENDABOT_LOGIN = "dependabot[bot]";
-export const DEPENDABOT_ID = 49699333; // magic-id: allow GitHub platform dependabot[bot] user ID
+export const DEPENDABOT_ID = 49699333; // magic-id: allow GitHub platform dependabot[bot] user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
 export const DEPENDABOT_AUTHOR = Object.freeze(["dependabot[bot]", `${DEPENDABOT_ID}+dependabot[bot]@users.noreply.github.com`]);
 export const ACTIONS_PUBLISHERS = Object.freeze(["actions", "github", "anthropics"]);
 export const GITHUB_COMMITTER_EMAIL = "noreply@github.com";
@@ -266,7 +266,7 @@ export function inFixScope(path, config) {
   );
 }
 
-export const WEB_FLOW_ID = 19864447; // magic-id: allow GitHub platform web-flow committer user ID
+export const WEB_FLOW_ID = 19864447; // magic-id: allow GitHub platform web-flow committer user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
 
 export const isDependabotSigned = (item) =>
   isDependabotCommit(item) &&
