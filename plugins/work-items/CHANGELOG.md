@@ -3,6 +3,12 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [17.1.6] - 2026-12-07
+
+### Changed
+
+- Synced shared `gh-reads.sh` sentinel cleanup and annotated GitHub actor IDs for enforcing `no-magic-ids` with no behavior change.
+
 ## [17.1.5] - 2026-12-07
 
 ### Fixed

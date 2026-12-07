@@ -3,6 +3,12 @@
 All notable changes to the `prototype` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.2.6] - 2026-12-07
+
+### Changed
+
+- Synced shared `controls.js` z-index constant cleanup for enforcing `no-magic-ids` with no behavior change.
+
 ## [1.2.5] - 2026-12-06
 
 ### Changed
