@@ -243,7 +243,9 @@ ACTIONS_ISSUE_QUERY = (
 # magic-id: allow GitHub platform github-actions[bot] user ID (https://docs.github.com/en/rest/users/users)
 ACTIONS_BOT_ID = 41898282
 SCHEDULE_MARKER_RE = re.compile(r"^<!-- recurring-schedule id=(\S+) -->\r?$", re.M)
-DRIFT_TITLE_RE = re.compile(r"Upstream drift: ([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)")
+DRIFT_MARKER_RE = re.compile(
+    r"<!-- upstream-drift: ([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+) -->"
+)
 VENDORED_REPORT_PATH = "scripts/upstream-drift-vendored-report.sh"
 VENDORED_ROW_RE = re.compile(
     r'\s*"([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)\|plugins/([A-Za-z0-9][A-Za-z0-9_.-]*)/[^|"]*\|[^|"]*(\|files-only)?"\s*'
@@ -342,7 +344,7 @@ __all__ = [
     "DEADLINE_MARGIN_SECONDS",
     "DEADLINE_UNREADABLE",
     "DRAFT_STEP",
-    "DRIFT_TITLE_RE",
+    "DRIFT_MARKER_RE",
     "EARLIER_FAIL",
     "EARLY_DELETION_LEAD",
     "EMPTY_ETAG_SEED_NAME",
