@@ -88,7 +88,7 @@ hook-exec-form ci-only whole-repo scanner, scripts/check-hook-exec-form.sh
 hook-slow-shapes ci-only whole-repo scanner, scripts/check-hook-slow-shapes.sh
 hook-wiring-liveness ci-only whole-repo scanner, scripts/check-hook-wiring-liveness.sh
 hooks-description ci-only whole-repo scanner, scripts/check-hooks-description.sh
-inline-run-budget ci-only whole-repo scanner, node standards/components/inline-run-budget/check-inline-run-budget.mjs --root . --mode advisory
+inline-run-budget ci-only whole-repo scanner, node standards/components/inline-run-budget/check-inline-run-budget.mjs --root .
 killswitch-hoist ci-only whole-repo scanner, scripts/check-killswitch-hoist.sh
 lane-coverage ci-only whole-repo scanner, scripts/check-lane-coverage.sh --check
 lifecycle-map ci-only whole-repo scanner, scripts/check-lifecycle-map.sh --check

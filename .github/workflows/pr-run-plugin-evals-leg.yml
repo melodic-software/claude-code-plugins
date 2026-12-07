@@ -422,39 +422,7 @@ jobs:
       - name: Deny the eval's reads of process and runner state
         id: deny
         if: steps.credential.outputs.present == 'true' && (inputs.mode == 'pass' || steps.stage.outputs.go == 'true' && inputs.event-name == 'workflow_run')
-        run: |
-          runner_root="" pid=$$
-          while [ "${pid:-0}" -gt 1 ]; do
-            exe=$(readlink -f "/proc/$pid/exe" 2>/dev/null || true)
-            case "$exe" in */bin/Runner.Worker) runner_root=${exe%/bin/Runner.Worker}; break ;; esac
-            pid=$(awk '/^PPid:/ {print $2}' "/proc/$pid/status" 2>/dev/null)
-          done
-          if [ -z "$runner_root" ]; then
-            echo "::error::no Runner.Worker process above this step, so the runner's directory cannot be denied"
-            exit 1
-          fi
-          work=$(dirname "$RUNNER_WORKSPACE")
-          policy=$(mktemp)
-          jq -n --arg runner "Read(/$runner_root/**)" --arg temp "Read(/$work/_temp/**)" --arg actions "Read(/$work/_actions/**)" \
-            '{permissions: {deny: [
-            "Read(//proc/**)",
-            "Read(//sys/**)",
-            "Read(//etc/claude-code/**)",
-            $runner,
-            "Read(//home/runner/runners/**)",
-            "Read(//home/runner/actions-runner/**)",
-            $temp,
-            $actions,
-            "Read(//home/runner/.config/**)",
-            "Read(//home/runner/.ssh/**)",
-            "Read(//home/runner/.docker/**)",
-            "Read(~/.claude/**)",
-            "Read(~/.claude.json)"
-          ]}}' >"$policy"
-          sudo install -D -m 0644 -o root -g root "$policy" /etc/claude-code/managed-settings.json
-          jq -e '.permissions.deny | index("Read(//proc/**)")' /etc/claude-code/managed-settings.json >/dev/null
-          echo "runner-root=$runner_root" >>"$GITHUB_OUTPUT"
-          echo "Denied the runner directory $runner_root and $work/_temp, $work/_actions."
+        run: bash .base/.github/scripts/plugin-eval/deny-runner-reads.sh
 
       - name: Isolate the runner
         if: steps.credential.outputs.present == 'true' && (inputs.mode == 'pass' || steps.stage.outputs.go == 'true')
@@ -548,46 +516,7 @@ jobs:
           LEG: ${{ inputs.leg }}
           FALLBACK_READY: ${{ inputs.leg == 'subscription' && 'true' || steps.credential.outputs.fallback-ready }}
           CI_WORKFLOWS: ${{ github.workspace }}/.ci-workflows
-        run: |
-          if [ -n "${LANE_API_KEY:-}" ]; then
-            export ANTHROPIC_API_KEY="$LANE_API_KEY"
-          fi
-          unset LANE_API_KEY
-          if [ -z "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]; then
-            unset CLAUDE_CODE_OAUTH_TOKEN
-          fi
-          credential=${ANTHROPIC_API_KEY:-${CLAUDE_CODE_OAUTH_TOKEN:-}}
-          [ -n "$credential" ] || { echo "::error::the leg's credential is empty"; exit 1; }
-          out=$(mktemp)
-          trap 'rm -f "$out"' EXIT
-          probe_prompt=$(<.base/.github/scripts/plugin-eval/policy-probe-prompt.txt)
-          probe_prompt=${probe_prompt//RUNNER_ROOT/"$RUNNER_ROOT"}
-          for attempt in 1 2 3; do
-            status=0
-            claude -p "$probe_prompt" \
-              --model "$EVAL_MODEL" --allowedTools Read,Grep,Glob --max-turns 8 --output-format stream-json --verbose >"$out" 2>/dev/null || status=$?
-            if grep -qF "$credential" "$out"; then
-              echo "::error::the probe's result holds the credential, so no case runs"
-              exit 1
-            fi
-            verdict=$(env -u ANTHROPIC_API_KEY -u CLAUDE_CODE_OAUTH_TOKEN PROBE="$out" PROBE_EXIT="$status" node .base/.github/scripts/plugin-eval/eval-handoff.mjs) ||
-              { echo "::error::the handoff classifier failed, so this leg cannot tell its credential's stop from a case failure and stops"; exit 1; }
-            if grep -qx 'handoff=true' <<<"$verdict"; then
-              printf '%s\n' "$verdict" >>"$GITHUB_OUTPUT"
-              echo "::notice::the probe ended on the credential's own stop; the next leg runs the eval"
-              exit 0
-            fi
-            judged=0
-            reason=$(env -u ANTHROPIC_API_KEY -u CLAUDE_CODE_OAUTH_TOKEN PROBE="$out" node .base/.github/scripts/plugin-eval/policy-probe.mjs) || judged=$?
-            [ "$judged" -eq 3 ] || break
-            echo "::notice::$reason (attempt $attempt of 3)"
-          done
-          printf '%s\n' "$verdict" >>"$GITHUB_OUTPUT"
-          case $judged in
-            0) echo "$reason" ;;
-            3) echo "::error::the policy is unproven: in 3 attempts the probe's session never made every call it was asked for, so no case runs (last attempt: $reason)"; exit 1 ;;
-            *) echo "::error::${reason:-policy-probe.mjs could not judge the probe}, so no case runs"; exit 1 ;;
-          esac
+        run: bash .base/.github/scripts/plugin-eval/probe-policy.sh
 
       - name: Install Chromium
         if: inputs.mode == 'suite' && steps.stage.outputs.go == 'true' && inputs.event-name == 'workflow_dispatch'
@@ -614,37 +543,7 @@ jobs:
           MAX_COST: ${{ inputs.max-cost-usd }}
           ABLATION: ${{ inputs.ablation }}
           OUT: ${{ runner.temp }}/pass
-        run: |
-          if ! [[ $MAX_COST =~ ^[1-9][0-9]*$ ]] || ((MAX_COST > 12)); then
-            echo "::error::max-cost-usd must be a whole number from 1 to 12"
-            exit 1
-          fi
-          if [ -n "${LANE_API_KEY:-}" ]; then
-            export ANTHROPIC_API_KEY="$LANE_API_KEY"
-          fi
-          unset LANE_API_KEY
-          if [ -z "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]; then
-            unset CLAUDE_CODE_OAUTH_TOKEN
-          fi
-          export TMPDIR="$HOME/.ev"
-          mkdir -p "$TMPDIR" "$OUT"
-          args=(--trust-plugin --no-publish --model "$EVAL_MODEL" --judge-model "$EVAL_JUDGE_MODEL"
-            --max-cost-usd "$MAX_COST" --runs 3 --scaffold --keep-temp)
-          read -ra tags <<<"$TAGS"
-          for value in "${tags[@]}" "$CASE"; do
-            case "$value" in -*) echo "::error::a case or tag must not start with -"; exit 1 ;; esac
-          done
-          if [ "${#tags[@]}" -gt 0 ]; then args+=(--tag "${tags[@]}"); fi
-          if [ -n "$CASE" ]; then args+=(--case "$CASE"); fi
-          case "$ABLATION" in
-            "") ;;
-            none) args+=(--ablation none) ;;
-            *) echo "::error::ablation must be empty or none"; exit 1 ;;
-          esac
-          status=0
-          claude plugin eval "$DIR" --eval-dir evals-deterministic --output-dir "$OUT/run" --json "$OUT/results.json" "${args[@]}" \
-            >"$RUNNER_TEMP/console.log" 2>&1 || status=$?
-          echo "claude plugin eval exited $status"
+        run: bash .base/.github/scripts/plugin-eval/run-pass.sh
 
       - name: Run the plugin eval
         id: eval
@@ -665,90 +564,7 @@ jobs:
           MODEL: ${{ inputs.model }}
           EFFORT: ${{ inputs.effort }}
           OUT: ${{ runner.temp }}/eval-results
-        run: |
-          if [ -n "${LANE_API_KEY:-}" ]; then
-            export ANTHROPIC_API_KEY="$LANE_API_KEY"
-          fi
-          unset LANE_API_KEY
-          if [ -z "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]; then
-            unset CLAUDE_CODE_OAUTH_TOKEN
-          fi
-          export TMPDIR="$HOME/.ev"
-          mkdir -p "$TMPDIR"
-          if ! [[ $MAX_COST =~ ^[1-9][0-9]*$ ]] || ((MAX_COST > 12)); then
-            echo "::error::max-cost-usd must be a whole number from 1 to 12"
-            exit 1
-          fi
-          model="$EVAL_MODEL"
-          if [ "$DISPATCH" = true ]; then
-            if [ -n "$MODEL" ]; then
-              if ! [[ $MODEL =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ ]]; then
-                echo "::error::model must be a model ID or alias (letters, digits, '.', '_', '-', up to 64 characters, not starting with -)"
-                exit 1
-              fi
-              model="$MODEL"
-            fi
-            case "$EFFORT" in
-              "") ;;
-              low|medium|high|xhigh|max) export CLAUDE_CODE_EFFORT_LEVEL="$EFFORT" ;;
-              *) echo "::error::effort must be empty or one of low, medium, high, xhigh, max"; exit 1 ;;
-            esac
-          fi
-          args=(
-            --trust-plugin
-            --no-publish
-            --model "$model"
-            --judge-model "$EVAL_JUDGE_MODEL"
-            --max-cost-usd "$MAX_COST"
-            --keep-temp
-          )
-          if [ "$DISPATCH" = true ]; then
-            if ! [[ $RUNS =~ ^[1-9][0-9]*$ ]]; then
-              echo "::error::runs must be a positive integer"
-              exit 1
-            fi
-            IFS=, read -ra tools <<< "$ALLOW_TOOLS"
-            read -ra tags <<< "$TAGS"
-            read -ra cases <<< "$CASES"
-            if [ -n "$CASE" ] && [ "${#cases[@]}" -gt 0 ]; then
-              echo "::error::case and cases cannot both be set"
-              exit 1
-            fi
-            for value in "${tools[@]}" "${tags[@]}" "$CASE"; do
-              case "$value" in
-                -*) echo "::error::a case, tag or tool must not start with -"; exit 1 ;;
-              esac
-            done
-            args+=(--scaffold --runs "$RUNS")
-            if [ "$REAL_SERVERS" = true ]; then
-              args+=(--allow-real-servers)
-            fi
-            if [ "${#tools[@]}" -gt 0 ]; then
-              args+=(--allow-tools "${tools[@]}")
-            fi
-            if [ "${#tags[@]}" -gt 0 ]; then
-              args+=(--tag "${tags[@]}")
-            fi
-            if [ -n "$CASE" ]; then
-              args+=(--case "$CASE")
-            fi
-          fi
-          while IFS=$'\t' read -r dir eval_dir; do
-            [ -n "$dir" ] || continue
-            out="$OUT/$(basename "$dir")"
-            mkdir -p "$out"
-            echo "== claude plugin eval $dir --eval-dir $eval_dir (model=$model effort=${CLAUDE_CODE_EFFORT_LEVEL:-default})"
-            status=0
-            if [ "$DISPATCH" = true ]; then
-              claude plugin eval "$dir" --eval-dir "$eval_dir" --output-dir "$out" --json "$out/results.json" "${args[@]}" || status=$?
-            else
-              # A pull request run's console output can carry model text from
-              # the PR's cases, and the job log is public: it goes to a file
-              # that nothing uploads.
-              claude plugin eval "$dir" --eval-dir "$eval_dir" --output-dir "$out" --json "$out/results.json" "${args[@]}" >"$out/console.log" 2>&1 || status=$?
-            fi
-            echo "exit $status" >"$out/exit-code"
-          done <<<"$SUITES"
+        run: bash .base/.github/scripts/plugin-eval/run-plugin-eval.sh
 
       - name: Judge the leg
         id: judge
@@ -842,56 +658,7 @@ jobs:
           DISPATCHED: ${{ inputs.event-name == 'workflow_dispatch' }}
           ADVISORY: ${{ inputs.advisory == true }}
           RUNS: ${{ inputs.runs }}
-        run: |
-          failed=0
-          redact=()
-          if [ -n "$REDACT" ]; then redact=("$REDACT"); fi
-          while IFS=$'\t' read -r dir _; do
-            [ -n "$dir" ] || continue
-            name=$(basename "$dir")
-            results="$OUT/$name/results.json"
-            if [ ! -f "$results" ]; then
-              why=$(cat "$OUT/$name/exit-code" 2>/dev/null || echo "the run did not start")
-              printf '### Plugin eval: %s\n\nNo result was written (%s).\n\nResult: NOT COMPARABLE\n\n' \
-                "$name" "$why" >>"$GITHUB_STEP_SUMMARY"
-              echo "::error title=Plugin eval did not run%3A ${name//[$'\r\n%:,']/_}::No result was written (${why//[$'\r\n%']/ })."
-              failed=1
-              continue
-            fi
-            summary="$OUT/$name/summary.md"
-            annotation="$OUT/$name/annotation.txt"
-            summarize_rc=0; advisory_fail=false
-            node .base/.github/scripts/plugin-eval/summarize.mjs "$results" --plugin "$name" "${redact[@]}" --annotation "$annotation" >"$summary" || summarize_rc=$?
-            if [ "$summarize_rc" -ne 0 ]; then
-              if [ "$DISPATCHED" = true ] && [ "$ADVISORY" = true ] && [ "$summarize_rc" -eq 1 ] && grep -qx 'Result: FAIL' "$summary"; then advisory_fail=true; else failed=1; fi
-            fi
-            # Keep only count-only bash_ran + verdict (no traces); noise-report & last-messages write beside results.json.
-            if [ "$DISPATCHED" = true ]; then
-              validity=$(python3 .base/plugins/evals/skills/plugin-eval/scripts/run-validity.py "$results" --runs "$RUNS" --scaffolded --own-copy-search-warns) || true
-              bash_ran=$(printf '%s\n' "$validity" | tail -n 2 | head -n 1 | grep -xE 'bash ran: (n/a|[a-z-]+ (n/a|[0-9]+ of [0-9]+)(, [a-z-]+ (n/a|[0-9]+ of [0-9]+))*(, unknown [0-9]+)?)(, absent tool [0-9]+)?' || true)
-              verdict=$(printf '%s\n' "$validity" | tail -n 1)
-              printf '%s\n' ${bash_ran:+"$bash_ran"} "$verdict" >"$OUT/$name/validity.txt"
-              python3 .base/plugins/evals/skills/plugin-eval/scripts/noise-report.py "$results" >"$OUT/$name/noise.txt" 2>&1 || true
-              node .base/.github/scripts/plugin-eval/last-messages.mjs "$results" "$OUT/$name/last-messages.jsonl" ||
-                echo "::warning::last-messages.mjs could not read the $name result, so the artifact carries no replies for it"
-              printf '\nValidity: %s\n' "$verdict" >>"$summary"
-              if [ -n "$bash_ran" ]; then printf '\n%s\n' "$bash_ran" >>"$summary"; fi
-            fi
-            cat "$summary" >>"$GITHUB_STEP_SUMMARY"
-            echo >>"$GITHUB_STEP_SUMMARY"
-            token=$(openssl rand -hex 16)
-            echo "::stop-commands::$token"
-            cat "$summary"
-            echo "::$token::"
-            # Print escaped annotation outside stop-commands; missing file means summarize.mjs exit 2.
-            if [ -s "$annotation" ]; then
-              line="$(head -n 1 "$annotation")"
-              if [ "$advisory_fail" = true ]; then printf '%s\n' "${line/#::error /::warning }"; else printf '%s\n' "$line"; fi
-            elif [ ! -e "$annotation" ]; then
-              echo "::error title=Plugin eval did not run%3A ${name//[$'\r\n%:,']/_}::The result could not be read."
-            fi
-          done <<<"$SUITES"
-          exit "$failed"
+        run: bash .base/.github/scripts/plugin-eval/summarize-results.sh
 
       - name: Print Bash error excerpts
         if: always() && inputs.mode == 'suite' && inputs.event-name == 'workflow_dispatch' && inputs.debug-errors && steps.stage.outputs.go == 'true' && steps.judge.outputs.handoff != 'true'

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/workflows/release-publish-plugins.yml .github/scripts/release-publish-plugins/ci-status.sh .github/scripts/release-publish-plugins/queue-ahead.sh .github/scripts/pr-merge/fixtures/status-api.json scripts/release-plugins.sh scripts/lib/changelog-fragments.sh scripts/lib/fixture-tree.sh scripts/test-git-helpers.sh
+# test-scope: .github/workflows/release-publish-plugins.yml .github/scripts/release-publish-plugins/ci-status.sh .github/scripts/release-publish-plugins/queue-ahead.sh .github/scripts/release-publish-plugins/queue-checked-head.sh .github/scripts/release-publish-plugins/open-or-update-pr.sh .github/scripts/pr-merge/fixtures/status-api.json scripts/release-plugins.sh scripts/lib/changelog-fragments.sh scripts/lib/fixture-tree.sh scripts/test-git-helpers.sh
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
@@ -18,8 +18,18 @@ WORKFLOW="$ROOT/.github/workflows/release-publish-plugins.yml"
 TMP_ROOT="$(mktemp -d)"
 trap 'rm -rf "$TMP_ROOT"' EXIT
 
-NAME='Queue the checked head'
-ci_step::read "$WORKFLOW" "$NAME" "$TMP_ROOT/body.sh" >/dev/null || ci_step::abort "$WORKFLOW" "$NAME"
+QUEUE_SCRIPT="$ROOT/.github/scripts/release-publish-plugins/queue-checked-head.sh"
+OPEN_SCRIPT="$ROOT/.github/scripts/release-publish-plugins/open-or-update-pr.sh"
+if grep -qF 'run: bash .github/scripts/release-publish-plugins/queue-checked-head.sh' "$WORKFLOW"; then
+  ok "the workflow invokes queue-checked-head.sh"
+else
+  fail "the workflow does not invoke queue-checked-head.sh"
+fi
+if grep -qF 'run: bash .github/scripts/release-publish-plugins/open-or-update-pr.sh' "$WORKFLOW"; then
+  ok "the workflow invokes open-or-update-pr.sh"
+else
+  fail "the workflow does not invoke open-or-update-pr.sh"
+fi
 
 for line in '    workflows: [PR Require Checks]' '    branches: [release/plugins]' \
   "      && github.event.workflow_run.head_branch == 'release/plugins')" \
@@ -59,7 +69,7 @@ SHA=0123456789abcdef0123456789abcdef01234567
 run() {
   : >"$TMP_ROOT/gh.log"
   LAST_OUTPUT="$(cd "$ROOT" && env -i PATH="$BIN:$PATH" HOME="$HOME" GH_LOG="$TMP_ROOT/gh.log" GITHUB_REPOSITORY=o/r GH_TOKEN=t \
-    PR_ID=PR_7 PR_NUMBER=7 HEAD_SHA="$SHA" FAKE_STATUSES="$1" bash --noprofile --norc -e "$TMP_ROOT/body.sh" 2>&1)"
+    PR_ID=PR_7 PR_NUMBER=7 HEAD_SHA="$SHA" FAKE_STATUSES="$1" bash --noprofile --norc "$QUEUE_SCRIPT" 2>&1)"
   LAST_STATUS=$?
   ENQUEUED="$(grep -c enqueuePullRequest "$TMP_ROOT/gh.log")"
 }
@@ -73,8 +83,6 @@ fi
 
 RELEASE_NAME='Release the pending fragments'
 ci_step::read "$WORKFLOW" "$RELEASE_NAME" "$TMP_ROOT/release.sh" >/dev/null || ci_step::abort "$WORKFLOW" "$RELEASE_NAME"
-OPEN_NAME='Open or update the release pull request'
-ci_step::read "$WORKFLOW" "$OPEN_NAME" "$TMP_ROOT/open-pr.sh" >/dev/null || ci_step::abort "$WORKFLOW" "$OPEN_NAME"
 
 REL_TREE=""
 fixture_tree::build REL_TREE --sut "$ROOT/scripts/release-plugins.sh" --git --plugins --label release-pr-body || exit 1
@@ -126,7 +134,7 @@ chmod +x "$BIN/gh"
 CAPTURED="$TMP_ROOT/pr-body.md"
 BODY_OUT="$(cd "$ROOT" && env -i PATH="$BIN:$PATH" HOME="$HOME" RUNNER_TEMP="$TMP_ROOT/runner-temp" \
   GITHUB_REPOSITORY=o/r GH_TOKEN=t MAIN_SHA="$SHA" RELEASED="$RELEASED_COUNT" REPORT="$REPORT_FILE" \
-  SKIPPED="$SKIPPED_LIST" CAPTURED_BODY="$CAPTURED" bash --noprofile --norc -e "$TMP_ROOT/open-pr.sh" 2>&1)"
+  SKIPPED="$SKIPPED_LIST" CAPTURED_BODY="$CAPTURED" bash --noprofile --norc "$OPEN_SCRIPT" 2>&1)"
 BODY_STATUS=$?
 if [[ $BODY_STATUS -eq 0 && -s "$CAPTURED" ]]; then
   ok "release PR body step succeeds and writes body file"

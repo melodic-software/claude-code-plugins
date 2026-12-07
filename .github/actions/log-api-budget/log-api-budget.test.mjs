@@ -12,6 +12,11 @@ import { tempDir } from "../../../lib/test-tmp.mjs";
 const ROOT = process.getuid?.() === 0;
 const LIB = new URL("./api-budget.bash", import.meta.url).pathname;
 const ACTION = readFileSync(new URL("./action.yml", import.meta.url), "utf8");
+const ACTION_SCRIPT = readFileSync(new URL("./log-api-budget.sh", import.meta.url), "utf8");
+const actionRunScript = () => {
+  assert.match(ACTION, /\n {6}run: bash "\$GITHUB_ACTION_PATH\/log-api-budget\.sh"\n/);
+  return ACTION_SCRIPT;
+};
 const CI = readFileSync(new URL("../../workflows/pr-require-checks.yml", import.meta.url), "utf8");
 
 const RUNNER = {
@@ -353,7 +358,7 @@ test("api_budget_emit_routes names at most 15 routes in at most 1000 bytes and s
 test("the action emits each named token, the call count as an api-calls notice the hub reads (0 with no reading), the summary and the calls and costs outputs, and reads no /rate_limit", () =>
   withDir((dir) => {
     readEach(dir, "github-token", head({ used: 13 }), head({ used: 41 }), head({ status: 304, used: 41 }));
-    const run = /\n {6}run: \|\n([\s\S]*)$/.exec(ACTION)[1].replace(/^ {8}/gm, "");
+    const run = actionRunScript();
     writeFileSync(join(dir, "summary"), "");
     writeFileSync(join(dir, "output"), "");
     const out = execFileSync("bash", ["-c", run], {
@@ -390,7 +395,7 @@ test("the action emits each named token, the call count as an api-calls notice t
       env: { PATH: process.env.PATH, ...RUNNER, RUNNER_TEMP: "", TMPDIR: dir, GITHUB_ACTION_PATH: new URL(".", import.meta.url).pathname, GITHUB_STEP_SUMMARY: join(dir, "summary"), GITHUB_OUTPUT: join(dir, "output"), TOKENS: "github-token" },
     });
     assert.equal(readFileSync(join(dir, "output"), "utf8"), "calls=github-token-calls=unknown\n");
-    assert.doesNotMatch(ACTION + readFileSync(LIB, "utf8"), /gh api[^\n]*rate_limit/);
+    assert.doesNotMatch(ACTION + ACTION_SCRIPT + readFileSync(LIB, "utf8"), /gh api[^\n]*rate_limit/);
   }));
 
 const STOP = "::notice title=api-stop::";
@@ -454,7 +459,7 @@ test("the action writes the api-stop notice first, and to the summary", () =>
   withDir((dir) => {
     readEach(dir, "github-token", head({ used: 13 }));
     stopFiles(dir, { stop: "core 1795045611\n", cause: "core 1795045611 limit\n" });
-    const run = /\n {6}run: \|\n([\s\S]*)$/.exec(ACTION)[1].replace(/^ {8}/gm, "");
+    const run = actionRunScript();
     writeFileSync(join(dir, "summary"), "");
     writeFileSync(join(dir, "output"), "");
     const out = execFileSync("bash", ["-c", run], {
@@ -479,7 +484,7 @@ test("ci-status's log step and mark-lanes' exit trap write the api-stop notice f
 
 test("outside names the job-token steps no counted client sees in an api-uncounted notice after api-calls, skipping a bad name", () =>
   withDir((dir) => {
-    const run = /\n {6}run: \|\n([\s\S]*)$/.exec(ACTION)[1].replace(/^ {8}/gm, "");
+    const run = actionRunScript();
     writeFileSync(join(dir, "summary"), "");
     writeFileSync(join(dir, "output"), "");
     const out = execFileSync("bash", ["-c", run], {
@@ -1182,7 +1187,7 @@ test("the action writes the content-creation notice after the counting lines", (
   withDir((dir) => {
     mkdirSync(join(dir, "api-budget"), { recursive: true });
     writeFileSync(join(dir, "api-budget", "content-creation"), "1792748000\n");
-    const run = /\n {6}run: \|\n([\s\S]*)$/.exec(ACTION)[1].replace(/^ {8}/gm, "");
+    const run = actionRunScript();
     writeFileSync(join(dir, "summary"), "");
     writeFileSync(join(dir, "output"), "");
     const out = execFileSync("bash", ["-c", run], {
@@ -1211,7 +1216,7 @@ test("with two tokens, many counters and a content write, every counting line is
       readEach(dir, token, ...[1, 2, 3, 4, 5].map((i) => head({ used: i, reset: 1792748040 + i, resource: i % 2 ? "core" : "graphql" })));
     }
     writeFileSync(join(dir, "api-budget", "content-creation"), "1792748000\n");
-    const run = /\n {6}run: \|\n([\s\S]*)$/.exec(ACTION)[1].replace(/^ {8}/gm, "");
+    const run = actionRunScript();
     writeFileSync(join(dir, "summary"), "");
     writeFileSync(join(dir, "output"), "");
     const out = execFileSync("bash", ["-c", run], {
@@ -1273,10 +1278,6 @@ test("each shell step in the file-demotion-issue job that calls gh wraps it firs
   const block = /\n  file-demotion-issue:\n([\s\S]*?)(?=\n  [a-z0-9-]+:\n|$)/.exec(text)?.[1] ?? "";
   const wrap = "{ . .base/.github/actions/log-api-budget/api-budget.bash 2>/dev/null && api_budget_wrap_gh github-token; } || true";
   const calling = block.split(/\n {6}- name: /).filter((step) => /^ {10}[^#\n]*\bgh api\b/m.test(step));
-  const filer = ".github/scripts/post-merge-demotion-alert/file-demotion-issue.sh";
-  assert.ok(block.includes(`\n        run: bash .base/${filer}\n`), "the file-demotion-issue job runs the filing script");
-  const script = readFileSync(new URL(`../../../${filer}`, import.meta.url), "utf8");
-  assert.ok(calling.length >= 1, "the file-demotion-issue job's inline gh-calling steps are found");
   for (const step of calling) {
     const run = step.indexOf("        run: |\n");
     assert.ok(run > 0, `${step.split("\n")[0]} is a run step`);
@@ -1284,8 +1285,15 @@ test("each shell step in the file-demotion-issue job that calls gh wraps it firs
     assert.ok(at > run && at < step.search(/^ {10}[^#\n]*\bgh api\b/m), `${step.split("\n")[0]} wraps gh before its first call`);
   }
   const selfWrap = '[[ -z "${RUNNER_TEMP:-}" ]] || ! . "${BASH_SOURCE[0]%/*}/../../../.github/actions/log-api-budget/api-budget.bash" 2>/dev/null || api_budget_wrap_gh github-token';
-  const at = script.indexOf(selfWrap);
-  assert.ok(at > 0 && at < script.search(/^[^#\n]*\bgh api\b/m), `${filer} wraps gh before its first call`);
+  for (const rel of [
+    ".github/scripts/post-merge-demotion-alert/read-failed-run.sh",
+    ".github/scripts/post-merge-demotion-alert/file-demotion-issue.sh",
+  ]) {
+    assert.ok(block.includes(`\n        run: bash .base/${rel}\n`), `the file-demotion-issue job runs ${rel}`);
+    const script = readFileSync(new URL(`../../../${rel}`, import.meta.url), "utf8");
+    const at = script.indexOf(selfWrap);
+    assert.ok(at > 0 && at < script.search(/^[^#\n]*\bgh api\b/m), `${rel} wraps gh before its first call`);
+  }
 });
 
 test("post-merge-test-mutation's check-range job ends with the log step, naming the range download", () => {
