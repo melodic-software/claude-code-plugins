@@ -141,6 +141,8 @@ if ((${#js_files[@]} > 0)); then
   knip_bin="${KNIP_BIN:-}"
   if [[ -n "$knip_bin" ]]; then
     [[ -x "$knip_bin" ]] || knip_bin=""
+  elif [[ -x "$root/scripts/ci-deps/node_modules/.bin/knip" ]]; then
+    knip_bin="$root/scripts/ci-deps/node_modules/.bin/knip"
   elif [[ -x "$root/node_modules/.bin/knip" ]]; then
     knip_bin="$root/node_modules/.bin/knip"
   else

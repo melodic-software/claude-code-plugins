@@ -92,7 +92,7 @@ threads_query='query($owner: String!, $name: String!, $number: Int!, $endCursor:
   }
 }'
 
-ACTIONS_BOT_ID=41898282 # magic-id: allow GitHub platform github-actions[bot] user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+ACTIONS_BOT_ID=41898282 # magic-id: allow GitHub platform github-actions[bot] user ID (https://docs.github.com/en/rest/users/users)
 # shellcheck disable=SC2016 # a jq program, not a shell expansion
 select_rows='
   def is_bot: (.user.type? == "Bot") or ((.user.login? // "") | endswith("[bot]"));

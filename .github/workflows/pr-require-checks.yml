@@ -972,7 +972,7 @@ jobs:
         run: |
           python -m pip install --only-binary=:all: --require-hashes \
             --requirement .github/requirements-ci.txt
-          python -m pip install pyright==1.1.414 vulture==2.16
+          python -m pip install pyright==1.1.414
           pyright --version && vulture --version
       - name: Save the pip and pyright cache
         if: github.ref == 'refs/heads/main' && steps.pip_cache.outputs.cache-hit != 'true'
@@ -1149,9 +1149,9 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
         run: scripts/ai-slop-report.sh "origin/$BASE_REF"
 
-      - name: Install locked root Biome toolchain and pinned knip
+      - name: Install locked root Biome and CI helper toolchains
         timeout-minutes: 3
-        run: npm ci --ignore-scripts && npm install --no-save --no-audit --no-fund --ignore-scripts knip@6.51.0
+        run: npm ci --ignore-scripts && npm ci --prefix scripts/ci-deps --ignore-scripts
       - name: Install pinned runner-policy and workflow-check dependencies
         timeout-minutes: 4
         if: needs.select-tests.outputs.run_workflows == 'true'
@@ -1161,7 +1161,6 @@ jobs:
           npm ci --prefix "$STANDARDS_DIR" --ignore-scripts
           npm ci --prefix "$STANDARDS_DIR/components/runner-policy"
           npm ci --prefix "$STANDARDS_DIR/components/concurrency-policy"
-          npm ci --prefix scripts/ci-deps
       - name: Save the npm cache
         if: github.ref == 'refs/heads/main' && steps.npm_cache.outcome == 'success' && steps.npm_cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6

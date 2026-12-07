@@ -142,7 +142,7 @@ class IssueStatusConfig:
 ISSUE_STATUS_KEY = "models.issue-status"
 
 
-# magic-id: allow GitHub platform github-actions[bot] user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+# magic-id: allow GitHub platform github-actions[bot] user ID (https://docs.github.com/en/rest/users/users)
 ACTIONS_BOT = (41898282, "github-actions[bot]")
 
 

@@ -8,7 +8,7 @@ import { laneChecker, withoutBinding } from "./lane-binding.mjs";
 
 const SHA = /^[0-9a-f]{40}$/u;
 const LANES = new Set(["claude-review", "claude-security-review"]);
-export const ACTIONS_BOT_ID = 41898282; // magic-id: allow GitHub platform github-actions[bot] user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+export const ACTIONS_BOT_ID = 41898282; // magic-id: allow GitHub platform github-actions[bot] user ID (https://docs.github.com/en/rest/users/users)
 const MAX_BODY = 4000;
 
 const ACTOR = "__typename login ... on Bot { databaseId }";

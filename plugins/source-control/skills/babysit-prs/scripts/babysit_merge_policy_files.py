@@ -186,7 +186,7 @@ def changed_files(
     )
 
 
-# magic-id: allow GitHub platform web-flow committer user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+# magic-id: allow GitHub platform web-flow committer user ID (https://docs.github.com/en/rest/users/users)
 WEB_FLOW_ID = 19864447
 
 
