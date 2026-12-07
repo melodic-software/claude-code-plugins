@@ -3,6 +3,12 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [19.4.6] - 2026-12-07
+
+### Changed
+
+- Use plain verb-first issue titles and body-marker identity (`<!-- upstream-drift: <repo> -->` + `recurring` label) for upstream-drift and changelog issues.
+
 ## [19.4.5] - 2026-12-07
 
 ### Changed
