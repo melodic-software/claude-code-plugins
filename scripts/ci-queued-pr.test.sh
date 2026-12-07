@@ -2,6 +2,7 @@
 # test-scope: .github/actions/log-api-budget/api-budget.bash
 # test-scope: .github/scripts/pr-require-checks/retry-call.bash
 # test-scope: .github/scripts/pr-require-checks/rate-stop.bash
+# test-scope: .github/scripts/pr-require-checks/resolve-queued-pr.sh
 # test-scope: .github/workflows/pr-require-checks.yml
 set -uo pipefail
 
