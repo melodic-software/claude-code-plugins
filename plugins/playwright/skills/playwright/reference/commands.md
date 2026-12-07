@@ -172,7 +172,7 @@ Session isolation with `-s=<name>`: see [sessions.md](sessions.md). `--headed` o
 
 ## Examples
 
-**Form submission**
+### Form submission
 
 ```bash
 playwright-cli -s=form open https://example.com/form
@@ -184,7 +184,7 @@ playwright-cli -s=form snapshot
 playwright-cli -s=form close
 ```
 
-**DevTools inspection**
+### DevTools inspection
 
 ```bash
 playwright-cli open https://example.com
@@ -196,7 +196,7 @@ playwright-cli requests --all
 playwright-cli close
 ```
 
-**Record a demonstrated flow**
+### Record a demonstrated flow
 
 When the user performs the steps in the browser instead of describing them, capture the actions as Playwright code. Use the same `-s=<flow>` as the rest of the named-session flow (`reference/sessions.md`); omitting `-s` records the unnamed default browser.
 

@@ -125,7 +125,7 @@ Every plan gets a blast-radius check. Read [context/stress-test-triggers.md](str
 
 Present the assessment:
 
-```
+```text
 Blast radius: [LOW / MEDIUM / HIGH / CRITICAL]
 Reviewer: [ran / skipped] (<reason>)
 Stress-test needed: [Yes — invoking /planning:devils-advocate / No — research validation is sufficient]

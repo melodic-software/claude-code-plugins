@@ -8,7 +8,7 @@ Built-in workflow tools: Parts 5–6 (Feb 27, Mar 7–10, 2026).
 
 Parallel agents improve code quality, tune efficiency, ensure CLAUDE.md compliance. Append `/simplify` to any prompt after changes.
 
-```
+```text
 > hey claude make this code change then run /simplify
 ```
 
@@ -29,11 +29,11 @@ Plan code migrations interactively, then execute in parallel via dozens of agent
 - **Pointer**: before relying on a recurring `/loop` job outliving a long run, fetch
   [Seven-day expiry](https://code.claude.com/docs/en/scheduled-tasks#seven-day-expiry) live.
 
-```
+```text
 > /loop babysit all my PRs. Auto-fix build issues and when comments come in, use a worktree agent to fix them
 ```
 
-```
+```text
 > /loop every morning use the Slack MCP to give me a summary of top posts I was tagged in
 ```
 
@@ -54,7 +54,7 @@ Source: https://x.com/bcherny/status/2031089411820228645
 
 Slash command for side-chain conversations while Claude is working. Single-turn, no tool calls, full conversation context.
 
-```
+```text
 > /btw what does the retry logic do?
 ```
 

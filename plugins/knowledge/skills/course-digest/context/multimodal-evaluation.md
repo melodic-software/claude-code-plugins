@@ -89,7 +89,7 @@ for repo application).
 
 ### Option A: Dedicated Frame-Analysis Phase (Recommended for Scale)
 
-```
+```text
 Phase 2: Extract → transcripts + frames
 Phase 2.5: Analyze Frames (NEW) → OCR + slide extraction
 Phase 3: Synthesize → module summaries (using ALL context)

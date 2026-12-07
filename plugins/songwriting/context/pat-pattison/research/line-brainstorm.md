@@ -152,7 +152,7 @@ Post-dump:
 
 ## Output format
 
-```
+```text
 LINE BRAINSTORM — "<the current line verbatim>"
 
 Source: <verse 1 line 3 / chorus last line / etc.>
@@ -259,7 +259,7 @@ Hand-off:
 
 Append:
 
-```
+```text
 ──────────────────────────────────────────────
 STABILITY PROFILE — <section type>
 ──────────────────────────────────────────────

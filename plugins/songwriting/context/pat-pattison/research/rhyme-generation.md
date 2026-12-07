@@ -443,7 +443,7 @@ intent, not by your top guess.
 
 Format:
 
-```
+```text
 Stressed vowel: long-O (as in "lonely"), coda n
 Source stress: trochee (X.)
 

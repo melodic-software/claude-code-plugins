@@ -89,7 +89,7 @@ That list proves the audit was thorough and didn't skip files.
 
 For each finding:
 
-```
+```text
 - file: <path:line>
 - category: <doc-drift|config-drift|code-quality|architecture|missing-enforcement>
 - severity: <error|warning|info>

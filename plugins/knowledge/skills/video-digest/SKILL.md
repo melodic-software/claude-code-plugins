@@ -145,7 +145,7 @@ node "${CLAUDE_PLUGIN_ROOT}/skills/video-digest/extraction/run.mjs" --data-dir "
 
 Ordered phase spine. Each phase's procedure, inputs, and outputs: `context/watch-pipeline.md`. Read it before starting. Diagram: `context/workflow.md`.
 
-**Bootstrap contract**
+### Bootstrap contract
 
 1. **Prerequisites gate**. Run `setup-deps.mjs`; stop if it fails (report its failure text) or the
    pre-computed context above shows MISSING, or a version below its floor, for the node

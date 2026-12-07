@@ -124,7 +124,7 @@ When precision emerges from a domain expert's words, key term definitions are ca
 
 A key reference diagram drawn on a flip chart during workshops. It shows the relationship between all building blocks in a single flow:
 
-```
+```text
 [Read Model] → [Actor] → [Command] → [Aggregate] → [Domain Event] → [Policy] → [Command] ...
                                                           ↓
                                                    [External System]

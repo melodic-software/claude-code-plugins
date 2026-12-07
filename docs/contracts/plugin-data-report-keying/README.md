@@ -56,7 +56,7 @@ there.
 A plugin writing under `${CLAUDE_PLUGIN_DATA}` puts a **state key** between the plugin's own
 namespace and the filename:
 
-```
+```text
 ${CLAUDE_PLUGIN_DATA}/<component>/<state-key>/<filename>
 ```
 

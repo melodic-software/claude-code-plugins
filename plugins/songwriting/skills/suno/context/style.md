@@ -109,7 +109,7 @@ The final layer paints the **acoustic environment**, what makes a track sound "p
 
 Four equivalent syntaxes. **`no X` is most reliable and char-efficient.**
 
-```
+```text
 no vocals, no autotune, no reverb wash, dry mix
 without drums, without synths
 exclude electric guitar, exclude pad synths
@@ -146,7 +146,7 @@ The `no X` syntax is community-attested. No source establishes that negatives mu
 
 **Pop:**
 
-```
+```text
 synth-pop, 80s-inspired, euphoric and nostalgic,
 shimmering analog synths, warm Moog bass, punchy drum machine,
 ethereal female vocals with reverb tail, 118 BPM,
@@ -157,7 +157,7 @@ Char count: ~210. Plenty of headroom.
 
 **Indie folk:**
 
-```
+```text
 indie folk, fingerpicked acoustic guitar, warm upright bass,
 sparse brushed drums, intimate female vocals with slight rasp,
 94 BPM, key of D minor, vintage tube warmth,
@@ -166,7 +166,7 @@ no reverb wash, no synths, no drum machines
 
 **Trap:**
 
-```
+```text
 trap hip-hop, deep 808 sub-bass, hi-hat rolls and triplets,
 mumbling melodic flow, 140 BPM, F# minor,
 sidechain on pads, modern hyper-compressed mix,

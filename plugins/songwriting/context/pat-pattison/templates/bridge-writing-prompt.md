@@ -5,7 +5,7 @@ when a draft bridge isn't doing the bridge work.
 
 ## Step 1: Diagnose need (writer-facing)
 
-```
+```text
 Bridge decision first.
 
 What's the song's shape so far?
@@ -38,7 +38,7 @@ Surface 2-3 candidate missing angles. Writer picks one.
 
 ## Step 3: Three bridge functions check (*Essential Guide to Lyric Form and Structure* (1991), Chapter 6)
 
-```
+```text
 A bridge must do at least one of:
 
 1. **Break monotony**: contrasts established structure to reset the ear
@@ -56,7 +56,7 @@ Rewrite or remove.
 
 ## Step 4: Choose contrast axes (writer-facing)
 
-```
+```text
 Pick 2-3 axes to contrast against the verses:
 
 - **Phrase length**: verses 4-stress → bridge 5-stress (slowdown) or 3-stress (speedup)
@@ -75,7 +75,7 @@ Which axes match the perspective shift?
 
 ## Step 5: Object-write the missing angle (writer-facing)
 
-```
+```text
 Before drafting, object-write the perspective angle from Step 2 for 10
 minutes. Per Pat's seven senses. Generate raw vocabulary for the bridge,
 specifically from the angle the verses haven't carried.
@@ -98,7 +98,7 @@ contrast axes actually contrast?
 
 ## Step 7: Test homecoming / transition (writer-facing)
 
-```
+```text
 Sing the transition aloud:
 
 - Bridge → final chorus (or B → final A in AABA)
@@ -122,7 +122,7 @@ items:
 
 ## Failure modes (recovery prompts)
 
-```
+```text
 "Bridge that's another verse" → uses verse structure + verse angle
   → rewrite for new angle (Function 3) + structural contrast (Function 2)
 

@@ -97,7 +97,7 @@ Fear makes you tentative, uncommunicative, and avoidant of feedback. TDD inverts
 
 Without TDD (death spiral, a positive feedback loop with an even number of negative connections):
 
-```
+```text
 Stress ──⊖──→ Testing ──⊖──→ Errors ────→ Stress
   ↑                                          │
   └──────────────────────────────────────────┘
@@ -105,7 +105,7 @@ Stress ──⊖──→ Testing ──⊖──→ Errors ────→ Stre
 
 With TDD (virtuous cycle, replacing "Testing" with "Automated Testing"):
 
-```
+```text
 Stress ──→ Run Tests ──→ Green Bar ──→ Confidence ──⊖──→ Stress
                                                           │
   ↑                                                       │
@@ -116,7 +116,7 @@ Stress ──→ Run Tests ──→ Green Bar ──→ Confidence ──⊖─
 
 ### Fatigue/Judgment Loop (Ch 26)
 
-```
+```text
 Fatigue ──⊖──→ Judgment ──⊖──→ Fatigue
 ```
 

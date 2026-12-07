@@ -115,7 +115,7 @@ changes a tier's max upload):
 3. Arm with Record button
 4. Set the prompt for that track only. Describe just the instrument:
 
-   ```
+   ```text
    tenor sax solo, smooth jazz phrasing, breathy mid-register, 8-bar lead
    ```
 
@@ -138,7 +138,7 @@ changes a tier's max upload):
 3. `Add a new track` for the replacement
 4. Prompt narrowly. Describe just the instrument:
 
-   ```
+   ```text
    punchy 808 trap drums with hi-hat triplets, no other percussion, 140 BPM
    ```
 

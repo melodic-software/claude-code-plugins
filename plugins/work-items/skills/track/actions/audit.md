@@ -4,7 +4,7 @@ Detect stale claims, orphaned recurring entries, and label hygiene issues, and c
 
 ## Usage
 
-```
+```text
 /work-items:track audit
 ```
 

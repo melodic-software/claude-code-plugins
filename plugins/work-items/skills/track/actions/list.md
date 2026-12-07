@@ -4,7 +4,7 @@ List work items with optional filtering.
 
 ## Usage
 
-```
+```text
 /work-items:track list [--category <name>] [--label <name>] [--state <open|closed|all>] [--assignee <login>] [--limit <n>] [--search <query>] [--parent <id>]
 ```
 

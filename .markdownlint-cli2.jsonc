@@ -1,10 +1,15 @@
 {
   "overrides": [
     {
-      // reader: eval cases hold the user messages, fixtures and rubrics the agent or judge under test reads verbatim,
-      // and a title line changes the case: https://github.com/melodic-software/claude-code-plugins/blob/main/docs/review/evals.md#when-a-run-is-required
+      // reader: eval cases hold the user messages, golden fixtures and rubrics the agent or judge under test reads
+      // verbatim, so altering headings, emphasis or code fences changes the case: https://github.com/melodic-software/claude-code-plugins/blob/main/docs/review/evals.md#when-a-run-is-required
       "filter": ["plugins/*/evals/**", "plugins/*/skills/*/evals/**"],
-      "config": { "MD041": false },
+      "config": {
+        "MD025": false,
+        "MD036": false,
+        "MD040": false,
+        "MD041": false
+      },
       "combine": "merge"
     },
     {

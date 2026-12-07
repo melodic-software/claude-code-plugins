@@ -4,7 +4,7 @@ Claim a work item through the seam (assignee + lease record).
 
 ## Usage
 
-```
+```text
 /work-items:track start <number or text match>
 ```
 

@@ -10,7 +10,7 @@ This document defines the repeatable process for improving the **output of a sim
 
 ## The Iteration Cycle
 
-```
+```text
 ┌─────────────┐
 │  1. RUN     │  Run a simulation (any domain, any format subset)
 └──────┬──────┘

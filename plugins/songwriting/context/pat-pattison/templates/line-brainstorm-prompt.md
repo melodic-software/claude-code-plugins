@@ -30,7 +30,7 @@ alternates (use `variations`), or single-rhyme lookup (use `rhyme`).
 
 ## Template output
 
-```
+```text
 LINE BRAINSTORM: "<the line verbatim>"
 
 Source: <section> <line N>
@@ -189,7 +189,7 @@ When the writer asks for a whole section (Scope B per
 [line-brainstorm.md](../research/line-brainstorm.md)), run the 5-column
 template for each line, then append:
 
-```
+```text
 ──────────────────────────────────────────────
 STABILITY PROFILE: <section type>
 ──────────────────────────────────────────────

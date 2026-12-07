@@ -506,7 +506,7 @@ chapter per box, not Chapter 9 for all three)**
 
 ## Pre-lock-title checklist
 
-**Sound: this file's own title workflow, built on Pat's material**
+### Sound: this file's own title workflow, built on Pat's material
 
 Pat has no "pre-lock the title" checklist. These boxes are this repo's routine;
 what is his are the underlying tools they invoke: the rhyme conditions and
@@ -523,7 +523,7 @@ cite it here.
 - [ ] front-heavy or back-heavy noted (phrasing.md)
 - [ ] stress pattern named (per `meter.md` paradigms)
 
-**Meaning: this file's own, no book source**
+### Meaning: this file's own, no book source
 
 - [ ] central idea named in one sentence, the one box with a book anchor:
       "The CENTRAL IDEA is the main message of the lyric."
@@ -532,7 +532,7 @@ cite it here.
 - [ ] POV implied (who says this, to whom)
 - [ ] one paragraph of "what the song is about" written before drafting
 
-**Form fit: this file's synthesis; the underlying distinctions are Pat's**
+### Form fit: this file's synthesis; the underlying distinctions are Pat's
 
 <!-- The "does the title repeat well? → chorus form / does it live once? →
      verse/refrain or AABA" decision procedure is not in Essential Guide to

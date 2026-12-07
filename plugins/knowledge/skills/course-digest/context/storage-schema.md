@@ -12,7 +12,7 @@ Derive slug from course title: lowercase, kebab-case, max 40 chars, include inst
 
 ## Directory structure
 
-```
+```text
 courses/<platform>/<slug>/
   course.json                    # Course metadata + extraction progress
   modules/

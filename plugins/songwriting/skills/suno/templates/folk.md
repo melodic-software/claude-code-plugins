@@ -4,7 +4,7 @@ Indie folk / acoustic singer-songwriter. For country-leaning variants, swap desc
 
 ## Style prompt
 
-```
+```text
 indie folk, fingerpicked acoustic guitar, warm upright bass,
 sparse brushed drums, intimate female vocals with slight rasp,
 94 BPM, key of D minor,
@@ -13,7 +13,7 @@ no reverb wash, no synths, no drum machines
 
 ## Lyrics shell
 
-```
+```text
 [Intro]
 [Verse 1]
 Story-driven, first-person, concrete imagery

@@ -17,7 +17,7 @@ skip is fine; silent skips are not.
 
 Confirm scope first:
 
-```
+```text
 What are you pre-locking?
 - [a] A single line
 - [b] A section (verse / chorus / bridge / refrain / TB)
@@ -32,7 +32,7 @@ Or paste what you want audited.
 
 For the chosen line, walk through each cluster aloud with the writer:
 
-```
+```text
 **Line:** "<the line>"
 
 **Stress & meter** (*Essential Guide to Lyric Form and Structure* (1991), Chapter 3; *Songwriting Without Boundaries* (2011), Challenge 4)
@@ -87,7 +87,7 @@ the writer at once unless asked.
 
 After running per-line on the section's lines, zoom out:
 
-```
+```text
 **Section:** <type, one of verse / chorus / bridge / refrain / TB>
 
 **Section type diagnosis** (*Essential Guide to Lyric Form and Structure* (1991), Chapter 5)
@@ -115,7 +115,7 @@ After running per-line on the section's lines, zoom out:
 
 ## Pre-lock-title walkthrough
 
-```
+```text
 **Sound**
 - [ ] Stressed vowel identified?
 - [ ] Family rhymes plausible? (internal generation + optional Datamuse)
@@ -137,7 +137,7 @@ After running per-line on the section's lines, zoom out:
 
 ## Pre-lock-form walkthrough
 
-```
+```text
 - [ ] Central section chosen (chorus or refrain)?
 - [ ] Title position decided?
 - [ ] Repetition strategy: chorus repaints? refrain exact?
@@ -148,7 +148,7 @@ After running per-line on the section's lines, zoom out:
 
 ## After the walkthrough
 
-```
+```text
 Unresolved items:
 - <item 1>
 - <item 2>

@@ -60,7 +60,7 @@ Show what changed structurally with `git diff --stat` and `git diff --name-statu
 
 ### 6. Report
 
-```
+```markdown
 ## Refactor Confirmation
 
 ### Refactor Description

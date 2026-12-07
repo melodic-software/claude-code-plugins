@@ -88,7 +88,7 @@ incomplete run, which the no-lock read-only policy otherwise makes undecidable.
 **The lease is written and classified by a script, not by hand.** `scripts/run-state.sh` owns the
 write and the verdict:
 
-```
+```bash
 bash "<skill-dir>/scripts/run-state.sh" paths \
   --plugin-data "${CLAUDE_PLUGIN_DATA}" --run-id <run-id>
 bash "<skill-dir>/scripts/run-state.sh" lease acquire \

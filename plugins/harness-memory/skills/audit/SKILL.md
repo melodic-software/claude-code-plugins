@@ -159,7 +159,7 @@ Load [context/fix.md](context/fix.md) for the fix-with-approval workflow.
 Every action that touches the report uses **one** path, resolved here: `audit` writes it, `report`
 serves it, `fix` acts on it.
 
-```
+```text
 ${CLAUDE_PLUGIN_DATA}/audit/<state-key>/last-audit.md
 ```
 

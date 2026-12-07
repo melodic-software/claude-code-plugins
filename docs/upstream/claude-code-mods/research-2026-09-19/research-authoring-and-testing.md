@@ -8,7 +8,7 @@ Everything here was exercised on this machine unless marked otherwise.
 
 ## File layout
 
-```
+```text
 <plugin>/
   .claude-plugin/plugin.json      name, version, description, author
                                   + "types": "./types/index.d.ts"  (if it provides a noun)

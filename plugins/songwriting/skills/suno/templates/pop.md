@@ -4,7 +4,7 @@ Mainstream radio-ready pop. Front-loads catchy hook, polished mix, female lead b
 
 ## Style prompt
 
-```
+```text
 synth-pop, 80s-inspired, euphoric and nostalgic,
 shimmering analog synths, warm Moog bass, punchy drum machine,
 ethereal female vocals with layered harmonies, 118 BPM,
@@ -13,7 +13,7 @@ polished radio-ready production, no autotune
 
 ## Lyrics shell
 
-```
+```text
 [Intro]
 [Verse 1]
 Concrete imagery — present tense, specific

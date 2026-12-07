@@ -227,7 +227,7 @@ to evaluate. Derive the key from a command you run.
 
 **Open the report with a three-line header**, so a file that survives is self-describing:
 
-```
+```text
 Resolved root: <absolute path audited>
 Scope filter:  <the scope argument this run used, or "all">
 Run (UTC):     <ISO-8601 timestamp>

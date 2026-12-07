@@ -4,7 +4,7 @@ Guitar-driven rock. Default to grunge-leaning raw production; tweak for cleaner 
 
 ## Style prompt
 
-```
+```text
 grunge rock, distorted Fender guitars, raw male vocals,
 driving snare and tom fills, 4/4 135 BPM, A minor,
 no synths, lo-fi rehearsal-room warmth
@@ -12,7 +12,7 @@ no synths, lo-fi rehearsal-room warmth
 
 ## Lyrics shell
 
-```
+```text
 [Intro]
 [Guitar Solo]
 

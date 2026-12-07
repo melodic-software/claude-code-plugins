@@ -57,7 +57,7 @@ One of the most underused power techniques. The global style prompt sets the son
 
 Two separators work, and both go on the same `[Tag]` line:
 
-```
+```text
 [Verse: whispered, acoustic guitar only]
 [Bridge | dark | introspective | sparse]
 [Chorus: belted, layered harmonies, full band]
@@ -83,7 +83,7 @@ Keep modifiers short: 2-4 words each, 4-7 modifiers per section (see "Descriptor
 
 ### Working example: full song with section overrides
 
-```
+```text
 [Intro: ambient pad, no rhythm]
 
 [Verse 1: piano only, no drums, intimate]
@@ -141,7 +141,7 @@ Empirical community consensus: **4-7 descriptors per `[Tag: ...]` block** produc
 
 Use these labels for structural section tags. Non-standard labels (`[Hook Variation]`, `[Final Push]`) get parsed as sung lyrics text, not structure. Instrument-specific solo labels are covered below.
 
-```
+```text
 [Intro] [Verse] [Verse 1] [Verse 2] [Verse 3]
 [Pre-Chorus] [Chorus] [Hook] [Post-Chorus] [Refrain]
 [Bridge] [Break] [Breakdown] [Build] [Build-Up]
@@ -178,7 +178,7 @@ Two conditions carry both bracket rows: a **recognized** label, **on its own lin
 
 Combine all three for arrangement-level precision:
 
-```
+```text
 [Chorus: full band, layered harmonies]
 The night is calling (echoes)
 The night is calling (whispered)

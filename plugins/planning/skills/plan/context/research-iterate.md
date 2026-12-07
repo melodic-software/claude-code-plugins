@@ -4,7 +4,7 @@ When `/planning:devils-advocate` surfaces CRITICAL or HIGH findings that weaken 
 
 ## The Loop
 
-```
+```text
 Plan (Steps 2-3)
   │
   ├── /planning:devils-advocate finds CRITICAL/HIGH issues

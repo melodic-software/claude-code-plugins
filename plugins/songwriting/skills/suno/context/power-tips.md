@@ -52,13 +52,13 @@ Practical: if mood matters more than genre for a specific song, lead with mood. 
 
 So: **a hypothesis with a clean design and no power behind it.** Recorded as an anecdote and as the shape a real test would take, not as evidence. Prefer the hierarchy framing below, which independent sources do support; do not state that order encodes priority.
 
-```
+```text
 synth-pop with dream-pop textures
 ```
 
 vs
 
-```
+```text
 dream-pop with synth-pop production
 ```
 
@@ -141,7 +141,7 @@ Use punctuation as **rhythm notation**, not just orthography. A line with no com
 
 Counter the AI tendency to cram lyrics wall-to-wall. Insert deliberate breathing room:
 
-```
+```text
 [Verse 1]
 First narrative beat
 Second line landing the image
@@ -154,7 +154,7 @@ Tension building...
 
 Or describe the gap:
 
-```
+```text
 [Instrumental Break: drums solo, building intensity]
 [Breakdown: bass and synth pad only, 4 bars]
 [Silence: 2 seconds before drop]
@@ -194,7 +194,7 @@ For a specific reference song, describe what you hear rather than naming artist 
 
 Style prompt:
 
-```
+```text
 2000s indie rock, anthemic and driving, jangly clean Telecaster,
 bouncing 16th-note hi-hats, melodic male tenor, 148 BPM,
 key of D-flat major, polished radio production with vintage warmth
@@ -202,7 +202,7 @@ key of D-flat major, polished radio production with vintage warmth
 
 Lyrics field with section overrides:
 
-```
+```text
 [Intro: bass + hi-hats, building]
 [Verse 1: clean guitar arpeggios, restrained drums, conversational vocal]
 [Chorus: full band kicks in, layered guitars, anthemic backing vocals]

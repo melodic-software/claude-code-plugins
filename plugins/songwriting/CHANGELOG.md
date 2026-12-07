@@ -1410,7 +1410,7 @@ of those rungs describes a writer driving the product and watching what
 happened. So `SKILL.md` gains one bullet placing these **off** the ladder, with
 a fixed label carried at every claim site:
 
-```
+```text
 writer-observed, single session (2026-08-12), n=1 — not externally corroborated
 ```
 
