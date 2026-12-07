@@ -1085,7 +1085,11 @@ class EveryVerdictReaderReadsTheSupersedeRule(unittest.TestCase):
 
     def test_no_caller_copies_the_config_into_a_reader_by_hand(self) -> None:
         here = pathlib.Path(ve.__file__).parent
-        for path in (here / "babysit_merge.py", here / "babysit_verify_evidence.py"):
+        paths = (
+            *sorted(here.glob("babysit_merge*.py")),
+            *sorted(here.glob("babysit_verify_evidence*.py")),
+        )
+        for path in paths:
             text = path.read_text(encoding="utf-8")
             with self.subTest(file=path.name):
                 self.assertNotRegex(text, r"max_fails\s*=\s*config\.max_verify_fails")
@@ -1100,7 +1104,11 @@ class EveryVerdictReaderReadsTheSupersedeRule(unittest.TestCase):
         changes the count, as it did the per-site scan this test replaced."""
         here = pathlib.Path(ve.__file__).parent
         sites = 0
-        for path in (here / "babysit_merge.py", here / "babysit_verify_evidence.py"):
+        paths = (
+            *sorted(here.glob("babysit_merge*.py")),
+            *sorted(here.glob("babysit_verify_evidence*.py")),
+        )
+        for path in paths:
             text = path.read_text(encoding="utf-8")
             sites += len(re.findall(r"(?<!def )\bconfigured_reader\(", text))
             sites += len(re.findall(r"\breader\.configure\(config\)", text))
