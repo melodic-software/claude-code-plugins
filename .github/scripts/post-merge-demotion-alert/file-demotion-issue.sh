@@ -472,7 +472,7 @@ revert_pass() {
   local delim
   delim="EOF_$(openssl rand -hex 16)"
   {
-    echo "revert-title=Post-merge revert${names:+ of $names} at ${RUN_SHA:0:12}: unattended merging demoted"
+    echo "revert-title=Restore unattended merging after revert${names:+ of $names} at ${RUN_SHA:0:12}"
     echo "revert-commits=${fresh[*]}"
     echo "revert-filer=$lane_filer"
     echo "revert-body<<$delim"
