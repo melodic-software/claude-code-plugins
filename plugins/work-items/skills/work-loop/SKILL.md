@@ -73,12 +73,10 @@ block every cycle as a report; run config is never read back from it (that file 
 ## Telemetry and durable loop state
 
 The telemetry home is a **per-lane tracking issue in the target repository**, resolved from launch
-config; default: the open `recurring`-labeled issue whose body line 1 is
-`<!-- harness-ops:lane-telemetry marker=work-loop -->` (plain verb-first title
-`Track work-loop loop-lane telemetry`) and whose author is the
-lane's write identity (the login the upsert script resolves), created through the seam `create-item`
-verb when none is left (announce the creation). Anyone can open an issue carrying that marker, so skip a
-match by any other author and name it in the cycle report. Maintain exactly one status
+config; default: the open `recurring`-labeled issue with body line 1
+`<!-- harness-ops:lane-telemetry marker=work-loop -->` (title `Track work-loop loop-lane telemetry`) authored by the lane's write identity (the login the upsert script resolves), created via the seam `create-item`
+verb when absent (announce creation). Anyone can open an issue with that marker, so skip matches
+by other authors and name them in the cycle report. Maintain exactly one status
 comment on it **per lane instance**, sentinel-identified and edited in place (the `harness-ops`
 lane-telemetry contract; one writer identity owns a marker). The upsert itself, lane-instance
 validation, the singleton lookup, the body gate, the write-status check and read-back, the
