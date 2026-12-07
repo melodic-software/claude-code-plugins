@@ -36,8 +36,6 @@ git -C "$repo" add -A
 git -C "$repo" commit -q -m "seed"
 real_repo="$(cd "$repo" && pwd -P)"
 
-# Stub only strace and the selector so scripts/selection-audit.sh itself builds
-# gaps.tsv, suites.tsv, and verdicts.tsv from its real report contract.
 cat >"$TMP/bin/strace" <<'EOF'
 #!/usr/bin/env bash
 out=""
