@@ -24,14 +24,17 @@ if gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$branch" --silent 2>/dev/null;
 else
   gh api -X POST "$refs" -f ref="refs/heads/$branch" -f sha="$MAIN_SHA" --silent
 fi
+# shellcheck disable=SC2016 # GraphQL variable, not shell expansion
+query='mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { oid } } }'
 jq -n \
+  --arg query "$query" \
   --arg repo "$GITHUB_REPOSITORY" \
   --arg oid "$MAIN_SHA" \
   --arg branch "$branch" \
   --arg headline "$title" \
   --slurpfile additions "$adds" \
   '{
-    query: "mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { oid } } }",
+    query: $query,
     variables: {input: {
       branch: {repositoryNameWithOwner: $repo, branchName: $branch},
       expectedHeadOid: $oid,

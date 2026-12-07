@@ -1,3 +1,4 @@
+// test-scope: .github/workflows/*.yml .github/actions/*/action.yml
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";

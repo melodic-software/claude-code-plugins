@@ -20,7 +20,10 @@ while IFS= read -r -d '' path; do
 done < <(git diff --cached --name-only --diff-filter=AM -z)
 git diff --cached --name-only --diff-filter=D -z |
   jq -Rs 'split("\u0000") | map(select(length > 0) | {path: .})' >"$dels"
+# shellcheck disable=SC2016 # GraphQL variable, not shell expansion
+query='mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { oid } } }'
 jq -n \
+  --arg query "$query" \
   --arg repo "$GITHUB_REPOSITORY" \
   --arg oid "$MAIN_SHA" \
   --arg stage "$stage" \
@@ -28,7 +31,7 @@ jq -n \
   --slurpfile additions "$adds" \
   --slurpfile deletions "$dels" \
   '{
-    query: "mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { oid } } }",
+    query: $query,
     variables: {input: {
       branch: {repositoryNameWithOwner: $repo, branchName: $stage},
       expectedHeadOid: $oid,

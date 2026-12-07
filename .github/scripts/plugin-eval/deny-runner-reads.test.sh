@@ -11,9 +11,17 @@ SCRIPT="$ROOT/.github/scripts/plugin-eval/deny-runner-reads.sh"
 TMP_ROOT="$(mktemp -d)"
 trap 'rm -rf "$TMP_ROOT"' EXIT
 
+BIN_NONE="$TMP_ROOT/bin-none"
+mkdir -p "$BIN_NONE"
+cat >"$BIN_NONE/readlink" <<'SH'
+#!/usr/bin/env bash
+echo "/usr/bin/bash"
+SH
+chmod +x "$BIN_NONE/readlink"
+
 gh_out="$TMP_ROOT/out"
 : >"$gh_out"
-out="$(RUNNER_WORKSPACE="$TMP_ROOT/work/repo" GITHUB_OUTPUT="$gh_out" bash "$SCRIPT" 2>&1)"
+out="$(PATH="$BIN_NONE:$PATH" RUNNER_WORKSPACE="$TMP_ROOT/work/repo" GITHUB_OUTPUT="$gh_out" bash "$SCRIPT" 2>&1)"
 rc=$?
 if [[ $rc -ne 0 && "$out" == *"::error::no Runner.Worker process above this step"* ]]; then
   ok "fails closed when no Runner.Worker ancestor process exists"
