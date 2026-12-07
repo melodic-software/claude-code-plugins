@@ -2,7 +2,7 @@
 
 Policy for when plugin evals run, which cases run, and how results gate merges. Execution mechanics live in `/evals:plugin-eval`, statistics/grading in `/evals:methodology`, and CI enforcement in `.github/workflows/pr-run-plugin-evals.yml` and `.github/scripts/plugin-eval/`.
 
-## When a run is required
+## Where and on what
 
 - Required only for: a new case; a grader, prompt, fixture, or scaffold change; or a **cut** (removing/rewording instruction text in `SKILL.md`, reference/action files, or an agent body, including moving text to on-demand files or inserting negating words).
 - **Exempt (no run):** edits strictly inside `## Next`, `## Related`, or `## See also`; renaming routing headings; routing-only `description`/`when_to_use` edits; decided-term glossary swaps (`docs/glossary.md`); pure comment-line deletions outside agent-visible eval fixtures; description-only case edits; additive skill edits; swapping restated upstream facts for pointers; and validated renamed-reference repairs (`plugins/evals/skills/plugin-eval/scripts/select-cases.py` is the canonical classifier).

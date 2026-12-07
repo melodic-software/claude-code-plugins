@@ -13,6 +13,7 @@ import os
 import re
 import sys
 from pathlib import Path
+from typing import NoReturn, cast
 
 TARGET_RE = re.compile(r"(?<![\w/.-])/([a-z0-9-]+):([a-z0-9-]+)")
 SECTION_RE = re.compile(r"^## (.+?)[ \t]*$")
@@ -25,9 +26,9 @@ CROSS_PATH_RE = re.compile(r"plugins/([a-z0-9-]+)/skills/([a-z0-9-]+)/SKILL\.md"
 BASELINE_LINE_RE = re.compile(r"^([^\s]+\.md)\s+([1-9][0-9]*)$")
 
 
-def die(message: str) -> None:
+def die(message: str) -> NoReturn:
     print(f"check-skill-prose-rules: {message}", file=sys.stderr)
-    sys.exit(2)
+    raise SystemExit(2)
 
 
 def load_baseline(path: Path) -> dict[str, int]:
@@ -43,7 +44,7 @@ def load_baseline(path: Path) -> dict[str, int]:
         if not stripped:
             continue
         match = BASELINE_LINE_RE.match(stripped)
-        if not match:
+        if match is None:
             die(f'{path}:{lineno}: "{stripped}" is not "<markdown path> <count>"')
         entries[match.group(1)] = int(match.group(2))
     return entries
@@ -53,14 +54,21 @@ def load_dependencies(manifest: Path) -> set[str]:
     if not manifest.exists():
         return set()
     try:
-        data = json.loads(manifest.read_text(encoding="utf-8"))
+        raw_data: object = json.loads(manifest.read_text(encoding="utf-8"))
     except (OSError, ValueError) as err:
         die(f"cannot read {manifest}: {err}")
-    if not isinstance(data, dict):
+    if not isinstance(raw_data, dict):
         die(f"{manifest}: not a JSON object")
+    data = cast("dict[str, object]", raw_data)
+    deps_obj = data.get("dependencies")
+    if not isinstance(deps_obj, list):
+        return set()
     deps: set[str] = set()
-    for dep in data.get("dependencies") or []:
-        name = dep.get("name") if isinstance(dep, dict) else dep
+    for item in cast("list[object]", deps_obj):
+        if isinstance(item, dict):
+            name = cast("dict[str, object]", item).get("name")
+        else:
+            name = item
         if isinstance(name, str):
             deps.add(name.split("@", 1)[0])
     return deps
@@ -75,6 +83,28 @@ def body_lines(text: str) -> list[tuple[int, str]]:
                 start = idx + 1
                 break
     return [(n + 1, lines[n]) for n in range(start, len(lines))]
+
+
+def _scan_optional_mentions(
+    lineno: int,
+    line: str,
+    own: str,
+    plugins: set[str],
+    declared: set[str],
+) -> list[tuple[int, str]]:
+    hits: list[tuple[int, str]] = []
+    for match in TARGET_RE.finditer(line):
+        plugin = match.group(1)
+        if plugin == own or plugin in declared or plugin not in plugins:
+            continue
+        end = match.end()
+        if match.start() > 0 and line[match.start() - 1] == "`":
+            close = line.find("`", end)
+            end = close + 1 if close != -1 else end
+        if not IF_ENABLED_RE.match(line, end):
+            msg = f'optional-plugin mention {match.group(0)} lacks "(if enabled)"'
+            hits.append((lineno, msg))
+    return hits
 
 
 def scan_skill(
@@ -98,41 +128,57 @@ def scan_skill(
         if fenced:
             continue
         sec_match = SECTION_RE.match(line)
-        if sec_match:
+        if sec_match is not None:
             section = sec_match.group(1)
             if BANNED_H2_RE.match(line):
-                findings.append(
-                    (
-                        lineno,
-                        f'retired routing heading "{line.strip()}"; fold into ## Next, ## Related, or ## What this skill does not do',
-                    )
+                msg = (
+                    f'retired routing heading "{line.strip()}"; '
+                    "fold into ## Next, ## Related, or ## What this skill does not do"
                 )
+                findings.append((lineno, msg))
             continue
-        for match in CROSS_PATH_RE.finditer(line):
-            if match.group(1) != own:
-                findings.append(
-                    (
-                        lineno,
-                        f"cross-plugin path citation {match.group(0)}; cite /{match.group(1)}:{match.group(2)} instead",
-                    )
-                )
+        findings.extend(
+            (
+                lineno,
+                f"cross-plugin path citation {m.group(0)}; "
+                f"cite /{m.group(1)}:{m.group(2)} instead",
+            )
+            for m in CROSS_PATH_RE.finditer(line)
+            if m.group(1) != own
+        )
         if section not in ("Next", "Related"):
-            for match in TARGET_RE.finditer(line):
-                plugin = match.group(1)
-                if plugin == own or plugin in declared or plugin not in plugins:
-                    continue
-                end = match.end()
-                if match.start() > 0 and line[match.start() - 1] == "`":
-                    close = line.find("`", end)
-                    end = close + 1 if close != -1 else end
-                if not IF_ENABLED_RE.match(line, end):
-                    findings.append(
-                        (
-                            lineno,
-                            f'optional-plugin mention {match.group(0)} lacks "(if enabled)"',
-                        )
-                    )
+            findings.extend(
+                _scan_optional_mentions(lineno, line, own, plugins, declared)
+            )
     return findings
+
+
+def _evaluate_baseline(
+    hits: dict[str, list[tuple[int, str]]],
+    baseline: dict[str, int],
+    baseline_name: str,
+) -> list[str]:
+    offenders: list[str] = []
+    for rel, file_hits in sorted(hits.items()):
+        count = len(file_hits)
+        allowed = baseline.get(rel, 0)
+        if count > allowed:
+            offenders.extend(f"{rel}:{lineno}: {msg}" for lineno, msg in file_hits)
+            if allowed > 0:
+                offenders.append(
+                    f"{rel}: baseline allows {allowed} hit(s) and the file has {count}"
+                )
+        elif count < allowed:
+            offenders.append(
+                f"{rel}: lower baseline count in {baseline_name} "
+                f"from {allowed} to {count}"
+            )
+    offenders.extend(
+        f"{rel}: remove stale entry from {baseline_name}; 0 hits remain"
+        for rel in sorted(baseline)
+        if rel not in hits
+    )
+    return offenders
 
 
 def main() -> None:
@@ -164,28 +210,7 @@ def main() -> None:
         if file_hits:
             hits[rel] = file_hits
 
-    offenders: list[str] = []
-    for rel, file_hits in sorted(hits.items()):
-        count = len(file_hits)
-        allowed = baseline.get(rel, 0)
-        if count > allowed:
-            for lineno, msg in file_hits:
-                offenders.append(f"{rel}:{lineno}: {msg}")
-            if allowed > 0:
-                offenders.append(
-                    f"{rel}: baseline allows {allowed} hit(s) and the file has {count}"
-                )
-        elif count < allowed:
-            offenders.append(
-                f"{rel}: lower baseline count in {baseline_path.name} from {allowed} to {count}"
-            )
-
-    for rel in sorted(baseline):
-        if rel not in hits:
-            offenders.append(
-                f"{rel}: remove stale entry from {baseline_path.name}; 0 hits remain"
-            )
-
+    offenders = _evaluate_baseline(hits, baseline, baseline_path.name)
     if offenders:
         for line in offenders:
             print(line, file=sys.stderr)
@@ -193,7 +218,7 @@ def main() -> None:
             f"check-skill-prose-rules: {len(offenders)} finding(s).",
             file=sys.stderr,
         )
-        sys.exit(1)
+        raise SystemExit(1)
 
     print(
         f"check-skill-prose-rules: {len(skill_files)} skill(s) checked, "

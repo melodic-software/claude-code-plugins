@@ -10,11 +10,12 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
+from typing import NoReturn
 
 
-def die(message: str) -> None:
+def die(message: str) -> NoReturn:
     print(f"check-eval-raw-transcripts: {message}", file=sys.stderr)
-    sys.exit(2)
+    raise SystemExit(2)
 
 
 def collect_eval_roots(plugins_dir: Path) -> list[Path]:
@@ -27,9 +28,9 @@ def collect_eval_roots(plugins_dir: Path) -> list[Path]:
             eval_roots.append(top_eval)
         skills_dir = plugin_dir / "skills"
         if skills_dir.is_dir():
-            for skill_eval in sorted(skills_dir.glob("*/evals")):
-                if skill_eval.is_dir():
-                    eval_roots.append(skill_eval)
+            eval_roots.extend(
+                p for p in sorted(skills_dir.glob("*/evals")) if p.is_dir()
+            )
     return eval_roots
 
 
@@ -71,7 +72,7 @@ def main() -> None:
             f"check-eval-raw-transcripts: {len(findings)} finding(s).",
             file=sys.stderr,
         )
-        sys.exit(1)
+        raise SystemExit(1)
 
     print(f"check-eval-raw-transcripts: {checked} eval file(s) clean.")
 
