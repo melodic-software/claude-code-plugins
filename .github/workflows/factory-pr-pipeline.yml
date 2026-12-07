@@ -10,21 +10,14 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: factory-pr-pipeline-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: false
-
 jobs:
   pr-pipeline:
     name: PR Pipeline
-    if: >-
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      github.event.pull_request.head.repo.id == github.repository_id &&
-      !github.event.pull_request.draft &&
-      vars.FACTORY_REVIEW_DISABLED != 'true' &&
-      vars.FACTORY_SECURITY_REVIEW_DISABLED != 'true' &&
-      ((github.event_name == 'pull_request' && github.event.sender.id != 49699333) ||
-      (github.event_name == 'pull_request_target' && github.event.sender.id == 49699333 && github.event.pull_request.user.id == 49699333))
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+      cancel-in-progress: true
+    # magic-id: allow GitHub platform dependabot[bot] user ID for pull_request vs pull_request_target split (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.id == github.repository_id && !github.event.pull_request.draft && vars.FACTORY_REVIEW_DISABLED != 'true' && vars.FACTORY_SECURITY_REVIEW_DISABLED != 'true' && ((github.event_name == 'pull_request' && github.event.sender.id != 49699333) || (github.event_name == 'pull_request_target' && github.event.sender.id == 49699333 && github.event.pull_request.user.id == 49699333))
     cache-mode: none
     permissions:
       contents: read

@@ -551,7 +551,7 @@ test("a failed budget read proceeds", async () => {
 });
 
 const GATES = {
-  "pr-run-plugin-evals.yml": { "check-trigger": "switch", "compare-prepare": "switch", "compare-record": "switch" },
+  "pr-run-plugin-evals.yml": { "compare-prepare": "switch", "compare-record": "switch" },
   "pr-run-plugin-evals-leg.yml": { "run-eval": "switch" },
   "maintenance-delete-stale-branches.yml": { "select-stale-branches": "start", delete: "switch" },
   "maintenance-file-recurring-issues.yml": { "file-recurring-issues": "start" },

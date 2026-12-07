@@ -2,7 +2,7 @@ import { DO_NOT_MERGE, LANES_APP_LOGIN, MERGE_HOLD_LABELS, OUTSIDE_ACTOR_LABEL, 
 
 export { DO_NOT_MERGE, LANES_APP_LOGIN, OUTSIDE_ACTOR_LABEL, PR_VERIFY_FAILED_LABEL };
 
-export const ACTIONS_BOT_ID = 41898282;
+export const ACTIONS_BOT_ID = 41898282; // magic-id: allow GitHub platform github-actions[bot] user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
 
 export const AGENT_READY = "agent-ready";
 export const READY = "status: ready";

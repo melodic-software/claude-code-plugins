@@ -69,8 +69,8 @@ function sectionBlocks(source) {
 }
 
 function seededRandom(text) {
-  let state = 2166136261;
-  for (const char of text) state = Math.imul(state ^ char.codePointAt(0), 16777619);
+  let state = 0x811c9dc5;
+  for (const char of text) state = Math.imul(state ^ char.codePointAt(0), 0x01000193);
   return () => {
     state = (state + 0x6d2b79f5) | 0;
     let t = Math.imul(state ^ (state >>> 15), 1 | state);

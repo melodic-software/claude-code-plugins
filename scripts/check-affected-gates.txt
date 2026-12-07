@@ -52,6 +52,7 @@ workflow-schema ci-only ci-workflows composite: check-jsonschema
 workflow-naming ci-only ci-workflows composite: standards' github-actions-conventions naming lint
 graphql-operations ci-only ci-workflows composite
 runner-policy ci-only node check over the workflows, see its step in the workflow
+concurrency-policy ci-only node check over the workflows, node standards/components/concurrency-policy/concurrency-policy.mjs --root .
 queued-pr ci-only merge queue only
 changelog-fragments-release ci-only release pull request only, scripts/check-changelog-fragments.sh --check-release <base>
 vendor-version-bump ci-only scripts/check-vendor-version-bump.sh --check-bump <base>
@@ -76,6 +77,7 @@ gather-block ci-only whole-repo scanner, python3 scripts/sync-gather-block.py --
 conformance-registry ci-only whole-repo scanner, scripts/check-conformance-registry.sh --check
 contract-clause-coverage ci-only whole-repo scanner, python3 scripts/check-contract-clause-coverage.py
 convention-yaml-schema ci-only whole-repo scanner, scripts/check-convention-yaml.sh --check
+dead-code-diff ci-only diff-scoped dead-code scanner, bash scripts/check-dead-code-diff.sh --base <base>
 detector-eval-coverage ci-only whole-repo scanner, scripts/check-detector-eval-coverage.sh --check
 detector-findings-crosswalk ci-only whole-repo scanner, scripts/check-detector-findings-crosswalk.sh --check
 discriminating-test-skips ci-only whole-repo scanner, scripts/check-discriminating-test-skips.sh
@@ -94,11 +96,12 @@ killswitch-hoist ci-only whole-repo scanner, scripts/check-killswitch-hoist.sh
 lane-coverage ci-only whole-repo scanner, scripts/check-lane-coverage.sh --check
 lifecycle-map ci-only whole-repo scanner, scripts/check-lifecycle-map.sh --check
 line-citations ci-only whole-repo scanner, python3 scripts/check-line-citations.py
+literal-ban-policy ci-only whole-repo scanner, node standards/components/literal-ban-policy/check-literal-bans.mjs --root .
 lint-ratchets ci-only whole-repo scanner, python3 lib/ratchet.py check --file .github/lint-ratchets.json
 loop-lane-floor-drift ci-only whole-repo scanner, scripts/check-loop-lane-floor-drift.sh --check
 manifest-duplicate-keys ci-only whole-repo scanner, python3 scripts/check-manifest-duplicate-keys.py
 next-graph ci-only whole-repo scanner, python3 scripts/check-next-graph.py
-no-magic-ids ci-only whole-repo scanner, node standards/components/no-magic-ids/check-no-magic-ids.mjs --root . --mode advisory
+no-magic-ids ci-only whole-repo scanner, node standards/components/no-magic-ids/check-no-magic-ids.mjs --root .
 orphaned-fixtures ci-only whole-repo scanner, scripts/check-orphaned-fixtures.sh --check
 pipefail-grep-q ci-only whole-repo scanner, scripts/check-pipefail-grep-q.sh
 plugin-catalog-enablement ci-only whole-repo scanner, scripts/check-plugin-catalog-enablement.sh

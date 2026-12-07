@@ -335,23 +335,23 @@ models:
   issue-dimensions:
     fields:
       size:
-        field-id: 15462270
+        field-id: 15462270 # magic-id: allow Size field ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
         options:
-          "27053568": small
-          "27053567": medium
-          "27053566": large
+          "27053568": small # magic-id: allow Size=small option ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+          "27053567": medium # magic-id: allow Size=medium option ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+          "27053566": large # magic-id: allow Size=large option ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
       complexity:
-        field-id: 48625720
+        field-id: 48625720 # magic-id: allow Complexity field ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
         options:
-          "85127651": low
-          "85127652": medium
-          "85127653": high
+          "85127651": low # magic-id: allow Complexity=low option ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+          "85127652": medium # magic-id: allow Complexity=medium option ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+          "85127653": high # magic-id: allow Complexity=high option ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
       uncertainty:
-        field-id: 48625721
+        field-id: 48625721 # magic-id: allow Uncertainty field ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
         options:
-          "85127654": known
-          "85127655": knowable
-          "85127656": unknown
+          "85127654": known # magic-id: allow Uncertainty=known option ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+          "85127655": knowable # magic-id: allow Uncertainty=knowable option ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+          "85127656": unknown # magic-id: allow Uncertainty=unknown option ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
     sizes:
       small:
         base-turns: 75
@@ -372,19 +372,19 @@ models:
       knowable: run
       unknown: probe-first
   issue-status:
-    field-id: 48484079
+    field-id: 48484079 # magic-id: allow Work status field ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
     field-events-since: "2026-11-07T09:45:00Z"
     options:
-      "84879216": needs-triage
-      "84879217": needs-reporter-info
-      "84879218": needs-owner-decision
-      "84879219": needs-spec
-      "84879220": agent-ready
-      "86380002": confirmed
-      "86380003": ready
-      "86380004": deferred
-      "86380005": needs-human
-      "88599021": needs-prototype
+      "84879216": needs-triage # magic-id: allow needs-triage option ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+      "84879217": needs-reporter-info # magic-id: allow needs-reporter-info option ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+      "84879218": needs-owner-decision # magic-id: allow needs-owner-decision option ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+      "84879219": needs-spec # magic-id: allow needs-spec option ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+      "84879220": agent-ready # magic-id: allow agent-ready option ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+      "86380002": confirmed # magic-id: allow confirmed option ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+      "86380003": ready # magic-id: allow ready option ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+      "86380004": deferred # magic-id: allow deferred option ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+      "86380005": needs-human # magic-id: allow needs-human option ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+      "88599021": needs-prototype # magic-id: allow needs-prototype option ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
     labels:
       needs-triage:
         - needs-triage
@@ -480,11 +480,11 @@ post-merge:
 
 adoption:
   idle-hours: 2
-  spec-from-body-apps: [337859524, 300666570]
-  self-merging-apps: [337859524]
+  spec-from-body-apps: [337859524, 300666570] # magic-id: allow GitHub App bot user IDs (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+  self-merging-apps: [337859524] # magic-id: allow GitHub App bot user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
 
 review-threads:
-  reviewer-ids: [199175422, 62310815]
+  reviewer-ids: [199175422, 62310815] # magic-id: allow GitHub reviewer bot user IDs (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
   lane-cleared:
     resolve: true
     never-clear: [token, secret, credential, password, private key, signing key, api key, ssh key, account, billing, cost, spend]
@@ -558,7 +558,7 @@ merge:
   lane-prs: native
   baseline-file: docs/upstream/claude-code-native-surfaces.min.json
   synced-copy:
-    apps: [300666570]
+    apps: [300666570] # magic-id: allow melodic-standards-sync[bot] user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
     branch: chore/standards-sync
   refire-skip-branches: [release/plugins]
   require-verifier-verdict: true

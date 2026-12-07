@@ -78,8 +78,8 @@ test("a red summary names the failed cases or the suite that did not run in one 
   assert.match(summarizeScript, /echo "::error title=Plugin eval did not run%3A \$\{name\/\/\[\$'\\r\\n%:,'\]\/_\}::No result was written/);
   assert.match(summarizeScript, /elif \[\[ ! -e "\$annotation" \]\]; then\n\s+echo "::error title=Plugin eval did not run%3A [^\n]*::The result could not be read\."/);
   const { job } = workflowText(text);
-  assert.match(job("run-eval"), /advisory: \$\{\{ github\.event_name == 'workflow_dispatch' && inputs\.advisory == true \}\}/);
-  assert.match(job("run-eval-subscription"), /advisory: \$\{\{ github\.event_name == 'workflow_dispatch' && inputs\.advisory == true \}\}/);
+  assert.match(job("run-eval"), /advisory: \$\{\{ inputs\.advisory == true \}\}/);
+  assert.match(job("run-eval-subscription"), /advisory: \$\{\{ inputs\.advisory == true \}\}/);
 });
 
 test("a dispatched run writes the validity bash ran and verdict lines and the noise report into its uploaded results", () => {
@@ -103,7 +103,7 @@ test("both legs of a dispatched suite run keep each run's final reply beside its
   assert.equal(summarizeScript.match(capture)?.length, 1);
   const { job } = workflowText(text);
   assert.match(job("check-key-credit"), /inputs\.mode != 'compare'/);
-  assert.match(job("run-eval"), /needs: \[check-key-credit, check-trigger\]\n[\s\S]*needs\.check-key-credit\.result == 'success'/);
+  assert.match(job("run-eval"), /needs: check-key-credit\n[\s\S]*needs\.check-key-credit\.result == 'success'/);
   assert.match(job("run-eval"), /uses: \.\/\.github\/workflows\/pr-run-plugin-evals-leg\.yml /);
   assert.match(job("run-eval-subscription"), /inputs\.mode != 'compare'/);
   assert.match(job("run-eval-subscription"), /uses: \.\/\.github\/workflows\/pr-run-plugin-evals-leg\.yml /);
@@ -207,7 +207,7 @@ test("only the compare record job writes, after the verdict and a fresh head che
 });
 
 test("compare mode leaves the suite legs out and formats the compare run name", () => {
-  assert.match(text, /name: Check Key Credit\n(?: {4}#[^\n]*\n)* {4}if: >-\n {6}vars\.CLAUDE_EVALS_DISABLED == 'false' && \(\(github\.event_name == 'workflow_dispatch' && inputs\.mode != 'compare'\n/);
+  assert.match(text, /name: Check Key Credit\n(?: {4}#[^\n]*\n)* {4}if: >-\n {6}vars\.CLAUDE_EVALS_DISABLED == 'false' && github\.event_name == 'workflow_dispatch' && inputs\.mode != 'compare'\n/);
   assert.match(job("compare-prepare"), /if: >-\n {6}vars\.CLAUDE_EVALS_DISABLED == 'false'\n {6}&& github\.event_name == 'workflow_dispatch' && inputs\.mode == 'compare'\n/);
   assert.match(text, /format\('eval-compare pr=\{0\} head=\{1\} target=\{2\}', inputs\.pr, inputs\.head-sha, inputs\.target\)/);
 });

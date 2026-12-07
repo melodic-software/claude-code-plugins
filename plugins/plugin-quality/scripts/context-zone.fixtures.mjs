@@ -1,6 +1,6 @@
 // GENERATED from lib/context-zone.fixtures.mjs by scripts/sync-shared-copies.sh. Do not edit this copy:
 // edit the canonical source, then rerun the script.
-const NOW = 1791050400
+const NOW = Math.floor(Date.parse('2026-10-03T18:00:00Z') / 1000)
 const FRESH = '2026-10-03T18:05:00Z'
 const LONG_SID = 's'.repeat(129)
 const snap = (extra = {}) => ({

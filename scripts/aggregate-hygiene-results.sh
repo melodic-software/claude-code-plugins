@@ -332,7 +332,7 @@ JSON
   : >"$tmp/gh-calls"
   : >"$summary"
   out=$(env "${api[@]}" "HYGIENE_OUTPUT_DIR=$tmp/out" "GITHUB_STEP_SUMMARY=$summary" STEP_LOG_CHECKS='markdown typos' \
-    GITHUB_REPOSITORY=o/r CHECK_RUN_ID=117510416627 GH_TOKEN=t CHECK_RESULTS=$'markdown=failure\ntypos=success\n' bash "$self")
+    GITHUB_REPOSITORY=o/r CHECK_RUN_ID=117510416627 GH_TOKEN=t CHECK_RESULTS=$'markdown=failure\ntypos=success\n' bash "$self") # magic-id: allow synthetic check-run ID in embedded self-test (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
   [[ "$out" == '::error title=markdown failed::Hygiene check markdown finished with outcome: failure. This gate runs as a composite action; its own annotations:%0A'* ]] ||
     fail "a composite gate must quote its annotations under its name, got: $out"
   [[ "$out" == *'%0Aplugins/knowledge/skills/docpage-digest/SKILL.md:172: Lists should be surrounded by blank lines [Context: "- **Pointer**: <https://code.c..."]%0A'* ]] ||

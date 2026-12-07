@@ -5,6 +5,10 @@ topology, the escalation contract, the capability-tier vocabulary, or any loop-l
 major bump, and additive guidance is a minor bump. A new model release re-audits the capability-tier
 table (§3); drift found by that audit is recorded here.
 
+## [21.4.1] - 2026-12-07
+
+Patch. Updated operator steering docs for plugin evals to document `workflow_dispatch` after retiring the `eval: run` label relay workflow.
+
 ## [21.4.0] - 2026-12-03
 
 Minor. Layout and discovery update; no topology, escalation-contract mechanism, capability-tier, or loop-layer invariant changed.

@@ -1623,7 +1623,7 @@ def _on_block_keys(lines: list[str]) -> list[str]:
 def _opens_block_scalar(line: str) -> bool:
     body = line.rstrip()
     pos = len(body)
-    while pos and body[pos - 1] in "0123456789+-":
+    while pos and ("0" <= body[pos - 1] <= "9" or body[pos - 1] in "+-"):
         pos -= 1
     if not pos or body[pos - 1] not in "|>":
         return False

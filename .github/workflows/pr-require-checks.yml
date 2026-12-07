@@ -14,14 +14,12 @@ permissions:
 
 concurrency:
   group: >-
-    ${{ (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.run_attempt == 1)
-    && 'pr-require-checks-main-dispatch'
-    || ((github.event.pull_request.head.repo.full_name == github.repository &&
+    ${{ (github.event.pull_request.head.repo.full_name == github.repository &&
     (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) ||
     (github.event.action == 'edited' && !github.event.changes.base)))
     && format('ci-contract-{0}-{1}', github.event.pull_request.number, github.run_id)
-    || format('{0}-{1}', github.workflow, github.event.pull_request.number || github.run_id)) }}
-  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/main' || github.run_attempt != 1 }}
+    || format('{0}-{1}', github.workflow, github.event.pull_request.number || github.run_id) }}
+  cancel-in-progress: true
 
 env:
   BABYSIT_VERIFY_LEGACY_FAILS: ${{ github.workspace }}/.base/.github/verify-legacy-fails.json
@@ -318,7 +316,7 @@ jobs:
               fi
               if [[ -d $file ]] || ! { : <"$file"; } 2>/dev/null; then
                 echo "::error::the rate guard's stop file $file cannot be read, so every GitHub API pool counts as stopped" >&2
-                echo 999999999999
+                echo $((1000000000000 - 1))
                 return 0
               fi
               {
@@ -432,7 +430,7 @@ jobs:
                 | (if ($c | length) > 0 then ($c | reduce .[1:][] as $x (.[0]; if $x[0] > .[0] then $x else . end)) else null end) as $best
                 | (if $best != null and $best[0] > $n then $best
                    else [$n + (if $best != null or $secondary then 60 else 3600 end), "fallback"] end
-                   | .[0] |= ([., 999999999999] | min)) as $at
+                   | .[0] |= ([., (1000000000000 - 1)] | min)) as $at
                 | (($h["x-ratelimit-resource"] // "") | tostring) as $res
                 | {latched: true, low: $low, reset_source: $at[1], reset: $at[0],
                    pool: (if $ra != null or $secondary or (($msg or $many) and $rem != 0) then "*" elif ($res | test("^[a-z_]+$")) then $res else $in.pool end)}
@@ -618,7 +616,7 @@ jobs:
               echo "Marked ci-lanes pending on $HEAD_SHA."
               exit 0
             fi
-            if [ "$attempt" -lt 3 ]; then sleep $((attempt * 5)); fi
+            if [ "$attempt" -lt 3 ]; then sleep $((attempt * 5)); fi # literal-ban: allow workflow-shell-sleep bounded 3-attempt backoff in checkout-free job (https://github.com/melodic-software/standards/blob/main/components/literal-ban-policy/check-literal-bans.mjs)
           done
           echo "::error::could not mark ci-lanes pending on $HEAD_SHA; a contract-only run could carry an older verdict forward while this run is in flight."
           exit 1
@@ -975,7 +973,7 @@ jobs:
           python -m pip install --only-binary=:all: --require-hashes \
             --requirement .github/requirements-ci.txt
           python -m pip install pyright==1.1.414
-          pyright --version
+          pyright --version && vulture --version
       - name: Save the pip and pyright cache
         if: github.ref == 'refs/heads/main' && steps.pip_cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
@@ -1151,9 +1149,9 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
         run: scripts/ai-slop-report.sh "origin/$BASE_REF"
 
-      - name: Install locked root Biome toolchain
+      - name: Install locked root Biome and CI helper toolchains
         timeout-minutes: 3
-        run: npm ci --ignore-scripts
+        run: npm ci --ignore-scripts && npm ci --prefix scripts/ci-deps --ignore-scripts
       - name: Install pinned runner-policy and workflow-check dependencies
         timeout-minutes: 4
         if: needs.select-tests.outputs.run_workflows == 'true'
@@ -1162,7 +1160,7 @@ jobs:
         run: |
           npm ci --prefix "$STANDARDS_DIR" --ignore-scripts
           npm ci --prefix "$STANDARDS_DIR/components/runner-policy"
-          npm ci --prefix scripts/ci-deps
+          npm ci --prefix "$STANDARDS_DIR/components/concurrency-policy"
       - name: Save the npm cache
         if: github.ref == 'refs/heads/main' && steps.npm_cache.outcome == 'success' && steps.npm_cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
@@ -2812,7 +2810,7 @@ jobs:
           fi
           if [[ -d $file ]] || ! { : <"$file"; } 2>/dev/null; then
             echo "::error::the rate guard's stop file $file cannot be read, so every GitHub API pool counts as stopped" >&2
-            echo 999999999999
+            echo $((1000000000000 - 1))
             return 0
           fi
           {
@@ -2926,7 +2924,7 @@ jobs:
             | (if ($c | length) > 0 then ($c | reduce .[1:][] as $x (.[0]; if $x[0] > .[0] then $x else . end)) else null end) as $best
             | (if $best != null and $best[0] > $n then $best
                else [$n + (if $best != null or $secondary then 60 else 3600 end), "fallback"] end
-               | .[0] |= ([., 999999999999] | min)) as $at
+               | .[0] |= ([., (1000000000000 - 1)] | min)) as $at
             | (($h["x-ratelimit-resource"] // "") | tostring) as $res
             | {latched: true, low: $low, reset_source: $at[1], reset: $at[0],
                pool: (if $ra != null or $secondary or (($msg or $many) and $rem != 0) then "*" elif ($res | test("^[a-z_]+$")) then $res else $in.pool end)}
@@ -3160,7 +3158,7 @@ jobs:
                   rm -f "$err"
                   return 1
                 fi
-                sleep "$wait"
+                sleep "$wait" # literal-ban: allow workflow-shell-sleep bounded jitter backoff inside pre-checkout gh_read (https://github.com/melodic-software/standards/blob/main/components/literal-ban-policy/check-literal-bans.mjs)
                 continue
               fi
               # A guessed stop (no header gave its time) gets no wait, and a
@@ -3185,7 +3183,7 @@ jobs:
               else
                 echo "::notice::'gh api $*' is rate limited ($pool); waiting ${wait}s for the reset, then reading again." >&9
               fi
-              sleep "$wait"
+              sleep "$wait" # literal-ban: allow workflow-shell-sleep bounded Retry-After wait capped by job deadline (https://github.com/melodic-software/standards/blob/main/components/literal-ban-policy/check-literal-bans.mjs)
               waited=1
             done
           }

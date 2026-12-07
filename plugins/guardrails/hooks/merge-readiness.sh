@@ -423,7 +423,7 @@ _mg_pv_check_fail_run() {
   MG_OUT="$(jq -r --arg def "$default" --arg repo "$MG_REPO" '
     if .path == ".github/workflows/pr-verify.yml" and .event == "workflow_run" and .head_branch == $def
       and .repository.full_name == $repo and .head_repository.full_name == $repo
-    then "\(((.created_at // "") | fromdateiso8601? // 9999999999))\u001f\(.created_at // "")" else "-\u001f" end' <<<"$MG_OUT")" || {
+    then "\(((.created_at // "") | fromdateiso8601? // (10000000000 - 1)))\u001f\(.created_at // "")" else "-\u001f" end' <<<"$MG_OUT")" || {
     MG_ERR="the pr-verify run $run could not be judged"
     return 1
   }

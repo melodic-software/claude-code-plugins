@@ -27,6 +27,12 @@ comment_lint_allow:
   # reader: the explore-directions browser tests splice the real files in at these exact markers:
   # https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/prototype/skills/explore-directions/scripts/controls-browser.test.sh
   - '^<!-- The (canonical|bundled) [^ ]+ is inlined whole here; elided from this fixture\. -->$'
+  # reader: standards' no-magic-ids gate reads the justification:
+  # https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs
+  - '^(#|//)[[:space:]]*magic-id:[[:space:]]*allow[[:space:]]+[^[:space:]]'
+  # reader: standards' literal-ban-policy gate reads the justification:
+  # https://github.com/melodic-software/standards/blob/main/components/literal-ban-policy/check-literal-bans.mjs
+  - '^(#|//)[[:space:]]*literal-ban:[[:space:]]*allow[[:space:]]+[a-z0-9-]+[[:space:]]+[^[:space:]]'
 comment_lint_exclude:
   # owner-keep: unedited vendored Apache-2.0 copy of https://github.com/GoogleChrome/web-vitals (web-vitals.LICENSE beside it); see #18772.
   - plugins/planning/shared/web/web-vitals.attribution.iife.js
