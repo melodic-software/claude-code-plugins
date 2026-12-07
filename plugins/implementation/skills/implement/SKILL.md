@@ -70,7 +70,7 @@ Validate after each logical block, implementing depended-upon components before 
 
 **Language idioms (type decisions).** Before the first type decision in a language, locate the repo's idioms file via [`${CLAUDE_PLUGIN_ROOT}/reference/ecosystem-resolution.md`](${CLAUDE_PLUGIN_ROOT}/reference/ecosystem-resolution.md) (standards index row matching block files; never read another plugin's language page). Name it when followed; when none resolves, print `language idioms: none declared for <language>` (or `language idioms: unresolved tie for <language>: <candidates>` unattended) plus what was read, and proceed on neutral type rules. Print at first type decision and repeat in the final report.
 
-**Multi-site step (3+ sites getting one change).** Invoke `/discipline:script-the-deterministic-work lever-check <block summary>` (if enabled); if unavailable, apply `deterministic` (edit follows from site text alone) and note that in one line. On `build-a-lever`: hand-edit site 1, diff lever vs hand edit until exact, verify idempotency (second run = no diff), then apply via `per_unit_check` (`pilot` | `every`, default `pilot`, user `${user_config.per_unit_check}`, resolved per `reference/config.md` and reported in one line): `pilot` validates a small batch first ([best-practices](https://code.claude.com/docs/en/best-practices#run-claude-from-a-script)), then applies to the rest; `every` checks after each unit.
+**Multi-site step (3+ sites getting one change).** Invoke `/discipline:script-the-deterministic-work lever-check <block summary>` (if enabled); if unavailable, apply `deterministic` (edit follows from site text alone) and note that in one line. On `build-a-lever`: hand-edit site 1, diff lever vs hand edit until exact, verify idempotency (second run = no diff), then apply via `per_unit_check` (`pilot` | `every`, default `pilot`, user `${user_config.per_unit_check}`, resolved per `${CLAUDE_PLUGIN_ROOT}/reference/config.md` and reported in one line): `pilot` validates a small batch first ([best-practices](https://code.claude.com/docs/en/best-practices#run-claude-from-a-script)), then applies to the rest; `every` checks after each unit.
 
 **Revert non-moving units.** If a block meant to fix/change a failing check leaves the check unchanged, revert the block to the last green commit (or planned-breakage span start) before trying the next hypothesis. In multi-layer phases, build and verify an end-to-end integration slice first.
 
@@ -103,7 +103,7 @@ At each phase boundary, worker return, or before proposing any action not litera
 
 Worker `discoveries:` are findings (grade via Step 3 and log as `discovery`/`plan-confirmed` in `DEVIATIONS.md`), not proposed actions. Non-interactively: never ask and never do invented items; log as `human-decision` in `DEVIATIONS.md` for Step 5 fold-back.
 
-Never batch invented actions with plan items. If the user pushes back on ≥2 proposed actions, do not silently drop all; ask via `AskUserQuestion` ("All N", "Only invented items", or "Specific items: <by category>"). Log any trap fire to `/session-flow:retro` (if enabled) or completion summary.
+Never batch invented actions with plan items. If the user pushes back on ≥2 proposed actions, do not silently drop all; ask via `AskUserQuestion` ("All N", "Only invented items", or "Specific items: `<by category>`"). Log any trap fire to `/session-flow:retro` (if enabled) or completion summary.
 
 ## Step 4: Task Tracking and Phase-Boundary Handoff
 

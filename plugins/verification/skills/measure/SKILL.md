@@ -52,12 +52,12 @@ bash "${CLAUDE_PLUGIN_ROOT}/scripts/confirm-verdict.sh" record --of measure --he
 - `<verdict>`: `CANNOT QUANTIFY` whenever no pre-change baseline existed (replacing `NOT CONFIRMED`/`INCONCLUSIVE`); otherwise the family's verdict word.
 - `<claim>`: one-line improvement claim judged.
 
-## Gotchas
-
-- **Same conditions & noise floor first:** condition drift invalidates deltas; if expected gain sits inside run-to-run variance, surface that before optimizing ([context/performance.md](context/performance.md)).
-- **Drifting host:** if host wall-clock spread makes duration comparisons meaningless (bimodal no-op spawn, non-interleavable arms, no drift-immune counter), route to `/performance:snapshot` (if enabled).
-
 ## Next
 
 - Confirm outcome (carries comparison table as evidence): `/verification:confirm`.
 - Drifting host requiring qualified interleaved runs: `/performance:snapshot`.
+
+## Gotchas
+
+- **Same conditions & noise floor first:** condition drift invalidates deltas; if expected gain sits inside run-to-run variance, surface that before optimizing ([context/performance.md](context/performance.md)).
+- **Drifting host:** if host wall-clock spread makes duration comparisons meaningless (bimodal no-op spawn, non-interleavable arms, no drift-immune counter), route to `/performance:snapshot` (if enabled).
