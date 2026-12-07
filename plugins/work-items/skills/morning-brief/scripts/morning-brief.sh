@@ -85,8 +85,9 @@ PR_LIST_LIMIT=200
 DECISION_LIMIT=200
 TELEMETRY_SEARCH_LIMIT=100
 
-TELEMETRY_SEARCH='loop-lane telemetry running per-lane status in:title'
-read -ra TELEMETRY_TITLE_TOKENS <<<"${TELEMETRY_SEARCH% in:title}"
+TELEMETRY_LABEL='recurring'
+TELEMETRY_MARKER='<!-- harness-ops:lane-telemetry'
+TELEMETRY_SEARCH='"harness-ops:lane-telemetry" in:body'
 
 usage() {
   cat <<'TXT'
@@ -1557,21 +1558,25 @@ decisions_status_partial() {
 TELEMETRY_PARTIAL=0
 find_telemetry_issue_gql() {
   gh_read "$WORK/tel.raw" issue list "${REPO_ARGS[@]}" --state open \
-    --search "$TELEMETRY_SEARCH" --limit "$TELEMETRY_SEARCH_LIMIT" --json number || return 1
+    --label "$TELEMETRY_LABEL" --search "$TELEMETRY_SEARCH" \
+    --limit "$TELEMETRY_SEARCH_LIMIT" --json number,body || return 1
   local n
   n="$(jq -e 'length' "$WORK/tel.raw" 2>/dev/null)" || {
     LAST_ERR="could not parse the issue search"
     return 1
   }
   ((n >= TELEMETRY_SEARCH_LIMIT)) && TELEMETRY_PARTIAL=1
-  jq -r 'sort_by(.number) | .[0].number // empty' "$WORK/tel.raw" >"$1"
+  jq -r --arg marker "$TELEMETRY_MARKER" '
+    [ .[] | select((.body // "") | contains($marker)) ]
+    | sort_by(.number) | .[0].number // empty
+  ' "$WORK/tel.raw" >"$1"
 }
 
 find_telemetry_issue_rest() {
   rest_paginate_array "$WORK/tel.rest" "repos/$REPO/issues?state=open&per_page=100" || return 1
-  jq -r --argjson tokens "$(printf '%s\n' "${TELEMETRY_TITLE_TOKENS[@]}" | jq -R . | jq -s .)" '
+  jq -r --arg label "$TELEMETRY_LABEL" --arg marker "$TELEMETRY_MARKER" '
     [ .[] | select(has("pull_request") | not)
-      | select(.title as $t | $tokens | all(. as $tok | ($t | ascii_downcase | contains($tok))))
+      | select(((.labels // []) | any(.name == $label)) and ((.body // "") | contains($marker)))
       | .number ]
     | sort | .[0] // empty
   ' "$WORK/tel.rest" >"$1"

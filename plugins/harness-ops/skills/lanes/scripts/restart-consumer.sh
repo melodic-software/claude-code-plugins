@@ -521,17 +521,18 @@ lane_comment_marker_matches() {
   esac
 }
 
-resolve_issue_by_title() {
-  local repo="$1" title="$2" author="${3:-}" raw foreign
+resolve_issue_by_marker() {
+  local repo="$1" lane="$2" author="${3:-}" raw foreign marker
+  marker="<!-- harness-ops:lane-telemetry marker=$lane -->"
   raw="$(gh api --method GET search/issues -f per_page=100 \
-    -f q="repo:$repo is:issue is:open Lane telemetry in:title" 2>/dev/null)" || return 1
+    -f q="repo:$repo is:issue is:open label:recurring \"harness-ops:lane-telemetry\" in:body" 2>/dev/null)" || return 1
   jq -e '.incomplete_results == false' <<<"$raw" >/dev/null 2>&1 || return 1
-  foreign="$(jq -r --arg t "$title" --arg me "$WRITE_IDENTITY" --arg a "$author" \
-    '[ .items[] | select(.title == $t and .user.login != $me and ($a == "" or .user.login != $a))
+  foreign="$(jq -r --arg m "$marker" --arg me "$WRITE_IDENTITY" --arg a "$author" \
+    '[ .items[] | select((((.body // "") | split("\n")[0] // "") | sub("\r$"; "")) == $m and .user.login != $me and ($a == "" or .user.login != $a))
        | "#\(.number) by \(.user.login // "unknown")" ] | join(", ")' <<<"$raw" 2>/dev/null)" || return 1
-  [[ -z "$foreign" ]] || warn "skipped '$title' issues not opened by the write identity: $(sanitize "$foreign")"
-  jq -r --arg t "$title" --arg me "$WRITE_IDENTITY" --arg a "$author" \
-    '[ .items[] | select(.title == $t and (.user.login == $me or ($a != "" and .user.login == $a))) ]
+  [[ -z "$foreign" ]] || warn "skipped '$lane' telemetry issues not opened by the write identity: $(sanitize "$foreign")"
+  jq -r --arg m "$marker" --arg me "$WRITE_IDENTITY" --arg a "$author" \
+    '[ .items[] | select((((.body // "") | split("\n")[0] // "") | sub("\r$"; "")) == $m and (.user.login == $me or ($a != "" and .user.login == $a))) ]
      | sort_by(.number) | .[0].number // empty' <<<"$raw" 2>/dev/null || return 1
 }
 
@@ -669,13 +670,13 @@ process_lane() {
       fail_lane "config-error($lane)" 3
       return 0
     fi
-    if ! issue="$(resolve_issue_by_title "$repo" "Lane telemetry: $lane" "$author")"; then
+    if ! issue="$(resolve_issue_by_marker "$repo" "$lane" "$author")"; then
       record "$lane" "api-error" "could not read a complete issue search on $repo; telemetry issue unresolved, not restarting" null "$now"
       fail_lane "api-error($lane)" 5
       return 0
     fi
     [[ -n "$issue" ]] || {
-      record "$lane" "no-telemetry" "no open issue titled 'Lane telemetry: $lane' opened by $WRITE_IDENTITY; bind lanes[].telemetry.issue" null "$now"
+      record "$lane" "no-telemetry" "no open recurring issue carrying '<!-- harness-ops:lane-telemetry marker=$lane -->' opened by $WRITE_IDENTITY; bind lanes[].telemetry.issue" null "$now"
       return 0
     }
   fi
@@ -792,14 +793,14 @@ upsert_own_telemetry() {
 
   issue="$TELEMETRY_ISSUE"
   [[ -n "$issue" ]] || issue="$(gh issue list --repo "$TARGET_REPO" --state open \
-    --search "loop-lane telemetry running per-lane status in:title" --limit 100 \
-    --json number 2>/dev/null | jq -r 'sort_by(.number) | .[0].number // empty')"
+    --label recurring --search '"harness-ops:lane-telemetry" in:body' --limit 100 \
+    --json number,body 2>/dev/null | jq -r '[ .[] | select((.body // "") | contains("<!-- harness-ops:lane-telemetry")) ] | sort_by(.number) | .[0].number // empty')"
   if [[ -z "$issue" && -z "$WRITE_IDENTITY" ]] && ! resolve_write_identity; then
     WRITE_IDENTITY=""
   fi
-  [[ -n "$issue" ]] || issue="$(resolve_issue_by_title "$TARGET_REPO" "Lane telemetry: $CONSUMER_LANE")"
+  [[ -n "$issue" ]] || issue="$(resolve_issue_by_marker "$TARGET_REPO" "$CONSUMER_LANE")"
   [[ -n "$issue" ]] || {
-    warn "no telemetry issue found on $TARGET_REPO (neither the morning-brief title search nor 'Lane telemetry: $CONSUMER_LANE') — this run is in the local ledger only. Pass --telemetry-issue N (ideally the issue the morning brief reads) so a consumer that stops running shows up as STALE in the morning brief."
+    warn "no telemetry issue found on $TARGET_REPO (neither the recurring body-marker search nor marker '$CONSUMER_LANE') — this run is in the local ledger only. Pass --telemetry-issue N (ideally the issue the morning brief reads) so a consumer that stops running shows up as STALE in the morning brief."
     return 0
   }
 

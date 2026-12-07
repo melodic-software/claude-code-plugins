@@ -61,7 +61,7 @@ no-op that only refreshes the consumer's own freshness telemetry.
 Discovered from the producers (`work-items:work-loop`,
 `source-control:babysit-loop`), not assumed: each lane upserts one
 sentinel-marked comment (`<!-- harness-ops:lane-telemetry marker=... -->`) on its
-`Lane telemetry: <lane>` issue whose fenced JSON state block carries
+`recurring` telemetry tracking issue (`Track <lane> loop-lane telemetry`, body line 1 `<!-- harness-ops:lane-telemetry marker=<lane> -->`) whose fenced JSON state block carries
 `restart_request`, emitted as `null` in every published example. No producer
 specifies a non-null shape, so the consumer treats **any non-null value** as a
 request and reads an optional `{"requested_at","reason","cycle"}` object form for
@@ -211,9 +211,9 @@ parity claim.
   sentinel-marked comment (marker `harness-ops:restart-consumer`) carrying the
   same `lane:` / `last-cycle:` / `flags:` header `morning-brief.sh` already
   parses. The comment must land on the one issue that reader resolves, so the
-  consumer's default discovery reuses the brief's own title search; when that
-  finds nothing it falls back to an issue titled exactly
-  `Lane telemetry: restart-consumer` and opened by the write identity, which the brief reads only when both
+  consumer's default discovery reuses the brief's own `recurring` body-marker search; when that
+  finds nothing it falls back to an open `recurring` issue carrying body line 1
+  `<!-- harness-ops:lane-telemetry marker=restart-consumer -->` (`Track restart-consumer loop-lane telemetry`) and opened by the write identity, which the brief reads only when both
   tools are pinned to it (each has a `--telemetry-issue`). When the comment
   lands on the brief's issue, the consumer appears in
   `/work-items:morning-brief` with no reader change and inherits its
@@ -281,12 +281,12 @@ parity claim.
 
 Optional `lanes[].telemetry` config keys (`issue`, `marker`, `instance`, `repo`)
 bind a lane to its telemetry comment; every one has a working default (issue
-resolved by the exact `Lane telemetry: <lane>` title on an issue opened by the
+resolved by the `recurring` label and exact line-1 `<!-- harness-ops:lane-telemetry marker=<lane> -->` body marker on an issue opened by the
 write identity or by the lane's `telemetry.author`, marker matched by the shared
 sentinel plus a `restart_request`-bearing state block in a comment by the write
 identity, instance unpinned, repo
-defaulting to the consumer's `--target-repo`). Anyone can open an issue with a
-lane's title, so a title match by any other author is skipped with a warning
+defaulting to the consumer's `--target-repo`). Anyone can open an issue carrying that
+marker, so a marker match by any other author is skipped with a warning
 naming it, and with no match left the lane reports `no-telemetry`. A bound `marker` names a lane
 **type** and matches every writer instance of it, since a live comment's marker
 carries the loop-lane convention's `@<instance>` writer suffix; pin one instance

@@ -56,12 +56,13 @@ case "$*" in
     ;;
   esac
   ;;
-*"loop-lane telemetry running per-lane status in:title"*) printf '%s\n' "${GH_SEARCH_RESULT:-[]}" ;;
-# The exact-title lookup reads REST search: GH_TITLE_RESULT is its items, and
-# GH_TITLE_INCOMPLETE its incomplete_results.
-*"Lane telemetry in:title"*)
-  jq -cn --argjson i "${GH_TITLE_RESULT:-[]}" --argjson c "${GH_TITLE_INCOMPLETE:-false}" \
-    '{total_count: ($i | length), incomplete_results: $c, items: $i}'
+*"\"harness-ops:lane-telemetry\" in:body"*)
+  if [[ "$*" == *"search/issues"* ]]; then
+    jq -cn --argjson i "${GH_TITLE_RESULT:-[]}" --argjson c "${GH_TITLE_INCOMPLETE:-false}" \
+      '{total_count: ($i | length), incomplete_results: $c, items: $i}'
+  else
+    printf '%s\n' "${GH_SEARCH_RESULT:-[]}"
+  fi
   ;;
 "api user"*)
   [[ -n "${GH_USER_FAIL:-}" ]] && exit 1
@@ -514,29 +515,31 @@ assert_contains "the title lookup reads REST search" "$(cat "$TMP/gh-unbound.log
 OUT="$(GH_LOG="$TMP/gh-unbound-ok.log" run_unbound)"
 assert_contains "a complete empty title search is no-telemetry" "$OUT" "| work | no-telemetry |"
 
-title_issue() {
-  jq -cn --argjson n "$1" --arg t "$2" --arg a "$3" '{number: $n, title: $t, user: {login: $a}}'
+marker_issue() {
+  jq -cn --argjson n "$1" --arg l "$2" --arg a "$3" \
+    '{number: $n, title: ("Track " + $l + " loop-lane telemetry"), body: ("<!-- harness-ops:lane-telemetry marker=" + $l + " -->\nTracking"), user: {login: $a}}'
 }
-FOREIGN_WORK="$(title_issue 10 'Lane telemetry: work' intruder)"
-OWN_WORK="$(title_issue 20 'Lane telemetry: work' stub-user)"
+FOREIGN_WORK="$(marker_issue 10 'work' intruder)"
+OWN_WORK="$(marker_issue 20 'work' stub-user)"
 GH_OWN="$TMP/gh-unbound-own.log"
 OUT="$(GH_LOG="$GH_OWN" GH_TITLE_RESULT="[$FOREIGN_WORK,$OWN_WORK]" run_unbound)"
-assert_contains "the write identity's title match is selected" "$(cat "$GH_OWN")" "issues/20/comments"
-assert_not_contains "a lower-numbered foreign title match is never selected" "$(cat "$GH_OWN")" "issues/10/comments"
+assert_contains "the write identity's marker match is selected" "$(cat "$GH_OWN")" "issues/20/comments"
+assert_not_contains "a lower-numbered foreign marker match is never selected" "$(cat "$GH_OWN")" "issues/10/comments"
 assert_contains "the skipped foreign match is named in the output" "$OUT" "#10 by intruder"
+assert_not_contains "marker discovery never queries in:title" "$(cat "$GH_OWN")" "in:title"
 GH_FOREIGN="$TMP/gh-unbound-foreign.log"
 OUT="$(GH_LOG="$GH_FOREIGN" GH_TITLE_RESULT="[$FOREIGN_WORK]" run_unbound)"
-assert_contains "only a foreign title match resolves to no issue" "$OUT" "| work | no-telemetry |"
+assert_contains "only a foreign marker match resolves to no issue" "$OUT" "| work | no-telemetry |"
 assert_not_contains "the foreign issue's comments are never read" "$(cat "$GH_FOREIGN")" "issues/10/comments"
 
 AUTHORED="$TMP/lanes-authored.json"
 printf '{"prompt_dir": ".work/lanes", "lanes": [{"name": "work", "prompt": "work.md", "telemetry": {"author": "%s"}}]}\n' operator >"$AUTHORED"
 GH_AUTHOR="$TMP/gh-authored.log"
-OUT="$(GH_LOG="$GH_AUTHOR" GH_TITLE_RESULT="[$FOREIGN_WORK,$(title_issue 15 'Lane telemetry: work' operator),$OWN_WORK]" \
+OUT="$(GH_LOG="$GH_AUTHOR" GH_TITLE_RESULT="[$FOREIGN_WORK,$(marker_issue 15 'work' operator),$OWN_WORK]" \
   bash "$SCRIPT" check --config "$AUTHORED" --repo "$REPO" --data-dir "$TMP/data-unbound" \
   --target-repo "owner/name" --launcher "$LAUNCHER" --no-telemetry --now 1800000000 \
   --agents-json "$AGENTS_NONE" 2>&1)"
-assert_contains "telemetry.author's title match is selected" "$(cat "$GH_AUTHOR")" "issues/15/comments"
+assert_contains "telemetry.author's marker match is selected" "$(cat "$GH_AUTHOR")" "issues/15/comments"
 printf '{"prompt_dir": ".work/lanes", "lanes": [{"name": "work", "prompt": "work.md", "telemetry": {"author": "%s"}}]}\n' 'lane-app[bot]' >"$AUTHORED"
 OUT="$(GH_LOG="$TMP/gh-authored-bot.log" GH_TITLE_RESULT="[$OWN_WORK]" \
   bash "$SCRIPT" check --config "$AUTHORED" --repo "$REPO" --data-dir "$TMP/data-unbound" \
@@ -555,23 +558,24 @@ run_telemetry() {
 GH_PINNED="$TMP/gh-pinned.log"
 OUT="$(GH_LOG="$GH_PINNED" run_telemetry --telemetry-issue 77)"
 assert_contains "a pinned --telemetry-issue is used verbatim" "$(cat "$GH_PINNED")" "issues/77/comments"
-assert_not_contains "a pinned issue skips discovery entirely" "$(cat "$GH_PINNED")" "in:title"
+assert_not_contains "a pinned issue skips discovery entirely" "$(cat "$GH_PINNED")" "in:body"
 assert_contains "the upserted body carries the morning-brief header fields" "$(cat "$GH_PINNED")" "last-cycle: 2027-01-15T08:00:00Z"
 assert_contains "the upsert is marker-identified for edit-in-place" "$(cat "$GH_PINNED")" "harness-ops:restart-consumer"
 
 GH_SEARCH="$TMP/gh-search.log"
-OUT="$(GH_LOG="$GH_SEARCH" GH_SEARCH_RESULT='[{"number":55},{"number":91}]' run_telemetry)"
-assert_contains "unpinned discovery reuses the morning brief's own title search" "$(cat "$GH_SEARCH")" \
-  "loop-lane telemetry running per-lane status in:title"
+OUT="$(GH_LOG="$GH_SEARCH" GH_SEARCH_RESULT='[{"number":55,"body":"<!-- harness-ops:lane-telemetry -->"},{"number":91,"body":"<!-- harness-ops:lane-telemetry -->"}]' run_telemetry)"
+assert_contains "unpinned discovery reuses the morning brief's own recurring body-marker search" "$(cat "$GH_SEARCH")" \
+  '"harness-ops:lane-telemetry" in:body'
+assert_contains "unpinned discovery scopes to the recurring label" "$(cat "$GH_SEARCH")" "--label recurring"
 assert_contains "the search hit selects the lowest-numbered issue" "$(cat "$GH_SEARCH")" "issues/55/comments"
 
 GH_FB="$TMP/gh-fallback.log"
 OUT="$(GH_LOG="$GH_FB" GH_SEARCH_RESULT='[]' \
-  GH_TITLE_RESULT="[$(title_issue 62 'Lane telemetry: restart-consumer' intruder),$(title_issue 63 'Lane telemetry: restart-consumer' stub-user),$(title_issue 64 'Lane telemetry: work' stub-user)]" \
+  GH_TITLE_RESULT="[$(marker_issue 62 'restart-consumer' intruder),$(marker_issue 63 'restart-consumer' stub-user),$(marker_issue 64 'work' stub-user)]" \
   run_telemetry)"
-assert_contains "an empty search falls back to the exact-title lookup" "$(cat "$GH_FB")" "Lane telemetry in:title"
-assert_contains "the fallback matches the title EXACTLY, not fuzzily" "$(cat "$GH_FB")" "issues/63/comments"
-assert_not_contains "the fallback skips a title match the write identity did not open" "$(cat "$GH_FB")" "issues/62/comments"
+assert_contains "an empty search falls back to the exact-marker lookup" "$(cat "$GH_FB")" 'label:recurring "harness-ops:lane-telemetry" in:body'
+assert_contains "the fallback matches the marker EXACTLY, not fuzzily" "$(cat "$GH_FB")" "issues/63/comments"
+assert_not_contains "the fallback skips a marker match the write identity did not open" "$(cat "$GH_FB")" "issues/62/comments"
 
 GH_NONE="$TMP/gh-none.log"
 OUT="$(GH_LOG="$GH_NONE" GH_SEARCH_RESULT='[]' GH_TITLE_RESULT='[]' run_telemetry)"
@@ -588,11 +592,13 @@ assert_not_contains "with no slug the upsert resolves no identity and writes not
 assert_contains "the failed upsert is reported" "$OUT" "telemetry upsert failed"
 
 BRIEF="$SCRIPT_DIR/../../../../work-items/skills/morning-brief/scripts/morning-brief.sh"
-for literal in 'loop-lane telemetry running per-lane status in:title' 'sort_by(.number) | .[0].number // empty'; do
+for literal in '"harness-ops:lane-telemetry" in:body' 'sort_by(.number) | .[0].number // empty'; do
   assert_contains "the consumer carries the discovery literal [$literal]" "$(cat "$SCRIPT")" "$literal"
   assert_contains "the morning brief carries the SAME literal [$literal]" "$(cat "$BRIEF")" "$literal"
 done
-assert_contains "the consumer's search reads as many issues as the brief's" "$(cat "$SCRIPT")" 'per-lane status in:title" --limit 100'
+assert_not_contains "the consumer uses zero in:title searches" "$(cat "$SCRIPT")" "in:title"
+assert_not_contains "the morning brief uses zero in:title searches" "$(cat "$BRIEF")" "in:title"
+assert_contains "the consumer's search reads as many issues as the brief's" "$(cat "$SCRIPT")" '"harness-ops:lane-telemetry" in:body'\'' --limit 100'
 assert_contains "the brief's search limit is the consumer's" "$(cat "$BRIEF")" 'TELEMETRY_SEARCH_LIMIT=100'
 
 OUT="$(bash "$SCRIPT" print-schedule --repo "$REPO" --data-dir "$DATA" 2>&1)"

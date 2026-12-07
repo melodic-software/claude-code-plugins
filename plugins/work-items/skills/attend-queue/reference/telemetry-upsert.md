@@ -6,8 +6,9 @@ written; [`../../../reference/lane-telemetry-upsert.md`](../../../reference/lane
 owns the script's contract: its arguments, what it writes, its checks and its exit codes.
 
 Per the convention, this lane too maintains exactly one sentinel-identified status comment **per
-lane instance** on its per-lane tracking issue in the target repository (default title
-`Lane telemetry: attend-queue`, created through the seam `create-item` verb when absent), edited in
+lane instance** on its per-lane tracking issue in the target repository (default `recurring`-labeled
+issue carrying body line 1 `<!-- harness-ops:lane-telemetry marker=attend-queue -->` and plain
+verb-first title `Track attend-queue loop-lane telemetry`, created through the seam `create-item` verb when absent), edited in
 place each pass with the rows handled, the answers written, and the guard mode. Same script as the
 worker loop. The marker names the writer, not the lane type, so two attended sessions on one
 repository never overwrite each other's pass record. Resolve the instance from
