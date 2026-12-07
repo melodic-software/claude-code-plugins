@@ -1,6 +1,6 @@
 # Evals
 
-Policy for when plugin evals run, which cases run, and how results gate merges. Execution mechanics live in `/evals:plugin-eval`, statistics/grading in `/evals:methodology`, and CI enforcement in `.github/workflows/pr-run-plugin-evals.yml`, `.github/scripts/plugin-eval/`, and `.github/scripts/pr-merge/release-eval-hold.mjs`.
+Policy for when plugin evals run, which cases run, and how results gate merges. Execution mechanics live in `/evals:plugin-eval`, statistics/grading in `/evals:methodology`, and CI enforcement in `.github/workflows/pr-run-plugin-evals.yml` and `.github/scripts/plugin-eval/`.
 
 ## When a run is required
 
