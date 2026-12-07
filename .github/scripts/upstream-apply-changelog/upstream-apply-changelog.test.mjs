@@ -42,7 +42,6 @@ import {
   routeOf,
   rowIssue,
   scheduledCandidates,
-  SOURCE_LABEL,
   STARTED_ARTIFACT,
   startedInWindow,
   stopIssue,
@@ -1018,7 +1017,7 @@ test("no handoffs files nothing and makes no call", async () => {
   assert.equal(f.calls.length, 0);
 });
 
-test("one handoff files one batched issue with its key marker, lens, reason, source label, and dynamic Work status", async () => {
+test("one handoff files one batched issue with its key marker, lens, reason, and dynamic Work status", async () => {
   const f = trackerApi();
   await fileHandoffs({ repo: REPO, release: REL, handoffs: [handoff(1, { reason: "adopting is a decision" })], api: f.api });
   const [w] = f.issueWrites();
@@ -1026,8 +1025,7 @@ test("one handoff files one batched issue with its key marker, lens, reason, sou
   assert.equal(w.path, `/repos/${REPO}/issues`);
   assert.equal(w.method, "POST");
   assert.equal(w.body.title, `harness-ops changelog v${REL}: review 1 handoff item`);
-  assert.deepEqual(w.body.labels, [SOURCE_LABEL]);
-  assert.equal(SOURCE_LABEL, "source: upstream-apply-changelog");
+  assert.equal(w.body.labels, undefined);
   assert.equal(w.body.type, "Task");
   assert.ok(w.body.body.startsWith(`${batchMarker(REL)}\n`));
   assert.ok(w.body.body.includes(handoffMarker(handoff(1).key)));
@@ -1048,7 +1046,7 @@ test("several handoffs file one batched release issue containing every row in pl
   const writes = f.issueWrites();
   assert.equal(writes.length, 1);
   assert.equal(writes[0].body.title, `harness-ops changelog v${REL}: review 3 handoff items`);
-  assert.deepEqual(writes[0].body.labels, [SOURCE_LABEL]);
+  assert.equal(writes[0].body.labels, undefined);
   assert.ok(writes[0].body.body.startsWith(`${batchMarker(REL)}\n`));
   assert.equal(writes[0].body.body.includes(releaseMarker(REL)), false, "batch marker stays distinct from stop-notice releaseMarker");
   const positions = hs.map((h) => writes[0].body.body.indexOf(handoffMarker(h.key)));
@@ -1074,7 +1072,7 @@ test("a replace row is filed in the batch held by a Hold: line with no agent-rea
   const f = trackerApi();
   await fileHandoffs({ repo: REPO, release: REL, handoffs: [lensRow("replace", "nomination")], api: f.api });
   const [w] = f.issueWrites();
-  assert.deepEqual(w.body.labels, [SOURCE_LABEL]);
+  assert.equal(w.body.labels, undefined);
   assert.ok(BODY_HOLD.test(w.body.body), "admission refuses a body line opening with Hold:");
   assert.ok(w.body.body.split("\n").includes(NOMINATION_HOLD));
   assert.match(NOMINATION_HOLD, /^Hold: /);
@@ -1186,12 +1184,11 @@ test("the key search reads every page, and one past the page cap or not a list f
   await assert.rejects(fileHandoffs({ repo: REPO, release: REL, handoffs: [handoff(1)], api: broken }), /did not come back as a list/);
 });
 
-test("a filed issue that comes back without its label or type is warned about", async (t) => {
+test("a filed issue that comes back without its type is warned about", async (t) => {
   const logs = [];
   t.mock.method(console, "log", (m) => logs.push(String(m)));
   const f = issueApi();
   await fileHandoffs({ repo: REPO, release: REL, handoffs: [handoff(1)], api: f.api });
-  assert.ok(logs.some((l) => l.startsWith("::warning::") && l.includes(SOURCE_LABEL)));
   assert.ok(logs.some((l) => l.startsWith("::warning::") && l.includes("Issue Type Task")));
 });
 
@@ -1269,7 +1266,7 @@ test("a release with rows of every lens files one batched issue and a second run
   const filed = f.issueWrites().map((w) => w.body);
   const expected = rows.filter((h) => h.kind !== "docs-lag");
   assert.equal(filed.length, 1);
-  assert.deepEqual(filed[0].labels, [SOURCE_LABEL]);
+  assert.equal(filed[0].labels, undefined);
   for (const h of expected) assert.ok(filed[0].body.includes(handoffMarker(h.key)), h.key);
   assert.ok(BODY_HOLD.test(filed[0].body), "batch containing a replace nomination carries Hold:");
   assert.equal(lines.length, 1);

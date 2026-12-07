@@ -20,7 +20,6 @@ export const alreadyProcessed = (artifacts) => (artifacts?.total_count ?? 0) > 0
 export const handoffMarker = (key) => `<!-- upstream-apply-changelog key=${key} -->`;
 export const releaseMarker = (release) => `<!-- upstream-apply-changelog release=${release} -->`;
 export const batchMarker = (release) => `<!-- upstream-apply-changelog batch=${release} -->`;
-export const SOURCE_LABEL = "source: upstream-apply-changelog";
 const KIND = /^[a-z][a-z-]{0,39}$/;
 const REASON_MAX = 500;
 const STOP_REASONS = new Set(["cap-exceeded", "range-not-computed", "hold-path"]);
@@ -99,7 +98,7 @@ export function rowIssue(h) {
     ROUTE[route],
     "",
   ];
-  return { title: h.title, type: ISSUE_TYPE, labels: [SOURCE_LABEL], body: `${head.join("\n")}\n${h.body}` };
+  return { title: h.title, type: ISSUE_TYPE, body: `${head.join("\n")}\n${h.body}` };
 }
 
 export function batchIssue(release, rows) {
@@ -130,7 +129,6 @@ export function batchIssue(release, rows) {
   return {
     title: `harness-ops changelog v${release}: review ${count(rows.length, "handoff item")}`,
     type: ISSUE_TYPE,
-    labels: [SOURCE_LABEL],
     body: `${head.join("\n")}\n${sections.join("\n\n")}\n`,
   };
 }
@@ -204,11 +202,10 @@ async function openKeys(api, repo, release) {
   throw new Error(`more open issues hold this release's keys than ${SEARCH_PAGES} search pages return`);
 }
 
-// GitHub drops a type or label the token may not set without an error
+// GitHub drops a type the token may not set without an error
 // (https://docs.github.com/en/rest/issues/issues#create-an-issue).
-function checkFiled(filed, labeled) {
+function checkFiled(filed) {
   if (filed?.type?.name !== ISSUE_TYPE) console.log(`::warning::#${filed?.number} came back without Issue Type ${ISSUE_TYPE}`);
-  if (labeled && !(filed?.labels ?? []).some((l) => l?.name === SOURCE_LABEL)) console.log(`::warning::#${filed?.number} came back without the label ${SOURCE_LABEL}`);
 }
 
 function fieldIdFromLaneConfig() {
@@ -267,7 +264,7 @@ async function fileStopNotice(api, repo, release, stop, getFieldId) {
     return `the stop notice #${issue.number} is already filed`;
   }
   const filed = await api(`/repos/${repo}/issues`, { method: "POST", body: stopIssue(release, stop) });
-  checkFiled(filed, false);
+  checkFiled(filed);
   const set = Number.isInteger(filed?.number) ? await setWorkStatus(api, repo, filed.number, DEFAULT_WORK_STATUS, await getFieldId()) : false;
   return set ? `filed the stop notice (${stop})` : `filed the stop notice (${stop}; work status not set)`;
 }
@@ -304,7 +301,7 @@ export async function fileHandoffs({ repo, release, handoffs: planned, stop = nu
   let statusSet = true;
   if (toFile.length) {
     const created = await api(`/repos/${repo}/issues`, { method: "POST", body: batchIssue(release, toFile) });
-    checkFiled(created, true);
+    checkFiled(created);
     statusSet = Number.isInteger(created?.number) ? await setWorkStatus(api, repo, created.number, DEFAULT_WORK_STATUS, await getFieldId()) : false;
     filed = 1;
   }
