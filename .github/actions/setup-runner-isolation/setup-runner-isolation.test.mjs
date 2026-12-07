@@ -1,3 +1,4 @@
+// test-scope: .github/workflows/*.yml .github/actions/*/action.yml
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
@@ -7,21 +8,13 @@ import { fileURLToPath } from "node:url";
 import { tempDir } from "../../../lib/test-tmp.mjs";
 
 const ACTION = new URL("./action.yml", import.meta.url);
+const SCRIPT = new URL("./install-subprocess-isolation.sh", import.meta.url);
 const FAIL_CLOSED = "::error::bubblewrap or socat is not installed; Claude Code cannot scrub its subprocess environment";
 
 function installScript() {
-  const lines = readFileSync(ACTION, "utf8").split("\n");
-  const name = lines.findIndex((line) => line.trim() === "- name: Install subprocess isolation");
-  assert.notEqual(name, -1, "action.yml has the install step");
-  const start = lines.findIndex((line, i) => i > name && /^\s+run: \|$/.test(line));
-  const keyIndent = lines[start].search(/\S/);
-  const body = [];
-  for (const line of lines.slice(start + 1)) {
-    if (line.trim() !== "" && line.search(/\S/) <= keyIndent) break;
-    body.push(line);
-  }
-  const indent = Math.min(...body.filter((l) => l.trim()).map((l) => l.search(/\S/)));
-  return body.map((l) => l.slice(indent)).join("\n");
+  const action = readFileSync(ACTION, "utf8");
+  assert.match(action, /- name: Install subprocess isolation\n[\s\S]*?\n {6}run: bash "\$GITHUB_ACTION_PATH\/install-subprocess-isolation\.sh"\n/);
+  return readFileSync(SCRIPT, "utf8");
 }
 
 const TOOLS = ["bash", "timeout", "touch", "chmod"];

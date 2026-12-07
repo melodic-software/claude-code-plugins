@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: .github/scripts/post-merge-demotion-alert/newer-green.bash
-# test-scope: .github/scripts/post-merge-demotion-alert/file-demotion-issue.sh
+# test-scope: .github/scripts/post-merge-demotion-alert/file-demotion-issue.sh .github/scripts/post-merge-demotion-alert/read-failed-run.sh .github/scripts/post-merge-demotion-alert/close-cleared-records.sh
 # test-scope: .github/workflows/post-merge-file-demotion-issues.yml .github/lane-config.json
 # test-scope: .github/scripts/post-merge-demotion-alert/failing-checks.mjs .github/scripts/post-merge-demotion-alert/red-main.mjs .github/scripts/post-merge-demotion-alert/handoff.bash
 set -uo pipefail
@@ -2328,16 +2328,12 @@ else
 fi
 
 READ_NAME='Read the failed run'
-awk -v name="      - name: $READ_NAME" '$0 == name { on = 1; next }
-  on && /^      - / { exit }
-  on { print }' "$WORKFLOW" | awk '/^        run: \|$/ { on = 1; next }
-  on && /^          / { print substr($0, 11); next }
-  on && /^[[:blank:]]*$/ { print ""; next }
-  on { exit }' >"$TMP_ROOT/read.sh"
+READ_SCRIPT="$ROOT/.github/scripts/post-merge-demotion-alert/read-failed-run.sh"
+cp "$READ_SCRIPT" "$TMP_ROOT/read.sh"
 read_env="$(awk -v name="      - name: $READ_NAME" '$0 == name { on = 1; next } on && /^      - / { exit } on' "$WORKFLOW")"
 body_env="$(awk -v name="      - name: $NAME" '$0 == name { on = 1; next } on && /^        run:/ { exit } on' "$WORKFLOW")"
-if [[ ! -s "$TMP_ROOT/read.sh" ]]; then
-  fail "no '$READ_NAME' step with a run: | body"
+if [[ ! -s "$READ_SCRIPT" ]] || ! grep -qF 'run: bash .base/.github/scripts/post-merge-demotion-alert/read-failed-run.sh' <<<"$read_env"; then
+  fail "no '$READ_NAME' step running .base/.github/scripts/post-merge-demotion-alert/read-failed-run.sh"
 elif grep -qF "\${{" "$TMP_ROOT/read.sh"; then
   fail "the '$READ_NAME' body interpolates an expression"
 elif [[ "$read_env" != *"INPUT_RUN_ID: \${{ inputs.run-id }}"* || "$read_env" != *"INPUT_HEAD_SHA: \${{ inputs.head-sha }}"* ||
@@ -2579,11 +2575,12 @@ else
 fi
 
 CLOSE_NAME='Close the records main cleared'
-awk -v name="      - name: $CLOSE_NAME" '$0 == name { on = 1; next }
-  on && /^        run: \|$/ { body = 1; next }
-  body && /^          / { print substr($0, 11); next }
-  body && /^[[:blank:]]*$/ { print ""; next }
-  body { exit }' "$WORKFLOW" >"$TMP_ROOT/close.sh"
+CLOSE_SCRIPT="$ROOT/.github/scripts/post-merge-demotion-alert/close-cleared-records.sh"
+cp "$CLOSE_SCRIPT" "$TMP_ROOT/close.sh"
+close_step="$(awk -v name="      - name: $CLOSE_NAME" '$0 == name { on = 1; next } on && /^      - / { exit } on' "$WORKFLOW")"
+if ! grep -qF 'run: bash .base/.github/scripts/post-merge-demotion-alert/close-cleared-records.sh' <<<"$close_step"; then
+  fail "no '$CLOSE_NAME' step running .base/.github/scripts/post-merge-demotion-alert/close-cleared-records.sh"
+fi
 rec() {
   jq -n --argjson n "$1" --arg t "$2" --arg body "$3" \
     '{number: $n, state: "open", created_at: $t, body: $body, user: {login: "github-actions[bot]", type: "Bot"}}'

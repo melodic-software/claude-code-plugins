@@ -61,47 +61,20 @@ jobs:
           repositories: ${{ github.event.repository.name }}
           permission-contents: write
           permission-pull-requests: write
+      - name: Check out release scripts
+        uses: actions/checkout@v7
+        with:
+          path: .base
+          sparse-checkout: |
+            /.github/scripts/release/
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
       - name: Resolve main's tip
         id: tip
-        # Inline, not the ci-workflows action, while this job holds the release App key: https://github.com/melodic-software/claude-code-plugins/issues/18056#issuecomment-7082231555
         env:
           TIP_BRANCH: main
           TIP_TOKEN: ${{ github.token }}
-        run: |
-          header="$(printf 'x-access-token:%s' "$TIP_TOKEN" | base64 | tr -d '\n')"
-          unset TIP_TOKEN
-          echo "::add-mask::$header"
-          export GIT_TERMINAL_PROMPT=0 GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader
-          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $header"
-          unset header
-          export TIP_HEAD="refs/heads/$TIP_BRANCH"
-          err="$RUNNER_TEMP/resolve-tip.err"
-          i=0
-          while :; do
-            status=0
-            listing="$(timeout 60 git -C "$RUNNER_TEMP" ls-remote "https://github.com/$GITHUB_REPOSITORY.git" "$TIP_HEAD" 2>"$err")" || status=$?
-            sed 's/^/git: /' "$err" >&2
-            if ((status == 0)); then
-              # ls-remote matches a pattern as a ref's tail, so only an exact name counts.
-              sha="$(awk '$2 == ENVIRON["TIP_HEAD"] { print $1 }' <<<"$listing")"
-              [[ $sha =~ ^[0-9a-f]{40}$ ]] || { echo "::error::$GITHUB_REPOSITORY has no branch $TIP_BRANCH"; exit 1; }
-              echo "sha=$sha" >>"$GITHUB_OUTPUT"
-              exit 0
-            elif ((status == 124)); then
-              why="timed out after 60 s"
-            elif grep -qE 'returned error: 40[13]|HTTP 40[13]|Authentication failed for|could not read Username' "$err"; then
-              echo "::error::GitHub refused the token (HTTP 401/403): the job's token needs contents: read"
-              exit 1
-            elif grep -qE 'returned error: 5[0-9]{2}|HTTP 5[0-9]{2}' "$err"; then
-              why="got a server error"
-            else
-              echo "::error::git ls-remote failed with exit $status"
-              exit 1
-            fi
-            ((++i < 3)) || { echo "::error::the tip of $TIP_BRANCH did not resolve: try 3 $why"; exit 1; }
-            echo "::warning::try $i $why; retrying"
-            sleep "$((RANDOM % (2 * i + 1)))"
-          done
+        run: bash .base/.github/scripts/release/resolve-main-tip.sh
       - name: Check out main
         uses: actions/checkout@v7
         with:
@@ -127,46 +100,7 @@ jobs:
           PR_ID: ${{ steps.check.outputs.id }}
           PR_NUMBER: ${{ steps.check.outputs.number }}
           HEAD_SHA: ${{ steps.check.outputs.head }}
-        run: |
-          # shellcheck disable=SC2016  # the $ names are GraphQL variables, not shell
-          queued="$(gh api graphql -f id="$PR_ID" \
-            -f query='query($id: ID!) { node(id: $id) { ... on PullRequest { isInMergeQueue } } }' \
-            --jq '.data.node.isInMergeQueue')"
-          if [ "$queued" = true ]; then
-            echo "Release pull request #$PR_NUMBER is already in the merge queue."
-            exit 0
-          fi
-          ci="$(.github/scripts/release-publish-plugins/ci-status.sh "$HEAD_SHA")"
-          if [ "$ci" = pending ]; then
-            echo "::notice::ci-status on release pull request #$PR_NUMBER is pending; a later run queues it."
-            exit 0
-          elif [ "$ci" != success ]; then
-            echo "::warning::ci-status on release pull request #$PR_NUMBER is $ci; re-run or fix it, then a later run queues it."
-            exit 0
-          fi
-          # An entry ahead that changes a file the release changes fails the
-          # release's merge group once it lands, so leave it until then: the
-          # next run (that entry's fragment push, the schedule or a dispatch)
-          # finds main changed a file it changes and rebuilds it.
-          lines="$(.github/scripts/release-publish-plugins/queue-ahead.sh "$(git rev-parse origin/main)" "$HEAD_SHA")"
-          queue="$(sed -n 's/^queue=//p' <<<"$lines")"
-          ahead="$(sed -n 's/^ahead=//p' <<<"$lines")"
-          if [ -n "$ahead" ]; then
-            echo "::notice::Not queuing release pull request #$PR_NUMBER at $HEAD_SHA behind ${ahead//$'\n'/; }; a later run decides it again once that lands."
-            exit 0
-          fi
-          # shellcheck disable=SC2016  # the $ names are GraphQL variables, not shell
-          if [ -n "$queue" ]; then
-            gh api graphql -f id="$PR_ID" -f head="$HEAD_SHA" \
-              -f query='mutation($id: ID!, $head: GitObjectID!) { enqueuePullRequest(input: {pullRequestId: $id, expectedHeadOid: $head}) { mergeQueueEntry { position } } }' \
-              --jq '.data.enqueuePullRequest.mergeQueueEntry.position' >/dev/null
-            echo "Queued release pull request #$PR_NUMBER at $HEAD_SHA."
-          else
-            gh api graphql -f id="$PR_ID" -f head="$HEAD_SHA" \
-              -f query='mutation($id: ID!, $head: GitObjectID!) { mergePullRequest(input: {pullRequestId: $id, expectedHeadOid: $head, mergeMethod: SQUASH}) { pullRequest { number } } }' \
-              --jq '.data.mergePullRequest.pullRequest.number' >/dev/null
-            echo "Merged release pull request #$PR_NUMBER at $HEAD_SHA."
-          fi
+        run: bash .github/scripts/release-publish-plugins/queue-checked-head.sh
 
       - name: Log the API budget at the end
         if: always()
@@ -198,47 +132,20 @@ jobs:
           repositories: ${{ github.event.repository.name }}
           permission-contents: write
           permission-pull-requests: write
+      - name: Check out release scripts
+        uses: actions/checkout@v7
+        with:
+          path: .base
+          sparse-checkout: |
+            /.github/scripts/release/
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
       - name: Resolve main's tip
         id: tip
-        # Inline, not the ci-workflows action, while this job holds the release App key: https://github.com/melodic-software/claude-code-plugins/issues/18056#issuecomment-7082231555
         env:
           TIP_BRANCH: main
           TIP_TOKEN: ${{ github.token }}
-        run: |
-          header="$(printf 'x-access-token:%s' "$TIP_TOKEN" | base64 | tr -d '\n')"
-          unset TIP_TOKEN
-          echo "::add-mask::$header"
-          export GIT_TERMINAL_PROMPT=0 GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader
-          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $header"
-          unset header
-          export TIP_HEAD="refs/heads/$TIP_BRANCH"
-          err="$RUNNER_TEMP/resolve-tip.err"
-          i=0
-          while :; do
-            status=0
-            listing="$(timeout 60 git -C "$RUNNER_TEMP" ls-remote "https://github.com/$GITHUB_REPOSITORY.git" "$TIP_HEAD" 2>"$err")" || status=$?
-            sed 's/^/git: /' "$err" >&2
-            if ((status == 0)); then
-              # ls-remote matches a pattern as a ref's tail, so only an exact name counts.
-              sha="$(awk '$2 == ENVIRON["TIP_HEAD"] { print $1 }' <<<"$listing")"
-              [[ $sha =~ ^[0-9a-f]{40}$ ]] || { echo "::error::$GITHUB_REPOSITORY has no branch $TIP_BRANCH"; exit 1; }
-              echo "sha=$sha" >>"$GITHUB_OUTPUT"
-              exit 0
-            elif ((status == 124)); then
-              why="timed out after 60 s"
-            elif grep -qE 'returned error: 40[13]|HTTP 40[13]|Authentication failed for|could not read Username' "$err"; then
-              echo "::error::GitHub refused the token (HTTP 401/403): the job's token needs contents: read"
-              exit 1
-            elif grep -qE 'returned error: 5[0-9]{2}|HTTP 5[0-9]{2}' "$err"; then
-              why="got a server error"
-            else
-              echo "::error::git ls-remote failed with exit $status"
-              exit 1
-            fi
-            ((++i < 3)) || { echo "::error::the tip of $TIP_BRANCH did not resolve: try 3 $why"; exit 1; }
-            echo "::warning::try $i $why; retrying"
-            sleep "$((RANDOM % (2 * i + 1)))"
-          done
+        run: bash .base/.github/scripts/release/resolve-main-tip.sh
       - name: Check out main
         uses: actions/checkout@v7
         with:
@@ -289,46 +196,7 @@ jobs:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           MAIN_SHA: ${{ steps.decide.outputs.main }}
           RELEASED: ${{ steps.release.outputs.released }}
-        run: |
-          refs="repos/$GITHUB_REPOSITORY/git/refs"
-          stage=release/plugins-next
-          gh api -X DELETE "$refs/heads/$stage" --silent 2>/dev/null || true
-          gh api -X POST "$refs" -f ref="refs/heads/$stage" -f sha="$MAIN_SHA" --silent
-          git add -A -- plugins docs/contracts docs/conventions .changes
-          # File contents go through stdin and files, never argv, so a large file fits.
-          adds="$RUNNER_TEMP/additions.jsonl"
-          dels="$RUNNER_TEMP/deletions.json"
-          payload="$RUNNER_TEMP/payload.json"
-          : >"$adds"
-          while IFS= read -r -d '' path; do
-            git show ":$path" | base64 -w0 | jq -Rsc --arg path "$path" '{path: $path, contents: .}' >>"$adds"
-          done < <(git diff --cached --name-only --diff-filter=AM -z)
-          git diff --cached --name-only --diff-filter=D -z |
-            jq -Rs 'split("\u0000") | map(select(length > 0) | {path: .})' >"$dels"
-          jq -n \
-            --arg repo "$GITHUB_REPOSITORY" \
-            --arg oid "$MAIN_SHA" \
-            --arg stage "$stage" \
-            --arg headline "chore(release): release $RELEASED plugins" \
-            --slurpfile additions "$adds" \
-            --slurpfile deletions "$dels" \
-            '{
-              query: "mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { oid } } }",
-              variables: {input: {
-                branch: {repositoryNameWithOwner: $repo, branchName: $stage},
-                expectedHeadOid: $oid,
-                message: {headline: $headline},
-                fileChanges: {additions: $additions, deletions: $deletions[0]}
-              }}
-            }' >"$payload"
-          oid="$(gh api graphql --input - <"$payload" | jq -er '.data.createCommitOnBranch.commit.oid')"
-          if gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/release/plugins" --silent 2>/dev/null; then
-            gh api -X PATCH "$refs/heads/release/plugins" -f sha="$oid" -F force=true --silent
-          else
-            gh api -X POST "$refs" -f ref=refs/heads/release/plugins -f sha="$oid" --silent
-          fi
-          gh api -X DELETE "$refs/heads/$stage" --silent || echo "::warning::Could not delete $stage; the next run removes it."
-          echo "Wrote release commit $oid."
+        run: bash .github/scripts/release-publish-plugins/write-release-commit.sh
       - name: Open or update the release pull request
         if: steps.decide.outputs.rebuild == 'true' && steps.release.outputs.released != '0'
         env:
@@ -337,37 +205,7 @@ jobs:
           RELEASED: ${{ steps.release.outputs.released }}
           REPORT: ${{ steps.release.outputs.report }}
           SKIPPED: ${{ steps.release.outputs.skipped }}
-        run: |
-          released_re='^([^:]+): ([^ ]+) -> ([^ ]+) \(([a-z]+)\) from [0-9]+ fragment\(s\): (.*)$'
-          none_re='^([^:]+): no release; deleted [0-9]+ bump: none fragment\(s\): (.*)$'
-          code_list() { local p out="" ps; read -ra ps <<<"$1"; for p in "${ps[@]}"; do out+="${out:+<br>}\`$p\`"; done; printf '%s' "$out"; }
-          body="$RUNNER_TEMP/body.md"
-          # shellcheck disable=SC2016  # backticks in single quotes are Markdown, not command substitution
-          {
-            printf '## Summary\n\nReleases %s plugins from the changelog fragments on `main` at %s.\n\n| Plugin | Old | New | Bump | Fragments consumed |\n|---|---|---|---|---|\n' "$RELEASED" "$MAIN_SHA"
-            while IFS= read -r line; do
-              if [[ "$line" =~ $released_re ]]; then
-                printf '| `%s` | %s | %s | %s | %s |\n' "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}" "${BASH_REMATCH[4]}" "$(code_list "${BASH_REMATCH[5]}")"
-              fi
-            done <"$REPORT"
-            while IFS= read -r line; do
-              if [[ "$line" =~ $none_re ]]; then
-                printf '\nDeleted with no release (`bump: none`) for `%s`: %s\n' "${BASH_REMATCH[1]}" "$(code_list "${BASH_REMATCH[2]}")"
-              fi
-            done <"$REPORT"
-            if [ -n "$SKIPPED" ]; then
-              printf '\n**Not released:** %s. A fragment for each failed validation; it stays on `main` until fixed, and the next release picks it up.\n' "$(code_list "$SKIPPED")"
-            fi
-            printf '\n## Fix\n\nApplies the consumed `.changes/` fragments to plugin manifests, `CHANGELOG.md` files, and marketplace catalog metadata on `release/plugins`, then deletes those fragments.\n\n## Verification\n\n- Built and validated from `main` at %s.\n- The `release-publish-plugins` workflow queues this pull request itself once `ci-status` is green (when its checks finish, daily, on a fragment push, or by hand with action `merge`). Never use the merge button: the workflow checks it against main'\''s live tip first.\n\n## Related\n\n- [ADR 0048](https://github.com/%s/blob/main/docs/adr/0048-release-plugins-from-changelog-fragments-through-a-bot-maintained-release-pr.md)\n' "$MAIN_SHA" "$GITHUB_REPOSITORY"
-          } >"$body"
-          title="chore(release): release $RELEASED plugins"
-          number="$(gh pr list --repo "$GITHUB_REPOSITORY" --head release/plugins --base main --state open --json number,isCrossRepository --jq '[.[] | select(.isCrossRepository | not)][0].number // empty')"
-          if [ -n "$number" ]; then
-            gh pr edit "$number" --repo "$GITHUB_REPOSITORY" --title "$title" --body-file "$body"
-            echo "Updated release pull request #$number."
-          else
-            gh pr create --repo "$GITHUB_REPOSITORY" --base main --head release/plugins --title "$title" --body-file "$body"
-          fi
+        run: bash .github/scripts/release-publish-plugins/open-or-update-pr.sh
       - name: Name the skipped plugins on the open release pull request
         if: steps.decide.outputs.rebuild == 'true' && steps.release.outputs.released == '0' && steps.release.outputs.skipped != ''
         env:

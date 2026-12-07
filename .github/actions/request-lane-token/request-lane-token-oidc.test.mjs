@@ -6,22 +6,15 @@ import { after, before, test } from "node:test";
 import { tempDir } from "../../../lib/test-tmp.mjs";
 
 const ACTION = new URL("./action.yml", import.meta.url);
+const SCRIPT = new URL("./request-lane-token.sh", import.meta.url);
 const REPO_ID = "1277265216";
 const REQUEST_TOKEN = "request-token-must-not-leak";
 const ERROR_BODY = "oidc-error-body-must-not-leak";
 
 function runScript() {
-  const lines = readFileSync(ACTION, "utf8").split("\n");
-  const start = lines.findIndex((line) => /^\s+run: \|$/.test(line));
-  assert.notEqual(start, -1, "action.yml has a run: | block");
-  const keyIndent = lines[start].search(/\S/);
-  const body = [];
-  for (const line of lines.slice(start + 1)) {
-    if (line.trim() !== "" && line.search(/\S/) <= keyIndent) break;
-    body.push(line);
-  }
-  const indent = Math.min(...body.filter((l) => l.trim()).map((l) => l.search(/\S/)));
-  return body.map((l) => l.slice(indent)).join("\n");
+  const action = readFileSync(ACTION, "utf8");
+  assert.match(action, /\n {6}run: bash "\$GITHUB_ACTION_PATH\/request-lane-token\.sh"\n/);
+  return readFileSync(SCRIPT, "utf8");
 }
 
 const FAKE_CURL = `#!/usr/bin/env bash

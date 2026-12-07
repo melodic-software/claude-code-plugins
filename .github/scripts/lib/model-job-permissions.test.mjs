@@ -1,4 +1,4 @@
-// test-scope: .github/workflows/*.yml .github/actions/*/action.yml scripts/ci-deps/package.json
+// test-scope: .github/workflows/*.yml .github/actions/*/action.yml .github/scripts/**/*.sh scripts/ci-deps/package.json
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -100,11 +100,23 @@ test("model job rules: workflow_call secret passes only when every caller passes
   assert.deepEqual(modelJobViolations(leg, undefined, new Map([["credential", []]])).map((v) => v.split(": ")[1]), ["write credential"]);
 });
 
+const LOCAL_SCRIPT = /(?:^|[\s;&|])(?:bash\s+)?(?:\.base\/)?(\.github\/scripts\/[\w./-]+\.sh)\b/gm;
+
 const expand = (step) => {
+  const expanded = [step];
   const local = /^\.\/(?:\.base\/)?(\.github\/actions\/[\w-]+)$/.exec(String(step.uses ?? ""));
   const file = local && new URL(`${local[1]}/action.yml`, ROOT);
-  if (!file || !existsSync(file)) return [step];
-  return [step, ...(parse(readFileSync(file, "utf8")).runs?.steps ?? []).flatMap(expand)];
+  if (file && existsSync(file)) {
+    expanded.push(...(parse(readFileSync(file, "utf8")).runs?.steps ?? []).flatMap(expand));
+  }
+  const runText = String(step.run ?? "");
+  for (const [, scriptPath] of runText.matchAll(LOCAL_SCRIPT)) {
+    const scriptFile = new URL(scriptPath, ROOT);
+    if (existsSync(scriptFile)) {
+      expanded.push({ run: readFileSync(scriptFile, "utf8") });
+    }
+  }
+  return expanded;
 };
 
 function callerSecretsFor(file, workflow, allWorkflows) {

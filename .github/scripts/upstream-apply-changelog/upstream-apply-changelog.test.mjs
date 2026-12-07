@@ -316,10 +316,12 @@ const CHECK_STEP = "Check the probe";
 
 test("native surfaces compare read-only and the two writers mint separately", () => {
   const check = jobOf("check-native-surfaces");
+  const nativeScript = readFileSync(new URL("./check-native-surfaces.sh", import.meta.url), "utf8");
   assert.match(check, /^    permissions:\n      contents: read\n    outputs:/m);
   assert.match(check, /npm audit signatures/);
-  assert.match(check, /python3 "\$inventory" --binary "\$binary" --self-check/);
-  assert.match(check, /--previous docs\/upstream\/claude-code-native-surfaces\.min\.json/);
+  assert.match(check, /\n {8}run: bash \.github\/scripts\/upstream-apply-changelog\/check-native-surfaces\.sh\n/);
+  assert.match(nativeScript, /python3 "\$inventory" --binary "\$binary" --self-check/);
+  assert.match(nativeScript, /--previous docs\/upstream\/claude-code-native-surfaces\.min\.json/);
   assert.doesNotMatch(check, /request-lane-token|secrets\.|upload-artifact/);
   const prepareAction = readFileSync(new URL("../../actions/setup-maintenance-write/action.yml", import.meta.url), "utf8");
   assert.match(prepareAction, /ACTIVITY: \$\{\{ inputs\.activity \}\}[^]*?node \.base\/\.github\/actions\/setup-maintenance-write\/resolve-factory-grant\.mjs\n/);

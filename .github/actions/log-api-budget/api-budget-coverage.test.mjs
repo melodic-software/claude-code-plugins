@@ -25,7 +25,7 @@ const ALLOWED = new Map([
   ],
   [
     "post-merge-file-demotion-issues.yml:close-cleared",
-    `${NO_LOG}; step "Close the records main cleared" calls gh without api_budget_wrap_gh`,
+    `${NO_LOG}; .github/scripts/post-merge-demotion-alert/close-cleared-records.sh does not wrap its gh calls`,
   ],
   [
     "post-merge-file-demotion-issues.yml:file-revert",
@@ -33,15 +33,15 @@ const ALLOWED = new Map([
   ],
   [
     "release-generate-dependabot-changelog-fragments.yml:generate-changelog-fragments",
-    'step "Write the fragments and open the pull request" calls gh without api_budget_wrap_gh',
+    ".github/scripts/release/write-dependabot-fragments-pr.sh does not wrap its gh calls",
   ],
   [
     "release-publish-plugins.yml:build",
-    `step "Write the release commit" calls gh without api_budget_wrap_gh; step "Open or update the release pull request" calls gh without api_budget_wrap_gh; step "Name the skipped plugins on the open release pull request" calls gh without api_budget_wrap_gh; ${DECIDE_REBUILD}`,
+    `step "Name the skipped plugins on the open release pull request" calls gh without api_budget_wrap_gh; ${DECIDE_REBUILD}; .github/scripts/release-publish-plugins/write-release-commit.sh does not wrap its gh calls; .github/scripts/release-publish-plugins/open-or-update-pr.sh does not wrap its gh calls`,
   ],
   [
     "release-publish-plugins.yml:merge",
-    `step "Queue the checked head" calls gh without api_budget_wrap_gh; ${DECIDE_REBUILD}`,
+    `${DECIDE_REBUILD}; .github/scripts/release-publish-plugins/queue-checked-head.sh does not wrap its gh calls`,
   ],
   ["maintenance-audit-test-selection.yml:audit-test-selection", NO_LOG],
   [

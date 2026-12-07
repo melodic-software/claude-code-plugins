@@ -8,6 +8,7 @@ import { test } from "node:test";
 
 const text = readFileSync(new URL("../../workflows/post-merge-file-demotion-issues.yml", import.meta.url), "utf8");
 const filer = readFileSync(new URL("./file-demotion-issue.sh", import.meta.url), "utf8");
+const closerScript = readFileSync(new URL("./close-cleared-records.sh", import.meta.url), "utf8");
 const job = text.slice(text.indexOf("\n  report-red-main:\n"), text.indexOf("\n  close-cleared:\n"));
 
 test("the report job runs only after the alert, for a failed full run on main", () => {
@@ -294,7 +295,7 @@ test("close-cleared runs on every completed scheduled full run on main and on a 
 });
 
 test("load_records and close-cleared extract agentIdentity identically", () => {
-  const lines = (pattern) => `${filer}\n${text}`.split("\n").filter((line) => line.includes(pattern)).map((line) => line.trim());
+  const lines = (pattern) => `${filer}\n${text}\n${closerScript}`.split("\n").filter((line) => line.includes(pattern)).map((line) => line.trim());
   const queries = lines("jq -r '.agentIdentity // \"\"'");
   assert.equal(queries.length, 2, "one extraction in each place");
   assert.equal(queries[0].replace(/configured_identity/, "identity"), queries[1]);

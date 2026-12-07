@@ -226,9 +226,11 @@ test("pr-run-plugin-evals.yml: the subscription leg keeps the cost ceiling, --no
   const run = legWf.step("run-eval", "eval");
   assert.equal(run.env.CLAUDE_CODE_OAUTH_TOKEN, "${{ inputs.leg == 'subscription' && secrets.credential || '' }}");
   assert.equal(run.env.MAX_COST, "${{ inputs.max-cost-usd || 5 }}");
-  assert.match(run.text, /--no-publish\n/);
-  assert.match(run.text, /--max-cost-usd "\$MAX_COST"\n/);
-  assert.match(run.text, /if ! \[\[ \$MAX_COST =~ \^\[1-9\]\[0-9\]\*\$ \]\] \|\| \(\(MAX_COST > 12\)\); then\n/);
+  assert.match(run.text, /\n {8}run: bash \.base\/\.github\/scripts\/plugin-eval\/run-plugin-eval\.sh\n/);
+  const runEvalScript = readFileSync(new URL("./run-plugin-eval.sh", import.meta.url), "utf8");
+  assert.match(runEvalScript, /--no-publish\n/);
+  assert.match(runEvalScript, /--max-cost-usd "\$MAX_COST"\n/);
+  assert.match(runEvalScript, /if ! \[\[ \$MAX_COST =~ \^\[1-9\]\[0-9\]\*\$ \]\] \|\| \(\(MAX_COST > 12\)\); then\n/);
   assert.match(legWf.stepNamed("run-eval", "Check the kill switch").text, /uses: \.\/\.base\/\.github\/actions\/check-kill-switch /);
   assert.ok(wf.jobIf("run-eval-subscription").startsWith("${{ !cancelled() && vars.CLAUDE_EVALS_DISABLED == 'false' && "));
   assert.match(job, /\n {4}needs: run-eval\n/, "the token follows the key leg");

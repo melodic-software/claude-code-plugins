@@ -42,6 +42,7 @@ jobs:
           DEAD_LINKS: ${{ runner.temp }}/dead-links/dead-links.json
           RUN_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
           MAX_LINKS: 50
+        # inline-run-budget: allow download-dead-links holds actions read only with no checkout (https://github.com/melodic-software/standards/blob/main/components/inline-run-budget/check-inline-run-budget.mjs)
         run: |
           set -euo pipefail
           if [[ "$DOWNLOAD" != success || ! -s "$DEAD_LINKS" ]]; then
@@ -118,6 +119,7 @@ jobs:
           RUN_URL: ${{ github.event.workflow_run.html_url }}
           MARKER: <!-- link-check-dead-pointer rollup -->
           DEMOTION_PATH: https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/link-dispositions/README.md#the-demotion-path-when-a-pointer-later-dies
+        # inline-run-budget: allow file holds issues write only with no checkout (https://github.com/melodic-software/standards/blob/main/components/inline-run-budget/check-inline-run-budget.mjs)
         run: |
           set -euo pipefail
           [[ "$MORE" =~ ^[0-9]+$ ]] || MORE=0
