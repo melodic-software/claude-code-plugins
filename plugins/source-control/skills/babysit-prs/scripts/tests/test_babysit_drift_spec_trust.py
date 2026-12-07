@@ -287,7 +287,9 @@ class ADriftIssueTheWorkflowFiled(unittest.TestCase):
             ),
             (
                 "the vendored-copy lead without its full stop",
-                {"body": f"{MARKER}\nUpstream `{ID}` no longer matches the copy vendored here"},
+                {
+                    "body": f"{MARKER}\nUpstream `{ID}` no longer matches the copy vendored here"
+                },
             ),
             (
                 "a marker naming another upstream",

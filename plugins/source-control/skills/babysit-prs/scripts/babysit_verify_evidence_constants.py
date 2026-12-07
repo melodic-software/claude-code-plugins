@@ -242,7 +242,9 @@ ACTIONS_ISSUE_QUERY = (
 )
 ACTIONS_BOT_ID = 41898282
 SCHEDULE_MARKER_RE = re.compile(r"^<!-- recurring-schedule id=(\S+) -->\r?$", re.M)
-DRIFT_MARKER_RE = re.compile(r"<!-- upstream-drift: ([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+) -->")
+DRIFT_MARKER_RE = re.compile(
+    r"<!-- upstream-drift: ([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+) -->"
+)
 VENDORED_REPORT_PATH = "scripts/upstream-drift-vendored-report.sh"
 VENDORED_ROW_RE = re.compile(
     r'\s*"([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)\|plugins/([A-Za-z0-9][A-Za-z0-9_.-]*)/[^|"]*\|[^|"]*(\|files-only)?"\s*'

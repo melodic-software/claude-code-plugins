@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: plugins/source-control/.claude-plugin/plugin.json
+# test-scope: plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_trust_rules.py plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_constants.py plugins/source-control/skills/babysit-prs/scripts/babysit_util.py plugins/source-control/skills/babysit-prs/scripts/babysit_run_cache.py
 # shellcheck disable=SC2016  # stub source and expected code spans are literal text; expansion is never wanted
 set -uo pipefail
 
@@ -162,7 +163,7 @@ fi
 trusted="$(BODY_FILE="$(body_file_of create)" python3 -c '
 import pathlib, sys
 sys.path.insert(0, str(pathlib.Path(sys.argv[1])))
-import babysit_verify_evidence as ve
+import babysit_verify_evidence_trust_rules as ve
 body = pathlib.Path(sys.argv[2]).read_text(encoding="utf-8")
 issue = {
     "title": "Review upstream drift in acme/widgets",
@@ -388,7 +389,7 @@ expect_lacks "unknown pin: no re-audit footer" "$body" 'Re-audit'
 trusted="$(BODY_FILE="$(body_file_of create)" python3 -c '
 import pathlib, sys
 sys.path.insert(0, str(pathlib.Path(sys.argv[1])))
-import babysit_verify_evidence as ve
+import babysit_verify_evidence_trust_rules as ve
 body = pathlib.Path(sys.argv[2]).read_text(encoding="utf-8")
 issue = {
     "title": "Review upstream drift in playwright/playwright",
