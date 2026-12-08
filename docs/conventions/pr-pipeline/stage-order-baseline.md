@@ -57,7 +57,7 @@ The counter that `loop.review-rounds` caps is the `<!-- pr-unblock:address-feedb
 
 ### Turns and minutes
 
-- `act-turns.json` holds the `num_turns` and `duration_ms` of each model run in `pr-run-activity-read.yml` and `pr-run-activity-write.yml`. It is kept 7 days.
+- Each `skill-reply-*` artifact's `act-turns.json` holds the `num_turns` and `duration_ms` of its model run.
   - The oldest kept artifact is from 2026-10-25T00:07Z, 11 minutes into the window.
 - **The sample:**
 
