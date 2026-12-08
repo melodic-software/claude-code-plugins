@@ -125,7 +125,7 @@ unset or empty variable and discards `playwright-cli`'s output, which would echo
 
 For a real site the owner uses (GitHub first), one state file per site lets every agent session run logged in at once: each loads the file into its own in-memory browser after `open` ([SKILL.md](../SKILL.md#logged-in-sites)). A `--persistent` or `--profile` directory cannot do this, because a browser profile admits one running browser at a time.
 
-The owner saves the file once, from a headed session, and re-saves it only when the site expires the login (a loaded session lands on a sign-in page). Agents never run these steps: the owner, not an agent, decides when a login is written to disk. In one session on 2026-10-09 the auto-mode classifier also denied an agent's `state-save` as credential materialization; that single session is the only evidence, so treat it as an observation, not a guarantee.
+The owner saves the file once, from a headed session, and re-saves it only when the site expires the login (a loaded session lands on a sign-in page). Agents never run these steps: the owner, not an agent, decides when a login is written to disk.
 
 - **Pointer**: when an agent's save step is denied or allowed unexpectedly, fetch [Permission modes: How auto mode evaluates actions](https://code.claude.com/docs/en/permission-modes#how-auto-mode-evaluates-actions) live.
 

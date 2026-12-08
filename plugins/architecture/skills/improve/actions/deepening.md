@@ -131,7 +131,7 @@ Side effects inline as decisions crystallize:
 - **New concept or sharpened term?** Invoke `/domain-driven-design:ubiquitous-language curate` via the Skill tool immediately
   when that skill is available in the current session; it owns active glossary maintenance and
   known-context routing.
-  Otherwise preserve the existing fallback: update a consumer-declared ubiquitous-language glossary
+  Otherwise update a consumer-declared ubiquitous-language glossary
   in its own shape. If no convention exists, offer discovery-first lazy creation without prescribing
   a filename.
 - **User rejects a candidate with a substantive reason?** Offer to record it as an architecture decision, but only when the reason would help a future explorer avoid re-suggesting it.

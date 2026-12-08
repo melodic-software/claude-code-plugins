@@ -1,8 +1,9 @@
 # The `code-metrics/v3` report
 
-Every audit skill in this plugin prints exactly one JSON document on stdout (its `audit-size.sh --json`)
-and renders markdown from it; diagnostics go to stderr. Other tools read the document, so its
-shape is stable within the `v3` schema string.
+Every audit skill in this plugin but `audit-suppressions` (whose document is
+`code-metrics/suppressions/v1`) builds one `code-metrics/v3` JSON document, prints it on stdout
+under `--json`, and renders markdown from it; diagnostics go to stderr. Other tools read the
+document, so its shape is stable within the `v3` schema string.
 
 ## Top level
 
@@ -27,25 +28,24 @@ shape is stable within the `v3` schema string.
 
 A reader ignores keys it does not know: fields are added within the current version (the rollups
 and the run row's `hint` were), never renamed or removed. A change to what an existing field means
-mints a new schema identifier, and so does a renamed field. `v2` was the first case: in `v1` a
-measured path was relative to the working directory the audit ran from, and in `v2` it is relative
-to `root.path`. `v3` is the second: the row field `language`, the summary's `by_language` and the
-type-debt row label `language-total` replaced their `v2` names. Documents of two versions are not
+mints a new schema identifier, and so does a renamed field. Documents of two versions are not
 comparable.
 
-A schema identifier change carries no dual-emission window. The one reader of persisted reports is
-`audit-duplication`'s own clone trend ("Clone trend"), which compares only reports carrying the
-current `schema`, so an identifier change resets the trend rather than mixing versions. No reader
-outside this plugin opens a saved report.
+A schema identifier change carries no dual-emission window. Two readers compare persisted reports,
+and both refuse a pair whose `schema` values differ: `audit-duplication`'s own clone trend ("Clone
+trend") passes over an earlier report with another `schema`, so an identifier change resets the
+trend rather than mixing versions, and `/verification:measure metrics` refuses such a pair (its
+metrics context owns the rule).
 
-- Claim: a new identifier needs no compatibility window, because the only reader of persisted
-  `code-metrics` reports is this plugin's clone trend, which skips any report with another
-  `schema`.
+- Claim: a new identifier needs no compatibility window, because every reader that compares persisted
+  `code-metrics` reports (this plugin's clone trend and `/verification:measure metrics`) skips or
+  rejects a report with another `schema`.
 - Basis: the repository owner's decision on melodic-software/claude-code-plugins#3842.
   [ADR 0013](../../../docs/adr/0013-keep-storage-format-identifiers-stable-across-renames.md)
   covers only that a storage-format identifier changes through a migration with a compatibility
   window; it does not settle this case.
-- Recheck: a tool, skill, or workflow outside this plugin starts reading a saved report.
+- Recheck: another tool, skill, or workflow starts reading a saved report, or either reader above
+  stops refusing a pair whose `schema` values differ.
 
 ## Path relativity
 

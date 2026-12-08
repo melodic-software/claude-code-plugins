@@ -58,8 +58,8 @@ Output location resolves as in `/pixel-art:sprite`. Keep the spec and the genera
 Read `preview.png` and critique it against the brief and `craft-tiles.md`: seams on a repeat (the
 generator or a 3x3 preview), edge-band thickness on an autotile, a center that does not shout the
 grid, and a blank top-left cell when the target sheet requires one. Fix the spec or generator,
-re-render, re-read. Stop when it reads at 1x or after the user's direction says so; typically 2 to
-4 rounds. Name the remaining weaknesses honestly.
+re-render, re-read. Mark the done criteria and stop as
+[`brief.md`](${CLAUDE_PLUGIN_ROOT}/reference/brief.md#review) says. Name the remaining weaknesses honestly.
 
 ## 6. Deliver
 

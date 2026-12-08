@@ -30,6 +30,7 @@ first `refetch` fills the empty cells.
 |---|---|---|---|
 | Dagherbou/OptiScaler_DLSSNR | | | `gh api repos/Dagherbou/OptiScaler_DLSSNR/releases --jq '.[].tag_name'` (the pinned release is a prerelease, so `releases/latest` skips it) |
 | wilsjo2/OptiScaler-DLSSNR-PreSR-Multipass | | | `gh api repos/wilsjo2/OptiScaler-DLSSNR-PreSR-Multipass/releases --jq '.[].tag_name'` |
+| renodx-dlss5 (`RankFTW/rhi-repo`, tags starting `renodx-dlss5-`; the repo also publishes other tags) | | | `gh api 'repos/RankFTW/rhi-repo/releases?per_page=100' --jq '.[].tag_name'` (newest tag starting `renodx-dlss5-`; report-only, no pin) |
 | nvngx_dlssnr.dll | | | `$v = (Get-Item -LiteralPath '<data-dir>\runtime\nvngx_dlssnr.dll').VersionInfo; '{0}.{1}.{2}.{3}' -f $v.FileMajorPart, $v.FileMinorPart, $v.FileBuildPart, $v.FilePrivatePart` (not `FileVersion`, which reads `310,8,0,0`) |
 | GeForce driver | | | `nvidia-smi --query-gpu=driver_version --format=csv,noheader` vs https://www.nvidia.com/download/index.aspx |
 | NVIDIA native DLSS 5 games | | | https://www.nvidia.com/en-us/geforce/news/ |

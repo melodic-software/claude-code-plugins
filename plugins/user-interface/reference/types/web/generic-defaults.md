@@ -60,8 +60,9 @@ the other theme is the `theming` concern; the framework's default page title and
    iconography, then the copy on the screen, then motion. Color goes first because it's the loudest
    tell: a page can survive a common layout, but not indigo-to-purple.
 4. Put a point of view back in (see "Looking designed by someone").
-5. Final read: "What here would make a designer suspect a model built this?" Fix it. Repeat until
-   the answer is nothing.
+5. Final read: check what is left against the tells this file names, and against any stock style
+   the first result reached for that the file does not list yet (a cream or off-white page
+   background, pill-shaped buttons); fix each one that nothing in the project chose.
 
 ## 2. Subtract first
 

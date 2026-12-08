@@ -11,11 +11,12 @@ disable-model-invocation: true
 
 This is a **check-only setup** under the plugin contract's carve-out for external prerequisites
 setup can only verify (`docs/plugin-philosophy.md`, "Setup is explicit and repeatable"). The
-plugin owns no consumer-project configuration; its one `userConfig` option, `playwright_core`, is
-set through Claude Code's plugin settings, never written here. Everything else it needs (ffmpeg,
-Node, playwright-core and its Chromium) is installed by the operator, and the Python packages are
-installed by the plugin's SessionStart hook, so there is nothing an `apply` could conformingly
-write.
+plugin owns no consumer-project configuration; its two `userConfig` options, `playwright_core` and
+`install_python_deps_enabled`, are set through Claude Code's plugin settings, never written here.
+Everything else it needs (ffmpeg, Node, playwright-core and its Chromium) is installed by the
+operator. The Python packages are installed by the plugin's SessionStart hook only when
+`install_python_deps_enabled` is on (it is off by default); otherwise `pydeps.py run` prints the
+install command. So there is nothing an `apply` could conformingly write.
 
 Non-interactive: never prompt. Run the probe, print the table, stop.
 
@@ -37,8 +38,8 @@ version other than the pin in `${CLAUDE_PLUGIN_ROOT}/requirements.in` is install
 but statistics may differ from the shipped pack and regression, so say so.
 
 When the Python packages are not installed, `pydeps.py run` exits 2 with the repair line instead of
-the table: report that line as the one FAIL (the SessionStart hook installs the packages, and a
-failed install was reported as a notice at session start), and run
+the table: report that line as the one FAIL (with the option on, a failed install was reported as
+a notice at session start), and run
 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/prereq.py` for the tool rows (it needs only the standard
 library; numpy and opencv then read FAIL).
 

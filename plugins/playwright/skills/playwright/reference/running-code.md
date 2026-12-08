@@ -362,7 +362,8 @@ On Windows, start it with `py` when `python3` is not on `PATH`.
 | Basic interaction (click, fill, navigate) | CLI commands |
 | Storage state save/restore | `state-save`/`state-load` |
 | Static response mock | `route` CLI |
-| Geolocation, permissions, media emulation | `run-code` |
+| Geolocation, permissions | `run-code` |
+| Media emulation (color scheme, reduced motion, forced colors, contrast, print) | `set-*` / `clear-*` CLI commands (see [commands.md](commands.md#emulation)) |
 | Conditional mocking, response modification | `run-code` (see [network-mocking.md](network-mocking.md)) |
 | Multi-step deterministic flow in one call | `run-code` with `--filename` |
 | An animation's state frame by frame, or its long frames at full speed | `run-code` with `--filename` (see [Animation capture](#animation-capture)) |

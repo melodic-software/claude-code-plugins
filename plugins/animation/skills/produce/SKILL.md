@@ -15,7 +15,8 @@ user approves them. `shots.json` is the only list of shot cuts.
 
 Requirements are the plugin README's. Run each script as
 `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/pydeps.py run --data-dir "${CLAUDE_PLUGIN_DATA}" -- <script> ...`,
-which uses the packages the SessionStart hook installed.
+which uses the Python packages in the plugin data directory; when they are missing it exits 2 and
+prints a repair line to report to the user.
 The gate script `${CLAUDE_PLUGIN_ROOT}/scripts/produce.py` needs only the standard library.
 Rendering is `${CLAUDE_PLUGIN_ROOT}/scripts/render.py`; the pack check is
 `${CLAUDE_PLUGIN_ROOT}/scripts/inkstats.py`.
