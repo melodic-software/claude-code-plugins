@@ -463,7 +463,7 @@ unparsable file reports RF2 only. The check never rewrites a rule; the fix is `p
 the key from a rule meant to load everywhere) or quoting the value. The same screen backs the
 `instruction-placement` plugin's rule-glob gate.
 
-- **Pointer**: [Rule frontmatter reference](https://code.claude.com/docs/en/memory#rule-frontmatter-reference).
+- **Pointer**: [Rule frontmatter reference](https://code.claude.com/docs/en/memory#rules-frontmatter-reference).
 - **As of**: 2026-12-08
 - **Recheck trigger**: a fetch of that section lists a field other than `paths`.
 

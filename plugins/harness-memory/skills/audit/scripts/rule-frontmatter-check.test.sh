@@ -33,7 +33,7 @@ for key in globs applyTo alwaysApply path; do
     "FAIL [RF1]: .claude/rules/$key.md:3 scopes with $key:, which Claude Code ignores"
 done
 assert_contains "RF2 names the unparsable rule below a subdirectory" "$OUT" \
-  "FAIL [RF2]: .claude/rules/nested/broken.md:2 front matter does not parse (plain value starts with * (a YAML alias)"
+  "FAIL [RF2]: .claude/rules/nested/broken.md:2 front matter does not parse (plain value starts with * (an undefined YAML alias)"
 assert_not_contains "a rule scoped by paths with a description is clean" "$OUT" "scoped.md"
 assert_not_contains "an ignored key beside paths is not a finding" "$OUT" "both.md"
 assert_not_contains "a rule with no front matter is not a finding" "$OUT" "plain.md"

@@ -132,9 +132,8 @@ _ip_parse_paths_run() {
 
 IP_FRONTMATTER_AWK="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/rule-frontmatter.awk"
 
-# Rows of `<line> TAB unparsable|ignored-key TAB <reason or key>` for front matter Claude
-# Code ignores, so the rule loads as if it had no paths (rule-frontmatter.awk).
-# https://code.claude.com/docs/en/memory
+# rule-frontmatter.awk rows for front matter Claude Code ignores, so the rule loads unscoped
+# (https://code.claude.com/docs/en/memory#rules-frontmatter-reference).
 ip_frontmatter_findings() {
   local file="${1:-}"
   [[ -f "$file" ]] || return 0
@@ -145,7 +144,6 @@ ip_frontmatter_findings() {
   awk -f "$IP_FRONTMATTER_AWK" "$file" 2>/dev/null
 }
 
-# `<line> TAB <reason>` for unparsable rule frontmatter.
 ip_frontmatter_problem() {
   ip_frontmatter_findings "${1:-}" | awk -F'\t' '$2 == "unparsable" { print $1 "\t" $3; exit }'
 }

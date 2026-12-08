@@ -485,7 +485,7 @@ out="$(bash "$SCRIPT" --base "$base_fmb" --root "$r_fmb" 2>&1)"
 rc=$?
 assert_eq "unparsable front matter fails" "1" "$rc"
 assert_contains "unparsable front matter names the file" "$out" \
-  ".claude/rules/broken.md:2: front matter does not parse (plain value starts with * (a YAML alias)"
+  ".claude/rules/broken.md:2: front matter does not parse (plain value starts with * (an undefined YAML alias)"
 if [[ "$out" == *"ignored by Claude Code"* ]]; then
   fail "an unparsable rule reports no ignored key" "no key finding" "$out"
 else
@@ -500,6 +500,7 @@ base_fmok="$(git -C "$r_fmok" rev-parse HEAD)"
 fm_write "$r_fmok" scoped '---\ndescription: TypeScript rules\npaths:\n  - "src/**/*.ts"\n---\n\n# Rule\n'
 fm_write "$r_fmok" both '---\npaths:\n  - "src/**/*.ts"\nglobs: "src/**/*.ts"\n---\n\n# Rule\n'
 fm_write "$r_fmok" nested '---\ndescription: >\n  globs: are named here\n  path: too\n---\n\n# Rule\n'
+fm_write "$r_fmok" aliased '---\nlabel: &label TypeScript\ndescription: *label\npaths:\n  - "src/**/*.ts"\n---\n\n# Rule\n'
 commit_all "$r_fmok" readable
 out="$(bash "$SCRIPT" --base "$base_fmok" --root "$r_fmok" 2>&1)"
 rc=$?
