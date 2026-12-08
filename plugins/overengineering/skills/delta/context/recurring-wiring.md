@@ -61,7 +61,7 @@ inferred, and the lane never depends on what an omitted interval does on a given
 version.
 
 - **Pointer**: when deciding when a recurring loop expires, or what an omitted interval does, fetch
-  [scheduled tasks § Seven-day expiry](https://code.claude.com/docs/en/scheduled-tasks#seven-day-expiry)
+  [scheduled tasks § Recurring task expiry](https://code.claude.com/docs/en/scheduled-tasks#recurring-task-expiry)
   and [§ Let Claude choose the interval](https://code.claude.com/docs/en/scheduled-tasks#let-claude-choose-the-interval)
   live.
 
