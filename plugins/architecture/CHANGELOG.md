@@ -3,6 +3,12 @@
 All notable changes to the `architecture` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.2.19] - 2026-12-08
+
+### Changed
+
+- The improve skill's deepening and conventions scans describe the built-in Explore agent as excluding the edit tools but holding Bash, not as read-only.
+
 ## [7.2.18] - 2026-12-08
 
 ### Fixed
