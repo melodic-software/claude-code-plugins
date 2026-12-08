@@ -275,8 +275,7 @@ jobs:
             echo "every revert commit at ${RUN_SHA:0:12} is already listed on a revert record: nothing to file"
             exit 0
           fi
-          filed="$(gh api -X POST "repos/$GITHUB_REPOSITORY/issues" -f type=Bug \
-            -f 'labels[]=recurring' \
+          filed="$(gh api -X POST "repos/$GITHUB_REPOSITORY/issues" -f type=Bug -f 'labels[]=recurring' \
             -f title="$REVERT_TITLE" -f body="$REVERT_BODY" --jq '"\(.number) \(.type.name // "")"')" || filed=''
           record="${filed%% *}"
           if [[ ! "$record" =~ ^[1-9][0-9]*$ ]]; then
