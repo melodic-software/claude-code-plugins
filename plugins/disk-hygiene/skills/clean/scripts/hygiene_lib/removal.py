@@ -387,7 +387,7 @@ def _apply_summary_report(
     }
 
 
-def _probe_handle_skips(
+def probe_handle_skips(
     target: Path, relative: str, selected: list[str]
 ) -> dict[str, dict[str, str]]:
     try:
@@ -433,7 +433,7 @@ def apply_plan(
             handle_skips = (
                 {}
                 if fresh_mount_error
-                else _probe_handle_skips(target, candidate["path"], selected)
+                else probe_handle_skips(target, candidate["path"], selected)
             )
             loop_state = _ApplyLoopState(fresh_mounts, fresh_mount_error, handle_skips)
             resolved_parents: dict[str, Path] = {}
