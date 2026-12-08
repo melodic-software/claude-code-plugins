@@ -15,7 +15,7 @@ as binding both launch shapes ([consumers-table.md](consumers-table.md)), idle b
 task created on Claude Code 2.1.330 or later runs up to 30 days while its session keeps running, and
 one created before 2.1.330 still ends at 7 days. Pointer: when the expiry matters, fetch the
 [2.1.330 changelog entry](https://code.claude.com/docs/en/changelog#2-1-330) and
-[Seven-day expiry](https://code.claude.com/docs/en/scheduled-tasks#seven-day-expiry) live; the
+[Recurring task expiry](https://code.claude.com/docs/en/scheduled-tasks#recurring-task-expiry) live; the
 changelog entry governs where the two disagree on the figure. As of: 2026-11-21. Recheck trigger: a Claude Code release note changes `/loop` expiry. A standing lane
 therefore requires a relaunch owner, today always the operator, for whom `harness-ops` `lanes`
 `restart` is a one-command path (operator-initiated by contract; see

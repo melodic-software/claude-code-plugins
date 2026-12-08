@@ -326,7 +326,7 @@ _CELL_ANNOTATION = r"(?:[ \t]*[^A-Za-z0-9_ \t|][^|]*)?[ \t]*"
 _CLASSIFY_CELL = (
     r"\|"
     + _CELL_DECORATION
-    + r"(?:VALID|INCORRECT|UNCERTAIN)"
+    + r"(?:VALID|INCORRECT|UNCERTAIN|INTENTIONAL)"
     + _CELL_ANNOTATION
     + r"(?:\||$)"
 )
@@ -429,7 +429,7 @@ def count_findings(comments: list[dict[str, Any]], self_logins: frozenset[str]) 
 
 
 def strip_classification_rows(body: str) -> str:
-    """Drop classification-table rows (VALID/INCORRECT/UNCERTAIN) from a body.
+    """Drop classification-table rows (a VALID/INCORRECT/UNCERTAIN/INTENTIONAL cell).
 
     Shared beyond `count_findings`: any severity scan over a SELF-authored
     body faces the same false-positive -- the mandated disposition table
@@ -450,8 +450,8 @@ def count_classified(
     """Count classification table rows across self comment bodies.
 
     A classification is a markdown `|`-prefixed line carrying a
-    VALID/INCORRECT/UNCERTAIN token, counted one per line so prose repetition
-    never inflates the count. Only self authors' bodies contribute -- the
+    VALID/INCORRECT/UNCERTAIN/INTENTIONAL token, counted one per line so prose
+    repetition never inflates the count. Only self authors' bodies contribute -- the
     classification reply is the self surface's mandated per-finding format.
 
     A classification carried in a resolved or outdated thread is a lifetime

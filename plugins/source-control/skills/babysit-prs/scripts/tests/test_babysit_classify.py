@@ -222,6 +222,30 @@ class ClassificationCountTests(unittest.TestCase):
         comments = [{"author": "me[bot]", "body": "| 1 | a | **VALID** | fixed |"}]
         self.assertEqual(bc.count_classified(comments, SELF), 1)
 
+    def test_intentional_disposition_counts(self) -> None:
+        """review-discipline.md lists INTENTIONAL among the five dispositions,
+        so its row is a classification; the whole-word rule still rejects
+        `Intentionally ...` prose opening a cell."""
+        comments = [
+            {
+                "author": "me[bot]",
+                "body": (
+                    "| 1 | a | INTENTIONAL | deliberate |\n"
+                    "| 2 | b | Intentionally left as is | noted |"
+                ),
+            },
+        ]
+        self.assertEqual(bc.count_classified(comments, SELF), 1)
+
+    def test_intentional_row_severity_echo_is_not_a_finding(self) -> None:
+        """An INTENTIONAL row restating the source severity is stripped from
+        the self body like the other dispositions, so it adds no finding."""
+        comments = [
+            {"author": "claude[bot]", "body": "[CRITICAL] a"},
+            {"author": "me[bot]", "body": "| 1 | CRITICAL: a | INTENTIONAL | why |"},
+        ]
+        self.assertEqual(bc.count_findings(comments, SELF), 1)
+
     def test_resolved_thread_classification_is_discounted(self) -> None:
         """Mirrors `count_findings`'s #465 discount: a classification row
         carried in a resolved thread is a lifetime artifact of an

@@ -61,7 +61,7 @@ A plugin whose setup writes a line offers `check` (read-only: reports the block,
 the Setup section of `docs/plugin-philosophy.md`; the shipped example above shows the output and exit
 codes.
 
-## Sections later slices fill
+## Files a setup writes
 
 The sections below cover how a settings file records its provenance, how `apply` converges by
 state, and the current-facts check.

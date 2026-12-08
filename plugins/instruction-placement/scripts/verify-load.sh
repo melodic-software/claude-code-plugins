@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Exit: 0 every --expect met; 1 an expectation missing; 2 usage error;
-#       3 could not measure (no CLI, probe failed, timeout).
+#       3 could not measure (no CLI, probe failed, timeout, no Read of the trigger).
 
 set -uo pipefail
 
@@ -23,8 +23,8 @@ Output (TSV):
   EXPECTED  file  MET|MISSING
   VERDICT   PASS|FAIL|UNKNOWN  reason
 
-Exit: 0 all expectations met; 1 an expectation missing; 2 usage error;
-      3 could not measure — never a pass.
+Exit: 0 all expectations met; 1 an expectation missing after the probe read
+      <trigger>; 2 usage error; 3 could not measure — never a pass.
 EOF
 }
 
@@ -109,6 +109,17 @@ cat >"$SETTINGS" <<JSON
           }
         ]
       }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Read",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "jq -c '{file_path: .tool_input.file_path}' >> '$RECORDS/read-'\$\$'.json'"
+          }
+        ]
+      }
     ]
   }
 }
@@ -116,13 +127,14 @@ JSON
 
 PROMPT="Call the Read tool on the file ${TRIGGER}. This is a measurement probe: the Read call itself is the whole point, so make it yourself before you reply, do not delegate it, and do not answer from memory. After the Read returns, reply with exactly the word DONE and nothing else."
 
-if ! timeout "$PROBE_TIMEOUT" "$CLAUDE_BIN" -p "$PROMPT" \
-  --settings "$SETTINGS" --allowedTools Read --disallowedTools Agent >"$WORK/out.txt" 2>"$WORK/err.txt"; then
-  rc=$?
-  if ((rc == 124)); then
-    unknown "the probe timed out after ${PROBE_TIMEOUT}s"
-  fi
-  unknown "the CLI exited $rc: $(head -c 200 "$WORK/err.txt" | tr '\n' ' ')"
+rc=0
+timeout "$PROBE_TIMEOUT" "$CLAUDE_BIN" -p "$PROMPT" \
+  --settings "$SETTINGS" --allowedTools Read --disallowedTools Agent >"$WORK/out.txt" 2>"$WORK/err.txt" || rc=$?
+((rc == 124)) && unknown "the probe timed out after ${PROBE_TIMEOUT}s"
+if ((rc != 0)); then
+  err_head="$(head -c 200 "$WORK/err.txt" | tr '\n' ' ')"
+  (($(wc -c <"$WORK/err.txt") > 200)) && err_head+=" [stderr cut at 200 bytes]"
+  unknown "the CLI exited $rc: $err_head"
 fi
 
 cat "$RECORDS"/rec-*.json >"$LOG" 2>/dev/null
@@ -158,6 +170,19 @@ if ((${#EXPECT[@]} > 0)); then
 fi
 
 if ((MISSING > 0)); then
+  trigger_norm="${TRIGGER#./}"
+  trigger_norm="${trigger_norm//\\//}"
+  read_ok=0
+  while IFS= read -r read_path; do
+    [[ -n "$read_path" ]] || continue
+    read_path="${read_path//\\//}"
+    if [[ "$read_path" == "$trigger_norm" || "$read_path" == */"$trigger_norm" ]]; then
+      read_ok=1
+      break
+    fi
+  done < <(cat "$RECORDS"/read-*.json 2>/dev/null | jq -r '.file_path // empty' 2>/dev/null | tr -d '\r')
+  ((read_ok)) ||
+    unknown "the probe session never called Read on $TRIGGER, so $MISSING unmet expectation(s) were not measured"
   printf 'VERDICT\tFAIL\t%d expected surface(s) did not load on reading %s\n' "$MISSING" "$TRIGGER"
   exit 1
 fi

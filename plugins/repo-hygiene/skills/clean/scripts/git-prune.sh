@@ -58,8 +58,8 @@ for op in "${GIT_PRUNE_OPS[@]}"; do
   if [[ "$op" == "git remote prune origin" ]]; then
     clean_git_noninteractive remote prune origin ||
       printf 'RemoteUnreachable: remote unreachable (git remote prune origin)\n'
-  else
-    eval "$op"
+  elif ! eval "$op"; then
+    printf 'OpFailed: %s\n' "$op"
   fi
 done
 

@@ -47,7 +47,10 @@ else
   run_guards="$here/../hooks/run-guards.sh"
   root="$(cd "$here/.." && pwd)"
 fi
-[[ -f "$run_guards" ]] || exit 0
+if [[ ! -f "$run_guards" ]]; then
+  printf 'reference-verify.sh: %s is missing, so nothing was checked; restore hooks/run-guards.sh in the guardrails plugin (or, for a retired git-hook copy, remove it with /guardrails:setup apply), then run the check again.\n' "$run_guards" >&2
+  exit 1
+fi
 
 TIP=""
 BASE=""
@@ -379,7 +382,8 @@ printf 'guardrails: correct each flag or skill reference above, or fix the failu
 if grep -q ': cli-flag-verify: ' "$out"; then
   printf '%s\n' \
     'guardrails: a cli-flag finding is unverified, not proven wrong. When the flag is right, stop this check in this clone:' \
-    'git config checks.guardrails.reference-verify.declined true' >&2
+    'git config checks.guardrails.reference-verify.declined true' \
+    'guardrails: that setting clears this clone only (every worktree of it, and the skill-reference and stale-path checks too); a CI job that runs this script reads no clone setting and still fails a flag whose binary its runner has.' >&2
 fi
 printf '%s\n' 'guardrails: git -c checks.skipmissing=jq skips this check only while jq is missing; it never skips a finding.' >&2
 exit 1

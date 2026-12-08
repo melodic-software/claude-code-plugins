@@ -7,7 +7,7 @@ whenever "continue, clear, handoff, background, stop, or compact?" is the live q
 ## Contents
 
 - [Outcome set (derived, not inherited)](#outcome-set-derived-not-inherited)
-- [Zone input (presence-gated, conservative)](#zone-input-presence-gated-conservative)
+- [Zone input (presence-gated)](#zone-input-presence-gated)
 - [Informant inputs (presence-gated pointers, never duplicated reads)](#informant-inputs-presence-gated-pointers-never-duplicated-reads)
 - [The router: ask in order, first yes wins](#the-router-ask-in-order-first-yes-wins)
 - [Output shape: suggest by default](#output-shape-suggest-by-default)
@@ -26,14 +26,15 @@ spawn-brief decision owned by `session-flow:orchestrate` (if enabled); question 
 only entrance and is the router's one non-terminal edge. A cloud session is not a terminal either:
 it rides along as advice (Output shape, below).
 
-## Zone input (presence-gated, conservative)
+## Zone input (presence-gated)
 
 When the `context-usage` plugin is enabled, look up this session's zone word with its
 `mcp__context-usage__status` pull tool (the `zone` field), or resolve it from the snapshot per its
 reader contract (the contract owns the snapshot path, staleness rule, and bands, so read them
 there; this router consumes only the resulting word, and inlines no band values). Plugin not
-enabled, no tool and an absent snapshot, or `unknown` → assume degraded and lean on the judgment tests below (window position
-and response quality). The zone word reports room only. Context-usage's evidence-degraded marker
+enabled, no tool and an absent snapshot, or `unknown` → room is unmeasured: route on response
+quality alone (question 3 passes while the answers show no decay), where visible decay counts as
+degraded and your own estimate of the window never does. The zone word reports room only. Context-usage's evidence-degraded marker
 for this session (`evidence_degraded` in the status tool), or other knowledge that the session was
 compacted, is a separate fact read beside it: earlier conversation survives only as a summary, so
 constraints stated only in conversation may be gone. The marker alone does not make a light zone
@@ -55,9 +56,8 @@ mechanics.
 | Whether the remaining work is already scoped | the consuming repo's work-item tracker | the claimed item's remaining acceptance criteria |
 | The effort the next stage wants | this skill's `context/steps.md`, "Effort per stage" | the level and matched table text that rule advises for the next stage, or its statement that the table could not be read |
 
-An absent informant makes its input simply unknown, the same conservative degradation the zone
-word takes. An unknown input never blocks the router; it only narrows the evidence the
-recommendation can cite.
+An absent informant makes its input simply unknown, as an absent zone word is. An unknown input
+never blocks the router; it only narrows the evidence the recommendation can cite.
 
 **Consulting an informant never means firing one that writes.** `orient` is read-only by contract,
 so reaching for it is free. `reconcile` is not, because it auto-settles proven-done tasks and
@@ -271,7 +271,7 @@ behalf. Emit three things:
   give the literal invocation to run, plus whatever hand-work an absent-skill fallback requires.
 
 State the evidence even when it is thin: "no zone snapshot and no orient briefing, judged from
-window position and response quality" is a legitimate recommendation basis, and an honest one.
+response quality alone" is a legitimate recommendation basis, and an honest one.
 
 **A pending effort change rides along as advice.** When the next stage's effort input differs
 from the level this session runs at, or that level is unknown, add the advised level, the matched

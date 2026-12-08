@@ -225,7 +225,7 @@ never restate it. Verb forms are in `${CLAUDE_PLUGIN_ROOT}/tools/work-item-track
    A hold label holds nothing on field storage; to hold an item, set its Work status. Those states
    are Work status option names and take no `config.role_labels` remap. On `labels` storage the
    human-gated role label (resolved as in "Role-label resolution is an action-entry invariant"
-   above) or a `WIT_HOLD_STATE_LABELS` label holds it.
+   above) or a `hold_labels` label holds it.
 5. **Who set the value.** Decision readers (the autonomous frontier, the work-loop's drain-terminal
    test) take setter trust from `get-statuses`, which counts only trusted setters when the binding
    configures it (GitHub: `${CLAUDE_PLUGIN_ROOT}/tools/work-item-tracker/adapters/github/README.md`
@@ -275,7 +275,7 @@ periodic check.
 
 ## Memory-tier writes
 
-Memory-tier writes (checklists, ad-hoc notes such as an unfiled item draft) go to `<memory_dir>/<slug>/`:
+Memory-tier writes (ad-hoc notes such as an unfiled item draft) go to `<memory_dir>/<slug>/`:
 `<memory_dir>` is `.work/` unless the project's instructions declare another root, and it is never
 committed. `<slug>` is the topic: the explicit argument, else the Brief or PRD topic, else the current
 branch name, kebab-case `[a-z0-9-]`, at most 40 characters. On the session's first memory-tier write,
@@ -347,7 +347,7 @@ operations reference. For GitHub, that is
   `.github/recurring-schedule.json`. It's version-controlled and shared. The consuming repo's
   recurring-issues automation reads it; the `/work-items:track recheck` action updates it.
 - **Multi-turn shared artifacts: re-read from disk, then append.** Immediately before writing any
-  shared artifact that outlives a single turn (the recurring schedule, the checklist ledger, an
+  shared artifact that outlives a single turn (the recurring schedule or an
   out-of-scope concept file), re-read it from disk, because another session may have written since it was
   last in context, and append or merge into what's there rather than rewriting the whole file from
   memory.

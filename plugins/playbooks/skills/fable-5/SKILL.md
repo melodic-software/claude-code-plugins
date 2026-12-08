@@ -1,5 +1,5 @@
 ---
-description: "When claude-api resolves in this session, prefer it for model/price/API facts and cost audits; use this skill for Fable 5.2 operating doctrine (calibration, verification, trust) and per-model adaptation chapters (Fable 5.2, Opus/Sonnet/Haiku 5.5; fallback Opus 5/4.8, Sonnet 5). Use when: 'fable playbook', 'operate like Fable', 'model delta'."
+description: "When bundled claude-api resolves in this session, prefer it for model/price/API facts and cost audits; this skill for Fable 5.2 operating doctrine (calibration, verification, trust) and per-model adaptation chapters (Fable 5.2, Opus/Sonnet/Haiku 5.5; fallback Opus 5/4.8, Sonnet 5). Use: 'fable playbook', 'operate like Fable', 'model delta'."
 argument-hint: "[full|<chapter>]"
 user-invocable: true
 disable-model-invocation: false

@@ -195,8 +195,8 @@ pass. The ledger contract structurally forces the per-finding shape.
 **Mechanical enforcement (gate, not prose):** advisory "required" wording alone still
 under-decomposed in practice, so a gate enforces it:
 `bash "${CLAUDE_PLUGIN_ROOT}/scripts/babysit-readiness-gate.sh" <pr>` counts source findings
-(severity markers in reviewer comments) vs classification rows (VALID/INCORRECT/UNCERTAIN in
-your replies) and exits non-zero when rows < findings. The subagent-dispatch rule above says
+(severity markers in reviewer comments) vs classification rows (VALID/INCORRECT/UNCERTAIN/INTENTIONAL
+in your replies) and exits non-zero when rows < findings. The subagent-dispatch rule above says
 how to decompose; the gate enforces that you did. An iteration cannot complete while it
 reports `READINESS_BLOCKED`. It says nothing about whether the PR can merge; that is the merge
 gate's `ready` field alone

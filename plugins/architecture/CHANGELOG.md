@@ -3,6 +3,12 @@
 All notable changes to the `architecture` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.2.20] - 2026-12-08
+
+### Fixed
+
+- `/architecture:map-dependencies` resolves `architecture_dir` by the settings reference's "Resolution order, per key", as the other `map-*` skills do, so an interactive run infers and asks once instead of stopping when no directory is declared.
+
 ## [7.2.19] - 2026-12-08
 
 ### Changed

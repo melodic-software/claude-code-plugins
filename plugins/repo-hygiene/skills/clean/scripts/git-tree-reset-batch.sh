@@ -51,7 +51,9 @@ Passed through to git-tree-reset.sh per repo:
 
 Per-repo Outcome: would-reset | done | skipped | blocked | failed. Reason names
 the cause; a would-reset/done Reason also names discarded dirty edits (include-
-dirty) and any files git clean could not remove (locked / in use).
+dirty) and any files git clean could not remove (locked / in use); a done Reason
+also names a failed fetch (reset to the last-fetched upstream) and tracked files
+restored after the clean.
 Summary line: repos / reset / skipped / blocked / failed counts.
 
 Exit: 0 ran to completion; 1 a repo failed mid-apply (child exit 5 or 7); 2 usage error.
@@ -233,6 +235,10 @@ for ((i = 0; i < ${#REPO_TOPS[@]}; i++)); do
           add_reason "incomplete clean: $unremovable path(s) unremovable (locked / in use)"
           printf '%s\n' "$out" | grep -E 'could not be removed|failed to remove' >&2 || true
         fi
+        unreachable="$(child_label "$out" RemoteUnreachable)"
+        [[ -z "$unreachable" ]] || add_reason "fetch failed, reset to the last-fetched upstream ($unreachable)"
+        restored="$(child_label "$out" RestoredTracked)"
+        [[ "${restored:-0}" -eq 0 ]] || add_reason "$restored tracked file(s) restored after reparse-point traversal"
         record "$top" "done" "$reason"
       fi
       ;;
@@ -250,7 +256,10 @@ for ((i = 0; i < ${#REPO_TOPS[@]}; i++)); do
       printf '%s\n' "$out" >&2
       ;;
     6) record "$top" blocked "upstream-unresolved" ;;
-    *) record "$top" blocked "tree-reset error (child exit $rc)" ;;
+    *)
+      record "$top" blocked "tree-reset error (child exit $rc; tree state unverified, child output below)"
+      printf '%s\n' "$out" >&2
+      ;;
   esac
 done
 

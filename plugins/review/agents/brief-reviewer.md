@@ -37,3 +37,11 @@ Do not edit files. Bash is for reading: git, search, and inspection commands onl
   [subagents: choose a model](https://code.claude.com/docs/en/sub-agents#choose-a-model);
   for which tools a definition's `tools` list withholds, see
   [create custom subagents: available tools](https://code.claude.com/docs/en/sub-agents#available-tools).
+
+## Turn budget
+
+The cap is `maxTurns: 60` and a wide brief can exhaust it before any report is returned.
+Stop gathering by turn 54 at the latest and spend the remaining turns writing the report your
+brief asks for. Name the inputs and criteria in the brief you did not reach where your brief's
+output format has a place for them (such as a coverage row); otherwise end the report by naming
+them, or by stating that every one was reviewed.

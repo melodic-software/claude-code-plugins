@@ -7,6 +7,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 Versions 0.6.38 and 0.6.40 were reserved by parallel changes and never published.
 
+## [2.3.7] - 2026-12-08
+
+### Fixed
+
+- The `audit` description names `explain-usage` as a bundled skill, the provenance class the native-references contract requires in a native-surface gate.
+
 ## [2.3.6] - 2026-12-08
 
 ### Fixed

@@ -200,11 +200,6 @@
               "items": { "type": "string", "minLength": 1 },
               "description": "Pull request labels that hold a merge: the merge queue and ci-status (merge-holds.mjs labelHolds) hold a pull request carrying one. The list adds to the built-in do-not-merge, pr-verify-failed and security: outside-actor, which always hold; the human-gated role label holds by its own rule. The arm (enable-auto-merge), the babysit gate and the local merge guard hold on it too. Absent or empty: only the built-in labels."
             },
-            "hold_state_labels": {
-              "type": "array",
-              "items": { "type": "string", "minLength": 1 },
-              "description": "Labels of the hold states, which hold an item on labels storage only; on Work status field storage the field alone holds it. Absent or empty: needs-human, the owner-decision role label, needs-reporter-info, needs-spec."
-            },
             "wayfind_label_prefix": { "type": "string", "description": "The label prefix that marks /planning:wayfind map items, which no frontier lists. Absent or empty: wayfind:." },
             "github": { "type": "object" },
             "jira": { "type": "object" },

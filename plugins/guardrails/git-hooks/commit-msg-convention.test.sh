@@ -140,6 +140,9 @@ mkdir -p "$WORK/lone"
 cp "$CHECK" "$WORK/lone/commit-msg-convention.sh"
 new_repo "$TICKET"
 expect "no resolver anywhere: passes rather than block blind" 0 "$(msg "$REPO" "junk subject" "$WORK/lone/commit-msg-convention.sh")"
+lone_err="$( (cd "$REPO" && printf 'junk subject\n' >"$WORK/msg" && "$SH" "$WORK/lone/commit-msg-convention.sh" "$WORK/msg") 2>&1 >/dev/null)"
+expect "no resolver anywhere: one notice that the check did not run and how to restore it" "1|yes|yes" \
+  "$(grep -c . <<<"$lone_err")|$(grep -q 'did not run' <<<"$lone_err" && echo yes || echo no)|$(grep -q 'resolve-convention-pattern.sh is missing' <<<"$lone_err" && echo yes || echo no)"
 
 mkdir -p "$WORK/stub"
 cp "$CHECK" "$WORK/stub/commit-msg-convention.sh"
@@ -168,6 +171,12 @@ expect "resolver exit 2: exit 0, one notice holding the diagnostic" "0|1|yes|yes
 stub 2 "" "" "junk subject"
 expect "resolver exit 2, no stderr: exit 0 and the notice names the status" "0|yes" \
   "$STUB_EXIT|$(has 'exit status 2')"
+long_err="resolve-convention-pattern: $(printf 'x%.0s' {1..400})"
+stub 2 "$long_err" "" "junk subject"
+expect "a resolver diagnostic over 300 bytes is cut and says so" "0|yes" \
+  "$STUB_EXIT|$(has '" (cut at 300 bytes)\.$')"
+stub 2 "resolve-convention-pattern: usage" "" "junk subject"
+expect "a short resolver diagnostic carries no cut marker" "no" "$(has 'cut at 300 bytes')"
 stub 0 "" "^[A-Z]+-[0-9]+: .+" "junk subject"
 expect "a resolved convention still rejects a non-matching subject" 1 "$STUB_EXIT"
 stub 0 "" "^[A-Z]+-[0-9]+: .+" "ABC-1: fine"

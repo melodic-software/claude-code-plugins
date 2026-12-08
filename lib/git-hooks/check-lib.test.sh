@@ -761,6 +761,14 @@ expect "pre-commit reader: reads the index, not the unstaged edit" $'one\ncommit
 expect "pre-commit reader: a symlink in the index is not a regular file" no \
   "$(in_repo "$Q" pre-commit 'checks_regular_file link && echo yes || echo no')"
 
+no_tmp="$WORK/no-such-tmp"
+expect "an unwritable temp root fails init and says the check did not run" \
+  "checks: could not create a temp directory under $no_tmp, so this check did not run; make it writable or set TMPDIR to a writable directory, then commit again"$'\n|9' \
+  "$(
+    TMPDIR="$no_tmp" in_repo "$Q" pre-commit 'exit 0' 2>&1 >/dev/null | grep '^checks:'
+    echo "|${PIPESTATUS[0]}"
+  )"
+
 lint_32() {
   grep -nE '^[^#]*(declare -A|local -A|mapfile|readarray|\$\{[A-Za-z_]+(,,|\^\^)|;;&|\|&|&>>|\[\[ -v |local -n|declare -n|coproc|wait -n|\$\{[A-Za-z_]+\[-1\]\})' "$1"
 }

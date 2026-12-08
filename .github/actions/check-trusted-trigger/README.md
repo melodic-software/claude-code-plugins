@@ -245,11 +245,12 @@ condition 1 and the actor and author parts of condition 2).
   a person re-runs it. More than 1,000 forged artifacts of one name would push the real record
   past the pages read, which refuses the re-run: a denial, never a pass.
 - **Denied ids.** When `sender` or a `workflow_run` actor has an id in `denied-actor-ids`, the
-  lane stops with `bot-actor`, even though that actor is listed. `pr-run-activity-write.yml`
-  denies the lanes App bot, so the bot's own pushes and dispatches never chain a write activity.
-  `pr-run-activity-read.yml` denies nothing, so a `workflow_run` read lane still runs after a bot
-  push; a `pull_request` event sent by the bot is skipped earlier, by the runner's job `if:`. A
-  value that is not a list of positive integers stops with `list-unreadable`.
+  lane stops with `bot-actor`, even though that actor is listed; a re-run by a denied id stops
+  with `untrusted-rerunner`. `maintenance-measure-skill-edit.yml`,
+  `maintenance-scan-architecture.yml`, `maintenance-tidy-code-upkeep.yml` and
+  `upstream-apply-changelog.yml` deny the lanes App bot (`vars.AUTOMATION_LANES_APP_SENDER_ID`),
+  so a run of those lanes that the bot dispatches or re-runs stops; every other caller denies
+  nothing. A value that is not a list of positive integers stops with `list-unreadable`.
 - **Head ref.** The PR's head branch must match `^[A-Za-z0-9._/-]+$`; any other branch name, such
   as one carrying `$(`, stops with `no-pr`.
 - **Base.** The PR's `base.ref` must equal the payload's `repository.default_branch`, or the PR

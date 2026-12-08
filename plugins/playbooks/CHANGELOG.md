@@ -4,6 +4,20 @@ All notable changes to the `playbooks` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [0.37.21] - 2026-12-08
+
+### Fixed
+
+- Links to the scheduled-tasks expiry section point at its current `#recurring-task-expiry` anchor, named "Recurring task expiry".
+
+- The `fable-5` description names `claude-api` as a bundled skill, the provenance class the native-references contract requires in a native-surface gate.
+
+## [0.37.20] - 2026-12-08
+
+### Fixed
+
+- `/playbooks:repo-sweep` `plan` and `next` name their script and catalog paths through `<skill-dir>`, which `SKILL.md` now renders, instead of a substitution variable that does not resolve in a procedure file.
+
 ## [0.37.19] - 2026-12-08
 
 ### Fixed

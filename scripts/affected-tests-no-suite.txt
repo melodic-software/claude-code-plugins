@@ -27,7 +27,9 @@
 # Covered by the hygiene lane (markdownlint-cli2, typos, comment-hygiene,
 # machine-specific-paths, lychee) and, for skill bodies, by skill-quality-gate
 # (check-skill.sh, check-listing-budget.sh). None of those is a *.test.sh.
+# The markdownlint-cli2 config is read by that same hygiene-lane run.
 *.md
+.markdownlint-cli2.jsonc
 
 # JSON — plugin/marketplace manifests, JSON Schemas, eval graders, registries,
 # lockfiles. The validators here are FILE-SCOPED, so read the SCOPES rather than

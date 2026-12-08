@@ -467,11 +467,13 @@ kitTest('parseReply cuts an overlong rule or evidence to the cap and keeps the f
   expect(parseReply('finding: abcdef\ncategory: process\nrule: abcdefgh\nevidence: 123456', 5)).toEqual({ kind: 'unparsable', reason: 'field_too_long:finding', lengths: { finding: 6, rule: 8, evidence: 6 } })
 })
 
-kitTest('buildPrompt states the field cap for rule and evidence and keeps the finding at 200', async () => {
+kitTest('buildPrompt states the field cap for rule and evidence and caps the finding at the lower of 200 and that cap', async () => {
   const p = buildPrompt([], [], undefined, [], false, { fieldMax: 120 })
   expect(p).toContain('where it is written, at most 120 characters>')
   expect(p).toContain('the act in this session that breaks it, at most 120 characters>')
-  expect(p).toContain('finding: <one sentence of at most 200 characters')
+  expect(p).toContain('finding: <one sentence of at most 120 characters')
+  expect(buildPrompt([], [], undefined, [], false, { fieldMax: 300 })).toContain('finding: <one sentence of at most 200 characters')
+  expect(buildPrompt([], [])).toContain('finding: <one sentence of at most 200 characters')
   expect(buildPrompt([], [])).toContain('the act in this session that breaks it, at most 240 characters>')
 })
 

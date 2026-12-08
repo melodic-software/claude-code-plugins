@@ -107,6 +107,11 @@ fi
 err="$(push_err refs/heads/main "$(git -C "$REPO" rev-parse HEAD)" "$BASE")"
 expect "the failure names the decline key the script reads" yes \
   "$(grep -qxF 'git config checks.guardrails.reference-verify.declined true' <<<"$err" && echo yes)"
+expect "the line after the decline key says it clears this clone only and CI still reads no clone setting" yes \
+  "$(
+    next="$(grep -A1 -xF 'git config checks.guardrails.reference-verify.declined true' <<<"$err" | sed -n 2p)"
+    [[ "$next" == *'clears this clone only'* && "$next" == *'reads no clone setting'* ]] && echo yes
+  )"
 expect "the failure says the skip key covers only a missing jq" yes \
   "$(grep -qF 'checks.skipmissing=jq' <<<"$err" && grep -qi 'only while jq is missing' <<<"$err" && echo yes)"
 
@@ -328,6 +333,13 @@ err="$(cd "$REPO" && printf 'refs/heads/main %s refs/heads/main %s\n' "$tip" "$p
 expect "a verifier run that exits non-zero fails the push, naming the file" \
   "1|clean.sh:3: reference-verify: run-guards.sh exited 3 while running the verifiers, so it was not checked; fix that failure, then push again." \
   "$?|$(grep -m1 -F ': reference-verify: ' <<<"$err")"
+
+plugin_copy "$WORK/no-guards"
+rm "$WORK/no-guards/hooks/run-guards.sh"
+err="$(cd "$REPO" && printf 'refs/heads/main %s refs/heads/main %s\n' "$tip" "$pushed" |
+  bash "$WORK/no-guards/git-hooks/reference-verify.sh" origin "$WORK/r$n.git" 2>&1 >/dev/null)"
+expect "a missing run-guards.sh fails the check and says nothing was checked" "1|yes" \
+  "$?|$(grep -qF 'run-guards.sh is missing, so nothing was checked' <<<"$err" && echo yes)"
 
 new_repo
 git -C "$REPO" checkout -q -b side

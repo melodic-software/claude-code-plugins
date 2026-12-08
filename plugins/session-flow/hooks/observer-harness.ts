@@ -200,7 +200,7 @@ const measured = (s: HarnessState, e: Extract<HarnessEvent, { kind: 'measured' }
         `The ${w.kind} rate-limit window is ${w.percentUsed}% used.`,
         `observer_rate_limit_percent: report a window at or past ${o.rateLimitPercent}%`,
         `${w.kind}: ${w.percentUsed}% used${w.resetsAt ? `, resets ${w.resetsAt}` : ''}`,
-        here('plan the remaining work around the reset: finish or save state before the limit stops the session'),
+        here('no action needed now: keep working; if the limit is reached, requests fail until the reset shown, and the person decides whether to wait'),
       ),
     )
     rows.push({ harness: 'rate-limit', subject: findings.at(-1)!.finding.evidence, window: w.kind, resetsAt: mark })

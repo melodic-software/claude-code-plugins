@@ -27,6 +27,7 @@
         "docs/adr/CLAUDE.md",
         "plugins/attribution/skills/audit/CLAUDE.md",
         "plugins/autonomy/CLAUDE.md",
+        "plugins/harness-config/skills/audit-instructions/CLAUDE.md",
         "plugins/machine-health/skills/audit/CLAUDE.md",
         "plugins/playbooks/reference/model-adaptation/CLAUDE.md"
       ],

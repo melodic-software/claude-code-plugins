@@ -41,6 +41,7 @@ Output labels:
   AheadCount: <commits HEAD is ahead of upstream>
   PreserveDeps / PreserveSecrets: <yes|no>
   PlannedReset / PlannedClean / Blocked: <reason or none>
+  PlannedCleanCount: <paths git clean -fdxn lists> (dry-run only; the preview shows the first 200)
   AppliedReset / AppliedClean (apply only)
   RestoredTracked: <count> (apply only — reparse-point casualties restored)
   Unremovable: <count> (apply only — files git clean could not delete, e.g. locked)
@@ -150,8 +151,15 @@ if [[ "$DRY_RUN" -eq 1 ]]; then
   if [[ "$AHEAD_COUNT" -gt 0 ]]; then
     printf 'WARNING: HEAD is %s commit(s) ahead of %s — apply needs --allow-unpushed.\n' "$AHEAD_COUNT" "$UPSTREAM"
   fi
+  CLEAN_PREVIEW="$(git clean -fdxn ${PRESERVE_ARGS[@]+"${PRESERVE_ARGS[@]}"} 2>/dev/null || true)"
+  PREVIEW_COUNT=0
+  [[ -z "$CLEAN_PREVIEW" ]] || PREVIEW_COUNT="$(grep -c . <<<"$CLEAN_PREVIEW")"
+  printf 'PlannedCleanCount: %s\n' "$PREVIEW_COUNT"
   echo "--- clean preview (git clean -fdxn, default-preserve applied) ---"
-  git clean -fdxn ${PRESERVE_ARGS[@]+"${PRESERVE_ARGS[@]}"} 2>/dev/null | head -200 || true
+  [[ -z "$CLEAN_PREVIEW" ]] || head -200 <<<"$CLEAN_PREVIEW"
+  if [[ "$PREVIEW_COUNT" -gt 200 ]]; then
+    printf -- '--- %s more path(s) not shown ---\n' "$((PREVIEW_COUNT - 200))"
+  fi
   exit 0
 fi
 

@@ -60,10 +60,6 @@ Consumer conventions come from the consuming project's own `CLAUDE.md`, `AGENTS.
 
 **Merged worktrees left to the reaper** (`true` or `false`, default `false`) decides whether the merge's worktree transition leaves a merged branch checked out in a linked worktree for `${CLAUDE_PLUGIN_ROOT}/scripts/worktree-reap.sh` instead of deleting it. The per-user value is `${user_config.leave_merged_worktree_to_reaper}` (a literal unexpanded token means unset), passed as `--leave-for-reaper` to `scripts/merged-branch-disposition.sh`; it has no repository level. [reference/merge.md](reference/merge.md) §4.3 applies it.
 
-## Emit checklist
-
-For runs spanning 3+ phases, copy `${CLAUDE_PLUGIN_ROOT}/skills/pull-request/templates/checklist.md` into your project's working-notes location (or track it inline) and tick each `- [ ]` as its phase produces output. It survives `/clear`.
-
 ## Arguments
 
 `$ARGUMENTS`. Action selector:

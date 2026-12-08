@@ -1,8 +1,8 @@
 # plan
 
 Recommend what to run in this repository, let the user choose on the selection page, then create
-the sweep branch, worktree, and draft PR. `S` below is `${CLAUDE_SKILL_DIR}/scripts`, `C` is
-`${CLAUDE_SKILL_DIR}/catalogs/hygiene.md`, and `W` is `.work/repo-sweep/` in the repository root
+the sweep branch, worktree, and draft PR. `S` below is `<skill-dir>/scripts`, `C` is
+`<skill-dir>/catalogs/hygiene.md`, and `W` is `.work/repo-sweep/` in the repository root
 (create it). Run from the repository's main checkout or any worktree of it.
 
 Sweeps run in worktree-isolated sessions. Call each script in `S` by its path (`S/state.sh`, not

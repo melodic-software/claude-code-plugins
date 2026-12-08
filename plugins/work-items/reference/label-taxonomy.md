@@ -113,10 +113,9 @@ configuration error.
 |-----|---------|---------------|
 | `hold_labels` | the `owner-decision` role label, `needs-reporter-info`, `needs-spec` | Labels that wait on a person |
 | `hold_states` | `needs-human`, `needs-owner-decision`, `needs-reporter-info`, `needs-spec` | Work status states that wait on a person |
-| `hold_state_labels` | `needs-human`, the `owner-decision` role label, `needs-reporter-info`, `needs-spec` | The hold states' labels: an item carrying one has its hold decided by its labels |
 | `wayfind_label_prefix` | `wayfind:` | The prefix of `/planning:wayfind`'s routing labels |
 
-A remap of the `owner-decision` role reaches the two defaults that name it. A key set
+A remap of the `owner-decision` role reaches the `hold_labels` default. A key set
 explicitly replaces its whole default list.
 
 ### Recorded postures: fixed strings without a remap seam

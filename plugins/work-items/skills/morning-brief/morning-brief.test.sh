@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 set -uo pipefail
-unset GITHUB_ACTIONS
+unset GITHUB_ACTIONS "${!GHX_@}"
 export RUNNER_TEMP="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
 
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG

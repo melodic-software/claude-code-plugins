@@ -172,7 +172,7 @@ Both selective mutating tiers pay the filesystem walk **once**. `--dry-run` writ
 
 #### 4.1 Prune and gc
 
-`${CLAUDE_SKILL_DIR}/scripts/git-prune.sh`. `--dry-run` default; after confirmation, `CLEAN_GUARD_ACK=1 … --apply` (PowerShell: `$env:CLEAN_GUARD_ACK=1; … --apply`), per the session-scoped destructive guard above. `--apply` runs `git remote prune origin` non-interactively. An unreachable remote prints `RemoteUnreachable: remote unreachable` and the local worktree prune and gc still run.
+`${CLAUDE_SKILL_DIR}/scripts/git-prune.sh`. `--dry-run` default; after confirmation, `CLEAN_GUARD_ACK=1 … --apply` (PowerShell: `$env:CLEAN_GUARD_ACK=1; … --apply`), per the session-scoped destructive guard above. `--apply` runs `git remote prune origin` non-interactively. An unreachable remote prints `RemoteUnreachable: remote unreachable` and the local worktree prune and gc still run. A local op that fails prints `OpFailed: <op>`; the other ops still run and the exit stays 0, so report each `OpFailed:` line to the user.
 
 #### 4.2 Branch audit
 

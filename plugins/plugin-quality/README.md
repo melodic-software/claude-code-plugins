@@ -44,7 +44,7 @@ their repo mid-session.
 
 The audit consumes the `context-usage` plugin's per-session snapshots as a **soft dependency**:
 a fresh snapshot routes packet handling, review dispatch, and evidence-flush timing by zone
-(light / moderate / heavy); an absent or stale snapshot degrades to the conservative row with a
+(light / moderate / heavy); an absent or stale snapshot degrades to the moderate row with a
 visible notice. Deep analysis always runs in a fresh subagent either way. No context-usage
 install is required. With one, a long-session audit adapts its handling as the context fills.
 
@@ -65,7 +65,7 @@ install is required. With one, a long-session audit adapts its handling as the c
 /plugin install plugin-quality@melodic-software
 ```
 
-Zero config works: conservative dispatch, sink resolved by inference or interview at emit time.
+Zero config works: moderate dispatch, sink resolved by inference or interview at emit time.
 Run `/plugin-quality:setup check` to see which optional integrations are present; `setup apply` to bind the convention home
 and pin a sink in the topic doc there.
 
@@ -73,7 +73,7 @@ and pin a sink in the topic doc there.
 
 `gh` (authenticated) for the issue sink. Optional; without it the ladder ends in a local
 markdown item. `jq` for the context-gate probe and the auditor's `fetch-docs.sh` doc fetch.
-Optional; without it dispatch is conservative. `curl` for that rung-1 raw-markdown doc fetch.
+Optional; without it dispatch is moderate. `curl` for that rung-1 raw-markdown doc fetch.
 Optional; without `curl` or `jq` the auditor falls back to `WebFetch` and records the read as
 rung 2, which still grounds a claim but never an absence. `python3` only for pages a publisher
 serves as HTML; optional. Works on Git Bash (Windows), macOS, and Linux shells.

@@ -40,15 +40,6 @@ carries it as quoted data, never as part of the worker's instruction prose. The 
 an unattended run does not execute an autonomous-eligible item whose brief does not count: it
 routes the item to a human.
 
-## Emit checklist
-
-This is the most common multi-step path. Copy the "Action: work" section of
-[`${CLAUDE_PLUGIN_ROOT}/templates/checklist.md`](${CLAUDE_PLUGIN_ROOT}/templates/checklist.md) into
-`<memory_dir>/<slug>/work-items-checklist.md` (default `.work/`), a memory-tier write
-([`${CLAUDE_PLUGIN_ROOT}/reference/tracker-seam.md`](${CLAUDE_PLUGIN_ROOT}/reference/tracker-seam.md)
-"Memory-tier writes" owns the slug and the self-ignore guard).
-Tick each step as completed.
-
 ## Permission preflight (before Step 0)
 
 The **first** loop-start action, ahead of the binding preflight, surfaces any missing permission

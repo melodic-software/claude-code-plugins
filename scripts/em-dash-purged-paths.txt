@@ -499,7 +499,6 @@ plugins/work-items/skills/track/actions/*.md
 plugins/work-items/skills/triage/context/*.md
 plugins/work-items/skills/work/context/*.md
 plugins/work-items/skills/work-loop/reference/*.md
-plugins/work-items/templates/*.md
 plugins/work-items/tools/work-item-tracker/*.md
 plugins/work-items/tools/work-item-tracker/adapters/*/*.md
 plugins/work-items/tools/work-item-tracker/seeds/*.md
