@@ -58,7 +58,7 @@ Launch interactively via `/loop` with the interval omitted (self-paced). At the 
 that does not exit, schedule the next one with `ScheduleWakeup`. Short delays under queue
 pressure, backing off toward the ceiling when idle. Pacing semantics, the `/loop` expiry
 ([Recurring task expiry](https://code.claude.com/docs/en/scheduled-tasks#recurring-task-expiry)), and cycle-budget behavior are owned by
-the convention (§4); on a budget or expiry hit, write a
+the convention (§4). This lane sets no cycle budget, so on a `/loop` expiry hit, write a
 restart-request into the telemetry state block and stop the loop cleanly. A headless launch never
 blocks on an interview (headless-config floor) and never guesses its stop mode
 ([reference/invocation-argv.md](reference/invocation-argv.md) "Headless launches"). A scheduled `claude -p` launch also passes [`--single-pass`](reference/invocation-argv.md) and ends itself.
@@ -108,8 +108,8 @@ the source of truth for these counters):
 `null`) record the resolved invocation surface for the operator, output only: each cycle resolves
 them from its invocation line, never from this block or launch-prompt prose.
 
-`loop_started_at` makes the approaching `/loop` expiry visible; `restart_request` is where a
-budget/expiry hit records the relaunch ask; `guard_mode` is recorded every cycle. `latched_account`
+`loop_started_at` makes the approaching `/loop` expiry visible; `restart_request` is where an
+expiry hit records the relaunch ask; `guard_mode` is recorded every cycle. `latched_account`
 is the tripping account's fingerprint (see [reference/paused-wait.md](reference/paused-wait.md)).
 `effort` is the level that ran, which can differ from the launch `--effort`: at each cycle start run `printenv CLAUDE_EFFORT` through Bash and record its output, or `"unset"` when it prints nothing. Pointer: for the `CLAUDE_EFFORT` variable, see the `effort` row of [Common input fields](https://code.claude.com/docs/en/hooks#common-input-fields).
 

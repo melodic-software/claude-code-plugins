@@ -203,6 +203,13 @@ gate's `ready` field alone
 (`${CLAUDE_PLUGIN_ROOT}/skills/babysit-prs/reference/safety.md`
 "Two Gates, One Merge-Ready Authority").
 
+**What the gate counts:** totals, not comment by comment, and only findings that carry a
+severity marker. Findings with none (plain bullets, table rows or sub-headings) escape both the
+gate and a grep for markers, so for those, step 1 above counts findings by reading the comment.
+A severity marker in your own replies outside
+a classification row counts as a finding too, so keep severity words out of follow-up and other
+prose replies.
+
 ## 3. Per-finding D1–D7 verification gates
 
 D steps operate **per-finding**, not per-comment. One comment with 5 findings = 5 individual
