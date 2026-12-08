@@ -3,6 +3,12 @@
 All notable changes to the `overengineering` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.9] - 2026-12-08
+
+### Fixed
+
+- The delta lane now dates a verdict move in a layer the baseline did not walk from before the baseline's `source-date`, instead of reading a date key and per-finding stamp the baseline does not carry.
+
 ## [2.0.8] - 2026-12-06
 
 ### Changed

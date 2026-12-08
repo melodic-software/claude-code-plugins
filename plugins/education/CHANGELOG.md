@@ -3,6 +3,12 @@
 All notable changes to the `education` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.3.3] - 2026-12-08
+
+### Fixed
+
+- Setup and the config reference now list every userConfig option, including medium and branding, and the teach skill's lesson-placement guidance no longer calls every lesson machine state.
+
 ## [3.3.2] - 2026-12-06
 
 ### Changed

@@ -3,6 +3,12 @@
 All notable changes to the `formal-verification` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.4.8] - 2026-12-08
+
+### Fixed
+
+- The create reference now says the bare `/formal-verification:specify` form runs through tool selection and writes nothing, matching the proposal's Tool field.
+
 ## [0.4.7] - 2026-12-06
 
 ### Changed

@@ -3,6 +3,12 @@
 All notable changes to the `user-interface` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.29.1] - 2026-12-08
+
+### Fixed
+
+- Animation, layout, setup and write-css guidance no longer contradicts itself: toast travel, accordion height, will-change limits, the default button variant, userConfig provenance and the write-css settings table now match the rules and schema they follow.
+
 ## [0.29.0] - 2026-12-05
 
 ### Added

@@ -3,6 +3,12 @@
 All notable changes to the `kindle-dedrm` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.8.42] - 2026-12-08
+
+### Fixed
+
+- The manage skill's docs now match its scripts: working cleanup --soft/--full commands, accurate drift-report output and status tokens, the correct installer-deletion scope, PowerShell 7 required for pwsh, and re-pins pointing to the checkout-only update gate.
+
 ## [0.8.41] - 2026-12-02
 
 ### Fixed

@@ -3,6 +3,12 @@
 All notable changes to `repo-fleet-hygiene` are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.28.51] - 2026-12-08
+
+### Fixed
+
+- `/repo-fleet-hygiene:audit` now lists `--named <dir>` as a supported flag, so the first rung of the no-scope ladder can be reached instead of being rejected as an unknown flag.
+
 ## [0.28.50] - 2026-12-03
 
 ### Changed
