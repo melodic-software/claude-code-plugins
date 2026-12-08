@@ -278,9 +278,11 @@ def load_friction_module():
     return module
 
 
-def priority_record(entrypoint: str, active_s: int, counts: dict) -> dict:
+def priority_record(
+    session_id: str, entrypoint: str, active_s: int, counts: dict
+) -> dict:
     return {
-        "session_id": f"s-{entrypoint}-{len(counts)}",
+        "session_id": session_id,
         "entrypoints": [entrypoint],
         "time": {"active_s": active_s},
         "friction": {"counts": counts},
@@ -291,14 +293,15 @@ def test_priority_doubles_subagent_and_automated_majority_keys_once():
     module = load_friction_module()
     records = [
         priority_record(
+            "s-1",
             "cli",
             3600,
             {"main": {"p": 1, "a": 1}, "sub": {"s": 3, "b": 1}},
         ),
         priority_record(
-            "cli", 3600, {"main": {"p": 3, "a": 1, "m": 3}, "sub": {"b": 1}}
+            "s-2", "cli", 3600, {"main": {"p": 3, "a": 1, "m": 3}, "sub": {"b": 1}}
         ),
-        priority_record("sdk-cli", 0, {"main": {"a": 2, "m": 1}, "sub": {"b": 2}}),
+        priority_record("s-3", "sdk-cli", 0, {"main": {"a": 2, "m": 1}, "sub": {"b": 2}}),
     ]
     rows = {(r["side"], r["key"]): r for r in module.aggregate(records)["rows"]}
     got = {k: (r["automated_count"], r["priority"]) for k, r in rows.items()}
@@ -321,7 +324,7 @@ def test_priority_doubles_subagent_and_automated_majority_keys_once():
 
 def test_priority_is_zero_without_active_hours():
     module = load_friction_module()
-    (row,) = module.aggregate([priority_record("sdk-cli", 0, {"sub": {"x": 5}})])[
+    (row,) = module.aggregate([priority_record("s-1", "sdk-cli", 0, {"sub": {"x": 5}})])[
         "rows"
     ]
     assert (row["per_active_hour"], row["priority"]) == (None, 0), (

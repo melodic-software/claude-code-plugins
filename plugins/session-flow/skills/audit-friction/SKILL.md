@@ -142,8 +142,8 @@ policy above, the person's own words win.
 ### 4. Plan (one agent)
 
 Write `R/PLAN.md`: a fix list ranked by the `priority` that `F mine` writes per key in
-`friction.json`, summed over the keys a fix covers (subagent and mostly-automated keys weigh
-double because they stall autonomous work). Each fix has
+`friction.json`, summed over the keys a fix covers (subagent keys and keys at least half from
+automated sessions weigh double because they stall autonomous work). Each fix has
 the exact edit, its safety argument, a `Basis:` line, and its route. Write every claim the plan
 rests on into `R/inventory.json` (schema in [reference/outputs.md](reference/outputs.md)), marking
 which are consequential: a claim whose being wrong would change a recommended edit.

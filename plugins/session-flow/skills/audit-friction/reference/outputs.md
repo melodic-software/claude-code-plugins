@@ -50,7 +50,7 @@ Approve everything below with one reply ("approve as recommended"), or name the 
 <per edit: file, before, after, class, events it removes, Basis>
 
 ## Part 2: ranked items
-| # | Fix | Class | Events per active hour | Sessions | Route | Recommendation |
+| # | Fix | Class | Priority | Events per active hour | Sessions | Route | Recommendation |
 
 ## Open questions
 <per question: what it is, the options, the recommendation, what it unblocks>
