@@ -340,7 +340,7 @@ the index, as one plain command:
 
 ```bash
 "<plugin-root>/scripts/check-restatement-labels.py" <that index's directory>
-python3 "<plugin-root>/scripts/check-claim-eligibility.py" <that index's directory>
+"<plugin-root>/scripts/check-claim-eligibility.py" <that index's directory>
 ```
 
 The rules they check are in [`artifact-shape.md`](artifact-shape.md): "Restatements cite; they do
