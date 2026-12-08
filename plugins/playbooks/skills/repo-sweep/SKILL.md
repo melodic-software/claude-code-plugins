@@ -25,7 +25,7 @@ default checked state, and override text; changing a sweep means editing the cat
 No argument: run `${CLAUDE_SKILL_DIR}/scripts/state.sh` (below). Exit 10 or 11 means `plan`; exit 0
 means `next`. Say which you chose.
 
-Read the matching procedure file before acting. Each action runs in a fresh session: `next` and
+Read the matching procedure file before acting; its `<skill-dir>` is `${CLAUDE_SKILL_DIR}`. Each action runs in a fresh session: `next` and
 `review` rebuild all state from the PR body and the branch, never from the conversation.
 
 Sweeps run in worktree-isolated sessions. In procedures, call scripts by path (`S/state.sh`, not

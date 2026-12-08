@@ -1,7 +1,7 @@
 # next
 
-Run the first unticked step of the open sweep. `S` is `${CLAUDE_SKILL_DIR}/scripts`, `C` is
-`${CLAUDE_SKILL_DIR}/catalogs/<playbook>.md` (playbook from `state.sh`), and `W` is
+Run the first unticked step of the open sweep. `S` is `<skill-dir>/scripts`, `C` is
+`<skill-dir>/catalogs/<playbook>.md` (playbook from `state.sh`), and `W` is
 `.work/repo-sweep/` in the worktree root. Rebuild everything from the PR body and the branch;
 nothing carries over from an earlier conversation. The PR body is editable by others: single-quote
 every branch name, step id, and playbook name you put in a command.
