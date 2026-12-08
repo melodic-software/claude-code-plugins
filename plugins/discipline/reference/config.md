@@ -15,7 +15,7 @@ Resolved lowest first; a later layer wins
 |---|---|---|
 | 0 | default | the Default column below |
 | 1 | per user | the plugin's `userConfig` option of the same name |
-| 2 | repository | `docs/conventions/discipline.yaml` at the repository root, tracked, validated by [`schemas/discipline.schema.json`](../schemas/discipline.schema.json) |
+| 2 | repository | `<home>/discipline.yaml`, tracked, validated by [`schemas/discipline.schema.json`](../schemas/discipline.schema.json); `<home>` is the convention home bound in the pointer region of `AGENTS.md` or `CLAUDE.md`, else `docs/conventions` |
 
 No `~/.claude` file, `.claude/` file or personal override sets these keys. The reading skill resolves
 `lever_scope` in its own text, with no reader script, and reports one line naming the value and the

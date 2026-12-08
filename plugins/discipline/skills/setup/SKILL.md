@@ -1,5 +1,5 @@
 ---
-description: "Validate discipline config (check) and write docs/conventions/discipline.yaml (apply); explains native /plugin configure for personal options."
+description: "Validate discipline config (check) and write discipline.yaml in the convention home (apply); explains native /plugin configure for personal options."
 argument-hint: "[check|apply] [<key>=<value> ...]"
 user-invocable: true
 disable-model-invocation: true
@@ -26,8 +26,8 @@ reads only their rendered values (`check` step 1). How Claude Code collects and
 stores them, and which settings files it reads them from, are read live
 from [plugin manifest reference: where values are stored](https://code.claude.com/docs/en/plugins/manifest-reference#where-values-are-stored).
 
-The plugin owns one tracked consumer file, `docs/conventions/discipline.yaml`, the
-repository layer of `lever_scope` (keys, values and layers:
+The plugin owns one tracked consumer file, `<home>/discipline.yaml` (`<home>` being the
+repository's bound convention home, else `docs/conventions`), the repository layer of `lever_scope` (keys, values and layers:
 [`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](${CLAUDE_PLUGIN_ROOT}/reference/config.md);
 schema: `${CLAUDE_PLUGIN_ROOT}/schemas/discipline.schema.json`). `check` reports it;
 `apply` writes it and, on a confirmed offer, a convention-home region (`apply` step 4).
@@ -75,7 +75,7 @@ Official contract: <https://code.claude.com/docs/en/plugins/manifest-reference#u
    invocation.
 6. **Report `lever_scope`.** Run `"${CLAUDE_SKILL_DIR}/scripts/setup-apply.mjs" --check`
    from the project root and report each line it prints with its own INFO, PASS or
-   WARN prefix: INFO when `docs/conventions/discipline.yaml` is absent, PASS with the
+   WARN prefix: INFO when `<home>/discipline.yaml` is absent, PASS with the
    value when the file validates, WARN for each problem when it does not (a value
    outside the key's list, a key set twice, an empty value or empty string, a map or
    list where one value belongs, a key outside the schema), quoting the file, key and
@@ -139,15 +139,15 @@ Official contract: <https://code.claude.com/docs/en/plugins/manifest-reference#u
 
    The script checks each value against the schema and validates the whole resulting
    document before it writes; an invalid value or key exits 1 and writes nothing. It
-   writes `<git toplevel>/docs/conventions/discipline.yaml`, resolves a symlinked root
-   first, then refuses a root that is `$HOME` or an ancestor of it, a symlinked `docs`,
-   `docs/conventions` or target, a hard-linked target, or a `docs/conventions`
+   writes `<git toplevel>/<home>/discipline.yaml`, resolves a symlinked root
+   first, then refuses a root that is `$HOME` or an ancestor of it, a symlinked target
+   or directory on its path, a hard-linked target, or a directory on that path
    that resolves outside the repository, checks the path again before each directory it
    creates and right before the write and the rename, and writes through a new temp file
    in the same directory. Every refusal is one line. A missing file is created; a value
    already in place prints `already configured` and writes nothing.
 4. **Diff, convention-home offer and verify.** Follow `${CLAUDE_PLUGIN_ROOT}/reference/setup-apply.md` from "A file that would
-   change" through "Verify", with `<file>` = `docs/conventions/discipline.yaml` and `<apply-script>` =
+   change" through "Verify", with `<file>` = `<home>/discipline.yaml` and `<apply-script>` =
    `"${CLAUDE_SKILL_DIR}/scripts/setup-apply.mjs"`.
 
 ## Next

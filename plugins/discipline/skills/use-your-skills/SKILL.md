@@ -73,7 +73,7 @@ the relevant skills named; and where a subagent should always carry a
 discipline, recommend the `skills:` preload.
 
 Resolve the verification level once with
-`bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin discipline --skill use-your-skills --file docs/conventions/discipline.yaml`
+`bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin discipline --skill use-your-skills`
 and report its line ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)):
 The method doc's steps 2-4 say what `light` and `off` skip and the line the reply then carries. `light` and `off` also skip the review skill that would stand in for one.
 
