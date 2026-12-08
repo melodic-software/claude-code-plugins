@@ -22,18 +22,20 @@ instead of after the lease TTL.
 1. **Run the seam verb** `release` through the dispatcher SKILL.md "Shared tracker context"
    names: `bash "<dispatcher>" release "<id>" --lease-comment-id <n>`.
 
-   The verb also clears this login's assignee unless another live lease of the same login holds
-   the item, so clear no assignee by hand. Which leases it acts on and what it refuses: the seam's
-   `CONTRACT.md` "Lease protocol", the Release paragraph, beside the dispatcher.
+   Which leases it acts on and what it refuses: the seam's `CONTRACT.md` "Lease protocol", the
+   Release paragraph, beside the dispatcher.
 
 1. **Report by exit code:**
    - Exit `0`: done, whichever `released` value the emitted object carries. `false` means the lease
-     had already expired or been superseded, so it blocked nobody.
-   - Exit `6`: the bound provider declares `release: false`. The lease stays live until its TTL
-     lapses and a later `reclaim` (`/work-items:track audit`) clears it. Report that; it is not an
-     error.
-   - Exit `7`: refused. The handle is not this session's lease on this item, or an earlier live
-     lease outranks it. Report the seam's message and leave the item alone.
+     had already expired or been superseded, so it blocked nobody. The verb also cleared this
+     login's assignee unless another live lease of the same login holds the item, so clear no
+     assignee by hand.
+   - Exit `6`: the bound provider declares `release: false`, and the verb wrote nothing. The lease
+     stays live until its TTL lapses, and the assignee stays: clearing it is the caller's. Report
+     that; it is not an error.
+   - Exit `7`: refused. The handle is not this login's lease, belongs to another item, is a comment
+     that is not a lease at all, or an earlier live lease outranks it. Report the seam's message
+     and leave the item alone.
 
 1. **Confirm:** "Released **`<id>`** (lease `<n>`)." or, for `released: false`, "**`<id>`**: lease
    `<n>` was already inactive; nothing to release."
