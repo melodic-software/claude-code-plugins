@@ -17,7 +17,7 @@
     "medium": {
       "type": "string",
       "title": "Preferred delivery medium",
-      "description": "Where /adhd:clarify sends its decision table. auto (default): an Artifact when the tool is present, else a local file, else the terminal, by content size; terminal: no page; file: a local file, never published; artifact or hosted: a private Artifact. A table of 1-2 decisions stays in the terminal.",
+      "description": "Where /adhd:clarify sends its decision table. auto (default): a local file, else the terminal, by content size, never published; terminal: no page; file: a local file, never published; artifact or hosted: a private Artifact. A table of 1-2 decisions stays in the terminal.",
       "default": "auto",
       "options": ["auto", "terminal", "file", "artifact", "hosted"]
     },

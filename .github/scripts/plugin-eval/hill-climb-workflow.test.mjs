@@ -212,6 +212,8 @@ test("the model step is read-only, on the evals key alone, and frames what it re
   assert.match(writePromptScript, /`docs\/contracts\/untrusted-content\/README\.md` "The framing contract"/);
   assert.ok(propose.indexOf("- name: Check the baseline") < propose.indexOf("- name: Propose the edit"));
   assert.match(step(propose, "Collect the proposal"), /check-permission-mode\.sh/);
+  assert.match(step(propose, "Collect the proposal"), /\.file == "none"/);
+  assert.match(writePromptScript, /return `none` as `file` and `old_string`/);
 });
 
 test("the scan job applies the edit with no secret and refuses it by the path rule and select-plugins.mjs", () => {

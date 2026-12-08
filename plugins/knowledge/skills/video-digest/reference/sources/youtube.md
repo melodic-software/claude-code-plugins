@@ -143,10 +143,10 @@ classified, acquisition iterates browser cookie profiles before giving up. Recov
 | Removed / private / 404 at preflight | fatal | adapter | `reject` / `unavailable`, never enqueued |
 | Not a YouTube video URL | queue-lane rejection (not an error class) | adapter (`acceptForEnqueue`) | `reject` / `invalid-url` |
 | Unsupported host | unsupported-source | registry, before any adapter | `reject` / `invalid-url`, listing the supported sources |
-| HTTP 403 on media fragments | stale client | this spoke | tell the user to update yt-dlp first |
+| HTTP 403 on media fragments | stale client | this spoke | update yt-dlp; recovery order in `../../context/gotchas.md` |
 | HTTP 429 / 503 / connection reset / timeout | retryable | shared retry policy, not this adapter | backoff + honor the concurrency cap; see `../../context/gotchas.md` |
 
-The HTTP 403 row is this spoke's decision: treat a media-fragment 403 as a stale client and tell the user to update yt-dlp before any other recovery. The probe that an aging client failed that way and a newer build succeeded is [#6048](https://github.com/melodic-software/claude-code-plugins/issues/6048).
+The HTTP 403 row is this spoke's decision: treat a media-fragment 403 as a stale client. The recovery order that follows from it is `../../context/gotchas.md` "Video download blocked (HTTP 403 on the media stream)". The probe that an aging client failed that way and a newer build succeeded is [#6048](https://github.com/melodic-software/claude-code-plugins/issues/6048).
 
 - **Pointer**: when a media download returns HTTP 403, fetch the probe in [#6048](https://github.com/melodic-software/claude-code-plugins/issues/6048) and the current yt-dlp release at <https://github.com/yt-dlp/yt-dlp/releases> live.
 

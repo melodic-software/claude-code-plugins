@@ -913,10 +913,10 @@ test("list --json names every shipped profile but always-on, each with its descr
   assert.match(profiles.find((p) => p.name === "improve").description, /^Targeted improvement of existing code/);
 });
 
-test("#17355: the shipped improve profile holds exactly its 13 members, in alphabetical order", () => {
+test("#17355: the shipped improve profile holds exactly its 14 members, in alphabetical order", () => {
   const file = join(SHIPPED, "improve.yaml");
   const improve = parseProfile(readFileSync(file, "utf8"), file);
-  const members = ["architecture", "code-metrics", "code-tidying", "codebase-health", "coupling", "implementation", "improvement", "overengineering", "performance", "review", "testing", "toolchain", "verification"];
+  const members = ["architecture", "code-metrics", "code-tidying", "codebase-health", "coupling", "implementation", "improvement", "overengineering", "performance", "review", "testing-hooks", "testing", "toolchain", "verification"];
   assert.deepEqual(improve.plugins, members.map((name) => `${name}@${M}`));
 });
 
@@ -4208,7 +4208,7 @@ test("#20856: shipped ci-lane, loop-lane, and always-on hide_skills declare alph
   assert.equal(ci.alwaysOn, false);
   assert.deepEqual(
     ci.plugins,
-    ["eol-normalizer", "guardrails", "implementation", "plugin-profiles", "rate-limits", "review", "source-control", "testing", "toolchain", "verification", "work-items"].map((name) => `${name}@${M}`),
+    ["eol-normalizer", "guardrails", "implementation", "plugin-profiles", "rate-limits", "review", "source-control", "testing-hooks", "testing", "toolchain", "verification", "work-items"].map((name) => `${name}@${M}`),
   );
   for (const interactive of ["session-flow", "context-usage", "user-interface", "user-experience", "playwright", "app-control", "playgrounds", "visualization", "knowledge", "education", "discovery"]) {
     assert.equal(ci.plugins.includes(`${interactive}@${M}`), false, `ci-lane excludes interactive plugin ${interactive}`);

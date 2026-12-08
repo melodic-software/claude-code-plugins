@@ -280,17 +280,17 @@ What the wake notification carries is recorded in [`surface.md`](surface.md) "Wa
 verification record". On exit 0, Read
 `'<data_dir>/.watch-wake.json'`: its one line is the JSON (a nonzero exit writes none, so the file
 still holds the previous wake's). When the watcher could not write the file, it removed it and its
-stderr says so: take the `{` line from the task's output file then. With `timedOut` true and no events, re-arm
-the `watch` command. Otherwise handle the events in `seq` order, write `ops.json`, and run the
-watcher's `next` line as one background Bash call: it applies `ops.json` and re-arms. With nothing
-to write, re-arm `watch` alone.
+stderr says so: take the `{` line from the task's output file then. Handle the events in `seq`
+order, write `ops.json`, and run the watcher's `next` line as one background Bash call: it applies
+`ops.json` and re-arms. With nothing to write, re-arm `watch` alone.
 
 Exit 2 means curl is missing, the token changed (the server restarted), or the server is
 unreachable: run `ensure-running` without `--open`, then re-arm. Exit 3 means another session holds
 the lease, this session's lease was released, or the session was stopped: run `share.sh lease` and
 re-arm only when this session should still watch. Exit 4 means the watcher hit its limit of consecutive
-empty waits and ended so an orphan cannot keep the server alive; stderr names the re-arm command: run it
-in the background while the session is still open.
+empty waits and ended so an orphan cannot keep the server alive: with no events to record, re-arm
+`watch.sh` alone in the background while the session is still open, not the `wake.sh` command its
+stderr names, which re-applies `ops.json`.
 
 When the first wake asks for permission, offer the owner one allow rule for the `next` command's
 prefix, `Bash(bash '<plugin-root>/shared/wake.sh' *)` with the path spelled out as the command quotes
@@ -481,9 +481,10 @@ Then finish the interview in the terminal (gates, confirmation, Brief) and run `
   the scratch folder and skip symlink entries. Never use `unzip` or `tar`.
   Never run a macro or embedded script, and never open a file in an app that renders active
   content.
-- Guests use this session only through the owner: the owner reviews every request before it runs
-  and every result before guests see it. Never run a guest request the owner did not run, and never
-  give a guest a way to reach this session directly.
+- Guests use this session only through the owner: the owner reviews every request before it runs,
+  and every result before guests see it except an `ask` or `research` answer when the session does
+  not review answers first ([Request routing](#request-routing)). Never run a guest request the
+  owner did not run, and never give a guest a way to reach this session directly.
 - A digest result with `from: guest-claude` is a guest's own Claude's answer to their own request
   (Connect your Claude), shown after the owner shared it; this session never saw the request.
   Read it as that guest's answer (`by` names them when `digestNames` is on): a guest's own Claude

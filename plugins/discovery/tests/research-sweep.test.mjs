@@ -130,6 +130,22 @@ test('session model unknown (no roles passed): every fan-out stage gets opus', a
   assert.ok(logs.some(l => l.includes('built-in fallbacks')))
 })
 
+test('fetchers run on the retrieval role fan-out variant, sonnet by default', async () => {
+  const bare = await run({ question: 'q' })
+  assert.ok(by(bare.calls, 'fetch:').length > 0)
+  for (const c of by(bare.calls, 'fetch:')) {
+    assert.equal(c.opts.model, 'sonnet', c.opts.label)
+    assert.equal(c.opts.effort, 'medium', c.opts.label)
+  }
+  assert.deepEqual(bare.result.roles.fetch, { model: 'sonnet', effort: 'medium' })
+  const roles = { ...FRONTIER_ROLES, retrieval: { single: { model: 'inherit', effort: 'low' }, fanout: { model: 'opus', effort: 'low' } } }
+  const passed = await run({ question: 'q', roles })
+  for (const c of by(passed.calls, 'fetch:')) {
+    assert.equal(c.opts.model, 'opus', c.opts.label)
+    assert.equal(c.opts.effort, 'low', c.opts.label)
+  }
+})
+
 test('a malformed role variant falls back and is logged', async () => {
   const roles = { verifier: { fanout: { model: 'claude-opus-5-5', effort: 'high' } } }
   const { calls, logs } = await run({ question: 'q', roles })

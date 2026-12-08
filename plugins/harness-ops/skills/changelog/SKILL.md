@@ -15,7 +15,7 @@ metadata:
 
 ## Pre-computed context
 
-- Read marker (no fetch): !`bash "${CLAUDE_PLUGIN_ROOT}/skills/changelog/scripts/changelog-status.sh" --no-fetch 2>/dev/null | head -4 || echo "(status script unavailable)"`
+- Read marker (no fetch; empty = the status script failed after it was found): !`test -f "${CLAUDE_PLUGIN_ROOT}/skills/changelog/scripts/changelog-status.sh" && bash "${CLAUDE_PLUGIN_ROOT}/skills/changelog/scripts/changelog-status.sh" --no-fetch 2>/dev/null | head -4 || test -f "${CLAUDE_PLUGIN_ROOT}/skills/changelog/scripts/changelog-status.sh" || echo "(status script unavailable)"`
 
 ## Variables
 
