@@ -1,6 +1,6 @@
 ---
 description: "Produce structured implementation plans (goal, approach, test strategy, blast radius, parallelism, approval gate before code) in PLAN.md for fresh-session handoff, plus `review` (audit existing plan) and `close-out`. Use to write implementation plan/approach ('plan this', 'architect this', 'review this plan'). Not for options: /planning:brainstorm."
-argument-hint: "[task description|review|close-out] [--unattended] [--reader guardrails|standard|step-by-step]"
+argument-hint: "[task|review|close-out|ready <plan>] [--unattended] [--reader guardrails|standard|step-by-step]"
 user-invocable: true
 disable-model-invocation: false
 metadata:
@@ -11,7 +11,7 @@ allowed-tools: ["Workflow(planning:plan-panel)", 'Bash(node "${CLAUDE_PLUGIN_ROO
 
 # Plan
 
-**Arguments.** `[task description|review|close-out] [--unattended] [--reader guardrails|standard|step-by-step]`. e.g., /planning:plan add caching to query handlers, /planning:plan #`<map>`, /planning:plan review, /planning:plan close-out --reader guardrails. Take `--reader <depth>` out of `$ARGUMENTS` before routing; it sets the "Reader depth" of the published copy.
+**Arguments.** `[task|review|close-out|ready <plan>] [--unattended] [--reader guardrails|standard|step-by-step]`. e.g., /planning:plan add caching to query handlers, /planning:plan #`<map>`, /planning:plan review, /planning:plan close-out --reader guardrails, /planning:plan ready .work/retry/PLAN.md. Take `--reader <depth>` out of `$ARGUMENTS` before routing; it sets the "Reader depth" of the published copy.
 
 ## Repository context. Gather first
 
@@ -59,6 +59,7 @@ Parse `$ARGUMENTS` to determine the action, after taking out `--unattended` wher
 | `#<map> [task description]` | **Plan from a map issue** | Full planning with a tracker item (`#<n>`, qualified ID or URL) as its source; Step 1 reads its decisions |
 | `review` | **Plan review** | Critique an existing plan for completeness, feasibility, and alignment with the project's conventions |
 | `close-out` | **Close-out** | Run the PR-time close-out (below) for an approved plan: publish PLAN.md to the PR body and the linked issue, record durable decisions as an ADR, file follow-ups to the tracker |
+| `ready <PLAN.md> [--ledger <ledger>]` | **Readiness check** | Run before implementation starts: `bash "${CLAUDE_PLUGIN_ROOT}/scripts/check-plan-ready.sh" [--ledger <ledger>] <PLAN.md>` (criteria: its `--help`), then report its `criterion=` lines and last line verbatim and stop. Exit 0 means ready; non-zero means not ready, and `failing=` names each failed criterion |
 
 ## Planning Process
 
@@ -134,7 +135,7 @@ Step 5, the approval gate, is placed with the gates above so a compaction re-att
 
 ### Steps 1 to 4.6: the create route
 
-Full planning and plan-from-a-map run Steps 1 to 4.6 before Step 4.7: read [context/create.md](context/create.md) now and follow it, in order: Step 1 (Prerequisite Check), Step 2 (Formulate the Plan), Step 3 (Plan Stress-Test), Step 3b (Assess Blast Radius), Step 4 (Formal Stress-Test and Research-Iterate), "Plan changes after the Brief", Step 4.5 (Execution-Shape Analysis) and Step 4.6 (Tag unilateral decisions). `review` and `close-out` skip it.
+Full planning and plan-from-a-map run Steps 1 to 4.6 before Step 4.7: read [context/create.md](context/create.md) now and follow it, in order: Step 1 (Prerequisite Check), Step 2 (Formulate the Plan), Step 3 (Plan Stress-Test), Step 3b (Assess Blast Radius), Step 4 (Formal Stress-Test and Research-Iterate), "Plan changes after the Brief", Step 4.5 (Execution-Shape Analysis) and Step 4.6 (Tag unilateral decisions). `review`, `close-out` and `ready` skip it.
 
 Step 2 starts with "Ground in consumer standards": the binding's Resolution ladder in [`${CLAUDE_PLUGIN_ROOT}/reference/standards-contract.md`](${CLAUDE_PLUGIN_ROOT}/reference/standards-contract.md), and its "Guidance layer (every rung)".
 
