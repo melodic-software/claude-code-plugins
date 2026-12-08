@@ -3,7 +3,6 @@ import { readFileSync, realpathSync } from "node:fs";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
-export const DEFAULT_BREAKER_PERCENT = 15;
 export const MIN_DECISIONS = 10;
 
 const MARKER = /<!--\s*improvement-signal:\s*producer=(\S+)\s+dimension=(\S+)\s*-->/;
@@ -20,8 +19,8 @@ export function breakerNotice({ producer, dimension, dismissed, total, rate, per
   return `breaker: ${producer} (${dimension}): ${Number(rate.toFixed(1))}% dismissed (${dismissed}/${total} decisions, threshold ${percent}%); demoted to report-only until reset or tuned`;
 }
 
-export function tallyBreaker({ percent = DEFAULT_BREAKER_PERCENT, closedItems, dismissedEntries }) {
-  if (!Number.isInteger(percent) || percent < 5 || percent > 100) throw new Error("percent must be an integer from 5 to 100");
+export function tallyBreaker({ percent, closedItems, dismissedEntries }) {
+  if (!Number.isSafeInteger(percent) || percent < 1) throw new Error("percent must be the resolved find_dismissal_breaker_percent, a positive integer");
   if (!Array.isArray(closedItems) || !Array.isArray(dismissedEntries)) throw new Error("closedItems and dismissedEntries must be lists");
   const signals = new Map();
   const signal = (producer, dimension) => {
@@ -30,6 +29,7 @@ export function tallyBreaker({ percent = DEFAULT_BREAKER_PERCENT, closedItems, d
     return signals.get(key);
   };
   const countedRefs = new Set();
+  const warnings = [];
   for (const item of closedItems) {
     if (!item || !isText(item.ref) || typeof item.dismissed !== "boolean") throw new Error("each closed item needs a ref and a dismissed true or false");
     const marker = signalMarker(item.body);
@@ -47,6 +47,7 @@ export function tallyBreaker({ percent = DEFAULT_BREAKER_PERCENT, closedItems, d
       const ref = line.issue_ref.trim();
       if (countedRefs.has(ref)) continue;
       countedRefs.add(ref);
+      warnings.push(`dismissed.jsonl issue_ref ${JSON.stringify(ref)} matches no closed item's ref, so it counts as its own dismissal`);
     }
     const entry = signal(line.producer, line.dimension);
     entry.total += 1;
@@ -56,16 +57,16 @@ export function tallyBreaker({ percent = DEFAULT_BREAKER_PERCENT, closedItems, d
     .sort((a, b) => a.producer.localeCompare(b.producer) || a.dimension.localeCompare(b.dimension))
     .map((row) => {
       const rate = (row.dismissed / row.total) * 100;
-      const demoted = row.total >= MIN_DECISIONS && rate > percent;
+      const demoted = row.total >= MIN_DECISIONS && row.dismissed * 100 > percent * row.total;
       return { ...row, rate, demoted, ...(demoted ? { notice: breakerNotice({ ...row, rate, percent }) } : {}) };
     });
-  return { percent, minDecisions: MIN_DECISIONS, signals: rows, demoted: rows.filter((row) => row.demoted).map(({ producer, dimension }) => ({ producer, dimension })) };
+  return { percent, minDecisions: MIN_DECISIONS, signals: rows, demoted: rows.filter((row) => row.demoted).map(({ producer, dimension, notice }) => ({ producer, dimension, notice })), warnings };
 }
 
 export function parseDismissedJsonl(text) {
   const entries = [];
   const warnings = [];
-  for (const [index, line] of text.split(/\r?\n/).entries()) {
+  for (const [index, line] of text.replace(/^\uFEFF/, "").split(/\r?\n/).entries()) {
     if (line.trim() === "") continue;
     try {
       entries.push(JSON.parse(line));
@@ -88,9 +89,9 @@ if (isMain()) {
   try {
     const request = JSON.parse(readFileSync(0, "utf8"));
     if (request.dismissedJsonl !== undefined && typeof request.dismissedJsonl !== "string") throw new Error("dismissedJsonl must be the text of dismissed.jsonl when given");
-    const { entries, warnings } = parseDismissedJsonl(request.dismissedJsonl ?? "");
-    const result = tallyBreaker({ percent: request.percent ?? DEFAULT_BREAKER_PERCENT, closedItems: request.closedItems, dismissedEntries: entries });
-    process.stdout.write(`${JSON.stringify({ ...result, warnings })}\n`);
+    const parsed = parseDismissedJsonl(request.dismissedJsonl ?? "");
+    const result = tallyBreaker({ percent: request.percent, closedItems: request.closedItems, dismissedEntries: parsed.entries });
+    process.stdout.write(`${JSON.stringify({ ...result, warnings: [...parsed.warnings, ...result.warnings] })}\n`);
   } catch (error) {
     process.stderr.write(`dismissal-breaker: ${error.message}\n`);
     process.exitCode = 2;
