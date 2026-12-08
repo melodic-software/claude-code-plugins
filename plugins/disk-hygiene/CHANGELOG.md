@@ -3,6 +3,12 @@
 All notable changes to the `disk-hygiene` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.1.1] - 2026-12-08
+
+### Fixed
+
+- The setup skill's description and launcher check now match the shipped hooks and the Windows per-tier handoff-apply removal lane, and the clean safety model no longer calls Windows temp cleanup a per-item manual job.
+
 ## [2.1.0] - 2026-12-06
 
 ### Added

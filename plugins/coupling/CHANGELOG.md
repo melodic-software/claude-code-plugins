@@ -3,6 +3,12 @@
 All notable changes to the `coupling` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.1.4] - 2026-12-08
+
+### Changed
+
+- Sync the bundled PR scope budget contract reference with its canonical text.
+
 ## [1.1.3] - 2026-12-03
 
 ### Changed

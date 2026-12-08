@@ -1,5 +1,11 @@
 # Changelog: docs-hygiene plugin
 
+## [5.0.23] - 2026-12-08
+
+### Changed
+
+- Sync the bundled detector-findings contract reference with its canonical text.
+
 ## [5.0.22] - 2026-12-08
 
 ### Fixed

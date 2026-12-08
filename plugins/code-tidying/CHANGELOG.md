@@ -3,6 +3,12 @@
 All notable changes to the `code-tidying` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.9.1] - 2026-12-08
+
+### Changed
+
+- Sync the bundled PR scope budget contract reference with its canonical text.
+
 ## [2.9.0] - 2026-12-06
 
 ### Changed

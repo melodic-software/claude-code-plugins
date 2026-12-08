@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.22.12] - 2026-12-08
+
+### Changed
+
+- Sync the bundled detector-findings contract reference with its canonical text.
+
 ## [0.22.11] - 2026-12-08
 
 ### Fixed

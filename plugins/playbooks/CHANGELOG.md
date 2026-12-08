@@ -4,6 +4,12 @@ All notable changes to the `playbooks` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [0.37.19] - 2026-12-08
+
+### Fixed
+
+- Playbook guidance now matches the repository: fixed a wrong boris cross-reference, stale history in the fable-5 chapters, repo-sweep exit-code and focus-area wording, the Opus 5.5 stop rule (now pointing to the consent gate and the permanent tier), the Sonnet 5.5 carried rules, and the update skill's description of vendored baselines and fable-5 update triggers.
+
 ## [0.37.18] - 2026-12-07
 
 ### Fixed

@@ -3,6 +3,12 @@
 All notable changes to the `codebase-health` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.11] - 2026-12-08
+
+### Fixed
+
+- `/codebase-health:audit` Phase 0 now reads each audited repository's `CLAUDE.md` and `AGENTS.md` along with its `.claude/rules/` files, so a cross-repository run no longer misses those conventions.
+
 ## [2.0.10] - 2026-12-07
 
 ### Fixed

@@ -3,6 +3,12 @@
 All notable changes to the `sql-server` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.11.2] - 2026-12-08
+
+### Fixed
+
+- The setup skill now points at the README's "Config reload" section, and the write-rows skill no longer claims every write is approved by a person when `--no-approval` took effect on the registration.
+
 ## [0.11.1] - 2026-12-06
 
 ### Fixed

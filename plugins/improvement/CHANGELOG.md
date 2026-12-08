@@ -3,6 +3,12 @@
 All notable changes to the `improvement` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.3.2] - 2026-12-08
+
+### Changed
+
+- Sync the bundled PR scope budget and standards contract references with their canonical text.
+
 ## [1.3.1] - 2026-12-03
 
 ### Changed

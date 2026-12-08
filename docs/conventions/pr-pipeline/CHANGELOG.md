@@ -1,5 +1,11 @@
 # Changelog for the PR pipeline convention
 
+## [17.0.1] - 2026-12-08
+
+### Changed
+
+- The Claude Code CLI releases section drops the `collect-base-activity` pointer, and Activities names `ci-workflows` `slices/pr-pipeline` first, with `pr-run-activity.md` linked as the retired local activity runners.
+
 ## [17.0.0] - 2026-12-04
 
 ### Changed

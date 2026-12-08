@@ -1,5 +1,11 @@
 # Changelog: discovery plugin
 
+## [4.1.9] - 2026-12-08
+
+### Changed
+
+- Sync the bundled standards contract reference with its canonical text.
+
 ## [4.1.8] - 2026-12-06
 
 ### Changed

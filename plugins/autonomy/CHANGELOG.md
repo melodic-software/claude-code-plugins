@@ -3,6 +3,12 @@
 All notable changes to the `autonomy` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [6.0.9] - 2026-12-08
+
+### Fixed
+
+- Autonomy setup and runner references now agree with their owning contracts: setup persists inferred conventions only after the operator confirms, the runner's `escalated` state files the escalation item and leaves its outcome, route, human gate and severity to the escalation leaf, and the stale stamps and overclaims about the security binding, schedule registration, promotion and L2 containers are gone.
+
 ## [6.0.8] - 2026-12-04
 
 ### Fixed
