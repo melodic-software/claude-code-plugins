@@ -1,5 +1,5 @@
 ---
-description: "Chart a large, foggy effort as a map of decision items on the work-item tracker and work its frontier one decision at a time toward a PRD or work items. Use when an effort outgrew one session: 'turn this into a map', 'map this out', 'plan-the-plan'. Not for new efforts (/planning:interview) or sharp tickets (/work-items:decompose)."
+description: "Chart a large, foggy effort as a map of decision items on the tracker and work its frontier one decision at a time toward a PRD or work items. Use when an effort outgrew one session: 'turn this into a map', 'map this out', 'plan-the-plan'. Not for new efforts (/planning:interview) or sharp tickets (/work-items:decompose)."
 argument-hint: "[chart|work|<item link>] [topic|map] [item]"
 user-invocable: true
 disable-model-invocation: false
