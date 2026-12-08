@@ -80,7 +80,7 @@ degrade_type() {
 
 requested_labels="$labels"
 status_field="" status_value="" status_named=0
-status_names="$(printf '%s\n' "${WIT_HOLD_STATE_LABELS[@]}" agent-ready needs-triage confirmed ready deferred)"
+status_names="$(printf '%s\n' "${WIT_HUMAN_FLOOR_STATUS_STATES[@]}" agent-ready needs-triage confirmed ready deferred)"
 IFS=',' read -ra requested <<<"$labels"
 for label in "${requested[@]+"${requested[@]}"}"; do
   if [[ "$label" == "status: "* ]] || grep -qxF -- "$label" <<<"$status_names"; then

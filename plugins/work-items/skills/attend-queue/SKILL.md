@@ -394,7 +394,7 @@ placeholder before running a command or writing it into a brief.
 
 ## Gotchas
 
-- **A hold alone is not an escalation.** `needs-human` (or its remap), a hold-state label and a
+- **A hold alone is not an escalation.** `needs-human` (or its remap), a `hold_labels` label and a
   hold status (tracker seam "Reading an item's status") mark parked items too; only the
   machine-marked escalation comment qualifies a row as `[escalated]`. Parked items list
   as `[human-gated]`, after every escalation: mixing them in buries real questions under parked
