@@ -28,6 +28,7 @@ case "\$mode:\$n" in
   limit-after-1:*) jq -c '.is_error = true | del(.structured_output) | .result = "Claude AI usage limit reached, try again later"' "$JUDGE_RESULT" ;;
   weekly-limit:*) jq -c '.is_error = true | del(.structured_output) | .result = "You'"'"'ve hit your weekly limit · resets Dec 8, 7pm (America/New_York)"' "$JUDGE_RESULT"; exit 1 ;;
   crash:*) printf 'segfault\n' >&2; exit 1 ;;
+  turn-limit:*) jq -c '.is_error = true | del(.structured_output) | .result = "Reached the turn limit for this session"' "$JUDGE_RESULT"; exit 1 ;;
   api-error:*) jq -c '.is_error = true | del(.structured_output) | .result = "API Error: 500 overloaded"' "$JUDGE_RESULT"; exit 1 ;;
   publish:*) ok '{"verdict":"publish","keep_reason":"distinct-change","why":"new feature","evidence":["git log: abc feat"]}' ;;
   uncited:*) ok '{"verdict":"release","keep_reason":"none","why":"looks done","evidence":[]}' ;;
@@ -69,7 +70,10 @@ cat >"$STUB/gh" <<EOF
 case "\$1 \$2" in
   "api user") printf 'lane-bot\n' ;;
   "label list") [[ -e "$STUB/no-label" ]] || printf 'do-not-merge\n' ;;
-  "pr list") printf '[]\n' ;;
+  "pr list")
+    if [[ " \$* " == *" --search "* ]]; then cat "$STUB/search-out" 2>/dev/null || printf '[]\n'; else printf '[]\n'; fi
+    ;;
+  "pr view") printf '{"state":"%s"}\n' "\$(cat "$STUB/pr-view-state" 2>/dev/null || printf OPEN)" ;;
   "issue create")
     [[ -e "$STUB/issue-fail" ]] && { printf 'HTTP 410: issues are disabled\n' >&2; exit 1; }
     n=\$((\$(find "$STUB" -maxdepth 1 -name 'issue.*' | wc -l) + 1))
@@ -161,7 +165,7 @@ lane() {
     WORKTREE_REVIEW_PUSH="$STUB/push" GHX_BIN="$STUB/gh" \
     WORKTREE_REVIEW_PRE_READY="$STUB/pre-ready" WORKTREE_REVIEW_VENUE="$STUB/venue" \
     CLAUDE_PLUGIN_OPTION_WORKTREE_REVIEW_PUBLISH_OWNERS="${OWNERS-}" WORKTREE_REAP_NOW="${LANE_NOW:-$NOW_TS}" \
-    bash "$LANE" "$@" >"$STUB/out" 2>&1
+    bash ${LANE_SIGPIPE:+-c 'trap "" PIPE; exec bash "$0" "$@"'} "$LANE" "$@" >"$STUB/out" 2>&1
 }
 reset_stub() {
   rm -rf "${VERDICTS:?}" "$STUB"/argv.* "$STUB"/cwd.* "$STUB"/prompt.* "$STUB/count"
@@ -224,9 +228,10 @@ assert_eq "lane: the status line records the limit" '{"judged":2,"release":1,"st
   "$(lane_line '{judged, release, stopped_on, errors}')"
 
 mkdir -p "$ROOT/st-mid/.work"
-for i in $(seq 1 150); do printf 'x\n' >"$ROOT/st-mid/.work/held-$i.md"; done
+LONG="$(printf 'n%.0s' $(seq 1 120))"
+for i in $(seq 1 1500); do printf 'x\n' >"$ROOT/st-mid/.work/held-$i-$LONG.md"; done
 reset_stub keep
-lane --cap 5
+LANE_SIGPIPE=ignore lane --cap 5
 assert_eq "lane: the prompt lists at most 100 held files" "100" \
   "$(grep -h -c '\.work/held-' "$STUB"/prompt.* | sort -n | tail -n 1)"
 assert_not_contains "lane: a long held-file list logs no write error" "$(cat "$STUB/out")" "Broken pipe"
@@ -252,6 +257,11 @@ reset_stub api-error
 lane --cap 5
 assert_exit "lane: a judge error answer stops the run with exit 1" 1 "$?"
 assert_contains "lane: a judge error with empty stderr logs the judge's own message" "$(cat "$STUB/out")" "API Error: 500 overloaded"
+
+reset_stub turn-limit
+lane --cap 5
+assert_exit "lane: a turn limit is not a usage limit and exits 1" 1 "$?"
+assert_eq "lane: a turn limit is recorded as an error" '"error"' "$(lane_line .stopped_on)"
 
 mkwt pub-a $((OLD_TS + 10))
 mkwt pub-b $((OLD_TS + 20))
@@ -283,7 +293,7 @@ creates() { find "$STUB" -maxdepth 1 -name 'create.*' | wc -l | tr -d ' '; }
 issues() { find "$STUB" -maxdepth 1 -name 'issue.*' | wc -l | tr -d ' '; }
 publish_reset() {
   reset_stub "$1"
-  rm -f "$STUB"/push.* "$STUB"/create.* "$STUB"/body.* "$STUB"/issue.* "$STUB"/issue-body.* "$STUB"/gl.* "$STUB"/gl-ignore.* "$STUB/gl-count"
+  rm -f "$STUB"/push.* "$STUB"/create.* "$STUB"/body.* "$STUB"/issue.* "$STUB"/issue-body.* "$STUB"/gl.* "$STUB"/gl-ignore.* "$STUB/gl-count" "$STUB/search-out" "$STUB/pr-view-state"
   printf '%s' "${2:-clean}" >"$STUB/gl-mode"
   printf covered >"$STUB/pre-mode"
   printf ci >"$STUB/venue-mode"
@@ -524,6 +534,19 @@ assert_eq "publish: the second worktree at a published commit is released" "publ
   "$(printf '%s\n' "$(verdict_of pub-a .verdict)" "$(verdict_of pub-dup .verdict)" | sort | paste -sd ' ')"
 DUP_WHY="$(verdict_of pub-a .why)$(verdict_of pub-dup .why)"
 assert_contains "publish: the release names the PR that already holds the commit" "$DUP_WHY" "already published from another worktree as https://github.com/acme/demo/pull/1"
+
+rm -f "$(bash -c '. "$1/lib/worktree-verdicts.sh"; lane_verdict_file "$2" "$3"' _ "$SCRIPT_DIR" "$STATE" "$ROOT/pub-dup")" "$STUB"/push.* "$STUB"/create.* "$STUB/count"
+printf CLOSED >"$STUB/pr-view-state"
+write_run pub-dup
+plane --cap 1
+assert_eq "publish: a PR closed unmerged does not count as published" "publish 1" "$(verdict_of pub-dup .verdict) $(pushes)"
+
+publish_reset publish
+printf '[{"url":"https://github.com/acme/demo/pull/9","state":"CLOSED"},{"url":"https://github.com/acme/demo/pull/8","state":"OPEN"}]\n' >"$STUB/search-out"
+write_run pub-dup
+plane --cap 1
+assert_eq "publish: an open PR GitHub finds for the commit releases with no verdict file" "release 0" "$(verdict_of pub-dup .verdict) $(pushes)"
+assert_contains "publish: the release names the open PR GitHub found" "$(verdict_of pub-dup .why)" "as https://github.com/acme/demo/pull/8"
 
 OCFG="$TEST_TMPDIR/owners-cfg"
 mkdir -p "$OCFG"

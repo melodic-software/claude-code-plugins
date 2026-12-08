@@ -301,12 +301,24 @@ recent_publishes() {
   jq -s --argjson n "$now" '[.[] | select((.verdict == "publish" or .keep_reason == "pr-failed" or .keep_reason == "issue-failed") and .epoch > $n - 72000)] | length' "${files[@]}" 2>/dev/null || printf 0
 }
 published_pr() {
+  local slug url urls=() files
+  slug="$(origin_slug)"
+  [[ -n "$slug" ]] && gh_present || return 0
   shopt -s nullglob
-  local files=("$state_dir"/verdicts/*.json)
+  files=("$state_dir"/verdicts/*.json)
   shopt -u nullglob
-  ((${#files[@]})) || return 0
-  jq -rs --arg h "$head" --arg p "$path" \
-    '[.[] | select(.verdict == "publish" and .head == $h and .path != $p) | .pr // empty][0] // empty' "${files[@]}" 2>/dev/null
+  ((${#files[@]})) && mapfile -t urls < <(jq -rs --arg h "$head" --arg p "$path" --arg u "https://github.com/$slug/pull/" \
+    '[.[] | select(.verdict == "publish" and .head == $h and .path != $p) | .pr // empty | select(startswith($u))] | unique[]' \
+    "${files[@]}" 2>/dev/null)
+  for url in ${urls[@]+"${urls[@]}"}; do
+    if gh pr view "$url" -R "$slug" --json state 2>/dev/null |
+      jq -e '.state == "OPEN" or .state == "MERGED"' >/dev/null 2>&1; then
+      printf '%s' "$url"
+      return 0
+    fi
+  done
+  gh pr list -R "$slug" --state all --search "$head" --limit 10 --json url,state 2>/dev/null |
+    jq -r '[.[] | select(.state == "OPEN" or .state == "MERGED") | .url][0] // empty' 2>/dev/null
 }
 machine_data_hit() {
   grep -qE '/(home|Users)/[A-Za-z0-9._-]+/|[A-Za-z]:\\Users\\[^\\]+' < <(
