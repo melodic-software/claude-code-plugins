@@ -228,7 +228,7 @@ export function readRollup({ repo, since, until, identity, gh = defaultGh, today
     search(gh, MERGED_QUERY, `repo:${repo} is:pr is:merged merged:${d}..${d}`).map(toPr),
   );
   const filers = new Set(["github-actions", identity.replace(/\[bot\]$/, "").toLowerCase()]);
-  const revertRecords = search(gh, RECORDS_QUERY, `repo:${repo} is:issue in:title "Post-merge revert"`)
+  const revertRecords = search(gh, RECORDS_QUERY, `repo:${repo} is:issue in:body "babysit-merge-demotion" "signal=revert"`)
     .filter((i) => filers.has((i.author?.login ?? "").replace(/\[bot\]$/, "").toLowerCase()))
     .map((i) => (i.body ?? "").replace(/^\s+/, ""))
     .filter(isRevertRecord);

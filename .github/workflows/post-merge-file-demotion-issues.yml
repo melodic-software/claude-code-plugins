@@ -239,7 +239,7 @@ jobs:
               exit 1
             fi
           done
-          title_re="^Post-merge revert( of #[1-9][0-9]*(, #[1-9][0-9]*)*)? at ${RUN_SHA:0:12}: unattended merging demoted\$"
+          title_re="^Restore unattended merging after revert( of #[1-9][0-9]*(, #[1-9][0-9]*)*)? at ${RUN_SHA:0:12}\$"
           if ((${#commits[@]} == 0)) || [[ ! "$REVERT_TITLE" =~ $title_re ||
               "${REVERT_BODY%%$'\n'*}" != "<!-- babysit-merge-demotion sha=$RUN_SHA signal=revert -->" ]]; then
             echo "::error::the file-demotion-issue job handed over no well-formed revert record for ${RUN_SHA:0:12}"
@@ -275,7 +275,7 @@ jobs:
             echo "every revert commit at ${RUN_SHA:0:12} is already listed on a revert record: nothing to file"
             exit 0
           fi
-          filed="$(gh api -X POST "repos/$GITHUB_REPOSITORY/issues" -f type=Bug \
+          filed="$(gh api -X POST "repos/$GITHUB_REPOSITORY/issues" -f type=Bug -f 'labels[]=recurring' \
             -f title="$REVERT_TITLE" -f body="$REVERT_BODY" --jq '"\(.number) \(.type.name // "")"')" || filed=''
           record="${filed%% *}"
           if [[ ! "$record" =~ ^[1-9][0-9]*$ ]]; then
