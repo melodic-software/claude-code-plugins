@@ -1,6 +1,6 @@
 # Application portfolio
 
-Generated on 2026-11-13 from current repository plus reference graph. Remote facts: not used.
+Generated on 2026-12-08 from current repository plus reference graph. Remote facts: not used.
 
 Last touched is the local HEAD of each checkout unless a remote fact says
 otherwise, so a stale checkout reports a stale date. `unknown` means no probe
@@ -12,22 +12,22 @@ is built with.
 
 | Repository | Owner | Target framework | Runtime | Dependencies | Tooling | Last touched |
 |---|---|---|---|---|---|---|
-| claude-code-plugins | melodic-software | unknown | shell | (none) | node, python | 2026-11-13T02:35:06Z |
+| claude-code-plugins | melodic-software | >=3.12 | python | (none) | node | 2026-12-08T19:50:11Z |
 
 ## Development-scope dependencies
 
 Truncated to ten per repository; the record carries the full list.
 
-- claude-code-plugins: `@anthropic-ai/claude-code`, `@biomejs/biome`, `@playwright/cli`, `@playwright/mcp`, `attrs`, `certifi`, `charset-normalizer`, `check-jsonschema`, `click`, `execnet` (+15)
+- claude-code-plugins: `@anthropic-ai/claude-code`, `@biomejs/biome`, `@playwright/cli`, `@playwright/mcp`, `graphql`, `htmlhint`, `markdownlint-cli2`
 
 ## Evidence
 
 | Repository | Fact | Source |
 |---|---|---|
 | claude-code-plugins | owner | origin remote URL |
-| claude-code-plugins | runtime | shell: lib/check-convention-facts.test.sh |
-| claude-code-plugins | tooling | node: package.json (development scope), python: .github/requirements-ci.txt (development scope) |
-| claude-code-plugins | target_framework | no framework declaration for runtime shell |
-| claude-code-plugins | dependencies | no runtime-scope dependency manifest |
-| claude-code-plugins | dev_dependencies | package.json (devDependencies), .github/requirements-ci.txt (development scope) |
+| claude-code-plugins | runtime | python: pyproject.toml |
+| claude-code-plugins | tooling | node: package.json (development scope) |
+| claude-code-plugins | target_framework | pyproject.toml (requires-python) |
+| claude-code-plugins | dependencies | pyproject.toml |
+| claude-code-plugins | dev_dependencies | package.json (devDependencies) |
 | claude-code-plugins | last_touched | git log -1 --format=%cI (local HEAD) |
