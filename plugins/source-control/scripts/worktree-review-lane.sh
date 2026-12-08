@@ -311,14 +311,15 @@ published_pr() {
     '[.[] | select(.verdict == "publish" and .head == $h and .path != $p) | .pr // empty | select(startswith($u))] | unique[]' \
     "${files[@]}" 2>/dev/null)
   for url in ${urls[@]+"${urls[@]}"}; do
-    if gh pr view "$url" -R "$slug" --json state 2>/dev/null |
-      jq -e '.state == "OPEN" or .state == "MERGED"' >/dev/null 2>&1; then
+    if gh pr view "$url" -R "$slug" --json state,commits 2>/dev/null |
+      jq -e --arg h "$head" '(.state == "OPEN" or .state == "MERGED") and any(.commits[]; .oid == $h)' >/dev/null 2>&1; then
       printf '%s' "$url"
       return 0
     fi
   done
-  gh pr list -R "$slug" --state all --search "$head" --limit 10 --json url,state 2>/dev/null |
-    jq -r '[.[] | select(.state == "OPEN" or .state == "MERGED") | .url][0] // empty' 2>/dev/null
+  gh api "repos/$slug/commits/$head/pulls" 2>/dev/null |
+    jq -r --arg u "https://github.com/$slug/pull/" \
+      '[.[] | select(.state == "open" or .merged_at != null) | .html_url | select(startswith($u))][0] // empty' 2>/dev/null
 }
 machine_data_hit() {
   grep -qE '/(home|Users)/[A-Za-z0-9._-]+/|[A-Za-z]:\\Users\\[^\\]+' < <(
@@ -456,7 +457,7 @@ publish() {
   pr_url="$(published_pr)"
   if [[ -n "$pr_url" ]]; then
     verdict=release keep_reason=""
-    why="commit $head is already published from another worktree as $pr_url; recorded as release. $why"
+    why="commit $head is already in open or merged pull request $pr_url; recorded as release. $why"
     return 0
   fi
   verdict=keep

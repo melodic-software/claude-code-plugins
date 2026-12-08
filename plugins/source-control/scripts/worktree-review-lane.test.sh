@@ -70,10 +70,12 @@ cat >"$STUB/gh" <<EOF
 case "\$1 \$2" in
   "api user") printf 'lane-bot\n' ;;
   "label list") [[ -e "$STUB/no-label" ]] || printf 'do-not-merge\n' ;;
-  "pr list")
-    if [[ " \$* " == *" --search "* ]]; then cat "$STUB/search-out" 2>/dev/null || printf '[]\n'; else printf '[]\n'; fi
+  "pr list") printf '[]\n' ;;
+  "pr view")
+    printf '{"state":"%s","commits":[{"oid":"%s"}]}\n' "\$(cat "$STUB/pr-view-state" 2>/dev/null || printf OPEN)" \
+      "\$(cat "$STUB/pr-view-oid" 2>/dev/null || git -C "$(cd "$TEST_TMPDIR" && pwd -P)/root-lane/pub-a" rev-parse HEAD)"
     ;;
-  "pr view") printf '{"state":"%s"}\n' "\$(cat "$STUB/pr-view-state" 2>/dev/null || printf OPEN)" ;;
+  "api repos/"*"/pulls") cat "$STUB/commit-pulls" 2>/dev/null || printf '[]\n' ;;
   "issue create")
     [[ -e "$STUB/issue-fail" ]] && { printf 'HTTP 410: issues are disabled\n' >&2; exit 1; }
     n=\$((\$(find "$STUB" -maxdepth 1 -name 'issue.*' | wc -l) + 1))
@@ -293,7 +295,7 @@ creates() { find "$STUB" -maxdepth 1 -name 'create.*' | wc -l | tr -d ' '; }
 issues() { find "$STUB" -maxdepth 1 -name 'issue.*' | wc -l | tr -d ' '; }
 publish_reset() {
   reset_stub "$1"
-  rm -f "$STUB"/push.* "$STUB"/create.* "$STUB"/body.* "$STUB"/issue.* "$STUB"/issue-body.* "$STUB"/gl.* "$STUB"/gl-ignore.* "$STUB/gl-count" "$STUB/search-out" "$STUB/pr-view-state"
+  rm -f "$STUB"/push.* "$STUB"/create.* "$STUB"/body.* "$STUB"/issue.* "$STUB"/issue-body.* "$STUB"/gl.* "$STUB"/gl-ignore.* "$STUB/gl-count" "$STUB/commit-pulls" "$STUB/pr-view-state" "$STUB/pr-view-oid"
   printf '%s' "${2:-clean}" >"$STUB/gl-mode"
   printf covered >"$STUB/pre-mode"
   printf ci >"$STUB/venue-mode"
@@ -533,7 +535,7 @@ assert_eq "publish: two worktrees at one commit publish it once" "1 1" "$(pushes
 assert_eq "publish: the second worktree at a published commit is released" "publish release" \
   "$(printf '%s\n' "$(verdict_of pub-a .verdict)" "$(verdict_of pub-dup .verdict)" | sort | paste -sd ' ')"
 DUP_WHY="$(verdict_of pub-a .why)$(verdict_of pub-dup .why)"
-assert_contains "publish: the release names the PR that already holds the commit" "$DUP_WHY" "already published from another worktree as https://github.com/acme/demo/pull/1"
+assert_contains "publish: the release names the PR that already holds the commit" "$DUP_WHY" "already in open or merged pull request https://github.com/acme/demo/pull/1"
 
 rm -f "$(bash -c '. "$1/lib/worktree-verdicts.sh"; lane_verdict_file "$2" "$3"' _ "$SCRIPT_DIR" "$STATE" "$ROOT/pub-dup")" "$STUB"/push.* "$STUB"/create.* "$STUB/count"
 printf CLOSED >"$STUB/pr-view-state"
@@ -542,11 +544,23 @@ plane --cap 1
 assert_eq "publish: a PR closed unmerged does not count as published" "publish 1" "$(verdict_of pub-dup .verdict) $(pushes)"
 
 publish_reset publish
-printf '[{"url":"https://github.com/acme/demo/pull/9","state":"CLOSED"},{"url":"https://github.com/acme/demo/pull/8","state":"OPEN"}]\n' >"$STUB/search-out"
+printf '[{"html_url":"https://github.com/acme/demo/pull/9","state":"closed","merged_at":null},{"html_url":"https://github.com/other/fork/pull/3","state":"open","merged_at":null},{"html_url":"https://github.com/acme/demo/pull/8","state":"open","merged_at":null}]\n' >"$STUB/commit-pulls"
 write_run pub-dup
 plane --cap 1
-assert_eq "publish: an open PR GitHub finds for the commit releases with no verdict file" "release 0" "$(verdict_of pub-dup .verdict) $(pushes)"
-assert_contains "publish: the release names the open PR GitHub found" "$(verdict_of pub-dup .why)" "as https://github.com/acme/demo/pull/8"
+assert_eq "publish: an open PR GitHub lists for the commit releases with no verdict file" "release 0" "$(verdict_of pub-dup .verdict) $(pushes)"
+assert_contains "publish: the release names the open PR in this repository" "$(verdict_of pub-dup .why)" "pull request https://github.com/acme/demo/pull/8"
+
+publish_reset publish
+printf '[{"html_url":"https://github.com/acme/demo/pull/9","state":"closed","merged_at":null}]\n' >"$STUB/commit-pulls"
+write_run pub-dup
+plane --cap 1
+assert_eq "publish: a commit whose only PR closed unmerged publishes" "publish 1" "$(verdict_of pub-dup .verdict) $(pushes)"
+
+write_run pub-a pub-dup
+publish_reset publish
+printf '%s' 0000000000000000000000000000000000000000 >"$STUB/pr-view-oid"
+plane --cap 2
+assert_eq "publish: a sibling's PR that no longer holds the commit does not count" "2" "$(pushes)"
 
 OCFG="$TEST_TMPDIR/owners-cfg"
 mkdir -p "$OCFG"
