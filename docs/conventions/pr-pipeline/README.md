@@ -8,7 +8,7 @@ Vertical-slice pointer hub for CI and factory lanes (`#20855`, `#20856`, `contro
 - **Config:** [`.factory.json`](../../../.factory.json) (runners, stages, routing, CONWIP `10/25`, OTel)
 - **Glossary:** [`factory-glossary.md`](https://github.com/melodic-software/standards/blob/main/standards/process/factory-glossary.md)
 - **`ci-workflows` slices:** [slices](https://github.com/melodic-software/ci-workflows/tree/main/packages/factory-core/src/slices) and [`shared/README.md`](https://github.com/melodic-software/ci-workflows/blob/main/packages/factory-core/src/shared/README.md)
-- **Local (until Slice 4i):** [`pr-pipeline.yaml`](../pr-pipeline.yaml), [`pr-pipeline.schema.json`](pr-pipeline.schema.json), [`pr-run-activity.md`](pr-run-activity.md), [`CHANGELOG.md`](CHANGELOG.md)
+- **Local (until Slice 4i):** [`pr-pipeline.yaml`](../pr-pipeline.yaml), [`pr-pipeline.schema.json`](pr-pipeline.schema.json), [`CHANGELOG.md`](CHANGELOG.md)
 
 ## Lanes
 
@@ -42,7 +42,7 @@ Retained anchors (pre-Slice-4e narrative lives in git history):
 
 ### Activities
 
-`ci-workflows` `slices/pr-pipeline`; the retired local activity runners: [`pr-run-activity.md`](pr-run-activity.md).
+`ci-workflows` `slices/pr-pipeline`.
 
 ### Limits
 

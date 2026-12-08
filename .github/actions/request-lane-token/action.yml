@@ -15,9 +15,7 @@ description: >
   asks the
   broker's check endpoint, which mints nothing, whether a read lane may run,
   and fails red on anything but an allow, or, with `kill-switch-ok`, a
-  `kill-switch` refusal, which skips with a notice. Contract:
-  docs/conventions/pr-pipeline/pr-run-activity.md, run job step 6 and the
-  check job.
+  `kill-switch` refusal, which skips with a notice. Contract: README.md.
 
 inputs:
   mode:
