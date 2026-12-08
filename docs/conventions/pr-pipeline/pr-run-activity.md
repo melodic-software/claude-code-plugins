@@ -226,10 +226,8 @@ The read file's `record-broker-allow` job `needs` check-broker alone, runs only 
 the caller's job-level record of the allow: the Actions API returns a job's conclusion as the job
 ends, where a step's can stay empty for minutes, and no run job output reaches it.
 
-Residual: `scripts/check-read-caller-keys.sh` checks the job's permissions, its shape and its
-`actions/checkout` steps, not what its `run:` steps do. A `run:` step that fetched
-`refs/pull/<n>/head` with git would put head content in the job; review catches that, the lint
-does not.
+Residual: no lint checks this job. A `run:` step that fetched `refs/pull/<n>/head` with git would
+put head content in the job; only review catches that.
 
 ## The run job
 
@@ -1968,11 +1966,10 @@ job sets its own permissions, without `id-token`, so its head code holds neither
 OIDC token. `id-token: write` in the read file is allowed only in its `check-broker` job, which
 runs no head code, on its own runner. The run job lacks the permission, so its runner gets no OIDC
 request URL.
-`scripts/check-read-caller-keys.sh` enforces the
-key rule in `lint-repo`: it parses every workflow, walks up from `pr-run-activity-read.yml` to every workflow
+No lint enforces the key rule; review does. It covers `pr-run-activity-read.yml`, every workflow
 whose run can reach it (a job-level `uses:` in `./` or `melodic-software/claude-code-plugins/...@ref`
-form, any case) and down through every reusable workflow those runs call. It fails when a file of
-such a run names `AUTOMATION_LANES_APP_PRIVATE_KEY` or `app-private-key` in a key or value, has a
+form, any case) and every reusable workflow those runs call. A file of such a run breaks it when it
+names `AUTOMATION_LANES_APP_PRIVATE_KEY` or `app-private-key` in a key or value, has a
 `private-key` key, passes `secrets: inherit`, or has a `${{ }}` expression, in a key, a value or a `#` line of
 a `run:` block, whose `secrets` reference is not `secrets.<name>` with `<name>` (case-insensitive,
 `-` read as `_`) in the shared set `fallback_claude_code_oauth_token`, `claude_code_oauth_token`,
@@ -1980,8 +1977,8 @@ a `run:` block, whose `secrets` reference is not `secrets.<name>` with `<name>` 
 workflow's own entry of the caller map: `pr-refine.yml` and the `pr-unblock-<activity>.yml` file of each of the four pr-unblock model activities may also name
 `pr_unblock_claude_code_oauth_token` and `pr_unblock_claude_api_key`, `work-resolve-issue.yml`
 `issue_lane_claude_code_oauth_token` and `issue_lane_claude_api_key`; `toJSON(secrets)`,
-`secrets[...]` and bare `secrets` fail. A workflow whose run reaches the read file and has no entry
-in the map fails too. It also fails when any file of such a run sets
+`secrets[...]` and bare `secrets` break it. A workflow whose run reaches the read file and has no entry
+in the map breaks it too, as does any file of such a run that sets
 `permissions: write-all`, and, in the read file, when the top level is not `permissions: {}`, a
 job has no permissions map, `id-token` is named anywhere outside the `check-broker` job, that job
 is a reusable-workflow call or has no `steps`, or one of its `actions/checkout` steps has a `ref`
