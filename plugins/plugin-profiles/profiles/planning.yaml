@@ -13,6 +13,7 @@ plugins:
   - planning@melodic-software
   - prototype@melodic-software
   - tdd@melodic-software
+  - testing-hooks@melodic-software
   - testing@melodic-software
   - verification@melodic-software
   - visualization@melodic-software

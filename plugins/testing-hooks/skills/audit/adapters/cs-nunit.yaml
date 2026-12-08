@@ -1,0 +1,20 @@
+# GENERATED from plugins/testing/skills/audit/adapters/cs-nunit.yaml by scripts/sync-shared-copies.sh. Do not edit this copy:
+# edit the canonical source, then rerun the script.
+id: cs-nunit
+extends: cs-xunit
+detect:
+  any_regex:
+    - 'NUnit\.Framework'
+    - '\[[[:space:]]*(Test|TestCase|TestCaseSource|TestFixture)([^A-Za-z0-9_]|$)'
+test_start:
+  - '^[[:space:]]*\[[[:space:]]*(Test|TestCase|TestCaseSource|Theory)([^A-Za-z0-9_]|$)'
+  - '^[[:space:]]*\[[[:space:]]*(global::)?(Reqnroll\.)?Then(Attribute)?([^A-Za-z0-9_]|$)'
+test_skip:
+  - 'Ignore'
+  - 'Explicit'
+  - 'ExpectedResult'
+assertion:
+  async:
+    - 'Assert[[:space:]]*\.[[:space:]]*ThatAsync[[:space:]]*[<(]'
+equality:
+  call2: [ClassicAssert.AreEqual, ClassicAssert.AreSame, CollectionAssert.AreEqual, CollectionAssert.AreEquivalent, StringAssert.AreEqualIgnoringCase, assert.equal, assert.strictEqual, assert.deepEqual, assert.deepStrictEqual, assertEqual, assertEquals, assertAlmostEqual, Assert.Equal, Assert.StrictEqual, Assert.Same, Assert.AreEqual, Assert.AreSame]
