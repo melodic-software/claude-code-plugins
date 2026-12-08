@@ -1,9 +1,17 @@
-import { expect, mock, test as kitTest } from 'claude-code/testing'
-import { ZONE_DEFAULTS } from './zone-defaults.ts'
+import { expect, mock, test as kitTest, type TestBody, type TestOptions } from 'claude-code/testing'
+import { ZONE_DEFAULTS } from './zone-defaults.js'
+
+declare function setTimeout(fn: () => void, ms: number): unknown
+declare function clearTimeout(timer: unknown): void
 
 const ROWS = Object.entries(ZONE_DEFAULTS.token_bands).map(([k, v]) => ({ window: Number(k), ...v }))
-const SMALL_ROW = ROWS[0]
-const LARGE_ROW = ROWS.at(-1) as (typeof ROWS)[number]
+const rowAt = (index: number) => {
+  const row = ROWS.at(index)
+  if (row === undefined) throw new Error(`zone-defaults ships no token_bands row at ${index}`)
+  return row
+}
+const SMALL_ROW = rowAt(0)
+const LARGE_ROW = rowAt(-1)
 const SHIPPED_PERCENTS = {
   light_max_used_percentage: ZONE_DEFAULTS.light_max_used_percentage,
   moderate_max_used_percentage: ZONE_DEFAULTS.moderate_max_used_percentage,
@@ -20,7 +28,7 @@ const shippedBands = (window: number, basis = window) => {
 const WALK_BANDS = { light_max_used_percentage: 50, moderate_max_used_percentage: 75, approach_margin: 5 }
 const isoAt = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z')
 
-const test = (name: string, ...rest: [any] | [any, any]) =>
+const test = (name: string, ...rest: [body: TestBody] | [options: TestOptions, body: TestBody]) =>
   rest.length === 1 ? kitTest(name, { options: { model_notices: true } }, rest[0]) : kitTest(name, { ...rest[0], options: { model_notices: true, ...rest[0].options } }, rest[1])
 
 const T0 = 1_791_050_400_000
@@ -208,7 +216,7 @@ const BAND = {
   plugin: 'context-usage',
   component: 'AbovePrompt',
   viewport: { columns: 120, rows: 40 },
-  props: { hasSurvey: false, isWorking: false, maxRows: 10, bodyColumns: 120, scroll: { offset: 0, bodyRows: 9 }, view: {} },
+  props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 10, bodyColumns: 120, scroll: { offset: 0, bodyRows: 9 }, view: {} },
 } as const
 
 
@@ -1254,7 +1262,7 @@ test('menu: a slow snapshot write does not delay the crossing toast, and the wri
   w.gate = new Promise<void>(resolve => (release = resolve))
   const toasted = new Promise<void>(resolve => (w.onToast = resolve))
   const done = measure($, 60)
-  let timer: ReturnType<typeof setTimeout> | undefined
+  let timer: unknown
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Error('no toast while the snapshot write was held')), 2_000)
   })
@@ -1905,7 +1913,9 @@ test('snapshot: a session that never read its usage writes nothing at session.en
 })
 
 const landed = (w: World, target = TARGET) => {
-  w.files[target] = { text: String(w.runs[w.runs.length - 1].stdin), mtimeMs: T0 }
+  const last = w.runs.at(-1)
+  if (last === undefined) throw new Error('no snapshot write to land')
+  w.files[target] = { text: String(last.stdin), mtimeMs: T0 }
 }
 
 for (const reason of ['clear', 'resume', 'logout', 'prompt_input_exit', 'bypass_permissions_disabled', 'other']) {
