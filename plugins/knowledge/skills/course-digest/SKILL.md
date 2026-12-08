@@ -74,7 +74,7 @@ If any prerequisite fails, stop and inform the user. Re-run `setup-deps.mjs` for
 Every extraction script runs through the launcher, which resolves the vendored node dependencies from the data directory its leading `--data-dir` names and pins Playwright's browser path:
 
 ```bash
-node "${CLAUDE_PLUGIN_ROOT}/skills/course-digest/extraction/run.mjs" --data-dir "${CLAUDE_PLUGIN_DATA}" <script.js> [args…]
+mkdir -p <work-root>/.work/<slug> && node "${CLAUDE_PLUGIN_ROOT}/skills/course-digest/extraction/run.mjs" --data-dir "${CLAUDE_PLUGIN_DATA}" <script.js> [args…]
 ```
 
 Gate on `setup-deps.mjs` first (Prerequisites above).

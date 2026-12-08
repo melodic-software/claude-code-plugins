@@ -97,7 +97,7 @@ async function inWaves(thunks, cap) {
 }
 
 const BRIEF = 'Task to plan:\n' + TASK + (CONTEXT ? '\n\nContext from the caller:\n' + CONTEXT : '')
-const READ_ONLY = ' Read the code and docs you need. Do not edit, create or delete any file, and do not run a command that changes state.'
+const READ_ONLY = ' Read the code and docs you need. Do not edit, create or delete any file.'
 
 const DRAFT_SCHEMA = {
   type: 'object',

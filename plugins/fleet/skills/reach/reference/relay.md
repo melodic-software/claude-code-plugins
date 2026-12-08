@@ -287,8 +287,8 @@ seconds still saying it was waiting. Instead:
 
 - **Wait in one command.** Send the message, then run one command over the row's hop that
   re-reads `claude agents --json --all` and exits when the receiver's `state` is `idle` or
-  `blocked`, when the receiver is no longer listed, or when the hop or the listing fails, printing
-  which. Run it in the background so its exit reports completion. A `-p` receiver's listing was
+  `blocked` after at least one reading that was neither, when the receiver is no longer listed,
+  when the hop or the listing fails, or at a deadline sized for the request, printing which. Run it in the background so its exit reports completion. A `-p` receiver's listing was
   never probed: when it is not listed, read its output instead.
 - **Read the receiver.** `--resume` the receiver by its id and ask what it answered, or read its
   output (a `-p` receiver's stdout log).
