@@ -24,6 +24,10 @@ BANNED_H2_RE = re.compile(
 )
 CROSS_PATH_RE = re.compile(r"plugins/([a-z0-9-]+)/skills/([a-z0-9-]+)/SKILL\.md")
 BASELINE_LINE_RE = re.compile(r"^([^\s]+\.md)\s+([1-9][0-9]*)$")
+QUOTED_RE = re.compile(r'`[^`]*`|"[^"]*"')
+EMPHASIS_RE = re.compile(
+    r"(?<![\w*])(?:\*\*)?(MUST|NEVER|ALWAYS)(?:\*\*)?(?![\w*])(?=\s+(?:NOT\s+)?[a-z])"
+)
 
 
 def die(message: str) -> NoReturn:
@@ -146,6 +150,13 @@ def scan_skill(
             for m in CROSS_PATH_RE.finditer(line)
             if m.group(1) != own
         )
+        emphasis = EMPHASIS_RE.search(QUOTED_RE.sub("", line))
+        if emphasis is not None:
+            msg = (
+                f"coercive emphasis {emphasis.group(0)}; "
+                "state the rule plainly with its condition and reason"
+            )
+            findings.append((lineno, msg))
         if section not in ("Next", "Related"):
             findings.extend(
                 _scan_optional_mentions(lineno, line, own, plugins, declared)
