@@ -4,9 +4,11 @@ import type { PromptOrigin, RenderSurface, TurnStepResult } from 'claude-code'
 type Kit = Parameters<TestBody>[0]
 type Stub = Parameters<TestBody>[1]
 
-function test(name: string, body: TestBody): void
-function test(name: string, init: TestOptions, body: TestBody): void
-function test(name: string, ...rest: [TestBody] | [TestOptions, TestBody]) {
+type WithNotices = {
+  (name: string, body: TestBody): void
+  (name: string, init: TestOptions, body: TestBody): void
+}
+const test: WithNotices = (name: string, ...rest: [TestBody] | [TestOptions, TestBody]) => {
   if (rest.length === 1) return kitTest(name, { options: { model_notices: true } }, rest[0])
   const [init, body] = rest
   return kitTest(name, { ...init, options: { model_notices: true, ...init.options } }, body)
