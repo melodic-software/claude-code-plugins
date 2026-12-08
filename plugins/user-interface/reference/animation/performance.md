@@ -214,6 +214,8 @@ compositor owns; declaring it for layout-bound properties is a no-op.
 - Put it on the element that animates, never on every element or on large containers. Add it only
   to an element that visibly hitches on its first frame, only for compositor properties
   (`transform`, `opacity`, `filter`, `clip-path`), and keep that layer small.
+- It earns its place on an expensive paint, such as a large filtered element; keep that layer
+  small.
 
 **Audit: Suggestion.** `will-change` on more than a handful of selectors, on `*`, as `will-change:
 all`, or naming layout properties (`height`, `color`), where it's a no-op.

@@ -32,10 +32,10 @@ mints a new schema identifier, and so does a renamed field. Documents of two ver
 comparable.
 
 A schema identifier change carries no dual-emission window. Two readers compare persisted reports,
-and both refuse a pair whose `schema` values differ: `audit-duplication`'s own clone trend ("Clone
-trend") passes over an earlier report with another `schema`, so an identifier change resets the
-trend rather than mixing versions, and `/verification:measure metrics` refuses such a pair (its
-metrics context owns the rule).
+and neither compares a pair whose `schema` values differ: `audit-duplication`'s own clone trend
+("Clone trend") passes over an earlier report with another `schema`, so an identifier change resets
+the trend rather than mixing versions, and `/verification:measure metrics` treats such a pair as
+INCONCLUSIVE (its metrics context owns the rule).
 
 - Claim: a new identifier needs no compatibility window, because every reader that compares persisted
   `code-metrics` reports (this plugin's clone trend and `/verification:measure metrics`) skips or
@@ -45,7 +45,7 @@ metrics context owns the rule).
   covers only that a storage-format identifier changes through a migration with a compatibility
   window; it does not settle this case.
 - Recheck: another tool, skill, or workflow starts reading a saved report, or either reader above
-  stops refusing a pair whose `schema` values differ.
+  starts comparing a pair whose `schema` values differ.
 
 ## Path relativity
 

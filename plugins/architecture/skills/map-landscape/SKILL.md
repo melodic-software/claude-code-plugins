@@ -150,11 +150,12 @@ Render, then annotate. The renderer does the mechanical work; you write only pro
 ```
 
 Outside `--check`, and only after the drift comparison, write the record by re-running the build
-command above with its stdout redirected to the record, `... > "<architecture_dir>/landscape.json"`
-(create the directory first when it is missing), then render from it. Never copy the printed record
-into the file through a file tool: the renderer and the drift run refuse any layout but the one the
-script prints. If the command exits nonzero, restore the committed record before reporting. The
-script writes `landscape.md` (mermaid) or
+command above with the same arguments (the same `--remote-facts` file included) and its stdout
+redirected to the record, `... > "<architecture_dir>/landscape.json"` (create the directory first
+when it is missing), then render from it. Never copy the printed record into the file through a
+file tool: the renderer and the drift run refuse any layout but the one the script prints. If the
+command exits nonzero, restore the committed record before reporting, or delete the partial file
+when no record was committed. The script writes `landscape.md` (mermaid) or
 `landscape.dsl` (structurizr) plus `portfolio.md`, and appends `landscape-notes.md` verbatim when it
 exists. `--top-external <N>` sets how many external systems the diagram draws, most referenced
 first; every internal system is always drawn and the remainder is counted under the diagram.
