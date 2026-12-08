@@ -12,7 +12,6 @@ const CORRELATION_KEYS = ['session_id', 'prompt_id', 'tool_use_id', 'agent_id']
 const PLAIN_ID = /^[A-Za-z0-9._-]+$/
 const AGENT_TYPE = /^[A-Za-z0-9._:-]{1,128}$/
 
-// Detection cues only; the contract wording lives in /session-flow:orchestrate imperative 2.
 export const PARTS = [
   {
     id: 'why',

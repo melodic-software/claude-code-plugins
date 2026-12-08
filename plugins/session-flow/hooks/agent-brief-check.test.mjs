@@ -10,7 +10,6 @@ const here = dirname(fileURLToPath(import.meta.url))
 const hook = join(here, 'agent-brief-check.mjs')
 const envelopeSchema = join(here, '..', '..', '..', 'docs', 'contracts', 'hook-telemetry', 'envelope.schema.json')
 
-// The five parts and their wording come from issue #21336, "Desired behavior".
 const PART_NAMES = {
   why: /goal and why/,
   done: /done-when check/,
@@ -100,7 +99,7 @@ test('a one-line brief names every contract part as missing', () => {
   const res = run(agentCall(ONE_LINE))
   assert.equal(res.status, 0)
   const context = contextOf(res.stdout)
-  for (const [id, name] of Object.entries(PART_NAMES)) assert.match(context, name, `names ${id}`)
+  for (const [id, name] of Object.entries(PART_NAMES)) assert.match(context, name, `names ${id}, a contract part issue #21336 lists`)
   assert.match(context, /\/session-flow:orchestrate imperative 2/, 'points at the contract instead of copying it')
 })
 
