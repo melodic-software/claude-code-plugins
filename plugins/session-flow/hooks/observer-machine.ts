@@ -21,8 +21,8 @@ import {
   noteFor,
   parseReply,
   remember,
-} from './observer-live.ts'
-import type { HarnessOptions } from './observer-harness.ts'
+} from './observer-live.js'
+import type { HarnessOptions } from './observer-harness.js'
 
 export type Options = HarnessOptions & {
   stepCheck: boolean

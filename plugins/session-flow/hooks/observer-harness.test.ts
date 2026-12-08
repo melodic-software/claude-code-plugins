@@ -1,11 +1,11 @@
 import { expect, test } from 'claude-code/testing'
 
-import { RANK_OF_WORD } from './context-zone-reader.ts'
-import { accountFrom, codify, commandKey, type ContextZone, errorKey, harness, harnessInitial, harnessResume, type HarnessEvent, type HarnessState, hookRunsFrom, p95, READ_MAX, sessionCommand, transcriptScan, type Where } from './observer-harness.ts'
-import { fixText, ledgerSection, noteFor, summarize } from './observer-live.ts'
-import { initial, readOptions, step } from './observer-machine.ts'
-import HOOK_TIMING from './observer-harness.hook-timing.ts'
-import TRANSCRIPT from './observer-harness.transcript.ts'
+import { RANK_OF_WORD } from './context-zone-reader.js'
+import { accountFrom, codify, commandKey, type ContextZone, errorKey, harness, harnessInitial, harnessResume, type HarnessEvent, type HarnessState, hookRunsFrom, p95, READ_MAX, sessionCommand, transcriptScan, type Where } from './observer-harness.js'
+import { fixText, ledgerSection, noteFor, summarize } from './observer-live.js'
+import { initial, readOptions, step } from './observer-machine.js'
+import HOOK_TIMING from './observer-harness.hook-timing.js'
+import TRANSCRIPT from './observer-harness.transcript.js'
 
 const opts = (raw: Record<string, unknown> = {}) => readOptions({ observer_harness_check: true, ...raw }).options
 const WSL: Where = { repo: '/srv/repo', platform: 'wsl' }

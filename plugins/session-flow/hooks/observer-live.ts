@@ -132,8 +132,9 @@ export const parseReply = (text: string, fieldMax = FIELD_MAX): Parsed => {
   const raw = (field(lines, 'category') ?? '').toLowerCase()
   const category = CATEGORIES.find(c => raw.startsWith(c))
   const lengths = { finding: finding.length, rule: rule.length, evidence: evidence.length }
-  const reason = rule === '' ? 'no_rule' : category === undefined ? 'bad_category' : finding.length > fieldMax ? 'field_too_long:finding' : undefined
-  if (reason) return { kind: 'unparsable', reason, lengths }
+  if (rule === '') return { kind: 'unparsable', reason: 'no_rule', lengths }
+  if (category === undefined) return { kind: 'unparsable', reason: 'bad_category', lengths }
+  if (finding.length > fieldMax) return { kind: 'unparsable', reason: 'field_too_long:finding', lengths }
   const route = (field(lines, 'fix') ?? '').toLowerCase()
   const fix: Fix | undefined = route.startsWith('session') ? { route: 'session', how: 'take it to a dedicated session', command: '' } : route.startsWith('issue') ? { route: 'issue', how: "file it as an issue under the repository's filing rules" } : undefined
   return { kind: 'finding', value: { finding: /[.!?]$/.test(finding) ? finding : `${finding}.`, category, rule: cap(rule, fieldMax), evidence: cap(evidence, fieldMax), ...(fix ? { fix } : {}) } }

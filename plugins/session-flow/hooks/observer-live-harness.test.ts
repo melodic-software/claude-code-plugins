@@ -1,14 +1,15 @@
-import { expect } from 'claude-code/testing'
+import type { SessionRateLimit } from 'claude-code'
+import { type Engine, expect } from 'claude-code/testing'
 
-import { snapshotPath } from './context-zone-reader.ts'
-import SAMPLE from './observer-harness.transcript.ts'
-import { BAND, DATA, FINDING, PROJECT, SID, type World, answer, complete, ledgerFiles, live, settle, start, steps, test, turn, world } from './observer-live-test-helpers.ts'
+import { snapshotPath } from './context-zone-reader.js'
+import SAMPLE from './observer-harness.transcript.js'
+import { BAND, DATA, FINDING, PROJECT, SID, type World, answer, complete, ledgerFiles, ledgerOf, live, settle, start, steps, test, turn, world } from './observer-live-test-helpers.js'
 
 const HARNESS = { options: { observer_harness_check: true, observer_step_check: false } }
 const HOOK_TRANSCRIPT = '/transcripts/hooks.jsonl'
 const hookLines = (label: string, ms: number[]) =>
   ms.map(d => JSON.stringify({ isSidechain: false, type: 'attachment', attachment: { type: 'hook_success', hookEvent: 'PreToolUse', command: label, durationMs: d } })).join('\n') + '\n'
-const measure = ($: any, tokens: number, percent = 10, rateLimits: object[] = []) => $.session.measure({ context: { tokens, window: 1_000_000, percent }, rateLimits, changed: ['context'] }).then(settle)
+const measure = ($: Engine, tokens: number, percent = 10, rateLimits: SessionRateLimit[] = []) => $.session.measure({ context: { tokens, window: 1_000_000, percent }, rateLimits, changed: ['context'] }).then(settle)
 const HOME = '/srv/u'
 const publish = (w: World, zone: string, used_percentage: number) => {
   w.files[snapshotPath(HOME, SID)] = JSON.stringify({ session_id: SID, valid_until: '2100-01-01T00:00:00Z', zone, context_window: { used_percentage, basis_source: 'auto_compact' } })
@@ -16,7 +17,7 @@ const publish = (w: World, zone: string, used_percentage: number) => {
 
 test('harness checks read hook timing from the transcript at turn end and context from session.measure, call no model, and reach the ledger and band with a command in the repository root', HARNESS, async ($, on) => {
   const w = world(on, { HOME })
-  on('session.measure', ($: unknown, e: { changed: string[] }) => ({ changed: e.changed }))
+  on('session.measure', (_, e) => ({ changed: e.changed }))
   on('session.info', () => ({ value: { platform: 'wsl', transcriptPath: HOOK_TRANSCRIPT } }))
   w.toplevel = '/repo'
   w.files[HOOK_TRANSCRIPT] = hookLines('merge-guard', [100, 200, 300, 9000, 9400])
@@ -25,7 +26,7 @@ test('harness checks read hook timing from the transcript at turn end and contex
   await complete($, 't1')
   expect(w.forks).toEqual([])
   expect(live(w)).toContainEqual(expect.objectContaining({ harness: 'hook-latency' }))
-  const ledger = ledgerFiles(w).find(f => f.endsWith('.md'))!
+  const ledger = ledgerOf(w)
   expect(w.files[ledger]).toContain('(harness)')
   expect(w.files[ledger]).toContain("Fix: profile and speed up the hook in a dedicated session: cd '/repo' && claude -n hook-pretooluse-merge-guard")
   const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
@@ -42,7 +43,7 @@ test('harness checks read hook timing from the transcript at turn end and contex
 test('a zone rise context-usage publishes during a measure is reported on that same measure', HARNESS, async ($, on) => {
   const w = world(on, { HOME })
   let next: [string, number] | undefined
-  on('session.measure', async ($: unknown, e: { changed: string[] }) => {
+  on('session.measure', async (_, e) => {
     await Promise.resolve()
     if (next) publish(w, ...next)
     return { changed: e.changed }
@@ -76,7 +77,7 @@ test('a rule found across sessions past the threshold suggests one codify sessio
   await turn($, 't1')
   await steps($, 't1', 6)
   const forks = w.forks.length
-  const [ledger] = ledgerFiles(w).filter(f => f.endsWith('.md'))
+  const ledger = ledgerOf(w)
   expect(w.files[ledger]).toContain('A rule was broken in 3 observer findings across 3 sessions')
   expect(w.files[ledger]).toContain('claude -n codify-r6-merge-only-after-the-verdict-h "/corrections:codify R6 merge only after the verdict (handoff Current rules)"')
   expect(w.store.codified).toEqual([rule])
@@ -104,7 +105,7 @@ test('after /clear the codify count reads the ended session as another session',
 
 test('after /clear the first turn of the new session is not scored as a cache miss, and later harness rows go to the new session\'s file', HARNESS, async ($, on) => {
   const w = world(on)
-  on('session.measure', ($: unknown, e: { changed: string[] }) => ({ changed: e.changed }))
+  on('session.measure', (_, e) => ({ changed: e.changed }))
   await start($)
   for (const [sid, turnId, cacheWritten, tokens] of [[SID, 't1', 20_000, 100_000], ['sess-2', 't2', 160_000, 110_000], ['sess-2', 't3', 160_000, 120_000]] as const) {
     w.sid = sid
@@ -118,7 +119,7 @@ test('after /clear the first turn of the new session is not scored as a cache mi
 
 const TRANSCRIPT = '/transcripts/sess-1.jsonl'
 const [ORG_A, SIDECHAIN, ORG_B] = SAMPLE.split('\n').map(l => `${l}\n`) as [string, string, string]
-const twoTurns = async ($: any, between: () => void = () => {}) => {
+const twoTurns = async ($: Engine, between: () => void = () => {}) => {
   for (const [turnId, cacheWritten, tokens] of [['t1', 20_000, 100_000], ['t2', 160_000, 110_000]] as const) {
     if (turnId === 't2') between()
     await turn($, turnId)
@@ -129,7 +130,7 @@ const twoTurns = async ($: any, between: () => void = () => {}) => {
 
 test('a rewrite after the transcript names another organization is recorded as an account switch, shown nowhere, and reads only the new tail', HARNESS, async ($, on) => {
   const w = world(on)
-  on('session.measure', ($: unknown, e: { changed: string[] }) => ({ changed: e.changed }))
+  on('session.measure', (_, e) => ({ changed: e.changed }))
   on('session.info', () => ({ value: { platform: 'wsl', transcriptPath: TRANSCRIPT } }))
   const first = `{"type":"user","text":"café 漢字"}\n${ORG_A}`
   w.files[TRANSCRIPT] = first
@@ -149,7 +150,7 @@ for (const [name, info, setup] of [
 ] as const) {
   test(`with ${name} the account signal is unknown: the observer keeps working and the rewrite stays a prefix change`, HARNESS, async ($, on) => {
     const w = world(on)
-    on('session.measure', ($: unknown, e: { changed: string[] }) => ({ changed: e.changed }))
+    on('session.measure', (_, e) => ({ changed: e.changed }))
     on('session.info', () => info)
     setup(w)
     await start($)
@@ -160,8 +161,8 @@ for (const [name, info, setup] of [
 
 test('a resumed session does not show its context crossing or rate-limit window again', HARNESS, async ($, on) => {
   const w = world(on, { HOME })
-  on('session.measure', ($: unknown, e: { changed: string[] }) => ({ changed: e.changed }))
-  const window = (resetsAt: string) => [{ kind: 'five_hour', percentUsed: 85, resetsAt }]
+  on('session.measure', (_, e) => ({ changed: e.changed }))
+  const window = (resetsAt: string): SessionRateLimit[] => [{ kind: 'five_hour', percentUsed: 85, resetsAt }]
   await start($)
   publish(w, 'moderate', 60)
   await measure($, 600_000, 60, window('r1'))

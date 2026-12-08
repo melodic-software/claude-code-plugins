@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
-import { AUTO_NOTE, type Finding } from './observer-live.ts'
-import { initial, readOptions, step, type Card, type CheckRequest, type Event, type State } from './observer-machine.ts'
+import { AUTO_NOTE, type Finding } from './observer-live.js'
+import { initial, readOptions, step, type Card, type CheckRequest, type Event, type State } from './observer-machine.js'
 
 const F: Finding = { finding: 'Merged without the verdict.', category: 'verification', rule: 'R6', evidence: 'gh pr merge ran first' }
 const ABOUT = { category: 'verification', key: '55136bbf' }
@@ -40,7 +40,7 @@ test('check-requested forks with the current gen and open card and marks the che
 })
 
 test('check-finished clears inFlight', () => {
-  expect(step(on({ inFlight: true }), { kind: 'check-finished' }, opts())).toEqual({ state: on({ inFlight: false }), effects: [] })
+  expect(step(on({ inFlight: true }), { kind: 'check-finished', paused: false }, opts())).toEqual({ state: on({ inFlight: false }), effects: [] })
 })
 
 

@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
-import { AUTO_NOTE, noteFor, type Finding } from './observer-live.ts'
-import { type Effect, type Event, type Options, type State, initial, readOptions, step } from './observer-machine.ts'
+import { AUTO_NOTE, noteFor, type Finding } from './observer-live.js'
+import { type Effect, type Event, type Options, type State, initial, readOptions, step } from './observer-machine.js'
 
 const finding = (text: string): Finding => ({ finding: text, category: 'process', rule: 'R1', evidence: 'e' })
 
@@ -88,7 +88,7 @@ test('a turn the person starts resets the follow-up budget', () => {
 test('a follow-up carries the findings deferred during the observer turn in the same prompt', () => {
   const o = opts({ observer_defer_kinds: 'improvement' })
   const s = play(initial(), [{ kind: 'session-started' }, ...turn('t1'), ...check('t1', finding('First.')), { kind: 'prompt-submitted', byPerson: false, ours: true, paused: false, typedPast: 0 }, { kind: 'turn-started', main: true, turnId: 't2', text: '', paused: false }], o).state
-  const deferred = { finding: 'Slow step.', category: 'improvement', rule: 'R', evidence: 'E' }
+  const deferred: Finding = { finding: 'Slow step.', category: 'improvement', rule: 'R', evidence: 'E' }
   const mid = play(s, [...check('t2', deferred), { kind: 'turn-completed', main: true, turnId: 't2', isAborted: false }], o)
   expect(deliveries(mid.effects)).toEqual([])
   const r = play(mid.state, check('t2', finding('Second.')), o)
