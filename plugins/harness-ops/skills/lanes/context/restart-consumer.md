@@ -120,10 +120,11 @@ again.
 
 Registration is an **operator action**; neither the script nor the skill ever
 registers, edits, or deletes a scheduled task. Run `print-schedule` for commands
-generated from your machine's real paths:
+generated from your machine's real paths; `--write-script` also writes the tick
+script the recommended commands run:
 
 ```bash
-bash "<skill-dir>/scripts/restart-consumer.sh" print-schedule
+bash "<skill-dir>/scripts/restart-consumer.sh" print-schedule --write-script --data-dir "<plugin-data>"
 ```
 
 It emits, for Windows first (matching the `ClaudeCodeOtelPrune` precedent in the
@@ -132,10 +133,10 @@ observability skill, which owns the same `schtasks` posture):
 - a `schtasks /Create ... /SC MINUTE /MO <interval>` poll task and a
   `/SC ONLOGON` companion for cold start after reboot, both `/RU "%USERNAME%"
   /IT /RL LIMITED`: run as the logged-on user, no elevation, no stored
-  password. The `/TR` payload carries `consume-restarts run`, and `run` is
-  required, because the script's default action is the read-only `check`
-  and a schedule registered without it would report forever and relaunch
-  nothing;
+  password. The `/TR` payload (the tick script, or the skill form's prompt)
+  carries `run`, and `run` is required, because the script's default action
+  is the read-only `check` and a schedule registered without it would report
+  forever and relaunch nothing;
 - the matching `schtasks /Delete` reversals;
 - the cron/launchd/systemd-user equivalent for macOS/Linux.
 
@@ -176,14 +177,16 @@ Two scheduled forms, different trade-offs:
   cap on the scheduled command with `claude --model` and `--max-budget-usd`, read
   live from [CLI reference: CLI flags](https://code.claude.com/docs/en/cli-reference#cli-flags)
   (as of 2026-11-10; recheck when either flag leaves that table).
-- **Offline script form**: `bash <abs-path>/restart-consumer.sh run`. Zero
-  model cost (the reader is deterministic), but the embedded absolute path
-  points into the plugin cache, which **changes on plugin updates**, the same
-  caveat the `ClaudeCodeOtelPrune` precedent documents. Re-run `print-schedule`
-  and re-register after updating the plugin, or keep an operator-owned shim that
-  resolves the current plugin root at run time. If the path stops resolving the
-  task fails loud in Task Scheduler history; the consumer's telemetry comment
-  goes stale in the morning brief, which is the designed detection.
+- **Tick script** (recommended): `print-schedule --write-script` writes
+  `<data-dir>/lanes/<repo-key>/restart-consumer-tick.sh`, and the printed
+  commands run it. The tick keeps the PATH of the session that wrote it, finds
+  the installed harness-ops at each run with `claude plugin list --json` (the
+  lookup `lane-launcher.sh` uses for plugin-profiles), and runs
+  `restart-consumer.sh run` with no model turn, so the scheduler records the
+  reader's own exit code and a plugin update needs no re-registration. Write it
+  again after the lane config path, telemetry repo or App slug changes. A tick
+  that finds no enabled harness-ops exits 4; the consumer's telemetry comment
+  then goes stale in the morning brief, which is the designed detection.
 
 Windows-first posture, inherited from the precedent: the Windows commands are
 concrete and tested for shape; the macOS/Linux lines are equivalents, not a

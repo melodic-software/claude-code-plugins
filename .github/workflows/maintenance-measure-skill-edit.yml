@@ -263,7 +263,7 @@ jobs:
       contents: read
     outputs:
       proceed: ${{ steps.baseline.outputs.proceed }}
-      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+      artifact-id: ${{ steps.collect.outputs.declined != 'true' && steps.upload.outputs.artifact-id || '' }}
       sha256: ${{ steps.collect.outputs.sha256 }}
     env:
       API_BUDGET_TOKEN: github-token
@@ -490,6 +490,10 @@ jobs:
           bash .base/.github/scripts/read-patch/check-permission-mode.sh
           mkdir -p "$RUNNER_TEMP/proposal"
           jq 'if type == "object" then . else error("the structured output is not an object") end' "$OUTPUT_FILE" >"$RUNNER_TEMP/proposal/proposal.json"
+          if jq -e '.file == "none"' "$RUNNER_TEMP/proposal/proposal.json" >/dev/null; then
+            echo "declined=true" >>"$GITHUB_OUTPUT"
+            echo "gate: proposal: the model proposed no edit; its reason is in the eval-hill-climb-proposal-$GITHUB_RUN_ID artifact" >>"$GITHUB_STEP_SUMMARY"
+          fi
           sum=$(sha256sum <"$RUNNER_TEMP/proposal/proposal.json")
           echo "sha256=${sum%% *}" >>"$GITHUB_OUTPUT"
 

@@ -26,6 +26,10 @@ if [[ "${1:-}" == --version ]]; then
   [[ -n "${CLAUDE_STUB_VERSION:-}" ]] && echo "$CLAUDE_STUB_VERSION (Claude Code)"
   exit 0
 fi
+if [[ "${1:-} ${2:-}" == "plugin list" && -n "${CLAUDE_STUB_PLUGINS:-}" ]]; then
+  printf '%s\n' "$CLAUDE_STUB_PLUGINS"
+  exit 0
+fi
 echo '[]'
 SH
 cat >"$STUBS/gh" <<'SH'
@@ -602,10 +606,30 @@ assert_not_contains "the morning brief uses zero in:title searches" "$(cat "$BRI
 assert_contains "the consumer's search reads as many issues as the brief's" "$(cat "$SCRIPT")" '"harness-ops:lane-telemetry" in:body'\'' --limit 100'
 assert_contains "the brief's search limit is the consumer's" "$(cat "$BRIEF")" 'TELEMETRY_SEARCH_LIMIT=100'
 
-OUT="$(bash "$SCRIPT" print-schedule --repo "$REPO" --data-dir "$DATA" 2>&1)"
-assert_contains "a passed --data-dir is substituted into the offline form" "$OUT" "--data-dir '$DATA'"
-OUT="$(bash "$SCRIPT" print-schedule --repo "$REPO" 2>&1)"
-assert_contains "without one, the placeholder still says what to substitute" "$OUT" "<the CLAUDE_PLUGIN_DATA dir skill runs use>"
+OUT="$(bash "$SCRIPT" print-schedule --repo "$REPO" --data-dir "$DATA" --config "$CONFIG" --write-script 2>&1)"
+assert_eq "print-schedule --write-script exits 0" "0" "$?"
+TICK="$(sed -n 's/^wrote //p' <<<"$OUT")"
+assert_contains "the tick script is written under the passed data dir" "$TICK" "$DATA/lanes/"
+assert_contains "the cron entry runs the tick script" "$OUT" "'$TICK'"
+assert_contains "the tick finds the installed harness-ops at run time" "$(cat "$TICK")" 'startswith("harness-ops@")'
+assert_contains "the tick passes the data dir to the reader" "$(cat "$TICK")" "--data-dir $DATA"
+assert_contains "the tick passes the lane config to the reader" "$(cat "$TICK")" "--config $CONFIG"
+FAKE_INSTALL="$TMP/install/harness-ops"
+mkdir -p "$FAKE_INSTALL/skills/lanes/scripts"
+cat >"$FAKE_INSTALL/skills/lanes/scripts/restart-consumer.sh" <<'SH'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >"$TICK_LOG"
+exit 5
+SH
+TICK_LOG="$TMP/tick.log" CLAUDE_STUB_PLUGINS="[{\"id\":\"harness-ops@m\",\"enabled\":true,\"installPath\":\"$FAKE_INSTALL\"}]" bash "$TICK" >/dev/null 2>&1
+assert_eq "the tick exits with the reader's own exit code" "5" "$?"
+assert_contains "the tick runs the installed reader's run action" "$(cat "$TMP/tick.log")" "run --repo $REPO"
+CLAUDE_STUB_PLUGINS='[{"id":"harness-ops@m","enabled":false,"installPath":"/nonexistent"}]' bash "$TICK" >/dev/null 2>&1
+assert_eq "a tick with no enabled harness-ops install exits 4" "4" "$?"
+bash "$SCRIPT" print-schedule --repo "$REPO" --write-script >/dev/null 2>&1
+assert_eq "--write-script without --data-dir exits 3" "3" "$?"
+bash "$SCRIPT" check --repo "$REPO" --write-script >/dev/null 2>&1
+assert_eq "--write-script outside print-schedule exits 3" "3" "$?"
 
 NOTADIR="$TMP/notadir"
 : >"$NOTADIR"
@@ -791,12 +815,13 @@ assert_contains "and the report says the snapshot was stale" "$OUT" "started aft
 assert_not_contains "a lane alive at mutation time is never stopped-and-relaunched" "$(cat "$LAUNCH_LOG")" "restart work"
 
 OUT="$(bash "$SCRIPT" print-schedule --repo "$REPO" --config "$CONFIG" --target-repo "owner/name" 2>&1)"
-for form in 'schtasks /Create /TN' 'ONLOGON' '* * * * cd' "bash '"; do
-  line="$(printf '%s\n' "$OUT" | grep -F -- "$form" | head -1)"
+for form in 'schtasks /Create /TN' 'ONLOGON' '* * * * cd'; do
+  line="$(printf '%s\n' "$OUT" | grep -F -- "$form" | grep -F -- 'consume-restarts run' | head -1)"
   assert_contains "the emitted form [$form] keeps --config" "$line" "--config"
   assert_contains "the emitted form [$form] keeps --target-repo" "$line" "--target-repo"
 done
-assert_contains "the offline form quotes the passed --config" "$OUT" "--config '$CONFIG'"
+OUT="$(bash "$SCRIPT" print-schedule --repo "$REPO" --data-dir "$DATA" --target-repo "owner/name" --write-script 2>&1)"
+assert_contains "the tick script keeps --target-repo" "$(cat "$(sed -n 's/^wrote //p' <<<"$OUT")")" "--target-repo owner/name"
 OUT="$(bash "$SCRIPT" print-schedule --repo "$REPO" 2>&1)"
 assert_not_contains "a defaulted --config is not emitted as noise" "$OUT" "--config"
 assert_not_contains "a defaulted --target-repo is not emitted as noise" "$OUT" "--target-repo"

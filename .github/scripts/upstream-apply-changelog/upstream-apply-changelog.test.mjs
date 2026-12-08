@@ -17,6 +17,7 @@ import {
   batchIssue,
   batchMarker,
   branchFor,
+  brokenReports,
   changesHoldPath,
   checkRawLog,
   commitNetTree,
@@ -108,6 +109,7 @@ test("a valid plan passes and a stopped plan keeps its handoffs and publishes no
     stop_reason: "cap-exceeded",
     branches: [],
     handoffs: [{ ...conformance, body: "" }],
+    broken: [],
   });
   assert.equal(validatePlan(plan({ status: "stopped", stop_reason: "range-not-computed", handoffs: [] }), ctx).stop_reason, "range-not-computed");
   assert.equal(validatePlan(plan(), ctx).stop_reason, null);
@@ -293,6 +295,15 @@ test("only a deterministic stop marks the release done; range-not-computed is re
   assert.equal(marksDone("range-not-computed"), false);
   const v = validatePlan(plan({ status: "stopped", stop_reason: "range-not-computed", handoffs: [] }), ctx);
   assert.equal(publishText(v, "2.1.300"), "\n");
+});
+
+test("a broken report in the plan's warnings is kept, grouped and published, even when the release is retried", () => {
+  const warnings = ["broken: changelog-status.sh is missing (Phase 0)", "broken:  changelog-status.sh is missing (Phase 0)", "Phase 5 has not run", 7];
+  const v = validatePlan(plan({ status: "stopped", stop_reason: "range-not-computed", handoffs: [], warnings }), ctx);
+  assert.deepEqual(v.broken, ["broken: changelog-status.sh is missing (Phase 0) (reported 2 times)"]);
+  assert.deepEqual(brokenReports(undefined), []);
+  assert.ok(publishText(v, "2.1.300").includes(v.broken[0]));
+  assert.ok(batchIssue("2.1.300", validatePlan(plan(), ctx).handoffs, v.broken).body.includes(`- ${v.broken[0]}`));
 });
 
 test("the done marker uploads only when publish says the release is done", () => {

@@ -7,6 +7,7 @@ import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { refsIssue } from "../pr-merge/merge-holds.mjs";
 import {
+  blockedLine,
   branchOf,
   failureLine,
   findExisting,
@@ -86,6 +87,17 @@ test("validatePlan refuses each bad field, naming no value", () => {
   for (const [text, why] of bad) {
     assert.throws(() => validatePlan(text, ctx), (error) => why.test(error.message) && !error.message.includes("secret-value"));
   }
+});
+
+test("validatePlan accepts a blocked sweep with a reason and refuses one without", () => {
+  const blocked = { slug: "scripts", outcome: "blocked", reason: "the area's build needs a tool the runner lacks" };
+  assert.deepEqual(validatePlan(planText([blocked]), ctx), [blocked]);
+  assert.throws(() => validatePlan(planText([{ slug: "scripts", outcome: "blocked" }]), ctx), /reason/);
+  assert.throws(() => validatePlan(planText([{ ...blocked, reason: "x".repeat(201) }]), ctx), /reason/);
+});
+
+test("a blocked area's warning keeps its reason to one plain line", () => {
+  assert.equal(blockedLine({ slug: "scripts", reason: "build fails:\n::error::x" }), "upkeep area scripts is blocked: build fails error x");
 });
 
 test("a branch stays in its area, a plugin area may add its own fragment", () => {

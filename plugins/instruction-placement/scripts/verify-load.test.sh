@@ -84,7 +84,7 @@ if [[ -n "${READ_PATH:-}" ]]; then
   read_hook="$(jq -r '.hooks.PostToolUse[] | select(.matcher == "Read") | .hooks[0].command' "$settings")"
   jq -cn --arg f "$READ_PATH" '{tool_name: "Read", tool_input: {file_path: $f}}' | bash -c "$read_hook"
 fi
-echo DONE
+if [[ -n "${RESULT_JSON:-}" ]]; then printf '%s\n' "$RESULT_JSON"; else echo DONE; fi
 STUB
   chmod +x "$1"
 }
@@ -133,6 +133,17 @@ if command -v jq >/dev/null 2>&1; then
 
   out="$(run --root "$repo" --trigger src/Invoice.cs --claude "$stub" --expect AGENTS.md)"
   assert_eq "a met expectation passes without a Read of the trigger" "0" "$?"
+
+  result_json='{"type":"result","num_turns":2,"duration_ms":1500,"usage":{"input_tokens":10,"cache_creation_input_tokens":20,"cache_read_input_tokens":30,"output_tokens":4},"modelUsage":{"claude-x":{}}}'
+  out="$(RESULT_JSON="$result_json" run --root "$repo" --trigger src/Invoice.cs --claude "$stub" --expect AGENTS.md)"
+  assert_eq "a JSON result keeps the PASS exit" "0" "$?"
+  assert_contains "the probe's usage prints as one USAGE row" "$out" \
+    "$(printf 'USAGE\tclaude-x\t10\t20\t30\t4\t2\t1500')"
+  if [[ "$(run --root "$repo" --trigger src/Invoice.cs --claude "$stub" --expect AGENTS.md)" == *USAGE* ]]; then
+    fail "output that is not JSON prints no USAGE row" "no USAGE row" "$out"
+  else
+    pass "output that is not JSON prints no USAGE row"
+  fi
 else
   skip "probe failure reasons and the Read check" "jq is not installed"
 fi

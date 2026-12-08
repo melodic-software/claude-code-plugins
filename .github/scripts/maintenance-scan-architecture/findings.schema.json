@@ -3,6 +3,12 @@
   "additionalProperties": false,
   "required": ["items"],
   "properties": {
+    "gaps": {
+      "type": "array",
+      "maxItems": 10,
+      "description": "One entry per gap line in your report: an evidence source you could not use, or anything that kept this run from finishing its scan. Name what is broken or missing and why. Never include a secret value, file contents, or anything about a withheld security defect.",
+      "items": { "type": "string", "minLength": 1, "maxLength": 300 }
+    },
     "items": {
       "type": "array",
       "maxItems": 10,

@@ -90,3 +90,21 @@ gh api --paginate "repos/<owner>/<repo>/pulls/<pr>/comments?per_page=100" \
   | jq -s --arg sha "$HEAD_SHA" --arg login "<discovered reviewer login>" \
     '[.[][] | select(.user.login == $login and .original_commit_id == $sha)] | length'
 ```
+
+## Gate 5: seconds since the last activity
+
+The newest check-run completion or commit status on the head, or review or comment on the PR,
+and the seconds since it:
+
+```bash
+HEAD_SHA=$(git -C "<checkout>" rev-parse HEAD)
+{ gh api --paginate "repos/<owner>/<repo>/commits/$HEAD_SHA/check-runs?per_page=100" --jq '.check_runs[].completed_at // empty'
+  gh api --paginate "repos/<owner>/<repo>/commits/$HEAD_SHA/statuses?per_page=100" --jq '.[].updated_at'
+  gh api --paginate "repos/<owner>/<repo>/pulls/<pr_number>/reviews?per_page=100" --jq '.[].submitted_at // empty'
+  gh api --paginate "repos/<owner>/<repo>/pulls/<pr_number>/comments?per_page=100" --jq '.[].created_at'
+  gh api --paginate "repos/<owner>/<repo>/issues/<pr_number>/comments?per_page=100" --jq '.[].created_at'
+} | sort | tail -n 1 | jq -R -r '"last_activity=\(.) seconds_since=\(now - fromdateiso8601 | floor)"'
+```
+
+Each `--jq` filter maps one element at a time, so `--paginate` stays safe. This session's own
+replies count as activity. No output: nothing has finished or posted yet.
