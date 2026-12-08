@@ -1,8 +1,8 @@
 import type { EngineInterface, PromptOrigin, Register, Timer } from 'claude-code'
-import { desktopNotice, type DesktopCrossing } from './desktop-notice.tsx'
-import { parseZone } from './context-zone-reader.ts'
-import { alias, basisFrom, effectiveEdges, RANK, readBands, tokenShape, usedPercent, zoneOfWindow, type Bands, type BasisSource, type TokenShape, type Zone } from './zone.ts'
-import { ZONE_DEFAULTS } from './zone-defaults.ts'
+import { desktopNotice, type DesktopCrossing } from './desktop-notice.js'
+import { parseZone } from './context-zone-reader.js'
+import { alias, basisFrom, effectiveEdges, RANK, readBands, tokenShape, usedPercent, zoneOfWindow, type Bands, type BasisSource, type TokenShape, type Zone } from './zone.js'
+import { ZONE_DEFAULTS } from './zone-defaults.js'
 
 const CONTRACT_DIR = 'context-usage'
 const EARLIER_DIR = 'context-guard'

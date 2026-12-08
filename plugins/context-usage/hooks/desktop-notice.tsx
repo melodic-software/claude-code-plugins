@@ -1,6 +1,6 @@
 import type { EngineInterface } from 'claude-code'
 
-import type { Zone } from './zone.ts'
+import type { Zone } from './zone.js'
 
 type Elements = ReturnType<EngineInterface['ui']['resolve']>
 export type DesktopCrossing = { from: string; to: string; zone: Zone }
