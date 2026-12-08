@@ -14,7 +14,7 @@ plugin". An owner doc lands before the second consumer adopts the key, not after
 `docs/conventions/source-control.yaml`, resolved across the same layers as every other key
 on that surface, team-tracked and a gitignored personal override, per
 [`source-control/reference/config-resolution.md`](../../../plugins/source-control/reference/config-resolution.md).
-That document owns the **resolution mechanics**: the value grammar, the three-layer read order, and
+That document owns the **resolution mechanics**: the value grammar, the layer read order, and
 the per-key (whole-list) override semantics. This doc never restates them. It owns the concern's
 *shape* and *rationale*, and points there for *how* a value resolves.
 
