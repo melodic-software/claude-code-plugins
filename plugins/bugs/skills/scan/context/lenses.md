@@ -38,9 +38,8 @@ there.
   formatting opinions. They are FP-prone or belong to another lane. A value rendered wrongly to a
   user (wrong text, a missing fallback, a number shown raw) is not a formatting opinion; it is
   Lens 5's defect.
-- **Rank, don't cap.** Your job is coverage: return every candidate that carries an evidence quote,
-  ranked by evidence strength. The main thread's triage cuts the merged list to the gate cap and
-  reports the rest under "Candidates not gated".
+- **Cap yourself.** Return at most 5 candidates, ranked by evidence strength. Quality of evidence beats
+  quantity of claims.
 
 ### Shared output format
 

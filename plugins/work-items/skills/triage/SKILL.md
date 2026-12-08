@@ -245,8 +245,8 @@ layer order from ADR 0064 Decision 8; these keys have no `~/.claude` file or per
    prints `<home>` on stdout, exit 1 means `docs/conventions`, exit 4 or 5 means no repository layer, and exit 2 or 3 stops the
    triage with its message. Run
    `bash "${CLAUDE_PLUGIN_ROOT}/skills/triage/scripts/parse-concern-value.sh" <home>/work-items.yaml <key>`.
-   When a ref was given, pass `--ref '<ref>'` (the checked ref, single-quoted) to both, before
-   the file argument. Non-empty output is the value, from layer `repository`. Exit 2 under `--ref` (a ref
+   When a ref was given, pass `--ref '<ref>'` (the checked ref, single-quoted) to the resolver,
+   and to `parse-concern-value.sh` before the file argument. Non-empty output is the value, from layer `repository`. Exit 2 under `--ref` (a ref
    that does not resolve) stops the triage: report it and never fall back to the working tree,
    since the caller asked for a pinned read. Read every key through that script, even when the file looks simple enough to read by eye: a plain read skips its parsing and its `--ref` pin. When `--config-ref` passed the check, the report names the ref and the form it matched (a 40-hex commit id or `origin/<name>`), so a reader can see it was checked before use.
 2. **Per user.** Otherwise the value is `${user_config.triage_repro_count}` or

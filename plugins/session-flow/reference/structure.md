@@ -910,11 +910,12 @@ SLOTS="${FILE%.md}.slots.json"             # beside the handoff, same stem
 #    validate and paste emit's output (save-point.md "Full path only").
 ```
 
-`new` exits 0 and prints the path it wrote; 1 when it refuses (memory root at or above the repo
-root, self-ignore guard missing, no session UUID, a non-UUID or bridge-shaped id, a predecessor
-outside the handoffs dir or not a handoff file, target already exists) with the reason on stderr;
-2 on usage (neither or both predecessor flags). A missing or unreadable `--previous` file is no
-refusal ("A broken link" above). It never overwrites. A refusal for a missing or non-UUID session
+`new` exits 0 and prints the path it wrote; 1 when it refuses, with the reason on stderr (for
+example memory root at or above the repo root, self-ignore guard missing, no session UUID, a
+non-UUID or bridge-shaped id, a predecessor it cannot continue, target already exists); 2 on
+usage (for example neither or both predecessor flags). A
+missing or unreadable `--previous` file with a handoff file name is no refusal ("A broken link"
+above). It never overwrites. A refusal for a missing or non-UUID session
 id routes the
 save-point to the prompt-only path with that reason stated (`save-point.md` "Choosing the path");
 every other refusal names its fix.

@@ -111,7 +111,7 @@ Before staging, run `git status --porcelain` and classify every modified/untrack
 
 ### 2.3.2 Stage and commit PR changes
 
-Stage specific files (never `git add -A`), then invoke `/source-control:commit` via the Skill tool (this plugin's sibling skill) for the commit. It owns message drafting, the Conventional Commits regex pre-check, the `Co-authored-by` trailer, and the canonical bash heredoc form. **In an attended run, show the message it drafts and wait for user approval before it runs `git commit`** (a [full-lifecycle.md](full-lifecycle.md) decision gate; unattended runs keep only the merge gate). Do not bypass the skill by running `git commit` directly from this phase: the heredoc, trailer and pre-check live there.
+Stage specific files (never `git add -A`), then invoke `/source-control:commit` via the Skill tool (this plugin's sibling skill) for the commit. It owns message drafting, the Conventional Commits regex pre-check, the `Co-authored-by` trailer, and the canonical bash heredoc form. **Wait for user approval on the proposed commit message inside `/source-control:commit`.** Do not bypass it by running `git commit` directly from this phase: the heredoc, trailer and pre-check live there.
 
 **When not to delegate:** if `/source-control:commit` is unavailable (e.g. skill discovery broken), inline the same heredoc form (`git commit -F - --cleanup=verbatim <<'EOF' ... EOF`), proceed, and note the fallback to the user.
 
@@ -312,7 +312,7 @@ A template's sections are its `##` headings in order, skipping any inside an HTM
 
 Track which file, layer or level supplied the effective value. The §2.4.2 gate cites it verbatim on failure, and the §2.6 report names it.
 
-**The briefing preset.** Write for a reviewer who reads the body before the diff: each section holds only what changes how they review, in a few plain sentences or bullets. Each section has its own `##` heading, in this order:
+**The briefing preset.** The whole body should take under a minute to read. Each section has its own `##` heading, in this order:
 
 ```markdown
 ## Why
@@ -328,12 +328,12 @@ Track which file, layer or level supplied the effective value. The §2.4.2 gate 
 ## Verification
 ```
 
-- `Why` (required): what was wrong or missing, and how this PR addresses it.
-- `What changed` (required): the differences a user or caller will notice.
-- `Scope` (required): what is in this PR, and what is deliberately left out of it.
+- `Why` (required): up to three sentences: what was wrong or missing, and how this PR addresses it.
+- `What changed` (required): up to three bullets describing the difference a user or caller will notice.
+- `Scope` (required): up to three items: what is in this PR, and what is deliberately left out of it.
 - `Tradeoffs` (only when a real alternative was weighed): the option not taken and why.
-- `Risk` (only when it has content): what the change reaches (callers, data, environments) and how it is undone. State no door or risk tier: `/review:merge-risk` rates the change.
-- `Verification` (required): one bullet per command or check you ran, with what it printed or returned.
+- `Risk` (only when it has content): a sentence or two on what the change reaches (callers, data, environments) and how it is undone. State no door or risk tier: `/review:merge-risk` rates the change.
+- `Verification` (required): up to three bullets, one per command or check you ran, with what it printed or returned.
 
 Keep each section to plain statements. Leave out commit hashes and file-by-file listings; the diff shows them.
 Link longer evidence rather than pasting it: a benchmark log, a review report or a test run's output gets a link from the section it backs. Give no lane-by-lane history of review or CI runs and what each decided.

@@ -222,7 +222,7 @@ reported.
 
 ## Important notes
 
-- **Side effects**: this skill commits, pushes, creates PRs, and merges. User approval gates at each dangerous step (commit message in an attended run, a CI fix with several viable approaches, a human reviewer's comment, merge outside the [reference/merge.md](reference/merge.md) §4.2.1 merge after AI review) are the human checkpoints the skill enforces
+- **Side effects**: this skill commits, pushes, creates PRs, and merges. User approval gates at each dangerous step (commit message, a CI fix with several viable approaches, a human reviewer's comment, merge outside the [reference/merge.md](reference/merge.md) §4.2.1 merge after AI review) are the human checkpoints the skill enforces
 - **Finding verification is non-negotiable** (the first gate under Purpose)
 - **Research-driven fixes** are the point of the monitor phase: a short research burst costs little; an unresearched fix costs a lot
 - **Max 3 CI fix iterations**, to stop fix-push-fail loops

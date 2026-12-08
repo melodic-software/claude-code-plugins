@@ -146,9 +146,9 @@ hold, the safer default when the structural signal is absent.
 
 ## Human Feedback
 
-- `CHANGES_REQUESTED`, explicit blocking language, and, outside autopilot's addressed-thread
-  widening, unresolved inline human threads remain active stop-and-ask conditions until GitHub
-  state resolves them. Escalate; never fix or resolve past them.
+- `CHANGES_REQUESTED`, explicit blocking language, and unresolved inline human threads remain
+  active stop-and-ask conditions until GitHub state resolves them. Escalate; never fix or
+  resolve past them.
 - Ordinary human comments are classified, replied to with evidence, and surfaced per
   `<plugin-root>/reference/review-discipline.md`, never auto-fixed, and never resolved
   on the human's behalf, outside autopilot's addressed-thread widening. Report each new stable

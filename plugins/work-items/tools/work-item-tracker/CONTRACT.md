@@ -473,7 +473,8 @@ which wait on a person. When `status-storage` reports
 unblocked, unassigned item and puts it on the item as `status`. An item with a `status` is held by
 the field alone: held when its `status` is a hold state (`config.hold_states`, default `needs-human`,
 `needs-owner-decision`, `needs-reporter-info` and `needs-spec`), while the `needs-human`
-label and the hold labels hold nothing; an item without one is filtered by its labels.
+label and the hold labels hold nothing (the `session-owned` and provenance labels still exclude
+it); an item without one is filtered by its labels.
 Core checks no setter; it takes each value `get-statuses` answers,
 which counts only trusted setters when the binding configures that (`get-statuses` above). A `get-statuses` read that fails, or a `status-storage`
 read the provider did not answer, prints one line on stderr and exits with the adapter's code,
@@ -948,9 +949,9 @@ and simply never surfaces items that are assigned or blocked.
 A binding names **one** provider, and that provider is the **coordination surface**: the single
 writable tracker where items are created, claimed, and closed. For consumers whose source of record
 lives elsewhere the chosen shape is **one writable coordination provider, N read-only sources**,
-expressed as an optional `sources: [...]` array of providers feeding reads only. Under it a
-read-only provider such as Jira gets no write support: its read-only-ness keeps backlog pollution
-out structurally.
+expressed as an optional `sources: [...]` array of providers feeding reads only. A source's
+read-only-ness keeps backlog pollution out structurally; whether a provider such as Jira can write
+when it is the coordination provider is that adapter's section ("jira adapter").
 
 **Nothing in the seam implements `sources`**: no adapter reads it, `lib/binding.sh` does not
 resolve it, and the schema does not declare it, so a binding that sets `tracker.sources` is

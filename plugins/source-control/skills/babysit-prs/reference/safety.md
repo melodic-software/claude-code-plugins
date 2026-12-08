@@ -149,7 +149,7 @@ value and its unset fallback.
 ## Stop And Ask
 
 - A human submitted `CHANGES_REQUESTED`, used explicit blocking language, or left an unresolved
-  inline thread outside autopilot's addressed-thread widening (see Human Comments below).
+  inline thread (see Human Comments below).
 - A refresh, edit, commit, or push would write to an external-fork head outside
   `<watched-owners>`, even when maintainers are allowed to modify it. Read-only monitoring and a
   guarded review-trigger comment on the owned base repository remain allowed.
