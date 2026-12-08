@@ -3,6 +3,12 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [19.4.11] - 2026-12-08
+
+### Changed
+
+- `stacked-prs.md` cites `check-trusted-trigger`'s Base rule for how this marketplace's lanes treat a native stack layer, in place of the retired `pr-run-activity.md`.
+
 ## [19.4.10] - 2026-12-08
 
 ### Fixed
