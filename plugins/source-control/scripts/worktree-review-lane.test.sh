@@ -568,6 +568,19 @@ printf '%s' 0000000000000000000000000000000000000000 >"$STUB/pr-view-oid"
 plane --cap 2
 assert_eq "publish: a sibling's PR that no longer holds the commit does not count" "2" "$(pushes)"
 
+publish_reset publish
+commit_pulls "https://github.com/acme/demo/pull/8 open"
+write_run pub-dup
+OWNERS="" plane --cap 1
+assert_eq "publish: with publishing off, a commit already in an open PR keeps publish-disabled" "keep publish-disabled" \
+  "$(verdict_of pub-dup '"\(.verdict) \(.keep_reason)"')"
+publish_reset publish
+commit_pulls "https://github.com/acme/demo/pull/8 open"
+write_run pub-dup
+OWNERS="other-org" plane --cap 1
+assert_eq "publish: for a foreign owner, a commit already in an open PR keeps foreign-owner" "keep foreign-owner" \
+  "$(verdict_of pub-dup '"\(.verdict) \(.keep_reason)"')"
+
 OCFG="$TEST_TMPDIR/owners-cfg"
 mkdir -p "$OCFG"
 printf '{"pluginConfigs":{"source-control@melodic-software":{"options":{"worktree_review_publish_owners":["Acme","b-c","not an-owner"]}}}}\n' >"$OCFG/settings.json"
