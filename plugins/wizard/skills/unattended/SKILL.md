@@ -126,9 +126,8 @@ these helpers:
 Set the result directory to a path the agent can read after the human runs the
 script. The envelope is `cutover.result/1`: per-step `status` and `detail`,
 `mode`, `warnings`, `held_resources`, `irreversible_actions`, `secrets`,
-`transcript`, and a `result-latest.json` copy. The schema string is unchanged,
-and `irreversible_actions`, `secrets` and `mode` are additive fields: read their
-absence in an older result as an empty list and `run`.
+`transcript`, and a `result-latest.json` copy. A result without
+`irreversible_actions`, `secrets` or `mode` reads as an empty list and `run`.
 
 #### Order and unknowns
 

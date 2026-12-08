@@ -143,8 +143,8 @@ removes its layer in either style. Pass them to `build_edl.py` as
   panels). Page changes are hard cuts with the camera still; the only blend is the title dipping
   through ink, and `quality_control.py` fails any other.
 - **Producer self-reports are not evidence.** A producer's own numbers (zoom share from the plan,
-  "all checks pass") disagreed with frame measurement three times while this pipeline was built.
-  Only `quality_control.py` output and the independent review count.
+  "all checks pass") can disagree with what the rendered frames show. Only `quality_control.py`
+  output and the independent review count.
 - **Block-level elements span the row.** A heading's box is as wide as its container, so a `block`
   made from it cannot be zoomed; build the block from elements that hug their content or pass an
   explicit `[x, y, w, h]`.

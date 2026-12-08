@@ -1,6 +1,6 @@
 # Output schema
 
-This skill emits structured JSON at three levels. The schemas below are normative: every check script, every remediation script, and the orchestrator must produce output validating against them. Keeping the schema stable across OSes is the reason `reference/shared/` exists.
+This skill emits structured JSON at three levels. `catalog/schemas/check-result.schema.json` is the normative CheckResult schema: `Write-HealthResult` enforces it when a check emits a result, and `Assert-CheckResult` enforces it in tests. § 1 summarizes it, and where the two differ, the file wins. Every check script, every remediation script, and the orchestrator must produce output that validates against these schemas. Keeping the schema stable across OSes is the reason `reference/shared/` exists.
 
 ## 1. Check result
 

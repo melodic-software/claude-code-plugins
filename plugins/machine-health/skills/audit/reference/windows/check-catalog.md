@@ -86,20 +86,20 @@ All checks emit the schema in `reference/shared/output-schema.md`, and dot-sourc
 - **Commands:**
 
   ```powershell
-  Get-Volume | Where-Object { $_.DriveType -eq 'Fixed' -and $_.FileSystem -in 'NTFS','ReFS' }
+  Get-Volume | Where-Object { $_.DriveType -eq 'Fixed' -and $_.FileSystem -in 'NTFS','ReFS' -and $_.DriveLetter }
   Get-PhysicalDisk | Select-Object FriendlyName, MediaType, HealthStatus, OperationalStatus
-  Get-PhysicalDisk | Get-StorageReliabilityCounter | Select-Object ReadErrorsTotal, WriteErrorsTotal, Wear, Temperature
+  Get-PhysicalDisk | Get-StorageReliabilityCounter | Select-Object ReadErrorsTotal, WriteErrorsTotal, Wear, Temperature, TemperatureMax
   ```
 
 - **Severity rubric:**
-  - **Volume free space**
-    - `CRIT`: any fixed NTFS/ReFS volume <5% free.
-    - `WARN`: any fixed NTFS/ReFS volume <15% free.
+  - **Volume free space** (fixed NTFS/ReFS volumes with a drive letter; unlettered partitions such as recovery are excluded)
+    - `CRIT`: any such volume <5% free.
+    - `WARN`: any such volume <15% free.
   - **Physical health**
     - `CRIT`: `HealthStatus` is anything other than `Healthy`, or `OperationalStatus` not in `{OK, Online}`.
   - **Temperature** (when available)
-    - `CRIT`: >65°C.
-    - `WARN`: >55°C.
+    - `CRIT`: at or above the drive's reported `TemperatureMax`; >65°C when the drive reports no `TemperatureMax`.
+    - `WARN`: at or above 90% of `TemperatureMax`; >55°C when the drive reports no `TemperatureMax`.
   - **Wear** (SSD indicator, when available)
     - `CRIT`: ≥85%.
     - `WARN`: ≥70%.
@@ -245,10 +245,11 @@ All checks emit the schema in `reference/shared/output-schema.md`, and dot-sourc
 - **Commands:**
 
   ```powershell
-  winget upgrade --include-unknown --accept-source-agreements
+  Get-WinGetPackage | Where-Object IsUpdateAvailable  # Microsoft.WinGet.Client 1.12+
+  winget upgrade --include-unknown --accept-source-agreements  # fallback
   ```
 
-  The skill parses the text output into a structured list: `Name`, `Id`, `CurrentVersion`, `AvailableVersion`, `Source`.
+  `scripts/windows/lib/Get-WingetPackageUpdate.ps1` reads pending upgrades from the module when it is installed and otherwise parses the CLI's text output. Either path yields `name`, `id`, `current_version`, `available_version` and `source`.
 
 - **Severity rubric:**
   - `WARN`: any upgradable app whose winget `Id`, or a shorter `.`-prefix of it, equals a KEV
@@ -269,7 +270,7 @@ All checks emit the schema in `reference/shared/output-schema.md`, and dot-sourc
   - The "upgrade(s)" figure in a KEV summary counts distinct upgrade ids (`kev_upgrade_count`);
     one upgrade can match several KEV rows, counted separately as `kev_match_count`.
 
-- **Notes:** The full list goes in the report appendix. `catalog/cisa-kev.json` refreshed weekly by `scripts/windows/lib/Get-CisaKevCache.ps1` from `https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json`. Log the outbound URL every time. `detail.kev_cache_state` records which list correlation used: `fresh`, `stale` (refresh failed, prior cache used), `unavailable` (refresh failed, no prior cache), `empty` (feed had no entries) or `unknown` (the lookup threw or returned no labeled list), with `kev_cache_age_days` beside it. If the fetch fails and a prior cache exists, keep it, keep the severity, and say so in `notes` and in the summary. With no usable list, report `UNKNOWN` as above, unless no upgrades are pending, which stays `OK` with a `notes` entry.
+- **Notes:** The full list goes in the report appendix. The KEV list is cached per user at `$env:LOCALAPPDATA\machine-health\cache\cisa-kev.json`. It is seeded from the shipped `catalog/cisa-kev.json` stub, and `scripts/windows/lib/Get-CisaKevCache.ps1` refreshes it from `https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json` when it is empty (as the seed stub is) or more than 7 days old. Log the outbound URL every time. `detail.kev_cache_state` records which list correlation used: `fresh`, `stale` (refresh failed, prior cache used), `unavailable` (refresh failed, no prior cache), `empty` (feed had no entries) or `unknown` (the lookup threw or returned no labeled list), with `kev_cache_age_days` beside it. If the fetch fails and a prior cache exists, keep it, keep the severity, and say so in `notes` and in the summary. With no usable list, report `UNKNOWN` as above, unless no upgrades are pending, which stays `OK` with a `notes` entry.
 
 - **KEV feed record:**
   - Decision: KEV correlation matches by name only and never compares installed versions.

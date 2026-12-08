@@ -1,6 +1,6 @@
 # Command reference
 
-Distilled from upstream `@playwright/cli@0.1.23` SKILL.md. For verbatim upstream, see `vendor/SKILL.md` beside this skill.
+Distilled from upstream `@playwright/cli`'s SKILL.md. For verbatim upstream, see `vendor/SKILL.md` beside this skill.
 
 ## Contents
 

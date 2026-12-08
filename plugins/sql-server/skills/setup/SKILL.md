@@ -110,4 +110,4 @@ arguments, registration made or printed), what was refused, and each FAIL with i
 
 ## Related
 
-- `${CLAUDE_PLUGIN_ROOT}/README.md` "Setup" and "Reload".
+- `${CLAUDE_PLUGIN_ROOT}/README.md` "Setup" and "Config reload".

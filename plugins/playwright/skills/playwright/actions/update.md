@@ -37,6 +37,7 @@ For each changed upstream file, locate the corresponding distilled file:
 | `references/storage-state.md` | `reference/storage-and-auth.md` |
 | `references/tracing.md` | `reference/tracing-and-video.md` (merged) |
 | `references/video-recording.md` | `reference/tracing-and-video.md` (merged) |
+| `references/pr-attachments.md` | `reference/tracing-and-video.md` ("Capturing for a PR or bug report", merged) |
 | `references/request-mocking.md` | `reference/network-mocking.md` |
 | `references/running-code.md` | `reference/running-code.md` |
 | `references/test-generation.md` | `reference/test-generation.md` |

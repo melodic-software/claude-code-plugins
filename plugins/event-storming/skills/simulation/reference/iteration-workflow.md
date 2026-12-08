@@ -2,7 +2,7 @@
 
 This document defines the repeatable process for improving the **output of a simulation run**: re-scoring boards, comparing a run against prior runs, correcting the model, and verifying the corrections. It is NOT the simulation itself; it is the quality loop `--evaluate` drives.
 
-**Scope note (plugin vs authoring).** The consumer-facing loop is RUN → SCORE → COMPARE → DIFF → board-level FIX → VERIFY against the run's own boards and the plugin's data store. A handful of steps below (editing the skill's own reference docs or evaluation rubric: Step 5 "skill-doc" rows, all of Step 7 CODIFY) are **plugin-authoring** activities: they apply only when developing this plugin from source, because a consumer runs it from an immutable installed cache and cannot edit its reference files. When a consumer hits a genuine skill-level gap, the action is to **report it upstream** (open an issue against the plugin), not to edit the cached files.
+**Scope note (plugin vs authoring).** The consumer-facing loop is RUN → SCORE → COMPARE → DIFF → board-level FIX → VERIFY against the run's own boards and the plugin's data store. A handful of steps below (editing the skill's own reference docs or evaluation rubric: the Step 5 rows scoped "Authoring only", all of Step 7 CODIFY) are **plugin-authoring** activities: they apply only when developing this plugin from source, because a consumer runs it from an immutable installed cache and cannot edit its reference files. When a consumer hits a genuine skill-level gap, the action is to **report it upstream** (open an issue against the plugin), not to edit the cached files.
 
 **When to use this:** After any simulation run, when quality gaps are found, or when you want to validate that a run produced accurate results.
 

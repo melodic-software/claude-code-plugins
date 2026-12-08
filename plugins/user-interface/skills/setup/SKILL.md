@@ -34,9 +34,10 @@ the check table, not a request to satisfy, and it widens no authority over what 
    `css_browser_target` = `${user_config.css_browser_target}`, `css_important` =
    `${user_config.css_important}`, `css_layer` = `${user_config.css_layer}`,
    `css_token_fallback` = `${user_config.css_token_fallback}`. Leave a key out when its value is
-   empty or still reads as a literal `${user_config.` placeholder: that key is unset (an unstored
-   option arrives unsubstituted, per the probe in `docs/extensibility-contract-smoke-tests.md`
-   "Test D" in the marketplace repository). An empty object is a valid file.
+   empty or still reads as a literal `${user_config.` placeholder: that key is unset. An option
+   whose manifest declares a default can arrive as that default even though the user never stored
+   it (`docs/extensibility-contract-smoke-tests.md` "Test D" in the marketplace repository). An
+   empty object is a valid file.
 2. Run `node "${CLAUDE_PLUGIN_ROOT}/scripts/detect.mjs" --project "<project root>" --config --user-config "${CLAUDE_PLUGIN_DATA}/setup-user-config-${CLAUDE_SESSION_ID}.json"`
    and read its top-level `config` object: `values`, `provenance`, `layers`, `legacy`, `prose`,
    `home` and, when set, `home_error`. When `node` is missing, report it with
@@ -50,9 +51,10 @@ One table of PASS, FAIL, WARN and INFO rows, each with the file and line behind 
 remediation line per FAIL or WARN. Write nothing except the userConfig file above.
 
 - **Values.** One row per key in `provenance`: the value from `values` and the layer that supplied
-  it. A `*.disable` list names every layer that added to it. A `userConfig` provenance means the
-  user stored that option; an option the user never set reads from a lower layer, whatever default
-  the manifest declares (same probe record as above).
+  it. A `*.disable` list names every layer that added to it. A `userConfig` provenance means a
+  value reached the skill through substitution: either the user stored the option, or Claude Code
+  substituted the default the manifest declares (same probe record as above). On its own it does
+  not show that the user set the option.
 - **Layers.** Each layer's `state`. `invalid`, and every entry in a layer's `errors`, is a FAIL
   naming the file and key: the lower layer kept that key. A `routing` key outside the team layer is
   one of these; routing is team-only. Every entry in a layer's `warnings` is a WARN: the value was
@@ -64,8 +66,8 @@ remediation line per FAIL or WARN. Write nothing except the userConfig file abov
 - **Legacy.** Each `config.legacy` entry is a WARN with its `kind`, and an offer to move its keys
   into the layer that now holds them; `apply` makes the move only after a yes, and removes the old
   file only after the new one reads back.
-- **Personal file ignored.** When the `local` layer's path is null (`home_error` is set), INFO: no
-  personal path to test. Otherwise decide on the exit status of
+- **Personal file ignored.** When the `local` layer's path is null (`home_error` or `home_skipped`
+  is set), INFO: no personal path to test. Otherwise decide on the exit status of
   `git -C "<project root>" check-ignore <path>` run without `-v`; run it with `-v` only to show
   the matching rule. Pointer: [git-check-ignore § EXIT STATUS](https://git-scm.com/docs/git-check-ignore#_exit_status). As of: 2026-11-10.
   Recheck: that page changes what `-v` prints or the exit status. Exit 0: PASS. Exit 1: FAIL, since a personal

@@ -98,7 +98,7 @@ whose `anchor.testid` is on no element of its variant is not found, and its `rec
 
 ## Text and region notes
 
-Besides Pick an element (P), the host page offers three more ways to pin a note, and every note now
+Besides Pick an element (P), the host page offers three more ways to pin a note, and every note
 carries the view a reload loses:
 
 - **Mark a region (R).** The person drags a box over the mockup, or moves the box with the arrow

@@ -1,7 +1,7 @@
 # Create a formal-area skill
 
-The steps of `/formal-verification:specify create`, in order. The bare form runs the first two and
-stops. Write the generated skill for an agent who reads it cold, mid-change, and has never seen your
+The steps of `/formal-verification:specify create`, in order. The bare form runs the first three,
+writes nothing, and stops. Write the generated skill for an agent who reads it cold, mid-change, and has never seen your
 work. The user must be able to trust the result and act on it without learning the verification
 language.
 

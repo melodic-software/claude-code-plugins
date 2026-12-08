@@ -69,19 +69,17 @@ project's browser target.
 The shadow is the one people miss: an animated shadow looks harmless but repaints the element on
 every frame.
 
-`height: auto` isn't animatable. Measure and animate the pixel value once, animate
-`grid-template-rows: 0fr → 1fr`, or clip an inner element. Animating `height` to expand panels
-triggers layout every frame; animate `transform: scaleY()` or use a clip, or measure and animate
-once. A sidebar that opens forty times a session and animates `width` is Blocking; a rarely opened
-settings accordion animating `height` is Important. The measured accordion in `catalog.md`
-("Properties") is the sanctioned exception, not a finding.
+Animating `height` to expand a panel triggers layout every frame; animate `transform: scaleY()` or
+a clip instead. A sidebar that opens forty times a session and animates `width` is Blocking; a
+rarely opened settings accordion animating `height` is Important. The accordion done the way
+`../types/web.md` ("Expand to content height") says is the sanctioned exception, not a finding.
 
 **Audit: Blocking.** A layout property (`width`, `height`, `margin`, `padding`, `top`, `left`,
 `border-width`) animated in `transition:`, `@keyframes` or a library's `animate` on a frequent
 interaction, such as a sidebar that animates `width` every time it opens.
 
 **Audit: Important.** The same on an interaction the user rarely triggers, such as a settings
-accordion animating `height` outside the measured-height exception.
+accordion animating `height` outside the accordion exception.
 
 ## No `transition: all`: `transition-all`
 
