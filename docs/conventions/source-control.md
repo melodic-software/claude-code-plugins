@@ -22,7 +22,7 @@ verification steps, is
   change scope, a public interface, or a security property, say so on the thread, leave it
   unresolved, and report it. Do not guess.
 - **A failing check gets one rerun per head.** If it fails again on the same commit, treat the failure
-  as real: fix it or report it.
+  as real: fix it or report it. An `/autofix-pr` session reruns no check.
 - **`/autofix-pr` sessions do not merge.** They fix and push only: never merge, arm auto-merge, or
   add the PR to a merge queue. Merging is decided outside that session, under the merge rules in
   [`AGENTS.md`](../../AGENTS.md).
