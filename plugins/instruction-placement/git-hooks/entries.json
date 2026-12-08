@@ -23,7 +23,8 @@
       "assets": [
         "scripts/check-rule-globs.sh",
         "scripts/glob-tools.sh",
-        "scripts/lib/discover.sh"
+        "scripts/lib/discover.sh",
+        "scripts/lib/rule-frontmatter.awk"
       ]
     }
   ]

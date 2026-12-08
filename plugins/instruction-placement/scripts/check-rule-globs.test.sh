@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/instruction-placement/scripts/check-rule-globs.sh plugins/instruction-placement/scripts/glob-tools.sh plugins/instruction-placement/scripts/lib/discover.sh
+# test-scope: plugins/instruction-placement/scripts/check-rule-globs.sh plugins/instruction-placement/scripts/glob-tools.sh plugins/instruction-placement/scripts/lib/discover.sh plugins/instruction-placement/scripts/lib/rule-frontmatter.awk
 # fixture-isolation-scope: this suite builds git fixtures and clears inherited git env
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_PREFIX GIT_OBJECT_DIRECTORY GIT_CONFIG CLAUDECODE AI_AGENT
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
@@ -436,6 +436,98 @@ commit_all "$r_loop" delete-ts
 out="$(bash "$SCRIPT" --base "$base_loop" --root "$r_loop" 2>&1)"
 rc=$?
 assert_eq "intermediate symlink loop in --base terminates cleanly" "0" "$rc"
+
+fm_write() {
+  mkdir -p "$1/.claude/rules"
+  # shellcheck disable=SC2059
+  printf -- "$3" >"$1/.claude/rules/$2.md"
+}
+
+r_fm="$(new_repo)"
+mkdir -p "$r_fm/src"
+printf 'x\n' >"$r_fm/src/a.ts"
+commit_all "$r_fm" base
+base_fm="$(git -C "$r_fm" rev-parse HEAD)"
+
+for key in globs applyTo alwaysApply path; do
+  fm_write "$r_fm" "$key" "---\ndescription: Scoped by $key\n$key: \"src/**/*.ts\"\n---\n\n# Rule\n"
+done
+commit_all "$r_fm" ignored-keys
+out="$(bash "$SCRIPT" --base "$base_fm" --root "$r_fm" 2>&1)"
+rc=$?
+assert_eq "rules scoped only by keys Claude Code ignores fail" "1" "$rc"
+for key in globs applyTo alwaysApply path; do
+  assert_contains "the $key rule is named with its key" "$out" \
+    ".claude/rules/$key.md:3: front matter key '$key' is ignored by Claude Code"
+done
+
+r_fms="$(new_repo)"
+fm_write "$r_fms" globs '---\nglobs: "**/*.md"\n---\n\n# Rule\n'
+git -C "$r_fms" add -A
+out="$(bash "$SCRIPT" --staged --root "$r_fms" 2>&1)"
+rc=$?
+assert_eq "--staged fails a rule scoped by globs" "1" "$rc"
+assert_contains "--staged names the globs rule and key" "$out" ".claude/rules/globs.md:2: front matter key 'globs'"
+
+out="$(bash "$SCRIPT" --worktree --root "$r_fms" 2>&1)"
+rc=$?
+assert_eq "--worktree fails a rule scoped by globs" "1" "$rc"
+assert_contains "--worktree names the globs rule and key" "$out" ".claude/rules/globs.md:2: front matter key 'globs'"
+
+r_fmb="$(new_repo)"
+mkdir -p "$r_fmb/src"
+printf 'x\n' >"$r_fmb/src/a.ts"
+commit_all "$r_fmb" base
+base_fmb="$(git -C "$r_fmb" rev-parse HEAD)"
+fm_write "$r_fmb" broken '---\npaths: **/*.ts\n---\n\n# Rule\n'
+commit_all "$r_fmb" unparsable
+out="$(bash "$SCRIPT" --base "$base_fmb" --root "$r_fmb" 2>&1)"
+rc=$?
+assert_eq "unparsable front matter fails" "1" "$rc"
+assert_contains "unparsable front matter names the file" "$out" \
+  ".claude/rules/broken.md:2: front matter does not parse (plain value starts with * (a YAML alias)"
+if [[ "$out" == *"ignored by Claude Code"* ]]; then
+  fail "an unparsable rule reports no ignored key" "no key finding" "$out"
+else
+  pass "an unparsable rule reports no ignored key"
+fi
+
+r_fmok="$(new_repo)"
+mkdir -p "$r_fmok/src"
+printf 'x\n' >"$r_fmok/src/a.ts"
+commit_all "$r_fmok" base
+base_fmok="$(git -C "$r_fmok" rev-parse HEAD)"
+fm_write "$r_fmok" scoped '---\ndescription: TypeScript rules\npaths:\n  - "src/**/*.ts"\n---\n\n# Rule\n'
+fm_write "$r_fmok" both '---\npaths:\n  - "src/**/*.ts"\nglobs: "src/**/*.ts"\n---\n\n# Rule\n'
+fm_write "$r_fmok" nested '---\ndescription: >\n  globs: are named here\n  path: too\n---\n\n# Rule\n'
+commit_all "$r_fmok" readable
+out="$(bash "$SCRIPT" --base "$base_fmok" --root "$r_fmok" 2>&1)"
+rc=$?
+assert_eq "paths and description pass, as does an ignored key beside paths" "0" "$rc"
+assert_eq "readable front matter prints nothing" "" "$out"
+
+r_fmpre="$(new_repo)"
+mkdir -p "$r_fmpre/src"
+printf 'x\n' >"$r_fmpre/src/a.ts"
+fm_write "$r_fmpre" legacy '---\nglobs: "src/**/*.ts"\n---\n\n# Rule\n'
+commit_all "$r_fmpre" base
+base_fmpre="$(git -C "$r_fmpre" rev-parse HEAD)"
+printf '\nMore.\n' >>"$r_fmpre/.claude/rules/legacy.md"
+commit_all "$r_fmpre" edit-legacy
+out="$(bash "$SCRIPT" --base "$base_fmpre" --root "$r_fmpre" 2>&1)"
+rc=$?
+assert_eq "an ignored key already on base passes" "0" "$rc"
+fm_write "$r_fmpre" legacy '---\nglobs: "src/**/*.ts"\napplyTo: "src/**/*.ts"\n---\n\n# Rule\n'
+commit_all "$r_fmpre" add-key
+out="$(bash "$SCRIPT" --base "$base_fmpre" --root "$r_fmpre" 2>&1)"
+rc=$?
+assert_eq "a new ignored key beside one already on base fails" "1" "$rc"
+assert_contains "only the new key is reported" "$out" "front matter key 'applyTo'"
+if [[ "$out" == *"'globs'"* ]]; then
+  fail "the key already on base is not reported" "no globs finding" "$out"
+else
+  pass "the key already on base is not reported"
+fi
 
 STUB_FAIL="$TMP/stub-fail"
 mkdir -p "$STUB_FAIL"
