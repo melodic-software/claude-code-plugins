@@ -1,5 +1,5 @@
 import type { EngineInterface, Register, RenderElement, RenderPropsOf } from 'claude-code'
-import { blankProps, compilePatterns, distinct, maskProps, splitBlocks } from './mask.ts'
+import { blankProps, compilePatterns, distinct, maskProps, splitBlocks } from './mask.js'
 import { createModEnablement, refreshModEnablement } from './mod-hook-enabled'
 
 const MASK = '[hidden]'
