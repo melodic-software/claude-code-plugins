@@ -21,8 +21,8 @@ verification steps, is
 - **Hand unclear cases to a person.** When the evidence does not settle a finding, or the fix would
   change scope, a public interface, or a security property, say so on the thread, leave it
   unresolved, and report it. Do not guess.
-- **A failing check gets one rerun per head.** If it fails again on the same commit, treat the failure
-  as real: fix it or report it. An `/autofix-pr` session reruns no check.
+- **A failing check gets one rerun per head, except in an `/autofix-pr` session, which reruns
+  none.** If it fails again on the same commit, treat the failure as real: fix it or report it.
 - **`/autofix-pr` sessions do not merge.** They fix and push only: never merge, arm auto-merge, or
   add the PR to a merge queue. Merging is decided outside that session, under the merge rules in
   [`AGENTS.md`](../../AGENTS.md).
