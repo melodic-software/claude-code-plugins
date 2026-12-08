@@ -1162,9 +1162,10 @@ cat >"$REST/$(rest_key "$R/pulls/9").json" <<'EOF'
 {"number": 9, "title": "blocked one", "html_url": "http://x/9", "draft": false, "mergeable": true, "mergeable_state": "blocked"}
 EOF
 cat >"$REST/$(rest_key "$R/issues?state=open&per_page=100").json" <<'EOF'
-[{"number": 51, "title": "unrelated"},
- {"number": 50, "title": "Loop-lane telemetry: running per-lane status"},
- {"number": 52, "title": "loop-lane telemetry running per-lane status (older duplicate)", "pull_request": {"url": "x"}}]
+[{"number": 49, "title": "Track work-loop loop-lane telemetry", "body": "<!-- harness-ops:lane-telemetry marker=work-loop -->\nPer-lane tracking.", "labels": [{"name": "recurring"}]},
+ {"number": 51, "title": "unrelated", "body": "", "labels": []},
+ {"number": 50, "title": "Track loop-lane telemetry across running lanes", "body": "<!-- harness-ops:lane-telemetry -->\nRunning per-lane status.", "labels": [{"name": "recurring"}]},
+ {"number": 52, "title": "Track loop-lane telemetry (PR)", "body": "<!-- harness-ops:lane-telemetry -->", "labels": [{"name": "recurring"}], "pull_request": {"url": "x"}}]
 EOF
 cat >"$REST/$(rest_key "$R/issues/50/comments?per_page=100").json" <<'EOF'
 [{"body": "<!-- harness-ops:lane-telemetry marker=lane:babysit -->\n- lane: babysit\n- last-cycle: 2026-07-20T06:30Z\n- flags: none"}]
@@ -1394,7 +1395,7 @@ jq -n '[range(201) | {number: (. + 1), title: "decision \(.)", url: "http://x/d"
   >"$CAPS/issue-list-label-needs-owner-decision.json"
 jq -n '[range(201) | {number: (. + 1), title: "pr \(.)", url: "http://x/p", isDraft: true, mergeStateStatus: "BLOCKED", reviewDecision: ""}]' \
   >"$CAPS/pr-list.json"
-jq -n '[range(150) | {number: (. + 1000)}]' >"$CAPS/issue-list-search.json"
+jq -n '[range(150) | {number: (. + 1000), body: "<!-- harness-ops:lane-telemetry -->"}]' >"$CAPS/issue-list-label-recurring-search.json"
 cat >"$CAPS/issue-view-1000.json" <<'EOF'
 {"comments": [{"body": "<!-- harness-ops:lane-telemetry marker=lane:babysit -->\n- lane: babysit\n- last-cycle: 2026-07-20T06:30Z\n- flags: none"}]}
 EOF
@@ -2949,7 +2950,7 @@ jq '.[0] as $pr | .[1] as $i
       then .value = $o | .single_select_option |= (.id = $o | .name = $n) else . end);
     def issue($n; $t; $l): $i | .number = $n | .title = $t | .html_url = "http://x/i/\($n)"
       | .labels = [$l[] as $name | $i.labels[0] | .name = $name];
-  [ (issue(50; "Loop-lane telemetry: running per-lane status"; []) | .issue_field_values = []),
+  [ (issue(50; "Track loop-lane telemetry across running lanes"; ["recurring"]) | .body = "<!-- harness-ops:lane-telemetry -->\nRunning per-lane status." | .issue_field_values = []),
     ($pr | .number = 52 | .issue_field_values = $i.issue_field_values | ws(86380003; "ready")),
     (issue(61; "ready on the field"; []) | ws(86380003; "ready")),
     (issue(62; "parked on the field"; ["status: ready"]) | ws(84879218; "needs-owner-decision")
