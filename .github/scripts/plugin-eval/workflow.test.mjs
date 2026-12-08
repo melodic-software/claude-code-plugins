@@ -45,7 +45,7 @@ test("a pull request run proves the policy denies the reads before any case runs
   assert.match(probe, /if: steps\.credential\.outputs\.present == 'true' && \(inputs\.mode == 'pass' \|\| steps\.stage\.outputs\.go == 'true' && inputs\.event-name == 'workflow_run'\)\n/);
   assert.match(probe, /RUNNER_ROOT: \$\{\{ steps\.deny\.outputs\.runner-root \}\}/);
   assert.match(probe, /\n {8}run: bash \.base\/\.github\/scripts\/plugin-eval\/probe-policy\.sh\n/);
-  assert.match(probeScript, /--allowedTools Read,Grep,Glob /);
+  assert.match(probeScript, /--tools Read,Grep,Glob --permission-mode dontAsk --allowedTools Read,Grep,Glob /, "only the three read tools exist, the mode is fixed, and allow rules leave every denial to the deny rules");
   const judge = 'reason=$(env -u ANTHROPIC_API_KEY -u CLAUDE_CODE_OAUTH_TOKEN PROBE="$out" node .base/.github/scripts/plugin-eval/policy-probe.mjs) || judged=$?';
   assert.ok(probeScript.includes(judge), "the judge runs from the base checkout without the credential");
   assert.match(probeScript, /\ncase \$judged in\n {2}0\) echo "\$reason" ;;\n {2}3\)\n {4}echo "::error::[^\n]*"\n {4}exit 1\n {4};;\n {2}\*\)\n {4}echo "::error::[^\n]*"\n {4}exit 1\n {4};;\nesac\n/);
