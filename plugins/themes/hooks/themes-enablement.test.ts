@@ -111,7 +111,7 @@ test('enablement: repo false with sound true keeps piece hooks silent on detach/
   on('clock.now', () => ({ value: EVENING }))
   on('clock.after', (_, e) => {
     timers.push(e.ms)
-    return { value: { cancel: () => undefined } }
+    return { value: undefined }
   })
   on('fs.exists', (_, e) => {
     existsProbes.push(e.path)
@@ -125,9 +125,9 @@ test('enablement: repo false with sound true keeps piece hooks silent on detach/
     processes.push('audio.play')
     return { value: undefined }
   })
-  on('process.spawn', async function* (_, e): AsyncGenerator<ProcessSpawnChunk, ProcessSpawnResult> {
+  on('process.spawn', async function* (_, e): AsyncGenerator<ProcessSpawnChunk, { value: ProcessSpawnResult }> {
     processes.push(e.argv.join(' '))
-    return { code: 0, signal: null }
+    return { value: { code: 0, signal: null } }
   })
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.detach', (_, e) => ({ clientId: e.clientId }))
@@ -156,7 +156,7 @@ test('enablement: repo false with sound true keeps piece hooks silent on detach/
   await $.turn.complete({ answer: '', durationMs: 1000, isAborted: false, turnId: 't1', reason: 'answer' })
   await $.session.measure({ context: { window: 200_000, tokens: 160_000, percent: 80 }, rateLimits: [], changed: ['context'] })
   await $.session.stop({ isTurnRunning: true })
-  await $.session.end({ reason: 'other', sessionId: 's1' })
+  await $.session.end({ reason: 'other', sessionId: 's1', resume: { id: 's1' } })
 
   expect(registered).toEqual([])
   expect(themes).toEqual([])

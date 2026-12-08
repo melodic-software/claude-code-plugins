@@ -1,4 +1,4 @@
-import { VP, U, FLOOR_Y, CEILING_Y, DEFAULT_STATE, esc, f, pts, type Part, type State } from '../lib.ts'
+import { VP, U, FLOOR_Y, CEILING_Y, DEFAULT_STATE, esc, f, pts, type Part, type State } from '../lib.js'
 
 type Stop = readonly [number, string, number?]
 type P = readonly [number, number]
@@ -62,20 +62,25 @@ const door = (u: number, v: number, n = 0): P => {
   const [x, z] = plan(u, n)
   return screen(x, FLOOR_Y - v * U, z)
 }
-const quad = (u0: number, v0: number, u1: number, v1: number): P[] => [door(u0, v0), door(u1, v0), door(u1, v1), door(u0, v1)]
+type Four<T> = readonly [T, T, T, T]
+const quad = (u0: number, v0: number, u1: number, v1: number): Four<P> => [door(u0, v0), door(u1, v0), door(u1, v1), door(u0, v1)]
 
 type Tone = readonly [string, number]
-function panel(u0: number, v0: number, u1: number, v1: number, tones: (above: boolean) => readonly Tone[]): string {
+function panel(u0: number, v0: number, u1: number, v1: number, tones: (above: boolean) => Four<Tone>): string {
   const g = 0.3
   const b = 1.5
   const o = quad(u0, v0, u1, v1)
-  const m = quad(u0 + g, v0 + g, u1 - g, v1 - g)
-  const i = quad(u0 + b, v0 + b, u1 - b, v1 - b)
-  const tone = tones((door(u0, (v0 + v1) / 2)[1] ?? 0) < 470)
-  const ring = (a: P[], c: P[], k: number): P[] => [a[k], a[(k + 1) % 4], c[(k + 1) % 4], c[k]]
-  let s = `<path d="M${pts(o)}ZM${pts(m)}Z" fill="#03040a" fill-opacity=".5" fill-rule="evenodd"/>`
-  for (let k = 0; k < 4; k++) s += poly(ring(m, i, k), tone[k][0], tone[k][1])
-  return s
+  const [m0, m1, m2, m3] = quad(u0 + g, v0 + g, u1 - g, v1 - g)
+  const [i0, i1, i2, i3] = quad(u0 + b, v0 + b, u1 - b, v1 - b)
+  const [t0, t1, t2, t3] = tones((door(u0, (v0 + v1) / 2)[1] ?? 0) < 470)
+  const band = (q: Four<P>, [fill, a]: Tone): string => poly(q, fill, a)
+  return (
+    `<path d="M${pts(o)}ZM${pts([m0, m1, m2, m3])}Z" fill="#03040a" fill-opacity=".5" fill-rule="evenodd"/>` +
+    band([m0, m1, i1, i0], t0) +
+    band([m1, m2, i2, i1], t1) +
+    band([m2, m3, i3, i2], t2) +
+    band([m3, m0, i0, i3], t3)
+  )
 }
 
 export function part(state: State = DEFAULT_STATE): Part {
@@ -408,7 +413,7 @@ export function part(state: State = DEFAULT_STATE): Part {
   const t0 = door(0, 80)
   const t1 = door(W, 80)
   body += poly([t0, t1, [t1[0], t1[1] + 1.5], [t0[0], t0[1] + 1.5]], '#05060c', 0.45)
-  const tones = (above: boolean): readonly Tone[] =>
+  const tones = (above: boolean): Four<Tone> =>
     L6
       ? [
           ['#000', 0.3],

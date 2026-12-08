@@ -1,5 +1,5 @@
-import { proj, unit, f, DEFAULT_STATE, type Part, type State } from '../lib.ts'
-import { outside } from '../sky.ts'
+import { proj, unit, f, DEFAULT_STATE, type Part, type State } from '../lib.js'
+import { outside } from '../sky.js'
 
 type V = [number, number]
 
@@ -9,8 +9,8 @@ const SS = 0.964
 const MX = 387
 
 const g = (v: number): string => f(v).replace(/^(-?)0\./, '$1.')
-const pt = (p: readonly number[]): string => `${g(p[0])},${g(p[1])}`
-const pts = (list: readonly (readonly number[])[]): string => list.map(pt).join(' ')
+const pt = ([x, y]: readonly [number, number]): string => `${g(x)},${g(y)}`
+const pts = (list: readonly (readonly [number, number])[]): string => list.map(pt).join(' ')
 
 type Stop = [number, string, number?]
 const d2 = (v: number): string => String(Math.round(v * 100) / 100).replace(/^(-?)0\./, '$1.')
@@ -40,17 +40,19 @@ const RAIN = [
 ]
 const RAIN_STYLE = '.window-ra{animation:window-rn 2.8s linear infinite}.window-rb{animation:window-rn 2s linear infinite}@keyframes window-rn{to{transform:translateY(44px)}}'
 
-function rough(keys: V[], seed: number, amp: number, min: number, plain: number[] = []): string {
-  const out: V[] = [keys[0]]
+function rough(keys: readonly [V, ...V[]], seed: number, amp: number, min: number, plain: number[] = []): string {
+  const [first, ...rest] = keys
+  const out: [V, ...V[]] = [first]
   let n = 0
-  for (let k = 0; k + 1 < keys.length; k++) {
-    let seg: V[] = [keys[k], keys[k + 1]]
+  let start = first
+  rest.forEach((end, k) => {
+    let seg: [V, ...V[]] = [start, end]
     if (!plain.includes(k)) {
       for (let pass = 0; pass < 8; pass++) {
-        const next: V[] = [seg[0]]
-        for (let i = 0; i + 1 < seg.length; i++) {
-          const [ax, ay] = seg[i]
-          const [bx, by] = seg[i + 1]
+        const next: [V, ...V[]] = [seg[0]]
+        let [ax, ay] = seg[0]
+        for (const b of seg.slice(1)) {
+          const [bx, by] = b
           const L = Math.hypot(bx - ax, by - ay)
           if (L > min) {
             n++
@@ -58,13 +60,15 @@ function rough(keys: V[], seed: number, amp: number, min: number, plain: number[
             const t = 0.3 + 0.4 * unit(n, seed + 5)
             next.push([ax + (bx - ax) * t + ((by - ay) / L) * o, ay + (by - ay) * t - ((bx - ax) / L) * o])
           }
-          next.push(seg[i + 1])
+          next.push(b)
+          ;[ax, ay] = b
         }
         seg = next
       }
     }
     out.push(...seg.slice(1))
-  }
+    start = end
+  })
   let d = `M${g(out[0][0])} ${g(out[0][1])}l`
   let [px, py] = [Math.round(out[0][0] * 10), Math.round(out[0][1] * 10)]
   for (const [x, y] of out.slice(1)) {

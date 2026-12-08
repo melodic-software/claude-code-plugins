@@ -1,7 +1,7 @@
 import type { EngineInterface, ThemeSetArgs } from 'claude-code'
 
 import { makeColors } from '../../make-colors.js'
-import { bedroomSvg } from '../scene.ts'
+import { bedroomSvg } from '../scene.js'
 import { minuteOfHalfDay, nowMs } from './clock.js'
 import { builtPieces } from './context.js'
 import type { Ctx, Piece } from './piece.js'

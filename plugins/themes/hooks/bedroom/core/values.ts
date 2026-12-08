@@ -1,6 +1,6 @@
 import type { EngineInterface, Timer } from 'claude-code'
 
-import type { State } from '../scene/lib.ts'
+import type { State } from '../scene/lib.js'
 import { readNow } from './clock.js'
 import type { Fields } from './piece.js'
 import { SCREEN, VALUES, WORLD } from './signals.gen.js'

@@ -2,11 +2,11 @@ import { expect, mock, test } from 'claude-code/testing'
 import type { Engine, MockClock } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
-import { EVENT_BUTTONS, TIME_ORDER } from './card.tsx'
+import { EVENT_BUTTONS, TIME_ORDER } from './card.js'
 import { PHASES } from './core/settings.js'
-import { CHANGE_MS } from './register.tsx'
-import { bedroomSvg } from './scene.ts'
-import { DEFAULT_STATE, type State } from './scene/lib.ts'
+import { CHANGE_MS } from './register.js'
+import { bedroomSvg } from './scene.js'
+import { DEFAULT_STATE, type State } from './scene/lib.js'
 
 const SWITCHES = ['tv', 'tape', 'console', 'pc', 'light', 'lamp', 'lava'] as const
 const SETTLE_MS = 7000

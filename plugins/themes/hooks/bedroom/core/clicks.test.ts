@@ -1,7 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 
-import { HITS } from '../scene/lib.ts'
+import { HITS } from '../scene/lib.js'
 import { handleClick } from './clicks.js'
 import { STORE_KEY, current, load, type Saved } from './saved.js'
 import { inWindow } from './testing.js'

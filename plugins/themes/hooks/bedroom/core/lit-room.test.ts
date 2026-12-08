@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { bedroomSvg } from '../scene.js'
-import { DEFAULT_STATE } from '../scene/lib.ts'
+import { DEFAULT_STATE } from '../scene/lib.js'
 import { QUIET, startRoom } from './testing.js'
 
 const LIT = { tv: true, tape: false, console: false, pc: true, light: true, lamp: false, lava: false, underShader: true } as const
