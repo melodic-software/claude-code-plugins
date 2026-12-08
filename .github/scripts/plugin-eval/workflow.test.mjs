@@ -35,7 +35,7 @@ test("a pull request run denies reads of /proc and runner state before sudo is r
   assert.match(denyScript, /--arg runner "Read\(\/\$runner_root\/\*\*\)" --arg temp "Read\(\/\$work\/_temp\/\*\*\)" --arg actions "Read\(\/\$work\/_actions\/\*\*\)"/);
   assert.match(denyScript, /if \[\[ -z "\$runner_root" \]\]; then\n\s+echo "::error::[^"]+"\n\s+exit 1/);
   assert.match(denyScript, /sudo install -D -m 0644 -o root -g root "\$policy" \/etc\/claude-code\/managed-settings\.json/);
-  assert.match(denyScript, /jq -e '\.permissions\.deny \| index\("Read\(\/\/proc\/\*\*\)"\)'/);
+  assert.match(denyScript, /jq -e '\(\.permissions\.deny \| index\("Read\(\/\/proc\/\*\*\)"\)\) and \.permissions\.disableBypassPermissionsMode == "disable"'/);
   assert.ok(legText.indexOf("- name: Deny the eval's reads") < legText.indexOf("- name: Isolate the runner"));
   assert.ok(legText.indexOf("- name: Deny the eval's reads") < legText.indexOf("- name: Run the plugin eval"));
 });

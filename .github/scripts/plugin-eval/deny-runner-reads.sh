@@ -26,7 +26,7 @@ work=$(dirname "$RUNNER_WORKSPACE")
 policy=$(mktemp)
 trap 'rm -f "$policy"' EXIT
 jq -n --arg runner "Read(/$runner_root/**)" --arg temp "Read(/$work/_temp/**)" --arg actions "Read(/$work/_actions/**)" \
-  '{permissions: {deny: [
+  '{permissions: {disableBypassPermissionsMode: "disable", deny: [
   "Read(//proc/**)",
   "Read(//sys/**)",
   "Read(//etc/claude-code/**)",
@@ -42,6 +42,6 @@ jq -n --arg runner "Read(/$runner_root/**)" --arg temp "Read(/$work/_temp/**)" -
   "Read(~/.claude.json)"
 ]}}' >"$policy"
 sudo install -D -m 0644 -o root -g root "$policy" /etc/claude-code/managed-settings.json
-jq -e '.permissions.deny | index("Read(//proc/**)")' /etc/claude-code/managed-settings.json >/dev/null
+jq -e '(.permissions.deny | index("Read(//proc/**)")) and .permissions.disableBypassPermissionsMode == "disable"' /etc/claude-code/managed-settings.json >/dev/null
 echo "runner-root=$runner_root" >>"$GITHUB_OUTPUT"
 echo "Denied the runner directory $runner_root and $work/_temp, $work/_actions."
