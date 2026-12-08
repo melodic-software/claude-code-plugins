@@ -3,6 +3,12 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [19.4.10] - 2026-12-08
+
+### Fixed
+
+- The worktree review lane checks for a pull request already holding a worktree's commit only after the publish owner checks, so with publishing off or a foreign owner such a worktree stays kept as `publish-disabled` or `foreign-owner` instead of being released for removal.
+
 ## [19.4.9] - 2026-12-08
 
 ### Fixed
