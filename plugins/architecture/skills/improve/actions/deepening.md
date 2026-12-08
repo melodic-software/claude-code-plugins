@@ -18,7 +18,7 @@ Read the project's domain glossary, if it keeps one: invoke `/domain-driven-desi
 
 Also read the architecture decision records in the area being examined ("Recorded decisions").
 
-Walk the codebase through the Agent tool (`subagent_type=Explore`, or any read-only exploration subagent available). Brief each scan subagent with the canonical template in [../research/deepening/scan-briefing.md](../research/deepening/scan-briefing.md): vocabulary primer, friction checklist, dependency categories, the two badge-acceptance heuristics, and the per-candidate return schema. Briefing from it keeps scan quality from varying run-to-run and calibrates confidence against the heuristics at scan time, not leaving it to Phase 2. The scan follows what it finds rather than a fixed route, and records friction wherever it shows up:
+Walk the codebase through the Agent tool (`subagent_type=Explore`, which excludes the edit tools but holds Bash, or any other exploration subagent available). Brief each scan subagent with the canonical template in [../research/deepening/scan-briefing.md](../research/deepening/scan-briefing.md): vocabulary primer, friction checklist, dependency categories, the two badge-acceptance heuristics, and the per-candidate return schema. Briefing from it keeps scan quality from varying run-to-run and calibrates confidence against the heuristics at scan time, not leaving it to Phase 2. The scan follows what it finds rather than a fixed route, and records friction wherever it shows up:
 
 - Code with no tests, or code whose current **interface** makes it hard to test.
 - Modules that are **shallow**: the interface asks almost as much of a caller as the implementation does.
