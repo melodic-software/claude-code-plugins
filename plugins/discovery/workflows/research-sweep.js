@@ -166,10 +166,9 @@ function appliesToOk(value) {
 }
 const DATED_BY =
   ' When the page prints no date, derive one the publisher or its source repository attaches to the content ' +
-  'and name the method in dated_by: sitemap-lastmod (the lastmod beside the page\'s loc in a sitemap.xml at ' +
-  'the page\'s origin or one of its parent paths, which you request through requests; code.claude.com ' +
-  '/docs/en/ pages, sitemap https://code.claude.com/docs/sitemap.xml) or ms-date (the page\'s ms.date ' +
-  'metadata, Microsoft Learn). Leave dated_by out when the page prints the date. ' +
+  'and name the method in dated_by: sitemap-lastmod (code.claude.com /docs/en/ pages only: the lastmod beside ' +
+  'the page\'s loc in https://code.claude.com/docs/sitemap.xml, which you request through requests) or ms-date ' +
+  '(the page\'s ms.date metadata, Microsoft Learn). Leave dated_by out when the page prints the date. ' +
   'Never use a Last-Modified, Date or ETag header: when no method yields a date, return "undated".'
 
 const nulls = []
@@ -206,8 +205,7 @@ const pageOf = u => String(u).split('#')[0]
 const sitemapsOf = u => {
   try {
     const { origin, pathname } = new URL(pageOf(u))
-    const dirs = pathname.split('/').slice(1, -1)
-    return dirs.map((_, i) => origin + '/' + dirs.slice(0, i + 1).join('/') + '/sitemap.xml').concat(origin + '/sitemap.xml')
+    return origin === 'https://code.claude.com' && pathname.startsWith('/docs/en/') ? ['https://code.claude.com/docs/sitemap.xml'] : []
   } catch { return [] }
 }
 const rawable = u => isPublicUrl(u) && /^https:/.test(u) && !/['"\\]/.test(u)
