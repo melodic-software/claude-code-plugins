@@ -3,6 +3,12 @@
 All notable changes to the `themes` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.7.2] - 2026-12-08
+
+### Changed
+
+- Shared `context-zone-reader.ts` synced where this plugin carries it (it now passes `claude plugin validate --strict`); no other change to this plugin.
+
 ## [0.7.1] - 2026-12-08
 
 ### Fixed
