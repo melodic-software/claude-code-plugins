@@ -1162,7 +1162,8 @@ cat >"$REST/$(rest_key "$R/pulls/9").json" <<'EOF'
 {"number": 9, "title": "blocked one", "html_url": "http://x/9", "draft": false, "mergeable": true, "mergeable_state": "blocked"}
 EOF
 cat >"$REST/$(rest_key "$R/issues?state=open&per_page=100").json" <<'EOF'
-[{"number": 51, "title": "unrelated", "body": "", "labels": []},
+[{"number": 49, "title": "Track work-loop loop-lane telemetry", "body": "<!-- harness-ops:lane-telemetry marker=work-loop -->\nPer-lane tracking.", "labels": [{"name": "recurring"}]},
+ {"number": 51, "title": "unrelated", "body": "", "labels": []},
  {"number": 50, "title": "Track loop-lane telemetry across running lanes", "body": "<!-- harness-ops:lane-telemetry -->\nRunning per-lane status.", "labels": [{"name": "recurring"}]},
  {"number": 52, "title": "Track loop-lane telemetry (PR)", "body": "<!-- harness-ops:lane-telemetry -->", "labels": [{"name": "recurring"}], "pull_request": {"url": "x"}}]
 EOF

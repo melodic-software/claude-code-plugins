@@ -86,7 +86,7 @@ DECISION_LIMIT=200
 TELEMETRY_SEARCH_LIMIT=100
 
 TELEMETRY_LABEL='recurring'
-TELEMETRY_MARKER='<!-- harness-ops:lane-telemetry'
+TELEMETRY_MARKER='<!-- harness-ops:lane-telemetry -->'
 TELEMETRY_SEARCH='"harness-ops:lane-telemetry" in:body'
 
 usage() {

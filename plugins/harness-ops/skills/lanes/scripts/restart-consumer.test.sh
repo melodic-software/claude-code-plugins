@@ -563,11 +563,12 @@ assert_contains "the upserted body carries the morning-brief header fields" "$(c
 assert_contains "the upsert is marker-identified for edit-in-place" "$(cat "$GH_PINNED")" "harness-ops:restart-consumer"
 
 GH_SEARCH="$TMP/gh-search.log"
-OUT="$(GH_LOG="$GH_SEARCH" GH_SEARCH_RESULT='[{"number":55,"body":"<!-- harness-ops:lane-telemetry -->"},{"number":91,"body":"<!-- harness-ops:lane-telemetry -->"}]' run_telemetry)"
+OUT="$(GH_LOG="$GH_SEARCH" GH_SEARCH_RESULT='[{"number":40,"body":"<!-- harness-ops:lane-telemetry marker=work -->"},{"number":55,"body":"<!-- harness-ops:lane-telemetry -->"},{"number":91,"body":"<!-- harness-ops:lane-telemetry -->"}]' run_telemetry)"
 assert_contains "unpinned discovery reuses the morning brief's own recurring body-marker search" "$(cat "$GH_SEARCH")" \
   '"harness-ops:lane-telemetry" in:body'
 assert_contains "unpinned discovery scopes to the recurring label" "$(cat "$GH_SEARCH")" "--label recurring"
-assert_contains "the search hit selects the lowest-numbered issue" "$(cat "$GH_SEARCH")" "issues/55/comments"
+assert_contains "the search hit selects the lowest-numbered aggregate issue, ignoring per-lane markers" "$(cat "$GH_SEARCH")" "issues/55/comments"
+assert_not_contains "a lower-numbered per-lane marker issue does not shadow the aggregate issue" "$(cat "$GH_SEARCH")" "issues/40/comments"
 
 GH_FB="$TMP/gh-fallback.log"
 OUT="$(GH_LOG="$GH_FB" GH_SEARCH_RESULT='[]' \

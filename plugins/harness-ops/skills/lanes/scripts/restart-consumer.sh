@@ -794,7 +794,7 @@ upsert_own_telemetry() {
   issue="$TELEMETRY_ISSUE"
   [[ -n "$issue" ]] || issue="$(gh issue list --repo "$TARGET_REPO" --state open \
     --label recurring --search '"harness-ops:lane-telemetry" in:body' --limit 100 \
-    --json number,body 2>/dev/null | jq -r '[ .[] | select((.body // "") | contains("<!-- harness-ops:lane-telemetry")) ] | sort_by(.number) | .[0].number // empty')"
+    --json number,body 2>/dev/null | jq -r '[ .[] | select((.body // "") | contains("<!-- harness-ops:lane-telemetry -->")) ] | sort_by(.number) | .[0].number // empty')"
   if [[ -z "$issue" && -z "$WRITE_IDENTITY" ]] && ! resolve_write_identity; then
     WRITE_IDENTITY=""
   fi
