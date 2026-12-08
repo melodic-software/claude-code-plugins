@@ -57,7 +57,7 @@ Lengthen a song from a chosen preservation point.
 3. Generate; Suno extends from that point
 4. **"Get Whole Song"** stitches original + extension into a seamless track
 
-Tip: use a structural tag (`[Bridge]`, `[Outro]`, `[Final Chorus]`) in the extension lyrics to guide section type.
+Tip: use a structural tag (`[Bridge]`, `[Outro]`, `[Chorus: ...]`) in the extension lyrics to guide section type.
 
 ## Replace Section (Inpainting)
 

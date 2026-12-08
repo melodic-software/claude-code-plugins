@@ -457,8 +457,9 @@ about to suggest a title or hook position.
 - [ ] **POV implied**: title tells us who's speaking, to whom
 - [ ] **Stressed-vowel analysis** per candidate (vowel sound + stress count
       + front-heavy or back-heavy)
-- [ ] **≥5 title candidates generated**, not one pick; the chat menu
-      size follows the Options row under "Filter posture"
+- [ ] **≥5 title candidates generated**, not one pick; the finalists
+      shown follow [idea-to-title.md](idea-to-title.md) "Step 7: Choose
+      the title (or shelve)"
 - [ ] **Title types varied** across the title types catalogued in
       [hook.md](hook.md). That file is the single source for their names
       and count; do not re-assert a count here

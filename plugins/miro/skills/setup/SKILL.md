@@ -69,7 +69,8 @@ Official contracts:
 
 For a non-interactive install, CI, a fleet bootstrap, or a scripted machine setup, install without
 the token, then set it by the headless route under **Rotating or clearing the token** below, never
-with `--config` (see the security note). Three steps, all required:
+with `--config` (see the security note). Four steps, all required: the three commands below, then
+the token by that headless route.
 
 ```shell
 claude plugin marketplace add <source> --scope <scope>

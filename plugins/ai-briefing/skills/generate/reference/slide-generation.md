@@ -165,7 +165,7 @@ Industry-controversy items go to the **Legal cluster**. See
 
 ## Meeting number
 
-The title slide number (`meta.meetingNumber`) is `--meeting-n <N>` when passed, else the stored `meeting_n` in `context/seen-items.json`, unchanged; the emitter never writes state. When `meeting_n` advances: `reference/build-pipeline.md` "Per-meeting emit logic" step 10.
+`output/build/emit-slides-data.js` sets the title slide number (`meta.meetingNumber`): `--meeting-n <N>` when passed, else the meeting number stored in `context/seen-items.json` (its code holds the exact read order and fallback), used unchanged; no build script writes `meeting_n`. Incrementing it after validate.js exits 0 is your step: `reference/build-pipeline.md` "Per-meeting emit logic" step 10.
 
 `slides-data.js` is rewritten per run (briefing markdown → emit data file → run pipeline).
 
