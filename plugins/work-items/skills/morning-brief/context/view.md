@@ -36,7 +36,8 @@ Deliver by the JSON line's `page` and `publishes`:
 
 - `page` false or absent: the brief only. Build nothing.
 - `publishes` true: build the page (below) to an untracked temp file, then publish that file with
-  the Artifact tool when it is available; otherwise give the path and say why in one line.
+  the Artifact tool when it is available, as a new artifact each run, never an update to an earlier
+  one, which the operator may have shared; otherwise give the path and say why in one line.
   Publishing does not lower the page's class.
 - Otherwise: build the page to an untracked temp file and give the path.
 
