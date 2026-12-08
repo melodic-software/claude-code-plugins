@@ -112,6 +112,8 @@ make_tree "$t"
 cat >"$t/plugins/alpha/skills/demo/SKILL.md" <<'MD'
 # Demo
 
+- **CRITICAL**: data loss or a security hole.
+- CRITICAL pulls a person in; IMPORTANT findings need a fix before merge.
 - Flag lines like "You MUST always run tests" and marker words (`MUST`, `NEVER`).
 - Rewrite `NEVER push to main` as a plain rule with its reason.
 - The spec uses MUST / SHOULD / MAY keywords.
@@ -121,7 +123,7 @@ Agents MUST read this.
 ```
 MD
 run_check "$t"
-assert_eq "quoted examples, keyword lists and fenced blocks exit 0" "$RC" "0"
+assert_eq "severity labels, quoted examples, keyword lists and fenced blocks exit 0" "$RC" "0"
 
 t="$TMP/emphasis-ratchet"
 make_tree "$t"
