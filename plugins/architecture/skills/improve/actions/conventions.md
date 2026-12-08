@@ -38,7 +38,8 @@ nothing.
 ## Phase 2: Derive from the code and its history
 
 Scope the scan and size its fan-out ("Scope and fan-out"). Walk the code through the Agent tool (`subagent_type=Explore`,
-which excludes the edit tools but holds Bash, or any other exploration subagent available), and
+which excludes the edit tools but holds Bash per its live tool list in
+[built-in subagents](https://code.claude.com/docs/en/sub-agents#built-in-subagents), or any other exploration subagent available), and
 brief each subagent with the three kinds to look for and the evidence each needs from the research file ("What the lens derives").
 
 Feature blueprints come from history, not from one reading of the tree. Read it with read-only git
