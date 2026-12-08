@@ -245,7 +245,8 @@ condition 1 and the actor and author parts of condition 2).
   a person re-runs it. More than 1,000 forged artifacts of one name would push the real record
   past the pages read, which refuses the re-run: a denial, never a pass.
 - **Denied ids.** When `sender` or a `workflow_run` actor has an id in `denied-actor-ids`, the
-  lane stops with `bot-actor`, even though that actor is listed. `maintenance-measure-skill-edit.yml`,
+  lane stops with `bot-actor`, even though that actor is listed; a re-run by a denied id stops
+  with `untrusted-rerunner`. `maintenance-measure-skill-edit.yml`,
   `maintenance-scan-architecture.yml`, `maintenance-tidy-code-upkeep.yml` and
   `upstream-apply-changelog.yml` deny the lanes App bot (`vars.AUTOMATION_LANES_APP_SENDER_ID`),
   so a run of those lanes that the bot dispatches or re-runs stops; every other caller denies
