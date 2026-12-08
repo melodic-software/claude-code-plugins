@@ -1,0 +1,29 @@
+{
+  "name": "testing-hooks",
+  "description": "The testing plugin's edit guard as its own plugin, with no skills: an opt-in PreToolUse hook that names the tests, assertions, skips and expected values a Write or Edit to a test file removes or changes, so it can stay on while the testing skills stay off.",
+  "author": {
+    "name": "Melodic Software",
+    "email": "info@melodicsoftware.com"
+  },
+  "version": "0.0.0",
+  "license": "MIT",
+  "keywords": ["testing", "hooks", "test-weaken", "assertions", "guard", "test"],
+  "metadata": {
+    "category": "testing"
+  },
+  "userConfig": {
+    "test_guards_enabled": {
+      "type": "boolean",
+      "title": "Test guard hooks",
+      "description": "Adds an advisory note when an edit removes tests or assertions, adds a skip or changes an expected value, and, only with rules test-weaken-block: error, denies an added skip or removed test block that adds no test-change: marker; it never asks, and is off by default.",
+      "default": false
+    },
+    "stdin_read_timeout": {
+      "type": "number",
+      "title": "Stdin read timeout (seconds)",
+      "description": "Idle bound on reading the hook payload from stdin: how long the pipe may go silent before the hook gives up and fails open",
+      "default": 2,
+      "min": 1
+    }
+  }
+}

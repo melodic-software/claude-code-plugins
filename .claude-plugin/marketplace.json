@@ -1137,6 +1137,19 @@
       ]
     },
     {
+      "name": "testing-hooks",
+      "source": "./plugins/testing-hooks",
+      "category": "testing",
+      "tags": [
+        "testing",
+        "hooks",
+        "test-weaken",
+        "assertions",
+        "guard",
+        "test"
+      ]
+    },
+    {
       "name": "verification",
       "source": "./plugins/verification",
       "category": "verification",

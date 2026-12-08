@@ -1177,3 +1177,72 @@ lib/ratchet.py -> plugins/performance/scripts/ratchet.py plugins/toolchain/skill
 # Dedicated check: scripts/sync-shared-copies.sh --check. Cluster line for the
 # duplication audit: the root canonical and the copies.
 lib/yaml_subset.py -> plugins/code-metrics/scripts/yaml_subset.py plugins/planning/surface/yaml_subset.py plugins/disk-hygiene/lib/yaml_subset.py
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/rewrite-guard.sh.
+hooks/rewrite-guard.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/hook-lifecycle.sh.
+hooks/hook-lifecycle.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+# Cluster line for the duplication audit: the root canonical and the copies.
+lib/hook-lifecycle.sh -> plugins/*/hooks/hook-lifecycle.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical:
+# lib/parse-concern-value.sh.
+scripts/parse-concern-value.sh
+
+# Dedicated check: scripts/sync-shared-copies.sh --check. Cluster lines for
+# the duplication audit and the size check: testing-hooks carries copies of
+# the testing files its test-weaken hook runs.
+plugins/testing/hooks/scanner-run.sh -> plugins/testing-hooks/hooks/scanner-run.sh
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+plugins/testing/lib/test-ok-fail.sh -> plugins/testing-hooks/lib/test-ok-fail.sh
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+plugins/testing/scripts/resolve-config.sh -> plugins/testing-hooks/scripts/resolve-config.sh
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+plugins/testing/skills/audit/scripts/cant-fail-scan.sh -> plugins/testing-hooks/skills/audit/scripts/cant-fail-scan.sh
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+plugins/testing/skills/audit/scripts/cant-fail-scan.awk -> plugins/testing-hooks/skills/audit/scripts/cant-fail-scan.awk
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+plugins/testing/skills/audit/scripts/mask-js.awk -> plugins/testing-hooks/skills/audit/scripts/mask-js.awk
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+plugins/testing/skills/audit/scripts/runner-config-scan.awk -> plugins/testing-hooks/skills/audit/scripts/runner-config-scan.awk
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+plugins/testing/skills/audit/scripts/retry-config-scan.awk -> plugins/testing-hooks/skills/audit/scripts/retry-config-scan.awk
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+plugins/testing/skills/audit/scripts/adapter-load.awk -> plugins/testing-hooks/skills/audit/scripts/adapter-load.awk
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+plugins/testing/skills/audit/scripts/classify-files.awk -> plugins/testing-hooks/skills/audit/scripts/classify-files.awk
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+plugins/testing/skills/audit/adapters/bash-bats.yaml -> plugins/testing-hooks/skills/audit/adapters/bash-bats.yaml
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+plugins/testing/skills/audit/adapters/bash-harness.yaml -> plugins/testing-hooks/skills/audit/adapters/bash-harness.yaml
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+plugins/testing/skills/audit/adapters/cs-mstest.yaml -> plugins/testing-hooks/skills/audit/adapters/cs-mstest.yaml
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+plugins/testing/skills/audit/adapters/cs-nunit.yaml -> plugins/testing-hooks/skills/audit/adapters/cs-nunit.yaml
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+plugins/testing/skills/audit/adapters/cs-xunit.yaml -> plugins/testing-hooks/skills/audit/adapters/cs-xunit.yaml
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+plugins/testing/skills/audit/adapters/go-testing.yaml -> plugins/testing-hooks/skills/audit/adapters/go-testing.yaml
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+plugins/testing/skills/audit/adapters/js-jest.yaml -> plugins/testing-hooks/skills/audit/adapters/js-jest.yaml
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+plugins/testing/skills/audit/adapters/js-node-test.yaml -> plugins/testing-hooks/skills/audit/adapters/js-node-test.yaml
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+plugins/testing/skills/audit/adapters/js-playwright.yaml -> plugins/testing-hooks/skills/audit/adapters/js-playwright.yaml
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+plugins/testing/skills/audit/adapters/js-vitest.yaml -> plugins/testing-hooks/skills/audit/adapters/js-vitest.yaml
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+plugins/testing/skills/audit/adapters/pwsh-pester.yaml -> plugins/testing-hooks/skills/audit/adapters/pwsh-pester.yaml
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+plugins/testing/skills/audit/adapters/py-pytest.yaml -> plugins/testing-hooks/skills/audit/adapters/py-pytest.yaml
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+plugins/testing/skills/audit/adapters/py-unittest.yaml -> plugins/testing-hooks/skills/audit/adapters/py-unittest.yaml
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+plugins/testing/hooks/test-weaken.sh -> plugins/testing-hooks/hooks/test-weaken.sh
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+plugins/testing/hooks/hooks.json -> plugins/testing-hooks/hooks/hooks.json

@@ -90,7 +90,7 @@ render() {
       return 0
       ;;
     *.mjs | *.cjs | *.js | *.ts) prefix='//' ;;
-    *.sh | *.bash | *.py | *.ps1 | *.psm1 | *.awk | *.jq | *.env) prefix='#' ;;
+    *.sh | *.bash | *.py | *.ps1 | *.psm1 | *.awk | *.jq | *.env | *.yaml | *.yml) prefix='#' ;;
     *.html)
       IFS= read -r first <"$src" || true
       shopt -s nocasematch

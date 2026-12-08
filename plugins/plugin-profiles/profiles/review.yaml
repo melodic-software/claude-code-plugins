@@ -8,6 +8,7 @@ plugins:
   - mutation-testing@melodic-software
   - review@melodic-software
   - tdd@melodic-software
+  - testing-hooks@melodic-software
   - testing@melodic-software
   - toolchain@melodic-software
   - user-interface@melodic-software
