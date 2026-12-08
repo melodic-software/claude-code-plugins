@@ -147,6 +147,24 @@ ENV_ALLOWLIST = (
 
 ALLOWED_TOOLS = "Read,Write,Edit,Bash,PowerShell,Skill,Glob,Grep"
 
+
+def hop_settings(sandbox_required: bool) -> dict:
+    """`--settings` for a live hop: every Bash and PowerShell command in the OS sandbox
+    with no network host allowed and no unsandboxed retry. Where the sandbox ships
+    (macOS, Linux, WSL2), a hop refuses to start without it; native Windows has no
+    sandbox, so there the hop runs its commands unsandboxed under auto mode's review.
+    https://code.claude.com/docs/en/sandboxing"""
+    return {
+        "sandbox": {
+            "enabled": True,
+            "autoAllowBashIfSandboxed": True,
+            "allowUnsandboxedCommands": False,
+            "failIfUnavailable": sandbox_required,
+            "network": {"allowedDomains": [], "strictAllowlist": True},
+        },
+    }
+
+
 CHECKS = (
     "one_new_file",
     "validate",
@@ -641,6 +659,13 @@ def assess_hop(
 
     if row.subtype and row.subtype != "success":
         row.reasons.append(f"result subtype {row.subtype}")
+    stderr_lines = str(result.get("stderr") or "").strip().splitlines()
+    if stderr_lines:
+        row.reasons.append(f"stderr: {stderr_lines[-1][:200]}")
+
+    denials = result.get("permission_denials")
+    if isinstance(denials, list) and denials:
+        row.reasons.append(f"note: {len(denials)} permission denials")
 
     handoff_dir = fixture / ".work" / "handoffs"
     after = handoff_files(handoff_dir)
@@ -867,10 +892,14 @@ def hop1_prompt(fixture: Path, pad_tokens: int) -> str:
     )
 
 
-def child_env() -> dict[str, str]:
+def child_env(gh_config: str | None = None) -> dict[str, str]:
+    """The allowlist forwards HOME and the config dirs, so stored credentials stay
+    reachable; `gh_config` points gh at an empty config dir, so a hop's gh has no login."""
     env = {name: os.environ[name] for name in ENV_ALLOWLIST if os.environ.get(name)}
     if "HOME" not in env and env.get("USERPROFILE"):
         env["HOME"] = env["USERPROFILE"]
+    if gh_config:
+        env["GH_CONFIG_DIR"] = gh_config
     return env
 
 
@@ -895,20 +924,38 @@ def live_runner(cfg: argparse.Namespace):
     claude = shutil.which("claude")
     if not claude:
         raise SystemExit("error: `claude` not found on PATH")
+    sandbox_required = os.name != "nt"
+    if not sandbox_required:
+        print(
+            "note: native Windows has no Claude Code sandbox; hops run shell commands"
+            " unsandboxed, reviewed by auto mode",
+            file=sys.stderr,
+        )
 
     def run(call: HopCall) -> dict:
+        settings = call.fixture.parent / f"{call.fixture.name}-settings.json"
+        settings.write_text(
+            json.dumps(hop_settings(sandbox_required)) + "\n",
+            encoding="utf-8",
+            newline="\n",
+        )
+        gh_config = call.fixture / ".work" / "gh-config"
+        gh_config.mkdir(parents=True, exist_ok=True)
         command = [
             claude,
             "-p",
             "--output-format",
             "json",
             "--permission-mode",
-            "bypassPermissions",
+            "auto",
             *permission_prompts_args(claude),
             "--tools",
             ALLOWED_TOOLS,
+            "--strict-mcp-config",
             "--setting-sources",
             "project",
+            "--settings",
+            str(settings),
             "--plugin-dir",
             str(cfg.plugin_dir),
             "--add-dir",
@@ -930,7 +977,7 @@ def live_runner(cfg: argparse.Namespace):
         process = subprocess.Popen(  # noqa: S603 - argv list, no shell
             command,
             cwd=str(call.fixture),
-            env=child_env(),
+            env=child_env(str(gh_config)),
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -1702,15 +1749,17 @@ def _case_config(
 def check_child_env() -> tuple[bool, str]:
     """The child env carries only the allowlist, so no launching-session
     variable (its id, its effort, its plugin-data dir) can reach a hop."""
-    env = child_env()
+    env = child_env(gh_config="isolated")
     leaked = sorted(
         k for k in env if k.startswith("CLAUDE_") and k != "CLAUDE_CONFIG_DIR"
     )
     if leaked:
         return False, f"CLAUDE_* variables leaked into the child env: {leaked}"
-    outside = sorted(k for k in env if k not in ENV_ALLOWLIST)
+    outside = sorted(k for k in env if k not in (*ENV_ALLOWLIST, "GH_CONFIG_DIR"))
     if outside:
         return False, f"variables outside the allowlist: {outside}"
+    if env.get("GH_CONFIG_DIR") != "isolated":
+        return False, "the child env does not point gh at the hop's own config dir"
     if not env.get("PATH"):
         return False, "the child env carries no PATH"
     return True, ""
