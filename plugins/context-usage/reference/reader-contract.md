@@ -203,14 +203,14 @@ file without `valid_until` (an older module) is stale: the module rewrites it wi
 
 > **Why the module computes the percentage.** The status line's `used_percentage` changed basis
 > in Claude Code 2.1.336, from `context_window_size` to the auto-compact window, while on
-> 2.1.337 the mods API's `$.session.usage()` `percent` still reads against the model's window. A
+> 2.1.339 the mods API's `$.session.usage()` `percent` still reads against the model's window. A
 > percentage computed from the counts and published beside its window keeps the snapshot's
 > meaning fixed whichever basis an upstream percentage moves to.
 >
 > - **Pointer**: when deciding what the status line's percentage is measured against, fetch
 >   [status line: context window fields](https://code.claude.com/docs/en/statusline#context-window-fields)
 >   live; for the mods API's `percent`, the per-build mod types (`SessionContextUsage`).
-> - **As of**: 2026-12-04, Claude Code 2.1.337
+> - **As of**: 2026-12-08, Claude Code 2.1.339
 > - **Recheck trigger**: a release note touches the status line's `context_window` fields or
 >   `$.session.usage()`.
 >
@@ -674,20 +674,22 @@ compaction-timing choice on its own terms.
 
 ## Prompt cache
 
-The statusline payload's `prompt_cache` object is the only first-party source of the main
-conversation's cache state (warm or cold, expiry, re-cache size, hit ratio, misses and the last
-miss's cause). A mod's `$.session.usage()` does not carry it, so the module neither reads nor
-snapshots it: the snapshot carries `context_window` only. `plugins/context-usage/scripts/cache-line.mjs`
+The statusline payload's `prompt_cache` object carries the main conversation's cache state (warm
+or cold, expiry, re-cache size, hit ratio, misses and the last miss's cause). A mod's
+`$.session.usage()` carries part of it as `promptCache` (warm, expiry, TTL, re-cache size and the
+last miss's causes; no hit ratio or miss counts) from Claude Code 2.1.333 on. The module neither
+reads nor snapshots either: the snapshot carries `context_window` only. `plugins/context-usage/scripts/cache-line.mjs`
 reads the object from a statusline JSON payload on stdin and prints one status-line segment, or
 nothing when the object is absent. It prints whatever cause names `last_miss_cause.causes` carries,
 with no fixed list of its own. The segment covers the main conversation only: the object leaves
 out subagent and workflow requests, and a status line does not run in cloud or `-p` sessions
 (see `reference/cloud-headless-capture.md`). Pointer: for the object, its fields and the
 `expires_at` re-run, see <https://code.claude.com/docs/en/statusline#prompt-cache-fields> and
-<https://code.claude.com/docs/en/statusline#last-miss-cause>; for what a mod receives, see
-<https://code.claude.com/docs/en/plugins/mods/reference>. Recheck trigger: the mods reference adds
-prompt-cache state to `$.session.usage()`, at which point the band row can carry this line
-instead.
+<https://code.claude.com/docs/en/statusline#last-miss-cause>; for what a mod receives, the
+`SessionPromptCache` type the [mods reference](https://code.claude.com/docs/en/plugins/mods/reference)
+points to, and [changelog 2.1.333](https://code.claude.com/docs/en/changelog#2-1-333). Recheck
+trigger: `promptCache` gains the hit ratio and miss counts, at which point the band row can carry
+this line instead.
 
 ## Zones (machine-scope tuning, optional)
 
