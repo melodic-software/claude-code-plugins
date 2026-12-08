@@ -77,14 +77,11 @@ function request({ compare, ...inputs }, ...answers) {
   const logs = Object.fromEntries(["auth", "oidc", "sleep", "compare"].map((name) => [name, path.join(dir, `${name}.log`)]));
   for (const log of Object.values(logs)) writeFileSync(log, "");
   const env = {
-    MODE: "token",
     BROKER_URL: "https://broker.example.net/api/token",
     AUDIENCE: "melodic-lanes-token-broker",
     LANE: "pr-unblock",
     ACTIVITY: "resolve-conflicts",
     PR_NUMBER: "42",
-    ISSUE_NUMBER: "",
-    DISPATCHER_RUN_ID: "",
     EFFECT: "mutate-branch",
     CONTENTS: "write",
     PULL_REQUESTS: "read",
@@ -162,7 +159,7 @@ const GITHUB_UNAVAILABLE = {
   status: "503",
   body: { error: "unavailable", reason: "github-unavailable", detail: "GET /repos/melodic-software/claude-code-plugins failed with status 403" },
 };
-const ISSUE_LANE = { LANE: "work-resolve-issue", ACTIVITY: "resolve-issue", PR_NUMBER: "", ISSUE_NUMBER: "77" };
+const NO_PR_LANE = { LANE: "maintenance-tidy-code-upkeep", ACTIVITY: "push-upkeep-branch", PR_NUMBER: "" };
 const BACKOFF = [20, 40];
 const JITTER = 20;
 const BUDGET = 60;
@@ -176,7 +173,7 @@ function assertBackoff(sleeps, count) {
 }
 
 test("a 503 github-unavailable is retried after backoff, with a fresh OIDC token, until the mint", () => {
-  const run = request(ISSUE_LANE, GITHUB_UNAVAILABLE, GITHUB_UNAVAILABLE, {});
+  const run = request(NO_PR_LANE, GITHUB_UNAVAILABLE, GITHUB_UNAVAILABLE, {});
   assert.equal(run.status, 0, run.stdout);
   assert.equal(run.auth.length, 3);
   assert.deepEqual(run.auth, ["Authorization: Bearer oidc-token-1", "Authorization: Bearer oidc-token-2", "Authorization: Bearer oidc-token-3"]);
@@ -186,7 +183,7 @@ test("a 503 github-unavailable is retried after backoff, with a fresh OIDC token
 });
 
 test("a 503 github-unavailable on every attempt fails red after three requests", () => {
-  const run = request(ISSUE_LANE, GITHUB_UNAVAILABLE);
+  const run = request(NO_PR_LANE, GITHUB_UNAVAILABLE);
   assert.equal(run.status, 1);
   assert.equal(run.auth.length, 3);
   assertBackoff(run.sleeps, 2);
@@ -197,19 +194,19 @@ test("a 503 github-unavailable on every attempt fails red after three requests",
 });
 
 test("a Retry-After header longer than the backoff sets the wait", () => {
-  const run = request(ISSUE_LANE, { ...GITHUB_UNAVAILABLE, headers: "HTTP/2 503\r\nRetry-After: 45\r\n\r\n" }, {});
+  const run = request(NO_PR_LANE, { ...GITHUB_UNAVAILABLE, headers: "HTTP/2 503\r\nRetry-After: 45\r\n\r\n" }, {});
   assert.equal(run.status, 0, run.stdout);
   assert.deepEqual(run.sleeps, [45]);
 });
 
 test("a Retry-After with a leading zero is read as decimal seconds", () => {
-  const run = request(ISSUE_LANE, { ...GITHUB_UNAVAILABLE, headers: "HTTP/2 503\r\nRetry-After: 045\r\n\r\n" }, {});
+  const run = request(NO_PR_LANE, { ...GITHUB_UNAVAILABLE, headers: "HTTP/2 503\r\nRetry-After: 045\r\n\r\n" }, {});
   assert.equal(run.status, 0, run.stdout);
   assert.deepEqual(run.sleeps, [45]);
 });
 
 test("a Retry-After past the 1-minute budget fails red at once", () => {
-  const run = request(ISSUE_LANE, { ...GITHUB_UNAVAILABLE, headers: "HTTP/2 503\r\nretry-after: 61\r\n\r\n" }, {});
+  const run = request(NO_PR_LANE, { ...GITHUB_UNAVAILABLE, headers: "HTTP/2 503\r\nretry-after: 61\r\n\r\n" }, {});
   assert.equal(run.status, 1);
   assert.equal(run.auth.length, 1);
   assert.deepEqual(run.sleeps, []);
@@ -230,7 +227,7 @@ const rateLimited = (retryAfter) => ({
 });
 
 test("a 503 github-rate-limited waits its Retry-After plus jitter, not the backoff ladder", () => {
-  const run = request(ISSUE_LANE, rateLimited(30), {});
+  const run = request(NO_PR_LANE, rateLimited(30), {});
   assert.equal(run.status, 0, run.stdout);
   assert.deepEqual(run.auth, ["Authorization: Bearer oidc-token-1", "Authorization: Bearer oidc-token-2"]);
   assert.equal(run.sleeps.length, 1);
@@ -239,7 +236,7 @@ test("a 503 github-rate-limited waits its Retry-After plus jitter, not the backo
 });
 
 test("a 503 github-rate-limited on every attempt fails red after three requests, its waits within the budget", () => {
-  const run = request(ISSUE_LANE, rateLimited(20));
+  const run = request(NO_PR_LANE, rateLimited(20));
   assert.equal(run.status, 1);
   assert.equal(run.auth.length, 3);
   assert.equal(run.sleeps.length, 2);
@@ -249,13 +246,13 @@ test("a 503 github-rate-limited on every attempt fails red after three requests,
 });
 
 test("a 503 github-rate-limited with no Retry-After waits a minute", () => {
-  const run = request(ISSUE_LANE, { ...rateLimited(30), headers: "HTTP/2 503\r\n\r\n" }, {});
+  const run = request(NO_PR_LANE, { ...rateLimited(30), headers: "HTTP/2 503\r\n\r\n" }, {});
   assert.equal(run.status, 0, run.stdout);
   assert.deepEqual(run.sleeps, [60]);
 });
 
 test("a second github-rate-limited answer whose wait would pass the budget is not waited", () => {
-  const run = request(ISSUE_LANE, { ...rateLimited(30), headers: "HTTP/2 503\r\n\r\n" }, rateLimited(1), {});
+  const run = request(NO_PR_LANE, { ...rateLimited(30), headers: "HTTP/2 503\r\n\r\n" }, rateLimited(1), {});
   assert.equal(run.status, 1);
   assert.equal(run.auth.length, 2);
   assert.deepEqual(run.sleeps, [60]);
@@ -263,7 +260,7 @@ test("a second github-rate-limited answer whose wait would pass the budget is no
 });
 
 test("a github-rate-limited wait that ends inside the 1-minute budget is taken, its jitter cut to fit", () => {
-  const run = request(ISSUE_LANE, rateLimited(50), {});
+  const run = request(NO_PR_LANE, rateLimited(50), {});
   assert.equal(run.status, 0, run.stdout);
   assert.equal(run.sleeps.length, 1);
   assert.ok(run.sleeps[0] >= 50 && run.sleeps[0] <= BUDGET, `sleep is ${run.sleeps[0]}`);
@@ -271,7 +268,7 @@ test("a github-rate-limited wait that ends inside the 1-minute budget is taken, 
 
 test("a github-rate-limited Retry-After past the 1-minute budget fails at once, naming the limit and its reset", () => {
   const before = Math.floor(Date.now() / 1000);
-  const run = request(ISSUE_LANE, rateLimited(BUDGET + 1), {});
+  const run = request(NO_PR_LANE, rateLimited(BUDGET + 1), {});
   const afterRun = Math.ceil(Date.now() / 1000);
   assert.equal(run.status, 1);
   assert.equal(run.auth.length, 1);
@@ -286,7 +283,7 @@ test("a github-rate-limited Retry-After past the 1-minute budget fails at once, 
 });
 
 test("with rate-limit-hold-ok, a github-rate-limited Retry-After past the budget holds green with a notice and no token", () => {
-  const run = request({ ...ISSUE_LANE, RATE_LIMIT_HOLD_OK: "true" }, rateLimited(BUDGET + 1), {});
+  const run = request({ ...NO_PR_LANE, RATE_LIMIT_HOLD_OK: "true" }, rateLimited(BUDGET + 1), {});
   assert.equal(run.status, 0, run.stdout);
   assert.equal(run.auth.length, 1, "one broker request, no resend");
   assert.deepEqual(run.sleeps, [], "no wait past the budget is taken");
@@ -300,7 +297,7 @@ test("with rate-limit-hold-ok, a github-rate-limited Retry-After past the budget
 });
 
 test("with rate-limit-hold-ok, github-rate-limited on all three requests holds green after waits within the budget", () => {
-  const run = request({ ...ISSUE_LANE, RATE_LIMIT_HOLD_OK: "true" }, rateLimited(20));
+  const run = request({ ...NO_PR_LANE, RATE_LIMIT_HOLD_OK: "true" }, rateLimited(20));
   assert.equal(run.status, 0, run.stdout);
   assert.equal(run.auth.length, 3);
   assert.ok(run.sleeps.reduce((a, b) => a + b, 0) <= BUDGET, `sleeps: ${run.sleeps}`);
@@ -308,7 +305,7 @@ test("with rate-limit-hold-ok, github-rate-limited on all three requests holds g
 });
 
 test("without rate-limit-hold-ok, the same rate limit past the budget still fails red", () => {
-  const run = request(ISSUE_LANE, rateLimited(BUDGET + 1), {});
+  const run = request(NO_PR_LANE, rateLimited(BUDGET + 1), {});
   assert.equal(run.status, 1);
   assert.match(run.stdout, /^::error::lane-token-denied: /m);
   assert.doesNotMatch(run.output, /skip-reason/);
@@ -316,27 +313,21 @@ test("without rate-limit-hold-ok, the same rate limit past the budget still fail
 
 test("with rate-limit-hold-ok, github-unavailable and mint-unavailable still fail red", () => {
   for (const answer of [GITHUB_UNAVAILABLE, { status: "503", body: { reason: "mint-unavailable", detail: "d" } }]) {
-    const run = request({ ...ISSUE_LANE, RATE_LIMIT_HOLD_OK: "true" }, answer);
+    const run = request({ ...NO_PR_LANE, RATE_LIMIT_HOLD_OK: "true" }, answer);
     assert.equal(run.status, 1, `${answer.body.reason}: ${run.stdout}`);
     assert.doesNotMatch(run.output, /skip-reason/);
   }
 });
 
-test("check mode with rate-limit-hold-ok holds a rate limit past the budget with no allow", () => {
-  const run = request({ ...CHECK, RATE_LIMIT_HOLD_OK: "true" }, rateLimited(BUDGET + 1));
-  assert.equal(run.status, 0, run.stdout);
-  assert.equal(run.output, "skip-reason=rate-limited\n");
-});
-
 test("a rate-limit-hold-ok other than true or false fails before the broker request", () => {
-  const run = request({ ...ISSUE_LANE, RATE_LIMIT_HOLD_OK: "yes" }, rateLimited(BUDGET + 1));
+  const run = request({ ...NO_PR_LANE, RATE_LIMIT_HOLD_OK: "yes" }, rateLimited(BUDGET + 1));
   assert.equal(run.status, 1);
   assert.equal(run.auth.length, 0);
   assert.match(run.stdout, /::error::rate-limit-hold-ok must be true or false/);
 });
 
 test("a 503 mint-unavailable is not retried and fails red saying it is final", () => {
-  const run = request(ISSUE_LANE, { status: "503", body: { error: "unavailable", reason: "mint-unavailable", detail: "d" } }, {});
+  const run = request(NO_PR_LANE, { status: "503", body: { error: "unavailable", reason: "mint-unavailable", detail: "d" } }, {});
   assert.equal(run.status, 1);
   assert.equal(run.auth.length, 1);
   assert.deepEqual(run.sleeps, []);
@@ -347,7 +338,7 @@ test("a 503 mint-unavailable is not retried and fails red saying it is final", (
 });
 
 test("an already-minted after a retried github-unavailable fails red naming both", () => {
-  const run = request(ISSUE_LANE, GITHUB_UNAVAILABLE, { status: "403", body: { error: "denied", reason: "already-minted", detail: "check run 1 already received its mint" } });
+  const run = request(NO_PR_LANE, GITHUB_UNAVAILABLE, { status: "403", body: { error: "denied", reason: "already-minted", detail: "check run 1 already received its mint" } });
   assert.equal(run.status, 1);
   assert.equal(run.auth.length, 2);
   assert.match(
@@ -366,24 +357,13 @@ for (const [status, reason] of [
   ["500", "internal"],
 ]) {
   test(`a ${status} ${reason} is not retried`, () => {
-    const run = request(ISSUE_LANE, { status, body: { reason, detail: "d" } }, {});
+    const run = request(NO_PR_LANE, { status, body: { reason, detail: "d" } }, {});
     assert.equal(run.status, 1);
     assert.equal(run.auth.length, 1);
     assert.deepEqual(run.sleeps, []);
     assert.match(run.output, new RegExp(`^failure-reason=lane-token-denied: the broker answered ${status} with reason ${reason}: d$`, "m"));
   });
 }
-
-test("check mode retries a 503 github-unavailable too", () => {
-  const run = request(
-    { MODE: "check", EFFECT: "", CONTENTS: "", PULL_REQUESTS: "", ISSUES: "", PR_NUMBER: "" },
-    GITHUB_UNAVAILABLE,
-    { body: { decision: "allow", lane: "pr-unblock", activity: "resolve-conflicts" } },
-  );
-  assert.equal(run.status, 0, run.stdout);
-  assert.equal(run.auth.length, 2);
-  assertBackoff(run.sleeps, 1);
-});
 
 const SUPERSEDED = {
   status: "403",
@@ -506,41 +486,6 @@ test("a pr-not-open-ok other than true or false fails before the broker request"
   assert.equal(run.body, null);
 });
 
-const CHECK = { MODE: "check", EFFECT: "", CONTENTS: "", PULL_REQUESTS: "", ISSUES: "", PR_NUMBER: "" };
-const CHECK_ALLOW = { body: { decision: "allow", lane: "pr-unblock", activity: "resolve-conflicts" } };
-
-test("check mode with kill-switch-ok ends a 403 kill-switch green with skip-reason kill-switch and no allow", () => {
-  const run = request({ ...CHECK, KILL_SWITCH_OK: "true" }, KILLED);
-  assert.equal(run.status, 0, run.stdout);
-  assert.match(run.stdout, /^::notice::lane-check-stopped: the broker refused the check because a lanes kill switch is on, a designed stop;/m);
-  assert.doesNotMatch(run.stdout, /::error::/);
-  assert.equal(run.output, "skip-reason=kill-switch\n");
-  assert.equal(run.body, '{"lane":"pr-unblock","activity":"resolve-conflicts"}');
-});
-
-test("check mode with kill-switch-ok still fails red on any other denial", () => {
-  for (const answer of [{ status: "403", body: { reason: "workflow-modified" } }, { ...KILLED, status: "500" }]) {
-    const run = request({ ...CHECK, KILL_SWITCH_OK: "true" }, answer);
-    assert.equal(run.status, 1, answer.status);
-    assert.match(run.output, /^failure-reason=lane-check-denied: the broker answered /m, answer.status);
-    assert.doesNotMatch(run.output, /skip-reason|allowed/, answer.status);
-  }
-});
-
-test("check mode without kill-switch-ok still fails a 403 kill-switch red, as in run 41576258964", () => {
-  const run = request(CHECK, KILLED);
-  assert.equal(run.status, 1);
-  assert.equal(run.output, `failure-reason=${KILLED_ERROR.replace("lane-token-denied", "lane-check-denied")}\n`);
-});
-
-test("check mode, with or without kill-switch-ok, sets allowed=true on an allow and no skip-reason", () => {
-  for (const ok of ["true", "false"]) {
-    const run = request({ ...CHECK, KILL_SWITCH_OK: ok }, CHECK_ALLOW);
-    assert.equal(run.status, 0, run.stdout);
-    assert.equal(run.output, "allowed=true\n", ok);
-  }
-});
-
 test("a kill-switch-ok other than true or false fails before the broker request", () => {
   const run = request({ ...MERGE, KILL_SWITCH_OK: "yes" }, KILLED);
   assert.equal(run.status, 1);
@@ -650,12 +595,12 @@ for (const [name, inputs] of [
   ["a short head SHA", { HEAD_SHA: "abc123" }],
   ["no default branch", { DEFAULT_BRANCH: "" }],
   ["no token", { API_TOKEN: "" }],
-  ["no PR number", { PR_NUMBER: "", ISSUE_NUMBER: "77" }],
+  ["no PR number", { PR_NUMBER: "" }],
 ]) {
   test(`pr-workflow-change-ok with ${name} fails before the broker request`, () => {
     const run = request({ ...PR_CHANGE, ...inputs });
     assert.equal(run.status, 1);
-    assert.match(run.stdout, /::error::pr-workflow-change-ok needs token mode, a PR number, a head SHA, the default branch and a GitHub token/);
+    assert.match(run.stdout, /::error::pr-workflow-change-ok needs a PR number, a head SHA, the default branch and a GitHub token/);
     assert.equal(run.body, null);
   });
 }
@@ -674,77 +619,6 @@ test("a superseded-ok other than true or false fails before the broker request",
   assert.equal(run.body, null);
 });
 
-test("a dispatcher run id is sent as dispatcher_run_id, an integer", () => {
-  const run = request({ DISPATCHER_RUN_ID: "38155572048" });
-  assert.equal(run.status, 0, run.stdout);
-  assert.deepEqual(JSON.parse(run.body), {
-    lane: "pr-unblock",
-    activity: "resolve-conflicts",
-    pr_number: 42,
-    dispatcher_run_id: 38155572048,
-  });
-  assert.match(run.output, /^mint-id=5550001-1$/m);
-});
-
-test("an expected upstream head rides with the dispatcher run id as expected_upstream_head, with no pushed_commit when nothing was pushed", () => {
-  const head = "9".repeat(40);
-  const run = request({ DISPATCHER_RUN_ID: "38155572048", EXPECTED_UPSTREAM_HEAD: head, PUSHED_COMMIT: "" });
-  assert.equal(run.status, 0, run.stdout);
-  assert.deepEqual(JSON.parse(run.body), {
-    lane: "pr-unblock",
-    activity: "resolve-conflicts",
-    pr_number: 42,
-    dispatcher_run_id: 38155572048,
-    expected_upstream_head: head,
-  });
-});
-
-test("an expected upstream head without a dispatcher run id, or not a SHA, fails before the broker request", () => {
-  for (const env of [{ EXPECTED_UPSTREAM_HEAD: "9".repeat(40) }, { DISPATCHER_RUN_ID: "38155572048", EXPECTED_UPSTREAM_HEAD: "main" }]) {
-    const run = request(env);
-    assert.notEqual(run.status, 0);
-    assert.match(run.stdout, /::error::the expected upstream head must be a commit SHA and ride with a dispatcher run id/);
-    assert.equal(run.body, null);
-  }
-});
-
-test("a reply-job mint after a push sends the pushed commit as pushed_commit beside expected_upstream_head", () => {
-  const head = "9".repeat(40);
-  const pushed = "0123456789abcdef0123456789abcdef01234567";
-  const run = request({ ACTIVITY: "address-feedback", DISPATCHER_RUN_ID: "38155572048", EXPECTED_UPSTREAM_HEAD: head, PUSHED_COMMIT: pushed });
-  assert.equal(run.status, 0, run.stdout);
-  assert.deepEqual(JSON.parse(run.body), {
-    lane: "pr-unblock",
-    activity: "address-feedback",
-    pr_number: 42,
-    dispatcher_run_id: 38155572048,
-    expected_upstream_head: head,
-    pushed_commit: pushed,
-  });
-  assert.match(run.output, /^token=ghs_lane$/m);
-});
-
-for (const [name, env] of [
-  ["without an expected upstream head", { DISPATCHER_RUN_ID: "38155572048", PUSHED_COMMIT: "a".repeat(40) }],
-  ["in upper case", { DISPATCHER_RUN_ID: "38155572048", EXPECTED_UPSTREAM_HEAD: "9".repeat(40), PUSHED_COMMIT: "A".repeat(40) }],
-  ["one character short", { DISPATCHER_RUN_ID: "38155572048", EXPECTED_UPSTREAM_HEAD: "9".repeat(40), PUSHED_COMMIT: "a".repeat(39) }],
-  ["a branch name", { DISPATCHER_RUN_ID: "38155572048", EXPECTED_UPSTREAM_HEAD: "9".repeat(40), PUSHED_COMMIT: "main" }],
-]) {
-  test(`a pushed commit ${name} fails before the broker request`, () => {
-    const run = request(env);
-    assert.equal(run.status, 1);
-    assert.match(run.stdout, /::error::the pushed commit must be a commit SHA and ride with an expected upstream head/);
-    assert.equal(run.body, null);
-  });
-}
-
-test("check mode refuses a pushed commit before the broker request", () => {
-  const run = request({ MODE: "check", EFFECT: "", CONTENTS: "", PULL_REQUESTS: "", ISSUES: "", PR_NUMBER: "", PUSHED_COMMIT: "a".repeat(40) });
-  assert.equal(run.status, 1);
-  assert.match(run.stdout, /::error::check mode takes no effect, grant, PR number, release, or dispatcher run id/);
-  assert.equal(run.body, null);
-});
-
 test("a broker denial fails red and writes its reason as the failure-reason output", () => {
   const run = request(
     {},
@@ -758,84 +632,15 @@ test("a broker denial fails red and writes its reason as the failure-reason outp
   assert.doesNotMatch(run.output, /^token=/m);
 });
 
-test("an empty dispatcher run id leaves the body as it was", () => {
+test("a PR lane's body carries lane, activity and pr_number only", () => {
   const run = request({ LANE: "pr-refine", ACTIVITY: "fix-docs" });
   assert.equal(run.status, 0, run.stdout);
   assert.deepEqual(JSON.parse(run.body), { lane: "pr-refine", activity: "fix-docs", pr_number: 42 });
 });
 
-for (const value of ["0", "0123", "12a", "-5", "1 2", "1234567890123456"]) {
-  test(`a malformed dispatcher run id (${JSON.stringify(value)}) fails red before the broker request`, () => {
-    const run = request({ DISPATCHER_RUN_ID: value });
-    assert.equal(run.status, 1);
-    assert.match(run.stdout, /::error::the dispatcher run id is malformed/);
-    assert.equal(run.body, null);
-  });
-}
-
-test("an issue number is sent as issue_number, an integer, with no pr_number", () => {
-  const run = request({ LANE: "work-resolve-issue", ACTIVITY: "resolve-issue", PR_NUMBER: "", ISSUE_NUMBER: "77" });
-  assert.equal(run.status, 0, run.stdout);
-  assert.deepEqual(JSON.parse(run.body), { lane: "work-resolve-issue", activity: "resolve-issue", issue_number: 77 });
-  assert.match(run.output, /^mint-id=5550001-1$/m);
-});
-
-for (const value of ["0", "0123", "12a", "-5", "1 2", "12345678901"]) {
-  test(`a malformed issue number (${JSON.stringify(value)}) fails red before the broker request`, () => {
-    const run = request({ PR_NUMBER: "", ISSUE_NUMBER: value });
-    assert.equal(run.status, 1);
-    assert.match(run.stdout, /::error::the issue number is malformed/);
-    assert.equal(run.body, null);
-  });
-}
-
-for (const [name, inputs] of [
-  ["a PR number", { PR_NUMBER: "42" }],
-  ["a dispatcher run id", { PR_NUMBER: "", DISPATCHER_RUN_ID: "38155572048" }],
-]) {
-  test(`an issue number with ${name} fails red before the broker request`, () => {
-    const run = request({ ISSUE_NUMBER: "77", ...inputs });
-    assert.equal(run.status, 1);
-    assert.match(run.stdout, /::error::an issue number goes without a PR number or dispatcher run id/);
-    assert.equal(run.body, null);
-  });
-}
-
-const INTAKE_CALLER = { CALLER_WORKFLOW_REF: "melodic-software/claude-code-plugins/.github/workflows/intake-triage.yml@refs/heads/main", CALLER_EVENT: "workflow_dispatch" };
-
-test("check mode refuses an issue number from any caller but an intake-triage.yml dispatch on main", () => {
-  for (const caller of [
-    {},
-    { ...INTAKE_CALLER, CALLER_EVENT: "issues" },
-    { ...INTAKE_CALLER, CALLER_WORKFLOW_REF: "melodic-software/claude-code-plugins/.github/workflows/intake-triage.yml@refs/heads/feature" },
-    { ...INTAKE_CALLER, CALLER_WORKFLOW_REF: "melodic-software/claude-code-plugins/.github/workflows/work-resolve-issue.yml@refs/heads/main" },
-  ]) {
-    const run = request({ ...CHECK, LANE: "intake-triage", ACTIVITY: "triage-issue", ISSUE_NUMBER: "77", ...caller });
-    assert.equal(run.status, 1, JSON.stringify(caller));
-    assert.match(run.stdout, /::error::check mode sends issue_number only from an intake-triage\.yml dispatch on refs\/heads\/main/);
-    assert.equal(run.body, null);
-  }
-});
-
-test("an intake-triage.yml dispatch's check sends lane, activity and issue_number as a JSON integer, and must send it", () => {
-  const run = request({ ...CHECK, LANE: "intake-triage", ACTIVITY: "triage-issue", ISSUE_NUMBER: "77", ...INTAKE_CALLER }, { body: { decision: "allow", lane: "intake-triage", activity: "triage-issue" } });
-  assert.equal(run.status, 0, run.stdout);
-  assert.deepEqual(JSON.parse(run.body), { lane: "intake-triage", activity: "triage-issue", issue_number: 77 });
-  const missing = request({ ...CHECK, LANE: "intake-triage", ACTIVITY: "triage-issue", ISSUE_NUMBER: "", ...INTAKE_CALLER });
-  assert.equal(missing.status, 1);
-  assert.match(missing.stdout, /::error::an intake-triage\.yml check sends the dispatched issue number as issue_number/);
-  assert.equal(missing.body, null);
-});
-
-test("any other caller's check sends only lane and activity", () => {
-  const run = request({ ...CHECK, CALLER_WORKFLOW_REF: "melodic-software/claude-code-plugins/.github/workflows/pr-unblock-fix-ci.yml@refs/heads/main", CALLER_EVENT: "workflow_dispatch" }, CHECK_ALLOW);
-  assert.equal(run.status, 0, run.stdout);
-  assert.deepEqual(Object.keys(JSON.parse(run.body)).sort(), ["activity", "lane"]);
-});
-
 const RELEASE_LANE = { LANE: "upstream-apply-changelog", ACTIVITY: "apply-changelog-branches", PR_NUMBER: "" };
 
-test("a release is sent as release, a string, with no pr_number or issue_number", () => {
+test("a release is sent as release, a string, with no pr_number", () => {
   const run = request({ ...RELEASE_LANE, RELEASE: "2.1.312" });
   assert.equal(run.status, 0, run.stdout);
   assert.deepEqual(JSON.parse(run.body), { lane: "upstream-apply-changelog", activity: "apply-changelog-branches", release: "2.1.312" });
@@ -851,23 +656,10 @@ for (const value of ["2.1", "2.1.312.1", "v2.1.312", "02.1.312", "2.01.312", "2.
   });
 }
 
-for (const [name, inputs] of [
-  ["a PR number", { PR_NUMBER: "42" }],
-  ["an issue number", { ISSUE_NUMBER: "77" }],
-  ["a dispatcher run id", { DISPATCHER_RUN_ID: "38155572048" }],
-]) {
-  test(`a release with ${name} fails red before the broker request`, () => {
-    const run = request({ ...RELEASE_LANE, RELEASE: "2.1.312", ...inputs });
-    assert.equal(run.status, 1);
-    assert.match(run.stdout, /::error::a release goes without a PR number, issue number or dispatcher run id/);
-    assert.equal(run.body, null);
-  });
-}
-
-test("check mode refuses a release before the broker request", () => {
-  const run = request({ MODE: "check", EFFECT: "", CONTENTS: "", PULL_REQUESTS: "", ISSUES: "", PR_NUMBER: "", RELEASE: "2.1.312" });
+test("a release with a PR number fails red before the broker request", () => {
+  const run = request({ ...RELEASE_LANE, RELEASE: "2.1.312", PR_NUMBER: "42" });
   assert.equal(run.status, 1);
-  assert.match(run.stdout, /::error::check mode takes no effect, grant, PR number, release, or dispatcher run id/);
+  assert.match(run.stdout, /::error::a release goes without a PR number/);
   assert.equal(run.body, null);
 });
 
@@ -965,28 +757,5 @@ test("a malformed rate_limit warns, writes no notice, and still passes", () => {
     assert.match(run.stdout, /::warning::lane-token-quota-unread: /, JSON.stringify(rate_limit));
     assert.doesNotMatch(run.stdout, /title=api-budget/);
     assert.match(run.output, /^token=ghs_lane$/m);
-  }
-});
-
-test("check mode refuses an actions grant before the broker request", () => {
-  const run = request({ MODE: "check", EFFECT: "", CONTENTS: "", PULL_REQUESTS: "", ISSUES: "", PR_NUMBER: "", ACTIONS: "read" });
-  assert.equal(run.status, 1);
-  assert.match(run.stdout, /::error::check mode takes no effect, grant/);
-  assert.equal(run.body, null);
-});
-
-test("check mode requires BROKER_URL to end in a /token path segment and rejects dispatcher or release inputs", () => {
-  const base = { MODE: "check", EFFECT: "", CONTENTS: "", PULL_REQUESTS: "", ISSUES: "", PR_NUMBER: "", ISSUE_NUMBER: "" };
-  for (const bad of ["https://token", "https://h.example", "https://h.example/api/xtoken"]) {
-    const run = request({ ...base, BROKER_URL: bad });
-    assert.equal(run.status, 1, bad);
-    assert.match(run.stdout, /does not end in a \/token path segment/, bad);
-    assert.equal(run.body, null);
-  }
-  for (const extra of [{ DISPATCHER_RUN_ID: "123" }, { RELEASE: "2.1.312" }]) {
-    const run = request({ ...base, ...extra });
-    assert.equal(run.status, 1, JSON.stringify(extra));
-    assert.match(run.stdout, /check mode takes no effect, grant, PR number, release, or dispatcher run id/);
-    assert.equal(run.body, null);
   }
 });

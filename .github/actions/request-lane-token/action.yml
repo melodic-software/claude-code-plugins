@@ -1,7 +1,7 @@
 name: Request Lane Token
 description: >
-  Exchange this job's GitHub OIDC token at the lanes token broker. In `token`
-  mode, the default, it gets one lane App installation token: it retries only
+  Exchange this job's GitHub OIDC token at the lanes token broker for one
+  lane App installation token: it retries only
   a 503 `github-unavailable` or a transient OIDC token request failure, with
   backoff, or `github-rate-limited`, after its `Retry-After`, masks the token,
   and fails red, after
@@ -11,22 +11,13 @@ description: >
   of failing, with `kill-switch-ok` a `kill-switch` refusal skips with a
   notice, with `pr-not-open-ok` a `pr-not-eligible` refusal of a pull
   request no longer open skips with a notice, and with `rate-limit-hold-ok`
-  a rate limit past the retry budget holds with a notice. In `check` mode it
-  asks the
-  broker's check endpoint, which mints nothing, whether a read lane may run,
-  and fails red on anything but an allow, or, with `kill-switch-ok`, a
-  `kill-switch` refusal, which skips with a notice. Contract: README.md.
+  a rate limit past the retry budget holds with a notice. Contract: README.md.
 
 inputs:
-  mode:
-    description: "`token` mints the write lane's token; `check` asks the check endpoint and mints nothing."
-    required: false
-    default: token
   broker-url:
     description: >
       The broker's token endpoint, normally `vars.LANES_BROKER_URL`. Empty
-      fails red; not `https://` also fails red. `check` mode posts to the same URL with its final `/token`
-      replaced by `/check`.
+      fails red; not `https://` also fails red.
     required: true
   audience:
     description: The OIDC audience the broker accepts, normally `vars.LANES_BROKER_AUDIENCE`. Empty fails red.
@@ -38,75 +29,43 @@ inputs:
     description: The activity. Sent to the broker.
     required: true
   pr-number:
-    description: The gated PR number; sent as `pr_number` when set. The broker needs it off `pull_request`. `token` mode only.
-    required: false
-    default: ""
-  issue-number:
-    description: >-
-      The issue an `issues` lane works; sent as `issue_number` when set, which
-      the broker needs on an `issues` event and an intake-triage.yml dispatch.
-      Never with `pr-number` or `dispatcher-run-id`. In `check` mode only a
-      `workflow_dispatch` run of intake-triage.yml on refs/heads/main sends it,
-      and must; the broker answers 400 to it from any other caller.
+    description: The gated PR number; sent as `pr_number` when set. The broker needs it off `pull_request`.
     required: false
     default: ""
   release:
     description: >-
       The Claude Code release an upstream-apply-changelog.yml job works, one
       MAJOR.MINOR.PATCH; sent as `release`, a string, which the broker needs
-      from that caller and refuses from any other. Never with `pr-number`,
-      `issue-number` or `dispatcher-run-id`. Any other value fails red.
-      `token` mode only.
-    required: false
-    default: ""
-  dispatcher-run-id:
-    description: >-
-      The pr-unblock-dispatch.yml run that dispatched this run; sent as
-      `dispatcher_run_id` when set, which the broker needs for a run sent by
-      github-actions[bot]. `token` mode only.
-    required: false
-    default: ""
-  expected-upstream-head:
-    description: >-
-      For a job after pr-unblock's model job, the head that job was gated on;
-      sent as `expected_upstream_head`, with `dispatcher-run-id` only. A
-      lowercase commit SHA. `token` mode only.
-    required: false
-    default: ""
-  pushed-commit:
-    description: >-
-      With `expected-upstream-head`, the commit this run's push job pushed
-      onto that head; sent as `pushed_commit`, the one other head the broker
-      accepts. A lowercase commit SHA. Empty, when nothing was pushed, sends
-      no key. `token` mode only.
+      from that caller and refuses from any other. Never with `pr-number`.
+      Any other value fails red.
     required: false
     default: ""
   effect:
-    description: The effect resolved for this activity, compared with the broker's answer. Required in `token` mode, empty in `check` mode.
+    description: The effect resolved for this activity, compared with the broker's answer. Required.
     required: false
     default: ""
   contents:
-    description: The resolved grant's `contents`, `read` or `write`, compared with the broker's answer. Required in `token` mode, empty in `check` mode.
+    description: The resolved grant's `contents`, `read` or `write`, compared with the broker's answer. Required.
     required: false
     default: ""
   pull-requests:
-    description: The resolved grant's `pull-requests`, `read` or `write`, compared with the broker's answer. Required in `token` mode, empty in `check` mode.
+    description: The resolved grant's `pull-requests`, `read` or `write`, compared with the broker's answer. Required.
     required: false
     default: ""
   issues:
-    description: The resolved grant's `issues`, `read` or `write`, compared with the broker's answer. Required in `token` mode, empty in `check` mode.
+    description: The resolved grant's `issues`, `read` or `write`, compared with the broker's answer. Required.
     required: false
     default: ""
   actions:
     description: >-
       The resolved grant's `actions`: `read` when the activity grant adds it,
-      else empty; empty expects no `actions` permission. `token` mode only.
+      else empty; empty expects no `actions` permission.
     required: false
     default: ""
   actions-variables:
     description: >-
       The resolved grant's `actions-variables`: `write` when the activity grant
-      adds it, else empty. `token` mode only.
+      adds it, else empty.
     required: false
     default: ""
   superseded-ok:
@@ -120,16 +79,12 @@ inputs:
     default: "false"
   kill-switch-ok:
     description: >-
-      `true` ends the step green, with a `lane-token-stopped` notice
-      (`lane-check-stopped` in `check` mode), no token and the
+      `true` ends the step green, with a `lane-token-stopped` notice, no token and the
       `skip-reason` output `kill-switch`, when the broker answers 403 with
       reason `kill-switch`: a kill switch turned on after this run read its
       variables, a designed stop. Every step that uses the token must run
       only when the `token` output is set, and every job that depends on this
-      one must skip on `skip-reason`. In `check` mode the same refusal ends
-      green with `skip-reason` `kill-switch` and `allowed` unset, so a caller
-      reads the allow from `allowed`, never from the step's outcome. Any other
-      denial still fails red. Default `false`.
+      one must skip on `skip-reason`. Any other denial still fails red. Default `false`.
     required: false
     default: "false"
   rate-limit-hold-ok:
@@ -139,8 +94,7 @@ inputs:
       answer is 503 `github-rate-limited`: a rate limit the 1-minute retry
       budget could not wait out, an unknown the caller holds on (outage
       posture element 2). The same token-output and `skip-reason` rules as
-      `kill-switch-ok` bind the caller; in `check` mode `allowed` stays
-      unset. Default `false`.
+      `kill-switch-ok` bind the caller. Default `false`.
     required: false
     default: "false"
   pr-not-open-ok:
@@ -161,8 +115,8 @@ inputs:
       naming a `.github/workflows/` file that the pull request itself changes:
       the GitHub compare from `default-branch` to `head-sha` lists it. Any
       other denial, a refusal that does not parse, a file the compare does not
-      list, or a failed compare read still fails red. `token` mode with
-      `pr-number` only. Default `false`.
+      list, or a failed compare read still fails red. With `pr-number` only.
+      Default `false`.
     required: false
     default: "false"
   head-sha:
@@ -180,7 +134,7 @@ inputs:
 
 outputs:
   token:
-    description: The lane App token, masked; set only in `token` mode when every check passed.
+    description: The lane App token, masked; set only when every check passed.
     value: ${{ steps.request.outputs.token }}
   expires-at:
     description: The token's expiry, as the broker returned it.
@@ -200,9 +154,6 @@ outputs:
       `rate-limit-hold-ok` did, `pr-not-open` when `pr-not-open-ok` did;
       empty otherwise.
     value: ${{ steps.request.outputs.skip-reason }}
-  allowed:
-    description: "`true` when a `check` mode request got the broker's allow; unset otherwise."
-    value: ${{ steps.request.outputs.allowed }}
 
 runs:
   using: composite
@@ -211,19 +162,12 @@ runs:
       id: request
       shell: bash
       env:
-        MODE: ${{ inputs.mode }}
         BROKER_URL: ${{ inputs.broker-url }}
         AUDIENCE: ${{ inputs.audience }}
         LANE: ${{ inputs.lane }}
         ACTIVITY: ${{ inputs.activity }}
         PR_NUMBER: ${{ inputs.pr-number }}
-        ISSUE_NUMBER: ${{ inputs.issue-number }}
-        CALLER_WORKFLOW_REF: ${{ github.workflow_ref }}
-        CALLER_EVENT: ${{ github.event_name }}
         RELEASE: ${{ inputs.release }}
-        DISPATCHER_RUN_ID: ${{ inputs.dispatcher-run-id }}
-        EXPECTED_UPSTREAM_HEAD: ${{ inputs.expected-upstream-head }}
-        PUSHED_COMMIT: ${{ inputs.pushed-commit }}
         EFFECT: ${{ inputs.effect }}
         CONTENTS: ${{ inputs.contents }}
         PULL_REQUESTS: ${{ inputs.pull-requests }}

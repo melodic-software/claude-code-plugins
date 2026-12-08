@@ -7,9 +7,6 @@ gives the activity and valid for at most one hour. No workflow holds the App key
 [ADR 0058](../../../docs/adr/0058-mint-lane-app-tokens-through-an-oidc-broker.md) records the
 decision; [The broker](#the-broker) says what the broker checks.
 
-`mode: check` asks the broker's check endpoint whether a read lane may run, and mints nothing
-([Check mode](#check-mode)).
-
 ## Inputs
 
 [`action.yml`](action.yml) declares each input with its default and description.
@@ -28,7 +25,7 @@ decision; [The broker](#the-broker) says what the broker checks.
    HTTP status or curl exit, titled `GitHub rate limit` on a 429 and `GitHub server error`
    otherwise. Any other failure is final.
 3. Sends a `POST` to `broker-url` with `Authorization: Bearer <OIDC token>` and the body
-   `{"lane", "activity", "pr_number"?, "issue_number"?, "release"?, "dispatcher_run_id"?}`. It sends
+   `{"lane", "activity", "pr_number"?, "release"?}`. It sends
    at most three requests, each with a fresh OIDC token, counting step 2's retries, and retries only
    two 503s that come before the broker reserves the job's mint, as GitHub's
    [rate-limit guidance](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#exceeding-the-rate-limit)
@@ -121,32 +118,6 @@ default branch's files, so its refusal means the default branch moved and must s
 PR's code writes never reaches the decision. A PR that changes the workflow running the job already
 controls that job, so this adds nothing it could not already do.
 
-## Check mode
-
-With `mode: check` the action takes only `broker-url`, `audience`, `lane` and `activity`, and
-`issue-number` from an `intake-triage.yml` dispatch, which must pass it; a `pr-number`, `release`,
-effect or grant fails it red, and so does an `issue-number` from any other caller or a missing one
-from intake, so a check never carries the write path's inputs. It posts to `broker-url`, retrying a 503 `github-unavailable` or `github-rate-limited` as in step 3, with its final `/token` replaced by `/check` (a URL
-that does not match `^https://[^/]+/(.+/)?token$` fails red), with the body `{"lane", "activity"}` (plus `issue_number`, a JSON integer, from intake), and passes only on a 200
-whose `decision` is `allow` and whose `lane` and `activity` are its own. Any other answer fails red
-with `lane-check-denied`; no response is `broker-unreachable`. An allow sets `allowed=true`. With
-`kill-switch-ok: true`, a 403 `kill-switch` ends green with a `lane-check-stopped` notice,
-`skip-reason=kill-switch` and no `allowed`, so the job reads the allow from `allowed`, never from
-the step's outcome.
-
-```yaml
-- name: Ask the broker whether the lane may run
-  if: steps.kill.outputs.proceed == 'true'
-  uses: ./.base/.github/actions/request-lane-token
-  with:
-    mode: check
-    broker-url: ${{ vars.LANES_BROKER_URL }}
-    audience: ${{ vars.LANES_BROKER_AUDIENCE }}
-    lane: ${{ inputs.lane }}
-    activity: ${{ inputs.activity }}
-    kill-switch-ok: true
-```
-
 ## Revoking the token
 
 The job revokes the token as soon as the work that needs it is done, in a final step with
@@ -178,7 +149,7 @@ Both are organization variables declared in github-iac
 
 This repository's own workflows mint in their own jobs, through
 [`setup-maintenance-write`](../setup-maintenance-write/action.yml) or this action directly, with no
-`pr_number`, `issue_number` or `dispatcher_run_id`:
+`pr_number`:
 
 - `upstream-apply-changelog.yml`, on its `schedule` or a `workflow_dispatch`, sends `release`, the
   Claude Code release it works as `MAJOR.MINOR.PATCH`; the broker refuses `release` from any other
@@ -193,9 +164,10 @@ This repository's own workflows mint in their own jobs, through
   `file-architecture-findings` activity only, with issues write and nothing else.
 
 A dispatch, and a re-run of any of them, must be started by a listed human; a scheduled run has no
-actor check. Each job mints one effect: the broker never grants `contents` and `pull_requests` write in one mint, nor `merge` or
-`actions`. It derives the grant from the default-branch tip's config, never from the request, and
-mints a token for this repository only, with exactly `contents`, `pull_requests` and `issues`; step
+actor check. For these four callers, each job mints one effect: the broker never grants `contents`
+and `pull_requests` write in one mint, nor `merge` or `actions`, and mints a token for this
+repository only, with exactly `contents`, `pull_requests` and `issues`. It derives the grant from
+the default-branch tip's config, never from the request; step
 5 catches a job whose base SHA resolves the activity differently. It reserves the job's
 `check_run_id` before it mints, so a second request from the job is denied `already-minted`. It
 reads the kill switches live, so a `kill-switch` refusal means a switch turned on after the job's

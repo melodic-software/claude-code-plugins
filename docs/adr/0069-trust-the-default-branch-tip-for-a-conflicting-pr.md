@@ -37,7 +37,7 @@ The write runner takes a caller input `trusted-base`, `pr-base` by default or `d
 3. Both pr-unblock jobs pass `trusted-base: default-tip`; no other caller passes the input, so
    every other lane keeps the `pr-base` default. Basis:
    `pr-unblock-resolve-conflicts.yml`, the `trusted-base: default-tip`
-   input of each job that calls a runner; [`pr-run-activity.md:61`](https://github.com/melodic-software/claude-code-plugins/blob/e2cc5dacdc81aab3bd786992a91aaab9140bb78b/docs/conventions/pr-pipeline/pr-run-activity.md?plain=1#L61).
+   input of each job that calls a runner; [`pr-run-activity.md:61`](https://github.com/melodic-software/claude-code-plugins/blob/e2cc5dacdc81aab3bd786992a91aaab9140bb78b/docs/conventions/pr-pipeline/pr-run-activity.md?plain=1#L63).
 
 ## Alternatives considered
 
