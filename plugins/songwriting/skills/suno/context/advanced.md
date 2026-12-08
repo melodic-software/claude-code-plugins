@@ -146,9 +146,9 @@ The field is already negative, so "no" / "without" / "exclude" are redundant ins
 
 **Division of labor:**
 
-- **Exclude styles field** = global removal (entire song)
+- **Style prompt** = song-wide negatives first, as inline `no X` (see [style.md Negative prompts](style.md#negative-prompts))
+- **Exclude styles field** = song-wide fallback when inline negatives are ignored (bare nouns)
 - **Per-section overrides in lyrics** = section-scoped exclusions (`[Verse: piano only, no drums]`)
-- **Style prompt** = inline `no X` negatives stay here; see [style.md Negative prompts](style.md#negative-prompts) for placement and when to switch to the Exclude field
 
 ### Vocal Gender (Male / Female toggle)
 

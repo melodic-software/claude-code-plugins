@@ -58,7 +58,9 @@ Rewrite or remove.
 
 The 2-3 axis limit used here, in Step 7, in the Step 8 audit and in the
 failure modes is a synthesis heuristic, not a rule Pat states. Pat requires
-the bridge to contrast (`bridge.md`); the count is a starting point.
+a different rhyme scheme, number of lines and line lengths, plus something
+different to say (`bridge.md`, Chapter 23 Option 1); the count is a
+starting point.
 
 ```text
 Pick 2-3 axes to contrast against the verses:
@@ -72,7 +74,7 @@ Pick 2-3 axes to contrast against the verses:
 - **Tense**: verses present → bridge past or future
 - **Tone-of-voice**: verses controlled → bridge raw (or vice versa)
 
-Pick 2-3. Not all 8. That overshoots into chaos. (A working heuristic,
+Pick 2-3. Not all 8. That overshoots into chaos. (A synthesis heuristic,
 not Pat's rule.)
 
 Which axes match the perspective shift?
