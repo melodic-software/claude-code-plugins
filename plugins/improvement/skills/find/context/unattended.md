@@ -335,3 +335,12 @@ strictly exceeds `find_dismissal_breaker_percent` (default `15`, configurable `5
 emit an explicit `breaker:` notice in the report naming the signal, dismissal rate, sample size
 (`numerator/denominator`), and threshold. The signal stays report-only until an operator resets stale
 entries, improves the producer, or tunes `find_dismissal_breaker_percent`.
+
+`node <plugin-root>/skills/find/scripts/dismissal-breaker.mjs` computes this tally. Pipe it one JSON
+request with `percent` (the resolved `find_dismissal_breaker_percent`, a JSON integer),
+`closedItems` (each closed filed item as `{ "ref", "body", "dismissed" }`, `dismissed` true when it
+closed as won't-fix/not-planned, `ref` in the same form `dismissed.jsonl` records as `issue_ref`)
+and `dismissedJsonl` (the text of `dismissed.jsonl`, or `""` when it does not exist). Its `demoted`
+list names the signals to hold back from filing, each demoted row's `notice` is the `breaker:` line
+to report, and every `warnings` entry goes in the run report. A command that exits non-zero or prints
+no JSON result leaves the breaker unevaluated: file nothing that run, with a `gap:` line.
