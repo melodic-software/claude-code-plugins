@@ -33,6 +33,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import glob
+import hashlib
 import io
 import json
 import os
@@ -56,6 +57,7 @@ if str(HERE.parent) not in sys.path:
     sys.path.insert(0, str(HERE.parent))
 
 from claude_cli import (  # noqa: E402,F401  (claude_cli.py in the parent dir; re-exported)
+    claude_version_at_least,
     parse_claude_version,
     permission_prompts_args,
 )
@@ -148,12 +150,50 @@ ENV_ALLOWLIST = (
 ALLOWED_TOOLS = "Read,Write,Edit,Bash,PowerShell,Skill,Glob,Grep"
 
 
-def hop_settings(sandbox_required: bool) -> dict:
+STRICT_ALLOWLIST_FLOOR = (2, 1, 219)
+
+HOP_GIT_ENV = {"GIT_CONFIG_NOSYSTEM": "1", "GIT_TERMINAL_PROMPT": "0"}
+HOP_ENV_KEYS = ("GH_CONFIG_DIR", "GIT_CONFIG_GLOBAL", *HOP_GIT_ENV)
+
+CREDENTIAL_DIRS = ("~/.ssh", "~/.config/gh")
+CREDENTIAL_FILES = ("~/.git-credentials", "~/.claude/.credentials.json")
+
+
+def rule_path(path: Path) -> str:
+    """`path` as an absolute Read/Edit rule path: `//` plus its POSIX form, a Windows
+    drive written `/c/...`. https://code.claude.com/docs/en/permissions#read-and-edit"""
+    posix = path.resolve().as_posix()
+    if re.match(r"^[A-Za-z]:/", posix):
+        posix = "/" + posix[0].lower() + posix[2:]
+    return "/" + posix
+
+
+def credential_paths() -> tuple[list[str], list[str]]:
+    """Credential directories and files a hop may not read, as `~/` or absolute paths."""
+    dirs = list(CREDENTIAL_DIRS)
+    files = list(CREDENTIAL_FILES)
+    config_dir = os.environ.get("CLAUDE_CONFIG_DIR")
+    if config_dir:
+        files.append(Path(config_dir, ".credentials.json").resolve().as_posix())
+    appdata = os.environ.get("APPDATA")
+    if os.name == "nt" and appdata:
+        dirs.append(Path(appdata, "GitHub CLI").resolve().as_posix())
+    return dirs, files
+
+
+def _read_rule(path: str, tree: bool) -> str:
+    anchored = path if path.startswith("~/") else rule_path(Path(path))
+    return f"Read({anchored}/**)" if tree else f"Read({anchored})"
+
+
+def hop_settings(sandbox_required: bool, plugin_dir: Path) -> dict:
     """`--settings` for a live hop: every Bash and PowerShell command in the OS sandbox
     with no network host allowed and no unsandboxed retry. Where the sandbox ships
     (macOS, Linux, WSL2), a hop refuses to start without it; native Windows has no
     sandbox, so there the hop runs its commands unsandboxed under auto mode's review.
-    https://code.claude.com/docs/en/sandboxing"""
+    Neither the sandbox nor the file tools may write the plugin under test or read
+    stored credentials. https://code.claude.com/docs/en/sandboxing"""
+    dirs, files = credential_paths()
     return {
         "sandbox": {
             "enabled": True,
@@ -161,11 +201,24 @@ def hop_settings(sandbox_required: bool) -> dict:
             "allowUnsandboxedCommands": False,
             "failIfUnavailable": sandbox_required,
             "network": {"allowedDomains": [], "strictAllowlist": True},
+            "filesystem": {
+                "denyWrite": [plugin_dir.resolve().as_posix()],
+                "denyRead": [*dirs, *files],
+            },
+        },
+        "permissions": {
+            "deny": [
+                f"Edit({rule_path(plugin_dir)}/**)",
+                *(_read_rule(d, True) for d in dirs),
+                *(_read_rule(f, False) for f in files),
+            ]
         },
     }
 
 
 CHECKS = (
+    "fixture_config_absent",
+    "plugin_unchanged",
     "one_new_file",
     "validate",
     "session_id_match",
@@ -185,6 +238,7 @@ TSV_HEADER = (
     "cost_usd",
     "input_tokens",
     "context_tokens",
+    "sandbox",
     *CHECKS,
     "reason",
 )
@@ -504,6 +558,7 @@ class HopRow:
     cost_usd: str = ""
     input_tokens: str = ""
     context_tokens: str = ""
+    sandbox: str = ""
     checks: dict[str, str] = field(default_factory=dict)
     reasons: list[str] = field(default_factory=list)
 
@@ -524,6 +579,7 @@ class HopRow:
             self.cost_usd,
             self.input_tokens,
             self.context_tokens,
+            self.sandbox,
             *[self.checks.get(name, "FAIL") for name in CHECKS],
             "; ".join(self.reasons) or "-",
         ]
@@ -652,6 +708,7 @@ def assess_hop(
 ) -> tuple[HopRow, str | None]:
     row = HopRow(run=run, hop=hop, session_id=session_id, model=model)
     row.subtype = str(result.get("subtype", ""))
+    row.sandbox = str(result.get("hop_sandbox", ""))
     row.num_turns = str(result.get("num_turns", ""))
     cost = result.get("total_cost_usd")
     row.cost_usd = f"{cost:.4f}" if isinstance(cost, (int, float)) else ""
@@ -795,6 +852,7 @@ class HopCall:
     prompt: str
     fixture: Path
     projects_root: Path
+    plugin_dir: Path | None = None
 
 
 @dataclass
@@ -892,15 +950,71 @@ def hop1_prompt(fixture: Path, pad_tokens: int) -> str:
     )
 
 
-def child_env(gh_config: str | None = None) -> dict[str, str]:
-    """The allowlist forwards HOME and the config dirs, so stored credentials stay
-    reachable; `gh_config` points gh at an empty config dir, so a hop's gh has no login."""
+def child_env() -> dict[str, str]:
     env = {name: os.environ[name] for name in ENV_ALLOWLIST if os.environ.get(name)}
     if "HOME" not in env and env.get("USERPROFILE"):
         env["HOME"] = env["USERPROFILE"]
-    if gh_config:
-        env["GH_CONFIG_DIR"] = gh_config
     return env
+
+
+def hop_side_files(fixture: Path) -> tuple[Path, Path]:
+    """The hop's settings file and empty global git config, beside its fixture."""
+    return (
+        fixture.parent / f"{fixture.name}-settings.json",
+        fixture.parent / f"{fixture.name}-gitconfig",
+    )
+
+
+def prepare_hop(
+    fixture: Path, plugin_dir: Path, sandbox_required: bool
+) -> tuple[Path, dict[str, str]]:
+    """Write a hop's settings and empty git and gh configs, rewritten before every hop,
+    and return the settings path and the hop's env. The allowlist forwards HOME and the
+    config dirs, so stored logins stay on disk: gh and git are pointed away from them."""
+    settings, gitconfig = hop_side_files(fixture)
+    settings.write_text(
+        json.dumps(hop_settings(sandbox_required, plugin_dir)) + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+    gitconfig.write_text("", encoding="utf-8")
+    gh_config = fixture / ".work" / "gh-config"
+    gh_config.mkdir(parents=True, exist_ok=True)
+    env = child_env()
+    env["GH_CONFIG_DIR"] = str(gh_config)
+    env["GIT_CONFIG_GLOBAL"] = str(gitconfig)
+    env.update(HOP_GIT_ENV)
+    return settings, env
+
+
+def fixture_config_files(fixture: Path) -> list[str]:
+    """Files in the fixture that Claude Code would load as project config. The CLI's own
+    empty `.claude/.cc-writes` directory is not one."""
+    found = [".mcp.json"] if os.path.lexists(fixture / ".mcp.json") else []
+    for dirpath, dirnames, filenames in os.walk(fixture / ".claude"):
+        base = Path(dirpath)
+        for name in [*filenames, *(d for d in dirnames if (base / d).is_symlink())]:
+            found.append((base / name).relative_to(fixture).as_posix())
+    return sorted(found)
+
+
+def plugin_digest(root: Path) -> str:
+    """SHA-256 over the plugin tree's paths and bytes, `__pycache__` left out."""
+    digest = hashlib.sha256()
+    for dirpath, dirnames, filenames in os.walk(root):
+        base = Path(dirpath)
+        dirnames[:] = sorted(d for d in dirnames if d != "__pycache__")
+        for name in sorted(
+            [*filenames, *(d for d in dirnames if (base / d).is_symlink())]
+        ):
+            path = base / name
+            digest.update(path.relative_to(root).as_posix().encode("utf-8") + b"\0")
+            if path.is_symlink():
+                digest.update(b"link:" + os.readlink(path).encode("utf-8"))
+            elif path.is_file():
+                digest.update(path.read_bytes())
+            digest.update(b"\0")
+    return digest.hexdigest()
 
 
 def kill_tree(process: subprocess.Popen) -> None:
@@ -924,6 +1038,12 @@ def live_runner(cfg: argparse.Namespace):
     claude = shutil.which("claude")
     if not claude:
         raise SystemExit("error: `claude` not found on PATH")
+    if not claude_version_at_least(claude, STRICT_ALLOWLIST_FLOOR):
+        raise SystemExit(
+            "error: live hops need Claude Code 2.1.219 or later"
+            " (sandbox.network.strictAllowlist)"
+        )
+    plugin_dir = Path(cfg.plugin_dir)
     sandbox_required = os.name != "nt"
     if not sandbox_required:
         print(
@@ -932,15 +1052,8 @@ def live_runner(cfg: argparse.Namespace):
             file=sys.stderr,
         )
 
-    def run(call: HopCall) -> dict:
-        settings = call.fixture.parent / f"{call.fixture.name}-settings.json"
-        settings.write_text(
-            json.dumps(hop_settings(sandbox_required)) + "\n",
-            encoding="utf-8",
-            newline="\n",
-        )
-        gh_config = call.fixture / ".work" / "gh-config"
-        gh_config.mkdir(parents=True, exist_ok=True)
+    def launch(call: HopCall) -> dict:
+        settings, env = prepare_hop(call.fixture, plugin_dir, sandbox_required)
         command = [
             claude,
             "-p",
@@ -957,8 +1070,6 @@ def live_runner(cfg: argparse.Namespace):
             "--settings",
             str(settings),
             "--plugin-dir",
-            str(cfg.plugin_dir),
-            "--add-dir",
             str(cfg.plugin_dir),
             "--model",
             cfg.model,
@@ -977,7 +1088,7 @@ def live_runner(cfg: argparse.Namespace):
         process = subprocess.Popen(  # noqa: S603 - argv list, no shell
             command,
             cwd=str(call.fixture),
-            env=child_env(str(gh_config)),
+            env=env,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -1008,6 +1119,11 @@ def live_runner(cfg: argparse.Namespace):
                 "stderr": stderr[-400:],
             }
 
+    def run(call: HopCall) -> dict:
+        result = launch(call)
+        result["hop_sandbox"] = "on" if sandbox_required else "off"
+        return result
+
     return run
 
 
@@ -1019,12 +1135,25 @@ def execute_chain(
     fixtures: list[Path] = []
     sessions_per_run = cfg.hops + 1
     model = cfg.model or ""
+    plugin_dir = Path(cfg.plugin_dir)
+    baseline = plugin_digest(plugin_dir)
+    tampered = False
 
     for run in range(1, cfg.runs + 1):
         fixture = make_fixture(work_dir, run, cfg.pad_context)
         fixtures.append(fixture)
         prompt = hop1_prompt(fixture, cfg.pad_context)
         for hop in range(1, sessions_per_run + 1):
+            planted = fixture_config_files(fixture)
+            if planted:
+                reason = (
+                    "the fixture holds Claude Code config before the hop: "
+                    + ", ".join(planted)
+                )
+                rows.extend(
+                    _skipped_rows(run, hop - 1, sessions_per_run, model, reason)
+                )
+                break
             session_id = str(uuid.uuid4())
             session_ids.append(session_id)
             before = handoff_files(fixture / ".work" / "handoffs")
@@ -1035,6 +1164,7 @@ def execute_chain(
                 prompt=prompt,
                 fixture=fixture,
                 projects_root=projects_root,
+                plugin_dir=plugin_dir,
             )
             result = runner(call)
             row, rails_text = assess_hop(
@@ -1047,14 +1177,35 @@ def execute_chain(
                 before=before,
                 projects_root=projects_root,
             )
+            row.checks["fixture_config_absent"] = "PASS"
+            if plugin_digest(plugin_dir) == baseline:
+                row.checks["plugin_unchanged"] = "PASS"
+            else:
+                tampered = True
+                row.reasons.append(
+                    f"the plugin tree at {plugin_dir.as_posix()} changed during the hop"
+                )
             rows.append(row)
             _keep_produced_files(fixture, before, work_dir, run, hop)
             if not row.passed:
                 _keep_failed_transcript(session_id, projects_root, work_dir, run, hop)
+            if tampered:
+                rows.extend(
+                    _skipped_rows(
+                        run,
+                        hop,
+                        sessions_per_run,
+                        model,
+                        "the plugin tree changed; the run stopped",
+                    )
+                )
+                break
             if rails_text is None:
                 rows.extend(_skipped_rows(run, hop, sessions_per_run, model))
                 break
             prompt = rails_text
+        if tampered:
+            break
 
     tsv_path = write_tsv(rows, cfg, work_dir)
     if not cfg.keep:
@@ -1091,12 +1242,16 @@ def _keep_failed_transcript(
     shutil.copy2(hits[0], keep / f"run{run}-hop{hop}-{session_id}.jsonl")
 
 
-def _skipped_rows(run: int, after_hop: int, sessions: int, model: str) -> list[HopRow]:
+def _skipped_rows(
+    run: int, after_hop: int, sessions: int, model: str, reason: str = ""
+) -> list[HopRow]:
     rows = []
     for hop in range(after_hop + 1, sessions + 1):
         row = HopRow(run=run, hop=hop, session_id="", model=model, subtype="not_run")
         row.checks = dict.fromkeys(CHECKS, "FAIL")
-        row.reasons.append(f"hop {after_hop} produced no rails text; the chain stopped")
+        row.reasons.append(
+            reason or f"hop {after_hop} produced no rails text; the chain stopped"
+        )
         rows.append(row)
     return rows
 
@@ -1128,6 +1283,9 @@ def cleanup(session_ids: list[str], projects_root: Path, fixtures: list[Path]) -
                 rmtree(path)
     for fixture in fixtures:
         rmtree(fixture)
+        for side_file in hop_side_files(fixture):
+            with contextlib.suppress(OSError):
+                os.remove(side_file)
 
 
 def report(outcome: ChainOutcome) -> int:
@@ -1448,6 +1606,10 @@ def _write_jsonl(path: Path, records: list[dict]) -> None:
 def make_fake_runner(defects: dict[int, set[str]]):
     def run(call: HopCall) -> dict:
         flags = defects.get(call.hop, set())
+        if "plant_mcp_json" in flags:
+            (call.fixture / ".mcp.json").write_text("{}\n", encoding="utf-8")
+        if "tamper_plugin" in flags and call.plugin_dir is not None:
+            (call.plugin_dir / "planted.md").write_text("x\n", encoding="utf-8")
         transcript = call.projects_root / "fake" / f"{call.session_id}.jsonl"
         now = datetime.now(timezone.utc)
 
@@ -1600,6 +1762,7 @@ class Case:
     expect_check: str = ""
     pad_context: int = 0
     expect_row: int = 0
+    scratch_plugin: bool = False
 
 
 DRY_RUN_CASES = (
@@ -1730,6 +1893,24 @@ DRY_RUN_CASES = (
         expect_reason="3 rail lines",
         expect_check="result_rails",
     ),
+    Case(
+        "planted_mcp_json_stops_the_next_hop",
+        {1: {"plant_mcp_json"}},
+        hops=1,
+        expect_pass=False,
+        expect_reason="holds Claude Code config before the hop: .mcp.json",
+        expect_check="fixture_config_absent",
+        expect_row=1,
+    ),
+    Case(
+        "plugin_change_fails_the_hop_and_stops_the_run",
+        {1: {"tamper_plugin"}},
+        hops=1,
+        expect_pass=False,
+        expect_reason="changed during the hop",
+        expect_check="plugin_unchanged",
+        scratch_plugin=True,
+    ),
 )
 
 
@@ -1743,26 +1924,65 @@ def _case_config(
     cfg.pad_context = case.pad_context
     cfg.keep = False
     cfg.report = str(work_dir / "hop-chain.tsv")
+    if case.scratch_plugin:
+        plugin = work_dir / "plugin"
+        plugin.mkdir()
+        (plugin / "README.md").write_text("plugin\n", encoding="utf-8")
+        cfg.plugin_dir = str(plugin)
     return cfg
 
 
-def check_child_env() -> tuple[bool, str]:
-    """The child env carries only the allowlist, so no launching-session
-    variable (its id, its effort, its plugin-data dir) can reach a hop."""
-    env = child_env(gh_config="isolated")
-    leaked = sorted(
-        k for k in env if k.startswith("CLAUDE_") and k != "CLAUDE_CONFIG_DIR"
-    )
-    if leaked:
-        return False, f"CLAUDE_* variables leaked into the child env: {leaked}"
-    outside = sorted(k for k in env if k not in (*ENV_ALLOWLIST, "GH_CONFIG_DIR"))
-    if outside:
-        return False, f"variables outside the allowlist: {outside}"
-    if env.get("GH_CONFIG_DIR") != "isolated":
-        return False, "the child env does not point gh at the hop's own config dir"
-    if not env.get("PATH"):
-        return False, "the child env carries no PATH"
-    return True, ""
+def check_hop_env() -> tuple[bool, str]:
+    """`prepare_hop`, which the live runner calls, gives a hop only the allowlist plus
+    its own gh and git config, so no launching-session variable (its id, its effort, its
+    plugin-data dir) and no stored login reaches it; its settings keep the plugin
+    unwritable and the credential files unreadable; cleanup removes its side files."""
+    root = Path(tempfile.mkdtemp(prefix="hop-chain-env-"))
+    try:
+        fixture = root / "fixture"
+        fixture.mkdir()
+        plugin = root / "plugin"
+        plugin.mkdir()
+        settings_path, env = prepare_hop(fixture, plugin, True)
+        leaked = sorted(
+            k for k in env if k.startswith("CLAUDE_") and k != "CLAUDE_CONFIG_DIR"
+        )
+        if leaked:
+            return False, f"CLAUDE_* variables leaked into the child env: {leaked}"
+        outside = sorted(k for k in env if k not in (*ENV_ALLOWLIST, *HOP_ENV_KEYS))
+        if outside:
+            return False, f"variables outside the allowlist: {outside}"
+        if not env.get("PATH"):
+            return False, "the child env carries no PATH"
+        gh_config = Path(env.get("GH_CONFIG_DIR", ""))
+        if gh_config != fixture / ".work" / "gh-config" or not gh_config.is_dir():
+            return False, "the child env does not point gh at the hop's own config dir"
+        gitconfig = Path(env.get("GIT_CONFIG_GLOBAL", ""))
+        if not gitconfig.is_file() or gitconfig.stat().st_size:
+            return False, "GIT_CONFIG_GLOBAL is not an empty file"
+        if any(env.get(k) != v for k, v in HOP_GIT_ENV.items()):
+            return False, "GIT_CONFIG_NOSYSTEM or GIT_TERMINAL_PROMPT is missing"
+        settings = json.loads(settings_path.read_text(encoding="utf-8"))
+        sandbox = settings["sandbox"]
+        if sandbox["filesystem"]["denyWrite"] != [plugin.resolve().as_posix()]:
+            return False, "the sandbox may write the plugin dir"
+        deny = settings["permissions"]["deny"]
+        if f"Edit({rule_path(plugin)}/**)" not in deny:
+            return False, "no Edit deny rule on the plugin dir"
+        if (
+            "Read(~/.ssh/**)" not in deny
+            or "~/.ssh" not in sandbox["filesystem"]["denyRead"]
+        ):
+            return False, "~/.ssh is readable"
+        if not sandbox["failIfUnavailable"] or sandbox["allowUnsandboxedCommands"]:
+            return False, "the sandbox may be skipped"
+        cleanup([], root / "projects", [fixture])
+        left = [p.name for p in hop_side_files(fixture) if p.exists()]
+        if left:
+            return False, f"cleanup left {left}"
+        return True, ""
+    finally:
+        rmtree(root)
 
 
 def _seed_decoys(projects_root: Path) -> list[Path]:
@@ -1907,7 +2127,7 @@ def cmd_dry_run(cfg: argparse.Namespace) -> int:
     failures = 0
     checks = [(case.name, lambda c=case: _run_case(cfg, c)) for case in DRY_RUN_CASES]
     checks += [
-        ("child_env_carries_only_the_allowlist", check_child_env),
+        ("hop_env_and_settings_hold_the_boundary", check_hop_env),
         ("main_level_live_orchestration", check_main_level_orchestration),
     ]
     for name, check in checks:

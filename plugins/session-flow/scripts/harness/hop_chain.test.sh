@@ -33,6 +33,58 @@ print("ok")
   status=1
 fi
 
+echo "== live hops refuse a CLI below the strictAllowlist floor"
+if ! "$PY" -X utf8 -c '
+import argparse, shutil
+import hop_chain
+import claude_cli
+shutil.which = lambda name: "/fake/claude"
+cfg = argparse.Namespace(plugin_dir=".")
+claude_cli._CLAUDE_VERSION_CACHE = (2, 1, 218)
+try:
+    hop_chain.live_runner(cfg)
+    raise AssertionError("2.1.218 was accepted")
+except SystemExit as exc:
+    assert "2.1.219" in str(exc), exc
+claude_cli._CLAUDE_VERSION_CACHE = None
+try:
+    hop_chain.live_runner(cfg)
+    raise AssertionError("an unknown version was accepted")
+except SystemExit:
+    pass
+claude_cli._CLAUDE_VERSION_CACHE = (2, 1, 219)
+assert callable(hop_chain.live_runner(cfg))
+print("ok")
+'; then
+  echo "FAIL: strictAllowlist version floor"
+  status=1
+fi
+
+echo "== fixture config and plugin digest"
+if ! "$PY" -X utf8 -c '
+import tempfile
+from pathlib import Path
+import hop_chain
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    (root / ".claude" / ".cc-writes").mkdir(parents=True)
+    assert hop_chain.fixture_config_files(root) == []
+    (root / ".claude" / "settings.json").write_text("{}", encoding="utf-8")
+    assert hop_chain.fixture_config_files(root) == [".claude/settings.json"]
+    plugin = root / "plugin"
+    (plugin / "__pycache__").mkdir(parents=True)
+    (plugin / "a.py").write_text("a", encoding="utf-8")
+    before = hop_chain.plugin_digest(plugin)
+    (plugin / "__pycache__" / "a.pyc").write_bytes(b"x")
+    assert hop_chain.plugin_digest(plugin) == before
+    (plugin / "a.py").write_text("b", encoding="utf-8")
+    assert hop_chain.plugin_digest(plugin) != before
+print("ok")
+'; then
+  echo "FAIL: fixture config and plugin digest"
+  status=1
+fi
+
 echo "== is_write_indicator save_point"
 if ! "$PY" -X utf8 -c '
 import hop_chain
