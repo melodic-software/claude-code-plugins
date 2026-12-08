@@ -3,6 +3,13 @@
 Notable changes to the rendered-views contract. The contract is not
 versioned; this log records each change to it.
 
+## Visualize listed with its local-file default, 2026-12-08
+
+- **`Shipped fallback chain and its reconciliation` drops the last publish-first chain.**
+  `visualization:visualize` is listed with the default it ships, local file then terminal,
+  publishing only when `medium` resolves to `artifact`, which matches the section's "never the
+  default, except" sentence.
+
 ## Clarify defaults to a local file, 2026-12-08
 
 - **`Shipped fallback chain and its reconciliation` drops `adhd:clarify` from the publish-first
