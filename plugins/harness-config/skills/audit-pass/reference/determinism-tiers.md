@@ -212,8 +212,7 @@ repository, so a changed `~/.claude/CLAUDE.md` or managed-policy file would leav
 classified as comparable while their derived sets legitimately differed, reported as a
 determinism defect instead of an abstention. Since the state digest spans every inventoried scope
 and the target's dirty set, and the baseline is taken with the inventory frozen, comparing
-baselines compares exactly what the lanes were about to read. This is what makes eval 22's
-`indeterminate` the contract's answer rather than an assertion against it.
+baselines compares exactly what the lanes were about to read.
 
 A property asserts nothing about a non-comparable pair, which is reported as **non-comparable naming
 the input that moved**, never as a pass and never as a failure. This is not a hedge: each input

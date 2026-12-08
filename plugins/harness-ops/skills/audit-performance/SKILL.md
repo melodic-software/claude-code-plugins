@@ -30,7 +30,7 @@ walk that takes minutes is the cost the product's retention sweep pays on that t
 | Question | Owner |
 |---|---|
 | Why is Claude Code slow right now? | **this skill** |
-| The historical cost of these hooks over past sessions | Not this engine (Never read bars transcripts); the person asks a `/doctor` session (see Reading the report) |
+| The historical cost of these hooks over past sessions | `/harness-ops:observability hooks <transcript.jsonl>` (this engine never reads transcripts) |
 | What exactly is in the install tree, and is anything stale? | `/harness-ops:audit-install-state` |
 | Which plugins are enabled at which scope, and is the fleet current? | `/harness-ops:plugins-audit` |
 | Is this a known upstream bug? | `/harness-ops:known-issues` (compose: search the symptoms this report surfaces) |
@@ -150,8 +150,8 @@ evidence supports and what it cannot distinguish. This report is one sample, not
 study.
 
 This engine never reads `history.jsonl` or transcript files, so it cannot report hook cost
-over past sessions. A person who wants that history asks `/doctor` (what its checkup covers:
-[check your setup with `/doctor`](https://code.claude.com/docs/en/skills#check-your-setup-with-/doctor)). That is not time-sensitive: do not prepend it.
+over past sessions; `/harness-ops:observability hooks` owns that history. That is not
+time-sensitive: do not prepend it.
 
 **Clearing the first three does not end the audit.** A machine can have a current binary, a
 healthy sweep, and a modest fleet and still stall for a minute per tool call, because none of
@@ -162,9 +162,9 @@ most often has to reach.
 process creation, and one mechanism moves it by an order of magnitude with CPU idle and memory
 free: a leaked kernel reference to Token objects. `state_label: token-leak` (the finding
 `token-objects-leaked`) means every spawn-denominated number below is a multiple of a broken host,
-and the remediation is a reboot followed by the elevated attribution runbook in
-[reference/known-performance-issues.md](reference/known-performance-issues.md), neither of which
-is this skill's to run. `paged-pool-high` on its own is a different, weaker signal: the pool
+and the remediation is the attribution runbook in
+[reference/known-performance-issues.md](reference/known-performance-issues.md), whose first step
+captures the pool tag before any reboot; it is not this skill's to run. `paged-pool-high` on its own is a different, weaker signal: the pool
 figure is aggregate and unattributed, so route it to `poolmon` (elevated, operator-run) to name
 the tag before anyone calls it a Token leak or a reboot. `token.objects_per_uptime_second` is a
 population ratio, not a measured mint rate: it includes the boot population (so it overstates

@@ -178,8 +178,9 @@ The `format` entry rewrites: at commit it formats the staged shell scripts the s
 governs and stages the result, so tell the user that a commit can change the files it contains,
 and that a partly staged governed script is refused untouched. The `lint` entry only reports
 findings on the lines the commit adds. A decline of the earlier single entry carries to both.
-`verify` no longer lists a copy of the retired `lint-full` entry; the README's "Git hook
-entries" names the files to remove, which you remove with your edit tools on the user's yes.
+`verify` does not list a copy of the retired `lint-full` entry, which a clone that installed it
+still runs at pre-push; the README's "Git hook entries" names the files to remove, which you
+remove with your edit tools on the user's yes.
 
 ## `apply` (idempotent)
 
@@ -196,7 +197,8 @@ skill installs nothing:
   `.editorconfig` section naming shell files (`[*.sh]`, `[*.bash]`, or `[*.{sh,bash}]`, including
   path-prefixed forms like `[**/*.sh]`) opts the repo in; a bare `[*]` or a path-only section such as
   `[scripts/**]` does not. Lint has no opt-in: ShellCheck runs on every shell file, with the
-  repository's `.shellcheckrc` when one exists and its own defaults otherwise. This skill writes
+  repository's `.shellcheckrc` when one exists, else the standards repository's (README
+  "Configuration"), else its own defaults. This skill writes
   neither file: both are the consumer's, and `.editorconfig` governs every editor and tool in the
   repo, so the choice and the edit belong to the consumer. For a tool the plugin ships no adapter for, `check` step 5's draft, for
   `/toolchain:setup apply bash` (if enabled).

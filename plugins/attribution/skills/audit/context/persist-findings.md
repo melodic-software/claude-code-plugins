@@ -85,9 +85,9 @@ fixed rule to `source-fetched-similar`, `llm-suspected` or `not-found` and is ne
 judgment verdict. The script decides it before the tier is consulted, by rule and class, from four
 fields it reads strictly: `class` is `restated-fact`, `rubric.unanimous` is the boolean `true`,
 `rubric.verdict` is `STANDS`, and `review.verdict` is `SURVIVES`. The last is the refutation pass
-(`reference/nomination.md` "Refutation"), which is present on every restated-fact finding whatever
-`accuracy.review_agents` says. The keys are exact and each verdict is matched by name after the tier
-reader's folding, so a differently cased key, a string where the boolean belongs, or a block that is
+(`reference/nomination.md` "Refutation"); at a verification level that skips it (SKILL.md step 9)
+the block is absent and the record is withheld. The keys are exact and each verdict is matched by
+name after the tier reader's folding, so a differently cased key, a string where the boolean belongs, or a block that is
 not an object declares nothing. That reads the opposite way from the tier: a missed tier verdict is a
 leak, but a missed outcome is a record withheld and counted, and a generous read of it is a relay
 nobody authorized.

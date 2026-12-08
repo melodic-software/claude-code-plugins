@@ -38,7 +38,7 @@ Never cite this skill's `context/` files, its scripts, or any heading anchor ins
 | Chain `/docs-hygiene:compress` + a separate markdown lint pass over targets it reported `lint=PASS` or `lint=FAIL` | Those targets were linted internally per Hard rules, so another pass adds no signal on what the edit changed; `lint=PASS` means no new failure, so a target compress says already failed before the edit, or one reported `lint=unresolved`, still needs the consumer's lint pass |
 | Pipe `/docs-hygiene:compress` output into an orchestrator expecting structured data | `/docs-hygiene:compress` summary is human-readable, not structured. No `--json` |
 | `/docs-hygiene:compress` to summarize a conversation | That's the built-in `/compact`, different semantic (conversation summarization, not markdown content) |
-| Bypass the semantic-diff dispatch with a `--no-verify`-style flag | No such flag exists. SKILL.md "Hard rules" makes dispatch mandatory for default action; `audit` is the read-only escape if dispatch cost is the concern |
+| Bypass the semantic-diff dispatch with a `--no-verify`-style flag | No such flag exists. SKILL.md "Hard rules" ties dispatch to the verification level, the only setting that skips it; `audit` is the read-only route when no edit is wanted |
 
 ## Composition with build/test front-ends
 

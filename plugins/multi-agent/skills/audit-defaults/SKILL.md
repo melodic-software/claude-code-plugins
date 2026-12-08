@@ -44,9 +44,10 @@ independent skeptics who try to refute each finding. In `repo` mode a
 every judging stage runs as `multi-agent:drift-checker` (web fetch only). The
 `registry` pass runs as `multi-agent:registry-audit`: one
 `multi-agent:registry-fetcher` (Bash gated to `${CLAUDE_PLUGIN_ROOT}/reference/benchmarks.json` hosts
-only) per row page, then one no-tool `multi-agent:registry-judge` returning a
-closed JSON verdict only. No agent can edit or write, none holds both file and
-web access, and page text never enters this session.
+only) per row page, then one TodoWrite-only `multi-agent:registry-judge` (no
+shell, web or file access) returning a closed JSON verdict only. No agent can
+edit or write, none holds both file and web access, and page text never enters
+this session.
 
 ## Arguments
 
@@ -156,7 +157,7 @@ return saved results is in
 and stop; do not sweep the repository on the main thread.
 
 `registry` mode needs the workflow so benchmark page text stays isolated in
-`multi-agent:registry-fetcher` and the no-tool `multi-agent:registry-judge`.
+`multi-agent:registry-fetcher` and the TodoWrite-only `multi-agent:registry-judge`.
 Without it, say that workflows are unavailable and stop; do not fetch or read
 benchmark pages on the main thread.
 

@@ -173,7 +173,7 @@ For markdown call sites, cite by exact H3 heading text + 1-line inline summary. 
 
 ```text
 <scope phrase> per `<rule-file>.md` "<exact heading text>".
-<scope phrase> per `<rule-file>.md` "<exact heading text>": <optional ≤80-char summary>.
+<scope phrase> per `<rule-file>.md` "<exact heading text>": <optional one-line summary>.
 ```
 
 For code call sites, use the language's native import syntax. For config call sites, use the tooling's native include / anchor / `$ref` mechanism.

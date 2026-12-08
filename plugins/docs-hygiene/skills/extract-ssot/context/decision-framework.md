@@ -172,7 +172,7 @@ Each example is generic, pattern-shaped, not tied to one specific extraction. Su
 5. ✅ Bounded: verb table fits well under the line cap
 6. ✅ One level deep: callers cite directly
 
-**Output:** new rule file at the repo's conventional shared-rule location (default `.claude/rules/<topic>.md`) with one H3 per verb. Callers migrate to `per <topic>.md "<verb name>".` Local literal values (PR numbers, run IDs, paths) stay at the call site; only the verb shape moves to the SSOT.
+**Output:** new rule file at the repo's conventional shared-rule location (default `.claude/rules/<topic>.md`) with one H3 per verb. Callers migrate to `` per `<topic>.md` "<verb name>". `` Local literal values (PR numbers, run IDs, paths) stay at the call site; only the verb shape moves to the SSOT.
 
 ### Example 2: code constants → shared module (passes gate)
 
@@ -248,7 +248,7 @@ Also record a tracking note in the working notes so future-self knows to revisit
 
 **Abstraction gate:** not run. Nothing would be created, because the SSOT already exists.
 
-**Output:** rostered in the **N=1 bucket** (the SSOT-existence check is what admits it; a lone paragraph with no canonical home would not be). Remedies: `trim-to-citation`, which replaces the recap with `per <rule>.md "<exact heading>"` plus a ≤80-char inline summary, and `normalize-wording` if the drifted phrasing must survive anywhere. If the site already cites the home correctly, there is no work: `verify` Gate 2 returns `REFUSE-already-cites-canonical`.
+**Output:** rostered in the **N=1 bucket** (the SSOT-existence check is what admits it; a lone paragraph with no canonical home would not be). Remedies: `trim-to-citation`, which replaces the recap with `` per `<rule>.md` "<exact heading>" `` plus a one-line inline summary, and `normalize-wording` if the drifted phrasing must survive anywhere. If the site already cites the home correctly, there is no work: `verify` Gate 2 returns `REFUSE-already-cites-canonical`.
 
 ## Cross-references
 

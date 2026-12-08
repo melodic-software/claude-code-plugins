@@ -408,7 +408,7 @@ No subagent dispatch. No batch sequencing. Single-cluster sanity check only.
 - **Skipping the user-review gate**: exhaustive mode can emit a roster of dozens of candidates. Never auto-dispatch the whole roster without user confirmation. Default policy: present roster + recommend top wave; user picks scope.
 - **Roster decay**: the survey is point-in-time. If `/docs-hygiene:extract-ssot batch` partial-completes and the user resumes weeks later, re-run `identify` rather than trusting a stale roster.
 - **Rule-of-one as report-everything**: rostering a lone paragraph that no canonical home duplicates. The N=1 bucket admits a candidate only when the SSOT-existence check finds the home it should be citing; without that, there is no duplication to report.
-- **Bucket leakage**: offering `rule-file` / `new-skill` / `new-action` to an N=1 or N=2 candidate. The reporting threshold moved; the abstraction threshold did not. Constrain the suggested output to the bucket's permitted set before emitting.
+- **Bucket leakage**: offering `rule-file` / `new-skill` / `new-action` to an N=1 or N=2 candidate. Candidates are reported from one instance, but creating an artifact needs three (the Rule of Three). Constrain the suggested output to the bucket's permitted set before emitting.
 
 ## Sanity checks
 

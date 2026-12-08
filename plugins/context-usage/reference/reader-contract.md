@@ -717,9 +717,9 @@ Validity is **per shape, independently**:
 - **Percentage keys:** both values numeric, `0 < light_max < moderate_max ≤ 100`. Malformed
   (unparsable file, not an object, non-numeric, inverted, out of range, one key without the
   other, or both absent from an object holding a key outside `token_bands`, `actions`,
-  `approach_margin` and `thresholds`) → shipped percentage defaults with a visible toast from
-  the module. An object with neither key and only those four keys keeps the shipped
-  percentage defaults silently. The two percentage keys are overridden together.
+  `approach_margin`, `thresholds` and `staleness_seconds`) → shipped percentage defaults with a
+  visible toast from the module. An object with neither key and only those five keys keeps the
+  shipped percentage defaults silently. The two percentage keys are overridden together.
 - **`token_bands` (optional):** when present, an object whose every key is a decimal window-class
   string and every value carries numeric `light_max_tokens` and `moderate_max_tokens` with
   `0 < light < moderate ≤ class`. Malformed as a whole → shipped token bands with its own
@@ -813,7 +813,7 @@ not run:
   PostCompact marker, a settings hook, still runs there wherever settings hooks do.
 - **Where the plugin is not enabled** for the session, for example a project that disables it in
   `enabledPlugins`, or a cloud session the plugin does not reach. A cloud session that does load
-  the plugin runs its hooks, per the table at the pointer below; no run of this plugin in a cloud
+  the plugin runs its hooks, per the table at the pointer below; no run of the module in a cloud
   session has been made.
 
 - **Pointer**: [mods overview: where mods run](https://code.claude.com/docs/en/plugins/mods/overview#where-mods-run)

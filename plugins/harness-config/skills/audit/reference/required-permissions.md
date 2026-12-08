@@ -45,15 +45,13 @@ to the standards permission floor" below.
 
 These entries are a guardrail against routine access, not a containment boundary. Category B checks
 that the rules are present; presence is not evidence the file is unreachable. Say so whenever the
-category is reported, in either direction. Verified 2026-09-28 against
+category is reported, in either direction. Verified against
 [permissions](https://code.claude.com/docs/en/permissions),
-[sandboxing](https://code.claude.com/docs/en/sandboxing), and
+[sandboxing](https://code.claude.com/docs/en/sandboxing) and
 [settings reference](https://code.claude.com/docs/en/settings-reference#permissions-blockreadsoutsideworkingdirectories)
-(that anchor re-checked 2026-10-11). Re-checked 2026-11-21 against
+on 2026-09-28 (the settings-reference anchor on 2026-10-11), and against
 [permissions: block file-tool reads and writes outside the working directories](https://code.claude.com/docs/en/permissions#block-file-tool-reads-and-writes-outside-the-working-directories)
-and [changelog 2.1.327](https://code.claude.com/docs/en/changelog#2-1-327), which has the block ask
-about more Bash commands in bypass and auto modes, deny some in auto mode, and refuse more Bash
-commands that name a Read- or Edit-denied path; nothing in this section needed changing.
+and [changelog 2.1.327](https://code.claude.com/docs/en/changelog#2-1-327) on 2026-11-21.
 Recheck when a release note changes Read/Edit deny coverage, Bash redirect checks, sandbox
 shell-mode, or `permissions.blockReadsOutsideWorkingDirectories`.
 
@@ -81,8 +79,9 @@ files indirectly, like a Python or Node script that opens files itself." Any scr
 path, one-liners included, reads a `Read`-denied file with no deny firing. That is the real
 gap, and it is reached *routinely*: an agent blocked on `Read` reaches for an interpreter one-liner
 as an ordinary next step, not as an attack. This plugin's own `scripts/check-structure.sh` is an
-instance: it opens `settings.local.json` from inside a subprocess, and its safety comes from emitting
-only counts, never from the deny rule.
+instance: it opens `settings.local.json` from inside a subprocess, and its safety comes from what it
+prints (counts, plus the model and effort keys by value, never an env value or permission entry),
+never from the deny rule.
 
 **Do not try to close the gap with `Bash(...)` deny globs.** The permissions page warns that "Bash
 permission patterns that try to constrain command arguments are fragile", and the set of programs
@@ -402,20 +401,22 @@ the hook exposes, and that it is suppressible later by `disableAllHooks`, `allow
 `strictPluginOnlyCustomization` set to `true` or to an array that includes `"hooks"`, even where
 none of them is set today. An array that names only `"mcp"` does not suppress hooks.
 
-**Take the inventory; fail open only where it is incomplete.** Phase 1.0 runs
-`scripts/check-hook-coverage.sh`, which enumerates settings-declared hooks **and** every enabled
-plugin's hook config, resolved through the installed-plugin registry. Read its **exit code**, because
-that is what tells you which posture you are in:
+**Take the inventory; fail open only where it is incomplete.** The engine runs
+`scripts/check-hook-coverage.sh` itself (Phase 1.0). That script enumerates settings-declared hooks
+**and** every enabled plugin's hook config, read from the directory the session loads (a
+`directory` marketplace's checkout first, the installed-plugin registry otherwise). The engine
+carries the result in `hook_inventory`. Read its `inventory` state, because that is what tells you
+which posture you are in:
 
-- **`0`, complete.** Every enabled plugin resolved. Narrowing 3 is decidable: an absent pattern whose
+- **`complete`.** Every enabled plugin resolved. Narrowing 3 is decidable: an absent pattern whose
   family no enumerated hook blocks is a genuine finding at full severity, and one a live hook does
   block drops to `info` with the residual named. State that the inventory was taken.
-- **`1`, partial.** The script's "Not enumerated" block names what it could not read. For families
+- **`partial`.** `hook_inventory.unreadable` names what the script could not read. For families
   those sources could plausibly cover, do **not** assume absence: state the finding as conditional,
   as in "if a `PreToolUse` hook on `Bash` already blocks this family, this finding is void", and name the
   specific unresolved plugin or unparsed file that would settle it. Everything the run *did* enumerate
   is still decidable; partial is not a blanket license to hedge.
-- **`2` or not run, no inventory.** Treat as partial for every family, and say so. "Could not look" is
+- **`none`, no inventory.** Treat as partial for every family, and say so. "Could not look" is
   never reportable as "looked and found nothing".
 
 ## Interaction with hook-based gates

@@ -29,7 +29,7 @@ Research must cover:
 2. **Include/exclude table**: any new items added?
 3. **New memory mechanisms**: any new file types, loading behaviors, `@import` changes?
 4. **Rules file changes**: path-scoping behavior, new frontmatter fields?
-5. **Auto-memory changes**: has the 200-line/25KB limit changed? New features?
+5. **Auto-memory changes**: has a `MEMORY.md` load limit changed (M1 in `reference/criteria.md`)? New features?
 6. **Skills vs CLAUDE.md**: any new guidance on content placement?
 7. **HTML comment behavior**: any changes to stripping behavior?
 

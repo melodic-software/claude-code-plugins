@@ -407,10 +407,10 @@ sees a source finding the live session cannot reproduce needs to know the two tr
 
 ## Scope filters findings, never reads
 
-`audit-instructions` takes a scope argument that narrows Phase A's inventory. A pairwise observable
-is undefined on one side, so under `skills` the `CLAUDE.md` half of every cross-layer pair would
-simply be absent, and the pass would report clean while appearing to have run, which is worse than
-declining to run.
+`audit-instructions` takes a scope argument that narrows which surfaces may produce findings. A
+pairwise observable is undefined on one side, so if the scope narrowed what is read, under `skills`
+the `CLAUDE.md` half of every cross-layer pair would simply be absent, and the pass would report
+clean while appearing to have run, which is worse than declining to run.
 
 **So this pass enumerates every surface `all` would collect, read-only, and applies the scope to the
 finding instead: report a pair when at least one of its anchors is in scope.** That keeps a scoped

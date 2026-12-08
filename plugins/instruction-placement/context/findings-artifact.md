@@ -334,7 +334,7 @@ detector record, `SECTION` and `RULE` alike, carrying its key, its kind, and a d
 the classification depends on. That is what `changed` and `stale` are computed against.
 
 **A `RULE` row carries one field more: the glob's validation verdict as of the capture** (`valid`,
-`zero-match`, `bad-bracket`, `over-budget`, `over-broad`). `broken-glob` is a **transition**, not a
+`zero-match`, `bad-bracket`, `over-budget`, `over-broad`; `glob-tools.sh` prints `valid` as `ok`). `broken-glob` is a **transition**, not a
 state, and a transition cannot be computed from the current run alone. Without the stored verdict a
 re-run has two bad options and no way to tell them apart: report every currently-invalid glob every
 cycle, which is the standing noise the delta skill exists to remove, or report none of them, which loses
@@ -372,7 +372,7 @@ that quietly discards a spine reports the whole surface as movement and calls it
 
 This artifact is currently consumed by **three skills inside this plugin and nothing else**: `audit`
 writes it, `realign` writes operator decisions into it, `delta` reads this branch's copy for the
-statuses a report has to respect. `check` deliberately reads it never, so a stale artifact can never
+statuses a report has to respect and merges its new records into it. `check` deliberately reads it never, so a stale artifact can never
 make a broken repository look healthy.
 
 The baseline is narrower still: `delta` is its only reader and its only writer. The suppression

@@ -79,7 +79,7 @@ Patterns are framed for markdown extraction (the dominant case) but apply to cod
 
 **Mitigation.**
 
-1. Cite-by-name and inline 1-line summary at every call site. Template: `per <file>.md "<heading>": <≤80 char shape description>`
+1. Cite-by-name and inline 1-line summary per `citation-form.md` "1-line inline summary template": `` per `<file>.md` "<heading>": <one-line shape description> ``
 2. The 1-line summary should let a reader skim the caller and understand the shape of the cited rule without clicking through
 3. Code: name imports for what they do, not where they live; cluster related imports; brief comment at non-obvious call sites
 4. Config: name anchors for what they hold, not a generic `&base`; short comment above the alias if intent isn't obvious

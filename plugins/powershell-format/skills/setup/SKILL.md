@@ -27,8 +27,8 @@ shell: bash
 
 Thin check-centric setup per the uniform setup contract (`docs/plugin-philosophy.md`
 "Setup is explicit and repeatable" in the marketplace repository): `check` inspects and
-reports, `apply` resolves. PowerShell formatting and linting are two concerns, each with its own
-git-hook entry. The hooks run only the plugin's shipped PSScriptAnalyzer adapter, where a
+reports, `apply` resolves. PowerShell formatting runs in the git pre-commit entry `format`;
+linting runs in CI or by hand (`lint.sh`). The hooks run only the plugin's shipped PSScriptAnalyzer adapter, where a
 `PSScriptAnalyzerSettings.psd1` governs the file, and otherwise nothing; they never run a command
 from the repository's powershell record (`docs/conventions/ecosystems/powershell.yaml`), which
 `/toolchain:lint` (if enabled) and `/toolchain:check` (if enabled) run on request. The only consumer-project files this
@@ -127,7 +127,7 @@ and `setup` git-hook installer run with `node`.
 9. **Git pre-commit entries.** Run `node "${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs" verify`
    from the repository. It lists `format`, and a retired `lint` entry while one is still installed. Each line is `<state>\t<entry>[\t<detail>]`: `ok` is PASS, `declined` is
    INFO (this clone said no; silent at session start), and `missing`, `stale`, `modified` or `superseded` is a
-   FAIL whose remediation is `apply install-git-hooks`; a `superseded` detail lists what an install under an earlier plugin or entry name left (the single entry these two replaced), which that action removes on the user's yes. A `tool\t<tool>\tmissing` line means the
+   FAIL whose remediation is `apply install-git-hooks`; a `superseded` detail lists what an install under an earlier plugin or entry name left (the earlier single `powershell-check` entry that `format` replaced), which that action removes on the user's yes. A `tool\t<tool>\tmissing` line means the
    installed entry cannot run here: list every such tool (the entry's resolved tool) with its install method from the
    `${CLAUDE_PLUGIN_ROOT}/prerequisites.json` (Read that path), so a lane or cloud setup script can provision it before an
    auto-mode session commits. Outside a git repository, report INFO and skip the step.

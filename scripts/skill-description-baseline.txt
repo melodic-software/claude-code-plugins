@@ -87,7 +87,7 @@ plugins/docs-hygiene/skills/audit-progressive-disclosure/SKILL.md 414
 plugins/docs-hygiene/skills/compress/SKILL.md 343
 plugins/docs-hygiene/skills/extract-ssot/SKILL.md 535
 plugins/docs-hygiene/skills/rename-references/SKILL.md 342
-plugins/docs-hygiene/skills/write-for-agents/SKILL.md 637
+plugins/docs-hygiene/skills/write-for-agents/SKILL.md 630
 plugins/docs-hygiene/skills/write-for-humans/SKILL.md 409
 plugins/docs-naming/skills/audit-file-names/SKILL.md 345
 plugins/docs-naming/skills/generate-file-name-gate/SKILL.md 342

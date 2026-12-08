@@ -196,8 +196,7 @@ Total: <N> file(s) audited — T1=<n>, T2=<n>, T3=<n>. Facts: files=<n> pointers
 
 Each entry names the topic this skill relies on the source for, never what the source says; the
 pointer, as-of date and recheck trigger for each threshold live in
-[context/tier-model.md](context/tier-model.md); a live-docs entry that backs no threshold
-carries its own as-of date and recheck trigger.
+[context/tier-model.md](context/tier-model.md).
 
 - [Claude Code skills docs: Skill content lifecycle](https://code.claude.com/docs/en/skills#skill-content-lifecycle) and [Skill descriptions are cut short](https://code.claude.com/docs/en/skills#skill-descriptions-are-cut-short). Loading levels, listing cap and drop order, compaction budgets
 - [Claude Code memory docs: Write effective instructions](https://code.claude.com/docs/en/memory#write-effective-instructions). CLAUDE.md/rules loading, CLAUDE.md size target, fact-vs-procedure routing

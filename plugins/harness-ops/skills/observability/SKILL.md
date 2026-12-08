@@ -38,8 +38,8 @@ collector/dashboard/store fit together, cross-session trend reports, and what on
 See [context/operator-setup.md](context/operator-setup.md) "Naming". Progressive disclosure
 lives in `context/` (read on demand. Do not recap inline).
 
-**Read-only**, never writes user-visible state except a report file under
-`${CLAUDE_PLUGIN_DATA}/reports/` (when `--write` is passed). Honors
+**Read-only** except a report file under `${CLAUDE_PLUGIN_DATA}/reports/` (when `--write` is
+passed) and the explicit `clean` action, which prunes the OTEL store. Honors
 [context/privacy.md](context/privacy.md). It reads Claude Code's own OTEL export and the session
 transcripts every session writes; it turns nothing on.
 

@@ -85,8 +85,9 @@ presence-gated with its fallback stated:
   plugin's canonical `lib/check-retirements.sh` over every installed plugin's `retirements.yaml`. One finding per active TSV row keyed by record id; `report-only` = `info`; helper exit 2 = FAIL finding, never a skip.
   Derived-tier, **read-only** (never `--clean`); rest: [retired-conventions-sweep.md](retired-conventions-sweep.md).
 - **`/harness-config:audit-prompting-postures`**, dispatched **only under `--postures`**: sibling in
-  this plugin, always available. It takes an action and no surface filter, so it is **exactly one
-  lane** covering its whole posture catalog. It is the additive lane, proposing guidance a component
+  this plugin, always available. It takes a surface-scope filter and no action, and the pass gives
+  it only its default `all`, so it is **exactly one lane** covering its whole posture catalog. It is
+  the additive lane, proposing guidance a component
   does not carry rather than reporting defects in what it does, and it fans out over every
   instruction component in the target, which is why it is opt-in rather than default. Its findings
   are judged tier. Without the flag the lane is reported in `skipped` with `--postures` named as what

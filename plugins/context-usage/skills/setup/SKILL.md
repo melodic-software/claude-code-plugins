@@ -107,13 +107,13 @@ paths this skill names, with the `Read` tool; never Glob or Grep the plugin dire
    module validates percentage keys and `token_bands` independently and falls back per shape to
    the shipped defaults with a toast; a file without `token_bands` is valid, with the shipped
    token bands in effect; remediation: `apply`). A `(present but unreadable)`
-   token, or a `cat:` error in place of the contents, is the fourth state: the file exists and
+   token, or a `head:` error in place of the contents, is the fourth state: the file exists and
    cannot be read, which is a defect the absent branch would hide. Report the read error and route
    the operator to the file's permissions, not to `apply`. Also report the module's keys when
    present (`approach_margin`, `actions`, `thresholds`, `staleness_seconds`; the reader contract's "Zones"
    section defines them); an absent or invalid one means its default, never a defect. An old key
    name (`smart_max_*`, `acceptable_max_*`, or `smart`, `acceptable` or `dumb` under `actions`) is
-   INFO: read as its new name for one release; remediation `apply`, which renames it. The module
+   INFO: read as its new name; remediation `apply`, which renames it. The module
    resolves zones from the live session, so a machine with no snapshot files still gets lines.
 6. **Cache-line copy** (INFO only). When `~/.claude/context-usage/cache-line.mjs` exists, compare
    it byte for byte with `${CLAUDE_PLUGIN_ROOT}/scripts/cache-line.mjs`: identical → INFO current;

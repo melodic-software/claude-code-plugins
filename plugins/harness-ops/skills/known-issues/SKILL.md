@@ -152,9 +152,9 @@ When the caller passes `--unattended`, omit the offer, write
 
 **Routing, `SendFeedback`.** When the `SendFeedback` tool resolves in this session and the session
 has found a Claude Code defect no tracked issue covers, offer it as the report route before
-`create`, since it files no public issue. Draft only on the person's yes. `create` still runs when
+`create`, since it files no public issue. Draft only on the person's yes. `create` runs when
 the person asks for a public issue, and the registry keeps its own entry for every GitHub issue,
-filed or found, as before. When the caller passes `--unattended`, draft nothing: write
+filed or found. When the caller passes `--unattended`, draft nothing: write
 `Withheld offer (unattended): SendFeedback` in the output, and do not ask.
 
 **Mutation gate.** `debug` changes the session's logging; this skill never runs it. This skill

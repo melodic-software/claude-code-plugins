@@ -76,7 +76,7 @@ A row the engine marks `skip` or `not-inspectable` is exactly that in the report
 | File | How to read | Notes |
 | --- | --- | --- |
 | `.claude/settings.json` | the engine, or `jq` | Project-level, checked in |
-| `.claude/settings.local.json` | the engine (structure and the four model and effort keys only) | Treated as secret-bearing; a project may deny-list it for the Read tool, though the baseline does not require that. **Never echo secret values** |
+| `.claude/settings.local.json` | the engine | Treated as secret-bearing; a project may deny-list it for the Read tool, though the baseline does not require that. **Never echo secret values** |
 | `.mcp.json` | the engine, or `jq` | Project-level MCP server definitions |
 | `~/.claude/settings.json` | the engine, or the Read tool | User-level defaults (optional; checked when it exists) |
 | start-directory `.claude/settings.local.json` | `check-structure.sh` (structure only) | Only when the session's start directory is not the repository root AND a copy is there. We treat it as live beside the repository-root copy; how the two combine, and the version boundary behind the copy, are the dated record in `audit-permission-state/reference/criteria.md` §Scopes |
@@ -173,8 +173,8 @@ divergence between the loaded directory and the registry's cache snapshot.
 **Read the inventory state, not just the rows.** `complete` means every enabled plugin resolved.
 `partial` means some plugin did not resolve or a hook config did not parse, and `unreadable` names
 which; for anything a partial inventory could not see, keep the conditional posture in
-[required-permissions.md](reference/required-permissions.md) "Fail open where the inventory is
-incomplete". `none` means no inventory was taken; treat it as partial for every family.
+[required-permissions.md](reference/required-permissions.md) "Take the inventory; fail open only
+where it is incomplete". `none` means no inventory was taken; treat it as partial for every family.
 
 The inventory never runs a hook. Whether a hook *covers* a family is decided by the engine only
 where the hook's plugin ships a coverage manifest (`hooks/coverage.json`); every other hook stays
@@ -451,8 +451,11 @@ refreshed via plugin updates, not per-consumer edits.
 
 ### Suggest frequency
 
-Based on findings count:
+Based on findings count and the **Not decided** section:
 
-- 0 findings: "Config is clean. Recheck after next Claude Code major update."
+- 0 findings and an empty **Not decided** section: "Config is clean. Recheck after next Claude Code
+  major update."
+- 0 findings with rows under **Not decided**: "No drift in the rows decided. Settle the Not decided
+  rows, then recheck."
 - 1-3 findings: "Minor drift. Monthly recheck recommended."
 - 4+ findings: "Significant drift detected. Consider running after every CC update."

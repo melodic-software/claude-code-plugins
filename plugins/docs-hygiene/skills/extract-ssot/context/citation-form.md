@@ -15,7 +15,7 @@ SKILL.md cites the headline form; this file covers the full template, line-wrap 
 
 ## Headline contract
 
-Cite by **exact H3 heading text** + **1-line inline summary** at every call site. Template:
+Cite by **exact H3 heading text** + a **1-line inline summary** where the [summary table](#1-line-inline-summary-template) calls for one. Template:
 
 ```text
 <short scope phrase> per `<rule-file>.md` "<exact heading text>".
@@ -40,15 +40,10 @@ Three rules baked in:
 For non-trivial citations, append a 1-line summary after the citation so the reader can skim the caller and understand the shape without clicking through:
 
 ```text
-<scope phrase> per `<file>.md` "<heading>": <≤80 char shape description>.
+<scope phrase> per `<file>.md` "<heading>": <one-line shape description>.
 ```
 
-Examples of the shape pattern (substitute the actual rule file and heading at the call site):
-
-- A workflow step citation might look like: `<step name> per <workflow>.md "<step heading>": short cadence/cycle description.`
-- A naming citation might look like: `<naming concern> per <style-guide>.md "<rule heading>": short rule shape (kebab-case, 40-char cap, etc).`
-
-Summary format: `: <≤80 char description>`. The colon is the separator, not an em dash: this repository's house style admits a colon where a definition or description follows and admits no em dash at all. Aim for the shape of the cited rule, not its full content.
+Summary format: `: <one-line description>`. The colon is the separator, not an em dash: this repository's house style admits a colon where a definition or description follows and admits no em dash at all. Aim for the shape of the cited rule, not its full content.
 
 When to inline a summary:
 
@@ -118,7 +113,7 @@ Same shape across all: easy to grep, easy to rename, easy to skim.
 When a skill orchestrates a multi-skill flow and cites another skill's mode:
 
 ```text
-<scope phrase> per `<other-skill>/SKILL.md` "<mode name>": <one-line description of what that mode does at a high level>.
+<scope phrase> per `/<other-skill> <mode name>`: <one-line description of what that mode does at a high level>.
 ```
 
 Reader skims, sees the scope phrase, understands what the cited mode will do without clicking.

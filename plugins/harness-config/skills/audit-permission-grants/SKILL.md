@@ -56,8 +56,9 @@ coverage block still reports the whole denominator on a filtered run, so a narro
 implies a narrowed scan.
 
 This skill is report-only. There is no `--fix`: the correct P3 remediation is inherently
-operator-manual (the bare-name rule must land in user-global `~/.claude/settings.json`, which a skill
-or plugin cannot write), and P1/P2 rewrites are judgment calls the operator confirms.
+operator-manual (the bare-name rule must land in user-global `~/.claude/settings.json`, which no
+plugin can ship and the permission-rule-hygiene convention leaves to the operator to add; this skill
+never writes it), and P1/P2 rewrites are judgment calls the operator confirms.
 
 ## Phase 1: Detect
 
@@ -89,8 +90,7 @@ directory of the plugin in question (its `installPath` in `plugins/installed_plu
 config directory), never the whole plugin cache; search transcripts with Grep rooted at one session
 directory; bound any shell walk with `timeout` below the Bash tool's own. Hand this rule to any
 subagent this run starts: a recursive search of `~/.claude/plugins/cache` walks every marketplace and cached
-version. The orphaned-search report behind this rule:
-[#20533](https://github.com/melodic-software/claude-code-plugins/issues/20533).
+version.
 
 ### Report the denominator, always
 
@@ -118,8 +118,8 @@ numbers into the report:
   question of which scopes exist, and its `reference/criteria.md` §Scopes carries the dated record
   for the start-directory copy; this skill's silence about them is a boundary, not a result.
 
-A user-global finding is reported the same as any other, but its remediation is the operator's: a
-skill cannot write that file. When deciding where an approval-prompt grant lands, fetch
+A user-global finding is reported the same as any other, but its remediation is the operator's: this
+skill never writes that file. When deciding where an approval-prompt grant lands, fetch
 [permissions: permission system](https://code.claude.com/docs/en/permissions#permission-system)
 live; when deciding whether anything prunes it, fetch
 [permissions: manage permissions](https://code.claude.com/docs/en/permissions#manage-permissions)
