@@ -1,6 +1,6 @@
 ---
 description: "Backlog CRUD via bound tracker: stats (default), list, add, start, done, due, recheck, search, audit, publish-plan, link, view, edit. Use to claim/close tickets/issues, open-item dashboard, stale claims ('add a work item', 'backlog stats', 'check due recurring items'). Not for bugs: /bugs:write; exec: /work-items:work; intake: /work-items:triage."
-argument-hint: "[stats|list|add|start|release|done|due|recheck|search|audit|publish-plan|link|view|edit|changes…] [args]"
+argument-hint: "[stats|list|add|start|release|done|due|recheck|search|audit|publish-plan|link|view|edit…] [args]"
 user-invocable: true
 disable-model-invocation: false
 metadata:
