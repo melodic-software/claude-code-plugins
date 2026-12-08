@@ -175,7 +175,7 @@ keeps no list of them:
 ## Consume restart-requests
 
 A lane that hits its cycle budget or the `/loop` expiry (for how long a loop
-lives, read [scheduled tasks: expiry](https://code.claude.com/docs/en/scheduled-tasks#seven-day-expiry)
+lives, read [scheduled tasks: expiry](https://code.claude.com/docs/en/scheduled-tasks#recurring-task-expiry)
 live) writes a
 `restart_request` into its telemetry state block and stops. It cannot relaunch
 itself. The consumer is the reader that closes that gap, meant to run unattended

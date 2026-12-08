@@ -2528,11 +2528,8 @@ do not converge; promotion gate unmet, see the `fable-5-2` widening below).
   is a finding whose remediation is that test, not removal. **Unscoping considered and declined:**
   the two guides diverge rather than converge, so the promotion gate's convergence arm is unmet:
   the Opus 5.5 guide recommends the line on long-chat surfaces, while the Fable 5.2 guide
-  recommends it on none. The Sonnet 5.5 guide's "Follow-up turns in multi-turn chat" section
-  offers the line for multi-turn chat, leaves it out of long analyses and agentic tasks, and states
-  its cost to self-correction, siding with the Opus 5.5 guide, so the recheck trigger below has
-  fired and this decline needs re-deriving; the Haiku 5.5 guide states nothing on it, and a claim
-  qualified to other models licenses nothing about it, the reading I8-c applies. Pointer: [Fable 5.2 guide, review instructions written for earlier
+  recommends it on none. The Sonnet 5.5 and Haiku 5.5 guides state nothing on it, and a claim
+  qualified to two models licenses nothing about the rest, the reading I8-c applies. Pointer: [Fable 5.2 guide, review instructions written for earlier
   models](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2#review-instructions-written-for-earlier-models)
   and [Opus 5.5 guide, thinking instructions in chat system
   prompts](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-5#thinking-instructions-in-chat-system-prompts).

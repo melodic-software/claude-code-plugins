@@ -69,17 +69,17 @@ all. The record for that absence is the section `#report-file-write-guardrail-pa
 ("Report-file write guardrail (packet filenames)") of
 `${CLAUDE_PLUGIN_ROOT}/skills/audit/reference/evidence-packet.md`.
 
-**Packet files are write-once evidence.** A sibling plugin's hook can rewrite your packet files in
-place after your write succeeds: this fleet's formatter and line-ending plugins run as
-`PostToolBatch` hooks over the files a batch of tool calls wrote. The record is the section
+**Packet files are write-once evidence.** A sibling plugin's `PostToolUse` hook registered on the
+`Write|Edit` matcher rewrites your packet files in place after your write succeeds. That event is
+documented harness behavior (its record is the section
 `#packet-files-are-write-once-evidence-sibling-hooks-rewrite-them-in-place` of
-`${CLAUDE_PLUGIN_ROOT}/skills/audit/reference/evidence-packet.md`. These hooks damage exactly what
-you are writing down: verbatim quotations and code-span identifiers. So never edit a packet file
-after it lands. A correction goes in a new file such as `audit-notes-2.md` or `evidence-<n>.md`,
-because their autocorrect has no memory and reverts a hand-repair on the next edit.
-**Re-read each file in a tool call after the batch that wrote it** (a read in the same batch runs
-before the hook) and record any observed rewrite in a new `evidence-<n>.md`, since that read-back
-is the only detector for the first in-place rewrite. When your packet writes are done, run
+`${CLAUDE_PLUGIN_ROOT}/skills/audit/reference/evidence-packet.md`), and this fleet ships formatter
+plugins that register exactly such hooks. They damage precisely what you
+are writing down: verbatim quotations and code-span identifiers. So: never edit a packet file after it lands (a correction is
+a new file such as `audit-notes-2.md` or `evidence-<n>.md`, since their autocorrect has no memory and reverts a hand-repair on the next edit);
+**re-read each file immediately after writing it** and record any observed rewrite in a new
+`evidence-<n>.md`, since that read-back is the only detector for the first in-place rewrite; and
+when your packet writes are done, run
 `bash "${CLAUDE_PLUGIN_ROOT}/scripts/packet-seal.sh" record <packet-dir>` so a later reader can
 detect any divergence after the seal. Do not try to evade the hooks. Detection is the lever.
 Write-once is a discipline you observe, not a lock. If you re-check a packet claim about

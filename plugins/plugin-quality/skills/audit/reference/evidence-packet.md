@@ -156,8 +156,7 @@ the rename fallback is the backstop. This is the record the `auditor` agent cite
 ## Packet files are write-once evidence (sibling hooks rewrite them in place)
 
 The likelier event is a write **succeeding and then being changed underneath it**: a sibling
-plugin's `PostToolBatch` hook (this fleet's formatters) or `PostToolUse` hook on the `Write|Edit`
-matcher. Keep write-once / read-back / seal: a
+plugin's `PostToolUse` hook on the `Write|Edit` matcher. Keep write-once / read-back / seal: a
 formatter that reaches a packet rewrites in place and announces that only in the session the packet
 exists to outlive. This is the record the `auditor` agent and `scripts/packet-seal.sh` cite.
 
@@ -188,8 +187,7 @@ Three rules, in force for every packet write:
    its own coverage; the script also adds generation manifests `packet.sha256.<n>` as new files and
    never rewrites one. Nothing else in the packet is ever rewritten, and nothing writes a manifest
    but that script.
-2. **Read back.** In a tool call after the batch that wrote it, re-read each packet file (a read in
-   the same batch runs before a `PostToolBatch` hook). If it differs from what
+2. **Read back.** Immediately after each packet write, re-read the file. If it differs from what
    you wrote, or a formatter notice fired for it, record the observed rewrite in a new
    `evidence-<n>.md`. That record is the only detector for the first in-place rewrite, because a
    digest taken by any later tool call necessarily covers the already-rewritten bytes.

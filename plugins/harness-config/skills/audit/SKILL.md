@@ -76,7 +76,7 @@ A row the engine marks `skip` or `not-inspectable` is exactly that in the report
 | File | How to read | Notes |
 | --- | --- | --- |
 | `.claude/settings.json` | the engine, or `jq` | Project-level, checked in |
-| `.claude/settings.local.json` | the engine | Treated as secret-bearing; a project may deny-list it for the Read tool, though the baseline does not require that. **Never echo secret values** |
+| `.claude/settings.local.json` | the engine (structure and the four model and effort keys only) | Treated as secret-bearing; a project may deny-list it for the Read tool, though the baseline does not require that. **Never echo secret values** |
 | `.mcp.json` | the engine, or `jq` | Project-level MCP server definitions |
 | `~/.claude/settings.json` | the engine, or the Read tool | User-level defaults (optional; checked when it exists) |
 | start-directory `.claude/settings.local.json` | `check-structure.sh` (structure only) | Only when the session's start directory is not the repository root AND a copy is there. We treat it as live beside the repository-root copy; how the two combine, and the version boundary behind the copy, are the dated record in `audit-permission-state/reference/criteria.md` §Scopes |

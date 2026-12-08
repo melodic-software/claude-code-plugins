@@ -9,7 +9,7 @@ schedule. The actions, options and exit codes are in the `--help` of
 
 A loop lane that hits its per-session cycle budget or the `/loop` expiry (how long
 a loop lives is read live from
-[scheduled tasks: seven-day expiry](https://code.claude.com/docs/en/scheduled-tasks#seven-day-expiry))
+[scheduled tasks: expiry](https://code.claude.com/docs/en/scheduled-tasks#recurring-task-expiry))
 writes a restart ask into the `restart_request` field of its telemetry state block
 and stops cleanly. A running loop cannot relaunch itself, and `SKILL.md` documents
 that a relaunch is the only fresh-context reset a lane gets. Nothing in the harness
