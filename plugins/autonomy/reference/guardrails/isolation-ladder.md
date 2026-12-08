@@ -108,36 +108,18 @@ the repository has no open issues and no open pull requests; the loop-lane conve
 "Permission modes" section (`docs/contracts/loop-lane/README.md`) names the paths and what stays
 required.
 
-## WSL on a Windows host
+## Host platform surfaces
 
-- **Default WSL adds no isolation level.** A WSL distribution with its default configuration
-  rates `L0`, the same as the Windows host it runs on: by default a run inside it can read,
-  write and execute on the host (Microsoft's sections linked below). Its virtual machine is never
-  ratified as `L3`.
-- **WSL2 with the per-command sandbox is `L1`.** The harness sandbox wraps shell commands only,
-  so it is the attended ergonomics tier, not an unattended one. The whole-process sandbox runtime
-  and a default-deny container stay `L2` candidates, each passing the guardrail slice's probe and
-  its interop launch check.
-- **`/etc/wsl.conf` narrows the host reach but does not raise a level.** Its interop and automount
-  settings can shrink what WSL reaches on the host, so use them to shrink what a boundary has to
-  deny; the level still comes from the boundary and its probe. The file lives inside the
-  distribution, so a run with root there can change it. What each key does, its default and when a
-  change takes effect: Microsoft's
-  [Automount settings](https://learn.microsoft.com/en-us/windows/wsl/wsl-config#automount-settings)
-  and [Interop settings](https://learn.microsoft.com/en-us/windows/wsl/wsl-config#interop-settings).
-
-The instance records a WSL2 binding depends on are in the guardrail slice's
-[Windows surfaces](../../skills/setup/context/windows-surfaces.md), "WSL2 distribution" file.
-
-## Windows-only machines
-
-Guidance for a machine where policy allows only Windows, with no WSL. The harness sandbox does not
-run on native Windows, so attended use there is `L0`, and an unattended run needs an org-supplied
-boundary that passes the probe: in practice a VM or microVM on the host, created and removed per
+A virtualization layer on a host adds no isolation level by being there: a layer that by default
+can read, write and execute on its host rates the same level as that host. Settings inside the
+layer that narrow its host reach shrink what a boundary has to deny but raise no level, and a run
+with root inside the layer can change them; the level comes from the boundary and its probe. On a
+host where the harness sandbox does not run, attended use is `L0`, and an unattended run needs an
+org-supplied boundary that passes the probe, in practice a VM or microVM created and removed per
 run, which can reach `L3`. Without one the surface stays human-gated under the fail-closed rule
-below. The instance facts and conditions for that path are in
-[Windows surfaces](../../skills/setup/context/windows-surfaces.md), "L3 microVM on a Windows host" and
-its [windows-surfaces](../../skills/setup/context/windows-surfaces.md), "Fail-closed" section.
+below. How these rules apply on each host platform, and the instance records a binding depends
+on, are in the guardrail slice's
+[platform surface records](../../skills/setup/context/windows-surfaces.md).
 
 ## Fail-closed where L2 is unavailable
 
