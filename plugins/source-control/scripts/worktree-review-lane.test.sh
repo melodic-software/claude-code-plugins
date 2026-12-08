@@ -26,6 +26,7 @@ case "\$mode:\$n" in
   invalid-first:1) ok '{"verdict":"delete","keep_reason":"none","why":"x","evidence":[]}' ;;
   limit-after-1:1 | invalid-first:* | release:*) ok '{"verdict":"release","keep_reason":"none","why":"already on main","evidence":["git cherry -v: - abc st"]}' ;;
   limit-after-1:*) jq -c '.is_error = true | del(.structured_output) | .result = "Claude AI usage limit reached, try again later"' "$JUDGE_RESULT" ;;
+  weekly-limit:*) jq -c '.is_error = true | del(.structured_output) | .result = "You'"'"'ve hit your weekly limit · resets Dec 8, 7pm (America/New_York)"' "$JUDGE_RESULT"; exit 1 ;;
   crash:*) printf 'segfault\n' >&2; exit 1 ;;
   api-error:*) jq -c '.is_error = true | del(.structured_output) | .result = "API Error: 500 overloaded"' "$JUDGE_RESULT"; exit 1 ;;
   publish:*) ok '{"verdict":"publish","keep_reason":"distinct-change","why":"new feature","evidence":["git log: abc feat"]}' ;;
@@ -221,6 +222,11 @@ assert_eq "lane: the limit leaves the one verdict made before it" "1" "$(find "$
 assert_eq "lane: nothing is judged after the limit" "2" "$(calls)"
 assert_eq "lane: the status line records the limit" '{"judged":2,"release":1,"stopped_on":"limit","errors":{"limit":1}}' \
   "$(lane_line '{judged, release, stopped_on, errors}')"
+
+reset_stub weekly-limit
+lane --cap 5
+assert_exit "lane: a weekly limit stops the run with exit 0" 0 "$?"
+assert_eq "lane: a weekly limit is recorded as a limit" '"limit"' "$(lane_line .stopped_on)"
 
 reset_stub invalid-first
 lane --cap 5
@@ -499,6 +505,16 @@ if command -v gitleaks >/dev/null 2>&1; then
 else
   printf 'SKIP real gitleaks cases: gitleaks not installed\n'
 fi
+
+git -C "$REPO" worktree add -q -b feat/pub-dup "$ROOT/pub-dup" feat/pub-a >/dev/null 2>&1
+write_run pub-a pub-dup
+publish_reset publish
+plane --cap 2
+assert_eq "publish: two worktrees at one commit publish it once" "1 1" "$(pushes) $(creates)"
+assert_eq "publish: the second worktree at a published commit is released" "publish release" \
+  "$(printf '%s\n' "$(verdict_of pub-a .verdict)" "$(verdict_of pub-dup .verdict)" | sort | paste -sd ' ')"
+DUP_WHY="$(verdict_of pub-a .why)$(verdict_of pub-dup .why)"
+assert_contains "publish: the release names the PR that already holds the commit" "$DUP_WHY" "already published from another worktree as https://github.com/acme/demo/pull/1"
 
 OCFG="$TEST_TMPDIR/owners-cfg"
 mkdir -p "$OCFG"

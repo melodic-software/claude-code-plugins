@@ -270,7 +270,7 @@ write_prompt() {
   printf '</evidence>\n'
 }
 classify_error() {
-  if grep -qiE 'usage limit|rate[ _-]?limit|limit reached|hit your limit|too many requests|429' "$@"; then
+  if grep -qiE 'usage limit|rate[ _-]?limit|limit reached|hit your ((weekly|session|daily|monthly) )?limit|too many requests|429' "$@"; then
     printf limit
   elif grep -qiE 'authentication|not authenticated|unauthorized|forbidden|log ?in|credential|api key' "$@"; then
     printf auth
@@ -294,6 +294,14 @@ recent_publishes() {
     return
   }
   jq -s --argjson n "$now" '[.[] | select((.verdict == "publish" or .keep_reason == "pr-failed" or .keep_reason == "issue-failed") and .epoch > $n - 72000)] | length' "${files[@]}" 2>/dev/null || printf 0
+}
+published_pr() {
+  shopt -s nullglob
+  local files=("$state_dir"/verdicts/*.json)
+  shopt -u nullglob
+  ((${#files[@]})) || return 0
+  jq -rs --arg h "$head" --arg p "$path" \
+    '[.[] | select(.verdict == "publish" and .head == $h and .path != $p) | .pr // empty][0] // empty' "${files[@]}" 2>/dev/null
 }
 machine_data_hit() {
   grep -qE '/(home|Users)/[A-Za-z0-9._-]+/|[A-Za-z]:\\Users\\[^\\]+' < <(
@@ -426,6 +434,12 @@ publish() {
   if [[ ! "$newest" =~ ^[0-9]+$ ]] || ((now - newest > LANE_RELEASE_DAYS * 86400)); then
     verdict=release keep_reason=""
     why="publish needs a commit in the last $LANE_RELEASE_DAYS days; recorded as release. $why"
+    return 0
+  fi
+  pr_url="$(published_pr)"
+  if [[ -n "$pr_url" ]]; then
+    verdict=release keep_reason=""
+    why="commit $head is already published from another worktree as $pr_url; recorded as release. $why"
     return 0
   fi
   verdict=keep
