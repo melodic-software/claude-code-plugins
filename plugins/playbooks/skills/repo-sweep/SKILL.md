@@ -34,15 +34,12 @@ File issue bodies from a path, not from stdin.
 
 **Record.** Claim: a worktree-isolated session refused `bash <script>`, a chained
 `git fetch ... && git merge --ff-only ...`, and `gh issue create --body-file -` fed from a
-heredoc whose text mentioned git; direct script paths, one git command per call, and a body file
-were accepted. Basis: observed during the melodic-software/.github sweep (PR
-melodic-software/.github#153), recorded in
-[#4537](https://github.com/melodic-software/claude-code-plugins/issues/4537). Release notes have
-since changed which Bash forms isolation refuses, but neither the section below nor the release
-notes read through Claude Code 2.1.296 name these three forms, so all three stay unverified and
-the conservative procedure stays. Not re-probed in a live isolated session. The procedure files
-point here for these three forms; `/source-control:worktree` (if enabled) owns the general accepted shapes,
-under "Accepted command shapes for body-time and subagent Bash".
+heredoc whose text mentioned git, and accepted direct script paths, one git command per call, and
+a body file. Probe: [#4537](https://github.com/melodic-software/claude-code-plugins/issues/4537).
+No docs section or release note through Claude Code 2.1.296 names these forms, so the procedure
+keeps them. The procedure files point here for these three forms;
+`/source-control:worktree` (if enabled) owns the general accepted shapes, under "Accepted
+command shapes for body-time and subagent Bash".
 
 - **Pointer**: when deciding which Bash forms an isolated session accepts, fetch
   <https://code.claude.com/docs/en/worktrees#how-claude-code-enforces-isolation> live.

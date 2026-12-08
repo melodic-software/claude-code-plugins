@@ -2,7 +2,10 @@
 
 The key contract for the repository layer of the `education` plugin. Every key is optional: with
 nothing set, each skill runs on the defaults below. The plugin's other `userConfig` options
-(`quiz_policy`, `report_library_dir`, `workspace_root`) are per-user only and are not keys here.
+(`medium`, `branding`, `quiz_policy`, `report_library_dir`, `workspace_root`) are not keys here.
+`quiz_policy`, `report_library_dir` and `workspace_root` are per-user only; `medium` and `branding`
+also interact with the repository's rendered-views convention files, as their `userConfig`
+descriptions say.
 
 ## Layers
 

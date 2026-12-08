@@ -195,4 +195,4 @@ artifact already listed:
 - `source:`-prefixed envelope metadata (`source:snowflakeAliasing`, `source:blockedDelegations`,
   `source:counts`, `source:displayId`) are persisted for watch runs as the `sourceMetadata` block
   in `run-state/watch.json` (written only when non-empty). The `transcript` action keeps no
-  run-state file, so these fields live only in its CLI output there.
+  run-state file and its CLI output carries none of these fields, so it does not surface them.

@@ -52,9 +52,8 @@ extraction waits for the third (Rule of Three).
 - **Cite a live page by anchor, never by line number.** These pages gain and lose rows between
   reads and the `.md` channel renumbers with them, so a `<page>.md:<line>` citation rots silently
   into a pointer at an unrelated row. Cite the heading, the table row's key, or the variable name,
-  something the page itself carries. Rows on these pages move by a few lines between reads, so a
-  citation recorded as a line number points at an unrelated row within weeks. Where an earlier record
-  names a line number, resolve it to the row's key before relying on it. Line numbers into an
+  something the page itself carries. Where an earlier record names a line number, resolve it to
+  the row's key before relying on it. Line numbers into an
   **archived snapshot** this pipeline captured are
   unaffected: that file is immutable, which is exactly what makes its line numbers citable.
 - **Blog posts (`claude.com/blog/...`, correlate-only):** no raw-markdown channel known; fetch rendered and

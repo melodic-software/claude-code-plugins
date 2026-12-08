@@ -34,13 +34,17 @@ Contrast or escalation from verse 1
 New imagery, same emotional thread
 
 [Pre-Chorus]
+Pre-chorus lyrics written out in full
+
 [Chorus]
+Chorus lyrics written out in full
 
 [Bridge]
 Stripped back — just vocals + one element
 Reveal something the song hasn't said yet
 
 [Chorus]
+Chorus lyrics written out in full
 [Outro]
 [End]
 ```

@@ -66,7 +66,7 @@ For each candidate, note:
 - Stressed vowel(s): the vowel sound(s) the title hangs on
 - Front-heavy vs back-heavy (per `phrasing.md`)
 - Stress count
-- Syllable count (verify long titles via `datamuse syllables`)
+- Syllable count (verify long titles via `${CLAUDE_PLUGIN_ROOT}/context/pat-pattison/scripts/datamuse.sh syllables <word>`)
 
 ## Step 6: Rhyme stability quick test per candidate
 

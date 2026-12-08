@@ -47,7 +47,7 @@ Place before sections, after section tags, or inline as `(parenthetical)` cues. 
 
 ## Mood / effect tags
 
-Inline or as section markers: `[Crescendo]`, `[Decrescendo]`, `[Swell]`, `[Silence]`, `[Reverb]`, `[Echo]`, `[Distortion]`.
+On their own line, as section markers: `[Crescendo]`, `[Decrescendo]`, `[Swell]`, `[Silence]`, `[Reverb]`, `[Echo]`, `[Distortion]`.
 
 ## Per-section style overrides (the lyrics field as a second style channel)
 
@@ -114,7 +114,7 @@ THE HOOK explosive
 Most vulnerable moment
 Reveal
 
-[Final Chorus: everything, key change up a step, choir backing]
+[Chorus: everything, key change up a step, choir backing]
 THE HOOK
 THE HOOK final blowout
 
@@ -204,7 +204,6 @@ Well-attested across community guides and Reddit but not officially documented. 
 | **Parenthetical cue** | `In the shadows (whispered)` | Inline performance directive. Keep 1-3 words; longer phrases get sung |
 | **Line breaks** | One idea per line | Forces melodic separation; phrases on one line tend to run together. **A default, not a floor**: stacks of very short lines buy excess separation; see "Line breaks cut both ways" below |
 | **Manual repetition** | Write the line twice with a tweak | `(x2)` notation is largely ignored, so literal repetition with minor variation is more reliable |
-| **Inline backing** | `I love you [ahhs rising]` | Adds layered backing vocals / inline FX |
 | **Timing cue** | `[at 0:15 vocals enter]` | Reported to nudge timing; **no adherence rate is stated**. Less reliable than structure tags. LOW-MEDIUM; see `tips.md` "Timing cues" |
 
 ### Line breaks cut both ways: the short-line edge

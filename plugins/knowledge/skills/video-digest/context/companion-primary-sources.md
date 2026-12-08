@@ -29,7 +29,7 @@ Dedupe by `video-id` unchanged. Companion brief may exist before any `run-watch.
 5. Write `source/companion-digest/<section-slug>.md` per section (claims, examples, gotchas, repo-relevant hooks).
 6. Write hub `source/companion-digest/README.md`, linking all section shards + one-paragraph synthesis.
 7. Seed `source/harvested-links.json` with companion URL(s) typed `doc`, `priority: pre-watch` (create file if bootstrap has not run yet).
-8. `mark-phase <slice-dir> companion` only after every section row in the brief has a digest shard.
+8. Once every section row in the brief has a digest shard and the CLI bootstrap has written `watch.json`, run `mark-phase <slice-dir> companion` (it fails without `watch.json`).
 
 ### Late Phase 0b (after vision or `close`)
 
@@ -66,6 +66,6 @@ When `source/companion-sources.md` exists:
 | --- | --- |
 | `source/companion-digest/README.md` exists | Phase 0b: write hub after section fan-out |
 | Every section slug in brief has `source/companion-digest/<slug>.md` | Phase 0b: complete subagent fan-out |
-| `mark-phase companion` in `watch.json` | Only after digest complete; before Phase 1 if starting fresh, or after a late Phase 0b |
+| `mark-phase companion` in `watch.json` | Only after the digest is complete and the CLI bootstrap has written `watch.json`; after a late Phase 0b, once every new row has a shard |
 
 Phase gates table: `context/quality-gates.md`.

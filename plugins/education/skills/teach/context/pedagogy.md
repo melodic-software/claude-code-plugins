@@ -58,7 +58,7 @@ Adjacent intake and sources, each invoked via the Skill tool and each only if en
 
 ## Lessons and Reference
 
-The unit of teaching is a **lesson**: a single narrow point that serves the mission, sits just past what the learner already knows, and ends quickly with something the learner can show for it. Lessons are ephemeral in the **pedagogical** sense only. Rarely revisited and regenerable. Never in the storage sense: a lesson is a member of its concept slice and stays in machine state. Alongside, distill the durable **reference**. The compressed cheat-sheet the user returns to. Authoring format, the platform-aware HTML-first default, the assets splice, reuse-first scaffolds, inline citations: [lessons.md](lessons.md).
+The unit of teaching is a **lesson**: a single narrow point that serves the mission, sits just past what the learner already knows, and ends quickly with something the learner can show for it. Lessons are ephemeral in the **pedagogical** sense only. Rarely revisited and regenerable. Never in the storage sense: a lesson is a member of its concept slice and stays in the workspace with it. Alongside, distill the durable **reference**. The compressed cheat-sheet the user returns to. Authoring format, the platform-aware HTML-first default, the assets splice, reuse-first scaffolds, inline citations: [lessons.md](lessons.md).
 
 Concept diagrams: `/visualization:visualize` when enabled; otherwise native mermaid blocks (markdown fences, or `<pre class="mermaid">` where a host renders HTML) cover most structural diagrams. In-lesson charts follow the `dataviz` skill's constraints when that skill is present.
 

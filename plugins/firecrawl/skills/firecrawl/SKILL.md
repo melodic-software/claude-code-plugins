@@ -49,7 +49,7 @@ pages; a single small page or search read in full can go through the MCP tools
 | Bulk extraction across a site | `firecrawl crawl` | Follows links, respects depth |
 | Many URLs already known | `firecrawl batch-scrape` | One async job, no link following |
 | Local PDF / DOCX / XLSX / HTML file on disk → markdown | `firecrawl parse` | Server-side text extraction; no local Office tooling required |
-| Natural-language "find me X on the web" | `firecrawl agent` | Hosted agent with Spark models |
+| Natural-language "find me X on the web" | `firecrawl agent` | Hosted web-research agent |
 
 ## When NOT to use this skill
 
@@ -144,7 +144,7 @@ Fourteen subcommands. One-line purpose below; **full flag detail + examples in `
 | `map <url>` | Fast URL-only discovery, no content |
 | `parse <file>` | Local PDF/DOCX/XLSX/HTML → markdown, server-side |
 | `interact "<p>"` | Prompt/code against a cached scrape session |
-| `agent "<p>"` | Hosted NL web-research task (Spark models) |
+| `agent "<p>"` | Hosted NL web-research task |
 | `monitor` | Server-side scheduled scrapes + change alerts (use sparingly, a Claude Code scheduled task may fit better: see [Compare scheduling options](https://code.claude.com/docs/en/scheduled-tasks#compare-scheduling-options)) |
 | `developer "<q>"` | Search repositories, GitHub issues, merged PRs, and curated docs for coding questions |
 | `research <sub>` | Scientific paper index with citation expansion |
