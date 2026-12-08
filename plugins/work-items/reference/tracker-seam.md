@@ -225,7 +225,7 @@ never restate it. Verb forms are in `${CLAUDE_PLUGIN_ROOT}/tools/work-item-track
    A hold label holds nothing on field storage; to hold an item, set its Work status. Those states
    are Work status option names and take no `config.role_labels` remap. On `labels` storage the
    human-gated role label (resolved as in "Role-label resolution is an action-entry invariant"
-   above) or a `WIT_HOLD_STATE_LABELS` label holds it.
+   above) or a `hold_labels` label holds it.
 5. **Who set the value.** Decision readers (the autonomous frontier, the work-loop's drain-terminal
    test) take setter trust from `get-statuses`, which counts only trusted setters when the binding
    configures it (GitHub: `${CLAUDE_PLUGIN_ROOT}/tools/work-item-tracker/adapters/github/README.md`

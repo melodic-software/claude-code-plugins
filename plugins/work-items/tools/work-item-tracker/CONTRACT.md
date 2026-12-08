@@ -175,7 +175,7 @@ value (named by file, key and value; the personal override when it set the value
   credential from the merged view), and the self-describing `docs`
   pointer. Everything else is shared coordination state and team-layer-only: `provider`,
   `config.role_labels`, `config.container_label`, the hold lists (`config.hold_labels`,
-  `config.hold_states`, `config.hold_state_labels`), `config.wayfind_label_prefix`, `config.storage_dir`,
+  `config.hold_states`), `config.wayfind_label_prefix`, `config.storage_dir`,
   `config.jira.site`/`project_keys`, the JQL-shaping keys, and the won't-do classifiers
   `config.jira.resolutions` and `config.github.wont_do_labels`. A personal override value for any such key is a
   configuration error (exit `3`, naming the offending keys), never a merge, including a
