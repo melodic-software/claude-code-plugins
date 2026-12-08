@@ -3,6 +3,12 @@
 All notable changes to the `testing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.0.13] - 2026-12-08
+
+### Fixed
+
+- Testing skills name the bound convention home for config files, stop auto-invoking successor skills from Handoff sections (run-e2e, write, fix-failing now offer them under Next), drop dead /toolchain:check pointers, and compute map pass totals with jq instead of by hand.
+
 ## [8.0.12] - 2026-12-08
 
 ### Changed

@@ -3,6 +3,12 @@
 All notable changes to the `mutation-testing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.25.10] - 2026-12-08
+
+### Fixed
+
+- The setup config template and skill text now give light as the default verification level, say that a manual-protocol audit asks for a test command in every scope, and no longer promise a removal date for the deprecated --phase triage alias.
+
 ## [0.25.9] - 2026-12-08
 
 ### Changed

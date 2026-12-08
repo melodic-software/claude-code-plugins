@@ -5,6 +5,12 @@ All notable changes to the `plugin-quality` plugin.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.21] - 2026-12-08
+
+### Fixed
+
+- The plugin's copy of the `report` return contract (`skills/report/SKILL.md`) is synced from discovery: the parent now writes the artifact's verification line from the verifier's grade rather than its run verdict.
+
 ## [1.0.20] - 2026-12-08
 
 ### Fixed

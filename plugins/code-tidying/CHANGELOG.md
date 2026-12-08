@@ -3,6 +3,12 @@
 All notable changes to the `code-tidying` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.9.2] - 2026-12-08
+
+### Fixed
+
+- Corrected stale statements in tidy, batch-simplify, remove-comments, setup and audit-dead-code: batch-simplify now excludes the same agent and enforcement paths as tidy, scripts wired as hook commands outside the project settings files are now excluded too, and setup's check table now lists the WARN and UNKNOWN statuses.
+
 ## [2.9.1] - 2026-12-08
 
 ### Changed

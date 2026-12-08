@@ -3,6 +3,12 @@
 All notable changes to the `review` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.6.2] - 2026-12-08
+
+### Fixed
+
+- Review agents and skills now name the right dispatchers, paths, merge-hold files and loosened-check brief slots; doc-drift deletion candidates get a severity tier; a stale resolver reference and 'as before' wording are removed; and 'axis' has one consistent meaning across the plugin.
+
 ## [13.6.1] - 2026-12-08
 
 ### Changed

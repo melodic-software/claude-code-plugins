@@ -3,6 +3,12 @@
 All notable changes to the `debugging` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.3.8] - 2026-12-08
+
+### Fixed
+
+- The analyze-profile heap snapshot retainers command now queries the profile.db the converter writes, and /debug tells the agent to offer the native /debug command to you instead of running it.
+
 ## [3.3.7] - 2026-12-06
 
 ### Changed
