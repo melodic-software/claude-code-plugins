@@ -116,6 +116,7 @@ render_validate() {
       case "$exempt_rc" in
         0) status=0 ;;
         1) status=1 ;;
+        *) ;;
       esac
     fi
     if [[ "$status" -ne 0 ]]; then
