@@ -108,7 +108,10 @@ err="$(push_err refs/heads/main "$(git -C "$REPO" rev-parse HEAD)" "$BASE")"
 expect "the failure names the decline key the script reads" yes \
   "$(grep -qxF 'git config checks.guardrails.reference-verify.declined true' <<<"$err" && echo yes)"
 expect "the line after the decline key says it clears this clone only and CI still reads no clone setting" yes \
-  "$(grep -A1 -xF 'git config checks.guardrails.reference-verify.declined true' <<<"$err" | sed -n 2p | grep -F 'clears this clone only' | grep -qF 'reads no clone setting' && echo yes)"
+  "$(
+    next="$(grep -A1 -xF 'git config checks.guardrails.reference-verify.declined true' <<<"$err" | sed -n 2p)"
+    [[ "$next" == *'clears this clone only'* && "$next" == *'reads no clone setting'* ]] && echo yes
+  )"
 expect "the failure says the skip key covers only a missing jq" yes \
   "$(grep -qF 'checks.skipmissing=jq' <<<"$err" && grep -qi 'only while jq is missing' <<<"$err" && echo yes)"
 
