@@ -9,7 +9,7 @@ needed).
 
 ```markdown
 ---
-standards-contract: 2.0.2
+standards-contract: 2.0.3
 ---
 
 # Standards index

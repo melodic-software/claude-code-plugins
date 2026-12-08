@@ -215,7 +215,7 @@ cadence. That block lands with
 the date above. A lane that opens pull
 requests from issues also passes `check-wip-cap`. The model lanes a merge starts:
 
-- `factory-work`, through `factory-work.yml`'s `workflow_run` trigger when `Factory PR Pipeline Merge` completes on `main`; its `work` job runs only while `FACTORY_LANES_ENABLED` and `FACTORY_LANES_REPO_ENABLED` read `true`;
+- `factory-work`, through `factory-work.yml`'s `workflow_run` trigger when `Factory PR Pipeline Merge` completes successfully on `main`; its `work` job runs only while `FACTORY_LANES_ENABLED` and `FACTORY_LANES_REPO_ENABLED` read `true`;
 - `post-merge-test-mutation`, through `post-merge-select-mutation-range.yml` on push to main.
 
 ## Is a lifecycle UI needed?

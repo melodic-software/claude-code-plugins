@@ -7,9 +7,9 @@ table (§3); drift found by that audit is recorded here.
 
 ## [21.4.2] - 2026-12-08
 
-Patch. The spokes describe the current CI workflows: the posting-lanes table lists the `factory-*`
+Patch. Some spokes name current CI workflows: the posting-lanes table lists the `factory-*`
 callers in place of the retired pr-unblock, pr-refine, pr-merge, intake-reenter and work-unblock
-rows and their details; the merge holds, autonomy ladder and scheduled reader cite the
+rows and their details; the merge holds, cost hold, autonomy ladder and scheduled reader cite the
 `babysit-prs` gate, `merge-holds.mjs` and the factory callers; the telemetry, pacing, cycle-budget
 and stall invariants name the telemetry comment's durable-state block instead of issue numbers;
 the lane-output surfaces drop pinned line links; and the rate-limits binding names its one

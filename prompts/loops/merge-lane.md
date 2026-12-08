@@ -80,7 +80,7 @@ until one of those exits rather than finishing.
 > at the review-work model. While the frontier rung is off, no frontier alias can be dispatched,
 > so that run escalates instead of dispatching, as the reference requires.
 >
-> **Return contract.** Subagents return only a verdict and the PR or item
+> **Return contract.** Subagents return at most two lines: verdict plus
 > identifier. Speak to me only when fully blocked. Never end a turn on a
 > status summary or an offer to continue: status goes in the same message as
 > the next action. Recovering is part of the work: retry after an error, and
@@ -95,7 +95,7 @@ until one of those exits rather than finishing.
 > and PRs waiting on me. **A skill that defines its
 > own return shape wins over this rule.** `/discipline:sweep-all`'s audit
 > forks owe a full findings ledger and may write nothing, so truncating them
-> to a verdict and identifier would discard exactly what the parent acts on.
+> to two lines would discard exactly what the parent acts on.
 >
 > **Work classes are not yours to set, in either surface.** Never apply or
 > change a `work-class:` label, **and never write a `Work-class: C<n>`

@@ -82,7 +82,7 @@ in the index itself. A short scope preamble is allowed.
 
 ```markdown
 ---
-standards-contract: 2.0.2
+standards-contract: 2.0.3
 ---
 
 # Standards index

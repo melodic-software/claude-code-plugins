@@ -26,10 +26,11 @@ resume step the escalation comment names. Where no recorded decision covers a re
 stays the owner's to remove. The rule reaches no hold the owner keeps: an operator-parked item,
 which carries no marker; a review-lane hold
 ([Review-lane holds](../../conventions/pr-pipeline/README.md#review-lane-holds)), whose
-`critical-security` lift stays a listed human's and whose `cost` hold clears only on
-[the cost hold](../../conventions/pr-pipeline/README.md#the-local-babysit-lane)'s own decision
-comment; a HIGH or CRITICAL security stop; an item carrying `security: outside-actor`; and the
-trust, credential, injection and pr-merge person holds in [escalation-owner-cost-and-phase.md](escalation-owner-cost-and-phase.md). ci-status cannot tell this removal from the owner's, since a session acts
+`critical-security` lift stays a listed human's and whose `cost` hold clears only on the owner
+cost decision comment that ci-status's cost hold (`costHold` in
+[`merge-holds.mjs`](../../../.github/scripts/pr-merge/merge-holds.mjs)) reads; a HIGH or CRITICAL
+security stop; an item carrying `security: outside-actor`; and the
+trust, credential, injection and merge-gate person holds in [escalation-owner-cost-and-phase.md](escalation-owner-cost-and-phase.md). ci-status cannot tell this removal from the owner's, since a session acts
 under the owner's GitHub login: the comment makes the lift auditable, not provable. Asked on
 2026-11-19 whether a session may remove a machine-escalated `needs-human` label from a pull request
 on such a record, with that recommended, the owner answered, recorded as a row in that record:

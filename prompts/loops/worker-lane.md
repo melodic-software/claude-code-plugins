@@ -83,8 +83,8 @@ Fill every `{{...}}` variable per [variables-and-injection.md](variables-and-inj
 > As of: 2026-09-28. Recheck: that env-vars row stops ignoring definition and
 > per-spawn `model` values.
 >
-> **Return contract, every subagent, every depth.** Return only a verdict
-> token and an identifier or path. Everything else goes
+> **Return contract, every subagent, every depth.** Return at most two
+> lines: a verdict token and an identifier or path. Everything else goes
 > to a file in your worktree or a comment on the item. Do not summarize
 > your work back to me. Speak to me only when fully blocked and unable to
 > escalate through the tracker. Never end a turn on a status summary or an
