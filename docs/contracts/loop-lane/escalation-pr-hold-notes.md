@@ -7,5 +7,5 @@
   `<!-- eval-pair verdict=no-loss validity=VALID head=<40-hex head SHA> -->` when the run is VALID
   and shows no loss. `pr-run-plugin-evals.yml`'s compare mode posts the same line, with
   `<!-- eval-pair-run id=<run id> -->` beside it, as `github-actions[bot]`. No workflow adds or
-  removes the eval hold: the person who added `do-not-merge` removes it once a no-loss record names
-  the current head.
+  removes the eval hold: the person who added `do-not-merge` removes it when
+  [evals](../../review/evals.md#scope-execution-and-credentials) lets the PR merge.
