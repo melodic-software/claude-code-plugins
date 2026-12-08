@@ -1,4 +1,4 @@
-import { readOptions } from './observer-machine.ts'
+import { readOptions } from './observer-machine.js'
 
 const TEAM_KEYS = { skill_check: 'observer_skill_check', improvement_check: 'observer_improvement_check', defer_kinds: 'observer_defer_kinds', codify_threshold: 'observer_codify_threshold' } as const
 

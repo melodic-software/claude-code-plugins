@@ -1,4 +1,4 @@
-import type { Finding } from './observer-live.ts'
+import type { Finding } from './observer-live.js'
 
 export const PEER_PREFIX = 'peer:'
 export const PEER_TTL_MS = 12 * 3_600_000

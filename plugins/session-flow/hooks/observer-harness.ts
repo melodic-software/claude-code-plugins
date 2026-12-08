@@ -1,4 +1,4 @@
-import { type Finding, type Fix, keyOf } from './observer-live.ts'
+import { type Finding, type Fix, keyOf } from './observer-live.js'
 
 export type HarnessOptions = {
   harnessCheck: boolean

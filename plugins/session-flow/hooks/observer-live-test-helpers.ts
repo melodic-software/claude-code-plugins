@@ -1,7 +1,8 @@
-import { mock, test as kitTest } from 'claude-code/testing'
+import type { ModelForkResult, On, ToolCallResult } from 'claude-code'
+import { type Engine, type MockClock, mock, type TestBody, type TestOptions, test as kitTest } from 'claude-code/testing'
 
 const ON = { options: { observer_enabled: true } }
-export const test = (name: string, ...rest: [any] | [any, any]) =>
+export const test = (name: string, ...rest: [TestBody] | [TestOptions, TestBody]) =>
   rest.length === 1 ? kitTest(name, ON, rest[0]) : kitTest(name, { ...rest[0], options: { ...ON.options, ...rest[0].options } }, rest[1])
 
 export const SID = 'sess-1'
@@ -16,19 +17,20 @@ export const BAND = {
   plugin: 'session-flow',
   component: 'AbovePrompt',
   viewport: { columns: 120, rows: 40 },
-  props: { hasSurvey: false, isWorking: false, maxRows: 10, bodyColumns: 120, scroll: { offset: 0, bodyRows: 9 }, view: {} },
+  props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 10, bodyColumns: 120, scroll: { offset: 0, bodyRows: 9 }, view: {} },
 } as const
+export const TYPED = { origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 120 } } as const
 
 export type World = {
   sid: string
   files: Record<string, string>
   store: Record<string, unknown>
   forks: string[]
-  replies: (() => Promise<object>)[]
+  replies: (() => Promise<ModelForkResult>)[]
   fills: string[]
   toasts: string[]
   rewrites: string[]
-  clock?: any
+  clock: MockClock
   runs: (readonly string[])[]
   gitCommonDir?: string
   toplevel?: string
@@ -40,26 +42,26 @@ export type World = {
   offsets: number[]
   readError?: string
   toolUses?: { name: string; input: unknown }[]
-  toolResult?: (e: any) => Promise<object> | object | undefined
+  toolResult?: (e: { tool: string; file_path?: unknown; command?: unknown }) => Promise<ToolCallResult<string> | undefined> | ToolCallResult<string> | undefined
 }
 
-export const world = (on: any, env: Record<string, string> = {}, hasProcess = true) => {
-  const w: World = { sid: SID, files: {}, store: {}, forks: [], replies: [], fills: [], toasts: [], rewrites: [], runs: [], appends: [], submits: [], aborts: [], offsets: [] }
+export const world = (on: On, env: Record<string, string> = {}, hasProcess = true) => {
+  const w: World = { sid: SID, files: {}, store: {}, forks: [], replies: [], fills: [], toasts: [], rewrites: [], clock: mock.clock(on, { now: 1_791_050_400_000 }), runs: [], appends: [], submits: [], aborts: [], offsets: [] }
+  const ran = (exitCode: number, stdout: string, stderr = '') => ({ value: { exitCode, stdout, stderr, isStdoutTruncated: false, isStderrTruncated: false } })
   on('process.run', ($: unknown, e: { argv: readonly string[]; init?: { stdin?: string } }) => {
     if (!hasProcess) throw new Error('process.run is not available on this surface')
-    if (e.argv[1] === TEAM_SCRIPT) return { value: { exitCode: 0, stdout: JSON.stringify(w.team ?? { observer: {}, guidance: '', notes: [] }), stderr: '' } }
+    if (e.argv[1] === TEAM_SCRIPT) return ran(0, JSON.stringify(w.team ?? { observer: {}, guidance: '', notes: [] }))
     w.runs.push(e.argv)
-    if (e.argv[0] === 'git' && e.argv.includes('--show-toplevel')) return { value: w.toplevel ? { exitCode: 0, stdout: `${w.toplevel}\n`, stderr: '' } : { exitCode: 128, stdout: '', stderr: 'not a git repository' } }
-    if (e.argv[0] === 'git') return { value: w.gitCommonDir ? { exitCode: 0, stdout: `${w.gitCommonDir}\n`, stderr: '' } : { exitCode: 128, stdout: '', stderr: 'not a git repository' } }
-    if ((e.argv[2] as string).includes('rmSync')) return { value: { exitCode: 0, stdout: '', stderr: '' } }
+    if (e.argv[0] === 'git' && e.argv.includes('--show-toplevel')) return w.toplevel ? ran(0, `${w.toplevel}\n`) : ran(128, '', 'not a git repository')
+    if (e.argv[0] === 'git') return w.gitCommonDir ? ran(0, `${w.gitCommonDir}\n`) : ran(128, '', 'not a git repository')
+    if ((e.argv[2] as string).includes('rmSync')) return ran(0, '')
     const path = e.argv[3] as string
     w.files[path] = (w.files[path] ?? '') + (e.init?.stdin ?? '')
-    return { value: { exitCode: 0, stdout: '', stderr: '' } }
+    return ran(0, '')
   })
   on('ui.toast', ($: unknown, e: { text: string }) => (w.toasts.push(e.text), { value: undefined }))
   on('command.register', ($: unknown, e: { name: string }) => ({ value: { command: e.name } }))
   on('command.run', () => ({ text: 'beneath' }))
-  w.clock = mock.clock(on, { now: 1_791_050_400_000 })
   mock.env(on, env)
   on('session.id', () => ({ value: w.sid }))
   on('process.hookEnv', () => ({ value: { CLAUDE_PLUGIN_DATA: DATA, CLAUDE_PROJECT_DIR: PROJECT, CLAUDE_PLUGIN_ROOT: '/plugin' } }))
@@ -72,7 +74,7 @@ export const world = (on: any, env: Record<string, string> = {}, hasProcess = tr
   })
   on('fs.stat', ($: unknown, e: { path: string }) => {
     if (!(e.path in w.files)) throw new Error(`ENOENT: ${e.path}`)
-    return { value: { kind: 'file', size: new TextEncoder().encode(w.files[e.path]!).length, mtimeMs: 1_791_050_400_000 } }
+    return { value: { kind: 'file', size: new TextEncoder().encode(w.files[e.path]!).length, mtimeMs: 1_791_050_400_000, isLink: false } }
   })
   on('fs.write', ($: unknown, e: { path: string; text: string }) => {
     if (e.path in w.files) w.rewrites.push(e.path)
@@ -97,18 +99,19 @@ export const world = (on: any, env: Record<string, string> = {}, hasProcess = tr
   on('session.redact', ($: unknown, e: { text: string }) => ({ value: e.text.replace(/sk-[a-z0-9]+/g, '<REDACTED: API key>') }))
   on('ui.invalidate', () => ({ value: undefined }))
   on('session.start', () => ({ cwd: PROJECT }))
-  on('session.end', ($: unknown, e: object) => e)
+  on('session.end', (_, e) => ({ sessionId: e.sessionId }))
   on('turn.start', ($: unknown, e: { turnId: string }) => ({ turnId: e.turnId }))
   on('turn.complete', () => ({ text: 'done' }))
-  on('tool.call', async ($: unknown, e: object) => (await w.toolResult?.(e)) ?? { result: { stdout: 'ok' }, text: 'ok' })
+  on('tool.call', async (_, e) => (await w.toolResult?.(e)) ?? { result: { stdout: 'ok' }, text: 'ok' })
   on('prompt.submit', ($: unknown, e: { text: string; origin?: { kind: string } }) => {
     if (e.origin?.kind === 'plugin') w.submits.push(e.text)
     return { text: e.text }
   })
   on('turn.abort', ($: unknown, e: { turnId: string }) => (w.aborts.push(e.turnId), { value: undefined }))
-  on('session.append', ($: unknown, e: { message: { content: { text: string }[] } }, next: (e: unknown) => unknown) => {
+  on('session.append', (_, e, next) => {
     if (w.appendDeny !== undefined) return { deny: w.appendDeny }
-    w.appends.push(e.message.content[0]?.text ?? '')
+    const first = e.message.content[0]
+    w.appends.push(first !== undefined && 'text' in first && typeof first.text === 'string' ? first.text : '')
     return next(e)
   })
   on('turn.step', async function* ($: unknown, e: { turnId: string; index: number }) {
@@ -118,22 +121,28 @@ export const world = (on: any, env: Record<string, string> = {}, hasProcess = tr
   return w
 }
 
-export const settle = () => new Promise(r => setTimeout(r, 0))
-export const start = ($: any, isInteractive = true) => $.session.start({ cwd: PROJECT, surface: isInteractive ? 'terminal' : null, isInteractive })
-export const turn = ($: any, turnId: string) => $.turn.start({ turnId, prompt: 'go' })
-export const step = async ($: any, turnId: string, index: number, agentId?: string) => {
+declare function setTimeout(fn: () => void, ms: number): unknown
+export const settle = () => new Promise<void>(r => setTimeout(r, 0))
+export const start = ($: Engine, isInteractive = true) => $.session.start({ cwd: PROJECT, surface: isInteractive ? 'terminal' : null, isInteractive })
+export const turn = ($: Engine, turnId: string) => $.turn.start({ turnId, text: 'go' })
+export const step = async ($: Engine, turnId: string, index: number, agentId?: string) => {
   for await (const c of $.turn.step({ turnId, index, model: 'm', messageCount: 1, ...(agentId ? { agentId } : {}) })) void c
   await settle()
 }
-export const steps = async ($: any, turnId: string, upTo: number) => {
+export const steps = async ($: Engine, turnId: string, upTo: number) => {
   for (let i = 0; i <= upTo; i++) await step($, turnId, i)
 }
-export const complete = async ($: any, turnId: string, extra: object = {}) => {
+export const complete = async ($: Engine, turnId: string, extra: object = {}) => {
   await $.turn.complete({ turnId, answer: 'done', durationMs: 1, isAborted: false, reason: 'answer', ...extra })
   await settle()
 }
-export const bash = ($: any) => $.tool.call({ tool: 'Bash', command: 'true' })
-export const person = ($: any) => $.prompt.submit({ text: 'next', wait: false, origin: { kind: 'composer' } })
+export const bash = ($: Engine) => $.tool.call({ tool: 'Bash', command: 'true' })
+export const person = ($: Engine) => $.prompt.submit({ text: 'next', wait: false, origin: { kind: 'composer' } })
 export const live = (w: World, sid = SID) => (w.files[`${DATA}/session-flow-observer/live-${sid}.jsonl`] ?? '').trim().split('\n').filter(Boolean).map(l => JSON.parse(l))
 export const ledgerFiles = (w: World) => Object.keys(w.files).filter(f => f.startsWith(`${LEDGERS}/`))
-export const answer = (text: string) => async () => ({ isAnswered: true, text, usage: USAGE })
+export const ledgerOf = (w: World) => {
+  const [ledger] = ledgerFiles(w).filter(f => f.endsWith('.md'))
+  if (ledger === undefined) throw new Error('no running-retro ledger was written')
+  return ledger
+}
+export const answer = (text: string) => async (): Promise<ModelForkResult> => ({ isAnswered: true, text, usage: USAGE })
