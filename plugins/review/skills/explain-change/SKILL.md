@@ -42,7 +42,7 @@ The output names the `action`, the `triggers` that fired, the `medium`, and the 
 
 Write the diff to `<dir>/pr.diff` through `/source-control:pull-request view <url> --diff --out <dir>/pr.diff` (if enabled), where `<url>` is the `url` in `facts.json`, so the gated diff is the pull request whose repository the publish gate looks up (same fallback as step 1), then read it from that file. Write the digest in markdown, in this order:
 
-- **Why.** The problem the change solves, stated briefly enough for a reviewer to take in before the risk map.
+- **Why.** The problem the change solves, in two or three sentences.
 - **Before and after.** What a user or caller saw before, and what they see now.
 - **Risk map.** The rows step 3 returns: area, level, why, and the check result.
 - **Where to focus.** The few places that repay attention first.

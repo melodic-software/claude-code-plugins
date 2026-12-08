@@ -105,7 +105,7 @@ criterion the plan states gets a row of its own.
 
 ### 7. Verdict
 
-- **CONFIRMED** if all tests pass and no untested gap is HIGH risk; for a Replace, the differential run also ran with zero unexplained mismatches
+- **CONFIRMED** if all tests pass and no untested gap is HIGH risk; for a Replace, the differential run also ran with zero unexplained mismatches. Name each untested gap that remains
 - **NOT VERIFIED** if all tests pass but a HIGH-risk untested gap remains, or a Replace had no differential run; name each gap, the missing run included
 - **NEEDS WORK** if any test that passed before now fails, or a Replace shows an unexplained mismatch; when the change may be intentional, flag it for the user's decision
 - **NOT VERIFIED: no intent source** if the intent ladder ([intent.md](intent.md)) found no plan or request and no one can be asked

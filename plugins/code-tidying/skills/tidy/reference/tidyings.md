@@ -10,7 +10,7 @@ Each entry follows the same shape: name, when-to-apply, when-NOT-to-apply, and, 
 
 ## Section 1: Beck's 15 tidyings (from *Tidy First?*, 2024)
 
-Beck's framing: small, named refactorings nobody could hate on. Structural-only. Each targets a specific reading-experience defect. **Commit each tidying atomically.**
+Beck's framing: small, named refactorings nobody could hate on. Structural-only. Each targets a specific reading-experience defect. **Apply liberally; commit atomically.**
 
 ### Beck 1: Guard Clauses
 

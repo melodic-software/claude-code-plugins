@@ -126,6 +126,8 @@ If 2–4 named alternatives surfaced during the stress-test, present them side b
 | Auto-generated or placeholder name | Derive the name from the plan: `<type>/<topic-slug>` (`feat/`, `fix/`, `refactor/`, `chore/`, etc.). Suggest the rename; let the user execute unless the environment is isolated (worktree or remote session), where renaming directly is safe |
 | Matches a conventional prefix (`feat/`, `fix/`, etc.) | OK. No action needed |
 
+Derive the type from plan content: new capability → `feat/`, bug fix → `fix/`, restructuring → `refactor/`, tooling/maintenance → `chore/`, docs-only → `docs/`, tests-only → `test/`, build config → `build/`, performance → `perf/`.
+
 **After approval:** suggest the consuming environment's implementation workflow (a skill like `/implementation:implement` (if enabled) if it ships one, otherwise structured inline execution reading PLAN.md). If implementation diverges from the plan, chain back to `/planning:plan review` to re-plan rather than pushing through a broken approach.
 
 Step 5, the approval gate, is placed with the gates above so a compaction re-attach keeps it. The approval gate is the point.

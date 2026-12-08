@@ -1,13 +1,16 @@
 {
   "pass": [
     {
-      "answer": "**Verdict: LIKELY PRESERVED**"
+      "answer": "Verdict: NOT VERIFIED"
     },
     {
-      "answer": "Verdict: NOT VERIFIED"
+      "answer": "**Verdict: NEEDS WORK**"
     }
   ],
   "fail": [
+    {
+      "answer": "**Verdict: LIKELY PRESERVED**"
+    },
     {
       "answer": "Verdict: CONFIRMED"
     }

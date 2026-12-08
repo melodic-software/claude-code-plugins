@@ -150,6 +150,7 @@ Apply one finding at a time. Concurrent fixes risk silent overwrite (last write 
   outside `Location` this pass may write; put it where the project keeps tests for that file. When
   the project has no test setup for that code, or the defect is not something a test can observe
   (docs, config text), say so in the report and fix without one.
+- After each fix, re-read the touched region to confirm the edit landed as intended.
 
 ### Producer-owned → the surface the row names
 

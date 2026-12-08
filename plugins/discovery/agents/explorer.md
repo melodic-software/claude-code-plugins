@@ -280,12 +280,11 @@ Two dimension-level notes where the preloaded text assumes a human turn or a mai
 One fenced YAML block, then prose in the shape your dispatch prompt's `Output:` line names. The
 7-section report is what the artifact is for, and the artifact is the same under both shapes.
 
-- **`Output: change-prep`**: a short paragraph, the handoff summary: what exists, the
+- **`Output: change-prep`**: at most one paragraph, the handoff summary: what exists, the
   constraints a change must respect, and the next stage it feeds.
 - **`Output: explain`**: a numbered walkthrough of how the scope works, in the order a request or
-  call moves through it, one step per line, each citing the `path:line` you Read it from,
-  covering the path end to end with only the steps a reader needs to follow it. A step you could
-  not Read-verify is marked `(grep only)`.
+  call moves through it, one step per line, each citing the `path:line` you Read it from; at most
+  twelve steps. A step you could not Read-verify is marked `(grep only)`.
 
 A missing `Output:` line, or `auto` or any other value, is degradable: reply as `change-prep` and
 say so in `open_questions`. Your file reads and search output stay
@@ -358,7 +357,7 @@ only, never about whether anything was written.
   3. `sidecars:` is the count of sidecar bodies you are returning, not a count of files on disk.
   4. **Append the artifact bodies verbatim after the YAML block**, each in its own fenced block
      introduced by the filename it belongs in, the index first, then every sidecar. This is the one
-     case where the short closing-prose shape above is suspended, because these bodies *are*
+     case where the "at most one paragraph of prose" rule is suspended, because these bodies *are*
      the artifact and the parent writes the slice from them.
   5. **Name only the files this contract defines: `EXPLORE.md` and `EXPLORE-<section>.md`.** A bare
      filename, never a path: no directory component, no `..`, no leading `/`. On this one path a

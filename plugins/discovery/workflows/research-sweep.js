@@ -665,8 +665,8 @@ if (survived.length || refuted.length || unverified.length) {
     'dated_by as written. Each source\'s measures comes from what its reader extracted for ' +
     'that page (the extracted list); write "unstated" when the reader recorded none, never a guess. ' +
     'Do not add claims that are not listed. Then list dissent: skeptic ' +
-    'objections that did not carry, sources that disagree, and the refuted claims. Write a short summary ' +
-    'that answers the question from the findings only. Fetch nothing.' +
+    'objections that did not carry, sources that disagree, and the refuted claims. Write a summary of ' +
+    'two or three sentences that answers the question from the findings only. Fetch nothing.' +
     TIERS + DATED + fence('question', QUESTION) + fence('survived', brief) +
     fence('refuted', refuted.map(t => ({ claim: t.claim, reasons: t.reasons }))) +
     fence('unverified', unverified.map(t => t.claim))
