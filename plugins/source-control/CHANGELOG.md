@@ -3,6 +3,12 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [19.4.12] - 2026-12-08
+
+### Fixed
+
+- The config-resolution reference, the `commit` and `pull-request` pointers into it, and the PR-body convention contract now describe the convention keys' two layers (team and personal override) instead of three, and the section is named "The layers".
+
 ## [19.4.11] - 2026-12-08
 
 ### Changed

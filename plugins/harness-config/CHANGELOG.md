@@ -5,6 +5,12 @@ All notable changes to the `harness-config` plugin are documented here. Format f
 
 Versions 0.51.8 to 0.51.9 and 0.51.11 to 0.51.14 were reserved by parallel branches and never released.
 
+## [7.3.18] - 2026-12-08
+
+### Fixed
+
+- The `audit-instructions` description names `claude-api` as a bundled skill, the provenance class the native-references contract requires in a native-surface gate.
+
 ## [7.3.17] - 2026-12-08
 
 ### Changed

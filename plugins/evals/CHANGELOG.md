@@ -1,5 +1,11 @@
 # Changelog: evals
 
+## [0.31.9] - 2026-12-08
+
+### Fixed
+
+- The `methodology` description names `claude-api` as a bundled skill, the provenance class the native-references contract requires in a native-surface gate.
+
 ## [0.31.8] - 2026-12-06
 
 ### Changed
