@@ -1,5 +1,0 @@
-{
-  "name": "planning",
-  "version": "0.0.0",
-  "description": "Eval-only stand-in for the planning plugin: the plan skill's ready action and its output contract, reporting the verdict the real check gives this sandbox's PLAN.md, with no scripts or hooks."
-}
