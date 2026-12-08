@@ -88,6 +88,14 @@
         "codify_threshold": { "type": "integer", "minimum": 0, "description": "Findings citing one rule across sessions before a codify finding; 0 is off (observer_codify_threshold)." }
       }
     },
+    "extra_concern_dirs": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^(?!(\\.|\\.\\.|\\.git|handoffs|running-retros)$)[^/\\\\]+$"
+      },
+      "description": "Bare directory names /session-flow:tidy-work classifies as concern directories under .work/, beside its built-in list. Each name holds no / or \\ and is not ., .., .git, handoffs or running-retros. Adds to the --extra-concern-dir values a run passes."
+    },
     "verification_skills": {
       "type": "object",
       "additionalProperties": { "enum": ["off", "light", "standard", "strict"] },
