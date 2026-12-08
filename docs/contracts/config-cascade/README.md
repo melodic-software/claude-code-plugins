@@ -374,7 +374,8 @@ test pins them; consumer prose it reads is **untrusted input**, never executed o
   Lanes resolve the pointer and read settings at the base SHA (fix 4).
 - **One home per git root.** A monorepo has one home per git root until a consumer asks for more;
   every reader, hooks and lanes included, anchors the pointer read at the git toplevel as
-  [Resolution algorithm](#resolution-algorithm) step 1 states, not `CLAUDE_PROJECT_DIR` (fix 13).
+  [Resolution algorithm](#resolution-algorithm) step 1 states, not `CLAUDE_PROJECT_DIR` (fix 13,
+  extended there from hooks and lanes to every reader).
 - **Unbound repositories.** A hook in a repository with no pointer region uses the bundled default
   and prints a one-line notice. It fails closed only for a policy floor with no safe default
   (fix 10).
@@ -402,9 +403,12 @@ the retirement mechanism; ADR 0018 records that exclusion.
 
 A plugin implementing this contract:
 
-1. **Anchors at the repo root** before any repo-relative read: the git toplevel of
-   `${CLAUDE_PROJECT_DIR}`, else of the current directory (`git -C <dir> rev-parse
-   --show-toplevel`), never `${CLAUDE_PROJECT_DIR}` itself (ADR 0075 fix 13). Never a
+1. **Anchors at the repo root** before any repo-relative read: a root the caller passes
+   explicitly (`--root`), else the git toplevel of `${CLAUDE_PROJECT_DIR}` (of the current
+   directory when that is unset; `git -C <dir> rev-parse --show-toplevel`), else that directory
+   itself, which step 2 classifies `non-repo`. Inside a working tree the root is the toplevel,
+   never `${CLAUDE_PROJECT_DIR}` itself; this applies ADR 0075 fix 13, written for hooks and
+   lanes, to every reader. Never a
    CWD-relative path: invoked from a nested directory, a CWD-relative read finds a nonexistent
    `<subdir>/...`, misses the real config, and silently degrades to a lower rung. Re-resolve the
    root in every self-contained shell call. A resolver takes `--ref` (a 40-hex SHA or
@@ -599,13 +603,18 @@ decision.
 
 **Undeclared**, meaning divergence with no recorded rationale:
 
-- **Root anchors off [Resolution algorithm](#resolution-algorithm) step 1.** Every reader whose
-  anchor in [Root rule by plugin](#root-rule-by-plugin) or its Implementers row is
-  `CLAUDE_PROJECT_DIR` itself (not its git toplevel), the current directory's git toplevel ahead of
-  `CLAUDE_PROJECT_DIR`, or a working directory or `$PWD` fallback, the canonical
-  `lib/config-root.sh` (`config_root_resolve`: `CLAUDE_PROJECT_DIR`, else the git toplevel)
-  included, unless its row declares the divergence. Each moves to step 1 in its own change and
-  updates its row there.
+- **Root anchors off [Resolution algorithm](#resolution-algorithm) step 1.** A reader diverges
+  when its anchor, as [Root rule by plugin](#root-rule-by-plugin) or its Implementers row states
+  it, takes one of these shapes and no row or prose in this contract declares why:
+  - `CLAUDE_PROJECT_DIR` itself rather than its git toplevel, including the canonical
+    `lib/config-root.sh` (`config_root_resolve`: `CLAUDE_PROJECT_DIR`, else the git toplevel)
+    and every reader that sources a copy of it for its root;
+  - the current directory's git toplevel while `CLAUDE_PROJECT_DIR` is set, whether the reader
+    tries it first or never reads `CLAUDE_PROJECT_DIR` (the "working directory's git root" of the
+    skill-text readers, and the `setup-apply.mjs` default);
+  - `CLAUDE_PROJECT_DIR` or `$PWD` used as the root inside a working tree.
+
+  Each surface moves to step 1 in its own change and updates its row there.
 
 ## Semantics at a glance
 

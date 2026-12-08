@@ -13,11 +13,11 @@ Additive (minor bump): a linked worktree reads the personal override from the ma
 surface may declare the optional org layer. The other entries below leave `contract_version` as it
 is.
 
-- **Resolution algorithm step 1 names its start directory.** Every reader anchors at the git
-  toplevel of `CLAUDE_PROJECT_DIR`, else of the current directory, never `CLAUDE_PROJECT_DIR`
-  itself; the convention-home monorepo rule applies it to every reader, not only hooks and lanes.
-  Readers that anchor otherwise are listed as undeclared deviations. Layers and precedence are
-  unchanged, so `contract_version` stays.
+- **Resolution algorithm step 1 names its start directory.** Absent an explicit root, every
+  reader anchors at the git toplevel of `CLAUDE_PROJECT_DIR` (of the current directory when that
+  is unset), never `CLAUDE_PROJECT_DIR` itself, which extends ADR 0075 fix 13 from hooks and lanes
+  to every reader. The anchor shapes that diverge from it are recorded as undeclared deviations.
+  Layers and precedence are unchanged, so `contract_version` stays.
 
 - **An optional org layer, `<home>/<concern>.org.yaml`.** It sits between `userConfig` and team,
   holds an organization baseline a sync writes into every repository, and is never edited in place.
