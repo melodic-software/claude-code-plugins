@@ -1,7 +1,16 @@
-import { expect, mock, test as kitTest } from 'claude-code/testing'
+import { expect, mock, test as kitTest, type TestBody, type TestOptions } from 'claude-code/testing'
+import type { PromptOrigin, RenderSurface, TurnStepResult } from 'claude-code'
 
-const test = (name: string, ...rest: [any] | [any, any]) =>
-  rest.length === 1 ? kitTest(name, { options: { model_notices: true } }, rest[0]) : kitTest(name, { ...rest[0], options: { model_notices: true, ...rest[0].options } }, rest[1])
+type Kit = Parameters<TestBody>[0]
+type Stub = Parameters<TestBody>[1]
+
+function test(name: string, body: TestBody): void
+function test(name: string, init: TestOptions, body: TestBody): void
+function test(name: string, ...rest: [TestBody] | [TestOptions, TestBody]) {
+  if (rest.length === 1) return kitTest(name, { options: { model_notices: true } }, rest[0])
+  const [init, body] = rest
+  return kitTest(name, { ...init, options: { model_notices: true, ...init.options } }, body)
+}
 
 const T0 = 1_791_050_400_000
 const FIVE_RESET = '2026-10-03T21:00:00Z'
@@ -10,12 +19,16 @@ const HOME = '/srv/u'
 const TARGET = '/srv/u/.claude/rate-limits/rate-limits.json'
 const STATE_FILE = '/srv/u/.claude.json'
 const key = (path: string) => path.replace(/^[A-Za-z]:/, '').replaceAll('\\', '/')
+const must = <T>(value: T | undefined): T => {
+  if (value === undefined) throw new Error('expected a value, got undefined')
+  return value
+}
 
 type Limit = { kind: string; percentUsed: number; resetsAt?: string }
 type World = {
   limits: Limit[]
   sid: string
-  surfaces: string[]
+  surfaces: RenderSurface[]
   turns: number
   box: string
   shown: boolean
@@ -32,8 +45,11 @@ const limits = (five?: number, seven = 7): Limit[] => [
   { kind: 'seven_day', percentUsed: seven, resetsAt: SEVEN_RESET },
 ]
 
-const world = (stub: any, init: Partial<World> = {}, env: Record<string, string> = { HOME }, omit: string[] = []) => {
-  const on = (event: string, ...rest: unknown[]) => (omit.includes(event) ? undefined : stub(event, ...rest))
+type Omittable = 'session.usage' | 'fs.read' | 'process.run' | 'ui.log' | 'ui.toast' | 'tool.register' | 'command.register' | 'tool.call'
+const WROTE = { exitCode: 0, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false }
+
+const world = (on: Stub, init: Partial<World> = {}, env: Record<string, string> = { HOME }, omit: Omittable[] = []) => {
+  const keeps = (event: Omittable) => !omit.includes(event)
   const w: World = {
     limits: limits(20),
     sid: 'sess-1',
@@ -49,70 +65,74 @@ const world = (stub: any, init: Partial<World> = {}, env: Record<string, string>
     toasts: [],
     ...init,
   }
-  const clock = mock.clock(stub, { now: T0 })
-  mock.env(stub, env)
-  on('session.usage', () => ({ value: { startedAt: 0, context: { window: 200_000 }, rateLimits: w.limits } }))
+  const clock = mock.clock(on, { now: T0 })
+  mock.env(on, env)
+  if (keeps('session.usage')) on('session.usage', () => ({ value: { startedAt: 0, context: { window: 200_000 }, rateLimits: w.limits } }))
   on('session.id', () => ({ value: w.sid }))
   on('session.surfaces', () => ({ value: w.surfaces }))
   on('session.turns', () => ({ value: w.turns }))
-  on('fs.read', ($: unknown, e: { path: string }) => {
-    const file = w.files[key(e.path)]
-    if (file === undefined) throw new Error(`ENOENT: ${e.path}`)
-    return { value: file.text }
-  })
-  on('fs.stat', ($: unknown, e: { path: string }) => {
+  if (keeps('fs.read'))
+    on('fs.read', ($, e) => {
+      const file = w.files[key(e.path)]
+      if (file === undefined) throw new Error(`ENOENT: ${e.path}`)
+      return { value: file.text }
+    })
+  on('fs.stat', ($, e) => {
     const file = w.files[key(e.path)]
     if (file === undefined) throw new Error(`ENOENT: ${e.path}`)
     return { value: { kind: 'file', size: file.text.length, mtimeMs: file.mtimeMs, isLink: false } }
   })
-  on('process.run', ($: unknown, e: { argv: readonly string[]; init?: { stdin?: string } }) => {
-    w.runs.push({ argv: e.argv, stdin: e.init?.stdin })
-    if (e.init?.stdin !== undefined) w.files[e.argv[2]] = { text: e.init.stdin, mtimeMs: clock.now() }
-    return { value: { exitCode: 0, stdout: '', stderr: '' } }
-  })
+  if (keeps('process.run'))
+    on('process.run', ($, e) => {
+      w.runs.push({ argv: e.argv, stdin: e.init?.stdin })
+      const [, , target] = e.argv
+      if (e.init?.stdin !== undefined && target !== undefined) w.files[target] = { text: e.init.stdin, mtimeMs: clock.now() }
+      return { value: WROTE }
+    })
   on('ui.invalidate', () => ({ value: undefined }))
-  on('ui.log', ($: unknown, e: { text: string; to: string }) => (w.logs.push({ text: e.text, to: e.to }), { value: undefined }))
-  on('ui.toast', ($: unknown, e: { text: string }) => (w.toasts.push(e.text), { value: undefined }))
+  if (keeps('ui.log')) on('ui.log', ($, e) => (w.logs.push({ text: e.text, to: e.to }), { value: undefined }))
+  if (keeps('ui.toast')) on('ui.toast', ($, e) => (w.toasts.push(e.text), { value: undefined }))
   on('prompt.read', () => ({ value: { text: w.box, cursor: w.box.length } }))
-  on('prompt.suggest', ($: unknown, e: { text: string }) => {
+  on('prompt.suggest', ($, e) => {
     if (w.shown && w.box === '') w.suggested.push(e.text)
     return { isShown: w.shown && w.box === '' }
   })
-  on('tool.register', ($: unknown, e: { name: string }) => ({ value: { tool: `mcp__rate-limits__${e.name}` } }))
-  on('command.register', ($: unknown, e: { name: string }) => ({ value: { command: e.name } }))
-  on('tool.call', () => ({ result: { stdout: 'ok' }, text: 'ok', context: w.below.length ? w.below : undefined }))
-  on('prompt.submit', ($: unknown, e: { text: string; context?: readonly string[] }) => ({ text: e.text, context: e.context }))
-  on('session.measure', ($: unknown, e: { changed: string[] }) => ({ changed: e.changed }))
-  on('session.compact', ($: unknown, e: { messages: unknown[] }) => ({ messages: e.messages }))
-  on('session.end', ($: unknown, e: { sessionId: string }) => ({ sessionId: e.sessionId }))
+  if (keeps('tool.register')) on('tool.register', ($, e) => ({ value: { tool: `mcp__rate-limits__${e.name}` } }))
+  if (keeps('command.register')) on('command.register', ($, e) => ({ value: { command: e.name } }))
+  if (keeps('tool.call')) on('tool.call', () => ({ result: { stdout: 'ok' }, text: 'ok', context: w.below.length ? w.below : undefined }))
+  on('prompt.submit', ($, e) => ({ text: e.text, context: e.context }))
+  on('session.measure', ($, e) => ({ changed: e.changed }))
+  on('session.compact', ($, e) => ({ messages: e.messages }))
+  on('session.end', ($, e) => ({ sessionId: e.sessionId }))
   on('session.start', () => ({ cwd: '/work' }))
-  on('turn.start', ($: unknown, e: { turnId: string }) => ({ turnId: e.turnId }))
+  on('turn.start', ($, e) => ({ turnId: e.turnId }))
   on('turn.complete', () => ({ text: 'done' }))
   on('ui.render', () => ({ type: 'Text', props: {}, children: ['drawn beneath'] }))
   return { w, clock }
 }
 
-const bash = ($: any, agentId?: string) => $.tool.call({ tool: 'Bash', command: 'true', ...(agentId ? { agentId } : {}) })
-const prompt = ($: any, kind = 'sdk', extra: object = {}) =>
+const bash = ($: Kit, agentId?: string) => $.tool.call({ tool: 'Bash', command: 'true', ...(agentId ? { agentId } : {}) })
+type BareOrigin<O = PromptOrigin> = O extends PromptOrigin ? ({ kind: O['kind'] } extends O ? O : never) : never
+const prompt = ($: Kit, kind: BareOrigin['kind'] = 'sdk', extra: object = {}) =>
   $.prompt.submit({ text: 'go', wait: false, origin: { kind }, ...extra })
 const OPTIONS =
   "rate-limits: options: continue at the same model, effort and review depth; the user can switch accounts; or schedule work for after the reset. /usage shows what is using the plan (https://code.claude.com/docs/en/costs#track-your-costs). Usage never calls for lowering model, effort or review depth; whether to stop or pause is the user's call, or an opted-in loop lane's floor."
 const ownLines = (context: readonly string[] | undefined) => (context ?? []).filter(c => c.startsWith('rate-limits:') && c !== OPTIONS)
 const optionLines = (context: readonly string[] | undefined) => (context ?? []).filter(c => c === OPTIONS)
 const bodies = (w: World) => w.runs.map(r => JSON.parse(String(r.stdin)))
-const resultText = (r: any) => String(r.result)
+const resultText = (r: { result?: unknown }) => String(r.result)
 
 const BAND = {
   plugin: 'rate-limits',
   component: 'AbovePrompt',
   viewport: { columns: 120, rows: 40 },
-  props: { hasSurvey: false, isWorking: false, maxRows: 10, bodyColumns: 120, scroll: { offset: 0, bodyRows: 9 }, view: {} },
+  props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 10, bodyColumns: 120, scroll: { offset: 0, bodyRows: 9 }, view: {} },
 } as const
 
 const MESSAGES = [{ role: 'user', text: 'hello', toolUses: [] }]
 const STEP = { turnId: 't', index: 0, model: 'm', messageCount: 1 }
-const STEP_ANSWER = { turnId: 't', index: 0, answer: 'ok', toolUses: [], stopReason: 'end_turn', usage: null }
-const answerStep = (on: any, $: any) => {
+const STEP_ANSWER: TurnStepResult = { turnId: 't', index: 0, answer: 'ok', toolUses: [], stopReason: 'end_turn', usage: null }
+const answerStep = (on: Stub, $: Kit) => {
   on('turn.step', async function* () {
     return STEP_ANSWER
   })
@@ -441,7 +461,7 @@ test('operator mode: a typed turn holds the line and offers it at turn end with 
   for (const surface of ['terminal', 'desktop', 'vscode'] as const) {
     const ui = await $.ui.mount({ ...BAND, surface })
     const rows = await ui.findAll({ type: 'Text', text: NOTICE })
-    expect(rows.map((r: any) => r.text)).toEqual([offered])
+    expect(rows.map(r => r.text)).toEqual([offered])
     await ui.unmount()
   }
   expect(w.toasts).toEqual([])
@@ -507,21 +527,21 @@ const EDGE_5H = `rate-limits: 5-hour window at or above 95% (96% used), resets a
 const EDGE_5H_97 = `rate-limits: 5-hour window at or above 95% (97% used), resets at 2026-10-03 21:00 UTC.`
 const EDGE_7D_96 = `rate-limits: 7-day window at or above 95% (96% used), resets at 2026-10-08 09:00 UTC.`
 const EDGE_7D_97 = `rate-limits: 7-day window at or above 95% (97% used), resets at 2026-10-08 09:00 UTC.`
-const shownInTypedTurn = async ($: any, w: World, next = limits(96)) => {
+const shownInTypedTurn = async ($: Kit, w: World, next = limits(96)) => {
   await prompt($, 'composer')
   w.limits = next
   await bash($)
   await $.turn.complete({ text: 'done', reason: 'answer' } as any)
   expect(w.suggested).toHaveLength(1)
 }
-const noticeText = async ($: any) => {
+const noticeText = async ($: Kit) => {
   const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
   const found = await ui.find({ type: 'Text', text: NOTICE })
   await ui.unmount()
   return found?.text
 }
 
-for (const kind of ['scheduled-trigger', 'task-notification', 'sdk']) {
+for (const kind of ['scheduled-trigger', 'task-notification', 'sdk'] as const) {
   test(`operator mode: a shown suggestion not taken goes to Claude at the next ${kind} turn, once`, OPERATOR, async ($, on) => {
     const { w } = world(on)
     await shownInTypedTurn($, w)
@@ -531,7 +551,7 @@ for (const kind of ['scheduled-trigger', 'task-notification', 'sdk']) {
   })
 }
 
-for (const kind of ['composer', 'bridge']) {
+for (const kind of ['composer', 'bridge'] as const) {
   test(`operator mode: a new ${kind} turn clears a shown suggestion unsent`, OPERATOR, async ($, on) => {
     const { w } = world(on)
     await shownInTypedTurn($, w)
@@ -571,13 +591,13 @@ test('automatic mode: a typed turn gets the line at once, offers nothing and han
 
 const BAND_ON = { options: { rate_limits_enabled: false, rate_limits_band: true } }
 const BAND_ROW = /^rate-limits: 5h \S+ \| 7d /
-const drawn = async ($: any, surface: 'terminal' | 'desktop' | 'vscode') => {
+const drawn = async ($: Kit, surface: 'terminal' | 'desktop' | 'vscode') => {
   const ui = await $.ui.mount({ ...BAND, surface })
-  const texts = (await ui.findAll({ type: 'Text' })).map((t: any) => t.text)
+  const texts = (await ui.findAll({ type: 'Text' })).map(t => t.text)
   await ui.unmount()
   return texts
 }
-const command = ($: any, args?: string, name = 'rate-limits') =>
+const command = ($: Kit, args?: string, name = 'rate-limits') =>
   $.command.run({ command: name, ...(args === undefined ? {} : { args }) } as any)
 
 test('band: off by default, so a terminal mount returns only what is drawn beneath', NO_WRITES, async ($, on) => {
@@ -820,7 +840,7 @@ test('notice: two windows changing together share one row with the plugin prefix
   expect(crossingLogs(w).map(l => l.text)).toEqual([LOG_EDGE, 'rate-limits: 7d at the 95% line threshold · resets 2026-10-08 09:00 UTC · more: /rate-limits'])
   const rows = (await drawn($, 'vscode')).filter(t => NOTICE.test(t))
   expect(rows).toEqual(['rate-limits: 5h at the 95% line threshold · resets 21:00 UTC; 7d at the 95% line threshold · resets 2026-10-08 09:00 UTC · more: /rate-limits'])
-  expect(prefixes(rows[0])).toBe(1)
+  expect(prefixes(must(rows[0]))).toBe(1)
   const desktop = await drawn($, 'desktop')
   expect(desktop.filter(t => /^\d-(hour|day) limit at /.test(t))).toEqual(['5-hour limit at 97% (past 95% · resets in 3h)', '7-day limit at 95% (past 95% · resets in 4d 15h)'])
 })
@@ -864,11 +884,11 @@ test('notice: after a window change a terminal mount returns only what is drawn 
   expect(await drawn($, 'desktop')).toEqual(['drawn beneath'])
 })
 
-const percentColor = async ($: any) => {
+const percentColor = async ($: Kit) => {
   const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
-  const texts = (await ui.findAll({ type: 'Text' })).map((t: any) => [t.text, t.props.color])
+  const percent = (await ui.findAll({ type: 'Text' })).find(t => t.text === '96%')
   await ui.unmount()
-  return texts.find(([t]: [string]) => t === '96%')?.[1]
+  return percent?.props.color
 }
 
 test('notice: on desktop the percentage takes the 50/75/90 tier colors when levels.json is absent', NO_WRITES, async ($, on) => {
@@ -903,7 +923,7 @@ test('notice: on desktop Dismiss clears the row, which names no command and carr
   w.limits = limits(96)
   await bash($)
   const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
-  const buttons = (await ui.findAll({ type: 'Button' })).map((b: { props: { label: string } }) => b.props.label)
+  const buttons = (await ui.findAll({ type: 'Button' })).map(b => b.props.label)
   expect(buttons).toEqual(['Details', 'Dismiss'])
   expect((await ui.findAll({ type: 'Text', text: /\/rate-limits/ })).length).toBe(0)
   await ui.press({ key: 'dismiss' })
@@ -938,7 +958,7 @@ test('snapshot: body on stdin and argv, no spend limit, no session name, no acco
   expect(w.runs.map(r => r.argv)).toEqual([
     ['node', expect.stringMatching(/\/lib\/write-snapshot\.mjs$/), TARGET, '--preserve-key', 'rate_limits'],
   ])
-  expect(w.runs[0].stdin).toBe(
+  expect(must(w.runs[0]).stdin).toBe(
     JSON.stringify({
       captured_at: '2026-10-03T18:00:00Z',
       session_id: 'sess-1',
@@ -959,7 +979,7 @@ test('snapshot: a session with no windows writes the windowless body', async ($,
 test('snapshot: falls back to USERPROFILE when HOME is unset', async ($, on) => {
   const { w } = world(on, {}, { USERPROFILE: 'C:/profiles/u' })
   await bash($)
-  expect(w.runs[0].argv[2]).toBe('C:/profiles/u/.claude/rate-limits/rate-limits.json')
+  expect(must(w.runs[0]).argv[2]).toBe('C:/profiles/u/.claude/rate-limits/rate-limits.json')
 })
 
 test('budget: no process on events that write nothing, one per write', async ($, on) => {
@@ -982,11 +1002,11 @@ test('floor: a sub-point move waits 300 s and then writes floor-bound; a whole-p
   expect(w.runs).toHaveLength(1)
   await clock.advance(1_000)
   await bash($)
-  expect(w.runs[1].argv.slice(-2)).toEqual(['--floor', '300'])
+  expect(must(w.runs[1]).argv.slice(-2)).toEqual(['--floor', '300'])
   w.limits = limits(21.1)
   await bash($)
   expect(w.runs).toHaveLength(3)
-  expect(w.runs[2].argv).not.toContain('--floor')
+  expect(must(w.runs[2]).argv).not.toContain('--floor')
 })
 
 test('snapshot: a window that leaves or whose reset time passes writes at once with no floor', async ($, on) => {
@@ -1217,18 +1237,19 @@ test('fail open: a failing write leaves the tool result and the line', async ($,
 })
 
 type Outcome = 'exit' | 'throw' | 'skip' | undefined
-const scriptedWrites = (stub: any, outcome: (run: number) => Outcome) => {
+const scriptedWrites = (on: Stub, outcome: (run: number) => Outcome) => {
   const logs: string[] = []
-  const { w, clock } = world(stub, {}, { HOME }, ['process.run', 'ui.log'])
-  stub('ui.log', ($: unknown, e: { text: string }) => (logs.push(e.text), { value: undefined }))
-  stub('process.run', ($: unknown, e: { argv: readonly string[]; init?: { stdin?: string } }) => {
+  const { w, clock } = world(on, {}, { HOME }, ['process.run', 'ui.log'])
+  on('ui.log', ($, e) => (logs.push(e.text), { value: undefined }))
+  on('process.run', ($, e) => {
     w.runs.push({ argv: e.argv, stdin: e.init?.stdin })
     const how = outcome(w.runs.length)
     if (how === 'throw') throw new Error('spawn refused')
-    if (how === 'exit') return { value: { exitCode: 1, stdout: '', stderr: 'write-snapshot: rename failed after 3 tries: EPERM' } }
-    if (how === 'skip') return { value: { exitCode: 3, stdout: 'skip lock', stderr: '' } }
-    w.files[e.argv[2]] = { text: String(e.init?.stdin), mtimeMs: clock.now() }
-    return { value: { exitCode: 0, stdout: '', stderr: '' } }
+    if (how === 'exit') return { value: { ...WROTE, exitCode: 1, stderr: 'write-snapshot: rename failed after 3 tries: EPERM' } }
+    if (how === 'skip') return { value: { ...WROTE, exitCode: 3, stdout: 'skip lock' } }
+    const [, , target] = e.argv
+    if (target !== undefined) w.files[target] = { text: String(e.init?.stdin), mtimeMs: clock.now() }
+    return { value: WROTE }
   })
   return { w, clock, logs }
 }
@@ -1236,7 +1257,7 @@ const FAILURE_LOG = {
   exit: /^rate-limits: snapshot write failed \(exit 1\): write-snapshot: rename failed after 3 tries: EPERM$/,
   throw: /^rate-limits: snapshot write did not run: \S/,
 }
-const everyCarrier = async ($: any, w: World, clock: any, runsAfter: number[]) => {
+const everyCarrier = async ($: Kit, w: World, clock: ReturnType<typeof mock.clock>, runsAfter: number[]) => {
   await bash($)
   runsAfter.push(w.runs.length)
   await $.session.measure({ context: { window: 200_000 }, rateLimits: w.limits, changed: ['rateLimits'] })
@@ -1274,7 +1295,7 @@ test('retry: session.end flushes the reading a failed write left unwritten', asy
   await bash($)
   await $.session.end({ reason: 'other', sessionId: 'sess-1', resume: { id: 'sess-1' } } as any)
   expect(w.runs).toHaveLength(2)
-  expect(w.files[TARGET]?.text).toBe(w.runs[1].stdin)
+  expect(w.files[TARGET]?.text).toBe(must(w.runs[1]).stdin)
 })
 
 for (const how of [undefined, 'skip'] as const) {
@@ -1326,7 +1347,7 @@ test('operator mode: a carrier with nothing due leaves a shown notice in place',
   expect(ownLines((await prompt($, 'sdk')).context)).toEqual([EDGE_5H])
 })
 
-for (const kind of ['sdk', 'scheduled-trigger']) {
+for (const kind of ['sdk', 'scheduled-trigger'] as const) {
   test(`operator mode: a held line sent to Claude at a ${kind} turn clears the notice and offers nothing later`, OPERATOR, async ($, on) => {
     const { w, clock } = world(on, { box: 'half typed' })
     await prompt($, 'composer')
@@ -1444,10 +1465,10 @@ for (const value of [101, 0, -5, 1e9]) {
     expect(ownLines((await bash($)).context)).toEqual([EDGE_5H_97])
     expect(bodies(w).at(-1)?.rate_limits?.five_hour?.used_percentage).toBe(97)
     expect(optionLogs(w)).toHaveLength(1)
-    expect(optionLogs(w)[0].text).toContain('rate_limit_line_threshold')
-    expect(optionLogs(w)[0].text).toContain(String(value))
-    expect(optionLogs(w)[0].text).toContain('default, 95')
-    expect(optionLogs(w)[0].to).toBe('transcript')
+    expect(must(optionLogs(w)[0]).text).toContain('rate_limit_line_threshold')
+    expect(must(optionLogs(w)[0]).text).toContain(String(value))
+    expect(must(optionLogs(w)[0]).text).toContain('default, 95')
+    expect(must(optionLogs(w)[0]).to).toBe('transcript')
   })
 }
 
@@ -1457,14 +1478,14 @@ test('options: approach mark 150 reads as 90, one line names it', { options: { r
   w.limits = limits(91)
   expect(ownLines((await bash($)).context)[0]).toContain('at or above 90%')
   expect(optionLogs(w).map(l => l.text)).toEqual([expect.stringContaining('rate_limit_approach_pct')])
-  expect(optionLogs(w)[0].text).toContain('default, 90')
+  expect(must(optionLogs(w)[0]).text).toContain('default, 90')
 })
 
 test('options: line data naming no known item reads as the default, and the line echoes 40 characters at most', { options: { rate_limits_enabled: false, rate_limit_line_data: `bogus,${'x'.repeat(60)}` } }, async ($, on) => {
   const { w } = world(on, { limits: limits(97) })
   expect(ownLines((await bash($)).context)).toEqual([EDGE_5H_97])
   expect(optionLogs(w)).toHaveLength(1)
-  const text = optionLogs(w)[0].text
+  const text = must(optionLogs(w)[0]).text
   expect(text).toContain('rate_limit_line_data')
   expect(text).toContain('default, verdict,percent,window,reset')
   expect(text).toContain(`bogus,${'x'.repeat(34)}`)
@@ -1559,7 +1580,7 @@ test('account: a state file rewritten at the same size with another identity and
   await answerStep(on, $)
   await bash($)
   expect(bodies(w)[0].account).toEqual({ email: 'me@example.com' })
-  const size = w.files[STATE_FILE].text.length
+  const size = must(w.files[STATE_FILE]).text.length
   w.files[STATE_FILE] = stateFile('us@example.com', T0 + 5)
   expect(w.files[STATE_FILE].text.length).toBe(size)
   w.limits = limits(30)
@@ -1679,7 +1700,7 @@ for (const [label, before, after] of [
     w.limits = limits(20)
     const lines = ownLines((await bash($)).context)
     expect(lines).toHaveLength(1)
-    expect(lines[0].startsWith(SWITCHED)).toBe(true)
+    expect(must(lines[0]).startsWith(SWITCHED)).toBe(true)
   })
 }
 
@@ -1692,7 +1713,7 @@ test('account switch: a UUID missing from one read is still compared once it ret
   w.limits = limits(20)
   const lines = ownLines((await bash($)).context)
   expect(lines).toHaveLength(1)
-  expect(lines[0].startsWith(SWITCHED)).toBe(true)
+  expect(must(lines[0]).startsWith(SWITCHED)).toBe(true)
 })
 
 test('account switch: a crossing still pending from the old account is not delivered', NO_WRITES, async ($, on) => {
