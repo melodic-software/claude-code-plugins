@@ -301,7 +301,9 @@ def test_priority_doubles_subagent_and_automated_majority_keys_once():
         priority_record(
             "s-2", "cli", 3600, {"main": {"p": 3, "a": 1, "m": 3}, "sub": {"b": 1}}
         ),
-        priority_record("s-3", "sdk-cli", 0, {"main": {"a": 2, "m": 1}, "sub": {"b": 2}}),
+        priority_record(
+            "s-3", "sdk-cli", 0, {"main": {"a": 2, "m": 1}, "sub": {"b": 2}}
+        ),
     ]
     rows = {(r["side"], r["key"]): r for r in module.aggregate(records)["rows"]}
     got = {k: (r["automated_count"], r["priority"]) for k, r in rows.items()}
@@ -324,9 +326,9 @@ def test_priority_doubles_subagent_and_automated_majority_keys_once():
 
 def test_priority_is_zero_without_active_hours():
     module = load_friction_module()
-    (row,) = module.aggregate([priority_record("s-1", "sdk-cli", 0, {"sub": {"x": 5}})])[
-        "rows"
-    ]
+    (row,) = module.aggregate(
+        [priority_record("s-1", "sdk-cli", 0, {"sub": {"x": 5}})]
+    )["rows"]
     assert (row["per_active_hour"], row["priority"]) == (None, 0), (
         "no active time gives no rate and a zero priority"
     )
