@@ -157,8 +157,9 @@ Answer one verdict:
   names: `held` (the default) opens a draft labeled `do-not-merge`; `ready` files one issue for
   the change and opens a ready pull request that closes it, falling back to `held` when the
   repository's `/source-control:pull-request ready` gates are not all covered. The lane records a publish answer on
-  work with no commit in 30 days, or whose branch no longer merges cleanly into the base, as
-  `release`, and keeps the row with reason `publish-disabled`, `foreign-owner`,
+  work with no commit in 30 days, whose branch no longer merges cleanly into the base, or whose
+  HEAD commit an open or merged pull request in the worktree's own repository already holds (as
+  GitHub lists the commit's pull requests), as `release`, and keeps the row with reason `publish-disabled`, `foreign-owner`,
   `merge-check-failed`, `scan-hit`, `scan-unavailable`, `label-missing` (held), `issue-failed`
   (ready), `push-failed` or `pr-failed` when it cannot publish.
 - `keep`, with one reason token:
