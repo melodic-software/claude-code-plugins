@@ -488,11 +488,8 @@ jobs:
           OUTPUT_FILE: ${{ steps.run-key.outputs.structured-output-file }}
         run: |
           bash .base/.github/scripts/read-patch/check-permission-mode.sh
-          mkdir -p "$RUNNER_TEMP/proposal"
-          jq 'if type == "object" then . else error("the structured output is not an object") end' "$OUTPUT_FILE" >"$RUNNER_TEMP/proposal/proposal.json"
-          if jq -e '.file == "none"' "$RUNNER_TEMP/proposal/proposal.json" >/dev/null; then
-            echo "declined=true" >>"$GITHUB_OUTPUT"
-          fi
+          mkdir -p "$RUNNER_TEMP/proposal" && jq 'if type == "object" then . else error("the structured output is not an object") end' "$OUTPUT_FILE" >"$RUNNER_TEMP/proposal/proposal.json"
+          jq -e '.file == "none"' "$RUNNER_TEMP/proposal/proposal.json" >/dev/null && { echo "declined=true" >>"$GITHUB_OUTPUT"; echo "gate: proposal: the model proposed no edit; its reason is in the eval-hill-climb-proposal-$GITHUB_RUN_ID artifact unless the credential scan held it back" >>"$GITHUB_STEP_SUMMARY"; }
           sum=$(sha256sum <"$RUNNER_TEMP/proposal/proposal.json")
           echo "sha256=${sum%% *}" >>"$GITHUB_OUTPUT"
 
@@ -513,18 +510,6 @@ jobs:
           path: ${{ runner.temp }}/proposal/proposal.json
           retention-days: 1
           if-no-files-found: error
-
-      - name: Report a declined proposal
-        if: always() && steps.collect.outputs.declined == 'true'
-        timeout-minutes: 1
-        env:
-          UPLOADED: ${{ steps.upload.outcome == 'success' }}
-        run: |
-          if [ "$UPLOADED" = true ]; then
-            echo "gate: proposal: the model proposed no edit; its reason is in the eval-hill-climb-proposal-$GITHUB_RUN_ID artifact" >>"$GITHUB_STEP_SUMMARY"
-          else
-            echo "gate: proposal: the model proposed no edit; its reason was not uploaded" >>"$GITHUB_STEP_SUMMARY"
-          fi
 
       - name: Log the API budget at the end
         if: always()
