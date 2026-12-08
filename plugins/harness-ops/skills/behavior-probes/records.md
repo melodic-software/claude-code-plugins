@@ -32,10 +32,10 @@ Claude Code 2.1.320 or 2027-01-08, whichever comes first; a record last run on 2
 is current until 2027-01-08.
 
 **Expired records.** A record with an **Expired** line no longer states current behavior: its
-claim, basis and tables say only what the named version did. A convention may cite it as evidence
-of that version, never as how Claude Code behaves now. A live rerun of its cases refreshes it: a
-`pass` updates its rows with the version and removes the line, and a `fail` is handled as
-[Reading a result](SKILL.md#reading-a-result) says.
+claim, basis and tables say only what the runs in its basis did. A convention may cite it as
+evidence of those runs, never as how Claude Code behaves now. A live rerun of its cases refreshes
+it: a `pass` updates its rows with the date and version, the line goes once every case the record
+lists has passed, and a `fail` is handled as [Reading a result](SKILL.md#reading-a-result) says.
 
 ## 1. A PreToolUse `allow` hook skips the classifier
 
@@ -339,7 +339,7 @@ with the session at `high`. It runs at `high` when the Agent call passes `effort
 
 ## 13. `${CLAUDE_EFFORT}` in a skill preloaded into a subagent is the session's level
 
-**Expired:** last run on Claude Code 2.1.296.
+**Expired:** last run on Claude Code 2.1.312, with record 15.
 
 **Claim.** In a skill preloaded into a subagent pinned at `effort: low`, `${CLAUDE_EFFORT}` expands
 to the session's `effortLevel` (`medium`), not to the pin. A `fail` showing `low` would mean the
