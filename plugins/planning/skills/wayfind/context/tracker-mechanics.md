@@ -96,8 +96,9 @@ Two sessions can both pass that count before either claims, so once a `<human-ga
 succeeds, list the children again and recount. Over the limit, rank the counted claims by claim
 order: read each one's active lease comment id (a counted item with no lease comment yet ranks
 last), and the `wayfind_hitl_concurrency` earliest ids keep the slots. When yours is not among
-them, back off: `release` the lease with the `lease_comment_id` the claim returned (on exit `6`
-the lease waits out its TTL), clear your assignee, and pick again from the frontier (no other
+them, back off: `/work-items:track release <item-id> --lease-comment-id <n>` with the
+`lease_comment_id` the claim returned (it clears your assignee too; on exit `6` the lease waits out
+its TTL), and pick again from the frontier (no other
 `<human-gated>` item while the slots stay full). This holds because a claimant recounts only after
 posting its own lease, so the later of two claimants always sees the earlier lease and is the one
 that backs off; an earlier claim never needs to recheck.
