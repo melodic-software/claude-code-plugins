@@ -96,6 +96,49 @@ run_check "$t"
 assert_eq "unguarded optional-plugin mention exits 1" "$RC" "1"
 assert_contains "unguarded mention names missing guard" "$ERR" 'lacks "(if enabled)"'
 
+t="$TMP/emphasis"
+make_tree "$t"
+cat >"$t/plugins/alpha/skills/demo/SKILL.md" <<'MD'
+# Demo
+
+- The caller **MUST** read the file first.
+MD
+run_check "$t"
+assert_eq "new **MUST** line exits 1" "$RC" "1"
+assert_contains "coercive emphasis names marker" "$ERR" "demo/SKILL.md:3: coercive emphasis **MUST**"
+
+t="$TMP/emphasis-exempt"
+make_tree "$t"
+cat >"$t/plugins/alpha/skills/demo/SKILL.md" <<'MD'
+# Demo
+
+- **CRITICAL**: data loss or a security hole.
+- CRITICAL pulls a person in; IMPORTANT findings need a fix before merge.
+- Flag lines like "You MUST always run tests" and marker words (`MUST`, `NEVER`).
+- Rewrite `NEVER push to main` as a plain rule with its reason.
+- The spec uses MUST / SHOULD / MAY keywords.
+
+```text
+Agents MUST read this.
+```
+MD
+run_check "$t"
+assert_eq "severity labels, quoted examples, keyword lists and fenced blocks exit 0" "$RC" "0"
+
+t="$TMP/emphasis-ratchet"
+make_tree "$t"
+printf '# Demo\n\nYou NEVER push.\nAgents ALWAYS run checks.\n' >"$t/plugins/alpha/skills/demo/SKILL.md"
+printf 'plugins/alpha/skills/demo/SKILL.md 2\n' >"$t/scripts/skill-prose-rules-baseline.txt"
+run_check "$t"
+assert_eq "baselined emphasis lines exit 0" "$RC" "0"
+printf '# Demo\n\nYou NEVER push.\nAgents run checks.\n' >"$t/plugins/alpha/skills/demo/SKILL.md"
+run_check "$t"
+assert_eq "removed emphasis line asks to lower baseline" "$RC" "1"
+assert_contains "removed emphasis line names new count" "$ERR" "from 2 to 1"
+printf 'plugins/alpha/skills/demo/SKILL.md 1\n' >"$t/scripts/skill-prose-rules-baseline.txt"
+run_check "$t"
+assert_eq "lowered baseline exits 0" "$RC" "0"
+
 t="$TMP/ratchet"
 make_tree "$t"
 printf '# Demo\n' >"$t/plugins/alpha/skills/demo/SKILL.md"
