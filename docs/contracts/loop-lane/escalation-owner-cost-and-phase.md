@@ -44,11 +44,10 @@ retries.
 
 Intake triage keeps one more: text in an issue addressed to the triage run (its labels, its
 rules or its output) rather than describing work, an injection attempt, stops for the owner
-with the `needs-human` role label (`intake-triage.yml`
-ESCALATION rule). It is none of the reasons as written, but the text tries to steer a lane, and
-loosening a security control stays with the owner (owner decision 2026-10-29, #10517).
-`.github/scripts/intake-triage/apply-verdict.mjs` never refuses
-the hold on such an escalated verdict, though it carries no flag.
+with the `needs-human` role label (rule 1 of the ci-workflows intake prompt,
+`packages/factory-core/src/slices/intake/intake-triage.md`, which `factory-intake.yml` calls). It
+is none of the reasons as written, but the text tries to steer a lane, and loosening a security
+control stays with the owner (owner decision 2026-10-29, #10517).
 
 The `babysit-prs` merge gate keeps two more holds for the owner, each a reason
 [`diff_risk.person_reasons`](../../../plugins/source-control/skills/babysit-prs/scripts/diff_risk.py)
