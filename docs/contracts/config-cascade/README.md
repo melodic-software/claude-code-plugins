@@ -373,7 +373,8 @@ test pins them; consumer prose it reads is **untrusted input**, never executed o
   homes and a branch may legitimately re-ask. That is a property of tracked config, not a defect.
   Lanes resolve the pointer and read settings at the base SHA (fix 4).
 - **One home per git root.** A monorepo has one home per git root until a consumer asks for more;
-  hooks and lanes anchor the pointer read at the git toplevel, not `CLAUDE_PROJECT_DIR` (fix 13).
+  every reader, hooks and lanes included, anchors the pointer read at the git toplevel as
+  [Resolution algorithm](#resolution-algorithm) step 1 states, not `CLAUDE_PROJECT_DIR` (fix 13).
 - **Unbound repositories.** A hook in a repository with no pointer region uses the bundled default
   and prints a one-line notice. It fails closed only for a policy floor with no safe default
   (fix 10).
@@ -401,8 +402,9 @@ the retirement mechanism; ADR 0018 records that exclusion.
 
 A plugin implementing this contract:
 
-1. **Anchors at the repo root** before any repo-relative read: the git toplevel
-   (`git rev-parse --show-toplevel`), not `${CLAUDE_PROJECT_DIR}` (ADR 0075 fix 13). Never a
+1. **Anchors at the repo root** before any repo-relative read: the git toplevel of
+   `${CLAUDE_PROJECT_DIR}`, else of the current directory (`git -C <dir> rev-parse
+   --show-toplevel`), never `${CLAUDE_PROJECT_DIR}` itself (ADR 0075 fix 13). Never a
    CWD-relative path: invoked from a nested directory, a CWD-relative read finds a nonexistent
    `<subdir>/...`, misses the real config, and silently degrades to a lower rung. Re-resolve the
    root in every self-contained shell call. A resolver takes `--ref` (a 40-hex SHA or
@@ -597,7 +599,13 @@ decision.
 
 **Undeclared**, meaning divergence with no recorded rationale:
 
-- none currently.
+- **Root anchors off [Resolution algorithm](#resolution-algorithm) step 1.** Every reader whose
+  anchor in [Root rule by plugin](#root-rule-by-plugin) or its Implementers row is
+  `CLAUDE_PROJECT_DIR` itself (not its git toplevel), the current directory's git toplevel ahead of
+  `CLAUDE_PROJECT_DIR`, or a working directory or `$PWD` fallback, the canonical
+  `lib/config-root.sh` (`config_root_resolve`: `CLAUDE_PROJECT_DIR`, else the git toplevel)
+  included, unless its row declares the divergence. Each moves to step 1 in its own change and
+  updates its row there.
 
 ## Semantics at a glance
 
