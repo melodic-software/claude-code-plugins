@@ -35,7 +35,8 @@ never combined with `&&` or other commands in one call. The record for these sha
      '<branch>'` at the sibling path `/source-control:worktree` uses. Ask the user to open a
      session there and rerun `next`. Stop.
    - 15: several open sweeps. List them and ask which. Stop.
-   - 1: the PR body has no checklist markers. Show the body and stop.
+   - 1: no checklist markers in the PR body, an unsafe step id, the open-PR listing reached its
+     limit, or a failed `gh` call; `state.sh`'s stderr says which. Show that line and stop.
    - 0: continue.
 3. For each `untick-committed <id> <sha> <skill@version>...` line, run `S/tick.sh <id> committed
    <sha> <skill@version>...`; that step already landed. Report each `done-unverified <id>` line:
@@ -78,11 +79,11 @@ never combined with `&&` or other commands in one call. The record for these sha
    Follow the notes the same way.
 2. Invoke each skill in the entry's `skill` list, in order, via the Skill tool, passing only the
    entry's `args`. Skills in one entry share the session: the first one's findings feed the next.
-   **Tidy multi-lane:** when the `tidy` entry's resolved `args` is a comma-separated list or
-   `all`, invoke `/code-tidying:tidy` once per lane (strip whitespace; `all` expands to every lane
-   name that applies, except `self-update`). Each invocation carries `in-place` as a whole-token
-   flag beside the lane. Carry findings forward across those invocations; do not `/clear` between
-   lanes.
+   **Tidy multi-area:** when the `tidy` entry's resolved `args` is a comma-separated list or
+   `all`, invoke `/code-tidying:tidy` once per focus area (strip whitespace; `all` expands to every
+   focus area that applies, except `self-update`). Each invocation carries `in-place` as a
+   whole-token flag beside the area. Carry findings forward across those invocations; do not
+   `/clear` between areas.
 3. Show the findings: the deliverables each skill's procedure names, in the form it specifies,
    produced by running that procedure in full as the skill states it. A summary of them, or a
    skipped procedure step, does not complete the step. The user reviews them for accuracy before

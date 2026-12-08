@@ -25,9 +25,11 @@ The work root follows the knowledge plugin's one rule, `${CLAUDE_PLUGIN_ROOT}/re
 node "${CLAUDE_PLUGIN_ROOT}/scripts/work-root.mjs" --library-dir '${user_config.library_dir}'
 ```
 
-Record the printed absolute path in the checklist's Provenance block. Every `<work-root>` path below
-is relative to it; a resumed session reads it back instead of re-deriving it. A non-zero exit (an
-unset variable in the value) fails the run: report it and stop.
+Record the printed absolute path on the checklist's `Resolved work root` line. This file writes it
+as `<resolved-root>`, and a resumed session reads it back instead of re-deriving it. Here and in
+`context/` and `templates/`, `<work-root>` is the page's slice, `<resolved-root>/.work/<slug>/`,
+never the printed path itself. A non-zero exit (an unset variable in the value) fails the run:
+report it and stop.
 
 The slice lands at `<resolved-root>/.work/<slug>/`. The root self-ignores (a `.gitignore`
 containing `*`); never commit it. Graduating a slice to a tracked corpus repository is a separate,

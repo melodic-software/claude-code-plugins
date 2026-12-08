@@ -162,7 +162,7 @@ parse failure is a failed discovery to report, never a skipped file.
    After approval the map is frozen; any later discovery change reopens approval.
 
 Within the approved bounds the run proceeds without interruption; it stops to ask only on a
-bound breach (this skill's autonomy contract).
+bound breach or a change that reopens approval (step 4, Phase 4 step 1); this is the skill's autonomy contract.
 
 ## Phase 4. Per-resource ingestion (batched)
 

@@ -29,13 +29,13 @@ Screenshots add value only when visual content provides information beyond the t
 
 ## Proven extraction pipeline (primary method)
 
-Uses ffmpeg to extract frames directly from the HLS video stream, with no browser rendering, no CORS, and no shadow DOM. The commands below are worked with Dometrain's values (a `mux-player` element and a `dometrain.com` referer); the player selector comes from the adapter's `platformConfig.videoPlayerSelector`, and the referer requirement is per-platform, with Hotmart needing none. Substitute both from the adapter you are working on.
+Uses ffmpeg to extract frames directly from the HLS video stream, with no browser rendering, no CORS, and no shadow DOM. The commands below use Dometrain's values: a `mux-player` element and no Referer header, since the Dometrain course config sets no referer. The player selector comes from the adapter's `platformConfig.videoPlayerSelector`. On a platform whose course config sets `platformConfig.referer`, add `-headers "Referer: <referer>"` before `-i`. Substitute both from the adapter and course config you are working on.
 
 ### The three-step approach
 
 ```text
 1. ffmpeg scene detection (threshold 0.1) → candidate frames
-2. Claude vision classification → keep code/slides, discard talking-head
+2. Classification from capture type and the dedup report (generate-manifests.js) → keep code/slides, drop talking-head and superseded near-duplicates
 3. Manifest generation → auditable proof of what was captured
 ```
 
@@ -53,7 +53,6 @@ const hlsUrl = player?.src;  // Full URL with ?token=eyJ...
 ```bash
 ffmpeg -y \
   -user_agent "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36" \
-  -headers "Referer: https://dometrain.com/" \
   -i "HLS_URL_WITH_TOKEN" \
   -vf "select='gt(scene\,0.1)',scale=1280:-1" \
   -vsync vfr \
@@ -67,7 +66,6 @@ If scene detection yields fewer than 5 frames for a lesson longer than 5 minutes
 ```bash
 ffmpeg -y \
   -user_agent "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36" \
-  -headers "Referer: https://dometrain.com/" \
   -i "HLS_URL_WITH_TOKEN" \
   -vf "fps=1/15,scale=1280:-1" \
   screenshots/interval_%04d.png
@@ -105,30 +103,15 @@ Not all instructors use visual overlays. For courses without overlays:
 - Scene detection at 0.1 will still catch IDE ↔ terminal ↔ slide transitions
 - But within a sustained coding segment, it may only catch significant scrolls or file switches
 - **Supplement with interval capture (fps=1/15)** for code-heavy lessons without overlays
-- Use vision classification more aggressively to deduplicate near-identical frames
+- Expect more near-duplicates: the dedup phase flags them, and generate-manifests.js keeps only the last frame of each flagged run
 
 Test on the first code-heavy lesson of any new course to calibrate before processing the rest.
 
-## Vision classification (Step 2)
+## Classification (Step 2)
 
-After frame extraction, classify each frame using Claude vision:
+`generate-manifests.js` sets each frame's `type` and `keep` from the capture type and the dedup report (`classify-frames.js --phase dedup`), with no vision pass; its header comment lists the rules.
 
-**Classification categories:**
-
-| Category | Keep? | Description |
-|---|---|---|
-| `code` | Yes | IDE showing source code, tests or config |
-| `terminal` | Yes | Terminal/console output (test results, build output) |
-| `slide` | Yes | Presentation slide with visual content |
-| `diagram` | Yes | Architecture diagram, flowchart, UML |
-| `test-explorer` | Yes | Test runner showing pass/fail results |
-| `dialog` | Maybe | IDE dialog (refactoring, search, settings). Keep if it shows an important action |
-| `talking-head` | No | Full-screen face, no code visible |
-| `duplicate` | No | Near-identical to a previous frame (same code, minor cursor change) |
-
-**For courses with picture-in-picture webcam:** Instructor's face appears as a small overlay in the corner of every frame. Classification is "what is the primary content". The IDE is primary; the face overlay is irrelevant.
-
-**At 1280px width, code is fully legible.** Method names, test assertions, class structure, even parameter types are readable. No need to keep 1920x1080 for vision analysis.
+The Phase 3 visual agent reads what a kept frame shows (code, terminal output, diagrams, slides). Code stays legible at 1280px width, so 1920x1080 frames are not needed.
 
 ## Manifest generation (Step 3)
 
@@ -169,7 +152,7 @@ Measured across a full code-heavy course extraction. Re-check any row that stops
 | **`spawnSync` with args array, not `execSync`** | CRLF in `-headers` value breaks shell parsing on Windows. `spawnSync` bypasses the shell |
 | **Fresh temp dir per Playwright run** | Stale persistent context profiles interfere with cookie injection. Use `course-extraction-${Date.now()}` |
 | **`page.evaluate()` for shadow DOM detection** | `locator.isVisible()` fails on web components (mux-player). Use `document.querySelector()` via evaluate |
-| **File-size dedup outperforms perceptual hash** | For this content type, consecutive interval frames within 8% file size = duplicate. RMSE/phash/SSIM tested but file-size was more reliable |
+| **Dedup is perceptual-hash based** | `classify-frames.js --phase dedup` flags a frame as a likely duplicate when its perceptual hash is within `DEFAULT_MAX_HAMMING_DISTANCE` (in `@melodic/video-digestion/frames/dedup`) of the last kept frame of the same capture type (interval or scene) |
 | **Scene threshold 0.1 is the only viable value** | 0.2 catches almost nothing for screencast content. The cliff is dramatic |
 | **Timestamp estimation is approximate for scene frames** | Linear interpolation across video duration. Accurate for interval frames (fixed fps), approximate for scene-detected frames |
 
@@ -177,7 +160,7 @@ Measured across a full code-heavy course extraction. Re-check any row that stops
 
 - Scene detection at 0.1: ~63 frames for a 30-min lesson, ~22 MB total at 1280px
 - Interval at 15s: ~120 frames for a 30-min lesson, ~40 MB total at 1280px
-- After vision filtering (discard talking-head/duplicates): expect 70-90% retention for code lessons
+- After manifest curation (talking-head and superseded duplicate frames get `keep: false`): expect 70-90% retention for code lessons
 - For a 67-lesson course: estimate 200-400 MB total with screenshots
 
 Keep screenshots in `.gitignore`. They're generated artifacts, not source material. Manifest JSON and transcripts are the permanent records.

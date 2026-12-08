@@ -49,7 +49,7 @@ in this exact form:
 - "Core pattern. Write to disk, Read selectively" rule: every non-trivial example writes to a `mktemp`-created spill file with `-o`, `Read`s selectively, and the spill file is removed after the Read (kept only when the user asked for the file itself)
 - "When NOT to use this skill" section with the doc-site-reader-first and synthesis-tool escalation ordering
 - The pointer to this maintainer update skill (`/firecrawl:update`), the wrapper skill delegates its update/drift concern here rather than carrying it inline
-- Gotchas section with the "don't run `firecrawl init`, don't run `firecrawl login`" prohibitions
+- The "don't run `firecrawl init`" prohibition (Prerequisites) and the "don't run `firecrawl login`" prohibitions (Prerequisites and Gotchas)
 - Imperative tone, no marketing language
 
 The helper at `scripts/update.sh` does the deterministic parts (fetch, SHA, diff); this skill body
@@ -66,9 +66,9 @@ Nothing destructive happens without explicit approval. Four guarantees:
    without asking first. Gate 1 covers the binary install; Gate 2 covers the skill content. A `No`
    at Gate 1 skips the install and still reaches Gate 2. A `No` at Gate 2 records nothing, so
    `--check` keeps reporting the drift.
-2. **Atomic fetching.** `update.sh --check` completes all network I/O (npm metadata + upstream
-   fetch) before printing anything. A mid-run 404 or DNS failure leaves state untouched. No partial
-   write.
+2. **No partial write.** `update.sh --check` writes nothing, and `--apply` and `--record-upstream`
+   write `upstream.md` only after the install or fetch they depend on succeeds, so a mid-run 404 or
+   DNS failure leaves state untouched.
 3. **Rollback path.** `upstream.md` records the *previous* CLI version before each upgrade. If a new
    version breaks something, the rollback is one line: `npm install -g firecrawl-cli@<previous-version>`;
    when something else owns the `firecrawl` command, update that owner's pin instead. Run

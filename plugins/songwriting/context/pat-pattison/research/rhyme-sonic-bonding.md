@@ -848,9 +848,9 @@ Pat's own summary of what juncture is for is a single sentence, and it is
 symmetrical: "Juncture can either make words flow one into the other, or it
 can also separate them, providing yet another tool for creating prosody."
 
-Skill behavior: always test lyric lines aloud for accidental collisions. If a
-line is hard to sing or easy to mishear, check juncture before changing the
-meaning.
+Skill behavior: always ask the writer to read lines aloud for accidental
+collisions. If a line is hard to sing or easy to mishear, check juncture before
+changing the meaning.
 
 ## Voice leading and prosody
 
@@ -1217,9 +1217,9 @@ Three diagnostic questions:
    plosives, fricatives, nasals, liquids.)
 3. Does the fabric match the section's emotional weather?
 
-A bright chorus typically uses open vowels (long `a`, long `o`,
-long `e`) and clean plosives. A dark verse typically uses closed
-vowels (short `u`, short `i`, schwa) and held fricatives.
+A bright chorus typically leans on long `e` and long `a` and clean
+plosives. A dark verse typically leans on rounded lip vowels (long
+`o`, long `u`) and held fricatives.
 Counter-fabric (bright vowels in a dark scene) creates irony.
 
 Use sonic fabric:

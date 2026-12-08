@@ -265,8 +265,10 @@ docs on Claude Code delivery.
 
 ## What carries from the Sonnet 5 chapter, and what does not
 
-- **Carries, as method:** the Sonnet 5 chapter's scope, review-findings, and response-length
-  decisions, as that chapter states them.
+- **Carries, as method:** a directive applies to every instance of its trigger unless it narrows
+  itself, so finish an implied set and say you did, and state scope explicitly when you author;
+  find review candidates first, tagged by certainty and severity, and filter in a separate pass or
+  against a concrete cut line; steer length with a sample of the wanted length, not a list of cuts.
 - **Does not carry:** its Effort, Thinking, and Progress updates sections; this chapter's sections
   of the same names replace them.
 - **Do not read another version's chapter** except after a fallback. Meta-rule 3 in the skill body

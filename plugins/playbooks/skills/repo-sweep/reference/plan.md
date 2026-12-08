@@ -36,9 +36,9 @@ Run `S/state.sh` and act on its exit code:
    --json state -q .state` (`<plugin-repo>`: SKILL.md, Scripts). `CLOSED` means the skill no longer needs its override: add
    `override removable: #<n> closed` to the reason and list it at the end of the report.
 4. Resolve arguments in angle brackets (`<human-facing markdown files>`, `<eval suite paths>`,
-   `<instruction roots>`, `<lane>` as one lane, a comma list, or `all` expanded to lane names) to
-   concrete values for this repository and show them. `next` resolves them again when the step
-   runs.
+   `<instruction roots>`, `<area>` as one focus area, a comma list, or `all` expanded to focus
+   area names) to concrete values for this repository and show them. `next` resolves them again
+   when the step runs.
 
 ## 3. Show and select
 

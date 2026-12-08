@@ -1239,5 +1239,5 @@ pages afterward.
 - [fragment-development](fragment-development.md): object-writing the
   fragment's implied world.
 - [workflows](workflows.md) Scenario 1, "Brand new song from
-  scratch": object writing as Step 1.
+  scratch": seed pick, timed object write, and mining are Steps 1-3.
 - [templates/object-writing-prompt](../templates/object-writing-prompt.md).

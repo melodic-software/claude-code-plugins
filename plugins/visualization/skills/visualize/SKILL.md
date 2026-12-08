@@ -271,10 +271,10 @@ It turns the material into a slide deck when the request is for slides rather th
   repository: report the path and leave staging to them.
 - **Craft is not this skill's job.** If you find yourself writing palette or axis
   guidance, stop and route to the chart-craft capability instead.
-- **Prefer a mermaid family known to render** on an Artifact page, or verify a
+- **Prefer a stable mermaid family** on an Artifact page, or verify a
   newer one before relying on it. The catalog's
   [Mermaid diagram families](context/decision-matrix.md#mermaid-diagram-families)
-  records which families were checked, and Step 3's Page constraints pointer
+  lists the stable set, and Step 3's Page constraints pointer
   says what a page may load.
 
 ## Boundary

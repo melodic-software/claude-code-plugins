@@ -84,17 +84,14 @@ This is where the bridge's freshness comes from. Without it, the bridge
 will recycle verse vocabulary.
 ```
 
-## Step 6: Draft the bridge (model-side guidance)
+## Step 6: Hand the draft to co-write
 
-Draft the bridge using:
-
-- The missing angle (Step 2)
-- The contrast axes chosen (Step 4)
-- The object-write material (Step 5)
-- Not verse phrase length / rhyme scheme / rhythm
-
-If draft bridge starts to look like a verse, stop. Re-examine: did the
-contrast axes actually contrast?
+The bridge's lines are written by `/songwriting:co-write` line-brainstorm,
+not here. Hand it the missing angle (Step 2), the contrast axes chosen
+(Step 4) and the object-write material (Step 5), and say that the bridge
+must not reuse the verses' phrase length, rhyme scheme or rhythm. If the
+returned draft looks like a verse, re-examine whether the contrast axes
+actually contrast.
 
 ## Step 7: Test homecoming / transition (writer-facing)
 

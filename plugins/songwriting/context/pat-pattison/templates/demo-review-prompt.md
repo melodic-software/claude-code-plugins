@@ -34,7 +34,7 @@ truth, not from where you wanted truth to be.
 
 ## Step 3: Stage-appropriate diagnose (model-side)
 
-Different stages need different passes. Don't run all 12 audits on a
+Different stages need different passes. Don't run the full-draft diagnose pass on a
 chorus-only stub.
 
 ### Chorus only
@@ -126,7 +126,7 @@ Route the dominant move to the right action:
 | Chorus doesn't repaint | `repetition.md` chorus-stripping |
 | Title wrong position | `hook.md` + form change |
 | Greedy spots / stress | `align-melody` + `meter.md` |
-| Cliche-saturated | `cliche` + `metaphor-recipe` |
+| Cliche-saturated | `cliche` + `metaphor` (recipe) |
 | Form fights emotion | `form.md` + `song-forms.md` |
 | Abstract telling | `object-writing.md` Rusty's-collar |
 | Bridge missing / restating | `bridge.md` |

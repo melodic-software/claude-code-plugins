@@ -122,10 +122,10 @@ skip+reason):**
       substitute." Fricatives add more sound than plosives; other than
       l and r, nasals add the most (*Essential Guide to Rhyming* (2014),
       Chapter 5)
-- [ ] **Masculine / feminine / mosaic** taxonomy taught (per
-      *Essential Guide to Rhyming* (2014), Chapter 1), with at least one
-      feminine (2-syllable) candidate and at least one mosaic candidate
-      where source allows
+- [ ] **Masculine / feminine** taxonomy taught (per *Essential Guide to
+      Rhyming* (2014), Chapter 1), with at least one feminine (2-syllable)
+      candidate; mosaic is a construction within either (floor: the
+      mosaic box above)
 - [ ] **≥8 candidates total** with per-tier labels (Pat surfaces options,
       doesn't pick a winner), typically 8-15 across tiers
 - [ ] **Cliche-pair scan run**: flag (`moon/June`, `fire/desire`,
@@ -457,7 +457,8 @@ about to suggest a title or hook position.
 - [ ] **POV implied**: title tells us who's speaking, to whom
 - [ ] **Stressed-vowel analysis** per candidate (vowel sound + stress count
       + front-heavy or back-heavy)
-- [ ] **≥5 title candidates surfaced**, not one pick
+- [ ] **≥5 title candidates generated**, not one pick; the chat menu
+      size follows the Options row under "Filter posture"
 - [ ] **Title types varied** across the title types catalogued in
       [hook.md](hook.md). That file is the single source for their names
       and count; do not re-assert a count here
@@ -474,8 +475,8 @@ about to suggest a title or hook position.
       earlier in the song so the hook lands prepared
 
 **Fail signature:** about-to-emit a single title pick with no rhyme-stability
-test, no form-fit named, no alternates. Stop. Surface 5+ with the analysis
-matrix, let the writer choose.
+test, no form-fit named, no alternates. Stop. Generate 5+ with the analysis
+matrix, show a menu, let the writer choose.
 
 ## §6 Form filter
 

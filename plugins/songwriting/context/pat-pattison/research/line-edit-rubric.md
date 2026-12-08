@@ -65,8 +65,7 @@ also a failure.
 ## Standing operating rules
 
 **Provenance:** writer-derived (Sofía sessions, 2026-08-12). No book source. These
-are the writer's own standing process rules, imposed after the session where the
-assistant violated its own rubric. Do not attribute them to Pat.
+are the writer's own standing process rules. Do not attribute them to Pat.
 
 1. **Nothing is shown until pass 1 is clean.** On fixed-melody work a candidate
    that fails positional fit is not a candidate. It is not shown with a caveat,
@@ -77,9 +76,10 @@ assistant violated its own rubric. Do not attribute them to Pat.
    and lines presented after the assistant had itself flagged them off-template.
    Under load, emit fewer candidates, never unchecked ones.
 
-   **Not applicable is not a skip.** Four passes are scoped by their own headings:
-   pass 1 to fixed-melody work, pass 4 to lines in a rhyme position, pass 9 to
-   figurative lines, and pass 11 to sessions where a voiceprint exists. Reaching
+   **Not applicable is not a skip.** Four passes carry a scope condition:
+   pass 1 to fixed-melody work, pass 4 to lines in a rhyme position, and pass 9
+   to figurative lines, each stated in its heading, and pass 11 to sessions where
+   a voiceprint exists, stated at the end of that pass. Reaching
    one of those, declaring it out of scope for this candidate, and moving on is
    the pass running. Say which scope condition failed and continue. What rule 2
    forbids is the other thing: dropping an in-scope pass because the cycle is
@@ -282,15 +282,15 @@ And the mechanism, in his musical analogy of voice leading:
 **Provenance:** Pat-anchored. Identity is *Essential Guide to Lyric Form and
 Structure* (1991), Chapter 4, quoted below from
 [audit-checklist.md](audit-checklist.md); the stability scale is *Essential Guide
-to Rhyming* (2014), Chapter 5, as printed in
+to Rhyming* (2014), Chapter 4, p. 27, as printed in
 [response-filter.md](response-filter.md) §1.
 
 - [ ] **Type named per pair**: no unlabeled "rhymes". Pat's printed "Scale of
       Rhyme Types: Most Stable to Least Stable" runs, in order: Perfect Rhyme →
       Family Rhyme → Additive/Subtractive Rhyme → Assonance Rhyme → Consonance
-      Rhyme (*Essential Guide to Rhyming* (2014), Chapter 5, chapter-opening
-      scale). Mosaic is a construction rather than a tier. Name it alongside the
-      tier, per [mosaic-rhyme.md](mosaic-rhyme.md)
+      Rhyme (*Essential Guide to Rhyming* (2014), Chapter 4, p. 27). Mosaic is a
+      construction rather than a tier. Name it alongside the tier, per
+      [mosaic-rhyme.md](mosaic-rhyme.md)
 - [ ] **Identity check**: pre-vowel consonants differ, including across mosaic
       word boundaries, and no suffix-driven identity:
       > "'IDENTITY' means that syllables start the same way. 'Fuse/confuse' is
@@ -498,8 +498,8 @@ candidate exists. Do not rank positions. Name whether the slot is one of these:
 - A structural surprise. His Moral names exactly three families and no more:
   "opening positions, closing positions, and surprises, like shorter, longer, or
   extra lines" (*Writing Better Lyrics* (2009), Chapter 7). Do not add a fourth
-  kind of surprise. [verse-development.md](verse-development.md) records the
-  inflated eight-item version that was removed from this corpus.
+  kind of surprise. [verse-development.md](verse-development.md) names the
+  surprises that are not Chapter 7's.
 - A rhyme position, a spotlight in its own right (*Essential Guide to Rhyming*
   (2014), Chapter 2). The empty-rhyme case belongs to
   [rhyme-spotlight-connection.md](rhyme-spotlight-connection.md) and is not

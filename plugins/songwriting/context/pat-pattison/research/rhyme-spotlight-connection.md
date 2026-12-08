@@ -516,18 +516,11 @@ Planning move:
 
 ## Revision workflow
 
-Use this when a user asks why their rhymes feel flat:
-
-1. List the rhyme words.
-2. Mark empty words.
-3. Mark cliche pairs.
-4. Mark words that do important lyric work.
-5. Mark pairs that connect by sound only.
-6. Mark pairs that connect by idea only.
-7. Upgrade at least one pair to a double connection.
-8. Move weak target words out of phrase-end spotlight positions.
-9. Test whether the replacement words improve the song's story or emotional
-   argument.
+When a user asks why their rhymes feel flat, read the rhyme words on their
+own: which are empty, which pairs are cliches, which connect by sound only or
+by idea only, and which carry the lyric's important work. Aim for at least one
+double connection, move weak target words out of phrase-end spotlights, and
+check that each replacement improves the song's story or emotional argument.
 
 Do the structural revision before line-polishing. If the wrong words are in the
 spotlights, smoother sentences will only make the weakness cleaner.

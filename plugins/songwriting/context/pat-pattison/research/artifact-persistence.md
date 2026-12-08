@@ -42,6 +42,6 @@ pasted into chat, unlabeled and untrimmed, not candidates in chat at all.** A tr
 candidates rendered as full-context section blocks is required in chat, per
 [variations](variations.md) "Presenting the candidates: chat vs file"; the untrimmed set is what
 goes to the file. When introducing a rhyme pair, run the
-identity-vs-rhyme check (pre-vowel consonants must differ) via the song's
-`worksheets/audit-checklist.md` Step 3 before declaring "this rhymes". Identity is not rhyme (per
+identity-vs-rhyme check (pre-vowel consonants must differ) per
+[audit-checklist](audit-checklist.md) "Per-line checklist", rhyme stability, before declaring "this rhymes". Identity is not rhyme (per
 [rhyme-fundamentals](rhyme-fundamentals.md)).

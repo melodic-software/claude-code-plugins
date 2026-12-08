@@ -43,6 +43,7 @@ Develop from verse 1 — more vulnerable or more triumphant
 
 [Chorus]
 [Choir]
+Chorus lyrics written out in full
 
 [Bridge]
 [Decrescendo]
@@ -51,6 +52,7 @@ Quietest moment of the piece
 
 [Crescendo]
 [Chorus]
+Chorus lyrics written out in full
 [Outro]
 [End]
 ```

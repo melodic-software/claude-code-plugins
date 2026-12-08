@@ -48,8 +48,8 @@ are minted moments before their own post, so a small positive delta is ordinary 
 flags probable aliasing under `source:snowflakeAliasing`, with the raw delta alongside so a
 consumer can re-judge. Unflagged deltas are not recorded at all.
 
-That flag lives on the acquisition envelope only. No slice artifact persists it today, so read it
-from the acquisition result, not from disk.
+For a watch run the flag persists in `run-state/watch.json` `sourceMetadata`; see
+[output-contract.md](../../context/output-contract.md#output-contract).
 
 ## Result arity: 0..N videos per post
 

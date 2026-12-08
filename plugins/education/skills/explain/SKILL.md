@@ -96,10 +96,8 @@ version: "Want the plain version?"
 
 ## Register: content only
 
-Every sentence explains. Leave out comprehension checks on the reader (a question, a request to
-restate), role tags in front of a sentence ("Key insight:", "The big idea:", "Bottom line:"), and
-commentary on the explanation's tempo ("let's pause here", "step 2 of 4"). Only two lines speak to
-the reader about what follows: the rung offer and the handoff line.
+Every sentence explains the object itself; the only lines that speak to the reader are the rung
+offer and the handoff line.
 
 ## Feynman gap check
 
