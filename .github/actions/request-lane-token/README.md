@@ -174,9 +174,9 @@ reads the kill switches live, so a `kill-switch` refusal means a switch turned o
 own kill-switch step read it.
 
 [`scripts/check-app-key-references.sh`](../../../scripts/check-app-key-references.sh) fails
-`lint-repo` when any file under `.github/workflows/` or `.github/actions/` names
-`AUTOMATION_LANES_APP_PRIVATE_KEY`, `app-private-key` or `AUTOMATION_LANES_APP_CLIENT_ID`, so no
-workflow holds the lanes key or mints as the lanes App outside the broker.
+`lint-repo` when any file under `.github/workflows/` or `.github/actions/` names the lanes App's
+private key or client id (the script lists the names), so no workflow holds the lanes key or mints
+as the lanes App outside the broker.
 
 Residual: any step of the minting job can request an OIDC token for another audience, so whatever
 the job runs can reach any relying party that trusts this organization's tokens. The broker refuses
