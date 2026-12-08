@@ -3,6 +3,12 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [19.4.7] - 2026-12-08
+
+### Changed
+
+- Update `babysit-loop` telemetry tracking issue contract to use the `recurring` label and hidden body marker.
+
 ## [19.4.6] - 2026-12-07
 
 ### Changed

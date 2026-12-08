@@ -3,6 +3,12 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [17.1.7] - 2026-12-08
+
+### Changed
+
+- Discover loop-lane telemetry issues via the `recurring` label and hidden body marker in `morning-brief` and lane skill docs.
+
 ## [17.1.6] - 2026-12-07
 
 ### Changed
