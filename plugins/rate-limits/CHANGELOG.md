@@ -3,6 +3,12 @@
 All notable changes to the `rate-limits` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [5.0.8] - 2026-12-08
+
+### Changed
+
+- The reader contract's `.oauthAccount.emailAddress` observation is rechecked against Claude Code 2.1.339.
+
 ## [5.0.7] - 2026-12-08
 
 ### Fixed
