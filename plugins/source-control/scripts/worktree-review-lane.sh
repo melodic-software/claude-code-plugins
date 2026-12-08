@@ -263,8 +263,13 @@ write_prompt() {
     ev "git cherry -v $base HEAD" git -C "$path" cherry -v "$base" HEAD
     ev "git diff --stat $base...HEAD" git -C "$path" diff --stat "$base...HEAD"
   fi
-  printf '\n$ held files (untracked or ignored, changed since the worktree was created)\n%s\n' "${held:-none}" | head -n 102
-  printf '\n$ worktree-include.sh diff (carried files)\n%s\n' "${inc:-none}" | head -n 52
+  local lines
+  mapfile -t -n 100 lines <<<"${held:-none}"
+  printf '\n$ held files (untracked or ignored, changed since the worktree was created)\n'
+  printf '%s\n' "${lines[@]}"
+  mapfile -t -n 50 lines <<<"${inc:-none}"
+  printf '\n$ worktree-include.sh diff (carried files)\n'
+  printf '%s\n' "${lines[@]}"
   printf '\n$ gh pr list --head %s --state all\n' "$branch"
   pr_state | head -n 60
   printf '</evidence>\n'

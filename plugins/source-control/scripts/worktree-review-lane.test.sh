@@ -223,6 +223,15 @@ assert_eq "lane: nothing is judged after the limit" "2" "$(calls)"
 assert_eq "lane: the status line records the limit" '{"judged":2,"release":1,"stopped_on":"limit","errors":{"limit":1}}' \
   "$(lane_line '{judged, release, stopped_on, errors}')"
 
+mkdir -p "$ROOT/st-mid/.work"
+for i in $(seq 1 150); do printf 'x\n' >"$ROOT/st-mid/.work/held-$i.md"; done
+reset_stub keep
+lane --cap 5
+assert_eq "lane: the prompt lists at most 100 held files" "100" \
+  "$(grep -h -c '\.work/held-' "$STUB"/prompt.* | sort -n | tail -n 1)"
+assert_not_contains "lane: a long held-file list logs no write error" "$(cat "$STUB/out")" "Broken pipe"
+rm -rf "${ROOT:?}/st-mid/.work"
+
 reset_stub weekly-limit
 lane --cap 5
 assert_exit "lane: a weekly limit stops the run with exit 0" 0 "$?"
