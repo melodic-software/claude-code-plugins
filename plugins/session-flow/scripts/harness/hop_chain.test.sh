@@ -60,6 +60,39 @@ print("ok")
   status=1
 fi
 
+echo "== native Windows live hops need --allow-unsandboxed-windows"
+if ! "$PY" -X utf8 -c '
+import contextlib, io, shutil, sys
+import hop_chain
+import claude_cli
+shutil.which = lambda name: "/fake/claude"
+claude_cli._CLAUDE_VERSION_CACHE = (2, 1, 340)
+hop_chain.NATIVE_WINDOWS = True
+parser = hop_chain.build_parser()
+try:
+    hop_chain.live_runner(parser.parse_args(["--model", "m"]))
+    raise AssertionError("an unsandboxed Windows run started without the flag")
+except SystemExit as exc:
+    assert "--allow-unsandboxed-windows" in str(exc) and "WSL2" in str(exc), exc
+err = io.StringIO()
+try:
+    with contextlib.redirect_stderr(err):
+        hop_chain.main(["--model", "m", "--runs", "1", "--hops", "1"], runner_factory=hop_chain.live_runner)
+    raise AssertionError("main returned without the flag")
+except SystemExit as exc:
+    assert exc.code not in (0, None), exc.code
+with contextlib.redirect_stderr(err):
+    runner = hop_chain.live_runner(parser.parse_args(["--model", "m", "--allow-unsandboxed-windows"]))
+assert callable(runner)
+assert "unsandboxed, reviewed by auto mode" in err.getvalue(), err.getvalue()
+hop_chain.NATIVE_WINDOWS = False
+assert callable(hop_chain.live_runner(parser.parse_args(["--model", "m"])))
+print("ok")
+'; then
+  echo "FAIL: native Windows opt-in"
+  status=1
+fi
+
 echo "== fixture config and plugin digest"
 if ! "$PY" -X utf8 -c '
 import tempfile

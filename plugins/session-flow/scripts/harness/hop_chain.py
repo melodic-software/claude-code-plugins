@@ -152,6 +152,7 @@ ALLOWED_TOOLS = "Read,Write,Edit,Bash,PowerShell,Skill,Glob,Grep"
 
 
 STRICT_ALLOWLIST_FLOOR = (2, 1, 219)
+NATIVE_WINDOWS = os.name == "nt"
 
 HOP_GIT_ENV = {"GIT_CONFIG_NOSYSTEM": "1", "GIT_TERMINAL_PROMPT": "0"}
 HOP_ENV_KEYS = ("GH_CONFIG_DIR", "GIT_CONFIG_GLOBAL", *HOP_GIT_ENV)
@@ -1080,8 +1081,14 @@ def live_runner(cfg: argparse.Namespace):
             " (sandbox.network.strictAllowlist)"
         )
     plugin_dir = Path(cfg.plugin_dir)
-    sandbox_required = os.name != "nt"
+    sandbox_required = not NATIVE_WINDOWS
     if not sandbox_required:
+        if not getattr(cfg, "allow_unsandboxed_windows", False):
+            raise SystemExit(
+                "error: native Windows has no Claude Code sandbox, so live hops would run"
+                " shell commands unsandboxed. Run the harness under WSL2, or pass"
+                " --allow-unsandboxed-windows to run them anyway."
+            )
         print(
             "note: native Windows has no Claude Code sandbox; hops run shell commands"
             " unsandboxed, reviewed by auto mode",
@@ -2280,6 +2287,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--keep", action="store_true", help="keep fixtures and transcripts"
     )
+    parser.add_argument(
+        "--allow-unsandboxed-windows",
+        action="store_true",
+        help="native Windows only: run live hops without the sandbox it lacks",
+    )
     return parser
 
 
@@ -2314,9 +2326,10 @@ def main(argv: list[str] | None = None, runner_factory=live_runner) -> int:
         if cfg.projects_root
         else Path.home() / ".claude" / "projects"
     )
+    runner = runner_factory(cfg)
     work_dir = make_work_dir(cfg, "hop-chain-")
     started = time.time()
-    outcome = execute_chain(cfg, runner_factory(cfg), projects_root, work_dir)
+    outcome = execute_chain(cfg, runner, projects_root, work_dir)
     print(f"elapsed: {time.time() - started:.0f}s")
     return report(outcome)
 
