@@ -3,6 +3,12 @@
 All notable changes to the `desktop-notification` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.7] - 2026-12-08
+
+### Fixed
+
+- `/desktop-notification:setup check` on WSL now reports the Windows toast fallback through `powershell.exe` as working, instead of failing and telling you to install libnotify.
+
 ## [2.0.6] - 2026-12-04
 
 ### Changed

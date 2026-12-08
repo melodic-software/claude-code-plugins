@@ -3,6 +3,12 @@
 All notable changes to the `python-format` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [5.1.1] - 2026-12-08
+
+### Fixed
+
+- The setup skill now says correctly where the formatter adapter looks for Ruff: a `ruff` binary in an untracked `.venv` from the file's directory up to the repository root, or `ruff` on `PATH`.
+
 ## [5.1.0] - 2026-12-05
 
 ### Changed
