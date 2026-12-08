@@ -592,7 +592,8 @@ poll_pr() {
     esac
   fi
   if [[ "$checks_ok" -eq 1 ]]; then
-    if rows=$(printf '%s' "$out" | jq -r '"\(.kind)\t\(.name): \(.bucket)"'); then
+    if rows=$(printf '%s' "$out" | jq -r 'def shown: if test("[\u0000-\u001f\u007f\\\\]") then tojson else . end;
+        "\(.kind)\t\(.name | shown): \(.bucket)"'); then
       rows=$(tr -d '\r' <<<"$rows")
       run_rows=$(awk -F'\t' '$1 == "run" {print $2}' <<<"$rows")
       cur_checks=$(cut -f2 <<<"$rows" | grep -v ': pending$' | sort)

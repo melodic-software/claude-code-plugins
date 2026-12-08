@@ -28,7 +28,7 @@ all_pages() {
 # check-suite id: https://docs.github.com/en/rest/actions/workflow-runs
 # shellcheck disable=SC2016 # a jq program
 rows_prog='
-  def s: if . == null then "" else tostring | gsub("[\u0000-\u001f\u007f]"; " ") end;
+  def s: if . == null then "" else tostring end;
   ([.[].workflow_runs[]? | {key: (.check_suite_id | s), value: {workflow: (.name | s), event: (.event | s)}}]
     | from_entries) as $wf
   | [(.[].check_runs[]? | ($wf[.check_suite.id | s] // {workflow: "", event: ""}) as $w
