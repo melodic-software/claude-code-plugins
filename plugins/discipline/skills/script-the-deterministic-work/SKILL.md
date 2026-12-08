@@ -146,15 +146,18 @@ there are.
 1. **Resolve `lever_scope`**, once per call, lowest layer first: the default
    `deterministic`; the user's option, `${user_config.lever_scope}` (empty or
    a literal, unexpanded placeholder means unset); and the `lever_scope` key
-   of the repository's `<home>/discipline.yaml` (its layer row in config.md
-   defines `<home>`), which wins when set, read only under the root rule in
+   of the repository's `<home>/discipline.yaml`, which wins when set, read
+   only under the root rule in
    [`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](${CLAUDE_PLUGIN_ROOT}/reference/config.md).
+   `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh"` gives `<home>`:
+   exit 0 prints it, exit 1 or 4 means `docs/conventions`, and exit 3 or 5
+   skips the repository layer (exit 3 is named as an error).
    A value other than `deterministic` or `non-trivial` is named with its file
    or option, the key and the value, and that layer is dropped: a valid
    repository value still wins over an invalid user value, and an invalid
    repository value resolves `deterministic`, never the user's value. An
    invalid value never stops the check. Report one line, for example
-   `lever_scope: non-trivial (docs/conventions/discipline.yaml)`.
+   `lever_scope: non-trivial (<home>/discipline.yaml)`, naming the file read.
 2. **Classify the change.** It is mechanical when the edit at each site
    follows from that site's text alone, with no reading of the surrounding
    intent: a rename, a fixed rewrite of a call shape, a moved import path, a
