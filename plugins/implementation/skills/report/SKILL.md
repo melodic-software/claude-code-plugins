@@ -44,10 +44,9 @@ instruction to the parent.
 
 **Extension fields go after `next:` and before `open_questions:`**, so the closing key is always
 the same one. An extension exists only where the agent definition or the dispatch brief names it,
-and this contract never redefines one. The discovery agents carry `preload_token`,
-`topic_as_received` or `scope_as_received`, `persistence`, `artifact`, `sidecars`, `coverage` and
-`verification`; the implementation worker carries its worktree, branch and pushed state. Those are
-per-agent extensions, not a second core.
+and this contract never redefines one. The implementation worker's worktree, branch and pushed
+state are per-agent extensions, not a second core. No discovery agent preloads this contract: each
+returns the shape in its own definition's `Return exactly this` section.
 
 **Every value under `counts:` is a claim, and so is `results.gate`.** The parent runs the gate
 itself and reads the counts off disk. Reporting them anyway is how a disagreement becomes visible,
@@ -149,8 +148,10 @@ dispatches:
   available, it returns that criterion as INCONCLUSIVE prose in `problems:`, naming what is
   missing. That is not `verdict: stopped`.
 - **The verifier writes nothing** and gets no Edit grant. It has no artifact to update.
-- **The parent writes the `verification:` line into the artifact**, copying the enum verbatim out
-  of the verifier's returned `verdict:`.
+- **The parent writes the `verification:` line into the artifact** from the verifier's grade of
+  the artifact: its `verification_line` as returned, or its `result: pass|fail` where the family's
+  contract names that line instead. Never write it from the verifier's `verdict:`, which describes
+  the verifier's run, not the artifact.
 
 ## `verdict` and `status` carry four separate meanings
 

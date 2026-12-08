@@ -209,7 +209,7 @@ says. The page shows it on the question card beside Open
 prototype and above the variant tabs; an op without it is refused (400 `bad-field`). Give each variant its
 views: `shots`, one to four pictures in the order to view them, and `snapshot`, one self-contained
 HTML file, and `live: {id, path}`, the `L<N>` an `add-live` returned and the path its link opens
-(starting with one `/`, no fragment), at least one of the three. `asset` (one picture or HTML file) is still taken in
+(starting with one `/`, no fragment), at least one of the three. `asset` (one picture or HTML file) is accepted in
 place of all three, never beside any of them. A note pinned on a variant's k-th screenshot
 reaches the digest with element `img:nth-of-type(k)` (`img` for the first).
 

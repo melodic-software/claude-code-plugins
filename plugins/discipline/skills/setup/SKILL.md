@@ -30,8 +30,8 @@ The plugin owns one tracked consumer file, `docs/conventions/discipline.yaml`, t
 repository layer of `lever_scope` (keys, values and layers:
 [`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](${CLAUDE_PLUGIN_ROOT}/reference/config.md);
 schema: `${CLAUDE_PLUGIN_ROOT}/schemas/discipline.schema.json`). `check` reports it;
-`apply` writes it and nothing else. Personal options are never written here: they
-change through Claude Code's native flow (`check` step 8). Action routing: no argument
+`apply` writes it and, on a confirmed offer, a convention-home region (`apply` step 4).
+Personal options are never written here: they change through Claude Code's native flow (`check` step 8). Action routing: no argument
 or `check` runs the check; `apply` runs the check, then writes. Re-running either reads
 the current state again.
 
@@ -121,7 +121,7 @@ Official contract: <https://code.claude.com/docs/en/plugins/manifest-reference#u
    [plugin manifest reference: reference a saved value](https://code.claude.com/docs/en/plugins/manifest-reference#reference-a-saved-value),
    which does not say when skill content is re-rendered.
 
-## `apply` (writes `docs/conventions/discipline.yaml` only)
+## `apply`
 
 1. Run `check` and show its report.
 2. **Resolve the values.** With complete `<key>=<value>` arguments, use them. Otherwise ask
@@ -139,7 +139,7 @@ Official contract: <https://code.claude.com/docs/en/plugins/manifest-reference#u
 
    The script checks each value against the schema and validates the whole resulting
    document before it writes; an invalid value or key exits 1 and writes nothing. It
-   writes only `<git toplevel>/docs/conventions/discipline.yaml`, resolves a symlinked root
+   writes `<git toplevel>/docs/conventions/discipline.yaml`, resolves a symlinked root
    first, then refuses a root that is `$HOME` or an ancestor of it, a symlinked `docs`,
    `docs/conventions` or target, a hard-linked target, or a `docs/conventions`
    that resolves outside the repository, checks the path again before each directory it
@@ -157,7 +157,7 @@ Official contract: <https://code.claude.com/docs/en/plugins/manifest-reference#u
 
 ## Gotchas
 
-- **`apply` writes one file.** It never writes the plugin cache, Claude Code user
+- **`apply` never writes user state.** It never writes the plugin cache, Claude Code user
   settings, or `pluginConfigs`, per the uniform setup contract (`docs/plugin-philosophy.md`
   "Setup is explicit and repeatable" in the marketplace repository). Personal options
   change only through the native `/plugin configure discipline@<marketplace>` flow.

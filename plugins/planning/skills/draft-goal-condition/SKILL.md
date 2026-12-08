@@ -282,7 +282,7 @@ section says, the instruction line, when present, ends ``then paste this.`` befo
 sentence, and the condition always sits in a fenced `text` block. Both shapes match the goal region
 `/session-flow:handoff` (if enabled) writes, so a goal drafted here pastes the same way after a handoff.
 
-When the `SetGoal` tool (formerly `ProposeGoal`, still its alias) resolves in this session, also
+When the `SetGoal` tool (alias `ProposeGoal`) resolves in this session, also
 propose the condition through it under the conditions the Routing paragraph below lists. The tool
 has its own, lower cap: read it from [reference/native-goal.md](reference/native-goal.md) at run
 time, re-run the Step 3 counter with `--limit <that cap>` first, and propose only a condition that

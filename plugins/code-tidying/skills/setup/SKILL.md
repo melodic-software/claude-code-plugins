@@ -44,8 +44,8 @@ precedence, and what no channel lifts: the `tidy` skill's
 
 ## `check` (read-only)
 
-Report a PASS/FAIL/INFO table with one remediation line per FAIL. Modify nothing, and do not run a
-tidy sweep (that is `/code-tidying:tidy`).
+Report a PASS/FAIL/WARN/INFO/UNKNOWN table with the remediation line each step names. Modify nothing,
+and do not run a tidy sweep (that is `/code-tidying:tidy`).
 
 1. **Project focus areas present.** List `.claude/tidy-areas/*.md`. None → INFO: tidy resolves the
    bundled focus areas; `apply` scaffolds project focus areas when this repo's layout diverges from them.

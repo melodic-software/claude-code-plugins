@@ -246,7 +246,7 @@ Then wait for checks to go green with `/source-control:pull-request monitor` (if
 
 Three exclusion tiers gate every focus area. The full lists live in `reference/exclusions.md`; read it at the start of every run. This summary is orientation only.
 
-1. **GLOBAL HARD**: paths not touched by default, regardless of focus area, and lifted only through the override channels below: agent/CI/hook configuration (`.claude/**` in full, any script wired as a hook command in `.claude/settings.json` or `.claude/settings.local.json` wherever it lives, `.github/workflows/**`, git-hook manager config, `.mcp.json`, lint configs like `.editorconfig`) plus every path the consuming project's own rules declare protected.
+1. **GLOBAL HARD**: paths not touched by default, regardless of focus area, and lifted only through the override channels below: agent/CI/hook configuration (`.claude/**` in full, any script wired as a hook command, wherever it lives, `.github/workflows/**`, git-hook manager config, `.mcp.json`, lint configs like `.editorconfig`) plus every path the consuming project's own rules declare protected.
 2. **GLOBAL SOFT**: areas an autonomous run cannot verify safely (browser-rendered UI, interactive auth flows, DB migrations against real instances, IDE-only flows, and areas the project marks unverifiable). Routed to the deferred-items list in Phase D unless an interactive user explicitly overrides.
 3. **SELF-UPDATE EXTRA HARD**: added when `<area>=self-update`. Protects the skill's contract surface: frontmatter, the Action Router / Workflow / Focus area catalog sections, focus area file `## Scope` / `## Watch-for patterns` / `## Area-specific extra exclusions` blocks, and `${CLAUDE_PLUGIN_ROOT}/reference/pr-scope-budget.md`, a generated copy of the shared convention whose numbers change only there. It is the only thing between an autonomous self-update run and this skill's own contract surface.
 
@@ -269,7 +269,7 @@ Full template: [reference/scope-budget.md](reference/scope-budget.md). Every ite
 
 **Mutation gate.** `simplify` edits the working tree. This skill makes its own scope-budgeted edits and commits them as tidyings, so never chain into a `simplify` run on this skill's behalf; the two anchors differ and their diffs would mix.
 
-Bundled surfaces are gated by settings, environment, plan, and host; this section states what to do when one resolves, never that it is present. The four-part records live in [reference/bundled-simplify.md](reference/bundled-simplify.md).
+Bundled surfaces are gated by settings, environment, plan, and host; this section states what to do when one resolves, never that it is present. The decision records live in [reference/bundled-simplify.md](reference/bundled-simplify.md).
 
 ## Next
 

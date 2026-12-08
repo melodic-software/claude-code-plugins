@@ -40,8 +40,7 @@ it, or it changes what the `necessary` posture keeps. A key that only tunes how
 Every file sits in `<home>`. `comment-policy.yaml` is validated by
 [`schemas/comment-policy.schema.json`](../schemas/comment-policy.schema.json), which serves the
 personal override and the org baseline too. `scripts/comment-settings.sh` is the one reader of the
-comment and remover keys; its `--files` prints the five file names in read order, and no other
-script names them.
+comment and remover keys; its `--files` prints the five file names in read order.
 
 `comment-policy.org.yaml` is the org baseline, the lowest file layer for the policy keys: a sync
 writes it into each repository of the organization, and nobody edits it in place. The plugin ships

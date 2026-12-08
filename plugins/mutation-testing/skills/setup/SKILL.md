@@ -112,8 +112,8 @@ run a mutation analysis. That is `/mutation-testing:audit`.
    word (whitespace or the end of the string on both sides, unquoted) → FAIL: `audit --exercised`
    replaces that word with the test paths, one argument each. Without it every mutant would run
    against the whole suite; inside quotes (`"{tests}"`) or a larger word (`--files={tests}`) the
-   paths would merge into one argument or split wrongly. Absent `test-command` → INFO; only the exercised scope
-   under the manual protocol needs it.
+   paths would merge into one argument or split wrongly. Absent `test-command` → INFO; `--exercised` needs it, and
+   a manual-protocol audit in any scope asks for it before running a test.
 8. **Suppression record**. Report presence and entry count of `.claude/mutation-testing-arid.md`
    across layers. Absent is a valid state (no suppressions) → INFO. Present → validate **every**
    entry against the full contract in

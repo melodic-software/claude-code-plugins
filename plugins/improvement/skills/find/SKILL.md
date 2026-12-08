@@ -31,9 +31,8 @@ Arguments: `$ARGUMENTS`
 
 Answers "what should we improve here, and how do we know?" Review evaluates a diff; planning
 designs chosen work; specialized finders hunt one lens. This skill ranks cross-dimension
-candidates grounded in cited evidence (measurement, not taste). It discovers and deliberates only;
-execution always flows through the normal pipeline (interview → discovery → planning →
-implementation → verification).
+candidates grounded in cited evidence (measurement, not taste). It discovers and deliberates only and
+never executes a pick (Interactive flow step 4 routes it).
 
 ## Prompt interpretation
 
@@ -126,11 +125,12 @@ Two hard rules follow:
 
 ## Evidence sources (tiered, presence-gated)
 
-- **Tier 0. Repo-native, always available.** Deterministic Stage 1 scripts when present
-  (`hotspots.mjs` per `${CLAUDE_PLUGIN_ROOT}/skills/find/context/hotspots.md`, plus `ci-health.mjs`,
-  `disconnected.mjs`, and `dependency-staleness.mjs` under `${CLAUDE_PLUGIN_ROOT}/skills/find/scripts/`
-  when shipped; otherwise `${CLAUDE_PLUGIN_ROOT}/skills/find/context/ci-health.md`,
-  `${CLAUDE_PLUGIN_ROOT}/skills/find/context/disconnected.md`, and manifest staleness inspection),
+- **Tier 0. Repo-native, always available.** Deterministic Stage 1 scripts `hotspots.mjs`,
+  `ci-health.mjs`, `disconnected.mjs` and `dependency-staleness.mjs` under
+  `${CLAUDE_PLUGIN_ROOT}/skills/find/scripts/` (run the first three as
+  `${CLAUDE_PLUGIN_ROOT}/skills/find/context/hotspots.md`,
+  `${CLAUDE_PLUGIN_ROOT}/skills/find/context/ci-health.md` and
+  `${CLAUDE_PLUGIN_ROOT}/skills/find/context/disconnected.md` say),
   test-coverage presence, TODO density, and built-but-unwired capabilities (unused exports/imports,
   write-only stores, off flags hiding built routes; run every time before proposing a net-new
   build). Read each recipe with one Read of the exact path named here; never Glob or Grep the
@@ -188,8 +188,8 @@ docs delegation boundary, and external-research rules in
 `${CLAUDE_PLUGIN_ROOT}/skills/find/context/delegation-funnel.md` (one Read of that path):
 
 - **Stage 1 (deterministic triage, zero LLM judgment).** Run native Tier 0 Stage 1 probes
-  (`hotspots.mjs` and, when present, `ci-health.mjs`, `disconnected.mjs`,
-  `dependency-staleness.mjs`; else their `context/` recipes) plus presence-gated deterministic
+  (`hotspots.mjs`, `ci-health.mjs`, `disconnected.mjs` and `dependency-staleness.mjs`, the first
+  three run as their `context/` recipes say) plus presence-gated deterministic
   probes from enabled owning plugins (including `/code-metrics:audit-duplication` (if enabled) with
   `--json --keep --all` and `/code-tidying:audit-dead-code` (if enabled)). Ingest
   `candidate-handoff/v1` envelopes directly or via lossless fallback, and record `gap:` lines for

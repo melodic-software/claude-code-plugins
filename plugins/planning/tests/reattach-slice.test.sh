@@ -29,7 +29,7 @@ assert_gate() {
 }
 
 load_hub plan
-assert_gate 'Hard-to-reverse decisions escalate EARLY'
+assert_gate 'Hard-to-reverse decisions escalate early'
 assert_gate 'Route a phase to an agent team only when'
 assert_gate '### Step 4.7: Outcome gate'
 assert_gate 'The gate does not vanish when no human is present.'
@@ -38,8 +38,8 @@ assert_gate '### Step 5: Present for Approval'
 assert_gate 'The plan is a proposal, not a commitment.'
 
 load_hub prd
-assert_gate 'run this mandatory check'
-assert_gate 'If it matches the skip conditions, STOP and tell the user'
+assert_gate 'check the request against the trigger conditions'
+assert_gate 'If it matches a skip condition, stop and tell the user'
 assert_gate 'never silently overwrite it'
 assert_gate 'Do NOT auto-clear or auto-invoke.'
 assert_gate 'ask ONE question'

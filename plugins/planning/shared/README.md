@@ -10,7 +10,7 @@ and the session-bridge watcher. Python 3 standard library only.
 | File | Job |
 |---|---|
 | `share.sh` | Launcher: runs `share.py` with the first Python 3 that runs. The session-bridge `CONTROL` script and the only file the skill calls |
-| `share.py` | The CLI: `ensure-running`, `stop`, `live-stop`, `restart`, `status`, `url`, `list`, `apply`, `lease` |
+| `share.py` | The CLI: `ensure-running`, `stop`, `live-stop`, `restart`, `status`, `url`, `list`, `apply`, `lease`, `logs` |
 | `server.py` | One process, two 127.0.0.1 listeners: the guest listener (the page and `/api/*`) and the control listener (session-bridge). Routes, auth, caps, headers and the snapshot; no domain rules |
 | `session.py` | The domain rules over `state.json` (people, rounds, questions, votes, locks, proposals, requests, results, uploads, digest, ops) |
 | `tunnel.py` | cloudflared: start (quick or named), address parse, reattach, adopt, exit detection, a switch's retired tunnel, stop; a live prototype's own quick tunnel by record path (`.shared-live/<id>.json`), its end and the sweep. The only file that runs cloudflared |
@@ -29,7 +29,7 @@ and the session-bridge watcher. Python 3 standard library only.
 bash '<plugin-root>/shared/share.sh' --dir '<data_dir>' ensure-running --open --defaults-file '<data_dir>/defaults.json'
 ```
 
-Every command prints one JSON line on stdout and diagnostics on stderr. On Windows,
+Every command prints one JSON line on stdout (`logs --summary` prints plain text unless `--json`) and diagnostics on stderr. On Windows,
 `python share.py --dir <data_dir> ...` runs without bash.
 
 | Command | Args | Output |
@@ -43,7 +43,7 @@ Every command prints one JSON line on stdout and diagnostics on stderr. On Windo
 | `list` | `--root '<memory_dir>'` (no `--dir`) | `{sessions: [{dir, title, running, guestUrl, round, ended}]}` |
 | `apply` | `--file F` | `{ok, results}`; deletes `F` once it applies. A missing `F` is a no-op, so `wake.sh` re-arms with nothing to write |
 | `lease` | `[--release]` | `{lease}` |
-| `logs` | `[--errors] [--since MINUTES]` | `{ok, lines}`: the newest 200 lines of `server.log` and its rotated files, oldest first; no server needed. `--errors` keeps refusals, server errors and client entries. See [Logs](#logs) |
+| `logs` | `[--errors] [--since MINUTES] [--summary [--json]]` | `{ok, lines}`: the newest 200 lines of `server.log` and its rotated files, oldest first; no server needed. `--errors` keeps refusals, server errors and client entries. `--summary` prints what the log adds up to as plain text instead, or as one JSON line with `--json`. See [Logs](#logs) |
 
 Exit codes: 0 done; 1 refused (bad arguments, a state file that does not load, a `--guest-port`
 or `--adopt-tunnel` on an existing session, an adopted pid

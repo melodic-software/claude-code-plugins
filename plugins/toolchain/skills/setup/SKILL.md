@@ -29,9 +29,7 @@ interactive session) the interview below runs.
 
 ### Resolve repo root
 
-```bash
-REPO_ROOT=$(git rev-parse --show-toplevel)
-```
+Run `git rev-parse --show-toplevel` as its own Bash call, and write its output in place of `$REPO_ROOT` in every later command. What persists between Bash calls: [Tools reference § What persists between commands](https://code.claude.com/docs/en/tools-reference#what-persists-between-commands).
 
 Write only inside `$REPO_ROOT/docs/conventions/ecosystems/`, plus moving legacy
 `$REPO_ROOT/.claude/ecosystems/` files there per `apply` step 1; never the plugin directory or the

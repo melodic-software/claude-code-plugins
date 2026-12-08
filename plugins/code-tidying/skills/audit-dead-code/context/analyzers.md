@@ -244,8 +244,8 @@ non-source paths are not in the coverage total.
   `LSP` tool is used only as an optional per-candidate assist inside the already-bounded
   adjudication. Pointer:
   [LSP tool behavior](https://code.claude.com/docs/en/tools-reference#lsp-tool-behavior).
-- **`DiagnosticTag.Unnecessary`**: wrong scope everywhere (file-local/private only), push-only
-  delivery, and Claude Code's diagnostics normalizer strips `tags` entirely.
+- **`DiagnosticTag.Unnecessary`**: wrong scope everywhere (file-local/private only) and push-only
+  delivery.
 - **pyright as a Python detector**: measured, it misses `dead_fn`, `DeadClass`, and `dead_method`.
   Its unused checks fire only on `_`-prefixed file-local names. It would strictly *reduce* recall
   against vulture.

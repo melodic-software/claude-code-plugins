@@ -17,6 +17,9 @@ conforming to the contract's `ecosystem.schema.json`. Command keys are **opaque 
   it in place of `test-cmd` for a change, and `test-cmd` under `all` or when `<files>` is empty.
   The repository's CI calls the same recorded command.
 - `check-cmd`: lint/format check, no file modification; `null` when lint does not apply
+- `lint-cmd`: optional report-only lint command (no file modification, no format check);
+  `/toolchain:check` and `/toolchain:lint` run it in place of `check-cmd` when it is set, and no
+  hook runs it; `null` or absent when the repository has no separate lint command
 - `fix-cmd`: **format-only** auto-fix (whitespace / import layout / style); `null` when absent.
   Must not apply semantic/code-changing lint autofixes. `/toolchain:lint --fix` runs this key.
 - `code-fix-cmd`: **code-changing** auto-fix (lint autofixes that rewrite logic, delete unused
