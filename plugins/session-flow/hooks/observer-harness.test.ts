@@ -281,6 +281,7 @@ test('a rate-limit window at its percent is reported once per reset', () => {
   const w = (percentUsed: number, resetsAt: string) => measured(1, undefined, [{ kind: 'five_hour', percentUsed, resetsAt }])
   const r = run([w(79.9, 'r1'), w(80, 'r1'), w(95, 'r1'), w(85, 'r2')])
   expect(r.findings.map(f => f.finding.evidence)).toEqual(['five_hour: 80% used, resets r1', 'five_hour: 85% used, resets r2'])
+  expect(r.findings[0]!.finding.fix).toEqual({ route: 'here', how: 'no action needed now: keep working; if the limit is reached, requests fail until the reset shown, and the person decides whether to wait' })
 })
 
 test('readOptions reads the harness thresholds, defaults to following the zone and rejects a malformed percent list', () => {

@@ -170,7 +170,7 @@ while [[ "$attempt" -lt "$max_attempts" ]]; do
     echo "$head_sha: #$pr is verified Dependabot auto-tier; exempt from Factory PR Pipeline AI review."
     exit 0
   elif [[ "$EVENT_NAME" == pull_request && "$attempt" -ge "$max_attempts" ]]; then
-    echo "::error::$head_sha: no .github/workflows/factory-pr-pipeline.yml run started on this head (fork PR or review kill switch active); refusing merge."
+    echo "::error::$head_sha: no .github/workflows/factory-pr-pipeline.yml run started on this head that matches the trusted path, event, head repository, pull request and ci-workflows pin after $max_attempts reads 5s apart (a run not registered yet, a disabled workflow, or an untrusted run); refusing merge."
     exit 1
   elif [[ "$EVENT_NAME" != pull_request ]]; then
     echo "::error::$head_sha: .github/workflows/factory-pr-pipeline.yml did not complete with success; refusing merge."

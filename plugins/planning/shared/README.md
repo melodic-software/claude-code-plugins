@@ -601,8 +601,9 @@ writing nothing when nothing would change:
 | `/api/discussion/read` | `{qid, at}` | Marks the Discussion read up to `at`, never past the newest comment the reader can see; allowed while ended |
 
 The round's digest lists each question's comments under `discussion` (`text`, `by` with
-`digestNames`, `edited`, `askedClaude`), hidden ones left out: the newest 50 at most, each cut to 500
-characters, within 30000 comment characters per digest; `discussionMore` counts the rest.
+`digestNames`, `edited`, `askedClaude`, `clipped` when cut), hidden ones left out: the newest 50 at
+most, each cut to 500 characters, within 30000 comment characters per digest; `discussionMore`
+counts the rest.
 
 ## General asks
 

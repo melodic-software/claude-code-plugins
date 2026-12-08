@@ -27,6 +27,19 @@ Exit: 0 JSON emitted (including parse miss); 2 invalid arguments or unreadable i
 `)
 }
 
+function serialize(payload) {
+  const fields = Object.entries(payload)
+    .filter(([, value]) => value !== undefined)
+    .map(([key, value]) => {
+      const name = JSON.stringify(key)
+      if (Array.isArray(value) && value.some((item) => item !== null && typeof item === 'object')) {
+        return `  ${name}: [\n${value.map((item) => `    ${JSON.stringify(item)}`).join(',\n')}\n  ]`
+      }
+      return `  ${name}: ${JSON.stringify(value)}`
+    })
+  return `{\n${fields.join(',\n')}\n}\n`
+}
+
 function parseCliArgs(argv) {
   const opts = {
     file: null,
@@ -96,7 +109,7 @@ function main() {
     })
   }
 
-  const serialized = `${JSON.stringify(payload, null, 2)}\n`
+  const serialized = serialize(payload)
   if (opts.out) {
     fs.mkdirSync(path.dirname(opts.out), { recursive: true })
     const tmp = `${opts.out}.tmp.${process.pid}`

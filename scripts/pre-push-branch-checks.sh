@@ -234,7 +234,7 @@ tools=(bash python3 node node node node)
 fixes=(
   "fix the CHANGELOG or version finding, then re-run scripts/check-changelog-parity.sh --check; CHANGELOG_PARITY_COLLISIONS=advisory scripts/check-changelog-parity.sh --check-bump $default; scripts/check-changelog-parity.sh --check-preserved $default; scripts/check-changelog-parity.sh --check-order"
   "python3 scripts/sync-plugin-options-docs.py"
-  "fix the manifest or skill finding, then re-run node scripts/validate-plugin-contracts.mjs"
+  "fix the manifest or skill finding, then re-run VALIDATE_CONTRACTS_BASE_REF=$default node scripts/validate-plugin-contracts.mjs (without the base ref its checks against the base are skipped)"
   "node scripts/generate-marketplace.mjs"
   "node scripts/generate-catalog.mjs"
   "node scripts/generate-cheatsheet.mjs --root ."

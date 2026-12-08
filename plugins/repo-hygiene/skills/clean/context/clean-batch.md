@@ -186,7 +186,9 @@ remove and no new shared object store; its plan record still applies as a no-op)
 `failed` (a child `rm` failed). A dry-run also prints a `Repo | Outcome | Paths | Bytes` table, one row per repo
 (skipped and blocked repos show 0 and 0), before `BatchPlan:`. A closing `Summary:` totals the batch and exits
 non-zero when any repo failed. After apply, report the `failed`, `blocked`, and
-`skipped` repos with their reasons before the totals: those need the user.
+`skipped` repos with their reasons before the totals: those need the user. Also report each
+`pruned` repo whose `Reason:` carries `RemoteUnreachable:` (the remote was not reached, so
+remote-tracking branches were not pruned) or `OpFailed:` (that local prune or gc op failed).
 
 ### The scan tier is read-only
 

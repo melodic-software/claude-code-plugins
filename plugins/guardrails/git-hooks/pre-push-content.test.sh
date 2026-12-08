@@ -67,6 +67,16 @@ commit_text notes.md $'line one\nline two\nclean addition\n' "clean"
 expect "a new branch whose commits add nothing to find passes" "0|" "$(new_push)"
 
 new_repo
+{
+  printf 'token=%s\n' "$FAKE_GHP"
+  head -c 1048577 /dev/zero | tr '\0' 'a'
+} >"$REPO/big.log"
+git -C "$REPO" add big.log
+git -C "$REPO" commit -q -m big --no-verify
+expect "a pushed file over the cap passes unread and says so, naming the commit" \
+  "0|guardrails: big.log (commit $(short HEAD)) is over 1048576 bytes, so the content scan did not read it; check it for secrets and machine-specific paths yourself." "$(new_push)"
+
+new_repo
 commit_text notes.md $'line one\nline two\ntoken='"$FAKE_GHP"$'\n' "plant"
 planted="$(short HEAD)"
 expect "a pushed commit that adds a token blocks, naming the line and the commit" \

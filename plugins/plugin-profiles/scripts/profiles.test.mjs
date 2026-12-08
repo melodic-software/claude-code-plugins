@@ -4135,11 +4135,19 @@ test("#18314 D5: a profile session's start hook tells the model the reopen line,
   const compact = hookJson(w, { session_id: "abc-1", source: "compact" }, plain);
   assert.deepEqual(Object.keys(compact), ["hookSpecificOutput"], "after compaction only the context");
   assert.equal(compact.hookSpecificOutput.additionalContext, context);
+  for (const entrypoint of ["sdk-cli", "sdk-ts"]) {
+    const headless = hookJson(w, { session_id: "abc-1", source: "compact" }, { ...plain, CLAUDE_CODE_ENTRYPOINT: entrypoint }).hookSpecificOutput.additionalContext;
+    assert.doesNotMatch(headless, /offer the user/, `nobody answers mid-run in ${entrypoint}`);
+    assert.match(headless, /Nobody can answer during this claude -p or Agent SDK run/);
+    assert.match(headless, /name it and what it blocked in your result, with the command that reopens this conversation with it: claude --resume abc-1 --profile-add <plugin or plugin:skill>/);
+  }
   const exception = reopen(w, ["--resume", "abc-1", "--profile-add", "songwriting"]).file;
   const env = JSON.parse(readFileSync(exception, "utf8")).env;
   const resumed = hookJson(w, { session_id: "abc-1", source: "resume" }, env);
   assert.match(resumed.systemMessage, /^Added for this conversation only: songwriting@melodic-software$/m);
   assert.match(resumed.hookSpecificOutput.additionalContext, /Added for this conversation only: songwriting@melodic-software\./);
+  const again = hookJson(w, { session_id: "abc-1", source: "resume" }, env);
+  assert.equal(again?.hookSpecificOutput, undefined, "a resume in the same profile with the same plugins added does not repeat the reopen line the conversation holds");
   const status = w.run(["status"], env);
   assert.match(status.stdout, /^Added for this conversation only: songwriting@melodic-software$/m);
   assert.deepEqual(JSON.parse(w.run(["status", "--json"], env).stdout).session.added, [SONG]);
@@ -4148,6 +4156,18 @@ test("#18314 D5: a profile session's start hook tells the model the reopen line,
   assert.equal(folder.hookSpecificOutput, undefined, "a folder profile without a one-session profile gets no reopen line");
   assert.doesNotMatch(folder.systemMessage, /Plugins outside this profile are off/, "nor the notice's reopen line");
   assert.equal(hookJson(w, { session_id: "plain-2", source: "compact" }), null, "nor after compaction");
+});
+
+test("a resume repeats the reopen line only when the conversation does not already hold it", () => {
+  const w = world();
+  const plain = JSON.parse(readFileSync(sessionInBuild(w, "abc-1"), "utf8")).env;
+  assert.equal(hookJson(w, { session_id: "abc-1", source: "resume" }, plain)?.hookSpecificOutput, undefined, "same profile, nothing added");
+  assert.match(hookJson(w, { session_id: "new-2", source: "resume" }, plain).hookSpecificOutput.additionalContext, /claude --resume new-2 --profile-add/, "no record of this conversation");
+  const headless = { ...plain, CLAUDE_CODE_ENTRYPOINT: "sdk-cli" };
+  hookJson(w, { session_id: "run-3", source: "startup" }, headless);
+  assert.match(hookJson(w, { session_id: "run-3", source: "resume" }, plain).hookSpecificOutput.additionalContext, /offer the user/, "a claude -p run resumed interactively gets the interactive line");
+  assert.equal(hookJson(w, { session_id: "run-3", source: "resume" }, plain)?.hookSpecificOutput, undefined);
+  assert.match(hookJson(w, { session_id: "run-3", source: "resume" }, headless).hookSpecificOutput.additionalContext, /Nobody can answer/);
 });
 
 test("#18314: a reopen keeps the settings a launcher recorded with --with, and adds only the plugin", () => {

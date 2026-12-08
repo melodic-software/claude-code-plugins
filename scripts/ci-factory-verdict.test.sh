@@ -249,6 +249,8 @@ run_case "merge_group fails closed immediately on pending run" 1 merge_group "$P
   "did not complete with success"
 run_case "pull_request fails closed when no run exists" 1 pull_request "$EMPTY_RUNS" \
   "no .github/workflows/factory-pr-pipeline.yml run started"
+run_case "no-run error names the causes that reach it, not a fork or kill switch" 1 pull_request "$EMPTY_RUNS" \
+  "after 3 reads 5s apart (a run not registered yet, a disabled workflow, or an untrusted run)"
 if [[ "$(wc -l <"$TMP_ROOT/sleep.log" | tr -d ' ')" -le 2 ]] && ! grep -qx '30' "$TMP_ROOT/sleep.log"; then
   ok "missing run retries at most twice with short sleep (no 30s polling loop)"
 else

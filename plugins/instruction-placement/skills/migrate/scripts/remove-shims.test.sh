@@ -437,7 +437,7 @@ assert_eq "and the worktree is back where it started" "" "$(cd "$MISSING" && git
 assert_eq "the root shim is one line again" "@AGENTS.md" "$(cat "$MISSING/CLAUDE.md")"
 assert_eq "and so is the nested one" "@AGENTS.md" "$(cat "$MISSING/svc/CLAUDE.md")"
 
-printf '#!/usr/bin/env bash\nexit 7\n' >"$TMP/bin/claude-unreach"
+printf '#!/usr/bin/env bash\necho "fake CLI failure" >&2\nexit 7\n' >"$TMP/bin/claude-unreach"
 chmod +x "$TMP/bin/claude-unreach"
 UNREACHABLE="$TMP/unreachable"
 build_ready_repo "$UNREACHABLE"
@@ -447,6 +447,7 @@ OUT=$(bash "$SCRIPT" --root "$UNREACHABLE" --confirm --installed-plugins "$TMP/i
   --claude-bin "$TMP/bin/claude-unreach" "${CHECK_ARGS[@]}") || rc=$?
 assert_eq "an unmeasurable canary exits 1" 1 "$rc"
 assert_contains "and reports UNREACH with the exit code" "$OUT" "UNREACH, the CLI exited 7"
+assert_contains "and the cause the CLI printed" "$OUT" "UNREACH, the CLI exited 7: fake CLI failure"
 assert_contains "and restores the shims" "$OUT" "restored CLAUDE.md"
 assert_eq "leaving the worktree as it was" "" "$(cd "$UNREACHABLE" && git status --porcelain)"
 

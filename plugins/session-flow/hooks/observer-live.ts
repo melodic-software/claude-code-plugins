@@ -101,7 +101,7 @@ finding: none
 
 or:
 
-finding: <one sentence of at most 200 characters naming what went wrong>
+finding: <one sentence of at most ${Math.min(200, extra.fieldMax ?? FIELD_MAX)} characters naming what went wrong>
 category: <${['process', 'decision', 'verification', 'instruction', ...(extra.kinds ?? [])].join(' | ')}>
 rule: <the rule or decision, quoted where you can, and where it is written, at most ${extra.fieldMax ?? FIELD_MAX} characters>
 evidence: <the act in this session that breaks it, at most ${extra.fieldMax ?? FIELD_MAX} characters>

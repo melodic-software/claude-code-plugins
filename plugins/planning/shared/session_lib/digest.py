@@ -57,6 +57,7 @@ class DigestMixin:
                 listed.append(
                     {
                         "text": text,
+                        **({"clipped": True} if len(text) < len(c["text"]) else {}),
                         **by(c["pid"]),
                         **({"edited": True} if "edited" in c else {}),
                         **({"askedClaude": True} if "request" in c else {}),

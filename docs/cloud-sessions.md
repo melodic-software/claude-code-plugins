@@ -196,8 +196,13 @@ Hook processes inherit Claude Code's own environ, which includes `~/.local/bin` 
 not the nvm global prefix.
 
 Best-effort rather than required, deliberately: the plugin contract suites SKIP visibly when an
-optional tool is absent and CI remains the enforcing gate, while a required install failure would
-block the session from starting. GitHub release-asset downloads are additionally best-effort
+optional tool is absent and CI remains the enforcing gate, while a required install failure stops
+the bootstrap and skips every later step without blocking the session: the environment setup
+script logs the failure and goes on, and a non-zero `SessionStart` exit is a
+[non-blocking error](https://code.claude.com/docs/en/hooks#exit-code-output) whose stdout never
+reaches the model. The bootstrap therefore prints one `cloud-bootstrap: FAILED` line on stdout
+naming the step, and under the `SessionStart` hook (where `CLAUDE_ENV_FILE` is set) exits 0 so
+the line reaches the model. Its warnings go to stdout for the same reason. GitHub release-asset downloads are additionally best-effort
 because the [GitHub proxy](https://code.claude.com/docs/en/cloud-environments#github-proxy)
 scopes its requests to the repositories attached to the session, so a release asset from
 another repository can be refused.

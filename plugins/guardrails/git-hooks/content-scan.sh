@@ -30,6 +30,7 @@ BINARY_WINDOW=8000
 scan_error=/dev/null
 other_parents=()
 scan_ids=()
+scan_commit=""
 
 scan_tool() {
   local tool=$1 rc
@@ -279,6 +280,10 @@ retyped_ranges() {
   cat "$all" >>"$CHECKS_TMP/path-ranges" || scan_failed .
 }
 
+oversize_notice() {
+  printf 'guardrails: %s is over %s bytes, so the content scan did not read it; check it for secrets and machine-specific paths yourself.\n' "$1" "$MAX_BYTES" >&2
+}
+
 content_scan() {
   local result=$1 i f s sink text meta rest p
   paths=()
@@ -291,14 +296,17 @@ content_scan() {
     while IFS= read -r -d '' f; do
       [[ -f "$f" && ! -L "$f" ]] || continue
       s="$(wc -c <"$f" | tr -d ' ')"
-      ((s <= MAX_BYTES)) || continue
+      if ((s > MAX_BYTES)); then
+        oversize_notice "$f"
+        continue
+      fi
       paths+=("$f")
       labels+=("$f")
       psizes+=("$s")
     done < <(checks_files --include-exact-renames)
   else
-    local -a staged=() blobs=() sizes=() retyped=() tagged=()
-    local tag="" k=0
+    local -a staged=() blobs=() sizes=() retyped=() tagged=() named=()
+    local tag="" k=0 commit="$scan_commit"
     while IFS= read -r -d '' meta; do
       case "$meta" in
         :* | $'\n':*) meta="${meta#$'\n'}" ;;
@@ -307,6 +315,7 @@ content_scan() {
           while ((k < ${#scan_ids[@]})) && [[ "${scan_ids[k]}" != "$meta" ]]; do k=$((k + 1)); done
           ((k < ${#scan_ids[@]})) || checks_tool_failed git 1 'matching a listed commit to the pushed commits'
           printf -v tag '%06d/' "$((k + 1))"
+          commit="$meta"
           continue
           ;;
       esac
@@ -326,6 +335,7 @@ content_scan() {
       staged+=("$f")
       blobs+=("${rest%% *}")
       tagged+=("$tag$f")
+      named+=("$f${commit:+ (commit ${commit:0:12})}")
     done < <(scan_raw)
     if [[ "$CHECKS_MODE" == pre-commit ]] && ((${#retyped[@]})); then
       retyped_ranges "${retyped[@]}"
@@ -341,7 +351,10 @@ content_scan() {
     for ((i = 0; i < ${#staged[@]}; i++)); do
       s="${sizes[i]:-0}"
       [[ "$s" =~ ^[0-9]+$ ]] || s=0
-      ((s <= MAX_BYTES)) || continue
+      if ((s > MAX_BYTES)); then
+        oversize_notice "${named[i]}"
+        continue
+      fi
       paths+=("${staged[i]}")
       labels+=("${tagged[i]}")
       keeps+=("${blobs[i]}")
@@ -559,7 +572,7 @@ parent_diff() {
 
 drop_unchanged() {
   local LC_ALL=C f differ=$'\n' i
-  local -a kept=() kept_tagged=() kept_blobs=()
+  local -a kept=() kept_tagged=() kept_named=() kept_blobs=()
   ((${#staged[@]})) || return 0
   parent_diff "$1" --raw --no-abbrev --no-renames -z -- >"$CHECKS_TMP/parent-diff" 2>/dev/null || return 0
   while IFS= read -r -d '' _ && IFS= read -r -d '' f; do
@@ -574,10 +587,12 @@ drop_unchanged() {
     fi
     kept+=("$f")
     kept_tagged+=("${tagged[i]}")
+    kept_named+=("${named[i]}")
     kept_blobs+=("${blobs[i]}")
   done
   staged=(${kept[@]+"${kept[@]}"})
   tagged=(${kept_tagged[@]+"${kept_tagged[@]}"})
+  named=(${kept_named[@]+"${kept_named[@]}"})
   blobs=(${kept_blobs[@]+"${kept_blobs[@]}"})
 }
 

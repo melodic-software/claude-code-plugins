@@ -64,6 +64,16 @@ assert_contains "dry-run plans clean" "$out" "PlannedClean: git clean -fdx"
 assert_contains "dry-run preserves secrets by default" "$out" "PreserveSecrets: yes"
 assert_contains "dry-run preserves deps by default" "$out" "PreserveDeps: yes"
 assert_not_contains "dry-run PRESERVE_ARGS expansion does not unbound-variable abort" "$out" "unbound variable"
+assert_contains "dry-run counts an empty clean set" "$out" "PlannedCleanCount: 0"
+
+RP="$TEST_TMPDIR/repo-long-preview"
+mk_feat_repo "$RP" feat/long-preview
+for i in $(seq 1 205); do : >"$RP/untracked-$i.tmp"; done
+out="$(bash -c "cd '$RP' && bash '$RESET'" 2>&1)" || true
+assert_contains "dry-run prints the full clean count" "$out" "PlannedCleanCount: 205"
+assert_contains "dry-run marks the paths cut from the preview" "$out" "5 more path(s) not shown"
+shown="$(grep -c '^Would remove ' <<<"$out")"
+assert_exit "dry-run preview keeps the 200-line cap" 200 "$shown"
 
 echo ignored >"$R/.env"
 echo direnv >"$R/.envrc"
