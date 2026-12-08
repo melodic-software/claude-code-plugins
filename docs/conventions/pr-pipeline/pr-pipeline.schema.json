@@ -1404,11 +1404,6 @@
           "default": true,
           "description": "true: pr-merge's dispatch-post-merge-runs starts a full run of main inside its 30-minute cap when the post-merge report lists an unverified lane merge that no started full run covers, one run for the whole uncovered batch. false: the cap holds for every merge. Absent is true."
         },
-        "eval-split-release": {
-          "type": "boolean",
-          "default": true,
-          "description": "true: pr-merge's release step lifts an eval hold that carries a reason=eval-split line once every compare run at the head since the label passed and together they ran the affected cases select-cases.py names (docs/review/evals.md, Budget). false: such a hold stays until someone removes the label. Absent is true."
-        },
         "lane-prs": {
           "enum": ["native", "gate"],
           "default": "native",
