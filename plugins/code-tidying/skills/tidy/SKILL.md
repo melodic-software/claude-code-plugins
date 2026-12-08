@@ -196,12 +196,13 @@ Zero applicable improvements, or any other stop before Phase H: clean exit with 
 
 Tidying is behavior-preserving, so verification confirms exactly that: run the project's build + tests + linters for the affected ecosystem (the focus area file's verification commands; the consuming project's own CLAUDE.md / rules may name canonical commands). Red branch → fix or abort cleanly. **Never push red.** A tidying that broke a test or build was secretly behavioral: back it out; it belongs in a different PR with proper test coverage.
 
-### Phase G. Self-review + simplify
+### Phase G. Review + simplify
 
 1. Review the full diff yourself (`git diff origin/<default-branch>...HEAD`; under `in-place`, `git diff --cached`) hunting for accidental behavior change, scope creep, and convention violations. Drive real findings to zero before push.
 2. Simplify the touched files yourself, and only files already edited: reuse, simplification and efficiency cleanups that stay structure-only. Do not invoke the bundled `/simplify` (see "Mutation gate" below). Rebuild and re-verify after these edits. Under `in-place`, stage what changed and re-review `git diff --cached` so Phase H ships it.
+3. **Fresh-context review**, decided by the verification level. Resolve it with `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin code-tidying --skill tidy` and report its line ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)). Under `standard` and `strict`, dispatch one fresh-context reviewer (`review:code-reviewer` when the `review` plugin is enabled, else `general-purpose`) with the diff from step 1, the focus area file, and the consuming project's convention files (its `CLAUDE.md` and `.claude/rules` paths), withholding your own rationale. Its brief covers what Phase F cannot gate: scope creep beyond the selected tidyings, and conventions no linter in Phase F checks. Fix or back out each real finding, then rerun Phase F. Under `light` and `off`, which acts as `light` here, dispatch nothing and run no self-check in its place: Phase H reports `verification: skipped (<level>)`.
 
-Self-review by the producing context is enough here: a fresh-context verifier is the rule where a verdict is subjective, and Phase F is an objective build/test/lint pass/fail. A change that turns out behavioral fails Phase F and is backed out, never verdict-reviewed into acceptance.
+Phase F's build/test/lint pass is the verdict on behavior and on the conventions its linters encode, so a change that turns out behavioral fails Phase F and is backed out, never verdict-reviewed into acceptance. Scope creep and unlinted conventions are judgments, which is what step 3's reviewer is for ([the deterministic-gate exemption is narrow](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/plugin-philosophy.md)).
 
 ### Phase H. Ship
 
@@ -216,7 +217,7 @@ Without `source-control`, title the PR by the repository's declared `pr_title_pa
 Body facts to supply:
 
 - Which focus area, which tidyings, and the anchor commit. Name a tidying without a bare `#` (`Beck 8, Explaining Variables`), so the number is not [autolinked as an issue or PR reference](https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/autolinked-references-and-urls#issues-and-pull-requests).
-- Verification commands run and their results.
+- Verification commands run and their results, and the Phase G step 3 outcome: the reviewer's findings and how each was resolved, or `verification: skipped (<level>)`.
 
 `/source-control:pull-request create` (if enabled) reports the created `<pr_number>`. Immediately post one follow-up comment on that PR with `tidy`'s audit trail:
 
