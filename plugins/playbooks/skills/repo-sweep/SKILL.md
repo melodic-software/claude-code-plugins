@@ -37,9 +37,9 @@ File issue bodies from a path, not from stdin.
 heredoc whose text mentioned git, and accepted direct script paths, one git command per call, and
 a body file. Probe: [#4537](https://github.com/melodic-software/claude-code-plugins/issues/4537).
 No docs section or release note through Claude Code 2.1.296 names these forms, so the procedure
-keeps them. The procedure files point here for these three forms; `/source-control:worktree` (if
-enabled) owns the general accepted shapes, under "Accepted command shapes for body-time and
-subagent Bash".
+keeps them. The procedure files point here for these three forms;
+`/source-control:worktree` (if enabled) owns the general accepted shapes, under "Accepted
+command shapes for body-time and subagent Bash".
 
 - **Pointer**: when deciding which Bash forms an isolated session accepts, fetch
   <https://code.claude.com/docs/en/worktrees#how-claude-code-enforces-isolation> live.
