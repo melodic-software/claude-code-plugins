@@ -130,7 +130,7 @@ The "More Options" expandable section contains five controls. Claims below are c
 
 ### Exclude styles (text field)
 
-Operates at **different parsing stage** than inline `no X` negatives: Suno's negative-constraint pipeline vs style-prompt mixed pipeline. **More reliable than inline negatives** for global removal.
+Operates at **different parsing stage** than inline `no X` negatives: Suno's negative-constraint pipeline vs style-prompt mixed pipeline. Inline `no X` in the style prompt is the primary placement; this field is the fallback when inline negatives are ignored (see [style.md Negative prompts](style.md#negative-prompts)).
 
 **Convention: enter bare nouns, not negation phrases.** This is the documented convention, not a demonstrated requirement. Suno's own instruction for the field is first-party, "Enter any information (instruments, etc) that you do not want in your track" (`help.suno.com/en/articles/3161921`), and community worked examples for the field list bare nouns. **No source shows negation phrases failing.**
 
@@ -148,7 +148,7 @@ The field is already negative, so "no" / "without" / "exclude" are redundant ins
 
 - **Exclude styles field** = global removal (entire song)
 - **Per-section overrides in lyrics** = section-scoped exclusions (`[Verse: piano only, no drums]`)
-- **Style prompt** = positive descriptors only (don't put negatives here when Exclude field is available)
+- **Style prompt** = inline `no X` negatives stay here; see [style.md Negative prompts](style.md#negative-prompts) for placement and when to switch to the Exclude field
 
 ### Vocal Gender (Male / Female toggle)
 
