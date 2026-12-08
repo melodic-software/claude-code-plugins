@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.22.13] - 2026-12-08
+
+### Fixed
+
+- `/ai-slop:audit` fix runs state the run directory's timestamp format and the `date` command that fills it in the skill body, and `digest-guard.sh init` names the expected form when it refuses a run directory name.
+
 ## [0.22.12] - 2026-12-08
 
 ### Changed
