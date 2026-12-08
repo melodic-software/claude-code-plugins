@@ -168,8 +168,9 @@ reviewed.
   `node "<plugin-root>/skills/council/scripts/council-plan.mjs" member --product <provider>
   --output <its output file> --exit <its exit code>`: its `status` is the member's status
   (`skipped (external-agents not enabled)` when the command is not on `PATH`), a `note` and any `notices` go in
-  `## Council` beside it, and on `ran` its `findings` go to normalization. A timeout is
-  `failed (timed out)`.
+  `## Council` beside it, and on `ran` its `findings` go to normalization. A run the runner
+  stopped at its timeout comes back as `failed (timed-out; no result after <n> s)`, at times
+  with more details inside the parentheses; record that status as printed.
 - **Pilot.** When `select` printed `pilot: true`, dispatch one member alone, wait for it, and
   confirm plan usage remains (no usage-limit error, and any usage reading shows room) before the
   rest. The upstream rule for what agents do at a usage limit:

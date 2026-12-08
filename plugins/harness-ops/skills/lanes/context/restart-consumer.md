@@ -273,8 +273,12 @@ parity claim.
 - **Exit codes are honest.** A relaunch that fails, never comes up, trips the
   breaker, or a lane whose telemetry could not be read (`api-error`, never
   conflated with `no-state`, which means "the lane did not ask") exits 5; Task
-  Scheduler history shows the non-zero result. A tick skipped for the lock is
-  exit 0: it is a correctly-serialized no-op, not a failure.
+  Scheduler history shows the non-zero result under the offline script form.
+  Under the headless skill form it shows `claude -p`'s own status instead: the
+  script's exit code reaches only the model, as a tool result. There the
+  failure signal is the `flags:` line of the consumer's telemetry comment, or a
+  stale `last-cycle:` when the turn never ran the script. A tick skipped for the
+  lock is exit 0: it is a correctly-serialized no-op, not a failure.
 
 ## Telemetry binding per lane
 

@@ -149,13 +149,15 @@ always false: the marker moves in the ledger pull request once every row is in a
 `status` is `stopped` (no rows were derived; `stop_reason` is `cap-exceeded` or
 `range-not-computed`; the scan job alone sets `hold-path`) or `planned` (rows were derived; `branches` and `handoffs` may each be empty).
 Handoff bodies carry item ids and the required sentence, never changelog text, matching the ledger
-rule in [decisions.md](decisions.md); the workflow drops any other line (a native-drift body also keeps its `>` quote, `Drift key:` and `Filed by` lines). The workflow files one issue per handoff, opening with the
-key marker, its lens and its `kind` and `reason`, with `type: Task` and no labels; a
-handoff whose key or `Drift key:` line an open lanes App issue already holds is not filed again. A
-`nomination` (replace) row is filed with a `Hold:` line, since a native-overlap verdict is never
-lane work; a `docs-lag` row is named in the run summary and not filed. A `cap-exceeded` or
+rule in [decisions.md](decisions.md); the workflow drops any other line (a native-drift body also keeps its `>` quote, `Drift key:` and `Filed by` lines). The workflow files the handoffs together in one
+tracking issue per release, titled by the workflow, with `type: Task` and no labels, and one
+checklist entry per handoff giving its `title`, then its key marker, its lens, its `kind` and
+`reason`, and its route, followed by its body; a handoff whose key or `Drift key:` line an open
+lanes App issue already holds is not filed again. When the batch holds a `nomination` (replace)
+row, the whole issue carries a `Hold:` line, since a native-overlap verdict is never lane work; a
+`docs-lag` row is named in the run summary and not filed. A `cap-exceeded` or
 `hold-path` plan is the same on every run for its release, so the workflow also files one stop
 notice naming the `stop_reason`, with no handoff and no label, and marks the release done once the
-notice and every handoff are filed; a filing that fails leaves the release for the next run. A `range-not-computed` plan can pass on a later run (the
+notice and any tracking issue for the release are filed; a filing that fails leaves the release for the next run. A `range-not-computed` plan can pass on a later run (the
 changelog fetch failed, or the page lags the tag), so the workflow files nothing and leaves the
 release for the next run. PR bodies follow the consuming repository's pull request template.

@@ -60,9 +60,10 @@ ${CLAUDE_PLUGIN_DATA}/find/<state-key>/dismissed.jsonl
 
 This is consumer-repo-agnostic by design: the report never goes into the target repository.
 
-**`${CLAUDE_PLUGIN_DATA}` unset:** some environments do not provide the variable. Do not invent
-a substitute directory and do not write into the target repo: emit the complete report as the
-run's final output instead, add a `gap: persistence — CLAUDE_PLUGIN_DATA unset; report emitted inline, dismissed-candidate memory unavailable this run` line,
+**`${CLAUDE_PLUGIN_DATA}` unset or refused:** some environments do not provide the variable, and
+some refuse a read or write under it (a permission rule or a sandbox). Do not invent a substitute
+directory and do not write into the target repo: emit the complete report as the run's final
+output instead, add a `gap: persistence — CLAUDE_PLUGIN_DATA unset or refused; report emitted inline, dismissed-candidate memory unavailable this run` line,
 and skip the dismissed-memory read/write (nothing is suppressed, nothing is recorded).
 
 `<state-key>` is produced by the plugin's shipped helper. Run it, never re-derive the key from

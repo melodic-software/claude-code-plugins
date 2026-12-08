@@ -257,7 +257,10 @@ a committed `mocks/.replay/` so agent mocks replay without a model call.
    A non-TTY run against an untrusted directory needs `--trust-plugin` ([Trust the plugin directory](https://code.claude.com/docs/en/plugin-evals#trust-the-plugin-directory)).
    `--keep-temp` keeps each run's trace for the validity gate under "Reading the delta". A run
    that feeds a decision keeps `--judge-model opus`, since the CLI's default judge is uncalibrated
-   for decisions; only an exploratory run drops it. Run it in the foreground with a tool timeout
+   for decisions; only an exploratory run drops it. When "Tested model and judge" resolves the
+   model under test to the model `opus` names, replace `opus` with a different `--judge-model`
+   that has passed step 2's calibration: a decision never rests on a same-model judge. Run it in
+   the foreground with a tool timeout
    that covers the estimate (a three-case pass took about six minutes here) and wait. **Stay
    attached until every run exits:** the results come back in the same tool call, so a headless
    (`-p`) session runs suites one after another (`-j` adds concurrency inside one) and answers only
