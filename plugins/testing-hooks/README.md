@@ -40,8 +40,9 @@ In a session that loads a mod, don't rely on this plugin's `PreToolUse` hook alo
 /plugin install testing-hooks@melodic-software
 ```
 
-The `testing` plugin still ships the same hook and option. Turn `test_guards_enabled` on in only
-one of the two: with both on, every guarded edit gets the note twice.
+The `testing` plugin no longer ships this hook. If you turned on `test_guards_enabled` for
+`testing@melodic-software`, set it for `testing-hooks@melodic-software` instead; the old setting
+does nothing.
 
 ## Requirements
 

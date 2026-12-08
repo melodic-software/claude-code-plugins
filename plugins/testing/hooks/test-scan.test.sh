@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/testing/hooks/hooks.json plugins/testing/skills/audit/adapters/*.yaml
+# test-scope: plugins/testing/skills/audit/adapters/*.yaml
 
 # shellcheck disable=SC2016 # fence lines in fixtures are literal text
 set -uo pipefail
@@ -134,6 +134,11 @@ if [[ $rc -eq 0 ]]; then ok "(b) exits 0"; else fail "(b) exit $rc"; fi
 assert_contains "(b) names rule-zero-assertion" "$out" "rule-zero-assertion"
 assert_contains "(b) goes back through additionalContext" "$out" '"additionalContext"'
 assert_contains "(b) first write carries the rules note" "$out" "testing:test-value"
+
+mkdir -p "$CLAUDE_PLUGIN_DATA/marks"
+: >"$CLAUDE_PLUGIN_DATA/marks/weaken-mark-call"
+run Write "$REPO/src/sum.test.ts" s-weaken-mark "" mark-call
+assert_contains "(b) a test-weaken mark for the same tool_use_id does not silence the scan" "$out" "rule-zero-assertion"
 
 run Write "$REPO/src/sum.test.ts"
 assert_contains "(c) findings still reported on a repeat write" "$out" "rule-zero-assertion"

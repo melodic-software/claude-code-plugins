@@ -1242,7 +1242,3 @@ plugins/testing/skills/audit/adapters/pwsh-pester.yaml -> plugins/testing-hooks/
 plugins/testing/skills/audit/adapters/py-pytest.yaml -> plugins/testing-hooks/skills/audit/adapters/py-pytest.yaml
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 plugins/testing/skills/audit/adapters/py-unittest.yaml -> plugins/testing-hooks/skills/audit/adapters/py-unittest.yaml
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-plugins/testing/hooks/test-weaken.sh -> plugins/testing-hooks/hooks/test-weaken.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-plugins/testing/hooks/hooks.json -> plugins/testing-hooks/hooks/hooks.json

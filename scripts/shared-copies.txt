@@ -1378,5 +1378,3 @@ plugins/testing/skills/audit/adapters/js-vitest.yaml plugins/testing-hooks/skill
 plugins/testing/skills/audit/adapters/pwsh-pester.yaml plugins/testing-hooks/skills/audit/adapters/pwsh-pester.yaml
 plugins/testing/skills/audit/adapters/py-pytest.yaml plugins/testing-hooks/skills/audit/adapters/py-pytest.yaml
 plugins/testing/skills/audit/adapters/py-unittest.yaml plugins/testing-hooks/skills/audit/adapters/py-unittest.yaml
-plugins/testing/hooks/test-weaken.sh plugins/testing-hooks/hooks/test-weaken.sh
-plugins/testing/hooks/hooks.json plugins/testing-hooks/hooks/hooks.json
