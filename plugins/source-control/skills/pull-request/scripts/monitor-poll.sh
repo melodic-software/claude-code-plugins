@@ -592,7 +592,8 @@ poll_pr() {
     esac
   fi
   if [[ "$checks_ok" -eq 1 ]]; then
-    if rows=$(printf '%s' "$out" | jq -r '"\(.kind)\t\(.name): \(.bucket)"'); then
+    if rows=$(printf '%s' "$out" | jq -r 'def shown: if test("[\u0000-\u001f\u007f\\\\]") then tojson else . end;
+        "\(.kind)\t\(.name | shown): \(.bucket)"'); then
       rows=$(tr -d '\r' <<<"$rows")
       run_rows=$(awk -F'\t' '$1 == "run" {print $2}' <<<"$rows")
       cur_checks=$(cut -f2 <<<"$rows" | grep -v ': pending$' | sort)
@@ -638,9 +639,9 @@ poll_pr() {
     "pulls/$PR_NUMBER/reviews?"; do
     # shellcheck disable=SC2016 # $ts is a jq variable
     case "$surface" in
-      issues/*) row='select(.updated_at >= $ts) | "COMMENT \(.user.login): \(.body[:80])"' ;;
-      */comments*) row='select(.updated_at >= $ts) | "INLINE-COMMENT \(.user.login): \(.body[:80])"' ;;
-      *) row='select(.submitted_at > $ts) | "REVIEW \(.user.login) [\(.state)]: \(.body[:80])"' ;;
+      issues/*) row='select(.updated_at >= $ts) | "COMMENT \(.user.login) #\(.id)"' ;;
+      */comments*) row='select(.updated_at >= $ts) | "INLINE-COMMENT \(.user.login) #\(.id)"' ;;
+      *) row='select(.submitted_at > $ts) | "REVIEW \(.user.login) [\(.state)] #\(.id)"' ;;
     esac
     if ! cget "repos/$OWNER/$REPO/${surface}per_page=$per_page" defer; then
       fetch_ok=0

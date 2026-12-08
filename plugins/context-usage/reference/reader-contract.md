@@ -72,8 +72,9 @@ same triggers. These stamps are probe results with a date, not standing facts.
 - **Evidence-degraded marker (fixed path, optional):**
   `~/.claude/context-usage/context/<session_id>.compacted`. Presence means the session was
   compacted. It is read beside the zone, which reports room only; it never changes the zone.
-- **Zone vocabulary:** `light` / `moderate` / `heavy` / `unknown`. `unknown` is the conservative
-  word; consumers treat it as "assume degraded".
+- **Zone vocabulary:** `light` / `moderate` / `heavy` / `unknown`. `unknown` means there is no
+  reading: evidence of neither a full window nor an empty one. Each consumer states what it does
+  with `unknown`, and none replaces the missing reading with its own estimate of the window.
 
 ## Snapshot file shape
 

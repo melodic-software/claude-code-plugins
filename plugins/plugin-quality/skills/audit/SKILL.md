@@ -50,7 +50,7 @@ Every documented key is consumed, not decorative:
 
 - `sink` + `markdown_dir`. Bind step 6's ladder rung 1 (a `markdown-dir` sink writes the item to
   `markdown_dir`, not beside the packet).
-- `zone_behavior: always-conservative`, the context-gate below reports the unknown/heavy row
+- `zone_behavior: always-conservative`, the context-gate below reports the heavy row
   regardless of a fresh light snapshot (tighten-only).
 - `repo_map`. Overrides step 6's rung-2 registration inference for the named plugins.
 
@@ -59,10 +59,11 @@ All sources absent → every key unset → defaults apply exactly as written bel
 ## Context-gate (before step 1, re-evaluated at steps 2 and 5)
 
 This skill consumes the `context-usage` plugin's per-session snapshots as a **soft dependency**.
-No manifest dependency; fresh data informs dispatch, absence degrades conservatively.
+No manifest dependency; fresh data informs dispatch, absence degrades to the moderate row.
 `zone_behavior: always-conservative` from the resolved config short-circuits this gate to the
-unknown row before the reader runs, and wins over any word the reader would have returned,
-including a fresh `light` (the notice names the config, not a missing snapshot, as the reason).
+heavy row before the reader runs, and wins over any word the reader would have returned,
+including a fresh `light`. It prints its own one-line visible notice, naming the config rather
+than a missing snapshot: `plugin-quality: zone_behavior always-conservative — running heavy dispatch`.
 
 Read the zone by running this plugin's own copy of the reader, never by computing a zone here
 and never by invoking another plugin's script from the cache.
@@ -83,7 +84,7 @@ invocation to. It holds no band, window or staleness value.
    or any other word, is `unknown`. The context-usage module alone computes the zone and its
    freshness; the reader only checks the snapshot's `session_id` and `valid_until` and passes the
    published word through.
-3. **`unknown` takes the conservative row.** It is the conservative word and it carries no
+3. **`unknown` takes the unknown row (the moderate row plus its notice).** It carries no
    direction: not evidence of a full window, not evidence of an empty one. Report it as "no fresh
    context snapshot", never as a defect, a broken install, or a reason to ask the operator to fix
    something, and never synthesize a zone from another source to replace it.
@@ -106,7 +107,7 @@ Steps 2–3 run in the fresh `auditor` subagent in every zone, the zone modulate
 | light | full candidate list re-read into main context | inline allowed | at step transitions |
 | moderate | full candidate list | dispatch preferred, inline permitted | at step transitions |
 | heavy | summary + packet pointer only (no bulk re-read) | must dispatch to fresh subagents | immediate flush of all main-thread evidence to the packet at every step boundary. Each flush is a new `evidence-<n>.md`, never an append to an existing one (packet files are write-once); the flush artifact is the observable |
-| unknown (absent/stale/no-jq) | conservative = heavy row + one-line visible notice: `plugin-quality: no fresh context snapshot — running conservative dispatch` | as heavy | as heavy |
+| unknown (absent/stale/no-jq) | moderate row + one-line visible notice: `plugin-quality: no fresh context snapshot — running moderate dispatch` | as moderate | as moderate |
 
 ### Effort, and why the zone outranks it
 
@@ -116,7 +117,7 @@ skill-loaded, so the substitution never ran: treat the run as `high` and run eve
 
 Two dials sit over step 5, and they answer different questions. The **zone decides where a seam
 runs**; effort decides **which seams run at all**. Where they disagree the zone wins, so `low` effort
-never buys an inline review the heavy or unknown row says must dispatch, and never trims an evidence
+never buys an inline review the heavy row says must dispatch, and never trims an evidence
 flush. Effort touches step 5, plus how far research on claims and remediations and validation of emitted-finding
 samples go. Steps 1 through 4 are the evidence and contract-lock spine and run in full at every
 level; the category ledger and the standards collector are part of that spine:
@@ -243,7 +244,7 @@ half-citation, not a grounded one.
 
 **Confirm the findings reached disk before presenting anything, once per target packet.** A
 multi-target run confirms every packet. One silently empty packet among several is exactly the loss
-this check exists to catch. The zone table's heavy/unknown row
+this check exists to catch. The zone table's heavy row
 deliberately hands the user a packet pointer *instead of* the findings, so a packet whose
 grounded-findings file never landed leaves this thread's compactable context as the only surviving
 copy, the exact exposure the packet exists to prevent. Probe the closed set of grounded-findings
@@ -305,7 +306,7 @@ an exit code, a transcript excerpt, saved in the packet and cited by file). A ca
 is `unfiled`: list it with its reason in `contract.md` and in what you present, and never emit it.
 [`reference/session-mode.md`](reference/session-mode.md) "Evidence bar" defines what counts.
 
-Then present per the zone table (heavy/unknown: summary + packet pointer, no bulk re-read, the full
+Then present per the zone table (heavy: summary + packet pointer, no bulk re-read, the full
 list lives in the packet's grounded-findings file).
 
 ### Step 4. Contract lock (main thread, interactive)

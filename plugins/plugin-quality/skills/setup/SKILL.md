@@ -38,9 +38,9 @@ against that contract rather than restating it.
    `unknown` with nothing on stderr, so it never tells one `unknown` from another.
    Report the dispatch mode the audit will run in:
    - `light` / `moderate` / `heavy` → **zone-informed dispatch** (report the zone too).
-   - `unknown`, or the `${CLAUDE_SESSION_ID}` substitution surviving unexpanded → **conservative
-     dispatch** (the audit's unknown row + visible notice). `unknown` carries no direction: it is
-     a working state, not a defect and not evidence about the window either way. Tell
+   - `unknown`, or the `${CLAUDE_SESSION_ID}` substitution surviving unexpanded → **moderate
+     dispatch** (the audit's unknown row: the moderate row + visible notice). `unknown` carries
+     no direction: it is a working state, not a defect and not evidence about the window either way. Tell
      structural absence from breakage per the context-usage reader contract, "Sessions with no
      writer (`unknown` is structural)": the discriminator is whether `mcp__context-usage__status`
      is in this session's tool list. Tool absent (mods off, the plugin not enabled, a WSL session
