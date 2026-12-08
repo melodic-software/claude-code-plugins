@@ -362,7 +362,7 @@ tool surface the pattern defends is reported `info`, not `error`, because the de
 enforcement path that already holds. This narrowing is available whether the hook comes from the repo
 or from an installed plugin; a plugin-provided hook is no weaker a block than a repo-provided one.
 
-**Three preconditions, all of which must hold before you take it.**
+**Four preconditions, all of which must hold before you take it.**
 
 - **The hook is live, not merely present.** Installed and enabled is not sufficient: `disableAllHooks`
   turns every hook off, and a managed `allowManagedHooksOnly` or a

@@ -133,6 +133,13 @@ therefore has no winner and no loser. The entries are all live and identical in 
 of them "the" origin would assert an override the documentation explicitly denies, so provenance for
 that case is the whole contributor set.
 
+One exception holds while upstream [#8961](https://github.com/anthropics/claude-code/issues/8961)
+stays open: a `deny` entry in `settings.local.json` is not enforced. The reader still lists it, so
+when reporting, treat a `deny` record whose only contributors are `local` or `startdir-local` as not
+enforced, and never as beating an allow under the evaluation order below. A `deny` that also has a
+contributor at another scope is enforced through that scope. `/harness-config:audit` tracks the
+issue in its known-issues list; recheck when the issue closes.
+
 `scopes=` lists contributors in the order the reader emitted them. That order is presentation only,
 never a ranking.
 

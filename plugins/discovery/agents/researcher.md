@@ -272,7 +272,7 @@ write, run each as one plain command on your slice:
 
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/scripts/check-restatement-labels.py" <memory-slice path>
-python3 "${CLAUDE_PLUGIN_ROOT}/scripts/check-claim-eligibility.py" <memory-slice path>
+"${CLAUDE_PLUGIN_ROOT}/scripts/check-claim-eligibility.py" <memory-slice path>
 ```
 
 A non-zero exit means fix and re-run: fix each line or claim its stderr names, then run both
