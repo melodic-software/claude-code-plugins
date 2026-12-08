@@ -1318,8 +1318,8 @@ gate which guard, and where each refusal is enforced. Those facts are in
 a row cannot silently outlive the guard it cites. Cite a row ID; do not restate the behavior in
 the consuming configuration.
 
-**Classifier denials follow the same rule.** A retried classifier denial can succeed, but never
-retry one: report the denial as the bullet above says.
+**Classifier denials follow the same rule.** A retried classifier denial can succeed, but
+follow the never-retry bullet above for classifier denials too: report the denial, never retry it.
 
 ### Lane-Script Reachability (operator prerequisite)
 
