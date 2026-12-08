@@ -108,6 +108,16 @@ render_validate() {
   status=$?
   if rendered="$(printf '%s' "$json" | node "$SCRIPT_DIR/plugin-validate-report.mjs")"; then
     printf '%s\n' "$rendered"
+    if [[ "$dir" == plugins/*/ ]]; then
+      local name="${dir#plugins/}" exempt_rc=0
+      name="${name%/}"
+      printf '%s' "$json" | node "$SCRIPT_DIR/plugin-validate-exempt.mjs" "$name" \
+        "$SCRIPT_DIR/plugin-validate-exemptions.json" || exempt_rc=$?
+      case "$exempt_rc" in
+        0) status=0 ;;
+        1) status=1 ;;
+      esac
+    fi
     if [[ "$status" -ne 0 ]]; then
       cat "$errfile" >&2
     fi
@@ -123,7 +133,7 @@ render_validate() {
 
 validate_one() {
   echo "=== validate ${1%/} ==="
-  render_validate "$1"
+  render_validate "$1" --strict
 }
 
 failed=0
