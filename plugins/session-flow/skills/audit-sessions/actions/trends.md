@@ -49,7 +49,7 @@ A dimension a quick run recorded as `N/A` is left out of that dimension's statis
 
 ### 4. Generate actionable insights
 
-Suggest 2-3 specific focus areas for the next session:
+Suggest the few specific focus areas the evidence most supports for the next session:
 
 | # | Focus area | Evidence | Suggested action |
 |---|-----------|----------|-----------------|

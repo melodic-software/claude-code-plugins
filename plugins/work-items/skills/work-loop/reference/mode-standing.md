@@ -1,8 +1,7 @@
 # Standing mode (default)
 
 The lane keeps watching the backlog indefinitely. Idle cycles back the wakeup delay off toward the
-longest delay `ScheduleWakeup` allows. The `/loop` expiry (30 days for a loop created on Claude
-Code 2.1.330 or later, 7 days for an older one) bounds a standing lane per the loop-lane
+longest delay `ScheduleWakeup` allows. The `/loop` expiry (its length: the pointer below) bounds a standing lane per the loop-lane
 convention: `loop_started_at` in durable state makes the approaching expiry visible, and an expiry
 hit is handled exactly like a budget hit (restart-request + clean stop).
 

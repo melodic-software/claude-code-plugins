@@ -57,8 +57,7 @@ routes rather than halting unconditionally.
   plugin install is incomplete: stop and surface that the plugin must be reinstalled or repaired,
   rather than improvising provider commands. `/work-items:setup` binds the provider and configures the
   recurring schedule and label remaps but does not create the seam.
-- **The provider binding** (the `tracker` key of `<home>/work-items.yaml`, else the legacy
-  repo-root JSON binding `/work-items:setup` writes). Unlike the two above, a missing binding has a legitimate recovery path, so it is
+- **The provider binding** (the `tracker` key of `<home>/work-items.yaml`). Unlike the two above, a missing binding has a legitimate recovery path, so it is
   **loud and actionable, never a silent default and never a raw mid-flow `exit 3`**, but it does not halt the
   invocation unconditionally:
   - **Seam coordination verbs** (`create-item`, `get-item`, `claim`, `renew-lease`, `release`, `reclaim`,
@@ -188,15 +187,14 @@ from the tracker binding's `config.role_labels` (defaults `agent-ready` / `needs
 | Area | `area:` | repo-specific | the consuming repo's architecture surface, see [`${CLAUDE_PLUGIN_ROOT}/reference/label-taxonomy.md`](${CLAUDE_PLUGIN_ROOT}/reference/label-taxonomy.md) |
 | Category | `category:` | repo-specific | the consuming repo's domain categorization, see [`${CLAUDE_PLUGIN_ROOT}/reference/label-taxonomy.md`](${CLAUDE_PLUGIN_ROOT}/reference/label-taxonomy.md) |
 | Ecosystem | `ecosystem:` | repo-specific | the consuming repo's language/toolchain mix, see [`${CLAUDE_PLUGIN_ROOT}/reference/label-taxonomy.md`](${CLAUDE_PLUGIN_ROOT}/reference/label-taxonomy.md) |
-| Cadence | `cadence:` | repo-specific | e.g. `cadence:weekly`, `cadence:monthly`, members from the live set |
+| Cadence | `cadence:` | universal | recurrence period for maintenance items, members from the live set |
 | Work class | `work-class:` | universal | C1–C4 work-class record no work-items skill stamps or reads; C5 is `provenance: untrusted`; members in [`${CLAUDE_PLUGIN_ROOT}/reference/work-class-labels.md`](${CLAUDE_PLUGIN_ROOT}/reference/work-class-labels.md) |
 | Capability tier | `capability-tier:` | universal | frontier quota-guard tier, canonical members and migration in [`${CLAUDE_PLUGIN_ROOT}/reference/capability-tier-labels.md`](${CLAUDE_PLUGIN_ROOT}/reference/capability-tier-labels.md); absent = general tier |
 
 ## Role-label resolution is an action-entry invariant
 
 At the start of every action that queries, creates, or filters items by a canonical role, read
-the binding the seam resolves (the `tracker` mapping of `<home>/work-items.yaml`, else the legacy
-repo-root JSON binding) and resolve each role the action uses from `config.role_labels`; an absent
+the binding the seam resolves (the `tracker` mapping of `<home>/work-items.yaml`) and resolve each role the action uses from `config.role_labels`; an absent
 file or absent entry falls back to the documented default silently (setup omits default entries on
 purpose). Keep
 those resolved strings for that invocation and

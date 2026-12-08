@@ -54,9 +54,9 @@ triage stamps it.
 Triage preflights the label before stamping; when absent, it reports remediation and omits the
 label rather than inventing one.
 
-### Legacy body stamps (pre-#1716 backfill)
+### Legacy body stamps (backfill)
 
-Before the label reader flip, `work-loop` read frontier tier from triage-briefing body prose.
+Items triaged before `work-loop` read the `capability-tier:` label carry their frontier tier in triage-briefing body prose.
 Triage refuses to re-triage already-triaged output, so `/work-items:setup apply` runs a one-shot
 backfill after the label axis is provisioned. A body matches the legacy signal when it carries
 any of these **stamp** patterns (generic security-surface dispatch prose does not match):

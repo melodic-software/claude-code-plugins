@@ -21,14 +21,11 @@ this surface.
 
 ## Interpreter-led form: bundled `context/*.md`
 
-The six routed detail files invoke through the interpreter-led form:
+Every `context/*.md` file that runs a bundled script invokes it through the interpreter-led form:
 
 ```bash
 bash <skill-dir>/scripts/<name>.sh
 ```
-
-Files: `context/action-router.md`, `context/clean-batch.md`, `context/git-branch-cleanup.md`,
-`context/git-tree-reset.md`, `context/git-tree-reset-batch.md`, `context/preflight.md`.
 
 They load on demand when `SKILL.md` routes into a step and reach the model through the Read tool.
 We never put a `${…}` token in them: we do not rely on one being substituted in a file read
@@ -59,9 +56,7 @@ permission layer independently of that guard, so a confirmed apply can still be 
 
 - A matching permission rule is not lifted by this guard's ack, and how rules are ordered and how a
   hook's decision interacts with them is the permissions page's to state.
-- In auto mode the classifier reviews the command as well. It denied hand-rolled bulk removals and
-  batched worktree scripts on the audited machine
-  ([why](../context/clean-batch.md#why-this-exists)), and its default block list is upstream's.
+- In auto mode the classifier reviews the command as well, against upstream's default block list.
 - An allow rule such as `Bash(<script>:*)` cannot be counted on to match a command that starts with
   `CLEAN_GUARD_ACK=1` and a space: the page does not list `CLEAN_GUARD_ACK` among the assignments it
   strips before matching. The skill's own `allowed-tools` grants cover only scripts that delete

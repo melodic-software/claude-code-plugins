@@ -61,7 +61,7 @@ PREFLIGHT="${CLAUDE_PLUGIN_ROOT}/skills/work/scripts/preflight.sh"
 "$PREFLIGHT" --worktree-root "<configured-worktree-root>"
 ```
 
-The check is **report-only** and always exits `0`. On any `GAP`, surface the exact remediation once
+The check is **report-only** (exit codes: the reference below). On any `GAP`, surface the exact remediation once
 and continue; the fix is **operator-side** (the standards permission floor and the local
 `additionalDirectories` seam) and is **never self-applied**. Never retry a permission denial into
 broader grants. The dated basis, the full contract, remediation, and the

@@ -394,7 +394,7 @@ doc's save-point items, which the sibling `handoff` skill's checklists mirror):
   `--effort` passed as for `--bg` (CLI rejects it → relaunched without, `/effort` advised); the
   report names the session id, the teleport and follow-up commands, and the signed-in account,
   and says goal arming there is unprobed; a no-terminal refusal → local delivery, reported
-- [ ] **EXECUTION STOPS HERE**, no monitoring, no babysitting, no new work items
+- [ ] **Execution stops here**: no monitoring, no babysitting, no new work items
 
 ## Boundary, native Claude Code surfaces
 

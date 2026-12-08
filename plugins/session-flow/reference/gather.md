@@ -18,11 +18,10 @@ never an abort. These probes color a report; they are not gates.
 
 ## Why these are gathered at run time, never pre-computed
 
-A `$`-expansion in a pre-compute line made these skills fail at load, in `handoff`'s case in
-exactly the isolated sessions that most need a save-point. Keep `$`-expansion out of the
-pre-compute block (melodic-software/claude-code-plugins#1687). The accepted and refused shapes for
-worktree-isolated Bash are owned by `/source-control:worktree`, under "Accepted command shapes for
-body-time and subagent Bash".
+A `$`-expansion in a pre-compute line fails the skill at load, and for `handoff` that happens in
+exactly the isolated sessions that most need a save-point, so keep `$`-expansion out of the
+pre-compute block. The accepted and refused shapes for worktree-isolated Bash are owned by
+`/source-control:worktree`, under "Accepted command shapes for body-time and subagent Bash".
 
 That heading holds the bare `$HOME` exception and cites this file for its basis. The observation:
 a bare `$HOME` is the one variable seen to pass the guard in every position. Other names are

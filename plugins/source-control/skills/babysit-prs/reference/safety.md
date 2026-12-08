@@ -149,7 +149,7 @@ value and its unset fallback.
 ## Stop And Ask
 
 - A human submitted `CHANGES_REQUESTED`, used explicit blocking language, or left an unresolved
-  inline thread (see Human Comments below).
+  inline thread outside autopilot's addressed-thread widening (see Human Comments below).
 - A refresh, edit, commit, or push would write to an external-fork head outside
   `<watched-owners>`, even when maintainers are allowed to modify it. Read-only monitoring and a
   guarded review-trigger comment on the owned base repository remain allowed.
@@ -1255,9 +1255,7 @@ Named residuals:
   means one armed before it shipped, or one whose pin was edited or deleted after the enqueue.
 - A native merge's head is compared with no vetted head: a writer's push after the arm (the
   pr-unblock writers above) leaves auto-merge armed, and that head merges natively with no
-  read-back. `ci-status` still runs the hold rules on the merge-group head. The pending
-  synchronize disarm in [#9450](https://github.com/melodic-software/claude-code-plugins/pull/9450)
-  closes this once it lands.
+  read-back. `ci-status` still runs the hold rules on the merge-group head.
 - Event times have one-second resolution, so an identity arm in the same second as a gate enqueue
   counts as at or before it, and that gate merge reads as native and skips its read-back. So does
   an arm between the gate's disarm check and its enqueue.
@@ -1320,13 +1318,8 @@ gate which guard, and where each refusal is enforced. Those facts are in
 a row cannot silently outlive the guard it cites. Cite a row ID; do not restate the behavior in
 the consuming configuration.
 
-**Classifier denials are not settled.** A classifier verdict may not carry the same finality as a
-rules-layer denial: a retried classifier denial can succeed. Nothing in this file resolves whether
-that makes a retry appropriate, so follow the never-retry bullet above for classifier denials too,
-and report the denial rather than reasoning about the classifier. The Lane-Script Reachability
-section that follows is about whether the lane's own scripts are reachable at all, not about what
-to do after a denial; read its restatement of the denial contract as inherited from the bullet
-above, not as fresh confirmation of it.
+**Classifier denials follow the same rule.** A retried classifier denial can succeed, but never
+retry one: report the denial as the bullet above says.
 
 ### Lane-Script Reachability (operator prerequisite)
 
@@ -1407,7 +1400,7 @@ narrow allow rule.
 For a merge:
 
 ```text
-gh pr checks 42 -R owner/repo --required && bash "<plugin-root>/scripts/source-control-babysit-merge" owner/repo#42 --allowed-owners <watched-owners> --merge --expected-head <post-push-head-sha> --method <merge-method> --extra-dependency-manager-logins <extra-dependency-manager-logins> --review-bot-logins <review-bot-logins> --review-settle-minutes <review-settle-minutes> --state-dir <state-dir>
+gh pr checks 42 -R owner/repo --required && bash "<plugin-root>/scripts/source-control-babysit-merge" owner/repo#42 --allowed-owners <watched-owners> --self-logins @me,<self-logins> --merge --expected-head <post-push-head-sha> --method <merge-method> --extra-dependency-manager-logins <extra-dependency-manager-logins> --review-bot-logins <review-bot-logins> --review-settle-minutes <review-settle-minutes> --state-dir <state-dir>
 ```
 
 When the autopilot merge tier is enabled, this degraded handoff carries the tier flags too:
@@ -1500,8 +1493,7 @@ as done and re-running the gate.
 Classify every human comment, reply with evidence per the shared review discipline
 (`<plugin-root>/reference/review-discipline.md`), and surface it in the report. Never
 auto-fix human feedback, and never resolve a human-authored thread, outside autopilot's
-addressed-thread widening. `CHANGES_REQUESTED`, explicit blocking language, and unresolved inline
-human threads are stop-and-ask conditions until GitHub state resolves them (`feedback.md`).
+addressed-thread widening. Stop-and-ask conditions: `feedback.md`, "Human Feedback".
 
 ## Comment Policy
 

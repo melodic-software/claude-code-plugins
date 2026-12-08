@@ -13,7 +13,7 @@ metadata:
 
 # Audit
 
-**Arguments.** `[[<dir>]... [--root <dir>]... [--repo <dir>]... [--config <file>] [--detail]|--apply-plan <path>]`. Full form: `[[<dir>]... [--root <dir>]... [--repo <dir>]... [--config <file>] [--canonical <github.com/owner/repo=path>]... [--skip <name>]... [--extend-skip <name>]... [--max-depth <1..12>] [--detail] [--plan-file <path>]|--apply-plan <path>]`
+**Arguments.** `[[<dir>]... [--root <dir>]... [--repo <dir>]... [--config <file>] [--detail]|--apply-plan <path>]`. Full form: `[[<dir>]... [--root <dir>]... [--repo <dir>]... [--named <dir>]... [--config <file>] [--canonical <github.com/owner/repo=path>]... [--skip <name>]... [--extend-skip <name>]... [--max-depth <1..12>] [--detail] [--plan-file <path>]|--apply-plan <path>]`
 
 ## Purpose
 
@@ -45,6 +45,8 @@ Parse `$ARGUMENTS` as opaque arguments for the bundled script. Supported flags:
   discovery root and normalizes to `D:/`. This is the form `/repo-fleet-hygiene:audit D:` uses.
 - `--root <dir>`: bounded recursive repository discovery (repeatable).
 - `--repo <dir>`: exact repository/worktree target (repeatable).
+- `--named <dir>`: a path named in the conversation; first rung of the no-scope ladder below
+  (repeatable).
 - `--config <file>`: explicit Git-format config (at most one).
 - `--canonical <github.com/owner/repo=path>`: invocation-specific canonical checkout override
   (repeatable; explicit wins over config).

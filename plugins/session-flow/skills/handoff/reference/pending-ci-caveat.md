@@ -11,11 +11,8 @@ field in the handoff shape) is parked.
   `UNVERIFIED (<check>)`, naming the run id, job name, or PR check. A dedicated
   pending-verification field in the handoff shape is unpaid and parked.
 - **Basis:** Issue [#3953](https://github.com/melodic-software/claude-code-plugins/issues/3953).
-  Engine doc `reference/save-point.md` "Claim provenance" already required an
-  `UNVERIFIED (<source>)` marker for inherited claims; it did not say that a pushed SHA
-  is not CI-green. The meta-muse phase-7 handoff recorded `8ffb18f` as the CI fix while
-  CI was still red; `9dddfcd` landed about twenty minutes later and the handoff was never
-  amended.
+  Engine doc `reference/save-point.md` "Claim provenance" requires an
+  `UNVERIFIED (<source>)` marker for inherited claims, and a pushed SHA is not CI-green.
 - **Recheck:** a maintainer funds a pending-verification field in `structure.md`, or
   "Claim provenance" again lets a pending CI check read as plain fact.
 

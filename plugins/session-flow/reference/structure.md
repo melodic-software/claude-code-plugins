@@ -702,14 +702,14 @@ to, never authored:
 | 2026-09-01T10:00:00Z | <UUID> | /home/<user>/.claude/projects/<slug>/<UUID>.jsonl | did: … · left: … | 20260901T100000Z-handoff-<topic>.md |
 ```
 
-`new` copies the predecessor's rows unchanged (on shapes 3 and 4 only the newest, so that with the
+`new` copies the predecessor's rows unchanged (on shape 3 or later only the newest, so that with the
 new row the table holds at most `PRIOR_ROWS_KEPT` rows, per `save_point.py`; older rows stay in the
 archive files) and appends the predecessor's own row: its `date`,
 `session_id`, and `transcript` from its frontmatter, its `## This session` line as `did/left`, its
 filename. A shape-1 predecessor has no `This session` line, so its cell reads
 `UNVERIFIED (shape-1 predecessor; brief: <first line of its Resumption brief>)`. Hop 1 writes the
 literal line `None (first hop).` instead of a table. The validator checks that the predecessor's
-rows (its newest ones, on shapes 3 and 4) come first, verbatim, and that exactly one row was added.
+rows (its newest ones, on shape 3 or later) come first, verbatim, and that exactly one row was added.
 
 This table plus the frontmatter `chain:` is how a fresh session sees the whole chain from one
 file: high-resolution for the last session (the sections above), one pointer-backed line per
@@ -787,7 +787,7 @@ drifts silently.
 follows a move to the archive file, and a chain is walked with `save_point.py chain <file> --json`:
 every handoff file the walk reaches (a missing or unreadable one is a link with that status, not an
 error), and every hop's date, session id, Direction changes, This session and Observations, read
-from the next hop's file when a handoff file is gone. Neither reads by position, so shapes 2, 3 and 4
+from the next hop's file when a handoff file is gone. Neither reads by position, so shapes 2 to 5
 read alike, and both exit 3 on a shape newer than the script knows. What each reader uses:
 
 | Skill | Reads |
@@ -795,7 +795,7 @@ read alike, and both exit 3 on a shape newer than the script knows. What each re
 | retro | `parse_transcript.py --chain-from`'s `handoff_journey`; without it, `chain --json`; any other section through `read` |
 | orient | `chain --json` for the timeline; `read` for Prior sessions and each section the briefing uses |
 | find-handoff | `emit` for Resume prompt; `read` for any section the operator asks about |
-| reanchor | `chain --json` for the links; `validate` per shape-3 or shape-4 link; `read` for Original goal on a shape-1 or shape-2 link or when `validate` cannot run, and for each section holding a premise |
+| reanchor | `chain --json` for the links; `validate` per link of shape 3 or later; `read` for Original goal on a shape-1 or shape-2 link or when `validate` cannot run, and for each section holding a premise |
 | continue-in-background | `validate` before launch; `read` for Environment to re-establish and Remaining actions, in order |
 
 **A broken link.** When `new --previous` finds its predecessor missing or unreadable, it writes
@@ -811,7 +811,7 @@ exempt.
 ## Full-path write procedure
 
 Write the file into the handoff location (`save-point.md` "Where save-points live"). The
-procedure, for the shape `new` writes by default, shape 4, is: resolve the memory root, run the
+procedure, for the shape `new` writes by default, shape 5, is: resolve the memory root, run the
 existing guards, run `new`, write the slots JSON to the `budget:` line `new` printed, and run
 `fill`, which validates the file and prints the verdict and the rails. Every step that needs no judgment is the
 script's; the model supplies only the values for the `<!-- FILL: … -->` slots, and `fill` applies
@@ -893,7 +893,7 @@ FILE=$("$PY" -X utf8 "$SAVE_POINT" new --topic "$TOPIC" --memory-dir "$MEMORY_RO
 # 6. Slot values, then one fill. Read the slot names out of $FILE itself: the set
 #    is branch-dependent (goal, intent, vision, opening-ask and the bare rules
 #    and preferences slots only on a first hop; goal-new and the <section>-new
-#    slots only after a shape-3 or shape-4 predecessor),
+#    slots only after a predecessor of shape 3 or later),
 #    so a remembered template hits fill's unknown-key refusal. Write ONE JSON
 #    object keyed by those names, every value a string; a multi-line value is one
 #    string with escaped newlines ("First headline\nSecond headline"), which the
@@ -911,9 +911,11 @@ SLOTS="${FILE%.md}.slots.json"             # beside the handoff, same stem
 ```
 
 `new` exits 0 and prints the path it wrote; 1 when it refuses (memory root at or above the repo
-root, self-ignore guard missing, no session UUID, a non-UUID or bridge-shaped id, unreadable
-predecessor, target already exists) with the reason on stderr; 2 on usage (neither or both
-predecessor flags). It never overwrites. A refusal for a missing or non-UUID session id routes the
+root, self-ignore guard missing, no session UUID, a non-UUID or bridge-shaped id, a predecessor
+outside the handoffs dir or not a handoff file, target already exists) with the reason on stderr;
+2 on usage (neither or both predecessor flags). A missing or unreadable `--previous` file is no
+refusal ("A broken link" above). It never overwrites. A refusal for a missing or non-UUID session
+id routes the
 save-point to the prompt-only path with that reason stated (`save-point.md` "Choosing the path");
 every other refusal names its fix.
 
@@ -933,8 +935,8 @@ checkout run), `new` refuses and asks for an explicit `--memory-dir`.
 - **Our decision.** We treat the plugin data dir as keyed to the plugin identifier and nothing else
   (no project, checkout or session), and we rely only on the substitution the page documents: a
   SKILL.md body writes the plain `${CLAUDE_PLUGIN_DATA}` token, and a script run through Bash
-  derives the dir itself (`plugin_paths.py` `data_root`), never reading the variable from
-  its environment or a `${CLAUDE_PLUGIN_DATA:-default}` form.
+  resolves the dir with `plugin_paths.py` `data_root` as the paragraph above describes, never with a
+  `${CLAUDE_PLUGIN_DATA:-default}` form.
 - **Pointer**: [Plugin manifest reference § Environment variables](https://code.claude.com/docs/en/plugins/manifest-reference#environment-variables)
   and [§ Where each variable resolves](https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves),
   for the data-dir layout and which processes receive the variable.
@@ -1111,7 +1113,7 @@ until many hops later. The prior file is on disk and one read away. A writer tha
 has not carried the goal forward, whatever its text ends up saying. Same rule as the live
 `TaskList` call in a session that has the task tools: the check is that the read happened, not that the result looks right. The
 validator checks the copy: whatever the predecessor held must survive in the handoff file or this
-hop's file (shapes 3 and 4), or in the successor in place or under `Superseded:` (shape 2); its FAIL
+hop's file (shape 3 or later), or in the successor in place or under `Superseded:` (shape 2); its FAIL
 lines name what went missing.
 
 ### Legacy predecessors and unfinished skeletons
@@ -1120,7 +1122,7 @@ lines name what went missing.
 moves the sections it has into the archive file verbatim (a `--shape 2` successor instead maps it: an
 absent cumulative section becomes `None. (shape-1 predecessor had no <section>)`); the
 older 7-section body (`## Task`, `## Progress`, `## Decisions made`, …) is not aliased onto the
-14-section names; an absent `Original goal` becomes a
+shape-2 section names; an absent `Original goal` becomes a
 `<!-- FILL: goal — RECONSTRUCTED … -->` slot that the validator refuses to pass while empty or
 placeholder-shaped (settle the goal with the user, then fill it); the `Opening ask:` pointer gains
 `(shape-1 root, no verbatim ask recorded)`; its `## Prior sessions` row carries the

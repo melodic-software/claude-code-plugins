@@ -9,7 +9,7 @@ file after validating it against the schema; `/session-flow:setup check` validat
 `userConfig` only; the README's Options reference lists them. So are `cloud_route` (`offer` or
 `off`, default `offer`: under `off`, `/session-flow:workflow continue` never mentions a cloud
 session) and `retro_offer` (`offer` or `off`, default `offer`: under `off`,
-`/session-flow:workflow wrap-up` offers no retrospective). The five `away_*` keys below are
+`/session-flow:workflow wrap-up` offers no retrospective). The six `away_*` keys below are
 `userConfig` only too.
 
 | Key | Values | Default | Reader | Level rule |
@@ -23,7 +23,7 @@ session) and `retro_offer` (`offer` or `off`, default `offer`: under `off`,
 | `recall_doc_paths` | comma-separated git pathspecs | `*.md` | `/session-flow:recall` (Steps 2 and 5, the postmortem search) | repository file over user option over default |
 | `native_suggestions` | `on`, `off` | `on` | `/session-flow:audit-sessions`, `/session-flow:clean-stop`, `/session-flow:continue-in-background`, `/session-flow:handoff`, `/session-flow:orient`, `/session-flow:retro`: whether each suggests a Claude Code command only the person can run (`/export`, `/insights`, `/background`, `/fork`, `/subtask`, `/recap`). A run called with `--unattended` never suggests one and writes `Withheld suggestion (unattended): /<name>` instead | repository file over user option over default |
 | `verification`, `verification_skills.<skill>` | `off`, `light`, `standard`, `strict` | `light` | `/session-flow:orchestrate` (imperative 3), `/session-flow:workflow pre-pr` (step 2) and `/session-flow:retro` session mode (the `retro_lenses: 1` pass), through `lib/read-verification.sh` | repository file only, read from the default branch; no user option; a skill entry beats the plugin value ([verification level](../../../docs/contracts/verification-level/README.md)) |
-| `observer.skill_check`, `observer.improvement_check`, `observer.defer_kinds`, `observer.codify_threshold` | as the `observer_` user option of the same name (`defer_kinds` a YAML list) | the user option | the session observer's live checks, through `lib/observer-team.mjs` at session start ([observer.md](observer.md), "Repository layer"); the `## Observer guidance` section of `session-flow.md` beside this file is added to every check | repository file, read from the default branch, over user option over default; an invalid repository value is dropped |
+| `observer.skill_check`, `observer.improvement_check`, `observer.defer_kinds`, `observer.codify_threshold` | as the `observer_` user option of the same name (`defer_kinds` a YAML list) | the user option | the session observer's live checks, through `lib/observer-team.mjs` at session start ([observer.md](observer.md), "Repository layer"); the `## Observer guidance` section of `session-flow.md` beside the repository's `session-flow.yaml` is added to every check | repository file, read from the default branch, over user option over default; an invalid repository value is dropped |
 | `compact_focus_enabled` | an unquoted `true` or `false` | `true` | `scripts/focus.py`: the compact-focus hook (PreCompact, and UserPromptSubmit on a typed `/goal`) and every `focus.py set` | user option over repository file over default ([hook enablement](../../../docs/contracts/hook-enablement/README.md#the-per-hook-setting)) |
 | `resume_context_enabled` | an unquoted `true` or `false` | `true` | `scripts/resume_hook.py`: the resume-context hook (UserPromptSubmit on a pasted resume directive) | user option over repository file over default ([hook enablement](../../../docs/contracts/hook-enablement/README.md#the-per-hook-setting)) |
 | `away_night_start` | `HH:MM`, machine local time | `21:00` | `/session-flow:step-away` (`bed` launch; the night window runs from here to the next report-by time) | launch words over user option over default |
@@ -31,6 +31,7 @@ session) and `retro_offer` (`offer` or `off`, default `offer`: under `off`,
 | `away_report_by_day_off` | `HH:MM`, machine local time | `10:00` | `/session-flow:step-away` (report-by time when the report day is a day off) | launch words over user option over default |
 | `away_days_off` | comma-separated three-letter weekday names | `Sat,Sun` | `/session-flow:step-away` (picks which report-by time applies) | user option over default |
 | `away_watched_folders` | comma-separated folder paths; empty means the home folder | empty | `/session-flow:step-away` (the files-written scan; dot folders and git work trees are skipped) | user option over default |
+| `away_orchestrate` | an unquoted `true` or `false` | `false` | `/session-flow:step-away` (runs every absence as an orchestrator that keeps only briefs, verdicts and state in its context; launch words such as "delegate", "orchestrate" or "no delegation" set it for one run) | launch words over user option over default |
 
 `transcript_scope` bounds which project directories `/session-flow:find-handoff` and
 `/session-flow:recall` read transcripts from, through `scripts/transcript_dirs.sh`. `worktree`

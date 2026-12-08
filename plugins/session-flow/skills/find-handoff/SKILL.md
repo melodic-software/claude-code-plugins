@@ -71,7 +71,7 @@ has two forms on disk and both are read: the shape-2 two-slot form
 `Handoff origin: <remote URL> <repo-relative path>` (a slot with whitespace double-quoted) and the
 legacy form `Handoff origin: <identity>, relative path <path>.`.
 
-**A shape-2, shape-3 or shape-4 file stores its own resume prompt.** Files carrying `handoff_shape: 2`, `3` or `4` end with a
+**A file of shape 2 or later stores its own resume prompt.** Files carrying `handoff_shape: 2` or higher end with a
 `## Resume prompt` section holding the rails prompt exactly as it was emitted (both regions when a
 goal applied), so rung 1 can hand back the prompt from the file alone, without a transcript
 (`${CLAUDE_PLUGIN_ROOT}/scripts/save_point.py emit <file>`; see rung 1). A `type: handoff` file
@@ -83,16 +83,17 @@ section moved to the archive file; reading it changes nothing and the confirm ga
 When the operator's question names a topic rather than a section, also read the Observations section that way, or open each `- Moved:` pointer's archive file with Read, before you say the handoff lacks the answer.
 
 **The resume prompt this skill recovers is the resume region plus the goal region (when one
-applies) plus every below-rail `/loop` re-arm message** (save-point.md "Detection contract"). The
+applies) plus, in an older handoff, every below-rail `/loop` re-arm message** (save-point.md "Detection contract"). The
 goal region is a second rail pair headed by the `Type /goal` instruction line, above or below the
-resume region; recover both regions in the order emitted, each with its own instruction line. The
-`/loop` re-arm sits outside every region: the producer emits it as a separate follow-up message,
-because of where a command is recognized in a message, and places its instruction below the bottom
-rail (pointer: for where a command is recognized, the introduction before
-<https://code.claude.com/docs/en/commands#commands-across-a-typical-workflow>). The note is a fourth, **conditional** signal: present only when the
-lost session was running under `/loop`, so its absence disqualifies nothing, and a **repeatable**
-one, since the producer emits a separate re-arm message per surviving loop, so "found one" is never
-"found them all".
+resume region; recover both regions in the order emitted, each with its own instruction line. In
+older handoffs the `/loop` re-arm sits outside every region: the producer emitted it as a separate
+follow-up message, because of where a command is recognized in a message, and placed its
+instruction below the bottom rail (pointer: for where a command is recognized, the introduction
+before <https://code.claude.com/docs/en/commands#commands-across-a-typical-workflow>). The note is
+not a detection signal: it is captured only from a candidate the three signals above already
+qualified, so it cannot admit one. It is present only in an older handoff whose session was running
+under `/loop`, so its absence disqualifies nothing, and it is **repeatable**, since that producer
+emitted a separate re-arm message per surviving loop, so "found one" is never "found them all".
 
 ## The recovery ladder. Read-only throughout
 
@@ -102,7 +103,7 @@ one, since the producer emits a separate re-arm message per surviving loop, so "
    [reference/rung-1-known-location.md](reference/rung-1-known-location.md) before globbing: it owns
    the fallback-root rule and when it applies, the `type: handoff` frontmatter filter, the
    unfinished-skeleton skip, the mtime ranking, the short-circuit bar and where a short-circuit
-   jumps to, how a shape-2, shape-3 or shape-4 candidate's stored `## Resume prompt` is printed, and the
+   jumps to, how a candidate of shape 2 or later has its stored `## Resume prompt` printed, and the
    repo-correlation check that stops a merely recent candidate from being presented as this
    work's. A strong, recent candidate ends the ladder here.
 
@@ -328,12 +329,11 @@ in them would reach the Bash tool unsubstituted, and the Bash tool's environment
   Take each region by its own instruction line and rail pair, so the goal condition comes back with
   the resume prompt instead of a continuation that has forgotten its goal. A file stores both, so
   rung 1 returns them; a transcript scan has to keep reading past the first bottom rail.
-- **The `/loop` re-arm sits outside every region, and recovering only the regions loses it.** The
-  goal comes back with the goal region; the loop re-arm cannot be inside any region, because the
-  re-arm has to be its own message (where a command is recognized: the pointer in "The detection
-  contract this keys off" above).
-  Recover the note anchored to the bottom rail and surface it at the confirm gate, or the
-  recovered continuation runs exactly once and the recurring behavior dies silently.
+- **Older handoffs put the `/loop` re-arm outside every region, and recovering only the regions
+  loses it.** Current producers keep recurring work where it comes back with the region
+  (`save-point.md` "Where recurring items go"). A handoff written before that carries below-rail `Re-arm <i> of <n>` entries instead: recover them
+  anchored to the bottom rail and surface them at the confirm gate, or the recovered continuation
+  runs exactly once and the recurring behavior dies silently.
 - **A background-launch save-point is not a lost handoff.** `continue-in-background` uses the same
   save-point engine, so its file looks identical, but its rails prompt was delivered, to the
   launched agent, and resuming it manually duplicates work already running in the background.

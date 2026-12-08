@@ -71,8 +71,7 @@ fall back silently. Two constraints on remapping:
 - **`human-gated` and `session-owned` are shared with the seam.** `list-frontier --autonomous`
   excludes items by either label. The shipped seam resolves both from `config.role_labels`; a
   consumer-local adapter must resolve the same keys, or the frontier filter and the skill will
-  disagree. The lanes' skip step (`.github/actions/check-born-triaged` in the marketplace
-  repository) reads `session-owned` from the same key.
+  disagree. The lanes' skip step reads `session-owned` from the same key.
 - **The remapped label must exist** in the consuming repo (or route through its label-as-code
   owner), the same never-create-ad-hoc rule as every other label.
 
@@ -122,9 +121,8 @@ explicitly replaces its whole default list.
 
 ### Recorded postures: fixed strings without a remap seam
 
-Two strings adjacent to the `recurring-maintenance` role are **fixed by design today**. No
-binding key remaps them (recorded posture per the consumer-configurability doctrine; #2942
-F3.7):
+Two strings adjacent to the `recurring-maintenance` role are **fixed by design**. No
+binding key remaps them (recorded posture per the consumer-configurability doctrine):
 
 - **`<!-- recurring-schedule id=<id> -->` body marker**: the exact-match key the recurring flows
   use to reconcile a schedule row with its open tracker item
@@ -167,5 +165,4 @@ creation ("Never create labels ad hoc from this skill", per `/planning:wayfind` 
 extend the map issue"). No work-items skill applies, strips, or requires a `wayfind:` value on the
 items it manages, and `list-frontier` leaves out every item carrying a `wayfind:` label, whatever
 role label it carries, so `/work-items:work` never picks one. Members and semantics belong to the declaring
-repo and `/planning:wayfind`, per the resolved decision `melodic-software/github-iac#179`, so they are
-referenced here, not restated.
+repo and `/planning:wayfind`, so they are referenced here, not restated.

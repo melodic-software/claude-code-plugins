@@ -121,6 +121,6 @@ attempt (`<run_ref>-<attempt>`) and the Type column is `ci-run`, so
 
 `ci-runs quick` still runs Steps 1 and 2: a leg has no conversation in this session, so its
 transcript is the only evidence, and quick mode's "skip the parser" rule does not apply. It runs
-Step 3 as one pass in this context, with no lenses, reading legs through `lane_leg_messages.py`, and reports at most three findings by quick
-mode's bar and at most three recommendations, handled as quick mode handles its own. Step 5 gives one overall score per run, appended to
+Step 3 as one pass in this context, with no lenses, reading legs through `lane_leg_messages.py`, and reports the findings that meet quick
+mode's bar, most consequential first, and the highest-priority recommendations for them, handled as quick mode handles its own. Step 5 gives one overall score per run, appended to
 the lane's history with the other columns `N/A`.

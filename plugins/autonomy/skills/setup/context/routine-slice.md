@@ -58,8 +58,8 @@ not distinguish schedules on its own). A repo-local class source would be the pr
 the trigger contract's classification obligation forbids. The non-security keys, cadence,
 enablement, surface choice, are the only routine data that lands repo-local: they go in the
 additive `routines` section of the repo-local autonomy binding under `.claude/autonomy/` (the same
-artifact the `triggers` section lives in), never in the security binding, whose schema carries only
-the `admission.classification.temporal` entries. Two artifacts, two validators; the security axis
+artifact the `triggers` section lives in), never in the security binding, which holds a routine's
+data only as its `admission.classification.temporal` entries. Two artifacts, two validators; the security axis
 resolves from the security binding always, non-security refinement repo-local, per the guardrail
 resolution order.
 

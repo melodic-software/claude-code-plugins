@@ -35,16 +35,18 @@ Assess against the staged workflow as a checklist, not full dimensional analysis
 | 11. Verify | Yes/No/Partial | |
 | 12. Retro | In progress | (this) |
 
-### 3. Top findings (max 3)
+### 3. Top findings
 
 A finding qualifies when it names one of: a wrong result produced (bad edit, wrong answer, broken
 build), a regression against earlier session behavior, a verification step skipped or failed, or a
 user correction the session then repeated. Omit style, phrasing, and one-off friction that
-self-corrected. The concrete bar, not a judgment of importance, decides.
+self-corrected. The concrete bar, not a judgment of importance, decides. Report each finding that
+meets this bar, most consequential first.
 
-### 4. Recommendations (max 3)
+### 4. Recommendations
 
-Highest-priority only, same format as session mode Phase 3 but capped.
+Highest-priority only, same format as session mode Phase 3, limited to what the reported findings
+call for.
 
 ### 5. Quick score
 

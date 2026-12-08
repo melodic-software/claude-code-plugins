@@ -312,7 +312,7 @@ print the brief inside a fenced `text` block in place of the rails, every line u
 ──────────────────────────────────────────────────────────
 ORCHESTRATION BRIEF — standing instructions for the whole task, regardless of which model or tool runs you.
 
-At each decision boundary, evaluate these and ACT on a match without waiting to be told:
+At each decision boundary, evaluate these and act on a match without waiting to be told:
 [the seven numbered imperatives above, verbatim]
 
 Discipline: [the Discipline line above, verbatim]
@@ -320,8 +320,8 @@ Discipline: [the Discipline line above, verbatim]
 ```
 
 - `handoff`, the opening line above already fits a fresh session; emit as-is.
-- `worker`, insert as the first line between the rails: `You are a spawned worker and did NOT
-  inherit the parent session's context or the repo's conditional rules, these instructions are
+- `worker`, insert as the first line between the rails: `You are a spawned worker and did not
+  inherit the parent session's context or the repo's conditional rules; these instructions are
   your only copy.` Then insert this waiting line directly after it, before the `ORCHESTRATION BRIEF` line,
   in full and `compact` exports alike: `Waiting: poll in the foreground with a bounded loop, or
   return what you have; never end your turn to wait on your own background job.`

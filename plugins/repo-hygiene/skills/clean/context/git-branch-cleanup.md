@@ -34,7 +34,7 @@ bash <skill-dir>/scripts/git-branch-audit.sh
 | `UNKNOWN` | `gh` or `jq` is absent, or the lookup failed: the branch is still listed with its live tip, and nothing is claimed about it |
 | `PROTECTED` | The default branch or a protected pattern |
 
-`MERGED-DRIFT` is the flag to act on: treat the branch as unmerged work, never as a leftover of a merged PR. A remote branch is deleted with `git push origin --delete`, outside this skill's scripts, after the operator confirms it.
+`MERGED-DRIFT` is the flag to act on: treat the branch as unmerged work, never as a leftover of a merged PR. This skill deletes no remote branch: report it to the operator.
 
 **PR-map status line**, the trustworthiness of every PR-derived verdict below. `PRCount: 0` is a repository with no pull requests, which is a real and complete answer. `PRDataUnavailable:` is a repository whose pull requests could not be read at all (no `gh`, no `jq`, unauthenticated, no GitHub remote, unparsable output, or the map file could not be created): squash-merge detection never ran, priority 5 cannot fire, and a landed branch falls through to REVIEW. `PRDataTruncated:` means the returned count equaled the requested cap and rows may have been discarded, with the same effect for whichever branches are missing from the map. Surface either line in the confirmation gate; underneath one, the tier split is not complete evidence.
 

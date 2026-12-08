@@ -155,7 +155,7 @@ read its stderr diagnostics; exit 1 with a diagnostic means enforcement is disab
   the resolver's diagnostic and the remediation (fix the file, or `apply` to rewrite it).
 - **Shadowed markdown → WARN.** The neutral file resolves **and**
   the retired `.claude/source-control.md` still carries a markdown-H2 `subject_pattern`/`pr_title_pattern` for the
-  same key: the neutral value wins (rungs 1–2 over rung 3) and the stale markdown is inert but
+  same key: the resolver never reads the retired file, so the stale markdown is inert but
   misleading. Recommend `apply` to retire the duplicate (migration removes it), per
   [reference/apply-convention.md](reference/apply-convention.md) "Migration retires duplicates".
 
@@ -423,13 +423,14 @@ later. Where each plugin variable resolves: the plugins reference,
   the window silently. Probe `git rev-parse --is-shallow-repository` and report the actual span.
 - **Same-session `userConfig` reads are stale.** Reconfigured babysit values become visible only
   in a fresh session. Re-running `check` in the same session reports a false failure.
-- **A broken `convention_source` pointer or well-known file fails closed.** Enforcement and drafting
-  surface it as a config error rather than silently falling back to markdown values a migration may
-  have retired. Verify the neutral file round-trips through the resolver at write time. The neutral
-  file resolves by a fixed 3-rung precedence (explicit pointer > well-known
-  `docs/conventions/source-control/commit-convention.yml` **when git-tracked** > markdown-H2); an
-  untracked/gitignored file at the well-known path is skipped on both surfaces (policy floor), and
-  `check` warns when a resolved neutral file shadows a stale markdown-H2 duplicate.
+- **A broken well-known neutral file fails closed.** Enforcement and drafting surface it as a
+  config error and disable enforcement rather than falling back to another source. Verify the
+  neutral file round-trips through the resolver at write time. The resolver reads no
+  `convention_source` pointer and no markdown: after the team YAML it reads
+  `docs/conventions/source-control/commit-convention.yml` **only when git-tracked**, and an
+  untracked or gitignored file at that path is skipped on both surfaces (policy floor). `check`
+  warns when a resolved neutral file sits beside a stale markdown-H2 duplicate in the retired
+  `.claude/source-control.md`.
 
 ## What this skill does NOT do
 
