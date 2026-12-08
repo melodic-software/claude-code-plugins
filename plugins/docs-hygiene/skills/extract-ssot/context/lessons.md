@@ -208,7 +208,7 @@ If only one passes, extraction is borderline (WARN): it gets the adversarial-rev
 
 **Source.** A whole-repo batch. Six of eight executed clusters inverted to this shape at plan or execute time; a seventh refused its residual sites partly on this ground.
 
-**Encoded in.** `context/orchestrated-mode.md` (portability constraint); candidate addition: `context/decision-framework.md` output-type table (reachability row).
+**Encoded in.** Candidate additions: `context/orchestrated-mode.md` (portability constraint), `context/decision-framework.md` output-type table (reachability row).
 
 ## Lesson 14: Re-count dependent clusters after their predecessor executes; never count the SSOT or generated blocks as call sites
 

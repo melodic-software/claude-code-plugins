@@ -36,8 +36,8 @@ FAIL. The plugin owns its machine-scope runtime directory, `~/.claude/rate-limit
 there only to finish the migration of the directory the plugin kept under its earlier name, and
 writes nothing else. Every other surface is unwritable and handled the check-only way:
 
-- **Native `userConfig`**: eight options whose only stored home is the `pluginConfigs` setup must
-  never write. Reconfigure through Claude Code's native flow, interactively with
+- **Native `userConfig`**: the options in `check` step 5's table, whose only stored home is the
+  `pluginConfigs` setup must never write. Reconfigure through Claude Code's native flow, interactively with
   `/plugin configure rate-limits@<marketplace>` or by a headless route, as the marketplace's
   plugin-reconfiguration convention gives them in
   [§ The routes](../../reference/plugin-reconfiguration.md#the-routes)

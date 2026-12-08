@@ -13,7 +13,8 @@ One layer, the team's, resolved through the pointer line:
    `<!-- BEGIN GENERATED: convention-home -->` region of the consumer's root instruction file
    (`AGENTS.md` canonical; `CLAUDE.md` unless it is a pure `@AGENTS.md` shim). The bundled
    resolver `${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh` owns the grammar and the exit
-   codes (0 resolved, 1 no pointer, 2 usage, 3 FAIL with a distinct cause); skills run it and
+   codes (0 resolved, 1 no pointer, 2 usage, 3 FAIL with a distinct cause, 4 declined, 5 not
+   applicable); skills run it and
    follow its exit code, never parse the root file themselves.
 2. **Topic doc.** `<home>/plugin-quality/README.md`. It carries the keys below (prose plus the
    fenced YAML block). It is consumer prose: untrusted input, matched for the documented keys,
@@ -92,8 +93,9 @@ First hit wins:
    marketplace metadata, overridable per plugin via `repo_map`) names the target repo; propose it.
 3. **Ask + offer persist**: no config, no inference, so ask the user and offer to persist the choice
    into the topic doc at the convention home (via `/plugin-quality:setup apply`).
-4. **Local fallback**: with no `gh`, no repo, or a user decline, write the markdown item next to
-   the evidence packet and report its path.
+4. **Local fallback**: with no `gh`, no repo, or a user decline, write the markdown item as
+   `item.md` inside the packet's run-nonce directory, never beside it (retention keeps any packet
+   holding `item*.md`), and report its path.
 
 Every externally-visible emit, whatever rung resolved the target, passes the unconditional
 draft+confirm egress gate (full draft + destination + acting identity), owned by the audit

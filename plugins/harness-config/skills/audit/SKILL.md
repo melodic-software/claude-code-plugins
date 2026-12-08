@@ -173,8 +173,8 @@ divergence between the loaded directory and the registry's cache snapshot.
 **Read the inventory state, not just the rows.** `complete` means every enabled plugin resolved.
 `partial` means some plugin did not resolve or a hook config did not parse, and `unreadable` names
 which; for anything a partial inventory could not see, keep the conditional posture in
-[required-permissions.md](reference/required-permissions.md) "Fail open where the inventory is
-incomplete". `none` means no inventory was taken; treat it as partial for every family.
+[required-permissions.md](reference/required-permissions.md) "Take the inventory; fail open only
+where it is incomplete". `none` means no inventory was taken; treat it as partial for every family.
 
 The inventory never runs a hook. Whether a hook *covers* a family is decided by the engine only
 where the hook's plugin ships a coverage manifest (`hooks/coverage.json`); every other hook stays
@@ -451,8 +451,11 @@ refreshed via plugin updates, not per-consumer edits.
 
 ### Suggest frequency
 
-Based on findings count:
+Based on findings count and the **Not decided** section:
 
-- 0 findings: "Config is clean. Recheck after next Claude Code major update."
+- 0 findings and an empty **Not decided** section: "Config is clean. Recheck after next Claude Code
+  major update."
+- 0 findings with rows under **Not decided**: "No drift in the rows decided. Settle the Not decided
+  rows, then recheck."
 - 1-3 findings: "Minor drift. Monthly recheck recommended."
 - 4+ findings: "Significant drift detected. Consider running after every CC update."

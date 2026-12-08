@@ -7,8 +7,6 @@ last-updated: 2026-11-16
 
 ## Contents
 
-Look up a specific check by ID: run `grep -n '^### I<N>:'` over this file.
-
 - [Sources](#sources)
 - Checks
   - [I1: Line-necessity bar](#i1-line-necessity-bar)
@@ -253,8 +251,8 @@ each only on the surfaces its row names.
   parameters (I25) are read from Thinking, above.
 - Claude Sonnet 5 model page, "Good to know" (the sampling-parameter constraint on the Sonnet class):
   <https://platform.claude.com/docs/en/models/sonnet-5/overview#good-to-know>
-- Effort (the levels, `high`'s equivalence to omitting the parameter, the carry-over sweep advice,
-  and where thinking may not be disabled):
+- Effort (the levels, the default level's equivalence to omitting the parameter, the carry-over sweep
+  advice, and where thinking may not be disabled):
   <https://platform.claude.com/docs/en/build-with-claude/effort>
 - Model configuration (the harness-side thinking-display and thinking-disable surfaces, which effort
   levels each surface accepts, the per-model calibration of the effort scale, and the
@@ -481,12 +479,12 @@ Tier `behavioral` · Authority `ANTHROPIC-DOCS` · Severity `warning` · Surface
 Rows I8-a, I8-c, I8-d and I8-f carry their own `Model scope` (single-model guide sources; promotion
 gate unmet). The base row and rows I8-b, I8-e and I8-g are unscoped, since a model-agnostic statement or
 convergent model guides meet the gate for each (see the rows); the base row's delegation-throttle
-worked instance keeps a `fable-5` scope of its own.
+worked instance keeps a `fable-5, fable-5-1` scope of its own.
 
 **Base row** · Unscoped. Promotion gate MET on 2026-08-08: the model-agnostic best-practices page
 states the claim under its all-current-models framing (section "Leverage thinking & interleaved
 thinking capabilities", on general instructions over prescriptive steps). **The worked instance
-below keeps a `fable-5` scope of its own**, because its basis is Fable-specific and the Opus 5 guide
+below keeps a `fable-5, fable-5-1` scope of its own**, because its basis is Fable-specific and the Opus 5 guide
 disagrees with it.
 
 - **Detect:** prior-model workarounds and over-prescriptive step lists: instructions enumerating
@@ -1826,9 +1824,8 @@ not a `Model scope` annotation**, for the reason I17 states.
   key), and models released after Opus 5.5 as starting at their own default until `/effort` or the
   `/model` picker saves a level. Every model takes the level a top-level `effortLevel` sets in the
   project, local or managed file or through `--settings`, and `--effort` sets it for one launch.
-  The model-config page no longer carries a first-run effort hold for Fable 5, Opus 4.8 or Opus
-  4.7. The row fires on the missing re-derivation regardless of model; the hold is
-  severity context, never a fence.
+  The row fires on the missing re-derivation regardless of model; the per-model starting levels
+  above are severity context, never a fence.
   Pointer: [Adjust effort level](https://code.claude.com/docs/en/model-config#adjust-effort-level).
   As of: 2026-09-28. Recheck trigger: that section changes which sources set a model's level, or
   the user-settings exemption for Opus 5.5.
@@ -2487,7 +2484,7 @@ invocation or reads on demand other than its `SKILL.md`, such as `reference/`, `
 
 ### I34: Maintainer rationale inside model-facing YAML comments
 
-Tier `behavioral` · Authority `ANTHROPIC-DOCS` · Severity `warning` · Surfaces: `SKILL.md` and
+Tier `behavioral` · Authority `HOUSE` · Severity `warning` · Surfaces: `SKILL.md` and
 agent frontmatter, and any YAML block the model receives. A `#` comment in those surfaces is
 loaded with the rest of the file, so a history narrative there is the same defect as one in a
 skill body.

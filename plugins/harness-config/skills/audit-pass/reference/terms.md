@@ -5,8 +5,7 @@ without redefining.
 
 Full index: [run-contract.md](run-contract.md).
 
-Finding identity, where the report lives, run state, resumability, the report schema, and the three
-finding tiers with their properties. Every rule here is stated as a condition a test can assert.
+Every rule in the run contract is stated as a condition a test can assert.
 
 Terms: a **run** is one invocation against one **target**; a **lane** is **one delegated invocation
 at the finest filter that skill's own interface accepts**, never finer, because the pass dispatches skills

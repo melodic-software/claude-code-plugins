@@ -274,15 +274,14 @@ one top-level `function X(` of its own module. A source with no module
 headers keeps the plain nearest-preceding rule. A skill field that resolves to nothing falls back to
 its descriptor object, then to `menuDescription`.
 
-A description no form resolves is listed in `integrity.undetermined.description_unresolved`
-(2.1.285: `design`, whose description reads a table keyed by a runtime mode). That list feeds
-`/harness-ops:changelog apply`'s native-drift step, which files each name the previous run did not
-list, so a release that adds a shape this reader cannot follow is filed rather than absorbed.
+A description no form resolves is listed in `integrity.undetermined.description_unresolved`. That
+list feeds `/harness-ops:changelog apply`'s native-drift step, which files each name the previous
+run did not list, so a release that adds a shape this reader cannot follow is filed rather than
+absorbed.
 
 | Claim | Basis | As of | Recheck trigger |
 |---|---|---|---|
 | The bytecode bundle is about two thousand concatenated modules, each opening with a `// @bun` header, and minified names repeat between them | 2,125 `// @bun` headers counted in the bundle `read_bundle` returns for the Claude Code 2.1.285 native build (release: <https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md>, 2.1.285 entry; Bun's bytecode output: <https://bun.com/docs/bundler#bytecode>); `jd` bound to `"Workflow"` in one module and to a `"host_exit"` ternary in another | 2026-09-30, Claude Code 2.1.285 | A release drops the `// @bun` module header or the header count falls to one; `--self-check` reports it as a changed layout |
-| `design` is the only description the reader leaves unresolved | `inventory.py --binary-only` on the 2.1.285 build of that release: `integrity.undetermined.description_unresolved` lists `design` alone (14 names before this reader). This is derived per run, so no document restates it | 2026-09-30, Claude Code 2.1.285 | That list changes on any run; `/harness-ops:changelog apply` files each new name |
 
 ### 8. Find bundled workflows by what the registrar does
 

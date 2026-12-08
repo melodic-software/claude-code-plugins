@@ -62,6 +62,8 @@ pre-computed tool rows, run the remaining probes via Bash, and report a PASS/FAI
 The runtime scripts and their tools:
 
 - `${CLAUDE_PLUGIN_ROOT}/skills/audit/scripts/check-plugin-drift.sh`: jq **and** curl
+- `${CLAUDE_PLUGIN_ROOT}/scripts/fetch-docs.sh`, the docs fetcher behind `audit-engine.sh`, `check-effort-pins.sh` and `check-doc-citations.sh` (which also calls jq itself): jq (`exit 2` without it) **and** curl (each page comes back `unread` without it)
+- `${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/wsl-profile.sh`: jq for `print` and `lint` (`exit 2` without it)
 - `${CLAUDE_PLUGIN_ROOT}/skills/audit/scripts/check-structure.sh`, `check-hook-coverage.sh` and `fix-plugin-drift.sh`: jq
 - `${CLAUDE_PLUGIN_ROOT}/skills/audit/scripts/audit-engine.sh`: jq plus awk and sort; `check-effort-pins.sh`: jq plus awk
 - `${CLAUDE_PLUGIN_ROOT}/skills/audit-automation-gaps/scripts/inventory.sh`: jq plus awk
@@ -84,9 +86,11 @@ speak for the plugin.
    skill whose scripts parse JSON (`audit`, `audit-automation-gaps`, `audit-permission-grants`,
    `audit-permission-state` and `draft-auto-mode-rules`); `audit-pass`'s run-state helper degrades
    rather than stops, and `audit-instructions` scans markdown and is unaffected.
-2. **`curl`**, from the pre-computed `curl` row. FAIL if absent, but scoped: only the plugin-drift check
-   (`check-plugin-drift.sh`) uses it and `exit 2`s without it. The rest of `audit` and every other
-   skill still run; say so in the remediation line.
+2. **`curl`**, from the pre-computed `curl` row. FAIL if absent, but scoped to `audit`'s network
+   reads (the plugin-drift check and the docs fetcher listed above), and no script exits on it:
+   repo-sourced marketplaces without a local clone are skipped fetch failures, docs-dependent rows
+   are `not-inspectable`, the citation check skips, and the effort-pin check makes no claim. The
+   plugin's other skills still run; say so in the remediation line, naming those `audit` rows.
 3. **`awk` and `sort`**, from the pre-computed `awk` and `sort` rows. FAIL if either is absent, and **not**
    scoped to one skill: `conflict-scan.sh` and `instruction-scan.sh` probe and `exit 2` naming the
    missing one, while the other scripts in the list above that use them have no prerequisite check
@@ -101,9 +105,10 @@ speak for the plugin.
    resolvable. Pointer: for which shell a platform's sessions get, native Windows included, fetch
    [tools reference: PowerShell tool](https://code.claude.com/docs/en/tools-reference#powershell-tool)
    live.
-5. **Network reachability**, INFO only: `audit`'s drift/freshness fetches read
-   `raw.githubusercontent.com`, and a failed fetch degrades to SKIP rather than a setup failure. Do not
-   fetch here; `check` performs no network call.
+5. **Network reachability**, INFO only: `audit` reads docs pages from `code.claude.com` through
+   `${CLAUDE_PLUGIN_ROOT}/scripts/fetch-docs.sh` and marketplace catalogs from
+   `raw.githubusercontent.com`, and a failed fetch leaves the rows resting on it SKIP or
+   `not-inspectable` rather than failing setup. Do not fetch here; `check` performs no network call.
 
 ### The `audit-pass` suppression record
 
@@ -160,7 +165,8 @@ This skill never installs system packages:
 - **missing `jq`:** the platform's jq install (for example `winget install jqlang.jq`, `brew install
   jq`, or `apt-get install jq`); rerun `check` after.
 - **missing `curl`:** the platform's curl install. Modern Windows and Git Bash already ship `curl`.
-  Only the plugin-drift check needs it, so the rest of the plugin works meanwhile.
+  Only the plugin-drift check and the docs fetcher need it; `check` step 2 names what degrades
+  meanwhile.
 - **missing `awk` or `sort`:** both ship with every POSIX userland, so absence means the shell
   environment is minimal rather than that one package is missing. Git Bash and Windows `busybox`
   shims are where this shows up. Remediate by installing a full userland rather than the single tool:

@@ -82,8 +82,8 @@ Map the script output to gate evidence; emit the `status: PROCEED | REFUSE-* | W
 
 Gate 1 assigns the bucket and gates artifact-creating remedies against it. Gate 4 splits intentional
 bifurcation (refuses, any bucket) from accidental (the N=2 bucket's own defect). Gates 0, 3, 5, and 6
-are unchanged and multiplicity-independent: they judge cluster validity and ROI, so their refusals
-apply in every bucket.
+are multiplicity-independent: they judge cluster validity and ROI, so their refusals apply in every
+bucket.
 
 ### Gate 0: Cluster resolution
 
@@ -176,7 +176,7 @@ refuses here.
 Tier 0 evidence form:
 
 ```text
-Citation grep pattern: 'per [a-z-]+\.md \"'
+Citation grep pattern: 'per `?[a-z0-9./_-]+\.md`? \"'
 Sites already citing canonical: <n> / <total>
 Canonical file(s) referenced: <list>
 ```

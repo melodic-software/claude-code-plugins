@@ -40,7 +40,7 @@ run that probe via Bash instead. The SDK row is never re-probed: read it as `una
 Check-only setup under the Check-only carve-out (`docs/plugin-philosophy.md` "Setup is explicit
 and repeatable" in the marketplace repository). Every prerequisite is external (`node`, the
 Claude Code CLI the engine measures, the optional `@anthropic-ai/claude-agent-sdk` for exact
-mode), and its option is a native `userConfig` value stored only in `pluginConfigs`, which setup
+mode), and its options are native `userConfig` values stored only in `pluginConfigs`, which setup
 may not write. So `check` inspects, reports and points at each remediation, and there is no
 `apply`.
 

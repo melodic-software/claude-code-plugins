@@ -8,8 +8,10 @@ bash "<plugin-root>/skills/audit-automation-gaps/scripts/findings-state.sh" read
 ```
 
 That serves this project's newest run, a light run included. Never implement or offer a candidate
-whose verdict is `unverified`: when the newest run holds only those, run a full audit first, or
-take an earlier verified run's id from `list` and read it with `--run-id`. Implement the candidates
+whose verdict is `unverified`: when the newest run holds only those, take an earlier verified run's
+id from `list` and read it with `--run-id`, or re-run the audit if `read-verification.sh` (2.3) now
+resolves `standard` or `strict`. Under `light` or `off` a re-run lists `unverified` again; say that
+a verified run needs the level step 2.3 reads set to `standard` or `strict`. Implement the candidates
 whose `approved` is `true`. Where
 no candidate carries `approved: true`, the stored run predates the human's selection, so ask which
 items to implement rather than treating every passing candidate as chosen: a `PASS` verdict is this

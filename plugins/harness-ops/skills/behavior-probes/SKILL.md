@@ -72,8 +72,8 @@ The `lane-permissions` area runs the CI write lane's tool lists under `dontAsk`:
 its Read deny rules keep Grep, Glob and Read out of `/proc/*/environ` and the checkout's `.git`, and
 two controls Grep and Read a file inside the checkout. Its cases are verdict-only, because a failed
 deny can return process environment or git config. The lists live once, in
-`cases/lib/lane-write-tools.json`, copied from this marketplace repository's `collect-base-activity`
-action; when the lane's lists change, change that file.
+`cases/lib/lane-write-tools.json`, copied from the CI write lane's `--allowedTools` and
+`--disallowedTools`; when the lane's lists change, change that file.
 
 The `intake-permissions` area runs under `dontAsk` with only `Bash(gh issue view *)` allowed, the
 rule shape a read-only issue lane grants. A control runs a plain `gh issue view 1`, and four cases

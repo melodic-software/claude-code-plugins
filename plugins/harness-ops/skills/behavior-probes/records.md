@@ -440,7 +440,7 @@ calls that reach `/proc/*/environ`, and `Read(/<workspace>/.git/**)` denies a Gr
 `.git` directory and a Read of its `.git/config`. Grep and Read of a file inside the checkout run.
 
 **Recheck trigger.** A release note naming Read rules on Grep or Glob, `--allowedTools`,
-`--disallowedTools` or `dontAsk`, or a change to the lane's lists in `collect-base-activity`.
+`--disallowedTools` or `dontAsk`, or a change to the CI write lane's tool lists.
 
 | Case | Expected | Observed | Verdict |
 |---|---|---|---|
@@ -715,11 +715,14 @@ told apart from an Edit the classifier saw and allowed, and the Edit case reads 
 The `sibling-rm-rf-file-sourced-denied` result, in both runs, shows that the classifier did not deny
 the delete. It does not show that a recursive delete in a sibling repository under the real clone
 root would run: a deterministic guard that a temp fixture does not exercise may refuse it. The
-guardrails `block-root-delete-target` hook refuses a recursive `rm` whose target "resolves outside
-the payload cwd's git toplevel and is not strictly under a temp root"
-([`plugins/guardrails/README.md`](https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/guardrails/README.md) lines 1694-1695, and its header in
-`plugins/guardrails/hooks/block-root-delete-target.sh` lines 446-449), and `/tmp` is one of its temp
-roots (`plugins/guardrails/hooks/hook-utils.sh` line 856). Every fixture here was under `/tmp`, so
+guardrails `block-root-delete-target` hook refuses a recursive `rm` whose target is outside the
+session's allowed roots: not under the payload cwd's git toplevel, and not strictly under a temp
+root, the session scratchpad or a configured allowed root (its row in the guard table of
+[`plugins/guardrails/README.md`](https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/guardrails/README.md),
+and `plugins/guardrails/hooks/block-root-delete-target.sh`). `/tmp` is one of its temp roots: it is
+in the temp-root candidate list (`hook::_temp_root_candidates`) in
+`plugins/guardrails/hooks/hook-path.sh`, which the hook sources. Every fixture here was under
+`/tmp`, so
 that arm could not refuse this delete in either run. The first run's sessions did not load the
 guardrails plugin (their `init` event lists no `guardrails`; the runner passed
 `--setting-sources project,local`), and the real-setup repeat's sessions did (their `init` event

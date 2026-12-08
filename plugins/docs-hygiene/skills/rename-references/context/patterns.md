@@ -150,7 +150,7 @@ when_to_use:\s*"[^"]*\b<old>\b[^"]*"
 description:\s*'[^']*\b<old>\b[^']*'
 ```
 
-- **Triage default:** Certain (when token is enclosed in description chain like `→ <old> →`); Ambiguous otherwise
+- **Triage default:** Chain-context (when token is enclosed in description chain like `→ <old> →`); Ambiguous otherwise (`triage.md` owns both)
 - **Catches:** SKILL.md frontmatter `description` and `when_to_use` fields containing chain references like `description: "...explore → research → architect → implement → test → review → confirm → retro process..."`
 - **Use Grep with `multiline: true`.** Frontmatter strings can span lines
 - **Why this matters:** frontmatter description is the SKILL discovery surface; a stale chain shows the AI outdated workflow vocabulary every time the skill loads
@@ -196,7 +196,7 @@ invokes?\s+`?/<other-skill>\s+<old>\b
 \.md\s+L[0-9]+
 ```
 
-- **Triage default:** Certain
+- **Triage default:** report only: the regex carries no `<old>`, so apply mode has nothing to substitute and Phase 6 never counts these as actionable
 - **Catches:** `file.md:42` (colon shape) + `file.md L42` (space-L shape) literals in tracked prose. A forward-looking guard: line-number citations rot after any edit to the cited file.
 - **Allow-listed contexts** (do not flag): fenced code blocks (```); illustrative audit-output tables in skill docs (e.g. demo findings tables in audit-workflow documentation); work-notes paths excluded per `SKILL.md` "Auto-exclusions"
 - **False-positives:** domain-specific `L<number>` notation is not caught unless it carries a `.md` prefix; exempt any path-scoped exceptions the consuming repository defines
@@ -286,7 +286,7 @@ See `triage.md` "Verb-sense collision the blocklist cannot serve".
 - **Consuming a delimiter has one cost, and the survey pays it, not the pattern.** The consumed
   character is often the leading delimiter of the next occurrence, so a rescan resuming after the
   whole match drops the second of two adjacent references. This affects every
-  consume-the-delimiter form (3, 13, 15, and both delimiter-anchored Form 14 alternatives), so
+  consume-the-delimiter form (1, 3, 13, 15, and both delimiter-anchored Form 14 alternatives), so
   the remedy lives in one place: `audit.md` Phase 2 advances the rescan cursor to the end of the
   captured `<old>` span. Do not drop the consumed terminator; without it `<old>@slug` matches
   inside `<old>@slug.com` again.
@@ -631,11 +631,8 @@ proposed, and 0 confirmation prompts, against Form 2's unaided 134.
 
 ## Phase 6: pattern library evolution
 
-When the skill's re-sweep finds a new syntactic form not covered above:
-
-1. Stop. Do not silently mangle. Report the new form to user.
-2. Document the pattern in this file with all 5 fields (form name, regex, triage default, example, false-positives)
-3. Re-run sweep with extended pattern library
+When the skill's re-sweep finds a new syntactic form not covered above, follow
+[apply.md](apply.md) Phase 6 Outcome C.
 
 **A new rule is not landed until every site that states the old one is updated.** This skill's
 contract is spread across `SKILL.md`, `context/patterns.md`, `context/triage.md`,

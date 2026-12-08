@@ -77,8 +77,8 @@ external source owns, is model work against [`reference/rubric.md`](reference/ru
 5. **Resolve the source**, per nomination, in order: breadcrumbs in or near the passage, then
    sibling-file breadcrumbs, then budgeted search only when no breadcrumb exists. Stop early on
    convergence (the same top source twice with no new evidence). Exhausting the budget produces
-   the neutral outcome `source not identified (budget exhausted; searched: ...)`, naming every
-   surface checked. That is a first-class result, never a failure and never an acquittal.
+   the neutral outcome `not-found`, with a `searched` list naming every surface checked. That is
+   a first-class result, never a failure and never an acquittal.
 
 6. **Fetch the candidate source** per [`reference/source-fetch.md`](reference/source-fetch.md)
    (read it at the first fetch, not before; its `<skill-dir>` is `${CLAUDE_SKILL_DIR}`). Raw-markdown channel first, wholeness check,
@@ -323,9 +323,8 @@ reads empty or unsubstituted is unset:
 | `accuracy.review_agents` | `${user_config.accuracy_review_agents}` |
 | `accuracy.deep_research_on_exhaustion` | `${user_config.accuracy_deep_research_on_exhaustion}` |
 
-Old `~/.claude/attribution.json` files are not read. For a key you read yourself, the order is
-`userConfig`, the team file, then the personal override, a later layer winning; `--show-config`
-lists the file layers.
+For a key you read yourself, the order is `userConfig`, the team file, then the personal
+override, a later layer winning; `--show-config` lists the file layers.
 
 When `deep_research_on_exhaustion` is on and a research-capable skill is enabled, a
 budget-exhausted candidate may escalate to `/discovery:research` (if enabled).

@@ -16,7 +16,7 @@ Composes with `decision-framework.md` (gate before extraction), `citation-form.m
 
 ## Pre-extraction (before writing or extending the SSOT)
 
-Run ALL of these. Any failure means STOP. Do not proceed to writing or extending the SSOT.
+Run every check below before writing or extending the SSOT; together they keep an extraction from being premature, wrong-shaped or unreviewed.
 
 | # | Check | Evidence required | Source |
 |---|-------|-------------------|--------|
@@ -27,7 +27,7 @@ Run ALL of these. Any failure means STOP. Do not proceed to writing or extending
 | 5 | Encapsulation classification done | Each consumer marked as "vocabulary citer" (cite-by-name OK) vs "behavior caller" (route via `/name` needed) | `/docs-hygiene:audit-encapsulation` |
 | 6 | User has reviewed the plan | Phase-boundary user gate: the user diff-reviewed the plan before execute; never auto-stage or auto-commit | SKILL.md "What this skill does NOT do" |
 
-If any check fails, record a defer decision in the working notes and stop. Do NOT silently proceed.
+If any check fails, record a defer decision in the working notes and stop without writing or extending the SSOT.
 
 ## Per-callsite (during migration of each consumer)
 

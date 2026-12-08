@@ -48,8 +48,8 @@ what the basket saves on the prefix side. Confirm both on this binary with
 `attribute --verify-additivity`, which reports its verdict per bucket.
 
 **Bundled files.** Every reference file this skill links is in
-`${CLAUDE_PLUGIN_ROOT}/skills/audit/reference/`. Read each one with the `Read` tool, never through
-Bash (`cat`, `sed`, `grep`), Glob or Grep.
+`${CLAUDE_PLUGIN_ROOT}/skills/audit/reference/`. Read each one with the `Read` tool, not Bash, Glob
+or Grep, which permission rules can deny on the plugin copy.
 
 Two rules govern everything this skill says, per the plugin's
 [`${CLAUDE_PLUGIN_ROOT}/skills/audit/reference/engine.md`](reference/engine.md):

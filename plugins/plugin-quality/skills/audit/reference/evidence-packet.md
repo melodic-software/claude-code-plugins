@@ -166,7 +166,7 @@ exists to outlive. This is the record the `auditor` agent and `scripts/packet-se
 
 **Accurate scope (event and path scoping verified 2026-11-10 against
 `plugins/markdown-format/hooks/hooks.json`, `markdown-format.sh` and `hook::read_file_path_to` in
-the shared `hooks/hook-utils.sh`; config discovery and the residual verified 2026-09-02; recheck
+the shared `lib/hook-file-path.sh`; config discovery and the residual verified 2026-09-02; recheck
 when that `hooks.json` or the shared lib's path scoping changes).** `markdown-format` is not a
 per-edit `Write|Edit` hook: its `PostToolBatch` row takes the `.md` and `.mdc` paths that the
 batch's Write, Edit and MultiEdit calls name. Each goes through `hook::read_file_path_to`,

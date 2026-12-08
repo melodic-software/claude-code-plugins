@@ -52,8 +52,8 @@ A row goes on a branch only when every condition holds:
    disagreement is a `docs-lag` handoff.
 3. The local verifier re-checked it against the current tree.
 4. Its edits stay inside one owner plugin: `plugins/<plugin>/` and that plugin's changelog entry or
-   fragment location (here `.changes/<plugin>/`), and touch no hold path (the `hold-paths` list in
-   `.github/workflows/pr-review-security-hosted.yml`). The workflow's scan job stops the release
+   fragment location (here `.changes/<plugin>/`), and touch no hold path (the globs `loadHoldPaths()` returns in
+   `.github/scripts/upstream-apply-changelog/upstream-apply-changelog.mjs`). The workflow's scan job stops the release
    with `stop_reason` `hold-path` when a branch changes one.
 5. It is not security-relevant: the item is not a security fix (the rubric's "never skip" class),
    and the owner surface does not enforce permissions, guard tool calls, or handle tokens or secrets.

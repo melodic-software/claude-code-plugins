@@ -284,8 +284,7 @@ directory of the plugin in question (its `installPath` in `plugins/installed_plu
 config directory), never the whole plugin cache; search transcripts with the delegated skill's own
 scripts or Grep rooted at one session directory; bound any shell walk with `timeout` below the Bash
 tool's own. Put this rule in every lane and subagent brief: a recursive search of
-`~/.claude/plugins/cache` walks every marketplace and cached version. The orphaned-search report
-behind this rule: [#20533](https://github.com/melodic-software/claude-code-plugins/issues/20533).
+`~/.claude/plugins/cache` walks every marketplace and cached version.
 
 The guarded-append call above bounds nothing inside a lane; what it buys is that an intra-lane
 overrun costs the lanes still running rather than the whole pass.

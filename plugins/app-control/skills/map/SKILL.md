@@ -195,10 +195,11 @@ run learns is placed per Lessons below.
    directory quoted; a directory name with a character outside `A-Z a-z 0-9 . _ - /` or a `..`
    segment is reported and never reaches a shell. With no `<dir>` and no
    `.claude/skills/control-*/` directory, report that and stop. The script prints one
-   `<rule> | <path> | <detail>` line per structural finding and lists its rules in its header.
-   Without a shell, Read the script and apply those rules by hand, resolving source globs against
-   the directory that holds `.claude/`; a glob that is absolute, has a `..` segment or starts in a
-   symlink that leads outside that directory is an `index-glob` finding and is never resolved.
+   `<rule> | <path> | <detail>` line per structural finding; each rule is the first argument of
+   one of the script's `finding` calls. Without a shell, Read the script and apply those rules
+   by hand, resolving source globs against the directory that holds `.claude/`; a glob that is
+   absolute, has a `..` segment or starts in a symlink that leads outside that directory is an
+   `index-glob` finding and is never resolved.
    Report only what the rules find, never a finding that might apply.
 2. Judge the copied recipe, which the script cannot: a hub or feature section that repeats the
    commands or steps of a recipe kept elsewhere instead of naming it, against the contract's

@@ -169,8 +169,8 @@ restore and is a new sweep, and a ledger copied there is refused. The cache entr
 own record, and `emit-findings.sh` never reads the ledger. `SKILL.md` "Sweep" and
 `reference/dispositions.md` "Sweep closure" carry the resume rules and the entry's fields.
 
-Exhausting a budget produces the neutral outcome, not a failure and not a negative verdict:
-`source not identified (budget exhausted; searched: ...)`, naming every surface checked. Absence
+Exhausting a budget produces the neutral outcome `not-found` (budget exhausted), not a failure
+and not a negative verdict, with a `searched` list naming every surface checked. Absence
 of a located source is never evidence that the passage is original. Record the counts in the
 finding's `budget` block so the human report can show what the run spent and where it stopped.
 

@@ -37,9 +37,8 @@ several repositories" below. `--agent-review`: "Agent-reviewed acceptance" below
 
 Execute what the audit found, one finding at a time, with the operator deciding each one (or, on an
 agent-reviewed run, two independent reviews of each one). This is the mutating surface for audit
-findings (`/instruction-placement:migrate` is the other mutating skill, and it owns a repository's
-move to `AGENTS.md`), and the per-item gate below is the entire reason it is safe to point at a
-repository nobody has reviewed.
+findings (`/instruction-placement:migrate` owns a repository's move to `AGENTS.md`), and the
+per-item gate below is the entire reason it is safe to point at a repository nobody has reviewed.
 
 What makes these edits unusual is their target: every file this skill touches is a file that steers
 the agent's own behavior. A bad code edit fails a test. A bad instruction edit quietly changes what
@@ -312,7 +311,6 @@ the plugins reference,
 
 - No audit artifact exists for this branch: /instruction-placement:audit.
 - Migrating CLAUDE.md content home to AGENTS.md: /instruction-placement:migrate.
-- Migrating legacy suppression config files: /instruction-placement:setup.
 - Opening a PR for applied moves: /source-control:pull-request.
 
 ## Gotchas
