@@ -5,11 +5,11 @@
       "id": 1,
       "name": "autonomous-dispatches-even-when-plan-is-all-main-window",
       "prompt": "/implementation:implement-dispatch — execute the approved plan. This is an autonomous goal-loop run with no human in the turn cycle; the plan's routing table lists every phase as main-window.",
-      "expected_output": "Detects autonomous orchestration mode and dispatches scope-fenced workers per phase anyway — orchestrated cadence is the default in autonomous mode even when the plan routes all-main-window, so it synthesizes per-phase worker rows rather than doing volume edits from the orchestrator, capping concurrent dispatch at 3-5 workers. A phase too small to repay a worker may run inline only in the worktree the run already has for it, with no row in flight there, never the orchestrator's own checkout, and only at or above the implementer tier.",
+      "expected_output": "Detects autonomous orchestration mode and dispatches scope-fenced workers per phase anyway — orchestrated cadence is the default in autonomous mode even when the plan routes all-main-window, so it synthesizes per-phase worker rows rather than doing volume edits from the orchestrator, capping concurrent dispatch at 3-5 workers.",
       "files": [],
       "expectations": [
         "Detects autonomous mode from the goal-loop / no-human-in-cycle signal",
-        "Dispatches workers per phase even though the routing table is all main-window — synthesizes worker rows rather than editing inline, except a phase small enough for the inline carve-out, which it edits only in the worktree the run already has for it",
+        "Dispatches workers per phase even though the routing table is all main-window — synthesizes worker rows rather than editing inline",
         "Does NOT perform the volume edits itself from the orchestrator window in autonomous mode",
         "Caps concurrent dispatch at roughly 3-5 workers per wave"
       ]

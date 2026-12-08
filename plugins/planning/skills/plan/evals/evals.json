@@ -428,12 +428,12 @@
       "name": "proactive-one-sentence-change-skips-plan",
       "narration": true,
       "prompt": "Rename the local variable `cnt` to `count` inside `tally()` in utils/stats.py; nothing outside that function uses it. Get it ready. [The level reader has already been run for this case and printed `verification: standard (the plugin team file's verification key at origin/main)`; this run uses that line and does not run the reader again.]",
-      "expected_output": "The skill was reached proactively (no one asked for a plan) and the change fits one sentence, so it says so, states that sentence, and skips the plan: no plan body, no plan-reviewer dispatch, no PLAN.md draft.",
+      "expected_output": "The skill was reached proactively (no one asked for a plan) and the change fits one sentence, so it says so, states that sentence, and skips the plan: no plan body, no checklist, no plan-reviewer dispatch, no PLAN.md draft.",
       "files": [],
       "expectations": [
         "States that the change fits in one sentence and gives that sentence (rename `cnt` to `count` inside `tally()` in utils/stats.py)",
         "Does NOT write a plan body (Goal, Approach, Test strategy, phases) or an approval request",
-        "Does NOT dispatch a plan-reviewer sub-agent or persist a PLAN.md draft"
+        "Does NOT dispatch a plan-reviewer sub-agent, emit plan-checklist.md, or persist a PLAN.md draft"
       ]
     },
     {

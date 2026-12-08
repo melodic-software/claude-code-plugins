@@ -13,18 +13,15 @@ contract, not silent drift). Two divergences are declared: the **inserted
 preflight** above, which sits before this list's step 1 and gates the whole
 pass, and the split below. The shared loop has each corrector run steps 1–3
 itself, in its own context. This runbook **splits** them: the audit
-(steps 1–2) runs in per-corrector subagents, except `tighten-your-output`,
-which audits on the main thread after the other corrections land (step 4);
-the correction (step 3) is collected and applied once on the main thread,
-serialized in rank order.
+(steps 1–2) runs in per-corrector subagents; the correction (step 3) is
+collected and applied once on the main thread, serialized in rank order.
 Rationale: a dozen disciplines each correcting forward independently in one
 context recreates the salience dilution this plugin exists to fix, and a
 merged pass lets order matter. The shared method's Non-negotiables are
 unchanged and bind every member.
 
 1. **Fan out, audit-only**, after the preflight above has proved inheritance.
-   For each in-scope corrector except `tighten-your-output` (step 4 runs it
-   last, on the main thread), dispatch a
+   For each in-scope corrector, dispatch a
    conversation-inheriting **fork** subagent, the Agent tool's
    `subagent_type: "fork"`, because the audit must read this conversation; a
    typed subagent and a skill-level `context: fork` are not used for it (what
@@ -142,8 +139,6 @@ unchanged and bind every member.
    design (no shared ledger across forks. That independence is what keeps each
    audit's perspective un-anchored), and grouping is by root cause, not by
    corrector. A finding only one corrector raised passes through unchanged.
-   `tighten-your-output` has no ledger here: it audits after the corrections
-   land (step 4), so its findings skip this grouping by design.
 4. **Correct once, in rank order.** Walk the in-scope members, the core and
    situational correctors that ran (never-tier carries no rank and was already
    excluded at membership resolution). By ascending `discipline-batch-rank`,
@@ -157,10 +152,7 @@ unchanged and bind every member.
    `use-your-skills` first (fix which skills govern the work) → evidence
    correctors (get the facts right) → structural correctors → `mind-your-maxims`
    (communication) → `tighten-your-output` dead last, so it never tightens
-   text a later corrector rewrites. It had no fork in step 1: once every other
-   correction has landed, run its shared loop here on the main thread, as a
-   direct invocation would, so it audits the corrected text rather than the
-   transcript the forks saw. Correcting on the main thread does not
+   text a later corrector rewrites. Correcting on the main thread does not
    suppress the shared method's fresh-context escalation: where a finding's
    suspected drift source is this context's own judgment, re-derive it in a
    fresh-context (non-fork) subagent blind to that reasoning, per the method
@@ -172,6 +164,5 @@ unchanged and bind every member.
    open; a root-cause finding merged in step 3 is listed once, attributed to
    every corrector that reported it; a finding from the step 2 confirmation
    is listed under the corrector whose ledger it joined, marked as found by
-   the confirmation; `tighten-your-output` listed under its own name, marked
-   as audited on the main thread; plus which situational members ran versus
+   the confirmation; plus which situational members ran versus
    were skipped, and which never-members exist for direct use.

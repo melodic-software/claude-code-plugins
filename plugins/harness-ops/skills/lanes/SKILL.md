@@ -72,11 +72,11 @@ prompt file, carrying none of the prior conversation. That reset is **operator- 
 launcher-initiated**, not automatic. `consume-restarts run` relaunches a stopped lane whose
 telemetry carries a `restart_request` (written on a cycle-budget or `/loop` expiry hit), once the
 operator registers its OS schedule; nothing relaunches a lane on a context threshold or after a
-crash. Auto-compaction can still fire between restarts, but it only summarizes; it does not start
-a fresh session. For a lane that never asks, treat the periodic `restart` (e.g. the morning
-refresh) as the mechanism that gives a long-running lane a fresh session and the plugin versions
-installed since its last launch (see "Mid-session staleness & restart cadence"), and do not let a
-lane prompt assume each `/loop` cycle begins with fresh context.
+crash. Auto-compaction can still fire between restarts, but it only summarizes; it does not clear
+the accumulated, increasingly degraded context. For a lane that never asks, treat the periodic
+`restart` (e.g. the morning refresh) as the mechanism that keeps long-running lanes off a stale,
+repeatedly-compacted context, and do not let a lane prompt assume each `/loop` cycle
+begins with fresh context.
 
 ## Run it
 

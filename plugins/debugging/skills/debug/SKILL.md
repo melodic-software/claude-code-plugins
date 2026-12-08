@@ -73,6 +73,10 @@ for each kind of text:
 If the redacted excerpt is too thin to diagnose from, ask the user how to proceed; do not widen the
 excerpt on your own.
 
+## Emit checklist
+
+For any diagnostic run (Phases 1-6), track phase completion. A ready-to-fill checklist is bundled at `${CLAUDE_PLUGIN_ROOT}/skills/debug/templates/checklist.md`. If your project has a working-notes or scratch location, copy it there; otherwise track the six phases inline. Phase 4 is skipped when Phase 2 repro conclusively verifies the Phase 3 hypothesis without instrumentation.
+
 ## Phase 1: Build the reproduction loop
 
 Before building the loop, write down what you are assuming about the failure (for the running example: the 502 comes
@@ -243,8 +247,6 @@ can drop a row, add one or change the order. In an unattended run nobody answers
 stands.
 
 ## Phase 4: Instrument
-
-Skip this phase when the Phase 2 reproduction alone conclusively verifies the Phase 3 hypothesis.
 
 A probe exists to fill one cell of the Phase 3 table: before adding it, name the row and the
 "refuted if" or "supported if" result it will show. Between two loop runs, **change exactly one

@@ -62,10 +62,10 @@ Step 5 open items. Name every `nulls` entry in the Step 5 presentation, so a dro
 judge is never read as full coverage; a judge that did not score every draft exactly once counts
 as null.
 
-Every agent in the run runs as `planning:panel-worker`, which holds Read, Grep and Glob only, so
-the tool set enforces read-only: no agent can edit, write, run a shell, fetch from the web or
-spawn another agent. `task` and `context` still reach their prompts verbatim, so summarize
-untrusted fetched text rather than pasting it.
+Every agent in the run is told not to edit files or change state, but nothing enforces it: they
+are generic workflow agents with the session's tools, and `task` and `context` reach their
+prompts verbatim. Pass `context` you would hand a subagent with the same tools, summarize
+untrusted fetched text rather than pasting it, and check `git status` after the run.
 
 If a run is interrupted, relaunch `planning:plan-panel` with the same `args`. For which agents
 return saved results on relaunch, see

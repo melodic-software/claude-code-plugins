@@ -40,7 +40,7 @@ file:line with the loop output, and changes no code.
 
 ## Works in any repo
 
-- **Self-contained.** The methodology and the human-in-the-loop
+- **Self-contained.** The methodology, the phase checklist, and the human-in-the-loop
   script template all ship inside the plugin and are referenced via
   `${CLAUDE_PLUGIN_ROOT}`. It ships no per-stack examples: stack specifics (the logger,
   the clock fake, where a framework logs) come from your repository at run time, and
@@ -69,8 +69,9 @@ Plugin option `native_suggestions` (`on` or `off`, default `on`) sets whether th
 the Claude Code command `/debug`, which only you can run; a repository's `native_suggestions` in
 `debugging.yaml` beats it, and a personal `debugging.local.yaml` beats that.
 The options declare fixed lists of values, which needs Claude Code v2.1.271 or later.
-The only plugin data written is the resolver's record of which retired-file notices it has
-already shown for a project.
+The phase checklist is a bundled template you copy into your own working-notes location
+(or track inline). The only plugin data written is the resolver's record of which
+retired-file notices it has already shown for a project.
 
 A repository can commit `debugging.yaml` in its convention home (default `docs/conventions`)
 to set these keys, checked against [`schemas/debugging.schema.json`](schemas/debugging.schema.json):
