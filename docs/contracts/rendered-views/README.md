@@ -441,10 +441,10 @@ helper owns how.
 
 ## Shipped fallback chain and its reconciliation
 
-The existing emitting surfaces that can publish, `visualization:visualize` and `adhd:clarify`,
-default to **local file, then terminal**, and publish through the Artifact tool only when
-`medium` resolves to `artifact` (`visualization:visualize` reads `hosted` as `artifact`); the
-other existing emitters keep the local default each one ships.
+Existing emitting surfaces that can publish, among them `visualization:visualize` and
+`adhd:clarify`, default to **a local file or the terminal, picked by content**, and publish
+through the Artifact tool only when `medium` resolves to `artifact` (each reads `hosted` as
+`artifact`); the other existing emitters keep the local default each one ships.
 Two sentences reconcile this with the local-first residence decision:
 
 1. Local-first governs new rendered-view producers and any operator's personal environment:
