@@ -19,21 +19,12 @@ instead of after the lease TTL.
 1. **Resolve the item.** A qualified ID (`<provider>:<owner>/<repo>#<n>`) is used as is. A number
    gets its fully-qualified ID (adapter: "Resolve item ID"); the seam rejects a bare number.
 
-1. **Release via the seam:**
-
-   ```bash
-   TRACKER="${CLAUDE_PLUGIN_ROOT}/tools/work-item-tracker/work-item-tracker.sh"
-   [[ -f "$TRACKER" ]] || TRACKER="<project root>/tools/work-item-tracker/work-item-tracker.sh"
-   "$TRACKER" release "<id>" --lease-comment-id <n>
-   ```
-
-   `<project root>` is the literal path [`tracker-seam.md`](../../../reference/tracker-seam.md)
-   "Project root" resolves, in its own Bash call before this snippet.
+1. **Run the seam verb** `release` through the dispatcher SKILL.md "Shared tracker context"
+   names: `bash "<dispatcher>" release "<id>" --lease-comment-id <n>`.
 
    The verb also clears this login's assignee unless another live lease of the same login holds
-   the item, so clear no assignee by hand. Which leases it acts on and what it refuses:
-   `${CLAUDE_PLUGIN_ROOT}/tools/work-item-tracker/CONTRACT.md` "Lease protocol", the Release
-   paragraph.
+   the item, so clear no assignee by hand. Which leases it acts on and what it refuses: the seam's
+   `CONTRACT.md` "Lease protocol", the Release paragraph, beside the dispatcher.
 
 1. **Report by exit code:**
    - Exit `0`: done, whichever `released` value the emitted object carries. `false` means the lease
