@@ -5,6 +5,18 @@ All notable changes to the `harness-config` plugin are documented here. Format f
 
 Versions 0.51.8 to 0.51.9 and 0.51.11 to 0.51.14 were reserved by parallel branches and never released.
 
+## [7.3.17] - 2026-12-08
+
+### Changed
+
+- The audit-instructions criteria catalog no longer carries this repository's own coverage measurements for rows I17, I17-b, I18 and I18-a, so a lane auditing another repository does not read them; they moved to the skill's contributor `AGENTS.md`, and I17-b gained its re-measure trigger.
+
+### Fixed
+
+- `/harness-config:audit-permission-state` no longer reports a deny rule that only `settings.local.json` contributes as enforced, matching `/harness-config:audit`, while upstream issue #8961 stays open.
+
+- `/harness-config:audit` counts the hook-coverage narrowing's preconditions as four, matching the four it lists, and names the coverage manifest's inventory check among those the engine takes.
+
 ## [7.3.16] - 2026-12-08
 
 ### Changed

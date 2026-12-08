@@ -1,5 +1,13 @@
 # Changelog: discovery plugin
 
+## [4.1.12] - 2026-12-08
+
+### Fixed
+
+- The claim-eligibility check now runs, and its allow rules match, as the script path itself instead of `python3 <script>`, the same direct shape as the other acceptance gates, so auto mode keeps the rules.
+
+- The research sweep dates a page by `sitemap-lastmod` only for code.claude.com `/docs/en/` pages, matching the dating table in `artifact-shape.md`; a reader of any other page can no longer request a sitemap.
+
 ## [4.1.11] - 2026-12-08
 
 ### Changed
