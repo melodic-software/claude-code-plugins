@@ -3,6 +3,12 @@
 All notable changes to the `spelling` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [5.0.2] - 2026-12-08
+
+### Fixed
+
+- The setup skill now says the typos adapter uses the standards repository's `_typos.toml` as its base config when one resolves, and the bundled default only otherwise.
+
 ## [5.0.1] - 2026-12-04
 
 ### Fixed

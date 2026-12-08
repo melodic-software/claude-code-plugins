@@ -3,6 +3,12 @@
 All notable changes to the `instruction-placement` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.2.1] - 2026-12-08
+
+### Fixed
+
+- Skill guidance now uses current facts: a directly read AGENTS.md (NATIVE) is proven loaded by the token canary rather than verify-load.sh, deferred rules load on Write and Edit as well as Read, setup no longer suggests a CLAUDE.md symlink or a nonexistent suppression migration, and stale counts and paths are corrected.
+
 ## [3.2.0] - 2026-12-06
 
 ### Added

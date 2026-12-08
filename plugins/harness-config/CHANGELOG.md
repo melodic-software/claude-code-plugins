@@ -5,6 +5,13 @@ All notable changes to the `harness-config` plugin are documented here. Format f
 
 Versions 0.51.8 to 0.51.9 and 0.51.11 to 0.51.14 were reserved by parallel branches and never released.
 
+## [7.3.15] - 2026-12-08
+
+### Fixed
+
+- `setup` and `audit` now describe the plugin's tool needs and its read paths as they are: missing curl also stops the docs fetcher, hook coverage is read from the engine's inventory state, and a run with undecided rows is no longer reported as clean.
+- Audit skills now match the enforcement ladder's order, the check-placement and verification-level rules, the convention-home exit codes, the postures lane's interface and the `/doctor prompt-audit` gate; they also drop incident links and a grep instruction that broke the read-only plugin-file rule.
+
 ## [7.3.14] - 2026-12-07
 
 ### Fixed

@@ -3,6 +3,12 @@
 All notable changes to the `eol-normalizer` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.1.1] - 2026-12-08
+
+### Fixed
+
+- The setup skill now names both of the plugin's options, the on/off toggle and the gitignored-file switch, instead of claiming the toggle is the only setting.
+
 ## [2.1.0] - 2026-12-05
 
 ### Changed

@@ -3,6 +3,12 @@
 All notable changes to the `app-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.33.3] - 2026-12-08
+
+### Fixed
+
+- `/app-control:map check` without a shell now finds the structural rules in the script's `finding` calls, not in a header that lists none.
+
 ## [0.33.2] - 2026-12-03
 
 ### Fixed

@@ -5,6 +5,12 @@ All notable changes to the `context-usage` plugin.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.1.2] - 2026-12-08
+
+### Fixed
+
+- The setup check and reader contract now match the module: `staleness_seconds` alone in zones.json loads silently, an unreadable zones.json shows a `head:` error, old key names carry no end date, and the cloud note says only the module (not the plugin's hooks) is untested there.
+
 ## [8.1.1] - 2026-12-07
 
 ### Changed

@@ -3,6 +3,12 @@
 All notable changes to the `skill-quality` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.5.1] - 2026-12-08
+
+### Fixed
+
+- `/skill-quality:setup check` now resolves the skills root the same way `/skill-quality:check` does (configured root, project `.claude/skills`, then the git toplevel's `.claude/skills`), so setup no longer passes a root the checker cannot use.
+
 ## [1.5.0] - 2026-12-04
 
 ### Added

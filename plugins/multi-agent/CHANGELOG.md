@@ -3,6 +3,12 @@
 All notable changes to the `multi-agent` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.0.1] - 2026-12-08
+
+### Fixed
+
+- The registry-audit workflow description and the audit-defaults skill now describe the registry judge as TodoWrite-only, matching its definition, and the judge prompt no longer repeats a JSON-only instruction that its structured-output schema already enforces.
+
 ## [7.0.0] - 2026-12-06
 
 ### Added
