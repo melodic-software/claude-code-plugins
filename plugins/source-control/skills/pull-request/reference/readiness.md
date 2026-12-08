@@ -89,10 +89,10 @@ Pagination and the completeness assertion are required: see [Reading GitHub list
 For every check run with `bucket == "fail"`, listed from the PR's checks ([GitHub](../../../reference/providers/github/pull-request/readiness.md#gate-2-list-failing-checks)):
 
 - [ ] Each failure has been **investigated**: logs read via the monitor §3.1 tiered fetch chain (bundled `fetch-annotations.sh` → `fetch-failed-logs.sh` full untruncated ZIP; the CLI's failed-log view only as a last-resort eyeball, since it truncates at the CLI display layer; [GitHub](../../../reference/providers/github/pull-request/readiness.md#gate-2-list-failing-checks))
-- [ ] Each failure is **dispositioned**: fixed and re-run until it passes, or, when the check gates nothing for this repository, named in the guardrails `merge_guard_ignored_checks` setting by the person who owns that setting. No failure is judged informational here: the readiness script blocks every failed check the setting does not name, and so does the merge guard
+- [ ] Each failure is **dispositioned**: fixed and re-run until it passes, or, when the check gates nothing for this repository, named in the guardrails `merge_guard_ignored_checks` setting by the person who owns that setting. No failure is judged informational here: the readiness script and the merge guard block every failed check the setting does not name, except one their workflow-file exemption passes ([monitor.md](monitor.md) §3.1, `Workflow validation failed`)
 - [ ] A check that setting names is listed in the monitoring report with its exact error message
 - [ ] A review lane that failed on a usage or rate limit is ABSENT: it reviewed nothing, so Gate 5's lane-substitution item applies to it
-- [ ] **No undispositioned failures**: every `FAILURE` state must be fixed or named in the setting
+- [ ] **No undispositioned failures**: every `FAILURE` state must be fixed, named in the setting, or passed by that exemption
 
 ### Gate 3: Security scans evaluated
 
@@ -181,13 +181,13 @@ If any gate fails, present which gates failed and what action is needed, leading
 
 ## `full` mode behavior
 
-In `full` mode, readiness gates are not relaxed: the only difference is that monitor → merge is automatic **when all gates pass**. If any gate fails, `full` mode pauses and reports; it never skips gates.
+In `full` mode, readiness gates are not relaxed: the only difference is that monitor moves on to Phase 4 **when all gates pass**, where [merge.md](merge.md) 4.1 step 5 still asks before merging outside §4.2.1. If any gate fails, `full` mode pauses and reports; it never skips gates.
 
 ## Recap
 
 The five failures the gates above exist to prevent:
 
-1. **Merging with FAILURE check runs.** Never suggest merge while any check shows FAILURE that has not passed on a re-run or been named in `merge_guard_ignored_checks` (Gate 2)
+1. **Merging with FAILURE check runs.** Never suggest merge while any check shows FAILURE that has not passed on a re-run, been named in `merge_guard_ignored_checks`, or been passed by the workflow-file exemption (Gate 2)
 2. **Ignoring security scan results.** A security actor's check run and comment are both evaluated before merge (Gate 3)
 3. **Not waiting for comment-only actors.** A review bot can post minutes after PR creation; the cooldown gives it time (Gate 5)
 4. **Treating "no comments" as "ready".** An empty comment list may mean reviewers have not posted yet (Gate 5)

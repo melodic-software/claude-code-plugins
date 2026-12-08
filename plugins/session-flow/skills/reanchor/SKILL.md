@@ -75,7 +75,7 @@ read from there.
    rewording is individually plausible. List the links with
    `python3 -X utf8 "${CLAUDE_PLUGIN_ROOT}/scripts/save_point.py" chain <file> --json`
    (`python` when `python3` is absent, 3.10+): each link's file, shape and status.
-   For a shape-3 or shape-4 link that comparison is `save_point.py validate <link>`:
+   For a link of shape 3 or later that comparison is `save_point.py validate <link>`:
    an exit 0 means that link's goal section starts with its predecessor's verbatim,
    and a FAIL line naming `Original goal` is the drift finding, so the links' text
    never needs reading. A link `chain` reports `missing` or `unreadable` ends the
@@ -102,7 +102,7 @@ read from there.
    versions they name, reading a handoff's sections with `save_point.py read`.
    When an input chains from a prior handoff, the goal check compares links,
    which a single document cannot do: list them with `save_point.py chain`,
-   validate each shape-3 or shape-4 link, and read `Original goal` with
+   validate each link of shape 3 or later, and read `Original goal` with
    `save_point.py read` for a shape-1 or shape-2 link or when `validate`
    cannot run (check 5).
 2. Run the six checks above against live reality. Fetch/read the live source

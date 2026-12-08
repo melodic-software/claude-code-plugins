@@ -21,7 +21,7 @@ Before the layer probes, classify the config root with `bash "${CLAUDE_PLUGIN_RO
 
 The team value of the convention keys (`subject_pattern`, `type_list`, `trailer_policy`) comes from
 `docs/conventions/source-control.yaml`, read when probe 1 below reports it tracked, through
-`bash "${CLAUDE_PLUGIN_ROOT}/lib/convention-key.sh" layer "$ROOT" <key>`, which prints `yaml` or
+`bash "${CLAUDE_PLUGIN_ROOT}/lib/convention-key.sh" layer "<repo-root>" <key>`, which prints `yaml` or
 `none` for a key; `value` and `list` print the YAML's value. The personal override,
 `docs/conventions/source-control.local.yaml`, wins per key; `local-value` and `local-list` print
 its value. Retired `.claude/source-control.md`, `.claude/source-control.local.md`, and
@@ -209,11 +209,6 @@ git commit -F - --cleanup=verbatim \
 EOF
 ```
 
-PowerShell here-string is shown only for reference. `git commit -F - <message-via-stdin>` with
-`@'...'@` would work in a pure PowerShell tool call, but **never mix syntaxes inside one tool
-invocation**. A PowerShell `@'...'@` block inside a Bash tool call leaves the bash parser unable to
-terminate the heredoc.
-
 **Hard rules:**
 
 - Invoke via the **Bash tool**.
@@ -296,9 +291,10 @@ that spelling: [reference/design-rationale.md](reference/design-rationale.md).
 ## Unrelated uncommitted changes
 
 If the working tree contains unstaged or untracked files that fall outside this commit's scope,
-classify each before staging per `/source-control:pull-request create` (its unrelated-changes classification:
-include / stash / separate-commit / discard). Do not duplicate that classification here; invoke
-`/source-control:pull-request create` to surface it to the user.
+classify and present each before staging per
+[create.md §2.3.1](../pull-request/reference/create.md#231-unrelated-uncommitted-changes-check-mandatory)
+(its options, and its rule that another session's WIP stays in place), and never sweep them in.
+Do not run `/source-control:pull-request create` for this: it also pushes and opens a PR.
 
 ## Staging discipline
 
@@ -393,7 +389,7 @@ Where each plugin variable resolves: the plugins reference,
 
 | File | Load when |
 |------|-----------|
-| [reference/config-probes.md](reference/config-probes.md) | A repository-context probe's shape is in question: the bounding pipes, the omitted `--exclude-standard`, what a nonzero probe exit means, or why probes anchor at `:/`. |
+| [reference/config-probes.md](reference/config-probes.md) | A repository-context probe's shape is in question: the omitted `--exclude-standard`, what a nonzero probe exit means, why the git lines stay out of pre-compute, or why probes anchor at `:/`. |
 | [reference/changelog-fragments.md](reference/changelog-fragments.md) | Running step 7 and checking what a fragment holds: the bump per type, the changelog section, a `none` fragment, a repository or plugin without the list. |
 | [reference/design-rationale.md](reference/design-rationale.md) | A rule's source is questioned: the 11-type set, a mod rewriting injected commit guidance, the `Co-authored-by` spelling, or the model-invocation deviation. |
 | [reference/native-commit.md](reference/native-commit.md) | Choosing between this skill, the bundled `commit` skill and `/commit-push-pr`, or rechecking their records. |

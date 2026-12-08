@@ -213,10 +213,9 @@ value (named by file, key and value; the personal override when it set the value
 - No binding found → exit `3` and stderr points here; the seam runs no inline wizard. The
   `work-items` plugin's setup skill (`/work-items:setup`) seeds this file, provider + non-secret
   config, as the once-per-repo binding step.
-- All defaults are externalized to `config`. Nothing numeric is baked into scripts.
-  `config.lease_ttl_hours` (lease TTL, hours) is required; a binding without it is
-  invalid (exit `3`). Optional `config.lease_ttl_minutes` (0–59 additive minutes;
-  default `0`) combines with `lease_ttl_hours` for sub-hour leases.
+- The lease TTL has no baked default: `config.lease_ttl_hours` (lease TTL, hours) is
+  required; a binding without it is invalid (exit `3`). Optional `config.lease_ttl_minutes`
+  (0–59 additive minutes; default `0`) combines with `lease_ttl_hours` for sub-hour leases.
 - `config.storage_dir` is required when `provider` is `local-markdown` (no baked default).
 
 ## Verbs (core public surface)
@@ -471,13 +470,12 @@ label `provenance: untrusted` (C5) or the
 (`config.hold_labels`, default the `owner-decision` role label, `needs-reporter-info` and `needs-spec`),
 which wait on a person. When `status-storage` reports
 `field` and the adapter declares `get-statuses`, core reads the `Work status` of each open,
-unblocked, unassigned item and puts it on the item as `status`. The field can only add a hold:
-an item whose `status` is a hold state (`config.hold_states`, default `needs-human`,
-`needs-owner-decision`, `needs-reporter-info` and `needs-spec`), and that carries none of those
-states' labels (the `human-gated` role label plus `config.hold_state_labels`, default `needs-human`,
-the `owner-decision` role label, `needs-reporter-info` and `needs-spec`), is held
-too, and the labels decide everything else, since labels are written first
-and reach the field afterwards. Core checks no setter; it takes each value `get-statuses` answers,
+unblocked, unassigned item and puts it on the item as `status`. An item with a `status` is held by
+the field alone: held when its `status` is a hold state (`config.hold_states`, default `needs-human`,
+`needs-owner-decision`, `needs-reporter-info` and `needs-spec`), while the `needs-human`
+label and the hold labels hold nothing (the `session-owned` and provenance labels still exclude
+it); an item without one is filtered by its labels.
+Core checks no setter; it takes each value `get-statuses` answers,
 which counts only trusted setters when the binding configures that (`get-statuses` above). A `get-statuses` read that fails, or a `status-storage`
 read the provider did not answer, prints one line on stderr and exits with the adapter's code,
 with no envelope on stdout, so an autonomous caller reads nothing it cannot trust; an answer
@@ -949,21 +947,15 @@ and simply never surfaces items that are assigned or blocked.
 ### Multi-provider topology: the role-split model (recorded decision, not yet built)
 
 A binding names **one** provider, and that provider is the **coordination surface**: the single
-writable tracker where items are created, claimed, and closed. The investigation on
-[#2945](https://github.com/melodic-software/claude-code-plugins/issues/2945) settled the shape for
-consumers whose source of record lives elsewhere: **one writable coordination provider, N
-read-only sources**, with the read-only side to be expressed as an optional `sources: [...]` array
-of providers feeding reads only.
+writable tracker where items are created, claimed, and closed. For consumers whose source of record
+lives elsewhere the chosen shape is **one writable coordination provider, N read-only sources**,
+expressed as an optional `sources: [...]` array of providers feeding reads only. A source's
+read-only-ness keeps backlog pollution out structurally; whether a provider such as Jira can write
+when it is the coordination provider is that adapter's section ("jira adapter").
 
-**Nothing in the seam implements `sources` today**, and this paragraph is the recorded deferral
-rather than a promise: no adapter reads it, `lib/binding.sh` does not resolve it, and a binding
-carrying the key would simply be ignored. It is written down here because a live decision already
-rests on it: [#2951](https://github.com/melodic-software/claude-code-plugins/issues/2951) (Jira
-write support) was closed `not_planned` **on the strength of this topology**, on the reasoning that
-under the role-split model Jira's read-only-ness is the feature and the backlog-pollution guarantee
-becomes structural rather than configured.
-
-Building `sources` is demand-gated: a consumer who needs it opens a new item citing this section.
+**Nothing in the seam implements `sources`**: no adapter reads it, `lib/binding.sh` does not
+resolve it, and the schema does not declare it, so a binding that sets `tracker.sources` is
+rejected (exit `3`). A consumer who needs it opens a new item citing this section.
 
 ## Capabilities manifest
 
@@ -1131,8 +1123,10 @@ network tool (`gh`, `curl`); the conformance suite runs it in CI, offline.
   message (the core gates on the manifest before dispatch). `release: false` is
   likewise declared for now: superseding the lease here would still leave the stored
   assignee, which this adapter's frontier projection clears only for an expired lease,
-  so the verb needs that projection extended before it ships. Every other verb is fully
-  supported. Because no reclaim clears an
+  so the verb needs that projection extended before it ships. The GitHub-only verbs
+  (`label-provenance`, `set-fields`, `set-native-status`, `get-field-options`,
+  `get-statuses`, the artifact verbs and the relates verbs) are declared `false` too;
+  every other verb is supported. Because no reclaim clears an
   abandoned claim, `list-items` compensates offline: an item whose lease has expired
   is reported with an empty `assignees` (its effective post-expiry assignment), so
   the core frontier returns it to selection. `get-item` still reports the stored
@@ -1180,13 +1174,14 @@ tracker-published spec on a coordination provider, a spec container lane
 ## jira adapter
 
 The `jira` adapter binds a Jira Cloud project set behind the seam. It is **read/resolve-only
-by default**: `get-item`, `list-items`, and `capabilities` are
+by default**: `get-item`, `list-items`, `change-link`, and `capabilities` are
 supported; `create-item`, `claim`, `renew-lease`, `release`, `reclaim`, `link-blocks`, `add-sub-item`,
 and `list-sub-items` are declared `false` in the manifest and exit `6` at the core capability
 gate: **no code path creates, claims, or mutates a Jira ticket by default.** Consequently
 `/work-items:work`, `track start`, and `list-frontier --parent` (which needs `list-sub-items`)
-cannot operate on a Jira binding until writes are explicitly enabled, an accepted gap; branch/
-PR `SW2-*` linkage and the opt-in-write mechanism are sequenced follow-ups.
+cannot operate on a Jira binding until writes are explicitly enabled, an accepted gap; the
+opt-in-write mechanism is a sequenced follow-up. Branch/PR `SW2-*` linkage runs through
+`change-link` ("Change links").
 
 - **API.** Jira Cloud REST v3 over HTTPS via `curl`. Reads use `GET /rest/api/3/issue/{key}`
   and enhanced JQL search `POST /rest/api/3/search/jql` (token pagination via `nextPageToken`
@@ -1288,10 +1283,11 @@ PR `SW2-*` linkage and the opt-in-write mechanism are sequenced follow-ups.
 
 ## linear adapter
 
-Linear, over its single GraphQL endpoint (`https://api.linear.app/graphql`). Full verb
-parity with the github adapter: reads, writes, the claim/renew/reclaim lease protocol,
-native sub-items, and dependency edges. The exception is `release`, declared `false` until its
-provider mapping is written. Auth is a **personal API key** sent as the bare
+Linear, over its single GraphQL endpoint (`https://api.linear.app/graphql`): reads, writes,
+the claim/renew/reclaim lease protocol, native sub-items, dependency edges and `change-link`.
+Its manifest declares `release` `false` until its provider mapping is written, and declares
+`add-recurrence`, `label-provenance`, `set-fields`, `set-native-status`, `get-field-options`,
+`get-statuses`, the artifact verbs and the relates verbs `false`. Auth is a **personal API key** sent as the bare
 `Authorization` value (no scheme word), the headless-appropriate credential, since OAuth
 needs an interactive grant no cloud agent can complete. Host is pinned to `.linear.app`.
 
@@ -1336,8 +1332,9 @@ holding the API token, never the token). Optional: `page_size` (default 50), `ho
 consumer's own egress pin: Gitea is self-hosted, so there is no vendor domain to pin against by
 default), `allow_custom_domain`.
 
-Supported: `create-item`, `get-item`, `link-blocks`, `list-items`, `capabilities`.
-Capability-gated to exit `6`: the four lease verbs and both sub-item verbs. Gitea's issue has no
+Supported: `create-item`, `get-item`, `link-blocks`, `list-items`, `change-link`, `capabilities`.
+Every other manifest verb is declared `false` in `seeds/gitea/capabilities.json` and exits `6` at
+the capability gate, including the four lease verbs and both sub-item verbs. Gitea's issue has no
 parent link, so `sub_items` is structurally false; leases are declared false because whether
 concurrent assignment is arbitrated cannot be settled without a live instance, and an emulated
 lease over last-write-wins loses races silently.

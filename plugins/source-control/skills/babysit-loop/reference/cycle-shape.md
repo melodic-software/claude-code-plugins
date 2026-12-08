@@ -105,7 +105,7 @@ read's failure) in the session output, and stops: no `ScheduleWakeup`.
    auto-merge still awaits its runs: the merge-eligible set of step 3 is empty this cycle, with
    nothing to escalate. On any other exit (1 a failure, 2 a refused identity, 3 unreadable, 4 a write failed)
    the merge-eligible set of step 3 is empty this cycle; report the verdict and escalate each
-   failure per Escalation below. The cycle report carries `demotion_events` (the verdict's
+   failure per Escalation in [`../SKILL.md`](../SKILL.md). The cycle report carries `demotion_events` (the verdict's
    `remediation.telemetry.demotion_events`, new demotion issues filed this cycle) and lists its
    `flakes`; step 6 adds that count to the state block's `demotion_events` total.
 2. **Grace-window overlay.** From the snapshot, mark every PR whose head moved or that received
@@ -129,8 +129,8 @@ read's failure) in the session output, and stops: no `ScheduleWakeup`.
    as readiness UNPROVEN in such a session, because review-thread resolution has no REST
    equivalent. Report the restriction once per cycle, not per PR.
    A PR is merge-eligible when the effective rung is merge-capable **and** the cells that rung
-   needs are **effective-promoted** (**Promotion-evidence gate (trusted seam, fail-closed)**.
-   [reference/promotion-evidence-resolution.md](promotion-evidence-resolution.md)):
+   needs are **effective-promoted** (**Promotion-evidence gate (trusted seam, fail-closed)** in
+   [`../SKILL.md`](../SKILL.md); [reference/promotion-evidence-resolution.md](promotion-evidence-resolution.md)):
    `C2-auto-merge` at `c2-mechanical`, every promotable cell at `c3-autonomous` and
    `full-autonomy`, as the merge gate's `RUNG_CELLS` maps them; no rung admits C5. Before the
    partition, once per cycle, resolve each cell through the trusted seam. When the
@@ -157,7 +157,7 @@ read's failure) in the session output, and stops: no `ScheduleWakeup`.
    pair, and any fail-closed reason, followed by one line naming the step 0 bootstrap check's
    findings (each option and its problem), or that the bootstrap is complete as far as that check
    can see. When a cell's `line` reports a demotion, report that line; the escalation it names
-   follows Escalation below, and this step adds no write path. Effective rung: tracked rung, C3 raise when `autopilot` + `--merge c3-this-run` typed (other `--merge` floors), C5 hold, see "Explicit-`autopilot` widening" above. A PR with no
+   follows Escalation in [`../SKILL.md`](../SKILL.md), and this step adds no write path. Effective rung: tracked rung, C3 raise when `autopilot` + `--merge c3-this-run` typed (other `--merge` floors), C5 hold, see "Explicit-`autopilot` widening" in [`../SKILL.md`](../SKILL.md). A PR with no
    close-linked item is not eligible, at any rung, including the explicit-`autopilot` widening. A PR still
    carrying the do-not-merge label at partition time is not eligible at any rung; the
    label hold binds here, in the partition, because a merge-capable babysit-prs tier's ordinary
@@ -166,11 +166,11 @@ read's failure) in the session output, and stops: no `ScheduleWakeup`.
    ordered exception: when this invocation carries `--strip-do-not-merge`, the strip executes
    between the snapshot and this partition: the label is removed from the flag's target PRs and
    recorded in the cycle report, so a stripped PR partitions like any other; the
-   flag is a per-invocation direct order and never persists (see do-not-merge below). This is a
+   flag is a per-invocation direct order and never persists (see do-not-merge in [`../SKILL.md`](../SKILL.md)). This is a
    deterministic pre-partition, never narrative guidance handed to the invoked skill. Two further
    withholdings bind here, both because the downstream merge gate inspects neither surface: a PR
    whose close-linked item wears the human-gated role label without the machine escalation marker
-   is operator-*parked* (Escalation below), not eligible at any rung, routed to the `safe` pass;
+   is operator-*parked* (Escalation in [`../SKILL.md`](../SKILL.md)), not eligible at any rung, routed to the `safe` pass;
    and a PR carrying human blocking feedback (a human `CHANGES_REQUESTED` review, explicit human
    blocking language, or an unresolved inline human thread) is not eligible either, because a
    merge-capable tier's own runbook widens thread scope to human threads, which under this lane
@@ -220,7 +220,7 @@ read's failure) in the session output, and stops: no `ScheduleWakeup`.
      non-report-only PR is invoked at `safe` (fixes and reports; never resolves threads or merges). An empty eligible set means only `safe` per-PR invocations this cycle.
      Under the explicit-`autopilot` widening, a merge-eligible PR blocked on a machine-escalated
      `needs-human` item, an open finding, or a contradictory thread gets the leased fresh-subagent
-     resolution dispatch ("Explicit-`autopilot` widening" above, Escalation below) ahead of its `autopilot` per-PR invocation, not instead of it, and only where the next bullet permits it.
+     resolution dispatch ("Explicit-`autopilot` widening" and Escalation in [`../SKILL.md`](../SKILL.md)) ahead of its `autopilot` per-PR invocation, not instead of it, and only where the next bullet permits it.
    - **Dimension overrides bind by tier flooring, never narrative, and bind every capability this
      step exercises, not only the tier keyword it passes on.** Before invoking, lower the tier for
      a PR to the highest babysit-prs tier whose behavior exceeds no resolved dimension override
@@ -239,9 +239,10 @@ read's failure) in the session output, and stops: no `ScheduleWakeup`.
    All per-PR mechanics (checkout, fixes, threads, gates, fan-out) run under that skill's own
    contract, and the do-not-merge stance rides every invocation.
 5. **Escalate.** Anything needing an operator decision follows the convention's escalation
-   contract (below); a blocked action is escalated, never routed around.
+   contract (Escalation in [`../SKILL.md`](../SKILL.md); [escalation.md](escalation.md)); a blocked
+   action is escalated, never routed around.
 6. **Report and pace.** Update the no-progress streak, and, at the threshold, raise the stall
-   escalation, per the detector below; upsert the telemetry comment (cycle report + updated state
+   escalation, per [no-progress-detector.md](no-progress-detector.md); upsert the telemetry comment (cycle report + updated state
    block + guard mode + the `usage_sample` built from step 1's cycle-start reading, whose deltas
    cover the preceding interval and never this cycle's work) with the script
    [reference/telemetry-upsert.md](telemetry-upsert.md) names, and on any non-zero exit record the

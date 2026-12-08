@@ -104,10 +104,9 @@ failed. `--verdict` prints each PR's verdict lines, and `--once` also ends on a 
 `watch complete` line. A single `--pr` prints no prefix
 and uses the file names as given.
 
-Keep the script free of `rm`: an auto-mode session's safety check denied the inline `command`
-while it ran `rm` on a stderr temp file (issue #16201). The reads' stderr collects in `errs`. The
-same check later refused the inline script with no `rm` in it (issue #16353), so the watch runs it
-from the file. The REST read of a PR's checks lives in `lib/gh-reads-checks.sh`, which the
+Keep the script free of `rm` and run it from the file, never as an inline `command`: an auto-mode
+session's safety check can refuse either shape. The reads' stderr collects in `errs`. The REST read
+of a PR's checks lives in `lib/gh-reads-checks.sh`, which the
 script runs. For a one-off read, run the
 script once with `--snapshot <file>` and read the lines after the file's marker line: one
 `name: bucket` line per finished check, none for a pending one. The buckets and which result

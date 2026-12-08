@@ -49,10 +49,10 @@ into broader grants (the never-self-retry posture: a denial is a stop, not a sig
 
 `preflight.sh` only probes `permissions.allow`/`deny` **coverage** for a fixed git/gh verb set. It
 does not, and should not, probe the tracker script's `claim`/`reclaim` verbs (see "The allow floor"
-below for why a hand-maintained tracker-path rule doesn't fit that model). Work-loop self-observation
-`#1381` recorded a denial this preflight has no way to surface: the tracker script's `reclaim` verb was refused
-by the auto-mode classifier while the sibling `claim` verb on the same script, invoked moments
-later, was not. As of 2026-07-25, **neither** verb carries an explicit
+below for why a hand-maintained tracker-path rule doesn't fit that model). This preflight cannot
+surface one denial: the auto-mode classifier can refuse the tracker script's `reclaim` verb while
+allowing the sibling `claim` verb on the same script moments later. As of
+2026-07-25, **neither** verb carries an explicit
 `permissions.allow`/`deny` rule in the fleet's floor (`standards`
 `components/claude-permissions/claude-permissions.json`; recheck when that file gains a tracker-script rule). The asymmetry is therefore not an
 allow-list coverage gap of the kind this doc otherwise describes; it reads as the classifier's own
@@ -219,7 +219,6 @@ that worktree. Two cases:
   the floor are out of scope. This is a floor on
   the *harness*, not on the repository layout, so wherever the installed Claude Code saves
   repository-wide it is a documentation-completeness matter rather than a live defect.
-  Observation: the machine this was verified against ran v2.1.222.
 - **`--separate-git-dir` is ambiguous in git itself. It is not a preflight defect, and not maskable
   in silence.** For a repository created with `--separate-git-dir <path>/.git`, the main working tree is
   the directory holding the `.git` *file*, but git records no back-pointer to it. A recursive search
@@ -271,9 +270,7 @@ Code's default worktree location; `babysit-prs` defaults its `babysit_worktree_r
   and [§ Replace worktree creation with a hook](https://code.claude.com/docs/en/worktrees#replace-worktree-creation-with-a-hook)
   live.
 
-The exact root is operator-configurable and not yet a
-single documented constant across the fleet (the interim loop stopgap trusts `~/.claude-loop-worktrees`),
-so the preflight checks **coverage of whatever root the lane is configured to use**. It does not
+The exact root is operator-configurable, so the preflight checks **coverage of whatever root the lane is configured to use**. It does not
 hardcode a path. Register that root once, operator-side:
 
 ```jsonc
@@ -313,7 +310,8 @@ autonomous path drops a worktree cwd's own local file (see the `settings.local.j
 above). User-global settings and the main checkout's shared `settings.local.json` apply everywhere
 and are read regardless.
 
-It is report-only and always exits `0`. Each output line is one of:
+It is report-only: findings never change the exit code, which is `0` unless `jq` is missing or an
+argument is unknown or lacks its path (exit `2`, nothing checked). Each output line is one of:
 
 - `NOTE (a) …`: the cwd is not a git repository. Informational: a lane operating in an out-of-tree
   worktree proceeds once `(c)` is covered; a lane that needs a checkout at the cwd cannot.

@@ -198,7 +198,7 @@ write rejects a hostname-shaped id.
 
 `triage_repro_count` (default 2) and `triage_objection_window_hours` (default 0,
 off) have a repository layer as well: the same keys in the consuming repo's
-`docs/conventions/work-items.yaml`, checked by
+`<home>/work-items.yaml` (the convention home; default `docs/conventions`), checked by
 [`schemas/work-items.schema.json`](schemas/work-items.schema.json), win over the
 per-user values. Lowest first: the manifest default, `userConfig`, the
 repository file. Only `/work-items:triage` reads these two keys, through the bundled
@@ -367,8 +367,8 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
 | `decompose_container_publish` | boolean | *(none)* | When true, /work-items:decompose pre-selects the spec-container offer in its approval round for multi-session breakdowns; the approval gate stays mandatory. Unset or false: the plain ask, with a default answer of no. No default is declared, so unset stays distinct from false. |
-| `triage_repro_count` | number, *min 1* | `2` | Independent reproductions /work-items:triage needs, each with evidence in its comment, before it marks a bug confirmed. Default 2. The repository's docs/conventions/work-items.yaml overrides this per repo. |
-| `triage_objection_window_hours` | number, *min 0* | `0` | Hours after triage makes an item autonomous-eligible during which the work-loop lane skips it, so a person can object in a reply. 0 (the default) is off. The repository's docs/conventions/work-items.yaml overrides this per repo. |
+| `triage_repro_count` | number, *min 1* | `2` | Independent reproductions /work-items:triage needs, each with evidence in its comment, before it marks a bug confirmed. Default 2. The repository's work-items.yaml in its convention home (default docs/conventions) overrides this per repo. |
+| `triage_objection_window_hours` | number, *min 0* | `0` | Hours after triage makes an item autonomous-eligible during which the work-loop lane skips it, so a person can object in a reply. 0 (the default) is off. The repository's work-items.yaml in its convention home (default docs/conventions) overrides this per repo. |
 | `ai_disclaimer` | boolean | `false` | When true, autonomous work-items lanes (triage, work-loop, attend-queue answers, autonomous filing) start each tracker item and comment they create with the AI disclaimer. Default false, so lanes omit it. The repository's docs/conventions/work-items.yaml overrides this per repo. |
 | `medium` | string | `"auto"` | Where the /work-items:triage board page and /work-items:morning-brief's status page go. auto (default): a local file; terminal: no page; file: a local file; artifact: a private Artifact; hosted is read as artifact. A team rendered-views file never publishes. |
 | `branding` | string | *(none)* | Palette, type and logo overrides for rendered HTML pages as one JSON object matching branding in docs/conventions/rendered-views.yaml. Empty (default): shipped look. Repository team and personal override files win; invalid values are reported and ignored. |

@@ -3,7 +3,7 @@
 Machine-readable guards on `.github/recurring-schedule.json` rows. The schedule
 `notes` field remains defense-in-depth; these fields are what `/work-items:work`
 tier-4 selection and `/work-items:track recheck` consult before claiming or
-closing (#2052).
+closing.
 
 ## Field shape
 
@@ -15,7 +15,7 @@ Optional `precondition` object on a schedule row:
 | `prompt` | string | Inline guidance to surface when the precondition is not yet satisfied |
 | `requires_operator_confirmation` | boolean | When true, only an explicit operator confirmation satisfies the check, so autonomous lanes must skip the row |
 
-Rows without `precondition` behave as today.
+A row without `precondition` is claimed and closed with no precondition check.
 
 ## Supported `id` values
 
@@ -40,8 +40,8 @@ sets `requires_operator_confirmation: true` only when a person must confirm it.
 
 ## Seam helper
 
-`plugins/work-items/scripts/evaluate-schedule-precondition.sh` prints `met`,
-`unmet`, or `needs-confirmation` for a schedule row id. Pass
+`plugins/work-items/scripts/evaluate-schedule-precondition.sh` `<schedule.json> <item-id>` prints
+`no-precondition`, `met`, `unmet`, or `needs-confirmation`. Pass
 `--operator-confirmed` when the operator has affirmed a confirmation-style
 precondition. For a row with no operator gate, `met` means only that nothing
 holds the row: the script prints the row's `prompt` ahead of it, and the caller

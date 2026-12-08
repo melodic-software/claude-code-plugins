@@ -43,9 +43,8 @@ use to decide whether a work class could be promoted:
 - human-confirmed missed-blocking AI-review findings
 
 That section owns each input's definition and every threshold; this leaf restates neither. The
-digest only reports the inputs so an operator reading it sees them. It decides no promotion:
-promotion stays a human-ratified flip under
-[Promotion and demotion](../guardrails/work-classes.md#promotion-and-demotion).
+digest only reports the inputs so an operator reading it sees them. It decides no promotion;
+[Promotion and demotion](../guardrails/work-classes.md#promotion-and-demotion) does.
 
 ## Derived guardrail row
 

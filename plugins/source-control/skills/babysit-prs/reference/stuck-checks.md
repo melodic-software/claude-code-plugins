@@ -17,7 +17,7 @@ why that class is detected structurally rather than by age. Detection fires only
 `mergeStateStatus == UNSTABLE`. That state's own contract, "mergeable, every REQUIRED gate
 satisfied, a non-required commit status not passing", is why a stuck non-required check is not a
 required-check failure; the same fact is stated for the single-PR lifecycle in the pull-request
-skill's [readiness reference](../../pull-request/reference/readiness.md) (the `codex-review`
+skill's [readiness reference](../../pull-request/reference/readiness.md) (Gate 1's
 duplicate-row gotcha). Because detection is gated on `UNSTABLE`, every check reaching a stuck class
 is non-required by construction: the merge-state gate supplies the required/non-required split, so
 no per-check required flag is needed.

@@ -53,7 +53,7 @@ the enumerated flags selects a slice.
 
 `apply` with every argument supplied runs non-interactively, no prompts, so automation and
 headless use work. With arguments missing, discovery infers first and interviews only the
-gaps (convention ladder: config present → use it; absent → infer and persist; cannot infer →
+gaps (convention ladder: config present → use it; absent → infer, persist once the operator confirms; cannot infer →
 ask and offer to persist; otherwise → safe free-tier default).
 
 ## Discovery (apply)

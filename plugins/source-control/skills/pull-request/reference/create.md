@@ -92,7 +92,7 @@ The method's handling differs from the shared table in two ways:
 
 ### 2.3.1 Unrelated uncommitted changes check (mandatory)
 
-Before staging, run `git status --porcelain` and classify every modified/untracked file as **PR-related** or **unrelated**: files that don't belong in this PR, such as pre-existing edits from other sessions, hook auto-fixes, exploratory changes, or work from a different task.
+Before staging, run `git status --porcelain` and classify every modified/untracked file as **PR-related** or **unrelated**: files that don't belong in this PR, such as hook auto-fixes, exploratory changes, or work from a different task. Another session's WIP is not this run's to stash, include or discard: leave it in place and name it to the user ([monitor.md](monitor.md) Step 0).
 
 **Why this matters:** the branch is deleted after merge, and its uncommitted changes are lost; `git reflog` recovers only commits. `git stash` survives branch deletion (stashes live in `.git/refs/stash`, not on branches), but only if created before checkout/deletion.
 
@@ -120,7 +120,7 @@ Stage specific files (never `git add -A`), then invoke `/source-control:commit` 
 Only in a repository with a `fragment-plugins.txt` list in its `scripts/` directory; elsewhere skip this step, and the repository's own release record (a version bump plus CHANGELOG entry) applies. `/source-control:commit` writes a fragment per commit, but a branch can carry commits made outside it. After the last commit and before the push, run the script against the default branch with the drafted PR title (§2.4.1) as the message:
 
 ```bash
-printf '%s\n' "<PR title>" | bash "<plugin-root>/scripts/write-changelog-fragments.sh" --base "origin/<default-branch>"
+printf '%s\n' "<PR title>" | bash "<plugin-root>/scripts/write-changelog-fragments.sh" --base "$REMOTE/$DEFAULT_BRANCH"
 ```
 
 It writes a fragment, with the bump and section the title's Conventional Commits type maps to, only for a listed plugin the branch changes and that has no fragment from this branch yet; a plugin the list does not name keeps the per-PR bump. When it prints paths, stage them and commit through `/source-control:commit` (a `chore` subject naming the fragments). On exit 2 for a title it cannot map, rerun with `--level major|minor|patch|none`.

@@ -224,7 +224,9 @@ leaving.
   continue (question 3).
 - interview → design → plan, and a finished spec or plan → execution each hand off, then `/clear`
   (question 5).
-- implementation → review runs in fresh context, for example a reviewer subagent.
+- implementation → review: when the verification level dispatches a fresh-context reviewer, it
+  runs outside this session, for example as a reviewer subagent; under `light` or `off` the
+  self-review stays in this session (`context/pre-pr.md` step 2).
 - in an attended session, the next work item, when its durable artifacts hold everything it needs
   → `/clear` (question 4).
 - two failed corrections on one issue → `/rewind` to a restore point first when the attempts were

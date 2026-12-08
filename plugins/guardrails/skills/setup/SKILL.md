@@ -340,7 +340,8 @@ flags). Never runs from bare `apply`.
   `read-deny` rules the user said yes to.
 - Install any tool, during either `check` or `apply`. Guidance only. The only writes
   this skill ever performs are `apply install-git-hooks`' entry copies (at `scope=user`, the
-  stable copy under the user's git config directory) and the decisions it applies, the
+  stable copy under the user's git config directory), the decisions it applies, its declines
+  and the entry removals the user said yes to, the
   `apply read-deny` rules in the settings file its scope names, the confirmed
   `apply identity-domains` map, and `apply`'s confirmed cleanup of the retired hooks.
 - Weaken a guard: it reports and routes; disabling is always the user's explicit act

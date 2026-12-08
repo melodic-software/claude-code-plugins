@@ -229,17 +229,18 @@ if [ -n "$(git status --porcelain)" ]; then
   echo "Stashed uncommitted changes before worktree reuse."
 fi
 
-# 2. Get the latest default branch
-git fetch origin "$DEFAULT_BRANCH"
+# 2. Get the latest default branch from the fetch remote (create.md §2.2 resolver)
+REMOTE=$(bash "<skill-dir>/scripts/resolve-remote.sh") || exit 1
+git fetch "$REMOTE" "$DEFAULT_BRANCH"
 
 # 3. Create new branch from it (NOT checkout of the default branch — that's blocked in a worktree)
-git checkout --no-track -b <new-type>/<new-desc> "origin/$DEFAULT_BRANCH"
+git checkout --no-track -b <new-type>/<new-desc> "$REMOTE/$DEFAULT_BRANCH"
 
 # 4. Delete old merged branch (squash merge needs -D not -d)
 git branch -D <old-branch>
 ```
 
-`--no-track` keeps the new branch from tracking `origin/$DEFAULT_BRANCH`, which git sets by default when `-b` starts from a remote-tracking ref; its first `git push -u` then sets `origin/<new-type>/<new-desc>`.
+`--no-track` keeps the new branch from tracking `$REMOTE/$DEFAULT_BRANCH`, which git sets by default when `-b` starts from a remote-tracking ref; its first push then sets its own upstream.
 
 If a stash was created, report it and tell the user to inspect it with `git stash list` and restore it on an appropriate branch with `git stash pop`. Then report the transition and suggest `/clear` for fresh conversation context (`/clear` fires any SessionStart hooks the project registers; for the matcher values, read [hooks: SessionStart](https://code.claude.com/docs/en/hooks#sessionstart) live). Use `-D` not `-d` because squash merge changes the commit SHA.
 

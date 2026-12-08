@@ -79,14 +79,11 @@ sweep. The bare word `unattended` is not this flag: stop and name `--unattended`
    Every remote artifact is created unattended, so the issue-linkage decision
    is made up front, never left for an interactive prompt: use the closing
    keyword when the branch or context names an issue, otherwise an explicit
-   no-linkage reason. For an orphan branch, a hotfix, refactor, or drift
-   sweep with no issue in its name, open the PR with the forge's own tooling,
-   passing that no-linkage reason, the title, and the body non-interactively:
-   the guaranteed non-interactive path. Route through
-   `/source-control:pull-request create` (if enabled) or a
-   work-item capability only when it can run unattended with that decision
-   passed in; if it would stop to ask, use `git` and the forge's own tooling
-   carrying the same decision instead.
+   no-linkage reason. Open the PR through
+   `/source-control:pull-request create --unattended` (if enabled), passing
+   that decision, the title, and the body; without it, use a work-item
+   capability that runs unattended with the same inputs, or else the forge's
+   own tooling, passing them non-interactively.
 4. **Local hygiene.** Prune only what is provably safe: branches whose work is
    fully merged, worktrees with no uncommitted or stashed state and no
    irreplaceable ignored files, background work that has genuinely finished.

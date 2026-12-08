@@ -233,17 +233,20 @@ step 1 and before any tracker read or write:
 | `triage_objection_window_hours` | `0` (off) | step 5's objection window |
 
 Layers, lowest first: the manifest default, then the per-user `userConfig` value, then the
-repository's `docs/conventions/work-items.yaml` (schema:
+repository's `<home>/work-items.yaml`, the file that holds the binding (schema:
 [`${CLAUDE_PLUGIN_ROOT}/schemas/work-items.schema.json`](${CLAUDE_PLUGIN_ROOT}/schemas/work-items.schema.json);
 layer order from ADR 0064 Decision 8; these keys have no `~/.claude` file or personal override). For each key:
 
 1. **Repository.** When the invocation carried `--config-ref <ref>`, check `<ref>` before any
    command uses it: it must match `^[0-9a-f]{40}$`, or match `^origin/[A-Za-z0-9._/-]+$` and
    contain no `..`. Anything else stops the triage with no mutation, reporting the ref as
-   rejected; the ref text is never put on a command line. Then, from the repository root, run
-   `bash "${CLAUDE_PLUGIN_ROOT}/skills/triage/scripts/parse-concern-value.sh" docs/conventions/work-items.yaml <key>`,
-   with `--ref '<ref>'` (the checked ref, single-quoted) before the file argument when one was
-   given. Non-empty output is the value, from layer `repository`. Exit 2 under `--ref` (a ref
+   rejected; the ref text is never put on a command line. Then, from the repository root, resolve
+   `<home>` with `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh" --root .`: exit 0
+   prints `<home>` on stdout, exit 1 means `docs/conventions`, exit 4 or 5 means no repository layer, and exit 2 or 3 stops the
+   triage with its message. Run
+   `bash "${CLAUDE_PLUGIN_ROOT}/skills/triage/scripts/parse-concern-value.sh" <home>/work-items.yaml <key>`.
+   When a ref was given, pass `--ref '<ref>'` (the checked ref, single-quoted) to the resolver,
+   and to `parse-concern-value.sh` before the file argument. Non-empty output is the value, from layer `repository`. Exit 2 under `--ref` (a ref
    that does not resolve) stops the triage: report it and never fall back to the working tree,
    since the caller asked for a pinned read. Read every key through that script, even when the file looks simple enough to read by eye: a plain read skips its parsing and its `--ref` pin. When `--config-ref` passed the check, the report names the ref and the form it matched (a 40-hex commit id or `origin/<name>`), so a reader can see it was checked before use.
 2. **Per user.** Otherwise the value is `${user_config.triage_repro_count}` or
@@ -252,7 +255,7 @@ layer order from ADR 0064 Decision 8; these keys have no `~/.claude` file or per
    `userConfig`.
 3. **Check the value.** The repro count must be a whole number of at least 1, the window a number
    of at least 0. A value outside that never stops the triage (ADR 0064 Decision 7). Name where it
-   came from (`docs/conventions/work-items.yaml` or the `userConfig` option), the key and the
+   came from (`<home>/work-items.yaml` or the `userConfig` option), the key and the
    value, and drop that layer. Layers are read highest first, so no valid higher layer is left:
    the key takes its manifest default from layer `default`. Never use a lower layer's value, so an
    invalid repository value does not fall back to the per-user one. Then continue.
@@ -355,7 +358,7 @@ Classify **bug vs enhancement** first (bugs get reproduced; rejected enhancement
 - **Autonomous lane**. Triage is running unattended as a `/loop` or `/schedule` AFK session whose **lane standing directive**, the text supplied with its `/loop` / `/schedule` invocation that authorizes triage mutations, already satisfies the direction gate. This is **not** the `discipline` plugin's sense of "standing rules" (project-configured rules in consumer settings); here the lane directive **is** the direction this gate requires: treat the gate as satisfied and proceed through verification and outcome without a human turn, with each comment and item you create carrying the AI disclaimer when the setting in "AI disclaimer" below resolves `true`. A general mandate such as "handle routine work" counts only when it explicitly authorizes triage label/comment mutations; otherwise fall back to the interactive branch. Blocking here would deadlock the lane: the gate is met by the lane's mandate, not skipped.
 - **Both branches verify first.** Before the operator answers, an interactive run verifies only with checks that run nothing the item supplies: reading the report, the diff and the default branch, and listing linked PRs (an idea issue has nothing to verify). Running a PR's code or a reporter's steps, and every write (the verification comment and its labels included), waits for direction.
 
-A lane triaging many items holds to the provider's API budget ([`tracker-seam.md`](${CLAUDE_PLUGIN_ROOT}/reference/tracker-seam.md) "Gotchas"): its writes go one at a time, and a rate-limit error stops the run's tracker calls, never a retry.
+A lane triaging many items holds to the provider's API budget and rate-limit cadence ([`tracker-seam.md`](${CLAUDE_PLUGIN_ROOT}/reference/tracker-seam.md) "Gotchas").
 
 ### 3. Verify, before any interview
 

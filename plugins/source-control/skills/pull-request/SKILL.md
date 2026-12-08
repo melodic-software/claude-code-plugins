@@ -90,7 +90,7 @@ For runs spanning 3+ phases, copy `${CLAUDE_PLUGIN_ROOT}/skills/pull-request/tem
 | `reassess [<pr>] [--act] [--state-dir <dir>]` | Reassess | Judge whether one open PR should still land, even when green and mergeable, and return `continue`, `rework` or `close` with its evidence: report-only unless `--act` carries out the verdict. `--state-dir` defaults to `${CLAUDE_PLUGIN_DATA}/state/babysit-prs`. Detail: [reference/reassess.md](reference/reassess.md). |
 | `status` | Report only | Unified status across all phases, with the pr-verify verdict at the head from `scripts/monitor-poll.sh --verdict` ([reference/monitor.md](reference/monitor.md) B3) |
 | `full` | Phase 1-4 | Run prep → create → monitor → merge end-to-end |
-| `fetch-logs <pr\|run> [--raw\|--job <job-id>]` | CI log retrieval | Pull failed-CI evidence: default = `::error`/`::warning` annotations only (cheapest); `--raw` = full ZIP dump for archive review; `--job <id>` = per-job plain text |
+| `fetch-logs <pr\|run> [--failed\|--raw\|--job <job-id>]` | CI log retrieval | Pull failed-CI evidence: default = `::error`/`::warning` annotations only (cheapest); `--raw` = full ZIP dump for archive review; `--job <id>` = per-job plain text |
 | `view [<pr>] [--repo <owner/repo>] [--diff] [--out <file>]` | Read only | One PR's facts as JSON, or its diff with `--diff`; no number reads the current branch's PR. See [reference/read.md](reference/read.md) |
 | `list [--head <branch>\|--head-match <ERE>] [--search <text>] [--state open\|closed\|merged\|all] [--repo <owner/repo>]` | Read only | PRs as a JSON array, open by default |
 | `review-comments (--prs <n> \| --pr <number>) [--repo <owner/repo>]` | Read only | The review comments of the last `<n>` merged PRs, or of one PR, as JSON lines. See [reference/read.md](reference/read.md) |
@@ -98,7 +98,8 @@ For runs spanning 3+ phases, copy `${CLAUDE_PLUGIN_ROOT}/skills/pull-request/tem
 
 For the all-PR continuous loop (discover every open PR, work each to readiness, self-pace), use
 the sibling skill `/source-control:babysit-prs`. It wraps this skill's per-PR review discipline
-in fleet orchestration and never merges.
+in fleet orchestration. Its default safe tier never merges; its `worker` and `autopilot` tiers
+merge only PRs its deterministic merge gate proves ready.
 
 ## Action defaults
 
@@ -184,7 +185,7 @@ then: it owns the phase-to-phase handoff state, the abort points, and what `full
 differently from running the four phases by hand. Any other action routes through the phase table
 above instead.
 
-## Fetch CI logs (`/source-control:pull-request fetch-logs <pr|run> [--raw|--job <job-id>]`)
+## Fetch CI logs (`/source-control:pull-request fetch-logs <pr|run> [--failed|--raw|--job <job-id>]`)
 
 Public action for failed-CI evidence, a tiered fetch chain: cheapest signal first, escalating only when the lower tier is insufficient. Consumers say what they want; the skill picks the internal helper from the flags.
 
@@ -192,8 +193,8 @@ Public action for failed-CI evidence, a tiered fetch chain: cheapest signal firs
 
 | Invocation | What it returns | When to use |
 |------------|-----------------|-------------|
-| `fetch-logs <pr-number>` (default) | `::error::` + `::warning::` annotations across all failed jobs | First-pass. Usually enough to identify the cause |
-| `fetch-logs <pr-number> --failed` | Annotations from failed jobs only | When the run has many jobs and noise is a concern |
+| `fetch-logs <pr-number>` (default) | `::error::` + `::warning::` annotations from every check run at the PR's head | First-pass. Usually enough to identify the cause |
+| `fetch-logs <pr-number> --failed` | Annotations from failed check runs only (failure, timed out, action required, cancelled) | When the run has many jobs and noise is a concern |
 | `fetch-logs <run-id> --raw` | Full CI log archive, dumped in scope | When annotations are sparse / missing. Debug-grade detail |
 | `fetch-logs <run-id> --job <job-id>` | Plain-text log of one job | Targeted dive after seeing which job failed |
 
@@ -221,12 +222,12 @@ reported.
 
 ## Important notes
 
-- **Side effects**: this skill commits, pushes, creates PRs, and merges. User approval gates at each dangerous step (commit message, CI fix, merge outside the [reference/merge.md](reference/merge.md) §4.2.1 merge after AI review) are the human checkpoints the skill enforces
+- **Side effects**: this skill commits, pushes, creates PRs, and merges. User approval gates at each dangerous step (commit message, a CI fix with several viable approaches, a human reviewer's comment, merge outside the [reference/merge.md](reference/merge.md) §4.2.1 merge after AI review) are the human checkpoints the skill enforces
 - **Finding verification is non-negotiable** (the first gate under Purpose)
 - **Research-driven fixes** are the point of the monitor phase: a short research burst costs little; an unresearched fix costs a lot
 - **Max 3 CI fix iterations**, to stop fix-push-fail loops
 - **Findings triage**:
-  - **Bot comments classified CORRECT** (Codex, claude-review, etc., after evidence-based verification against actual code): **auto-fix + test + react 👍 + D5 reply in the same turn, then push with the round's other fixes and post the D7 reply** ([monitor.md](reference/monitor.md) §3.3.2). No user-approval pause: the CORRECT/INCORRECT classification is the safety gate. Applies when the fix is small and scoped (<~50 LOC, single concern); pause for cross-cutting refactors even when CORRECT
+  - **Bot comments classified VALID (fix now)** (Codex, claude-review, etc., after evidence-based verification against actual code): **auto-fix + test + react 👍 + D5 reply in the same turn, then push with the round's other fixes and post the D7 reply** ([monitor.md](reference/monitor.md) §3.3.2). No user-approval pause: the VALID/INCORRECT classification is the safety gate. Applies when the fix is small and scoped (<~50 LOC, single concern); pause for cross-cutting refactors even when VALID
   - **Bot comments classified INCORRECT**: autonomous 👎 reaction + reply with research-backed counter-evidence. Never silently ignore
   - **Human reviewer comments**: always pause for user approval before reacting or fixing, regardless of classification
 - **Prep skips the review/simplify work when no `code` class is detected**, and the pre-PR check reduces to lint. `ready` still reviews a diff that touches an instruction surface ([definition](reference/ready-for-review.md#docs-only-and-instruction-surfaces)). Extra project-specific prep-evidence requirements come from the consuming project's own hooks
@@ -328,10 +329,10 @@ later. Where each plugin variable resolves: the plugins reference,
 - **Monitor is async, not serial.** Process comments as they arrive while CI is still running; bots post at different times
 - **Check mergeable before polling CI.** While the PR's mergeability reports a conflict, expect no new CI runs (GitHub: [`pull_request`](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request)). Integrate the default branch first, then poll
 - **A green review lane can mean nothing was reviewed.** These lanes report on their session, not their output: a session that ends without error goes green even when it posted no review and no finding. No guard beside the lane judges what it posted; B2 ([reference/monitor.md](reference/monitor.md)'s per-iteration checklist) is the only productivity check, and billing is no signal, since the session is billed either way. Judge a review lane by what it produced (B2), never by its check row, and run the review locally when it produced nothing
-- **Never merge with unclassified FAILURE check runs.** Every FAILURE must be investigated and then fixed, or named in the guardrails `merge_guard_ignored_checks` setting, before merge is even suggested; no failure is informational. See [readiness.md](reference/readiness.md) for the full 6-gate checklist
+- **Never merge with unclassified FAILURE check runs.** Every FAILURE must be investigated and then fixed, or named in the guardrails `merge_guard_ignored_checks` setting, before merge is even suggested; no failure is informational. See [readiness.md](reference/readiness.md) for the full gate checklist
 - **"No comments" does not mean "ready."** Comment-only actors post at unpredictable times; a 2-minute cooldown after the last check-run completion or comment arrival prevents the race. See readiness.md Gate 5
 - **Security scans are always blocking.** Any check run or bot comment reporting security findings (secrets, vulnerabilities) triggers mandatory triage; even a false positive must be explicitly classified and documented before merge
 - **Discover actors, don't hardcode them.** Security tools and AI reviewers change. Monitor discovers actors from the PR's checks and comments, classifies them by category (CI, security, review), and evaluates accordingly
 - **Uncommitted changes are silently lost on branch deletion.** `git reflog` recovers only commits. Before staging (Phase 2.3.1) and before the post-merge worktree transition (Phase 4.3), check `git status --porcelain` for unrelated uncommitted changes and stash them (`git stash push -m "desc" -- <files>`); stashes survive branch deletion. Never silently ignore uncommitted changes
 - **Cloud sessions poll.** Autonomous cloud sessions (`CLAUDE_CODE_REMOTE=true`) poll the PR's checks and comment surfaces on a fixed 90s cadence, and subscribe to PR activity where offered so reviews and failed checks wake them sooner. The poll stays, since pushes and green checks produce no event (§3.0.0 of monitor.md holds the decision, its pointer and its recheck trigger)
-- **Monitor checks the push channel first, then falls back.** Three tiers on local CLI sessions: (1) **push channel** (when your environment ships a forge-events MCP channel; ~0 idle requests), (2) **Monitor tool** (a `Monitor` watch armed with an explicit `timeout_ms` and re-armed at each deadline, per monitor.md §3.0.1; 90s poll fires on real CI/comment events; cancel via `TaskStop`), (3) fixed-interval cron polling (deprecated, wasteful). Check for a channel before the Monitor tool: polling sends seven conditional reads per 90s interval vs ~0 idle with push delivery. **Pointer**: for what a conditional read counts against the rate limit, fetch [Use conditional requests](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#use-conditional-requests) live
+- **Monitor checks the push channel first, then falls back.** Three tiers on local CLI sessions: (1) **push channel** (when your environment ships a forge-events MCP channel; ~0 idle requests), (2) **Monitor tool** (a `Monitor` watch armed with an explicit `timeout_ms` and re-armed at each deadline, per monitor.md §3.0.1; it wakes on CI/comment events; cancel via `TaskStop`), (3) a `run_in_background` poll where Monitor is unavailable (monitor.md §3.0.0). Check for a channel before the Monitor tool: polling sends seven conditional reads per 90s interval vs ~0 idle with push delivery. **Pointer**: for what a conditional read counts against the rate limit, fetch [Use conditional requests](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#use-conditional-requests) live
