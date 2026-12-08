@@ -83,7 +83,7 @@ const BROKEN = "broken:";
 const brokenLine = (text) => `broken task or environment, reported by the run: ${text}`;
 
 const BROKEN_MAX = 10;
-const neutral = (text) => oneLine(text.replace(/[^A-Za-z0-9 .,()'_\/-]+/g, " "));
+const neutral = (text) => oneLine(text.replace(/[^A-Za-z0-9 .,()'_/-]+/g, " "));
 
 export function brokenReports(warnings) {
   const counts = new Map();

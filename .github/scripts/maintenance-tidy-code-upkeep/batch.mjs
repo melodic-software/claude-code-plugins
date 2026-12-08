@@ -98,7 +98,7 @@ Change only lines listed in \`${POST_MERGE_LINES_PATH}\`, plus a changelog fragm
   }
   return `You run the daily code-tidying upkeep batch. ${sections.join("\n\n")}
 
-Then write ${PLAN_PATH} as JSON, one sweeps entry per area${postMerge ? " (and `" + POST_MERGE_SLUG + "`)" : ""} you finished or found blocked:
+Then write ${PLAN_PATH} as JSON, one sweeps entry per area${postMerge ? ` (and \`${POST_MERGE_SLUG}\`)` : ""} you finished or found blocked:
 
 {"schema":"${SCHEMA}","base_sha":"${baseSha}","sweeps":[
   {"slug":"<slug from the branch name>","outcome":"clean"},
@@ -157,7 +157,7 @@ export function validatePlan(text, { areas, postMerge = null, date, baseSha }) {
 export const blockedLine = (sweep) =>
   scanLeak(sweep.reason).block
     ? `upkeep area ${sweep.slug} is blocked; its reason is withheld because it has a credential shape`
-    : `upkeep area ${sweep.slug} is blocked: ${sweep.reason.replace(/[^A-Za-z0-9 .,()'_\/-]+/g, " ").trim()}`;
+    : `upkeep area ${sweep.slug} is blocked: ${sweep.reason.replace(/[^A-Za-z0-9 .,()'_/-]+/g, " ").trim()}`;
 
 const CLOSING = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b:?\s*(?:(?:[\w.-]+\/[\w.-]+)?#\d|https?:\/\/github\.com\/[\w.-]+\/[\w.-]+\/issues\/\d)/i;
 
