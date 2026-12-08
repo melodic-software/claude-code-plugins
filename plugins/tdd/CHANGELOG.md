@@ -3,6 +3,12 @@
 All notable changes to the `tdd` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.6.15] - 2026-12-08
+
+### Fixed
+
+- The principles skill no longer claims that both web-sourced reference files carry a recheck trigger; only property-based-testing.md has one.
+
 ## [0.6.14] - 2026-12-07
 
 ### Fixed

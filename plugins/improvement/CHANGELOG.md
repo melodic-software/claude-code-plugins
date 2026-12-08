@@ -3,6 +3,12 @@
 All notable changes to the `improvement` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.3.3] - 2026-12-08
+
+### Fixed
+
+- `/improvement:find` now always runs its four shipped Stage 1 scripts, and unattended runs dispatch `/architecture:improve` only through the capped Stage 2 selection; `/improvement:setup apply` now cleans retired conventions that `check` reports.
+
 ## [1.3.2] - 2026-12-08
 
 ### Changed

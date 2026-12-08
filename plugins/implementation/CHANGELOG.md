@@ -3,6 +3,13 @@
 All notable changes to the `implementation` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.1.5] - 2026-12-08
+
+### Fixed
+
+- The implement skill's refactor and phase-review notes now point at the passages that actually hold the `refactor_compat` placeholder and the `Review:` tag table.
+- The shipped `report` return-contract copy now has the parent write the artifact's verification line from the verifier's grade rather than its run verdict.
+
 ## [1.1.4] - 2026-12-05
 
 ### Fixed

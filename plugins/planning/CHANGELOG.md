@@ -3,6 +3,13 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.6.27] - 2026-12-08
+
+### Fixed
+
+- Planning instructions now drop stale citations, history notes and unsupported timing claims: the shared-page docs list the `logs --summary` command, the snapshot map stops claiming the page reads a theme, and the settings reference points to the pre-confirmed rule for where the trusted-actor list lives.
+- Corrected stale section pointers, check-table statuses, and wording conflicts in the plan, prd, setup and wayfind skills: plan skill pointers now name context/create.md, setup reports PASS/WARN/INFO, a PRD start-fresh always records a restart note, and wayfind's dossier-branch deletion follows work step 8.
+
 ## [8.6.26] - 2026-12-08
 
 ### Changed

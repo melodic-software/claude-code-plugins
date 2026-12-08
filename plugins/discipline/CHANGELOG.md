@@ -5,6 +5,12 @@ All notable changes to the `discipline` plugin are documented here. Format follo
 
 Entries below `0.9.0` were released under the plugin's former name, `re-anchor`.
 
+## [0.31.22] - 2026-12-08
+
+### Fixed
+
+- The discipline settings reference now cites the current layer-order decision and limits "no reader script" to `lever_scope`, and `/discipline:setup` no longer says `apply` writes only one file when it can also add a confirmed convention-home region.
+
 ## [0.31.21] - 2026-12-03
 
 ### Changed
