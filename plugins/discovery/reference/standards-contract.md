@@ -260,7 +260,7 @@ index, so the standards they follow reach every repository they work in.
 
   ```yaml
   ---
-  standards-contract: 2.0.2
+  standards-contract: 2.0.3
   trusted_owners:
     - my-org
   standards_repositories:
