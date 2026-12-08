@@ -112,8 +112,8 @@ Small content (1–2 decisions) stays terminal markdown whatever the medium.
 | Content | Medium and surface | Render as |
 |---|---|---|
 | Big / decision-dense (roughly 3+ decisions) | `medium` resolves to `artifact`, and the Artifact tool is present in this session | **Published HTML artifact** |
-| Big / decision-dense | Any other medium, file writing useful | **Local HTML file** in the OS temp directory; hand back the path |
-| Small (1–2 decisions), or no useful file surface | any | **Structured terminal markdown** |
+| Big / decision-dense | `medium` resolves to `file`, is `null`, or names the row above without its surface; file writing useful | **Local HTML file** in the OS temp directory; hand back the path |
+| Small (1–2 decisions), `medium` resolves to `terminal`, or no useful file surface | any | **Structured terminal markdown** |
 
 The shipped default is the local HTML file: publish only when `medium` resolves to `artifact`, and
 degrade down the ladder when a surface is absent. Never claim a decision table was rendered when only prose was produced.
