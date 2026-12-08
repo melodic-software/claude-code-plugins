@@ -201,7 +201,8 @@ The poll keeps its 90s cadence: readiness needs every check terminal, the curren
      `REVIEW <login> [<state>] #<id>` line for each new item on all three review surfaces
      (issue-level comments, inline review comments, review bodies), and advances its watermark only
      when every fetch succeeded, so a transient failure never skips a comment. The line carries no
-     comment text: per-iteration checklist step C4 reads every body in full.
+     comment text, and an edited comment prints its line again unchanged: per-iteration checklist step C4
+     reads every body in full, a repeated id included.
    - Runs the Gate 7 thread read through the plugin's `scripts/source-control-review-threads`
      immediately on a submitted-review event, on each safety poll, and every 4th poll in fallback
      mode, emitting `REVIEW-THREADS unresolved=<n>` when the unresolved count, or

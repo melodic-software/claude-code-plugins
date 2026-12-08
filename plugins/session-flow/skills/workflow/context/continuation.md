@@ -7,7 +7,7 @@ whenever "continue, clear, handoff, background, stop, or compact?" is the live q
 ## Contents
 
 - [Outcome set (derived, not inherited)](#outcome-set-derived-not-inherited)
-- [Zone input (presence-gated, conservative)](#zone-input-presence-gated-conservative)
+- [Zone input (presence-gated)](#zone-input-presence-gated)
 - [Informant inputs (presence-gated pointers, never duplicated reads)](#informant-inputs-presence-gated-pointers-never-duplicated-reads)
 - [The router: ask in order, first yes wins](#the-router-ask-in-order-first-yes-wins)
 - [Output shape: suggest by default](#output-shape-suggest-by-default)
@@ -26,7 +26,7 @@ spawn-brief decision owned by `session-flow:orchestrate` (if enabled); question 
 only entrance and is the router's one non-terminal edge. A cloud session is not a terminal either:
 it rides along as advice (Output shape, below).
 
-## Zone input (presence-gated, conservative)
+## Zone input (presence-gated)
 
 When the `context-usage` plugin is enabled, look up this session's zone word with its
 `mcp__context-usage__status` pull tool (the `zone` field), or resolve it from the snapshot per its

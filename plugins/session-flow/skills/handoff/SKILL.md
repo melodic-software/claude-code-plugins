@@ -176,7 +176,7 @@ skill needs the user's explicit request for a handoff.
 
 Before choosing a handoff method or waiting on work, read `zone` once this turn from
 `mcp__context-usage__status` (if enabled). Use ToolSearch if deferred and interpret
-[legacy zone names as the router does](../workflow/context/continuation.md), "Zone input (presence-gated, conservative)".
+[legacy zone names as the router does](../workflow/context/continuation.md), "Zone input (presence-gated)".
 If the user says urgent or the zone is `heavy`, follow the [urgent handoff procedure](../../reference/save-point.md#urgent-handoff).
 Write and validate the full file and skip the position panel and checklist echo. Otherwise use
 the normal path, including for a missing tool, `unknown`, or `evidence_degraded` alone.

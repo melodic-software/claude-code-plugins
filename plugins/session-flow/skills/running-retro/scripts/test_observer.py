@@ -1468,11 +1468,11 @@ class LedgerAndRetention(unittest.TestCase):
             self.assertEqual(PRODUCED_RUN_RECORD, without_at(run))
 
     def test_run_that_times_out_or_cannot_start_is_recorded(self):
-        for error in (
-            subprocess.TimeoutExpired("claude", 600.0),
-            FileNotFoundError("claude"),
+        for error, name in (
+            (subprocess.TimeoutExpired("claude", 600.0), "TimeoutExpired"),
+            (FileNotFoundError("claude"), "FileNotFoundError"),
         ):
-            with self.subTest(error=type(error).__name__):
+            with self.subTest(error=name):
 
                 def fail(error=error):
                     raise error
@@ -1487,8 +1487,8 @@ class LedgerAndRetention(unittest.TestCase):
                     (run,) = status["analysis_runs"]
                     self.assertEqual(
                         {
-                            "failed": type(error).__name__,
-                            "timeout_secs": ob.analysis_timeout_secs,
+                            "failed": name,
+                            "timeout_secs": 600.0,
                         },
                         without_at(run),
                     )
