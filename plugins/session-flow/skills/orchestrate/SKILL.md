@@ -56,9 +56,9 @@ told:
    before a fan-out decision
    (the contract owns the snapshot path, staleness rule, and bands. Read them there; this
    imperative consumes only the word, no band values). Never estimate your own remaining window,
-   that guess is the failure the seam replaces. A degraded or `unknown` zone shifts the balance
-   toward delegating context-heavy legs and shrinking what returns; a healthy zone is license to
-   keep sequential, shared-context work inline.
+   that guess is the failure the seam replaces. A `heavy` or `unknown` zone shifts the balance
+   toward delegating context-heavy legs and shrinking what returns; a `light` or `moderate` zone
+   is license to keep sequential, shared-context work inline.
 2. SPEC EVERY SPAWN. Every brief states why the work is wanted, what done looks like, when to
    stop and ask, and a deliberately chosen capability tier, on top of the brief elements the
    multi-agent post lists. Pointer: [Give the reason, not only the request](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5#give-the-reason-not-only-the-request);

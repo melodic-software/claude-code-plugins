@@ -638,9 +638,9 @@ poll_pr() {
     "pulls/$PR_NUMBER/reviews?"; do
     # shellcheck disable=SC2016 # $ts is a jq variable
     case "$surface" in
-      issues/*) row='select(.updated_at >= $ts) | "COMMENT \(.user.login): \(.body[:80])"' ;;
-      */comments*) row='select(.updated_at >= $ts) | "INLINE-COMMENT \(.user.login): \(.body[:80])"' ;;
-      *) row='select(.submitted_at > $ts) | "REVIEW \(.user.login) [\(.state)]: \(.body[:80])"' ;;
+      issues/*) row='select(.updated_at >= $ts) | "COMMENT \(.user.login) #\(.id)"' ;;
+      */comments*) row='select(.updated_at >= $ts) | "INLINE-COMMENT \(.user.login) #\(.id)"' ;;
+      *) row='select(.submitted_at > $ts) | "REVIEW \(.user.login) [\(.state)] #\(.id)"' ;;
     esac
     if ! cget "repos/$OWNER/$REPO/${surface}per_page=$per_page" defer; then
       fetch_ok=0

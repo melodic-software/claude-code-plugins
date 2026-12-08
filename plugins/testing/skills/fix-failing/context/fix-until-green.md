@@ -24,6 +24,10 @@ Offer it; launch only on the user's yes. The run edits the working tree and comm
    of the JSON it prints. When it does not resolve, omit `args.roles` and say once in the report
    that enabling the multi-agent plugin makes this routing configurable; the workflow's built-in
    fallbacks then apply.
+5. **Verification level.** Run the `read-verification.sh` command SKILL.md gives and copy its `verification:` line into the report
+   ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)).
+   Under `standard` and `strict` pass `finalVerify: true`; under `light` and `off` pass
+   `finalVerify: false`. The per-round weakening check and the base re-run run at every level.
 
 ## Launch
 
@@ -36,7 +40,7 @@ Offer it; launch only on the user's yes. The run edits the working tree and comm
 | `maxRounds` | Fix rounds, default 3, clamped to 1-5. |
 | `maxConcurrent` | Fixer wave size, default 2, clamped to 1-16. |
 | `roles` | The route output above, or omitted. |
-| `finalVerify` | Default true: after a green run that dispatched any fixer, one verifier re-runs the command and reviews the whole diff. The base re-run below runs either way. |
+| `finalVerify` | Set by step 5 (the workflow defaults it to true when omitted): after a green run that dispatched any fixer, one verifier re-runs the command and reviews the whole diff. The base re-run below runs either way. |
 
 For an unattended or lane run, keep `maxRounds` and `maxConcurrent` at their defaults: which runs
 pause at a usage limit is upstream's rule; see

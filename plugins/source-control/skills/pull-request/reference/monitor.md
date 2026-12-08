@@ -197,9 +197,11 @@ The poll keeps its 90s cadence: readiness needs every check terminal, the curren
    - Emits one `name: bucket` line for each check that newly reaches `pass`, `fail`, `skipping` or
      `cancel`, from a REST read that reports the same rows and buckets as the CLI's checks list,
      commit statuses included.
-   - Emits a `COMMENT`, `INLINE-COMMENT` or `REVIEW` line for each new item on all three review
-     surfaces (issue-level comments, inline review comments, review bodies), and advances its
-     watermark only when every fetch succeeded, so a transient failure never skips a comment.
+   - Emits a `COMMENT <login> #<id>`, `INLINE-COMMENT <login> #<id>` or
+     `REVIEW <login> [<state>] #<id>` line for each new item on all three review surfaces
+     (issue-level comments, inline review comments, review bodies), and advances its watermark only
+     when every fetch succeeded, so a transient failure never skips a comment. The line carries no
+     comment text: per-iteration checklist step C4 reads every body in full.
    - Runs the Gate 7 thread read through the plugin's `scripts/source-control-review-threads`
      immediately on a submitted-review event, on each safety poll, and every 4th poll in fallback
      mode, emitting `REVIEW-THREADS unresolved=<n>` when the unresolved count, or

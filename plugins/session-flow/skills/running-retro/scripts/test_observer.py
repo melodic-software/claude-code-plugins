@@ -1467,6 +1467,32 @@ class LedgerAndRetention(unittest.TestCase):
             (run,) = status["analysis_runs"]
             self.assertEqual(PRODUCED_RUN_RECORD, without_at(run))
 
+    def test_run_that_times_out_or_cannot_start_is_recorded(self):
+        for error in (
+            subprocess.TimeoutExpired("claude", 600.0),
+            FileNotFoundError("claude"),
+        ):
+            with self.subTest(error=type(error).__name__):
+
+                def fail(error=error):
+                    raise error
+
+                with tempfile.TemporaryDirectory() as d:
+                    tmp = Path(d)
+                    ob = make_observer(tmp, analysis=True, session_id="cut")
+                    ob.obs_path.write_text('{"t":"user"}\n', encoding="utf-8")
+                    with fake_analysis_run({}, on_run=fail):
+                        self.assertFalse(ob._run_analysis())
+                    status = json.loads(ob.status_path.read_text(encoding="utf-8"))
+                    (run,) = status["analysis_runs"]
+                    self.assertEqual(
+                        {
+                            "failed": type(error).__name__,
+                            "timeout_secs": ob.analysis_timeout_secs,
+                        },
+                        without_at(run),
+                    )
+
     def test_analysis_runs_survive_a_status_write_and_a_new_observer(self):
         with tempfile.TemporaryDirectory() as d:
             tmp = Path(d)

@@ -52,16 +52,6 @@ actions below:
 and executing one item, raw-intake evaluation, plan decomposition and the marker sweep belong to
 the sibling skills under "Sibling-skill verbs".
 
-## Emit checklist
-
-For the multi-step actions (`add`, `start`, `done`, `recheck`), copy the matching action section of
-[`${CLAUDE_PLUGIN_ROOT}/templates/checklist.md`](${CLAUDE_PLUGIN_ROOT}/templates/checklist.md) into
-`<memory_dir>/<slug>/work-items-checklist.md` (default `.work/`), a memory-tier write
-([`${CLAUDE_PLUGIN_ROOT}/reference/tracker-seam.md`](${CLAUDE_PLUGIN_ROOT}/reference/tracker-seam.md)
-"Memory-tier writes" owns the slug and the self-ignore guard).
-Tick each step as completed. Single-action reads (`stats`, `list`, `search`, `due`, `view`, `changes`,
-`labels`, `wayfind-labels`), `dossier-branches`, `audit` and `edit` don't need a checklist.
-
 ## Next
 
 - A picked item: `/work-items:work`.
