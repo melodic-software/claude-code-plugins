@@ -303,7 +303,7 @@ test('#16816: a second /plugin-profile while the pane is open is refused, and th
 test('#16816: a pick in an open pane is refused while a switch from before waits for its reload', async ($, on) => {
   const w = world(on, ['Apply'])
   let armed = false
-  on('state.get', ($: unknown, e: { key: string }, next: (e: unknown) => unknown) =>
+  on('state.get', (_, e, next) =>
     armed && e.key === 'switch' ? { value: { value: { profile: 'build', phase: 'armed' }, version: 1 } } : next(e),
   )
   expect((await run($)).text).toBe(PICK_IN_PANE)
@@ -341,8 +341,8 @@ test('#16816: once the pane closes, /plugin-profile opens it again', async ($, o
 test('AC6: where the pane cannot be placed, the picker pages through every profile, previews the pick, asks, then writes the on entries', async ($, on) => {
   const w = world(on, [MORE, 'review', 'Apply'], { noPane: true })
   const { text } = await run($)
-  expect(w.asks[0].options).toEqual(['build', 'discovery', 'harness-upkeep', MORE])
-  expect(w.asks[1].options).toEqual(['interface-design', 'planning', 'review', MORE])
+  expect(w.asks[0]?.options).toEqual(['build', 'discovery', 'harness-upkeep', MORE])
+  expect(w.asks[1]?.options).toEqual(['interface-design', 'planning', 'review', MORE])
   expect(w.asks[2]).toEqual({ question: 'Apply profile review to this folder?', options: ['Cancel', 'Apply'] })
   expect(w.logs).toContain('Profile review for folder: /p/.claude/settings.local.json')
   expect(w.runs).toEqual([
@@ -381,7 +381,7 @@ test('AC6: a dismissed paged picker writes nothing', async ($, on) => {
 test('AC10: a switch that enables an MCP or language server names it and the re-read, and applies only on Apply without --force', async ($, on) => {
   const w = world(on, ['Cancel'], { dry: preview({ mcpOrLspOn: ['playwright@melodic-software'] }) })
   await run($, 'review')
-  expect(w.asks[0].question).toBe(
+  expect(w.asks[0]?.question).toBe(
     'playwright@melodic-software ship an MCP or language server, so your next message after the switch re-reads the whole conversation. Apply profile review to this folder?',
   )
   expect(writes(w)).toEqual([])
@@ -390,7 +390,7 @@ test('AC10: a switch that enables an MCP or language server names it and the re-
 test('D22: the confirm names the other sessions in the folder, and Apply still writes', async ($, on) => {
   const w = world(on, ['Apply'], { dry: preview({ othersInFolder: [{ name: 'builder' }, { name: 'reviewer' }] }) })
   await run($, 'review')
-  expect(w.asks[0].question).toBe(
+  expect(w.asks[0]?.question).toBe(
     'Other sessions in this folder (builder, reviewer) also get this profile at their next reload or start; to give one its own profile, start it with the launch command instead. Apply profile review to this folder?',
   )
   expect(writes(w)).toEqual([['apply', 'review', '--for', 'folder', '--defer-off', '--yes']])
@@ -404,7 +404,7 @@ test('#16914: the confirm names sessions in a one-session profile apart, as keep
   ]
   const w = world(on, ['Apply'], { dry: preview({ othersInFolder: others }) })
   await run($, 'review')
-  expect(w.asks[0].question).toBe(
+  expect(w.asks[0]?.question).toBe(
     'Other sessions in this folder (probe-repo-9b (session 7b2e95f0)) also get this profile at their next reload or start; to give one its own profile, start it with the launch command instead. Sessions here in a one-session profile keep theirs and do not change: probe-repo-04 (session 3fa9c1d2) in build; probe-repo-25 (session e6efc735) in discovery. Apply profile review to this folder?',
   )
 })
