@@ -136,21 +136,39 @@ rdt_ar 'a ? root grants nothing' 2 "rm -rf '$RDT_AR/child'" "$RDT_AB/roo?"
 
 RDT_OC="$RDT_AB/other-checkout"
 mkdir -p "$RDT_OC/.git" "$RDT_OC/docs"
-rdt_ar 'bound "$D": another checkout blocks' 2 "D=$RDT_OC; rm -rf \"\$D\""
-rdt_ar 'bound "${D:?}": another checkout blocks like "$D"' 2 "D=$RDT_OC; rm -rf \"\${D:?}\""
-rdt_ar 'bound "$D/docs": a path in another checkout blocks' 2 "D=$RDT_OC; rm -rf \"\$D/docs\""
-rdt_ar 'bound "${D:?}/docs" blocks like "$D/docs"' 2 "D=$RDT_OC; rm -rf \"\${D:?}/docs\""
-rdt_ar 'bound "${D:?no dir}/docs" blocks' 2 "D=$RDT_OC; rm -rf \"\${D:?no dir}/docs\""
-rdt_ar 'bound "${D?}/docs" blocks' 2 "D=$RDT_OC; rm -rf \"\${D?}/docs\""
-rdt_ar 'bound "${D:-x}/docs" blocks' 2 "D=$RDT_OC; rm -rf \"\${D:-x}/docs\""
-rdt_ar 'bound unquoted ${D:?}/docs blocks' 2 "D=$RDT_OC; rm -rf \${D:?}/docs"
-rdt_ar 'bound mv "${D:?}/docs" x blocks like mv "$D/docs" x' 2 "D=$RDT_OC; mv \"\${D:?}/docs\" x"
-rdt_ar 'bound mv "$D/docs" x blocks' 2 "D=$RDT_OC; mv \"\$D/docs\" x"
-rdt_ar 'bound "$D/a" under an allowed root allowed' 0 "D=$RDT_AR/child; rm -rf \"\$D/a\"" "$RDT_AR"
-rdt_ar 'bound "${D:?}/a" under an allowed root allowed like "$D/a"' 0 "D=$RDT_AR/child; rm -rf \"\${D:?}/a\"" "$RDT_AR"
-rdt_ar 'a "${D:?}" use does not bind the plain "$D" beside it' 2 "D=$RDT_AR/child; rm -rf \"\${D:?}/a\"; rm -rf \"\$D\"" "$RDT_AR"
-guard_invoke --cwd / --command "D=$RDT_OC; rm -rf \"\${D:?}/docs\"" -- "HOME=$RDT_AH"
-assert_contains 'bound "${D:?}/docs": the refusal names the resolved operand' "$GUARD_ERR$GUARD_OUT" "(the operand '$RDT_OC/docs')"
+RDT_AC="$RDT_AB/cwd"
+git init -q "$RDT_AC"
+rdt_arc() {
+  local -a env=("HOME=$RDT_AH")
+  [[ -z "${4:-}" ]] || env+=("$RDT_KEY=$4")
+  expect_both "allowed roots: $1" "$2" --cwd "$RDT_AC" --command "$3" -- "${env[@]}"
+}
+rdt_arc 'bound "$D": another checkout blocks' 2 'D=../other-checkout; rm -rf "$D"'
+rdt_arc 'bound "${D:?}": another checkout blocks like "$D"' 2 'D=../other-checkout; rm -rf "${D:?}"'
+rdt_arc 'bound "$D/docs": a path in another checkout blocks' 2 'D=../other-checkout; rm -rf "$D/docs"'
+rdt_arc 'bound "${D:?}/docs" blocks like "$D/docs"' 2 'D=../other-checkout; rm -rf "${D:?}/docs"'
+rdt_arc 'bound "${D:?no dir}/docs" blocks' 2 'D=../other-checkout; rm -rf "${D:?no dir}/docs"'
+rdt_arc 'bound "${D?}/docs" blocks' 2 'D=../other-checkout; rm -rf "${D?}/docs"'
+rdt_arc 'bound "${D:-x}/docs" blocks' 2 'D=../other-checkout; rm -rf "${D:-x}/docs"'
+rdt_arc 'bound unquoted ${D:?}/docs blocks' 2 'D=../other-checkout; rm -rf ${D:?}/docs'
+rdt_arc 'bound mv "${D:?}/docs" x blocks like mv "$D/docs" x' 2 'D=../other-checkout; mv "${D:?}/docs" x'
+rdt_arc 'bound mv "$D/docs" x blocks' 2 'D=../other-checkout; mv "$D/docs" x'
+rdt_arc 'unset key: bound "$D/a" under the root blocks' 2 'D=../root/child; rm -rf "$D/a"'
+rdt_arc 'bound "$D/a" under an allowed root allowed' 0 'D=../root/child; rm -rf "$D/a"' "$RDT_AR"
+rdt_arc 'bound "${D:?}/a" under an allowed root allowed like "$D/a"' 0 'D=../root/child; rm -rf "${D:?}/a"' "$RDT_AR"
+rdt_arc 'a "${D:?}" use does not bind the plain "$D" beside it' 2 'D=../root/child; rm -rf "${D:?}/a"; rm -rf "$D"' "$RDT_AR"
+guard_invoke --cwd "$RDT_AC" --command 'D=../other-checkout; rm -rf "${D:?}/docs"' -- "HOME=$RDT_AH"
+assert_contains 'bound "${D:?}/docs": the refusal names the resolved operand' "$GUARD_ERR$GUARD_OUT" "'$RDT_OC/docs' (the operand '../other-checkout/docs')"
+for rdt_kw in eval set; do
+  mkdir -p "$RDT_AB/x-$rdt_kw-y/other-checkout/.git" "$RDT_AB/x-$rdt_kw-y/other-checkout/docs"
+  rdt_arc "bound \"\$D/docs\" under a -$rdt_kw- folder blocks like the plain path" 2 \
+    "D=../x-$rdt_kw-y/other-checkout; rm -rf \"\$D/docs\""
+  rdt_arc "bound \"\${D}/docs\" under a -$rdt_kw- folder blocks" 2 "D=../x-$rdt_kw-y/other-checkout; rm -rf \"\${D}/docs\""
+  rdt_arc "bound unquoted \$D/docs under a -$rdt_kw- folder blocks" 2 "D=../x-$rdt_kw-y/other-checkout; rm -rf \$D/docs"
+  rdt_arc "bound mv \"\$D/docs\" x under a -$rdt_kw- folder blocks" 2 "D=../x-$rdt_kw-y/other-checkout; mv \"\$D/docs\" x"
+  rdt_arc "bound \"\$D/a\" under an allowed root and a -$rdt_kw- folder allowed like the plain path" 0 \
+    "D=../root/x-$rdt_kw-y; rm -rf \"\$D/a\"" "$RDT_AR"
+done
 rdt_ar 'a [ root grants nothing' 2 "rm -rf '$RDT_AR/child'" "$RDT_AB/roo[t]"
 rdt_ar 'a UNC root grants nothing' 2 "rm -rf '$RDT_AR/child'" '//server/share'
 rdt_ar 'a relative entry beside a good one is skipped' 0 "rm -rf '$RDT_AR/child'" "rel/root,$RDT_AR"
