@@ -559,7 +559,7 @@ Where the panel sits in the response belongs to the citing skill, which owns its
   so treat the launch turns as a set, not a single find: `/clear` takes them all, and a note that
   re-arms one silently drops the rest. Two conditions retire a launch from that set. A later stop for
   that specific loop, as above. And elapsed time: a recurring task expires a fixed period after creation
-  (read the period live at <https://code.claude.com/docs/en/scheduled-tasks#seven-day-expiry>), so a launch turn older than
+  (read the period live at <https://code.claude.com/docs/en/scheduled-tasks#recurring-task-expiry>), so a launch turn older than
   that is already gone on its own. Reading it as active would have the note resurrect a schedule the
   operator's session had already stopped running. Emit one re-arm message per loop left standing, and
   nothing at all when none is.

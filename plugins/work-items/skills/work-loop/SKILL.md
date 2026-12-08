@@ -57,7 +57,7 @@ document says "per the convention", that file is the contract.
 Launch interactively via `/loop` with the interval omitted (self-paced). At the end of every cycle
 that does not exit, schedule the next one with `ScheduleWakeup`. Short delays under queue
 pressure, backing off toward the ceiling when idle. Pacing semantics, the `/loop` expiry
-([Seven-day expiry](https://code.claude.com/docs/en/scheduled-tasks#seven-day-expiry)), and cycle-budget behavior are owned by
+([Recurring task expiry](https://code.claude.com/docs/en/scheduled-tasks#recurring-task-expiry)), and cycle-budget behavior are owned by
 the convention (§4); on a budget or expiry hit, write a
 restart-request into the telemetry state block and stop the loop cleanly. A headless launch never
 blocks on an interview (headless-config floor) and never guesses its stop mode

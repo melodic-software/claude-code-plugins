@@ -8,7 +8,7 @@ hit is handled exactly like a budget hit (restart-request + clean stop).
 - **Pointer**: when sizing the idle backoff or the stale-heartbeat threshold, fetch
   [scheduled tasks § Let Claude choose the interval](https://code.claude.com/docs/en/scheduled-tasks#let-claude-choose-the-interval)
   live; when timing the expiry, fetch
-  [§ Seven-day expiry](https://code.claude.com/docs/en/scheduled-tasks#seven-day-expiry) and the
+  [§ Recurring task expiry](https://code.claude.com/docs/en/scheduled-tasks#recurring-task-expiry) and the
   [2.1.330 changelog entry](https://code.claude.com/docs/en/changelog#2-1-330) live; the changelog
   entry governs where the two disagree on the figure.
 
