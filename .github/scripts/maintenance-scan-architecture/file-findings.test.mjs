@@ -237,3 +237,10 @@ test("gaps pass check one line each, drop security terms, and reach the summary 
   assert.match(summary({ filed: [], skipped: [], gaps: ["x `y`"] }), /\nThe run reported these gaps:\n\n- `x 'y'`\n/);
   assert.doesNotMatch(summary({ filed: [], skipped: [] }), /gaps/);
 });
+
+test("gaps are kept to 10 entries of at most 300 characters each", () => {
+  const gaps = readGaps(JSON.stringify({ gaps: [`gap: ${"x".repeat(400)}`, ...Array.from({ length: 12 }, (_, i) => `gap ${i}`)] }));
+  assert.equal(gaps.length, 10);
+  assert.equal(gaps[0].length, 300);
+  assert.equal(gaps[9], "gap 8");
+});

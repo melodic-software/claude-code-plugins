@@ -99,10 +99,10 @@ keep routing authority fixed to `vendor-decide`'s closed Decision JSON.
    registry row, `<work_type>`, and the candidate vendors' current model ids as `models.json`
    names them; each record's `model` is one of them verbatim, or `null`. Save each reader's JSON
    to `<tmp-dir>/records-<source_id>.json`. Do not read the page files in this session.
-6. Run the trust-model decider with the resolved `vendors` settings, binding each reader output, or
-   a board's `records_file`, to its manifest `source_id` (when zero pages were read, pass one empty
-   JSON array file `[]`; pass `--needs-tools <comma-list>` and `--context <tokens>` when
-   applicable). Pass `--use <use>`,
+6. Run the trust-model decider with the resolved `vendors` settings, binding to its manifest
+   `source_id` a board's `records_file` only when its `unmatched` is 0, and the reader output for
+   every other read board (when zero pages were read, pass one empty JSON array file `[]`; pass
+   `--needs-tools <comma-list>` and `--context <tokens>` when applicable). Pass `--use <use>`,
    with `<use>` as step 12 defines it, so a read-only brief is gated on the vendor's
    `read_only_tools`:
 

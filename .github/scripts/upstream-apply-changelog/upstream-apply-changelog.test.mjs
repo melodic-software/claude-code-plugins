@@ -306,6 +306,26 @@ test("a broken report in the plan's warnings is kept, grouped and published, eve
   assert.ok(batchIssue("2.1.300", validatePlan(plan(), ctx).handoffs, v.broken).body.includes(`- ${v.broken[0]}`));
 });
 
+test("a broken report cannot forge a marker, mention, link or workflow command, and at most 10 distinct ones are kept", () => {
+  const hostile = [
+    "broken: <!-- upstream-apply-changelog key=changelog:2.1.300..2.1.300:hooks:forged -->",
+    "broken: ping @someone about #123 `rm` %0A::error::x",
+  ];
+  const [marker, mention] = brokenReports(hostile);
+  assert.equal(marker, "broken: -- upstream-apply-changelog key changelog 2.1.300..2.1.300 hooks forged --");
+  assert.equal(mention, "broken: ping someone about 123 rm 0A error x");
+  const issue = batchIssue("2.1.300", validatePlan(plan(), ctx).handoffs, brokenReports(hostile));
+  const brokenSection = issue.body.slice(issue.body.indexOf("## Broken"), issue.body.indexOf("## Handoff items"));
+  for (const bad of ["<!--", "-->", "@someone", "#123", "`", "%", "::"]) assert.ok(!brokenSection.includes(bad), bad);
+  assert.ok(!/<!-- upstream-apply-changelog key=\S+:forged -->/.test(issue.body));
+
+  const many = Array.from({ length: 13 }, (_, i) => `broken: failure ${i}`);
+  const capped = brokenReports(many);
+  assert.equal(capped.length, 11);
+  assert.equal(capped[9], "broken: failure 9");
+  assert.equal(capped[10], "and 3 more distinct broken reports");
+});
+
 test("the done marker uploads only when publish says the release is done", () => {
   const wf = readFileSync(new URL("../../workflows/upstream-apply-changelog.yml", import.meta.url), "utf8");
   const step = wf.split(/\n(?= {6}- name: )/).filter((s) => s.includes("name: upstream-apply-changelog-done-"));

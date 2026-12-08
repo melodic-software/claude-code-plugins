@@ -82,13 +82,20 @@ const reasonOf = (h) => (typeof h.reason === "string" && oneLine(h.reason) ? one
 const BROKEN = "broken:";
 const brokenLine = (text) => `broken task or environment, reported by the run: ${text}`;
 
+const BROKEN_MAX = 10;
+const neutral = (text) => oneLine(text.replace(/[^A-Za-z0-9 .,()'_\/-]+/g, " "));
+
 export function brokenReports(warnings) {
   const counts = new Map();
   for (const w of Array.isArray(warnings) ? warnings : []) {
-    const text = typeof w === "string" ? oneLine(w).slice(0, REASON_MAX) : "";
-    if (text.startsWith(BROKEN)) counts.set(text, (counts.get(text) ?? 0) + 1);
+    const text = typeof w === "string" ? oneLine(w) : "";
+    if (!text.startsWith(BROKEN)) continue;
+    const line = `${BROKEN} ${neutral(text.slice(BROKEN.length)).slice(0, REASON_MAX)}`;
+    counts.set(line, (counts.get(line) ?? 0) + 1);
   }
-  return [...counts].map(([text, n]) => (n > 1 ? `${text} (reported ${n} times)` : text));
+  const lines = [...counts].map(([text, n]) => (n > 1 ? `${text} (reported ${n} times)` : text));
+  if (lines.length <= BROKEN_MAX) return lines;
+  return [...lines.slice(0, BROKEN_MAX), `and ${lines.length - BROKEN_MAX} more distinct broken reports`];
 }
 
 export function routeOf(h) {

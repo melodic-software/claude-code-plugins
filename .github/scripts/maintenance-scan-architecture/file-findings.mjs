@@ -12,6 +12,8 @@ const MAX_ITEMS = 10;
 const MAX_TITLE = 120;
 const MAX_BODY = 6000;
 const MAX_LABEL = 100;
+const MAX_GAPS = 10;
+const MAX_GAP = 300;
 export const ISSUE_TYPE = "Task";
 
 export function readItems(text) {
@@ -51,8 +53,8 @@ export function withoutTrustedShapes(items) {
 export function readGaps(text) {
   const gaps = JSON.parse(text)?.gaps;
   if (!Array.isArray(gaps)) return [];
-  const lines = gaps.filter((gap) => typeof gap === "string").map((gap) => gap.replace(/\s+/g, " ").trim());
-  return [...new Set(lines.filter(Boolean))];
+  const lines = gaps.filter((gap) => typeof gap === "string").map((gap) => gap.replace(/\s+/g, " ").trim().slice(0, MAX_GAP));
+  return [...new Set(lines.filter(Boolean))].slice(0, MAX_GAPS);
 }
 
 async function fileScan({ scan, items, call, repository }) {

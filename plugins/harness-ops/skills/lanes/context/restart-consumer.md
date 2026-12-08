@@ -179,13 +179,15 @@ Two scheduled forms, different trade-offs:
   (as of 2026-11-10; recheck when either flag leaves that table).
 - **Tick script** (recommended): `print-schedule --write-script` writes
   `<data-dir>/lanes/<repo-key>/restart-consumer-tick.sh`, and the printed
-  commands run it. The tick keeps the PATH of the session that wrote it, finds
+  commands run it. The tick keeps the absolute entries of the writing session's PATH, finds
   the installed harness-ops at each run with `claude plugin list --json` (the
   lookup `lane-launcher.sh` uses for plugin-profiles), and runs
   `restart-consumer.sh run` with no model turn, so the scheduler records the
   reader's own exit code and a plugin update needs no re-registration. Write it
   again after the lane config path, telemetry repo or App slug changes. A tick
-  that finds no enabled harness-ops exits 4; the consumer's telemetry comment
+  that finds no enabled harness-ops, or whose lookup gives no answer within
+  20 s (`LANES_PROBE_TIMEOUT_S` at write time; bounded only where `timeout`
+  exists), exits 4; the consumer's telemetry comment
   then goes stale in the morning brief, which is the designed detection.
 
 Windows-first posture, inherited from the precedent: the Windows commands are

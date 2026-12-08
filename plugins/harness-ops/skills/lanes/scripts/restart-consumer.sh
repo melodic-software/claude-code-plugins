@@ -37,6 +37,8 @@ CONSUMER_LANE="restart-consumer"
 SENTINEL_PREFIX="<!-- harness-ops:lane-telemetry marker="
 TASK_NAME="HarnessOps Lane Restart Consumer"
 PERMISSION_PROMPTS_MIN_VERSION="2.1.259"
+TICK_PROBE_TIMEOUT_S="${LANES_PROBE_TIMEOUT_S:-20}"
+[[ "$TICK_PROBE_TIMEOUT_S" =~ ^[1-9][0-9]*$ ]] || TICK_PROBE_TIMEOUT_S=20
 
 err() { printf 'ERROR: %s\n' "$*" >&2; }
 warn() { printf 'WARN: %s\n' "$*" >&2; }
@@ -858,15 +860,38 @@ write_tick_script() {
     err "cannot create $(dirname "$script")"
     return 1
   fi
+  local frozen_path="" entry candidate
+  local -a path_entries bound=()
+  IFS=: read -r -a path_entries <<<"$PATH"
+  for entry in "${path_entries[@]}"; do
+    [[ "$entry" == /* ]] && frozen_path+="${frozen_path:+:}$entry"
+  done
+  for candidate in timeout gtimeout; do
+    if command -v "$candidate" >/dev/null 2>&1 &&
+      grep -Fq -- '--kill-after' < <("$candidate" --help 2>&1); then
+      bound=("$candidate" --signal=TERM --kill-after=2s "${TICK_PROBE_TIMEOUT_S}s")
+      break
+    fi
+  done
   tmp="$script.tmp.$$"
   if {
     printf '#!/usr/bin/env bash\n'
     printf '# Written by restart-consumer.sh print-schedule --write-script. Write it\n'
     printf '# again the same way after the lane config, telemetry repo or App slug changes.\n'
-    printf 'export PATH=%q\n' "$PATH"
+    printf 'export PATH=%q\n' "$frozen_path"
     printf 'repo=%q\n' "$REPO"
+    printf 'probe_timeout_s=%q\n' "$TICK_PROBE_TIMEOUT_S"
+    printf 'bound=('
+    ((${#bound[@]})) && printf '%q ' "${bound[@]}"
+    printf ')\n'
     cat <<'RESOLVE'
-root="$(cd "$repo" && claude plugin list --json 2>/dev/null | tr -d '\r' |
+list="$(cd "$repo" && "${bound[@]}" claude plugin list --json 2>/dev/null)"
+rc=$?
+if ((rc == 124 || rc == 137)); then
+  printf 'restart-consumer tick: claude plugin list --json gave no answer within %s s for %s\n' "$probe_timeout_s" "$repo" >&2
+  exit 4
+fi
+root="$(printf '%s' "$list" | tr -d '\r' |
   jq -r 'first(.[]? | select(type == "object" and (.id // "" | startswith("harness-ops@")) and .enabled == true) | .installPath // empty) // empty' 2>/dev/null | tr -d '\r')"
 script="$root/skills/lanes/scripts/restart-consumer.sh"
 if [[ -z "$root" || ! -f "$script" ]]; then

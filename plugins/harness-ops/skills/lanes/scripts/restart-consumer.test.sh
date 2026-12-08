@@ -26,6 +26,9 @@ if [[ "${1:-}" == --version ]]; then
   [[ -n "${CLAUDE_STUB_VERSION:-}" ]] && echo "$CLAUDE_STUB_VERSION (Claude Code)"
   exit 0
 fi
+if [[ "${1:-} ${2:-}" == "plugin list" && -n "${CLAUDE_STUB_SLEEP:-}" ]]; then
+  sleep "$CLAUDE_STUB_SLEEP"
+fi
 if [[ "${1:-} ${2:-}" == "plugin list" && -n "${CLAUDE_STUB_PLUGINS:-}" ]]; then
   printf '%s\n' "$CLAUDE_STUB_PLUGINS"
   exit 0
@@ -626,6 +629,19 @@ assert_eq "the tick exits with the reader's own exit code" "5" "$?"
 assert_contains "the tick runs the installed reader's run action" "$(cat "$TMP/tick.log")" "run --repo $REPO"
 CLAUDE_STUB_PLUGINS='[{"id":"harness-ops@m","enabled":false,"installPath":"/nonexistent"}]' bash "$TICK" >/dev/null 2>&1
 assert_eq "a tick with no enabled harness-ops install exits 4" "4" "$?"
+OUT="$(PATH="::relative/bin:$PATH:." bash "$SCRIPT" print-schedule --repo "$REPO" --data-dir "$DATA" --config "$CONFIG" --write-script 2>&1)"
+FROZEN="$(sed -n 's/^export PATH=//p' "$TICK")"
+assert_not_contains "the frozen PATH keeps no relative entry" ":$FROZEN:" ":relative/bin:"
+assert_not_contains "the frozen PATH keeps no empty entry" ":$FROZEN:" "::"
+assert_not_contains "the frozen PATH keeps no dot entry" ":$FROZEN:" ":.:"
+assert_contains "the frozen PATH keeps the absolute entries" "$FROZEN" "$STUBS"
+if command -v timeout >/dev/null 2>&1 || command -v gtimeout >/dev/null 2>&1; then
+  OUT="$(LANES_PROBE_TIMEOUT_S=1 bash "$SCRIPT" print-schedule --repo "$REPO" --data-dir "$DATA" --config "$CONFIG" --write-script 2>&1)"
+  ERR="$(CLAUDE_STUB_SLEEP=10 CLAUDE_STUB_PLUGINS="[{\"id\":\"harness-ops@m\",\"enabled\":true,\"installPath\":\"$FAKE_INSTALL\"}]" bash "$TICK" 2>&1 >/dev/null)"
+  assert_eq "a tick whose plugin list hangs past the bound exits 4" "4" "$?"
+  assert_contains "the hung tick names the bound" "$ERR" "gave no answer within 1 s"
+  bash "$SCRIPT" print-schedule --repo "$REPO" --data-dir "$DATA" --config "$CONFIG" --write-script >/dev/null 2>&1
+fi
 bash "$SCRIPT" print-schedule --repo "$REPO" --write-script >/dev/null 2>&1
 assert_eq "--write-script without --data-dir exits 3" "3" "$?"
 bash "$SCRIPT" check --repo "$REPO" --write-script >/dev/null 2>&1

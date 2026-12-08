@@ -287,17 +287,7 @@ while IFS=$'\t' read -r row_id row_link row_max_age row_expect; do
         vcmd=(node "$SCRIPT_DIR/parse-board" --file "$page_file" --source-id "$row_id" --models "$MODELS" --workload "$TASK_TYPE" --out "$cand_records")
         [[ -z "$page_date" ]] || vcmd+=(--page-date "$page_date")
         if "${vcmd[@]}" >/dev/null 2>&1 && [[ -s "$cand_records" ]]; then
-          unmatched="$(jq -r --slurpfile models "$MODELS" '
-            [$models[0] | to_entries[]
-              | (.key | ascii_downcase | if . == "antigravity" then "gemini" else . end) as $v
-              | .value
-              | select((type == "array" and ([.[] | select(type == "string" and length > 0)] | length) > 0)
-                  or (type == "object" and (.status // "ok") == "ok"
-                    and ([(.models // [])[] | select(type == "string" or (type == "object" and (.id | type) == "string"))] | length) > 0))
-              | $v] as $live
-            | [.records[] | select(.verdict == "abstain" and ((.vendor as $v | $live | index($v)) != null))]
-            | length
-          ' "$cand_records" 2>/dev/null || true)"
+          unmatched="$(jq -r '.unmatched // empty' "$cand_records" 2>/dev/null || true)"
           unmatched="${unmatched%$'\r'}"
           if [[ "$unmatched" =~ ^[0-9]+$ ]]; then
             records_file="$cand_records"

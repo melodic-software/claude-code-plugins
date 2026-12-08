@@ -663,9 +663,11 @@ export function buildVerdicts(parsed, { sourceId, workload, models, pageDate = n
   }
 
   const records = []
-  for (const [vendor] of byVendor.entries()) {
+  let unmatched = 0
+  for (const [vendor, vInfo] of byVendor.entries()) {
     const match = bestByVendor.get(vendor)
     if (!match) {
+      if (vInfo.status === 'ok' && vInfo.ids.length > 0) unmatched++
       records.push({
         source_id: sourceId,
         workload,
@@ -714,5 +716,6 @@ export function buildVerdicts(parsed, { sourceId, workload, models, pageDate = n
   return {
     records,
     findings: parsed.findings ?? [],
+    unmatched,
   }
 }

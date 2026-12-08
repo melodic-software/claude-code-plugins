@@ -98,13 +98,22 @@ and the seconds since it:
 
 ```bash
 HEAD_SHA=$(git -C "<checkout>" rev-parse HEAD)
-{ gh api --paginate "repos/<owner>/<repo>/commits/$HEAD_SHA/check-runs?per_page=100" --jq '.check_runs[].completed_at // empty'
-  gh api --paginate "repos/<owner>/<repo>/commits/$HEAD_SHA/statuses?per_page=100" --jq '.[].updated_at'
-  gh api --paginate "repos/<owner>/<repo>/pulls/<pr_number>/reviews?per_page=100" --jq '.[].submitted_at // empty'
-  gh api --paginate "repos/<owner>/<repo>/pulls/<pr_number>/comments?per_page=100" --jq '.[].created_at'
+if stamps=$(
+  gh api --paginate "repos/<owner>/<repo>/commits/$HEAD_SHA/check-runs?per_page=100" --jq '.check_runs[].completed_at // empty' &&
+  gh api --paginate "repos/<owner>/<repo>/commits/$HEAD_SHA/statuses?per_page=100" --jq '.[].updated_at' &&
+  gh api --paginate "repos/<owner>/<repo>/pulls/<pr_number>/reviews?per_page=100" --jq '.[].submitted_at // empty' &&
+  gh api --paginate "repos/<owner>/<repo>/pulls/<pr_number>/comments?per_page=100" --jq '.[].created_at' &&
   gh api --paginate "repos/<owner>/<repo>/issues/<pr_number>/comments?per_page=100" --jq '.[].created_at'
-} | sort | tail -n 1 | jq -R -r '"last_activity=\(.) seconds_since=\(now - fromdateiso8601 | floor)"'
+); then
+  [ -z "$stamps" ] || printf '%s\n' "$stamps" | sort | tail -n 1 |
+    jq -R -r '"last_activity=\(.) seconds_since=\(now - fromdateiso8601 | floor)"'
+else
+  echo "last_activity=unknown"
+fi
 ```
 
 Each `--jq` filter maps one element at a time, so `--paginate` stays safe. This session's own
-replies count as activity. No output: nothing has finished or posted yet.
+replies count as activity. The `&&` chain stops at the first `gh api` read that fails, and
+`last_activity=unknown` then means the gate is unknown and counts as not met: read it again
+rather than take the reads that did succeed. No output: every read succeeded and nothing has
+finished or posted yet.
