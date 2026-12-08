@@ -31,6 +31,9 @@ fallback for an unknown value, which is logged) or ready.
 - worktree_review_publish_owners empty (the default): keep publish-disabled;
 - origin is not a GitHub repository under one of those owners: keep
   foreign-owner;
+- HEAD already in an open or merged PR in origin's repository (another
+  worktree's publish verdict, or GitHub's list of the commit's PRs):
+  recorded as release;
 - git merge-tree --write-tree <base> <run HEAD> reports a conflict: recorded
   as release, since the work no longer applies and the reap's recovery ref
   keeps the commits; merge-tree failing otherwise: keep merge-check-failed;
@@ -454,12 +457,6 @@ publish() {
     why="publish needs a commit in the last $LANE_RELEASE_DAYS days; recorded as release. $why"
     return 0
   fi
-  pr_url="$(published_pr)"
-  if [[ -n "$pr_url" ]]; then
-    verdict=release keep_reason=""
-    why="commit $head is already in open or merged pull request $pr_url; recorded as release. $why"
-    return 0
-  fi
   verdict=keep
   if [[ -z "$publish_owners" ]]; then
     keep_reason=publish-disabled
@@ -469,6 +466,12 @@ publish() {
   owner="${slug%%/*}"
   if [[ -z "$slug" || " $publish_owners " != *" ${owner,,} "* ]]; then
     keep_reason=foreign-owner
+    return 0
+  fi
+  pr_url="$(published_pr)"
+  if [[ -n "$pr_url" ]]; then
+    verdict=release keep_reason=""
+    why="commit $head is already in open or merged pull request $pr_url; recorded as release. $why"
     return 0
   fi
   merge_check || return 0

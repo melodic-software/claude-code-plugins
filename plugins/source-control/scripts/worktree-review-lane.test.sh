@@ -304,7 +304,8 @@ publish_reset() {
 plane() { OWNERS="${OWNERS-acme}" lane "$@"; }
 commit_pulls() {
   jq -nc --slurpfile f "$SCRIPT_DIR/fixtures/worktree-review-lane/commit-pulls.json" \
-    '$f[0][0] as $pr | [$ARGS.positional[] | split(" ") | $pr + {html_url: .[0], state: .[1], merged_at: null}]' \
+    '$f[0][0] as $pr | [$ARGS.positional[] | split(" ") | $pr + {html_url: .[0]} +
+      if .[1] == "merged" then {state: "closed", merged_at: "2026-01-01T00:00:00Z"} else {state: .[1], merged_at: null} end]' \
     --args "$@" >"$STUB/commit-pulls"
 }
 
@@ -562,11 +563,30 @@ write_run pub-dup
 plane --cap 1
 assert_eq "publish: a commit whose only PR closed unmerged publishes" "publish 1" "$(verdict_of pub-dup .verdict) $(pushes)"
 
+publish_reset publish
+commit_pulls "https://github.com/acme/demo/pull/7 merged"
+write_run pub-dup
+plane --cap 1
+assert_eq "publish: a merged PR GitHub lists for the commit releases" "release 0" "$(verdict_of pub-dup .verdict) $(pushes)"
+
 write_run pub-a pub-dup
 publish_reset publish
 printf '%s' 0000000000000000000000000000000000000000 >"$STUB/pr-view-oid"
 plane --cap 2
 assert_eq "publish: a sibling's PR that no longer holds the commit does not count" "2" "$(pushes)"
+
+publish_reset publish
+commit_pulls "https://github.com/acme/demo/pull/8 open"
+write_run pub-dup
+OWNERS="" plane --cap 1
+assert_eq "publish: with publishing off, a commit already in an open PR keeps publish-disabled" "keep publish-disabled" \
+  "$(verdict_of pub-dup '"\(.verdict) \(.keep_reason)"')"
+publish_reset publish
+commit_pulls "https://github.com/acme/demo/pull/8 open"
+write_run pub-dup
+OWNERS="other-org" plane --cap 1
+assert_eq "publish: for a foreign owner, a commit already in an open PR keeps foreign-owner" "keep foreign-owner" \
+  "$(verdict_of pub-dup '"\(.verdict) \(.keep_reason)"')"
 
 OCFG="$TEST_TMPDIR/owners-cfg"
 mkdir -p "$OCFG"
