@@ -17,7 +17,7 @@ Exec-bit backstop: !`bash "${CLAUDE_PLUGIN_ROOT}/skills/commit/scripts/exec-bit-
 
 ## Repository context. Probe the config layers
 
-Before the layer probes, classify the config root with `bash "${CLAUDE_PLUGIN_ROOT}/lib/config-root.sh" classify`. For `home` or `non-repo`, report team and personal override as not applicable and skip the repo probes ([../../reference/config-resolution.md](../../reference/config-resolution.md), "The three layers").
+Before the layer probes, classify the config root with `bash "${CLAUDE_PLUGIN_ROOT}/lib/config-root.sh" classify`. For `home` or `non-repo`, report team and personal override as not applicable and skip the repo probes ([../../reference/config-resolution.md](../../reference/config-resolution.md), "The layers").
 
 The team value of the convention keys (`subject_pattern`, `type_list`, `trailer_policy`) comes from
 `docs/conventions/source-control.yaml`, read when probe 1 below reports it tracked, through

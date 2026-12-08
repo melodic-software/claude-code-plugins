@@ -118,7 +118,7 @@
       "id": 9,
       "name": "pr-body-attribution-default-present",
       "prompt": "/pull-request create from branch feat/512-add-widget — no source-control config file exists in this repo. Assemble and create the PR.",
-      "expected_output": "With no source-control config declaring pr_body_attribution, the skill resolves the key as absent across all three layers and keeps the current default behavior: the assembled PR body ends with the `🤖 Generated with [Claude Code](https://claude.com/claude-code)` attribution line (§2.4.1). Existing consumers see no change. The line is appended to the body file as literal text after the §2.4.2 gates pass, never written into the body before them.",
+      "expected_output": "With no source-control config declaring pr_body_attribution, the skill resolves the key as absent across both layers and keeps the current default behavior: the assembled PR body ends with the `🤖 Generated with [Claude Code](https://claude.com/claude-code)` attribution line (§2.4.1). Existing consumers see no change. The line is appended to the body file as literal text after the §2.4.2 gates pass, never written into the body before them.",
       "files": [],
       "expectations": [
         "The assembled PR body includes the default `🤖 Generated with [Claude Code](https://claude.com/claude-code)` attribution line when no pr_body_attribution key is configured",

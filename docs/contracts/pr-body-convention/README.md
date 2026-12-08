@@ -11,8 +11,8 @@ plugin". An owner doc lands before the second consumer adopts the key, not after
 ## The key, and where it lives
 
 `pr_body_required_sections` is one key on the consumer's tracked
-`docs/conventions/source-control.yaml`, resolved across the same three layers as every other key
-on that surface, user-global, team-tracked, and a gitignored personal override, per
+`docs/conventions/source-control.yaml`, resolved across the same layers as every other key
+on that surface, team-tracked and a gitignored personal override, per
 [`source-control/reference/config-resolution.md`](../../../plugins/source-control/reference/config-resolution.md).
 That document owns the **resolution mechanics**: the value grammar, the three-layer read order, and
 the per-key (whole-list) override semantics. This doc never restates them. It owns the concern's
@@ -95,7 +95,7 @@ repo shares. That choice belongs in configuration, not in the plugin's shipped d
 
 **`## Related` is never dropped by the mechanism.** A consumer whose convention includes it puts a
 `## Related` heading in its pull request template, or declares `Related` in its own
-`pr_body_required_sections` list (team-tracked, personal override, or user-global), the same as any
+`pr_body_required_sections` list (team-tracked or personal override), the same as any
 other section name. The plugin ships no opinion on it either way.
 
 ## `none`: no required sections

@@ -8,7 +8,7 @@
 - [Loop-lane keys (`babysit_loop_*`)](#loop-lane-keys-babysit_loop_)
 - [babysit-prs repository-policy keys](#babysit-prs-repository-policy-keys)
 - [Trust and cost settings](#trust-and-cost-settings)
-- [The three layers](#the-three-layers)
+- [The layers](#the-layers)
 - [Merge semantics: per-key override](#merge-semantics-per-key-override)
 - [Drafting vs enforcement](#drafting-vs-enforcement)
 - [Consumer `.gitignore`](#consumer-gitignore)
@@ -19,7 +19,7 @@ surface carries three key families: the tracked commit-subject / PR-title conven
 `/source-control:commit`, `/source-control:pull-request`, and `/source-control:setup`, the
 loop-lane keys, read by `/source-control:babysit-loop`, and the babysit-prs repository-policy keys,
 read by `/source-control:babysit-prs`. Every consumer reads this one document; none bakes its own
-layering rules, and the three layers and per-key merge below govern the first two families. The
+layering rules, and the layers and per-key merge below govern the first two families. The
 repository-policy keys resolve per target repository under their own section.
 
 Implements the tracked-rich-config extensibility contract in
@@ -566,7 +566,7 @@ ladder ([`docs/contracts/loop-lane/README.md`](https://raw.githubusercontent.com
 
 **Precedence: invocation arguments win, except for the two policy-floor keys.** For every loop key
 above but `babysit_loop_merge` and `babysit_loop_trusted_internal_bot_logins`, an invocation
-argument overrides all three layers, as an explicit skill argument outranks stored config everywhere
+argument overrides both layers, as an explicit skill argument outranks stored config everywhere
 in this plugin. `babysit_loop_trusted_internal_bot_logins` is the stricter of the two: it binds from
 the target repository's team-tracked layer **only**. An invocation argument or any other layer
 supplying it, in any direction, is ignored and reported, never merged, never honored (its own
@@ -700,7 +700,7 @@ and the CI and review gate contexts. `/source-control:babysit-prs` resolves them
 `docs/conventions/source-control.yaml` on its **default branch**, read through the contents API
 (`gh api repos/<owner>/<repo>/contents/docs/conventions/source-control.yaml`) with no `ref`. It
 never reads the launching checkout's working tree or the personal override, so
-the layers of "The three layers" below do not apply to these keys: the repository's default-branch
+the layers of "The layers" below do not apply to these keys: the repository's default-branch
 YAML is the one repository layer, and the plugin's `userConfig` value (the matching `babysit-prs`
 CLI flag) is a deprecated fallback merged per key as below. In the YAML, a list value is a sequence
 and every other value a scalar, as the schema declares.
@@ -711,7 +711,7 @@ file, so it is an error like any other failure. Any other failure to fetch or pa
 (another HTTP status, a timeout, a YAML the shared reader rejects, a key holding the wrong shape, an
 invalid value) is a repository config error: the merge gate and `request_review` refuse for that repository, and the
 snapshot marks its PRs unclassified with an `errors` entry, never merge-ready. Identity and trust keys stay in
-`userConfig` permanently, and `branch_issue_pattern` resolves through the three layers below. The
+`userConfig` permanently, and `branch_issue_pattern` resolves through the layers below. The
 split and its rationale are in
 [0039-keep-babysit-identity-keys-in-userconfig-and-move-repository-keys-to-the-cascade.md](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/adr/0039-keep-babysit-identity-keys-in-userconfig-and-move-repository-keys-to-the-cascade.md).
 
@@ -780,7 +780,7 @@ value grammar. A CI job that runs these scripts from a checkout writes the value
 the default branch, into a root-owned `managed-settings.d/` drop-in before runner isolation, so a
 pull request's own head never supplies them.
 
-## The three layers
+## The layers
 
 Resolve every read from the repo root: `${CLAUDE_PROJECT_DIR}` when set, otherwise
 `git rev-parse --show-toplevel`. A cwd-relative read from a nested directory finds
@@ -844,12 +844,12 @@ pattern does not use. Conversely, an effective Conventional-Commits pattern with
 any layer resolves to the bundled 11-type list.
 
 `pr_title_pattern` resolving to `Same as \`subject_pattern\`.` expands against the **effective**
-`subject_pattern` after all three layers merge, not against the pattern in its own layer.
+`subject_pattern` after both layers merge, not against the pattern in its own layer.
 
 ## Drafting vs enforcement
 
 This document owns **drafting** resolution: how `/source-control:commit` and `/source-control:pull-request`
-compose a compliant subject/title, reading all three layers with the per-key merge above. A separate
+compose a compliant subject/title, reading both layers with the per-key merge above. A separate
 concern owns **enforcement**: how a zero-dependency guardrails hook decides whether an
 *already-formed* subject/title is allowed. Both read the team values in
 `docs/conventions/source-control.yaml` (enforcement also reads the git-tracked
