@@ -3,6 +3,12 @@
 All notable changes to the `ai-briefing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.16] - 2026-12-08
+
+### Changed
+
+- **bump unzipper from 0.12.3 to 0.12.5 in /plugins/ai-briefing/skills/generate/output/build** (#21331).
+
 ## [2.0.15] - 2026-12-06
 
 ### Changed
