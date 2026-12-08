@@ -5,7 +5,9 @@ import { tmpdir } from 'node:os'
 import { spawnSync } from 'node:child_process'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { asTool, capturedEvent, withPrompt } from './fixtures/derive.mjs'
 
+const CAPTURED = capturedEvent()
 const here = dirname(fileURLToPath(import.meta.url))
 const hook = join(here, 'agent-brief-check.mjs')
 const envelopeSchema = join(here, '..', '..', '..', 'docs', 'contracts', 'hook-telemetry', 'envelope.schema.json')
@@ -29,16 +31,9 @@ const PIECES = {
 const COMPLETE = Object.values(PIECES).join(' ')
 const briefWithout = id => Object.entries(PIECES).filter(([key]) => key !== id).map(([, text]) => text).join(' ')
 
-const ONE_LINE = 'Find all API endpoints'
+const ONE_LINE = CAPTURED.tool_input.prompt
 
-const agentCall = (prompt, extra = {}) => ({
-  session_id: 'sess-1',
-  tool_use_id: 'toolu_1',
-  hook_event_name: 'PreToolUse',
-  tool_name: 'Agent',
-  tool_input: { description: 'Find endpoints', subagent_type: 'Explore', prompt },
-  ...extra,
-})
+const agentCall = withPrompt
 
 function cleanEnv(extra = {}) {
   const env = {}
@@ -116,13 +111,10 @@ for (const id of Object.keys(PART_NAMES)) {
 test('a non-Agent tool call emits nothing, on stdout or to the telemetry sink', () => {
   withSink(({ dir, sink, out }) => {
     const env = { HOOK_TELEMETRY_SINK: sink, CLAUDE_PROJECT_DIR: dir }
-    for (const call of [
-      { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: ONE_LINE, prompt: ONE_LINE } },
-      { hook_event_name: 'PreToolUse', tool_name: 'Workflow', tool_input: { prompt: ONE_LINE } },
-    ]) {
-      const res = run(call, env)
+    for (const tool of ['Bash', 'Workflow']) {
+      const res = run(asTool(tool), env)
       assert.equal(res.status, 0)
-      assert.equal(res.stdout, '', call.tool_name)
+      assert.equal(res.stdout, '', tool)
     }
     assert.equal(run(agentCall(COMPLETE), env).stdout, '')
     const events = readEvents(out, 1)
@@ -136,8 +128,7 @@ test('the hook never returns a deny decision and never exits 2', () => {
     agentCall(ONE_LINE),
     agentCall(COMPLETE),
     agentCall(''),
-    { hook_event_name: 'PreToolUse', tool_name: 'Agent', tool_input: {} },
-    { hook_event_name: 'PreToolUse', tool_name: 'Agent' },
+    agentCall(undefined),
     agentCall(42),
     'not json',
     '',
@@ -188,13 +179,14 @@ test('each verdict sends one telemetry envelope naming the missing parts', () =>
       assert.equal(event.hook, 'agent-brief-check')
       assert.equal(event.hook_event, 'PreToolUse')
       assert.equal(event.status, 'ok')
-      assert.equal(event.session_id, 'sess-1')
-      assert.equal(event.tool_use_id, 'toolu_1')
-      assert.equal(event.data.subagent_type, 'Explore')
+      assert.equal(event.session_id, CAPTURED.session_id)
+      assert.equal(event.prompt_id, CAPTURED.prompt_id)
+      assert.equal(event.tool_use_id, CAPTURED.tool_use_id)
+      assert.equal(event.data.subagent_type, CAPTURED.tool_input.subagent_type)
       assert.equal(JSON.stringify(event).includes('API endpoints'), false, 'the prompt text never reaches the sink')
     }
     const byChars = Object.fromEntries(events.map(event => [event.data.prompt_chars, event.data]))
-    assert.deepEqual(byChars[ONE_LINE.length], { verdict: 'incomplete', missing: ['why', 'done', 'stop', 'context', 'return'], prompt_chars: ONE_LINE.length, subagent_type: 'Explore' })
+    assert.deepEqual(byChars[ONE_LINE.length], { verdict: 'incomplete', missing: ['why', 'done', 'stop', 'context', 'return'], prompt_chars: ONE_LINE.length, subagent_type: CAPTURED.tool_input.subagent_type })
     assert.deepEqual(byChars[briefWithout('return').length].missing, ['return'])
   })
 })
