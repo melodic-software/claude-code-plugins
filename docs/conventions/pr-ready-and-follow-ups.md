@@ -1,7 +1,5 @@
 # Pull request ready-marking and follow-up advisories
 
-PR-ready rules and paused-issue follow-up formatting moved out of [`AGENTS.md`](../../AGENTS.md).
-
 ## Marking a pull request ready
 
 A local session marks a PR ready without asking only by running `/source-control:pull-request ready` to completion (stopping on its own gates), and only for:

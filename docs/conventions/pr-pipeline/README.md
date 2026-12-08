@@ -26,7 +26,7 @@ Factory callers (`factory-*.yml`) invoke `ci-workflows` facades from `.factory.j
 
 ## Claude Code CLI releases
 
-`ci-workflows` resolves `cli-version: latest`; `.github/actions/collect-base-activity/action.yml` (`shell_denied`) tracks blocked commands.
+`ci-workflows` resolves `cli-version: latest`.
 
 ## zizmor self-repository ignores
 
@@ -42,7 +42,7 @@ Retained anchors (pre-Slice-4e narrative lives in git history):
 
 ### Activities
 
-[`pr-run-activity.md`](pr-run-activity.md); `ci-workflows` `slices/pr-pipeline`.
+`ci-workflows` `slices/pr-pipeline`; the retired local activity runners: [`pr-run-activity.md`](pr-run-activity.md).
 
 ### Limits
 

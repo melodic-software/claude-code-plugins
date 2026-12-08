@@ -229,158 +229,45 @@ problem is answered by `docs/skill-cheat-sheet.md` and `harness-ops:inventory`.
 derived from corrector metadata) are a distinct, admitted pattern; they compose model-invoked skills
 rather than recovering discoverability for hidden ones.
 
-## Fleet grade, 2026-08-17 (bounded by question)
+## Graded `true` skills
 
-Bounding question: *do the 10 non-setup `disable-model-invocation: true` skills fall into an
-exception class?* (Fleet measurement, re-counted 2026-08-17 at the chain-close merge: 215
-top-level skills = 141 `false` / 17 missing key / 57 `true` = 47 `*:setup` + these 10. The 47
-setup skills are class (ii) by contract; the 141
-`false` skills conform to the default and are not swept, per
-the bounding question.)
+Each graded non-setup skill that keeps `disable-model-invocation: true`, with its class. `*:setup`
+skills are class (ii) by contract. Grade any other skill that claims `true` against the classes and
+the rules below.
 
-| Skill | Class | Verdict |
-|---|---|---|
-| `harness-ops:lanes` | (i) machine-level session mutation, manual timing | KEEP `true` (re-graded 2026-10-18 under D3 on [#6458](https://github.com/melodic-software/claude-code-plugins/issues/6458): still KEEP, `start` and `restart` pull, update the marketplace, stop sessions and launch `--permission-mode auto` lanes with no stop, `stop`, `run-once` and `consume-restarts run` stop or launch sessions with none either, and `--dry-run` is an opt-in the model can leave off; evidence in [the re-grade below](#re-grade-harness-opslanes-under-the-2026-10-18-decision-9710)) |
-| `harness-ops:plugins` | (i) mutating fleet sync | KEEP `true` (re-graded 2026-10-18 under D3 on [#6458](https://github.com/melodic-software/claude-code-plugins/issues/6458): still KEEP, `sync` updates, installs and enables with no stop, and its `--allow-downgrade`, `--install-new` and `--only-install` are model-passable; evidence in [the re-grade below](#re-grade-harness-opsplugins-under-the-2026-10-18-decision-9708)) |
-| `discipline:wait-what` | (i) trigger is human-internal | KEEP `true` |
-| `disk-hygiene:clean` | (i) destructive-capable, approval-gated removal | **FLIPPED → `false`** by the owner's decision on [#9572](https://github.com/melodic-software/claude-code-plugins/issues/9572) (2026-10-26), after the 2026-10-18 D3 re-grade had kept it `true`; both are recorded in [the re-grade below](#re-grade-disk-hygieneclean-under-the-2026-10-18-decision-9706) |
-| `dometrain:update` | (iii) maintainer-only | KEEP `true` (retired 2026-12-02 with the `dometrain` plugin's deletion) |
-| `education:teach` | (i) deliberate mode-entry, persistent coaching state | KEEP `true` |
-| `firecrawl:update` | (iii) maintainer-only | KEEP `true` |
-| `planning:questionnaire` | none: no side effects, not setup, not maintainer-only | **FLIPPED → `false`** ([#2969](https://github.com/melodic-software/claude-code-plugins/issues/2969); the re-check for a latent rationale found none, as recorded below; the skill was retired 2026-11-11 into `planning:interview`'s document surface) |
-| `playbooks:update` | (iii) maintainer-only | KEEP `true` |
-| `repo-fleet-hygiene:apply` | (i) mutating fleet apply incl. branch deletion | KEEP `true` (re-graded 2026-10-18 under D3 on [#6458](https://github.com/melodic-software/claude-code-plugins/issues/6458): still KEEP, the local deletion gate is satisfied by a model-passable `--yes`; evidence in [the re-grade below](#re-grade-repo-fleet-hygieneapply-under-the-2026-10-18-decision-9707)) |
-| `session-flow:recommend-skills` (graded as `show-options`) | none: a human-facing catalog surface with no side effect whose timing must be human-chosen, an *uttered* trigger rather than a human-internal one, not setup, not maintainer-only | **FLIPPED → `false`** ([#3024](https://github.com/melodic-software/claude-code-plugins/issues/3024); graded after the fact, and the re-check against its manual-only rationale did not hold it, as recorded below) |
+| Skill | Class |
+|---|---|
+| `harness-ops:lanes` | (i) machine-level session mutation, manual timing; see [its D3 re-grade](#re-grade-harness-opslanes-under-the-2026-10-18-decision-9710) |
+| `harness-ops:plugins` | (i) mutating fleet sync; see [its D3 re-grade](#re-grade-harness-opsplugins-under-the-2026-10-18-decision-9708) |
+| `repo-fleet-hygiene:apply` | (i) mutating fleet apply incl. branch deletion; see [its D3 re-grade](#re-grade-repo-fleet-hygieneapply-under-the-2026-10-18-decision-9707) |
+| `repo-fleet-hygiene:sync` | (i) manual-timing fleet sync: stays human-started by [owner decision on #6458](https://github.com/melodic-software/claude-code-plugins/issues/6458#issuecomment-6350850881), because when no person is present its approval is only skill text |
+| `session-flow:tidy-work` | (i) manual-timing removal and moves: same owner decision and reason |
+| `discipline:wait-what` | (i) trigger is human-internal |
+| `discipline:be-ambitious` | (i) trigger is human-internal |
+| `education:teach` | (i) deliberate mode-entry, persistent coaching state |
+| `firecrawl:update` | (iii) maintainer-only |
+| `playbooks:update` | (iii) maintainer-only |
 
-The 17 missing-key skills were normalized to explicit `false` (all sat in the default class), and
-the enforcement criterion shipped alongside them as `skill-quality:check` **check 24**, both under
-[#2968](https://github.com/melodic-software/claude-code-plugins/issues/2968), filed rather than
-edited in-lane. Fleet after that normalization (2026-08-19): 220 top-level skills = 161 `false` /
-0 missing key / 59 `true`.
+`disk-hygiene:clean` carries `false` by owner decision on
+[#9572](https://github.com/melodic-software/claude-code-plugins/issues/9572), although it fails the
+D3 test; see [its re-grade](#re-grade-disk-hygieneclean-under-the-2026-10-18-decision-9706).
 
-**The one flip, and the latent rationale it was re-checked against (2026-08-19, #2969).** The grade
-found no exception class for `planning:questionnaire`, so the flip was gated on first looking for a
-reason the grade could not see. The candidate was a trigger collision with `planning:interview`,
-both plausibly firing on "I need to ask…"-shaped requests. There is none: the two are separated by
-*who holds the knowledge*, and each description already routes to the other on that axis
-(`questionnaire` says to run `/planning:interview` when the user can answer themselves;
-`interview`'s phrases, "ask me questions first" and "what do you need to know", are about
-interrogating the user, while `questionnaire`'s phrases name the third-party holder who is asked in
-the user's place). Two costs of the `true` surfaced instead, both now paid: its trigger phrases were
-deliberately left unoptimized because a
-hidden skill's description is never matched against user text (planning CHANGELOG 0.30.1), and its
-own description advertises a hand-off from an interview branch that the invocation-reach invariant
-made unreachable while it stayed hidden. Fleet after the flip: 162 `false` / 58 `true` = 48 `*:setup`
-plus 10 non-setup.
+Grading rules for a skill that claims `true`:
 
-**The second flip: `session-flow:recommend-skills` (then `show-options`), graded after the fact (2026-08-21, #3024).** It
-landed 2026-08-18, a day after the grade, so the table's population predated it and the question
-bound left it unswept rather than silently covered, and check 24 emitted its hand-verify note for
-exactly that case. It is now graded, and the verdict is a flip.
-
-*It is not the rejected router.* That verdict names a model-invoked skill routing **the agent** to
-user-invoked skills, and rejects it on two grounds: the always-in-context listing already does that
-job, and a router reaching into the deliberately-hidden `true` set would defeat the exception
-classes. Neither reaches this skill. The first is false here by measurement: ADR 0016 records the
-listing omitting every `true` skill and dropping ~82% of descriptions, a never-invoked skill's first
-by the usage score its 2026-08-31 revision records, which is
-the whole reason this skill resolves from the installed catalog instead. The second turns on
-*naming* versus *reaching*: `recommend-skills` renders a menu and explicitly does not execute what the
-human picks, and both surfaces the router verdict itself blesses as the answer to the human-side
-problem, `docs/skill-cheat-sheet.md` and `harness-ops:inventory` (itself `false`), already name the
-`true` set to a human from a model-reachable surface. Naming hidden skills to a human is settled
-practice in this fleet; only the agent invoking them is what the exception classes forbid. Nor is it
-the composition-router carve-out, which composes model-invoked skills rather than surfacing hidden
-ones.
-
-*No exception class fits.* Not (ii) or (iii), since it is consumer-facing and neither setup nor
-maintainer-only. Not (i) on any of its three limbs: the Spotlight ledger is incidental bookkeeping,
-not state whose timing must be a deliberate human choice; the skill is a one-shot render
-("presentation only"), not a persistent mode-entry; and its trigger is the opposite of
-`discipline:wait-what`'s human-internal one: "what should I run next", "what are my options",
-"what am I forgetting" are *utterances*, fully observable in the transcript, not an unspoken state
-only the human can detect.
-
-*The latent rationale it was re-checked against, per the #2969 precedent.* Here one existed and was
-dated: [ADR 0016 (retired)](https://github.com/melodic-software/claude-code-plugins/blob/f8c914f12d1dd10931013bb459130e8d6ab5c9d4/docs/adr/0016-source-skill-recommendation-from-the-catalog-not-the-listing.md)
-shipped V1 manual-only for three stated reasons. None holds as an exception class. (1) *Costs no
-listing-budget description*, where the default section above rejects exactly this move: hiding a skill
-from the model is a near-total trade, not a listing-budget optimization. (2) *Avoids a verbatim trigger
-collision with `session-flow:workflow`*, the same shape as #2969's candidate, and it dissolves the
-same way: the ADR itself resolved that collision reciprocally, amending `workflow`'s
-"never present both" mandate to govern **stage** routing and cede option surfacing, and each
-description now routes to the other on that axis. Hiding adds nothing, since another
-mechanism already fixed the collision. (3) *Graduation is evidence-gated*, the real
-objection, but its own criterion measures the bucket cut rather than the mode (the ADR says to
-revisit the buckets first and the posture second), and the evidence cannot accrue while the
-recursion the ADR names goes unsolved: the operator must remember to invoke the skill about
-forgetting skills.
-
-*The two costs of the `true`, both now paid*, are the same pair #2969 surfaced. Its trigger phrases
-were dead, because a hidden skill's description is never matched against user text: a human who
-says "what are my options" out loud got nothing. And the invocation-reach invariant made
-`workflow`'s shipped boundary paragraph a pointer to a target the model could not
-reach. The cost the flip incurs is one description entering the listing budget, which the default
-section holds is manageable and not a forcing function.
-
-*What the flip does not buy, stated rather than left implicit.* It does not guarantee trigger
-matching. The fleet's aggregate listing estimates at **130,470 description chars against an
-8,000-char budget (~16.3× over)**. Reproduce with
-`bash plugins/skill-quality/scripts/check-listing-budget.sh plugins/*/skills` (2026-08-31; recheck
-trigger: each fleet audit re-runs the instrument and refreshes this reading). Read
-that as an order-of-magnitude bound, not a reading: the instrument says so itself, since the budget
-scales with the live model's context window via `skillListingBudgetFraction` and 8,000 is the
-documented `SLASH_COMMAND_TOOL_CHAR_BUDGET` fallback a consumer's `settings.json` can move. `/doctor`
-in a live session is the authoritative resolved cost. At any plausible resolved budget the aggregate
-still overflows by an order of magnitude, which is all this paragraph needs. Under overflow Claude
-Code drops descriptions to **name-only** in a
-drop order a never-invoked skill sits at the front of. The floor this flip establishes is therefore
-name-only visibility, not description matching. That floor is still strictly above where `true`
-sat: `disable-model-invocation: true` removes the skill from context *entirely*, name included,
-and blocks cross-skill reach and subagent preload, whereas a name-only entry is listed,
-model-invocable, and chainable. Whether any given description survives the aggregate is a
-fleet-wide budget question, owned by `harness-ops:audit-skill-visibility` and measured by the
-instrument above; it is not a reason to hide a skill, which the default section forecloses in
-terms ("hiding a skill from the model is therefore a near-total trade, not a listing-budget optimization").
-
-The revised posture stands; the skill's core decision, to resolve candidates
-from the catalog rather than the listing, is untouched and is what makes this skill worth reaching.
-
-Fleet after this flip (2026-08-21): 222 top-level skills = 165 `false` / 0 missing key / 57 `true`
-= 48 `*:setup` plus 9 non-setup, each of the 9 graded in the table above; the table's two flips are
-the only entries that are not KEEP. (Since 2026-10-26 a third: `disk-hygiene:clean`, flipped by
-owner decision on #9572.)
-
-## Fleet grade, 2026-10-18 (the six ungraded human-only skills, #7974)
-
-Bounding question: *do the six non-setup `disable-model-invocation: true` skills added after the
-2026-08-17 grade fall into an exception class?* The population is exactly the six skills below;
-the `setup` skills (class (ii) by contract) and the nine skills the 2026-08-17 table graded KEEP are
-not re-swept, since the bounding question names the population.
-Grading follows the owner's 2026-10-05 direction on
-[#6458](https://github.com/melodic-software/claude-code-plugins/issues/6458): model-invocable by
-default, so a skill whose mutating step already asks for approval is graded FLIP, since the
-approval is the gate and hiding the skill adds nothing. A write that is additive (never
-overwrites), uncommitted and undone by deleting the new files is not a side effect "whose timing
-must be a deliberate human choice" either. The owner's 2026-10-22 decision on #6458 overrides that
-rule for `repo-fleet-hygiene:sync` and `session-flow:tidy-work`: both stay human-started, because
-when no person is present their approval is only skill text. This item records grades only; it changes no
-`SKILL.md`, and the flips are the sibling item's.
-
-| Skill | Class | Evidence from the skill's own body | Verdict |
-|---|---|---|---|
-| `discipline:be-ambitious` | (i) trigger is human-internal | "Typed by the user who suspects they asked for less than they want; only the user knows that." (description); "only the user knows they want more than they asked, so the model never fires it" (body). The trigger is a private suspicion, the same shape as `discipline:wait-what`. It has no side effect of its own: it "Write[s] no file, run[s] no command and invoke[s] no skill until I answer." | KEEP `true` |
-| `docs-naming:generate-file-name-gate` | none | Its only mutation is emitting new files: "Refuses to overwrite without --force" (description) and "A refused run writes nothing at all." It does not wire what it emits ("Wire the gate into CI, a registry, or a decision record. It names each one and stops.") and does "Commit, stage, or push" nothing. Additive, uncommitted, inert until the operator wires it, so its timing is not a human-only call; not setup, not maintainer-only, and its triggers ("generate the file-name gate", "add a CI check for doc filenames") are utterances. | **FLIP → `false`** |
-| `playbooks:repo-sweep` | none | Each mutating step already asks for approval: `plan` "open[s] the selection page" before it creates the branch and draft PR; `next` runs "audit, review findings with the user, fix, one commit, tick"; `review` will "audit and file each problem after approval". The sweep opens a draft PR, never merges, and its triggers ("sweep this repo", "next sweep step") are utterances. Not setup, not maintainer-only. | **FLIP → `false`** (approval-gated mutation) |
-| `repo-fleet-hygiene:sync` | (i) manual-timing fleet sync, by owner decision, 2026-10-22 on [#6458](https://github.com/melodic-software/claude-code-plugins/issues/6458#issuecomment-6350850881): stays human-started | The mutation is approval-gated twice over: "Bare invocation prints a dry-run plan. Mutation requires --apply and one confirmation." (description); "`--yes` skips the script's prompt, not the user. Pass it only after you have shown the user the dry-run plan ... and the user has explicitly said to go ahead." Dirty work is parked, not deleted, and "The script does not reset a branch." Not setup, not maintainer-only. The 2026-08-17 KEEP of `repo-fleet-hygiene:apply` is an owner-decision sibling and is not revisited here. When no person is present, both approvals are only instructions in the skill text. | KEEP `true` |
-| `session-flow:tidy-work` | (i) manual-timing removal and moves, by owner decision, 2026-10-22 on [#6458](https://github.com/melodic-software/claude-code-plugins/issues/6458#issuecomment-6350850881): stays human-started | Removal and moves are approval-gated: "Does not delete or move anything without `--apply` and a confirmation naming the paths."; "Ask one confirmation covering exactly the listed paths. A refusal, or silence, ends the run with nothing changed."; the `--apply` call "is not pre-approved, so it goes through the normal permission flow." The "Nothing runs unless the user invokes this skill" line says it is opt-in, which is not a class. Not setup, not maintainer-only. When no person is present, the confirmation is only an instruction in the skill text. | KEEP `true` |
-| `testing:map-features` | none | "This skill writes files into the repository and commits nothing. It writes a new map; it never overwrites one." Where a `SKILL.md` already exists it "stop[s] and write[s] nothing." Additive and uncommitted, and it proves the map by invoking `/testing:run-e2e`, which is `false`, so the invariant does not block that call; a flipped `map-features` could itself be chained to, though `refresh-feature-map` and `run-e2e` only name it for the human to type. Its description's "User-invoked only." states the current flag, not a class. Not setup, not maintainer-only, and its triggers ("map the features of this app", "write a feature map") are utterances. | **FLIP → `false`**; retired, replaced by `/app-control:map` |
-
-Result: three KEEP, all class (i) (`discipline:be-ambitious`; `repo-fleet-hygiene:sync` and
-`session-flow:tidy-work`, by the owner's 2026-10-22 decision on #6458) and three FLIPs. Fleet-wide,
-the non-setup `true` population after the 2026-08-21 grade (9) plus these six is 15 skills, of which
-this section grades the six that had no recorded class. The three flips are applied: none of the
-three carries `disable-model-invocation: true`.
+- A skill whose mutating step already asks for approval grades `false`: the approval is the gate,
+  and hiding the skill adds nothing (owner direction on
+  [#6458](https://github.com/melodic-software/claude-code-plugins/issues/6458)). Destructive-capable
+  skills also face the D3 rule in the re-grades below.
+- A write that is additive (never overwrites), uncommitted and undone by deleting the new files is
+  not a side effect "whose timing must be a deliberate human choice".
+- A trigger the human utters ("what are my options") is observable in the transcript, so it is not
+  human-internal under class (i).
+- Naming a `true` skill to a human from a model-reachable surface is allowed; only the agent
+  invoking one is what the classes forbid.
+- Before flipping a skill that fits no class, look for a reason the classes cannot see, such as a
+  trigger collision; a collision each description already routes around is not one.
+- A line that states the flag ("User-invoked only.", "Nothing runs unless the user invokes this
+  skill") is not a class.
 
 ## Re-grade: `disk-hygiene:clean` under the 2026-10-18 decision (#9706)
 

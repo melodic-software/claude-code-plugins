@@ -332,10 +332,8 @@ the retired one that happens to still serve bytes. Because the alias is silent, 
 citation of a retired slug keeps working indefinitely while pointing somewhere its author never
 read, and the day the alias is dropped it becomes a `404` on a claim nobody re-derived.
 
-The fleet found this in the 2026-08-11 stamp re-verification
-([#2187](https://github.com/melodic-software/claude-code-plugins/pull/2187)), where a per-page
-channel check noticed `slash-commands.md` serving `skills` content and recorded that a `200` is not
-proof the page is the one you wanted.
+**Pointer**: when re-checking the `slash-commands.md` alias, read the 2026-08-11 probe's evidence in
+[#2187](https://github.com/melodic-software/claude-code-plugins/pull/2187).
 
 ### The scope of an absence
 
@@ -370,9 +368,7 @@ from Claude Code v2.1.224, which no earlier sync can contain.
 
 A record resting on a mirror **says on its face that it is one rung below a primary read**, and
 states retirement of that basis as part of its trigger: a later primary read of the same range
-replaces the mirror basis and the record is refreshed to say so. That is not hypothetical. The
-`discipline` `sweep-all` record written this way on 2026-08-10 fired and was refreshed to a primary
-basis the same day, by the rung-1 fetch above.
+replaces the mirror basis and the record is refreshed to say so.
 
 ### Currency of a primary read
 

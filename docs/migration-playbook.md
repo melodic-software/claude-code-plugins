@@ -59,7 +59,7 @@ plugin per hook.
   context-cost basis: the listing of skill names and descriptions loads into every session, and each
   entry's combined description text is truncated there at a per-entry cap (the figure and its
   source record: `/playbooks:skill-authoring` `## Descriptions`). Every extra skill is an
-  always-paid context line. The standing exception is the `setup` lane, always its own skill with
+  always-paid context line. The standing exception is `setup`, always its own skill with
   `disable-model-invocation: true`. See the philosophy's "Setup is explicit and repeatable".
 - **Hooks group by concern.** Per-hook selectivity comes from a `userConfig` toggle (read through
   the hook-process `CLAUDE_PLUGIN_OPTION_<KEY>` mirror), a `matcher`, or an `if` guard, all

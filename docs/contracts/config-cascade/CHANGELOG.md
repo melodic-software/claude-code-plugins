@@ -140,6 +140,13 @@ is.
   `.claude/bugs.md` is read for one release while the new file is absent. Its later-adoption row
   goes.
 
+- **The layers, the team-layer location and Implementers** state current fact: a per-person
+  value lives in `userConfig`; an Implementers row is a dedicated file unless its merge form is
+  `convention doc`; the `plugin-quality`, `architecture` and `authoring-formats` root rule resolves
+  the git toplevel of `CLAUDE_PROJECT_DIR` (of the current directory when unset); a surface on the
+  convention home writes its `<home>/**/*.local.*` line with its pointer region.
+  `contract_version` is unchanged.
+
 ## [2.0] - 2026-10-18
 
 Breaking (major bump): the layer set and the precedence change. Documents only; the shared resolver

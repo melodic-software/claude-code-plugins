@@ -4,6 +4,13 @@ Notable changes to the recommendation-basis contract (SemVer). Changing the grou
 label's values, or the re-emit shape is a major bump; additive guidance is a minor bump; docs-only
 clarification is a patch.
 
+## [4.0.1] - 2026-12-08
+
+Docs-only clarification, patch. The boundary defers to the upstream-drift convention for the
+record each kind requires, and the plugin-shipped copies are described as generated from
+`lib/recommendation-basis.md` under a generated-file header. The grounding bar, the label's values
+and the re-emit shape are unchanged.
+
 ## [4.0.0] - 2026-12-01
 
 Major: when dispatched work moves a recommendation while open items wait on the user, only the

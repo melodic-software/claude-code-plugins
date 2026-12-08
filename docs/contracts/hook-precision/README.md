@@ -78,8 +78,7 @@ them turns every next over-fire into a committed regression test. A hook is prec
 
 ## The discipline
 
-The rules prevent the classes already seen; the discipline prevents the next one. It has two halves, and
-both are non-negotiable:
+The rules prevent the classes already seen; the discipline prevents the next one. It has two halves:
 
 - **Every filed production false positive becomes a MUST-stay-quiet case in that hook's existing
   `*.test.sh`.** The co-located contract test *is* the fixture corpus. True-positive MUST-fire cases and

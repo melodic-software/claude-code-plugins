@@ -64,7 +64,7 @@ itself, apply the session-owned role label, not the human-gated one (default `se
 label means an owner decision is needed; the session-owned label means no decision is pending and
 the lanes skip the item. Intake triage,
 the triage sweep, intake re-entry, the WIP cap, the issue lane's admission and the unblock sweep
-skip it (`.github/actions/check-born-triaged`), and `list-frontier --autonomous` excludes it, so
+skip it, and `list-frontier --autonomous` excludes it, so
 `work-loop` never admits it, while the interactive frontier keeps it for the owning session. The
 label is about ownership only. Whether a person drives a run stays `attended` or unattended.
 

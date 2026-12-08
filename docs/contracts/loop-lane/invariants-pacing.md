@@ -19,9 +19,10 @@ one created before 2.1.330 still ends at 7 days. Pointer: when the expiry matter
 changelog entry governs where the two disagree on the figure. As of: 2026-11-21. Recheck trigger: a Claude Code release note changes `/loop` expiry. A standing lane
 therefore requires a relaunch owner, today always the operator, for whom `harness-ops` `lanes`
 `restart` is a one-command path (operator-initiated by contract; see
-[invariants-cycle-budget.md](invariants-cycle-budget.md)). The lane records its loop-started timestamp in the lane's #502 telemetry block so the
+[invariants-cycle-budget.md](invariants-cycle-budget.md)). The lane records its loop-started timestamp in its telemetry comment's durable-state block
+([invariants-telemetry-collision.md](invariants-telemetry-collision.md), "Durable loop state") so the
 approaching expiry is visible ahead of time, and an expiry hit is handled exactly like the
-cycle-budget hit in [invariants-cycle-budget.md](invariants-cycle-budget.md): a restart-request into the #502 block, then a clean stop.
+cycle-budget hit in [invariants-cycle-budget.md](invariants-cycle-budget.md): a restart-request into that block, then a clean stop.
 
 **Self-pacing.** A lane paces itself through `/loop` with the interval omitted; Claude schedules the
 next iteration with `ScheduleWakeup`, and no lane expects an operator to call it. Idle raises the

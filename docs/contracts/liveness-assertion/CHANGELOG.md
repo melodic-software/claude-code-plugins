@@ -4,6 +4,13 @@ Notable changes to the liveness-assertion contract (SemVer). Changing the core c
 row's conformance bar, or an enforceability verdict is a major bump; additive guidance or new
 instance rows is a minor bump; docs-only clarification is a patch.
 
+## [1.2.1] - 2026-12-08
+
+Docs-only, patch. The boundary names the `scripts/*.test.sh` skip-as-pass lines that
+`scripts/check-silent-skips.sh` also covers, and the taxonomy and enforceability text drop the peel
+numbering; new mechanical enforcement stays deferred under the same recheck triggers. The core
+contract, every taxonomy row's conformance bar, and the enforceability verdict are unchanged.
+
 ## [1.2.0] - 2026-11-29
 
 Additive, minor. It adds a new instance row. The core contract, every taxonomy row's conformance

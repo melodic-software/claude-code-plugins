@@ -31,9 +31,10 @@
   stamped C2 and merged unattended while it changes lane or agent behavior.
 
   **No filename is inert by convention, and `README.md` least of all.** In this
-  repo `tools/work-item-tracker/adapters/github/README.md` is the GitHub
-  adapter's operations reference: `reference/tracker-seam.md` routes every
-  provider-specific operation to it, and `skills/work/SKILL.md` consults it
+  repo `plugins/work-items/tools/work-item-tracker/adapters/github/README.md`
+  is the GitHub adapter's operations reference: the plugin's
+  `reference/tracker-seam.md` routes every provider-specific operation to
+  it, and its `skills/work/SKILL.md` consults it
   for the open-linked-PR query. Editing it changes lane behavior. A blanket
   `README.md` exclusion would have let exactly that edit be stamped C2 and
   merged unattended, the same hole in a new coat.

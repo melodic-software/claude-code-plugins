@@ -25,10 +25,6 @@ the per-key (whole-list) override semantics. This doc never restates them. It ow
   required section, and runs a pre-`gh pr create` gate that fails when an assembled body is missing
   a required section or leaves one empty. The `create` action owns both halves, the assembly and
   the pre-create gate.
-- **The pr-unblock body refresh (this repository's CI).** Its select job offers for rewriting the
-  sections the key lists, else the template headings in the same order, and offers none when the
-  owner's default template cannot be read
-  ([`docs/conventions/pr-pipeline/README.md`](../../conventions/pr-pipeline/README.md)).
 - **`guardrails` enforcement (before posting).** The `block-body-format-violation` hook refuses a
   `gh pr create`, a `gh pr edit` with a body, or a GitHub MCP pull request create or update whose
   body breaks the target repository's declared format, before anything is posted, naming each
