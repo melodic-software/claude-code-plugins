@@ -50,7 +50,7 @@ export function contextFor(missing) {
   const labels = PARTS.filter(part => missing.includes(part.id)).map(part => part.label)
   return `session-flow brief check (advisory; the spawn went ahead): this Agent prompt is missing ${labels.join('; ')}. ` +
     'A subagent sees none of this conversation, so its brief has to carry these. ' +
-    'The brief contract is /session-flow:orchestrate imperative 2, SPEC EVERY SPAWN. ' +
+    '/session-flow:orchestrate imperative 2, SPEC EVERY SPAWN, says what each part asks for. ' +
     'If the result shows the gap, add the missing parts to the next message to this worker or to the next brief.'
 }
 

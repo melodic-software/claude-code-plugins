@@ -95,12 +95,12 @@ test('a complete brief adds no context', () => {
   assert.equal(res.stdout, '')
 })
 
-test('a one-line brief names every contract part as missing', () => {
+test('a one-line brief names every part as missing', () => {
   const res = run(agentCall(ONE_LINE))
   assert.equal(res.status, 0)
   const context = contextOf(res.stdout)
-  for (const [id, name] of Object.entries(PART_NAMES)) assert.match(context, name, `names ${id}, a contract part issue #21336 lists`)
-  assert.match(context, /\/session-flow:orchestrate imperative 2/, 'points at the contract instead of copying it')
+  for (const [id, name] of Object.entries(PART_NAMES)) assert.match(context, name, `names ${id}, a part issue #21336 lists`)
+  assert.match(context, /\/session-flow:orchestrate imperative 2/, 'points at imperative 2 instead of copying it')
 })
 
 for (const id of Object.keys(PART_NAMES)) {

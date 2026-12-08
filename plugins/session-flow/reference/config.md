@@ -88,12 +88,12 @@ resume paste injects `resume.md` again.
 
 `agent_brief_check_enabled` turns the agent brief-check hook on or off. Before each `Agent` spawn,
 `hooks/agent-brief-check.mjs` reads `tool_input.prompt` and, when it finds no cue for one or more
-parts of the brief contract in `/session-flow:orchestrate` imperative 2, adds one advisory note
-naming them. Its cues are keyword matches, so a part can be present in other words and still be
-named. It never denies a spawn, and a non-`Agent` call passes untouched. With `HOOK_TELEMETRY_SINK`
-set, each verdict sends one [hook-telemetry](../../../docs/contracts/hook-telemetry/README.md)
-envelope (`hook` `agent-brief-check`) carrying the missing part ids and the prompt length, never the
-prompt. The hook resolves the key through `lib/hook-enabled.mjs`.
+brief parts `/session-flow:orchestrate` imperative 2 asks for, adds one advisory note naming them.
+Its cues are keyword matches, so a part can be present in other words and still be named. It never
+denies a spawn, and a non-`Agent` call passes untouched. With `HOOK_TELEMETRY_SINK` set, each
+verdict sends one [hook-telemetry](../../../docs/contracts/hook-telemetry/README.md) envelope
+(`hook` `agent-brief-check`) carrying the missing part ids and the prompt length, never the prompt.
+The hook resolves the key through `lib/hook-enabled.mjs`.
 
 `resume` keeps a worker across related units, as imperative 4 of the orchestration brief says.
 `respawn` gives each new unit (a fix round, a follow-up, a retry, the next queue item) a fresh

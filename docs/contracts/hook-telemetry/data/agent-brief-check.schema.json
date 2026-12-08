@@ -9,7 +9,7 @@
   "properties": {
     "verdict": {
       "type": "string",
-      "description": "\"complete\" when the prompt shows a cue for every brief-contract part | \"incomplete\" when it lacks one or more."
+      "description": "\"complete\" when the prompt shows a cue for every brief part /session-flow:orchestrate imperative 2 asks for | \"incomplete\" when it lacks one or more."
     },
     "missing": {
       "type": "array",
