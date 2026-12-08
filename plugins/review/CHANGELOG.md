@@ -3,6 +3,12 @@
 All notable changes to the `review` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.6.3] - 2026-12-08
+
+### Fixed
+
+- `/review:code-review` tells a lane granted Read without Glob to open only the file paths an index or the prompt lists, since Read on a folder fails, when it resolves the standards index and the path-scoped rules.
+
 ## [13.6.2] - 2026-12-08
 
 ### Fixed
