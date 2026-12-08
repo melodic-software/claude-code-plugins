@@ -178,7 +178,7 @@ where it is incomplete". `none` means no inventory was taken; treat it as partia
 
 The inventory never runs a hook. Whether a hook *covers* a family is decided by the engine only
 where the hook's plugin ships a coverage manifest (`hooks/coverage.json`); every other hook stays
-the model's judgment, against the three preconditions in "Narrowing the baseline".
+the model's judgment, against the four preconditions in "Narrowing the baseline".
 
 ### 1.1 JSON validity
 
@@ -209,7 +209,7 @@ category; **full per-check criteria in
 [context/validation-categories.md](context/validation-categories.md)** (read it when running Phase 2).
 
 - **A, Schema & Structure**: engine-decided
-- **B, Permissions**: for each baseline row the engine left at full severity, check narrowing 1 (a documented exemption in the consuming repo's rules) and narrowing 2 (a documented project hook convention); for a hook with no coverage manifest, take narrowing 3 by hand against the three preconditions in [reference/required-permissions.md](reference/required-permissions.md); report a missing `Read(./…)` row as present when `permissions.deny` carries the standards floor's bare spelling of it (same file, "Relation to the standards permission floor"); add any patterns the consuming repo's own rules declare as required
+- **B, Permissions**: for each baseline row the engine left at full severity, check narrowing 1 (a documented exemption in the consuming repo's rules) and narrowing 2 (a documented project hook convention); for a hook with no coverage manifest, take narrowing 3 by hand against the four preconditions in [reference/required-permissions.md](reference/required-permissions.md); report a missing `Read(./…)` row as present when `permissions.deny` carries the standards floor's bare spelling of it (same file, "Relation to the standards permission floor"); add any patterns the consuming repo's own rules declare as required
 - **C, MCP Servers**: documented reasons for disabled servers; launcher conventions
 - **D, Hooks**: timeout reasonableness, exec-form resolution on Windows-targeting repos (the four-part record is the Category D checklist row). Event names are the engine's; for a `hook-event-page-not-read` row it left `not-inspectable`, read the live hooks page
 - **E, Plugins**: for each `dependency-disabled` finding, whether to enable the dependency or disable the plugins that need it; orphan-`true` and rename review. The engine merges `enabledPlugins` from the user, project and local files only (managed settings are not merged) and checks direct dependencies only
