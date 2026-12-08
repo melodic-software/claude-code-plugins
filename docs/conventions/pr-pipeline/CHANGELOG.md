@@ -1,5 +1,11 @@
 # Changelog for the PR pipeline convention
 
+## [17.0.4] - 2026-12-08
+
+### Removed
+
+- The `merge.eval-split-release` key: no code reads it since the pr-merge release step was retired. An eval hold is lifted by the person who added it.
+
 ## [17.0.3] - 2026-12-08
 
 ### Removed
