@@ -27,8 +27,8 @@ when asked to clean up one file or path; this skill for batch sweeps` clause is 
 ## Presence
 
 When the bundled skill resolves, the SKILL.md Native step runs it per group in place of the
-simplifier agent, except in `docs` mode, in repo mode, or under `--unattended`; otherwise the agent
-runs as before.
+simplifier agent, except in `docs` mode, in repo mode, or under `--unattended`; otherwise the
+simplifier agent runs the group.
 
 ## Extraction record
 

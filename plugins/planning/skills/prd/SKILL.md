@@ -71,7 +71,7 @@ Tier choice rationale: [`context/templates.md`](context/templates.md). When the 
 
 ### Step 1. Skip-condition check
 
-Before any other work, run this mandatory check: validate the request matches the trigger conditions. If it matches the skip conditions, STOP and tell the user:
+Before any other work, check the request against the trigger conditions. If it matches a skip condition, stop and tell the user:
 
 > *"This looks engineering-internal (`<reason>`). PRDs add cost without value here. Recommend:
 > `/planning:interview` for fuzzy intent or `/planning:plan` directly if scope is clear."*
@@ -151,7 +151,7 @@ Derive `<topic-slug>` from the task description or current branch name (`git bra
 
 When the task description carries a `Source map: #<n>` line (a `/planning:wayfind` map closed to this PRD), copy it verbatim on the line after the frontmatter: `/planning:plan` and `/work-items:decompose` (if enabled) read it from there.
 
-When a PRD.md already exists for the topic, never silently overwrite it: offer resume, revise, or start fresh. If scope shifted, append a dated restart note saying why before rewriting.
+When a PRD.md already exists for the topic, never silently overwrite it: offer resume, revise, or start fresh as Step 2 defines them.
 
 Frontmatter:
 
@@ -262,7 +262,7 @@ Review checks structure and convention; `/planning:devils-advocate` (run later a
 - **Does not run exploration or research**. Step 2's survey is a fast grounding pass. If product framing requires deep external research (competitive analysis, market data), pause the PRD and recommend the research capability first
 - **Does not gate other skills**. Engineering-internal tasks skip `/planning:prd`; product features can skip it if intent is already locked elsewhere (roadmap doc, recent ADR, prior PRD)
 - **Does not adversarially attack the user's product idea**. Surface obvious product risk once in the *risks* section and continue. Pushback belongs in product review, not PRD authoring
-- **Does not write code, run tests, or modify anything outside the topic's memory slice**, apart from pasting the locked PRD into the pull request body or linked issue. Every link written to the tracker (that paste, a comment) is the item's title linked to its absolute URL, never a bare `#<n>`, so it resolves from any page that quotes it
+- **Does not write code, run tests, or modify anything outside the topic's memory slice**, apart from pasting the locked PRD into the pull request body or linked issue and Step 5's temp-directory pitch view. Every link written to the tracker (that paste, a comment) is the item's title linked to its absolute URL, never a bare `#<n>`, so it resolves from any page that quotes it
 - **Does not export Gherkin**. Nothing here emits `.feature` files or `Given`/`When`/`Then` scenarios; the EARS tags are a bracketed prefix vocabulary on a plain bullet, not a step grammar. A Gherkin export is a separate slice against a separate contract
 
 ## Composition with other skills

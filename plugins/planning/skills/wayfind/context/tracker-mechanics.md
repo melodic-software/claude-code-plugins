@@ -83,10 +83,9 @@ Read the map body with `/work-items:track view <map-id>` and list every child wi
 `/work-items:track list --parent <map-id>`; open a child's body with `view` only when the step at
 hand needs it. Keep the items that are open, have no assignee, and have
 `blocked_by_count - blocked_by_wont_do_count == 0`, ordered by creation (ascending item number);
-in a non-interactive session also drop items labeled `<human-gated>`. Derive it here rather than with `/work-items:track
-frontier`, whose count keeps a blocker closed as not planned blocking: a wayfind blocker closed as
-moot or out of scope no longer gates its dependent, so the dependent rejoins the frontier. The same
-listing, closed items included, serves the map hygiene checks.
+in a non-interactive session also drop items labeled `<human-gated>`. Derive it here: a wayfind
+blocker closed as moot or out of scope no longer gates its dependent, so the dependent rejoins the
+frontier. The same listing, closed items included, serves the map hygiene checks.
 
 ## Claim a frontier item (the `work-items` claim model, one model across both)
 

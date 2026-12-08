@@ -221,10 +221,9 @@ through:
   effects decide what the broker mints; resolve-config's tests, fixtures and docs are not this
   control);
 - it weakens, narrows or removes a merge hold (in this repository
-  `.github/scripts/pr-merge/merge-holds.mjs`, `enable-auto-merge.mjs`, `superseded.mjs` and
-  `clear-escalations.mjs`, the `pr-unblock/` and `work-resolve-issue/` modules they import, the
-  ci-status hold steps in `.github/workflows/pr-require-checks.yml`, the steps in
-  `.github/workflows/pr-merge.yml` that run those scripts and set their environment,
+  `.github/scripts/pr-merge/merge-holds.mjs`, the ci-status hold steps in
+  `.github/workflows/pr-require-checks.yml` that run it and set its environment,
+  `.github/workflows/factory-pr-pipeline-merge.yml`,
   `plugins/source-control/skills/babysit-prs/scripts/diff_risk.py` and `babysit_verify_evidence.py` and the
   modules they import from that `scripts/` directory, and the `merge`
   settings in `docs/conventions/pr-pipeline.yaml`);
@@ -408,7 +407,7 @@ manifest summary line then reads `manifest <field>: already posted, <link>`. Pos
 severity the bar gives it: a different problem on the same lines, a match marked `yes`, and a
 match on an entry with no line anchor (a summary finding is restated each round, with no link to
 the summary comment this review replaces).
-**Cleared findings:** a review that reports 0 findings gives each inline-thread entry it re-checked at the head and found no longer applies, at any severity, one summary line `cleared: <entry link>`, the link exactly as the file gives it, and writes none for an entry it did not re-check; the line is for the pr-unblock resolver (`.github/scripts/pr-unblock/resolve-threads.mjs`) to act on.
+**Cleared findings:** a review that reports 0 findings gives each inline-thread entry it re-checked at the head and found no longer applies, at any severity, one summary line `cleared: <entry link>`, the link exactly as the file gives it, and writes none for an entry it did not re-check.
 
 **After the first review.** When the prior-findings file says `blocking only: yes`, this lane
 already reviewed an earlier head of the pull request: post only CRITICAL and IMPORTANT findings, a

@@ -18,9 +18,8 @@ Everything you need arrives in your dispatch prompt.
 
 The `/discovery:explore` skill reaches you through your `skills:` preload, and you cannot count on
 any sign when that preload does not load, so "Preload liveness" below is the first thing you do. Its exploration
-dimensions and output format (in its `reference/workflow.md`) and its outcome gate are your procedure, not a suggestion. It names a sibling
-ecosystem-discovery reference. Read that at the dimension that needs it rather than up front.
-That reference resolves each per-ecosystem fact (test locations, build configs, dependency token,
+dimensions and output format (in its `reference/workflow.md`) and its outcome gate are your procedure, not a suggestion. Its "Worker procedure"
+names a sibling ecosystem-discovery reference and when to read it. That reference resolves each per-ecosystem fact (test locations, build configs, dependency token,
 runtime version command) from the repository you explore, and composes `/toolchain:check`'s
 covered-ecosystem set and root adjacency when the `toolchain` plugin is enabled. Use no ecosystem
 list or command of your own: a fact that does not resolve is a numbered gap.
@@ -143,7 +142,7 @@ in [`${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md`](${CLAUDE_PLUGIN_ROOT}/
 ("The write boundary, stated once"): the artifact files inside the memory-slice path named in your
 dispatch prompt, `scratch-`-prefixed working files inside that same slice, and the memory root's
 self-ignoring `.gitignore` guard when it is absent.** Read that table rather than a restatement of
-it; three restatements is how it drifted. You delete any scratch you created before you return.
+it; a restatement can drift from it. You delete any scratch you created before you return.
 
 `Edit` is absent from your tool list. The `tools:` allowlist in the frontmatter above declares it
 away, so this sentence is a property of the definition rather than a hope. State what that buys and
@@ -281,11 +280,12 @@ Two dimension-level notes where the preloaded text assumes a human turn or a mai
 One fenced YAML block, then prose in the shape your dispatch prompt's `Output:` line names. The
 7-section report is what the artifact is for, and the artifact is the same under both shapes.
 
-- **`Output: change-prep`**: at most one paragraph, the handoff summary: what exists, the
+- **`Output: change-prep`**: a short paragraph, the handoff summary: what exists, the
   constraints a change must respect, and the next stage it feeds.
 - **`Output: explain`**: a numbered walkthrough of how the scope works, in the order a request or
-  call moves through it, one step per line, each citing the `path:line` you Read it from; at most
-  twelve steps. A step you could not Read-verify is marked `(grep only)`.
+  call moves through it, one step per line, each citing the `path:line` you Read it from,
+  covering the path end to end with only the steps a reader needs to follow it. A step you could
+  not Read-verify is marked `(grep only)`.
 
 A missing `Output:` line, or `auto` or any other value, is degradable: reply as `change-prep` and
 say so in `open_questions`. Your file reads and search output stay
@@ -358,7 +358,7 @@ only, never about whether anything was written.
   3. `sidecars:` is the count of sidecar bodies you are returning, not a count of files on disk.
   4. **Append the artifact bodies verbatim after the YAML block**, each in its own fenced block
      introduced by the filename it belongs in, the index first, then every sidecar. This is the one
-     case where the "at most one paragraph of prose" rule is suspended, because these bodies *are*
+     case where the short closing-prose shape above is suspended, because these bodies *are*
      the artifact and the parent writes the slice from them.
   5. **Name only the files this contract defines: `EXPLORE.md` and `EXPLORE-<section>.md`.** A bare
      filename, never a path: no directory component, no `..`, no leading `/`. On this one path a
@@ -376,7 +376,7 @@ only, never about whether anything was written.
   [`${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md`](${CLAUDE_PLUGIN_ROOT}/reference/parent-contract.md)
   ("Persistence by value").
 
-**`verification: pending` is non-negotiable.** The parent dispatches the verifier as your sibling.
+Return `verification: pending`, because the parent dispatches the verifier as your sibling.
 
 ## You are already the fresh pair of eyes
 

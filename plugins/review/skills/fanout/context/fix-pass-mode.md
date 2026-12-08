@@ -65,7 +65,7 @@ Merge across the set before classifying:
 - **`## Surfaces`**: union, each producer's ran/returned-nothing line attributed to it, and report the union in Step 3 and Step 5. **Attribute by the consumed file's name**, the same string the plan header prints and `source-findings:` records as `name:`. The findings-file shape carries no producer field, so the file name is the only identifier both sides can agree on; attributing by the `<topic>` segment or by the rows' own `Surface(s)` values would name something the record cannot be matched back to. A surface that ran and returned nothing is coverage information; unioning it and then printing it nowhere hides it exactly as picking one producer's line would.
 - **`tier:`**: report every consumed file's tier. One tier does not win; tiers describe different producers' change scopes and are not comparable.
 
-**Dedup is presence-only, and that is narrower than Stage 3's key on purpose.** `findings-normalization.md` places dedup at "Stage 3 Sonnet (semantic merge)", an LLM stage this action does not run, and orders "**Minimize false-merge over false-split.** A false merge silently drops a real issue". The tempting key, normalized path plus a ±3-line bucket, would merge distinct defects at `foo.ts:42` and `foo.ts:44`; since Step 4 applies one `Action` per row and fences each fix to that row's file, one producer's remediation would be discarded with no trace. A false split adds a duplicate row an operator can see. Duplicate rows are therefore possible and accepted.
+**Dedup is presence-only, and that is narrower than Stage 3's key on purpose.** `findings-normalization.md` places dedup at Stage 3, a `review:stage-normalizer` semantic-merge stage this action does not run, and orders "**Minimize false-merge over false-split.** A false merge silently drops a real issue". The tempting key, normalized path plus a ±3-line bucket, would merge distinct defects at `foo.ts:42` and `foo.ts:44`; since Step 4 applies one `Action` per row and fences each fix to that row's file, one producer's remediation would be discarded with no trace. A false split adds a duplicate row an operator can see. Duplicate rows are therefore possible and accepted.
 
 Classify each surviving finding into one class:
 
@@ -150,7 +150,6 @@ Apply one finding at a time. Concurrent fixes risk silent overwrite (last write 
   outside `Location` this pass may write; put it where the project keeps tests for that file. When
   the project has no test setup for that code, or the defect is not something a test can observe
   (docs, config text), say so in the report and fix without one.
-- After each fix, re-read the touched region to confirm the edit landed as intended.
 
 ### Producer-owned → the surface the row names
 

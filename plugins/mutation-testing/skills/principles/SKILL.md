@@ -65,8 +65,9 @@ skill:
 
 **"Why can't the tool tell me which?"**. Deciding equivalence is undecidable in general
 (Jia & Harman). That is why the classification is a judgment step, and why
-`/mutation-testing:audit` delegates it to a fresh context rather than to the context that authored
-the tests.
+`/mutation-testing:audit`, at the `standard` or `strict` verification level, delegates it to a fresh
+context rather than to the context that authored the tests; at the default `light` level it reports
+each survivor unclassified.
 
 **"Mutants or hand-seeded faults?"**. Both plant a known fault and ask whether the tests notice.
 A mutant comes from a fixed operator catalog applied to every eligible line, so its score is

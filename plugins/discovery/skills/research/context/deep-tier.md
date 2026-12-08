@@ -76,8 +76,7 @@ Agent({
            Capability flags: nested spawning <available|unavailable>
            Source breadth: <low|medium|high|xhigh|max, resolved from this session's caller effort; write high if the substitution is a literal placeholder>
            Evidence use: <publish if the output will be quoted outside this session (a PR reply, an issue, a document for a third party), else internal>
-           Research config: corroborators=<n> recency=<active>/<standard>/<guide>, resolved per SKILL.md "Tunable defaults"
-           Return: your return block, under 4,096 bytes with persistence: written (aim for 3,400)"
+           Research config: corroborators=<n> recency=<active>/<standard>/<guide>, resolved per SKILL.md "Tunable defaults""
 })
 ```
 
@@ -124,8 +123,9 @@ the bundled workflow, none of the steps below run.
    cap; the runtime's concurrency limit for workflow agents is
    [workflows: behavior and limits](https://code.claude.com/docs/en/workflows#behavior-and-limits)'s
    to state. `artifactPath` is the slice's `RESEARCH.md`, echoed back. An
-   `error` return means nothing was dispatched: relaunch after fixing `missing-question`; take the
-   researcher fallback on `no-sources`.
+   `error` return carries no findings: on `missing-question` nothing was dispatched, so relaunch
+   after fixing it; on `no-sources` every searcher was dispatched and none returned a usable
+   source, so take the researcher fallback.
 5. **Write the artifact from the result**, to the shape in [artifact-shape.md](artifact-shape.md).
    `findings` become the claims of a findings sidecar, whose header is that file's sidecar schema:
    each finding's `applies_to` is its claim's `applies_to:`, and each of its `sources` keeps `url`

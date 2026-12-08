@@ -78,10 +78,9 @@ has not stated one, the goal is not locked: stop and say what is blocked, and do
 
 **Code path under test, required.** Name the code path(s) the metric exercises and the **observable**
 that identifies each: a marker file, an exit code, the set of processes spawned. A goal that names no
-path is not locked. A harness can sit on a rare branch without erroring: a stale `bench.launched`
-marker once sent every Stop-hook sample down the rare interpreter path while the common skip path
-went unmeasured. `/performance:snapshot` step 2b resets or records the path-selecting state before
-each arm and reports which path ran.
+path is not locked. A harness can sit on a rare branch without erroring: a stale marker file can
+send every sample down the rare path while the common path goes unmeasured. `/performance:snapshot`
+step 2b resets or records the path-selecting state before each arm and reports which path ran.
 
 ### 2. The floor, computed before any work
 
@@ -195,10 +194,7 @@ Target (from /performance:target): <candidate> @ <E1..E4>
   room is left after a realistic win.
 - **A metric that stays green while the reported symptom is visible is the wrong metric.** A
   composite score inside its "good" band can hide a visible defect; measure the raw events under it.
-- **One size is not enough when the subject re-reads growing state.** The harness-ops
-  `hook-failure-audit.sh` Stop hook took 137 ms on a 50 KB transcript, 1,374 ms on 2 MB, and
-  6,977 ms on 10 MB, with a constant 3 processes per fire, so a spawn counter alone would have
-  passed it. A constant counter does not rule out size-proportional cost: measure the duration at
-  two sizes even when the counter is flat. Claim: those timings and the constant process count of
-  3. Basis: issue #4389 (22 runs per size). As-of: 2026-09-29. Recheck when #4389 is edited or the
-  hook is rewritten.
+- **One size is not enough when the subject re-reads growing state.** A hook that re-reads a
+  growing transcript can spawn the same number of processes on every fire while its duration grows
+  with the file, so a constant counter does not rule out size-proportional cost: measure the
+  duration at two sizes even when the counter is flat.

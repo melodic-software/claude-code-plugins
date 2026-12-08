@@ -34,7 +34,7 @@ If the fix appears to be a symptom fix rather than a root cause fix, flag it.
 | Evidence type | Source | Status |
 |--------------|--------|--------|
 | **Reproduction test** | A test that fails on the pre-fix code and passes on the fix | Required |
-| **User-flow reproduction** | When the symptom was reported at user level (a UI, an API response), a user-flow test through that surface, not only a unit test at the guessed root | Recommended (PARTIALLY CONFIRMED without it) |
+| **User-flow reproduction** | When the symptom was reported at user level (a UI, an API response), a user-flow test through that surface, not only a unit test at the guessed root | Recommended (NOT VERIFIED without it) |
 | **Regression tests** | All existing tests still pass | Required |
 | **Root cause identified** | Explanation of why the bug occurred | Required |
 | **Fix is minimal** | Only the necessary change was made, no unrelated changes | Recommended |
@@ -110,7 +110,7 @@ acceptance criterion the bug report states gets a row of its own.
 
 ### 7. Verdict
 
-- **CONFIRMED** if reproduction test passes, regressions pass, and root cause is addressed
-- **PARTIALLY CONFIRMED** if symptom is resolved but root cause is uncertain, siblings weren't checked, or a user-level symptom has only a unit-level reproduction
-- **NOT CONFIRMED** if no reproduction test exists, or existing tests fail, or fix is symptom-only
+- **CONFIRMED** if the reproduction test passes, regressions pass, the root cause is addressed, sibling code paths were checked, and a user-level symptom has a user-level reproduction
+- **NEEDS WORK** if no reproduction test exists, existing tests fail, or the fix is symptom-only
+- **NOT VERIFIED** if the symptom is resolved but the root cause is uncertain, sibling code paths were not checked, or a user-level symptom has only a unit-level reproduction; name each gap
 - **NOT VERIFIED: no intent source** if the intent ladder ([intent.md](intent.md)) found no bug report and no one can be asked

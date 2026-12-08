@@ -76,7 +76,7 @@ max-mutants: <n>
 test-command: <command containing {tests}>
 
 # Optional. How much independent checking the audit runs: off | light | standard
-# | strict, default standard. light and off skip the Phase 4 classification
+# | strict, default light. light and off skip the Phase 4 classification
 # subagent and report every survivor unclassified. Read from the default branch
 # only, so a branch cannot lower it; verification_skills.audit beats it. Levels:
 # docs/contracts/verification-level/README.md in the marketplace repository.

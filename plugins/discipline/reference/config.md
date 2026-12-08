@@ -8,8 +8,8 @@ them.
 ## Layers
 
 Resolved lowest first; a later layer wins
-([ADR 0064](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/adr/0064-home-plugin-customization-in-docs-conventions-yaml.md)
-Decision 8):
+([ADR 0075](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/adr/0075-resolve-plugin-settings-through-one-four-layer-cascade-and-a-bound-convention-home.md)
+"Layers and precedence"):
 
 | Order | Layer | Where |
 |---|---|---|
@@ -18,7 +18,7 @@ Decision 8):
 | 2 | repository | `docs/conventions/discipline.yaml` at the repository root, tracked, validated by [`schemas/discipline.schema.json`](../schemas/discipline.schema.json) |
 
 No `~/.claude` file, `.claude/` file or personal override sets these keys. The reading skill resolves
-each key in its own text, with no reader script, and reports one line naming the value and the
+`lever_scope` in its own text, with no reader script, and reports one line naming the value and the
 layer that supplied it. `/discipline:setup apply <key>=<value>` writes the repository file after
 validating it against the schema, and shows the diff and asks before it changes an existing one.
 

@@ -200,7 +200,8 @@ Rules that bind the report:
 - **A correctness regression outranks any speedup** and is stated separately, above the performance
   claim, never folded into it.
 - **The counter is the headline; the duration is context.** On a host that failed
-  `is_measurable()`, there is no duration line at all, only the refusal and its reason.
+  `is_measurable()`, `Duration:` shows only the refusal and its reason, unless the snapshot
+  recorded its [`unmeasurable-host` override](../snapshot/SKILL.md#the-override).
 - **Say which claims rest on the plugin's own conventions** rather than on sourced practice: the
   p50/p95-over-20 default, the refusal threshold, and counts-over-wall-clock for anything other than
   instruction counts.

@@ -142,7 +142,7 @@ lists only as an advisory finding, never a blocker, below any standard it
 conflicts with. Without `citations.tsv` the folder is the raw org
 checkout: resolve an organization citation against it, and find its index
 through its `docs/conventions/standards.yaml`, else `docs/standards/README.md`.
-Without either line, read the repository's `REVIEW.md` as before.
+Without either line, read the repository's `REVIEW.md`.
 
 **Coding standards and contributing guides.** Read a root `CODING_STANDARDS.md`
 and `CONTRIBUTING.md` when present, as review criteria with the same standing
@@ -176,7 +176,7 @@ never a blocker.
   `PR CONTEXT:`, else `.claude-lane/pr-context.md` at the workspace root. Each
   `## Closing issue <owner/repo>#<n>: <title>` section in it is one issue the
   PR closes, with its body and the comments the wrapper kept. When the file is
-  absent, review as before and report each closing issue as unread.
+  absent, review the diff without it and report each closing issue as unread.
 - *Criteria.* From each issue, take its acceptance criteria and any decision
   comment in its section that changes or adds to them. For each
   criterion, report a finding that quotes the criterion's text when the change
@@ -366,8 +366,7 @@ replaces).
 **Cleared findings.** In a review that reports 0 findings, give each prior-findings entry from an
 inline review thread that this review re-checked at the head and found no longer applies one
 summary line, `cleared: <entry link>`, at any severity, with the link exactly as the file gives
-it. Write none for an entry this review did not re-check. The line is for the pr-unblock resolver
-(`.github/scripts/pr-unblock/resolve-threads.mjs`) to act on.
+it. Write none for an entry this review did not re-check.
 
 **After the first review.** When the prior-findings file says `blocking only:
 yes`, this lane already reviewed an earlier head of the pull request: post only

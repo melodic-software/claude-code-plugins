@@ -10,7 +10,7 @@ Each entry follows the same shape: name, when-to-apply, when-NOT-to-apply, and, 
 
 ## Section 1: Beck's 15 tidyings (from *Tidy First?*, 2024)
 
-Beck's framing: small, named refactorings nobody could hate on. Structural-only. Each targets a specific reading-experience defect. **Apply liberally; commit atomically.**
+Beck's framing: small, named refactorings nobody could hate on. Structural-only. Each targets a specific reading-experience defect. **Commit each tidying atomically.**
 
 ### Beck 1: Guard Clauses
 
@@ -93,7 +93,7 @@ Beck's framing: small, named refactorings nobody could hate on. Structural-only.
 
 ### Beck 14: Explaining Comments
 
-- **Posture** (`comment_posture`, resolved in SKILL.md "Variables"): under `necessary`, the default, add only a comment the `/code-tidying:remove-comments` keep list keeps: the `comment_keep_list` file the settings line names, else the shipped list, which keeps a public-API doc comment and a note naming an outside party's limit; give that note its link, which the comment lint needs to pass it. Send every other candidate to the findings table as a rename or an extract (Beck 8, Beck 9, Beck 12, F-3) instead of a comment. Under `none`, add no comment. Under `explanatory`, the rules below.
+- **Posture** (`comment_posture`, resolved in SKILL.md "Variables"): under `necessary`, the default, add only a comment the `/code-tidying:remove-comments` keep list keeps: the `comment_keep_list` file the settings line names, else the shipped list; give a note naming an outside party's limit its link, which the comment lint needs to pass it. Send every other candidate to the findings table as a rename or an extract (Beck 8, Beck 9, Beck 12, F-3) instead of a comment. Under `none`, add no comment. Under `explanatory`, the rules below.
 - **When to apply:** code does something non-obvious (a workaround for a bug, a subtle invariant, a constraint from outside the code). Add a brief `// Why:` comment. A workaround comment also carries a link (an issue, a URL) or a removal condition, so a reader knows when it can go; without one, `/code-tidying:remove-comments audit` reports it as `unjustified-workaround`.
 - **When NOT to apply:** the code is self-explanatory and the comment would just restate it. Only comment *why*, never *what*.
 - **Example:** `// Workaround: the IDE locks analyzer DLLs; output to bin/cli/ when not building inside it, and remove when the IDE releases the lock after a build`.

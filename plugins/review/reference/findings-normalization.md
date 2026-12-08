@@ -2,7 +2,7 @@
 
 The 5-stage main-thread pipeline that turns heterogeneous free-text findings from every dispatched surface into one severity-ranked, deduplicated report, plus the proof stage (Stage 5) that runs when `reproduce_findings` is not `off`.
 
-**Why a pipeline:** the surfaces emit several free-text shapes on two independent axes (severity, confidence) and most populate only one. No surface returns clean structured output, so extraction is an LLM stage, and severity/confidence must be normalized across incomparable vocabularies before ranking. Runs on the main thread in every mode.
+**Why a pipeline:** the surfaces emit several free-text shapes on two independent axes (severity, confidence) and most populate only one. No surface returns clean structured output, so extraction is an LLM stage, and severity/confidence must be normalized across incomparable vocabularies before ranking. Runs on the main thread, except Stage 0 over the leaf outputs that run-everything mode's `review:fanout-sweep` workflow extracts ([`run-everything-mode.md`](../skills/fanout/context/run-everything-mode.md) step 6).
 
 ## Per-surface parse contracts (Stage-0 inputs)
 
@@ -11,7 +11,7 @@ The 5-stage main-thread pipeline that turns heterogeneous free-text findings fro
 | `code-reviewer` | CRITICAL / IMPORTANT / SUGGESTION | high / medium / low (smells capped at medium, except a Duplicated Code finding naming the diverging change, which may be high) | `file:line` (inferred) |
 | `security-reviewer` | P1–P5 (CVSS); A06:2025 tier-less | high / medium / low | `file:line` or `module` (inferred) |
 | `architecture-guardian` | Violations / Risks / Opportunities | high / medium / low | file-only (Violations); none (Risks/Opportunities) |
-| `doc-drift-detector` | Stale / Missing / Aspirational | high / medium / low (table column) | doc-file line (table) |
+| `doc-drift-detector` | Deletion-candidate / Stale / Missing / Aspirational | high / medium / low (table column) | doc-file line (table) |
 | slice-subagents | project's tiers (or baseline) | high / medium / low (template column) | `file:line` (inferred) |
 | `code-review` plugin | none (flat issue list) | none (validation subagents drop unconfirmed issues; → `high` in Stage 2) | GitHub permalink `#L[s]-L[e]` |
 | `pr-review-toolkit` orchestrator | Critical / Important / Suggestion | none | `[file:line]` (inferred) |
@@ -56,7 +56,7 @@ Map native severity → the tier vocabulary in effect (the project's own, else `
 - security-reviewer: P1/P2 → CRITICAL; P3 → IMPORTANT; P4/P5 → SUGGESTION; A06:2025/tier-less → SUGGESTION + `forward-flag: design-review`.
 - code-reviewer, slice-subagents, pr-review-toolkit: identity mapping (Critical/Important-or-Warning/Suggestion).
 - architecture-guardian: Violation → CRITICAL (broken rule today) or IMPORTANT (drift) by content; **Risk → SUGGESTION + `forward-flag: future` (never a blocking tier)**; Opportunity → SUGGESTION.
-- doc-drift: Stale → IMPORTANT; Missing/Aspirational → SUGGESTION.
+- doc-drift: Deletion-candidate and Stale → IMPORTANT; Missing/Aspirational → SUGGESTION.
 - **Surfaces emitting no severity** → derive from content: bug/correctness → CRITICAL or IMPORTANT by impact; convention-adherence → IMPORTANT; ambiguous → IMPORTANT + `pending: human-tier`. A confidence filter having passed is confidence-of-realness, not severity. A high-confidence nitpick is still a nitpick.
 
 ## Stage 2: Confidence enum (deterministic)
