@@ -1,5 +1,11 @@
 # Changelog for the PR pipeline convention
 
+## [17.0.2] - 2026-12-08
+
+### Fixed
+
+- The pr-run-activity docs no longer say `scripts/check-read-caller-keys.sh` enforces the read-caller key rule; the script is gone, so `scripts/check-app-key-references.sh` enforces the key-name clause and review the rest.
+
 ## [17.0.1] - 2026-12-08
 
 ### Changed
