@@ -415,6 +415,7 @@ function parseScoreAndError(scoreCell, errorCell) {
     score,
     score_unit: unit,
     has_error_range: false,
+    error_range_unparsed: Boolean(eText),
     error_margin: null,
     error_low: null,
     error_high: null,
@@ -552,6 +553,7 @@ export function parseBoardPage(text, { sourceId = null } = {}) {
         score: scoreInfo.score,
         score_unit: scoreInfo.score_unit,
         has_error_range: scoreInfo.has_error_range,
+        ...(scoreInfo.error_range_unparsed ? { error_range_unparsed: true } : {}),
         error_margin: scoreInfo.error_margin,
         error_low: scoreInfo.error_low,
         error_high: scoreInfo.error_high,
@@ -684,6 +686,7 @@ export function buildVerdicts(parsed, { sourceId, workload, models, pageDate = n
     }
 
     const { id, row } = match
+    if (row.error_range_unparsed) unmatched++
     let verdict
     if (overlapping.has(vendor)) {
       verdict = overlapping.size > 1 ? 'tie' : 'lead'

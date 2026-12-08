@@ -93,7 +93,8 @@ keep routing authority fixed to `vendor-decide`'s closed Decision JSON.
 5. Read `<tmp-dir>/manifest.json` and the registry rows (`${CLAUDE_PLUGIN_ROOT}/reference/benchmarks.json`,
    plus `<repo>/docs/conventions/multi-agent/benchmarks.json` when present). A board entry with
    `unmatched: 0` already has its records in its `records_file`, built in code from the parsed
-   table with every candidate matched: dispatch no reader for it. For every other board entry
+   table with every candidate matched and every published error range read: dispatch no reader
+   for it. For every other board entry
    in `manifest.json` with `state: "read"`, dispatch one `multi-agent:board-reader` subagent
    (`Read` only) with the board's `file` path, its `parsed_file` when that is not null, its
    registry row, `<work_type>`, and the candidate vendors' current model ids as `models.json`

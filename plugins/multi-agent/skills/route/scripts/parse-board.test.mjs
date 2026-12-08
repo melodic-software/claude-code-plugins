@@ -278,6 +278,14 @@ test('parses en-dash confidence intervals as bounds and rejects unrecognized int
   assert.equal(unrecParsed.rows[0].error_high, null)
   assert.equal(unrecParsed.rows[1].has_error_range, false)
   assert.equal(unrecParsed.rows[1].error_margin, null)
+  assert.equal(unrecParsed.rows[0].error_range_unparsed, true)
+  const unrecOut = buildVerdicts(unrecParsed, {
+    sourceId: 'terminal-bench',
+    workload: 'coding',
+    models: { claude: ['kestrel-1'], codex: ['sparrow-1'] },
+    pageDate: '2026-12-01',
+  })
+  assert.equal(unrecOut.unmatched, 2, 'a published range the parser could not read sends the board to a reader')
 })
 
 test('CLI parse-board writes table JSON and verdict JSON cleanly', (t) => {
