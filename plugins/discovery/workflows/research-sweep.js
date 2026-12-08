@@ -82,6 +82,7 @@ const FALLBACK_ROLES = {
   orchestrator: { single: { model: 'inherit', effort: 'high' }, fanout: { model: 'opus', effort: 'high' } },
   worker: { single: { model: 'inherit', effort: 'medium' }, fanout: { model: 'opus', effort: 'medium' } },
   verifier: { single: { model: 'inherit', effort: 'high' }, fanout: { model: 'opus', effort: 'high' } },
+  retrieval: { single: { model: 'sonnet', effort: 'medium' }, fanout: { model: 'sonnet', effort: 'medium' } },
 }
 const passed = input.roles && typeof input.roles === 'object' ? input.roles : {}
 const R = {}
@@ -94,7 +95,7 @@ for (const role of Object.keys(FALLBACK_ROLES)) {
     R[role][v] = ok ? got : FALLBACK_ROLES[role][v]
   }
 }
-if (!input.roles) log('no roles in args: built-in fallbacks apply (fan-out stages on opus)')
+if (!input.roles) log('no roles in args: built-in fallbacks apply (fan-out stages on opus, fetchers on sonnet)')
 
 const AGENT_TYPE = 'discovery:sweep-worker'
 const FETCHER = 'discovery:docs-fetcher'
@@ -261,7 +262,7 @@ function fetchOne(req) {
       inflight.set(key, agentRetry(
         'Stage: fetch. Run docs-raw.sh once on the URL below, with the section ids listed after it (none when ' +
         'the list is empty), and return its standard output verbatim.' + fence('url', url) + fence('sections', ids),
-        { label, phase: 'Fetch', schema: FETCH_SCHEMA, ...opts(R.worker.fanout, FETCHER) },
+        { label, phase: 'Fetch', schema: FETCH_SCHEMA, ...opts(R.retrieval.fanout, FETCHER) },
       ).catch(() => null).then(async r => {
         if (r == null) nulls.push(label)
         slices.set(key, await parseRaw(url, ids, r && r.output))
@@ -738,7 +739,7 @@ return {
     readOk.length ? ['consolidate'] : [], panel.map(p => 'skeptic:' + p.c.id + ':' + (p.k + 1)), ['critic'],
     survived.length || refuted.length || unverified.length ? ['synthesize'] : [], secondRounds),
   roles: {
-    search: R.worker.fanout, read: R.worker.fanout, consolidate: R.worker.single,
+    search: R.worker.fanout, fetch: R.retrieval.fanout, read: R.worker.fanout, consolidate: R.worker.single,
     skeptic: R.verifier.fanout, critic: R.verifier.single, synthesize: R.orchestrator.single,
   },
 }

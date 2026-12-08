@@ -24,7 +24,7 @@ keep `A..B`.
 | 1 Explore, 2 Research | as written | Unchanged. An uncited research claim leaves its row unverified |
 | 3 Scope gate | the user picks rows | The rule below picks; nothing is asked |
 | 4 Hand off | stage skills, user confirms filing | Branch rows run through the stage skills with `--unattended`; every other row is a handoff, filed by the workflow, not here |
-| 5 Native drift | files work items | Its would-be work items are handoffs of kind `native-drift`, each with a plan `key` in the grammar under The plan whose lens is `native-drift` and whose last segment is the item's drift identity `<kind>/<surface>/<component>` with every character outside `[A-Za-z0-9_./-]` (such as `:` and `@`) replaced by `-`, so each drift item keeps its own key; for example the drift key `native-drift:recheck:code-review:review:code-reviewer@agent` gives `changelog:2.1.319..2.1.319:native-drift:recheck/code-review/review-code-reviewer-agent`. The full drift key stays the `Drift key: <key>` line in its body; behavior probes are listed in `probes` and never run live. `diff` runs with `--ci`: when `drift.json` sets `ci_skip` (no native build, or no baseline), its reason goes to `notes` and no `inventory-broken` or `inventory-degraded` handoff is made for it ([native-drift.md](native-drift.md), "Run"). The previous-run summary is never advanced, so a retry derives the same handoffs and the keys dedupe them |
+| 5 Native drift | files work items | Its would-be work items are handoffs of kind `native-drift`, each with a plan `key` in the grammar under The plan whose lens is `native-drift` and whose last segment is the item's drift identity `<kind>/<surface>/<component>` with every character outside `[A-Za-z0-9_./-]` (such as `:` and `@`) replaced by `-`, so each drift item keeps its own key; copy that segment from the item's `plan_segment` in `drift.json`, never derive it by hand; for example the drift key `native-drift:recheck:code-review:review:code-reviewer@agent` gives `changelog:2.1.319..2.1.319:native-drift:recheck/code-review/review-code-reviewer-agent`. The full drift key stays the `Drift key: <key>` line in its body; behavior probes are listed in `probes` and never run live. `diff` runs with `--ci`: when `drift.json` sets `ci_skip` (no native build, or no baseline), its reason goes to `notes` and no `inventory-broken` or `inventory-degraded` handoff is made for it ([native-drift.md](native-drift.md), "Run"). The previous-run summary is never advanced, so a retry derives the same handoffs and the keys dedupe them |
 
 ## Order and checkpoints
 
@@ -161,3 +161,10 @@ notice naming the `stop_reason`, with no handoff and no label, and marks the rel
 notice and any tracking issue for the release are filed; a filing that fails leaves the release for the next run. A `range-not-computed` plan can pass on a later run (the
 changelog fetch failed, or the page lags the tag), so the workflow files nothing and leaves the
 release for the next run. PR bodies follow the consuming repository's pull request template.
+
+When the task or its environment looks broken (a script or command a step names is missing or will
+not start, a tool a step needs is refused, or a fetched page or file is not what the step expects),
+add one `warnings` entry that starts `broken:`, names what is broken and the step that met it, and
+holds no secret value and no file contents; then go on with the rows it does not block. The
+workflow publishes these entries, grouped by text, in the run summary and the release's tracking
+issue. Nobody answers during the run.

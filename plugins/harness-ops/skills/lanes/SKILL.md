@@ -188,7 +188,8 @@ bash "${CLAUDE_PLUGIN_ROOT}/skills/lanes/scripts/restart-consumer.sh" --data-dir
 
 The script strips the leading `consume-restarts` token itself; the next token is
 its sub-action. `check` (read-only report, the default), `run` (relaunch), or
-`print-schedule` (emit the registration commands), and later tokens its options.
+`print-schedule` (emit the registration commands; `--write-script` also writes
+the tick script they run), and later tokens its options.
 Print the output verbatim. Only telemetry comments written by the lanes' own
 account count; when the lanes write under a GitHub App token, the `lane_app_slug`
 option supplies `--app-slug` above (an `--app-slug` in the arguments wins, since

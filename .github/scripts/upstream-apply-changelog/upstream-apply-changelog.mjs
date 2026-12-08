@@ -79,6 +79,24 @@ const lensOf = (key) => key.split(":")[2];
 const kindOf = (h) => (KIND.test(h.kind ?? "") ? h.kind : "handoff");
 const oneLine = (text) => text.replace(/\s+/g, " ").trim();
 const reasonOf = (h) => (typeof h.reason === "string" && oneLine(h.reason) ? oneLine(h.reason).slice(0, REASON_MAX) : "none given");
+const BROKEN = "broken:";
+const brokenLine = (text) => `broken task or environment, reported by the run: ${text}`;
+
+const BROKEN_MAX = 10;
+const neutral = (text) => oneLine(text.replace(/[^A-Za-z0-9 .,()'_/-]+/g, " "));
+
+export function brokenReports(warnings) {
+  const counts = new Map();
+  for (const w of Array.isArray(warnings) ? warnings : []) {
+    const text = typeof w === "string" ? oneLine(w) : "";
+    if (!text.startsWith(BROKEN)) continue;
+    const line = `${BROKEN} ${neutral(text.slice(BROKEN.length)).slice(0, REASON_MAX)}`;
+    counts.set(line, (counts.get(line) ?? 0) + 1);
+  }
+  const lines = [...counts].map(([text, n]) => (n > 1 ? `${text} (reported ${n} times)` : text));
+  if (lines.length <= BROKEN_MAX) return lines;
+  return [...lines.slice(0, BROKEN_MAX), `and ${lines.length - BROKEN_MAX} more distinct broken reports`];
+}
 
 export function routeOf(h) {
   const lens = lensOf(h.key);
@@ -101,7 +119,7 @@ export function rowIssue(h) {
   return { title: h.title, type: ISSUE_TYPE, body: `${head.join("\n")}\n${h.body}` };
 }
 
-export function batchIssue(release, rows) {
+export function batchIssue(release, rows, broken = []) {
   const hasNomination = rows.some((h) => routeOf(h) === "nomination");
   const head = [
     batchMarker(release),
@@ -111,6 +129,7 @@ export function batchIssue(release, rows) {
     "",
     `Batched tracking issue for ${count(rows.length, "handoff item")} from Claude Code \`v${release}\`.`,
     "",
+    ...(broken.length ? ["## Broken task or environment", "", ...broken.map((b) => `- ${b}`), ""] : []),
     "## Handoff items",
     "",
   ];
@@ -143,6 +162,8 @@ export const stopIssue = (release, stop) => ({
 
 export function publishText(plan, release) {
   const parts = plan.branches.flatMap((b) => [b.pr.title, b.pr.body]);
+  const broken = plan.broken ?? [];
+  parts.push(...broken.map(brokenLine));
   if (marksDone(plan.stop_reason)) {
     if (plan.stop_reason) {
       const notice = stopIssue(release, plan.stop_reason);
@@ -154,7 +175,7 @@ export function publishText(plan, release) {
       else toBatch.push(h);
     }
     if (toBatch.length) {
-      const issue = batchIssue(release, toBatch);
+      const issue = batchIssue(release, toBatch, broken);
       parts.push(issue.title, issue.body);
     }
   }
@@ -271,7 +292,7 @@ async function fileStopNotice(api, repo, release, stop, getFieldId) {
 
 const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-export async function fileHandoffs({ repo, release, handoffs: planned, stop = null, api, summary = () => {} }) {
+export async function fileHandoffs({ repo, release, handoffs: planned, stop = null, api, summary = () => {}, broken = [] }) {
   if (!planned.length && !stop) return "no handoffs; nothing filed";
   let fieldIdPromise = null;
   const getFieldId = () => (fieldIdPromise ??= resolveWorkStatusFieldId(api, repo));
@@ -300,7 +321,7 @@ export async function fileHandoffs({ repo, release, handoffs: planned, stop = nu
   let filed = 0;
   let statusSet = true;
   if (toFile.length) {
-    const created = await api(`/repos/${repo}/issues`, { method: "POST", body: batchIssue(release, toFile) });
+    const created = await api(`/repos/${repo}/issues`, { method: "POST", body: batchIssue(release, toFile, broken) });
     checkFiled(created);
     statusSet = Number.isInteger(created?.number) ? await setWorkStatus(api, repo, created.number, DEFAULT_WORK_STATUS, await getFieldId()) : false;
     filed = 1;
@@ -466,7 +487,7 @@ export function validatePlan(plan, { release, baseSha }) {
       fail(`${at}.required_sentence is not one line of at most ${SENTENCE_MAX} characters`);
     }
   });
-  return { status, stop_reason, branches, handoffs: handoffs.map((h) => ({ ...h, body: boundBody(h) })) };
+  return { status, stop_reason, branches, handoffs: handoffs.map((h) => ({ ...h, body: boundBody(h) })), broken: brokenReports(plan.warnings) };
 }
 
 const rawLines = (raw) => raw.split("\n").filter((l) => l.startsWith(":"));
@@ -716,13 +737,17 @@ async function publish(env) {
     opened++;
   }
   console.log(`opened ${opened} pull requests`);
+  const summary = (line) => env.GITHUB_STEP_SUMMARY && appendFileSync(env.GITHUB_STEP_SUMMARY, `- ${line}\n`);
+  for (const text of plan.broken) {
+    console.log(`::warning::${brokenLine(text)}`);
+    summary(brokenLine(text));
+  }
   if (!marksDone(plan.stop_reason)) {
     console.log(`::notice::the plan for Claude Code v${release} stopped (${plan.stop_reason}); nothing filed, and the next run takes it again`);
     output("done", "false");
     return;
   }
-  const summary = (line) => env.GITHUB_STEP_SUMMARY && appendFileSync(env.GITHUB_STEP_SUMMARY, `- ${line}\n`);
-  console.log(await fileHandoffs({ repo, release, handoffs: plan.handoffs, stop: plan.stop_reason, api, summary }));
+  console.log(await fileHandoffs({ repo, release, handoffs: plan.handoffs, stop: plan.stop_reason, api, summary, broken: plan.broken }));
   output("done", "true");
 }
 

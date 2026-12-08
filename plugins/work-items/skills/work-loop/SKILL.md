@@ -116,7 +116,7 @@ is the tripping account's fingerprint (see [reference/paused-wait.md](reference/
 Every counter here is **per-instance**, the marker partitions the block, so `item_cap`,
 `clean_streak`, `no_progress_streak`, and `rate_limit_latch` measure *this* instance's experience.
 The block is lane-writable, so it may throttle or report but never widen autonomy: no admission
-gate reads it.
+gate reads it. Read the clock per [reference/telemetry-upsert.md](reference/telemetry-upsert.md) "Clock reads".
 
 **Instance-collision check (cycle start, before any write).** After the re-read, compare
 `writer_nonce` and `heartbeat_at` and adopt, hand off, or stop per

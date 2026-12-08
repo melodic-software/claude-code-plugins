@@ -119,7 +119,7 @@ Read all three comment surfaces, paginated, printing each item's author and the 
 
 ### Gate 5: Cooldown period
 
-- [ ] **Minimum 2 minutes** have elapsed since last check-run completion or comment arrival
+- [ ] **Minimum 2 minutes** have elapsed since last check-run completion or comment arrival, read as `seconds_since` from GitHub's timestamps ([GitHub](../../../reference/providers/github/pull-request/readiness.md#gate-5-seconds-since-the-last-activity)), never estimated
 - [ ] Prevents race condition where an actor hasn't posted yet but will shortly
 - [ ] If a new comment or check result arrives during cooldown, **restart cooldown**
 - [ ] **Per-reviewer wait:** take the reviewer logins discovery produced, the `[bot]` authors across the three comment surfaces and the reviewers on the reviews endpoint, and look each one up in [reviewer-shapes.md](reviewer-shapes.md). A login with a recorded shape is waited for on that record's terms, which distinguish a round that finished with findings, a round that finished with none, and a round that never started. A login with no record, or whose signal that file records as not observed, gets the cooldown above and nothing further: never hold the gate open for a signal no record says arrives, and never treat a check-run `pass` as "no comments coming" unless that reviewer's record says its check run is posted after its comments

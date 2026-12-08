@@ -144,3 +144,51 @@ test('fetch-boards runs deterministic table parser for each read board and recor
   assert.equal(byId['no-table'].parsed_rows, 0)
   assert.ok(byId['no-table'].parsed_file)
 })
+
+test('fetch-boards builds verdict records in code for a parsed board and counts unmatched candidates', (t) => {
+  if (skipWithoutBash(t)) return
+  const captured = (name) => readFileSync(join(FIXTURES, name), 'utf8')
+  const { res, manifest } = runFetchBoardsOnce(
+    t,
+    [
+      row('terminal-bench', { link: 'https://www.tbench.ai/leaderboard', expect: 'TERMINAL-BENCH' }),
+      row('no-table', { link: 'https://www.tbench.ai/prose', expect: 'Leaderboard' }),
+    ],
+    {
+      'www-tbench-ai/leaderboard.md': captured('terminal-bench-page.txt'),
+      'www-tbench-ai/prose.md': '# Leaderboard\n\nUpdated 2026-11-18\n\nNo table markup yet.\n',
+    },
+    {
+      taskType: 'coding',
+      models: { claude: ['claude-opus-5-5'], codex: ['gpt-6.2-astra'], gemini: ['gemini-4-carbon'] },
+    },
+  )
+  assert.equal(res.status, 0, res.stderr)
+  const byId = Object.fromEntries(manifest.boards.map((b) => [b.source_id, b]))
+  assert.equal(byId['terminal-bench'].unmatched, 0)
+  const recs = JSON.parse(readFileSync(byId['terminal-bench'].records_file, 'utf8'))
+  assert.deepEqual(recs.records.map((r) => r.verdict), ['tie', 'tie', 'tie'])
+  assert.equal(byId['no-table'].records_file, null)
+  assert.equal(byId['no-table'].unmatched, null)
+})
+
+test('fetch-boards counts a live candidate missing from the parsed board as unmatched', (t) => {
+  if (skipWithoutBash(t)) return
+  const { res, manifest } = runFetchBoardsOnce(
+    t,
+    [row('terminal-bench', { link: 'https://www.tbench.ai/leaderboard', expect: 'TERMINAL-BENCH' })],
+    { 'www-tbench-ai/leaderboard.md': readFileSync(join(FIXTURES, 'terminal-bench-page.txt'), 'utf8') },
+    {
+      taskType: 'coding',
+      models: {
+        claude: ['claude-opus-5-5'],
+        codex: ['gpt-0-unlisted'],
+        gemini: { status: 'unavailable', models: ['gemini-4-carbon'] },
+      },
+    },
+  )
+  assert.equal(res.status, 0, res.stderr)
+  const board = manifest.boards[0]
+  assert.equal(board.unmatched, 1)
+  assert.ok(board.records_file)
+})

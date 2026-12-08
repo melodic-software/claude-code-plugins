@@ -21,6 +21,7 @@ The repository under test is never modified: the hook lives in a temporary
 Output (TSV):
   LOADED    file  load_reason  trigger  globs
   EXPECTED  file  MET|MISSING
+  USAGE     models  input  cache_write  cache_read  output  turns  duration_ms
   VERDICT   PASS|FAIL|UNKNOWN  reason
 
 Exit: 0 all expectations met; 1 an expectation missing after the probe read
@@ -129,13 +130,25 @@ PROMPT="Call the Read tool on the file ${TRIGGER}. This is a measurement probe: 
 
 rc=0
 timeout "$PROBE_TIMEOUT" "$CLAUDE_BIN" -p "$PROMPT" \
-  --settings "$SETTINGS" --allowedTools Read --disallowedTools Agent >"$WORK/out.txt" 2>"$WORK/err.txt" || rc=$?
+  --settings "$SETTINGS" --allowedTools Read --disallowedTools Agent \
+  --output-format json >"$WORK/out.txt" 2>"$WORK/err.txt" || rc=$?
 ((rc == 124)) && unknown "the probe timed out after ${PROBE_TIMEOUT}s"
 if ((rc != 0)); then
   err_head="$(head -c 200 "$WORK/err.txt" | tr '\n' ' ')"
   (($(wc -c <"$WORK/err.txt") > 200)) && err_head+=" [stderr cut at 200 bytes]"
   unknown "the CLI exited $rc: $err_head"
 fi
+
+jq -r 'select(.type == "result") | [
+    "USAGE",
+    ((.modelUsage // {}) | keys | join(",") | if . == "" then "?" else . end),
+    (.usage.input_tokens // 0),
+    (.usage.cache_creation_input_tokens // 0),
+    (.usage.cache_read_input_tokens // 0),
+    (.usage.output_tokens // 0),
+    (.num_turns // 0),
+    (.duration_ms // 0)
+  ] | @tsv' "$WORK/out.txt" 2>/dev/null | tr -d '\r'
 
 cat "$RECORDS"/rec-*.json >"$LOG" 2>/dev/null
 
