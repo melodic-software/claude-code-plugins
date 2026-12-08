@@ -27,6 +27,7 @@ session) and `retro_offer` (`offer` or `off`, default `offer`: under `off`,
 | `extra_concern_dirs` | a YAML list of bare directory names (no `/` or `\`; not `.`, `..`, `.git`, `handoffs` or `running-retros`) | empty | `scripts/tidy_work.py`: `/session-flow:tidy-work` classifies each as a concern directory beside its built-in list | repository file only; no user option; adds to the run's `--extra-concern-dir` values, and an invalid entry is skipped |
 | `compact_focus_enabled` | an unquoted `true` or `false` | `true` | `scripts/focus.py`: the compact-focus hook (PreCompact, and UserPromptSubmit on a typed `/goal`) and every `focus.py set` | user option over repository file over default ([hook enablement](../../../docs/contracts/hook-enablement/README.md#the-per-hook-setting)) |
 | `resume_context_enabled` | an unquoted `true` or `false` | `true` | `scripts/resume_hook.py`: the resume-context hook (UserPromptSubmit on a pasted resume directive) | user option over repository file over default ([hook enablement](../../../docs/contracts/hook-enablement/README.md#the-per-hook-setting)) |
+| `agent_brief_check_enabled` | an unquoted `true` or `false` | `true` | `hooks/agent-brief-check.mjs`: the agent brief-check hook (PreToolUse on `Agent`) | user option over repository file over default ([hook enablement](../../../docs/contracts/hook-enablement/README.md#the-per-hook-setting)) |
 | `away_night_start` | `HH:MM`, machine local time | `21:00` | `/session-flow:step-away` (`bed` launch; the night window runs from here to the next report-by time) | launch words over user option over default |
 | `away_report_by_workday` | `HH:MM`, machine local time | `09:00` | `/session-flow:step-away` (report-by time when the report day is not a day off) | launch words over user option over default |
 | `away_report_by_day_off` | `HH:MM`, machine local time | `10:00` | `/session-flow:step-away` (report-by time when the report day is a day off) | launch words over user option over default |
@@ -85,6 +86,15 @@ records the resumed handoff in the focus file only while `compact_focus_enabled`
 is what keeps the injection to once per session: with `compact_focus_enabled` off, each matching
 resume paste injects `resume.md` again.
 
+`agent_brief_check_enabled` turns the agent brief-check hook on or off. Before each `Agent` spawn,
+`hooks/agent-brief-check.mjs` reads `tool_input.prompt` and, when it finds no cue for one or more
+brief parts `/session-flow:orchestrate` imperative 2 asks for, adds one advisory note naming them.
+Its cues are keyword matches, so a part can be present in other words and still be named. It never
+denies a spawn, and a non-`Agent` call passes untouched. With `HOOK_TELEMETRY_SINK` set, each
+verdict sends one [hook-telemetry](../../../docs/contracts/hook-telemetry/README.md) envelope
+(`hook` `agent-brief-check`) carrying the missing part ids and the prompt length, never the prompt.
+The hook resolves the key through `lib/hook-enabled.mjs`.
+
 `resume` keeps a worker across related units, as imperative 4 of the orchestration brief says.
 `respawn` gives each new unit (a fix round, a follow-up, a retry, the next queue item) a fresh
 worker whose brief consolidates the original brief, every later directive, the prior worker's
@@ -124,7 +134,7 @@ unset, so the result is `worktree`. An invalid repository value is named and dro
 resolves its default, `worktree`, not the user's value. The report line names the layer whose value
 won, for example `transcript_scope: repo (user option; docs/conventions/session-flow.yaml says all)`.
 
-**`compact_focus_enabled` and `resume_context_enabled` are the other exception.** A user option the user set wins over the
+**`compact_focus_enabled`, `resume_context_enabled` and `agent_brief_check_enabled` are the other exception.** A user option the user set wins over the
 repository file, so a repository never turns a hook back on for a user who turned it off; the
 repository file decides only while the user option is unset.
 
