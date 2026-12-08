@@ -6,11 +6,11 @@ PowerShell formatting, banners and ASCII art. Claude Code mods build on this fil
 
 ## Establish the target first
 
-Before designing, find out which operating systems, shells and terminals the output must work in.
-When the request and the project do not say, state in the answer that you are designing for
-Windows (Windows Terminal, conhost, PowerShell and cmd), macOS (Terminal, iTerm2), Linux and WSL,
-and proceed. Design for the weakest target in the set, give its fallback, then add richer output
-only where the program can detect support.
+Before designing, check the request and the project for which operating systems, shells and
+terminals the output must work in. When neither says, state in the answer that you are designing
+for Windows (Windows Terminal, conhost, PowerShell and cmd), macOS (Terminal, iTerm2), Linux and
+WSL, and proceed. Design for the weakest target in the set, give the fallback for that weakest
+target, then add richer output only where the program can detect support.
 
 ## Output that degrades safely
 

@@ -1,7 +1,7 @@
 ---
 schema_version: "1.1"
 name: establish-target-cross-platform
-description: "Hard (the model tends to design for one platform): an unstated target is established first, defaulting to Windows, macOS, Linux and WSL"
+description: "Hard (the model tends to design for one platform): an unstated target is stated alongside the design, defaulting to Windows, macOS, Linux and WSL"
 tags: [terminal, hard]
 runs: 3
 max_turns: 15
