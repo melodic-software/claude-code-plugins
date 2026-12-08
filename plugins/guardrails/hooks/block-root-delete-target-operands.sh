@@ -180,12 +180,23 @@ rdt_lit_bind() {
   RDT_LIT_VAL="$lit"
 }
 
+rdt_lit_forbidden() {
+  local f="$1" ch='[A-Za-z0-9_.@%+,:-]' i
+  local re="(^|[[:space:];&|(])([A-Za-z_][A-Za-z0-9_]*=[\"']?)(${ch}*/${RDT_LIT_CH}*)"
+  for ((i = 0; i <= RDT_LIT_MAX_STMTS; i++)); do
+    [[ "$f" =~ $re ]] || break
+    f="${f/"${BASH_REMATCH[0]}"/"${BASH_REMATCH[1]}${BASH_REMATCH[2]}_"}"
+  done
+  ((i <= RDT_LIT_MAX_STMTS)) || return 0
+  [[ "$f" =~ $RDT_LIT_FORBID_RE ]]
+}
+
 rdt_lit_shape() {
   local c="$1" stmt re i
   re="^[^;"$'\n'"]*[;"$'\n'"][[:space:]]*"
   c="${c#"${c%%[![:space:]]*}"}"
   c="${c%"${c##*[![:space:]]}"}"
-  [[ "$TOOL_NAME" != "PowerShell" && ! "$c" =~ $RDT_LIT_FORBID_RE ]] || return 0
+  [[ "$TOOL_NAME" != "PowerShell" ]] && ! rdt_lit_forbidden "$c" || return 0
   for ((i = 0; i <= RDT_LIT_MAX_STMTS; i++)); do
     rdt_lit_bind "$c" && return 0
     [[ "$c" =~ $re ]] || return 0
