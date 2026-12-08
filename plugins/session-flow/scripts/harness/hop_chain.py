@@ -31,6 +31,7 @@ with `text=True, encoding="utf-8"`.
 from __future__ import annotations
 
 import argparse
+import atexit
 import contextlib
 import glob
 import hashlib
@@ -155,8 +156,14 @@ STRICT_ALLOWLIST_FLOOR = (2, 1, 219)
 HOP_GIT_ENV = {"GIT_CONFIG_NOSYSTEM": "1", "GIT_TERMINAL_PROMPT": "0"}
 HOP_ENV_KEYS = ("GH_CONFIG_DIR", "GIT_CONFIG_GLOBAL", *HOP_GIT_ENV)
 
-CREDENTIAL_DIRS = ("~/.ssh", "~/.config/gh")
-CREDENTIAL_FILES = ("~/.git-credentials", "~/.claude/.credentials.json")
+CREDENTIAL_DIRS = ("~/.ssh", "~/.config/gh", "~/.azure", "~/.aws")
+CREDENTIAL_FILES = (
+    "~/.git-credentials",
+    "~/.config/git/credentials",
+    "~/.netrc",
+    "~/.docker/config.json",
+    "~/.claude/.credentials.json",
+)
 
 
 def rule_path(path: Path) -> str:
@@ -295,13 +302,39 @@ def token_estimate(text: str) -> int:
     return len(text) // 4
 
 
+_PYCACHE_PREFIX: list[str] = []
+
+
+def _pycache_prefix() -> str:
+    """An empty directory only this harness process knows, removed at exit."""
+    if not _PYCACHE_PREFIX:
+        prefix = tempfile.mkdtemp(prefix="hop-chain-pycache-")
+        atexit.register(rmtree, Path(prefix))
+        _PYCACHE_PREFIX.append(prefix)
+    return _PYCACHE_PREFIX[0]
+
+
 def run_save_point(
     args: list[str], cwd: Path | None = None
 ) -> subprocess.CompletedProcess[str]:
-    cmd = [sys.executable, "-X", "utf8", str(SAVE_POINT), *args]
+    """save_point.py in a fresh interpreter with the hop allowlist env. Bytecode caches
+    are neither written nor read from the plugin tree, so a `.pyc` a hop planted under
+    `__pycache__` never runs: https://docs.python.org/3/library/sys.html#sys.pycache_prefix"""
+    cmd = [
+        sys.executable,
+        "-B",
+        "-E",
+        "-X",
+        "utf8",
+        "-X",
+        f"pycache_prefix={_pycache_prefix()}",
+        str(SAVE_POINT),
+        *args,
+    ]
     return subprocess.run(
         cmd,
         cwd=str(cwd) if cwd else None,
+        env=child_env(),
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -989,10 +1022,13 @@ def prepare_hop(
 
 def fixture_config_files(fixture: Path) -> list[str]:
     """Files in the fixture that Claude Code would load as project config. The CLI's own
-    empty `.claude/.cc-writes` directory is not one."""
+    `.claude/.cc-writes` tree is not config."""
     found = [".mcp.json"] if os.path.lexists(fixture / ".mcp.json") else []
-    for dirpath, dirnames, filenames in os.walk(fixture / ".claude"):
+    config_root = fixture / ".claude"
+    for dirpath, dirnames, filenames in os.walk(config_root):
         base = Path(dirpath)
+        if base == config_root:
+            dirnames[:] = [d for d in dirnames if d != ".cc-writes"]
         for name in [*filenames, *(d for d in dirnames if (base / d).is_symlink())]:
             found.append((base / name).relative_to(fixture).as_posix())
     return sorted(found)
@@ -1109,6 +1145,9 @@ def live_runner(cfg: argparse.Namespace):
                 "result": "",
                 "session_id": call.session_id,
             }
+        except BaseException:
+            kill_tree(process)
+            raise
         try:
             return json.loads(stdout)
         except json.JSONDecodeError:
@@ -1139,77 +1178,93 @@ def execute_chain(
     baseline = plugin_digest(plugin_dir)
     tampered = False
 
-    for run in range(1, cfg.runs + 1):
-        fixture = make_fixture(work_dir, run, cfg.pad_context)
-        fixtures.append(fixture)
-        prompt = hop1_prompt(fixture, cfg.pad_context)
-        for hop in range(1, sessions_per_run + 1):
-            planted = fixture_config_files(fixture)
-            if planted:
-                reason = (
-                    "the fixture holds Claude Code config before the hop: "
-                    + ", ".join(planted)
-                )
-                rows.extend(
-                    _skipped_rows(run, hop - 1, sessions_per_run, model, reason)
-                )
-                break
-            session_id = str(uuid.uuid4())
-            session_ids.append(session_id)
-            before = handoff_files(fixture / ".work" / "handoffs")
-            call = HopCall(
-                run=run,
-                hop=hop,
-                session_id=session_id,
-                prompt=prompt,
-                fixture=fixture,
-                projects_root=projects_root,
-                plugin_dir=plugin_dir,
-            )
-            result = runner(call)
-            row, rails_text = assess_hop(
-                run=run,
-                hop=hop,
-                session_id=session_id,
-                model=model,
-                result=result,
-                fixture=fixture,
-                before=before,
-                projects_root=projects_root,
-            )
-            row.checks["fixture_config_absent"] = "PASS"
-            if plugin_digest(plugin_dir) == baseline:
-                row.checks["plugin_unchanged"] = "PASS"
-            else:
-                tampered = True
-                row.reasons.append(
-                    f"the plugin tree at {plugin_dir.as_posix()} changed during the hop"
-                )
-            rows.append(row)
-            _keep_produced_files(fixture, before, work_dir, run, hop)
-            if not row.passed:
-                _keep_failed_transcript(session_id, projects_root, work_dir, run, hop)
-            if tampered:
-                rows.extend(
-                    _skipped_rows(
-                        run,
-                        hop,
-                        sessions_per_run,
-                        model,
-                        "the plugin tree changed; the run stopped",
+    try:
+        for run in range(1, cfg.runs + 1):
+            fixture = make_fixture(work_dir, run, cfg.pad_context)
+            fixtures.append(fixture)
+            prompt = hop1_prompt(fixture, cfg.pad_context)
+            for hop in range(1, sessions_per_run + 1):
+                planted = fixture_config_files(fixture)
+                if planted:
+                    reason = (
+                        "the fixture holds Claude Code config before the hop: "
+                        + ", ".join(planted)
                     )
+                    rows.extend(
+                        _skipped_rows(run, hop - 1, sessions_per_run, model, reason)
+                    )
+                    break
+                session_id = str(uuid.uuid4())
+                session_ids.append(session_id)
+                before = handoff_files(fixture / ".work" / "handoffs")
+                call = HopCall(
+                    run=run,
+                    hop=hop,
+                    session_id=session_id,
+                    prompt=prompt,
+                    fixture=fixture,
+                    projects_root=projects_root,
+                    plugin_dir=plugin_dir,
                 )
+                result = runner(call)
+                if plugin_digest(plugin_dir) != baseline:
+                    tampered = True
+                    rails_text = None
+                    row = HopRow(
+                        run=run,
+                        hop=hop,
+                        session_id=session_id,
+                        model=model,
+                        subtype=str(result.get("subtype", "")),
+                        sandbox=str(result.get("hop_sandbox", "")),
+                    )
+                    row.checks = dict.fromkeys(CHECKS, "FAIL")
+                    row.checks["fixture_config_absent"] = "PASS"
+                    row.reasons.append(
+                        f"the plugin tree at {plugin_dir.as_posix()} changed during the hop;"
+                        " its checks did not run"
+                    )
+                else:
+                    row, rails_text = assess_hop(
+                        run=run,
+                        hop=hop,
+                        session_id=session_id,
+                        model=model,
+                        result=result,
+                        fixture=fixture,
+                        before=before,
+                        projects_root=projects_root,
+                    )
+                    row.checks["fixture_config_absent"] = "PASS"
+                    row.checks["plugin_unchanged"] = "PASS"
+                rows.append(row)
+                _keep_produced_files(fixture, before, work_dir, run, hop)
+                if not row.passed:
+                    _keep_failed_transcript(
+                        session_id, projects_root, work_dir, run, hop
+                    )
+                if tampered:
+                    rows.extend(
+                        _skipped_rows(
+                            run,
+                            hop,
+                            sessions_per_run,
+                            model,
+                            "the plugin tree changed; the run stopped",
+                        )
+                    )
+                    break
+                if rails_text is None:
+                    rows.extend(_skipped_rows(run, hop, sessions_per_run, model))
+                    break
+                prompt = rails_text
+            if tampered:
                 break
-            if rails_text is None:
-                rows.extend(_skipped_rows(run, hop, sessions_per_run, model))
-                break
-            prompt = rails_text
-        if tampered:
-            break
 
-    tsv_path = write_tsv(rows, cfg, work_dir)
-    if not cfg.keep:
-        cleanup(session_ids, projects_root, fixtures)
+        tsv_path = write_tsv(rows, cfg, work_dir)
+    finally:
+        if not cfg.keep:
+            cleanup(session_ids, projects_root, fixtures)
     return ChainOutcome(
         rows=rows,
         tsv_path=tsv_path,

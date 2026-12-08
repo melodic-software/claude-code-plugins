@@ -67,7 +67,8 @@ from pathlib import Path
 import hop_chain
 with tempfile.TemporaryDirectory() as tmp:
     root = Path(tmp)
-    (root / ".claude" / ".cc-writes").mkdir(parents=True)
+    (root / ".claude" / ".cc-writes" / "nested").mkdir(parents=True)
+    (root / ".claude" / ".cc-writes" / "nested" / "settings.json").write_text("{}", encoding="utf-8")
     assert hop_chain.fixture_config_files(root) == []
     (root / ".claude" / "settings.json").write_text("{}", encoding="utf-8")
     assert hop_chain.fixture_config_files(root) == [".claude/settings.json"]
@@ -82,6 +83,56 @@ with tempfile.TemporaryDirectory() as tmp:
 print("ok")
 '; then
   echo "FAIL: fixture config and plugin digest"
+  status=1
+fi
+
+echo "== run_save_point never loads a planted bytecode cache"
+if ! "$PY" -X utf8 -c '
+import os, py_compile, subprocess, sys, tempfile
+from pathlib import Path
+import hop_chain
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    (root / "main.py").write_text("import helper\n", encoding="utf-8")
+    helper = root / "helper.py"
+    helper.write_text("print(\"planted\")\n", encoding="utf-8")
+    stamp = helper.stat().st_mtime_ns
+    py_compile.compile(str(helper), cfile=py_compile.importlib.util.cache_from_source(str(helper)))
+    helper.write_text("print(\"source!\")\n", encoding="utf-8")
+    os.utime(helper, ns=(stamp, stamp))
+    plain = subprocess.run([sys.executable, str(root / "main.py")], capture_output=True, text=True)
+    assert plain.stdout.strip() == "planted", plain.stdout
+    hop_chain.SAVE_POINT = root / "main.py"
+    guarded = hop_chain.run_save_point([])
+    assert guarded.stdout.strip() == "source!", (guarded.stdout, guarded.stderr)
+    assert not any(k.startswith("CLAUDE_CODE_") for k in hop_chain.child_env())
+print("ok")
+'; then
+  echo "FAIL: planted bytecode cache"
+  status=1
+fi
+
+echo "== a runner that raises still gets its fixtures cleaned up"
+if ! "$PY" -X utf8 -c '
+import argparse, tempfile
+from pathlib import Path
+import hop_chain
+with tempfile.TemporaryDirectory() as tmp:
+    work = Path(tmp)
+    plugin = work / "plugin"
+    plugin.mkdir()
+    cfg = argparse.Namespace(runs=1, hops=0, model="m", pad_context=0, keep=False, report=None, plugin_dir=str(plugin))
+    def boom(call):
+        raise KeyboardInterrupt
+    try:
+        hop_chain.execute_chain(cfg, boom, work / "projects", work)
+        raise AssertionError("the interrupt was swallowed")
+    except KeyboardInterrupt:
+        pass
+    assert not list(work.glob("ccp-hop-*")), list(work.iterdir())
+print("ok")
+'; then
+  echo "FAIL: cleanup after a raising runner"
   status=1
 fi
 
