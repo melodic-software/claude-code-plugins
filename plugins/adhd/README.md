@@ -44,7 +44,7 @@ closing line that the clarification is a lens. Final answers are validated again
 original text. For big or decision-dense content it renders an HTML decision
 table (item, recommendation, alternative, and what you're deciding, with rows
 numbered so a terminal answer maps back) as a local HTML file by default, publishing it
-through the Artifact tool only when `medium` is `artifact`, and degrading to structured
+through the Artifact tool only when `medium` resolves to `artifact`, and degrading to structured
 terminal markdown where no file surface is useful. The shared medium resolver, which every view producer
 uses, decides where the table goes from a `--medium` argument, the plugin's `medium`
 option, the repository's `docs/conventions/rendered-views.yaml` team file, and its
