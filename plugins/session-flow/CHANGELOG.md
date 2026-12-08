@@ -1,5 +1,13 @@
 # Changelog: session-flow plugin
 
+## [11.2.4] - 2026-12-08
+
+### Fixed
+
+- Links to the scheduled-tasks expiry section point at its current `#recurring-task-expiry` anchor.
+
+- `/session-flow:setup check` and `apply` accept `extra_concern_dirs` in `session-flow.yaml`, the list of extra concern directories `/session-flow:tidy-work` reads, and `reference/config.md` lists it.
+
 ## [11.2.3] - 2026-12-08
 
 ### Changed
