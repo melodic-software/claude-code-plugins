@@ -522,6 +522,17 @@ expect "a clean commit passes through the installed entry" 0 "$?"
 expect "verify reports the entry ok" "ok	pre-commit-content" \
   "$(node "$INSTALL" verify --repo "$REPO" | grep 'pre-commit-content')"
 
+OVER='is over 1048576 bytes, so the content scan did not read it; check it for secrets and machine-specific paths yourself.'
+big_file() { {
+  printf 'token=%s\n' "$FAKE_GHP"
+  head -c 1048577 /dev/zero | tr '\0' 'a'
+} >"$1"; }
+new_repo
+big_file "$REPO/big.log"
+git -C "$REPO" add big.log
+expect "a staged file over the cap passes unread and says so" "0|guardrails: big.log $OVER" "$(check "$REPO")"
+expect "--worktree: a file over the cap passes unread and says so" "0|guardrails: big.log $OVER" "$(check "$REPO" --worktree)"
+
 new_repo
 node "$INSTALL" copy --scope shared --manager plain --entry pre-commit-content --repo "$REPO" >/dev/null
 git -C "$REPO" config core.hooksPath .githooks

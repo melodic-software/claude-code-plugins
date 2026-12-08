@@ -3260,8 +3260,9 @@ class TestDigest(SessionCase):
         self.act("answer", self.ann, {"qid": "Q1", "text": "Right column", "view": "focus"})
         self.act("vote", self.bo, {"qid": "Q1", "card": f"p:{self.ann}", "on": True})
         d = self.digest()
-        top = self.by_id(d)["Q1"]["outcome"]["top"][0]
-        self.assertEqual(top, {"text": "Right column", "votes": 1, "source": "person", "by": "Ann"})
+        outcome = self.by_id(d)["Q1"]["outcome"]
+        self.assertEqual(outcome["top"][0], {"text": "Right column", "votes": 1, "source": "person", "by": "Ann"})
+        self.assertNotIn("topMore", outcome)
         self.assertEqual(d["aboutYou"], [{"name": "Bo", "techComfort": "low"}])
 
     def test_about_you_is_absent_without_digest_names(self):
@@ -3278,8 +3279,9 @@ class TestDigest(SessionCase):
         self.act("vote", self.ann, {"qid": "Q1", "card": f"p:{self.bo}", "on": True})
         self.act("vote", self.cy, {"qid": "Q1", "card": f"p:{self.bo}", "on": True})
         self.act("vote", self.bo, {"qid": "Q1", "card": "c:rec", "on": True})
-        top = self.by_id(self.digest())["Q1"]["outcome"]["top"]
-        self.assertEqual([(t["text"], t["votes"], t["source"]) for t in top], [("Bo's", 2, "person"), ("Recommended for Q1.", 1, "claude-rec"), ("Ann's", 0, "person")])
+        outcome = self.by_id(self.digest())["Q1"]["outcome"]
+        self.assertEqual([(t["text"], t["votes"], t["source"]) for t in outcome["top"]], [("Bo's", 2, "person"), ("Recommended for Q1.", 1, "claude-rec"), ("Ann's", 0, "person")])
+        self.assertEqual(outcome["topMore"], "2 more answers on the page")
 
     def test_an_untouched_question_is_unanswered(self):
         self.open_round(text_q("Q1"))

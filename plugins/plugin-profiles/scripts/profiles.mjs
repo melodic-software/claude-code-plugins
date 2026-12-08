@@ -1021,16 +1021,28 @@ function noticeLines(s, sessionId) {
 
 const addedLine = (ids) => `Added for this conversation only: ${list(ids)}`;
 
+const headless = (env) => Boolean(env.CLAUDE_CODE_ENTRYPOINT?.startsWith("sdk-"));
+
 function reopenContext(where, env, sessionId) {
   const name = sessionProfile(env);
   if (!name || doesNotApply(where.surface)) return null;
   const added = addedIn(env[SESSION_FILE_VAR]);
+  const reopen = `claude --resume ${validId(sessionId) ? sessionId : "<session id>"} --profile-add <plugin or plugin:skill>`;
   return [
     `This session runs in plugin profile ${name}, which switches some installed plugins off.`,
     ...(added.length ? [`${addedLine(added)}.`] : []),
-    `When a task needs a plugin or skill that is off, offer the user to reopen this same conversation with it, for this conversation only: claude --resume ${validId(sessionId) ? sessionId : "<session id>"} --profile-add <plugin or plugin:skill>.`,
-    "When the plugin is not installed, offer its claude plugin install command instead. New sessions and handoffs start without it.",
+    ...(headless(env)
+      ? [`Nobody can answer during this claude -p or Agent SDK run: when a task needs a plugin or skill that is off, name it and what it blocked in your result, with the command that reopens this conversation with it: ${reopen}, or its claude plugin install command when the plugin is not installed.`]
+      : [`When a task needs a plugin or skill that is off, offer the user to reopen this same conversation with it, for this conversation only: ${reopen}.`, "When the plugin is not installed, offer its claude plugin install command instead."]),
+    "New sessions and handoffs start without it.",
   ].join(" ");
+}
+
+function holdsReopenLine(where, env, sessionId) {
+  const rec = validId(sessionId) ? sessionRecord(where, sessionId) : null;
+  if (!rec || rec.plainSince || rec.profile !== sessionProfile(env) || Boolean(rec.headless) !== headless(env)) return false;
+  const sorted = (ids) => JSON.stringify([...ids].sort());
+  return sorted(Array.isArray(rec.added) ? rec.added : []) === sorted(addedIn(env[SESSION_FILE_VAR]));
 }
 
 const worthNotice = (s) => Boolean(s.session || s.leftover || s.earlier || (s.rememberFolder && s.profile));
@@ -1056,7 +1068,7 @@ function sessionStartRecord(where, env, input) {
   const name = sessionProfile(env);
   const profiled = Boolean(name && env[SESSION_FILE_VAR]);
   const at = new Date().toISOString();
-  if (!env.CLAUDE_CODE_ENTRYPOINT?.startsWith("sdk-")) {
+  if (!headless(env)) {
     const folderFile = byFolderFile(where.dataDir, where.projectDir);
     replaceFile(folderFile, `${JSON.stringify({ sessionId: input.session_id, profile: profiled ? name : null, at }, null, 2)}\n`);
     sweepSessions(where, folderFile, byFolderDir(where.dataDir));
@@ -1064,7 +1076,7 @@ function sessionStartRecord(where, env, input) {
   if (profiled) {
     const before = input.source === "resume" ? sessionRecord(where, input.session_id) : null;
     const added = addedIn(env[SESSION_FILE_VAR]);
-    const rec = { sessionId: input.session_id, profile: name, file: env[SESSION_FILE_VAR], folder: where.projectDir, at, ...(added.length ? { added } : {}) };
+    const rec = { sessionId: input.session_id, profile: name, file: env[SESSION_FILE_VAR], folder: where.projectDir, at, ...(added.length ? { added } : {}), ...(headless(env) ? { headless: true } : {}) };
     replaceFile(join(byIdDir(where.dataDir), `${input.session_id}.json`), `${JSON.stringify(rec, null, 2)}\n`);
     if (input.source !== "resume") return null;
     const ran = before && !before.plainSince ? before.profile : null;
@@ -1096,7 +1108,7 @@ function status(opts, where, env, io) {
     const input = hookInput(io);
     const context = (() => {
       try {
-        return reopenContext(where, env, input.session_id);
+        return input.source === "resume" && holdsReopenLine(where, env, input.session_id) ? null : reopenContext(where, env, input.session_id);
       } catch {
         return null;
       }

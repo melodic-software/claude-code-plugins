@@ -288,9 +288,15 @@ test('CLI parse-board writes table JSON and verdict JSON cleanly', (t) => {
     encoding: 'utf8',
   })
   assert.equal(tableRes.status, 0, tableRes.stderr)
-  const parsedTable = JSON.parse(readFileSync(outTable, 'utf8'))
+  const tableText = readFileSync(outTable, 'utf8')
+  const parsedTable = JSON.parse(tableText)
   assert.equal(parsedTable.status, 'parsed')
   assert.equal(parsedTable.rows.length, 10)
+  const tableLines = tableText.trimEnd().split('\n')
+  for (const row of parsedTable.rows) {
+    assert.ok(tableLines.includes(`    ${JSON.stringify(row)},`) || tableLines.includes(`    ${JSON.stringify(row)}`))
+  }
+  assert.ok(tableLines.length < parsedTable.rows.length + Object.keys(parsedTable).length + 4, `${tableLines.length} lines`)
 
   const verdictRes = spawnSync(
     process.execPath,

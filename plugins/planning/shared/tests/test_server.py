@@ -3246,6 +3246,7 @@ class TestDiscussion(ServerCase):
         with mock.patch.object(session, "MAX_DIGEST_DISCUSSION_CHARS", 1000, create=True):
             q1 = next(q for q in self.app.session._digest(1)["questions"] if q["id"] == "Q1")
         self.assertEqual([c["text"] for c in q1["discussion"]], ["b" * 500, "c" * 500])
+        self.assertEqual([c.get("clipped") for c in q1["discussion"]], [True, True])
         self.assertEqual(q1["discussionMore"], "1 earlier comments on the page")
 
     def test_a_comment_sent_to_claude_cannot_be_edited_but_can_be_deleted(self):

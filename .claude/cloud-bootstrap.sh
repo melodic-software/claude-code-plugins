@@ -6,6 +6,18 @@ if [[ "${CLAUDE_CODE_REMOTE:-}" != "true" ]]; then
   exit 0
 fi
 
+set -o errtrace
+trap 'failed_step="line $LINENO: $BASH_COMMAND"' ERR
+# shellcheck disable=SC2329 # invoked by the EXIT trap
+report_abort() {
+  local rc=$?
+  ((rc != 0)) || return 0
+  echo "cloud-bootstrap: FAILED (exit $rc) at ${failed_step:-an unknown step}; every later step was skipped, so pinned tools, plugin installs, full git history and the git author may be missing, and hook checks whose tool is missing will SKIP. Tell the user before relying on those checks."
+  # SessionStart stdout reaches the model only on exit 0: https://code.claude.com/docs/en/hooks#exit-code-output
+  [[ -z "${CLAUDE_ENV_FILE:-}" ]] || exit 0
+}
+trap report_abort EXIT
+
 repo_root="${CLAUDE_PROJECT_DIR:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)}"
 cd -- "$repo_root"
 
@@ -32,7 +44,7 @@ current_node="$(node --version 2>/dev/null || true)"
 if [[ "$current_node" != "v$node_pin" ]]; then
   export NVM_DIR="${NVM_DIR:-/opt/nvm}"
   if [[ ! -s "$NVM_DIR/nvm.sh" ]]; then
-    echo "cloud-bootstrap: error: Node $node_pin required and nvm not found at $NVM_DIR" >&2
+    failed_step="Node $node_pin pin: nvm not found at $NVM_DIR"
     exit 1
   fi
   set +u # nvm.sh reads intentionally-unset variables
@@ -62,12 +74,12 @@ marketplace_name="melodic-software"
 fleet_list="${CLOUD_BOOTSTRAP_FLEET_LIST:-/opt/melodic-fleet-plugins.json}"
 plugin_stage=0
 if [[ ! -x "$claude_bin" ]] || ! command -v jq >/dev/null 2>&1; then
-  echo "cloud-bootstrap: warning: claude CLI or jq unavailable; plugins will not load" >&2
+  echo "cloud-bootstrap: warning: claude CLI or jq unavailable; plugins will not load"
 elif [[ ! -f "$fleet_list" ]]; then
-  echo 'cloud-bootstrap: no fleet plugin list in this snapshot; plugin install skipped' >&2
+  echo 'cloud-bootstrap: no fleet plugin list in this snapshot; plugin install skipped'
 elif ! jq -e 'type == "object" and ((.enabledPlugins // {}) | type == "object")' \
   "$fleet_list" >/dev/null 2>&1; then
-  echo "cloud-bootstrap: fleet plugin list $fleet_list is not a settings-shaped object; plugin install skipped" >&2
+  echo "cloud-bootstrap: fleet plugin list $fleet_list is not a settings-shaped object; plugin install skipped"
 else
   plugin_stage=1
 fi
@@ -75,7 +87,7 @@ if ((plugin_stage)); then
   if ! "$claude_bin" plugin marketplace list --json 2>/dev/null |
     jq -e --arg n "$marketplace_name" 'any(.[]; .name == $n)' >/dev/null; then
     "$claude_bin" plugin marketplace add "$repo_root" --scope user >/dev/null ||
-      echo "cloud-bootstrap: warning: could not register the $marketplace_name marketplace" >&2
+      echo "cloud-bootstrap: warning: could not register the $marketplace_name marketplace; plugins from it will not install or refresh"
   fi
 
   source_repo="$repo_root"
@@ -87,11 +99,11 @@ if ((plugin_stage)); then
     git -C "$marketplace_location" rev-parse --verify HEAD >/dev/null 2>&1 &&
     [[ "$(cd -P -- "$marketplace_location" && pwd)" != "$(cd -P -- "$repo_root" && pwd)" ]]; then
     if ! "$claude_bin" plugin marketplace update "$marketplace_name" >/dev/null 2>&1; then
-      echo "cloud-bootstrap: warning: could not bring the $marketplace_name marketplace clone current (\`plugin marketplace update\` failed); verifying against the clone as it stands" >&2
+      echo "cloud-bootstrap: warning: could not bring the $marketplace_name marketplace clone current (\`plugin marketplace update\` failed); verifying against the clone as it stands"
     fi
     source_repo="$marketplace_location"
     marketplace_source="$(jq -r 'if (.source | type) == "object" then (.source.repo // .source.source // "an unknown source") else (.source // "an unknown source") end' <<<"$marketplace_entry" 2>/dev/null | tr -d '\r')"
-    echo "cloud-bootstrap: warning: marketplace $marketplace_name is registered from ${marketplace_source:-an unknown source} at $marketplace_location, not this checkout; plugins serve that clone at $(git -C "$source_repo" rev-parse --short HEAD 2>/dev/null), not $(git branch --show-current 2>/dev/null || echo detached) at $(git rev-parse --short HEAD 2>/dev/null)" >&2
+    echo "cloud-bootstrap: warning: marketplace $marketplace_name is registered from ${marketplace_source:-an unknown source} at $marketplace_location, not this checkout; plugins serve that clone at $(git -C "$source_repo" rev-parse --short HEAD 2>/dev/null), not $(git branch --show-current 2>/dev/null || echo detached) at $(git rev-parse --short HEAD 2>/dev/null)"
   fi
 
   mapfile -t wanted < <(
@@ -175,7 +187,7 @@ if ((plugin_stage)); then
   listed=1
   jq -e 'type == "array"' <<<"$end_state" >/dev/null 2>&1 || listed=0
   if [[ "$listed" -eq 0 ]]; then
-    echo "cloud-bootstrap: warning: could not read \`claude plugin list --json\`; no plugin could be verified" >&2
+    echo "cloud-bootstrap: warning: could not read \`claude plugin list --json\`; no plugin could be verified"
   fi
   for id in "${wanted[@]}"; do
     [[ -n "$id" ]] || continue
@@ -297,10 +309,10 @@ fi
 git_dir="$(git rev-parse --git-dir)"
 if [[ -f "$git_dir/shallow" ]]; then
   git fetch --quiet --unshallow ||
-    echo "cloud-bootstrap: warning: could not unshallow; base-ref diffs may fail" >&2
+    echo "cloud-bootstrap: warning: could not unshallow; base-ref diffs may fail"
 fi
 git fetch --quiet origin "+main:refs/remotes/origin/main" ||
-  echo "cloud-bootstrap: warning: could not fetch origin/main" >&2
+  echo "cloud-bootstrap: warning: could not fetch origin/main; base-ref diffs against origin/main may be missing or stale"
 
 gh_user="$(gh api user --jq 'select((.login // "") != "" and (.id // "" | tostring) != "")
   | [.login, (.id | tostring), (.name // "")] | @tsv' 2>/dev/null)" || gh_user=''
@@ -310,7 +322,7 @@ if [[ -z "$gh_login" || -z "$gh_id" ]] ||
   ! git config --global author.email "$gh_id+$gh_login@users.noreply.github.com"; then
   git config --global --unset author.name 2>/dev/null || true
   git config --global --unset author.email 2>/dev/null || true
-  echo "cloud-bootstrap: warning: could not derive the git author from the connected GitHub account; author.* cleared" >&2
+  echo "cloud-bootstrap: warning: could not derive the git author from the connected GitHub account; author.* cleared, so commits fall back to user.name and user.email"
 fi
 
 hook_safe_path="$PATH"

@@ -45,9 +45,11 @@ Usage:
   FETCH_COMMENTS_OWNER and FETCH_COMMENTS_REPO override the repository; --repo sets both.
 
 Stdout, one verdict line on every check run (--help prints none):
-  READINESS_OK findings=<n> classified=<n> checklist=<clean|n/a>
-  READINESS_BLOCKED reason=<reason> findings=<n> classified=<n> unticked=<n>
+  READINESS_OK findings=<n> classified=<n> checklist=<clean|n/a> counter=<python|bash>
+  READINESS_BLOCKED reason=<reason> findings=<n> classified=<n> unticked=<n> counter=<python|bash>
   READINESS_UNPROVEN reason=<reason> pr=<n|unknown>
+  counter=bash: the Python counter did not run, so markers in resolved or outdated
+  review threads count and classification credit is not split by surface.
 
 Exit codes:
   0  ready
@@ -188,7 +190,7 @@ SELF_JSON="$(printf '%s\n' "${SELF_LOGINS[@]}" | jq -nR '[inputs]')"
 SEVERITY_WORDS_RE='CRITICAL|IMPORTANT|SUGGESTION'
 SEVERITY_BADGE_RE='/badge/P[0-3]-'
 SEVERITY_PLAIN_RE='\[P[0-3]\]'
-CLASSIFY_CELL_RE='[|][^a-z0-9_|]*(valid|incorrect|uncertain)([ \t]*[^a-z0-9_ \t|][^|]*)?[ \t]*([|]|$)'
+CLASSIFY_CELL_RE='[|][^a-z0-9_|]*(valid|incorrect|uncertain|intentional)([ \t]*[^a-z0-9_ \t|][^|]*)?[ \t]*([|]|$)'
 CLASSIFY_ROW_RE="^[[:space:]]*[|].*${CLASSIFY_CELL_RE}"
 
 classify_rows() {
@@ -230,6 +232,7 @@ classified=${classified:-0}
 
 ((classified > findings)) && classified="$findings"
 
+counter=bash
 PY_SCRIPTS="$SCRIPT_DIR/../skills/babysit-prs/scripts"
 if [[ "${BABYSIT_READINESS_BASH_ONLY:-}" != 1 && -f "$PY_SCRIPTS/babysit-python.sh" ]]; then
   # shellcheck source=../skills/babysit-prs/scripts/babysit-python.sh
@@ -248,6 +251,7 @@ if [[ "${BABYSIT_READINESS_BASH_ONLY:-}" != 1 && -f "$PY_SCRIPTS/babysit-python.
   if [[ "$py_out" =~ findings=([0-9]+)[[:space:]]+classified=([0-9]+) ]]; then
     findings="${BASH_REMATCH[1]}"
     classified="${BASH_REMATCH[2]}"
+    counter=python
   fi
 fi
 
@@ -276,11 +280,11 @@ elif ((unticked > 0)); then
   blocked=checklist-incomplete
 fi
 if [[ -n "$blocked" ]]; then
-  printf 'READINESS_BLOCKED reason=%s findings=%s classified=%s unticked=%s\n' \
-    "$blocked" "$findings" "$classified" "$unticked"
+  printf 'READINESS_BLOCKED reason=%s findings=%s classified=%s unticked=%s counter=%s\n' \
+    "$blocked" "$findings" "$classified" "$unticked" "$counter"
   exit 1
 fi
 
-printf 'READINESS_OK findings=%s classified=%s checklist=%s\n' \
-  "$findings" "$classified" "$checklist_state"
+printf 'READINESS_OK findings=%s classified=%s checklist=%s counter=%s\n' \
+  "$findings" "$classified" "$checklist_state" "$counter"
 exit 0

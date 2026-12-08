@@ -21,7 +21,7 @@ from hygiene_lib.plan_preview import (
     same_removal_identity,
 )
 from hygiene_lib.plan_validation import validate_plan
-from hygiene_lib.platform_fs import is_within
+from hygiene_lib.platform_fs import IO_AND_SUBPROCESS_ERRORS, is_within
 from hygiene_lib.policy_rules import snapshot_protected_exact_names
 from hygiene_lib.protection import (
     _casefold_names,
@@ -325,7 +325,10 @@ def _apply_candidate_blockers(
     )
     if candidate["owner"] != "unmanaged":
         blockers.append("native-managed-report-only")
-    vcs = engine.tracked_blocker(candidate_path, ctx.target)
+    try:
+        vcs = engine.tracked_blocker(candidate_path, ctx.target)
+    except IO_AND_SUBPROCESS_ERRORS:
+        vcs = "vcs-state-unverified"
     if vcs:
         blockers.append(vcs)
     return sorted(set(blockers))
@@ -384,6 +387,22 @@ def _apply_summary_report(
     }
 
 
+def _probe_handle_skips(
+    target: Path, relative: str, selected: list[str]
+) -> dict[str, dict[str, str]]:
+    try:
+        return candidate_handle_skips(target, relative, selected)
+    except IO_AND_SUBPROCESS_ERRORS:
+        return {
+            name: {
+                "path": name,
+                "outcome": "handle-state-unverified",
+                "detail": "handle-probe-failed",
+            }
+            for name in selected
+        }
+
+
 def apply_plan(
     snapshot: dict[str, Any],
     plan: dict[str, Any],
@@ -414,7 +433,7 @@ def apply_plan(
             handle_skips = (
                 {}
                 if fresh_mount_error
-                else candidate_handle_skips(target, candidate["path"], selected)
+                else _probe_handle_skips(target, candidate["path"], selected)
             )
             loop_state = _ApplyLoopState(fresh_mounts, fresh_mount_error, handle_skips)
             resolved_parents: dict[str, Path] = {}

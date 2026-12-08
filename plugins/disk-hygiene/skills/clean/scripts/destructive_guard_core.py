@@ -517,6 +517,14 @@ def bash_denial_guidance(
     reason = bash_denial_reason(command, authority, context=ctx)
     if mode == MODE_ENGINE_GATE:
         return f"disk-hygiene: denied: {reason} Allowed shapes: /disk-hygiene:clean."
+    if not ctx.enabled:
+        return (
+            f"disk-hygiene: denied by the /disk-hygiene:clean session belt: {reason} "
+            "Allowed shapes: /disk-hygiene:clean. Disk-hygiene execution is "
+            "disabled (audit-only mode), so the belt holds whether or not a clean "
+            "run is open, for as long as execution stays disabled; do supporting "
+            "inspection with non-Bash read-only tools."
+        )
     return (
         f"disk-hygiene: denied by the /disk-hygiene:clean session belt: {reason} "
         "Allowed shapes: /disk-hygiene:clean. The belt holds while a clean run is "
