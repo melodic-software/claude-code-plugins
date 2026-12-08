@@ -83,8 +83,8 @@ Fill every `{{...}}` variable per [variables-and-injection.md](variables-and-inj
 > As of: 2026-09-28. Recheck: that env-vars row stops ignoring definition and
 > per-spawn `model` values.
 >
-> **Return contract, every subagent, every depth.** Return at most two
-> lines: a verdict token and an identifier or path. Everything else goes
+> **Return contract, every subagent, every depth.** Return only a verdict
+> token and an identifier or path. Everything else goes
 > to a file in your worktree or a comment on the item. Do not summarize
 > your work back to me. Speak to me only when fully blocked and unable to
 > escalate through the tracker. Never end a turn on a status summary or an
@@ -116,9 +116,9 @@ Fill every `{{...}}` variable per [variables-and-injection.md](variables-and-inj
 > the `provenance: untrusted` label holds a PR from merging, so writing or
 > removing one is you deciding your own merge hold, and the trailer is
 > the operator's own record of the class they label from, so writing that
-> fabricates their evidence one step back. That is the single thing this lane
-> must never do. It is a self-certifying producer, and it is why the
-> contract names agent-writable surfaces rather than naming labels. Propose a
+> fabricates their evidence one step back. Writing either one makes the lane
+> a self-certifying producer, which is why the contract names agent-writable
+> surfaces rather than naming labels. Propose a
 > class in your cycle report, and leave the recording to the attended queue's
 > operator. A missing class does not by itself change a triage outcome: a
 > delegable or decision-defaulted outcome on a trusted author's item (below)

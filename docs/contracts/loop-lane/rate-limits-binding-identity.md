@@ -4,10 +4,12 @@
 Every tracked file carrying the floor is either a
 registered consumer, compared on every run, or a member of the check's own `DATA_CARRIERS` list,
 which is what a file holding the marker as test data or illustration goes on. Both lists live in the
-check, both are printed on every run including `--check`, and both fail on an entry that has gone
-stale. So the checked set equals the carried set minus a finite, enumerated, reviewed exception
+check: `--list` prints every consumer and every carrier the scan finds, with data carriers marked
+exempt and their reason; a passing `--check` run names every data carrier and counts the consumers
+it compared; and both fail on an entry that has gone stale. So the checked set equals the carried
+set minus a finite, enumerated, reviewed exception
 list. It is deliberately not phrased as an equality, because an exception list exists and a claim of
-"provably equal" would be exactly the unbacked assurance this section was rewritten to remove.
+"provably equal" would be an unbacked assurance.
 
 **A file cannot excuse itself, and that is why the exception list is not an in-file annotation.**
 An annotation on the shape `# lane-coverage-ok:` uses anchors to a syntactic site, a job key,
@@ -26,8 +28,8 @@ the check compares each copy against the contract. The scan exists because a reg
 miss a copy nobody registered.
 
 **Single-account-per-machine is a known gap, not a safe assumption.** The snapshot file is
-last-writer-wins, and before it carried an account identifier a machine running lanes under more
-than one account fed one account's healthy windows to lanes running on the exhausted one, with no
+last-writer-wins: without an account identifier, a machine running lanes under more than one
+account would feed one account's healthy windows to lanes running on the exhausted one, with no
 way for the guard to detect it. Same-machine account rotation happens because the owner rotates accounts
 by hand on the rate-limit alerts.
 
@@ -39,7 +41,7 @@ machine, org size, or budget"
 multi-account machine is an ordinary team and multi-tenant shape. Calling it a gap keeps anyone
 from assuming nothing is missing.
 
-**The resolution is account identity, and all three sides have landed.** The snapshot file carries an
+**The resolution is account identity, which has three sides.** The snapshot file carries an
 `account.email` field naming the account whose windows a snapshot describes, present whenever the
 writer could attribute the observation and absent rather than wrong when it could not
 (`plugins/rate-limits/reference/reader-contract.md`, "Snapshot file shape"). Reader-side
@@ -51,6 +53,6 @@ and on every wake and Monitor tick, and on a change drops the latch and resumes 
 below the pause threshold, or re-latches against the new account's `resets_at`. One branch goes
 past "drop when the new account is below the threshold": when no fresh snapshot attributes the
 new account, its windows are unknown, so the lane drops the latch and runs reactive-only, the
-outcome the staleness rule already gives unknown windows. The lane-floor re-audit is satisfied by
-the drift gate: the floor block moved to every carrier together and
-`scripts/check-loop-lane-floor-drift.sh` fails when any copy differs.
+outcome the staleness rule already gives unknown windows. The lane-floor re-audit is the drift
+gate's job: `scripts/check-loop-lane-floor-drift.sh` fails when any registered copy of the floor
+block differs from the reader contract's.

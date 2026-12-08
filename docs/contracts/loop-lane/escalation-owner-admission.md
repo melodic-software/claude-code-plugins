@@ -6,7 +6,7 @@ paid eval, and nothing else refuses, waits or holds the issue. It adds `host-run
 size-split sub-issue whose patch is over the scan job's cap, which a builder session takes.
 Admission does not read the paths an issue names: a resolve-issue run whose change needs a path
 the issue lane cannot push stops with `patch-protected-path`, which adds `host-run`
-(`stop-routes.json`); `needs-session` stays the queue for pull requests pr-unblock stops on. It maps an
+(`stop-routes.json`). It maps an
 elaboration's `External state: manual (...)` line to `attended`; a resolve-issue run that reaches
 such a step stops with the `manual-external` code, which routes to `attended`
 ([Attended work](../../conventions/pr-pipeline/README.md#attended-work)). An issue that mixes

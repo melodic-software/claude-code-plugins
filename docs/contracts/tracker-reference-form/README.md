@@ -31,8 +31,8 @@ than in a comment that no process revisits.
 
 ## Where it applies
 
-Only to an allowlist of code extensions. At the pinned version that list is `.cs`, `.ts`, `.tsx`,
-`.js`, `.jsx`, `.mjs`, `.cjs`, `.mts`, `.cts`, `.py`, `.sh`, `.ps1`, `.razor`, `.cshtml`.
+Only to an allowlist of code extensions: the `extensions` input of the action's
+[`action.yml`](https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/check-comment-markers/action.yml).
 
 **Markdown and YAML are not scanned**, which explains apparent counterexamples in the tree: a
 `PR #N` in a workflow comment and an `owner/repo#N` in `dependabot.yml` both sit outside the

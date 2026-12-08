@@ -88,8 +88,7 @@ wall time: process spawn is most expensive there, and the fleet's reference meas
 disk-hygiene engine gate) measures ≈ 5.9 s parallel wall and the per-Write set (two formatters +
 three guardrails verifiers) ≈ 1.9 s. #1809's single-writer change removes per-Write work only in
 repos without a markdownlint config; in an opted-in repo the per-Write set is unchanged (spelling
-then scanned each edit; it now reports at commit time), so these figures remain the reference accounting until
-re-measured.
+then scanned each edit; it now reports at commit time). The next section's figures replace these as the reference.
 
 ## Reference figures (2026-09-02, after the hook-performance program)
 
@@ -173,9 +172,9 @@ Every shipped hook row, except the shell-form rows named under "Scope", is exec 
   [Which rows set `onFailure: "block"`](#which-rows-set-onfailure-block)). With node present and bash
   unresolvable, the launcher exits 1: a non-blocking hook error and not a guard block, and the guard
   script does not run ([The `exec-bash.mjs` launcher](#the-exec-bashmjs-launcher)).
-- **Scope.** These rows stay shell form: the fleet's one `SessionStart` node-notice row and the `hook-failure-audit` Stop row, both in `harness-ops`, so they can report a missing `node` (the [prerequisites convention](../prerequisites/README.md#hook-notices)); harness-ops' `refresh-sink-launcher.sh` row; and every row that starts its script through `lib/node-or-skip.sh` (`git grep -n 'node-or-skip.sh' -- 'plugins/*/hooks/hooks.json'` lists them).
+- **Scope.** These rows stay shell form: the fleet's one `SessionStart` node-notice row and the `hook-failure-audit` Stop row, both in `plugin-diagnostics`, so they can report a missing `node` (the [prerequisites convention](../prerequisites/README.md#hook-notices)); and every row that starts its script through `lib/node-or-skip.sh` (`git grep -n 'node-or-skip.sh' -- 'plugins/*/hooks/hooks.json'` lists them).
   Neither check script inspects a shell-form row; `scripts/node-notice-rows.test.sh` pins the node-notice
-  row (and the matcher that skips it on compaction) and the hook test of `harness-ops` pins its Stop row, so a sweep back to `node` fails them. A plugin hook config carries no
+  row (and the matcher that skips it on compaction) and the hook test of `plugin-diagnostics` pins its Stop row, so a sweep back to `node` fails them. A plugin hook config carries no
   `${user_config.*}` token (the [philosophy Hooks row](../../plugin-philosophy.md#component-stances)),
   so no `userConfig` rule requires exec form and exec form fleet-wide is this sweep's choice.
 - **Measurement.** The reference figures above (Windows, 2026-07-31 and 2026-09-02) were taken before
@@ -322,7 +321,7 @@ them, and `plugins/guardrails/hooks/onfailure-rows.test.sh` fails when a row gai
 The docs-fetcher, registry-fetcher and drift-checker gates match every `Bash` or `WebFetch` call in every session,
 and outside their agent they allow every call. With `block`, a gate that cannot start or times out
 (10 s) denies the main thread's call too. A host with no `node` loses its guardrails `Bash` the
-same way. With harness-ops enabled, its `SessionStart` node notice says `node` is missing and names
+same way. With plugin-diagnostics enabled, its `SessionStart` node notice says `node` is missing and names
 `/harness-ops:prerequisites`. That skill's own `Bash` call is denied too, and the denial names the missing
 `node`.
 

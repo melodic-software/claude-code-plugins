@@ -38,10 +38,6 @@ on such a record, with that recommended, the owner answered, recorded as a row i
 > go w/ recommendations
 <!-- spellchecker:on -->
 
-`needs-session` is the session-builder queue, not an owner stop: a pr-unblock stop on a change the
-lane cannot make (a protected path, a weakened required check, a check the `fix-ci` rung-up could
-not fix, an unfinished dependency review, a review thread the lane left open with no verdict to
-settle it)
-goes to an agent session, which removes the label once it has made the change; pr-merge's
-`clear-escalations` sweep removes it when a same-head retry cleared the stop
-([routing table](../../conventions/pr-pipeline/README.md#activities)).
+`needs-session` is the session-builder queue, not an owner stop: a pull request stop on a change the
+unattended lanes cannot make, such as a change to a protected path or a required check, goes to an
+agent session, which removes the label once it has made the change.

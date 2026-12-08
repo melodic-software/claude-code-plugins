@@ -338,8 +338,8 @@ from the two together (see
   presence check alone would keep serving whichever commit installed first. The script compares the
   `gitCommitSha` recorded at install time against `HEAD` and forces the documented
   uninstall/install/enable cycle for the plugins whose own directory changed between the two, so
-  the usual resume stays cheap. Uncommitted edits are out of scope by design. Use
-  `claude --plugin-dir ./plugins/<name>`, which takes session precedence over the cached install.
+  the usual resume stays cheap. Uncommitted edits are out of scope by design; test them in a local
+  session with `--plugin-dir` (above), which no cloud session has.
 - **Reading the summary line's `failed` count.** The refresh chain's tail step is nonzero on the
   healthy path: `claude plugin install --scope user` already leaves the plugin enabled, unless the
   catalog entry sets `defaultEnabled: false`, which the install honors, so the following
@@ -393,8 +393,9 @@ from the two together (see
   mirrored entry into the user's `installed_plugins.json` (#3688); the current block writes
   none. The trade is context: every enabled plugin adds per-turn cost, so a *consumer* repo
   should opt out of what it does not need rather than copying anything wholesale. The cloud
-  bootstrap provisions every tool the format/lint-on-edit hooks (`markdown-format`,
-  `bash-format`, `javascript-format`, `spelling`, `actionlint`, `eol-normalizer`) shell out to.
+  bootstrap provisions every tool the format and lint hooks (`markdown-format`,
+  `bash-format`, `javascript-format`, `spelling`, `actionlint`, `eol-normalizer`) shell out to,
+  on edit or at git pre-commit.
 - The `plugin-catalog-enablement-gate` CI lane holds the `enabledPlugins` block to the catalog:
   every key for this marketplace must name a catalogued plugin, since a key that names nothing silently
   no-ops, and keys stay in byte order. It also checks that `cloud-bootstrap.sh`'s hardcoded

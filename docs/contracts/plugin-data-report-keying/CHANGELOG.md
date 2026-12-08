@@ -5,6 +5,13 @@ is versioned by the `Version:` stamp in `README.md` (SemVer). A rule whose `[SPE
 tightens is a major bump; a new rule or a new named example is a minor bump; wording and adoption-table
 updates are a patch.
 
+## [1.0.5] - 2026-12-08
+
+Patch under this contract's own rule, wording and adoption table only. Case 1c quotes the current
+bug-report slug line and the `unhobble` experiment-id sentence, and the `harness-config:unhobble`
+adoption row describes its in-repository manifest, verified on origin, branch and base commit. No
+`[SPEC]` obligation tightens, no rule is added, and no worked example is added or removed.
+
 ## [1.0.4] - 2026-10-02
 
 Patch under this contract's own rule, adoption table only. No `[SPEC]` obligation tightens, no

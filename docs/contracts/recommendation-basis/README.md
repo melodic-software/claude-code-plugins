@@ -34,9 +34,8 @@ re-statement. It does not own:
   does not redefine them.
 - **Durable records of upstream-derived facts.** A recommendation written into a committed file as
   a standing decision carries the record the
-  [upstream-drift convention](../upstream-drift/README.md#required-parts) requires: our decision, a
-  pointer, an as-of date and a recheck trigger. The `Basis:` label covers what is said to the user
-  in session; the record covers what is stored.
+  [upstream-drift convention](../upstream-drift/README.md#required-parts) requires for its kind.
+  The `Basis:` label covers what is said to the user in session; the record covers what is stored.
 
 ## What counts as a recommendation
 
@@ -118,9 +117,10 @@ when it is not consequential and the withheld outcome when it is (see [Basis lab
 A shipped plugin cannot resolve a relative pointer into this repository's `docs/`, because only
 the plugin's own directory is installed. A plugin that applies this contract states its essentials
 (the grounding bar, the consequential threshold, the three outcomes, and the re-emit shape) in its own shipped text, once, and links here by absolute URL. The
-canonical text is `lib/recommendation-basis.md`; each adopting plugin ships a byte-identical
-`context/recommendation-basis.md`, registered in `scripts/shared-copies.txt` and written by
-`scripts/sync-shared-copies.sh`, whose `--check` fails CI on a drifted copy.
+canonical text is `lib/recommendation-basis.md`; each adopting plugin ships a generated
+`context/recommendation-basis.md` (the canonical text under a generated-file header), registered in
+`scripts/shared-copies.txt` and written by `scripts/sync-shared-copies.sh`, whose `--check` fails CI
+on a drifted copy.
 
 ## Enforceability
 
@@ -148,7 +148,7 @@ Conforming with this contract's 1.0.0:
 | `discipline` loop, step 4 "Report" (`plugins/discipline/context/re-anchor-audit-correct.md`) | A corrector whose audit changed a pending recommendation re-states it old → new → why. |
 | `/discipline:do-your-research` | Pending recommendations are an audit unit: each is grounded on both sides and reported old → new → why, or unchanged with why, as verified, judgment, or withheld. In its fan-out tier, recommendations are an inventory type with one ledger row each, including a withheld verdict for an unsettled consequential one. |
 | `/discipline:pick-for-the-problem` | The chosen tool or approach carries a `Basis:`, or is withheld as an open question when research cannot settle a consequential choice. |
-| Shipped copies of the contract (`plugins/<plugin>/context/recommendation-basis.md` in `planning`, `source-control`, `github`, `work-items`, `naming`, `architecture`, `code-tidying`, `debugging`, `harness-ops`, `session-flow`, `developer-experience`, `user-experience`) | The essentials, byte-identical to `lib/recommendation-basis.md`, held in sync by `scripts/sync-shared-copies.sh`. |
+| Shipped copies of the contract (`plugins/<plugin>/context/recommendation-basis.md` in `planning`, `source-control`, `github`, `work-items`, `naming`, `architecture`, `code-tidying`, `debugging`, `harness-ops`, `session-flow`, `developer-experience`, `user-experience`) | The essentials, generated from `lib/recommendation-basis.md` and held in sync by `scripts/sync-shared-copies.sh`. |
 | `/planning:interview` (`SKILL.md` "Ground before recommending", "Recommended answers") | Every `My recommendation:` line has a `Basis:` line; a consequential question research cannot settle is asked open with a `Withheld:` line; a revised recommendation is re-stated old → new → why. |
 | `/planning:design`, `/planning:prd`, `/planning:brainstorm` | Each recommendation carries a `Basis:`; a consequential one is grounded through explore and research, or withheld as an open question. |
 | `/source-control:pull-request`, `/source-control:babysit-prs`, and their shared `reference/review-discipline.md` D3/D4 | A fix, verdict, or merge that changes a shared artifact lists and checks its consumers first; the verdict carries a `Basis:`, and an unsettled consequential one is UNCERTAIN, naming the evidence that would settle it. |

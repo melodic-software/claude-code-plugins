@@ -132,20 +132,14 @@ Plugin evals is the subject of that task, not part of it, so that alone does not
 
 ### On the map
 
-Resolve an issue, Address review feedback and Fix failing CI also run `scripts/check-affected.sh`
-on their own change, which runs the `bash-format`, `code-metrics`, `code-tidying` and
-`guardrails` checks named for Required CI below.
-
 | Plugin | Tasks that use it, and how |
 |---|---|
-| `ai-slop` | Fix docs loads `ai-slop:audit fix`; Resolve an issue loads it as a tidy pass; Required CI runs its `detect.sh` through the em-dash gate |
+| `ai-slop` | Required CI runs its `detect.sh` through the em-dash gate |
 | `architecture` | Scan the architecture loads it, and `improvement:find` runs `architecture:improve deepening --unattended` inline |
 | `bash-format` | Required CI runs its `lint-full.sh` |
 | `code-metrics` | Required CI runs its `audit-size.sh --check` |
-| `code-tidying` | Tidy code by area loads `code-tidying:tidy` and runs its upkeep scripts; Resolve an issue loads `code-tidying:tidy-diff`; Required CI runs its `comment-lint.sh` |
+| `code-tidying` | Tidy code by area loads `code-tidying:tidy` and runs its upkeep scripts; Required CI runs its `comment-lint.sh` |
 | `context7` | File upstream drift runs its `lookup` skill's `update.sh` drift check |
-| `discovery` | Resolve an issue loads it for web reads |
-| `docs-hygiene` | Resolve an issue loads `write-for-agents` and `write-for-humans` as tidy passes |
 | `evals` | Plugin evals, One skill-edit eval pass and Measure a skill edit run its case validator and scoring scripts; Required CI runs its `validate-cases.py` |
 | `firecrawl` | File upstream drift runs its `update` skill's `update.sh --check` |
 | `formal-verification` | Required CI runs its `check.mjs` |
@@ -154,22 +148,19 @@ on their own change, which runs the `bash-format`, `code-metrics`, `code-tidying
 | `implementation` | Apply a Claude Code release loads it; the changelog skill's CI mode runs `/implementation:implement` |
 | `improvement` | Scan the architecture loads `improvement:find` unattended |
 | `instruction-placement` | Required CI runs its `render-index.sh check` on `CLAUDE.md` |
-| `knowledge` | Resolve an issue loads it for page digests |
-| `multi-agent` | The model profiles of Resolve an issue, Resolve merge conflicts, Address review feedback, Fix failing CI, Fix docs, Tidy code by area, Scan the architecture, Measure a skill edit and Apply a Claude Code release resolve through its role map, `reference/defaults.yaml` |
+| `multi-agent` | The model profiles of Tidy code by area, Scan the architecture, Measure a skill edit and Apply a Claude Code release resolve through its role map, `reference/defaults.yaml` |
 | `mutation-testing` | Mutation test the change loads `mutation-testing:audit` |
 | `performance` | Required CI runs its `ratchet.py check` |
 | `planning` | Apply a Claude Code release loads it and runs `/planning:plan --unattended` |
 | `playbooks` | File upstream drift runs the `boris` and `skill-authoring` skills' `update.sh --check` |
 | `playwright` | File upstream drift runs its `playwright` skill's `update.sh --check` |
 | `rate-limits` | Required CI's loop-lane floor drift check reads its `reference/reader-contract.md` as the source the copies in other plugins must match |
-| `review` | Security review loads `review:security-review`; Code review runs bundled `/code-review` and loads `review:code-review` only as its fallback; Review from main reads those skills' files as its criteria; Rate merge risk loads `review:merge-risk` |
 | `session-flow` | Required CI's `check-next-graph.py` reads its `workflow` skill's `reference/stages.yaml` as the stage map every skill's `## Next` must follow, and its `context/steps.md` stage headings as the order that map must match |
-| `skill-quality` | Required CI runs its `check-skill.sh`, `check-evals-quality.sh`, `measure-invocation.sh` and `check-listing-budget.sh`; Resolve an issue runs `check-skill.sh` through its changed-skills check and may run `check-evals-quality.sh` |
-| `source-control` | Resolve merge conflicts, Address review feedback, Review a dependency update and Fix failing CI load `source-control:pull-request`; `post-merge-file-demotion-issues.yml`, `pr-unblock-dispatch.yml` and Required CI's `ci-status` job run its `babysit-prs` scripts; Run a lane read activity and Run a lane write activity run its `resolve-version-bump-conflict.sh` |
-| `testing` | Required CI runs its `cant-fail-scan.sh`; Resolve an issue may run it |
+| `skill-quality` | Required CI runs its `check-skill.sh`, `check-evals-quality.sh`, `measure-invocation.sh` and `check-listing-budget.sh` |
+| `source-control` | `post-merge-file-demotion-issues.yml` and Required CI's `ci-status` job run its `babysit-prs` scripts |
+| `testing` | Required CI runs its `cant-fail-scan.sh` |
 | `user-interface` | File upstream drift runs its `check-good-css-drift.sh --check` |
 | `verification` | Apply a Claude Code release loads it and runs `/verification:confirm --unattended` |
-| `work-items` | Resolve an issue loads `work-items:work`; the admission checks in `intake-triage.yml` and `work-unblock.yml` read its `charge-words.json`; Run a lane read activity and Run a lane write activity run its tracker script |
 
 ### Not an automated task
 
@@ -179,25 +170,22 @@ otherwise they run only in a person's own Claude Code session:
 `actionlint`, `adhd`, `ai-briefing`, `animation`, `app-control`, `attribution`,
 `autonomy`, `bugs`, `codebase-health`, `computer-use`, `context-budget`, `context-usage`,
 `corrections`, `coupling`, `debugging`, `desktop-notification`, `developer-experience`,
-`discipline`, `disk-hygiene`, `display-redaction`, `docs-naming`, `domain-driven-design`,
+`discipline`, `discovery`, `disk-hygiene`, `display-redaction`, `docs-hygiene`, `docs-naming`, `domain-driven-design`,
 `education`, `engineering-guidance`, `eol-normalizer`, `event-storming`, `explainer-video`, `external-agents`, `fleet`,
 `gaming`, `github`, `go-format`, `harness-config`, `harness-memory`,
-`javascript-format`, `kindle-dedrm`, `machine-health`, `markdown-format`, `mcp-tools`, `miro`,
+`javascript-format`, `kindle-dedrm`, `knowledge`, `machine-health`, `markdown-format`, `mcp-tools`, `miro`,
 `naming`, `overengineering`, `pixel-art`, `playgrounds`, `plugin-diagnostics`,
 `plugin-profiles`, `plugin-quality`, `powershell-format`, `prototype`, `python-format`,
-`repo-fleet-hygiene`, `repo-hygiene`, `retro-audio`, `songwriting`,
+`repo-fleet-hygiene`, `repo-hygiene`, `retro-audio`, `review`, `songwriting`,
 `speech`, `spelling`, `sql-server`, `tdd`, `themes`, `toolchain`, `user-experience`,
-`visualization`, `wizard`, `writing`, `x`.
+`visualization`, `wizard`, `work-items`, `writing`, `x`.
 
 ## Simplify pass on every pull request
 
 **Placement**: the pass runs in two places.
 
-- **A pull request opened by a `work-resolve-issue.yml` run**: inside that run, before the pull
-  request opens. This is the run's tidy step (`tidy` in `docs/conventions/pr-pipeline.yaml`).
-  `code-tidying:tidy-diff` runs a simplify pass on the run's own lines when the change is within
-  the tidy cutoffs, and `report-outcome.mjs` records `<!-- tidy-diff: passed -->` in the pull
-  request body when every pass runs.
+- **A pull request opened by a `factory-work.yml` run**: inside that run, before the pull
+  request opens: its pre-push `tidy-diff` (`routing.stages.work.prePushSimplify` in `.factory.json`).
 - **Every other pull request**, except the batch's own `chore/tidy-adhoc-*` pull requests: after
   the merge, as a step in the scheduled batch of `maintenance-tidy-code-upkeep.yml`. The gate
   looks back to the previous completed post-merge sweep (a clean post-merge sweep record or an
@@ -227,12 +215,8 @@ cadence. That block lands with
 the date above. A lane that opens pull
 requests from issues also passes `check-wip-cap`. The model lanes a merge starts:
 
-- `work-resolve-issue`, through `work-unblock.yml` when the merge closes an issue;
-- `pr-unblock`, through `pr-unblock-dispatch.yml` on push to main;
+- `factory-work`, through `factory-work.yml`'s `workflow_run` trigger when `Factory PR Pipeline Merge` completes on `main`; its `work` job runs only while `FACTORY_LANES_ENABLED` and `FACTORY_LANES_REPO_ENABLED` read `true`;
 - `post-merge-test-mutation`, through `post-merge-select-mutation-range.yml` on push to main.
-
-`pr-refine.yml`'s fix-docs, which tidies markdown inside the pull request, stays as
-the [PR pipeline convention](../pr-pipeline/README.md#owner-pull-requests) records it.
 
 ## Is a lifecycle UI needed?
 
@@ -244,11 +228,9 @@ run and Skill use columns are joined per issue and kept for longer than 7 days.
 
 **Evidence**:
 
-- **The structure fits one page.** The tables above hold 72 automated tasks in eight stages,
+- **The structure fits one page.** The tables above hold 38 automated tasks in six stages,
   one row each, plus four attended steps.
 - **Live state already has read-only views**:
-  - `maintenance-audit-lane-runs.yml` rewrites a daily digest issue.
-  - `maintenance-monitor-signals.yml` opens at most one incident issue per signal.
   - [`/work-items:morning-brief`](../../../plugins/work-items/skills/morning-brief/SKILL.md) shows
     queue counts, merge-ready pull requests, parked decisions, each lane's failures, turn headroom
     and model use.

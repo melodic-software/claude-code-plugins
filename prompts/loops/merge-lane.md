@@ -7,9 +7,12 @@ Fill every `{{...}}` variable per [variables-and-injection.md](variables-and-inj
 `{{STOP}}` matters more than it looks. The drain-terminal state, stopping
 cleanly once every remaining item is human-gated or escalated with no PR in
 flight, is scoped to the drain shape only. Standing mode has no
-activity-timeout stop at all; its exits are the seven-day expiry, a
-cycle-budget hit, or you. Left standing, the lane sits at the one-hour
-wakeup ceiling for days rather than finishing.
+activity-timeout stop at all; its exits are the `/loop` expiry
+([Recurring task expiry](https://code.claude.com/docs/en/scheduled-tasks#recurring-task-expiry)),
+a cycle-budget hit, or you. Left standing, the lane idles at the
+`ScheduleWakeup` ceiling
+([Let Claude choose the interval](https://code.claude.com/docs/en/scheduled-tasks#let-claude-choose-the-interval))
+until one of those exits rather than finishing.
 
 > **=== COPY FROM HERE ===**
 >
@@ -77,7 +80,7 @@ wakeup ceiling for days rather than finishing.
 > at the review-work model. While the frontier rung is off, no frontier alias can be dispatched,
 > so that run escalates instead of dispatching, as the reference requires.
 >
-> **Return contract.** Subagents return at most two lines: verdict plus
+> **Return contract.** Subagents return only a verdict and the PR or item
 > identifier. Speak to me only when fully blocked. Never end a turn on a
 > status summary or an offer to continue: status goes in the same message as
 > the next action. Recovering is part of the work: retry after an error, and
@@ -92,7 +95,7 @@ wakeup ceiling for days rather than finishing.
 > and PRs waiting on me. **A skill that defines its
 > own return shape wins over this rule.** `/discipline:sweep-all`'s audit
 > forks owe a full findings ledger and may write nothing, so truncating them
-> to two lines would discard exactly what the parent acts on.
+> to a verdict and identifier would discard exactly what the parent acts on.
 >
 > **Work classes are not yours to set, in either surface.** Never apply or
 > change a `work-class:` label, **and never write a `Work-class: C<n>`
@@ -101,8 +104,8 @@ wakeup ceiling for days rather than finishing.
 > your own merge decision, and the trailer is the operator's record of the
 > class they label from, so writing that fabricates their evidence instead.
 > No rung reads any other class: a PR whose close-linked item carries no
-> `work-class:` label partitions like any other. Manufacturing your own
-> merge eligibility is the one thing this lane must never do.
+> `work-class:` label partitions like any other. Never manufacture your
+> own merge eligibility.
 >
 > **Contention.** A worker lane authoring PRs here is expected and is not
 > contention. Apply the skill's own per-PR foreign-activity suppression:

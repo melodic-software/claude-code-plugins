@@ -4,6 +4,11 @@ Notable changes to the PR-body required-sections contract (SemVer). Changing whe
 come from, a keyword's meaning, or what the pre-create gate requires is a major bump. Adding a
 keyword or a consumer is a minor bump. Docs-only clarification is a patch.
 
+## [1.0.1] - 2026-12-08
+
+Docs-only clarification, patch. The Consumers list drops the retired pr-unblock body refresh. Where
+the sections come from, each keyword's meaning and the pre-create gate are unchanged.
+
 ## [1.0.0] - 2026-11-22
 
 First versioned contract. The sections come from an explicit `pr_body_required_sections` value in
