@@ -1,5 +1,5 @@
 # test-scope: plugins/planning/shared/schema/*.schema.json plugins/planning/surface/schema/*.schema.json plugins/planning/shared/tests/fixtures/*.json
-# test-scope: plugins/planning/shared/tests/*.py plugins/planning/shared/tests/*.js plugins/planning/surface/question_shape.py
+# test-scope: plugins/planning/shared/tests/*.py plugins/planning/shared/tests/*.js plugins/planning/surface/question_shape.py plugins/planning/surface/schema.py
 
 from __future__ import annotations
 
