@@ -3,7 +3,7 @@ description: "Breadth review: fans a change to many reviewers (agents, criteria 
 argument-hint: "[run-everything|fix] [--yes] [--unattended]"
 user-invocable: true
 disable-model-invocation: false
-allowed-tools: ["Workflow(review:fanout-sweep)", "Bash(node \"${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/setup-apply.mjs\" --check:*)", "Bash(node \"${CLAUDE_PLUGIN_ROOT}/scripts/loosened-check-settings.mjs\":*)", "Bash(node ${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/setup-apply.mjs --check:*)", "Bash(node \"${CLAUDE_PLUGIN_ROOT}/skills/council/scripts/council-plan.mjs\" member:*)", "Bash(node ${CLAUDE_PLUGIN_ROOT}/skills/council/scripts/council-plan.mjs member:*)", "Bash(external-agents review codex:*)"]
+allowed-tools: ["Workflow(review:fanout-sweep)", "Bash(node \"${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/setup-apply.mjs\" --check:*)", "Bash(node \"${CLAUDE_PLUGIN_ROOT}/scripts/loosened-check-settings.mjs\":*)", "Bash(node ${CLAUDE_PLUGIN_ROOT}/skills/setup/scripts/setup-apply.mjs --check:*)", "Bash(node \"${CLAUDE_PLUGIN_ROOT}/skills/council/scripts/council-plan.mjs\" member:*)", "Bash(node \"${CLAUDE_PLUGIN_ROOT}/skills/fanout/scripts/fix-pass-merge-set.mjs\":*)", "Bash(node ${CLAUDE_PLUGIN_ROOT}/skills/council/scripts/council-plan.mjs member:*)", "Bash(external-agents review codex:*)"]
 shell: bash
 metadata:
   workflow-stage: review
