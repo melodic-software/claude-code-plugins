@@ -1335,3 +1335,5 @@ lib/open-file.mjs plugins/education/lib/open-file.mjs
 lib/open-file.mjs plugins/pixel-art/lib/open-file.mjs
 lib/open-file.mjs plugins/playbooks/lib/open-file.mjs
 lib/open-file.mjs plugins/visualization/lib/open-file.mjs
+lib/rule-frontmatter.awk plugins/instruction-placement/scripts/lib/rule-frontmatter.awk
+lib/rule-frontmatter.awk plugins/harness-memory/skills/audit/scripts/lib/rule-frontmatter.awk
