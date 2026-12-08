@@ -20,7 +20,7 @@ describe("merge-risk", () => {
     assert.match(brief, /<dir>\/pr\.diff to its last line/);
     assert.match(brief, /\{"area": "Diff coverage", "level": "HIGH", "why": "<the part not read>"\} for any part you could not read/);
     const rate = /## 2\. Rate([\s\S]*?)## 3\./.exec(skill)[1].replace(/\s+/g, " ");
-    assert.match(rate, /read `<dir>\/pr\.diff` to its last line, with offset and limit wherever one Read stops short/);
+    assert.match(rate, /Read every diff part to its last line \(in a single-chunk run the part is `<dir>\/pr\.diff`\): one Read with no offset or limit when it returns the part whole, else offset and limit until its end/);
     assert.match(rate, /your own read of the diff stopped short, add a `Diff coverage` row at `HIGH`/);
   });
   test("the rubric holds the five required areas", () => {
