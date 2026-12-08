@@ -62,7 +62,10 @@ test; remove any probe the investigation added. The same word means the same in
 | Several tests failing across files, user wants them fixed | **fix-until-green** (offer the workflow) | [context/fix-until-green.md](context/fix-until-green.md) |
 
 Default entry is **investigate**; it chains into **loop** once the root cause is found, except under the `diagnose` action, which stops there. Read the
-relevant context file before proceeding.
+relevant context file before proceeding. Before launching the fix-until-green workflow, read the
+verification level with
+`bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin testing --skill fix-failing --file docs/conventions/testing.yaml`
+and apply it as [context/fix-until-green.md](context/fix-until-green.md) "Before launch" step 5 says.
 
 ## Handoff
 

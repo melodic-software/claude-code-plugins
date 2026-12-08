@@ -1,6 +1,6 @@
 ---
 description: "Backlog CRUD via bound tracker: stats (default), list, add, start, done, due, recheck, search, audit, publish-plan, link, view, edit. Use to claim/close tickets/issues, open-item dashboard, stale claims ('add a work item', 'backlog stats', 'check due recurring items'). Not for bugs: /bugs:write; exec: /work-items:work; intake: /work-items:triage."
-argument-hint: "[stats|list|add|start|done|due|recheck|search|audit|publish-plan|link|view|edit|changes…] [args]"
+argument-hint: "[stats|list|add|start|release|done|recheck|search|audit|publish-plan|link|view|edit|changes…] [args]"
 user-invocable: true
 disable-model-invocation: false
 metadata:
@@ -12,7 +12,7 @@ metadata:
 
 ## Variables
 
-Arguments: `$ARGUMENTS`. `[stats|list|add|start|done|due|recheck|search|audit|publish-plan|link|view|edit|changes|labels|wayfind-labels|dossier-branches|help] [args]`. The default action is stats.
+Arguments: `$ARGUMENTS`. `[stats|list|add|start|release|done|due|recheck|search|audit|publish-plan|link|view|edit|changes|labels|wayfind-labels|dossier-branches|help] [args]`. The default action is stats.
 
 ## Shared tracker context
 
@@ -52,16 +52,6 @@ actions below:
 and executing one item, raw-intake evaluation, plan decomposition and the marker sweep belong to
 the sibling skills under "Sibling-skill verbs".
 
-## Emit checklist
-
-For the multi-step actions (`add`, `start`, `done`, `recheck`), copy the matching action section of
-[`${CLAUDE_PLUGIN_ROOT}/templates/checklist.md`](${CLAUDE_PLUGIN_ROOT}/templates/checklist.md) into
-`<memory_dir>/<slug>/work-items-checklist.md` (default `.work/`), a memory-tier write
-([`${CLAUDE_PLUGIN_ROOT}/reference/tracker-seam.md`](${CLAUDE_PLUGIN_ROOT}/reference/tracker-seam.md)
-"Memory-tier writes" owns the slug and the self-ignore guard).
-Tick each step as completed. Single-action reads (`stats`, `list`, `search`, `due`, `view`, `changes`,
-`labels`, `wayfind-labels`), `dossier-branches`, `audit` and `edit` don't need a checklist.
-
 ## Next
 
 - A picked item: `/work-items:work`.
@@ -83,6 +73,7 @@ Parse `$ARGUMENTS` to extract the action (first token) and remaining arguments.
 | `list` | List work items with label/state/assignee filtering | [actions/list.md](actions/list.md) |
 | `add` | Create a new work item with labels from the taxonomy | [actions/add.md](actions/add.md) |
 | `start` | Claim an item (assignee + lease via the seam) | [actions/start.md](actions/start.md) |
+| `release` | End this session's lease on an item early (via the seam) | [actions/release.md](actions/release.md) |
 | `done` | Close an item with a completion comment | [actions/done.md](actions/done.md) |
 | `due` | Show recurring items past their `next_due` date | [actions/due.md](actions/due.md) |
 | `recheck` | Update `last_checked`/`next_due` in recurring schedule after a periodic check | [actions/recheck.md](actions/recheck.md) |

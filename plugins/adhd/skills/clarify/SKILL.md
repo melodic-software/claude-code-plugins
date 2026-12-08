@@ -103,20 +103,20 @@ publishes on a team file's say-so: leave every settings file to it. A usage erro
   never publishes, even with the Artifact tool present. When that form's surface is still absent
   (no Artifact tool, no writable temp location), step down the table and say why in one line.
 - **The JSON's `medium` is `null`**: no setting decided, so the table below decides by content
-  size and the surfaces present.
+  size and the surfaces present, and the view stays on the machine.
 - **`node` is missing, or the resolver fails another way** (any nonzero exit after the retry):
   say so in one line in place of the report line, and let the table below decide.
 
 Small content (1–2 decisions) stays terminal markdown whatever the medium.
 
-| Content | Surface available | Render as |
+| Content | Medium and surface | Render as |
 |---|---|---|
-| Big / decision-dense (roughly 3+ decisions) | Artifact tool present in this session | **Published HTML artifact** |
-| Big / decision-dense | No artifact surface, file writing useful | **Local HTML file** in the OS temp directory; hand back the path |
-| Small (1–2 decisions), or no useful file surface | either | **Structured terminal markdown** |
+| Big / decision-dense (roughly 3+ decisions) | `medium` resolves to `artifact`, and the Artifact tool is present in this session | **Published HTML artifact** |
+| Big / decision-dense | `medium` resolves to `file`, is `null`, or names the row above without its surface; file writing useful | **Local HTML file** in the OS temp directory; hand back the path |
+| Small (1–2 decisions), `medium` resolves to `terminal`, or no useful file surface | any | **Structured terminal markdown** |
 
-Under the shipped default, detect the Artifact tool and degrade down the ladder when it is
-absent. Never claim a decision table was rendered when only prose was produced.
+The shipped default is the local HTML file: publish only when `medium` resolves to `artifact`, and
+degrade down the ladder when a surface is absent. Never claim a decision table was rendered when only prose was produced.
 
 For a local file, create one file per run through the platform's temp API, never an accumulating
 tree, and hand back its path; never write into the consumer's repository, and do not delete the

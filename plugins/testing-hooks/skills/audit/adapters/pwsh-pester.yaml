@@ -1,0 +1,44 @@
+# GENERATED from plugins/testing/skills/audit/adapters/pwsh-pester.yaml by scripts/sync-shared-copies.sh. Do not edit this copy:
+# edit the canonical source, then rerun the script.
+id: pwsh-pester
+language: pwsh
+block_model: brace
+files: ['*.Tests.ps1']
+# spellchecker:off
+test_start:
+  - '^[[:space:]]*[Ii]t[[:space:]].*\{'
+test_skip:
+  - '[[:space:]]-([Ss]kip|[Pp]ending)([[:space:]:]|$)'
+suite_skip:
+  - '^[[:space:]]*([Dd]escribe|[Cc]ontext)[[:space:]].*[[:space:]]-[Ss]kip([[:space:]:]|$)'
+body_skip:
+  - '[Ss]et-[Ii]t[Rr]esult[^\n;|]*-([Ss]kipped|[Pp]ending|[Ii]nconclusive)'
+assertion:
+  calls:
+    - '(^|[^A-Za-z0-9_$.-])[Ss]hould([[:space:]]|-|$)'
+    - '(^|[^A-Za-z0-9_$.-])[Tt]hrow([[:space:]]|$)'
+  inert:
+    - '\$[A-Za-z][A-Za-z0-9_.]*[[:space:]]+-[CcIi]?([Ee][Qq]|[Nn][Ee]|[Gg][Tt]|[Gg][Ee]|[Ll][Tt]|[Ll][Ee])[[:space:]][^|;`]*$'
+  weak:
+    - '[Ss]hould[[:space:]]+-[Nn]ot[[:space:]]+-[Bb]e[Nn]ull[Oo]r[Ee]mpty[[:space:]]*$'
+    - '[Ss]hould[[:space:]]+-[Tt]hrow[[:space:]]*$'
+  count:
+    - '\.[[:space:]]*([Cc]ount|[Ll]ength)([^A-Za-z0-9_]|$)'
+    - '-[Hh]ave[Cc]ount'
+  fail:
+    - '(^|[^A-Za-z0-9_$.-])[Tt]hrow([[:space:]]|$)'
+mock:
+  create:
+    - '(^|[^A-Za-z0-9_$.-])[Mm]ock[[:space:]]'
+    - '[Nn]ew-[Mm]ock[Oo]bject'
+  verify:
+    - '[Ss]hould([[:space:]]+-[Nn]ot)?([[:space:]]+-|-|-[Nn]ot)[Ii]nvoke'
+    - '[Aa]ssert-[Mm]ock[Cc]alled'
+    - '[Aa]ssert-[Vv]erifiable[Mm]ock'
+  strip:
+    - '[Ss]hould([[:space:]]+-[Nn]ot)?([[:space:]]+-|-|-[Nn]ot)[Ii]nvoke'
+# spellchecker:on
+equality:
+  pipeline: [Should -Be, Should -BeExactly, Should -EQ, Should -CEQ, Should-Be, Should-Be -Expected]
+rules_off: [constant-restatement]
+suppress_marker: 'cant-fail-ok:'

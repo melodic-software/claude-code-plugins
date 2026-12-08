@@ -3,7 +3,7 @@
 The lane keeps watching the backlog indefinitely. Idle cycles back the wakeup delay off toward the
 longest delay `ScheduleWakeup` allows. The `/loop` expiry (its length: the pointer below) bounds a standing lane per the loop-lane
 convention: `loop_started_at` in durable state makes the approaching expiry visible, and an expiry
-hit is handled exactly like a budget hit (restart-request + clean stop).
+hit writes a restart-request and stops the loop cleanly. This lane sets no cycle budget.
 
 - **Pointer**: when sizing the idle backoff or the stale-heartbeat threshold, fetch
   [scheduled tasks § Let Claude choose the interval](https://code.claude.com/docs/en/scheduled-tasks#let-claude-choose-the-interval)
@@ -24,7 +24,7 @@ cycle, not left for a relaunch.
 Standing exits are limited to:
 
 - explicit user request (hard stop),
-- a cycle-budget or `/loop` expiry hit (restart-request + clean stop, per the convention),
+- a `/loop` expiry hit (restart-request + clean stop, per the convention),
 - instance-collision detection (escalate + clean stop),
 - or an unrecoverable configuration error (missing binding, rejected argument).
 

@@ -39,6 +39,9 @@ Read the snapshot file once into a variable and derive everything from that copy
 for the fingerprint and the same `printf` into `jq` for `captured_at` and the windows. Never reopen
 the path between them: another session's write can replace the file, and a fingerprint from one
 snapshot beside windows from another attributes the windows to the wrong account.
+The copy's age comes from the same read, never from an estimate:
+`printf '%s' "$snap" | jq -r 'now - (.captured_at | fromdateiso8601) | floor'` prints it in
+seconds; above 600, or a `jq` error, is stale.
 
 `.oauthAccount.emailAddress` is internal Claude Code state, not a documented surface. Its
 verification record is the recheck trigger in the `rate-limits` reader contract

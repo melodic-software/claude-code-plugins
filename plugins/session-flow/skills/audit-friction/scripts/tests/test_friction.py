@@ -267,6 +267,73 @@ def test_aggregate_groups_next_tools_per_key_and_side():
     assert list(rows[("sub", "denied/hook/g/BLOCKED")]["next_tool"]) == ["Edit"]
 
 
+def load_friction_module():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "friction_under_test", SCRIPTS / "friction.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def priority_record(
+    session_id: str, entrypoint: str, active_s: int, counts: dict
+) -> dict:
+    return {
+        "session_id": session_id,
+        "entrypoints": [entrypoint],
+        "time": {"active_s": active_s},
+        "friction": {"counts": counts},
+    }
+
+
+def test_priority_doubles_subagent_and_automated_majority_keys_once():
+    module = load_friction_module()
+    records = [
+        priority_record(
+            "s-1",
+            "cli",
+            3600,
+            {"main": {"p": 1, "a": 1}, "sub": {"s": 3, "b": 1}},
+        ),
+        priority_record(
+            "s-2", "cli", 3600, {"main": {"p": 3, "a": 1, "m": 3}, "sub": {"b": 1}}
+        ),
+        priority_record(
+            "s-3", "sdk-cli", 0, {"main": {"a": 2, "m": 1}, "sub": {"b": 2}}
+        ),
+    ]
+    rows = {(r["side"], r["key"]): r for r in module.aggregate(records)["rows"]}
+    got = {k: (r["automated_count"], r["priority"]) for k, r in rows.items()}
+    assert got[("main", "p")] == (0, 4.0), (
+        "main/p: 4 events over 2 active hours in 2 interactive sessions, 2/h x 2, not doubled"
+    )
+    assert got[("sub", "s")] == (0, 3.0), (
+        "sub/s: 3 events, 1 session, 1.5/h x 1, doubled for the subagent side"
+    )
+    assert got[("main", "a")] == (2, 12.0), (
+        "main/a: 4 events, 2 automated (half), 2/h x 3 sessions, doubled"
+    )
+    assert got[("main", "m")] == (1, 4.0), (
+        "main/m: 4 events, 1 automated (under half), 2/h x 2 sessions, not doubled"
+    )
+    assert got[("sub", "b")] == (2, 12.0), (
+        "sub/b: subagent side and half automated, 2/h x 3 sessions, doubled once not twice"
+    )
+
+
+def test_priority_is_zero_without_active_hours():
+    module = load_friction_module()
+    (row,) = module.aggregate(
+        [priority_record("s-1", "sdk-cli", 0, {"sub": {"x": 5}})]
+    )["rows"]
+    assert (row["per_active_hour"], row["priority"]) == (None, 0), (
+        "no active time gives no rate and a zero priority"
+    )
+
+
 def test_mine_project_and_session_filters(store):
     by_project = data_of(
         friction(

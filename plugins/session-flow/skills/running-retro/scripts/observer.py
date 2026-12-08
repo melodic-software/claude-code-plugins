@@ -622,6 +622,12 @@ class Observer:
             )
         except (subprocess.TimeoutExpired, OSError) as e:
             self.log(f"analysis run failed: {e}")
+            self._add_analysis_run(
+                {
+                    "failed": type(e).__name__,
+                    "timeout_secs": self.analysis_timeout_secs,
+                }
+            )
             return False
         self._record_usage(proc.stdout)
         err = _result_error(proc.stdout) or _incomplete_reason(proc.stdout)

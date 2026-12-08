@@ -8,7 +8,6 @@ SENTINEL='Coverage: in progress'
 RESERVE=6
 declare -A EXEMPT=(
   [stage-normalizer]='a single Read-only extraction pass whose output schema the workflow enforces'
-  [brief-reviewer]='cap 60, sized by its callers'
 )
 
 FAILED=0
@@ -55,7 +54,7 @@ for file in "$AGENTS"/*.md; do
 done
 
 names_capped=" ${CAPPED[*]} "
-for want in code-reviewer security-reviewer architecture-guardian doc-drift-detector ecosystem-specialist ci-log-auditor lane-verifier; do
+for want in code-reviewer security-reviewer architecture-guardian doc-drift-detector ecosystem-specialist ci-log-auditor lane-verifier brief-reviewer; do
   assert_contains "capped set holds $want" "$names_capped" " $want "
 done
 for a in "${!EXEMPT[@]}"; do

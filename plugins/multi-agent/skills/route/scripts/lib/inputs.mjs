@@ -53,7 +53,7 @@ const VERDICT_REQUIRED_KEYS = [
   'read',
 ]
 const TOKENS_KEYS = new Set(['value', 'unit', 'source'])
-const WRAPPER_KEYS = new Set(['records', 'findings'])
+const WRAPPER_KEYS = new Set(['records', 'findings', 'unmatched'])
 const SETTINGS_KEYS = new Set([
   'routing',
   'trials',
@@ -353,6 +353,9 @@ export function loadRecordsArg(spec) {
         die(`records wrapper (${filePath}) 'findings' must be an array of strings`)
       }
       findings = raw.findings
+    }
+    if ('unmatched' in raw && !(Number.isInteger(raw.unmatched) && raw.unmatched >= 0)) {
+      die(`records wrapper (${filePath}) 'unmatched' must be a non-negative integer`)
     }
   } else {
     die(`records (${filePath}) must be an array or {records, findings} object`)

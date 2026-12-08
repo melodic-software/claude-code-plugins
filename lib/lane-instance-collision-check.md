@@ -16,8 +16,8 @@ lane's own reference reads its state:
 - Nonce differs **and** the block carries a non-null `restart_request` → **clean handoff.**
   Recording the request is a stopping lane's last write, so a fresh `heartbeat_at` beneath one is a
   stopped predecessor, not a live writer. Adopt the block, clear `restart_request`, write my nonce,
-  continue, so a replacement launched right after a cycle-budget or expiry stop starts immediately
-  instead of waiting out the staleness window.
+  continue, so a replacement launched right after a `/loop` expiry stop, or a cycle-budget stop
+  where the lane sets one, starts immediately instead of waiting out the staleness window.
 - Nonce differs **and** the block is stale (`heartbeat_at` over **2 hours** old, and past
   `paused_until` when set) → an earlier session of this same instance restarted or died. Adopt the
   block, write my nonce, continue. This is the ordinary restart path. Two hours is twice the longest

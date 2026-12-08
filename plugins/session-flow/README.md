@@ -367,6 +367,15 @@ paste-ready, tool-agnostic brief for a spawned worker or fresh session.
 /session-flow:orchestrate handoff compact # headline-only fresh-session brief
 ```
 
+A `PreToolUse` hook on `Agent` (`hooks/agent-brief-check.mjs`) checks each spawn's prompt for the
+brief parts imperative 2 asks for, with keyword cues, and when parts are missing adds one advisory
+note naming them; it never denies a spawn. `agent_brief_check_enabled` turns it off
+([config.md](reference/config.md)). Hook cost ([hook
+budget](../../docs/contracts/hook-budget/README.md)): exec form, k = 1 (`node`, no other process; a
+configured `HOOK_TELEMETRY_SINK` adds one detached sink start). Measured 2026-12-08 on Linux (WSL2)
+with `hyperfine`, 40 runs: S = 0.89 ms, the hook 29.1 ms (about 33 S), of which a bare `node -e 0`
+is 19.6 ms (about 22 S).
+
 ### reanchor
 
 Verifies a session's working assumptions against live reality before it builds on them, the
@@ -743,6 +752,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `away_watched_folders` | string | *(none)* | Comma-separated folders /session-flow:step-away scans for files written while you are away; empty (default) scans the home folder. Dot folders and git work trees are skipped. |
 | `compact_focus_enabled` | boolean | `true` | Records a typed /goal, a resumed handoff file and a step-away task file and posture in this session's focus file, and prints that file before each compaction so the summary keeps them. On by default. Your own value wins over docs/conventions/session-flow.yaml. |
 | `resume_context_enabled` | boolean | `true` | When a pasted resume prompt starts with its handoff directive, adds the resume procedure to that turn once per session: raise due reminders, reconcile recorded off-thread work, re-arm loops, cron tasks and monitors. On by default. Your own value wins over docs/conventions/session-flow.yaml. |
+| `agent_brief_check_enabled` | boolean | `true` | Before each Agent spawn, adds an advisory note naming the brief parts /session-flow:orchestrate imperative 2 (SPEC EVERY SPAWN) asks for that the prompt lacks. Never blocks a spawn. On by default. Your own value wins over docs/conventions/session-flow.yaml. |
 | `away_orchestrate` | boolean | `false` | When on, /session-flow:step-away runs every absence as an orchestrator: the main session delegates work and keeps only briefs, verdicts and state in its context, so it rides compaction through a long run. Off by default. Words in the launch line can turn it on or off for one run. |
 
 ### How to set these

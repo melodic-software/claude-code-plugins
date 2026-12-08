@@ -38,7 +38,7 @@ emits the results labeled unverified instead of skipping them.
 - To raise the level, set `verification: standard` (or `strict`) in the team file on the default
   branch, or `verification_skills.<skill>` for one skill.
 - A plugin whose team file sits at a fixed path whatever the convention home passes it with
-  `--file <path>`, and the convention home is not read: `bugs`, `discipline`, `discovery`,
+  `--file <path>`, and the convention home is not read: `bugs`, `discovery`,
   `docs-hygiene`, `education`, `implementation`, `mutation-testing`, `planning`, `playbooks`,
   `session-flow`, `testing`, `verification` and `work-items` pass `--file docs/conventions/<plugin>.yaml`. Without `--file` the file is `<home>/<plugin>.yaml`.
 - **Team layer only, read from the default branch.** Floor direction `team-only`
@@ -102,6 +102,7 @@ every run.
 | `/bugs:scan` | the Step 4 gate, the product: `light` reports candidates as `unverified` |
 | `/mutation-testing:audit` | the Phase 4 survivor classification, the product: `light` reports survivors as unclassified |
 | `/testing:cleanup` | the Cannot-fail-only mode's step 2 skeptic: `light` clears no row, so that mode deletes nothing |
+| `/testing:fix-failing` | the `fix-until-green` workflow's final verifier (`finalVerify`): `light` skips it; the per-round weakening check and the base re-run run at every level |
 | `/debugging:debug` | the fresh-context outcome verifier when no outcome-verification capability is used |
 | `/implementation:implement` | the fresh-context verifier at each phase boundary (item 1 of the ritual) |
 | `/docs-hygiene:compress` | the semantic-diff subagent and its revert pass (Hard rules); `compare` is not governed |

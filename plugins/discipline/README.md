@@ -487,7 +487,7 @@ set for everyone:
 Set them through Claude Code's native plugin-config flow
 (`/plugin configure discipline@<marketplace>`); they are personal scalars.
 `lever_scope` alone also has a repository layer: the `lever_scope` key in
-`docs/conventions/discipline.yaml` (schema: `schemas/discipline.schema.json`), which
+`discipline.yaml` in the repository's convention home, `docs/conventions` by default (schema: `schemas/discipline.schema.json`), which
 wins over the option. Keys, layers and the root rule:
 [`reference/config.md`](reference/config.md). `/discipline:setup check` reports the
 effective configuration read-only; `/discipline:setup apply lever_scope=<value>` writes
@@ -518,7 +518,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `batch_promote` | string | *(none)* | Comma-separated situational corrector skill names to always run in the batch instead of gating them on relevance to the conversation. Situational-only: a never-tier, core, or unknown name draws a visible warning and is not promoted. |
 | `batch_demote` | string | *(none)* | Comma-separated core corrector skill names to run only when relevant to the conversation instead of every session. |
 | `research_deep_verification` | string | `"tiered"` | Default verification depth for do-your-research's fan-out tier. tiered (default) resolves trivial and non-load-bearing items inline and fans fresh-context subagents out only over the load-bearing ones; full subagent-verifies every inventory item. An invocation argument overrides this. |
-| `lever_scope` | string | `"deterministic"` | When a change repeated across many sites gets a script or tool. deterministic (default): only for a mechanical transformation. non-trivial: for any non-trivial repeated change, using an established codemod tool. A repository's docs/conventions/discipline.yaml lever_scope key overrides it. |
+| `lever_scope` | string | `"deterministic"` | When a change repeated across many sites gets a script or tool. deterministic (default): only for a mechanical transformation. non-trivial: for any non-trivial repeated change, using an established codemod tool. A repository's `<home>/discipline.yaml` lever_scope key overrides it. |
 
 ### How to set these
 

@@ -135,9 +135,10 @@ one step above the default, as rule 2 says), so no board record picks it. Each f
 page goes through `fetch-boards` (wrapping the shared docs cache; default freshness window
 one day, overridable per row via `freshness_seconds`; a page without the row's `expect` marker is
 unread, and when the docs-cache `renderer` is `firecrawl` a blocked page or one drawn by script is
-rendered through the Firecrawl CLI, as the registry fetcher does), read in isolation by the Read-only
-`multi-agent:board-reader` agent into closed-schema `VerdictRecord` entries
-([`../schemas/verdict-record.schema.json`](../schemas/verdict-record.schema.json)), and counted by
+rendered through the Firecrawl CLI, as the registry fetcher does), turned into closed-schema
+`VerdictRecord` entries ([`../schemas/verdict-record.schema.json`](../schemas/verdict-record.schema.json))
+by `parse-board` in code when its parsed table matches every candidate, else read in isolation by
+the Read-only `multi-agent:board-reader` agent, and counted by
 `vendor-decide`, which stamps `source_id`, `page_date` and `read` state from the fetch manifest.
 
 Trust-model rules enforced by `vendor-decide`:

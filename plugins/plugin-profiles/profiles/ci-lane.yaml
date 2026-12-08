@@ -8,6 +8,7 @@ plugins:
   - rate-limits@melodic-software
   - review@melodic-software
   - source-control@melodic-software
+  - testing-hooks@melodic-software
   - testing@melodic-software
   - toolchain@melodic-software
   - verification@melodic-software
