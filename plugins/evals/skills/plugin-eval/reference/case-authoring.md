@@ -159,7 +159,8 @@ tools.
   run sandboxed and what each platform needs for a sandbox backend.
 
 - [ ] `runs`, `max_turns`, and `timeout_seconds` are inside their bounds. Hitting `max_turns` is a
-      run error, not a low score.
+      run error, not a low score. run-validity counts capped runs apart from other run errors in
+      its `check run errors` summary, so the share of runs that hit the cap is visible.
 - [ ] `allowed_tools` requests only what the case needs. Read-only tools (the set in the
       validator's `READ_ONLY_TOOLS`, which mirrors the Grant tools pointer above) need no operator
       grant;

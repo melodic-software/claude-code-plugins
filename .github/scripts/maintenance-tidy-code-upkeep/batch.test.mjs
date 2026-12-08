@@ -55,6 +55,7 @@ test("the prompt names each area's branch and in-place arguments, and forbids pu
   const text = promptText({ areas, date: DATE, baseSha: BASE });
   assert.match(text, /branch `chore\/tidy-adhoc-scripts-2026-11-03`, arguments `scripts\/\*\* in-place=commit`/);
   assert.match(text, /Push nothing, open no pull request and file no issue/);
+  assert.match(text, /after each area you finish, rewrite \.work\/upkeep-plan\.json whole/);
   assert.doesNotMatch(text, /No related issue/);
 });
 

@@ -36,9 +36,9 @@ Parse `$ARGUMENTS` for:
   - `--config-only`: only configuration checks
   - `--arch-only`: only architecture checks
 
-If no filter is specified, audit every active dimension, the Phase 1 per-file fan-out makes
-dimension order irrelevant (each file gets its own subagent). Enumerate `primary-sources` across all
-active dimensions and dispatch per file.
+If no filter is specified, audit every active dimension. Enumerate `primary-sources` across all
+active dimensions and dispatch per file, or run them inline when Phase 1 says the scope is small
+enough; fanned out, a fresh context per file makes dimension order irrelevant.
 
 ---
 
@@ -202,13 +202,6 @@ form, nothing in this skill changes. What differs here:
 This skill keeps no state of its own between runs, so it has no ledger or cursor to keep per
 repository.
 
-## Emit checklist
-
-For any audit run (Phases 0–3), copy
-`${CLAUDE_PLUGIN_ROOT}/skills/audit/templates/checklist.md` into wherever the consuming
-repo keeps working task notes (or keep it in-response). Tick each phase as completed. Remediation is
-delegated to the `implementation`/`verification` skills and is not part of this checklist.
-
 ---
 
 ## Phase 0: Prime Context
@@ -237,12 +230,14 @@ reading conventions first.
 The goal is exhaustive verification, not sampling. Every factual claim in every relevant file must
 be checked against reality. The most common audit failure is skipping items.
 
-Discovery runs as a **parallel subagent fan-out. One agent per primary-source file**, not a single
-sequential pass. A single context skips claims as it fills, which is the most common way an audit
-misses drift; a fresh context per file does not. Each agent applies the claim-extraction method
-(read top-to-bottom → extract every factual claim → verify each independently → record), fenced per
-the scope-fencing rules of the discovery method linked below. Route these per-file agents per the
-caller contract of `/multi-agent:route` (if enabled); otherwise run them here.
+Discovery fans out **one agent per primary-source file** when the enumerated files are more than
+one context can read in full and still verify every claim. A single context skips claims as it
+fills, which is the most common way an audit misses drift; a fresh context per file does not. A
+scope of a few short files runs the method inline instead. Each agent, or the inline pass, applies
+the claim-extraction method (read top-to-bottom → extract every factual claim → verify each
+independently → record), fenced per the scope-fencing rules of the discovery method linked below.
+Route these per-file agents per the caller contract of `/multi-agent:route` (if enabled); otherwise
+run them here.
 
 **Scope first (cost gate):** require a `[scope]` or dimension filter (`--docs-only`
 etc.) for large targets; if the enumerated list exceeds ~20 files, confirm with the user before

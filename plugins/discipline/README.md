@@ -65,7 +65,7 @@ Beyond the correctors, the plugin ships four **declared further species**: skill
 
 | Skill | Species | What it does |
 |---|---|---|
-| `/discipline:sweep-all` | Composed runbook | Runs the whole bundle as one pass. Fans out an audit-only subagent per in-scope corrector, then applies the corrections on the main thread in a fixed order; at session start it reports a cheap posture digest instead |
+| `/discipline:sweep-all` | Composed runbook | Runs the whole bundle as one pass. Fans out an audit-only subagent per in-scope corrector except `tighten-your-output`, applies the corrections on the main thread in a fixed order, then runs `tighten-your-output` there last; at session start it reports a cheap posture digest instead |
 | `/discipline:wait-what` | One-shot communication repair | User-invoked only. Type it when the last message did not land; the model re-pitches it with the missing context, in ASD-STE100 Simplified Technical English, using the project's ubiquitous language. Never model-invoked, never in the batch |
 | `/discipline:hold-my-hand` | Standing session posture | Partitions the remaining work into phases and presents only the current one, never the phases after it beyond a one-line count. Each phase names where to be, its numbered steps and exact commands, the expected output, the common failure, who performs each step, and the exact reply that advances. Never in the batch |
 | `/discipline:be-ambitious` | One-shot request raise | User-invoked only. Shows one request beside a raised version (the goal behind it, expert methods and an outside check, more than one field), fenced to the scope you accept, and executes nothing until you answer. Typed after work, it deepens and redoes that work, pausing on a goal or scope change or a decision only you can make. Never model-invoked, never in the batch |
@@ -346,7 +346,8 @@ carrying no discipline of its own. Two modes: at conversation start it derives
 a cheap posture digest from the skill listing and each corrector's tier
 metadata (no bodies load, no audit); mid-session it runs the full pass, fanning out a conversation-inheriting fork subagent per in-scope corrector for
 an audit-only walk, then applying the corrections once on the main thread in a
-fixed order (`use-your-skills` first, `tighten-your-output` last). The full
+fixed order (`use-your-skills` first, `tighten-your-output` last, audited on
+the main thread with no fork). The full
 pass preflights that its subagents really do inherit the conversation and
 degrades to the posture digest when they do not. Auditing blind would write
 fabricated corrections to the working tree. Membership

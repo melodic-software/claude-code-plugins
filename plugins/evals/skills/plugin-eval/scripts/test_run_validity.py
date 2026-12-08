@@ -4478,6 +4478,7 @@ class RunValidityTest(unittest.TestCase):
         proc = self.capped_probe(error="rate limited", trace_error="rate limited")
         self.assertVerdict(proc, "INVALID", 1)
         self.assertIn("check run errors: FAIL", proc.stdout)
+        self.assertNotIn("capped at max turns", proc.stdout)
         proc = self.capped_probe(trace_error="API error")
         self.assertVerdict(proc, "INVALID", 1)
 
@@ -4503,7 +4504,11 @@ class RunValidityTest(unittest.TestCase):
     def test_a_non_probe_capped_at_max_turns_after_a_skill_call_is_invalid(self):
         proc = self.capped_probe(tags="tags: [knowledge]")
         self.assertVerdict(proc, "INVALID", 1)
-        self.assertIn("check run errors: FAIL", proc.stdout)
+        self.assertIn(
+            "check run errors: FAIL (2 run errors, 1 run capped at max turns)",
+            proc.stdout,
+        )
+        self.assertIn("; capped at max turns", proc.stdout)
 
     def suite_with_guard(self, case, guard_match):
         """Give a case a max-0 Skill guard whose input_match is read from its grader file."""

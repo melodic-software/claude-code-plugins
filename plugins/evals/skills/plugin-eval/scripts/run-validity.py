@@ -1057,8 +1057,10 @@ def trace_errors(run):
 
 def check_errors(runs, root):
     """Every run error FAILs, except in an invocation-probe case whose run hit
-    its turn cap after a Skill call: the graded call happened, so it warns."""
-    details, failed = [], 0
+    its turn cap after a Skill call: the graded call happened, so it warns.
+    Any other run that ended on its turn cap still FAILs, and the summary
+    counts it as capped apart from other run errors."""
+    details, failed, capped_runs = [], 0, 0
     for r in runs:
         errors = []
         if r.row.get(RUN_ERROR) is not None:
@@ -1076,21 +1078,28 @@ def check_errors(runs, root):
                 )
             )
         capped = bool(errors) and is_probe(r.case, root) and graded_call_made(r, root)
+        run_capped = False
         for detail, texts in errors:
-            if (
-                capped
-                and texts
-                and all(MAX_TURNS_ERROR.fullmatch(t.strip()) for t in texts)
-            ):
+            at_cap = bool(texts) and all(
+                MAX_TURNS_ERROR.fullmatch(t.strip()) for t in texts
+            )
+            if capped and at_cap:
                 details.append(
                     detail + "; an invocation probe capped after its Skill call"
                 )
             else:
+                if at_cap:
+                    detail += "; capped at max turns"
+                    run_capped = True
                 details.append(detail)
                 failed += 1
+        capped_runs += run_capped
     if failed:
         count = plural(failed, "run error")
-        return FAIL, count, details, count
+        summary = count
+        if capped_runs:
+            summary += ", %s capped at max turns" % plural(capped_runs, "run")
+        return FAIL, summary, details, count
     if details:
         return (
             WARN,

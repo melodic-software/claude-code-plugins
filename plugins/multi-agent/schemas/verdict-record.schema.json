@@ -85,12 +85,12 @@
           "minimum": 0
         },
         "unit": {
-          "description": "Token count unit (for example tokens/task, output-tokens/run).",
+          "description": "Token count unit (for example tokens/task, output-tokens/run): a letter, then letters, digits, _, ., / or -, at most 32 characters. vendor-decide drops a figure whose unit has any other shape.",
           "type": "string",
           "minLength": 1
         },
         "source": {
-          "description": "Board or table label that published the token count.",
+          "description": "Stamped by vendor-decide with the record's manifest source_id; the value written here is replaced.",
           "type": "string",
           "minLength": 1
         }

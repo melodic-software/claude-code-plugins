@@ -129,6 +129,7 @@ PROMPT="Call the Read tool on the file ${TRIGGER}. This is a measurement probe: 
 
 rc=0
 timeout "$PROBE_TIMEOUT" "$CLAUDE_BIN" -p "$PROMPT" \
+  --tools Read --strict-mcp-config --permission-mode dontAsk \
   --settings "$SETTINGS" --allowedTools Read --disallowedTools Agent >"$WORK/out.txt" 2>"$WORK/err.txt" || rc=$?
 ((rc == 124)) && unknown "the probe timed out after ${PROBE_TIMEOUT}s"
 if ((rc != 0)); then

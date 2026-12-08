@@ -35,7 +35,7 @@ It sits between planning and verification: exploration and external research pro
 
 ## Progress tracking
 
-Track skill Steps 0–5 in-session via the task list. Durable progress lives in the plan artifact itself (phase tags, `- [ ]` step boxes) plus the handoff notes written at phase boundaries (Step 4). Do not mirror progress into a second checklist file. Placement per the lifecycle artifact protocol ([`${CLAUDE_PLUGIN_ROOT}/reference/artifact-protocol.md`](${CLAUDE_PLUGIN_ROOT}/reference/artifact-protocol.md)): the plan artifact is `<memory_dir>/<slug>/PLAN.md` (default `.work/`), never committed; handoff notes are under `<memory_dir>/handoffs/` (default `.work/handoffs/`).
+In an interactive session with the task tools present, track skill Steps 0–5 in its task list; otherwise track them in your replies and the plan's step boxes, and never stop the run for want of the tools. Durable progress lives in the plan artifact itself (phase tags, `- [ ]` step boxes) plus the handoff notes written at phase boundaries (Step 4). Do not mirror progress into a second checklist file. Placement per the lifecycle artifact protocol ([`${CLAUDE_PLUGIN_ROOT}/reference/artifact-protocol.md`](${CLAUDE_PLUGIN_ROOT}/reference/artifact-protocol.md)): the plan artifact is `<memory_dir>/<slug>/PLAN.md` (default `.work/`), never committed; handoff notes are under `<memory_dir>/handoffs/` (default `.work/handoffs/`).
 
 ## Arguments
 
@@ -177,7 +177,7 @@ If the trap fires, document it in this session's retro. Surface it as an input t
 
 ## Step 4: Task Tracking and Phase-Boundary Handoff
 
-For non-trivial implementations (3+ steps), track each major logical block from the plan as a task in the harness task list, marking a block complete only after its tests pass. A block not done stays listed as `skip: <reason>`, never removed. Skip this for trivial single-step implementations.
+For non-trivial implementations (3+ steps) in an interactive session with the task tools present, track each major logical block from the plan as a task in the harness task list, marking a block complete only after its tests pass. A block not done stays listed as `skip: <reason>`, never removed. Without the task tools, or with no one following the session, the plan's step boxes carry the same marks. Skip this for trivial single-step implementations.
 
 ### Phase-boundary discipline (the durable layer)
 

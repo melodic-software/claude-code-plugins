@@ -27,8 +27,9 @@ names no members: it globs and reads them.
    conversation-start case: set posture, audit nothing.
 2. **Full batch pass (mid-session, or on explicit request).** Preflight that
    the fan-out can inherit this conversation (mandatory. See Preflight), then
-   fan out an audit-only subagent per in-scope corrector and apply their
-   corrections once, on the main thread, in a fixed order (below). A failed
+   fan out an audit-only subagent per in-scope corrector except
+   `tighten-your-output`, apply their corrections once, on the main thread,
+   in a fixed order (below), then run `tighten-your-output` there last. A failed
    preflight degrades to mode 1 with the exact degrade token as the report's
    first line (see Preflight).
 
@@ -187,7 +188,8 @@ never/core/unknown promote warning in that report, never silently drop them.
   Each fork's cost scales with the transcript it starts from, so the audit
   phase grows with every in-scope corrector, plus one more fork for the
   proof-only canary. Budget the sweep as a deliberate spend, not a reflex.
-- **`tighten-your-output` stays last**. Tightening before the other
-  corrections would tighten text they then rewrite.
+- **`tighten-your-output` stays last, with no fork**. Tightening before the
+  other corrections would tighten text they then rewrite, and a fork would
+  audit the text as it stood before they landed.
 - **A situational skip is reported, not silent**, the user sees what was
   left out and why.
