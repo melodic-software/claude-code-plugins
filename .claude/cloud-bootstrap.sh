@@ -215,7 +215,7 @@ if ((plugin_stage)); then
     if [[ -n "$reason" ]]; then
       failed_ids+=("$id")
       [[ "$listed" -eq 0 ]] ||
-        echo "cloud-bootstrap: warning: $id failed verification after $action: $reason" >&2
+        echo "cloud-bootstrap: warning: $id failed verification after $action: $reason"
     elif [[ "$action" == "refresh" ]]; then
       refreshed=$((refreshed + 1))
     elif [[ "$action" == "install" ]]; then
@@ -242,14 +242,14 @@ fetch_release_tool() {
     return 0
   fi
   if [[ "$(uname -m)" != "x86_64" ]]; then
-    echo "cloud-bootstrap: warning: skipping $name (non-x86_64 VM)" >&2
+    echo "cloud-bootstrap: warning: skipping $name (non-x86_64 VM)"
     return 0
   fi
   tmp="$(mktemp -d)"
   local failed=0
   curl -fsSL -o "$tmp/asset" "$url" || failed=1
   if [[ "$failed" -eq 0 ]] && ! echo "$sha  $tmp/asset" | sha256sum --check --quiet --status; then
-    echo "cloud-bootstrap: warning: $name checksum mismatch ($url); refusing to install" >&2
+    echo "cloud-bootstrap: warning: $name checksum mismatch ($url); refusing to install"
     failed=1
   fi
   if [[ "$failed" -eq 0 ]]; then
@@ -262,7 +262,7 @@ fetch_release_tool() {
   if [[ "$failed" -eq 0 && -f "$tmp/$member" ]]; then
     install -m 0755 "$tmp/$member" "$bin_dir/$name"
   else
-    echo "cloud-bootstrap: warning: $name install failed ($url); its checks will SKIP" >&2
+    echo "cloud-bootstrap: warning: $name install failed ($url); its checks will SKIP"
   fi
   rm -rf "$tmp"
   return 0
@@ -295,7 +295,7 @@ repo_mdlint="$repo_root/node_modules/.bin/markdownlint-cli2"
 if [[ -x "$repo_mdlint" ]]; then
   ln -sfn "$repo_mdlint" "$bin_dir/markdownlint-cli2"
 elif [[ ! -e "$bin_dir/markdownlint-cli2" ]]; then
-  echo "cloud-bootstrap: warning: markdownlint-cli2 missing from node_modules/.bin after npm ci; markdown-format will skip until it is present" >&2
+  echo "cloud-bootstrap: warning: markdownlint-cli2 missing from node_modules/.bin after npm ci; markdown-format will skip until it is present"
 fi
 
 if ! command -v check-jsonschema >/dev/null 2>&1; then
@@ -303,7 +303,7 @@ if ! command -v check-jsonschema >/dev/null 2>&1; then
     uv tool install --quiet "check-jsonschema==${check_jsonschema_pin}"
   else
     python3 -m pip install --user --quiet "check-jsonschema==${check_jsonschema_pin}"
-  fi || echo "cloud-bootstrap: warning: check-jsonschema install failed" >&2
+  fi || echo "cloud-bootstrap: warning: check-jsonschema install failed"
 fi
 
 git_dir="$(git rev-parse --git-dir)"

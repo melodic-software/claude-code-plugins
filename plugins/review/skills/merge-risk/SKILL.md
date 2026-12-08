@@ -49,8 +49,8 @@ area uses (`${CLAUDE_PLUGIN_ROOT}/reference/one-way-doors.md`) and the saved fil
 row per area: area, level, why. Those two paths and step 1's closing-issue read are the skill's only
 reads beyond `<dir>`; never search for them.
 
-Read every part file `chunks.json` lists whole, each with one Read and no offset or limit, and read
-`<dir>/pr.diff` to its last line, with offset and limit wherever one Read stops short. When
+Read every diff part to its last line (in a single-chunk run the part is `<dir>/pr.diff`): one Read
+with no offset or limit when it returns the part whole, else offset and limit until its end. When
 `chunks.json` lists more than one chunk, read only `facts.json`, `issue.md` and `chunks.json` yourself and rate the
 diff through agents instead, all dispatched in one message so they run at once: for each chunk, one
 read-only `review:brief-reviewer` agent on your side and one blind checker (step 3), each with the
