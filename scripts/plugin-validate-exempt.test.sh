@@ -4,7 +4,6 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SUT="$ROOT/scripts/plugin-validate-exempt.mjs"
 EXEMPTIONS="$ROOT/scripts/plugin-validate-exemptions.json"
-# Captured from `claude plugin validate --json --strict plugins/external-agents` (paths rooted at /repo).
 CAPTURED="$ROOT/scripts/fixtures/plugin-validate-exempt/external-agents-strict.json"
 # shellcheck source=lib/test-harness.sh
 . "$ROOT/scripts/lib/test-harness.sh"

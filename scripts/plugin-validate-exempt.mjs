@@ -1,8 +1,4 @@
 #!/usr/bin/env node
-// Decides whether a failed `claude plugin validate --json --strict` report fails only on
-// recorded exemptions. Usage: plugin-validate-exempt.mjs <plugin> <exemptions.json> < report
-// Exit 0: every failure is an exempt warning and every exemption for the plugin still matches.
-// Exit 1: an error, an unexempted warning, or a stale exemption. Exit 2: unreadable input.
 import { readFileSync } from "node:fs";
 
 const [plugin, exemptionsFile] = process.argv.slice(2);

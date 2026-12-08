@@ -1,5 +1,3 @@
-// Prints a variant of a captured `claude plugin validate --json --strict` report.
-// Usage: node derive.mjs <captured.json> <asIs|extraWarning|error|noWarning>
 import { readFileSync } from "node:fs";
 
 const [capturedFile, variant] = process.argv.slice(2);
@@ -10,7 +8,9 @@ const edits = {
   asIs: () => {},
   extraWarning: () => report.contents[0].warnings.push({ ...binWarning, path: "description" }),
   error: () => report.manifest.errors.push({ ...binWarning, path: "name" }),
-  noWarning: () => report.contents.forEach((c) => (c.warnings = [])),
+  noWarning: () => {
+    for (const entry of report.contents) entry.warnings = [];
+  },
 };
 if (!edits[variant]) {
   process.stderr.write(`unknown variant: ${variant}\n`);
