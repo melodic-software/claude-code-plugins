@@ -941,18 +941,20 @@ so it binds none. The lost-run reconciler still reruns no review run.
   class token or changes publish-review's failure line, a change to GitHub's rate-limit messages, or a change to the
   plan's session-limit window.
 
-Auto-merge stays off because `ci-status` is the only required check and does not wait on the
-review workflows, so an armed auto-merge could merge before AI review posts. None of these enables
-it: the merge lane, a Worker Contract subagent (`orchestration.md`), a work-items worker lane, a
-standalone invocation of this skill. `/source-control:pull-request` arms `--auto` only after that
-gap is closed, under its merge-after-AI-review rules
-([merge.md](../../pull-request/reference/merge.md) §4.2.1): both AI review lanes completed with
-success on the pinned head, no review thread unresolved, a merge-risk rating where one is
-required, and pinned to that head. It never arms at `ready`, disarms before any push, and re-arms
-only after the reviews pass on the new head.
+Babysit never arms auto-merge, because `ci-status` is the only required check and does not wait
+on the review workflows, so an armed auto-merge could merge before AI review posts. None of these
+enables it: the merge lane, a Worker Contract subagent (`orchestration.md`), a work-items worker
+lane, a standalone invocation of this skill. `/source-control:pull-request` arms `--auto` only
+pinned to a head on which that gap is closed: after the user approves the merge, or under its
+[merge after AI review](../../pull-request/reference/merge.md#421-merge-after-ai-review) rules
+(both AI review lanes passed on the pinned head, no unresolved thread, a merge-risk rating where
+required). It never arms at `ready`, disarms before any push, and re-arms only after the reviews
+pass on the new head. A repository's own merge pipeline can also arm its lane pull requests
+natively (claude-code-plugins: `factory-pr-pipeline-merge.yml`, through ci-workflows'
+`reconcile-auto-merge` action).
 
-A push by a writer leaves an auto-merge armed (by a person or by `/source-control:pull-request`),
-and the new head would merge on `CI Status` alone.
+A push by a writer leaves an auto-merge armed (by a person, `/source-control:pull-request` or a
+merge pipeline), and the new head would merge on `CI Status` alone.
 Verified 2026-09-26 against GitHub's [Automatically merging a pull request](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/incorporating-changes-from-a-pull-request/automatically-merging-a-pull-request),
 which disables auto-merge only when "someone without write permissions pushes new changes to the
 head branch or switches the base branch". Recheck when that page names another event that disables
