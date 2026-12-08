@@ -229,9 +229,7 @@ class Distillation(unittest.TestCase):
                 },
             }
         )
-        self.assertNotIn(
-            "tool_results", u
-        )
+        self.assertNotIn("tool_results", u)
         self.assertEqual(
             u["results"],
             [
@@ -889,7 +887,7 @@ class Redaction(unittest.TestCase):
             for p, marker in observer._REDACTIONS
             if marker == "<REDACTED: private key>"
         )
-        header = "-----BEGIN a PRIVATE" " KEY-----"
+        header = "-----BEGIN a PRIVATE" + " KEY-----"
         for text in (
             header * 20000,
             header + "-----END" * 70000,
@@ -902,21 +900,22 @@ class Redaction(unittest.TestCase):
 
     def test_bounded_patterns_still_redact_realistic_secrets(self):
         r = observer._redact
-        jwt = "eyJhbGciOiJIUzI1NiJ9" ".eyJzdWIiOiJGQUtFIn0.FAKEsignatureNOTreal"
+        jwt = "eyJhbGciOiJIUzI1NiJ9" + ".eyJzdWIiOiJGQUtFIn0.FAKEsignatureNOTreal"
         self.assertEqual("auth <REDACTED: JWT> x", r(f"auth {jwt} x"))
         long_header = "eyJ" + "A" * 509 + ".eyJzdWIiOiJGQUtFIn0.FAKEsignatureNOTreal"
         self.assertEqual("<REDACTED: JWT>", r(long_header))
         for size in (513, 4000):
             with self.subTest(header=size):
                 token = (
-                    "eyJ" + "A" * size + ".eyJzdWIiOiJGQUtFIn0" ".FAKEsignatureNOTreal"
+                    "eyJ"
+                    + "A" * size
+                    + ".eyJzdWIiOiJGQUtFIn0"
+                    + ".FAKEsignatureNOTreal"
                 )
                 self.assertEqual("auth <REDACTED: JWT> x", r(f"auth {token} x"))
                 ghs = "ghs" + "_1234567_" + token
-                self.assertEqual(
-                    "tok <REDACTED: GitHub token> z", r(f"tok {ghs} z")
-                )
-        long_payload = "eyJhbGciOiJIUzI1NiJ9" ".eyJ" + "B" * 2000 + ".FAKEsignature"
+                self.assertEqual("tok <REDACTED: GitHub token> z", r(f"tok {ghs} z"))
+        long_payload = "eyJhbGciOiJIUzI1NiJ9" + ".eyJ" + "B" * 2000 + ".FAKEsignature"
         self.assertEqual("<REDACTED: JWT>", r(long_payload))
         self.assertEqual(
             "dsn <REDACTED: connection string>",
@@ -1071,6 +1070,7 @@ def fake_tasklist(stdout: bytes, captured: dict | None = None):
     `os.name` is patched process-wide until the `finally` restores it. Pass
     `captured` to record the kwargs `_pid_alive` handed `subprocess.run`.
     """
+
     class FakeProc:
         pass
 
@@ -1152,6 +1152,7 @@ def fake_analysis_run(
     replaces the completed run's JSON body. `captured["runs"]` counts the
     calls, and `on_run`, when given, is called on each before it returns.
     """
+
     class FakeProc:
         returncode = 0
         stderr = ""
@@ -1587,7 +1588,9 @@ class OneShotRun(unittest.TestCase):
             self.assertEqual(3, len(seen["obs"]))
             self.assertEqual("user", json.loads(seen["obs"][0])["t"])
             text = ledger_of(ob).read_text(encoding="utf-8")
-            self.assertIn("(autonomous post-end)\n\n### Checkpoint findings\n\nok\n", text)
+            self.assertIn(
+                "(autonomous post-end)\n\n### Checkpoint findings\n\nok\n", text
+            )
             self.assertFalse(ob.obs_path.exists(), "consumed observations deleted")
             self.assertFalse(ob.lock_path.exists(), "lock released")
             status = read_json(ob.status_path)
@@ -1607,11 +1610,15 @@ class OneShotRun(unittest.TestCase):
             captured: dict = {}
 
             def count():
-                obs_lines.append(len(ob.obs_path.read_text(encoding="utf-8").splitlines()))
+                obs_lines.append(
+                    len(ob.obs_path.read_text(encoding="utf-8").splitlines())
+                )
 
             with fake_analysis_run(captured, on_run=count):
                 ob.run()
-                unchanged = make_observer(tmp, analysis=True, session_id="re", min_lines=3)
+                unchanged = make_observer(
+                    tmp, analysis=True, session_id="re", min_lines=3
+                )
                 unchanged.run()
                 self.assertEqual(1, captured["runs"], "no growth: no second analysis")
                 self.assertEqual("analyzed", read_json(ob.status_path)["state"])
@@ -1665,8 +1672,12 @@ class OneShotRun(unittest.TestCase):
                 status = read_json(ob.status_path)
                 states.append((status["state"], status["failed_attempts"]))
             self.assertEqual(2, captured["runs"], "one first try, one retry, then none")
-            self.assertEqual([("retained", 1), ("retained", 2), ("retained", 2)], states)
-            self.assertEqual(3, len(ob.obs_path.read_text(encoding="utf-8").splitlines()))
+            self.assertEqual(
+                [("retained", 1), ("retained", 2), ("retained", 2)], states
+            )
+            self.assertEqual(
+                3, len(ob.obs_path.read_text(encoding="utf-8").splitlines())
+            )
 
     def test_retry_over_retained_observations_can_succeed(self):
         failed = json.dumps(dict(COMPLETED_RUN, is_error=True, result="API Error"))
@@ -1685,7 +1696,9 @@ class OneShotRun(unittest.TestCase):
                 make_observer(tmp, analysis=True, session_id="heal").run()
             self.assertEqual([3], seen, "the retry read the retained observations")
             status = read_json(ob.status_path)
-            self.assertEqual(("analyzed", 0), (status["state"], status["failed_attempts"]))
+            self.assertEqual(
+                ("analyzed", 0), (status["state"], status["failed_attempts"])
+            )
             self.assertIsNotNone(ledger_of(ob))
 
     def test_collect_only_run_keeps_observations(self):
@@ -1696,7 +1709,9 @@ class OneShotRun(unittest.TestCase):
             with fake_analysis_run(captured):
                 self.assertEqual(0, ob.run())
             self.assertNotIn("cmd", captured)
-            self.assertEqual(2, len(ob.obs_path.read_text(encoding="utf-8").splitlines()))
+            self.assertEqual(
+                2, len(ob.obs_path.read_text(encoding="utf-8").splitlines())
+            )
             self.assertEqual("collected", read_json(ob.status_path)["state"])
             self.assertIsNone(ledger_of(ob))
 
@@ -1709,12 +1724,16 @@ class OneShotRun(unittest.TestCase):
                 encoding="utf-8",
             )
             self.assertTrue(ob._distill())
-            self.assertEqual(2, len(ob.obs_path.read_text(encoding="utf-8").splitlines()))
+            self.assertEqual(
+                2, len(ob.obs_path.read_text(encoding="utf-8").splitlines())
+            )
             self.assertEqual(
                 ob.transcript.stat().st_size, read_json(ob.status_path)["byte_offset"]
             )
 
-    def test_distill_decodes_through_shared_reader_and_keeps_streamed_message_whole(self):
+    def test_distill_decodes_through_shared_reader_and_keeps_streamed_message_whole(
+        self,
+    ):
         def tool_use(call_id: str) -> str:
             return json.dumps(
                 {
@@ -1722,7 +1741,12 @@ class OneShotRun(unittest.TestCase):
                     "message": {
                         "id": "msg_stream",
                         "content": [
-                            {"type": "tool_use", "id": call_id, "name": "Bash", "input": {}}
+                            {
+                                "type": "tool_use",
+                                "id": call_id,
+                                "name": "Bash",
+                                "input": {},
+                            }
                         ],
                     },
                 }
@@ -1749,7 +1773,9 @@ class OneShotRun(unittest.TestCase):
     def test_stored_offset_reads_only_this_sessions_status(self):
         with tempfile.TemporaryDirectory() as d:
             work = Path(d)
-            self.assertEqual(0, observer.stored_offset(observer.read_status(work, "rs")))
+            self.assertEqual(
+                0, observer.stored_offset(observer.read_status(work, "rs"))
+            )
             (work / "status-rs.json").write_text(
                 json.dumps({"target_session": "rs", "byte_offset": 4096}),
                 encoding="utf-8",
@@ -1761,7 +1787,9 @@ class OneShotRun(unittest.TestCase):
                 json.dumps({"target_session": "other", "byte_offset": 999}),
                 encoding="utf-8",
             )
-            self.assertEqual(0, observer.stored_offset(observer.read_status(work, "rs")))
+            self.assertEqual(
+                0, observer.stored_offset(observer.read_status(work, "rs"))
+            )
 
 
 def load_arm():
@@ -2053,7 +2081,10 @@ class CatchUpHook(unittest.TestCase):
     def test_guards_and_launch(self):
         blocked = {
             "disabled": ({"CLAUDE_PLUGIN_OPTION_OBSERVER_ENABLED": None}, {}),
-            "analysis off": ({"CLAUDE_PLUGIN_OPTION_OBSERVER_ANALYSIS_ENABLED": "false"}, {}),
+            "analysis off": (
+                {"CLAUDE_PLUGIN_OPTION_OBSERVER_ANALYSIS_ENABLED": "false"},
+                {},
+            ),
             "headless": ({"CLAUDE_CODE_ENTRYPOINT": "sdk-cli"}, {}),
             "unattended": ({"CLAUDE_CODE_SESSION_ATTENDED": "0"}, {}),
             "analysis run": ({"SESSION_FLOW_OBSERVER_ANALYSIS": "1"}, {}),
