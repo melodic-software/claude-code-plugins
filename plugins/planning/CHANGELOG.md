@@ -3,6 +3,12 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.7.0] - 2026-12-08
+
+### Added
+
+- `/planning:plan ready <PLAN.md>` runs `scripts/check-plan-ready.sh`, a readiness check for implementation: it exits non-zero and names each failing criterion unless the plan records an `Approval:` line (through `check-plan-outcome.sh --approval-only`), its interview ledger has no open question, `check-plan-outcome.sh` passes, and a MEDIUM or higher blast radius did not skip the plan review.
+
 ## [8.6.27] - 2026-12-08
 
 ### Fixed
