@@ -554,7 +554,6 @@ merge:
   untrusted-removal-bot-hold: false
   report-only: false
   full-run-cap-bypass: true
-  eval-split-release: true
   lane-prs: native
   baseline-file: docs/upstream/claude-code-native-surfaces.min.json
   synced-copy:
