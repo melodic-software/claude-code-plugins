@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { blankProps, blocks, compilePatterns, distinct, maskProps, maskText, splitBlocks, splitMatches, WINDOW } from './mask.ts'
+import { blankProps, blocks, compilePatterns, distinct, maskProps, maskText, splitBlocks, splitMatches, WINDOW } from './mask.js'
 
 const M = '[hidden]'
 const { patterns } = compilePatterns([])
