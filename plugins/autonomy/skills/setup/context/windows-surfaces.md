@@ -15,9 +15,8 @@ every candidate still passes the [isolation probe](../templates/isolation-probe.
   and execute on the host ([WSL2 distribution](#wsl2-distribution)). Its virtual machine is never
   ratified as `L3`.
 - **WSL2 with the per-command sandbox is `L1`.** The harness sandbox wraps shell commands only, so
-  it is the attended ergonomics tier, not an unattended one. The whole-process sandbox runtime and
-  a default-deny container stay `L2` candidates, each passing the probe and the interop launch
-  check.
+  it is the attended ergonomics tier, not an unattended one; the `L2` candidates and their interop
+  launch check are in [WSL2 distribution](#wsl2-distribution).
 - **`/etc/wsl.conf` narrows the host reach but does not raise a level.** Its interop and automount
   settings can shrink what WSL reaches on the host, so use them to shrink what a boundary has to
   deny; the level still comes from the boundary and its probe. The file lives inside the
@@ -25,7 +24,7 @@ every candidate still passes the [isolation probe](../templates/isolation-probe.
   change takes effect: Microsoft's
   [Automount settings](https://learn.microsoft.com/en-us/windows/wsl/wsl-config#automount-settings)
   and [Interop settings](https://learn.microsoft.com/en-us/windows/wsl/wsl-config#interop-settings).
-- **A Windows-only machine needs a per-run VM or microVM for unattended work.** Where policy allows
+- **A Windows-only machine needs an org-supplied boundary for unattended work.** Where policy allows
   only Windows, with no WSL, the harness sandbox does not run ([Native Windows](#native-windows)),
   so attended use is `L0`. An unattended run needs an org-supplied boundary that passes the probe:
   in practice a VM or microVM on the host, created and removed per run

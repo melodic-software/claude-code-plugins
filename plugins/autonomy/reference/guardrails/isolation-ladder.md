@@ -110,16 +110,16 @@ required.
 
 ## Host platform surfaces
 
-A virtualization layer on a host adds no isolation level by being there: a layer that by default
-can read, write and execute on its host rates the same level as that host. Settings inside the
+A virtualization layer that by default can read, write and execute on its host adds no isolation
+level: it rates the same level as that host. Settings inside the
 layer that narrow its host reach shrink what a boundary has to deny but raise no level, and a run
 with root inside the layer can change them; the level comes from the boundary and its probe. On a
 host where the harness sandbox does not run, attended use is `L0`, and an unattended run needs an
 org-supplied boundary that passes the probe, in practice a VM or microVM created and removed per
 run, which can reach `L3`. Without one the surface stays human-gated under the fail-closed rule
-below. How these rules apply on each host platform, and the instance records a binding depends
-on, are in the guardrail slice's
-[platform surface records](../../skills/setup/context/windows-surfaces.md).
+below. The [guardrail slice](../../skills/setup/context/guardrail-slice.md), step 1, routes each
+host platform to the records of how these rules apply there and the instance facts a binding
+depends on.
 
 ## Fail-closed where L2 is unavailable
 
