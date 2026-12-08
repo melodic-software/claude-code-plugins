@@ -1414,12 +1414,6 @@ since each prescribes a request the model refuses.
   where those models refuse `"disabled"` with no effort qualifier while Opus 5 refuses it only at
   the top levels: that is what makes the arm unconditional rather than a wider pairing, and why
   the two are read as separate arms rather than one range.
-- **Local coverage of the second arm, measured 2026-08-04: zero operative instances in the
-  repository that authored it.** The disable literal occurs six times across four files: three in
-  this catalog, once in the Opus 5 model-adaptation chapter, twice in changelog entries.
-  Every one is a document *about* the restriction, which is the audience-test fence above rather
-  than a passed check. **Re-measure when** a surface here begins prescribing a thinking-disable
-  instead of describing one.
 - **As of 2026-08-04** for the Opus 5 pairing as first written (those pages read as raw markdown);
   the harness consequence, the `ultracode` forms, the second arm's model set and the third arm
   carry their own 2026-10-01 records above. **Recheck trigger:** the effort level set gaining or
@@ -1496,9 +1490,6 @@ Severity `warning`.
   configurations the model accepts gets this row; a prescription I17-c already condemns as not a
   valid control gets I17-c alone. Report both only where a surface prescribes both an invalid
   control and, separately, an accepted mid-session change.
-- **Local coverage of the thinking half, measured 2026-08-04: zero operative instances here.** The
-  session-toggle and `budget_tokens` literals appear only in this catalog, in two model-adaptation
-  chapters, and in changelog entries, which are descriptions, not prescriptions.
 - **Remediate:** name the re-read cost, and prefer choosing both dials at session start. On an API
   surface, offer the per-message effort change where the model supports it and the request does
   not send `between_tools`, nor disable thinking on a model whose docs refuse that pairing.
@@ -1675,10 +1666,6 @@ is what a surface believes about blocks that are *not there*. They share a subje
 - **Source:** Thinking, "Preserving thinking blocks" (echoing blocks back complete and unmodified,
   and within-turn sequence integrity); same page, "Thinking encryption" (the `signature` field)
   and "Redacted thinking blocks" (what a type-equality filter drops).
-- **Local coverage, measured 2026-08-02: zero instances of all three shapes in the repository that
-  authored this row**, which ships it consumer-facing and unexercised by its own corpus. Stated so
-  the absence reads as an as-of measurement rather than as a passed check. **Re-measure when** a
-  round-trip or transcript-replay path lands here.
 - **As of 2026-08-02** (the Thinking page read as raw markdown). **Recheck trigger:** a
   content-block type joining or leaving the set the protocol requires echoed back.
 
@@ -1732,13 +1719,6 @@ Tier `mechanical` · Severity `warning`.
   sibling as corroboration. Separate from both is that page's *strip* claim about turn structure:
   we read it as server-side degradation of a request, not a rule about what history a caller may
   send, and it licenses nothing here.
-- **Local coverage, measured 2026-08-04: zero operative instances here**, on the same footing as the
-  base row, since nothing in this repository assembles, rewrites, or replays history back to the
-  model.
-  The one transcript consumer, `session-flow`'s retro parser, selects blocks by testing each item's
-  own `type` rather than by position, so it is correct by construction rather than by this rule.
-  Stated as an as-of measurement, not a passed check. **Re-measure when** a history-assembly or
-  replay path lands here.
 
 ### I19: Restated external benchmark figure with no recheck trigger
 
