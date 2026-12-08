@@ -5,6 +5,12 @@ All notable changes to the `context-usage` plugin.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.1.3] - 2026-12-08
+
+### Fixed
+
+- `claude plugin validate --strict` passes: the hooks import sibling modules by their `.js` names, the tests type their bodies and guard the shipped band rows, a declaration file types the shared reader fixture, and the shared `context-zone-reader.ts` narrows the zone word it publishes. No hook or test behavior changes.
+
 ## [8.1.2] - 2026-12-08
 
 ### Fixed
