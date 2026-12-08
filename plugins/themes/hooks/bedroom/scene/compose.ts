@@ -1,4 +1,4 @@
-import type { Part } from './lib.ts'
+import type { Part } from './lib.js'
 
 /** Draw order of the parts' bodies. A room shell (room or stub) comes first and its `over` comes last. */
 export const ORDER = ['room', 'stub', 'guides', 'window', 'dresser', 'tv', 'desk']

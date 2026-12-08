@@ -2,7 +2,7 @@ import type { EngineInterface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 
 import { ctxOf, usePieces } from './context.js'
-import { HITS } from '../scene/lib.ts'
+import { HITS } from '../scene/lib.js'
 import { handleClick } from './clicks.js'
 import { runCommand } from './commands.js'
 import type { Piece, Switch } from './piece.js'

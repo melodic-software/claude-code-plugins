@@ -1,9 +1,9 @@
 import { expect, test } from 'claude-code/testing'
 
-import { TITLE_CAPS, aspectFrom, hitAt, switchesAt, toViewBox, withTitle } from './register.tsx'
+import { TITLE_CAPS, aspectFrom, hitAt, switchesAt, toViewBox, withTitle } from './register.js'
 import { SECOND_STEP_MS, commandSwitch, nextValues, startShader } from './core/values.js'
-import { bedroomSvg } from './scene.ts'
-import { DEFAULT_STATE, HITS } from './scene/lib.ts'
+import { bedroomSvg } from './scene.js'
+import { DEFAULT_STATE, HITS } from './scene/lib.js'
 
 test('a click maps to the scene by the window shape', () => {
   expect(toViewBox(0.5, 0.5, 1.6)).toEqual({ x: 800, y: 500 })

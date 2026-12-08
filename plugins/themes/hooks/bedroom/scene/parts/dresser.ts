@@ -1,4 +1,4 @@
-import { DEFAULT_STATE, f, pts, proj, toWall, unit, type Part, type State } from '../lib.ts'
+import { DEFAULT_STATE, f, pts, proj, toWall, unit, type Part, type State } from '../lib.js'
 
 type Pt = [number, number]
 type Stop = [number, string, number?]
@@ -49,18 +49,18 @@ let lo = ''
 let KS = ''
 let KC = ''
 
-function knob(cx: number, cy: number, row: number, light: boolean): void {
+function knob(cx: number, cy: number, glint: number, light: boolean): void {
   const r = 6
   const dx = TV[0] - cx
   const dy = TV[1] - cy
   const d = Math.hypot(dx, dy)
-  L1 += ell(cx + (dx / d) * 2, cy - 4.3, 3, 1, '', op([0.95, 0.6, 0.32][row]))
+  L1 += ell(cx + (dx / d) * 2, cy - 4.3, 3, 1, '', op(glint))
   L6 += ell(cx - 2, cy - 2.4, 2.4, 1.7, '')
   KS += light ? ell(cx + 2, cy + 4.5, r * 1.6, r * 1.2, '') : ell(cx - (dx / d) * 1.2, cy + 3, r * 1.45, r * 1.05, '')
   KC += `<circle cx="${f(cx)}" cy="${f(cy)}" r="${r}"/>`
 }
 
-function drawer(x0: number, y0: number, x1: number, y1: number, row: number, col: number, light: boolean): string {
+function drawer(x0: number, y0: number, x1: number, y1: number, row: number, col: number, glint: number, light: boolean): string {
   const w = x1 - x0
   const kx = (x0 + x1) / 2
   const ky = (y0 + y1) / 2 - 2
@@ -73,7 +73,7 @@ function drawer(x0: number, y0: number, x1: number, y1: number, row: number, col
   hi += L(x0, y0, w, h, 1.4, 1.2) + L(x0 + 7, y0 + 7, w - 14, h - 14, 1.2, 1.2)
   lo += R(x0, y0, w, h, 1.6, 1.4) + R(x0 + 7, y0 + 7, w - 14, h - 14, 1.2, 1.2)
   const k = unit(row * 2 + col, 5)
-  knob(kx, ky, row, light)
+  knob(kx, ky, glint, light)
   return (
     rect(x0, y0, w, y1 - y0, u(`g${(row + col) % 2 ? 'b' : 'a'}`)) +
     rect(x0, y0, w, y1 - y0, k > 0.5 ? '#fff4e0' : '#2a1406', op(0.03 + Math.abs(k - 0.5) * 0.12)) +
@@ -81,15 +81,18 @@ function drawer(x0: number, y0: number, x1: number, y1: number, row: number, col
   )
 }
 
-const ROWS: Pt[] = [[618, 694.5], [697.5, 778], [781, 864]]
-const COLS: Pt[] = [[1114, 1253.5], [1256.5, 1396]]
+/** Each drawer row: its top, its bottom, and how bright the glint on its knobs shows under the television. */
+type Row = readonly [y0: number, y1: number, glint: number]
+const ROWS: readonly [Row, Row, Row] = [[618, 694.5, 0.95], [697.5, 778, 0.6], [781, 864, 0.32]]
+const COLS: readonly [Pt, Pt] = [[1114, 1253.5], [1256.5, 1396]]
 
 const BODY = 'M-3,-13C-4,-19 -9,-26 -12,-23C-14,-21 -13,-14 -13,-9C-13,-4 -16,0 -16,7C-16,17 -8,22 0,22C9,22 16,17 16,8C16,1 13,-3 13,-8C13,-12 13,-18 10,-19C7,-20 5,-17 3,-13Z'
 const GUARD = 'M-2.5,-13C-5,-16 -8,-19 -9.5,-16C-10.5,-12 -9,-7 -9.5,-3C-10,3 -9,8 -5,10C-1.5,11.5 2.5,9.5 5,7.5C7,6 6.5,2 5,-1C7,-4 7.5,-8 6,-10C4.5,-12 3.5,-13 2.5,-13Z'
 const HEAD = 'M-2,-53C-2,-60 -2.5,-66 -1,-71.5C.5,-73 2.5,-72 3,-70L5,-66C5.5,-62 3,-59 2,-53Z'
 const PICKUPS = 'M-3.5,-8h7v1.2h-7zM-3.5,-3h7v1.2h-7zM-3.5,2.5l7,-1.3v1.2l-7,1.3z'
 
-const guitar = (t: string, c: string[], extra = ''): string =>
+type Finish = readonly [body: string, guard: string, neck: string, board: string]
+const guitar = (t: string, c: Finish, extra = ''): string =>
   `<g${t && ` transform="${t}"`}><use href="#dresser-gB" fill="${c[0]}"/>${extra}<use href="#dresser-gP" fill="${c[1]}"/><use href="#dresser-gK" fill="#121012"/>` +
   `${rect(-2, -54, 4, 42, c[2])}${rect(-1.6, -53, 3.2, 40, c[3])}<use href="#dresser-gH" fill="${c[2]}"/></g>`
 
@@ -125,7 +128,7 @@ function pl(lines: Pt[][], tail = ''): string {
 function pj(d: string, h = 0): string {
   let c: Pt = [0, 0]
   let out = ''
-  for (const [, cmd, args] of d.matchAll(/([MLCZ])([^MLCZ]*)/g)) {
+  for (const [, cmd = '', args = ''] of d.matchAll(/([MLCZ])([^MLCZ]*)/g)) {
     if (cmd === 'Z') {
       out += 'z'
       continue
@@ -134,7 +137,9 @@ function pj(d: string, h = 0): string {
     const q: string[] = []
     let e: Pt = c
     for (let i = 0; i < n.length; i += 2) {
-      const [x, y] = g3(n[i], n[i + 1], h)
+      const [nx, ny] = [n[i], n[i + 1]]
+      if (nx === undefined || ny === undefined) throw new RangeError(`odd coordinate count in ${cmd}${args}`)
+      const [x, y] = g3(nx, ny, h)
       const d: Pt = [r1(x - c[0]), r1(y - c[1])]
       q.push(`${fz(d[0])},${fz(d[1])}`)
       e = [c[0] + d[0], c[1] + d[1]]
@@ -174,7 +179,7 @@ function concertArt(): string {
 }
 
 function pulloutArt(): string {
-  const SUN = [u('sb'), '#161214', '#b07a40', '#3a2216']
+  const SUN: Finish = [u('sb'), '#161214', '#b07a40', '#3a2216']
   const paper =
     path('M65.5,0h.6v184h-.6zM0,91.5h132v.6h-132z', '#fff8e8', op(0.2)) +
     path('M66.1,0h.6v184h-.6zM0,92.1h132v.6h-132z', '#000', op(0.15)) +
@@ -189,14 +194,18 @@ function pulloutArt(): string {
   )
 }
 
-type Poster = { x: number; y: number; w: number; h: number; rot: number; curl: number; c: number; art: string; mounts: string }
+/** A poster corner, clockwise from the top left. */
+type Corner = 0 | 1 | 2 | 3
+const BEFORE: Record<Corner, Corner> = { 0: 3, 1: 0, 2: 1, 3: 2 }
+const AFTER: Record<Corner, Corner> = { 0: 1, 1: 2, 2: 3, 3: 0 }
+type Poster = { x: number; y: number; w: number; h: number; rot: number; curl: Corner; c: number; art: string; mounts: string }
 
 function poster(p: Poster, i: number, st: State, lm: string[]): string {
   const { x, y, w, h, rot, curl, c } = p
-  const corners: Pt[] = [[x, y], [x + w, y], [x + w, y + h], [x, y + h]]
+  const corners: readonly [Pt, Pt, Pt, Pt] = [[x, y], [x + w, y], [x + w, y + h], [x, y + h]]
   const C = corners[curl]
-  const prev = corners[(curl + 3) % 4]
-  const next = corners[(curl + 1) % 4]
+  const prev = corners[BEFORE[curl]]
+  const next = corners[AFTER[curl]]
   const along = (q: Pt): Pt => {
     const l = Math.hypot(q[0] - C[0], q[1] - C[1])
     return [C[0] + ((q[0] - C[0]) * c) / l, C[1] + ((q[1] - C[1]) * c) / l]
@@ -206,10 +215,9 @@ function poster(p: Poster, i: number, st: State, lm: string[]): string {
   const Mid: Pt = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2]
   const ctl = (k: number): string => `${f(C[0] + (Mid[0] - C[0]) * k)},${f(C[1] + (Mid[1] - C[1]) * k)}`
   let outline = ''
-  for (let k = 0; k < 4; k++) {
-    const q = corners[k]
+  corners.forEach((q, k) => {
     outline += k === curl ? `L${f(A[0])},${f(A[1])}Q${ctl(1.3)} ${f(B[0])},${f(B[1])}` : `L${f(q[0])},${f(q[1])}`
-  }
+  })
   outline = 'M' + outline.slice(1) + 'Z'
   const all = box(x, y, w, h)
   const [sx, sy] = st.light ? [1.4, 2.2] : st.tv ? [0.6, -1.8] : [0.9, 0.5]
@@ -239,8 +247,10 @@ export function part(st: State = DEFAULT_STATE): Part {
   const tv = st.tv && !light
   const side: Pt[] = [[1067.2, 591.4], [FX, FY], [FX, 906], [1067.2, 850]]
   const top: Pt[] = [[1067.2, 591.4], [1317.2, 591.4], [1400, FY], [FX, FY]]
-  const [ox0, oy0] = open(COLS[1][0], ROWS[0][0])
-  const [ox1, oy1] = open(COLS[1][1], ROWS[0][1])
+  const [rx0, rx1] = COLS[1]
+  const [ty0, ty1, topGlint] = ROWS[0]
+  const [ox0, oy0] = open(rx0, ty0)
+  const [ox1, oy1] = open(rx1, ty1)
 
   let defs =
     grain('ga', 256, 128, '.008 .24', 7, 1.9) +
@@ -318,16 +328,16 @@ export function part(st: State = DEFAULT_STATE): Part {
   alb += poly([[1104.1, 889], [1073.1, 849.5], [1073.1, 857.7], [1104.1, 898.3]], '#060406')
   alb += rect(FX, FY, FW, FH, OAK) + rect(FX, FY, FW, FH, u('ga'))
   alb += path('M1112,615h286v3h-286zM1112,694.5h286v3h-286zM1112,778h286v3h-286zM1112,864h286v3h-286zM1253.5,618h3v246h-3z', '#3a2414')
-  for (let r = 0; r < 3; r++) {
-    for (let c = 0; c < 2; c++) {
+  for (const [r, [y0, y1, glint]] of ROWS.entries()) {
+    for (const [c, [x0, x1]] of COLS.entries()) {
       if (r === 0 && c === 1) continue
-      alb += drawer(COLS[c][0], ROWS[r][0], COLS[c][1], ROWS[r][1], r, c, light)
+      alb += drawer(x0, y0, x1, y1, r, c, glint, light)
     }
   }
-  alb += rect(COLS[1][0], ROWS[0][0], COLS[1][1] - COLS[1][0], ROWS[0][1] - ROWS[0][0], '#020203')
+  alb += rect(rx0, ty0, rx1 - rx0, ty1 - ty0, '#020203')
   alb += rect(ox0, oy1, ox1 - ox0, 7, u('oh'))
-  alb += poly([[COLS[1][0], ROWS[0][0]], [ox0, oy0], [ox0, oy1], [COLS[1][0], ROWS[0][1]]], '#6a4426')
-  alb += rect(ox0, oy0, ox1 - ox0, oy1 - oy0, OAK) + drawer(ox0, oy0, ox1, oy1, 0, 1, light)
+  alb += poly([[rx0, ty0], [ox0, oy0], [ox0, oy1], [rx0, ty1]], '#6a4426')
+  alb += rect(ox0, oy0, ox1 - ox0, oy1 - oy0, OAK) + drawer(ox0, oy0, ox1, oy1, 0, 1, topGlint, light)
   const cloth = `M${f(ox0 + 18)},${f(oy0 - 1.6)}c8,-.6 19,-.4 27,.3c1.5,3 1,8 -.5,12.5c-6,1.5 -13,.6 -17,-2.5c-2.5,-.2 -4.5,-1.2 -5.5,-2.6c-1.5,-2 -3,-5 -4,-7.8z`
   defs += `<path id="dresser-cs" d="${cloth}"/>`
   alb += `<use href="#dresser-cs" fill="#010203" opacity=".45" transform="translate(.8 1.6)"/><use href="#dresser-cs" fill="${u('cl')}"/>`
@@ -360,13 +370,19 @@ export function part(st: State = DEFAULT_STATE): Part {
   const use = (id: string, fill: string, extra = ''): string => `<use href="#dresser-${id}" fill="${fill}"${extra}/>`
   const fit = (y: number, h: number): string => {
     const [a, b] = g3(0, y, h)
-    const c = [g3(1, y, h), g3(0, y + 1, h)].flatMap(([x, z]) => [Math.round((x - a) * 1e3) / 1e3, Math.round((z - b) * 1e3) / 1e3])
+    const r3 = (v: number): number => Math.round(v * 1e3) / 1e3
+    const [ux, uy] = g3(1, y, h)
+    const [vx, vy] = g3(0, y + 1, h)
+    const c = [r3(ux - a), r3(uy - b), r3(vx - a), r3(vy - b)] as const
     return `matrix(${c.map((v) => String(v).replace(/^(-?)0\./, '$1.')).join(' ')} ${fz(a - y * c[2])} ${fz(b - y * c[3])})`
   }
   const [o0, o1] = g3(0, -80)
-  const [jx, jy, hv] = [g3(1, -80), g3(0, -79), g3(0, -80, 1)].map(([a, b]) => [a - o0, b - o1])
+  const fromO = ([a, b]: Pt): Pt => [a - o0, b - o1]
+  const jx = fromO(g3(1, -80))
+  const jy = fromO(g3(0, -79))
+  const hv = fromO(g3(0, -80, 1))
   const det = jx[0] * jy[1] - jy[0] * jx[1]
-  const hl = [(hv[0] * jy[1] - jy[0] * hv[1]) / det, (jx[0] * hv[1] - hv[0] * jx[1]) / det]
+  const hl: Pt = [(hv[0] * jy[1] - jy[0] * hv[1]) / det, (jx[0] * hv[1] - hv[0] * jx[1]) / det]
   const up = (h: number): string => ` transform="translate(${num(hl[0] * h)} ${num(hl[1] * h)})"`
   const mv = (h: number, dx = 0): string => ` transform="translate(${num(hv[0] * h + dx)} ${num(hv[1] * h)})"`
   defs +=

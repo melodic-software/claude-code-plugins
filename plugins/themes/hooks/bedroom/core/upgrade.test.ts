@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { bedroomSvg } from '../scene.ts'
+import { bedroomSvg } from '../scene.js'
 import { savedOf } from './saved.js'
 import { QUIET, STORE_KEY, startRoom } from './testing.js'
 
