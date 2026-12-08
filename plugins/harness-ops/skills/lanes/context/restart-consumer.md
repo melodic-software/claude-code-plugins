@@ -277,7 +277,7 @@ parity claim.
   Under the headless skill form it shows `claude -p`'s own status instead: the
   script's exit code reaches only the model, as a tool result. There the
   failure signal is the `flags:` line of the consumer's telemetry comment, or a
-  stale `last-cycle:` when the turn never ran the script. A tick skipped for the
+  stale `last-cycle:` when the script never reached its telemetry write. A tick skipped for the
   lock is exit 0: it is a correctly-serialized no-op, not a failure.
 
 ## Telemetry binding per lane

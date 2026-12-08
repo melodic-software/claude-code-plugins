@@ -151,8 +151,8 @@ always false: the marker moves in the ledger pull request once every row is in a
 Handoff bodies carry item ids and the required sentence, never changelog text, matching the ledger
 rule in [decisions.md](decisions.md); the workflow drops any other line (a native-drift body also keeps its `>` quote, `Drift key:` and `Filed by` lines). The workflow files the handoffs together in one
 tracking issue per release, titled by the workflow, with `type: Task` and no labels, and one
-checklist entry per handoff giving its `title`, then its key marker, its lens, its `kind` and
-`reason`, and its route, followed by its body; a handoff whose key or `Drift key:` line an open
+checklist entry per handoff opening with its lens and `title`, then its key marker, its `kind`
+and `reason`, and its route, followed by its body; a handoff whose key or `Drift key:` line an open
 lanes App issue already holds is not filed again. When the batch holds a `nomination` (replace)
 row, the whole issue carries a `Hold:` line, since a native-overlap verdict is never lane work; a
 `docs-lag` row is named in the run summary and not filed. A `cap-exceeded` or

@@ -259,7 +259,8 @@ a committed `mocks/.replay/` so agent mocks replay without a model call.
    that feeds a decision keeps `--judge-model opus`, since the CLI's default judge is uncalibrated
    for decisions; only an exploratory run drops it. When "Tested model and judge" resolves the
    model under test to the model `opus` names, replace `opus` with a different `--judge-model`
-   that has passed step 2's calibration: a decision never rests on a same-model judge. Run it in
+   that has passed step 2's calibration, whatever `same_model_warning` says: a decision never rests
+   on a same-model judge, and when either model resolves `unknown` the run is exploratory. Run it in
    the foreground with a tool timeout
    that covers the estimate (a three-case pass took about six minutes here) and wait. **Stay
    attached until every run exits:** the results come back in the same tool call, so a headless
