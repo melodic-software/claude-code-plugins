@@ -72,8 +72,9 @@ case "\$1 \$2" in
   "label list") [[ -e "$STUB/no-label" ]] || printf 'do-not-merge\n' ;;
   "pr list") printf '[]\n' ;;
   "pr view")
-    printf '{"state":"%s","commits":[{"oid":"%s"}]}\n' "\$(cat "$STUB/pr-view-state" 2>/dev/null || printf OPEN)" \
-      "\$(cat "$STUB/pr-view-oid" 2>/dev/null || git -C "$(cd "$TEST_TMPDIR" && pwd -P)/root-lane/pub-a" rev-parse HEAD)"
+    jq -c --arg s "\$(cat "$STUB/pr-view-state" 2>/dev/null || printf OPEN)" \
+      --arg o "\$(cat "$STUB/pr-view-oid" 2>/dev/null || git -C "$(cd "$TEST_TMPDIR" && pwd -P)/root-lane/pub-a" rev-parse HEAD)" \
+      '.state = \$s | .commits[-1].oid = \$o' "$SCRIPT_DIR/fixtures/worktree-review-lane/pr-view-state-commits.json"
     ;;
   "api repos/"*"/pulls") cat "$STUB/commit-pulls" 2>/dev/null || printf '[]\n' ;;
   "issue create")
@@ -301,6 +302,11 @@ publish_reset() {
   printf ci >"$STUB/venue-mode"
 }
 plane() { OWNERS="${OWNERS-acme}" lane "$@"; }
+commit_pulls() {
+  jq -nc --slurpfile f "$SCRIPT_DIR/fixtures/worktree-review-lane/commit-pulls.json" \
+    '$f[0][0] as $pr | [$ARGS.positional[] | split(" ") | $pr + {html_url: .[0], state: .[1], merged_at: null}]' \
+    --args "$@" >"$STUB/commit-pulls"
+}
 
 write_run pub-a
 publish_reset publish
@@ -544,14 +550,14 @@ plane --cap 1
 assert_eq "publish: a PR closed unmerged does not count as published" "publish 1" "$(verdict_of pub-dup .verdict) $(pushes)"
 
 publish_reset publish
-printf '[{"html_url":"https://github.com/acme/demo/pull/9","state":"closed","merged_at":null},{"html_url":"https://github.com/other/fork/pull/3","state":"open","merged_at":null},{"html_url":"https://github.com/acme/demo/pull/8","state":"open","merged_at":null}]\n' >"$STUB/commit-pulls"
+commit_pulls "https://github.com/acme/demo/pull/9 closed" "https://github.com/other/fork/pull/3 open" "https://github.com/acme/demo/pull/8 open"
 write_run pub-dup
 plane --cap 1
 assert_eq "publish: an open PR GitHub lists for the commit releases with no verdict file" "release 0" "$(verdict_of pub-dup .verdict) $(pushes)"
 assert_contains "publish: the release names the open PR in this repository" "$(verdict_of pub-dup .why)" "pull request https://github.com/acme/demo/pull/8"
 
 publish_reset publish
-printf '[{"html_url":"https://github.com/acme/demo/pull/9","state":"closed","merged_at":null}]\n' >"$STUB/commit-pulls"
+commit_pulls "https://github.com/acme/demo/pull/9 closed"
 write_run pub-dup
 plane --cap 1
 assert_eq "publish: a commit whose only PR closed unmerged publishes" "publish 1" "$(verdict_of pub-dup .verdict) $(pushes)"
