@@ -304,7 +304,8 @@ publish_reset() {
 plane() { OWNERS="${OWNERS-acme}" lane "$@"; }
 commit_pulls() {
   jq -nc --slurpfile f "$SCRIPT_DIR/fixtures/worktree-review-lane/commit-pulls.json" \
-    '$f[0][0] as $pr | [$ARGS.positional[] | split(" ") | $pr + {html_url: .[0], state: .[1], merged_at: null}]' \
+    '$f[0][0] as $pr | [$ARGS.positional[] | split(" ") | $pr + {html_url: .[0]} +
+      if .[1] == "merged" then {state: "closed", merged_at: "2026-01-01T00:00:00Z"} else {state: .[1], merged_at: null} end]' \
     --args "$@" >"$STUB/commit-pulls"
 }
 
@@ -561,6 +562,12 @@ commit_pulls "https://github.com/acme/demo/pull/9 closed"
 write_run pub-dup
 plane --cap 1
 assert_eq "publish: a commit whose only PR closed unmerged publishes" "publish 1" "$(verdict_of pub-dup .verdict) $(pushes)"
+
+publish_reset publish
+commit_pulls "https://github.com/acme/demo/pull/7 merged"
+write_run pub-dup
+plane --cap 1
+assert_eq "publish: a merged PR GitHub lists for the commit releases" "release 0" "$(verdict_of pub-dup .verdict) $(pushes)"
 
 write_run pub-a pub-dup
 publish_reset publish
