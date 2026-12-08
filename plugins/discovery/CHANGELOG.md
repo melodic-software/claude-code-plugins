@@ -1,5 +1,11 @@
 # Changelog: discovery plugin
 
+## [4.1.11] - 2026-12-08
+
+### Changed
+
+- The explore skill's verification record describes the built-in Explore agent as excluding the edit tools (Edit, Write, NotebookEdit) but holding Bash and MCP tools, not as read-only.
+
 ## [4.1.10] - 2026-12-08
 
 ### Fixed
