@@ -114,7 +114,7 @@ reasoning-only work to reasoning rather than letting the script's output stand
 as the answer.
 
 Resolve the verification level once with
-`bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin discipline --skill script-the-deterministic-work --file docs/conventions/discipline.yaml`
+`bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin discipline --skill script-the-deterministic-work`
 and report its line ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)):
 The method doc's steps 2-4 say what `light` and `off` skip and the line the reply then carries. `light` and `off` also skip the review skill that would stand in for one.
 
@@ -146,8 +146,8 @@ there are.
 1. **Resolve `lever_scope`**, once per call, lowest layer first: the default
    `deterministic`; the user's option, `${user_config.lever_scope}` (empty or
    a literal, unexpanded placeholder means unset); and the `lever_scope` key
-   of the repository's `docs/conventions/discipline.yaml`, which wins when
-   set, read only under the root rule in
+   of the repository's `<home>/discipline.yaml` (its layer row in config.md
+   defines `<home>`), which wins when set, read only under the root rule in
    [`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](${CLAUDE_PLUGIN_ROOT}/reference/config.md).
    A value other than `deterministic` or `non-trivial` is named with its file
    or option, the key and the value, and that layer is dropped: a valid
