@@ -3,6 +3,13 @@
 Notable changes to the rendered-views contract. The contract is not
 versioned; this log records each change to it.
 
+## Clarify defaults to a local file, 2026-12-08
+
+- **`Shipped fallback chain and its reconciliation` drops `adhd:clarify` from the publish-first
+  chain.** `adhd:clarify` defaults to a local file, then the terminal, and publishes through the
+  Artifact tool only when `medium` resolves to `artifact`. `visualization:visualize` keeps the
+  published artifact, then local file, then terminal chain.
+
 ## Branding option text points at its owner, 2026-12-05
 
 - **`Per-user branding userConfig option shape` stops restating the title.** The branding title
