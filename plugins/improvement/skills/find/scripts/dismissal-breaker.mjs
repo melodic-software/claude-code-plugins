@@ -5,13 +5,14 @@ import { fileURLToPath } from "node:url";
 
 export const MIN_DECISIONS = 10;
 
-const MARKER = /<!--\s*improvement-signal:\s*producer=([\w:.-]+)\s+dimension=([\w:.-]+)\s*-->/;
+const MARKER = /<!--\s*improvement-signal:\s*producer=([\w:.-]+)\s+dimension=([^<>\r\n]+?)\s*-->/;
 
 export function signalMarker(body) {
   const match = typeof body === "string" ? MARKER.exec(body) : null;
-  return match ? { producer: match[1], dimension: match[2] } : null;
+  return match ? { producer: match[1], dimension: canonical(match[2]) } : null;
 }
 
+const canonical = (text) => text.trim().replace(/\s+/g, " ");
 const isText = (value) => typeof value === "string" && value.trim() !== "";
 const signalKey = (producer, dimension) => JSON.stringify([producer, dimension]);
 
@@ -52,7 +53,7 @@ export function tallyBreaker({ percent, closedItems, dismissedEntries }) {
       }
       continue;
     }
-    const entry = signal(line.producer, line.dimension);
+    const entry = signal(line.producer.trim(), canonical(line.dimension));
     entry.total += 1;
     entry.dismissed += 1;
   }

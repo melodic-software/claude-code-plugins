@@ -52,6 +52,16 @@ test("a dismissed.jsonl entry with an issue_ref takes its outcome from the close
   assert.deepEqual(result.warnings, ['dismissed.jsonl issue_ref "acme/app#1" matches no closed item\'s ref, so it is not counted']);
 });
 
+test("the documented architecture signal, dimension code / architecture, is tallied from its marker and from dismissed.jsonl", () => {
+  const result = tallyBreaker({
+    percent: 15,
+    closedItems: closed(9, { producer: "architecture:improve", dimension: "code / architecture", dismissed: 9 }),
+    dismissedEntries: [{ producer: "architecture:improve", dimension: "code / architecture", source: "operator" }],
+  });
+  const row = only(result);
+  assert.deepEqual([row.producer, row.dimension, row.dismissed, row.total, row.demoted], ["architecture:improve", "code / architecture", 10, 10, true]);
+});
+
 test("entries missing producer or dimension, and closed items without the marker, are never attributed to a signal", () => {
   const result = tallyBreaker({
     percent: 15,
