@@ -120,7 +120,7 @@ the course directory before `run.mjs` has checked its visibility. Start this com
 background call:
 
 ```bash
-node "${CLAUDE_PLUGIN_ROOT}/skills/course-digest/extraction/run.mjs" --data-dir "${CLAUDE_PLUGIN_DATA}" extract-course.js --course-dir <course-dir> > <work-root>/.work/<slug>/extraction.log 2>&1
+mkdir -p <work-root>/.work/<slug> && node "${CLAUDE_PLUGIN_ROOT}/skills/course-digest/extraction/run.mjs" --data-dir "${CLAUDE_PLUGIN_DATA}" extract-course.js --course-dir <course-dir> > <work-root>/.work/<slug>/extraction.log 2>&1
 ```
 
 In an unattended session, pass a `timeout` sized for the course (limits and which sessions they
