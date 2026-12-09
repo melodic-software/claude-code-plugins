@@ -635,16 +635,16 @@ launches nothing else and prints nothing, so it makes no permission decision. Th
 launcher resolves Python, so an expansion blocked for want of an interpreter still leaves it and a later resume
 still warns, erring toward no deletes. The marker is keyed on the session id, so a session under a new id gets no notice.
 
-**Accepted residual: the notice is narrower than the belt.** While a run is open (a pending manual-lane verify,
-say), the belt denies all Bash but the engine shapes and the read-only allowlist, and gates PowerShell deletion
-spellings, at any path; the notice covers Bash and PowerShell removals only inside scanned directories. We accept
-that: the notice is advisory, not a gate, and relies on the model following it.
-
 - **Pointer**: the probe (runs b, c and e) in <https://github.com/melodic-software/claude-code-plugins/issues/5609#issuecomment-6388935329>
   and [#9853](https://github.com/melodic-software/claude-code-plugins/issues/9853); only headless `-p --resume` was probed,
   not interactive resume, `--continue`, `/clear` or compaction. For how long a skill's hooks stay registered, read
   [Hooks in skills and agents](https://code.claude.com/docs/en/hooks#hooks-in-skills-and-agents); for what a `SessionStart`
   hook can return, read [SessionStart decision control](https://code.claude.com/docs/en/hooks#sessionstart-decision-control).
+
+**Accepted residual: the notice is narrower than the belt.** While a run is open (a pending manual-lane verify,
+say), the belt denies all Bash but the engine shapes and the read-only allowlist, and gates PowerShell deletion
+spellings, at any path; the notice covers Bash and PowerShell removals only inside scanned directories. We accept
+that: the notice is advisory, not a gate, and relies on the model following it.
 
 An absent, unreadable, or ambiguous read fails **closed to enabled**: the guard stays
 active and forces a human prompt before every mutation **it sees**, meaning every Bash engine `apply`
