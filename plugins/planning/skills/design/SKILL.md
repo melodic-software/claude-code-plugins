@@ -303,9 +303,10 @@ Continue until no new gaps surface, then run the `handoff` action.
 
 ## Lifecycle and reversibility
 
-Skip on early-exit, `status`, or trivial single-file work. Otherwise call each significant decision
-a one-way or two-way door, prompt an ADR for each one-way door, and scale investment by subdomain
-and quality bar: [`reference/reversibility.md`](reference/reversibility.md).
+Skip on early-exit, `status`, or trivial single-file work. Otherwise make the door calls the
+quality bar sets in [`reference/reversibility.md`](reference/reversibility.md). At `prototype`,
+call no decision a door: say in the first round that reversibility is skipped and deferred, and
+record the deferred thread it names.
 
 The round that first calls a decision a one-way door recommends, in that question, an ADR once
 the thread resolves: `/architecture:adr` (if enabled), otherwise one the person writes.
