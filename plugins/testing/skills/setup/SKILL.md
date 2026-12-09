@@ -132,11 +132,6 @@ It exits 0 with no finding, 1 when a test-lint rule is missing, 2 when a layer d
    per-edit hook, then, when a consumer glob matches no shipped `test-weaken` row, a line naming
    those globs: the audit scans them, `test-weaken` skips them. No settings entry is printed.
 
-Then probe the hook launcher, which the script does not: run `command -v node` via Bash and report
-`node` as a FAIL row when it is absent. Every hook row launches through `node hooks/exec-bash.mjs`,
-so a missing `node` is a hook launch error, not a skip notice, and a hook cannot report its own
-missing launcher.
-
 ## `apply`
 
 1. Run `check` and summarize the effective config before proposing a change. Nothing already

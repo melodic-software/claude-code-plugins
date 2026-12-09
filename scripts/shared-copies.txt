@@ -282,7 +282,6 @@ lib/transcript_limits.py plugins/session-flow/scripts/transcript_limits.py
 lib/transcript_run.py plugins/session-flow/scripts/transcript_run.py
 lib/ratchet.py plugins/performance/scripts/ratchet.py
 lib/ratchet.py plugins/toolchain/skills/ratchet/scripts/ratchet.py
-lib/rewrite-guard.sh plugins/testing/hooks/rewrite-guard.sh
 lib/rewrite-guard.sh plugins/testing-hooks/hooks/rewrite-guard.sh
 lib/exec-bash.mjs plugins/animation/hooks/exec-bash.mjs
 lib/exec-bash.mjs plugins/autonomy/hooks/exec-bash.mjs
@@ -300,7 +299,6 @@ lib/exec-bash.mjs plugins/rate-limits/hooks/exec-bash.mjs
 lib/exec-bash.mjs plugins/repo-hygiene/hooks/exec-bash.mjs
 lib/exec-bash.mjs plugins/session-flow/hooks/exec-bash.mjs
 lib/exec-bash.mjs plugins/source-control/hooks/exec-bash.mjs
-lib/exec-bash.mjs plugins/testing/hooks/exec-bash.mjs
 lib/exec-bash.mjs plugins/testing-hooks/hooks/exec-bash.mjs
 lib/exec-bash.mjs plugins/speech/hooks/exec-bash.mjs
 lib/exec-bash.mjs plugins/explainer-video/hooks/exec-bash.mjs
@@ -655,21 +653,13 @@ lib/hook-json.sh plugins/playwright/hooks/hook-json.sh
 lib/hook-telemetry.sh plugins/playwright/hooks/hook-telemetry.sh
 lib/hook-output.sh plugins/playwright/hooks/hook-output.sh
 lib/hook-enabled.sh plugins/playwright/hooks/hook-enabled.sh
-lib/hook-json.sh plugins/testing/hooks/hook-json.sh
 lib/hook-json.sh plugins/testing-hooks/hooks/hook-json.sh
-lib/hook-path.sh plugins/testing/hooks/hook-path.sh
 lib/hook-path.sh plugins/testing-hooks/hooks/hook-path.sh
-lib/hook-git.sh plugins/testing/hooks/hook-git.sh
 lib/hook-git.sh plugins/testing-hooks/hooks/hook-git.sh
-lib/hook-stdin.sh plugins/testing/hooks/hook-stdin.sh
 lib/hook-stdin.sh plugins/testing-hooks/hooks/hook-stdin.sh
-lib/hook-file-path.sh plugins/testing/hooks/hook-file-path.sh
 lib/hook-file-path.sh plugins/testing-hooks/hooks/hook-file-path.sh
-lib/hook-output.sh plugins/testing/hooks/hook-output.sh
 lib/hook-output.sh plugins/testing-hooks/hooks/hook-output.sh
-lib/hook-telemetry.sh plugins/testing/hooks/hook-telemetry.sh
 lib/hook-telemetry.sh plugins/testing-hooks/hooks/hook-telemetry.sh
-lib/hook-lifecycle.sh plugins/testing/hooks/hook-lifecycle.sh
 lib/hook-lifecycle.sh plugins/testing-hooks/hooks/hook-lifecycle.sh
 lib/hook-json.sh plugins/plugin-diagnostics/hooks/hook-json.sh
 lib/hook-stdin.sh plugins/plugin-diagnostics/hooks/hook-stdin.sh

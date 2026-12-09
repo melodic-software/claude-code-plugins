@@ -61,12 +61,6 @@ The green agents inherit the model and pin no effort; the workflow passes both f
 
 Test structure and conventions come from your own project's `CLAUDE.md` and rules.
 
-`userConfig` options, prompted by Claude Code at enable time (all listed under Options reference
-below):
-
-- `stdin_read_timeout` (default `2` seconds) bounds how long a hook script waits on its input
-  before it fails open.
-
 This plugin ships no hooks. The `test-weaken` edit guard, which tells Claude which tests,
 assertions or expected values an edit removes, skips or changes, is the separate
 [`testing-hooks`](../testing-hooks/README.md) plugin, so it can stay on while these skills are off.
@@ -191,7 +185,7 @@ and `~/.claude/testing*` paths are not read.
 
 Reading the block costs the same as reading the file; the measured p50 and p95 are in the
 [latency probes](https://github.com/melodic-software/claude-code-plugins/blob/927a5305d238874ce006eaad6b3fa5c3cb07ebc1/docs/specs/tautological-tests/probes.md#team-layer-location-docs-block-or-claudetestingyaml-wsl2),
-and `plugins/testing/scripts/time-config.sh` reproduces them.
+and `plugins/testing/scripts/time-config.sh` reproduces the resolver timings.
 
 <!-- BEGIN GENERATED: plugin options. Edit plugin.json, then run scripts/sync-plugin-options-docs.py -->
 
@@ -211,7 +205,6 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `file_findings` | string | `"none"` | Whether a /testing:run-e2e map pass hands findings to /bugs:write: none (default) hands none; new hands each NEW finding at or above file_findings_floor. It never closes a GONE one. testing.yaml wins. |
 | `file_findings_floor` | string | `"high"` | The lowest severity a NEW finding needs to be handed to /bugs:write under file_findings: new: critical, high (default), medium or low. testing.yaml wins. |
 | `pixel_tolerance` | number, *min 0* | `0` | Differing pixels per image /testing:check-visual-parity accepts. It can only lower the repository's pixel_tolerance in docs/conventions/testing.yaml, never raise it. 0 by default. |
-| `stdin_read_timeout` | number, *min 1* | `2` | Idle bound on reading the hook payload from stdin: how long the pipe may go silent before the hook gives up and fails open |
 
 ### How to set these
 

@@ -138,7 +138,7 @@ Usage:
   --root  the repository root the team layer, the personal override and
           relative paths resolve against. Default: the current directory's git toplevel,
           else $CLAUDE_PROJECT_DIR.
-  --quick skip the adapter load and hook.uncovered: the test-scan.sh path,
+  --quick skip the adapter load and hook.uncovered: the cant-fail-scan.sh --file path,
           where the scanner's own adapter load still refuses a bad extend.
           Adapter ids are still checked, against the adapter files' id: lines.
 

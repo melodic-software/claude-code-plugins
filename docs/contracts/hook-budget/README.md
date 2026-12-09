@@ -147,8 +147,8 @@ Every shipped hook row, except the shell-form rows named under "Scope", is exec 
   carries `args` and `"command": "node"`. Option gates
   that used to be shell tests are launcher flags (`--require-true`, `--run-if-unset-or-true`).
   Another flag skips the bash start on a row whose script would exit at once:
-  `--skip-unless-stdin-contains TEXT` buffers stdin and skips a payload without TEXT (the testing
-  `Bash` row). It is advisory-only and must never gate a blocking
+  `--skip-unless-stdin-contains TEXT` buffers stdin and skips a payload without TEXT (the
+  disk-hygiene `Skill` row and the session-flow `UserPromptSubmit` rows). It is advisory-only and must never gate a blocking
   guard row: a stdin stall past the idle bound exits 0 without running the script, so a guard
   behind it would fail open. The flag list is under
   [The `exec-bash.mjs` launcher](#the-exec-bashmjs-launcher). Two
