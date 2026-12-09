@@ -192,7 +192,6 @@ plugins/codebase-health/CHANGELOG.md
 plugins/codebase-health/skills/*/SKILL.md
 plugins/codebase-health/skills/audit/context/*.md
 plugins/codebase-health/skills/audit/reference/*.md
-plugins/codebase-health/skills/audit/templates/*.md
 plugins/codebase-health/skills/setup/templates/*.md
 plugins/computer-use/README.md
 plugins/computer-use/CHANGELOG.md
