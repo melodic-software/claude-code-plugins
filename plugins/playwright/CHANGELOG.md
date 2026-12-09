@@ -3,6 +3,12 @@
 All notable changes to the `playwright` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.0.10] - 2026-12-09
+
+### Fixed
+
+- `/playwright:playwright` resolves one artifact directory before the first capture, the memory slice `<memory_dir>/<topic-slug>/playwright/` inside a repository or a per-run directory under the OS temp directory outside one, and passes every snapshot, screenshot, PDF, trace and video a path inside it, so captures no longer land in the working directory.
+
 ## [3.0.9] - 2026-12-09
 
 ### Fixed
