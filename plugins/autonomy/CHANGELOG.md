@@ -3,6 +3,12 @@
 All notable changes to the `autonomy` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [6.0.10] - 2026-12-09
+
+### Fixed
+
+- The isolation ladder names no vendor again: its host-platform rules are stated in surface classes, and the WSL and Windows-only level guidance now lives in guided setup's Windows surface records.
+
 ## [6.0.9] - 2026-12-08
 
 ### Fixed

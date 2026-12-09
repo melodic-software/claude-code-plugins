@@ -3,6 +3,13 @@
 All notable changes to the `songwriting` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.0.16] - 2026-12-09
+
+### Fixed
+
+- The bridge prompt and bridge failure-mode table label the 2-3 contrast axis limit as a synthesis heuristic rather than Pat Pattison's rule.
+- The Suno advanced reference no longer tells the style prompt to hold positives only; it points to style.md's Negative prompts section, where inline `no X` is primary and the Exclude field is the fallback.
+
 ## [3.0.15] - 2026-12-09
 
 ### Fixed

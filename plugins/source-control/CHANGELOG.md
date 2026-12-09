@@ -3,6 +3,12 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [19.4.14] - 2026-12-09
+
+### Fixed
+
+- The babysit safety reference now says when `/source-control:pull-request` arms auto-merge (pinned to the head, after the user approves the merge or its merge-after-AI-review rules pass), as its merge phase already does, and names the merge pipeline that arms lane pull requests natively in place of merge scripts and branch writers that no longer exist. Babysit itself still never arms auto-merge.
+
 ## [19.4.13] - 2026-12-09
 
 ### Fixed

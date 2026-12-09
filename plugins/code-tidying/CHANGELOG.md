@@ -3,6 +3,12 @@
 All notable changes to the `code-tidying` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.9.4] - 2026-12-09
+
+### Fixed
+
+- `/code-tidying:tidy` Phase G dispatches a fresh-context reviewer for scope creep and conventions no linter checks, at verification level `standard` and `strict`; under `light`, the default, and `off` it dispatches none and reports `verification: skipped (<level>)`.
+
 ## [2.9.3] - 2026-12-09
 
 ### Fixed
