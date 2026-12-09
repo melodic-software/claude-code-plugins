@@ -91,7 +91,7 @@ Close by pointing at each resolution. A rerun after everything passes changes no
   On Windows, print this PowerShell form instead:
 
   ```powershell
-  New-Item -ItemType Directory -Force -Path "${CLAUDE_PLUGIN_DATA}\sdk" | Out-Null; npm install --prefix "${CLAUDE_PLUGIN_DATA}\sdk" @anthropic-ai/claude-agent-sdk <!-- portability-ok: Windows path, not a shell regex -->
+  New-Item -ItemType Directory -Force -Path "${CLAUDE_PLUGIN_DATA}\sdk" | Out-Null; npm install --prefix "${CLAUDE_PLUGIN_DATA}\sdk" @anthropic-ai/claude-agent-sdk # portability-ok: Windows path, not a shell regex
   ```
 
 ## Next
