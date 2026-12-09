@@ -56,7 +56,7 @@ EOF
 chmod +x "$TMP/bin/claude"
 export PATH="$TMP/bin:$PATH"
 export CLAUDE_PLUGIN_DATA="$TMP/data" CLAUDE_PROJECT_DIR="$TMP/project" HOME="$TMP/home"
-export TEST_JUDGE_CMD="$TMP/judge-stub.sh" STUB_DIR="$TMP/stub" TEST_JUDGE_REUSE=0
+export TEST_JUDGE_CMD="$TMP/judge-stub.sh" STUB_DIR="$TMP/stub"
 
 cat >"$TMP/judge-stub.sh" <<'EOF'
 #!/usr/bin/env bash

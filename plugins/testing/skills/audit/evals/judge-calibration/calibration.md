@@ -178,9 +178,9 @@ proportion"). System recall covers only tests the session created or changed (DT
 
 `metrics.sh --sweep` runs the frozen judge over every row for 10 arms: `sonnet` at `low`, `medium`,
 `high` and `xhigh`, `opus` at `low`, `medium` and `high`, and `haiku` at `low`, `medium` and `high`
-(results under Haiku below). The
-runs go through `judge::run` and `judge::validate`, the functions the hooks use, so the sweep
-scores what a session would see relayed. Each row's verdict is kept in
+(results under Haiku below). The runs go through `judge::run` and `judge::validate`, so the
+sweep scores each verdict after the evidence and diff checks that turn an unsupported verdict
+into UNKNOWN. Each row's verdict is kept in
 `sweep/<model>-<effort>.tsv`, and each run's cost and wall time in `sweep/<model>-<effort>.runs.tsv`.
 `metrics.sh --table` reprints the table from those files.
 

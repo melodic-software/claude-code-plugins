@@ -73,22 +73,6 @@ judge::log() { printf '%s %s\n' "$(date -u +%FT%TZ)" "$*" >>"$JUDGE_LOG" 2>/dev/
 judge::now() { NOW="${EPOCHSECONDS:-$(date +%s)}"; }
 judge::sha() { if command -v sha256sum >/dev/null; then sha256sum -- "$@"; else shasum -a 256 -- "$@"; fi; }
 
-judge::drop() {
-  # shellcheck disable=SC2016 # $f is a jq variable
-  local s r recs=() hits q='objects | select(.file == $f) | input_filename'
-  for s in "${SESSIONS[@]}"; do
-    for r in "$DATA/sessions/$PKEY/$s"/*.json; do [[ -f "$r" ]] && recs+=("$r"); done
-  done
-  ((${#recs[@]})) || return 0
-  hits="$(jq -r --arg f "$1" "$q" "${recs[@]}" 2>/dev/null)" ||
-    hits="$(for r in "${recs[@]}"; do jq -r --arg f "$1" "$q" "$r" 2>/dev/null; done)"
-  while IFS= read -r r; do
-    [[ -n "$r" ]] || continue
-    [[ -f "$1" ]] && return 0
-    rm -f -- "$r"
-  done <<<"$hits"
-}
-
 judge::derive() {
   local file whole base_ok names lines tmpd rc n=0 re line cur marks=() b s e o name keep m text=() i b_start b_end
   local root cfg cfgs=() key="" h cache c=()
@@ -97,8 +81,7 @@ judge::derive() {
   file="${FIELDS[0]}" whole="${FIELDS[1]}" base_ok="${FIELDS[2]:-0}" lines="${FIELDS[3]}"
   names=$'\n'"${FIELDS[4]}"$'\n'
   if [[ ! -f "$file" ]]; then
-    judge::drop "$file"
-    judge::log "skipped: $file no longer exists; dropped from the session's records"
+    judge::log "skipped: $file no longer exists"
     return 0
   fi
   judge::file_repo "$file"
@@ -263,7 +246,7 @@ judge::harvest() {
           verdict: $verdict,
           evidence: [$v.evidence[]? | strings], source: ($v.source // "" | tostring), diff: ($v.diff // "" | tostring),
           reason: (if $ok then ($v.reason // "" | tostring) else "the judge returned no valid verdict" end),
-          model: $m.model, effort: $m.effort, blob: ($m.blob // ""), reuse_key: ($k.rk // ""), judged_at: (now | todate)}
+          model: $m.model, effort: $m.effort, blob: ($m.blob // ""), judged_at: (now | todate)}
         + (if $verdict != "UNKNOWN" then {}
            elif $r.reason then {reason_kind: $r.kind, origin: ""}
            elif $ok then {reason_kind: "judge", origin: "UNKNOWN"}
@@ -274,35 +257,6 @@ judge::harvest() {
     [[ "$kh" == '!' ]] && JUDGE_MUTED=1 && continue
     printf '%s\n' "$json" >"$dir/.$kh.tmp" && mv -f "$dir/.$kh.tmp" "$dir/$kh.json"
   done <<<"$out"
-}
-
-judge::reuse() {
-  local file="$1" repo="$2" dir="$3" kh o r s e name rk src d f files=()
-  local -A have=()
-  RKEYS="" KEYS_LEFT=""
-  if [[ "${TEST_JUDGE_REUSE:-1}" != 0 ]]; then
-    for d in "${SESSIONS[@]}"; do
-      for f in "$DATA/verdicts/$PKEY/$d"/*.json; do [[ -f "$f" ]] && files+=("$f"); done
-    done
-    if ((${#files[@]})); then
-      while IFS=$'\t' read -r rk f; do
-        [[ -n "$rk" && -z "${have[$rk]+x}" ]] && have[$rk]="$f"
-      done < <(jq -Rr 'fromjson? | objects | select(.verdict == "PASS" and (.reuse_key // "") != "")
-        | "\(.reuse_key)\t\(input_filename)"' "${files[@]}" 2>/dev/null)
-    fi
-  fi
-  while read -r kh o r name; do
-    [[ -n "$kh" ]] || continue
-    judge::rkey "$file" "$o" "$r" "$name" "$repo"
-    rk="$RK"
-    RKEYS+="$kh $rk"$'\n'
-    src="${rk:+${have[$rk]:-}}"
-    if [[ -n "$src" ]] && judge::copy_verdict "$src" "$dir" "$kh" "$file" "$repo" "$o" "$r" "$name"; then
-      judge::log "reused: $file: $name: the PASS verdict of ${src##*/}"
-      continue
-    fi
-    KEYS_LEFT+="$kh $o $r $name"$'\n'
-  done <<<"$4"
 }
 
 judge::rkey() {
@@ -329,17 +283,6 @@ judge::rkey() {
     printf '%s\n' "${text[@]:0:s-1}" "${text[@]:e}"
   } | judge::sha -)"
   RK="${RK#\\}" && RK="${RK:0:32}"
-}
-
-judge::copy_verdict() {
-  local src="$1" dir="$2" kh="$3" s="${7%-*}" e="${7#*-}"
-  jq -c --arg f "$4" --arg r "$5" --arg n "$8" --argjson o "$6" --argjson s "$s" --argjson e "$e" \
-    --arg k "${9:-${src##*/}}" '. + {file: $f, repo: $r, name: $n, ordinal: $o, start: $s, end: $e, blob: "",
-      reused_from: {file: .file, name: .name, ordinal: .ordinal, start: .start, key: ($k | rtrimstr(".json"))},
-      reused_at: (now | todate)} | if .verdict == "FLAG" then .diff = "" else . end' \
-    "$src" >"$dir/.$kh.tmp" 2>/dev/null && mv -f -- "$dir/.$kh.tmp" "$dir/$kh.json" && return 0
-  rm -f -- "$dir/.$kh.tmp"
-  return 1
 }
 
 judge::keep_unusable() {
@@ -387,15 +330,6 @@ judge::run() {
   mkdir -p "$dir"
   raw="$dir/.run-$BASHPID-$RANDOM"
   judge::pick "$writers"
-  RKEYS=""
-  if [[ -n "$MODEL" && -n "$repo" ]]; then
-    judge::reuse "$file" "$repo" "$dir" "$keys"
-    keys="$KEYS_LEFT"
-    if [[ -z "$keys" ]]; then
-      judge::release_run "$res"
-      return 0
-    fi
-  fi
   n=0
   while read -r kh _; do [[ -z "$kh" ]] || n=$((n + 1)); done <<<"$keys"
   budget="$((((n + 9) / 10) * 90))" && budget="$((budget / 100)).$(printf '%02d' $((budget % 100)))"
@@ -411,12 +345,10 @@ judge::run() {
       cp -- "$file" "$dir/.blob-$blob.$BASHPID" 2>/dev/null && mv -f -- "$dir/.blob-$blob.$BASHPID" "$dir/blob-$blob" || blob=""
     fi
   fi
-  jq -Rn --arg file "$file" --arg repo "$repo" --arg model "$MODEL" --arg effort "$EFFORT" --arg budget "$budget" --arg blob "$blob" \
-    --arg rks "$RKEYS" '
-    ($rks | split("\n") | map(select(. != "") | split(" ") | {key: .[0], value: (.[1] // "")}) | from_entries) as $rk
-    | {file: $file, repo: $repo, model: $model, effort: $effort, budget: $budget, blob: $blob,
+  jq -Rn --arg file "$file" --arg repo "$repo" --arg model "$MODEL" --arg effort "$EFFORT" --arg budget "$budget" --arg blob "$blob" '
+    {file: $file, repo: $repo, model: $model, effort: $effort, budget: $budget, blob: $blob,
      keys: [inputs | select(. != "") | capture("^(?<kh>[^ ]+) (?<ordinal>[0-9]+) (?<start>[0-9]+)-(?<end>[0-9]+) (?<name>.*)$")
-       | .ordinal |= tonumber | .start |= tonumber | .end |= tonumber | .rk = ($rk[.kh] // "")]}' <<<"$keys" >"$raw.keys"
+       | .ordinal |= tonumber | .start |= tonumber | .end |= tonumber]}' <<<"$keys" >"$raw.keys"
   rc="" kind=""
   [[ -n "$MODEL" ]] || rc="no judge class differs from the writers" kind=no-judge-class
   [[ -n "$repo" ]] || rc="no repository: the judge reads only inside a git repository, and this test file is in none" kind=no-repository
@@ -570,7 +502,7 @@ judge::grounded() {
 }
 
 judge::validate() {
-  local v="$1" file="${2:-}" json="" repo verdict ev diff why="" kind="" origin blob reused snap="" p n=0 text=(--arg text "")
+  local v="$1" file="${2:-}" json="" repo verdict ev diff why="" kind="" origin blob snap="" p n=0 text=(--arg text "")
   IFS= read -r -d '' json <"$v"
   json="${json%%$'\n'*}"
   if [[ -z "$file" ]]; then
@@ -585,16 +517,14 @@ judge::validate() {
     | (.repo // "" | s), "\u0000", (.verdict // "" | s), "\u0000",
       (if ($e | length) == 0 then "none" else "some" end), "\u0000", (.diff // "" | s), "\u0000",
       (.origin // .verdict // "" | s), "\u0000", (.blob // "" | s), "\u0000",
-      (if (.reused_from | type) == "object" then "reused" else "" end), "\u0000",
       ($e[] | select(. as $q | $text | contains($q) | not) | (., "\u0000"))' <<<"$json" 2>/dev/null)
-  ((${#FIELDS[@]} >= 7)) || return 0
+  ((${#FIELDS[@]} >= 6)) || return 0
   repo="${FIELDS[0]}" verdict="${FIELDS[1]}" ev="${FIELDS[2]}" diff="${FIELDS[3]}" origin="${FIELDS[4]}" blob="${FIELDS[5]}"
-  reused="${FIELDS[6]}"
   [[ -n "$repo" && -d "$repo" ]] || repo=""
   ((JUDGE_WIN)) && repo="${repo//\\//}"
   [[ "$blob" =~ ^[0-9a-f]{40,64}$ ]] && snap="${v%/*}/blob-$blob"
   GROUND=""
-  [[ -f "$file" ]] && ((${#FIELDS[@]} > 7)) && judge::grounded "$repo" "$snap" "${FIELDS[@]:7}"
+  [[ -f "$file" ]] && ((${#FIELDS[@]} > 6)) && judge::grounded "$repo" "$snap" "${FIELDS[@]:6}"
   if [[ ! -f "$file" ]]; then
     why="the test file no longer exists" kind=file-gone
   elif [[ "$verdict" != UNKNOWN && "$ev" == none ]]; then
@@ -603,8 +533,6 @@ judge::validate() {
     why="a quoted line is in no file of the repository" kind=ungrounded
   elif [[ "$GROUND" == stale ]]; then
     why="the test file changed after the judge read it: a quoted line is no longer in it" kind=stale
-  elif [[ "$verdict" == FLAG && -z "$diff" && "$reused" == reused ]]; then
-    :
   elif [[ "$verdict" == FLAG && -z "$diff" ]]; then
     why="the FLAG proposes no diff" kind=no-diff
   elif [[ "$verdict" == FLAG && -z "$repo" ]]; then
