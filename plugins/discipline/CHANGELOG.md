@@ -5,6 +5,12 @@ All notable changes to the `discipline` plugin are documented here. Format follo
 
 Entries below `0.9.0` were released under the plugin's former name, `re-anchor`.
 
+## [0.31.24] - 2026-12-09
+
+### Removed
+
+- **The `/multi-agent:route` caller-contract sentence.** `do-your-research` dispatches its per-item fan-out subagents on Claude again, as before the pilot, which showed no saving.
+
 ## [0.31.23] - 2026-12-09
 
 ### Fixed

@@ -3,6 +3,12 @@
 All notable changes to the `codebase-health` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.13] - 2026-12-09
+
+### Removed
+
+- **The `/multi-agent:route` caller-contract sentence.** `audit` dispatches its per-file discovery agents on Claude again, as before the pilot, which showed no saving.
+
 ## [2.0.12] - 2026-12-09
 
 ### Fixed
