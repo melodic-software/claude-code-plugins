@@ -3,6 +3,18 @@
 All notable changes to the `debugging` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.3.11] - 2026-12-09
+
+### Fixed
+
+- `/debugging:debug` no longer asks you to copy a phase checklist into working notes, and the bundled `templates/checklist.md` is gone; the Phase 4 skip rule now opens Phase 4.
+
+## [3.3.10] - 2026-12-09
+
+### Fixed
+
+- The `check-shaped-prevention-without-owner-plugins` eval grader now accepts a prevention check drafted as "a draft issue", "tracker drafts" or "a ready-to-file draft".
+
 ## [3.3.9] - 2026-12-09
 
 ### Fixed

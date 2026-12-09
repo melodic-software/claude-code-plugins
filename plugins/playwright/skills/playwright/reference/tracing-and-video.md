@@ -40,10 +40,10 @@ View with `npx playwright show-trace trace-<ts>.trace`.
 
 **Tip: start tracing before the problem, not at it.** Trace the whole flow so pre-failure state is captured, not just the failing step.
 
-**Cleanup:** traces accumulate. Periodically:
+`tracing-stop` takes no output path, so move the traces into the run's artifact directory once it returns:
 
 ```bash
-find .playwright-cli/traces -mtime +7 -delete
+mv .playwright-cli/traces <artifacts>/traces
 ```
 
 ## Reading a failed `@playwright/test` run
@@ -94,7 +94,7 @@ these) and the `trace` subcommands' arguments change between releases, so read t
 
 ```bash
 PLAYWRIGHT_MCP_VIEWPORT_SIZE=1440x900 playwright-cli -s=demo open
-playwright-cli -s=demo video-start demo.webm --size "1440x900" --fps=60 --cursor
+playwright-cli -s=demo video-start <artifacts>/demo.webm --size "1440x900" --fps=60 --cursor
 playwright-cli -s=demo goto https://example.com
 playwright-cli -s=demo click e1
 playwright-cli -s=demo video-stop
@@ -194,10 +194,10 @@ For polished recordings (demos, PR evidence), build a single `run-code` script w
 Two mechanics the flow does not make obvious. Set `PLAYWRIGHT_MCP_VIEWPORT_SIZE` on the
 `open` command before `video-start --size`, because the recorder derives its geometry when
 the browser context is created; see [Frame size](#frame-size-two-levers-not-one). Then give
-the output a descriptive name with `--filename=` or `mv`, so evidence does not sit in
+the output a descriptive path under `<artifacts>` with `--filename=`, so evidence does not sit in
 `.playwright-cli/` as `page-<timestamp>.png`.
 
-Attach the `.webm` with `gh pr comment <n> --attach ./demo.webm`, and keep the script focused so
+Attach the `.webm` with `gh pr comment <n> --attach <artifacts>/demo.webm`, and keep the script focused so
 the file stays small.
 
 - **Pointer**: when an attach fails or you need the `gh` version or size limits, fetch the
@@ -211,4 +211,4 @@ the file stays small.
 - Video adds real-time encoding overhead. WebM file size scales with frame area and with how much of
   the screen moves, so raising `--size` raises cost roughly in proportion. Measure your own flow
   rather than budgeting from a rule of thumb
-- Both grow `.playwright-cli/` unboundedly, so clean up old runs
+- Both grow the artifact directory, so clean up old runs

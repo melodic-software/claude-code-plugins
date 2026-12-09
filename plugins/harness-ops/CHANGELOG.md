@@ -3,6 +3,12 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [13.2.3] - 2026-12-09
+
+### Fixed
+
+- The lanes skill describes the periodic restart as what gives a long-running lane a fresh session and newly installed plugin versions, not as relief from degraded compacted context.
+
 ## [13.2.2] - 2026-12-09
 
 ### Changed

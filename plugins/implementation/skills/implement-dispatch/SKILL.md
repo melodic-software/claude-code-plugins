@@ -26,9 +26,9 @@ Orchestrated variant of `/implementation:implement`: the main window dispatches 
 
 ## When this skill applies (vs `/implementation:implement`)
 
-- **Autonomous** (goal/loop harness, autonomous-ready plan, or explicit orchestration): main window is orchestrator only. Synthesize per-phase worker rows even when the plan routes to main window. Default wave cap: 3-5 concurrent rows (overridden by `--wave-cap` or operator option); pilot 1 row before a wave wider than ~4.
+- **Autonomous** (goal/loop harness, autonomous-ready plan, or explicit orchestration): orchestrated cadence is the default even when the plan routes every phase to the main window: synthesize per-phase worker rows (never volume edits from the orchestrator). A main-window phase too small to repay a worker (a few files, no independent pieces) may run inline instead (never under `code_writing: dispatch`), only when all four hold: neither security-surface nor routed `frontier`; orchestrator's model is at or above `implementation:implementer`; the run already has the target worktree (an earlier worker's persisted worktree or the assigned worktree; a first worker-provisioned phase has none, so it dispatches); and no row is in flight in that worktree (orchestrator is its one writer). Edit that worktree by absolute path without entering it (never the default-branch checkout), commit via `git -C <path>` (pushed per Commit authority), and still run its build/test gate and Phase boundaries verifier. Default wave cap: 3-5 concurrent rows (overridden by `--wave-cap` or operator option); pilot 1 row before a wave wider than ~4.
 - **Interactive:** worker-routed phases run here; inline-routed phases (or absent routing table) run in `/implementation:implement` unless `code_writing` resolves `dispatch`.
-- **`code_writing: dispatch`:** synthesize `implementation:implementer` worker rows for every main-session phase and dispatch in order; never hand back inline. Report one line if invoked directly (e.g., `code_writing: dispatch (user option)`).
+- **`code_writing: dispatch`:** synthesize `implementation:implementer` worker rows for every main-session phase with no inline carve-out and dispatch in order; never hand back inline. Report one line if invoked directly (e.g., `code_writing: dispatch (user option)`).
 
 ## Settings
 
@@ -56,7 +56,7 @@ Resolve each key once per run per [`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](
 ## Arguments
 
 - `--unattended` (anywhere): no human present; governs `/batch` offer under Routing.
-- `[phase]`: scopes to that phase (cannot combine with `--items`). Otherwise walk remaining phases in order, never dispatching a later worker-routed phase past an incomplete earlier phase it is not independent of; in interactive `code_writing: inline`, hand inline-routed phases to `/implementation:implement` and re-enter here when a later worker-routed phase becomes current.
+- `[phase]`: scopes to that phase (cannot combine with `--items`). Otherwise walk remaining phases in order, never dispatching a later worker-routed phase past an incomplete earlier phase it is not independent of; in interactive `code_writing: inline`, hand inline-routed phases to `/implementation:implement` and re-enter here when a later worker-routed phase becomes current. Under autonomous mode and `code_writing: dispatch`, run remaining phases in order (independent phases together, synthesizing worker rows when absent); each phase dispatches, except autonomous mode may run a phase inline under the Autonomous small-phase carve-out unless `code_writing` resolves `dispatch`.
 - `--items <path>`: item-list mode in dependency order ([reference/item-list.md](reference/item-list.md)).
 - `--base <ref>`: ref worker worktrees cut from and check against (default `<remote>/<default>`). Validate every passed ref and item-list branch: only `A-Z a-z 0-9 . _ / -`, no leading `-`, passes `git check-ref-format --branch <value>`; STOP on failure. Non-default `<base>` leaves PR landing to caller.
 - `--wave-cap <N>`: ceiling on concurrent worker rows across all phases in the wave (floored to `⌊N⌋`, `< 1` -> `1`), and the single enforcement point for a caller-configured ceiling (`/work-items:work` (if enabled) passes `${user_config.work_dispatch_concurrency_cap}` here). Precedence: `--wave-cap`, else positive `${user_config.implement_dispatch_wave_cap}` (unexpanded/empty = unset, per [manifest-reference](https://code.claude.com/docs/en/plugins/manifest-reference#reference-a-saved-value)), else internal default 3-5.
@@ -65,7 +65,7 @@ Resolve each key once per run per [`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](
 
 Run `/implementation:implement` Step 1 checks in place (approved plan or valid item list; correct non-default branch; no unrelated dirty changes) if not already chained from Step 0. If no approved plan or item list exists for a large mechanical fan-out across independent units, apply **Routing** (under "Boundary, the bundled `batch` skill" above) before stopping.
 
-- **Dedicated-worktree exception:** when edits land in a worker worktree, the orchestrator stays on the default branch and never edits source; the worker branch discharges the branch check. Every orchestrator read, build/test gate, and phase commit runs against the worker worktree (`git -C <path>` or from `<path>`), never the default checkout.
+- **Dedicated-worktree exception:** when edits land in a worker worktree, the orchestrator stays on the default branch and never edits source in its own checkout (the Autonomous small-phase carve-out edits the run's existing worktree by path); the worker branch discharges the branch check. Every orchestrator read, build/test gate, and phase commit runs against the worker worktree (`git -C <path>` or from `<path>`), never the default checkout.
 
 ## Dispatch cadence (per worker-routed phase)
 

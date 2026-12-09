@@ -27,7 +27,7 @@ Unless this section says otherwise, treat a failure (not a repository, git unava
 
 ## Purpose
 
-Execute approved plans and code changes incrementally with continuous validation, green checkpoints, and early divergence detection. Track Steps 0-5 in the session task list; keep durable progress only in `<memory_dir>/<slug>/PLAN.md` (default `.work/`, never committed) and handoffs in `<memory_dir>/handoffs/` ([`${CLAUDE_PLUGIN_ROOT}/reference/artifact-protocol.md`](${CLAUDE_PLUGIN_ROOT}/reference/artifact-protocol.md)).
+Execute approved plans and code changes incrementally with continuous validation, green checkpoints, and early divergence detection. In an interactive session with task tools present, track Steps 0-5 in its task list; otherwise track them in replies and the plan's step boxes, and never stop for want of those tools. Keep durable progress only in `<memory_dir>/<slug>/PLAN.md` (default `.work/`, never committed) and handoffs in `<memory_dir>/handoffs/` ([`${CLAUDE_PLUGIN_ROOT}/reference/artifact-protocol.md`](${CLAUDE_PLUGIN_ROOT}/reference/artifact-protocol.md)).
 
 ## Step 0: Detect Execution Mode
 
@@ -108,7 +108,7 @@ Never batch invented actions with plan items. If the user pushes back on ≥2 pr
 
 ## Step 4: Task Tracking and Phase-Boundary Handoff
 
-For 3+ steps, track logical blocks in the harness task list (mark done after tests pass; list uncompleted blocks as `skip: <reason>`, never remove).
+For 3+ steps in an interactive session with task tools present, track logical blocks in the harness task list (mark done after tests pass; list uncompleted blocks as `skip: <reason>`, never remove); without task tools or a human following, carry those marks in the plan's step boxes.
 
 ### Phase-boundary discipline (the durable layer)
 

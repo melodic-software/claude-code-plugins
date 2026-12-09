@@ -26,14 +26,40 @@ Latest release, checked at most once a day: !`node "${CLAUDE_PLUGIN_ROOT}/lib/pr
 
 When that line names a newer release or a missing CLI, tell the user once. Add the update hint after this colon when one is set, and nothing when it is empty or still a placeholder: ${user_config.cli_update_hint}
 
+## Artifact directory
+
+Resolve `<artifacts>` once, before the first capture, and create it:
+
+- **Inside a git repository**: the memory slice `<memory_dir>/<topic-slug>/playwright/` under the
+  repository root. `<memory_dir>` is `.work/` unless the project's instructions declare another
+  memory root; `<topic-slug>` is the current task's slice. A memory root that is empty, `.`, or the
+  repository root itself is invalid: stop and name it, never fall back to another location.
+- **Outside a repository** (a home directory, a drive root, a shared folder): one per-run directory
+  under the OS temp directory, created through its temp API (`mktemp -d`, or
+  `[System.IO.Path]::GetTempPath()` plus a new directory on Windows), never the session scratchpad.
+  Name that directory in the reply.
+
+Every capture passes a path inside it, never a bare name: `snapshot`, `screenshot` and `pdf`
+take `--filename=<artifacts>/<name>`, and `video-start` takes `<artifacts>/<name>.webm`. This skill
+does not configure `playwright-cli`'s own output folder, so a capture without a path still lands in
+`.playwright-cli/` under the working directory, and `tracing-stop` writes
+`.playwright-cli/traces/` there: move those traces into `<artifacts>/traces/` after stopping.
+
+A snapshot or screenshot of a sign-in, two-factor or recovery-code page can hold a secret in plain
+text. Delete those files when the session closes.
+
+- **Pointer**: whether the config file takes an output directory, in the config schema of
+  `$(npm root -g)/@playwright/cli/README.md`. Where artifacts live for this marketplace:
+  `docs/plugin-artifact-protocol.md` "Ownership and placement" in the marketplace repository.
+
 ## Quick start (90% of use)
 
 ```bash
 playwright-cli -s=<flow> open <url>                  # named session, headless by default
-playwright-cli -s=<flow> snapshot                    # writes YAML with element refs (e1, e2, ...)
+playwright-cli -s=<flow> snapshot --filename=<artifacts>/home.yml   # YAML with element refs (e1, e2, ...)
 playwright-cli -s=<flow> click e42                   # interact by ref
 playwright-cli -s=<flow> fill e37 "input" --submit   # fill + press Enter
-playwright-cli -s=<flow> screenshot --filename=meaningful-name.png
+playwright-cli -s=<flow> screenshot --filename=<artifacts>/after-submit.png
 playwright-cli -s=<flow> console                     # summarize console messages
 playwright-cli -s=<flow> close                       # tear down
 ```
@@ -76,7 +102,7 @@ It reads the named variable, refuses an unset or empty one, discards `playwright
 - **Always use named sessions** (`-s=<flow>`) for multi-step work, with a name unique to this run. Default (unnamed) sessions are hard to isolate when things go sideways, and a shared name collides with another agent driving the same machine
 - **`close` each session the run opened at the end**, by name. Don't leave zombie browsers, and don't close sessions the run did not open. `close-all` and `kill-all` reach past this run's own sessions, other agents' included (each one's scope: upstream's [Sessions](https://github.com/microsoft/playwright-cli#sessions)), so keep them for recovering from a stuck daemon or socket error ([reference/sessions.md](reference/sessions.md))
 - **`--headed` only when the user explicitly wants to observe.** On Windows, headed browsers spawn in the background and don't auto-focus. See [reference/windows-quirks.md](reference/windows-quirks.md)
-- **Artifacts land in `.playwright-cli/` relative to CWD at command time.** Add `.playwright-cli/` to the project's `.gitignore` if it isn't already. For meaningful artifacts (evidence for PRs, regression baselines), pass `--filename=<descriptive>.png`; let timestamp-named snapshots pile up as throwaway intermediate state
+- **Every capture goes under `<artifacts>`** ([Artifact directory](#artifact-directory)), with a descriptive name for evidence (PRs, regression baselines). A capture passed no path lands in `.playwright-cli/` relative to CWD at command time, so keep `.playwright-cli/` in the project's `.gitignore` as well
 - **Use element refs from snapshots** (`e15`, `e37`), not CSS selectors. Snapshots use accessibility roles, which survive cosmetic UI changes
 - **Check state on the DOM, pixels only for a visual change.** Whether an element is present, enabled or checked, how many there are and what text it holds come from the snapshot, never from a screenshot. A screenshot is the check only when the change itself is visual
 - **Judge visual questions from the screenshot itself.** The snapshot YAML carries roles and text, not layout or color. For "does the modal cover the button" or "does the chart match the table", Read the screenshot file and answer that one specific question from the image; share the file path as evidence rather than retyping what it shows

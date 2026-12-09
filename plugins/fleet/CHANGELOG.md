@@ -3,6 +3,12 @@
 All notable changes to the `fleet` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.7.5] - 2026-12-09
+
+### Fixed
+
+- `/fleet:reach` waits for a receiver with one background command that ends when the receiver is idle or blocked, is no longer listed, or the hop fails, and reads a `-p` receiver's output when it is not listed.
+
 ## [0.7.4] - 2026-12-02
 
 ### Fixed

@@ -3,6 +3,31 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.7.6] - 2026-12-09
+
+### Fixed
+
+- `/planning:plan` no longer writes a plan checklist file; the section is now "Design defaults against the plan".
+- The plan-panel context says the panel is read-only by the `planning:panel-worker` agent's tools.
+
+## [8.7.5] - 2026-12-09
+
+### Fixed
+
+- The interview round check's `undefined=` fix hint now points at `check-round-codes.sh --help` "ledger terms", which lists the definition shapes that count, so an agent no longer reads the script's source to learn them.
+
+## [8.7.4] - 2026-12-09
+
+### Fixed
+
+- `/planning:design` "Lifecycle and reversibility" again points at the baseline slice and subdomain investment its quality bar sets, as well as the door calls.
+
+## [8.7.3] - 2026-12-09
+
+### Fixed
+
+- `/planning:design` at a prototype quality bar no longer calls decisions one-way or two-way doors; the first round says the reversibility pass is skipped and deferred.
+
 ## [8.7.2] - 2026-12-09
 
 ### Fixed
