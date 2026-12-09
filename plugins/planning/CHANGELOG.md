@@ -3,6 +3,12 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.7.2] - 2026-12-09
+
+### Fixed
+
+- `/planning:prd` lists creating or appending a `docs/out-of-scope/<concept>.md` file in the consuming repo's rejected-concept ledger among the writes it makes outside the topic's memory slice, and its Non-goals graduation edge now says to record a non-goal the user confirms as permanently rejected there once the PRD locks, appending to an existing concept file without rewriting it, when the repo keeps that ledger.
+
 ## [8.7.1] - 2026-12-09
 
 ### Fixed
