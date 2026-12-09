@@ -26,9 +26,9 @@ terminal outcome, carried in the structured-output envelope's `outcome` field
 on the governed queue: its class, `runner-needs-human`, is a kept control and stops for a person
 whatever the reason. `cap-exceeded` and `gate-failed` file their items on the route of the lane
 that owns the work, human-gated only under the
-[guardrail stop rule](../guardrails.md#escalation). A second `cap-exceeded` stop on the same work
-item, one whose earlier `runner-cap-exceeded` item the runner can see, is a HIGH cost risk under
-that rule, so its item is human-gated; the first stays on the owning lane's route. Each item
+[guardrail stop rule](../guardrails.md#escalation). A second or later `cap-exceeded` stop on the same
+work item, one whose earlier `runner-cap-exceeded` item the runner can see, is a HIGH cost risk
+under that rule, so its item is filed human-gated on that route; the first is filed without the gate. Each item
 carries the evidence bundle: a failure summary, the run-transcript link, the run cost, the trace link, and the
 `resume_handle`. Human takeover is not a distinct API. It resumes the persisted session behind
 the `resume_handle` ([session-and-resume seam](seams.md)), so the escalation item is a
