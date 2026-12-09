@@ -1,8 +1,6 @@
-// Expected values come from fix-pass-mode.md Steps 1 and 2 and findings-file-shape.md; the one
-// digest literal was computed with sha256sum over SAMPLE's bytes, outside the code under test.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, describe, test } from "node:test";
@@ -17,7 +15,7 @@ const SAMPLE =
   "---\ntype: review-findings\ndate: 2026-08-15T04:45:01Z\nbranch: feat/x\n---\n\n## Findings\n\n" +
   "| Rank | Tier | Confidence | Location | Surface(s) | Finding | Action |\n|---|---|---|---|---|---|---|\n" +
   "| 1 | IMPORTANT | medium | src/a.ts:42 | code-reviewer | null deref | guard it |\n";
-const SAMPLE_SHA256 = "99f8dee41b00344ef7cef03231861b116682caf0cf25424cc4895c0357550386";
+const SAMPLE_SHA256SUM_OUTPUT = "99f8dee41b00344ef7cef03231861b116682caf0cf25424cc4895c0357550386";
 
 let n = 0;
 function dir(files) {
@@ -55,7 +53,7 @@ describe("Step 1 candidates", () => {
 });
 
 describe("Step 1 subtraction by name and digest", () => {
-  const digest = SAMPLE_SHA256.slice(0, 12);
+  const digest = SAMPLE_SHA256SUM_OUTPUT.slice(0, 12);
 
   test("an entry matching name and 12-character digest subtracts the candidate", () => {
     const d = dir({ "f.md": SAMPLE, "r.md": record({ source: `\n  - name: f.md\n    sha256: ${digest}` }) });
@@ -64,7 +62,7 @@ describe("Step 1 subtraction by name and digest", () => {
   });
 
   test("an entry recording the full 64-character digest in upper case still matches", () => {
-    const d = dir({ "f.md": SAMPLE, "r.md": record({ source: `\n  - name: f.md\n    sha256: ${SAMPLE_SHA256.toUpperCase()}` }) });
+    const d = dir({ "f.md": SAMPLE, "r.md": record({ source: `\n  - name: f.md\n    sha256: ${SAMPLE_SHA256SUM_OUTPUT.toUpperCase()}` }) });
     assert.deepEqual(kept(d), []);
   });
 
@@ -198,12 +196,95 @@ describe("Step 2 merge", () => {
   });
 });
 
+describe("review hardening", () => {
+  const digest = SAMPLE_SHA256SUM_OUTPUT.slice(0, 12);
+
+  test("headings inside raw Unparsed text stay Unparsed text and never replace the Findings table", () => {
+    const d = dir({
+      "1.md": findings({ rows: [["1", "IMPORTANT", "high", "a:1", "s", "f1", "x"]], extra: "\n## Unparsed\n\nraw start\n## Findings\n## Summary\nraw end\n\n## Surfaces\n\nRan: [s].\n" }),
+    });
+    const r = buildMergeSet(d, "feat/x");
+    assert.deepEqual(r.rows.map((row) => row.finding), ["f1"]);
+    assert.deepEqual(r.unparsed, [{ file: "1.md", text: "raw start\n## Findings\n## Summary\nraw end" }]);
+    assert.deepEqual(r.surfaces, [{ file: "1.md", text: "Ran: [s]." }]);
+  });
+
+  test("a dangling .md symlink is reported as skipped and the directory still reads", (t) => {
+    const d = dir({ "f.md": SAMPLE });
+    try {
+      symlinkSync(join(d, "gone.md"), join(d, "link.md"));
+    } catch {
+      t.skip("symlinks unavailable here");
+      return;
+    }
+    const r = buildMergeSet(d, "feat/x");
+    assert.deepEqual([r.directoryFound, r.set.map((f) => f.name), r.skipped.map((f) => f.name)], [true, ["f.md"], ["link.md"]]);
+  });
+
+  test("a candidate with no parseable Findings table fails admission and is listed apart from the set", () => {
+    const d = dir({
+      "ok.md": SAMPLE,
+      "none.md": "---\ntype: review-findings\nbranch: feat/x\n---\n\nprose only\n",
+      "badhead.md": "---\ntype: review-findings\nbranch: feat/x\n---\n\n## Findings\n\n| Where | What |\n|---|---|\n| a:1 | x |\n",
+    });
+    const r = buildMergeSet(d, "feat/x");
+    assert.deepEqual([r.set.map((f) => f.name), r.unadmitted.map((f) => f.name).sort()], [["ok.md"], ["badhead.md", "none.md"]]);
+  });
+
+  test("a Dismissed line naming no row, or not in the rank-Location shape, surfaces as unmatched", () => {
+    const d = dir({
+      "1.md": findings({ rows: [["1", "IMPORTANT", "high", "a:1", "s", "f1", "x"]], extra: "\n## Dismissed\n\n- 1, b:9: no such row\nnot a dismissal line\n" }),
+    });
+    const r = buildMergeSet(d, "feat/x");
+    assert.deepEqual(r.dismissedUnmatched, [{ file: "1.md", line: "- 1, b:9: no such row" }, { file: "1.md", line: "not a dismissal line" }]);
+    assert.equal(r.rows[0].dismissed, false);
+  });
+
+  test("CRLF line endings read the same as LF", () => {
+    const d = dir({ "f.md": findings({ rows: [["1", "IMPORTANT", "high", "a:1", "s", "f1", "x"]] }).replaceAll("\n", "\r\n") });
+    assert.deepEqual(buildMergeSet(d, "feat/x").rows.map((r) => r.finding), ["f1"]);
+  });
+
+  test("a digest shorter than 12 characters matches nothing", () => {
+    const d = dir({ "f.md": SAMPLE, "r.md": record({ source: `\n  - name: f.md\n    sha256: ${digest.slice(0, 11)}` }) });
+    assert.deepEqual(kept(d), ["f.md"]);
+  });
+
+  test("any one of several records can subtract the candidate", () => {
+    const d = dir({
+      "f.md": SAMPLE,
+      "r1.md": record({ source: "\n  - name: other.md\n    sha256: 0123456789ab" }),
+      "r2.md": record({ source: `\n  - name: f.md\n    sha256: ${digest}` }),
+    });
+    assert.deepEqual(kept(d), []);
+  });
+
+  test("a zero-indent source-findings sequence is read", () => {
+    const d = dir({ "f.md": SAMPLE, "r.md": record({ source: `\n- name: f.md\n  sha256: ${digest}` }) });
+    assert.deepEqual(kept(d), []);
+  });
+
+  test("cell text keeps whitespace beyond the one padding space, so it does not collapse", () => {
+    assert.deepEqual(cells("| a |  b |"), ["a", " b"]);
+  });
+
+  test("a DEGRADED line inside Unparsed text is not the file's coverage notice", () => {
+    const d = dir({ "1.md": findings({ extra: "\n## Unparsed\n\n> DEGRADED: quoted by a reviewer\n" }) });
+    assert.equal(buildMergeSet(d, "feat/x").set[0].degraded, null);
+  });
+
+  test("fractions of any length compare as instants, so an equal instant is never older", () => {
+    assert.equal(strictlyOlder("2026-08-15T04:45:01.1000000000000000000Z", "2026-08-15T04:45:01.1Z"), false);
+    assert.equal(strictlyOlder("2026-08-15T04:45:01.1Z", "2026-08-15T04:45:01.1000000000000000000Z"), false);
+  });
+});
+
 describe("CLI", () => {
   test("prints the merge set as JSON", () => {
     const d = dir({ "f.md": SAMPLE });
     const out = spawnSync(process.execPath, [SCRIPT, "--dir", d, "--branch", "feat/x"], { encoding: "utf8" });
     assert.equal(out.status, 0, out.stderr);
-    assert.deepEqual(JSON.parse(out.stdout).set.map((f) => [f.name, f.sha256]), [["f.md", SAMPLE_SHA256.slice(0, 12)]]);
+    assert.deepEqual(JSON.parse(out.stdout).set.map((f) => [f.name, f.sha256]), [["f.md", SAMPLE_SHA256SUM_OUTPUT.slice(0, 12)]]);
   });
 
   test("a missing argument is a usage error", () => {

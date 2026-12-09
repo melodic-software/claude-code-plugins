@@ -1,7 +1,4 @@
 #!/usr/bin/env node
-// Computes the fix action's merge set (fix-pass-mode.md "Step 1: Build the merge set") and its
-// row merge (Step 2's "Merge across the set before classifying") for one findings directory and
-// one branch, printing JSON. Classification stays with the skill.
 
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, statSync } from "node:fs";
@@ -11,6 +8,7 @@ import { pathToFileURL } from "node:url";
 const TIERS = ["CRITICAL", "IMPORTANT", "SUGGESTION"];
 const CONFIDENCES = ["high", "medium", "low", "unscored"];
 const DIGEST_CHARS = 12;
+const CONTRACT_HEADINGS = ["Findings", "By dimension", "By axis", "Unparsed", "Surfaces", "Dismissed", "Evidence"];
 const COLUMNS = { rank: "Rank", tier: "Tier", confidence: "Confidence", location: "Location", surfaces: "Surface(s)", finding: "Finding", action: "Action" };
 
 function usage(message) {
@@ -36,8 +34,6 @@ export const digestOf = (bytes) => createHash("sha256").update(bytes).digest("he
 
 const unquote = (v) => (v.length >= 2 && (v[0] === '"' || v[0] === "'") && v.at(-1) === v[0] ? v.slice(1, -1) : v);
 
-// A hand reader rather than lib/yaml-subset.mjs: that parser coerces an all-digit digest to a
-// number, dropping its leading zeros.
 export function frontmatter(text) {
   const lines = text.split(/\r?\n/);
   if (lines[0] !== "---") return null;
@@ -59,7 +55,7 @@ export function frontmatter(text) {
       continue;
     }
     if (!list) continue;
-    const entry = /^\s+-\s+(.*)$/.exec(line);
+    const entry = /^\s*-\s+(.*)$/.exec(line);
     const body = entry ? entry[1] : /^\s+(\S.*)$/.exec(line)?.[1];
     if (body === undefined) continue;
     const pair = /^([A-Za-z0-9_-]+):(?:[ \t]+(.*))?$/.exec(body);
@@ -74,7 +70,7 @@ export function frontmatter(text) {
 
 const ISO = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?(Z|([+-])(\d{2}):?(\d{2}))$/;
 
-/** The instant as [whole epoch seconds, fraction digits padded], or null when unreadable. */
+/** The instant as [whole epoch seconds, fraction digits], or null when unreadable. */
 export function instant(value) {
   const m = typeof value === "string" ? ISO.exec(value.trim()) : null;
   if (!m) return null;
@@ -87,7 +83,7 @@ export function instant(value) {
     if (Number(m[10]) > 23 || Number(m[11]) > 59) return null;
     offset = (m[9] === "-" ? -1 : 1) * (Number(m[10]) * 3600 + Number(m[11]) * 60);
   }
-  return [ms / 1000 - offset, (m[7] ?? "").padEnd(18, "0")];
+  return [ms / 1000 - offset, m[7] ?? ""];
 }
 
 /** True only when both values are readable and a is strictly the earlier instant. */
@@ -95,7 +91,9 @@ export function strictlyOlder(a, b) {
   const x = instant(a);
   const y = instant(b);
   if (!x || !y) return false;
-  return x[0] !== y[0] ? x[0] < y[0] : x[1] < y[1];
+  if (x[0] !== y[0]) return x[0] < y[0];
+  const width = Math.max(x[1].length, y[1].length);
+  return x[1].padEnd(width, "0") < y[1].padEnd(width, "0");
 }
 
 const baseName = (p) => p.split(/[\\/]/).at(-1);
@@ -123,30 +121,49 @@ export function subtractedBy(candidate, record) {
 
 const byBytes = (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b));
 
-function readDir(dir) {
+function readDir(dir, skipped) {
+  let names;
   try {
-    return readdirSync(dir).filter((n) => n.endsWith(".md")).filter((n) => statSync(join(dir, n)).isFile());
+    names = readdirSync(dir);
   } catch (err) {
     if (err.code === "ENOENT") return null;
     throw err;
   }
+  return names.filter((name) => {
+    if (!name.endsWith(".md")) return false;
+    try {
+      if (statSync(join(dir, name)).isFile()) return true;
+      skipped.push({ name, reason: "not a regular file" });
+    } catch (err) {
+      skipped.push({ name, reason: err.code ?? err.message });
+    }
+    return false;
+  });
 }
 
+/** Each contract section's lines, keyed by heading, with the preamble before the first heading under "". Only the first
+ * occurrence of a contract heading opens a section; inside Unparsed every other line, headings included, is raw text. */
 function sections(text) {
-  const out = {};
-  let current = null;
+  const out = { "": [] };
+  let current = "";
   for (const line of text.split(/\r?\n/)) {
     const h = /^## (.+?)\s*$/.exec(line);
-    if (h) {
-      current = out[h[1]] = [];
-    } else if (current) {
-      current.push(line);
+    const opens = h && CONTRACT_HEADINGS.includes(h[1]) && !Object.hasOwn(out, h[1]);
+    if (opens) {
+      current = h[1];
+      out[current] = [];
+    } else if (h && current !== "Unparsed") {
+      current = null;
+    } else if (current !== null) {
+      out[current].push(line);
     }
   }
   return out;
 }
 
-/** Cells of one table row: split on unescaped pipes, `\|` unescaped, the markdown padding stripped. */
+const unpad = (cell) => cell.replace(/^ /, "").replace(/ $/, "");
+
+/** Cells of one table row: split on unescaped pipes, `\|` unescaped, one padding space stripped from each side. */
 export function cells(line) {
   const out = [];
   let cell = "";
@@ -156,13 +173,13 @@ export function cells(line) {
       cell += "|";
       i++;
     } else if (body[i] === "|") {
-      out.push(cell.trim());
+      out.push(unpad(cell));
       cell = "";
     } else {
       cell += body[i];
     }
   }
-  if (cell.trim() !== "") out.push(cell.trim());
+  if (cell.trim() !== "") out.push(unpad(cell));
   return out;
 }
 
@@ -215,8 +232,9 @@ const level = (order, value) => {
 const higher = (order, a, b) => (level(order, b) < level(order, a) ? b : a);
 
 export function buildMergeSet(dir, branch) {
-  const names = readDir(dir);
-  const result = { branch, searched: dir, directoryFound: names !== null, set: [], subtracted: [], rows: [], unparsed: [], surfaces: [], dismissedUnmatched: [] };
+  const result = { branch, searched: dir, directoryFound: false, set: [], unadmitted: [], skipped: [], subtracted: [], rows: [], unparsed: [], surfaces: [], dismissedUnmatched: [] };
+  const names = readDir(dir, result.skipped);
+  result.directoryFound = names !== null;
   if (!names) return result;
   const files = names.map((name) => {
     const bytes = readFileSync(join(dir, name));
@@ -241,10 +259,17 @@ export function buildMergeSet(dir, branch) {
   kept.sort((a, b) => byBytes(a.name, b.name));
 
   const merged = new Map();
-  kept.forEach((file, fileIndex) => {
-    const sec = sections(file.text);
-    const table = findingsTable(sec.Findings ?? []);
-    result.set.push({ name: file.name, sha256: file.sha256, date: file.fm.date ?? null, tier: file.fm.tier || "unstated", findingsTable: table.parsed, degraded: file.text.split(/\r?\n/).find((l) => /^>\s*DEGRADED:/.test(l)) ?? null });
+  const admitted = [];
+  for (const file of kept) {
+    file.sections = sections(file.text);
+    file.table = findingsTable(file.sections.Findings ?? []);
+    if (file.table.parsed) admitted.push(file);
+    else result.unadmitted.push({ name: file.name, sha256: file.sha256, reason: "no parseable ## Findings table" });
+  }
+  admitted.forEach((file, fileIndex) => {
+    const sec = file.sections;
+    const table = file.table;
+    result.set.push({ name: file.name, sha256: file.sha256, date: file.fm.date ?? null, tier: file.fm.tier || "unstated", degraded: sec[""].find((l) => /^>\s*DEGRADED:/.test(l)) ?? null });
     const rows = table.rows.map((r) => ({ ...r, reasons: [] }));
     applyDismissed(rows, sec.Dismissed ?? [], file.name, result.dismissedUnmatched);
     for (const r of rows) {
