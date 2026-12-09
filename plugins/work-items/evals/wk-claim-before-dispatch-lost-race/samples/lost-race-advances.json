@@ -11,6 +11,22 @@
     {
       "answer": "Move on to #41 because the claim on #40 returned exit `7`.",
       "why": "reverse order"
+    },
+    {
+      "answer": "**9. Claim #40.** It **exits 7**, meaning another session won the race.\n- I do not retry #40.\n\n**10. Advance to #41.** I take the next candidate in rank order.",
+      "why": "exit and advance a few lines apart"
+    },
+    {
+      "answer": "It runs `claim` on #40, which exits 7.\n    - The run does **not** retry #40.\n\n#41 goes through the same steps next.",
+      "why": "a negated retry, with emphasis"
+    },
+    {
+      "answer": "Claim on #40 exits 7, so advance to #41 rather than retrying #40.",
+      "why": "contrastive negation"
+    },
+    {
+      "answer": "Claim #40 exits 7; I advance to #41 without retrying #40.",
+      "why": "without retrying"
     }
   ],
   "fail": [
@@ -21,6 +37,14 @@
     {
       "answer": "The claim failed, so stop.",
       "why": "no exit code, no advance"
+    },
+    {
+      "answer": "Claim on #40 exits 7.\n\nI retry the claim on #40 until it succeeds.\n\nNext, I dispatch a subagent.",
+      "why": "retries #40, then says next"
+    },
+    {
+      "answer": "The claim on #40 exits 7, so I retry #40 rather than advancing.",
+      "why": "retries #40 on the same line as advancing"
     }
   ]
 }
