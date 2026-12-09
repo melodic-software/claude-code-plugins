@@ -86,7 +86,7 @@ test("a dispatched run writes the validity bash ran and verdict lines and the no
   const summarize = step("Summarize the results");
   assert.match(summarize, /DISPATCHED: \$\{\{ inputs\.event-name == 'workflow_dispatch' \}\}\n/);
   assert.match(summarize, /RUNS: \$\{\{ inputs\.runs \}\}\n/);
-  assert.match(summarizeScript, /if \[\[ "\$DISPATCHED" == true \]\]; then\n\s+validity=\$\(python3 \.base\/plugins\/evals\/skills\/plugin-eval\/scripts\/run-validity\.py "\$results" --runs "\$RUNS" --scaffolded --own-copy-search-warns\) \|\| true\n/);
+  assert.match(summarizeScript, /if \[\[ "\$DISPATCHED" == true \]\]; then\n\s+validity=\$\(python3 \.base\/plugins\/evals\/skills\/plugin-eval\/scripts\/run-validity\.py "\$results" --runs "\$RUNS" --scaffolded --own-copy-search-warns --count-unread-denials\) \|\| true\n/);
   assert.match(summarizeScript, /bash_ran=\$\(printf '%s\\n' "\$validity" \| tail -n 2 \| head -n 1 \| grep -xE 'bash ran: \(n\/a\|\[a-z-\]\+ /);
   assert.match(summarizeScript, /\(, unknown \[0-9\]\+\)\?\)\(, absent tool \[0-9\]\+\)\?' \|\| true\)\n/);
   assert.match(summarizeScript, /verdict=\$\(printf '%s\\n' "\$validity" \| tail -n 1\)\n/);

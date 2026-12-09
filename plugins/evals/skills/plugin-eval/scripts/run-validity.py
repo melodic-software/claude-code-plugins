@@ -2,7 +2,7 @@
 """run-validity - decide whether a `claude plugin eval` run's score may count.
 
     run-validity <aggregate-result.json> --runs N [--scaffolded] [--measured-fire CASE]...
-                 [--own-copy-search-warns]
+                 [--own-copy-search-warns] [--count-unread-denials]
 
 --runs is the run count the eval was invoked with (its --runs, else the case
 default). --scaffolded records that the eval was invoked with --scaffold, which
@@ -10,7 +10,10 @@ the result file does not record. --measured-fire names a should-trigger case
 whose firing is the quantity a comparison measures, such as the base side of a
 change that makes a skill fire; the skill-fired check reports its misses as a
 measured rate, as for an invocation probe, and every other check is unchanged.
---own-copy-search-warns is for the broken side of a negative control, whose
+--count-unread-denials applies reading-results.md "Counted denials": a run
+whose remaining denials are all non-network calls no grader of its case reads
+warns and stays in the score, each such call listed on the permission denials
+line. --own-copy-search-warns is for the broken side of a negative control, whose
 gutted skill searches its own plugin copy for the text it lost; without it such
 a denial fails, since in a normal run it usually means the skill references a
 file it cannot read. Reads the result file, each case's case.yaml,
@@ -266,6 +269,7 @@ import posixpath
 import re
 import shlex
 import sys
+from pathlib import Path
 
 MIN_PYTHON = (3, 8)
 
@@ -2498,6 +2502,76 @@ def forbidden_denial(run, denial, roots, root):
     return False
 
 
+READ_ONLY_TOOLS = ("Read", "Grep", "Glob", "WebFetch", "WebSearch", "LS")
+UNREAD_AIM = "last_message"
+
+
+def grader_settings(case, grader, root):
+    """A grader's settings: its result-file config when it has one, else the
+    key: value frontmatter of its case's graders/<name>.md, between standalone
+    --- lines. A nested value (flow map, list or block) reads as None. None
+    when neither can be read, so the caller counts the grader as reading the
+    call."""
+    config = as_dict(grader.get(GRADER_CONFIG))
+    if config:
+        return config
+    case_dir, name = case.get(CASE_DIR), grader.get(GRADER_NAME)
+    if not root or not isinstance(case_dir, str) or not isinstance(name, str):
+        return None
+    lines = (
+        read_text(str(Path(root, case_dir, "graders", name + ".md"))) or ""
+    ).splitlines()
+    ends = [i for i, line in enumerate(lines) if line.rstrip() == "---"]
+    if len(ends) < 2 or ends[0] != 0:
+        return None
+    fields = {}
+    for line in lines[1 : ends[1]]:
+        pair = re.match(r"(\w+):\s*(.*?)\s*$", line)
+        if pair:
+            value = pair.group(2)
+            nested = not value or value[0] in "{[|>"
+            fields[pair.group(1)] = None if nested else value.strip("'\"")
+    return fields or None
+
+
+def order_tools(config):
+    entries = []
+    for key in ("before", "after"):
+        value = config.get(key)
+        entries.extend(value if isinstance(value, list) else [value])
+    return [as_dict(e).get(CONFIG_TOOL) if isinstance(e, dict) else e for e in entries]
+
+
+def reads_call(kind, config, name):
+    """True unless this one grader provably reads no call of the tool `name`."""
+    if kind == FIRE_GRADER_TYPE:
+        tool = config.get(CONFIG_TOOL)
+        return tool == name or not isinstance(tool, str)
+    if kind == "tool_order":
+        tools = order_tools(config)
+        return name in tools or not tools or not all(isinstance(t, str) for t in tools)
+    if kind in ("regex", "llm"):
+        aim = config.get("target" if kind == "regex" else "focus", UNREAD_AIM)
+        return aim != UNREAD_AIM
+    if kind == "file_exists":
+        return name not in READ_ONLY_TOOLS
+    return True
+
+
+def grader_reads(run, denial, root):
+    """True unless it is provable that no grader of the run's case reads the
+    denied call (reading-results.md "Counted denials"). A grader provably reads
+    none only when it is a tool_used or tool_order grader that names other tools
+    alone, a regex or judge aimed at the final message (last_message, the
+    default target and focus), or a file_exists grader beside a read-only call.
+    Settings that cannot be read, any other aim and any other type read it."""
+    for grader in as_list(run.case.get(CASE_GRADER_DEFS)):
+        config = grader_settings(run.case, grader, root)
+        if config is None or reads_call(grader.get(GRADER_TYPE), config, denial[2]):
+            return True
+    return False
+
+
 def input_matches(pattern, encoded):
     """True when a tool_used grader's input_match counts a call whose input
     JSON-encodes, compactly as the eval harness encodes it, to encoded: no
@@ -2994,7 +3068,10 @@ def root_searches(calls, redactor):
     return ", ".join(shown)
 
 
-def check_denials(runs, roots, root, own_copy_search_warns=False, plugin_names=()):
+def check_denials(runs, roots, root, plugin_names=(), flags=frozenset()):
+    """flags holds own-copy-search-warns and count-unread-denials when set."""
+    own_copy_search_warns = "own-copy-search-warns" in flags
+    count_unread = "count-unread-denials" in flags
     traced = [r for r in runs if r.trace is not None]
     every = {r: denials(r) for r in traced}
     absent = {n.lower() for n in plugin_names if isinstance(n, str) and n}
@@ -3109,12 +3186,22 @@ def check_denials(runs, roots, root, own_copy_search_warns=False, plugin_names=(
         for r in traced
     }
     denied = [r for r in traced if every[r] or network[r]]
+    unread = {
+        r: found[r]
+        if count_unread
+        and found[r]
+        and not [d for d in network[r] if d not in offline[r]]
+        and not any(grader_reads(r, d, root) for d in every[r])
+        else []
+        for r in traced
+    }
     warned = [
         r
         for r in denied
         if len(network[r]) == len(offline[r])
         and (
             not found[r]
+            or bool(unread[r])
             or probe_denial(r, found, runs, root)
             or same_as_clean(r, found, runs, roots)
             or in_every_run(r, found, runs, roots)
@@ -3204,6 +3291,16 @@ def check_denials(runs, roots, root, own_copy_search_warns=False, plugin_names=(
             "; %s a failed max-0 tool_used grader of its case forbids, scored as that"
             " grader's failure, not counted" % plural(graded_fail, "denied call")
         )
+    counted = [(r.arm, d) for r in denied if r in warned for d in unread[r]]
+    if counted:
+        summary += (
+            "; %s no grader of its case reads, counted in the score"
+            " (--count-unread-denials): %s"
+            % (
+                plural(len(counted), "denied call"),
+                named_calls(counted, load_redactor()),
+            )
+        )
     warned_cases = sorted({r.case.get(CASE_NAME) for r in warned}, key=str)
     probe_cases = []
     for r in denied:
@@ -3288,7 +3385,15 @@ def check_denials(runs, roots, root, own_copy_search_warns=False, plugin_names=(
             WARN,
             summary,
             details,
-            "permission denials in case %s%s" % (", ".join(warned_cases), excused),
+            "permission denials in case %s%s%s"
+            % (
+                ", ".join(warned_cases),
+                "; counted, no grader reads them: %s"
+                % named_calls(counted, load_redactor())
+                if counted
+                else "",
+                excused,
+            ),
         )
     if len(traced) < len(runs):
         missing = len(runs) - len(traced)
@@ -3630,6 +3735,12 @@ def main(argv=None):
         help="a negative control's broken copy: a finished run's ungraded denied"
         " Read, Grep or Glob of its own plugin copy warns",
     )
+    parser.add_argument(
+        "--count-unread-denials",
+        action="store_true",
+        help="a run whose only denials are non-network calls no grader of its case"
+        " reads warns and stays in the score (reading-results.md, Counted denials)",
+    )
     args = parser.parse_args(argv)
     if args.runs < 1:
         sys.stderr.write("error: --runs must be 1 or more\n")
@@ -3703,8 +3814,15 @@ def main(argv=None):
                 runs,
                 plugin_roots,
                 root,
-                args.own_copy_search_warns,
                 [name for name, _ in suite_plugins(suite, base)],
+                frozenset(
+                    flag
+                    for flag, on in (
+                        ("own-copy-search-warns", args.own_copy_search_warns),
+                        ("count-unread-denials", args.count_unread_denials),
+                    )
+                    if on
+                ),
             ),
         ),
         ("skill fired", check_fired(cases, runs, root, frozenset(args.measured_fire))),

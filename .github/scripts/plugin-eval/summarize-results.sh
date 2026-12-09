@@ -33,7 +33,7 @@ while IFS=$'\t' read -r dir _; do
     if [[ "$DISPATCHED" == true ]] && [[ "$ADVISORY" == true ]] && [[ "$summarize_rc" -eq 1 ]] && grep -qx 'Result: FAIL' "$summary"; then advisory_fail=true; else failed=1; fi
   fi
   if [[ "$DISPATCHED" == true ]]; then
-    validity=$(python3 .base/plugins/evals/skills/plugin-eval/scripts/run-validity.py "$results" --runs "$RUNS" --scaffolded --own-copy-search-warns) || true
+    validity=$(python3 .base/plugins/evals/skills/plugin-eval/scripts/run-validity.py "$results" --runs "$RUNS" --scaffolded --own-copy-search-warns --count-unread-denials) || true
     bash_ran=$(printf '%s\n' "$validity" | tail -n 2 | head -n 1 | grep -xE 'bash ran: (n/a|[a-z-]+ (n/a|[0-9]+ of [0-9]+)(, [a-z-]+ (n/a|[0-9]+ of [0-9]+))*(, unknown [0-9]+)?)(, absent tool [0-9]+)?' || true)
     verdict=$(printf '%s\n' "$validity" | tail -n 1)
     printf '%s\n' ${bash_ran:+"$bash_ran"} "$verdict" >"$OUT/$name/validity.txt"
